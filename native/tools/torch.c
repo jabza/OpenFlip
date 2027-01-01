@@ -21,6 +21,11 @@ static enum app_action key(enum handset_key k, int64_t now)
 static void draw(int64_t now)
 {
     (void)now;
+    if (os_hardware.torch < 0) {
+        ui_empty(UI_ICON_TORCH, "Not available yet", NULL);
+        ui_keys("Back", NULL, NULL);
+        return;
+    }
     ui_empty(UI_ICON_TORCH, ui_status.torch ? "On" : "Off", "Hold volume up to switch it from anywhere, even with the phone closed.");
     ui_keys("Back", ui_status.torch ? "Turn off" : "Turn on", NULL);
 }

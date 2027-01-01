@@ -52,7 +52,6 @@ void zone_set(const char *rule, const char *name)
 
 enum alert fake_alert;
 int fake_plays;
-int64_t fake_wake;
 void alert_play(enum alert alert) 
 {
     if (alert < fake_alert) return;
@@ -60,9 +59,6 @@ void alert_play(enum alert alert)
     ++fake_plays;
 }
 void alert_stop(void) { fake_alert = ALERT_NONE; }
-bool fake_torch;
-void torch_set(bool on) { fake_torch = on; }
-void wake_at(int64_t wall_ms) { fake_wake = wall_ms; }
 
 void random_bytes(void *out, int size)
 {

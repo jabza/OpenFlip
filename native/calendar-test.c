@@ -1,4 +1,5 @@
 #include "test.h"
+#include "device/fake.h"
 #include "events.h"
 #include "home.h"
 #include "notices.h"
@@ -10,7 +11,6 @@
 #include "when.h"
 #include <string.h>
 
-extern int64_t fake_wake;
 #define HOURS 3600000LL
 
 static int date(int year, int month, int day)

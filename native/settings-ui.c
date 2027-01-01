@@ -8,6 +8,7 @@
 #include "os.h"
 #include "platform.h"
 #include "settings.h"
+#include "sim.h"
 #include "tones.h"
 #include "ui.h"
 #include "zones.h"
@@ -74,7 +75,11 @@ static void hush(void)
 // --- Values shown at the right ---------------------------------------------
 
 static const char *on_off(bool on) { return on ? "On" : "Off"; }
-static const char *hotspot_tag(void) { return on_off(setting(SET_hotspot)); }
+static const char *hotspot_tag(void)
+{
+    return os_hardware.hotspot == DEVICE_STARTING ? "Starting" : os_hardware.hotspot == DEVICE_FAILED ? "Failed" :
+           on_off(radio_on(DEVICE_HOTSPOT));
+}
 static const char *pin_tag(void) { return on_off(lock_enabled()); }
 static const char *zone_tag(void) { return home_zone_city(setting(SET_time_zone)); }
 static const char *key_tag(enum home_key key)
@@ -108,8 +113,13 @@ static struct phone_status cell(void)
     phone_status(&out);
     return out;
 }
-static bool flight(void) { return cell().known && !cell().radio; }
-static void flight_set(bool on) { phone_radio(!on); }
+// A new phone starts like this, with the modem off.
+static bool flight(void) { return radio_on(DEVICE_FLIGHT) || (cell().known && !cell().radio); }
+static void flight_set(bool on)
+{
+    radio_set(DEVICE_FLIGHT, on);
+    phone_radio(!on);
+}
 static bool data(void) { return cell().data > PHONE_DATA_OFF; }
 static bool abroad(void)
 {
@@ -124,8 +134,27 @@ static void abroad_set(bool on)
     phone_apn_save(&apn);
 }
 static const char *no_service(void) { return cell().known ? NULL : "Not available yet"; }
+static bool sharing(void) { return radio_on(DEVICE_HOTSPOT); }
+static void tell_hotspot(void)
+{
+    device_hotspot(os_device, setting_text(TEXT_hotspot_name), setting_text(TEXT_hotspot_password));
+}
+static void share(bool on)
+{
+    if (on) tell_hotspot();
+    radio_set(DEVICE_HOTSPOT, on);
+}
 static const char *in_flight(void) { return flight() ? "Turn flight mode off first" : no_service(); }
 static const char *no_data(void) { return in_flight() ? in_flight() : data() ? NULL : "Turn mobile data on first"; }
+static const char *no_hotspot(void) { return sharing() ? NULL : no_data() ? no_data() : hardware_missing(); }
+static const char *sim_tag(void)
+{
+    static const char *const names[] = { "No SIM", "Locked", "Ready", "Blocked" };
+    struct phone_status s = cell();
+    return s.known && s.sim >= 0 && s.sim < COUNT(names) ? names[s.sim] : "Unknown";
+}
+static const char *sim_fine(void) { return sim_locked() ? NULL : "The SIM doesn't ask for a PIN"; }
+static void unlock_sim(int64_t now) { (void)now; sim_ask(); }
 static const char *no_pin(void) { return lock_enabled() ? NULL : "Set a PIN first"; }
 static const char *automatic(void) { return setting(SET_time_auto) ? "Turn automatic time off first" : NULL; }
 static const char *not_matrix(void) { return setting(SET_theme) == UI_MATRIX ? NULL : "Only in the Matrix theme"; }
@@ -355,7 +384,7 @@ static const struct range media_volume = { "Media volume", UI_ICON_SPOTIFY, 10, 
 static const struct range brightness = { "Brightness", UI_ICON_BRIGHTNESS, 1, 14, "", ALERT_NONE };
 
 static const struct onoff flight_switch = { flight, flight_set }, data_switch = { data, phone_data };
-static const struct onoff abroad_switch = { abroad, abroad_set }, auto_switch = { update_auto, update_auto_set };
+static const struct onoff abroad_switch = { abroad, abroad_set }, share_switch = { sharing, share }, auto_switch = { update_auto, update_auto_set };
 
 #define NO_ICON .icon = UI_ICON_NONE
 static const struct item root[] = {
@@ -372,11 +401,12 @@ static const struct item network[] = {
     { .text = "Mobile data", .kind = SWITCH, .id = 0, NO_ICON, .more = &data_switch, .blocked = in_flight },
     { .text = "Data abroad", .kind = SWITCH, .id = 0, NO_ICON, .more = &abroad_switch, .blocked = no_data },
     { .text = "Hotspot", .kind = OPEN, .id = P_HOTSPOT, NO_ICON, .tag = hotspot_tag },
-    { .text = "Bluetooth", .kind = TOGGLE, .id = SET_bluetooth, NO_ICON },
+    { .text = "Bluetooth", .kind = TO_APP, .id = 0, NO_ICON, .more = &bluetooth_app, .tag = bluetooth_tag },
     { .text = "Flight mode", .kind = SWITCH, .id = 0, NO_ICON, .more = &flight_switch, .blocked = no_service },
+    { .text = "SIM", .kind = DO, .id = 0, NO_ICON, .run = unlock_sim, .tag = sim_tag, .blocked = sim_fine },
 };
 static const struct item hotspot[] = {
-    { .text = "Hotspot", .kind = TOGGLE, .id = SET_hotspot, NO_ICON, .blocked = no_data },
+    { .text = "Hotspot", .kind = SWITCH, .id = 0, NO_ICON, .more = &share_switch, .blocked = no_hotspot },
     { .text = "Name", .kind = TEXT, .id = TEXT_hotspot_name, NO_ICON },
     { .text = "Password", .kind = TEXT, .id = TEXT_hotspot_password, NO_ICON, .tag = no_password },
     { .text = "Show join code", .kind = OPEN, .id = P_CODE, NO_ICON },
@@ -590,6 +620,7 @@ static bool text_key(const struct item *item, enum handset_key key, int64_t now)
         else if (!n) editor.error = "Give it a name";
         else {
             setting_text_set(item->id, text);
+            tell_hotspot();
             --top;
         }
     }
@@ -681,12 +712,11 @@ static void about_draw(void)
     const struct phone *s = os_phone();
     struct power_display d = power_format(&s->power);
     static const char *const network_state[] = { "Not registered", "Home network", "Searching", "Refused", "Unknown", "Roaming" };
-    static const char *const sim[] = { "No SIM", "Locked", "Ready", "Blocked" };
     struct phone_status c = cell();
     ui_text(UI_PAD, 42, UI_W - 2*UI_PAD, UI_LEFT, UI_BOLD, UI_INK, "OpenFlip " OPENFLIP_VERSION);
     const char *lines[][2] = {
         { "Phone", "Nokia 2720 Flip" },
-        { "SIM", c.known && c.sim >= 0 && c.sim < COUNT(sim) ? sim[c.sim] : "Unknown" },
+        { "SIM", sim_tag() },
         { "Network", c.known && c.registration >= 0 && c.registration < COUNT(network_state) ?
                      network_state[c.registration] : "Unknown" },
         { "Battery", d.battery },

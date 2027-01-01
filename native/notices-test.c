@@ -1,4 +1,5 @@
 #include "test.h"
+#include "device/fake.h"
 #include "notices.h"
 #include "phone/fake.h"
 #include "platform.h"
@@ -50,10 +51,11 @@ void notices_test(void)
     CHECK(s.page == HOME);
 
     // Low battery tells once, and goes when the charger is in.
-    s.power = (struct power_snapshot){ .present = 1, .capacity = 14 };
+    fake_device.battery = 14;
+    fake_device.battery_low = 1;
     now = wait_ms(&s, now, 300);
     CHECK(notice_count() == 1);
-    s.power.usb_online = 1;
+    fake_device.battery_low = 0;
     now = wait_ms(&s, now, 100);
     CHECK(!notice_count());
 }

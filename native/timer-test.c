@@ -1,4 +1,5 @@
 #include "test.h"
+#include "device/fake.h"
 #include "notices.h"
 #include "phone/fake.h"
 #include "platform.h"

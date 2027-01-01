@@ -182,7 +182,7 @@ and uses exactly one modem. With two it says "unknown".
 
 `org.openflip.Device1` at `/org/openflip/Device1` does what needs more rights.
 It's written separately. Calls and texts work without it, but without sound on
-the real phone. The shell [asks it for other things](phone-platform.md#sounds-vibration-and-the-torch).
+the real phone. The shell [asks it for other things](phone-platform.md#sounds-and-vibration).
 
 | Method | When |
 | --- | --- |

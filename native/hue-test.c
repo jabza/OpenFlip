@@ -17,11 +17,12 @@ enum { KITCHEN = 1, HALLWAY, DESK, NEW, TAKEN };
 static int64_t switching(struct phone *s, int64_t now)
 {
     // Everything is off at first. OK turns Bluetooth on.
-    setting_set(SET_bluetooth, 0);
+    radio_set(DEVICE_BT, false);
+    hardware_tick(now);
     CHECK(os_open(s, tool_find("hue"), now));
     frame(s, "hue-bluetooth", now);
     press(s, "o", now);
-    CHECK(setting(SET_bluetooth) && light(KITCHEN).state == HUE_CONNECTING);
+    CHECK(radio_on(DEVICE_BT) && light(KITCHEN).state == HUE_CONNECTING);
     frame(s, "hue-connecting", now);
 
     // OK on a light that isn't there yet switches it once it is.
@@ -168,6 +169,5 @@ void hue_test(void)
     CHECK(hue_scanning());
     press(&s, "e", now);
     CHECK(!hue_scanning());
-    setting_set(SET_bluetooth, 0);
     fake_hue_start();
 }

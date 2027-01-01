@@ -73,7 +73,7 @@ until the clock is really set.
 fits the SIM network's country and offset. In a country with several zones, or
 when the two don't fit, it may not know one. Settings doesn't show it yet.
 
-## Sounds, vibration and the torch
+## Sounds and vibration
 
 One thread plays the tones and talks to the system service, so a card or service
 that hangs never holds up a key. It sleeps when nothing plays.
@@ -95,7 +95,23 @@ later, it's told the present state.
 | `AudioRoute(s)` | `ring` before a sound, `default` after it |
 | `Vibrate(u on, u off, u repeats)` | For one round at a time, in ms. `0, 0, 0` stops |
 | `Inhibit(s "alert") → h` | Held while something rings or vibrates |
-| `Torch(b)`, `WakeAt(t)` | When they change. 0 clears the wake time |
+
+## The rest of the hardware
+
+[hardware.c](../native/hardware.c) keeps one client of the same service for the
+screens: [client.h](../native/device/client.h). It reads the radios and the
+battery, and sends brightness, the keypad light, the media volume, the torch, the
+wake time, Wi-Fi, Bluetooth, the hotspot and switching off. Only the shell's main
+loop uses it, and no call waits, except for `Inhibit("screen")` with 0.2 seconds
+at most. That one is held while a display is lit. The display goes dark first,
+and then the phone may sleep.
+
+On the PC, in the simulator and in the tests, [fake.c](../native/device/fake.c)
+stands in for the service. There a Wi-Fi password of zeros is wrong.
+
+Without the service, Settings says "Not available yet" and the torch stays dark.
+When the battery is nearly empty, the service switches the phone off and the
+screen says so before.
 
 ## Tests on a PC
 

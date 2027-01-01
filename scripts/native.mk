@@ -13,8 +13,8 @@ PHONE := $(WORK)/openflip-phone
 # The same screens make two programs. The one for the phone talks to its services.
 # The test program simulates them, so it also runs in the emulator.
 TEST := $(OPENFLIP_NATIVE_BINARY)-test
-REAL := native/platform.c native/platform-alert.c native/phone/link.c native/phone/records.c native/hue/bluez.c
-FAKE := $(wildcard native/*-test.c) native/platform-fake.c native/phone/fake.c native/hue/fake.c
+REAL := native/platform.c native/platform-alert.c native/phone/link.c native/phone/records.c native/hue/bluez.c native/device/client.c
+FAKE := $(wildcard native/*-test.c) native/platform-fake.c native/phone/fake.c native/hue/fake.c native/device/fake.c
 SRC := $(filter-out native/wifi-%.c native/platform%.c native/%-test.c,$(wildcard native/*.c)) \
        $(wildcard native/tools/*.c native/ui/*.c) native/phone/match.c \
        native/update/client.c native/update/fake.c native/update/label.c
@@ -97,7 +97,7 @@ $(ALSA):
 	$(MAKE) -C "$(WORK)/rootfs" alsa-lib
 
 $(OBJ)/device/audio.o: $(ALSA)
-$(DEVICE_OBJS) $(OBJ)/device/client.o: $(SYSTEMD) | $(OBJ)/device
+$(DEVICE_OBJS) $(OBJ)/device/client.o $(OBJ)/device/fake.o: $(SYSTEMD) | $(OBJ)/device
 $(OBJ)/device:
 	mkdir -p "$@"
 
