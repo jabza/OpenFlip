@@ -9,6 +9,7 @@
 #include <sys/reboot.h>
 #include <sys/stat.h>
 #include <sys/sysmacros.h>
+#include <termios.h>
 #include <unistd.h>
 
 static _Noreturn void stop(const char *what, int error)
@@ -30,6 +31,7 @@ int main(void)
     setvbuf(stdout, NULL, _IONBF, 0);
 #ifdef PANIC
     puts("OPENFLIP_UPDATE_PANIC");
+    tcdrain(STDOUT_FILENO);   /* or the panic can come before the line is out */
     return 1;   /* the kernel panics and restarts */
 #endif
     int rc = slot_root(root);
