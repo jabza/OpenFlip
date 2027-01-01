@@ -108,7 +108,7 @@ static void test_editor(void)
 {
     struct setup s = {0};
     bool covered[128] = {false};
-    for (int mode = LOWER; mode <= NUMBER; ++mode) {
+    for (int mode = LOWER; mode <= UPPER; ++mode) {
         for (int digit = 0; digit < 10; ++digit) {
             change_page(&s, NAME);
             s.mode = mode;
@@ -283,8 +283,8 @@ int main(void)
     lv_display_set_buffers(display, pixels, NULL, sizeof pixels, LV_DISPLAY_RENDER_MODE_FULL);
     enum handset_key manual[] = {
         HS_DOWN, HS_OK, HS_DIGIT_2, HS_HASH, HS_DIGIT_2, HS_DIGIT_2, HS_STAR, HS_OK, HS_OK,
-        HS_HASH, HS_HASH, HS_DIGIT_1, HS_DIGIT_2, HS_DIGIT_3, HS_DIGIT_4,
-        HS_DIGIT_5, HS_DIGIT_6, HS_DIGIT_7, HS_DIGIT_8, HS_OK, HS_OK
+        HS_HOLD_1, HS_HOLD_2, HS_HOLD_3, HS_HOLD_4,
+        HS_HOLD_5, HS_HOLD_6, HS_HOLD_7, HS_HOLD_8, HS_OK, HS_OK
     };
     scan_result = -1;
     fail_once = true;
@@ -293,8 +293,8 @@ int main(void)
     scan_result = 12;
     fail_once = false;
     enum handset_key listed[] = {
-        HS_RIGHT_SOFT, HS_UP, HS_UP, HS_OK, HS_HASH, HS_HASH, HS_DIGIT_1,
-        HS_DIGIT_2, HS_DIGIT_3, HS_DIGIT_4, HS_DIGIT_5, HS_DIGIT_6, HS_DIGIT_7, HS_DIGIT_8, HS_OK
+        HS_RIGHT_SOFT, HS_UP, HS_UP, HS_OK, HS_HOLD_1,
+        HS_HOLD_2, HS_HOLD_3, HS_HOLD_4, HS_HOLD_5, HS_HOLD_6, HS_HOLD_7, HS_HOLD_8, HS_OK
     };
     play(listed, sizeof listed / sizeof *listed, 0);
     assert(scans == 2 && joins == 1);
