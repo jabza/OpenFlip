@@ -28,12 +28,17 @@ struct phone_status {
     int registration; // 3GPP code: 1 home, 5 roaming, 2 searching, 3 denied.
     int signal;       // 0..100
     int tries;        // Attempts left for the PIN, or the PUK when blocked.
-    int data;
+    int data;         // Off means the owner's choice. Connecting includes waiting
+                      // for a network or for the radio.
     char operator_name[32];
 };
 void phone_status(struct phone_status *out);
 void phone_radio(bool on);
 void phone_data(bool on);
+// The access point for mobile data. Without a name the network picks its own.
+struct phone_apn { char name[101], user[65], password[65]; bool roaming; };
+void phone_apn(struct phone_apn *out);
+void phone_apn_save(const struct phone_apn *apn);
 // Each call spends one attempt. Never repeat one without a new key press.
 void phone_unlock(const char *pin);
 void phone_unblock(const char *puk, const char *pin);
@@ -57,7 +62,10 @@ int phone_calls(struct phone_call out[PHONE_CALLS]);
 enum phone_route { ROUTE_EARPIECE, ROUTE_SPEAKER, ROUTE_HEADSET, ROUTE_BLUETOOTH };
 struct phone_audio { enum phone_route route; bool muted; };
 struct phone_audio phone_audio(void);
-bool phone_dial(const char *number); // False if this can't be dialled at all.
+// False if this can't be dialled at all. An emergency number also works without
+// a SIM or a PIN. If the radio is off, it turns it on and leaves it on.
+bool phone_dial(const char *number);
+bool phone_emergency(const char *number);
 void phone_answer(unsigned id);      // Holds an active call first.
 void phone_hang_up(unsigned id);     // Also declines. 0 ends every call.
 void phone_swap(void);
@@ -96,7 +104,7 @@ enum sms_state { SMS_RECEIVED, SMS_SENDING, SMS_SENT, SMS_DELIVERED, SMS_FAILED 
 struct sms {
     int64_t id, when;
     enum sms_state state;
-    char text[PHONE_TEXT]; // UTF-8
+    char text[PHONE_TEXT]; // UTF-8. Empty for a picture or settings message.
 };
 int phone_sms_count(const char *number);
 bool phone_sms(const char *number, int back, struct sms *out); // 0 is the newest.

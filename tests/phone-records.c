@@ -43,7 +43,7 @@ static void texts(void)
 {
     struct conversation *list;
     struct sms m;
-    char number[PHONE_NUMBER], path[64], draft[PHONE_TEXT];
+    char number[PHONE_NUMBER], draft[PHONE_TEXT];
     assert(records_text_received(&w, "+447700900123", "Hi", 1000) == RECEIVED_NOW);
     assert(records_text_received(&w, "+447700900123", "Hi", 1000) == RECEIVED_BEFORE);
     assert(records_text_received(&w, "+447700900123", "Hi", 2000) == RECEIVED_NOW);
@@ -59,8 +59,8 @@ static void texts(void)
     free(text);
     assert(!records_text_outgoing(&w, 1, number)); // Received, so it can't be sent again.
 
-    assert(records_text_sending(&w, id, "/sms/4") && records_text_unsent(&w, path) == id && !strcmp(path, "/sms/4"));
-    assert(records_text_result(&w, id, SMS_SENT, 200) && !records_text_unsent(&w, path));
+    assert(!records_text_retry(&w, id) && records_texts_unsent(&w) && records_text_retry(&w, id));
+    assert(records_text_result(&w, id, SMS_SENT, 200) && !records_text_retry(&w, id));
     assert(!records_text_report(&w, "07700900123", 201, SMS_DELIVERED));
     assert(!records_text_report(&w, "07700900999", 200, SMS_DELIVERED));
     assert(records_text_report(&w, "447700900123", 200, SMS_DELIVERED) == id);
@@ -102,7 +102,7 @@ static void calls(void)
     assert(records_call_answered(&w, id, RECORD_IN, 77) && !records_call_find(&w, "/call/2", &open));
     assert(records_call_find(&w, "/call/1", &open) && open.id == id && open.since == 77 && open.kind == RECORD_IN);
     assert(records_call_find(&w, "", &open) && open.id == id && !strcmp(open.number, "0800"));
-    assert(records_call_delete(&w, 0) && records_call_end(&w, id, RECORD_IN, 61) && !records_call_find(&w, "", &open));
+    assert(!records_calls_close(&w, (int64_t[5]){0, id}) && records_call_delete(&w, 0) && records_call_end(&w, id, RECORD_IN, 61) && !records_call_find(&w, "", &open));
     assert(records_calls(&r, 0, list, 3) == 1 && list[0].seconds == 61 && list[0].seen && list[0].when == 50);
     for (int i = 0; i < RECORDS_CALLS + 5; ++i) {
         id = records_call_begin(&w, "", RECORD_MISSED, i);

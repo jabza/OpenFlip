@@ -22,7 +22,7 @@ static const char *const versions[] = {
     " draft TEXT NOT NULL DEFAULT '', drafted INTEGER NOT NULL DEFAULT 0);"
     "CREATE TABLE texts(id INTEGER PRIMARY KEY AUTOINCREMENT, thread INTEGER NOT NULL,"
     " time INTEGER NOT NULL, state INTEGER NOT NULL, seen INTEGER NOT NULL,"
-    " reference INTEGER NOT NULL DEFAULT -1, path TEXT NOT NULL DEFAULT '', text TEXT NOT NULL);"
+    " reference INTEGER NOT NULL DEFAULT -1, text TEXT NOT NULL);"
     "CREATE INDEX texts_thread ON texts(thread, id);"
     "CREATE INDEX texts_unread ON texts(thread) WHERE seen=0;"
     // Path is empty once the call is over. Since is its monotonic answer time.
@@ -90,15 +90,18 @@ static bool commit(struct records *r, bool ok)
     return false;
 }
 
-// Never ends in the middle of a character.
-static void copy(char *out, int size, sqlite3_stmt *query, int column)
+void records_copy(char *out, int size, const char *text)
 {
-    const char *text = (const char *)sqlite3_column_text(query, column);
     int n = text ? (int)strlen(text) : 0;
     if (n >= size)
         for (n = size - 1; n && (text[n] & 0xc0) == 0x80;) --n;
     if (n) memcpy(out, text, n);
     out[n] = 0;
+}
+
+static void copy(char *out, int size, sqlite3_stmt *query, int column)
+{
+    records_copy(out, size, (const char *)sqlite3_column_text(query, column));
 }
 
 static bool connect(struct records *r)
@@ -276,14 +279,20 @@ int64_t records_text_send(struct records *r, const char *number, const char *tex
     return commit(r, id) ? id : 0;
 }
 
-bool records_text_sending(struct records *r, int64_t id, const char *path)
+bool records_text_retry(struct records *r, int64_t id)
 {
-    return RUN(r, "UPDATE texts SET state=?, path=? WHERE id=?", "isi", (int64_t)SMS_SENDING, path, id);
+    return RUN(r, "UPDATE texts SET state=? WHERE id=? AND state=?", "iii", (int64_t)SMS_SENDING, id,
+               (int64_t)SMS_FAILED) && sqlite3_changes(r->db) == 1;
+}
+
+bool records_texts_unsent(struct records *r)
+{
+    return RUN(r, "UPDATE texts SET state=? WHERE state=?", "ii", (int64_t)SMS_FAILED, (int64_t)SMS_SENDING);
 }
 
 bool records_text_result(struct records *r, int64_t id, enum sms_state state, unsigned reference)
 {
-    return RUN(r, "UPDATE texts SET state=?, reference=?, path='' WHERE id=?", "iii",
+    return RUN(r, "UPDATE texts SET state=?, reference=? WHERE id=?", "iii",
                (int64_t)state, (int64_t)reference, id);
 }
 
@@ -295,18 +304,6 @@ int64_t records_text_report(struct records *r, const char *number, unsigned refe
                                     " ORDER BY id DESC LIMIT 1", "iii", thread(r, number),
                                     (int64_t)reference, (int64_t)SMS_SENT), 0);
     return id && RUN(r, "UPDATE texts SET state=? WHERE id=?", "ii", (int64_t)state, id) ? id : 0;
-}
-
-int64_t records_text_unsent(struct records *r, char path[64])
-{
-    int64_t id = 0;
-    sqlite3_stmt *query = ask(r, "SELECT id, path FROM texts WHERE state=? LIMIT 1", "i", (int64_t)SMS_SENDING);
-    if (row(query)) {
-        id = sqlite3_column_int64(query, 0);
-        copy(path, 64, query, 1);
-    }
-    finish(r, query);
-    return id;
 }
 
 char *records_text_outgoing(struct records *r, int64_t id, char number[PHONE_NUMBER])
@@ -440,6 +437,13 @@ bool records_call_find(struct records *r, const char *path, struct records_call 
     }
     finish(r, query);
     return found;
+}
+
+bool records_calls_close(struct records *r, const int64_t except[RECORDS_OPEN])
+{
+    return RUN(r, "UPDATE calls SET path='', seen=kind<>? WHERE path<>'' AND id NOT IN (?,?,?,?,?)", "iiiiii",
+               (int64_t)RECORD_MISSED, except[0], except[1], except[2], except[3], except[4]) &&
+           sqlite3_changes(r->db) > 0;
 }
 
 bool records_calls_seen(struct records *r) { return RUN(r, "UPDATE calls SET seen=1 WHERE seen=0", ""); }
