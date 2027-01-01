@@ -208,12 +208,12 @@ static void portrait_luma(const uint8_t *rgb, uint8_t *gray)
     }
 }
 
-// Brighten the scanner's view towards a mid-grey average, over a few frames so
+// Lift a dim scanner view towards a fairly dark average, over a few frames so
 // it doesn't flicker. Black and white stay put, so nothing clips. Only what is
 // shown changes. Decoding reads the camera's own levels.
 static void scanner_tone(struct nokia_worker *n, const uint8_t *rgb)
 {
-    enum { TARGET = 120, MOST = 6 * 256, STEP = 8 };
+    enum { TARGET = 95, MOST = 4 * 256, STEP = 8 };
     unsigned sum = 0;
     for (unsigned y = 0; y < RAW_H; y += STEP)
         for (unsigned x = 0; x < RAW_W; x += STEP) {
