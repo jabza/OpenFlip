@@ -42,6 +42,8 @@ It replaces WebKit's own spatial navigation. That skips everything inside shadow
 
 Typing uses the phone's own [editor](../native/ui.h). It sits in a bar under the page, and the page gets every letter as a keystroke. Passwords show as stars and stay out of the messages from the host.
 
+Keys may come faster than a page can follow. The host therefore passes them on one at a time, in order. A number key that follows OK waits until the tap has landed. If that opened a field, the key goes back to the shell, which knows its letter. An arrow key waits until the page has every letter typed before it.
+
 ## What a site learns about the phone
 
 WebKit calls itself `like Android 4.4` on small screens and a Linux PC elsewhere. Google Maps turns the first away as too old, and YouTube sends its large desktop page to the second. OpenFlip says what it is: `Mozilla/5.0 (Linux; armv7l) AppleWebKit/… Version/60.5 Mobile Safari/605.1.15`. `CHASSIS=handset` in [machine-info](../board/armv7/overlay/etc/machine-info) tells WebKit that it runs on a phone.

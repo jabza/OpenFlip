@@ -30,8 +30,6 @@ def check(listener, probe, case):
                 assert not select.select([peer], [], [], .05)[0]
                 peer.send(answer)
             elif case == "early-answer":
-                peer.send(initial)
-                assert peer.recv(2) == b"\x02"
                 peer.send(answer)
             elif case == "frame":
                 peer.send(initial + b"x")

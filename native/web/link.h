@@ -19,6 +19,8 @@
 //   u BF\nURL\nTITLE   the page. B and F are 1 if it can go back or forward
 //   e              no field has the focus
 //   e KIND TOP BOTTOM CARET MORE\nTEXT   a field, with the line around the caret
+//   k KEY AGE      a number key that came before its field was known, and how
+//                  many ms ago. Only the shell knows which letter it means
 //   q KIND ...     a question, and q alone withdraws it
 //   x CODE\nURL    the page can't be shown
 //   f N, m N       full screen, and sound playing

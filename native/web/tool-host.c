@@ -278,6 +278,9 @@ G_DEFINE_TYPE(KeypadInput, keypad_input, WEBKIT_TYPE_INPUT_METHOD_CONTEXT)
 static struct { char kind, *line; int top, bottom, caret; bool more; } field;
 enum { LINE_BEFORE = 400, LINE_AFTER = 200 };
 
+#define WORLD "openflip"
+static void step_next(void);
+
 static gboolean tell_field(gpointer unused)
 {
     (void)unused;
@@ -285,6 +288,7 @@ static gboolean tell_field(gpointer unused)
     if (!keypad.field) tell(g_strdup("e"));
     else tell(g_strdup_printf("e%c %d %d %d %d\n%s", field.kind, field.top, field.bottom, field.caret, field.more,
                               field.line ? field.line : ""));
+    step_next();
     return G_SOURCE_REMOVE;
 }
 
@@ -394,6 +398,38 @@ static bool warm_budget(void)
     return available_kib >= 128 * 1024;
 }
 
+// WebKit gives the page one key event at a time, the next when it is done with
+// the last. Scripts and taps don't wait for those, so the end of a word could
+// come too late for its field. As many round trips as there were key events
+// show that all of them have arrived.
+static int strokes;
+
+static void stroke_done(GObject *view, GAsyncResult *result, gpointer data)
+{
+    (void)data;
+    g_autoptr(JSCValue) value = webkit_web_view_evaluate_javascript_finish(WEBKIT_WEB_VIEW(view), result, NULL);
+    strokes = value ? strokes - 1 : 0;
+    if (strokes) webkit_web_view_evaluate_javascript(web, "0", -1, WORLD, NULL, NULL, stroke_done, NULL);
+    else step_next();
+}
+
+static void stroked(int keys)
+{
+    if (!strokes && keys) webkit_web_view_evaluate_javascript(web, "0", -1, WORLD, NULL, NULL, stroke_done, NULL);
+    strokes += keys * 2;                // down and up
+}
+
+static void type(const char *text)
+{
+    web_keypad_type(surface(), text, milliseconds());
+    stroked((int)g_utf8_strlen(text, -1));
+}
+
+static void key_press(enum handset_key key)
+{
+    if (web_keypad_press(&keypad, surface(), key, milliseconds())) stroked(1);
+}
+
 static gboolean check_budget(gpointer unused)
 {
     (void)unused;
@@ -428,7 +464,7 @@ static bool perform(const char *word)
     else if (!strcmp(word, "forward")) webkit_web_view_go_forward(web);
     else if (!strcmp(word, "reload")) webkit_web_view_reload(web);
     else if (!strcmp(word, "stop")) webkit_web_view_stop_loading(web);
-    else if (!strcmp(word, "escape")) web_keypad_type(surface(), "\x1b", milliseconds());
+    else if (!strcmp(word, "escape")) type("\x1b");
     else if (!strcmp(word, "window")) wpe_toplevel_unfullscreen(wpe_view_get_toplevel(surface()));
     else if (!strcmp(word, "clear")) {
         committed = painted = false;
@@ -465,7 +501,7 @@ static bool command(const char *text)
         if (*end || number < 50 || number > 200) return false;
         webkit_web_view_set_zoom_level(web, number / 100.0);
         return true;
-    case 't': web_keypad_type(surface(), value, milliseconds()); return true;
+    case 't': type(value); return true;
     case 'a':
         if (*end || number < -1) return false;
         answer((int)number);
@@ -475,11 +511,31 @@ static bool command(const char *text)
     }
 }
 
-// The arrow keys and OK. What they do depends on the page, so each waits for
-// the answer to the one before it. A few presses may queue while a page is busy.
-#define WORLD "openflip"
-static struct { uint8_t keys[4]; int count; bool busy; } steps;
-static void step_next(void);
+// What the arrow keys and OK do depends on the page, so each waits for the
+// answer to the one before it. The number keys wait with them: after a tap on a
+// field they are letters. Some presses may queue while a page is busy.
+static struct {
+    struct { uint8_t key; uint32_t at; } keys[16];
+    int count;
+    bool busy, tapped;
+} steps;
+
+static void step_done(void)
+{
+    steps.busy = steps.tapped = false;
+    if (hidden) steps.count = 0;
+    // The shell forgot about the field when it sent the key.
+    if (keypad.field) field_changed();
+    step_next();
+}
+
+static void landed(GObject *view, GAsyncResult *result, gpointer data)
+{
+    (void)data;
+    // An error means that the tap led to another page.
+    g_autoptr(JSCValue) value = webkit_web_view_call_async_javascript_function_finish(WEBKIT_WEB_VIEW(view), result, NULL);
+    step_done();
+}
 
 static void stepped(GObject *view, GAsyncResult *result, gpointer data)
 {
@@ -487,17 +543,23 @@ static void stepped(GObject *view, GAsyncResult *result, gpointer data)
     g_autoptr(JSCValue) value = webkit_web_view_evaluate_javascript_finish(WEBKIT_WEB_VIEW(view), result, NULL);
     g_autofree char *answer = value && jsc_value_is_string(value) ? jsc_value_to_string(value) : NULL;
     double x, y;
-    steps.busy = false;
-    if (hidden) steps.count = 0;
+    if (hidden) ;
     else if (key == HS_OK && answer && sscanf(answer, "%lf %lf", &x, &y) == 2) {
         double zoom = webkit_web_view_get_zoom_level(WEBKIT_WEB_VIEW(view));
         web_keypad_tap(surface(), x * zoom, y * zoom, milliseconds());
+        steps.tapped = true;
+        webkit_web_view_call_async_javascript_function(WEBKIT_WEB_VIEW(view), "return openflip.landed()", -1,
+                                                       NULL, WORLD, NULL, NULL, landed, NULL);
+        return;
     }
-    else if (answer && !strcmp(answer, "tab")) web_keypad_tab(surface(), key == HS_UP || key == HS_LEFT, milliseconds());
+    else if (answer && !strcmp(answer, "tab")) {
+        web_keypad_tab(surface(), key == HS_UP || key == HS_LEFT, milliseconds());
+        stroked(1);
+    }
     // Nothing to go to. The page may still know what to do, as a map does.
     else if (!value || !jsc_value_is_boolean(value) || !jsc_value_to_boolean(value))
-        web_keypad_press(&keypad, surface(), key, milliseconds());
-    step_next();
+        key_press(key);
+    step_done();
 }
 
 static void step_next(void)
@@ -506,21 +568,29 @@ static void step_next(void)
         [HS_UP] = "openflip.move(0,-1)", [HS_DOWN] = "openflip.move(0,1)",
         [HS_LEFT] = "openflip.move(-1,0)", [HS_RIGHT] = "openflip.move(1,0)", [HS_OK] = "openflip.target()"
     };
-    if (steps.busy || !steps.count) return;
-    int key = steps.keys[0];
-    memmove(steps.keys, steps.keys + 1, (size_t)--steps.count);
-    steps.busy = true;
-    webkit_web_view_evaluate_javascript(web, script[key], -1, WORLD, NULL, NULL, stepped, GINT_TO_POINTER(key));
+    while (steps.count) {
+        int key = steps.keys[0].key;
+        bool step = key < (int)G_N_ELEMENTS(script) && script[key];
+        // Most fields have the focus before the tap is over.
+        if (step ? steps.busy || strokes : steps.busy && !(steps.tapped && keypad.field)) return;
+        // The shell has to hear of the field before it gets a key for it.
+        if (!step && field_timer) return;
+        uint32_t age = milliseconds() - steps.keys[0].at;
+        memmove(steps.keys, steps.keys + 1, (size_t)--steps.count * sizeof *steps.keys);
+        if (step) {
+            steps.busy = true;
+            webkit_web_view_evaluate_javascript(web, script[key], -1, WORLD, NULL, NULL, stepped, GINT_TO_POINTER(key));
+        }
+        else if (online() && keypad.field) tell(g_strdup_printf("k%d %u", key, age));
+        else key_press(key);
+    }
 }
 
 static void press(enum handset_key key)
 {
-    if ((key < HS_UP || key > HS_RIGHT) && key != HS_OK) {
-        web_keypad_press(&keypad, surface(), key, milliseconds());
-        return;
-    }
     if (steps.count == G_N_ELEMENTS(steps.keys)) return;
-    steps.keys[steps.count++] = (uint8_t)key;
+    steps.keys[steps.count].key = (uint8_t)key;
+    steps.keys[steps.count++].at = milliseconds();
     step_next();
 }
 

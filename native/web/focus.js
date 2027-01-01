@@ -13,7 +13,7 @@
         ["button", "link", "tab", "option", "checkbox", "radio", "switch", "slider", "combobox", "textbox",
             "searchbox", "menuitem", "menuitemcheckbox", "menuitemradio", "treeitem", "gridcell"].map(r => `[role=${r}]`).join();
     const CONTROLS = NAMED + ",[tabindex]";
-    let current = null, marked = null, last = null, area = null, inside = false;
+    let current = null, marked = null, last = null, area = null, inside = false, tapped = null;
 
     const parent = e => e.assignedSlot || e.parentElement || e.getRootNode().host || null;
     const holds = (a, b) => { for (; b; b = parent(b)) if (a === b) return true; return false; };
@@ -206,8 +206,16 @@
         if (inside || !current?.isConnected) return "";
         const p = point(current);
         if (p?.click) current.click();
+        else if (p) tapped = new Promise(done => {
+            addEventListener("click", () => setTimeout(done), { capture: true, once: true });
+            setTimeout(done, 500);              // it was gone before the finger came up
+        });
         return p?.click ? true : p ? `${p.x} ${p.y}` : "";
     }
 
-    globalThis.openflip = { move, target };
+    // Done when the page has dealt with the last tap, so that a field it opens
+    // has the focus by then.
+    const landed = () => tapped;
+
+    globalThis.openflip = { move, target, landed };
 })();

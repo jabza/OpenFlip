@@ -109,6 +109,18 @@ const filler = '<p style="height:900px">Text</p>';
   assert.equal(await go('d'), 'b');
   assert.equal(await page.evaluate(() => document.activeElement === document.body), true);
 
+  // The host waits for the tap to land before it hands over a letter.
+  await load('<button id=a style="height:40px">Search</button><input id=field>');
+  await page.evaluate(() => { a.onclick = () => { for (const t = performance.now(); performance.now() - t < 200;); field.focus(); }; });
+  await go('d');
+  const spot = await page.evaluate(() => openflip.target());
+  const done = page.evaluate(() => openflip.landed().then(() => document.activeElement.id));
+  await page.mouse.click(...spot.split(' ').map(Number));
+  assert.equal(await done, 'field');
+  // A tap that never clicks holds nothing up for long.
+  await page.evaluate(() => openflip.target());
+  await page.evaluate(() => openflip.landed());
+
   // Inside a frame the host sends Tab instead.
   await load('<button id=a></button><iframe id=frame srcdoc="<button>x</button>" style="height:100px"></iframe><button id=b></button>');
   assert.equal(await go('ddd'), 'a frame tab');

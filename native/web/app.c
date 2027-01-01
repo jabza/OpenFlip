@@ -712,16 +712,24 @@ static void field_settle(int64_t now)
     if (field.later && !editor.pending && now - field.typed_at >= SETTLE_MS) field_take();
 }
 
+// What the host does with a key may move the focus, so nothing is known about
+// a field until it speaks of one again. It keeps the number keys until then.
+static void page_send(enum handset_key key)
+{
+    uint8_t code = (uint8_t)key;
+    if (key >= HS_UP && key <= HS_OK) field.focused = false;
+    web_link_send(&code, 1);
+}
+
 static bool field_key(enum handset_key key, int64_t now)
 {
     static char before[FIELD_MAX];
     strcpy(before, text);
     int caret = editor.cursor;
     if (editor.symbol < 0 && (key == HS_UP || key == HS_DOWN)) {
-        uint8_t code = (uint8_t)key;
         if (ui_editor_tick(&editor, editor.due)) mirror(before, caret);
         field.typing = false;
-        web_link_send(&code, 1);
+        page_send(key);
         return true;
     }
     if (editor.symbol < 0 && key == HS_BACK && !editor.pending && !editor.cursor && (field.more || field.secret)) {
@@ -767,16 +775,14 @@ static bool page_key(enum handset_key key, int64_t now, bool *leave)
         field_open();
         return true;
     }
-    if (field.focused && ((key >= HS_DIGIT_0 && key <= HS_DIGIT_9) || (key >= HS_HOLD_0 && key <= HS_HOLD_9))) {
+    bool number = (key >= HS_DIGIT_0 && key <= HS_DIGIT_9) || (key >= HS_HOLD_0 && key <= HS_HOLD_9);
+    if (field.focused && number) {
         // A letter key on a field starts writing at once.
         field_open();
         return field_key(key, now) || true;
     }
     if (key == HS_STAR || key == HS_HASH) { zoom_step(key == HS_HASH ? 1 : -1); return false; }
-    if ((key >= HS_UP && key <= HS_OK) || (key >= HS_DIGIT_0 && key <= HS_DIGIT_9) || key == HS_HOLD_2 || key == HS_HOLD_8) {
-        uint8_t code = (uint8_t)key;
-        web_link_send(&code, 1);
-    }
+    if ((key >= HS_UP && key <= HS_OK) || number) page_send(key);
     return false;
 }
 
@@ -1054,6 +1060,13 @@ bool web_app_message(const char *packet, size_t size, int64_t now)
         if (!was && !before && field.focused && field.left_at && now - field.left_at < 400) field_open();
         if (field.typing) field_settle(now);
         return over == NOTHING && (draw_again || field.typing);
+    }
+    case 'k': {
+        int key, age;
+        if (sscanf(body, "%d %d", &key, &age) != 2 || age < 0 || !field.focused || over != NOTHING) return false;
+        if (!(key >= HS_DIGIT_0 && key <= HS_DIGIT_9) && !(key >= HS_HOLD_0 && key <= HS_HOLD_9)) return false;
+        // The time it was pressed tells a second letter from a second try.
+        return page_key(key, now - age, &(bool){false});
     }
     case 'q':
         if (!*body) {

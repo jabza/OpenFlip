@@ -777,7 +777,7 @@ static void check_web(void)
 
     // Typing stays in the phone's editor and reaches the page as keystrokes.
     CHECK(web_say("et 40 60 2 0\nab", now) == WEB_SCREEN && !KEY(HS_RIGHT) && *web_got() == HS_RIGHT);
-    CHECK(KEY(HS_OK) && !*web_got() && KEY(HS_DIGIT_2) && !*web_got());
+    CHECK(web_say("et 40 60 2 0\nab", now) == WEB_SCREEN && KEY(HS_OK) && !*web_got() && KEY(HS_DIGIT_2) && !*web_got());
     now += 800;
     CHECK(os_next(&s, now) == now && !strcmp(web_got(), "ta"));
     CHECK(KEY(HS_BACK) && !strcmp(web_got(), "t\b") && KEY(HS_LEFT) && !strcmp(web_got(), "t\x1c"));
@@ -785,6 +785,14 @@ static void check_web(void)
     CHECK(KEY(HS_HASH) && KEY(HS_DIGIT_3) && !*web_got() && KEY(HS_HASH) && !strcmp(web_got(), "tD"));
     CHECK(KEY(HS_OK) && !strcmp(web_got(), "t\n"));
     CHECK(web_say("et 40 60 0 0\n", now) == WEB_SCREEN && KEY(HS_BACK) && !*web_got());
+    CHECK(web_say("e", now) == WEB_SCREEN);
+    // Letters that came before the field was known: 2, 2 and, a second later, 2.
+    CHECK(!KEY(HS_OK) && *web_got() == HS_OK && !KEY(HS_DIGIT_2) && *web_got() == HS_DIGIT_2);
+    CHECK(web_say("k15 0", now) == WEB_SAME && web_say("et 40 60 0 0\n", now += 2000) == WEB_SCREEN);
+    CHECK(web_say("k15 1900", now) == WEB_SCREEN && web_say("k15 1700", now) == WEB_SCREEN && !*web_got());
+    CHECK(web_say("k15 100", now) == WEB_SCREEN && !strcmp(web_got(), "tb") && !*web_got() && os_typing(&s));
+    CHECK(web_say("k5 0", now) == WEB_SAME && web_say("k15", now) == WEB_SAME && web_say("k15 -1", now) == WEB_SAME);
+    CHECK(KEY(HS_RIGHT_SOFT) && KEY(HS_RIGHT_SOFT) && !strcmp(web_got(), "t\b") && KEY(HS_LEFT_SOFT));
     CHECK(web_say("e", now) == WEB_SCREEN);
     // A number takes every press at once. The symbols hold the point and plus.
     CHECK(web_say("en 40 60 0 0\n", now += 500) == WEB_SCREEN && KEY(HS_OK) && !os_typing(&s));
