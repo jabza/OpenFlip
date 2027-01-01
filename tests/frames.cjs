@@ -20,11 +20,11 @@ const mark = (pixels, name) => {
 const splash = read('splash');
 mark(splash, 'splash');
 const typed = names.filter(n => n.startsWith('type-')).sort();
-assert.ok(typed.length > 18);
+assert.ok(typed.length > 8);
 typed.forEach((name, i) => {
-  const step = read(name), column = 59 + 7 * Math.min(i, 18);
+  const step = read(name), column = 94 + 7 * Math.min(i, 8);
   assert.ok(step.subarray(0, 280*480).equals(splash.subarray(0, 280*480)), name + ' mark stays fixed');
-  if (i <= 18) assert.equal(step.readUInt16LE(2 * (288*240 + column)), 0xffff, 'cursor follows character ' + i);
+  if (i <= 8) assert.equal(step.readUInt16LE(2 * (288*240 + column)), 0xffff, 'cursor follows character ' + i);
   assert.ok(step.subarray(310*480).every(byte => !byte), name + ' clear bottom margin');
 });
 execFileSync('python3', [path.join(__dirname, '../scripts/frame-png.py'), folder]);

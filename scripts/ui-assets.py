@@ -100,6 +100,12 @@ ICONS = {
     "language": ("languages", "languages"),
     "play": ("play", "play"),
     "pause": ("pause", "pause"),
+    "food": ("=food", "utensils"),
+    "bookmark": ("bookmark", "bookmark"),
+    "zoom": ("zoom-in", "zoom-in"),
+    "shuffle": ("shuffle", "shuffle"),
+    "link": ("link", "link"),
+    "home": ("home", "house"),
 }
 BASE = 0xE000
 # Hand-drawn on the same 12 x 12 cells where the set has no match.
@@ -111,6 +117,8 @@ CALL_IN = ["...#", "#.#.", "##..", "###."]
 CALL_MISSED = ["#..#", ".##.", ".##.", "#..#"]
 BLUETOOTH = ["............", ".....##.....", ".....#.#....", ".....#..#...", "..#..#..#...", "...#.#.#....",
              "....##......", "....##......", "...#.#.#....", "..#..#..#...", ".....#..#...", ".....#.#...."]
+FOOD = [".#.#.#...##.", ".#.#.#..###.", ".#.#.#..###.", ".#.#.#..###.", ".#####..###.", "..###...###.",
+        "...#....###.", "...#.....#..", "...#.....#..", "...#.....#..", "...#.....#..", "...#.....#.."]
 # ASCII, Latin-1, Latin Extended-A, punctuation, currency and arrows.
 TEXT = [(0x20, 0x7E), (0xA0, 0x17F), (0x2013, 0x2014), (0x2018, 0x201A), (0x201C, 0x201E), (0x2020, 0x2022),
         (0x2026, 0x2026), (0x20AC, 0x20AC), (0x2190, 0x2193), (0x2212, 0x2212)]
@@ -169,6 +177,8 @@ def drawn(name):
         return BLUETOOTH
     if name == "plane":
         return PLANE
+    if name == "food":
+        return FOOD
     sign = {"call_in": CALL_IN, "call_missed": CALL_MISSED}[name]
     return [row[:7] + sign[y - 1] + row[11:] if 1 <= y <= 4 else row for y, row in enumerate(CALL)]
 

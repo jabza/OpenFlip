@@ -54,6 +54,7 @@ void ui_box(int x, int y, int w, int h, enum ui_tone tone);      // outline
 void ui_bar(int x, int y, int w, int h, int value, int max);     // level or progress
 void ui_dots(int y, int filled, int total);               // centred PIN progress
 void ui_icon(int x, int y, enum ui_size size, enum ui_icon icon, enum ui_tone tone);
+void ui_qr(int x, int y, int size, const char *text);    // black on a white field
 // An empty, offline or unavailable screen. Detail may be NULL.
 void ui_empty(enum ui_icon icon, const char *title, const char *detail);
 // A question with its consequence. The centre key confirms.

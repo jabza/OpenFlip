@@ -93,9 +93,9 @@ static void home(void)
     ui_status.missed = ui_status.unread = 0;
     CHECK(frame(&s, "cover-home", 3442) != cover);
     s.closed = false;
-    setting_set(SET_rain, 2);
-    CHECK(!os_rains(&s) && frame(&s, "home-still", 3442) != rain);
     setting_set(SET_rain, 0);
+    CHECK(!os_rains(&s) && frame(&s, "home-still", 3442) != rain);
+    setting_set(SET_rain, 1);
 
     // Every shortcut, and back to Home.
     press(&s, "o", 0);

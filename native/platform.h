@@ -9,6 +9,10 @@
 // Use localtime_r and mktime for anything shown or chosen in local time.
 int64_t wall_clock(int64_t now);
 
+bool clock_set(int64_t wall_ms);
+// The POSIX rule is enough for localtime_r. The name is for what needs one.
+void zone_set(const char *rule, const char *name);
+
 // Small private files, such as the list of alarms. A save replaces the whole
 // file or, after a power cut, leaves the old one. Load returns the size, or -1.
 int store_load(const char *name, void *data, int size);

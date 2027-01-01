@@ -9,7 +9,16 @@ static const struct { const char *name; int first, low, high; } table[] = {
     SETTINGS(X)
 #undef X
 };
+static const char *const text_names[] = {
+#define X(name, size) #name,
+    TEXTS(X)
+#undef X
+};
+#define X(name, size) _Static_assert(size < TEXT_SIZE, #name);
+TEXTS(X)
+#undef X
 static int values[SETTING_COUNT];
+static char texts[TEXT_COUNT][TEXT_SIZE];
 static bool loaded;
 static void (*listener)(enum setting id, int value);
 enum { FILE_SIZE = 1400 };
@@ -17,6 +26,7 @@ enum { FILE_SIZE = 1400 };
 static void defaults(void)
 {
     for (int i = 0; i < SETTING_COUNT; ++i) values[i] = table[i].first;
+    memset(texts, 0, sizeof texts);
     loaded = true;
 }
 
@@ -46,7 +56,22 @@ static void save(void)
     for (int i = 0; i < SETTING_COUNT; ++i)
         if (values[i] != table[i].first)
             n += snprintf(text + n, sizeof text - n, "%s=%d\n", table[i].name, values[i]);
+    for (int i = 0; i < TEXT_COUNT; ++i)
+        if (*texts[i]) n += snprintf(text + n, sizeof text - n, "%s=%s\n", text_names[i], texts[i]);
     store_save("settings", text, n);
+}
+
+const char *setting_text(enum setting_text id)
+{
+    if (!loaded) defaults();
+    return texts[id];
+}
+
+void setting_text_set(enum setting_text id, const char *text)
+{
+    if (strchr(text, '\n') || !strcmp(setting_text(id), text)) return;
+    snprintf(texts[id], sizeof texts[id], "%s", text);
+    save();
 }
 
 void setting_set(enum setting id, int value)
@@ -69,6 +94,8 @@ void settings_load(void)
         char *value = strchr(line, '='), *end;
         if (!value) continue;
         *value++ = 0;
+        for (int i = 0; i < TEXT_COUNT; ++i)
+            if (!strcmp(text_names[i], line)) snprintf(texts[i], sizeof texts[i], "%s", value);
         long number = strtol(value, &end, 10);
         if (end == value || *end) continue;
         int id = setting_find(line);

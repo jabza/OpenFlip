@@ -81,7 +81,6 @@ $(PC)/lvgl/lib/liblvgl.a: native/lv_conf.h | $(LVGL)/CMakeLists.txt
 		-DCONFIG_LV_BUILD_DEMOS=OFF -DCONFIG_LV_USE_THORVG_INTERNAL=OFF
 	cmake --build $(PC)/lvgl --target lvgl -j$(JOBS)
 pc: $(PC)/lvgl/lib/liblvgl.a
-	python3 scripts/brand-header.py > $(PC)/brand.h
 	python3 scripts/web-tools-header.py > $(PC)/web-tools.h
 	$(CC) -std=c11 -Wall -Wextra -Werror -O1 -g -fsanitize=address,undefined -DOPENFLIP_PC \
 		-I$(LVGL) -I$(PC) -Inative -DLV_CONF_INCLUDE_SIMPLE -DLV_LVGL_H_INCLUDE_SIMPLE \

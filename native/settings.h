@@ -8,7 +8,7 @@
 #define SETTINGS(X) \
     X(theme, 0, 0, 2) \
     X(large_text, 0, 0, 1) \
-    X(rain, 0, 0, 2)                /* 0 reveals the time, 1 falls, 2 off */ \
+    X(rain, 1, 0, 1)                /* behind the clock in Matrix */ \
     X(brightness, 10, 1, 14) \
     X(keypad_light, 1, 0, 1) \
     X(screen_off, 30, 10, 300)      /* seconds */ \
@@ -37,12 +37,27 @@
     X(lock_notices, 1, 0, 1)        /* counts of what is waiting */ \
     X(update_auto, 1, 0, 1)
 
+// Short texts. name, longest length in bytes.
+#define TEXTS(X) \
+    X(hotspot_name, 32) \
+    X(hotspot_password, 63)
+
 enum setting {
 #define X(name, ...) SET_##name,
     SETTINGS(X)
 #undef X
     SETTING_COUNT
 };
+
+enum setting_text {
+#define X(name, ...) TEXT_##name,
+    TEXTS(X)
+#undef X
+    TEXT_COUNT
+};
+enum { TEXT_SIZE = 64 };
+const char *setting_text(enum setting_text id);              // "" at first
+void setting_text_set(enum setting_text id, const char *text); // No line breaks
 
 int setting(enum setting id);
 int setting_find(const char *name);              // -1 if there is none

@@ -80,5 +80,11 @@ enum ui_icon {
     UI_ICON_LANGUAGE,
     UI_ICON_PLAY,
     UI_ICON_PAUSE,
+    UI_ICON_FOOD,
+    UI_ICON_BOOKMARK,
+    UI_ICON_ZOOM,
+    UI_ICON_SHUFFLE,
+    UI_ICON_LINK,
+    UI_ICON_HOME,
     UI_ICONS
 };

@@ -1,3 +1,4 @@
+#define _POSIX_C_SOURCE 200809L
 // Nothing is saved, played or woken. For the PC build and the simulator.
 #include "platform.h"
 #include <stdlib.h>
@@ -42,6 +43,25 @@ int64_t fake_wall_offset;
 int64_t wall_clock(int64_t now)
 {
     return fake_wall_offset ? now + fake_wall_offset : (int64_t)time(NULL) * 1000;
+}
+
+static int64_t since_start(void)
+{
+    struct timespec t;
+    clock_gettime(CLOCK_MONOTONIC, &t);
+    return (int64_t)t.tv_sec * 1000 + t.tv_nsec / 1000000;
+}
+int64_t (*fake_now)(void) = since_start; // A script runs on a clock of its own.
+bool clock_set(int64_t wall_ms)
+{
+    fake_wall_offset = wall_ms - fake_now();
+    return true;
+}
+void zone_set(const char *rule, const char *name)
+{
+    (void)name;
+    setenv("TZ", rule, 1);
+    tzset();
 }
 
 enum alert fake_alert;

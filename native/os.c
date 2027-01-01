@@ -208,7 +208,7 @@ bool os_key(struct phone *s, enum handset_key key, int64_t now)
 
 bool os_rains(const struct phone *s)
 {
-    return setting(SET_theme) == UI_MATRIX && setting(SET_rain) != 2 && !s->call &&
+    return setting(SET_theme) == UI_MATRIX && setting(SET_rain) && !s->call &&
            (s->closed || (s->page == HOME && !s->locked));
 }
 
@@ -224,7 +224,6 @@ static int strip_y, strip_h;
 
 void os_rain(const struct phone *s, int64_t now)
 {
-    falling = setting(SET_rain) == 1;
     rain(ui_frame(), (uint32_t)(now - rain_from), s->closed);
     memcpy(ui_frame() + strip_y*UI_W, strip, sizeof *strip * UI_W * strip_h);
 }
@@ -363,7 +362,8 @@ int64_t os_next(const struct phone *s, int64_t now)
 }
 
 // One timer per character or blink edge. Avoid continuous early-boot redraws.
-#define CAPTION "OpenFlip " OPENFLIP_VERSION
+// No version: the bootloader holds the last of these frames and isn't updated.
+#define CAPTION "OpenFlip"
 enum { TYPE_STEP_MS = 34, CURSOR_HALF_MS = 540, LETTERS = sizeof CAPTION - 1, TYPE_MS = TYPE_STEP_MS*LETTERS };
 _Static_assert(LETTERS <= 30, "splash caption must fit the display");
 

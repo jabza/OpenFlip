@@ -25,7 +25,6 @@ QR_LIB := $(QR)/libquirc.a
 $(OBJ)/qr/camera.o $(OBJ)/qr/decoder.o: $(QR_LIB) | $(OBJ)/qr
 $(QR_LIB): scripts/qr-build.sh
 	bash $< "$(realpath $(WORK)/rootfs)/.." "$(QR)"
-$(OBJ)/wifi-setup.o: $(WORK)/brand.h
 endif
 OBJS := $(patsubst native/%.c,$(OBJ)/%.o,$(SRC))
 
@@ -39,16 +38,13 @@ $(OPENFLIP_NATIVE_BINARY): $(OBJS) $(LIB) $(SYSTEMD) $(QR_LIB)
 $(SYSTEMD):
 	$(MAKE) -C "$(WORK)/rootfs" systemd
 
-$(WORK)/brand.h: scripts/brand-header.py simulator/brand.js
-	python3 $< > $@.tmp && mv $@.tmp $@
-
 $(WORK)/web-tools.h: scripts/web-tools-header.py simulator/web-tools.js
 	python3 $< > $@.tmp && mv $@.tmp $@
 
 $(OBJ) $(OBJ)/phone $(OBJ)/probe $(OBJ)/qr $(OBJ)/tools $(OBJ)/ui:
 	mkdir -p "$@"
 
-$(OBJ)/shell.o $(OBJ)/os.o $(OBJ)/ui.o $(OBJ)/tools.o: $(WORK)/brand.h $(WORK)/web-tools.h
+$(OBJ)/shell.o $(OBJ)/tools.o: $(WORK)/web-tools.h
 $(patsubst native/%.c,$(OBJ)/%.o,$(wildcard native/ui/*.c)): | $(OBJ)/ui
 $(OBJ)/phone/client.o: $(SYSTEMD) | $(OBJ)/phone
 $(patsubst native/%.c,$(OBJ)/%.o,$(wildcard native/tools/*.c)): | $(OBJ)/tools

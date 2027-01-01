@@ -214,6 +214,17 @@ void ui_icon(int x, int y, enum ui_size size, enum ui_icon id, enum ui_tone tone
     icon(x, y, size, id, look->tones[tone]);
 }
 
+void ui_qr(int x, int y, int size, const char *text)
+{
+    fill(x, y, size, size, 0xffffff);
+    lv_obj_t *code = lv_qrcode_create(lv_screen_active());
+    lv_qrcode_set_size(code, size - 16);
+    lv_qrcode_set_dark_color(code, lv_color_hex(0));
+    lv_qrcode_set_light_color(code, lv_color_hex(0xffffff));
+    lv_qrcode_update(code, text, strlen(text));
+    lv_obj_set_pos(code, x + 8, y + 8);
+}
+
 // Titles and softkeys take the theme's case. Leave UTF-8 letters alone.
 static const char *cased(char *buffer, size_t size, const char *text)
 {
