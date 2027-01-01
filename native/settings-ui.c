@@ -4,6 +4,7 @@
 #include "brand.h"
 #include "home.h"
 #include "lock.h"
+#include "networks.h"
 #include "os.h"
 #include "platform.h"
 #include "settings.h"
@@ -20,13 +21,13 @@ enum page_id {
     P_ROOT, P_NETWORK, P_SOUND, P_DISPLAY, P_KEYS, P_LOCK, P_TIME, P_SYSTEM, P_HOTSPOT, P_TABLES,
     P_CHOICE = P_TABLES, P_ZONE, P_TOOL, P_LEVEL, P_TEXT, P_PIN, P_CLOCK, P_CODE, P_ABOUT, P_CONFIRM
 };
-enum kind { OPEN, TOGGLE, CHOICE, LEVEL, TEXT, DO, INFO, UPDATE_NOW, UPDATE_AUTO };
+enum kind { OPEN, TOGGLE, CHOICE, LEVEL, TEXT, DO, INFO, UPDATE_NOW, UPDATE_AUTO, TO_APP };
 struct item {
     enum kind kind;
     const char *text;
     int id;                       // page, setting or text
     enum ui_icon icon;
-    const void *more;             // struct choice or struct level
+    const void *more;             // struct choice, range or app
     const char *(*tag)(void);
     const char *(*blocked)(void); // why not now, or NULL
     void (*run)(int64_t now);
@@ -306,7 +307,7 @@ static const struct question { enum ui_icon icon; const char *ask, *detail, *yes
     { UI_ICON_RESTART, "Restart the phone?", "It takes about half a minute.", "Restart", OS_RESTART, false },
     { UI_ICON_POWER, "Power off?", "Calls, messages and alarms stop until you turn it on again.", "Power off", OS_POWER_OFF, false },
     { UI_ICON_WARNING, "Erase everything?", "Contacts, messages, notes, sign-ins and settings are deleted. This can't be undone.", "Erase", OS_ERASE, false },
-    { UI_ICON_RESTART, "Restart to update?", "It takes about a minute. If the new version doesn't start, the old one comes back.", "Restart", OS_STAY_ON, true },
+    { UI_ICON_UPDATE, "Restart to update?", "It takes about a minute. If the new version doesn't start, the old one comes back.", "Restart", OS_STAY_ON, true },
 };
 static const struct question *question;
 static void restart(int64_t now) { (void)now; question = &questions[0]; go(P_CONFIRM, NULL); }
@@ -346,7 +347,7 @@ static const struct item root[] = {
     { OPEN, "System", P_SYSTEM, UI_ICON_INFO, NULL, system_tag, NULL, NULL },
 };
 static const struct item network[] = {
-    { .text = "Wi-Fi", .kind = TOGGLE, .id = SET_wifi, NO_ICON },
+    { .text = "Wi-Fi", .kind = TO_APP, .id = 0, NO_ICON, .more = &wifi_app, .tag = wifi_tag },
     { .text = "Mobile data", .kind = TOGGLE, .id = SET_mobile_data, NO_ICON, .blocked = in_flight },
     { .text = "Data abroad", .kind = TOGGLE, .id = SET_roaming, NO_ICON, .blocked = no_data },
     { .text = "Hotspot", .kind = OPEN, .id = P_HOTSPOT, NO_ICON, .tag = hotspot_tag },
@@ -514,6 +515,9 @@ static void open_item(const struct item *item, int64_t now)
             question = &questions[3];
             go(P_CONFIRM, NULL);
         } else if (update_key()) os_update_send(update_action(&os_update));
+        break;
+    case TO_APP:
+        app_go(item->more);
         break;
     case DO:
         item->run(now);
@@ -731,7 +735,7 @@ static void draw(int64_t now)
         bool on = item->kind == TOGGLE ? setting(item->id) : os_update.automatic;
         ui_keys("Back", item->kind == TOGGLE || item->kind == UPDATE_AUTO ? on ? "Turn off" : "Turn on" :
                 item->kind == UPDATE_NOW ? update_key() :
-                item->kind == OPEN || item->kind == DO ? "Open" : item->kind == INFO ? NULL : "Change", NULL);
+                item->kind == OPEN || item->kind == DO || item->kind == TO_APP ? "Open" : item->kind == INFO ? NULL : "Change", NULL);
     } }
     if (note && now < note_until) ui_note(note);
 }
