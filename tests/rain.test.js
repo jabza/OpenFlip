@@ -118,6 +118,19 @@ test('extra character swaps affect settled clock signs without changing light or
   assert.ok(extra > 10 && extra < 60);
 });
 
+test('clock hits use the four stream greens and settled glyphs vary without flicker', () => {
+  for (let peak = 0; peak < PhoneRain.heads; peak++) {
+    assert.equal(rgb565(ink[peak]), rgb565(ink[PhoneRain.clockInk+peak]));
+    const [r,g,b] = Buffer.from(ink[peak], 'hex');
+    assert.ok(g >= 240 && g - r >= 90 && r > b && r - b <= 56);
+  }
+  for (let level = 0; level < 5; ++level) {
+    const samples = Array.from({length:8}, (_,sign) => PhoneRain.texture(level,4,2,sign));
+    assert.ok(new Set(samples).size >= 2);
+    assert.ok(samples.every(v => v >= 0 && v <= 4 && Math.abs(level-v) <= 1));
+  }
+});
+
 test('digit edges face the upper left and all five shades survive RGB565', () => {
   const zero = digits[0];
   assert.equal(PhoneRain.light(zero, 8, 0), 4);

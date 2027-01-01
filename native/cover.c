@@ -1,25 +1,104 @@
-/* Opt-in Nokia 2720 Flip cover via the existing DRM MIPI DBI driver.
+/* Select exactly one backend at compile time. No runtime fallback. */
+#define _GNU_SOURCE
+#include "cover.h"
+#include <fcntl.h>
+#include <stdbool.h>
+#include <sys/ioctl.h>
+#include <unistd.h>
+
+#ifdef OPENFLIP_COVER_DRIVER
+#if OPENFLIP_COVER_DRIVER != 1 || __BYTE_ORDER__ != __ORDER_LITTLE_ENDIAN__
+#error "Use OPENFLIP_COVER_DRIVER=1 on a little-endian target"
+#endif
+#include "../board/nokia-beatles/cover-driver/openflip-cover.h"
+#include <linux/major.h>
+#include <sys/stat.h>
+#include <sys/sysmacros.h>
+
+_Static_assert(OPENFLIP_COVER_SIDE == 240 && OPENFLIP_COVER_BYTES == 115200,
+               "The shell draws tightly packed 240x240 RGB565 frames");
+
+static int lease = -1;
+static bool asleep;
+
+static int release_lease(void)
+{
+    int fd = lease;
+    lease = -1;
+    asleep = false;
+    return close(fd); // Linux releases the fd even on EINTR. Never retry.
+}
+
+int cover_open(void)
+{
+    if (lease >= 0) return 3;
+    int fd = open("/dev/openflip-cover", O_WRONLY | O_CLOEXEC | O_NOFOLLOW | O_NONBLOCK | O_NOCTTY);
+    if (fd < 0) return 14;
+    struct stat st;
+    if (fstat(fd, &st) || !S_ISCHR(st.st_mode) || major(st.st_rdev) != MISC_MAJOR) {
+        close(fd);
+        return 15;
+    }
+    struct openflip_cover_caps caps = {0};
+    if (ioctl(fd, OPENFLIP_COVER_GET_CAPS, &caps) ||
+        caps.version != OPENFLIP_COVER_ABI || caps.width != OPENFLIP_COVER_SIDE ||
+        caps.height != OPENFLIP_COVER_SIDE || caps.fourcc != OPENFLIP_COVER_RGB565 ||
+        caps.frame_bytes != OPENFLIP_COVER_BYTES) {
+        close(fd);
+        return 16;
+    }
+    lease = fd;
+    return 0;
+}
+
+void cover_close(void)
+{
+    if (lease < 0) return;
+    if (!asleep) ioctl(lease, OPENFLIP_COVER_SLEEP, 0);
+    release_lease();
+}
+
+int cover_draw(const uint16_t *pixels)
+{
+    if (lease < 0) return -1;
+    if (!pixels) {
+        if (asleep) return 0;
+        if (ioctl(lease, OPENFLIP_COVER_SLEEP, 0)) {
+            release_lease();
+            return -1;
+        }
+        // Keep the panel parked and main damage suppressed until lid-open
+        // or the shell explicitly asks for a fresh wake (e.g. a volume key).
+        asleep = true;
+        return 0;
+    }
+    if (asleep && (release_lease() || cover_open())) return -1;
+    // Every write is one frame. Never send a tail or retry a rejected lease.
+    if (write(lease, pixels, OPENFLIP_COVER_BYTES) != OPENFLIP_COVER_BYTES) {
+        cover_close();
+        return -1;
+    }
+    return 0;
+}
+
+#else
+
+/* Diagnostic Nokia 2720 Flip cover via the existing DRM MIPI DBI driver.
  * Wiring and timings checked against Bananarchy commit
  * 8b7d5d1f86a6fc4574086c0bca4f22b355dee8a5, MANUAL.md (cover display),
  * overlay/rootfs/etc/bananarchy/cover-display.conf and the kernel backend
  * of src/bananarchy-daemons/bananarchy-cover-idle.c. No second SPI driver.
  * The external panel's vendor init file must be pinned by the image builder.
  */
-#define _GNU_SOURCE
-#include "cover.h"
 #include "handset.h"
 #include <errno.h>
-#include <fcntl.h>
 #include <linux/fb.h>
 #include <linux/gpio.h>
 #include <linux/input.h>
-#include <stdbool.h>
 #include <stdio.h>
 #include <stdlib.h>
 #include <string.h>
-#include <sys/ioctl.h>
 #include <time.h>
-#include <unistd.h>
 
 #define DT "/sys/firmware/devicetree/base/"
 #define BL "/sys/class/backlight/backlight/"
@@ -29,9 +108,9 @@
 enum { W = 240, INNER_H = 320, OUTER_H = 240, MUX = 13, RESET = 23 };
 static int fb = -1, hall = -1, lines = -1;
 static bool active, external;
-static unsigned brightness;
+static unsigned brightness, pixel_bytes;
 static uint8_t firmware[49];
-static uint32_t *frame;
+static void *frame;
 
 static void delay_ms(unsigned ms)
 {
@@ -181,13 +260,41 @@ static int init_outer(void)
     return 0;
 }
 
-static int present(unsigned height)
+/* These are the two packed DRM fbdev layouts for the single-panel tree.
+ * The backing memory may be page-rounded, but neither row may be padded. */
+static unsigned format_bytes(const struct fb_fix_screeninfo *f, const struct fb_var_screeninfo *v)
 {
-    size_t n = W * height * sizeof(*frame);
-    /* Only the top 240 rows are valid with the external panel selected. */
-    if (lseek(fb, 0, SEEK_SET) != 0 || write(fb, frame, n) != (ssize_t)n) return -1;
-    if (fsync(fb) && errno != EINVAL) return -1;
-    return 0;
+    if (f->type != FB_TYPE_PACKED_PIXELS || f->visual != FB_VISUAL_TRUECOLOR ||
+        v->xres != W || v->yres != INNER_H || v->xres_virtual != W || v->yres_virtual != INNER_H ||
+        v->xoffset || v->yoffset || v->rotate || v->nonstd || v->grayscale || v->vmode ||
+        v->red.msb_right || v->green.msb_right || v->blue.msb_right ||
+        v->transp.msb_right || v->transp.length || v->blue.offset) return 0;
+    bool rgb565 = v->bits_per_pixel == 16 && v->red.offset == 11 && v->green.offset == 5 &&
+                  v->red.length == 5 && v->green.length == 6 && v->blue.length == 5;
+    bool xrgb = v->bits_per_pixel == 32 && v->red.offset == 16 && v->green.offset == 8 &&
+                v->red.length == 8 && v->green.length == 8 && v->blue.length == 8;
+    if (!rgb565 && !xrgb) return 0;
+    unsigned bytes = rgb565 ? 2 : 4;
+    return f->line_length == W * bytes && f->smem_len >= W * INNER_H * bytes ? bytes : 0;
+}
+
+static int present(const void *image, unsigned height)
+{
+    /* Never let a full-height transfer reach the 240-row outer controller. */
+    if (!image || !pixel_bytes || height != (external ? OUTER_H : INNER_H)) return -1;
+    size_t total = W * height * pixel_bytes;
+    const uint8_t *src = image;
+    for (size_t off = 0; off < total;) {
+        if (off && external && !shut()) return -1;
+        if (lseek(fb, (off_t)off, SEEK_SET) != (off_t)off) return -1;
+        ssize_t n = write(fb, src + off, total - off);
+        if (n < 0 && errno == EINTR) continue;
+        if (n <= 0 || (size_t)n > total - off) return -1;
+        off += (size_t)n;
+    }
+    int rc;
+    do rc = fsync(fb); while (rc && errno == EINTR);
+    return rc && errno != EINVAL ? -1 : 0;
 }
 
 static int sleep_panels(void)
@@ -221,6 +328,7 @@ void cover_close(void)
     if (hall >= 0) close(hall);
     free(frame);
     frame = NULL;
+    pixel_bytes = 0;
     fb = hall = lines = -1;
     active = external = false;
 }
@@ -248,14 +356,9 @@ int cover_open(void)
     struct fb_fix_screeninfo f;
     struct fb_var_screeninfo v;
     if (fb < 0 || ioctl(fb, FBIOGET_FSCREENINFO, &f) || ioctl(fb, FBIOGET_VSCREENINFO, &v) ||
-        f.type != FB_TYPE_PACKED_PIXELS || f.visual != FB_VISUAL_TRUECOLOR ||
-        f.line_length != W*4 || f.smem_len < W*INNER_H*4 ||
-        v.xres != W || v.yres != INNER_H || v.bits_per_pixel != 32 ||
-        v.xoffset || v.yoffset || v.rotate || v.nonstd || v.grayscale ||
-        v.red.offset != 16 || v.green.offset != 8 || v.blue.offset != 0 ||
-        v.red.length != 8 || v.green.length != 8 || v.blue.length != 8) goto fail;
+        !(pixel_bytes = format_bytes(&f, &v))) goto fail;
     reason = 12;
-    frame = malloc(W * INNER_H * sizeof(*frame));
+    frame = calloc(W * INNER_H, pixel_bytes);
     if (!frame || (lines = claim_lines()) < 0) goto fail;
     reason = 13;
     if (light(false) || power(false) || !shut()) goto fail;
@@ -277,16 +380,22 @@ int cover_draw(const uint16_t *pixels)
          * panel uses the shared backlight. Keep the mux low until the main
          * DRM power transition and deferred full-frame update have settled. */
         if (select_panel(false, false) || power(true) || light(false)) goto fail;
-        memset(frame, 0, W * INNER_H * sizeof(*frame));
-        if (present(INNER_H)) goto fail;
+        if (pixel_bytes == 4) memset(frame, 0, W * INNER_H * pixel_bytes);
+        if (present(frame, INNER_H)) goto fail;
         delay_ms(100);
         if (!shut() || init_outer()) goto fail;
     }
-    for (unsigned i = 0; i < W * OUTER_H; i++) {
-        unsigned p = pixels[i], r = p >> 11, g = (p >> 5) & 63, b = p & 31;
-        frame[i] = ((r << 3 | r >> 2) << 16) | ((g << 2 | g >> 4) << 8) | (b << 3 | b >> 2);
+    /* Native RGB565 needs no conversion. Its blank frame stays zero. */
+    const void *image = pixels;
+    if (pixel_bytes == 4) {
+        uint32_t *expanded = frame;
+        for (unsigned i = 0; i < W * OUTER_H; i++) {
+            unsigned p = pixels[i], r = p >> 11, g = (p >> 5) & 63, b = p & 31;
+            expanded[i] = ((r << 3 | r >> 2) << 16) | ((g << 2 | g >> 4) << 8) | (b << 3 | b >> 2);
+        }
+        image = frame;
     }
-    if (!shut() || present(OUTER_H)) goto fail;
+    if (!shut() || present(image, OUTER_H)) goto fail;
     if (waking) {
         delay_ms(20);
         if (!shut() || put(CMD, "29") || light(true)) goto fail;
@@ -296,3 +405,5 @@ fail:
     sleep_panels();
     return -1;
 }
+
+#endif

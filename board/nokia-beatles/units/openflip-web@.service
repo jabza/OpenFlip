@@ -1,0 +1,41 @@
+[Unit]
+Description=OpenFlip foreground Web Tool
+
+[Service]
+Type=exec
+Slice=system.slice
+CPUWeight=75
+ExecStart=/usr/bin/openflip-web-host
+StandardInput=socket
+StandardOutput=null
+StandardError=null
+User=ofweb
+Group=ofweb
+RuntimeDirectory=openflip-web
+RuntimeDirectoryMode=0700
+StateDirectory=openflip-web
+StateDirectoryMode=0700
+CacheDirectory=openflip-web
+CacheDirectoryMode=0700
+Environment=HOME=/run/openflip-web XDG_RUNTIME_DIR=/run/openflip-web
+EnvironmentFile=/etc/openflip-web.env
+WorkingDirectory=/run/openflip-web
+UMask=0077
+PrivateTmp=yes
+NoNewPrivileges=yes
+CapabilityBoundingSet=
+LimitCORE=0
+# One cgroup for this host and all engine helpers. Discard the entire
+# session on a cgroup OOM so no orphan renderer occupies the only slot.
+MemoryAccounting=yes
+MemoryHigh=192M
+MemoryMax=256M
+MemorySwapMax=0
+OOMPolicy=kill
+# A wedged host cannot process the shell's disconnect on its GLib loop.
+NotifyAccess=main
+WatchdogSec=15s
+WatchdogSignal=SIGKILL
+TasksMax=128
+TimeoutStopSec=3s
+KillMode=control-group

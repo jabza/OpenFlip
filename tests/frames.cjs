@@ -5,12 +5,42 @@ const zlib = require('node:zlib');
 const assert = require('node:assert/strict');
 const folder = process.argv[2] || 'out/frames';
 const read = name => fs.readFileSync(path.join(folder, name + '.rgb565'));
+const caption = read('splash');
+for (let i = 0; i <= 18; ++i) {
+  const step = read('type-' + String(i).padStart(2,'0'));
+  assert.equal(step.readUInt16LE(2*(288*240 + 59 + 7*i)), 0xffff, 'cursor follows character ' + i);
+  assert.ok(step.subarray(0, 280*240*2).equals(caption.subarray(0,280*240*2)), 'Prompt stays fixed');
+  assert.ok(step.subarray(310*240*2).every(byte=>byte===0), 'clear bottom margin');
+}
 assert.deepEqual(read('tools'), read('restored'), 'restored selection must be pixel-identical');
+const {icons, tools} = require('../simulator/web-tools.js');
+const accent = require('../simulator/model.js').themes[0].accent;
+const [red, green, blue] = Buffer.from(accent.slice(1), 'hex');
+const badge = ((red >> 3) << 11) | ((green >> 2) << 5) | (blue >> 3);
+for (const [name, icon] of [...tools.map(tool => [tool.id,tool.icon]), ['browser','globe']]) {
+  const frame = read(name);
+  for (let y = 0; y < 42; y++) for (let x = 0; x < 63; x++) {
+    const pixel = frame.readUInt16LE(2 * ((82 + y) * 240 + 88 + x));
+    const rows = icons[icon], scale = 42 / rows.length;
+    const left = Math.ceil((63 - scale * rows[0].length) / 2);
+    assert.equal(pixel, rows[Math.floor(y / scale)][Math.floor((x - left) / scale)] === '#' ? badge : 0, name);
+  }
+}
 // Compare ARM output with the browser's actual drawing decisions. Keep the
 // LVGL date and status text out of the comparison.
-const {PhoneRain, marks, ink} = require('node:vm').runInNewContext(
+const {PhoneRain, marks, ink, logo} = require('node:vm').runInNewContext(
   ['brand.js', 'rain.js'].map(file => fs.readFileSync('simulator/' + file, 'utf8')).join('\n') +
-  '\n;({PhoneRain,...OPENFLIP_MATRIX})');
+  '\n;({PhoneRain,logo:OPENFLIP_LOGO,...OPENFLIP_MATRIX})');
+for (const [theme,name] of ['home','one-bit','minimal'].entries()) {
+  const frame = read(name);
+  const [r,g,b] = Buffer.from(require('../simulator/model.js').themes[theme].accent.slice(1), 'hex');
+  const tint = ((r >> 3) << 11) | ((g >> 2) << 5) | (b >> 3);
+  const left = 3 + Math.floor((24 - Math.max(...logo.map(row => row.length))) / 2);
+  const top = 5 + Math.floor((16 - logo.length) / 2);
+  logo.forEach((row, y) => [...row].forEach((ch, x) => {
+    if (ch !== ' ') assert.equal(frame.readUInt16LE(2*((top+y)*240+left+x)), tint, name+' status mark');
+  }));
+}
 const palette = ink.map(hex => {
   const [r,g,b] = Buffer.from(hex, 'hex');
   return ((r >> 3) << 11) | ((g >> 2) << 5) | (b >> 3);
@@ -86,13 +116,29 @@ function chunk(tag, data) {
   }
   return Buffer.concat([u32(data.length), bytes, u32(~crc)]);
 }
-for (const name of ['splash','cover-splash','cover-home','probe','home','rain','tools','cover-call','call','one-bit','minimal','minimal-tools','camera','restored']) {
+for (const name of ['splash','splash-start','splash-typing','cover-splash','cover-home','probe','home','rain','tools','cover-call','call','one-bit','minimal','minimal-tools','camera','restored','whatsapp-tools','uber-tools',...tools.map(t => t.id),'browser']) {
   const pixels = read(name);
   const width = 240;
   const height = name.startsWith('cover-') ? 240 : 320;
   assert.equal(pixels.length, width * height * 2);
-  if (name.endsWith('splash')) {
-    assert.equal(pixels.readUInt16LE(((height-32)*width + 185)*2), 0xffff, 'white cursor near bottom');
+  if (name.startsWith('splash') || name === 'cover-splash') {
+    assert.equal(pixels.subarray((height - 10)*width*2).some(Boolean), false, 'no splash scrollbar');
+    // Check the full mark. Adjacent rows overlap even at the tip.
+    const cover = height === 240;
+    const scale = cover ? 3 : 4, w = 21 * scale, h = 14 * scale;
+    const top = ((cover ? 204 : 276) - h) / 2;
+    const left = Math.floor((width - w) / 2);
+    for (let y = 0; y < h; ++y) {
+      const start = Math.min(y, h - 1 - y);
+      for (let x = 0; x < w; ++x) {
+        const stroke = x >= start && x < start + 2 * scale;
+        const bar = y >= 12 * scale && x >= 11 * scale;
+        assert.equal(pixels.readUInt16LE(((top+y)*width + left+x)*2), stroke || bar ? 0xffff : 0,
+          name + ' mark at ' + x + ',' + y);
+      }
+    }
+    const cursor = name === 'splash-start' ? 59 : name === 'splash-typing' ? 115 : 185;
+    assert.equal(pixels.readUInt16LE(((height-32)*width + cursor)*2), 0xffff, 'white cursor near bottom');
     assert.equal(pixels.readUInt16LE(((height-10)*width + 185)*2), 0, 'clear bottom margin');
   }
   const stride = 1 + width * 3;

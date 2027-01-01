@@ -16,17 +16,85 @@
 #include <unistd.h>
 
 enum { WIDTH = 240, HEIGHT = 320, INPUTS = 32 };
-static struct pollfd inputs[INPUTS];
+static struct pollfd inputs[INPUTS + 2];
 static bool gpio[INPUTS], dropped[INPUTS], closed, ready;
+static bool monotonic[INPUTS];
 static int64_t next_scan;
 static int fb = -1;
 static uint8_t *buffer;
-static bool mapped;
+static bool mapped, rgb565;
 static size_t length, start, stride;
 static unsigned bytes;
 static uint32_t red[32], green[64], blue[32], opaque;
 static uint16_t previous[WIDTH * HEIGHT];
 static bool frame_valid;
+
+/* Preserve press order even when the second key is released first. A
+ * nonzero deadline belongs to a digit still waiting for classification. */
+enum { DIGIT_MS = 500, KEY_CAPACITY = 32 };
+static struct pending_key {
+    enum handset_key key;
+    unsigned source;
+    int64_t deadline;
+} key_queue[KEY_CAPACITY];
+static unsigned queued;
+static bool digit_holds;
+
+void handset_digit_holds(bool enabled)
+{
+    if (digit_holds != enabled) queued = 0;
+    digit_holds = enabled;
+}
+
+static void cancel_source(unsigned source)
+{
+    unsigned kept = 0;
+    for (unsigned j = 0; j < queued; ++j)
+        if (key_queue[j].source != source) key_queue[kept++] = key_queue[j];
+    queued = kept;
+}
+
+static int key_wait(int wait, int64_t now)
+{
+    if (!queued) return wait;
+    int64_t remaining = key_queue[0].deadline - now;
+    if (remaining <= 0) return 0;
+    return remaining < wait ? (int)remaining : wait;
+}
+
+static enum handset_key take_key(int64_t now)
+{
+    if (!queued || key_queue[0].deadline > now) return HS_NONE;
+    enum handset_key k = key_queue[0].key;
+    if (key_queue[0].deadline) k += HS_HOLD_0 - HS_DIGIT_0;
+    --queued;
+    memmove(key_queue, key_queue + 1, queued * sizeof *key_queue);
+    return k;
+}
+
+static enum handset_key key_event(unsigned source, enum handset_key k, int value, int64_t now)
+{
+    bool digit = k >= HS_DIGIT_0 && k <= HS_DIGIT_9;
+    if (k == HS_NONE || (digit && digit_holds && closed)) return HS_NONE;
+    if (digit_holds && digit && (value == 0 || value == 1)) {
+        for (unsigned j = 0; j < queued; ++j) {
+            struct pending_key *p = key_queue + j;
+            if (p->source != source || p->key != k || !p->deadline) continue;
+            if (value == 1) return HS_NONE;
+            if (now >= p->deadline) p->key += HS_HOLD_0 - HS_DIGIT_0;
+            p->deadline = 0;
+            return take_key(0);
+        }
+    }
+    if (value != 1 && !(value == 2 && k >= HS_UP && k <= HS_RIGHT)) return HS_NONE;
+    if (!digit_holds || (!digit && !queued)) return k;
+    if (queued == KEY_CAPACITY) {
+        queued = 0; // Lost ordering. Discard the chord as on SYN_DROPPED.
+        return HS_NONE;
+    }
+    key_queue[queued++] = (struct pending_key){ k, source, digit ? now + DIGIT_MS : 0 };
+    return HS_NONE;
+}
 
 /* The board DT assigns KEY_POWER to both the GPIO End key and PMIC power.
  * The matrix uses Compose/Back for the softkeys, plus a separate Backspace. */
@@ -64,13 +132,24 @@ static bool lid_closed(int fd)
 static enum handset_key lid(bool value)
 {
     if (closed == value) return HS_NONE;
+    queued = 0;
     closed = value;
     return value ? HS_CLOSED : HS_OPENED;
 }
 
+static int64_t now_ms(void)
+{
+    struct timespec t;
+    clock_gettime(CLOCK_MONOTONIC, &t);
+    return (int64_t)t.tv_sec * 1000 + t.tv_nsec / 1000000;
+}
+
 static enum handset_key event(unsigned i, const struct input_event *e)
 {
-    if (e->type == EV_SYN && e->code == SYN_DROPPED) dropped[i] = true;
+    if (e->type == EV_SYN && e->code == SYN_DROPPED) {
+        cancel_source(i);
+        dropped[i] = true;
+    }
     if (dropped[i]) {
         if (e->type == EV_SYN && e->code == SYN_REPORT) {
             dropped[i] = false;
@@ -84,16 +163,9 @@ static enum handset_key event(unsigned i, const struct input_event *e)
         return lid(e->value != 0);
     }
     if (e->type != EV_KEY) return HS_NONE;
-    enum handset_key k = keycode(e->code, gpio[i]);
-    if (e->value == 1 || (e->value == 2 && k >= HS_UP && k <= HS_RIGHT)) return k;
-    return HS_NONE;
-}
-
-static int64_t now_ms(void)
-{
-    struct timespec t;
-    clock_gettime(CLOCK_MONOTONIC, &t);
-    return (int64_t)t.tv_sec * 1000 + t.tv_nsec / 1000000;
+    return key_event(i, keycode(e->code, gpio[i]), e->value,
+                     monotonic[i] ? (int64_t)e->input_event_sec * 1000 +
+                                    e->input_event_usec / 1000 : now_ms());
 }
 
 static enum handset_key discover(void)
@@ -113,6 +185,9 @@ static enum handset_key discover(void)
         }
         inputs[i] = (struct pollfd){.fd = fd, .events = POLLIN};
         dropped[i] = false;
+        /* Use the physical press/release times even across a slow redraw. */
+        int clock_id = CLOCK_MONOTONIC;
+        monotonic[i] = ioctl(fd, EVIOCSCLOCKID, &clock_id) == 0;
         gpio[i] = (types & (1UL << EV_SW)) &&
             ioctl(fd, EVIOCGBIT(EV_SW, sizeof switches), &switches) >= 0 &&
             (switches & HANDSET_LID_MASK);
@@ -123,6 +198,16 @@ static enum handset_key discover(void)
 
 enum handset_key handset_poll(int timeout_ms)
 {
+    return handset_poll_with_fd(timeout_ms, -1);
+}
+
+enum handset_key handset_poll_with_fd(int timeout_ms, int peer)
+{
+    return handset_poll_with_peers(timeout_ms, peer, (struct pollfd){ .fd = -1 });
+}
+
+enum handset_key handset_poll_with_peers(int timeout_ms, int web, struct pollfd phone)
+{
     if (!ready) return HS_NONE;
     int64_t now = now_ms(), until = now + timeout_ms;
     unsigned drains = 0;
@@ -132,34 +217,55 @@ enum handset_key handset_poll(int timeout_ms)
             enum handset_key k = discover();
             if (k != HS_NONE) return k;
         }
+        enum handset_key committed = take_key(0);
+        if (committed != HS_NONE) return committed;
         int wait = (int)(next_scan - now);
         if (timeout_ms >= 0 && until - now < wait)
             wait = now < until ? (int)(until - now) : 0;
-        int count = poll(inputs, INPUTS, wait);
+        inputs[INPUTS] = (struct pollfd){ .fd = web, .events = POLLIN };
+        inputs[INPUTS + 1] = phone;
+        int count = poll(inputs, INPUTS + 2, key_wait(wait, now));
         if (count < 0 && errno != EINTR) return HS_NONE;
-        if (!count && timeout_ms >= 0 && now_ms() >= until) return HS_NONE;
+        bool idle = !count;
+        bool draining = false;
         for (unsigned i = 0; count > 0 && i < INPUTS; i++) {
             if (!inputs[i].revents) continue;
             --count;
-            if (inputs[i].revents & POLLIN) {
+            if ((inputs[i].revents & (POLLIN | POLLERR | POLLHUP | POLLNVAL)) == POLLIN) {
                 /* One event at a time leaves subsequent keys queued in evdev. */
                 struct input_event e;
                 ssize_t got = read(inputs[i].fd, &e, sizeof e);
                 if (got == sizeof e) {
                     enum handset_key k = event(i, &e);
                     if (k != HS_NONE) return k;
+                    /* A release timestamped before the deadline may still
+                     * be behind MSC_SCAN or SYN_REPORT on this device. */
+                    if (queued && key_queue[0].source == i) draining = true;
                     continue;
                 }
                 if (got < 0 && (errno == EAGAIN || errno == EINTR)) continue;
             }
+            cancel_source(i);
             close(inputs[i].fd);
             inputs[i].fd = -1;
         }
         now = now_ms();
+        if (!draining) {
+            enum handset_key k = take_key(now);
+            if (k != HS_NONE) return k;
+        }
+        /* If a peer is ready, drain only already-buffered key events
+         * before handing control back to the caller. */
+        if (count > 0 && !draining) return HS_NONE;
+        if (idle && timeout_ms >= 0 && now >= until) return HS_NONE;
         /* A nonblocking poll during animation must get past MSC_SCAN, SYN
          * and release events to reach an already queued key press. */
-    } while (timeout_ms < 0 || now < until || ++drains < 32);
-    return HS_NONE;
+        if (count > 0 || (timeout_ms >= 0 && now >= until)) {
+            if (++drains >= 32) return HS_NONE;
+            until = now;
+            timeout_ms = 0;
+        }
+    } while (true);
 }
 
 static uint32_t channel(unsigned value, unsigned max, struct fb_bitfield c)
@@ -202,6 +308,7 @@ static bool configure(const struct fb_fix_screeninfo *f, const struct fb_var_scr
     }
     for (int i = 0; i < 64; i++) green[i] = channel(i, 63, v->green);
     opaque = channel(1, 1, v->transp);
+    rgb565 = bytes == 2 && red[31] == 0xf800 && green[63] == 0x07e0 && blue[31] == 0x001f;
     return true;
 }
 
@@ -213,6 +320,17 @@ static int map_fb(void)
     buffer = p;
     mapped = true;
     return 0;
+}
+
+static int prepare_buffer(void)
+{
+    if (!start && stride == WIDTH * bytes) {
+        // The damage cache is already a packed RGB565 write buffer.
+        if (rgb565) return 0;
+        buffer = malloc(length);
+        if (buffer) return 0;
+    }
+    return map_fb();
 }
 
 /* Half-open row interval. The first transfer after opening is always complete. */
@@ -236,13 +354,18 @@ static bool damage(const uint16_t *pixels, int *first, int *limit)
     return true;
 }
 
-static void convert(uint8_t *out, const uint16_t *pixels, int first, int limit)
+static void copy_rows(int first, int limit)
 {
-    if (pixels) pixels += first * WIDTH;
     for (int y = first; y < limit; y++) {
-        uint8_t *row = out + start + y * stride;
+        uint8_t *row = buffer + start + y * stride;
+        const uint16_t *pixels = previous + y * WIDTH;
+        if (rgb565) {
+            // The map may be panned or padded. Leave other bytes alone.
+            memcpy(row, pixels, WIDTH * sizeof(*pixels));
+            continue;
+        }
         for (int x = 0; x < WIDTH; x++) {
-            uint16_t p = pixels ? *pixels++ : 0;
+            uint16_t p = pixels[x];
             uint32_t color = opaque | red[p >> 11] | green[(p >> 5) & 63] | blue[p & 31];
             if (bytes == 4) memcpy(row + x * 4, &color, 4);
             else memcpy(row + x * 2, &color, 2);
@@ -254,9 +377,10 @@ static void convert(uint8_t *out, const uint16_t *pixels, int first, int limit)
  * drivers that don't advance file position cannot overwrite earlier rows. */
 static bool transfer(size_t offset, size_t end)
 {
+    const uint8_t *src = rgb565 ? (const uint8_t *)previous : buffer;
     while (offset < end) {
         if (lseek(fb, (off_t)offset, SEEK_SET) != (off_t)offset) return false;
-        ssize_t n = write(fb, buffer + offset, end - offset);
+        ssize_t n = write(fb, src + offset, end - offset);
         if (n < 0 && errno == EINTR) continue;
         if (n <= 0 || (size_t)n > end - offset) return false;
         offset += (size_t)n;
@@ -272,15 +396,17 @@ int handset_draw(const uint16_t *pixels)
         if (!pixels) frame_valid = false;
         return 0;
     }
-    convert(buffer, pixels, first, limit);
-    if (!mapped && !transfer(first * stride, limit * stride)) {
-        frame_valid = false;
-        if (map_fb()) return -1;
-        convert(buffer, pixels, 0, HEIGHT);
-    }
     size_t offset = first * WIDTH, count = (limit - first) * WIDTH * sizeof(*pixels);
     if (pixels) memcpy(previous + offset, pixels + offset, count);
     else memset(previous + offset, 0, count);
+    if (mapped || !rgb565) copy_rows(first, limit);
+    if (!mapped && !transfer(first * stride, limit * stride)) {
+        // A short transfer may leave any row stale. Repaint from the complete
+        // cache or invalidate it so the next draw retries the full frame.
+        frame_valid = false;
+        if (map_fb()) return -1;
+        copy_rows(0, HEIGHT);
+    }
     // A blank hands fb0 to the cover driver. After the panel switches
     // back, even the black edge rows can contain stale console pixels.
     frame_valid = pixels != NULL;
@@ -300,8 +426,7 @@ int handset_open(void)
     struct fb_var_screeninfo v;
     if (ioctl(fb, FBIOGET_FSCREENINFO, &f) || ioctl(fb, FBIOGET_VSCREENINFO, &v) ||
         !configure(&f, &v)) goto fail;
-    if (!start && stride == WIDTH * bytes) buffer = malloc(length);
-    if (!buffer && map_fb()) goto fail;
+    if (prepare_buffer()) goto fail;
     ready = true;
     return 0;
 fail:
@@ -312,6 +437,7 @@ fail:
 
 void handset_close(void)
 {
+    handset_digit_holds(false);
     if (!ready) return;
     for (int i = 0; i < INPUTS; i++)
         if (inputs[i].fd >= 0) close(inputs[i].fd);
@@ -349,6 +475,33 @@ int handset_self_test(void)
         keycode(KEY_POWER, false) != HS_POWER || keycode(KEY_0, false) != HS_DIGIT_0 ||
         keycode(KEY_9, false) != HS_DIGIT_9 || keycode(KEY_VOLUMEUP, true) != HS_VOLUME_UP ||
         keycode(KEY_VOLUMEDOWN, false) != HS_VOLUME_DOWN) return 1;
+    if (key_event(0, HS_DIGIT_2, 1, 100) != HS_DIGIT_2 ||
+        key_event(0, HS_DIGIT_2, 0, 101) != HS_NONE) return 1;
+    handset_digit_holds(true);
+    for (unsigned i = 0; i < 10; ++i) {
+        enum handset_key digit = HS_DIGIT_0 + i;
+        if (key_event(0, digit, 1, 1000) || key_wait(50, 1000) != 50 ||
+            key_wait(1000, 1001) != 499 || take_key(1499) ||
+            key_event(0, digit, 0, 1499) != digit || take_key(1500)) return 1;
+        if (key_event(0, digit, 1, 2000) || key_event(0, digit, 2, 2300) ||
+            key_wait(100, 2500) != 0 || take_key(2500) != HS_HOLD_0 + i ||
+            key_event(0, digit, 2, 2600) || key_event(0, digit, 0, 2700) ||
+            take_key(3000)) return 1;
+    }
+    /* Rolling taps, reversed release order, then a command behind a hold. */
+    if (key_event(0, HS_DIGIT_2, 1, 100) || key_event(0, HS_DIGIT_3, 1, 120) ||
+        key_event(0, HS_DIGIT_3, 0, 130) || key_event(0, HS_DIGIT_2, 0, 140) != HS_DIGIT_2 ||
+        take_key(140) != HS_DIGIT_3 || key_event(0, HS_DIGIT_0, 1, 150) ||
+        key_event(1, HS_HASH, 1, 200) || key_event(0, HS_DIGIT_0, 0, 650) != HS_HOLD_0 ||
+        take_key(650) != HS_HASH || take_key(651)) return 1;
+    if (key_event(0, HS_DIGIT_1, 1, 1000) || lid(true) != HS_CLOSED ||
+        lid(false) != HS_OPENED || take_key(1500)) return 1;
+    e = (struct input_event){.type = EV_SYN, .code = SYN_DROPPED};
+    if (key_event(0, HS_DIGIT_1, 1, 2000) || event(0, &e) || take_key(2500)) return 1;
+    e.code = SYN_REPORT;
+    if (event(0, &e) || key_event(0, HS_DIGIT_1, 1, 3000)) return 1;
+    handset_digit_holds(false);
+    if (take_key(3500) || key_event(0, HS_DIGIT_1, 0, 3600)) return 1;
     struct fb_fix_screeninfo f = {.type = FB_TYPE_PACKED_PIXELS, .visual = FB_VISUAL_TRUECOLOR,
         .line_length = 4 * WIDTH, .smem_len = 4 * WIDTH * HEIGHT};
     struct fb_var_screeninfo v = {.xres = WIDTH, .yres = HEIGHT, .xres_virtual = WIDTH,

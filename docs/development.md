@@ -1,10 +1,48 @@
 # Development and testing
 
+For the prepared Nokia TA-1168, follow the [RAM-boot quick start](ram-boot.md).
+
 The [interactive simulator](../simulator/index.html) and the ARM guest are independent. The simulator exercises controls and layout on a PC. The guest runs the actual ARM kernel, Buildroot, systemd and LVGL renderer. Neither emulates the Qualcomm modem, battery, camera sensor, Nokia boot chain or shared panel wiring.
+
+## Windows and WSL development
+
+Keep the editable checkout on Windows and use Linux storage for the build, SDK, compiler objects and generated sources. Windows retains the native USB connection. Codex can stay on Windows. All build targets below run offline with respect to the handset, although Buildroot may download public package sources.
+
+This PC keeps Ubuntu and the OpenFlip toolchain on D:. Ubuntu's
+`/srv/openflip-build` is bind-mounted at `/mnt/wsl/openflip-build` so the
+existing Buildroot and CMake paths remain valid. The fstab entry is
+`/srv/openflip-build /mnt/wsl/openflip-build none bind,nosuid,nodev,noauto 0 0`.
+Run `scripts\dev-volume.ps1 prepare` before direct Linux builds after a cold
+start. WSL mounts its own temporary filesystem over `/mnt/wsl` after fstab.
+The launcher checks that both directories are the same inode on Ubuntu's
+ext4 filesystem. It rejects a stale standalone disk if the migrated tree
+exists. Hosts with only the legacy `OPENFLIP_BUILD` disk can still attach it
+on demand. Never use the two copies interchangeably after a migration.
+
+Use the [interface review](interface-design.md) at
+[localhost](http://127.0.0.1:2720/design/) to explore the app flows with
+sample data while the kernel is compiling.
+
+```powershell
+.\scripts\dev-volume.ps1 prepare
+.\scripts\dev-volume.ps1 rootfs
+.\scripts\dev-volume.ps1 test
+.\scripts\dev-volume.ps1 frames
+.\scripts\dev-volume.ps1 phone-parity
+.\scripts\dev-volume.ps1 phone-cover
+```
+
+The regular build stages public source inputs from Git's tracked and non-ignored build paths into `/mnt/wsl/openflip-build/project`. Keep changes in the checkout. Never edit the generated copy. A second snapshot in `project-web` lets `wpe-sdk` build while the shell changes. These trees share cached downloads but have separate Buildroot output directories. Source sync excludes the repository's private and recovery folders. Keep all device material outside the build paths.
+
+The native shell builds one object per C file with header dependencies. Subsequent frame and phone checks reuse LVGL and the matching kernel when their input lists and artifacts still match. Use `-Full` to run the normal prerequisite recipes after changing external SDK or kernel sources. This flag keeps incremental build products. Use a fresh WORK for a clean release rebuild. Every RAM package still goes through frame checks, QEMU and both boot layouts. The launcher verifies the exported checksum again on Windows. It never starts a USB session.
+
+The kernel and native build use Linux's available processors. The separate WPE SDK uses half that count, rounded up. WebKit C++ concurrency also accounts for Linux memory. The ARM Ubuntu dependency probe and the Buildroot runtime have different sysroots and output directories. Only use the latter for a release.
+
+For a local design session run `node scripts/design.cjs` on Windows and open [the live simulator](http://127.0.0.1:2720/?live). It serves an explicit set of assets on loopback. Source changes refresh the page. **ARM preview** shows the last verified LVGL screenshots after a frames build. The **Preview** action for a web tool opens the desktop browser and cannot establish ARM compatibility.
 
 ## Interactive simulator
 
-Open `simulator/index.html` directly, or serve it on loopback as shown in the README. No network is needed for the phone UI. Browser and Wikipedia previews open an external HTTPS address in your desktop browser only after **Open site**. The host browser handles subsequent navigation. No WPE build is bundled.
+Open `simulator/index.html` directly, or serve it on loopback as shown in the README. No network is needed for the phone UI. Browser uses **Open site** and WhatsApp and Wikipedia use **Preview** to hand an HTTPS destination to the desktop browser. The host browser handles subsequent navigation. No WPE build is bundled.
 
 | Try | Keys |
 | --- | --- |
@@ -14,9 +52,13 @@ Open `simulator/index.html` directly, or serve it on loopback as shown in the RE
 | Interrupt a tool | F closes the flip. I rings. Minus mutes. F opens, A answers, Esc hangs up. Check that focus returns. |
 | Change theme | Up from Home, choose with arrows, Enter. Reset clears the saved theme and bookmarks. |
 | Use Browser | Tools → Browser → Search or address. Use the on-screen keypad for multi-tap or type or paste from the computer keyboard. Press OK to review the destination, # to toggle a bookmark, then Back to edit or OK to open. |
-| Search Wikipedia | Tools → Wikipedia → Down. Enter a query and review the destination. |
+| Preview Uber | Tools, Uber. Review the mobile site and explicitly confirm before opening. |
+| Preview WhatsApp | Tools → WhatsApp. The host preview requires explicit confirmation. |
+| Search Wikipedia | Tools → Wikipedia → Right. Enter a query and review the destination. |
 
-While editing, computer letters are literal text. Phone keys 2–9 cycle letters within 800 ms. Right commits the current letter, Left deletes, 0 gives a space, 1 cycles URL punctuation, * adds a dot and # switches case or numeric mode. Search uses DuckDuckGo in this prototype. The local event log omits typed text and dialled digits.
+The left softkey goes back in menus and editors. The right softkey performs the displayed action. Home keeps Tools and Camera. Use Q and E, or Alt+Q and Alt+E while typing. The [first-run review](interface-design.md) also accepts F1 and F2.
+
+While editing, computer letters are literal text. In the main simulator, phone keys 2–9 cycle letters within 800 ms. Hold a phone digit or PC numpad key for 500 ms to enter that number once. Right commits the current letter, Left deletes, 0 gives a space, 1 cycles URL punctuation, * adds a dot and # switches case or numeric mode. Search uses DuckDuckGo in this prototype. The local event log omits typed text and dialled digits.
 
 Run `node --test tests/model.test.js tests/interaction.test.js` with Node 22 or newer. For the browser test, start the server on port 2720 and run these commands from the checkout in PowerShell with Edge installed. The test intercepts external previews.
 
@@ -67,6 +109,6 @@ On Windows, `py scripts/boot-ram.py --squashfs` validates the local image. Run `
 
 [VT323](https://github.com/google/fonts/tree/main/ofl/vt323) and its [SIL Open Font License](../simulator/fonts/OFL.txt) are included. The native font tables use lv_font_conv 1.5.3. Each table records its generation options in its header. Keep the font and LVGL licences with redistributed binaries. The development disk contains third-party software. Review Buildroot legal information and source obligations before distributing a handset image.
 
-One Bit uses [OpenFlip Ink](../simulator/fonts/INK-OFL.txt), a subset of Terminus 4.49.1 generated by [ink-fonts.py](../scripts/ink-fonts.py). The [radio reference](https://github.com/Guru-RF/OpenX6X00/blob/HEAD/tools/fonts/mkpixel.sh) uses the same source bitmap family. Both simulators use [the shaded Vector splash, upright status icon and version string](../simulator/brand.js). Replay the splash from the top-left icon. A normal keypad action dismisses it immediately.
+One Bit uses [OpenFlip Ink](../simulator/fonts/INK-OFL.txt), a subset of Terminus 4.49.1 generated by [ink-fonts.py](../scripts/ink-fonts.py). The [radio reference](https://github.com/Guru-RF/OpenX6X00/blob/HEAD/tools/fonts/mkpixel.sh) uses the same source bitmap family. Both simulators use [the solid Prompt splash, theme-coloured status mark and version string](../simulator/brand.js). Replay the splash from the top-left icon. A normal keypad action dismisses it immediately.
 
 To package the two local kits after a successful test run, use `python3 scripts/package-sim.py --work "$HOME/.cache/openflip"`. WebKit experiments have [their own test procedure](../webkit/README.md) and stay outside both kits.

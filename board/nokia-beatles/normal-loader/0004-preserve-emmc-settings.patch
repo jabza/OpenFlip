@@ -1,0 +1,29 @@
+The pinned driver tries to program EXT_CSD[162] at card init. Leave it alone.
+Allow CMD6 only for volatile interface configuration used for eMMC reads.
+
+--- a/platform/msm_shared/mmc_sdhci.c
++++ b/platform/msm_shared/mmc_sdhci.c
+@@ -726,0 +727,7 @@
++	/* OpenFlip only needs volatile bus width and timing for reads. */
++	if (access != MMC_ACCESS_WRITE || value > 0xff ||
++	    (index != MMC_EXT_MMC_BUS_WIDTH && index != MMC_EXT_MMC_HS_TIMING)) {
++		dprintf(CRITICAL, "OpenFlip: blocked eMMC setting\n");
++		return 1;
++	}
++
+@@ -1719,14 +1726 @@
+-	if (MMC_CARD_MMC(card)) {
+-		/* Enable RST_n_FUNCTION */
+-		if (!card->ext_csd[MMC_EXT_CSD_RST_N_FUNC])
+-		{
+-			mmc_return = mmc_switch_cmd(host, card, MMC_SET_BIT, MMC_EXT_CSD_RST_N_FUNC, RST_N_FUNC_ENABLE);
+-
+-			if (mmc_return)
+-			{
+-				dprintf(CRITICAL, "Failed to enable RST_n_FUNCTION\n");
+-				return mmc_return;
+-			}
+-		}
+-
+-	}
++	/* Leave the persistent RST_n_FUNCTION value as provisioned. */

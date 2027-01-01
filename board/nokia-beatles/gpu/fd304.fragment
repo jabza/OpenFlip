@@ -1,0 +1,17 @@
+# Isolated GPU profile only. Keep the SPI panel as the sole display.
+# Without a Qualcomm KMS component, adreno_probe must use msm_gpu_probe.
+CONFIG_CMDLINE="msm.separate_gpu_kms=1"
+CONFIG_CMDLINE_EXTEND=y
+CONFIG_QCOM_IOMMU=y
+CONFIG_PM_DEVFREQ=y
+CONFIG_DEVFREQ_GOV_SIMPLE_ONDEMAND=y
+CONFIG_DEVFREQ_THERMAL=y
+CONFIG_DRM_MSM=y
+# CONFIG_DRM_MSM_GPU_SUDO is not set
+# CONFIG_DRM_MSM_MDP4 is not set
+# CONFIG_DRM_MSM_MDP5 is not set
+# CONFIG_DRM_MSM_DPU is not set
+# CONFIG_DRM_MSM_DP is not set
+# CONFIG_DRM_MSM_DSI is not set
+# CONFIG_DRM_MSM_HDMI is not set
+# CONFIG_DRM_MSM_KMS is not set

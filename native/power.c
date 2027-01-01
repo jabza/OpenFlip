@@ -17,6 +17,14 @@
 _Static_assert(INT_MIN == -2147483647 - 1, "USB power report requires 32-bit int");
 enum { VALUE_SIZE = 32 };
 
+/* TA-1168 simple-battery design bounds and pm8916_lbc.c setting increments.
+ * These validate display values only. Nothing here configures the charger. */
+enum {
+    BATTERY_MIN_UV = 3400000, BATTERY_MAX_UV = 4400000,
+    LBC_MIN_UV = 4000000, LBC_MAX_UV = 4775000, LBC_STEP_UV = 25000,
+    LBC_STEP_UA = 90000, LBC_MAX_UA = 1440000
+};
+
 /* The class entries themselves are symlinks. Only open the driver's known
  * attributes below them. A missing optional file differs from a bad read. */
 static int attribute(int dir, const char *name, char value[VALUE_SIZE])
@@ -67,7 +75,7 @@ struct power_snapshot power_read(void)
         .present = POWER_UNKNOWN, .status = POWER_UNKNOWN, .capacity = POWER_UNKNOWN,
         .voltage_uv = POWER_UNKNOWN, .ocv_uv = POWER_UNKNOWN, .charge_uah = POWER_UNKNOWN,
         .current_ua = POWER_UNKNOWN, .temp_deci_c = POWER_UNKNOWN,
-        .usb_online = POWER_UNKNOWN, .limit_ua = POWER_UNKNOWN
+        .usb_online = POWER_UNKNOWN, .limit_ua = POWER_UNKNOWN, .limit_uv = POWER_UNKNOWN
     };
     int root = open(POWER_SUPPLY_ROOT, O_RDONLY | O_CLOEXEC | O_DIRECTORY);
     if (root < 0) return p;
@@ -92,10 +100,68 @@ struct power_snapshot power_read(void)
     if (usb >= 0) {
         p.usb_online = number(usb, "online", 0, 1);
         p.limit_ua = number(usb, "constant_charge_current", 0, INT_MAX);
+        int limit = number(usb, "constant_charge_voltage_max", LBC_MIN_UV, LBC_MAX_UV);
+        if (limit != POWER_UNKNOWN && (limit - LBC_MIN_UV) % LBC_STEP_UV == 0)
+            p.limit_uv = limit;
         close(usb);
     }
     close(root);
     return p;
+}
+
+bool power_above_design(const struct power_snapshot *p)
+{
+    return p->voltage_uv > BATTERY_MAX_UV;
+}
+
+struct power_display power_format(const struct power_snapshot *p)
+{
+    struct power_display d = {0};
+    d.above_design = power_above_design(p);
+    if (d.above_design) {
+        // Keep the raw sample visible to the monitor even when the measured
+        // voltage contradicts the reported presence or percentage.
+        strcpy(d.badge, "HIGH V");
+        strcpy(d.battery, "Above design voltage");
+    } else if (p->present == 0) {
+        strcpy(d.badge, "NO BAT");
+        strcpy(d.battery, "No battery");
+    } else {
+        char level[5] = "--%";
+        bool percent = p->capacity >= 0 && p->capacity <= 100;
+        if (percent) snprintf(level, sizeof level, "%u%%", (unsigned)p->capacity);
+        strcpy(d.badge, percent ? level : "--");
+        if (p->voltage_uv >= BATTERY_MIN_UV && p->voltage_uv <= BATTERY_MAX_UV) {
+            unsigned uv = (unsigned)p->voltage_uv;
+            unsigned cv = (uv + 5000) / 10000;
+            if (!percent) snprintf(d.badge, sizeof d.badge, "%u.%02u V", cv / 100, cv % 100);
+            snprintf(d.battery, sizeof d.battery, "Battery %s / %u mV", level, (uv + 500) / 1000);
+        } else if (p->voltage_uv > 0)
+            strcpy(d.battery, "Voltage out of range");
+        else
+            snprintf(d.battery, sizeof d.battery, "Battery %s / -- mV", level);
+    }
+
+    /* On 6.18 the BMS reports Charging from supply presence, without measuring
+     * battery current. Prefer the LBC cable state and never infer a charge rate. */
+    if (p->usb_online == 1) strcpy(d.source, "USB online");
+    else if (p->usb_online == 0) strcpy(d.source, "USB offline");
+    else if (p->present != 0 && p->status == POWER_CHARGING) strcpy(d.source, "External power");
+    else strcpy(d.source, "USB unknown");
+
+    unsigned ma = 0, mv = 0;
+    if (p->limit_ua >= LBC_STEP_UA && p->limit_ua <= LBC_MAX_UA && p->limit_ua % LBC_STEP_UA == 0)
+        ma = (unsigned)p->limit_ua / 1000;
+    if (p->limit_uv >= LBC_MIN_UV && p->limit_uv <= LBC_MAX_UV &&
+        (p->limit_uv - LBC_MIN_UV) % LBC_STEP_UV == 0)
+        mv = (unsigned)p->limit_uv / 1000;
+    if (ma && mv)
+        snprintf(d.limits, sizeof d.limits, "Limit %umA / %umV", ma, mv);
+    else if (ma)
+        snprintf(d.limits, sizeof d.limits, "Charge limit %u mA", ma);
+    else if (mv)
+        snprintf(d.limits, sizeof d.limits, "Charge limit %u mV", mv);
+    return d;
 }
 
 int power_report(char line[POWER_REPORT_SIZE], const struct power_snapshot *p)

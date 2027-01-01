@@ -1,0 +1,540 @@
+/* SPDX-License-Identifier: GPL-2.0 */
+/* Included only in the isolated 6.18.71 panel-mipi-dbi.c prototype. */
+#include <crypto/sha2.h>
+#include <linux/miscdevice.h>
+#include <linux/uaccess.h>
+#include <linux/workqueue.h>
+#include <drm/drm_framebuffer.h>
+#include "openflip-cover.h"
+
+#ifdef CONFIG_DEBUG_FS
+#error The cover prototype must be the sole owner of DBI commands
+#endif
+
+/* Supplied only by the private built-in gpio_keys.c overlay. */
+u64 openflip_beatles_hall(void);
+
+#define MAIN_BYTES (240 * 320 * 2)
+
+struct beatles_cover {
+	struct mipi_dbi_dev *panel;
+	struct panel_mipi_dbi_commands *inner, *outer;
+	struct gpio_desc *mux, *reset;
+	struct miscdevice misc;
+	struct delayed_work expiry;
+	struct mutex route_lock, frame_lock;
+	u64 hall_token;
+	unsigned long deadline;
+	enum { INNER, OUTER, DARK, FAULT } route;
+	bool opened, sleeping, registered, gone, powered, repaint;
+};
+
+static bool beats_closed(struct beatles_cover *c)
+{
+	return c->hall_token && c->hall_token == openflip_beatles_hall() &&
+		time_before(jiffies, c->deadline);
+}
+
+/* DBI cmdlock only protects one command. route_lock spans the entire switch,
+ * window definition, transfer, and all competing DRM updates. */
+static int beats_line(struct gpio_desc *gpio, int value)
+{
+	int ret = gpiod_set_value_cansleep(gpio, value);
+
+	if (ret)
+		return ret;
+	return gpiod_get_value_cansleep(gpio) == value ? 0 : -EIO;
+}
+
+static int beats_init(struct mipi_dbi *dbi, struct panel_mipi_dbi_commands *cmds)
+{
+	size_t i = 0;
+
+	/* Already checked by panel_mipi_dbi_check_commands(). Propagate errors. */
+	while (i < cmds->len) {
+		u8 op = cmds->buf[i++], len = cmds->buf[i++];
+		int ret;
+
+		if (!op && len == 1) {
+			msleep(cmds->buf[i]);
+		} else {
+			ret = mipi_dbi_command_stackbuf(dbi, op, cmds->buf + i, len);
+			if (ret)
+				return ret;
+		}
+		i += len;
+	}
+	return 0;
+}
+
+static int beats_send(struct beatles_cover *c, bool outer)
+{
+	struct mipi_dbi *dbi = &c->panel->dbi;
+	unsigned int last = outer ? 239 : 319;
+	int ret;
+
+	if ((outer && !beats_closed(c)) || gpiod_get_value_cansleep(c->mux) != outer)
+		return -EIO;
+	ret = mipi_dbi_command(dbi, MIPI_DCS_SET_COLUMN_ADDRESS, 0, 0, 0, 239);
+	if (ret)
+		return ret;
+	ret = mipi_dbi_command(dbi, MIPI_DCS_SET_PAGE_ADDRESS,
+			       0, 0, last >> 8, last & 255);
+	if (ret)
+		return ret;
+	return mipi_dbi_command_buf(dbi, MIPI_DCS_WRITE_MEMORY_START,
+				    (u8 *)c->panel->tx_buf,
+				    outer ? OPENFLIP_COVER_BYTES : MAIN_BYTES);
+}
+
+static int beats_park(struct beatles_cover *c)
+{
+	struct mipi_dbi_dev *p = c->panel;
+	int ret;
+
+	lockdep_assert_held(&c->route_lock);
+	c->hall_token = 0;
+	if (c->route == INNER)
+		return 0;
+	cancel_delayed_work(&c->expiry);
+	ret = backlight_disable(p->backlight);
+	if (c->route == OUTER && gpiod_get_value_cansleep(c->mux) == 1) {
+		if (mipi_dbi_command(&p->dbi, MIPI_DCS_SET_DISPLAY_OFF))
+			ret = -EIO;
+		msleep(120);
+		if (mipi_dbi_command(&p->dbi, MIPI_DCS_ENTER_SLEEP_MODE))
+			ret = -EIO;
+	}
+	if (beats_line(c->reset, 0))
+		ret = -EIO;
+	if (beats_line(c->mux, 0)) {
+		c->route = FAULT;
+		return -EIO;
+	}
+	c->route = DARK;
+	return ret;
+}
+
+/* This work runs only while the cover is lit. Never extend the first frame
+ * deadline, even if frames are continuously arriving. */
+static bool beats_watch(struct beatles_cover *c)
+{
+	unsigned long now;
+
+	if (!beats_closed(c))
+		return false;
+	now = jiffies;
+	if (!time_before(now, c->deadline))
+		return false;
+	return schedule_delayed_work(&c->expiry,
+		min_t(unsigned long, msecs_to_jiffies(40), c->deadline - now));
+}
+
+static void beats_expire(struct work_struct *work)
+{
+	struct beatles_cover *c = container_of(to_delayed_work(work),
+					       struct beatles_cover, expiry);
+
+	mutex_lock(&c->route_lock);
+	if (!c->gone && c->route == OUTER && !beats_watch(c))
+		beats_park(c);
+	mutex_unlock(&c->route_lock);
+}
+
+static int beats_wake(struct beatles_cover *c)
+{
+	struct mipi_dbi_dev *p = c->panel;
+
+	c->deadline = jiffies + 6 * HZ; /* guard startup before first light */
+	c->hall_token = openflip_beatles_hall();
+	if (!c->hall_token)
+		return -EACCES;
+	msleep(20);
+	if (!beats_closed(c))
+		return -EACCES;
+
+	/* Normally-white inner glass must keep scanning black while both
+	 * panels share the same backlight. All these SPI writes are synchronous. */
+	c->route = DARK;
+	if (backlight_disable(p->backlight) || beats_line(c->mux, 0) ||
+	    beats_line(c->reset, 0))
+		return -EIO;
+	memset(p->tx_buf, 0, MAIN_BYTES);
+	if (beats_send(c, false))
+		return -EIO;
+	msleep(100);
+	if (!beats_closed(c) || beats_line(c->mux, 1))
+		return -EIO;
+	c->route = OUTER;
+	usleep_range(1000, 1500);
+	if (beats_line(c->reset, 1)) /* active low */
+		return -EIO;
+	msleep(10);
+	if (beats_line(c->reset, 0))
+		return -EIO;
+	msleep(10);
+	if (!beats_closed(c) || beats_init(&p->dbi, c->outer))
+		return -EIO;
+	msleep(80);
+	return beats_closed(c) ? 0 : -EACCES;
+}
+
+static int beats_light(struct beatles_cover *c)
+{
+	struct mipi_dbi_dev *p = c->panel;
+
+	msleep(20);
+	if (!beats_closed(c) || gpiod_get_value_cansleep(c->mux) != 1 ||
+	    mipi_dbi_command(&p->dbi, MIPI_DCS_SET_DISPLAY_ON) ||
+	    !beats_closed(c) || backlight_enable(p->backlight) || !beats_closed(c))
+		return -EIO;
+	/* Match the shell's visible interval, excluding initialisation. Only the
+	 * first complete frame may establish this deadline. */
+	c->deadline = jiffies + 6 * HZ;
+	return beats_watch(c) ? 0 : -EIO;
+}
+
+static int beats_open(struct inode *inode, struct file *file)
+{
+	struct beatles_cover *c = container_of(file->private_data, struct beatles_cover, misc);
+	int ret = 0;
+
+	mutex_lock(&c->route_lock);
+	if (c->gone || c->route == FAULT)
+		ret = -ENODEV;
+	else if (c->opened)
+		ret = -EBUSY;
+	else {
+		drm_dev_get(&c->panel->drm);
+		c->opened = true;
+		c->sleeping = false;
+		file->private_data = c;
+		stream_open(inode, file);
+	}
+	mutex_unlock(&c->route_lock);
+	return ret;
+}
+
+static long beats_ioctl(struct file *file, unsigned int op, unsigned long arg)
+{
+	struct beatles_cover *c = file->private_data;
+	static const struct openflip_cover_caps caps = {
+		OPENFLIP_COVER_ABI, 240, 240, DRM_FORMAT_RGB565, OPENFLIP_COVER_BYTES
+	};
+	int ret;
+
+	if (op != OPENFLIP_COVER_SLEEP && op != OPENFLIP_COVER_GET_CAPS)
+		return -ENOTTY;
+	mutex_lock(&c->route_lock);
+	ret = c->gone ? -ENODEV : 0;
+	if (!ret && op == OPENFLIP_COVER_SLEEP) {
+		/* Also cancel a first frame still copying from userspace. */
+		c->sleeping = true;
+		ret = beats_park(c);
+	}
+	mutex_unlock(&c->route_lock);
+	if (!ret && op == OPENFLIP_COVER_GET_CAPS &&
+	    copy_to_user((void __user *)arg, &caps, sizeof(caps)))
+		return -EFAULT;
+	return ret;
+}
+
+static ssize_t beats_write(struct file *file, const char __user *src, size_t len, loff_t *pos)
+{
+	struct beatles_cover *c = file->private_data;
+	struct mipi_dbi_dev *p = c->panel;
+	u16 *data;
+	bool waking;
+	int ret;
+
+	if (len != OPENFLIP_COVER_BYTES)
+		return -EINVAL;
+	/* Bound staging to one frame even with a shared fd. No user page
+	 * faults under route_lock, which is also needed for forced sleep. */
+	if (!mutex_trylock(&c->frame_lock))
+		return -EBUSY;
+	data = vmemdup_user(src, len);
+	if (IS_ERR(data)) {
+		mutex_unlock(&c->frame_lock);
+		return PTR_ERR(data);
+	}
+	mutex_lock(&c->route_lock);
+	if (c->gone || c->sleeping || !c->powered ||
+	    (c->route != INNER && c->route != OUTER)) {
+		ret = -EPIPE;
+		goto out;
+	}
+	waking = c->route == INNER;
+	if (waking) {
+		ret = beats_wake(c);
+		if (ret)
+			goto fail;
+	}
+	if (p->dbi.swap_bytes)
+		swab16_array(data, len / 2);
+	memcpy(p->tx_buf, data, len);
+	ret = beats_send(c, true);
+	if (ret)
+		goto fail;
+	if (!c->hall_token || c->hall_token != openflip_beatles_hall() ||
+	    (waking && beats_light(c))) {
+		ret = -EIO;
+		goto fail;
+	}
+	/* The last valid animation frame can cross the deadline while the
+	 * synchronous SPI transfer owns route_lock. Park before acknowledging. */
+	if (!time_before(jiffies, c->deadline)) {
+		ret = beats_park(c);
+		if (ret)
+			goto out;
+	}
+	ret = len;
+	goto out;
+fail:
+	c->sleeping = true;
+	beats_park(c);
+out:
+	mutex_unlock(&c->route_lock);
+	kvfree(data);
+	mutex_unlock(&c->frame_lock);
+	return ret;
+}
+
+static int beats_release(struct inode *inode, struct file *file)
+{
+	struct beatles_cover *c = file->private_data;
+
+	mutex_lock(&c->route_lock);
+	if (!c->gone && c->route != INNER) {
+		beats_park(c);
+		if (c->route == DARK) {
+			c->route = INNER;
+			c->repaint = true;
+		}
+	}
+	mutex_unlock(&c->route_lock);
+	cancel_delayed_work_sync(&c->expiry);
+	mutex_lock(&c->route_lock);
+	c->opened = false;
+	mutex_unlock(&c->route_lock);
+	drm_dev_put(&c->panel->drm);
+	return 0;
+}
+
+static const struct file_operations beats_fops = {
+	.owner = THIS_MODULE,
+	.open = beats_open,
+	.release = beats_release,
+	.unlocked_ioctl = beats_ioctl,
+	.write = beats_write,
+};
+
+/* Discard queued damage while the mux is borrowed. The first real main
+ * commit afterwards must refresh every row before the shared light comes on. */
+static void beats_restore(struct beatles_cover *c, struct drm_plane_state *state)
+{
+	struct drm_shadow_plane_state *shadow = to_drm_shadow_plane_state(state);
+	struct mipi_dbi_dev *p = c->panel;
+	struct drm_rect full = { .x2 = 240, .y2 = 320 };
+
+	if (!state->fb || state->fb->width != 240 || state->fb->height != 320)
+		return;
+	if (mipi_dbi_buf_copy(p->tx_buf, &shadow->data[0], state->fb, &full,
+			      p->dbi.swap_bytes, &shadow->fmtcnv_state) ||
+	    beats_send(c, false) || backlight_enable(p->backlight)) {
+		backlight_disable(p->backlight);
+		return;
+	}
+	c->repaint = false;
+}
+
+static void beats_enable(struct drm_simple_display_pipe *pipe,
+			 struct drm_crtc_state *crtc, struct drm_plane_state *state)
+{
+	struct mipi_dbi_dev *p = drm_to_mipi_dbi_dev(pipe->crtc.dev);
+	struct beatles_cover *c = p->driver_private;
+	int ret, idx;
+
+	if (!drm_dev_enter(pipe->crtc.dev, &idx))
+		return;
+	mutex_lock(&c->route_lock);
+	if (c->gone || c->powered || c->route == FAULT ||
+	    gpiod_get_value_cansleep(c->mux) != 0)
+		goto out;
+	ret = mipi_dbi_poweron_conditional_reset(p);
+	if (ret < 0)
+		goto out;
+	if (!ret && beats_init(&p->dbi, c->inner)) {
+		mipi_dbi_pipe_disable(pipe);
+		goto out;
+	}
+	c->powered = true;
+	c->repaint = true;
+	if (c->route == INNER)
+		beats_restore(c, state);
+out:
+	mutex_unlock(&c->route_lock);
+	drm_dev_exit(idx);
+}
+
+static void beats_update(struct drm_simple_display_pipe *pipe, struct drm_plane_state *old)
+{
+	struct mipi_dbi_dev *p = drm_to_mipi_dbi_dev(pipe->crtc.dev);
+	struct beatles_cover *c = p->driver_private;
+
+	mutex_lock(&c->route_lock);
+	if (!c->gone && c->powered && c->route == INNER && pipe->crtc.state->active &&
+	    gpiod_get_value_cansleep(c->mux) == 0) {
+		if (c->repaint)
+			beats_restore(c, pipe->plane.state);
+		else
+			mipi_dbi_pipe_update(pipe, old);
+	}
+	mutex_unlock(&c->route_lock);
+}
+
+static void beats_disable(struct drm_simple_display_pipe *pipe)
+{
+	struct mipi_dbi_dev *p = drm_to_mipi_dbi_dev(pipe->crtc.dev);
+	struct beatles_cover *c = p->driver_private;
+
+	mutex_lock(&c->route_lock);
+	if (c->powered) {
+		c->sleeping = true;
+		beats_park(c);
+		mipi_dbi_pipe_disable(pipe);
+		c->powered = false;
+	}
+	mutex_unlock(&c->route_lock);
+}
+
+static const struct drm_simple_display_pipe_funcs beats_pipe = {
+	.mode_valid = mipi_dbi_pipe_mode_valid,
+	.enable = beats_enable,
+	.disable = beats_disable,
+	.update = beats_update,
+	.begin_fb_access = mipi_dbi_pipe_begin_fb_access,
+	.end_fb_access = mipi_dbi_pipe_end_fb_access,
+	.reset_plane = mipi_dbi_pipe_reset_plane,
+	.duplicate_plane_state = mipi_dbi_pipe_duplicate_plane_state,
+	.destroy_plane_state = mipi_dbi_pipe_destroy_plane_state,
+};
+
+static bool beats_pin(struct device_node *np, const char *name, u32 line, u32 flags)
+{
+	struct of_phandle_args a;
+	struct device_node *tlmm;
+	bool match;
+
+	if (of_count_phandle_with_args(np, name, "#gpio-cells") != 1 ||
+	    of_parse_phandle_with_args(np, name, "#gpio-cells", 0, &a))
+		return false;
+	tlmm = of_find_node_by_path("/soc@0/pinctrl@1000000");
+	match = a.np == tlmm && of_device_is_compatible(a.np, "qcom,msm8909-tlmm") &&
+		a.args_count == 2 && a.args[0] == line && a.args[1] == flags;
+	of_node_put(tlmm);
+	of_node_put(a.np);
+	return match;
+}
+
+static struct panel_mipi_dbi_commands *beats_firmware(struct device *dev)
+{
+	const char *pin = "a6db9c35e1283ac34464c22c3240dd1cd54d9c1e11cf4479bd31f6d3e834f567";
+	u8 expected[SHA256_DIGEST_SIZE], digest[SHA256_DIGEST_SIZE];
+	struct panel_mipi_dbi_commands *cmds = NULL;
+	const struct firmware *fw;
+
+	if (request_firmware_direct(&fw, "nokia,beatles-gc9305-ext-panel.bin", dev))
+		return NULL;
+	if (fw->size == 49 && !hex2bin(expected, pin, sizeof(expected))) {
+		sha256(fw->data, fw->size, digest);
+		if (!memcmp(digest, expected, sizeof(digest)))
+			cmds = panel_mipi_dbi_check_commands(dev, fw);
+	}
+	release_firmware(fw);
+	return cmds;
+}
+
+/* A DT without both explicit, exact opt-in properties takes the unchanged
+ * generic path. Never touch a GPIO or request secondary firmware there. */
+static struct beatles_cover *beats_prepare(struct mipi_dbi_dev *p,
+					 const struct drm_display_mode *mode, u32 format)
+{
+	struct device *dev = p->drm.dev;
+	struct device_node *np = dev->of_node, *panel;
+	const char *first;
+	struct beatles_cover *c;
+
+	if (of_property_read_string(of_root, "compatible", &first) ||
+	    strcmp(first, "nokia,beatles") ||
+	    of_property_read_string(np, "compatible", &first) ||
+	    strcmp(first, "nokia,beatles-gc9305-panel") ||
+	    !beats_pin(np, "nokia,cover-select-gpios", 13, 0) ||
+	    !beats_pin(np, "nokia,cover-reset-gpios", 23, 1) ||
+	    !beats_pin(np, "dc-gpios", 110, 0) || !beats_pin(np, "reset-gpios", 25, 0) ||
+	    mode->hdisplay != 240 || mode->vdisplay != 320 || p->left_offset || p->top_offset ||
+	    format != DRM_FORMAT_RGB565 || !p->backlight ||
+	    p->backlight->props.max_brightness != 14 || !p->dbi.dc || !p->dbi.reset ||
+	    spi_get_chipselect(p->dbi.spi, 0) || p->dbi.spi->max_speed_hz != 25000000)
+		return NULL;
+	panel = of_find_node_by_path("/soc@0/spi@78b9000/display@0");
+	if (np != panel) {
+		of_node_put(panel);
+		return NULL;
+	}
+	of_node_put(panel);
+	c = drmm_kzalloc(&p->drm, sizeof(*c), GFP_KERNEL);
+	if (!c)
+		return NULL;
+	c->outer = beats_firmware(dev);
+	if (IS_ERR_OR_NULL(c->outer))
+		return NULL;
+
+	/* Once actively driving the mux, fail probe if inner cannot be verified. */
+	c->mux = devm_gpiod_get(dev, "nokia,cover-select", GPIOD_OUT_LOW);
+	if (IS_ERR(c->mux))
+		return ERR_CAST(c->mux);
+	if (beats_line(c->mux, 0))
+		return ERR_PTR(-EIO);
+	c->reset = devm_gpiod_get(dev, "nokia,cover-reset", GPIOD_OUT_LOW);
+	if (IS_ERR(c->reset))
+		return ERR_CAST(c->reset);
+	if (beats_line(c->reset, 0))
+		return ERR_PTR(-EIO);
+	c->panel = p;
+	c->inner = p->driver_private;
+	p->driver_private = c;
+	mutex_init(&c->route_lock);
+	mutex_init(&c->frame_lock);
+	INIT_DELAYED_WORK(&c->expiry, beats_expire);
+	return c;
+}
+
+static void beats_register(struct beatles_cover *c)
+{
+	c->misc.name = "openflip-cover";
+	c->misc.minor = MISC_DYNAMIC_MINOR;
+	c->misc.mode = 0600;
+	c->misc.parent = c->panel->drm.dev;
+	c->misc.fops = &beats_fops;
+	c->registered = !misc_register(&c->misc);
+}
+
+static void beats_unregister(struct drm_device *drm)
+{
+	struct mipi_dbi_dev *p = drm_to_mipi_dbi_dev(drm);
+	struct beatles_cover *c;
+
+	if (p->pipe.funcs != &beats_pipe)
+		return;
+	c = p->driver_private;
+	if (c->registered) {
+		misc_deregister(&c->misc);
+		c->registered = false;
+	}
+	mutex_lock(&c->route_lock);
+	c->gone = true;
+	beats_park(c);
+	mutex_unlock(&c->route_lock);
+	cancel_delayed_work_sync(&c->expiry);
+}

@@ -225,6 +225,12 @@ class PhoneRain extends FullRain {
   }
 
   // Adjacent strokes determine which edges face the upper-left light.
+  // A glyph keeps its tone between swaps. No extra random draws or timer.
+  static texture(shade, col, y, sign) {
+    const grain = (sign*3 + col*5 + y) & 7;
+    return Math.max(0, Math.min(4, shade + Number(grain < 2) - Number(grain === 7)));
+  }
+
   static light(shape, bit, y) {
     const dx = Number(!!(shape[y] & (bit >> 1))) - Number(!!(shape[y] & (bit << 1)));
     const dy = Number(!!(shape[y+1] & bit)) - Number(!!(shape[y-1] & bit));
@@ -337,7 +343,7 @@ class PhoneRain extends FullRain {
         let tile = this.tile, dx = 0, dy = 0;
         if (c.clockRows & (1 << row)) {
           const shade = digit ? PhoneRain.light(digit, bit, y) : col === 14 ? 3 : 1;
-          if (this.shades) tile = this.shades[shade];
+          if (this.shades) tile = this.shades[PhoneRain.texture(shade, col, y, sign)];
           if (!this.falling) {
             const drift = PhoneRain.shimmer(col, y, sign, kind);
             dx = Number(drift === 2) - Number(drift === 1);

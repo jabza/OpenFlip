@@ -53,6 +53,27 @@ function ConvertFrom-OpenFlipChunk([hashtable] $State, [string] $Chunk) {
         $State.Line = ''
         $State.Skip = $false
         if ($skip) { continue }
+        if ($line -cmatch '\AOPENFLIP_KERNEL (6\.18\.71-openflip|6\.12\.1-msm8916)\r{0,2}\z') {
+            $State.Kernel = $Matches[1]
+            $State.Radio = $null
+            continue
+        }
+        if ($line -cmatch '\AOPENFLIP_RADIO ([0-6] [0-6] [0-3] [0-4] [0-9]{1,4} [0-9]{1,4} [0-4] [0-9]{1,4} [0-9]{1,4} [01])\r{0,2}\z') {
+            $v = [int[]]$Matches[1].Split(' ')
+            $State.Radio = [pscustomobject]@{
+                ModemFS = $v[0]
+                PersistFS = $v[1]
+                MBA = $v[2]
+                ModemStatus = $v[3]
+                ModemRequired = $v[4]
+                ModemFound = $v[5]
+                WcnssStatus = $v[6]
+                WcnssRequired = $v[7]
+                WcnssFound = $v[8]
+                WlanNV = $v[9]
+            }
+            continue
+        }
         if ($line -cmatch '\AOPENFLIP_POWER (-?[0-9]{1,10}(?: -?[0-9]{1,10}){9})\r{0,2}\z') {
             $values = [long[]]($Matches[1].Split(' '))
             if (($values | Where-Object { $_ -lt [int]::MinValue -or $_ -gt [int]::MaxValue }).Count) { continue }
@@ -68,6 +89,7 @@ function ConvertFrom-OpenFlipChunk([hashtable] $State, [string] $Chunk) {
                 Status = @('Unknown','Charging','Discharging','Not charging','Full')[[int]$p[1]]
                 Percent = $p[2]
                 VoltageUV = $p[3]
+                AboveDesignVoltage = ($null -ne $p[3] -and $p[3] -gt 4400000)
                 OpenCircuitUV = $p[4]
                 ChargeUAh = $p[5]
                 CurrentUA = $p[6]
@@ -95,10 +117,10 @@ function ConvertFrom-OpenFlipChunk([hashtable] $State, [string] $Chunk) {
             $State.SkippedReports = [int]$Matches[2]
             continue
         }
-        if ($line -cmatch '\AOPENFLIP_COVER ([0-9]|1[0-3])\r{0,2}\z') {
+        if ($line -cmatch '\AOPENFLIP_COVER ([0-9]|1[0-6])\r{0,2}\z') {
             $State.Cover = @('Main','Showing','Sleeping','Unavailable','Write failed',
                 'Board','Brightness','DRM','DBI command','Firmware','Lid','Framebuffer',
-                'GPIO','Blanking')[[int]$Matches[1]]
+                'GPIO','Blanking','Driver unavailable','Wrong device','Driver ABI mismatch')[[int]$Matches[1]]
             continue
         }
         if ($line -cmatch '\AOPENFLIP_UI ([01]) ([01]) (\d{1,6}) (\d{1,4}) (\d{1,6})(?: ([01]))?\r{0,2}\z') {
@@ -116,15 +138,19 @@ function ConvertFrom-OpenFlipChunk([hashtable] $State, [string] $Chunk) {
             continue
         }
         if ($line -cnotmatch $pattern) { continue }
-        # The interactive handset session runs up to 300 s, the diagnostic 120 s.
+        # 999 denotes an explicitly untimed trial. No countdown applies.
         if ([int]$Matches[1] -gt 13 -or [long]$Matches[3] -gt [uint32]::MaxValue -or
-            [long]$Matches[4] -gt [uint32]::MaxValue -or [int]$Matches[5] -gt 300) { continue }
+            [long]$Matches[4] -gt [uint32]::MaxValue -or
+            ([int]$Matches[5] -gt 300 -and $Matches[5] -ne '999')) { continue }
         [pscustomobject]@{
             ModulesFailed = [int]$Matches[1]
             Display       = [int]$Matches[2]
             KeyPresses    = [uint32]$Matches[3]
             Switches      = [uint32]$Matches[4]
-            SecondsLeft   = [int]$Matches[5]
+            SecondsLeft   = $(if ($Matches[5] -ne '999') { [int]$Matches[5] })
+            Untimed       = $Matches[5] -eq '999'
+            Kernel        = $State.Kernel
+            Radio         = $(if ($storage.Result -eq 'MATCH') { $State.Radio })
             Power         = $power
             Storage       = $storage.Result
             StorageSectors = $storage.Sectors
@@ -142,7 +168,18 @@ function ConvertFrom-OpenFlipChunk([hashtable] $State, [string] $Chunk) {
             SkippedReports = $State.SkippedReports
         }
         $State.SquashFS = $false
+        $State.Kernel = $null
+        $State.Radio = $null
     }
+}
+
+function Update-OpenFlipVoltagePeak([hashtable] $Monitor, $Reading) {
+    # Repeated packets can contain a cached sample. Keep the warning latched
+    # across missing readings and drops, and flag every new above-limit peak.
+    if ($null -eq $Reading -or !$Reading.AboveDesignVoltage -or
+        $Reading.VoltageUV -le $Monitor.PeakUV) { return $false }
+    $Monitor.PeakUV = $Reading.VoltageUV
+    return $true
 }
 
 if ($SelfTest) {
@@ -182,9 +219,40 @@ if ($SelfTest) {
     if ($ui.ReadOnlyUsr -or !$rows[0].ReadOnlyUsr -or $rows[1].ReadOnlyUsr) { throw 'SquashFS status failed.' }
     $timing = ConvertFrom-OpenFlipChunk $state ('OPENFLIP_TIMING 72 16' + $lf + $valid + $lf)
     if ($timing.MaxGapMs -ne 72 -or $timing.SkippedReports -ne 16) { throw 'Timing counters failed.' }
+    $coverLabels = @('Blanking','Driver unavailable','Wrong device','Driver ABI mismatch')
+    foreach ($code in 13..16) {
+        $cover = ConvertFrom-OpenFlipChunk $state ("OPENFLIP_COVER $code" + $cr + $lf + $valid + $lf)
+        if ($cover.Cover -cne $coverLabels[$code - 13]) { throw 'Cover status decoding failed.' }
+    }
+    foreach ($code in @('17','014','15 extra','-1')) {
+        $state.Cover = $null
+        $cover = ConvertFrom-OpenFlipChunk $state ("OPENFLIP_COVER $code" + $lf + $valid + $lf)
+        if ($null -ne $cover.Cover) { throw 'Invalid cover status accepted.' }
+    }
     $match = 'OPENFLIP_STORAGE MATCH 7634944 33 0'
+    $radio = 'OPENFLIP_RADIO 0 0 1 0 14 14 0 5 5 1'
+    $trial = $valid.Replace('117', '999')
+    $record = ConvertFrom-OpenFlipChunk $state ('OPENFLIP_KERNEL 6.18.71-openflip' + $lf + $radio + $lf + $match + $lf + $trial + $lf)
+    if ($record.Kernel -ne '6.18.71-openflip' -or !$record.Untimed -or $null -ne $record.SecondsLeft -or
+        $record.Radio.WlanNV -ne 1 -or $record.Radio.ModemFound -ne 14) { throw 'Trial metadata test failed.' }
+    if ((ConvertFrom-OpenFlipChunk $state ($radio + $lf + $valid + $lf)).Radio) { throw 'Missing storage gate.' }
     $sample = 'OPENFLIP_POWER 1 2 85 4111000 4150000 -2147483648 -59000 -12 0 -2147483648'
     $rows = @(ConvertFrom-OpenFlipChunk $state ($sample + $lf + $match + $lf + $valid + $lf + $valid + $lf))
+    foreach ($value in @(4400000, 4400001, 4415700, 4466700, 4482000, -2147483648)) {
+        $line = $sample.Replace('4111000', [string]$value)
+        $reading = (ConvertFrom-OpenFlipChunk $state ($line + $lf + $match + $lf + $valid + $lf)).Power
+        if ($reading.AboveDesignVoltage -ne ($value -gt 4400000)) { throw 'Design voltage comparison failed.' }
+    }
+    $monitor = @{ PeakUV = 0 }
+    $peaks = foreach ($value in @(4400000, 4415700, 4415700, 4434600, 4466700, 4482000, 4482000, 4300000, -2147483648, 4415700)) {
+        $line = $sample.Replace('4111000', [string]$value)
+        $reading = (ConvertFrom-OpenFlipChunk $state ($line + $lf + $match + $lf + $valid + $lf)).Power
+        if (Update-OpenFlipVoltagePeak $monitor $reading) { $value }
+    }
+    if (($peaks -join ',') -ne '4415700,4434600,4466700,4482000' -or
+        (Update-OpenFlipVoltagePeak $monitor $null) -or $monitor.PeakUV -ne 4482000) {
+        throw 'Voltage warning did not preserve or report the expected peaks.'
+    }
     $p = $rows[0].Power
     if ($p.Status -ne 'Discharging' -or $p.Percent -ne 85 -or $null -ne $p.ChargeUAh -or
         $p.CurrentUA -ne -59000 -or $p.TempDeciC -ne -12 -or $p.UsbOnline -ne 0 -or $null -ne $rows[1].Power) {
@@ -230,6 +298,7 @@ $bytes = [byte[]]::new(256)
 $state = @{ Line = ''; Skip = $false }
 $received = $false
 $sent = $false
+$voltageMonitor = @{ PeakUV = 0 }
 try {
     try { $port.Open() } catch { throw 'Cannot open the diagnostic port. Close other serial monitors and retry.' }
     while ($watch.Elapsed.TotalSeconds -lt $TimeoutSeconds) {
@@ -244,14 +313,18 @@ try {
         $chunk = [Text.Encoding]::ASCII.GetString($bytes, 0, $count)
         foreach ($record in (ConvertFrom-OpenFlipChunk $state $chunk)) {
             $received = $true
-            if ($SyncClock -and $state.UI -and !$record.Synced -and !$sent) {
+            if (Update-OpenFlipVoltagePeak $voltageMonitor $record.Power) {
+                $excess = $voltageMonitor.PeakUV - 4400000
+                Write-Warning "TA-1168 reports $($voltageMonitor.PeakUV) uV, exceeding the design maximum by $excess uV. Disconnect USB and investigate before further powered tests."
+            }
+            if ($SyncClock -and !$voltageMonitor.PeakUV -and $state.UI -and !$record.Synced -and !$sent) {
                 $now = [DateTimeOffset]::Now
                 $local = $now.ToUnixTimeMilliseconds() + [long]$now.Offset.TotalMilliseconds
                 $port.Write("OF_TIME $local" + [char]10)
                 $sent = $true
             }
             Write-Output $record
-            if ($record.SecondsLeft -eq 0) { return }
+            if (!$record.Untimed -and $record.SecondsLeft -eq 0) { return }
         }
     }
 } finally {

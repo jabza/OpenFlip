@@ -1,0 +1,17 @@
+Subject: [PATCH] freedreno: recognise the Nokia 2720 Flip A304 revision
+
+Identify the 0x03000400 device in the A3xx group for the experimental
+OpenFlip runtime. Keep its own model number and leave the A305 alone.
+The kernel supplies the device's actual GMEM size. A table match alone
+does not prove that drawing, synchronization or power management work.
+
+Upstream: Local hardware trial, pending device validation
+
+--- a/src/freedreno/common/freedreno_devices.py
++++ b/src/freedreno/common/freedreno_devices.py
+@@ -30,4 +30,5 @@
+ add_gpus([
++        GPUId(304, 0x03000400),
+         GPUId(305),
+         GPUId(307, 0x03000600),
+         GPUId(320),

@@ -1,31 +1,65 @@
 # Browser memory on the 512 MB Nokia 2720 Flip
 
-[OpenFlip](../README.md) · Proposed starting policy for WPE WebKit 2.54.6. See [TA-1168 engine metrics](handset-tests.md). Total WPE memory remains unmeasured.
+The [shared ARM32 WebKit build](../webkit/README.md) targets the Snapdragon 205. The [earlier stock TA-1168 measurements](handset-tests.md) cover standalone JavaScriptCore only. The shared profile's 8 MiB collection threshold allows the heap to grow. Total WPE memory remains unmeasured.
 
-Reuse **one on-demand host** with one WebKit context and at most one live top-level WebView. A launcher entry owns a URL and an icon. It allocates no WebKit resources until opened. Keep the LVGL shell, input handling, telephony and audio outside the browser service.
+The [trial host](../native/web/tool-host.c) handles **one active view** per connection. WhatsApp, Wikipedia and Uber have distinct identities and allowed origins. Browser is a separate Tool for general navigation. Keep the LVGL shell, input handling, telephony and audio outside the browser service. These are the intended behaviours to verify in the full runtime.
 
 ## What happens when you switch
 
-| Action | Proposed behaviour |
+| Action | Web trial behaviour |
 | --- | --- |
-| Boot or use the native phone | Leave WPE stopped. |
-| Open a shortcut | Start the host if needed. Create a view and navigate to the saved URL. |
-| Press Home, then quickly return to the same shortcut | Resume the same page, including its scroll position and unsent text, if still resident. Compare immediate exit with a 15-second grace period. |
-| Open a different shortcut | Honour any page prompt about leaving. If accepted, destroy the old view, then create a fresh one in the same host. Back stays within the new visit. |
-| Receive a call | Give the native UI the display and keys immediately. Never wait on JavaScript or a browser close prompt to ring or answer. |
-| Close the browser, reach the idle timeout or run short of memory | Exit the browser service. Return to native UI and reopen from the shortcut on demand. A forced exit can lose unsaved work. |
+| Boot or use native phone functions | WPE starts only on demand. |
+| Open a web tool | The shell sends its ID to a socket-activated host. |
+| Press the left softkey on a loaded page | Return to Tools immediately. Hide that view for up to 15 seconds if memory allows. |
+| Reopen the same tool in time | Show the existing view if it survived. Its last frame belongs only to that view. |
+| Select another web tool | Drop the first connection and open the new profile. No hidden second view is retained. |
+| Close the lid, press End, start dialling or receive a call | Release the web host and keep input and the display under native control. |
+| Close a heavy view or exceed the grace period | The next launch starts a new process with that tool's stored data. Unsaved edits may be lost. |
+
+The host checks available RAM and its own cgroup charge when hiding and
+every second while hidden. The initial thresholds are at least 128 MiB
+available on the system and below 160 MiB charged to the service. A missing
+reading releases the view. These are provisional limits for the 512 MiB
+target. The shell has an independent deadline. There is no idle web host at
+startup and no promise of background WhatsApp notifications.
+
+Hiding uses `wpe_view_set_visible`. This keeps JavaScript and site state in
+the same process, and the site may continue doing background work. The
+[Linux freezer](https://docs.kernel.org/admin-guide/cgroup-v2.html) is tested
+with the helper only. It preserves the memory charge, stalls network processing
+and stops the host's watchdog pings. Keep it separate from the web view trial.
 
 ## Isolation and saved logins
 
-A fresh view separates navigation history. Use one ordinary [persistent network session](https://github.com/WebKit/WebKit/blob/wpewebkit-2.54.6/Source/WebKit/UIProcess/API/glib/WebKitNetworkSession.cpp#L250-L275) by default so the browser and a shortcut to the same site share sign-in state. Explicitly configure [persistent cookie storage](https://github.com/WebKit/WebKit/blob/wpewebkit-2.54.6/Source/WebKit/UIProcess/API/glib/WebKitCookieManager.cpp#L178-L208) on the writable data partition. Respect session-only cookies and site expiry. Test logout as well as login.
+A fresh view separates navigation history. Only the offline form uses an ephemeral session. Online startup requires private service directories. For a registered Tool with both `STATE_DIRECTORY` and `CACHE_DIRECTORY`, the host creates private per-ID directories for its [network session](https://github.com/WebKit/WebKit/blob/wpewebkit-2.54.6/Source/WebKit/UIProcess/API/glib/WebKitNetworkSession.cpp#L250-L275) and [persistent cookie storage](https://github.com/WebKit/WebKit/blob/wpewebkit-2.54.6/Source/WebKit/UIProcess/API/glib/WebKitCookieManager.cpp#L178-L208). Invalid or incomplete directory settings stop the launch.
 
-If separate accounts become useful, give each profile its own data, cache and cookie paths. Load only the chosen profile. Storage separation alone provides no process isolation. Keep WebKit sandboxing and cross-site process changes enabled. Do not promise web notifications with WPE stopped.
+Data survives a reboot only if the underlying storage persists. Respect session-only cookies and expiry. Check sign-in, logout and separation across Tools on the actual device. Keep WebKit sandboxing and cross-site process changes enabled. Do not promise web notifications with WPE stopped.
 
 ## Memory control
 
 [WebKit can change processes during navigation](https://github.com/WebKit/WebKit/blob/wpewebkit-2.54.6/Source/WebKit/UIProcess/API/glib/WebKitWebContext.cpp#L439-L450). Even a single view can involve a host, networking and multiple web processes. Verify that all browser helpers belong to the same systemd service cgroup. Measure their total charge with [memory.current and memory.peak](https://docs.kernel.org/admin-guide/cgroup-v2.html), alongside system-wide available memory, swap and pressure.
 
-Use [MemoryHigh and MemoryMax](https://www.freedesktop.org/software/systemd/man/latest/systemd.resource-control.html) for the whole service. Size them after measuring usable RAM with the modem online and peak native use during a call. Leave headroom for the kernel and graphics. Under pressure, discard a hidden page first. After a browser out-of-memory failure, return to Home without automatically reopening the failing URL.
+The [web service](../board/nokia-beatles/units/openflip-web@.service) sets
+[MemoryHigh and MemoryMax](https://www.freedesktop.org/software/systemd/man/latest/systemd.resource-control.html)
+to 192 and 256 MiB across the entire process group. Swap is disabled for this
+group. A group OOM ends the session. A 15-second watchdog checks that the
+host's main loop still runs, even if a page is idle. The shell and Phone1
+have CPU weight 200 each and the web group 75. Weights divide CPU during
+contention and leave idle cores available to WPE.
+
+## Offline evidence
+
+- The ARM shell's `OPENFLIP_WEB_WARM_OK` test checks reuse, switching, stale
+  frames, cancellation, timeouts and interruption. Its peer is a local fixture.
+- `bash scripts/web-qemu.sh helpers` exercises the service under systemd and
+  [the SQLite cookie backend](../tests/web/profile-store.c) across separate
+  processes. Both tests use synthetic data. The guest is disposable.
+- After WPE links, use `OPENFLIP_RESUME_TRIAL=1 bash scripts/web-qemu.sh offline`
+  to check visibility transitions and an unsubmitted input in a real WPE
+  view. Run the ordinary offline form test separately.
+- Never replay a saved form submission to restore navigation. The engine's
+  serialized history can contain form state and request bodies. OpenFlip
+  leaves credentials, expiry and sign-out to the site and its normal storage.
 
 ## Handset tests
 
@@ -33,4 +67,4 @@ Use [MemoryHigh and MemoryMax](https://www.freedesktop.org/software/systemd/man/
 2. Alternate between a light page and a heavy site 20 times. Record peak memory during switches, settled memory after each switch and time to usable input. Check for retained views, growing memory, leaked history and lost sign-ins.
 3. Compare immediate exit with a 15-second grace period. Check wakeups and battery drain with the lid shut. Keep the grace period only if faster returns justify its cost.
 4. Ring the phone at peak page load, during a switch and with a hung browser. Verify answer, two-way audio, end and return to Home. Repeat with a forced browser exit. Reject any policy that loses a call or restarts the shell.
-5. Repeat with any ARMv7 JIT or WebAssembly patches before carrying memory limits over to a custom engine.
+5. Repeat after changing the shared engine pin or profile. Record the Git revision, compiler settings and service limits with each result.

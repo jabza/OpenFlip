@@ -3,6 +3,72 @@ const { chromium } = require('playwright-core');
 const assert = require('node:assert/strict');
 const fs = require('node:fs');
 
+async function checkDigitHolds(browser, url) {
+  const page = await browser.newPage({reducedMotion:'reduce'});
+  await page.clock.install({time: new Date('2027-01-01T12:00:00Z')});
+  await page.clock.pauseAt(new Date('2027-01-01T12:00:01Z'));
+  await page.goto(url);
+  const key = k => page.keyboard.press(k);
+  const value = async () => (await page.locator('.address').textContent()).slice(0, -1);
+  async function down(k) {
+    const box = await page.locator('[data-key="' + k + '"]').boundingBox();
+    await page.mouse.move(box.x + box.width/2, box.y + box.height/2);
+    await page.mouse.down();
+  }
+  await key('q');
+  for (let i = 0; i < 7; i++) await key('ArrowDown');
+  await key('e');
+  await key('e');
+  await down('2');
+  await page.clock.runFor(499);
+  assert.equal(await value(), '');
+  await page.mouse.up();
+  await down('2');
+  await page.mouse.up();
+  assert.equal(await value(), 'b');
+  for (const digit of '2013456789') {
+    const before = await value();
+    await down(digit);
+    await page.clock.runFor(500);
+    assert.equal(await value(), before + digit);
+    await page.clock.runFor(700);
+    await page.mouse.up();
+    assert.equal(await value(), before + digit);
+  }
+  await down('#');
+  await page.mouse.up();
+  await down('3');
+  await page.mouse.up();
+  assert.ok((await value()).endsWith('D'), 'case mode survives a digit hold');
+  await key('Backspace');
+  await page.keyboard.down('5');
+  await page.keyboard.down('5');
+  await page.keyboard.up('5');
+  assert.ok((await value()).endsWith('95'), 'direct PC typing ignores digit repeat');
+  await down('7');
+  await key('Alt+q');
+  await page.clock.runFor(600);
+  await page.mouse.up();
+  assert.equal(await page.locator('.address').count(), 0);
+  await key('e');
+  assert.ok((await value()).endsWith('95'), 'leaving the editor discards the hold');
+  // Playwright's Numpad key definitions can emulate Num Lock off. Dispatch
+  // the browser's numeric key events explicitly for the Num Lock on case.
+  const numpad = (type, repeat = false) => page.evaluate(({type, repeat}) => {
+    document.dispatchEvent(new KeyboardEvent(type, {code:'Numpad6', key:'6', repeat}));
+  }, {type, repeat});
+  await numpad('keydown');
+  await numpad('keyup');
+  assert.ok((await value()).endsWith('95M'));
+  await numpad('keydown');
+  await page.clock.runFor(500);
+  await numpad('keydown', true);
+  await page.clock.runFor(500);
+  await numpad('keyup');
+  assert.ok((await value()).endsWith('95M6'), 'Num Lock hold inserts one digit');
+  await page.close();
+}
+
 async function checkRain(browser, url) {
   const page = await browser.newPage({reducedMotion: 'no-preference'});
   await page.clock.install({time: new Date('2027-01-01T12:00:00Z')});
@@ -125,8 +191,13 @@ async function checkRain(browser, url) {
   assert.equal(await page.locator('#status').isVisible(), false);
   assert.equal(await page.locator('#soft').isVisible(), false);
   assert.equal(await page.locator('.screen .date').count(), 0);
-  await page.clock.runFor(7100);
-  await checkFrames(0, 'sleeping cover');
+  await page.clock.runFor(3100);
+  await checkFrames(15, 'still awake after four seconds');
+  await page.keyboard.press('-');
+  await page.clock.runFor(4000);
+  await checkFrames(15, 'volume extends the lit cover');
+  await page.clock.runFor(1010);
+  await checkFrames(0, 'sleeping cover after six seconds');
   await page.keyboard.press('-');
   await checkFrames(15, 'volume wake');
   await page.keyboard.press('f');
@@ -142,7 +213,15 @@ async function checkRain(browser, url) {
   await checkFrames(15, 'visible again');
   await page.evaluate(() => document.querySelector('#themes button:nth-child(2)').click());
   await checkFrames(0, 'One Bit');
+  // Chromium can deliver the media change after emulateMedia resolves.
+  // Wait for the one-off redraw before counting animation frames.
+  await page.evaluate(() => {
+    window.motionChange = new Promise(resolve => {
+      matchMedia('(prefers-reduced-motion: reduce)').addEventListener('change', () => resolve(), {once:true});
+    });
+  });
   await page.emulateMedia({reducedMotion: 'reduce'});
+  await page.evaluate(() => window.motionChange);
   await page.evaluate(() => document.querySelector('#themes button').click());
   await checkFrames(0, 'reduced motion');
   await page.close();
@@ -160,6 +239,8 @@ async function checkRain(browser, url) {
     const key = k => page.keyboard.press(k);
     const text = () => page.locator('#page').textContent();
     const button = name => page.getByRole('button', {name, exact:true}).click();
+    const softkeys = async (left, right) =>
+      assert.deepEqual(await page.locator('#soft > span').allTextContents(), [left, right]);
     async function checkSplash() {
       await page.waitForFunction(() => document.querySelector('#splash').getAnimations({subtree:true})
         .every(a => a.animationName !== 'print-logo' || a.playState === 'finished'));
@@ -173,7 +254,21 @@ async function checkRain(browser, url) {
       assert.ok(Math.abs(art.x + art.width/2 - screen.x - screen.width/2) < 2, 'handset centred');
       const cover = Math.abs(screen.width - screen.height) < 1;
       const dimensions = await page.locator('#splash canvas').evaluate(c => [c.width, c.height]);
-      assert.deepEqual(dimensions, cover ? [132,168] : [176,210]);
+      assert.deepEqual(dimensions, cover ? [63,42] : [84,56]);
+      const solid = await page.locator('#splash canvas').evaluate(c => {
+        const {width, height} = c;
+        const {data} = c.getContext('2d').getImageData(0, 0, width, height);
+        const scale = height / 14;
+        for (let y = 0; y < height; ++y) {
+          const start = Math.min(y, height - 1 - y);
+          for (let x = 0; x < width; ++x) {
+            const lit = (x >= start && x < start + 2*scale) || (y >= 12*scale && x >= 11*scale);
+            if (data[(y*width + x)*4 + 3] !== (lit ? 255 : 0)) return false;
+          }
+        }
+        return true;
+      });
+      assert.ok(solid, 'solid diagonal and baseline on both panels');
       const margin = screen.y + screen.height - caption.y - caption.height;
       assert.ok(margin >= 10 && margin <= 24, 'version near bottom of either display');
       for (const box of [art, caption]) {
@@ -185,36 +280,44 @@ async function checkRain(browser, url) {
     await page.evaluate(() => document.fonts.ready);
     await page.locator('#splash').waitFor({state:'hidden'});
     await button('OpenFlip · Replay splash');
-    assert.equal((await page.locator('#splash canvas').textContent()).split('\n').length, 42);
+    assert.equal(await page.locator('#splash canvas').textContent(), 'OpenFlip');
     assert.equal(await page.locator('#splash .version').textContent(), 'OpenFlip 1.0.0-dev');
     await checkSplash();
     await page.screenshot({path:'out/splash.png'});
     await key('Escape');
-    assert.equal(await page.locator('#soft span').first().textContent(), 'Tools');
-    assert.equal(await page.locator('#soft span').last().textContent(), 'Camera');
+    await softkeys('Tools', 'Camera');
     await page.screenshot({path:'out/home.png'});
     assert.deepEqual(await page.locator('#themes button').allTextContents(), ['Matrix','One Bit','Minimal']);
     await button('Minimal');
     assert.equal(await page.locator('#rain').isVisible(), false);
     await page.screenshot({path:'out/minimal.png'});
     await key('Enter');
+    await softkeys('Back', 'Select');
     await page.screenshot({path:'out/minimal-tools.png'});
     assert.ok(await page.locator('#page').evaluate(el => el.scrollHeight <= el.clientHeight));
     await key('Escape');
     await button('Matrix');
     await button('Right softkey');
     assert.match(await text(), /Camera/);
-    await key('Enter');
+    await softkeys('Back', 'Capture');
+    await key('e');
     assert.match(await text(), /Photo preview/);
-    await key('Backspace');
+    await softkeys('Back', 'Retake');
+    await key('q');
     await button('Left softkey');
     assert.equal(await page.locator('#page h3').textContent(), 'Tools');
+    await softkeys('Back', 'Select');
     await page.screenshot({path:'out/tools.png'});
     assert.ok(await page.locator('#page').evaluate(el => el.scrollHeight <= el.clientHeight));
-    await key('Enter');
-    await key('Enter');
+    await button('Right softkey');
+    await softkeys('Back', 'Start');
+    await button('Right softkey');
+    await softkeys('Back', 'Pause');
     assert.match(await text(), /Running/);
-    await key('Escape');
+    await button('Left softkey');
+    await softkeys('Back', 'Select');
+    await button('Left softkey');
+    await softkeys('Tools', 'Camera');
     // Intercept the host preview without making any external requests.
     await page.evaluate(() => {
       window.previews = [];
@@ -222,9 +325,27 @@ async function checkRain(browser, url) {
     });
     await key('Enter');
     for (let i = 0; i < 4; i++) await key('ArrowDown');
+    assert.equal(await page.locator('.selected').innerText(), 'WhatsApp');
+    await key('Enter');
+    assert.equal(await page.locator('#page h3[data-display=standalone]').getAttribute('data-tool'), 'whatsapp');
+    assert.match(await text(), /web\.whatsapp\.com/);
+    await key('ArrowDown');
+    assert.doesNotMatch(await text(), /Search or address/);
+    assert.deepEqual(await page.evaluate(() => window.previews), []);
+    await key('Enter');
+    assert.deepEqual(await page.evaluate(() => window.previews.splice(0)),
+      [['https://web.whatsapp.com/', '_blank', 'noopener,noreferrer']]);
+    await button('Left softkey');
+    assert.equal(await page.evaluate(() => window.previews.length), 0);
+    await key('ArrowDown');
     assert.equal(await page.locator('.selected').innerText(), 'Wikipedia');
     await key('Enter');
     assert.match(await text(), /www.wikipedia.org/);
+    assert.equal(await page.locator('#page h3[data-display=standalone]').getAttribute('data-tool'), 'wikipedia');
+    assert.equal(await page.locator('.app-icon').getAttribute('data-icon'), 'book');
+    assert.match(await text(), /Opens in host browser/);
+    await softkeys('Back', 'Preview');
+    assert.ok(await page.locator('#page').evaluate(el => el.scrollHeight <= el.clientHeight));
     await key('i');
     await key('Enter');
     await key('Escape');
@@ -232,16 +353,48 @@ async function checkRain(browser, url) {
     await key('Enter');
     assert.deepEqual(await page.evaluate(() => window.previews),
       [['https://www.wikipedia.org/', '_blank', 'noopener,noreferrer']]);
-    await key('Backspace');
+    await key('ArrowRight');
+    await softkeys('Back', 'Go');
+    await page.keyboard.type('example.org');
+    await key('Alt+e');
+    assert.match(await text(), /en.wikipedia.org/);
+    assert.doesNotMatch(await text(), /Bookmark|Search or address/);
+    assert.equal(await page.evaluate(() => window.previews.length), 1);
+    await button('Right softkey');
+    assert.deepEqual(await page.evaluate(() => window.previews.at(-1)),
+      ['https://en.wikipedia.org/w/index.php?search=example.org', '_blank', 'noopener,noreferrer']);
+    await button('Left softkey');
+    await softkeys('Back', 'Go');
+    await button('Left softkey');
+    await softkeys('Back', 'Preview');
+    await key('q');
+    assert.equal(await page.evaluate(() => window.previews.length), 2);
     assert.equal(await page.locator('.selected').innerText(), 'Wikipedia');
+    await key('ArrowDown');
+    assert.equal(await page.locator('.selected').innerText(), 'Uber');
+    await key('Enter');
+    assert.equal(await page.locator('#page h3[data-display=standalone]').getAttribute('data-tool'), 'uber');
+    assert.equal(await page.locator('.app-icon').getAttribute('data-icon'), 'car');
+    assert.match(await text(), /m\.uber\.com/);
+    await key('ArrowDown');
+    assert.doesNotMatch(await text(), /Bookmark|Search or address/);
+    await page.screenshot({path:'out/uber.png'});
+    await key('Enter');
+    assert.deepEqual(await page.evaluate(() => window.previews.at(-1)),
+      ['https://m.uber.com/', '_blank', 'noopener,noreferrer']);
+    await key('Backspace');
+    assert.equal(await page.locator('.selected').innerText(), 'Uber');
     await key('ArrowDown');
     await key('Enter');
     assert.match(await text(), /Browser/);
+    assert.equal(await page.locator('.app-icon').getAttribute('data-icon'), 'globe');
+    assert.equal(await page.locator('#page [data-tool]').count(), 0);
     await key('Enter');
     await page.keyboard.type('example.org');
     await page.screenshot({path:'out/browser.png'});
     await key('Enter');
     await key('#');
+    await softkeys('Back', 'Open site');
     assert.match(await text(), /Remove bookmark/);
     await key('Enter');
     assert.equal(await page.evaluate(() => window.previews.at(-1)[0]), 'https://example.org/');
@@ -254,9 +407,10 @@ async function checkRain(browser, url) {
     assert.equal(await page.locator('[aria-pressed=true]').innerText(), 'One Bit');
     await page.screenshot({path:'out/one-bit.png'});
     await key('Enter');
+    await softkeys('Back', 'Select');
     await page.screenshot({path:'out/one-bit-tools.png'});
     assert.ok(await page.locator('#page').evaluate(el => el.scrollHeight <= el.clientHeight));
-    for (let i = 0; i < 5; i++) await key('ArrowDown');
+    for (let i = 0; i < 7; i++) await key('ArrowDown');
     await key('Enter');
     assert.match(await text(), /example.org/);
     await key('Escape');
@@ -269,9 +423,11 @@ async function checkRain(browser, url) {
     assert.match(await text(), /Incoming call/);
     await page.screenshot({path:'out/cover.png'});
     await key('f');
-    await key('a');
+    await softkeys('Decline', 'Answer');
+    await key('e');
     assert.match(await text(), /In call/);
-    await key('Escape');
+    await softkeys('End', '');
+    await key('q');
     await key('Enter');
     await key('ArrowDown');
     assert.equal(await page.locator('.selected').innerText(), 'Messages');
@@ -287,6 +443,7 @@ async function checkRain(browser, url) {
     }
     assert.deepEqual(errors, []);
     await button('Reset');
+    await checkDigitHolds(browser, page.url());
     await checkRain(browser, page.url());
     console.log('Themes, incoming call, cover, keypad and layout passed');
   } finally {

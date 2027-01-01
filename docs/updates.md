@@ -1,6 +1,6 @@
 # Signed A/B updates for OpenFlip
 
-[OpenFlip](../README.md) · Proposed design. The TA-1168 storage map is verified. Slot selection, installation and automatic rollback remain untested.
+[OpenFlip](../README.md) · Proposed design. The TA-1168 storage map is verified. The [slot simulator](slot-store.md) exercises selection, trial confirmation and rollback on disposable storage. Physical installation and rollback remain untested.
 
 ## What the phone updates
 
@@ -15,9 +15,9 @@ Buildroot produces a matching set for each release. Install that set into the in
 
 ## Slot budgets
 
-Run `python3 scripts/check-slot-budget.py` offline. The [calculator](../scripts/check-slot-budget.py) uses the [TA-1168 map](../board/nokia-beatles/ta-1168-22.01.17.02.csv) verified [on the phone](handset-boot.md#storage-tests). Dividing `system` and `cache` equally gives each slot at most 400 MiB for its root and 100 MiB for its boot files before reserves. Boot, recovery and factory partitions stay separate. The tool makes no changes.
+Run `python3 scripts/check-slot-budget.py` offline. The [calculator](../scripts/check-slot-budget.py) uses the [TA-1168 map](../board/nokia-beatles/ta-1168-22.01.17.02.csv) verified [on the phone](handset-boot.md#storage-tests). Dividing `system` and `cache` equally gives each slot at most 400 MiB for its root and 100 MiB for its boot files before reserves. The simulator reserves 2 MiB of cache for redundant boot state, leaving 99 MiB per boot set. Boot, recovery and factory partitions stay separate. The tool makes no changes.
 
-The 9,043,968-byte QEMU development root excludes WPE. For a candidate check, supply all six byte counts listed by `--help`. Measure the larger complete root and boot set, allowances for both roots and both boot sets, the staged signed bundle and spare userdata space after protecting shared data. A fit only establishes capacity. Test the layout and failure recovery on a disk image first.
+The 9,043,968-byte QEMU development root excludes WPE. For a candidate check, supply all six byte counts listed by `--help`. Measure the larger complete root and boot set, allowances for both roots and both boot sets, the staged signed bundle and spare userdata space after protecting shared data. A fit only establishes capacity. Run `python3 scripts/slot_store.py` for the synthetic disk test. Complete images, real power failure and the boot selector still need validation.
 
 ## From GitHub to a trial boot
 

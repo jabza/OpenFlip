@@ -1,0 +1,15 @@
+[Unit]
+Description=OpenFlip Web Tool client test on the offline QEMU disk
+Requires=openflip-web.socket openflip-web-test.service
+After=openflip-web.socket openflip-web-test.service
+SuccessAction=poweroff
+FailureAction=poweroff
+
+[Service]
+Type=oneshot
+NoNewPrivileges=yes
+CapabilityBoundingSet=
+ExecStart=/usr/bin/openflip-test-client
+StandardOutput=journal+console
+StandardError=journal+console
+TimeoutStartSec=75s

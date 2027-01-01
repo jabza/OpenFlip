@@ -2,9 +2,11 @@
 
 OpenFlip is an internal project to replace KaiOS on the **2019 international Nokia 2720 Flip** with an independent Linux system built from open-source components. The phone should be usable with one hand, answer calls when the browser fails, and spend most of its time asleep with the lid closed.
 
-Keep ARMv7 WPE WebKit patches with OpenFlip's Buildroot configuration. Evaluate JavaScript JIT and WebAssembly support on this handset. Public releases, a standalone WebKit project and support for other devices are outside the current scope.
+OpenFlip pins an exact revision of the private shared ARM32 WebKit port and supplies the Nokia Buildroot configuration and native host. Evaluate JavaScript JIT and WebAssembly on the handset. Public releases and support for other devices are outside the current scope.
 
-**Target release 1.0.0 · Development builds only.** The TA-1168 boots a five-minute OpenFlip session from RAM via the installed diagnostic lk2nd. The phone runs the pinned 6.12.1-msm8916 board kernel, Buildroot userspace, systemd and LVGL. QEMU virt runs Linux 6.18 LTS. See the [physical boot record](docs/handset-boot.md) and earlier [stock-kernel tests](docs/handset-tests.md). The RAM image is temporary and must stay out of storage partitions. Calls, messaging, normal boot and integrated web browsing remain release work.
+**Target release 1.0.0 · Development builds only.** The same Linux 6.18.71 kernel and RAM filesystem have booted in QEMU and on the TA-1168. The phone reported systemd, a read-only `/usr`, the expected storage layout and completed display frames. A separate 6.18.71 lab image also passed physical lid, cover wake and keypad checks. Keep the earlier 6.12.1 build as a control for power and panel comparisons. The installed diagnostic loader still requires a PC. Keep all handset tests in RAM until release. See the [physical boot record](docs/handset-boot.md), [preservation plan](docs/preservation.md) and [release criteria](docs/roadmap.md). Calls, messaging, autonomous boot and integrated Web Apps remain release work.
+
+Read the [comparison with stock KaiOS on the 2720 Flip](docs/kaios-comparison.md) for the design trade-offs, verified handset results and release gaps.
 
 Open [the interactive simulator](simulator/index.html) locally or run `python -m http.server 2720 --bind 127.0.0.1 --directory simulator` and visit [localhost](http://127.0.0.1:2720). See [testing kits](docs/testing-kit.md), [building and testing](docs/development.md), [1.0.0 acceptance criteria](docs/roadmap.md) and the [device checklist](#roadmap).
 
@@ -12,39 +14,45 @@ Open [the interactive simulator](simulator/index.html) locally or run `python -m
 
 ## What using it should feel like
 
-Open the flip to a clock and phone status. Type a number to dial, press OK or the left softkey for **Tools**, or the right softkey for **Camera**. Right on the D-pad opens Contacts. Back restores the previous selection. Closing the lid blanks the inner screen. A side key briefly wakes the cover clock.
+**Developing on the Nokia?** Start with the [RAM-boot quick start](docs/ram-boot.md) for a build, boot and repeat cycle. Try the [first-run preview](simulator/design/index.html?setup) with sample data or see the [Wi-Fi handset trial](docs/wifi-handset-trial.md).
+
+Open the flip to a clock and phone status. Type a number to dial, press OK or the left softkey for **Tools**, or the right softkey for **Camera**. Right on the D-pad opens Contacts. In menus and editors the left softkey goes back. Hold a number key for half a second to type a digit alongside multi-tap letters. Closing the lid blanks the inner screen. A side key briefly wakes the cover clock.
 
 Matrix prints green symbols on black. Each stream has a bright tip that tapers over three characters. Passing tips reveal the time in the rain itself. The upper-left edges of each digit catch more light, and a few letters shift by one pixel as they fade through a more saturated green. The digits return to plain rain for the last quarter of each pass. The colon lingers until the end, with a black gap between the dots. Occasionally two or three letters break away from a digit and fall together.
 
-The inner screen shows the date between Tools and Camera. Closing the lid fills the square cover with just rain and the time for eight seconds. Either volume key wakes it again.
+The inner screen shows the date between Tools and Camera. Closing the lid fills the square cover with just rain and the time for six seconds after the first frame. Either volume key restarts the timer, even while the cover is lit.
 
 One Bit takes its warm LCD background, square outlines and inverted selections from OX62's radio design. Minimal uses quiet monochrome type and a single selection bar. All three share the same controls.
 
 ## Proposed split
 
+The [architecture and service map](docs/architecture.md) covers the current handset boot, where each phone function belongs and how calls interrupt web content.
+
 | Runs when | Component | Responsibilities |
 | --- | --- | --- |
 | From boot | Linux 6.18 LTS, systemd and native services | Radio, calls, SMS, audio, power, storage and networking |
 | Whenever the phone is awake | LVGL shell | Home, Tools, Camera, calls, contacts, SMS, settings, alerts and the cover clock |
-| When a web shortcut or the browser opens | On-demand WPE WebKit host | One full-screen website at a time, with normal browser permissions |
+| When a Web App or Browser opens | On-demand WPE WebKit host | One foreground view with an app identity, keypad navigation and ordinary web permissions |
 
 Start with the **hybrid design**. You should be able to boot, dial, read a message and answer a call without starting WebKit. Native services own phone data and communicate with the shell over D-Bus. The physical call and end keys take priority over web content.
 
-## Web apps are websites
+## Web Apps are first-class Tools
 
-The planned **Browser** tool supports arbitrary HTTPS addresses, search, bookmarks and **Add to Tools**. A named website appears alongside native utilities. Selecting it loads the live site at the top level in a full-screen [WPE WebView](https://wpewebkit.org/blog/2026-10-06-wpe-platform.html). The site supplies its own code. The current simulator previews destinations and hands confirmed links to the host browser. WPE integration is pending.
+**Wikipedia**, **WhatsApp** and **Uber** each have their own entry in Tools. The [offline Wikipedia trial](docs/web-handset-trial.md) confirmed handset scrolling and warm resume. Live network testing is next. [WhatsApp Web](docs/wpe-platform.md#whatsapp-on-the-ta-1168) is the first account test, including linking, keypad chat and session recovery. **Browser** is a separate Tool planned for HTTPS addresses, search and bookmarks. Every flow must work with the physical keypad.
 
-- **One active view.** Reuse one on-demand browser host. Give each newly opened shortcut its own page history. The [browser memory plan](docs/browser-memory.md) covers switching, saved logins and call interruptions.
-- **One set of controls.** D-pad moves focus between real controls or scrolls. OK activates. Back closes an editor, follows history, then restores the selection in Tools. Keep zoom, site address and permissions available from a softkey. Show the destination domain when a link leaves the site, especially during sign-in. Never emulate a mouse. A site profile may set zoom, layout and shortcuts to ordinary public URLs.
-- **One default profile.** Web shortcuts share the ordinary browser profile and its origin rules. They get no privileged phone API. Keep any future privileged local tools separate from the browser.
+Explore the [interactive interface review](docs/interface-design.md) on the local development server. The preview uses sample data, including for Wi-Fi and messaging.
+
+- **Identity and controls.** The [shared registry](simulator/web-tools.js) defines names, icons, start URLs, allowed origins and keypad actions. In an app, Back dismisses editing, follows that app’s history and then restores the selected Tool. The trial host blocks navigation outside the app’s allowed origins.
+- **One active view.** Keep each app’s history and preferences separate. Switch views on demand and retain permitted login state on writable storage. The [memory plan](docs/browser-memory.md) covers calls and memory pressure.
+- **Current implementation.** The PC simulator offers an explicit Preview in the desktop browser. On the Nokia, native profiles show an offline state until the WPE host and networking are ready. The engine gets no direct access to phone services.
 
 See [what Bananarchy teaches us](docs/bananarchy.md) about keypad browsing, rendering, radio wake and the two displays.
 
-[OpenFlip's WPE experiment](webkit/README.md) pins 2.54.6 and the 34-patch OX62 ARMv7 engine series. We check the release source, JavaScriptCore compilation, actual JIT execution, WPE rendering and handset behaviour separately. None of these require starting a browser at boot.
+[OpenFlip's WPE guide](webkit/README.md) describes the shared WebKit 2.54.6+4 source, Snapdragon 205 profile and separate browser SDK. Source verification, JIT execution, WebView rendering and handset compatibility each have their own checks. The phone can boot without starting WebKit.
 
 ## First demonstration
 
-On one identified handset, boot Linux 6.18 into a minimal systemd image. Open a web shortcut, navigate the 240 × 320 page, close the lid and wake the 240 × 240 cover. Stop WebKit and inject a **simulated** incoming call. Open the flip, answer with the green key, end with the red key and verify that the call history survives.
+On one identified handset, boot Linux 6.18 into a minimal systemd image. Open a Web App, navigate the 240 × 320 page, close the lid and wake the 240 × 240 cover. Stop WebKit and inject a **simulated** incoming call. Open the flip, answer with the green key, end with the red key and verify that the call history survives.
 
 This demonstrates the user interface and failure recovery. Real calls require independent tests of the modem, audio paths, carrier and wake from standby.
 
@@ -62,7 +70,7 @@ This demonstrates the user interface and failure recovery. Real calls require in
 2. **When should WebKit exit?** Compare native Home with WPE stopped, a warm browser after returning Home and a foreground site. Record cold launch, warm return, 95th-percentile key-to-visible-response time, available memory, peak memory across all WPE processes and eight-hour closed-lid drain. Fix signal, brightness, battery and workload. Use stock KaiOS as a baseline for common tasks. Measure usable RAM again after the modem starts.
 3. **Can a web app make this a better phone?** Open [WhatsApp Web](https://web.whatsapp.com/) in the ordinary browser with default settings. [WhatsApp describes linking a primary phone](https://faq.whatsapp.com/668538004658079/) and [lists mainstream browsers](https://faq.whatsapp.com/852892549070029/?cms_platform=web&locale=en_US). Test browser acceptance, linking, keypad text entry, sending and receiving, resume and session retention separately. Record what happens with the lid shut and after WPE exits.
 
-**Web compatibility rule** — Users can bookmark any HTTPS site. Recommend a shortcut only after its normal browser flow works. Use the same browser identity, permissions and navigation tools for every site. No site-specific scripts, unofficial clients or protocol adapters. Record failures against the WPE version and move on. Foreground messaging and background notifications earn separate results. WhatsApp compatibility does not gate the OS release.
+**Web compatibility rule** — Users can bookmark any HTTPS site. Recommend a Web App after its normal browser flow works. Use the same browser identity, permissions and navigation tools for every site. No site-specific scripts, unofficial clients or protocol adapters. Record failures against the WPE version and move on. Foreground messaging and background notifications earn separate results. Working WhatsApp chat is a requirement for the owner's daily use. Record incompatibilities before declaring the phone ready.
 
 ## Roadmap
 
@@ -91,7 +99,7 @@ The initial versions to evaluate are [Linux 6.18.71](https://www.kernel.org/) an
 
 ### 4. Graphics and input
 
-- [ ] Launch an HTTPS shortcut in sandboxed ARMv7 WPE, submit a form by keypad and reopen it after a browser restart.
+- [ ] Launch a standalone Web App in sandboxed ARMv7 WPE, submit a form by keypad and reopen it after a browser restart.
 - [ ] Test [WPEPlatform direct DRM/KMS](https://wpewebkit.org/blog/2026-10-06-wpe-platform.html) with Mesa/Freedreno and compare against Wayland with software rendering. Verify that LVGL can take over for a call even when WPE hangs.
 - [ ] Navigate and enter text with the D-pad, softkeys, Back, digits and multi-tap. Check that returning restores focus.
 - [ ] Compare the same scrolling list in LVGL and WPE. Measure the cost of keeping WPE warm and decide when to reclaim it.

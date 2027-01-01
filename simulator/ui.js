@@ -1,5 +1,5 @@
 const $ = selector => document.querySelector(selector);
-const { initial, items, themes, send, elapsedMs, webTool } = OpenFlip;
+const { initial, items, themes, send, elapsedMs, webTool, previewUrl } = OpenFlip;
 const screenPanel = $('.screen');
 const page = $('#page');
 let theme = 0;
@@ -11,14 +11,15 @@ try {
 let bookmarks = [];
 try { bookmarks = JSON.parse(localStorage.getItem('openflip-bookmarks') || '[]'); } catch {}
 let state = initial(theme, bookmarks);
+const COVER_AWAKE_MS = 6000;
 let coverTimer, rainTimer, stopwatchTimer;
 const ctx = $('#rain').getContext('2d');
-function drawMark(canvas, black = false) {
+function drawMark(canvas, colour = '#fff') {
   const p = canvas.getContext('2d');
   p.clearRect(0, 0, canvas.width, canvas.height);
   const left = Math.floor((canvas.width - Math.max(...OPENFLIP_LOGO.map(r => r.length))) / 2);
   const top = Math.floor((canvas.height - OPENFLIP_LOGO.length) / 2);
-  p.fillStyle = black ? '#000' : '#fff';
+  p.fillStyle = colour;
   OPENFLIP_LOGO.forEach((line, y) => {
     [...line].forEach((ch, x) => {
       if (ch !== ' ') p.fillRect(left + x, top + y, 1, 1);
@@ -27,27 +28,19 @@ function drawMark(canvas, black = false) {
 }
 
 function drawSplash(canvas, cover) {
-  const dx = cover ? 3 : 4, dy = cover ? 4 : 5;
-  canvas.width = Math.max(...OPENFLIP_SPLASH.map(row => row.length)) * dx;
-  canvas.height = OPENFLIP_SPLASH.length * dy;
+  const scale = cover ? 3 : 4;
+  const stroke = OPENFLIP_LOGO[0].length * scale;
+  const bar = OPENFLIP_LOGO.at(-1).indexOf('_') * scale;
+  canvas.width = Math.max(...OPENFLIP_LOGO.map(row => row.length)) * scale;
+  canvas.height = OPENFLIP_LOGO.length * scale;
+  canvas.style.left = Math.floor((240 - canvas.width) / 2) + 'px';
   canvas.style.top = Math.floor(((cover ? 204 : 276) - canvas.height) / 2) + 'px';
-  canvas.textContent = OPENFLIP_SPLASH.join('\n');
+  canvas.textContent = 'OpenFlip';
   const ctx = canvas.getContext('2d');
-  const grey = n => 'rgb(' + Array(3).fill(Math.min(255, Math.round(n))).join(',') + ')';
-  OPENFLIP_SPLASH.forEach((line, j) => {
-    [...line].forEach((ch, i) => {
-      if (ch === ' ') return;
-      const glyph = OPENFLIP_GLYPHS[ch];
-      ctx.fillStyle = grey(glyph[0] * .48);
-      ctx.fillRect(i * dx, j * dy, dx, dy);
-      ctx.fillStyle = grey(glyph[0] * 1.18);
-      for (let y = 0; y < dy; y++) {
-        for (let x = 0; x < 3; x++) {
-          if (glyph[y+1] & (4 >> x)) ctx.fillRect(i * dx + x, j * dy + y, 1, 1);
-        }
-      }
-    });
-  });
+  ctx.fillStyle = '#fff';
+  for (let y = 0; y < canvas.height; ++y)
+    ctx.fillRect(Math.min(y, canvas.height - 1 - y), y, stroke, 1);
+  ctx.fillRect(bar, canvas.height - stroke, canvas.width - bar, stroke);
 }
 drawMark($('#replay canvas'));
 const splash = $('#splash');
@@ -67,7 +60,11 @@ function showSplash() {
   splashTimer = setTimeout(hideSplash, 1950);
 }
 $('#replay').onclick = showSplash;
-$('#splash .version span').textContent = 'OpenFlip ' + OPENFLIP_VERSION;
+const bootCaption = 'OpenFlip ' + OPENFLIP_VERSION;
+$('#splash .version span').textContent = bootCaption;
+splash.style.setProperty('--line', bootCaption.length+'ch');
+splash.style.setProperty('--chars', bootCaption.length);
+splash.style.setProperty('--typing', bootCaption.length*34+'ms');
 
 function node(tag, text, className = '') {
   const el = document.createElement(tag);
@@ -122,6 +119,16 @@ document.addEventListener('visibilitychange', () => {
 });
 function soft(left, right) {
   $('#soft').replaceChildren(node('span',left), node('span',right));
+  for (const [side, action, shortcut] of [['Left',left,'Q'],['Right',right,'E']]) {
+    const key = side.toLowerCase();
+    const label = action ? side + ' · ' + action : side + ' softkey';
+    const hotkey = editing() ? 'Alt+' + shortcut : shortcut;
+    const button = $('[data-key="' + key + 'Soft"]');
+    button.title = label + ' (' + hotkey + ')';
+    button.setAttribute('aria-keyshortcuts', hotkey);
+    $('#' + key + '-action').textContent = label;
+    $('#' + key + '-shortcut').textContent = hotkey;
+  }
 }
 function inkText(text, colour, scale = 1, font = OPENFLIP_INK.body) {
   const canvas = document.createElement('canvas');
@@ -200,44 +207,75 @@ function stopwatch(s) {
   if (running && !document.hidden) stopwatchTimer = setInterval(() => { tick(); inkLabels(); }, 1000);
   page.append(node('section', 'Stopwatch'), value,
     node('section', running ? 'Running' : s.elapsed ? '#  Reset' : 'OK to start'));
-  soft(running ? 'Pause' : s.elapsed ? 'Resume' : 'Start', 'Back');
+  soft('Back', running ? 'Pause' : s.elapsed ? 'Resume' : 'Start');
+}
+function toolIcon(icon, palette) {
+  const rows = OpenFlipWebTools.icons[icon];
+  const canvas = node('canvas', '', 'app-icon');
+  canvas.setAttribute('aria-hidden', 'true');
+  canvas.dataset.icon = icon;
+  canvas.width = rows[0].length;
+  canvas.height = rows.length;
+  const pen = canvas.getContext('2d');
+  pen.fillStyle = palette.accent;
+  rows.forEach((row, y) => [...row].forEach((pixel, x) => {
+    if (pixel === '#') pen.fillRect(x, y, 1, 1);
+  }));
+  return canvas;
 }
 function browserScreen(s) {
   const b = s.browser;
-  const site = webTool(s);
+  const app = webTool(s);
   const hint = text => node('section', text, 'hint');
-  page.append(node('h3', s.screen));
+  const title = node('h3', app?.name ?? s.screen);
+  if (app) {
+    title.dataset.tool = app.id;
+    title.dataset.display = app.display;
+  }
+  page.append(title);
   if (b.view === 'edit') {
-    page.append(hint(site ? 'Search articles' : 'Search or address'),
+    page.append(hint(app ? app.search.label : 'Search or address'),
       node('div', (b.text.length > 44 ? '…' : '') + b.text.slice(-44) + '▏', 'address'),
       hint(OpenFlipBrowser.modes[b.mode] + '   # Mode   * Dot'),
-      b.error ? node('section', 'Enter text or HTTPS', 'hint alert') : hint('← Delete   → Next letter'));
-    soft('Go', 'Cancel');
-  } else if (b.view === 'preview' || site) {
-    const url = new URL(b.view === 'preview' ? b.url : site.url);
+      hint('Hold a key for its digit'),
+      b.error ? node('section', app ? 'Enter search text' : 'Enter text or HTTPS', 'hint alert') : hint('← Delete   → Next letter'));
+    soft('Back', 'Go');
+  } else if (app) {
+    const arrows = { down: '↓', up: '↑', left: '←', right: '→' };
+    const url = previewUrl(s);
+    if (b.view === 'start') {
+      page.append(toolIcon(app.icon, themes[s.theme]));
+      if (app.search) page.append(node('strong', arrows[app.keypad.search] + ' ' + app.search.label));
+    } else {
+      page.append(hint(app.search.label), node('strong', b.text, 'destination'));
+    }
+    page.append(hint(url ? new URL(url).host : 'Outside this app'), hint('Opens in host browser'));
+    soft('Back', url ? 'Preview' : '');
+  } else if (b.view === 'preview') {
+    const url = new URL(b.url);
     page.append(node('strong', url.host, 'destination'));
     if (url.pathname !== '/' || url.search) {
       const path = url.pathname + url.search + url.hash;
       page.append(hint(path.length > 22 ? path.slice(0, 21) + '…' : path));
     }
-    if (!site) page.append(hint(b.bookmarks.includes(b.url) ? '# Remove bookmark' : '# Bookmark'));
-    else if (b.view === 'start') page.append(hint('↓ Search articles'));
+    page.append(hint(b.bookmarks.includes(b.url) ? '# Remove bookmark' : '# Bookmark'));
     page.append(hint('Opens in host browser'));
-    soft('Open site', 'Back');
+    soft('Back', 'Open site');
   } else {
     const first = Math.max(0, b.selection - 4);
+    if (!b.bookmarks.length) page.append(toolIcon('globe', themes[s.theme]));
     OpenFlipBrowser.choices(b).slice(first, first + 5).forEach((label, i) => {
       page.append(node('div', label, 'row' + (b.selection === i + first ? ' selected' : '')));
     });
     if (!b.bookmarks.length) page.append(hint('No bookmarks yet'));
-    soft('Select', 'Back');
+    soft('Back', 'Select');
   }
 }
 function render() {
   clearInterval(stopwatchTimer);
   const s = state;
   const palette = themes[s.theme];
-  drawMark($('#mark'), palette.name === 'One Bit');
+  drawMark($('#mark'), palette.accent);
   const network = $('#status span');
   if (palette.name === 'Matrix' && !network.children.length) {
     const label = network.textContent;
@@ -263,54 +301,58 @@ function render() {
   if (s.call) {
     page.append(node('section', s.call, s.call === 'Incoming call' ? 'alert' : ''),
       node('strong', s.caller), node('section', s.muted && s.call === 'Incoming call' ? 'Muted' : 'Simulated'));
-    soft(s.call === 'Incoming call' ? 'Answer' : '', 'End');
+    if (s.call === 'Incoming call') soft('Decline', 'Answer');
+    else soft('End', '');
   } else if (s.closed || s.screen === 'Home') {
     soft('Tools','Camera');
     clock();
   } else if (s.screen === 'Camera') {
     page.append(node('h3', s.photo ? 'Photo preview' : 'Camera'),
       node('div', '', 'viewfinder'), node('section', s.photo ? 'Simulated · Not saved' : 'Simulated viewfinder', 'hint'));
-    soft(s.photo ? 'Retake' : 'Capture', 'Back');
+    soft('Back', s.photo ? 'Retake' : 'Capture');
   } else if (s.screen === 'Stopwatch') {
     stopwatch(s);
   } else if (webTool(s) || s.screen === 'Browser') {
     browserScreen(s);
   } else if (s.screen === 'Dial') {
     page.append(node('section','Dial number'), node('strong', s.digits));
-    soft('Call', 'Delete');
+    soft('Back', 'Call');
   } else {
     const options = items(s);
     page.append(node('h3',s.screen));
     if (options.length) {
-      options.forEach((label,i) => page.append(node('div',label,'row' + (s.focus === i ? ' selected' : ''))));
+      const first = Math.max(0, s.focus - 7);
+      options.slice(first,first+8).forEach((label,i) =>
+        page.append(node('div',label,'row' + (s.focus === first+i ? ' selected' : ''))));
     } else if (s.screen === 'Device info') {
       for (const text of ['OpenFlip · Simulator','ARMv7 · target','512 MB · target', 'Theme · ' + palette.name])
         page.append(node('section',text));
     } else if (s.screen === 'Recents' && s.recent.length) {
       s.recent.forEach(text => page.append(node('div', text, 'row')));
     } else page.append(node('section',s.screen === 'Messages' ? 'No messages' : 'No calls yet'));
-    soft(options.length ? (s.screen === 'Contacts' ? 'Call' : 'Select') : '', 'Back');
+    soft('Back', options.length ? (s.screen === 'Contacts' ? 'Call' : 'Select') : '');
   }
   inkLabels();
 }
 function press(key) {
+  cancelDigit();
   hideSplash();
   const before = state;
-  const b = before.browser;
-  const url = b.view === 'preview' ? b.url : b.view === 'start' && webTool(before)?.url;
-  if (!before.closed && !before.call && url && (key === 'ok' || key === 'leftSoft')) {
+  const url = (key === 'ok' || key === 'rightSoft') && previewUrl(before);
+  if (url) {
     // Only a confirmed preview opens an external tab. No WPE runs in this simulator.
-    if (OpenFlipBrowser.https(url)) window.open(url, '_blank', 'noopener,noreferrer');
+    window.open(url, '_blank', 'noopener,noreferrer');
     return;
   }
   state = send(state, key, performance.now());
   if (before.browser.bookmarks !== state.browser.bookmarks) saveBookmarks();
   if (state.theme !== before.theme) saveTheme();
-  if (key === 'flip' || state.cover || state.call) clearTimeout(coverTimer);
-  if (state.closed && state.cover && !state.call)
-    coverTimer = setTimeout(() => press('sleep'), 8000);
   render();
-  const label = state.closed ? (state.cover ? 'Cover' : 'Closed') : state.screen;
+  const wake = key === 'flip' || key === 'vol+' || key === 'vol-' || before.call !== state.call;
+  if (!state.closed || !state.cover || state.call || wake) clearTimeout(coverTimer);
+  if (state.closed && state.cover && !state.call && wake)
+    coverTimer = setTimeout(() => press('sleep'), COVER_AWAKE_MS);
+  const label = state.closed ? (state.cover ? 'Cover' : 'Closed') : webTool(state)?.name ?? state.screen;
   log(state.call || label + ' · ' + (/^[0-9*#]$/.test(key) ? 'digit' : key));
   const btn = document.querySelector('[data-key="' + key + '"]');
   if (btn) {
@@ -339,14 +381,57 @@ themes.forEach((theme,i) => {
   };
   $('#themes').append(btn);
 });
+// Wait for release before sending a multi-tap key. A hold inserts exactly
+// one literal digit without replacing a letter that was already entered.
+const HOLD_MS = 500;
+let pendingDigit;
+function cancelDigit() {
+  if (!pendingDigit) return;
+  clearTimeout(pendingDigit.timer);
+  pendingDigit = null;
+}
+function beginDigit(source, key) {
+  if (pendingDigit) finishDigit(pendingDigit.source);
+  const started = performance.now();
+  const timer = setTimeout(() => finishDigit(source, true), HOLD_MS);
+  pendingDigit = {source, key, started, timer};
+}
+function finishDigit(source, held = false) {
+  if (pendingDigit?.source !== source) return;
+  const {key, started} = pendingDigit;
+  cancelDigit();
+  if (editing() && (held || performance.now() - started >= HOLD_MS)) insert(key);
+  else press(key);
+}
+window.addEventListener('blur', cancelDigit);
+document.addEventListener('visibilitychange', cancelDigit);
 '123456789*0#'.split('').forEach((digit,i) => {
   const btn = node('button', digit);
   btn.dataset.key = digit;
   btn.append(node('small', ['','ABC','DEF','GHI','JKL','MNO','PQRS','TUV','WXYZ','','+',''][i]));
   $('#digits').append(btn);
 });
-document.querySelectorAll('[data-key]').forEach(btn => btn.addEventListener('click', () => press(btn.dataset.key)));
+document.querySelectorAll('[data-key]').forEach(btn => {
+  const key = btn.dataset.key;
+  if (!/^\d$/.test(key)) {
+    btn.addEventListener('click', () => press(key));
+    return;
+  }
+  btn.addEventListener('pointerdown', e => {
+    if (e.button !== 0 || !e.isPrimary) return;
+    btn.setPointerCapture(e.pointerId);
+    beginDigit(e.pointerId, key);
+  });
+  btn.addEventListener('pointerup', e => finishDigit(e.pointerId));
+  btn.addEventListener('lostpointercapture', e => {
+    if (pendingDigit?.source === e.pointerId) cancelDigit();
+  });
+  btn.addEventListener('contextmenu', e => e.preventDefault());
+  // Pointer events above already handled clicks from a mouse or touchscreen.
+  btn.addEventListener('click', e => { if (!e.detail) press(key); });
+});
 $('#reset').onclick = () => {
+  cancelDigit();
   clearTimeout(coverTimer);
   state = initial();
   saveTheme();
@@ -363,6 +448,7 @@ function editing() {
   return !state.call && !state.closed && state.browser.view === 'edit';
 }
 function insert(text) {
+  cancelDigit();
   state.browser = OpenFlipBrowser.type(state.browser, text);
   render();
 }
@@ -372,9 +458,21 @@ document.addEventListener('paste', e => {
   insert(e.clipboardData.getData('text/plain').trim());
 });
 document.addEventListener('keydown', e => {
+  if (editing() && e.altKey && !e.ctrlKey && !e.metaKey && /^[qe]$/i.test(e.key)) {
+    e.preventDefault();
+    if (!e.repeat) press(mapping[e.key.toLowerCase()]);
+    return;
+  }
   if (e.altKey || e.ctrlKey || e.metaKey) return;
   if (editing() && e.key.length === 1) {
     e.preventDefault();
+    if (/^\d$/.test(e.key)) {
+      if (e.repeat) return;
+      if (e.code.startsWith('Numpad')) {
+        beginDigit(e.code, e.key);
+        return;
+      }
+    }
     insert(e.key);
     return;
   }
@@ -383,6 +481,7 @@ document.addEventListener('keydown', e => {
   e.preventDefault();
   press(key);
 });
+document.addEventListener('keyup', e => finishDigit(e.code));
 function nextMinute() {
   setTimeout(() => {
     if (!document.hidden && !state.call && (state.closed ? state.cover : state.screen === 'Home')) clock();

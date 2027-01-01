@@ -1,0 +1,37 @@
+# Modem-only Kconfig experiment, merged after the handset parity request.
+# Kconfig permits explicit loads. Do not package, autoload or start anything.
+CONFIG_MODULES=y
+CONFIG_MODPROBE_PATH=""
+# CONFIG_MODULE_FORCE_LOAD is not set
+# CONFIG_MODULE_UNLOAD is not set
+CONFIG_EXTRA_FIRMWARE=""
+# CONFIG_FW_LOADER_USER_HELPER is not set
+
+# REMOTEPROC is bool. Keep the hardware drivers modular, including RMTFS.
+CONFIG_REMOTEPROC=y
+# CONFIG_REMOTEPROC_CDEV is not set
+CONFIG_QCOM_Q6V5_MSS=m
+CONFIG_QCOM_SYSMON=m
+CONFIG_QCOM_RMTFS_MEM=m
+CONFIG_QRTR=m
+CONFIG_QRTR_SMD=m
+# CONFIG_QCOM_PD_MAPPER is not set
+
+# Separate optional control and data transports. The parity base has no Ethernet.
+CONFIG_WWAN=m
+CONFIG_RPMSG_WWAN_CTRL=m
+CONFIG_QCOM_BAM_DMUX=m
+# CONFIG_WWAN_DEBUGFS is not set
+# CONFIG_RMNET is not set
+
+# No other subsystem or voice bindings.
+# CONFIG_QCOM_Q6V5_ADSP is not set
+# CONFIG_QCOM_Q6V5_PAS is not set
+# CONFIG_QCOM_Q6V5_WCSS is not set
+# CONFIG_QCOM_WCNSS_PIL is not set
+# CONFIG_QCOM_WCNSS_CTRL is not set
+# CONFIG_WLAN is not set
+# CONFIG_CFG80211 is not set
+# CONFIG_BT is not set
+# CONFIG_QCOM_APR is not set
+# CONFIG_SOUND is not set

@@ -1,0 +1,17 @@
+OpenFlip normal build only. Omit destructive commands and raw debug register access. Keep boot and download for RAM rescue and independently approved updater images.
+
+--- a/lk2nd/project/base.mk
++++ b/lk2nd/project/base.mk
+@@ -22 +21,0 @@
+-	lk2nd/fastboot/debug \
+--- a/app/aboot/aboot.c
++++ b/app/aboot/aboot.c
+@@ -5371,2 +5370,0 @@
+-						{"flash:", cmd_flash},
+-						{"erase:", cmd_erase},
+@@ -5409,5 +5406,0 @@
+-
+-#ifndef DISABLE_FASTBOOT_CMDS
+-	if (partition_multislot_is_supported())
+-		fastboot_register("set_active", cmd_set_active);
+-#endif

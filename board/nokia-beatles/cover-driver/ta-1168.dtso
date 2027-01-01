@@ -1,0 +1,15 @@
+// SPDX-License-Identifier: GPL-2.0
+/dts-v1/;
+/plugin/;
+
+/* The pinned binary has no symbol table. cover-driver-dt.py verifies that
+ * phandle 0x27 is the MSM8909 TLMM and checks the complete merged tree. */
+/ {
+	fragment@0 {
+		target-path = "/soc@0/spi@78b9000/display@0";
+		__overlay__ {
+			nokia,cover-select-gpios = <0x27 13 0>;
+			nokia,cover-reset-gpios = <0x27 23 1>;
+		};
+	};
+};

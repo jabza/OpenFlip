@@ -1,10 +1,54 @@
 # First boot on an international Nokia 2720 Flip
 
+For the current Wi-Fi and Browser build, use the [RAM-boot quick start](ram-boot.md).
+The runs below document earlier profiles and their hardware results.
+
+## Why Power can seem to restart the phone
+
+The installed diagnostic variant has `LK2ND_FORCE_FASTBOOT=1` and
+`lk2nd.no-display` in [its build](../scripts/phone-loader.sh). The earlier
+KaiOS splash can remain visible while Fastboot waits. In the pinned
+[lk2nd menu](https://github.com/msm8916-mainline/lk2nd/blob/cf45aefd22d744b2bf9b39455afae697ce430063/lk2nd/device/menu/menu.c#L137-L146)
+the first selection is Reboot. The Power key invokes the selection.
+A tap can restart the loader. Do not navigate that invisible menu blindly.
+A RAM session ends on reset. The logo alone does not identify the running
+software. The diagnostic build is unsuitable for a normal release boot.
+
+## Kernel-managed cover trial
+
+This temporary TA-1168 boot used a 10,688,512 byte image with SHA-256
+`4323451f9cdac77ebcc0fa79f7f79353cca797e1fe2043b76e9b64941d292d46`.
+The Windows preflight verified the merged two-core DTB and the diagnostic
+loader accepted the image in RAM. The 146 USB records from 300 to 10 seconds
+remaining identified Linux 6.18.71-openflip, systemd and read-only SquashFS
+on /usr. Storage matched all 33 partition entries. The final record showed
+4,362 main-panel frames, zero missed USB reports and no lid events or key
+presses. This confirms startup and main display activity only. The earlier
+cover and volume wake results below apply to the lab backend.
+
+[Battery readings above the design maximum](battery-gauge.md#earlier-usb-voltage-warning)
+interrupted this older test. The [paired USB comparisons](battery-gauge.md#usb-connected-results)
+did not reproduce the 4.482 V report. The actual peak remains unverified.
+The newer [WebKit RAM test](web-handset-trial.md) checks both voltage
+paths and explicitly activates the inner panel.
+
+## Shared 6.18 kernel checkpoint
+
+The TA-1168 booted image SHA-256 `9162ba29565bf78f4b4c6a79d233d1ed325094579a13b0097549fb22f17985dc` (10,713,088 bytes) with the same zImage and initramfs used by the QEMU test. The kernel identified itself as `6.18.71-openflip`. The USB monitor reported systemd, read-only `/usr`, a 33-partition match and 91 completed frames. The PMIC reported charging, USB online, 4,349,700 µV and a 540,000 µA limit. Capacity and temperature were unavailable. The snapshot is not a battery qualification.
+
+The 45-second test returned automatically to the installed diagnostic loader. This run verifies main-screen software draws. It does not verify visual output, keys, the outer panel, daily charging, mobile service or autonomous boot on this kernel. Use [kernel parity](kernel-parity.md) to reproduce it.
+
+A subsequent five-minute cover test used image SHA-256 `71eebef69f4411b6fc0d16a5ea5afc868103c7dbba42e7a5dec220e71f88edda` (10,811,392 bytes). The TA-1168 ran the 6.18.71 lab build with systemd, read-only `/usr` and a matching storage map. The owner confirmed the cover clock, volume wake and Tools after reopening. USB reported two lid transitions and two key presses. Both cover runs reached 123 frames before sleeping. The original eight-second setting felt shorter on the handset. The new target is six seconds from the first completed draw, renewed by either volume key. The session returned to the installed loader. The lab image requires debugfs for panel switching.
+
+The next 6.18.71 image (`22d6730fa90d1ec2465e2f388cbfc0c17aa4621a8c2ef3399b7e506379edf43c`) used the six-second timeout. USB showed the lid close, volume event, 92 completed frames before sleep and return to Main. The owner confirmed that the cover slept, woke on volume and returned to the main display on opening. Fastboot identity matched again afterwards.
+
+The [read-only backup](preservation.md) completed two independent passes over 22 selected partitions totalling 1,044,890,624 bytes. The resulting files passed local checksum checks. Compared with the pre-unlock set, fsc, fsg and recovery were identical. The active modemst1, modemst2 and persist copies differed. Both sets are retained. No cache or userdata was collected.
+
 ## Verified development path
 
 The international TA-1168 has a diagnostic lk2nd in its boot partition. Earlier work changed the boot partition and the owner unlocked the handset. The previous stock system and recovery partitions remain in place. The Bananarchy board port supplies the bring-up kernel, DTB, panel data and loader support. OpenFlip supplies the systemd userspace and interface. The Bananarchy distribution was never installed.
 
-Repeated USB RAM boots reached OpenFlip, the 240 × 320 display and the keypad. The interactive build runs the LVGL shell under systemd, with a USB display-time sample and no persistent clock setting. The handset tests have exercised Home, Tools and animated rain. A five-minute session exits automatically. The KaiOS splash can remain visible when lk2nd is waiting for USB. Check for Fastboot **18d1:d00d** to distinguish that state from a KaiOS boot.
+Repeated USB RAM boots reached OpenFlip, the 240 × 320 display and the keypad. The 6.12.1 control build runs the LVGL shell under systemd, with a USB display-time sample and no persistent clock setting. The handset tests have exercised Home, Tools and animated rain. A five-minute session exits automatically. The KaiOS splash can remain visible when lk2nd is waiting for USB. Check for Fastboot **18d1:d00d** to distinguish that state from a KaiOS boot.
 
 ### Run another interactive test on this prepared handset
 
@@ -32,13 +76,15 @@ The follow-up image `2f8d8d5d52b4ed53a704deda634f35595901b6b3864b26a86b6c6fa6ff0
 
 In that run the first cover draw took 1,075 ms. After startup, the counter rose from 15 to 45, 75 and 105 at two-second intervals. It stopped at 121 during sleep. The reported average includes the first draw. Use the difference between successive samples to measure steady animation.
 
-The diagnostic loader waits for a host command and leaves the earlier splash visible. The separate OpenFlip-branded lk2nd build passed offline checks against the reference board data. It has yet to run on the handset. Changing the image displayed by lk2nd would still leave the earlier factory startup stage to check.
+The diagnostic loader waits for a host command and leaves the earlier splash visible. A separate OpenFlip-branded diagnostic lk2nd ran in RAM. Fastboot re-enumerated as `openflip-beatles-diag` and reported the same board, panel and virtual boot split. The phone then booted the firmware inventory image. At timeout the installed diagnostic returned automatically. The earlier factory splash and independent cold startup are separate checks.
 
 ### Storage tests
 
 On the TA-1168, RAM image SHA-256 `1dc749ff63cfa4d84cb7dedbbe6a20da9185a356380e6e4e6ffac7dbf6fff353` reported `OPENFLIP_STORAGE MATCH 7634944 33 0`. The probe checked `mmc0` through sysfs. Capacity was 7,634,944 sectors of 512 bytes. All 33 partition indices, labels, starts and lengths matched the [recorded map](../board/nokia-beatles/ta-1168-22.01.17.02.csv). The probe opened no raw device and wrote nothing to eMMC. After the session expired, `py scripts/boot-ram.py --check-loader` confirmed automatic return to diagnostic lk2nd.
 
 A separate 13,490,176-byte RAM image, SHA-256 `82aecfed52020caa0c71e8396aa0417e010212c508118e9af35f2fe860ad6e0f`, mounted `/usr` read-only through a loop device backed by a SquashFS file in the initramfs. The USB monitor reported `ReadOnlyUsr=True`, `Systemd=True` and the same storage match. Clock sync took 7.830 s from the host command. At frame 90 the shell reported 14.8 draws/s and a maximum gap of 72 ms. See [build and replay instructions](development.md#read-only-storage-tests).
+
+The optional firmware inventory image `f17dbd790e55a7863642361fed32fd13b5e4618ecd2177cf6c8212097b247668` ran with systemd on the 6.12.1 control kernel. It reported 88% battery and found MBA, 18 of 18 required modem segments, 7 of 7 required WCNSS segments and the WLAN calibration file. The two read-only mounts and cleanup succeeded. The test did not start the radio or access the SIM.
 
 Both saved partition tables and all ten private recovery checksums passed revalidation. Restoration, automatic OpenFlip startup and a persistent installation remain untested. Keep the private original backup and calibration files.
 

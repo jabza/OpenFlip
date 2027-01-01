@@ -31,6 +31,7 @@ def stage(target, root):
             install(f'{folder}/{lib}')
 
     # dlopen dependencies for systemd's API filesystem setup.
+    install('usr/lib/libsystemd.so.0')
     install('usr/lib/libmount.so.1')
     install('usr/lib/libkmod.so.2')
     install('usr/lib/ld-linux-armhf.so.3')
@@ -49,6 +50,9 @@ def stage(target, root):
         base = (target / 'etc' / name).read_text().splitlines()
         accounts = [l for l in base if l.startswith(('root:', 'nobody:', 'nogroup:'))]
         accounts.append('dbus:x:81:81:D-Bus:/:/bin/false' if name == 'passwd' else 'dbus:x:81:')
+        # The private status reader must never share its bus grants with the shell.
+        accounts.append('openflip-phone:!:989:989:Phone status:/:/bin/false'
+                        if name == 'passwd' else 'openflip-phone:x:989:')
         (root / 'etc' / name).write_text('\n'.join(accounts) + '\n')
     (root / 'etc/machine-id').touch()
     (root / 'etc/hostname').write_text('openflip\n')
@@ -58,6 +62,12 @@ def stage(target, root):
         unit = (libs / 'systemd/system' / name).read_text()
         unit = unit.replace('[Unit]\n', '[Unit]\nDefaultDependencies=no\n', 1)
         (units / name).write_text(unit)
+    # PID 1 must be allowed to own its own bus name to track Type=dbus units.
+    manager = 'usr/share/dbus-1/system.d/org.freedesktop.systemd1.conf'
+    shutil.copyfile(target / manager, root / manager)
+    policy = 'org.openflip.Phone1.conf'
+    shutil.copyfile(Path(__file__).resolve().parents[1] / 'native/phone' / policy,
+                    root / 'usr/share/dbus-1/system.d' / policy)
     for unit in (Path(__file__).resolve().parents[1] / 'board/nokia-beatles/units').glob('*.service'):
         shutil.copyfile(unit, units / unit.name)
 

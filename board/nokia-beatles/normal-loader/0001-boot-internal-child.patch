@@ -1,0 +1,45 @@
+OpenFlip normal build only. Use the single virtual boot slot. Keep Volume Down, Fastboot RAM recovery and Volume Up recovery routing intact.
+
+--- a/lk2nd/project/base.mk
++++ b/lk2nd/project/base.mk
+@@ -79,4 +79,2 @@
+-# Enable extlinux boot module for all targets with eMMC/UFS
+-ifeq ($(EMMC_BOOT), 1)
+-MODULES += lk2nd/boot
+-endif
++# OpenFlip boots only the Android v0 payload in the virtual boot partition.
++# No extlinux scan of unrelated filesystems before trying that payload.
+--- a/lk2nd/device/2nd/rules.mk
++++ b/lk2nd/device/2nd/rules.mk
+@@ -11 +10,0 @@
+-	$(LOCAL_DIR)/scan-boot.o \
+--- a/app/aboot/aboot.c
++++ b/app/aboot/aboot.c
+@@ -65,2 +65,2 @@
+-/* Set by lk2nd's "oem scan-boot" command. */
+-extern bool lk2nd_scan_only;
++/* This build has no extlinux scan or scan-only command. */
++static const bool lk2nd_scan_only = false;
+@@ -1657 +1657 @@
+-	if (!memcmp(uhdr->magic, BOOT_MAGIC, BOOT_MAGIC_SIZE)) {
++	if (boot_into_recovery && !memcmp(uhdr->magic, BOOT_MAGIC, BOOT_MAGIC_SIZE)) {
+@@ -1676,0 +1677,6 @@
++	/* Require the TA-1168 single split before loading an OpenFlip child. */
++	if (!boot_into_recovery && image_size != 25640960) {
++		dprintf(CRITICAL, "OpenFlip: unexpected boot split\n");
++		return ERR_INVALID_BOOT_MAGIC;
++	}
++
+@@ -1689,0 +1696,12 @@
++	/* Reject a stale stock image, another loader, or a truncated slot.
++	 * Header shape checks are not authentication. Leave recovery unchanged. */
++	if (!boot_into_recovery &&
++	    (memcmp(hdr->name, "nokia-beatles", sizeof("nokia-beatles")) ||
++	     hdr->page_size != 2048 || hdr->second_size || hdr->dt_size ||
++	     !hdr->kernel_size || !hdr->ramdisk_size ||
++	     2048ULL + (((uint64_t)hdr->kernel_size + 2047) & ~2047ULL) +
++	               (((uint64_t)hdr->ramdisk_size + 2047) & ~2047ULL) > image_size)) {
++		dprintf(CRITICAL, "OpenFlip: invalid boot payload\n");
++		return ERR_INVALID_BOOT_MAGIC;
++	}
++

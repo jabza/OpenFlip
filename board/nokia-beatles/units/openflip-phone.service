@@ -1,0 +1,23 @@
+[Unit]
+Description=OpenFlip read-only cellular status
+DefaultDependencies=no
+BindsTo=dbus.service
+After=dbus.service
+Conflicts=shutdown.target
+Before=shutdown.target
+
+[Service]
+Type=dbus
+CPUWeight=200
+BusName=org.openflip.Phone1
+User=openflip-phone
+Group=openflip-phone
+ExecStart=/bin/openflip-phone
+Restart=on-failure
+RestartSec=3s
+TimeoutStartSec=8s
+TimeoutStopSec=3s
+NoNewPrivileges=yes
+CapabilityBoundingSet=
+StandardOutput=null
+StandardError=null

@@ -253,6 +253,12 @@ static void rain(uint16_t *frame, uint32_t now, bool cover)
                 d->clock_rows |= 1u << row;
             }
             bool settled = (d->clock_rows & (1u << row)) != 0;
+            if (settled) {
+                // Match PhoneRain.texture. Persist the tone until the glyph changes.
+                int grain = (sign*3 + col*5 + row - (base-6)) & 7;
+                if (grain < 2 && shade < 4) ++shade;
+                if (grain == 7 && shade > 0) --shade;
+            }
             uint16_t colour = settled ? rain_shades[shade][kind] : rain_ink[kind];
             const uint8_t *mark = rain_marks[sign];
             // Tips gain one vertical pixel of light, even through digits.

@@ -1,0 +1,81 @@
+<!doctype html>
+<html lang="en">
+<head>
+  <meta charset="utf-8">
+  <meta name="viewport" content="width=device-width, initial-scale=1">
+  <meta http-equiv="Content-Security-Policy" content="default-src 'self'; connect-src 'none'; form-action 'none'; object-src 'none'; base-uri 'none'">
+  <title>OpenFlip · Interface review</title>
+  <link rel="stylesheet" href="review.css">
+  <script defer src="../brand.js"></script>
+  <script defer src="../fonts/ink.js"></script>
+  <script defer src="../fonts/rain.js"></script>
+  <script defer src="../rain.js"></script>
+  <script defer src="../web-tools.js"></script>
+  <script defer src="../browser.js"></script>
+  <script defer src="../model.js"></script>
+  <script defer src="review.js"></script>
+</head>
+<body>
+  <header>
+    <h1><svg viewBox="0 0 24 16" aria-hidden="true"><path d="M1 1h4l7 7-7 7H1l7-7zM13 12h10v3H13z"/></svg>OpenFlip</h1>
+    <span>Interface review</span>
+    <div class="prototype">Local prototype</div>
+    <button id="reset">Reset</button>
+  </header>
+  <main>
+    <nav aria-label="Screens">
+      <div id="sections"></div>
+      <label for="jump">Screen</label><select id="jump"></select>
+    </nav>
+    <section class="bench" aria-label="Interactive phone">
+      <div class="bench-head"><span id="panel"></span><span id="sample" hidden>Demo password <b>27202720</b></span><button data-key="flip">Close flip</button></div>
+      <div class="stage">
+        <div class="phone">
+          <div class="speaker"></div>
+          <section id="screen" aria-label="Main display">
+            <canvas width="240" height="320" aria-hidden="true"></canvas>
+            <div id="status" aria-hidden="true"></div>
+            <div id="body"></div>
+            <div id="soft"></div>
+          </section>
+          <div class="action">
+            <button data-key="q" aria-label="Left softkey"></button>
+            <button data-key="e" aria-label="Right softkey"></button>
+            <button data-key="a" aria-label="Call or answer"></button>
+            <button data-key="escape" aria-label="End call or return home"></button>
+            <div class="pad">
+              <button data-key="up" aria-label="Up"></button>
+              <button data-key="left" aria-label="Left"></button>
+              <button data-key="ok" aria-label="Centre key" aria-keyshortcuts="Enter"></button>
+              <button data-key="right" aria-label="Right"></button>
+              <button data-key="down" aria-label="Down"></button>
+            </div>
+          </div>
+          <div id="digits"></div>
+        </div>
+      </div>
+      <div class="bench-foot"><span>Nokia 2720 Flip</span><span id="dimensions"></span></div>
+    </section>
+    <aside>
+      <section class="notes">
+        <h2 id="name"></h2>
+        <p id="tip"></p>
+        <div id="guide"></div>
+      </section>
+      <section>
+        <h3>Theme</h3>
+        <div id="themes"></div>
+      </section>
+      <section>
+        <h3>Interruptions</h3>
+        <div class="simulation">
+          <button id="ring" data-key="i">Incoming call</button>
+          <button data-soft="q">Back</button>
+        </div>
+      </section>
+      <p class="fine">Sample data only. Calls, messages and connections stay in this tab. Nothing is sent or saved.</p>
+    </aside>
+  </main>
+  <div id="announce" class="sr" role="status" aria-live="polite"></div>
+</body>
+</html>

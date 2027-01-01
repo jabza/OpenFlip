@@ -1,0 +1,13 @@
+[Unit]
+Description=OpenFlip foreground Web Tool socket
+
+[Socket]
+ListenSequentialPacket=/run/openflip-web.sock
+SocketMode=0600
+Accept=yes
+MaxConnections=1
+Backlog=1
+RemoveOnStop=yes
+
+[Install]
+WantedBy=sockets.target

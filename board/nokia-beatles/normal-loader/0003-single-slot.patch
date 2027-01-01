@@ -1,0 +1,15 @@
+Keep the existing single boot partition on TA-1168. Exclude A/B GPT mutation paths, including on a malformed partition table.
+
+--- a/platform/msm_shared/include/ab_partition_parser.h
++++ b/platform/msm_shared/include/ab_partition_parser.h
+@@ -84 +84,2 @@
+-	return target_is_emmc_boot() && _partition_multislot_is_supported();
++	/* TA-1168 has one boot entry. Never use the A/B GPT attribute writer. */
++	return false;
+--- a/platform/msm_shared/partition_parser.c
++++ b/platform/msm_shared/partition_parser.c
+@@ -135,4 +134,0 @@
+-
+-	/* Scan of multislot support */
+-	/* TODO: Move this to mmc_boot_read_gpt() */
+-	partition_scan_for_multislot();

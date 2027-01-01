@@ -18,25 +18,34 @@ The [partition map](../board/nokia-beatles/ta-1168-22.01.17.02.csv) records name
 
 ## Reproduce the hardware run
 
-Run the build commands in Linux or WSL from the [development environment](development.md). The first target only builds the renderer. The second also builds the [patched engine](../webkit/README.md), strips copies of the runtime libraries and checks the bundle with QEMU.
+The measurements below describe earlier OX62 builds. To run the same types of checks on the [current shared ARM32 source](../webkit/README.md#exact-source), build the local kit in the [Linux development environment](development.md). Choose the renderer alone or the renderer plus JavaScriptCore. The latter strips copies of the ARM libraries and checks the payload under QEMU.
 
 ```sh
 bash scripts/dev.sh stock-kit
-WEB_JOBS=3 bash scripts/dev.sh stock-kit-jsc
+# Alternatively, include JavaScriptCore
+bash scripts/dev.sh stock-kit-jsc
 ```
 
-On the PC, connect just the test Nokia with authorised USB debugging. From the repository root run the following using Python 3. Pass `--adb PATH` if platform-tools is outside PATH and the local SDK directory.
+The JSC kit stages the revision, `msm8905.env` and selected `arm32/test` fixtures in the ignored `out/nokia-beatles/stock-test` directory. Keep these private files local. On the PC, check the staged revision and allowed settings without contacting a phone.
+
+```powershell
+python scripts/test-stock.py --print-jsc-profile
+```
+
+For an actual hardware run, use only a matching Nokia running stock KaiOS, with authorised USB debugging and no other attached ADB devices. Pass `--adb PATH` if platform-tools is outside PATH and the local SDK directory. Choose the matching test from the repository root.
 
 ```powershell
 python scripts/test-stock.py
-python scripts/test-stock.py --jsc --benchmark
+python scripts/test-stock.py --jsc
 ```
 
-For the extended numerical check append `--wasmops PATH` with the unmodified [OX62 wasmops.js](https://github.com/jabza/OX62/blob/3b4d007a1bf6581cf9e73df77cc028ddcd6c09ac/webkit-2.54-armv7/test/wasmops.js). The runner checks its SHA-256. Use LF line endings. The full test takes longer than a minute on this phone.
+The optional `--wasmops` and `--arm32-bench` checks use the staged `wasmops.js` and `bench.js` files by default. The runner verifies their SHA-256 digests before ADB access. `--benchmark` runs the separate OpenFlip allocation comparison.
 
 The launcher requires the recorded product, firmware, TA and SoC, and pins the USB transport for the duration. Allow about 60 MiB of temporary storage with JSC enabled. It places only the named files in a private random directory under `/data/local/tmp` and cleans up on exit. Keep the cable attached until `OPENFLIP_STOCK_CLEAN`. A lost connection can leave that directory on the phone. Logs in `out/nokia-beatles/` contain only test results and counters.
 
 ## Interpreting the results
+
+The following results predate the current [shared source pin](../webkit/revision). No handset results for that revision are recorded here.
 
 * LVGL 9.4.0 produced 14 matching frame checksums on the Nokia and QEMU. This covers both splash sizes, themes, a simulated call and navigation. The first timed run took 102 ms for the whole script, with peak RSS of 628 KiB. Physical display scanout, input handling, power and radio operation need their own tests.
 * The JavaScriptCore check forces synchronous compilation for reproducible tier evidence. It requires Baseline, DFG, BBQ and the expected JS and Wasm results. The initial 31-patch build used 13,840 KiB peak RSS for the short fixture. There is no DOM, WebView, page compositor, networking process or real website in this figure.
@@ -53,7 +62,7 @@ The first round used the 31-patch engine. Each row gives the median of four tria
 | 8 MiB | 27,572 | 1,256.5 |
 | 8 MiB with one compilation worker | 27,574 | 1,273 |
 
-The [Nokia profile](../webkit/nokia-beatles.env) lowers the large VM's minimum heap target to 8 MiB while leaving compiler scheduling unchanged. The collector can grow the heap as live data increases. Use these variables only for the web runtime. Remeasure the full process group, page responsiveness and native call latency before setting any production memory limit.
+The [shared MSM8905 profile](../webkit/README.md#first-browser-profile) retains the 8 MiB minimum heap target selected in these tests and leaves compiler scheduling unchanged. The collector can grow the heap as live data increases. Use these variables only for the web runtime. Remeasure the full process group, page responsiveness and native call latency before setting any production memory limit.
 
 ### Updated 34-patch build
 

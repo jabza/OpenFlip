@@ -1,0 +1,84 @@
+# OpenFlip architecture
+
+OpenFlip is a Linux phone with a native, keypad-driven interface. Web Apps and native Tools share the launcher and keypad conventions. The WPE runtime receives no phone privileges. The radio, call state, alarms and physical keys must keep working if a web page stalls or the entire browser is stopped.
+
+## What runs today
+
+The [handset test record](handset-boot.md) and [release criteria](roadmap.md) distinguish physical tests, virtual tests and proposed services. The current TA-1168 runs a development image from RAM. It cannot place a call or receive SMS.
+
+```text
+Build PC                                        TA-1168
+Buildroot ARM toolchain, systemd, LVGL           Factory firmware and boot stages
+Kernel, board DTB, drivers, early init                    |
+            |                                  Diagnostic lk2nd waits for USB
+            +--------- verified RAM image --------------->|
+                                               Linux 6.18.71-openflip
+                                                        |
+                                               /init in RAM
+                                               board, drivers, USB, storage
+                                                        |
+                                               systemd as PID 1
+                                                |       |       |
+                                              D-Bus  Phone1    LVGL shell
+                                                               /        \
+                                                      evdev keys     main or cover
+```
+
+* **Buildroot** constructs the toolchain and target userspace on the PC. It is never a running phone service. The hardware bring-up uses selected kernel, module, board and loader inputs from the Bananarchy port and postmarketOS. The OpenFlip userspace runs independently of KaiOS, Android and the Bananarchy distribution. Factory boot firmware and radio firmware remain device-specific dependencies.
+* **The loader** accepts a RAM image containing the kernel, device tree and compressed initramfs. The currently installed diagnostic build forces Fastboot, which explains the wait at the earlier splash. An autonomous loader, a physical way back into Fastboot, a known-good child image and a tested recovery route are prerequisites for normal startup.
+* **Linux and early init** supply process isolation, memory management, clocks, hardware drivers and the USB diagnostic channel. The [early init](../native/probe/init.c) checks the board and kernel and hands PID 1 to systemd. The 6.18 test has built-in drivers. The 6.12 control loads pinned modules. The normal RAM probe checks the [partition map](../native/probe/storage.c) through sysfs. In the compressed variant the kernel mounts a read-only SquashFS file from RAM as `/usr`. Neither test establishes an installed operating system.
+* **systemd** starts the system bus through `dbus.socket` and `dbus.service`, then supervises [openflip.service](../board/nokia-beatles/units/openflip.service). A successful bus query precedes the shell. The timed image deliberately powers down on shell exit or failure. A production service needs restart and fault handling independent of call control.
+* **[openflip-phone.service](../board/nokia-beatles/units/openflip-phone.service)** is a read-only status service. It follows ModemManager owner changes and reports service availability, modem and SIM state, registration and signal. It cannot start a modem, dial, send messages or submit a PIN. Its `org.openflip.Phone1.GetStatus` call reports unknown values when the modem service is absent. The [service source](../native/phone/status.c) and [private bus test](../tests/phone-status.py) define the interface.
+* **D-Bus** carries typed requests, replies and events between services. It has no role in painting frames, transmitting audio samples or moving web page contents. The live bus check establishes connectivity. The phone interfaces below still need implementation.
+* **The native shell** owns LVGL, skin selection, Home, Tools, stopwatch, keypad focus and the cover. It reads events through [handset.c](../native/handset.c), draws RGB565 frames directly and uses [cover.c](../native/cover.c) for the second panel. There is no desktop session or X server. The current [power reader](../native/power.c) samples kernel battery and charger attributes every ten seconds. A USB time sample sets the displayed time for this session only. No radio or network state is inferred from USB.
+* **Development diagnostics** use a bounded USB status channel. A stalled PC reader must not hold up a redraw. The [Windows monitor](../scripts/watch-phone.ps1) accepts structured counters and optional display clock sync. This is separate from the system bus. It is not a general remote command interface.
+
+The [foreground Web Tool trial](../webkit/README.md#test-the-foreground-process) is
+isolated from normal handset images. The native shell and the sandboxed service
+communicate over a local socket. A two-frame fixture has verified systemd activation
+and key delivery under QEMU. The current handset image still shows an offline
+page for Web Tools.
+
+## Service ownership for 1.0.0
+
+This is the OS service inventory. Only names already present as units are
+implementation commitments. A responsibility can share a process with
+related work. Keep privileges, hardware access and failure handling separate
+where they matter. The current handset has a much smaller RAM test image.
+
+| OS service | Lifetime | Scope and current state |
+| --- | --- | --- |
+| systemd | Boot to shutdown | Starts units, applies resource limits, supervises failures and shuts down. The development build has a time limit. |
+| Device management | Boot and device events | Discover input, display, storage and radio devices. The lab image uses early init and kernel device nodes. Use udev rules where hotplug requires them. |
+| D-Bus system bus | Boot, socket activated | Typed requests, events and access policy. Present in the RAM build. No frame or audio streaming. |
+| System journal | During operation | Bounded volatile diagnostic logs, rate limits and crash reasons. Exclude account data, messages and SIM identifiers. |
+| Filesystems and device storage | Boot, mount and eject | Read-only OS slot, writable user data and app profiles, removable storage, storage pressure and recovery. Persistent handset layout pending. |
+| Time and alarms | Boot and wake events | RTC, trusted network time, timezone, alarm scheduling and wake. The development display clock is insufficient for TLS. |
+| Power management | Boot and power events | Read supply, thermal and charging state. Coordinate suspend, wake, low battery and shutdown. Kernel owns hardware limits. [Voltage verification is open](battery-gauge.md). |
+| Native shell and input | Boot, event driven | `openflip.service` owns LVGL, both panels, keyboard focus, soft keys and lid policy. A single owner arbitrates native and web displays. |
+| Lock, permissions and notification policy | Native core | Unlock and privacy decisions, notification routing, ringer and vibration, cover redaction. Restrict D-Bus and device access by user. |
+| Qualcomm radio startup | Radio enabled | Bring up firmware and shared memory, transport and board-specific remote storage only as required. Preserve calibration. [Radio plan](radio-bringup.md). |
+| Modem and SIM | Cellular enabled | Evaluate one ModemManager instance with QMI over QRTR for PIN, SIM state, registration, signal, calls, SMS and packet bearers. Current [connectivity profile](connectivity.md) is isolated. |
+| Telephony | Boot | `openflip-phone.service` publishes read-only Phone1 status today. Extend it to own call state, incoming wake, dial, answer, hang-up, emergency handling and call history. |
+| SMS and local records | Inside the phone service | SMS delivery and receipts, contacts, drafts, call records and indexed storage across UI restarts. No per-screen daemons. |
+| Audio routing | With calls or media | ALSA and DSP paths for earpiece, microphone, speaker, headset, mute, ringtone and media interruption. Verify two-way voice separately. |
+| Network configuration | Any active link | Select cellular or Wi-Fi, acquire IP addresses, set routes and DNS, handle reconnection and flight mode. One owner. Implementation pending. |
+| Wi-Fi association | Wi-Fi enabled | Scans, credentials and reconnection via the candidate wpa_supplicant build. |
+| Bluetooth | Bluetooth enabled | Pairing, reconnection, device trust and headset profiles. BlueZ is a candidate. |
+| Location | On approved request | GNSS fixes, cancellation and position permissions. No background location by default. |
+| Camera | On approved request | Own sensor and buffers, preview and capture, release resources on interruption. |
+| Web host | On demand | `openflip-web.socket` activates one `openflip-web@.service` with sandboxed WPE helpers, isolated storage per tool and one bounded memory budget. [Trial status](browser-memory.md). |
+| Updates and boot health | On request, scheduled check and trial boot | Verify signed device bundles, install inactive slot, confirm after health checks and roll back on failure. [Slot simulator](slot-store.md) only. |
+| USB diagnostics | Development only | Bounded status and recovery transport. Keep debug access out of ordinary boots. |
+
+## Three flows that determine whether the design works
+
+**Incoming call during browsing.** The modem signals the phone service. The service requests a wake lock and ringtone, then publishes a call event. The shell reclaims the display and dedicated keys. A green key answers through the phone service. Audio routing switches to speech. When the modem reports the end, the service records the result and releases the wake lock. The browser may resume if it survived memory pressure. No step needed to answer waits for a website.
+
+**Web App launch.** WhatsApp, Wikipedia and Uber use the same keypad-driven WPE host as Browser. Each has an independent site allowlist, cookies and cache. Browser opens a local address and search page and can navigate to HTTPS sites. The shell requests each by ID. The left softkey returns to Tools and can keep one hidden view for up to 15 seconds. Opening a different web tool drops it. A view may involve multiple isolated processes. Web content has no direct access to the modem, contacts or system bus. See the [registry](../simulator/web-tools.js), [WPE profile](../webkit/README.md) and [memory tests](browser-memory.md).
+
+**Lid close and reopen.** Stop main-panel work, retain navigation state and switch to the outside screen. Matrix shows only rain and the revealed clock. The cover sleeps six seconds after its first completed frame. A volume key resets the timer or wakes the display. Reopening restores the main screen. The display timeout has been tested separately from whole-device suspend, radio wake and measured standby drain.
+
+## Test boundaries
+
+The desktop simulator checks navigation and visuals. The parity target boots the same Linux 6.18 ARMv7 kernel as the TA-1168. The independent QEMU control also runs with two CPUs and 512 MiB. Its `openflip-hardware.service` records a boot profile and `openflip-smoke.service` runs only in test mode. They exercise systemd, D-Bus, cgroups, LVGL and shutdown. A separate read-only guest verifies SquashFS and a volatile `/var`. Only the Nokia can qualify its charging, panels, keypad, radios, audio, camera, recovery and standby. QEMU user-mode JSC tests establish compiler correctness for the cases exercised, without a 512 MB system memory limit.

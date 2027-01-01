@@ -1,9 +1,14 @@
 <!doctype html>
 <meta charset="utf-8">
 <meta http-equiv="Content-Security-Policy"
-      content="default-src 'none'; script-src 'nonce-b3BlbmZsaXA=' 'wasm-unsafe-eval'; form-action 'none'; base-uri 'none'">
+      content="default-src 'none'; script-src 'nonce-b3BlbmZsaXA=' 'wasm-unsafe-eval'; style-src 'nonce-b3BlbmZsaXA='; form-action 'none'; base-uri 'none'">
 <meta name="viewport" content="width=device-width, initial-scale=1">
 <title>OpenFlip calculator</title>
+<style nonce="b3BlbmZsaXA=">
+  html { background: #101010; color: white; font: 16px sans-serif }
+  html.answered { background: #008040 }
+  input { width: 6em }
+</style>
 <form>
   <label>Number <input name="number" type="number" required></label>
   <button type="submit">Add 23</button>
@@ -24,5 +29,7 @@
     const { add } = new WebAssembly.Instance(module).exports;
     const value = Number(new FormData(form).get('number'));
     form.querySelector('output').value = String(add(value, 23));
+    if (form.querySelector('output').value === '42')
+      document.documentElement.classList.add('answered');
   });
 </script>

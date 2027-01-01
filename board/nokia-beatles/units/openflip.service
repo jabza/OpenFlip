@@ -2,12 +2,14 @@
 Description=OpenFlip development shell
 DefaultDependencies=no
 Requires=dbus.service
-After=dbus.service
+Wants=openflip-phone.service
+After=dbus.service openflip-phone.service
 SuccessAction=poweroff-force
 FailureAction=poweroff-force
 
 [Service]
 Type=exec
+CPUWeight=200
 ExecStartPre=/usr/bin/dbus-send --system --print-reply --dest=org.freedesktop.DBus /org/freedesktop/DBus org.freedesktop.DBus.ListNames
 ExecStart=/bin/openflip-shell --handset
 StandardOutput=null

@@ -1,0 +1,25 @@
+[Unit]
+Description=OpenFlip offline ARM browser test
+Requires=dbus.service
+After=dbus.service
+FailureAction=poweroff
+
+[Service]
+Type=oneshot
+RemainAfterExit=yes
+User=ofweb
+Group=ofweb
+NoNewPrivileges=yes
+CapabilityBoundingSet=
+RuntimeDirectory=openflip-web-test
+RuntimeDirectoryMode=0700
+Environment=HOME=/run/openflip-web-test XDG_RUNTIME_DIR=/run/openflip-web-test
+EnvironmentFile=/etc/openflip-web.env
+WorkingDirectory=/run/openflip-web-test
+ExecStart=/bin/sh /usr/libexec/openflip/web-guest.sh $MODE
+PrivateTmp=yes
+MemoryMax=256M
+TasksMax=128
+StandardOutput=journal+console
+StandardError=journal+console
+TimeoutStartSec=120s

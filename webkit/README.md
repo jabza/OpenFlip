@@ -49,6 +49,13 @@ bash scripts/dev.sh wpe
 
 Configuration checks the generated feature header and prepares WPEPlatform's enum header. The full build is a separate step. This profile keeps the headless and Wayland backends, bubblewrap sandbox, JIT and Wasm. It excludes direct DRM presentation, WebGL, WebGPU, Cog and multimedia. Test startup, painting and keypad interaction on the matching ARM runtime before trying any website.
 
+## Optional graphics and video trial
+
+The [handset trial](../docs/web-handset-trial.md) starts with Wikipedia.
+Use `WPE_PLAYBACK=1` for the isolated Mesa FD304 and GStreamer build.
+Its SDK and Ninja output stay separate from the first browser. Site-facing
+WebGL, WebGPU and WebRTC remain disabled in both profiles.
+
 ## Test the foreground process
 
 The separate Buildroot SDK under `$WORK/wpe-sdk` provides matching ARM libraries
@@ -78,14 +85,14 @@ admission and watchdog recovery. It does not start WPE.
 The offline disk requires the matching WebKit build, a passed runtime audit
 and the WPE paint test. The separate [keypad probe](../native/web/tool-probe.c)
 then opens the service with the local `offline` ID. It waits for the calculator's
-grey background, sends Down, 1, 9 and OK, and checks for a green result drawn by
+grey background, sends Right, 1, 9 and OK, and checks for a green result drawn by
 the page after WebAssembly adds 23. Only this path in the guest can earn
 `OPENFLIP_WEB_TOOL_OK`. Neither test connects to a website.
 
 For an integrated trial, `openflip-shell --web-trial` opens a host only when
 the user selects a registered Web Tool. The shell keeps panel and input ownership.
 A nonblocking seqpacket carries an app ID, single key events and exact 240 by 320
-RGB565 frames. The right soft key returns to Tools and requests a memory-gated
+RGB565 frames. The left softkey returns to Tools and requests a memory-gated
 15-second [quick return](../docs/browser-memory.md). Back navigates page history.
 End, a lid close or call preemption remove the foreground host connection.
 A 30-second initial frame deadline and packet validation keep failure in the native UI.

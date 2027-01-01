@@ -1,4 +1,4 @@
-"""Compile the simulator's ASCII artwork into compact RGB565 glyphs for LVGL."""
+"""Compile the shared OpenFlip mark, palette and rain artwork for LVGL."""
 import json
 from pathlib import Path
 
@@ -9,32 +9,20 @@ def constant(name):
     return json.loads(source.split(f"const OPENFLIP_{name} = ", 1)[1].split(";", 1)[0])
 
 
-def rgb565(level):
-    n = min(255, int(level + 0.5))
-    return ((n >> 3) << 11) | ((n >> 2) << 5) | (n >> 3)
-
-
-glyphs = constant("GLYPHS")
 print("#define OPENFLIP_VERSION " + json.dumps(constant("VERSION")))
-for name, max_width, max_height in (("LOGO", 24, 16), ("SPLASH", 60, 51)):
-    rows = constant(name)
-    width = max(map(len, rows))
-    if not (0 < len(rows) <= max_height and 0 < width <= max_width):
-        raise ValueError(f"{name} exceeds the display bounds")
-    if set("".join(rows)) - set(glyphs) - {" "}:
-        raise ValueError(f"Unknown glyph in {name}")
-    print(f"#define {name}_WIDTH {width}")
-    print(f"static const char *const {name.lower()}_rows[] = {{")
-    for row in rows:
-        print("    " + json.dumps(row) + ",")
-    print("};")
-
-print("static const struct { uint16_t ink, paper; uint8_t bits[5]; } glyphs[128] = {")
-for char, (shade, *bits) in glyphs.items():
-    if len(bits) != 5 or not all(0 <= b < 8 for b in bits):
-        raise ValueError(f"Bad bitmap for {char}")
-    print(f"    [{ord(char)}] = {{ {rgb565(shade * 1.18)}, {rgb565(shade * .48)}, "
-          f"{{{', '.join(map(str, bits))}}} }},")
+rows = constant("LOGO")
+width = max(map(len, rows))
+stroke = len(rows[0])
+bar = rows[-1].index("_")
+if not (0 < len(rows) <= 16 and len(rows) % 2 == 0 and
+        stroke >= 2 and len(rows) // 2 + stroke <= bar < width <= 24):
+    raise ValueError("Invalid status mark geometry")
+print(f"#define LOGO_WIDTH {width}")
+print(f"#define LOGO_STROKE {stroke}")
+print(f"#define LOGO_BAR {bar}")
+print("static const char *const logo_rows[] = {")
+for row in rows:
+    print("    " + json.dumps(row) + ",")
 print("};")
 
 # Only the compact OpenFlip glyphs go on the phone.

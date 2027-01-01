@@ -1,7 +1,7 @@
 # Run from Linux / WSL. Build on a native Linux filesystem, even for a Windows checkout.
 SHELL := /bin/bash
 WORK ?= $(HOME)/.cache/openflip
-JOBS ?= 6
+JOBS ?= $(shell nproc 2>/dev/null || echo 4)
 CROSS_COMPILE ?= arm-linux-gnueabihf-
 KERNEL := $(WORK)/linux-6.18.71
 KOUT := $(WORK)/kernel
@@ -45,9 +45,7 @@ lvgl: config $(LVGL)/CMakeLists.txt
 		-DCONFIG_LV_BUILD_EXAMPLES=OFF -DCONFIG_LV_BUILD_DEMOS=OFF -DCONFIG_LV_USE_THORVG_INTERNAL=OFF
 	cmake --build $(LVOUT) --target lvgl -j$(JOBS)
 shell: lvgl
-	python3 scripts/brand-header.py > $(WORK)/brand.h
-	$(BOUT)/host/bin/arm-linux-gcc -std=c11 -Wall -Wextra -Werror -Os -I$(LVGL) -I$(WORK) -Inative -DLV_CONF_INCLUDE_SIMPLE \
-		-DLV_LVGL_H_INCLUDE_SIMPLE native/shell.c native/handset.c native/cover.c native/power.c native/vt323_*.c native/ink_*.c $(LVOUT)/lib/liblvgl.a -lm -o $(OPENFLIP_NATIVE_BINARY)
+	$(MAKE) -f scripts/native.mk WORK="$(WORK)" -j$(JOBS)
 rootfs: shell
 	test -x board/armv7/post-build.sh || chmod +x board/armv7/post-build.sh
 	$(BRMAKE)
@@ -75,14 +73,41 @@ simulator:
 	python3 -m http.server 2720 --bind 127.0.0.1 --directory simulator
 
 # Keep the experimental browser and ICU out of the base runtime image.
-.PHONY: web-source jsc jsc-test wpe wpe-sdk-config wpe-configure
+.PHONY: web-source jsc jsc-test jsc-compare wpe wpe-sdk-config wpe-sdk wpe-runtime-base wpe-configure
+WPE_PLAYBACK ?= 0
+export WPE_PLAYBACK
 WPE_SDK := $(WORK)/wpe-sdk
+WPE_FRAGMENTS := configs/wpe-sdk.fragment
+ifeq ($(WPE_PLAYBACK),1)
+WPE_SDK := $(WORK)/wpe-sdk-playback
+WPE_FRAGMENTS += configs/wpe-playback.fragment
+WPE_MEDIA_PACKAGES := gst1-plugins-base gst1-plugins-good gst1-plugins-bad gst1-libav
+else ifneq ($(WPE_PLAYBACK),0)
+$(error WPE_PLAYBACK must be 0 or 1)
+endif
 wpe-sdk-config: $(BR)/Makefile
 	mkdir -p "$(WPE_SDK)"
 	grep -vE '^(BR2_ROOTFS_|BR2_TARGET_ROOTFS_)' configs/openflip_defconfig > "$(WPE_SDK)/sdk.defconfig"
-	cat configs/wpe-sdk.fragment >> "$(WPE_SDK)/sdk.defconfig"
+	cat $(WPE_FRAGMENTS) >> "$(WPE_SDK)/sdk.defconfig"
 	$(MAKE) -C $(BR) O=$(WPE_SDK) BR2_EXTERNAL=$(CURDIR) BR2_DEFCONFIG=$(WPE_SDK)/sdk.defconfig defconfig
 	python3 scripts/check-config.py "$(WPE_SDK)/sdk.defconfig" "$(WPE_SDK)/.config"
+# Build the isolated dependency SDK without adding its packages to the phone.
+# Package targets alone skip the staging symlink normally created by the image build.
+wpe-sdk: wpe-sdk-config
+	$(MAKE) -C $(BR) O=$(WPE_SDK) BR2_EXTERNAL=$(CURDIR) BR2_JLEVEL=$(JOBS) \
+		host-ninja host-gperf host-unifdef host-ruby host-python3 host-libglib2 \
+		bubblewrap xdg-dbus-proxy libseccomp ca-certificates glib-networking \
+		icu harfbuzz freetype fontconfig woff2 jpeg libpng webp libavif lcms2 \
+		libepoxy libdrm mesa3d wayland wayland-protocols libxkbcommon at-spi2-core \
+		libgcrypt libsoup3 libtasn1 libxml2 libxslt sqlite zlib dejavu xkeyboard-config \
+		$(WPE_MEDIA_PACKAGES) staging-finalize
+	test -x "$(WPE_SDK)/target/usr/bin/bwrap" && test -x "$(WPE_SDK)/target/usr/bin/xdg-dbus-proxy"
+	test -e "$(WPE_SDK)/staging/usr/lib/libwebpmux.so"
+# Finalize only the SDK target, including the CA bundle and runtime modules.
+# Keep the next stage (installing the custom WPE build) in a separate root.
+wpe-runtime-base: wpe-sdk
+	$(MAKE) -C $(BR) O=$(WPE_SDK) BR2_EXTERNAL=$(CURDIR) BR2_JLEVEL=$(JOBS) target-finalize
+	python3 -B scripts/web-runtime-audit.py --base "$(WPE_SDK)/target"
 web-source:
 	python3 scripts/prepare-wpe.py "$(WORK)"
 jsc: web-source config
@@ -90,12 +115,38 @@ jsc: web-source config
 	WORK="$(WORK)" bash scripts/engine.sh jsc
 jsc-test: jsc
 	WORK="$(WORK)" bash scripts/engine.sh test
+jsc-compare: jsc-test
+	WORK="$(WORK)" bash scripts/engine.sh compare
 wpe: web-source
 	WORK="$(WORK)" bash scripts/engine.sh wpe
 wpe-configure: web-source
 	WORK="$(WORK)" bash scripts/engine.sh wpe-configure
 
-# A separate, no-storage diagnostic image for the real board. Never flashes.
+# Build RAM images offline. No targets here access USB or flash storage.
+.PHONY: phone-trial phone-inventory phone-parity parity-kernel phone-firmware-copy
+phone-firmware-copy: kernel frames
+	bash scripts/phone-probe.sh "$(WORK)" --copy --readonly firmware
+phone-trial: kernel frames
+	bash scripts/phone-probe.sh "$(WORK)" --system --squashfs trial
+phone-inventory: kernel frames
+	bash scripts/phone-probe.sh "$(WORK)" --system --squashfs inventory
+PARITY := $(WORK)/kernel-beatles
+PARITY_SOURCE := $(WORK)/linux-beatles-6.18.71
+parity-kernel: $(KERNEL)/Makefile
+	python3 scripts/parity-source.py "$(KERNEL)" "$(PARITY_SOURCE)"
+	mkdir -p "$(PARITY)"
+	cat board/armv7/linux.config board/nokia-beatles/linux-6.18.fragment $(PANEL_FRAGMENT) > "$(PARITY)/requested.config"
+	cp "$(PARITY)/requested.config" "$(PARITY)/.config"
+	$(MAKE) -C $(PARITY_SOURCE) O=$(PARITY) ARCH=arm CROSS_COMPILE=$(CROSS_COMPILE) olddefconfig
+	python3 scripts/check-config.py "$(PARITY)/requested.config" "$(PARITY)/.config"
+	$(MAKE) -C $(PARITY_SOURCE) O=$(PARITY) ARCH=arm CROSS_COMPILE=$(CROSS_COMPILE) -j$(JOBS) zImage
+phone-parity: parity-kernel frames
+	bash scripts/phone-probe.sh "$(WORK)" --system --squashfs parity
+.PHONY: phone-cover
+phone-cover: PARITY := $(WORK)/kernel-beatles-cover
+phone-cover: PANEL_FRAGMENT := board/nokia-beatles/cover-6.18.fragment
+phone-cover: parity-kernel frames
+	bash scripts/phone-probe.sh "$(WORK)" --system --squashfs cover
 .PHONY: phone-probe phone-boot-probe phone-loader phone-ui phone-system phone-squashfs
 phone-squashfs: kernel frames
 	bash scripts/phone-probe.sh "$(WORK)" --system --squashfs

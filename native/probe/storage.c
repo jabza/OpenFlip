@@ -1,4 +1,4 @@
-// TA-1168 RAM diagnostic. Only inspect kernel metadata, never open a block node.
+// TA-1168 metadata check. The optional firmware inventory needs an exact match.
 #define _GNU_SOURCE
 #include <dirent.h>
 #include <errno.h>
@@ -8,6 +8,9 @@
 #include <stdlib.h>
 #include <string.h>
 #include <unistd.h>
+#if defined(OPENFLIP_RADIO_INVENTORY) || defined(OPENFLIP_WIFI)
+#include "radio-inventory.h"
+#endif
 
 struct partition {
     const char *name;
@@ -20,6 +23,9 @@ struct result {
     const char *status;
     unsigned long long sectors;
     unsigned found, first_bad;
+#if defined(OPENFLIP_RADIO_INVENTORY) || defined(OPENFLIP_FIRMWARE_COPY) || defined(OPENFLIP_WIFI)
+    char disk[32];
+#endif
 };
 
 static bool attribute(int dir, const char *path, char *value, size_t size)
@@ -132,7 +138,12 @@ static struct result scan(const char *root)
         if (!attribute(d, "device/type", type, sizeof type) || strcmp(type, "MMC") ||
             !attribute(d, "removable", removable, sizeof removable) || strcmp(removable, "0"))
             r.status = "TYPE";
-        else r = compare(disk, name);
+        else {
+            r = compare(disk, name);
+#if defined(OPENFLIP_RADIO_INVENTORY) || defined(OPENFLIP_FIRMWARE_COPY) || defined(OPENFLIP_WIFI)
+            if (strlen(name) < sizeof r.disk) memcpy(r.disk, name, strlen(name) + 1);
+#endif
+        }
         closedir(disk);
     }
     closedir(blocks);
@@ -152,7 +163,7 @@ int main(int argc, char **argv)
     return 0;
 }
 #else
-void probe_storage(void)
+static struct result wait_for_storage(void)
 {
     struct result r = scan("/sys/block");
     // Allow asynchronous MMC enumeration, with a bounded delay in early init.
@@ -160,11 +171,55 @@ void probe_storage(void)
         usleep(100000);
         r = scan("/sys/block");
     }
+    return r;
+}
+
+#ifdef OPENFLIP_FIRMWARE_COPY
+int send_firmware(const char *disk);
+
+int copy_checked_firmware(void)
+{
+    struct result r = wait_for_storage();
+    if (strcmp(r.status, "MATCH") || !r.disk[0]) return 1;
+    return send_firmware(r.disk);
+}
+#endif
+
+#ifdef OPENFLIP_WIFI
+int prepare_checked_wifi(int port)
+{
+    struct result r = wait_for_storage();
+    if (strcmp(r.status, "MATCH") || !r.disk[0]) return 1;
+    struct wifi_stage stage;
+    if (!wifi_prepare_firmware(r.disk, &stage)) return 0;
+    // Report only the bounded status codes, never paths or file contents.
+    dprintf(port, "OPENFLIP_WIFI 9 %u %u %u %u\n", stage.image_fs,
+            stage.calibration_fs, stage.metadata, stage.nv_present);
+    return 2;
+}
+#endif
+
+void probe_storage(void)
+{
+    struct result r = wait_for_storage();
     // The current root is the private initramfs, before systemd and any mounts of disks.
     int fd = open("/openflip-storage", O_WRONLY | O_CREAT | O_EXCL | O_CLOEXEC, 0600);
     if (fd >= 0) {
         report(fd, r);
         close(fd);
     }
+#ifdef OPENFLIP_RADIO_INVENTORY
+    if (!strcmp(r.status, "MATCH") && r.disk[0]) {
+        char summary[128];
+        int n = radio_inventory(r.disk, summary, sizeof summary);
+        if (n > 0 && (size_t)n < sizeof summary) {
+            fd = open("/openflip-radio", O_WRONLY | O_CREAT | O_EXCL | O_CLOEXEC, 0600);
+            if (fd >= 0) {
+                if (write(fd, summary, n) != n) unlink("/openflip-radio");
+                close(fd);
+            }
+        }
+    }
+#endif
 }
 #endif

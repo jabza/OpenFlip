@@ -1,0 +1,35 @@
+# TA-1168 candidate userspace. Merge only through scripts/connectivity-config.sh.
+# Keep the standard shell setup, then remove implicit activation paths.
+BR2_ROOTFS_POST_BUILD_SCRIPT="$(BR2_EXTERNAL_OPENFLIP_PATH)/board/armv7/post-build.sh $(BR2_EXTERNAL_OPENFLIP_PATH)/scripts/connectivity-config.sh"
+
+# MM selects libqmi and libqrtr-glib. The separate qrtr tools omit qrtr-ns.
+BR2_PACKAGE_MODEM_MANAGER=y
+BR2_PACKAGE_MODEM_MANAGER_LIBQRTR=y
+BR2_PACKAGE_QRTR=y
+# BR2_PACKAGE_MODEM_MANAGER_LIBMBIM is not set
+# BR2_PACKAGE_MODEM_MANAGER_ATVIADBUS is not set
+# BR2_PACKAGE_RMTFS is not set
+# BR2_PACKAGE_UQMI is not set
+
+# Station control over a local socket only.
+BR2_PACKAGE_IW=y
+BR2_PACKAGE_WIRELESS_REGDB=y
+BR2_PACKAGE_WPA_SUPPLICANT=y
+BR2_PACKAGE_WPA_SUPPLICANT_NL80211=y
+BR2_PACKAGE_WPA_SUPPLICANT_CLI=y
+# BR2_PACKAGE_WPA_SUPPLICANT_DBUS is not set
+# BR2_PACKAGE_WPA_SUPPLICANT_AP_SUPPORT is not set
+# BR2_PACKAGE_WPA_SUPPLICANT_WPS is not set
+# BR2_PACKAGE_WPA_SUPPLICANT_AUTOSCAN is not set
+# BR2_PACKAGE_WPA_SUPPLICANT_WEXT is not set
+
+# No interface manager, DHCP trigger, competing supplicant, or handset firmware.
+BR2_SYSTEM_DHCP=""
+# BR2_PACKAGE_IFUPDOWN_SCRIPTS is not set
+# BR2_PACKAGE_DHCPCD is not set
+# BR2_PACKAGE_NETWORK_MANAGER is not set
+# BR2_PACKAGE_CONNMAN is not set
+# BR2_PACKAGE_IWD is not set
+# BR2_PACKAGE_HOSTAPD is not set
+# BR2_PACKAGE_LINUX_FIRMWARE is not set
+# BR2_LINUX_KERNEL is not set

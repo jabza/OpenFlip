@@ -14,9 +14,18 @@ if [[ -z ${WEB_JOBS:-} ]]; then
 fi
 out=$JSC_OUT
 sdk="$work/rootfs"
+web_sdk="$work/wpe-sdk"
+playback=${WPE_PLAYBACK:-0}
+[[ $playback == 0 || $playback == 1 ]] || { echo "Invalid WPE_PLAYBACK" >&2; exit 2; }
+if [[ $playback == 1 ]]; then
+    # Never reconfigure the lean SDK or its in-progress Ninja tree in place.
+    web_sdk="$work/wpe-sdk-playback"
+    WPE_TOOLCHAIN="$web_sdk/host/share/buildroot/toolchainfile.cmake"
+    WPE_OUT="$work/build/wpe-playback-$revision"
+fi
 if [[ ${1:-} == wpe || ${1:-} == wpe-configure ]] &&
-   [[ ${WPE_TOOLCHAIN:-} == "$work/wpe-sdk/host/share/buildroot/toolchainfile.cmake" ]]; then
-    sdk="$work/wpe-sdk"
+   [[ ${WPE_TOOLCHAIN:-} == "$web_sdk/host/share/buildroot/toolchainfile.cmake" ]]; then
+    sdk="$web_sdk"
     # Use this SDK's target-aware pkg-config, code generators and matching Ruby.
     export PATH="$sdk/host/bin:$PATH"
     unset RUBYLIB PKG_CONFIG_PATH PKG_CONFIG_LIBDIR PKG_CONFIG_SYSROOT_DIR
@@ -70,10 +79,13 @@ case "${1:-}" in
     wpe|wpe-configure)
         : "${WPE_TOOLCHAIN:?Set WPE_TOOLCHAIN to a CMake toolchain with WPE development dependencies}"
         build=$WPE_OUT
+        if [[ $playback == 1 ]]; then
+            profiles+=(-C "$root/webkit/playback.cmake")
+        fi
         cmake -S "$src" -B "$build" -G Ninja \
             -DCMAKE_TOOLCHAIN_FILE="$WPE_TOOLCHAIN" -DCMAKE_SYSTEM_NAME=Linux \
             -DPORT=WPE -DCMAKE_INSTALL_PREFIX=/usr -DCMAKE_BUILD_TYPE=MinSizeRel "${profiles[@]}"
-        cmake -DHEADER="$build/cmakeconfig.h" -P "$root/scripts/check-wpe-profile.cmake"
+        cmake -DHEADER="$build/cmakeconfig.h" -DPLAYBACK="$playback" -P "$root/scripts/check-wpe-profile.cmake"
         # Both standalone hosts and the keypad test include wpe-platform.h.
         # Generate its enum header even for configure-only developer builds.
         ninja -C "$build" DerivedSources/WPEPlatform/wpe/WPEEnumTypes.h
