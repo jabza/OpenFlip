@@ -731,5 +731,6 @@ void ui_editor_hint(const struct ui_editor *e, int y)
     snprintf(text, sizeof text, "# %s", modes[e->mode]);
     ui_text(UI_PAD, y, 80, UI_LEFT, UI_SMALL, UI_MUTED, text);
     ui_text(UI_W - UI_PAD - 110, y, 110, UI_RIGHT, UI_SMALL, UI_MUTED, "* .,?!");
+    if (y + 2*ui_height(UI_SMALL) + 8 > UI_BOTTOM) return; // A long text needs the room
     ui_text(UI_PAD, y + ui_height(UI_SMALL) + 8, UI_W - 2*UI_PAD, UI_LEFT, UI_SMALL, UI_MUTED, "Hold a key for its number");
 }

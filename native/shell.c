@@ -4,6 +4,7 @@
 #include "cover.h"
 #include "power.h"
 #include "notices.h"
+#include "hue/hue.h"
 #include "phone/phone.h"
 #include <fcntl.h>
 #include <sys/ioctl.h>
@@ -114,13 +115,14 @@ static int64_t monotonic_ms(void)
 
 // USB accepts one bounded display-clock sample per RAM boot. This never changes
 // the RTC, writes storage, or sets system time for TLS or update verification.
+static bool clock_synced;
 static bool parse_time(const char *line, int64_t now)
 {
     if (strncmp(line, "OF_TIME ", 8) || strlen(line) != 21 ||
         strspn(line + 8, "0123456789") != 13) return false;
     int64_t sample = strtoll(line + 8, NULL, 10);
     if (sample < 1735689600000LL || sample >= 4102444800000LL) return false;
-    fake_wall_offset = sample - now;
+    clock_show(now, sample);
     return true;
 }
 
@@ -206,7 +208,7 @@ static bool web_interrupted(struct foreground *w, struct phone *s, int64_t now)
     struct web_intent route = web_intent(s);
     bool safe = !s->closed && !s->call && !power_above_design(&s->power);
     if (safe && w->hidden && now < w->deadline && route.mode == WEB_NONE &&
-        s->page != DIAL && s->page != CONFIRM_OFF) return false;
+        s->page != CONFIRM_OFF) return false;
     if (safe && !w->hidden && route.mode != WEB_NONE && route.profile == w->profile &&
         (w->painted || now < w->deadline)) {
         if (!w->retry_at || now < w->retry_at) return false;
@@ -404,6 +406,7 @@ static int session(bool trial, bool quick, const char *socket_path)
         int64_t now = monotonic_ms(), age = now - start;
         if (now >= deadline) break;
         bool news = phone_update(now);
+        news |= hue_update(now);
         if (os_tick(&s, now) || news) {
             cached = false;
             next_frame = 0;
@@ -435,8 +438,8 @@ static int session(bool trial, bool quick, const char *socket_path)
         }
 #endif
         if (web_interrupted(&web, &s, now)) { cached = false; next_frame = 0; }
-        if (!fake_wall_offset && serial >= 0 && now >= next_clock_poll) {
-            if (sync_clock(serial, now)) { cached = false; next_frame = 0; }
+        if (!clock_synced && serial >= 0 && now >= next_clock_poll) {
+            if (sync_clock(serial, now)) { clock_synced = true; cached = false; next_frame = 0; }
             next_clock_poll = now + 250;
         }
         if (s.page == SPLASH && age >= OS_SPLASH_MS) {
@@ -613,7 +616,7 @@ static int session(bool trial, bool quick, const char *socket_path)
                 "OPENFLIP_KERNEL %s\n"
                 "%s%s%s%s%s%s"
                 "OPENFLIP_RAM nokia-beatles modules_failed=0 display=1 key_presses=%u switches=%u remaining=%u\n",
-                max_gap_ms, missed_reports, cover_state, managed, fake_wall_offset != 0, frames, fps10,
+                max_gap_ms, missed_reports, cover_state, managed, clock_synced, frames, fps10,
                 draw_max_ms, compressed_usr, release,
                 radio, power, diagnostics, memory, storage[0] ? "OPENFLIP_STORAGE " : "", storage,
                 keys, switches, trial ? TRIAL_REMAINING : duration - (unsigned)(age / 1000));
@@ -624,7 +627,7 @@ static int session(bool trial, bool quick, const char *socket_path)
             if (next_power < next_report) next_report = next_power;
         }
         int64_t wake = !visible || next_report < next_frame ? next_report : next_frame;
-        if (serial >= 0 && !fake_wall_offset && next_clock_poll < wake) wake = next_clock_poll;
+        if (serial >= 0 && !clock_synced && next_clock_poll < wake) wake = next_clock_poll;
         if (cover_until && cover_until < wake) wake = cover_until;
         int64_t dark = last_key + setting(SET_screen_off) * 1000LL;
         if (!asleep && !busy && dark < wake) wake = dark;
@@ -632,13 +635,14 @@ static int session(bool trial, bool quick, const char *socket_path)
         if (web.retry_at && wake > web.retry_at) wake = web.retry_at;
         if (web.fd >= 0 && !web.painted && wake > web.deadline) wake = web.deadline;
         int wait;
-        struct pollfd peers[2] = { { .fd = -1 }, { .fd = -1 } };
+        struct pollfd peers[3] = { { .fd = -1 }, { .fd = -1 }, { .fd = -1 } };
         wait = phone_wait(&peers[0], poll_delay(os_due(now) < wake ? os_due(now) : wake, monotonic_ms()), monotonic_ms());
 #ifndef OPENFLIP_NO_SYSTEM_BUS
         wait = update_client_poll(updates, &peers[1], wait);
 #endif
+        wait = hue_wait(&peers[2], wait, monotonic_ms());
         handset_digit_holds((web.painted && !s.closed && !s.call) || os_typing(&s));
-        enum handset_key key = handset_poll_with_peers(wait, web.fd, peers, 2);
+        enum handset_key key = handset_poll_with_peers(wait, web.fd, peers, 3);
         if (key == HS_NONE) {
             if (web.fd < 0) continue;
             if (web_interrupted(&web, &s, monotonic_ms())) {
@@ -898,7 +902,9 @@ static void check_foreground(void)
 // Press keys on a virtual clock and save the real screens, for example
 //   --keys ok ok +1500 =stopwatch. +n waits n ms and =name writes a frame.
 //   theme=2 changes a setting, sim=1 locks the SIM, and ring=07700900142 and
-//   text=07700900142 are an incoming call and a text.
+//   text=07700900142 are an incoming call and a text. end=1 ends a call at the
+//   other side as busy, route=2 plugs in a headset, radio=0 turns the radio off
+//   and signal=-1 loses the network.
 static int press_keys(char **word)
 {
     static const char *const names[] = {
@@ -913,6 +919,7 @@ static int press_keys(char **word)
     fake_phone_start(now);
     for (; *word; ++word) {
         phone_update(now);
+        hue_update(now);
         os_tick(&s, now);
         enum handset_key key = HS_NONE;
         char *value = strchr(*word, '=');
@@ -921,6 +928,7 @@ static int press_keys(char **word)
             for (long left = strtol(*word + 1, NULL, 10); left > 0; left -= 100) {
                 now += left < 100 ? left : 100;
                 phone_update(now);
+                hue_update(now);
                 os_tick(&s, now);
             }
         }
@@ -934,6 +942,10 @@ static int press_keys(char **word)
         } else if (!strncmp(*word, "ring=", 5)) fake_phone_ring(value + 1);
         else if (!strncmp(*word, "text=", 5)) fake_phone_text(value + 1, "Are you on your way?");
         else if (!strncmp(*word, "sim=", 4)) fake_phone_sim(atoi(value + 1));
+        else if (!strncmp(*word, "end=", 4)) fake_phone_remote_end(atoi(value + 1));
+        else if (!strncmp(*word, "route=", 6)) fake_phone_route(atoi(value + 1));
+        else if (!strncmp(*word, "radio=", 6)) phone_radio(atoi(value + 1));
+        else if (!strncmp(*word, "signal=", 7)) fake_phone_signal(atoi(value + 1));
         else if (value) {
             *value = 0;
             int id = setting_find(*word);
@@ -1009,8 +1021,8 @@ int main(int argc, char **argv)
     close(channel[1]);
     CHECK(!parse_time("OF_TIME 0000000000000", 100));
     CHECK(!parse_time("OF_TIME 1798761600000x", 100));
-    CHECK(parse_time("OF_TIME 1798761600000", 100) && fake_wall_offset == 1798761599900LL);
-    fake_wall_offset = 0;
+    CHECK(parse_time("OF_TIME 1798761600000", 100) && wall_clock(100) == 1798761600000LL);
+    clock_show(0, 0);
     CHECK(poll_delay(0, 10) == 0 && poll_delay(42, 10) == 32);
     CHECK(poll_delay(INT64_MAX, 10) == INT_MAX);
     CHECK(rate_tenths(900001, 60000000) == 150 && rate_tenths(1, 0) == 0);

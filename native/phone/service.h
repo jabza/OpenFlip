@@ -31,7 +31,7 @@ enum { POWER_OFF = 1, POWER_LOW, POWER_ON }; // MMModemPowerState
 struct status {
     int modem, sim, registration, signal;
     bool blocked;
-    int tries, power;
+    int tries, power, country;
     char operator_name[32];
 };
 

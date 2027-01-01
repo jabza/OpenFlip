@@ -13,6 +13,7 @@ void date_text(char *out, int size, int64_t now); // "Fri 01 Jan"
 
 void home_zone(int id);              // A city by its saved number
 const char *home_zone_city(int id);
+const char *home_zone_rule(int id);  // "GMT0BST,M3.5.0/1,M10.5.0"
 
 int home_clock(int y, int64_t now);  // Large time with the date. Returns the y below.
 enum { ALERTS_H = 30 };

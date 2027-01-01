@@ -66,7 +66,7 @@ void records_copy(char *out, int size, const char *text);
 
 // Reads. Names stay empty. Lists are the caller's to free. Counts are -1 when
 // the file can't be read just now, and the caller keeps what it had.
-void records_get(struct records *r, const char *key, char *out, int size);
+bool records_get(struct records *r, const char *key, char *out, int size); // "" if unset. False if unreadable.
 int records_contacts(struct records *r, struct contact **out);
 int records_conversations(struct records *r, struct conversation **out);
 int records_text_count(struct records *r, const char *number);

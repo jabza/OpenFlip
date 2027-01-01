@@ -11,18 +11,37 @@ static struct tm local(int64_t ms)
     return t;
 }
 
-// The day number in the calendar, which a summer time change doesn't shift.
-static int day(const struct tm *t)
+int when_number(const struct tm *date)
 {
-    int y = t->tm_year + 1900 - (t->tm_mon < 2), m = (t->tm_mon + 10) % 12, era = y / 400, of = y % 400;
-    return era*146097 + of*365 + of/4 - of/100 + (153*m + 2)/5 + t->tm_mday - 1;
+    // Years begin in March here, so that a leap day is the last day of one.
+    int months = (date->tm_year + 1900)*12 + date->tm_mon - 2, y = months / 12, m = months % 12;
+    return y*365 + y/4 - y/100 + y/400 + (153*m + 2)/5 + date->tm_mday - 1;
 }
 
-int when_days(int64_t from, int64_t to)
+struct tm when_date(int number)
 {
-    struct tm a = local(from), b = local(to);
-    return day(&b) - day(&a);
+    int of = number % 146097, y = (of - of/1460 + of/36524 - of/146096) / 365;
+    int day = of - (y*365 + y/4 - y/100), m = (5*day + 2) / 153;
+    return (struct tm){ .tm_year = number/146097*400 + y + (m > 9) - 1900, .tm_mon = (m + 2) % 12,
+                        .tm_mday = day - (153*m + 2)/5 + 1, .tm_wday = (number + 3) % 7 };
 }
+
+int when_today(int64_t wall)
+{
+    struct tm t = local(wall);
+    return when_number(&t);
+}
+
+int64_t when_moment(int number, int minute)
+{
+    struct tm t = when_date(number);
+    t.tm_hour = minute / 60;
+    t.tm_min = minute % 60;
+    t.tm_isdst = -1;
+    return (int64_t)mktime(&t) * 1000;
+}
+
+int when_days(int64_t from, int64_t to) { return when_today(to) - when_today(from); }
 
 void when_time(char *out, int size, int64_t when)
 {
