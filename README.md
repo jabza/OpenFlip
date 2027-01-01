@@ -12,9 +12,9 @@ Open [the interactive simulator](simulator/index.html) locally or run `python -m
 
 ## What using it should feel like
 
-Open the flip to a clock and phone status. Type a number to dial, press OK or the left softkey for **Tools**, or the right softkey for **Camera**. Right on the D-pad opens Contacts. Back restores the previous selection. Closing the lid blanks the inner screen. A side key briefly shows the time and status on the cover.
+Open the flip to a clock and phone status. Type a number to dial, press OK or the left softkey for **Tools**, or the right softkey for **Camera**. Right on the D-pad opens Contacts. Back restores the previous selection. Closing the lid blanks the inner screen. A side key briefly wakes the cover clock.
 
-Matrix prints green symbols in independently timed columns on black. Letters occasionally change in place. Only symbols that cross the time light up in pale yellow-green and fade more slowly than the ordinary trails. The date sits between Tools and Camera. Closing the lid moves the animation to the square cover for eight seconds. A volume key wakes it again. One Bit takes its warm LCD background, square outlines and inverted selections from OX62's radio design. Minimal uses quiet monochrome type and a single selection bar. All three share the same controls.
+Matrix prints green symbols in independently timed columns on black. Letters occasionally change in place. Each stream starts with a bright green tip. Where a tip crosses a clock digit, the symbol lights up in that same green and begins fading as soon as the tip moves on. The inner screen shows the date between Tools and Camera. Closing the lid fills the square cover with just rain and the time for eight seconds. Either volume key wakes it again. One Bit takes its warm LCD background, square outlines and inverted selections from OX62's radio design. Minimal uses quiet monochrome type and a single selection bar. All three share the same controls.
 
 ## Proposed split
 

@@ -121,33 +121,72 @@ class FullRain {
 }
 
 // OpenFlip uses the OX62 frame clock with short, independently staggered
-// streams. The compact signs themselves travel one whole row per step.
+// streams. Brightness advances by one row. The signs move only in fall mode.
 class PhoneRain extends FullRain {
+  static heads = 4;
+  static clockInk = PhoneRain.heads + 5;
+  static minTrail = 14;
+  static maxTrail = 21;
   falling = false;
+
+  // Each new head carries its own tail length. Old letters already on
+  // screen continue to fade undisturbed when another stream starts.
+  startTrail(c) {
+    c.len = PhoneRain.minTrail + this.random(PhoneRain.maxTrail - PhoneRain.minTrail + 1);
+    c.span = c.len + 1 + (this.random(5) === 0 ? 1 : 0);
+    const limit = this.random(4) ? 14 : c.len;
+    c.green = 4 + this.random(limit-3);
+    c.peak = this.random(PhoneRain.heads);
+    c.age = 0;
+  }
+
+  feed(c, row) {
+    if (c.age >= c.span) this.startTrail(c);
+    const age = c.age++;
+    c.greenInk[row] = age ? Math.min(PhoneRain.clockInk-1,
+      PhoneRain.heads + Math.floor(4*(age-1)/(c.green-1))) : c.peak;
+    // Drop out of the head colours on the next step, then use the
+    // remaining shades to reach dark green just before the gap.
+    if (age >= c.len) { c.glow[row] = 0; return; }
+    let ink = PhoneRain.clockInk + c.peak;
+    if (age) {
+      ink += PhoneRain.heads;
+      ink += Math.floor((age-1)*(OPENFLIP_MATRIX.ink.length-1-ink)/(c.len-2));
+    }
+    c.glow[row] = ink;
+  }
+
   reset(c, now) {
-    c.len = 16 + this.random(3);
-    c.span = c.len + 2 + this.random(3);
-    c.head = this.random(c.span);
-    c.period = 103 + this.random(52);
+    c.greenInk = new Uint8Array(this.rows);
+    c.glow = new Uint8Array(this.rows);
+    c.period = 85 + this.random(45);
     c.due = (now + this.random(c.period)) >>> 0;
-    for (let row = 0; row < this.rows; row++) c.sign[row] = this.random(OPENFLIP_MATRIX.marks.length);
+    this.startTrail(c);
+    c.age = this.random(c.span);
+    for (let row = this.rows-1; row >= 0; row--) {
+      this.feed(c, row);
+      c.sign[row] = this.random(OPENFLIP_MATRIX.marks.length);
+    }
   }
 
   step(now) {
     let changed = false;
     for (const c of this.columns) {
       if (((now - c.due) | 0) < 0) continue;
-      c.head = (c.head + 1) % c.span;
-      const count = OPENFLIP_MATRIX.marks.length, next = this.random(count);
-      if (this.falling) {
-        c.sign.copyWithin(1, 0);
-        c.sign[0] = next;
-      } else {
-        for (let row = c.head; row < this.rows; row += c.span) c.sign[row] = next;
+      c.greenInk.copyWithin(1,0);
+      c.glow.copyWithin(1,0);
+      this.feed(c, 0);
+      const count = OPENFLIP_MATRIX.marks.length;
+      if (this.falling) c.sign.copyWithin(1,0);
+      const next = this.random(count);
+      for (let row = 0; row < this.rows; row++) {
+        if (this.falling ? row === 0 : c.greenInk[row] < PhoneRain.heads)
+          c.sign[row] = (next + row) % count;
       }
-      if (!this.random(6)) {
-        const row = (c.head + c.span - 2 - this.random(c.len-3)) % c.span;
-        c.sign[row] = (c.sign[row] + 1 + this.random(count-1)) % count;
+      if (!this.random(5)) {
+        const row = this.random(this.rows);
+        if (c.glow[row] && c.greenInk[row] >= PhoneRain.heads)
+          c.sign[row] = (c.sign[row] + 1 + this.random(count-1)) % count;
       }
       c.due = (c.due + c.period) >>> 0;
       if (((now - c.due) | 0) >= 0) c.due = (now + c.period) >>> 0;
@@ -156,10 +195,10 @@ class PhoneRain extends FullRain {
     return changed;
   }
 
-  // Clock strokes are made of the same signs as the moving columns. Only
-  // their intensity changes. Only the cover keeps space for the date.
+  // Emphasise occupied cells only. Dim the space inside each numeral.
   drawHome(ctx, time, cover = false) {
     const {marks, digits, ink} = OPENFLIP_MATRIX;
+    const offsets = [2,8,0,17,23];
     if (!this.tile) {
       this.tile = document.createElement('canvas');
       this.tile.width = marks.length * 8;
@@ -169,31 +208,34 @@ class PhoneRain extends FullRain {
         pen.fillStyle = '#' + colour;
         marks.forEach((mark, i) => mark.forEach((bits, y) => {
           for (let x = 0; x < 5; x++) if (bits & (16 >> x))
-            pen.fillRect(i*8+1+x, 10*kind+1+y, 1, 1);
+            pen.fillRect(i*8+1+x, 10*kind+1+y, kind >= PhoneRain.clockInk ? 2 : 1, 1);
         }));
       });
     }
     ctx.clearRect(0, 0, 240, 320);
     for (let col = 0; col < 30; col++) {
       const c = this.columns[col];
-      const rows = cover ? 20 : 26;
-      const green = c.len - 4 - col%5;
+      const rows = cover ? 24 : 26;
       for (let row = 0; row < rows; row++) {
-        if (cover && row >= rows - 3 && col >= 8 && col < 22) continue;
-        const y = row - (cover ? 6 : 9), inset = time && y >= 0 && y < 7;
-        let lit = inset && (col === 14 || col === 15) && (y === 2 || y === 4);
-        if (inset) {
-          for (const [x, index] of [[2,0],[8,1],[17,3],[23,4]]) {
-            if (col >= x && col < x + 5)
-              lit = digits[Number(time[index])][y] & (16 >> (col - x));
+        if (!c.glow[row]) continue;
+        let kind = c.greenInk[row];
+        const y = row - (cover ? 8 : 9);
+        if (time && y >= 0 && y < 7) {
+          if (col === 14 || col === 15) {
+            if (y === 2 || y === 4) kind = c.glow[row];
+          } else {
+            const index = col < 8 ? 0 : col < 14 ? 1 : col < 23 ? 3 : 4;
+            const x = col - offsets[index];
+            if (x >= 0 && x < 5) {
+              const bits = digits[Number(time[index])][y];
+              if (bits & (16 >> x)) kind = c.glow[row];
+              else if (x > 0 && x < 4 && y > 0 && y < 6)
+                kind = Math.min(PhoneRain.clockInk-1, Math.max(PhoneRain.heads+2, kind+3));
+            }
           }
         }
-        const behind = (c.head + 2*c.span - row) % c.span;
-        if (behind >= c.len) continue;
-        let kind = behind ? 1 + Math.min(4, Math.floor(5*(behind-1)/green)) : 0;
-        if (lit) kind = 6 + Math.floor(behind*(ink.length-7)/(c.len-1));
         ctx.drawImage(this.tile, c.sign[row]*8, kind*10, 8, 10,
-          col*8, (cover ? 30 : 28) + row*10, 8, 10);
+          col*8, (cover ? 0 : 28) + row*10, 8, 10);
       }
     }
   }

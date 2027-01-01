@@ -48,6 +48,11 @@ function ConvertFrom-OpenFlipChunk([hashtable] $State, [string] $Chunk) {
         $State.Line = ''
         $State.Skip = $false
         if ($skip) { continue }
+        if ($line -cmatch '\AOPENFLIP_TIMING (\d{1,6}) (\d{1,6})\r{0,2}\z') {
+            $State.MaxGapMs = [int]$Matches[1]
+            $State.SkippedReports = [int]$Matches[2]
+            continue
+        }
         if ($line -cmatch '\AOPENFLIP_COVER ([0-9]|1[0-3])\r{0,2}\z') {
             $State.Cover = @('Main','Showing','Sleeping','Unavailable','Write failed',
                 'Board','Brightness','DRM','DBI command','Firmware','Lid','Framebuffer',
@@ -84,6 +89,8 @@ function ConvertFrom-OpenFlipChunk([hashtable] $State, [string] $Chunk) {
             Frames        = $State.Frames
             RainFPS       = $State.RainFPS
             MaxDrawMs     = $State.MaxDrawMs
+            MaxGapMs      = $State.MaxGapMs
+            SkippedReports = $State.SkippedReports
         }
     }
 }
@@ -121,6 +128,8 @@ if ($SelfTest) {
     }
     $ui = ConvertFrom-OpenFlipChunk $state ("OPENFLIP_UI 1 1 360 178 29" + $lf + $valid + $lf)
     if (!$ui.Synced -or !$ui.Systemd -or $ui.RainFPS -ne 17.8) { throw 'UI counters failed.' }
+    $timing = ConvertFrom-OpenFlipChunk $state ('OPENFLIP_TIMING 72 16' + $lf + $valid + $lf)
+    if ($timing.MaxGapMs -ne 72 -or $timing.SkippedReports -ne 16) { throw 'Timing counters failed.' }
     'OPENFLIP_MONITOR_OK'
     return
 }

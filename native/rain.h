@@ -9,11 +9,14 @@
 #include <stdint.h>
 
 enum { RAIN_MS = 66, COLS = 30, ROWS = 26, SIGNS = COUNT(rain_marks) };
+// Four head levels, five greens, then the shared highlight fade.
+enum { HEADS = 4, CLOCK_INK = HEADS + 5, MIN_TRAIL = 14, MAX_TRAIL = 21 };
+_Static_assert(COUNT(rain_ink) >= CLOCK_INK + 2*HEADS + MAX_TRAIL - 2, "Matrix fade palette");
 
 struct drop {
-    int head, length, span;
+    int age, length, span, green, peak;
     uint32_t period, due;
-    uint8_t letter[ROWS];
+    uint8_t letter[ROWS], green_ink[ROWS], glow[ROWS];
 };
 
 static struct drop drops[COLS];
@@ -31,19 +34,50 @@ static uint32_t random_below(uint32_t n)
     return seed % n;
 }
 
-// Each column is a train of letters and gaps already in flight at wake.
-// The head is a phase, so going off screen never empties the entire grid.
+// Stage each new stream at the top. Its green tail and slower clock fade
+// travel together. New settings never reshape a trail already in view.
+static void start_trail(struct drop *d)
+{
+    d->length = MIN_TRAIL + random_below(MAX_TRAIL - MIN_TRAIL + 1);
+    d->span = d->length + 1 + (random_below(5) == 0);
+    // Three out of four streams pick from the short range. A head
+    // keeps its brightness until it leaves the panel.
+    int limit = random_below(4) ? 14 : d->length;
+    d->green = 4 + random_below(limit - 3);
+    d->peak = random_below(HEADS);
+    d->age = 0;
+}
+
+static void feed(struct drop *d, int row)
+{
+    if (d->age >= d->span) start_trail(d);
+    int age = d->age++;
+    int green = age ? HEADS + 4*(age-1)/(d->green-1) : d->peak;
+    d->green_ink[row] = green >= CLOCK_INK ? CLOCK_INK-1 : green;
+    // Step out of the bright head colours immediately. All four peaks
+    // fade to the same dark green on the last sign before the gap.
+    if (age >= d->length) { d->glow[row] = 0; return; }
+    int ink = CLOCK_INK + d->peak;
+    if (age) {
+        ink += HEADS;
+        ink += (age-1)*(COUNT(rain_ink)-1-ink)/(d->length-2);
+    }
+    d->glow[row] = ink;
+}
+
 static void begin_rain(uint32_t now)
 {
     seed ^= now;
     for (int i = 0; i < COLS; i++) {
         struct drop *d = &drops[i];
-        d->length = 16 + random_below(3);
-        d->span = d->length + 2 + random_below(3);
-        d->head = random_below(d->span);
-        d->period = 103 + random_below(52);
+        d->period = 85 + random_below(45);
         d->due = now + random_below(d->period);
-        for (int j = 0; j < ROWS; j++) d->letter[j] = random_below(SIGNS);
+        start_trail(d);
+        d->age = random_below(d->span);
+        for (int row = ROWS-1; row >= 0; row--) {
+            feed(d, row);
+            d->letter[row] = random_below(SIGNS);
+        }
     }
     raining = true;
 }
@@ -51,70 +85,61 @@ static void begin_rain(uint32_t now)
 static void advance_drop(struct drop *d, uint32_t now)
 {
     if ((int32_t)(now - d->due) < 0) return;
-    // Both motions use the same random draws, regardless of the test keys.
-    d->head = (d->head + 1) % d->span;
-    uint8_t next = random_below(SIGNS);
-    if (falling) {
-        memmove(d->letter + 1, d->letter, ROWS - 1);
-        d->letter[0] = next;
-    } else {
-        for (int row = d->head; row < ROWS; row += d->span) d->letter[row] = next;
+    memmove(d->green_ink+1, d->green_ink, ROWS-1);
+    memmove(d->glow+1, d->glow, ROWS-1);
+    feed(d, 0);
+    if (falling) memmove(d->letter+1, d->letter, ROWS-1);
+    int next = random_below(SIGNS);
+    for (int row = 0; row < ROWS; row++)
+        if (falling ? row == 0 : d->green_ink[row] < HEADS)
+            d->letter[row] = (next + row) % SIGNS;
+    // Occasionally change one occupied sign in the middle of a stream.
+    if (!random_below(5)) {
+        int row = random_below(ROWS);
+        if (d->glow[row] && d->green_ink[row] >= HEADS)
+            d->letter[row] = (d->letter[row] + 1 + random_below(SIGNS-1)) % SIGNS;
     }
-    // Occasionally turn one sign midstream. Keep the head easy to follow.
-    if (!random_below(6)) {
-        int row = (d->head + d->span - 2 - (int)random_below(d->length-3)) % d->span;
-        d->letter[row] = (d->letter[row] + 1 + random_below(SIGNS-1)) % SIGNS;
-    }
-    // Never fast-forward through a stall.
     d->due += d->period;
     if ((int32_t)(now - d->due) >= 0) d->due = now + d->period;
 }
 
-// Each bit only chooses a colour. It cannot create, move or widen any glyph.
-static bool time_highlight(int col, int y)
+// Recolour existing signs only. The small interior of each digit has a
+// lower green ceiling, leaving the space between numerals untouched.
+static int clock_ink(int col, int y, int green, int glow)
 {
-    if (!rain_time[0] || y < 0 || y >= 7) return false;
-    if (col == 14 || col == 15) return y == 2 || y == 4;
+    if (!rain_time[0] || y < 0 || y >= 7) return green;
+    if (col == 14 || col == 15) return y == 2 || y == 4 ? glow : green;
+    static const int offsets[] = {2, 8, 0, 17, 23};
     int index = col < 8 ? 0 : col < 14 ? 1 : col < 23 ? 3 : 4;
-    int x = col - (index == 0 ? 2 : index == 1 ? 8 : index == 3 ? 17 : 23);
-    int digit = rain_time[index] - '0';
-    return x >= 0 && x < 5 && digit >= 0 && digit <= 9 && (rain_digits[digit][y] & (16 >> x));
+    int x = col - offsets[index], digit = rain_time[index] - '0';
+    if (x < 0 || x >= 5 || digit < 0 || digit > 9) return green;
+    if (rain_digits[digit][y] & (16 >> x)) return glow;
+    if (x > 0 && x < 4 && y > 0 && y < 6)
+        return green < HEADS ? HEADS+2 : green == HEADS ? HEADS+3 : HEADS+4;
+    return green;
 }
 
 static void rain(uint16_t *frame, uint32_t now, bool cover)
 {
     if (!raining) begin_rain(now);
-    int rows = cover ? 20 : ROWS;
-    int y0 = cover ? 30 : 28;
-    int date_y = y0 + (cover ? rows - 3 : rows)*10;
-    for (int y = y0; y < y0 + rows*10; y++) {
-        if (y < date_y || y >= date_y + 30) memset(frame+y*240, 0, 240*sizeof(*frame));
-        else {
-            memset(frame+y*240, 0, 64*sizeof(*frame));
-            memset(frame+y*240+176, 0, 64*sizeof(*frame));
-        }
-    }
+    int rows = cover ? 24 : ROWS;
+    int y0 = cover ? 0 : 28;
+    memset(frame + y0*240, 0, rows*10*240*sizeof(*frame));
     for (int col = 0; col < COLS; col++) {
         struct drop *d = &drops[col];
         advance_drop(d, now);
-        // Leave most of each ordinary trail in deep green. The highlight
-        // gets the whole trail, and the same real gap at the end.
-        int green = d->length - 4 - col%5;
         for (int row = 0; row < rows; row++) {
-            if (cover && row >= rows - 3 && col >= 8 && col < 22) continue;
-            int behind = (d->head + 2*d->span - row) % d->span;
-            if (behind >= d->length) continue;
-            int kind = behind ? 1 + 5*(behind-1)/green : 0;
-            if (kind > 5) kind = 5;
-            // A highlighted letter ages only when its own column moves.
-            // The gap above the tail is empty, even in a clock stroke.
-            if (time_highlight(col, row - (cover ? 6 : 9)))
-                kind = 6 + behind*(COUNT(rain_ink)-7)/(d->length-1);
+            if (!d->glow[row]) continue;
+            int kind = clock_ink(col, row - (cover ? 8 : 9), d->green_ink[row], d->glow[row]);
             const uint8_t *mark = rain_marks[d->letter[row]];
             for (int v = 0; v < 7; v++) {
                 uint16_t *dst = frame + (y0 + row*10 + 1 + v)*240 + col*8+1;
-                for (int u = 0; u < 5; u++)
-                    if (mark[v] & (16 >> u)) dst[u] = rain_ink[kind];
+                // Terminal bold adds one horizontal pixel to the same
+                // glyph, entirely inside its original 8 x 10 cell.
+                unsigned bits = mark[v] << 1;
+                if (kind >= CLOCK_INK) bits |= bits >> 1;
+                for (int u = 0; u < 6; u++)
+                    if (bits & (32 >> u)) dst[u] = rain_ink[kind];
             }
         }
     }

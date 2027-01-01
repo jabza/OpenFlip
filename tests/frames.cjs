@@ -16,7 +16,7 @@ rain.tile = {};
 rain.start(0);
 for (const [name, ms] of [['home',0], ['rain',2442], ['cover-home',2442], ['cover-rain',2574]]) {
   const actual = read(name), expected = Buffer.alloc(actual.length);
-  const cover = name.startsWith('cover-'), end = cover ? 230 : 288;
+  const cover = name.startsWith('cover-'), end = cover ? 240 : 288;
   rain.move(ms);
   rain.drawHome({
     clearRect() {},
@@ -25,23 +25,25 @@ for (const [name, ms] of [['home',0], ['rain',2442], ['cover-home',2442], ['cove
       const colour = ((r >> 3) << 11) | ((g >> 2) << 5) | (b >> 3);
       const mark = marks[sx/w];
       for (let j = 0; j < 7; j++) for (let i = 0; i < 5; i++)
-        if (mark[j] & (16 >> i)) expected.writeUInt16LE(colour, 2*((y+j+1)*240+x+i+1));
+        if (mark[j] & (16 >> i)) {
+          const offset = 2*((y+j+1)*240+x+i+1);
+          expected.writeUInt16LE(colour, offset);
+          if (sy >= PhoneRain.clockInk*h) expected.writeUInt16LE(colour, offset+2);
+        }
     }
   }, '09:41', cover);
-  let date = 0;
-  for (let y = cover ? 30 : 28; y < end; y++) for (let x = 0; x < 240; x++) {
+  for (let y = cover ? 0 : 28; y < end; y++) for (let x = 0; x < 240; x++) {
     const offset = (240*y+x)*2;
-    if (cover && y >= end-30 && x >= 64 && x < 176) {
-      if (actual.readUInt16LE(offset)) date++;
-    } else if (actual.readUInt16LE(offset) !== expected.readUInt16LE(offset)) {
+    if (actual.readUInt16LE(offset) !== expected.readUInt16LE(offset)) {
       assert.fail(`${name} rain at (${x},${y}) differs from simulator`);
     }
   }
   if (!cover) {
+    let date = 0;
     for (let y = 292; y < 312; y++) for (let x = 64; x < 176; x++)
       if (actual.readUInt16LE(2*(y*240+x))) date++;
+    assert.ok(date > 80, name + ' bottom date missing');
   }
-  assert.ok(date > 80, name + ' bottom date missing');
 }
 const u32 = n => {
   const b = Buffer.alloc(4);

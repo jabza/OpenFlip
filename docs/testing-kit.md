@@ -14,9 +14,9 @@ Open `index.html` in a desktop browser. If local storage is restricted, run `pyt
 4. With no call active, click the top-left OpenFlip icon to replay the ASCII splash on the main screen. Press F to close the flip, then click the icon again to check the cover. If the cover is asleep, wake it with a volume key. Press F to reopen.
 5. In Tools, open Browser and type an address. OK previews the destination. **Open site** opens the real website in your desktop browser. The simulator has no embedded WPE engine.
 
-On Matrix Home, check that the date sits between Tools and Camera. Letters print in place and occasionally change. The pale yellow-green clock highlights fade with their own columns. Add `?rain=fall` to the simulator URL to compare moving letters at the same pace.
+On Matrix Home, check that the date sits between Tools and Camera. Letters print in place and occasionally change. Check that the clock and the heads of the streams share a highlight colour. When a head moves on, the symbol it just lit should dim immediately, then get darker with each step of that column. Add `?rain=fall` to the simulator URL to compare moving letters at the same pace.
 
-Press F on Home. Rain should animate on the 240 × 240 cover for eight seconds, stop when it goes dark and start again with a volume key. Reduced motion keeps both screens still.
+Press F on Matrix Home. Only rain and the time should appear on the 240 × 240 cover, with rain reaching the top and bottom rows. The animation should stop when the cover goes dark after eight seconds. Wake it with either volume key and reopen the lid to check that the status bar, date and softkeys return. Reduced motion keeps both screens still.
 
 Font licences are included in the `fonts/` folder. Reset clears simulator bookmarks and theme preferences.
 

@@ -100,7 +100,7 @@ ol time{margin-right:12px;color:#748380}li:first-child{color:var(--a)}
 .matrix #soft{position:relative;font-weight:400;border-top:1px solid #0b5313}
 .matrix #soft .date{position:absolute;left:50%;transform:translateX(-50%);white-space:nowrap}
 .matrix #page .clock{line-height:0;padding:0;margin-bottom:8px}
-.matrix #page .date{position:absolute;left:0;right:0;bottom:17px;color:var(--accent)}
+.matrix.cover-clock #status{display:none}
 .matrix #page .row{font-size:15px;padding:8px 10px;color:var(--ink)}
 .matrix #page:has(.row:nth-of-type(6)) .row{padding-block:4px}
 .matrix #page .row.selected{color:#000;font-weight:400}

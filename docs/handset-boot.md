@@ -18,6 +18,20 @@ On the TA-1168 the first working cover build reported Main → Showing → Sleep
 
 The next hardware run used RAM image SHA-256 `9111691992ab35cab44e71a2ef694c5c1452850f608e492481e18c53ace7a915`. After panel startup, serial samples two seconds apart showed 15, 45, 75 and 105 cover frames. On reopening, the main panel returned to 14.8 frames/s. These are completed software draws. The owner independently confirmed visible movement and a clean top edge. The browser tests separately exercise the animated eight-second timeout, volume wake and reduced motion.
 
+### Matrix clock and USB timing
+
+The Matrix cover uses all 30 × 24 character cells for rain and the time. The ARM frame test compares all 57,600 pixels of each cover capture with the simulator. The inner screen keeps the status bar and the date between Tools and Camera.
+
+A freeze reported during early RAM sessions prompted a test with the USB monitor disconnected in software. The shell now skips a diagnostic sample when the host falls behind. On image `349011b13e6b789aa9cd5cb48b5ebcc1047c64245b3272075e9386c5ea167045`, the handset skipped 63 reports over more than two minutes, averaged 14.8 draws/s and recorded a longest frame interval of 81 ms. This test found no long stall. It does not establish the cause of the earlier freeze. Use `SkippedReports` and `MaxGapMs` to check subsequent runs.
+
+On the full-screen cover build `ed35bd4febd5f251f8f865639d174207d349a436a19207caf3195ce64ac8f488`, Fastboot acknowledged the boot after 0.78 s. The first systemd report arrived at 4.53 s and the first report with a synchronised clock and a completed Home frame arrived at 6.50 s. All three timings start at launch of the host upload command with Fastboot already available. They exclude power-on and any time spent waiting for the PC. The owner confirmed the cover showed only the Matrix clock and rain. During the session the device counted six lid transitions and recorded a maximum frame interval of 1,151 ms. The timing samples do not isolate its cause.
+
+The follow-up image `2f8d8d5d52b4ed53a704deda634f35595901b6b3864b26a86b6c6fa6ff014125` uses matching green stream heads and clock highlights. Each highlight starts dimming on the next step and disappears after 14–21 steps. The first synchronised Home frame was reported at 5.59 s from the host command. The main screen reached 14.8 draws/s. To check the fade, follow one symbol as a stream crosses a digit. The symbol should start at the brightness of that stream’s tip, then dim every time its column advances.
+
+In that run the first cover draw took 1,075 ms. After startup, the counter rose from 15 to 45, 75 and 105 at two-second intervals. It stopped at 121 during sleep. The reported average includes the first draw. Use the difference between successive samples to measure steady animation.
+
+The diagnostic loader waits for a host command and leaves the earlier splash visible. The separate OpenFlip-branded lk2nd build passed offline checks against the reference board data. It has yet to run on the handset. Changing the image displayed by lk2nd would still leave the earlier factory startup stage to check.
+
 Recovery, a normal automatic boot path and a persistent OpenFlip installation still need separate validation. Keep the private original backup and calibration files.
 
 ## Original stock observations

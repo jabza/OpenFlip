@@ -73,14 +73,22 @@ async function checkRain(browser, url) {
       const base = capture(null), shown = capture('09:41');
       let bright = 0;
       for (let i = 0; i < base.length; i+=4) {
-        if (base[i+3] !== shown[i+3]) return 'changed glyph coverage';
-        if (shown[i] !== base[i]) bright++;
+        if (base[i+3] && !shown[i+3]) return 'lost original glyph';
+        if (shown[i+3] && !base[i+3]) {
+          // The only extra ink allowed is one pixel directly right of
+          // an existing stroke in the same occupied cell.
+          if ((i/4)%8 < 2 || (i/4)%8 > 6 || !base[i-1] ||
+              shown[i] !== shown[i-4] || shown[i+1] !== shown[i-3] ||
+              shown[i+2] !== shown[i-2]) return 'unrelated clock pixel';
+          bright++;
+        }
       }
       peak = Math.max(peak, bright);
     }
     if (!pen.getImageData(64,258,112,30).data.some(Boolean)) return 'empty block above softkeys';
     layer.drawHome(pen, '09:41', true);
-    if (pen.getImageData(64,200,112,30).data.some(Boolean)) return 'cover date overlap';
+    for (const y of [0,230])
+      if (!pen.getImageData(0,y,240,10).data.some(Boolean)) return 'empty cover edge';
     return peak > 300 ? 'revealed' : 'no visible time';
   });
   assert.equal(check, 'revealed');
@@ -89,6 +97,9 @@ async function checkRain(browser, url) {
   await page.keyboard.press('Escape');
   await page.keyboard.press('f');
   await checkFrames(15, 'lit cover');
+  assert.equal(await page.locator('#status').isVisible(), false);
+  assert.equal(await page.locator('#soft').isVisible(), false);
+  assert.equal(await page.locator('.screen .date').count(), 0);
   await page.clock.runFor(7100);
   await checkFrames(0, 'sleeping cover');
   await page.keyboard.press('-');

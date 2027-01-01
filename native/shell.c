@@ -3,6 +3,8 @@
 #include "handset.h"
 #include "cover.h"
 #include <fcntl.h>
+#include <sys/ioctl.h>
+#include <errno.h>
 #include <time.h>
 #include <termios.h>
 #include <unistd.h>
@@ -89,7 +91,7 @@ static void flush(lv_display_t *d, const lv_area_t *area, uint8_t *data)
         for (int y = y0; y < y0+12; ++y)
             for (int x = 185; x < 192; ++x) screen[y*WIDTH+x] = 0xffff;
     }
-    if (!splash) {
+    if (!splash && !(rain_visible && lv_display_get_vertical_resolution(d) == COVER_H)) {
         uint16_t *frame = (uint16_t *)data;
         int left = 3 + (24 - LOGO_WIDTH) / 2;
         int top = 5 + (16 - COUNT(logo_rows)) / 2;
@@ -220,6 +222,12 @@ static void render(const struct phone *s, const char *time, const char *date)
         lv_refr_now(display);
         return;
     }
+    if (s->closed && rain_visible) {
+        // The flush callback owns every pixel of the Matrix cover.
+        lv_obj_invalidate(root);
+        lv_refr_now(display);
+        return;
+    }
     const char *status = interactive ? "RAM / OFFLINE" : minimal ? "Simulation" : "SIMULATION";
     label(99, 5, 133, LV_TEXT_ALIGN_RIGHT, status, &vt323_18, colors->accent);
     if (s->call) {
@@ -230,7 +238,7 @@ static void render(const struct phone *s, const char *time, const char *date)
         right = "END";
     } else if (s->closed || s->page == HOME) {
         if (rain_visible) {
-            center(s->closed ? height - 33 : 292, date, &ink_16, colors->accent);
+            center(292, date, &ink_16, colors->accent);
         } else {
             if (*time) center(height/2-(minimal ? 35 : 48), time, &vt323_64, colors->ink);
             else center(height/2-25, "NO TIME", &vt323_18, colors->ink);
@@ -375,6 +383,16 @@ static int open_monitor(void)
     return fd;
 }
 
+// A host that stops reading must never stall the UI. The gadget's last
+// close may wait for a USB drain even with O_NONBLOCK. Keep the port open,
+// discard stale samples and use a single bounded write for each new one.
+static bool try_report(int fd, const char *buf, int length)
+{
+    int queued = 0;
+    if (ioctl(fd, TIOCOUTQ, &queued) == 0 && queued) return false;
+    return write(fd, buf, length) == length;
+}
+
 static void live_frame(struct phone *s, int64_t now)
 {
     char clock_text[16], date[32];
@@ -408,6 +426,8 @@ static int session(void)
     int64_t last_minute = -1, first_frame = 0, last_frame = 0;
     int serial = -1, result = 0;
     unsigned keys = 0, switches = 0, frames = 0, draw_max_ms = 0;
+    unsigned missed_reports = 0, max_gap_ms = 0;
+    int64_t previous_start = 0;
     bool cached = false, cover_ready = false;
     int64_t cover_until = 0;
     unsigned cover_state = 0;
@@ -466,6 +486,8 @@ static int session(void)
             int64_t done = monotonic_ms();
             if (animation) {
                 if (!frames) first_frame = now;
+                else if (now - previous_start > max_gap_ms) max_gap_ms = now - previous_start;
+                previous_start = now;
                 last_frame = done;
                 frames++;
                 if (done - now > draw_max_ms) draw_max_ms = done - now;
@@ -484,15 +506,16 @@ static int session(void)
             if (serial < 0) serial = open_monitor();
             unsigned fps10 = frames > 1 && last_frame > first_frame ?
                 (unsigned)((frames-1) * 10000 / (last_frame-first_frame)) : 0;
-            if (serial >= 0 && dprintf(serial,
+            char sample[256];
+            int size = snprintf(sample, sizeof sample,
+                "OPENFLIP_TIMING %u %u\n"
                 "OPENFLIP_COVER %u\n"
                 "OPENFLIP_UI %d %d %u %u %u\n"
                 "OPENFLIP_RAM nokia-beatles modules_failed=0 display=1 key_presses=%u switches=%u remaining=%u\n",
-                cover_state, managed, clock_base != 0, frames, fps10, draw_max_ms,
-                keys, switches, 300 - (unsigned)(age / 1000)) < 0) {
-                close(serial);
-                serial = -1;
-            }
+                max_gap_ms, missed_reports, cover_state, managed, clock_base != 0, frames, fps10,
+                draw_max_ms, keys, switches, 300 - (unsigned)(age / 1000));
+            if (serial >= 0 && size > 0 && size < (int)sizeof sample && !try_report(serial, sample, size))
+                missed_reports++;
             next_report = now + 2000;
         }
         int64_t wake = !visible || next_report < next_frame ? next_report : next_frame;
@@ -531,9 +554,12 @@ static int session(void)
         }
     }
     if (cover_ready) cover_close();
-    if (serial >= 0) close(serial);
     handset_draw(NULL);
     handset_close();
+    if (serial >= 0) {
+        tcflush(serial, TCOFLUSH);
+        close(serial);
+    }
     return result;
 }
 
@@ -579,6 +605,17 @@ int main(int argc, char **argv)
     if (live) return session();
     if (getppid() == 1 && !access("/run/systemd/system", F_OK)) puts("OPENFLIP_SYSTEMD_OK");
     CHECK(handset_self_test() == 0);
+    // Backpressure on a nonblocking monitor skips a report and the same
+    // descriptor can be used immediately once the host resumes reading.
+    int channel[2];
+    char block[4096] = {0};
+    CHECK(pipe(channel) == 0 && fcntl(channel[1], F_SETFL, O_NONBLOCK) == 0);
+    while (write(channel[1], block, sizeof block) > 0) {}
+    CHECK(errno == EAGAIN && !try_report(channel[1], "test", 4));
+    CHECK(read(channel[0], block, sizeof block) == (ssize_t)sizeof block);
+    CHECK(try_report(channel[1], "test", 4));
+    close(channel[0]);
+    close(channel[1]);
     CHECK(!parse_time("OF_TIME 0000000000000", 100));
     CHECK(!parse_time("OF_TIME 1798761600000x", 100));
     CHECK(parse_time("OF_TIME 1798761600000", 100) && clock_base == 1798761599900LL);

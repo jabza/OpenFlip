@@ -170,7 +170,7 @@ function clock() {
   const palette = themes[state.theme];
   if (palette.rain) {
     date.setAttribute('aria-label', time + ', ' + date.textContent);
-    if (state.closed) page.replaceChildren(date);
+    if (state.closed) page.replaceChildren(node('span', time, 'accessible'));
     else {
       const bar = $('#soft');
       bar.querySelector('.date')?.remove();
@@ -247,6 +247,7 @@ function render() {
   }
   screenPanel.classList.toggle('minimal', palette.name === 'Minimal');
   screenPanel.classList.toggle('matrix', palette.rain);
+  screenPanel.classList.toggle('cover-clock', s.closed && !s.call && palette.rain);
   screenPanel.classList.toggle('one-bit', palette.name === 'One Bit');
   for (const token of ['bg','accent','ink','muted','alert'])
     screenPanel.style.setProperty('--' + token, palette[token]);
