@@ -13,21 +13,58 @@ repo = Path(__file__).resolve().parents[1]
 kit = repo / "out/nokia-beatles/stock-test"
 adb_default = repo / "out/android-sdk/platform-tools/adb.exe"
 parser = argparse.ArgumentParser(description=__doc__)
-parser.add_argument("--adb", default=str(adb_default) if adb_default.exists() else shutil.which("adb"))
+parser.add_argument("--adb")
+parser.add_argument("--print-jsc-profile", action="store_true",
+                    help="Validate and print the staged ARM32 profile locally, then exit.")
 parser.add_argument("--jsc", action="store_true", help="Also run the stripped ARM JavaScriptCore kit.")
 parser.add_argument("--benchmark", action="store_true", help="Compare four ARM JavaScriptCore configurations.")
-parser.add_argument("--wasmops", type=Path, help="Run OX62's pinned numeric WebAssembly fixture.")
-parser.add_argument("--ox62-bench", type=Path, help="Compare the pinned OX62 bench.js workloads.")
+parser.add_argument("--wasmops", type=Path, nargs="?", const=kit / "wasmops.js",
+                    help="Run the pinned ARM32 numeric WebAssembly fixture.")
+parser.add_argument("--arm32-bench", "--ox62-bench", type=Path, nargs="?", const=kit / "bench.js",
+                    help="Compare the pinned ARM32 bench.js workloads.")
 args = parser.parse_args()
-args.jsc = args.jsc or args.benchmark or args.wasmops is not None or args.ox62_bench is not None
-options = []
-for line in (repo / "webkit/nokia-beatles.env").read_text().splitlines():
-    if line.startswith("#") or not line:
-        continue
-    if not re.fullmatch(r"JSC_(largeHeapSize=[0-9]+|useRegExpJIT=true)", line):
-        raise SystemExit("Unexpected Nokia profile entry.")
-    options.append(line)
+args.jsc = args.jsc or args.benchmark or args.wasmops is not None or args.arm32_bench is not None
+
+
+def kit_profile():
+    # Never execute the staged env as shell code. Accept exactly one of each
+    # assignment used by the msm8905 profile and check the matching source pin.
+    staged = kit / "arm32-revision"
+    profile_file = kit / "msm8905.env"
+    if any(path.is_symlink() or not path.is_file() for path in (staged, profile_file)):
+        raise SystemExit("Missing ARM32 profile. Rebuild the stock JSC kit.")
+    pin = (repo / "webkit/revision").read_text(encoding="ascii")
+    if not re.fullmatch(r"[0-9a-f]{40}\n", pin) or staged.read_text(encoding="ascii") != pin:
+        raise SystemExit("Outdated ARM32 source revision. Rebuild the stock JSC kit.")
+    lines = profile_file.read_text(encoding="utf-8").splitlines()
+    settings = [s for s in lines if s and not s.startswith("#")]
+    if sorted(settings) != ["JSC_largeHeapSize=8388608", "JSC_useRegExpJIT=true"]:
+        raise SystemExit("Unexpected msm8905 profile entries.")
+    return pin.strip(), settings
+
+
+revision, options = kit_profile() if args.jsc or args.print_jsc_profile else (None, [])
 profile = " ".join(options)
+if args.print_jsc_profile:
+    print(profile)
+    raise SystemExit(0)
+
+for source, name, digest in (
+    (args.wasmops, "wasmops.js", "edaa854008719fd2160fe7d4a650bd4ae9ca665acb23adcde08c33bb3e8843de"),
+    (args.arm32_bench, "bench.js", "4f52a0683e4228b6c74e1a5832438f071d03f17f99f7e4ed7a616535bc8e31f9"),
+):
+    if source:
+        target = kit / name
+        if target.is_symlink() or source.is_symlink() or not source.is_file():
+            raise SystemExit(f"Missing or unsafe ARM32 fixture {name}. Rebuild the stock JSC kit.")
+        data = source.read_bytes()
+        if hashlib.sha256(data).hexdigest() != digest:
+            raise SystemExit(f"Unexpected pinned ARM32 fixture {name}.")
+        if source.resolve() != target.resolve():
+            target.write_bytes(data)
+
+if args.adb is None:
+    args.adb = str(adb_default) if adb_default.exists() else shutil.which("adb")
 if not args.adb:
     parser.error("Specify --adb with the path to Android platform-tools adb.")
 
@@ -66,16 +103,10 @@ if args.jsc:
               "libicuuc.so.78", "libicui18n.so.78", "libicudata.so.78"]
 if args.benchmark:
     files.append("handset.js")
-for src, name, digest in (
-    (args.wasmops, "wasmops.js", "edaa854008719fd2160fe7d4a650bd4ae9ca665acb23adcde08c33bb3e8843de"),
-    (args.ox62_bench, "bench.js", "4f52a0683e4228b6c74e1a5832438f071d03f17f99f7e4ed7a616535bc8e31f9"),
-):
-    if src:
-        data = src.read_bytes()
-        if hashlib.sha256(data).hexdigest() != digest:
-            raise SystemExit(f"Expected OX62 {name} from 55a19af.")
-        (kit / name).write_bytes(data)
-        files.append(name)
+if args.wasmops:
+    files.append("wasmops.js")
+if args.arm32_bench:
+    files.append("bench.js")
 for name in [*files, "expected.txt"]:
     if not (kit / name).is_file():
         raise SystemExit("Missing " + name + ". Build the stock test kit first.")
@@ -116,19 +147,19 @@ def fixed_work(folder):
         env = f"export {profile} && " if name == "nokia" else ""
         rows = shell(f"cd {folder} && {env}{cases} 2>&1", timeout=160).splitlines()
         if len(rows) != 2 * len(answers):
-            raise SystemExit(f"Incomplete OX62 run {index + 1}: {rows[-3:]}")
+            raise SystemExit(f"Incomplete ARM32 run {index + 1}: {rows[-3:]}")
         for i, (case, expected) in enumerate(answers.items()):
             result = rows[2*i].split()
             metrics = re.fullmatch(r"OPENFLIP_MEASURE bench elapsed_ms=(\d+) peak_rss_kib=(\d+)", rows[2*i+1])
             if len(result) != 2 or result[0] != case or float(result[1]) != expected or not metrics:
-                raise SystemExit(f"Unexpected OX62 result for {case}: {rows[2*i:2*i+2]}")
+                raise SystemExit(f"Unexpected ARM32 result for {case}: {rows[2*i:2*i+2]}")
             samples.append(dict(case=case, profile=name, run=index+1, elapsed_ms=int(metrics[1]),
                                 peak_rss_kib=int(metrics[2]), result=result[1]))
-        print(f"OX62 round {index + 1}/6 {name} passed")
-    record = dict(ox62="55a19af7afc797eb4e6e2ee10203744fcbaf871a", options=options,
+        print(f"ARM32 round {index + 1}/6 {name} passed")
+    record = dict(arm32_revision=revision, options=options,
                   library_sha256=hashlib.sha256((kit / "libJavaScriptCore.so.1").read_bytes()).hexdigest(),
                   samples=samples)
-    (kit.parent / "ox62-bench.json").write_text(json.dumps(record, indent=2) + "\n")
+    (kit.parent / "arm32-bench.json").write_text(json.dumps(record, indent=2) + "\n")
 
 
 def read_options(folder):
@@ -161,7 +192,7 @@ try:
         raise SystemExit("Cannot prepare test files.")
     lines = ["Nokia TA-1168 stock kernel 22.01.17.02"]
     if args.jsc:
-        lines.extend([profile, "JSC library SHA256 " + hashlib.sha256((kit / "libJavaScriptCore.so.1").read_bytes()).hexdigest()])
+        lines.extend(["ARM32 revision " + revision, profile, "JSC library SHA256 " + hashlib.sha256((kit / "libJavaScriptCore.so.1").read_bytes()).hexdigest()])
         lines.extend(read_options(folder))
         lines.append("JS fixture SHA256 " + hashlib.sha256((kit / "engine.js").read_bytes()).hexdigest())
     log = "stock-engine.log" if args.benchmark or args.wasmops else ("stock-jsc.log" if args.jsc else "stock-lvgl.log")
@@ -199,7 +230,7 @@ try:
         for line in compare_profiles(folder):
             lines.append(line)
             print(line)
-    if args.ox62_bench:
+    if args.arm32_bench:
         fixed_work(folder)
     if args.wasmops:
         (kit.parent / log).write_text("\n".join(lines) + "\n")
@@ -210,7 +241,7 @@ try:
                 if row.startswith("WRONG"):
                     print(row[:250])
             print(output[-500:])
-            raise SystemExit("OX62 numeric WebAssembly check failed.")
+            raise SystemExit("ARM32 numeric WebAssembly check failed.")
         lines.extend(output.splitlines()[-2:])
         print(*lines[-2:], sep="\n")
     (kit.parent / log).write_text("\n".join(lines) + "\n")

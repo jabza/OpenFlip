@@ -1,4 +1,4 @@
-"""Compare pinned OX62 fixtures on native Node and OpenFlip's ARMv7 JSC."""
+"""Compare pinned shared ARM32 fixtures on native Node and OpenFlip's ARMv7 JSC."""
 from hashlib import sha256
 from pathlib import Path
 import re
@@ -6,8 +6,9 @@ import subprocess
 import sys
 from tempfile import TemporaryDirectory
 
-work, build = (Path(p).resolve() for p in sys.argv[1:])
-reference = Path(__file__).resolve().parent / "ox62"
+if len(sys.argv) != 4:
+    sys.exit("Usage: compare-arm32.py WORK BUILD ARM32_TEST_DIR")
+work, build, reference = (Path(p).resolve() for p in sys.argv[1:])
 arm = ["qemu-arm", "-cpu", "cortex-a7", "-L", work / "rootfs/staging",
        "-E", f"LD_LIBRARY_PATH={build}/lib:/usr/lib:/lib", build / "bin/jsc"]
 
@@ -28,9 +29,12 @@ def compare(case, expected, actual):
 
 
 def fixture(name, digest):
-    content = (reference / name).read_bytes()
+    original = reference / name
+    if original.is_symlink() or not original.is_file():
+        raise SystemExit(f"Missing shared ARM32 fixture {name}")
+    content = original.read_bytes()
     if sha256(content).hexdigest() != digest:
-        raise SystemExit(f"Expected OX62 55a19af version of {name}")
+        raise SystemExit(f"Unexpected pinned ARM32 fixture {name}")
     path = Path(folder) / name
     path.write_bytes(content)
     return path
@@ -54,4 +58,4 @@ with TemporaryDirectory(dir=work) as folder:
         raise SystemExit("Node could not run all 300 WebAssembly programs")
     compare("300 generated WebAssembly programs", expected,
             run([*arm, "--useConcurrentJIT=false", wasm, "--", *cases]))
-    print("OPENFLIP_OX62_COMPARE_OK")
+    print("OPENFLIP_ARM32_COMPARE_OK")
