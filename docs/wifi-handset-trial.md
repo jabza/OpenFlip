@@ -71,17 +71,16 @@ row allows manual entry. A scan failure still offers that row.
 - Tap 2–9 repeatedly for letters. Wait 750 ms or press D-pad Right to finish
   a letter. Only the pending letter is visible in a password.
 - Hold 0–9 for 500 ms to enter one digit and keep the current letter mode.
-  Use **#** to cycle abc, ABC and 123 for longer numbers.
+  **#** changes between small letters and capitals.
 - **\*** opens symbols. **0** gives a space in letter mode.
 - Close the lid to blank the panel. Reopen it to resume within the time limit.
   End interrupts the trial. It never marks setup as complete.
 
-Once connected, open Browser to search, enter an address or choose Wikipedia
-or YouTube. The right softkey returns to search. The D-pad moves focus.
-Outside text fields, **2 / 8 / 4 / 6** scroll up, down, left and right.
-The centre square selects and the left softkey goes back. The separate
-Wikipedia tool still uses the saved copy. Opening YouTube verifies navigation
-only. See the [video test](web-handset-trial.md#video-is-a-separate-test).
+Once connected, every [web tool](web-tool-host.md) opens its real site. The
+arrow keys move a highlight, the centre square taps it and the left softkey goes
+back. Outside text fields, **2 / 8 / 4 / 6** scroll up, down, left and right.
+Opening YouTube verifies navigation only. See the
+[video test](web-handset-trial.md#video-is-a-separate-test).
 
 ## Build and verify
 

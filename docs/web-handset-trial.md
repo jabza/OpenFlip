@@ -89,24 +89,20 @@ painted, the cumulative Wikipedia frame count and the first matching
 page in milliseconds from automatic launch. The last value starts at −1.
 
 1. Leave the flip open through the splash for automatic launch. If input
-   skipped it, press **OK** from Home for Tools. Starting at Stopwatch,
-   press **Down five times** to highlight Wikipedia, then **OK**. If a
-   previous selection was retained, use the highlighted label.
-2. Look for portal content and the **Wikipedia · Offline copy** strip.
-   Record time to first paint. In browse mode **Down** and **Up** page
-   vertically. **Right** and **Left** select the next and previous links or controls. Check that the
-   display responds to the physical keypad.
-3. Press the **left softkey** to return to Tools, then **OK** within
-   15 seconds to try a warm return. Test **End** to Home and closing and
-   reopening the lid. Record blank frames, lost focus and recovery.
-   The [keypad](../native/web/keypad.c) uses **Back** for editing or
-   browser history, so the left softkey is the direct exit to Tools.
+   skipped it, open Tools, then Wikipedia, and choose **Today**.
+2. Look for the portal and the **Wikipedia · Offline copy** strip at the end
+   of the page. Record time to first paint. **Down** and **Up** move a blue
+   highlight through the links and scroll. Check that the display responds to
+   the physical keypad.
+3. Press **Back** for the front screen and choose **Today** again. The page
+   should be there at once. Test **End** to Home and closing and reopening the
+   lid. Record blank frames, a lost highlight and recovery.
 
 ## Later live Wikipedia test
 
-Use the [Wi-Fi first-run trial](wifi-handset-trial.md). The general Browser
-requests the live portal after a successful join. The Wikipedia Tool still
-uses the saved page. Keep the snapshot and live results separate.
+Use the [Wi-Fi first-run trial](wifi-handset-trial.md). An image with Wi-Fi
+sends every web tool to its real site. One without Wi-Fi shows the saved page
+for Wikipedia and says that the others have no connection. Keep the snapshot and live results separate.
 
 1. On a cleared handset, check power readings, time, network, TLS trust,
    available memory and the physical End key before starting the browser.
@@ -116,12 +112,11 @@ uses the saved page. Keep the snapshot and live results separate.
    ephemeral session. It checks the [portal](https://www.wikipedia.org/),
    HTTPS, HTML, a matching word and a non-uniform 240 by 320 paint.
    Only the interactive tool can pass the next step.
-3. In Tools open **Wikipedia**. Reach search with Right, type **Moon** by
-   keypad, submit with OK, open the English article, page down with Down,
-   follow a link, and press Back. Check that the correct article returns.
-   Test return to Tools, quick return, End, lid close and reopen. Record any
-   point that needs a pointer or loses focus. Keep the same article for
-   repeat tests. Use separate results for the portal and the article.
+3. In Tools open **Wikipedia**. Press OK on Search articles, type **Moon**
+   and press OK. Go down the article, open a link, and press Back. Check that
+   the correct article returns. Test return to Tools, quick return, End, lid
+   close and reopen. Record any point that needs a pointer or loses the
+   highlight. Keep the same article for repeat tests.
 4. Record first visible content, key-to-paint latency, missed frames, CPU,
    whole-service memory peak and pressure events, thermal state and recovery.
    Keep personal URLs, credentials and page contents out of diagnostic logs.
