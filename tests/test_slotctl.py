@@ -101,6 +101,7 @@ class SlotControl(unittest.TestCase):
         self.run_slot('confirm', '0')
         self.assertEqual(self.state(), replace(charged, generation=4, confirmed=1,
                                                pending=sim.ABSENT, remaining=0))
+        self.assertIn('trial=0\n', self.run_slot('status'))  # though the word is still there
         self.run_slot('set-state', 'B', 'good')  # repeating it changes nothing
         self.assertEqual(self.state().generation, 4)
 

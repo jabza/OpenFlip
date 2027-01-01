@@ -56,12 +56,14 @@ uint32_t mmc_get_device_blocksize(void) { return 512; }
 uint32_t mmc_read(uint64_t at, uint32_t *out, uint32_t n)
 {
     if (at % 512 || n % 512) abort();
+    if (broken == 2 && at == cache + (1 << 20)) return 0;   /* as lk2nd does when the data phase fails */
     return pread(disk, out, n, at) != n;
 }
 uint32_t mmc_write(uint64_t at, uint32_t n, void *in)
 {
     if (n != 512 || (at != cache && at != cache + (1 << 20))) abort();
-    if (broken) return 1;
+    if (broken == 1) return 1;
+    if (broken == 2 && at != cache) return 0;
     if (++writes == cut) {
         if (pwrite(disk, in, torn, at) != torn) abort();
         exit(9);
@@ -155,6 +157,12 @@ class LoaderSlot(unittest.TestCase):
             for _ in range(4):
                 self.assertEqual(self.boot(store, broken=1), (0, None))
             self.assertEqual(store.state().remaining, 2)
+
+    def test_a_copy_that_fails_silently_is_not_saved(self):
+        with sim.SlotStore() as store:
+            store.install(2)
+            self.assertEqual(self.boot(store, broken=2), (0, None))
+            self.assertEqual(self.boot(store), (1, '3'))
 
     def test_power_cut_in_each_write_never_adds_an_attempt(self):
         for write in (1, 2):

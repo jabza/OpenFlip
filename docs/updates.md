@@ -8,16 +8,16 @@ The phone keeps two complete systems. An update goes into the one that isn't run
 
 ## What the owner sees
 
-Once a day, on Wi-Fi and while charging, the phone looks for a newer release, fetches it and installs it in the background. It never restarts by itself. Settings shows the state in one row and can start each step by hand. Automatic updates can be switched off there. On mobile data nothing is fetched.
+While it charges on Wi-Fi, the phone looks about once a day for a newer release, fetches it and installs it in the background. It never restarts by itself. Settings shows the state in one row and can start each step by hand. Automatic updates can be switched off there. On mobile data nothing is fetched.
 
 ## From GitHub to a confirmed system
 
 1. **Look.** `openflip-update` reads a small text file from the [newest release](https://github.com/jabza/OpenFlip/releases/latest). The file is unsigned. It only says which version to fetch.
-2. **Fetch.** `curl` runs as its own user with no privileges. It continues an interrupted download. The repository is public, so the phone holds no token.
+2. **Fetch.** `curl` runs as its own user with no privileges. It continues an interrupted download. The repository is public, so the phone holds no token. A bundle that was refused isn't fetched again unless the owner asks.
 3. **Check and write.** [RAUC](https://rauc.readthedocs.io) checks the signature against the certificate in the running system and refuses another phone or layout. It then writes the root and the boot image to the idle slot. Every block it reads from the bundle is checked.
 4. **Schedule.** [`openflip-slot`](../native/boot/slotctl.c) reads both images back from the eMMC, compares them with the bundle and refuses a version that isn't higher than every version tried before. Only then does it change the boot records.
-5. **Try.** The [boot loader](../board/nokia-beatles/normal-loader/openflip-slot.c) checks the boot image, records the attempt and only then starts it. It also starts a 60 second watchdog in the power chip, which Linux has to take over. The kernel checks each block of the root with dm-verity.
-6. **Confirm.** When `openflip-health.target` has been reached for a minute, the system is confirmed. A missing SIM, signal or Wi-Fi must not count as unhealthy. If it isn't reached in time, the phone restarts.
+5. **Try.** The [boot loader](../board/nokia-beatles/normal-loader/openflip-slot.c) checks the boot image, records the attempt and only then starts it. It also starts a 60 second watchdog in the power chip. systemd takes it over and keeps feeding it, so a phone that hangs restarts. The kernel checks each block of the root with dm-verity.
+6. **Confirm.** When `openflip-health.target` has been reached for a minute, the system is confirmed. A missing SIM, signal or Wi-Fi must not count as unhealthy. If the system isn't confirmed five minutes after the start, the phone restarts, even from emergency mode. Switching the phone off during the trial uses up one of the two tries.
 
 After two failed tries the loader starts the old system. That version is never offered again, so the fix needs a higher number.
 
@@ -30,6 +30,7 @@ After two failed tries the loader starts the old system. That version is never o
 | The power, at any moment | The running system starts again, or the new one if it was already scheduled |
 | One boot record | The other one is used, and Linux repairs the first |
 | A block of the confirmed root | That read fails, and the rest keeps working |
+| The health check of a confirmed system | Nothing restarts. The phone runs with what works |
 | Both records, or the confirmed boot image | The loader waits in Fastboot. [Installing over USB](releases.md#first-install) keeps the owner's data. |
 
 Updates never write to the boot loader, the recovery partition, the radio firmware or its calibration.
@@ -50,7 +51,7 @@ This protects the update, not the phone in someone else's hands. The factory boo
 | RAUC settings and systemd units | [`board/nokia-beatles/update/`](../board/nokia-beatles/update) |
 | Adding all of it to a root | [`scripts/stage-update.py`](../scripts/stage-update.py) |
 
-The settings in `system.conf` that aren't obvious: `check-purpose=codesign` accepts only a certificate made for signing code, `use-bundle-signing-time` keeps updates working when the clock is wrong, and the `custom` boot loader backend is `openflip-slot`.
+The settings in `system.conf` that aren't obvious: `check-purpose=codesign` accepts only a certificate made for signing code, `use-bundle-signing-time` lets RAUC accept a good signature when the clock is wrong (curl still needs about the right time for TLS), and the `custom` boot loader backend is `openflip-slot`.
 
 ## What is tested
 
@@ -58,12 +59,15 @@ The settings in `system.conf` that aren't obvious: `check-purpose=codesign` acce
 
 | Scenario | Shows |
 | --- | --- |
-| `good` | Download cut by a power loss and continued, install, trial, confirmation, restart |
-| `rejected` | Changed, cut short, wrongly signed, wrong-phone and older bundles, then a good one |
-| `unhealthy` | A system that starts but never becomes healthy, two tries, return, next release |
+| `good` | Download cut by a power loss and continued, install, trial, switching off during it, confirmation, no restart afterwards |
+| `rejected` | Changed, cut short, wrongly signed, wrong-phone and older bundles, each fetched once, then a good one. Another account can't control RAUC |
+| `unhealthy` | A system that starts but never becomes healthy, two tries, return. The phone then installs the next release by itself |
+| `emergency` | A trial stuck in emergency mode, two tries, return. A confirmed but unhealthy system keeps running |
 | `panics` | A kernel crash and a damaged root, each with two tries and return |
 | `cuts` | Power cuts from half a second to 15 seconds into an installation |
 
 `python3 -B -m unittest discover -s tests` covers the records, the loader code with torn writes, and the USB installer.
 
-Not tested yet, because only the phone can show it: the restart by the power chip, real power cuts on its eMMC, and the time and heat of an installation.
+The test shortens the minutes of a trial and brings its own health check. A cut stops QEMU but keeps every write the kernel has sent.
+
+Not tested yet, because only the phone can show it: the power chip's watchdog and its takeover by systemd, real power cuts on the eMMC, and the time and heat of an installation.

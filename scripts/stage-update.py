@@ -18,7 +18,8 @@ PROGRAMS = {
                         ['-lsystemd']),
 }
 UNITS = 'usr/lib/systemd/system'
-WANTS = {'openflip-confirm.service': 'multi-user.target', 'openflip-update-check.timer': 'timers.target'}
+WANTS = {'openflip-confirm.service': 'multi-user.target', 'openflip-trial.timer': 'sysinit.target',
+         'openflip-update-check.timer': 'timers.target'}
 
 
 def copy(source, dest, mode):
@@ -63,13 +64,15 @@ def stage(output, root, keyring, flags=()):
     shutil.rmtree(root / UNITS / 'rauc.service.d', ignore_errors=True)
     copy(CONFIG / 'rauc.conf', root / UNITS / 'rauc.service.d/openflip.conf', 0o644)
     copy(CONFIG / 'system.conf', root / 'etc/rauc/system.conf', 0o644)
+    copy(CONFIG / 'manager.conf', root / 'usr/lib/systemd/system.conf.d/openflip.conf', 0o644)
     copy(keyring, root / 'usr/share/openflip/update.pem', 0o644)
     copy(target / 'etc/ssl/certs/ca-certificates.crt', root / 'etc/ssl/certs/ca-certificates.crt', 0o644)
     bus = 'usr/share/dbus-1'
-    for name in ('system.d/de.pengutronix.rauc.conf', 'system-services/de.pengutronix.rauc.service'):
-        copy(target / bus / name, root / bus / name, 0o644)
-    copy(CONFIG / 'org.openflip.Update1.conf', root / bus / 'system.d/org.openflip.Update1.conf', 0o644)
-    copy(CONFIG / 'org.openflip.Update1.service', root / bus / 'system-services/org.openflip.Update1.service', 0o644)
+    services = 'system-services/de.pengutronix.rauc.service', 'system-services/org.openflip.Update1.service'
+    copy(target / bus / services[0], root / bus / services[0], 0o644)
+    copy(CONFIG / 'org.openflip.Update1.service', root / bus / services[1], 0o644)
+    for name in ('de.pengutronix.rauc.conf', 'org.openflip.Update1.conf'):
+        copy(CONFIG / name, root / bus / 'system.d' / name, 0o644)
 
 
 if __name__ == '__main__':

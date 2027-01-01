@@ -22,6 +22,11 @@ ROOT_LIMIT, BOOT_LIMIT = 400 * MIB, 25_640_960
 # lk2nd ignores the header addresses. See ABOOT_FORCE_* in check-normal-loader.py.
 KERNEL, TAGS, RAMDISK, RESERVED = 0x80008000, 0x82500000, 0x82700000, 0x87a00000
 LOADER_WORDS = 96  # room that openflip-slot.h needs on the command line
+KEYRING = 'usr/share/openflip/update.pem'
+# Without one of these a phone resets every two minutes, drops every release
+# after two starts, or can't update again.
+NEEDED = ('usr/lib/systemd/system.conf.d/openflip.conf', 'usr/lib/systemd/system/openflip-health.target',
+          'usr/lib/systemd/system/openflip-confirm.service', 'usr/bin/openflip-slot', 'usr/bin/openflip-update', KEYRING)
 
 
 def require(ok, message):
@@ -93,9 +98,15 @@ def boot_image(source, cmdline):
     return image
 
 
+def root_file(squashfs, name):
+    found = subprocess.run(['unsquashfs', '-cat', squashfs, name], capture_output=True)
+    require(not found.returncode, f'The root has no {name}')
+    return found.stdout
+
+
 def root_version(squashfs):
     """Settings shows this version, so it has to be the released one."""
-    text = subprocess.check_output(['unsquashfs', '-cat', squashfs, 'etc/os-release'], text=True)
+    text = root_file(squashfs, 'etc/os-release').decode()
     match = re.search(r'^VERSION_ID="?([^"\n]*)"?$', text, re.M)
     return match and match[1]
 
@@ -109,6 +120,8 @@ def prepare(source, out, version):
     require(re.fullmatch('[0-9a-f]{40}', commit), 'build.json needs the full commit')
     found = root_version(source / 'root.squashfs')
     require(found == version, f'The root says it is {found}, not {version}')
+    for name in NEEDED:
+        root_file(source / 'root.squashfs', name)
     out.mkdir(parents=True)
     root, word = root_image((source / 'root.squashfs').read_bytes())
     boot = boot_image(source, f'{build["cmdline"]} {word}')
@@ -150,6 +163,8 @@ def sign(prepared, out, cert, key):
     number = release_number(version)
     bundle = out / bundle_name(version)
     require(not bundle.exists(), f'{bundle} exists')
+    require(Path(cert).read_bytes().strip() in root_file(prepared / 'root.img', KEYRING),
+            'Phones with this release would refuse the next one, because it holds another certificate')
     with tempfile.TemporaryDirectory(dir=out) as content:
         for name in ('manifest.raucm', 'root.img', 'boot.img'):
             shutil.copyfile(prepared / name, Path(content) / name)

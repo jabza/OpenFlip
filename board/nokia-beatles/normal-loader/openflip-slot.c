@@ -44,6 +44,9 @@ static bool find_partitions(void)
 
 static bool record_read(void *context, unsigned copy, uint8_t *raw)
 {
+	/* lk2nd reports success when the data phase of a single block fails. The
+	 * old contents of raw must not pass for the record then. */
+	memset(raw, 0, SLOT_RECORD_BYTES);
 	return copy < 2 && !mmc_read(cache + SLOT_STATE_OFFSET(copy), (uint32_t *)raw,
 				     SLOT_RECORD_BYTES);
 }

@@ -26,11 +26,16 @@ jobs:
           persist-credentials: false
       - name: Check the version
         run: |
-          python3 scripts/release-bundle.py number "$VERSION"
-          if git ls-remote --exit-code origin "refs/tags/v$VERSION"; then
-            echo "::error::v$VERSION exists. Every release needs a new number."
-            exit 1
-          fi
+          new=$(python3 scripts/release-bundle.py number "$VERSION")
+          git ls-remote --tags --refs origin 'v*' > /tmp/tags
+          while read -r _ tag; do
+            # Phones only see the newest release, so it has to be the highest.
+            old=$(python3 scripts/release-bundle.py number "${tag#refs/tags/v}") || continue
+            if [ "$old" -ge "$new" ]; then
+              echo "::error::${tag#refs/tags/} exists. A release needs a higher number than all before."
+              exit 1
+            fi
+          done < /tmp/tags
       - name: Install the build tools
         run: |
           sudo rm -rf /usr/local/lib/android /usr/share/dotnet /opt/ghc /usr/local/.ghcup

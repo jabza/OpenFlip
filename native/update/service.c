@@ -21,6 +21,7 @@
 #include <sys/stat.h>
 #include <sys/statvfs.h>
 #include <sys/wait.h>
+#include <time.h>
 #include <systemd/sd-bus.h>
 #include <systemd/sd-event.h>
 #include <unistd.h>
@@ -32,12 +33,13 @@
 #define INDEX CACHE "/index"
 #define BUNDLE STORE "/update.raucb"
 #define MANUAL STORE "/manual"
+#define REJECTED STORE "/rejected"             // digest of the last bundle that was refused
 #define NAME "openflip-nokia-beatles"
 #ifndef RELEASES
 #define RELEASES "https://github.com/jabza/OpenFlip/releases"
 #endif
 
-enum { SECOND = 1000000, IDLE_SECONDS = 60, FETCH_UID = 987, LOW_BATTERY = 30 };
+enum { SECOND = 1000000, IDLE_SECONDS = 60, FETCH_UID = 987, LOW_BATTERY = 30, LOOK_AGAIN = 20 * 3600 };
 static const uint64_t largest = 500ull << 20, spare = 32ull << 20;
 
 static struct {
@@ -137,7 +139,6 @@ static bool read_slots(void)
     u.available[0] = 0;
     u.state = UPDATE_IDLE;
     if (!strstr(text, "\npending=-\n")) {
-        // After confirmation the trial word stays on the command line.
         u.state = strstr(text, "\ntrial=1\n") ? UPDATE_TRIAL : UPDATE_READY;
         version_text(u.highest, u.available);
     } else if (strstr(text, "\nrolled_back=1\n")) {
@@ -169,7 +170,7 @@ static bool read_index(void)
 
 static bool on_wifi(void)
 {
-    if (getenv("OPENFLIP_UPDATE_ANY_NETWORK")) return true;   // emulator test unit only
+    if (getenv("OPENFLIP_UPDATE_ANYWHERE")) return true;   // emulator test unit only
     char name[32], path[96], line[256];
     unsigned destination, gateway, flags;
     bool wifi = false;
@@ -188,7 +189,7 @@ static bool on_wifi(void)
 static bool enough_power(bool alone)
 {
     struct power_snapshot p = power_read();
-    if (p.usb_online == 1) return true;
+    if (p.usb_online == 1 || getenv("OPENFLIP_UPDATE_ANYWHERE")) return true;
     if (alone) return false;
     return p.capacity == POWER_UNKNOWN ? p.voltage_uv == POWER_UNKNOWN || p.voltage_uv >= 3700000
                                        : p.capacity >= LOW_BATTERY;
@@ -284,8 +285,34 @@ static void download(void)
     }
     char url[256];
     snprintf(url, sizeof url, RELEASES "/download/v%s/" NAME "-%s.raucb", u.available, u.available);
-    if (fetch(url, u.partial, largest, true)) enter(UPDATE_DOWNLOADING, "");
+    if (fetch(url, u.partial, u.size - have, true)) enter(UPDATE_DOWNLOADING, "");
     else enter(UPDATE_AVAILABLE, "download");
+}
+
+static void remember_refused(void)
+{
+    int fd = open(REJECTED, O_CREAT | O_WRONLY | O_TRUNC | O_CLOEXEC, 0600);
+    if (fd < 0) return;
+    dprintf(fd, "%s", u.partial + sizeof CACHE);
+    close(fd);
+}
+
+static void download_alone(void)
+{
+    char refused[72] = "";
+    slurp(REJECTED, refused, sizeof refused);
+    // The owner may try a refused bundle again. The phone by itself doesn't.
+    if (u.automatic && strcmp(refused, u.partial + sizeof CACHE)) download();
+}
+
+static void check_alone(void)
+{
+    struct stat st;
+    time_t now = time(NULL);
+    if (!on_wifi() || !enough_power(true)) return;
+    u.installing_alone = true;
+    if (stat(INDEX, &st) || st.st_mtime > now || now - st.st_mtime > LOOK_AGAIN) check();
+    else if (u.state == UPDATE_AVAILABLE) download_alone();   // interrupted earlier
 }
 
 static int fetched(sd_event_source *source, const siginfo_t *info, void *data)
@@ -296,15 +323,22 @@ static int fetched(sd_event_source *source, const siginfo_t *info, void *data)
     u.child = sd_event_source_disable_unref(u.child);
     if (u.state == UPDATE_DOWNLOADING) {
         // Keep a partial file. The next attempt continues it.
-        if (ok && file_size(u.partial) == u.size) install();
-        else enter(UPDATE_AVAILABLE, "download");
+        if (ok && file_size(u.partial) == u.size) {
+            install();
+            return 0;
+        }
+        if (ok) {   // complete, but not what the index says
+            unlink(u.partial);
+            remember_refused();
+        }
+        enter(UPDATE_AVAILABLE, "download");
         return 0;
     }
     if (!read_slots()) enter(UPDATE_IDLE, "download");
     else if (!ok || !read_index()) enter(u.state, "download");
     else {
         enter(u.state, "");
-        if (alone && u.state == UPDATE_AVAILABLE && u.automatic) download();
+        if (alone && u.state == UPDATE_AVAILABLE) download_alone();
     }
     return 0;
 }
@@ -313,6 +347,7 @@ static void rejected(const char *reason)
 {
     fprintf(stderr, "openflip-update: not installed: %s\n", reason);
     unlink(BUNDLE);
+    remember_refused();
     read_slots();
     read_index();
     enter(u.state, "bundle");
@@ -328,6 +363,12 @@ static int install_reply(sd_bus_message *m, void *data, sd_bus_error *error)
 
 static void install(void)
 {
+    // If this service was restarted, RAUC may have finished the same update
+    // since. Installing it again would only cancel it.
+    if (!read_slots() || u.state == UPDATE_READY || !read_index() || u.state != UPDATE_AVAILABLE) {
+        enter(u.state, u.state == UPDATE_READY ? "" : "bundle");
+        return;
+    }
     enter(UPDATE_INSTALLING, "");
     // Take the file from the fetcher. RAUC refuses one that others could write.
     sd_bus_message *m = NULL;
@@ -401,8 +442,9 @@ static int method(sd_bus_message *m, void *data, sd_bus_error *error)
     if (u.state == UPDATE_TRIAL) read_slots();   // confirmed in the meantime?
     if (!strcmp(name, "Check") || !strcmp(name, "CheckAlone")) {
         if (!busy() && u.state != UPDATE_TRIAL && u.state != UPDATE_READY) {
-            u.installing_alone = name[5];
-            check();
+            u.installing_alone = false;
+            if (name[5]) check_alone();
+            else check();
         }
     } else if (!strcmp(name, "Install")) {
         u.installing_alone = false;
@@ -437,7 +479,7 @@ static const sd_bus_vtable table[] = {
     SD_BUS_VTABLE_START(0),
     SD_BUS_METHOD("GetStatus", "", UPDATE_STATUS, method, 0),
     SD_BUS_METHOD("Check", "", UPDATE_STATUS, method, 0),
-    SD_BUS_METHOD("CheckAlone", "", UPDATE_STATUS, method, 0),   // the daily timer
+    SD_BUS_METHOD("CheckAlone", "", UPDATE_STATUS, method, 0),   // the timer
     SD_BUS_METHOD("Install", "", UPDATE_STATUS, method, 0),
     SD_BUS_METHOD("Restart", "", UPDATE_STATUS, method, 0),
     SD_BUS_METHOD("SetAutomatic", "b", UPDATE_STATUS, method, 0),
@@ -448,6 +490,12 @@ static const sd_bus_vtable table[] = {
 static int tick(sd_event_source *source, uint64_t when, void *data)
 {
     (void)data;
+    static unsigned ticks;
+    if (u.state == UPDATE_TRIAL) {
+        // Whoever asked wants to hear when it ends.
+        if (++ticks % 5 == 0 && read_slots() && u.state != UPDATE_TRIAL) enter(u.state, "");
+        u.idle_since = when;
+    }
     if (u.state == UPDATE_DOWNLOADING && u.size) {
         unsigned percent = (unsigned)(file_size(u.partial) * 100 / u.size);
         if (percent != u.progress && percent <= 100) {
@@ -477,7 +525,9 @@ static int ask(const char *name)
 
 int main(int argc, char **argv)
 {
-    if (argc == 2 && !strcmp(argv[1], "--check-alone")) return ask("CheckAlone");
+    // Don't even start the service if it would do nothing.
+    if (argc == 2 && !strcmp(argv[1], "--check-alone"))
+        return on_wifi() && enough_power(true) ? ask("CheckAlone") : 0;
     if (argc != 1) return 2;
     sigset_t children;
     sigemptyset(&children);

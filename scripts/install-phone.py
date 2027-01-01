@@ -129,8 +129,8 @@ def write(directory):
         print()
         loader.boot(image)
     print('OpenFlip is starting from storage with the new boot loader in RAM.\n'
-          'The first start checks every block, so give it two minutes. If all is well, switch the\n'
-          'phone off, start the installed loader again and run: install-phone.py loader')
+          'Try calls, the camera and the web. A damaged part only shows when it is used. If all is\n'
+          'well, switch the phone off, start the installed loader again and run: install-phone.py loader')
 
 
 def write_loader(directory):

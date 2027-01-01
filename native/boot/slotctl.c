@@ -216,7 +216,9 @@ static void print_status(const struct slot_record *record)
     struct slot_boot boot;
     bool booted = running(&boot);
     printf("running=%c\ntrial=%d\nconfirmed=%c\nconfirmed_release=%llu\n",
-           booted ? 'a' + (int)boot.slot : '-', booted && boot.trial, 'a' + record->confirmed,
+           booted ? 'a' + (int)boot.slot : '-',
+           /* The word stays on the command line after the confirmation. */
+           booted && boot.trial && boot.slot != record->confirmed, 'a' + record->confirmed,
            (unsigned long long)record->slots[record->confirmed].release);
     printf("pending=%c\npending_release=%llu\nattempts=%u\nhighest=%llu\n",
            record->pending == SLOT_ABSENT ? '-' : 'a' + record->pending,
@@ -266,7 +268,8 @@ static void attach(void)
         (!record_read(io.context, 0, copies[0]) || !record_read(io.context, 1, copies[1]) ||
          memcmp(copies[0], copies[1], SLOT_RECORD_BYTES))) {
         ++record.generation;
-        if (!slot_publish(&io, &record)) fail("cannot repair the boot record");
+        /* One good copy is enough to start, so this must not stop the phone. */
+        if (!slot_publish(&io, &record)) fputs("openflip-slot: cannot repair the boot record\n", stderr);
     }
 }
 

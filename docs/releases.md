@@ -19,7 +19,7 @@ It makes the key in memory, stores it as a secret of the GitHub environment `rel
 
 Start the workflow [Release](../.github/workflows/release.yml) on `main` with a version such as `1.0.1`. It
 
-1. refuses a version that exists,
+1. refuses a version that isn't higher than every release before,
 2. runs the tests and builds the phone system and the boot loader from that commit,
 3. packages the build without the key,
 4. signs it in a separate job, and
@@ -35,10 +35,10 @@ A version such as `1.1.0-rc.1` becomes a pre-release, which phones don't look at
 | --- | --- |
 | `zImage`, `System.map`, `board.dtb` | The kernel and the TA-1168 device tree |
 | `initramfs.gz` | An init that mounts what [`slot_root()`](../native/boot/slot-root.h) returns |
-| `root.squashfs` | The system, with the updater added by [`stage-update.py`](../scripts/stage-update.py) and `VERSION_ID` in `/etc/os-release` |
+| `root.squashfs` | The system, with the updater added by [`stage-update.py`](../scripts/stage-update.py), its own `openflip-health.target` and `VERSION_ID` in `/etc/os-release` |
 | `build.json` | `commit`, and `cmdline` with the kernel's own words |
 
-It adds the hash tree to the root, puts the root's hash on the kernel command line and checks that everything fits: 400 MiB for the root, 24 MiB for the boot image. An image must not contain firmware or calibration from the phone. The phone reads its own.
+It adds the hash tree to the root, puts the root's hash on the kernel command line and checks that everything fits: 400 MiB for the root, 24 MiB for the boot image. It refuses a root without the health target, the watchdog setting or the updater, and a key whose certificate isn't in the root. An image must not contain firmware or calibration from the phone. The phone reads its own.
 
 ## First install
 
@@ -60,12 +60,14 @@ py -B scripts/install-phone.py write out\install --erase-kaios
 
 `write` fills the `system` and `cache` partitions and then starts OpenFlip with the new boot loader in RAM. The installed loader is still there. If the cable comes out or the system doesn't start, start again from the top.
 
+Nothing reads the whole root back after this, so try calls, the camera and the web before you go on. A damaged part only shows when it is used.
+
 When OpenFlip runs well, go back to Fastboot and make the loader permanent. This is the only step that writes to `boot`.
 
 ```powershell
 py -B scripts/install-phone.py loader out\install
 ```
 
-From then on the phone starts by itself. Volume Down at power on leads to Fastboot, Volume Up to the factory recovery. To install over USB later, start the diagnostic loader in RAM first with `boot-loader-ram.py --boot`.
+From then on the phone starts by itself. Volume Down at power on leads to Fastboot, Volume Up to the factory recovery. **Don't use its cache wipe or factory reset.** On most Android phones they erase `cache`, where OpenFlip keeps its boot images, and the phone then waits in Fastboot for a new installation. To install over USB later, start the diagnostic loader in RAM first with `boot-loader-ram.py --boot`.
 
 **Not done on a phone yet.** [`tests/test_install_phone.py`](../tests/test_install_phone.py) runs the installer against the loader's flash rules with the cable pulled at each step, and then starts the result with the real loader code.

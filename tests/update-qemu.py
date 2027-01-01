@@ -2,10 +2,14 @@
 
 usage: python3 tests/update-qemu.py WORK [scenario ...]
 
-WORK is a build directory with the kernel and Buildroot output. Everything the
-phone would run is real: the kernel, RAUC, curl over TLS, systemd and the
-loader's slot code, which the host runs before each start. The release server,
-keys and disk are made for this run. Nothing here opens a real device.
+WORK is a build directory with the kernel and Buildroot output. The kernel,
+RAUC, curl over TLS, systemd, the units and the loader's slot code are the real
+ones. The host runs the loader code before each start. The release server, keys,
+disk and health check are made for this run, and the minutes of a trial are
+shortened. Nothing here opens a real device.
+
+QEMU has no PM8916, so the watchdog's restart is not tested. A cut kills QEMU,
+which keeps every write that the kernel has sent to the disk.
 """
 from concurrent.futures import ThreadPoolExecutor
 from hashlib import sha256
@@ -92,6 +96,11 @@ class Build:
         path.mkdir()
         return path
 
+    # Long enough to switch off during a trial, short enough for a test.
+    TRIAL = {'openflip-confirm.service': '[Service]\nExecStart=\nExecStart=/usr/bin/openflip-slot confirm 15\n',
+             'openflip-trial.timer': '[Timer]\nOnBootSec=\nOnBootSec=100s\n'}
+    ANYWHERE = '[Service]\nEnvironment=OPENFLIP_UPDATE_ANYWHERE=1\n'
+
     def root_tree(self):
         tree = self.dir / 'root'
         # The image, not the target directory: only the image has all accounts.
@@ -106,10 +115,11 @@ class Build:
         write(units / 'test-shell.service', SHELL)
         write(units / 'test-network.service', NETWORK)
         write(units / 'openflip-health.target', HEALTH)
-        write(units / 'openflip-confirm.service.d/test.conf',
-              '[Unit]\nJobTimeoutSec=60s\n[Service]\nExecStart=\nExecStart=/usr/bin/openflip-slot confirm 3\n')
-        write(units / 'openflip-update.service.d/test.conf',
-              '[Service]\nEnvironment=OPENFLIP_UPDATE_ANY_NETWORK=1\n')
+        for name, text in (*self.TRIAL.items(), ('openflip-update.service', self.ANYWHERE),
+                           ('openflip-update-check.service', self.ANYWHERE)):
+            write(units / f'{name}.d/test.conf', text)
+        # The tests start the check themselves, not at some full hour.
+        (units / 'timers.target.wants/openflip-update-check.timer').unlink()
         for name in ('test-shell.service', 'test-network.service'):
             (units / 'multi-user.target.wants' / name).symlink_to(f'../{name}')
         for name in ('openflip-smoke.service', 'openflip-hardware.service', 'serial-getty@.service'):
@@ -124,7 +134,7 @@ class Build:
                                                   not line.startswith('/dev/root')) + '\n')
         return tree
 
-    def prepared(self, version, *, healthy=True, panic=False):
+    def prepared(self, version, *, healthy=True, panic=False, mounts=True):
         """release-bundle.py prepare, from a root that knows its version."""
         out = self.dir / f'prepared-{version}'
         with self.lock:
@@ -136,8 +146,13 @@ class Build:
             write(self.tree / stage['UNITS'] / 'test-health.service',
                   '[Service]\nType=oneshot\nRemainAfterExit=yes\nExecStart=/bin/' +
                   ('true' if healthy else 'false') + '\n')
+            fstab = self.tree / 'etc/fstab'
+            good = fstab.read_text()
+            if not mounts:
+                fstab.write_text(good + '/dev/none /mnt ext4 x-systemd.device-timeout=3s 0 0\n')
             run('mksquashfs', self.tree, source / 'root.squashfs', '-noappend', '-no-progress', '-quiet',
                 '-no-xattrs', '-all-root', '-comp', 'gzip', '-Xcompression-level', '1', stdout=subprocess.DEVNULL)
+            fstab.write_text(good)
             kernel = self.work / 'kernel'
             shutil.copyfile(kernel / 'arch/arm/boot/zImage', source / 'zImage')
             shutil.copyfile(kernel / 'System.map', source / 'System.map')
@@ -166,11 +181,12 @@ class Build:
         with self.lock:
             if not out.exists():
                 out.mkdir()
-                if compatible:
-                    copy = self.dir / f'other-{version}'
+                if compatible or key != 'good':   # the release tool would refuse
+                    copy = self.dir / f'other-{version}-{key}'
                     shutil.copytree(prepared, copy)
                     text = (copy / 'manifest.raucm').read_text()
-                    (copy / 'manifest.raucm').write_text(text.replace(bundle['COMPATIBLE'], compatible))
+                    (copy / 'manifest.raucm').write_text(
+                        text.replace(bundle['COMPATIBLE'], compatible or bundle['COMPATIBLE']))
                     run('rauc', f'--cert={self.dir}/{key}.pem', f'--key={self.dir}/{key}.key', 'bundle', copy,
                         out / bundle['bundle_name'](version), capture_output=True)
                 else:
@@ -183,7 +199,7 @@ class Server(ThreadingHTTPServer):
 
     def __init__(self, build):
         super().__init__(('127.0.0.1', 0), Handler)
-        self.files, self.resumed, self.pause = {}, 0, 0
+        self.files, self.resumed, self.pause, self.sent = {}, 0, 0, []
         context = ssl.SSLContext(ssl.PROTOCOL_TLS_SERVER)
         context.load_cert_chain(build.dir / 'tls.pem', build.dir / 'tls.key')
         self.socket = context.wrap_socket(self.socket, server_side=True, do_handshake_on_connect=False)
@@ -207,6 +223,7 @@ class Handler(BaseHTTPRequestHandler):
         if data is None:
             self.send_error(404)
             return
+        self.server.sent.append(self.path.removeprefix('/storage/'))
         start = int((self.headers.get('Range') or 'bytes=0-')[6:].split('-')[0])
         self.send_response(206 if start else 200)
         if start:
@@ -239,8 +256,8 @@ class Phone:
         build.phones.append(self)
         self.log = self.dir / 'console.log'
 
-    def provision(self, version):
-        prepared = self.build.prepared(version)
+    def provision(self, version, **options):
+        prepared = self.build.prepared(version, **options)
         entry = [bundle['release_number'](version)]
         data = [(prepared / name).read_bytes() for name in ('boot.img', 'root.img')]
         with self.disk.open('r+b') as f:
@@ -370,6 +387,12 @@ class Phone:
             time.sleep(1)
         raise SystemExit(f'{self.name}: {seen}, expected {wanted}\n' + self.shell('journalctl --no-pager -b -n 40'))
 
+    def check_alone(self, *, forget=True):
+        """What the timer does, with the last look long ago."""
+        if forget:
+            self.shell('rm -f /var/lib/openflip-update/fetch/index')
+        self.shell('systemctl start openflip-update-check.service')
+
     def journal(self):
         """What RAUC and the updater logged since the last call."""
         text = self.shell('journalctl --no-pager -q -b -o cat -u rauc -u openflip-update --cursor-file=/run/cursor')
@@ -407,8 +430,20 @@ def good(build):
     phone.wait_exit()
     assert phone.start() == 'b' and phone.trial
     phone.ready()
-    phone.shell('until openflip-slot status | grep -q confirmed=b; do sleep 1; done', 90)
+    assert phone.status()['trial'] == '1'
+    phone.shell('systemctl --no-block poweroff')
+    phone.expect('reboot: Power down')   # switching off must not turn into a restart
+    phone.wait_exit()
+    assert phone.start() == 'b' and phone.trial
+    phone.ready()
+    assert phone.update('GetStatus')[0] == 'trial'
+    # Only the updater's own signal can end this wait.
+    phone.shell('dbus-monitor --system "interface=org.openflip.Update1,member=Changed" | '
+                '(grep -q "uint32 0"; killall dbus-monitor)', 90)
+    assert phone.status()['confirmed'] == 'b' and phone.status()['trial'] == '0'
     assert phone.update('GetStatus')[:2] == ('idle', '1.0.1')
+    time.sleep(100)   # past the trial's time limit
+    assert phone.status()['running'] == 'b'
     assert phone.start() == 'b' and not phone.trial
     phone.ready()
     assert phone.status()['pending'] == '-'
@@ -431,6 +466,11 @@ def rejected(build):
     }
     phone.start()
     phone.ready()
+    # Other accounts can't confirm a trial or drop an update through RAUC.
+    answer = phone.shell('su -s /bin/sh www-data -c "busctl call de.pengutronix.rauc / '
+                         'de.pengutronix.rauc.Installer Mark ss good booted"')
+    assert 'denied' in answer, answer
+    assert 'RuntimeWatchdogUSec=1min' in phone.shell('systemctl --no-pager show -p RuntimeWatchdogUSec')
     for name, (data, reason) in cases.items():
         phone.publish('1.0.1', data)
         phone.update('Check')
@@ -444,6 +484,12 @@ def rejected(build):
         assert reason in journal, f'{name} was rejected for another reason:\n{journal}'
         status = phone.status()
         assert (status['confirmed'], status['pending'], status['highest']) == ('a', '-', '100000099'), (name, status)
+        sent = len(phone.server.sent)
+        phone.check_alone()
+        while phone.update('GetStatus')[0] == 'checking':
+            time.sleep(1)
+        assert phone.update('GetStatus')[0] == 'available'
+        assert phone.server.sent[sent:] == ['openflip-nokia-beatles.txt'], f'{name} was fetched again'
         print(f'  rejected: {name}', flush=True)
     phone.publish('1.0.1', good)
     phone.update('Check')
@@ -485,11 +531,34 @@ def unhealthy(build):
         assert phone.start() == 'b' and phone.trial
         phone.wait_exit(240)
     returns(phone, '1.0.2')
-    install(phone, '1.0.3')
+    phone.publish('1.0.3', build.signed('1.0.3'))
+    phone.check_alone(forget=False)
+    assert phone.update('GetStatus')[0] == 'rolled-back', 'looked again within a day'
+    phone.check_alone()
+    phone.until('ready')
     phone.stop()
     assert phone.start() == 'b' and phone.trial
     phone.ready()
     phone.shell('until openflip-slot status | grep -q confirmed=b; do sleep 1; done', 90)
+    phone.stop()
+
+
+def emergency(build):
+    """A trial stuck before its health check restarts too. A confirmed system never does."""
+    phone = Phone(build, 'emergency')
+    phone.provision('1.0.6', healthy=False)
+    assert phone.start() == 'a' and not phone.trial
+    phone.ready()
+    install(phone, '1.0.7', mounts=False)
+    time.sleep(100)
+    assert phone.status()['running'] == 'a'
+    phone.update('Restart')
+    phone.wait_exit()
+    for _ in range(2):
+        assert phone.start() == 'b' and phone.trial
+        phone.expect('emergency')
+        phone.wait_exit(240)
+    assert phone.start() == 'a' and not phone.trial
     phone.stop()
 
 
@@ -536,11 +605,12 @@ def cuts(build):
         if slot == 'b':
             assert phone.trial
             break
+    assert slot == 'b', 'no cut was late enough'
     phone.ready()
     phone.stop()
 
 
-SCENARIOS = {f.__name__: f for f in (good, rejected, unhealthy, panics, cuts)}
+SCENARIOS = {f.__name__: f for f in (good, rejected, unhealthy, emergency, panics, cuts)}
 
 
 def main():

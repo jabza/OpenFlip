@@ -1,12 +1,13 @@
+# The check returns at once unless the phone is charging on Wi-Fi, and goes
+# online only if the last look was most of a day ago.
 [Unit]
-Description=Look for an OpenFlip update every day
+Description=Look for an OpenFlip update while charging on Wi-Fi
 ConditionKernelCommandLine=openflip.slot
 
 [Timer]
-OnBootSec=15min
-OnUnitActiveSec=1d
-RandomizedDelaySec=2h
-AccuracySec=10min
+OnCalendar=hourly
+RandomizedDelaySec=30min
+AccuracySec=5min
 
 [Install]
 WantedBy=timers.target
