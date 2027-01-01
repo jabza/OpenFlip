@@ -294,7 +294,7 @@ function matrix() {
     [...$(id).children].forEach((b, i) => b.setAttribute('aria-pressed', i === on));
   if (!off) { asleep = false; lastKey = performance.now(); draw(); }
 }
-[...$('ways').children].forEach((button, i) => button.addEventListener('click', () => { way = tint = i; matrix(); }));
+[...$('ways').children].forEach((button, i) => button.addEventListener('click', () => { way = i; matrix(); }));
 [...$('tints').children].forEach((button, i) => button.addEventListener('click', () => { tint = i; matrix(); }));
 // The phone keeps its shape and fills the height that there is.
 function fit() {

@@ -38,7 +38,7 @@ static const uint8_t rain_digits[][12] = {
 // A head that crosses the time charges its letters. They glow and dim. Piece by
 // piece, all across the digits, they let go and run down as strips of their own.
 enum { RAIN_MS = 66, COLS = 40, ROWS = 32, CELL_W = 6, CELL_H = 8, SIGNS = COUNT(rain_marks) };
-enum { DIGIT_H = 12, TEARS = 6, ROW = 256, LIGHTS = 512, FOREVER = INT32_MAX };
+enum { DIGIT_H = 12, TEARS = 12, ROW = 256, LIGHTS = 512, FOREVER = INT32_MAX };
 enum { FULL = 256, HEAD = 333, FLASH = 410, TEAR = 320, BLOOM = 154 }; // Light. FULL is a bright letter.
 
 static struct stream { int age, length, span, green, peak, period, due; } streams[COLS];
@@ -55,10 +55,10 @@ static char rain_time[6], rain_shown[6];
 static bool raining;
 static int rain_ms, next_cue, cue;
 
-// How the time leaves: in crumbs, in a wave from left to right, or in bands
-// across all digits.
-enum { CRUMBS, WAVE, BANDS, NO_PART = -1 };
-static int rain_way = CRUMBS, rain_tint; // Green, gold or ice
+// How the time leaves: in short lines, in lines as tall as a digit, in lines
+// and crumbs, or in rows across all digits.
+enum { LINES, TALL, MIXED, ACROSS, NO_PART = -1 };
+static int rain_way = LINES, rain_tint; // Green, gold or ice
 
 static int random_below(int n)
 {
@@ -165,48 +165,49 @@ static void loosen(int col, int row, int wait)
     if (c->clock && c->leave > rain_ms + wait) c->leave = rain_ms + wait;
 }
 
-// A piece about three letters wide and five high, where the light is oldest.
-static void drop_crumb(int top)
+// The letter of the time whose light is oldest, out of a few. Its neighbours
+// at the sides are still there, so that no stroke is lost as a whole.
+static bool oldest_letter(int top, int *at, int *height)
 {
-    int x = -1, y = 0, oldest = -1;
-    for (int i = 0; i < 24; ++i) {
+    int oldest = -1;
+    for (int i = 0; i < 32; ++i) {
         int col = random_below(COLS), row = top + random_below(DIGIT_H);
         const struct cell *c = &cells[col][row];
         if (!c->clock || c->leave != FOREVER || rain_ms - c->lit <= oldest) continue;
+        bool alone = false;
+        for (int side = -1; side <= 1; side += 2)
+            if (in_clock(col + side, row - top) && (!c[side*ROWS].clock || c[side*ROWS].leave != FOREVER)) alone = true;
+        if (alone) continue;
         oldest = rain_ms - c->lit;
-        x = col;
-        y = row;
+        *at = col;
+        *height = row;
     }
-    if (x < 0) return;
-    for (int col = x > 2 ? x - 2 : 0; col <= x + 2 && col < COLS; ++col) {
-        int across = col < x ? x - col : col - x, reach = 3 - across - random_below(2);
-        if (reach < 0) continue;
-        for (int row = y - reach; row <= y + reach; ++row)
-            if (row >= top && row < top + DIGIT_H) loosen(col, row, (y + reach - row) * 50 + random_below(60));
-        write_column(col, 300 + random_below(350));
+    return oldest >= 0;
+}
+
+// The lowest letter goes first and the others follow it.
+static void drop_line(int col, int from, int to, int top, int pace)
+{
+    if (col < 0 || col >= COLS) return;
+    for (int row = to; row >= from; --row)
+        if (row >= top && row < top + DIGIT_H) loosen(col, row, (to - row) * pace);
+    write_column(col, 500 + random_below(400));
+}
+
+static void drop_crumb(int col, int row, int top)
+{
+    for (int side = -1; side <= 1; ++side) {
+        int reach = side ? random_below(2) : 1 + random_below(2);
+        drop_line(col + side, row - reach, row + reach, top, 50);
     }
 }
 
-// Every other piece, two letters wide and three high. The next wave takes the rest.
-static void drop_wave(int top)
+static void drop_row(int row)
 {
-    int pair = cue % 18, turn = cue / 18;
-    for (int col = 2*pair + 2; col < 2*pair + 4 && col < COLS; ++col) {
-        for (int y = 0; y < DIGIT_H; ++y)
-            if ((y/3 + pair + turn) % 2 == 0) loosen(col, top + y, (2 - y%3) * 50 + random_below(50));
-        if (part_of(col) != NO_PART) write_column(col, 450 + random_below(300));
-    }
-}
-
-// A quarter of the height of every digit, the lowest first.
-static void drop_band(int top)
-{
-    int band = 3 - cue % 4;
     for (int col = 0; col < COLS; ++col) {
         if (part_of(col) == NO_PART) continue;
-        int wait = random_below(420);
-        for (int y = 0; y < 3; ++y) loosen(col, top + 3*band + y, wait + (2 - y) * 50);
-        write_column(col, 250 + random_below(450));
+        loosen(col, row, col * 11 + random_below(60));
+        if (random_below(2)) write_column(col, 300 + random_below(500));
     }
 }
 
@@ -214,7 +215,7 @@ static void let_go(int col)
 {
     struct cell *c = cells[col];
     for (int row = ROWS - 1; row >= 0; --row) {
-        c[row].tear = c[row].tear * (c[row].tear > 154 ? 169 : 219) / 256;
+        c[row].tear = c[row].tear * (c[row].tear > 154 ? 205 : 222) / 256;
         if (!c[row].clock || rain_ms < c[row].leave) continue;
         c[row].clock = false;
         c[row].tear = TEAR;
@@ -263,12 +264,15 @@ static void rain_step(int top)
         memcpy(rain_shown, rain_time, sizeof rain_shown);
     }
     if (rain_ms >= next_cue) {
-        static const int every[] = {330, 150, 1850};
+        static const int every[] = {130, 260, 130, 790};
         next_cue = rain_ms + every[rain_way];
-        if (rain_way == CRUMBS) drop_crumb(top);
-        else if (rain_way == WAVE) drop_wave(top);
-        else drop_band(top);
-        if (rain_way == WAVE && cue % 18 == 17) next_cue += 700;
+        int col, row, kind = random_below(4);
+        if (rain_way == ACROSS) drop_row(top + DIGIT_H - 1 - cue*5 % DIGIT_H);
+        else if (!oldest_letter(top, &col, &row)) kind = 0;
+        else if (rain_way == TALL) drop_line(col, top, top + DIGIT_H - 1, top, 66);
+        else if (rain_way == LINES || kind > 1) drop_line(col, row - 1 - random_below(2), row + 1 + random_below(2), top, 50);
+        else if (kind) drop_crumb(col, row, top);
+        else drop_line(col, row, row, top, 0);
         ++cue;
     }
     for (int col = 0; col < COLS; ++col) {
