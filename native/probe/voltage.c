@@ -150,9 +150,10 @@ void web_bms_record(char line[BMS_RECORD_SIZE], const struct power_snapshot *sna
         values[i] = strtoul(pos, NULL, 10);
         pos += len + 1;
     }
-    if (*pos || values[1] > 3 || values[4] > 65535) return;
-    if (values[1] == 0 && (int)(values[4] * 300) != snapshot->voltage_uv) return;
-    if (values[1] == 1 && snapshot->voltage_uv != POWER_UNKNOWN &&
+    if (*pos || values[1] > 4 || values[4] > 65535) return;
+    if (values[1] == 0 && (int)(values[4] * 300) != snapshot->voltage_uv &&
+        values[8] != (unsigned long)snapshot->voltage_uv) return;
+    if ((values[1] == 1 || values[1] == 4) && snapshot->voltage_uv != POWER_UNKNOWN &&
         values[8] != (unsigned long)snapshot->voltage_uv) return;
     snprintf(line, BMS_RECORD_SIZE, "OPENFLIP_BMS %s", data);
 #else
