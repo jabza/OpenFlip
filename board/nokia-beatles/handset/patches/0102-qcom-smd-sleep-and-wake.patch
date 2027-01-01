@@ -1,0 +1,90 @@
+From: OpenFlip <openflip@localhost>
+Subject: [PATCH] rpmsg: qcom_smd: answer until asleep, and let a message wake the phone
+
+Two gaps show once the system sleeps.
+
+The power manager (RPM) confirms every request with an interrupt. That was
+off in the last phase of suspend, where power domains still send requests,
+and each would wait five seconds and fail. Keep it on, as qcom_glink_rpm.c
+does for newer chips.
+
+A message from the modem, such as an incoming call, did not end the sleep.
+Let a "wakeup-source" property in the board description allow it, and count
+the message so that a sleep which just begins is called off. power/wakeup of
+the edge device switches it.
+
+Untested on the phone.
+Source: OpenFlip. Licence: GPL-2.0, as the files it changes.
+---
+diff --git a/drivers/rpmsg/qcom_smd.c b/drivers/rpmsg/qcom_smd.c
+--- a/drivers/rpmsg/qcom_smd.c
++++ b/drivers/rpmsg/qcom_smd.c
+@@ -12,6 +12,7 @@
+ #include <linux/of_irq.h>
+ #include <linux/of_platform.h>
+ #include <linux/platform_device.h>
++#include <linux/pm_wakeirq.h>
+ #include <linux/regmap.h>
+ #include <linux/sched.h>
+ #include <linux/sizes.h>
+@@ -92,6 +93,9 @@ static const struct {
+ 	},
+ };
+ 
++/* The RPM's number in the channel allocation table, "qcom,smd-edge" */
++#define QCOM_SMD_EDGE_RPM	15
++
+ /**
+  * struct qcom_smd_edge - representing a remote processor
+  * @dev:		device associated with this edge
+@@ -647,6 +651,9 @@ static irqreturn_t qcom_smd_edge_intr(int irq, void *data)
+ 	bool kick_scanner = false;
+ 	bool kick_state = false;
+ 
++	/* Hold off sleep until the message reached whoever waits for it */
++	pm_wakeup_event(&edge->dev, 200);
++
+ 	/*
+ 	 * Handle state changes or data on each of the channels on this edge
+ 	 */
+@@ -1341,6 +1348,7 @@ static int qcom_smd_parse_edge(struct device *dev,
+ 			       struct qcom_smd_edge *edge)
+ {
+ 	struct device_node *syscon_np;
++	unsigned long irqflags = IRQF_TRIGGER_RISING;
+ 	const char *key;
+ 	int irq;
+ 	int ret;
+@@ -1416,14 +1424,31 @@ static int qcom_smd_parse_edge(struct device *dev,
+ 		goto put_node;
+ 	}
+ 
++	/*
++	 * The RPM has to answer until the last driver is suspended, as with
++	 * the GLINK transport. It must not end the sleep.
++	 */
++	if (edge->edge_id == QCOM_SMD_EDGE_RPM)
++		irqflags |= IRQF_NO_SUSPEND;
++
+ 	ret = devm_request_irq(dev, irq,
+-			       qcom_smd_edge_intr, IRQF_TRIGGER_RISING,
++			       qcom_smd_edge_intr, irqflags,
+ 			       node->name, edge);
+ 	if (ret) {
+ 		dev_err(dev, "failed to request smd irq\n");
+ 		goto put_node;
+ 	}
+ 
++	/* A message from a remote processor can wake the system if asked to */
++	if (edge->edge_id != QCOM_SMD_EDGE_RPM) {
++		device_set_wakeup_capable(dev, true);
++		if (of_property_read_bool(node, "wakeup-source"))
++			device_wakeup_enable(dev);
++		ret = devm_pm_set_wake_irq(dev, irq);
++		if (ret)
++			goto put_node;
++	}
++
+ 	edge->irq = irq;
+ 
+ 	return 0;
