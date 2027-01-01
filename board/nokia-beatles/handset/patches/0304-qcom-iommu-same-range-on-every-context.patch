@@ -1,0 +1,48 @@
+From 0000000000000000000000000000000000000000 Mon Sep 17 00:00:00 2001
+From: Gopikrishna Garmidi <gopikrishna.garmidi@oss.qualcomm.com>
+Date: Mon, 30 Nov 2026 03:48:10 -0800
+Subject: [PATCH] iommu/qcom: Invalidate the same range on every context bank
+
+qcom_iommu_tlb_inv_range_nosync() loops over the contexts of the
+domain's fwspec, but updates its iova argument inside the loop: it ORs
+the first context's ASID into it and advances it by the invalidated
+size. The next context then starts from the end of the range with the
+previous ASID masked off and re-ORed, so it invalidates
+[iova + size, iova + 2 * size) instead of [iova, iova + size).
+
+A master with more than one context bank therefore keeps stale TLB
+entries for the unmapped range on every context but the first, which
+allows DMA to reach memory that has already been unmapped.
+
+Use a local address for each context.
+
+Fixes: 0ae349a0f33f ("iommu/qcom: Add qcom_iommu")
+Signed-off-by: Gopikrishna Garmidi <gopikrishna.garmidi@oss.qualcomm.com>
+Signed-off-by: Will Deacon <will@kernel.org>
+Source: https://git.kernel.org/torvalds/c/24cf32a594aff2a619315a8fc58aa3e8d711e55e
+---
+ drivers/iommu/arm/arm-smmu/qcom_iommu.c | 9 +++++----
+ 1 file changed, 5 insertions(+), 4 deletions(-)
+
+diff --git a/drivers/iommu/arm/arm-smmu/qcom_iommu.c b/drivers/iommu/arm/arm-smmu/qcom_iommu.c
+index 40432f159..a282696ee 100644
+--- a/drivers/iommu/arm/arm-smmu/qcom_iommu.c
++++ b/drivers/iommu/arm/arm-smmu/qcom_iommu.c
+@@ -157,12 +157,13 @@ static void qcom_iommu_tlb_inv_range_nosync(unsigned long iova, size_t size,
+ 	for (i = 0; i < fwspec->num_ids; i++) {
+ 		struct qcom_iommu_ctx *ctx = to_ctx(qcom_domain, fwspec->ids[i]);
+ 		size_t s = size;
++		unsigned long addr;
+ 
+-		iova = (iova >> 12) << 12;
+-		iova |= ctx->asid;
++		addr = (iova >> 12) << 12;
++		addr |= ctx->asid;
+ 		do {
+-			iommu_writel(ctx, reg, iova);
+-			iova += granule;
++			iommu_writel(ctx, reg, addr);
++			addr += granule;
+ 		} while (s -= granule);
+ 	}
+ }
