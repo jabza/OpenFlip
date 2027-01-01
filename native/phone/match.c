@@ -105,6 +105,20 @@ bool phone_same_number(const char *a, const char *b)
     return ends(full, local->digits) || (*local->digits == '0' && ends(full, local->digits + 1));
 }
 
+bool phone_dialable(const char *number, char clean[PHONE_NUMBER])
+{
+    int n = 0;
+    for (; *number && n < PHONE_NUMBER; ++number) {
+        if (strchr(" -./()", *number)) continue;
+        if (!dialled(*number) || (*number == '+' && n)) return false;
+        clean[n++] = *number;
+    }
+    if (n == PHONE_NUMBER) return false;
+    clean[n] = 0;
+    // A closing # makes it a request to the network instead of a call.
+    return n > (*clean == '+') && clean[n - 1] != '#';
+}
+
 int phone_name_order(const char *a, const char *b)
 {
     const char *x = a, *y = b;

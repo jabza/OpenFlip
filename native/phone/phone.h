@@ -143,3 +143,5 @@ int phone_wait(struct pollfd *peer, int timeout, int64_t now);
 bool phone_matches(const char *digits, const char *name, const char *number);
 bool phone_same_number(const char *a, const char *b);
 int phone_name_order(const char *a, const char *b); // For sorting. Ignores accents.
+// Without its punctuation. False for codes such as *100# and anything with letters.
+bool phone_dialable(const char *number, char clean[PHONE_NUMBER]);

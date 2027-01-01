@@ -2,6 +2,7 @@
 #include "../native/phone/phone.h"
 #include <assert.h>
 #include <stdio.h>
+#include <string.h>
 
 static bool name(const char *digits, const char *name) { return phone_matches(digits, name, ""); }
 static bool number(const char *digits, const char *number) { return phone_matches(digits, "", number); }
@@ -45,6 +46,13 @@ int main(void)
     assert(phone_name_order("\u00c9lise", "Eve") < 0 && phone_name_order("Zed", "\u00c9lise") > 0);
     assert(phone_name_order("Al", "Alex") < 0 && phone_name_order("Zoe", "\u0410\u043d\u043d\u0430") < 0);
     assert(phone_name_order("\u0410\u043d\u043d\u0430", "\u0411\u043e") < 0);
+    char clean[PHONE_NUMBER];
+    assert(phone_dialable("+44 (0)7700-900.123", clean) && !strcmp(clean, "+4407700900123"));
+    assert(phone_dialable("*31#0800", clean) && phone_dialable("5", clean) && !strcmp(clean, "5"));
+    assert(!phone_dialable("", clean) && !phone_dialable("+", clean) && !phone_dialable(" - ", clean));
+    assert(!phone_dialable("*100#", clean) && !phone_dialable("PayPal", clean) && !phone_dialable("1+2", clean));
+    assert(phone_dialable("1234567890123456789012345678901", clean));
+    assert(!phone_dialable("12345678901234567890123456789012", clean));
     puts("OPENFLIP_PHONE_MATCH_OK");
     return 0;
 }
