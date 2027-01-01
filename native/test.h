@@ -19,3 +19,4 @@ void end_calls(struct phone *s, int64_t now);
 
 void notices_test(void);
 void calendar_test(void);
+void notes_test(void);
