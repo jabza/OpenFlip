@@ -31,7 +31,7 @@ def verify(work):
 def snapshot(project):
     names = subprocess.check_output(
         ["git", "ls-files", "--cached", "--others", "--exclude-standard", "-z", "--",
-         "board/nokia-beatles", "native", "scripts", "simulator", "tests", "webkit/revision", "webkit/lean.cmake"], cwd=ROOT)
+         "board/nokia-beatles", "board/armv7/overlay/etc/machine-info", "native", "scripts", "simulator", "tests", "webkit/revision", "webkit/lean.cmake"], cwd=ROOT)
     for name in filter(None, names.split(b"\0")):
         rel = Path(os.fsdecode(name))
         src = ROOT / rel
