@@ -1,0 +1,34 @@
+From 0000000000000000000000000000000000000000 Mon Sep 17 00:00:00 2001
+From: OpenFlip <openflip@localhost>
+Date: Fri, 1 Jan 2027 22:05:38 +0000
+Subject: [PATCH] clk: qcom: gcc-msm8909: Let the Venus driver hand over the
+ core GDSC
+
+With HW_CTRL the video core's power switch follows the hardware from the
+moment it is turned on. The core is then off until its firmware runs, and
+turning on the core's clock fails with "status stuck at 'off'".
+
+HW_CTRL_TRIGGER lets the driver turn on the clock first and hand over
+afterwards, which is what upstream does for MSM8939 since 5666238d25f1
+("clk: qcom: gcc-msm8939: mark Venus core GDSCs as hardware controlled").
+
+Untested on a phone.
+
+Source: OpenFlip
+---
+ drivers/clk/qcom/gcc-msm8909.c | 2 +-
+ 1 file changed, 1 insertion(+), 1 deletion(-)
+
+diff --git a/drivers/clk/qcom/gcc-msm8909.c b/drivers/clk/qcom/gcc-msm8909.c
+index cc36e81bc..7a6bce880 100644
+--- a/drivers/clk/qcom/gcc-msm8909.c
++++ b/drivers/clk/qcom/gcc-msm8909.c
+@@ -2473,7 +2473,7 @@ static struct gdsc venus_core0_gdsc = {
+ 	.pd = {
+ 		.name = "venus_core0_gdsc",
+ 	},
+-	.flags = HW_CTRL,
++	.flags = HW_CTRL_TRIGGER,
+ 	.pwrsts = PWRSTS_OFF_ON,
+ };
+ 

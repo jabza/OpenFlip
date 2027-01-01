@@ -73,3 +73,27 @@ $(OBJ)/%.o: native/%.c scripts/native.mk $(CC) $(WORK)/rootfs/host/share/buildro
 	$(CC) $(FLAGS) -MMD -MP -c $< -o $@
 
 -include $(OBJS:.o=.d) $(REAL_OBJS:.o=.d) $(FAKE_OBJS:.o=.d) $(PHONE_OBJS:.o=.d)
+
+# ---- openflip-device: the service and its command, one binary ----
+# make -f scripts/native.mk device WORK=... builds $(WORK)/openflip-device.
+# The shell and openflip-phone link $(OBJ)/device/client.o. A build without a
+# system bus compiles native/device/client-stub.c instead.
+ALSA := $(WORK)/rootfs/staging/usr/lib/libasound.so
+DEVICE_OBJS := $(addprefix $(OBJ)/device/,main.o cli.o state.o battery.o lights.o power.o \
+                 storage.o audio.o radio.o wifi.o bluetooth.o)
+
+.PHONY: device
+device: $(WORK)/openflip-device
+
+$(WORK)/openflip-device: $(DEVICE_OBJS) $(SYSTEMD) $(ALSA)
+	$(CC) -s $(DEVICE_OBJS) -lasound -lm -lsystemd -o $@
+
+$(ALSA):
+	$(MAKE) -C "$(WORK)/rootfs" alsa-lib
+
+$(OBJ)/device/audio.o: $(ALSA)
+$(DEVICE_OBJS) $(OBJ)/device/client.o: $(SYSTEMD) | $(OBJ)/device
+$(OBJ)/device:
+	mkdir -p "$@"
+
+-include $(DEVICE_OBJS:.o=.d) $(OBJ)/device/client.d

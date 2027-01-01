@@ -1,0 +1,186 @@
+#!/bin/sh
+# The steps of the radio units that one command cannot do. Each unit names
+# its own. Prints no network, number, SIM or address.
+#   radio.sh firmware | modem-start | modem-stop | modem-ready | modem-quiet |
+#            wifi-prepare | hotspot-start | hotspot-stop
+set -eu
+umask 077
+sys=${OPENFLIP_SYS:-/sys}               # the tests use a made up tree
+factory=${OPENFLIP_FACTORY:-/run/factory}
+links=${OPENFLIP_FIRMWARE:-/run/openflip-firmware}
+wifi=${OPENFLIP_WIFI:-/var/lib/openflip/wifi}
+etc=${OPENFLIP_ETC:-/etc}
+tries=${OPENFLIP_TRIES:-30}             # seconds to wait for the modem
+
+fail() { echo "radio: $*" >&2; exit 1; }
+
+# ---- factory firmware ----
+# The kernel looks here first. Only what the processors ask for is in it.
+firmware() {
+    image=$factory/modem/image
+    [ -d "$image" ] || image=$factory/modem
+    rm -rf "$links"
+    mkdir -p "$links/wlan/prima"
+    for file in "$image"/mba.* "$image"/modem.* "$image"/wcnss.* "$image"/venus.*; do
+        if [ -f "$file" ]; then ln -s "$file" "$links/"; fi
+    done
+    for nv in "$factory/persist" "$factory/persist/wlan/prima"; do
+        nv=$nv/WCNSS_qcom_wlan_nv.bin
+        if [ -s "$nv" ]; then ln -sf "$nv" "$links/wlan/prima/"; fi
+    done
+    printf %s "$links" > "$sys/module/firmware_class/parameters/path"
+    [ -e "$links/modem.mdt" ] || [ -e "$links/wcnss.mdt" ] || fail "no factory firmware found"
+}
+
+# ---- modem ----
+processor() {
+    for state in "$sys"/bus/platform/devices/4080000.remoteproc/remoteproc/remoteproc*/state; do
+        if [ -e "$state" ]; then return 0; fi
+    done
+    return 1
+}
+
+# The modem answers over QRTR, directly or through libqmi's proxy.
+qmi() {
+    # shellcheck disable=SC2086 # the port is an option and its value
+    qmicli --silent $port "$@"
+}
+
+find_port() {
+    n=0
+    while [ $n -lt "$tries" ]; do
+        for port in "-d qrtr://0" "-pd qrtr://0"; do
+            if qmi --dms-noop >/dev/null 2>&1; then return 0; fi
+        done
+        sleep 1
+        n=$((n + 1))
+    done
+    return 1
+}
+
+modem_start() {
+    modprobe qcom_q6v5_mss
+    n=0
+    until processor; do
+        [ $n -lt 5 ] || fail "no modem processor"
+        sleep 1
+        n=$((n + 1))
+    done
+    if [ "$(cat "$state")" != running ]; then echo start > "$state" || fail "the modem did not start"; fi
+    # Sound needs this processor too. So it stays silent on the air until
+    # ModemManager is asked to use the network, and fails if it won't.
+    find_port || fail "the modem does not answer"
+    qmi --dms-set-operating-mode=low-power >/dev/null || fail "the transmitter does not turn off"
+}
+
+modem_stop() {
+    processor || return 0
+    if [ "$(cat "$state")" = running ]; then echo stop > "$state" || fail "the modem did not stop"; fi
+}
+
+# "ready", or "SLOT ID" of the first card whose application nobody chose yet.
+card() {
+    qmi --uim-get-card-status 2>/dev/null | awk '
+        /Primary GW:.*slot/ { ready = 1 }
+        /^Slot \[/ { slot = $2; gsub(/[^0-9]/, "", slot); present = 0 }
+        /Card state:/ { present = /present/ }
+        /Application type:/ { phone = /type: *.u?sim \(/ }
+        /Application ID:/ {
+            getline
+            gsub(/[ \t]/, "")
+            if (present && phone && !id && $0 ~ /^[0-9A-Fa-f:]+$/) { id = $0; at = slot }
+        }
+        END { if (ready) print "ready"; else if (id) print at, id }'
+}
+
+# ModemManager looks for a modem once it has a network device. This one
+# appears only after the modem was told to open its data channel. The
+# firmware may also leave it to us to choose the SIM card. No PIN is sent.
+modem_ready() {
+    find_port || fail "the modem does not answer"
+    if [ ! -e "$sys/class/net/wwan0" ]; then
+        qmi --dpm-open-port=hw-data-ep-type=bam-dmux,hw-data-ep-iface-number=1,hw-data-rx-id=1,hw-data-tx-id=1 \
+            >/dev/null || fail "no data channel"
+    fi
+    n=0
+    until [ -e "$sys/class/net/wwan0" ]; do
+        [ $n -lt 10 ] || fail "no data device"
+        sleep 1
+        n=$((n + 1))
+    done
+    n=0
+    while [ $n -lt 8 ]; do
+        found=$(card)
+        case "$found" in
+            ready) return 0 ;;
+            *\ *) qmi "--uim-change-provisioning-session=slot=${found% *},activate=yes,session-type=primary-gw-provisioning,aid=${found#* }" \
+                      >/dev/null 2>&1 || true ;;
+        esac
+        sleep 1
+        n=$((n + 1))
+    done
+    # Without a card the modem is still there, for emergency calls.
+    return 0
+}
+
+modem_quiet() {
+    tries=1
+    if find_port; then qmi --dms-set-operating-mode=low-power >/dev/null || true; fi
+}
+
+# ---- Wi-Fi ----
+# wcn36xx reads its address from the board description, which has none. Use
+# the one the factory gave this phone, else make one up and keep it.
+set_address() {
+    now=$(cat "$sys/class/net/wlan0/address")
+    if [ "$now" != 00:00:00:00:00:00 ]; then return 0; fi
+    hex=$(sed -n 's/^Intf0MacAddress=\([0-9A-Fa-f]\{12\}\).*/\1/p' "$factory/persist/wlan_mac.bin" 2>/dev/null | head -n 1)
+    case "$hex" in
+        ''|000000000000|?[13579bdfBDF]*)
+            mkdir -p "$wifi"
+            if ! grep -Eqx '02[0-9a-f]{10}' "$wifi/address" 2>/dev/null; then
+                hex=$(tr -d - < /proc/sys/kernel/random/uuid | cut -c1-10)
+                echo "02$hex" > "$wifi/address.new"
+                mv "$wifi/address.new" "$wifi/address"
+            fi
+            hex=$(cat "$wifi/address") ;;
+    esac
+    ip link set dev wlan0 address "$(echo "$hex" | sed 's/../&:/g;s/:$//')" || fail "no Wi-Fi address"
+}
+
+wifi_prepare() {
+    set_address
+    mkdir -p "$wifi"
+    if [ ! -s "$wifi/networks.conf" ]; then
+        cp "$etc/wpa_supplicant/station.conf" "$wifi/networks.conf.new"
+        mv "$wifi/networks.conf.new" "$wifi/networks.conf"
+    fi
+}
+
+hotspot_start() {
+    set_address
+    ip link set dev wlan0 down
+    iw dev ap0 del 2>/dev/null || true
+    iw dev wlan0 interface add ap0 type __ap addr "$(cat "$sys/class/net/wlan0/address")"
+    # First the rules, then the forwarding.
+    nft -f "$etc/nftables/openflip-hotspot.nft"
+    echo 1 > "${OPENFLIP_PROC:-/proc}/sys/net/ipv4/ip_forward"
+}
+
+hotspot_stop() {
+    echo 0 > "${OPENFLIP_PROC:-/proc}/sys/net/ipv4/ip_forward"
+    nft delete table inet openflip_hotspot 2>/dev/null || true
+    iw dev ap0 del 2>/dev/null || true
+}
+
+case "${1:-}" in
+    firmware) firmware ;;
+    modem-start) modem_start ;;
+    modem-stop) modem_stop ;;
+    modem-ready) modem_ready ;;
+    modem-quiet) modem_quiet ;;
+    wifi-prepare) wifi_prepare ;;
+    hotspot-start) hotspot_start ;;
+    hotspot-stop) hotspot_stop ;;
+    *) fail "unknown step" ;;
+esac

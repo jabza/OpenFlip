@@ -1,0 +1,14 @@
+# No address until mobile data is connected. openflip-device then writes a
+# file of the same name with the operator's addresses below /run.
+[Match]
+Name=wwan*
+
+[Link]
+ActivationPolicy=manual
+RequiredForOnline=no
+
+[Network]
+LinkLocalAddressing=no
+IPv6AcceptRA=no
+LLMNR=no
+MulticastDNS=no

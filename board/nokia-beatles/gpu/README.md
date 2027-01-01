@@ -1,7 +1,42 @@
-# Adreno 304 RAM experiment
+# Adreno 304
 
-Opt-in Linux 6.18.71 driver port for the Nokia 2720 Flip. No production
-build uses this patch or fragment. No boot, GPU or browser result is claimed.
+Two kernels can drive this GPU. Software drawing stays the default in both,
+and no boot, GPU or browser result is claimed.
+
+## In the handset kernel
+
+[Patch 0312](../handset/patches/0312-a3xx-adreno-304.patch) is the RAM
+experiment's patch below with what a phone in daily use needs:
+
+- The driver is a module, `msm`, without any display code. `modprobe msm`
+  gives `/dev/dri/renderD128`. It needs no option on the command line.
+- The GPU, its memory bus vote and the core rail's vote are off while nothing
+  is drawn. Before, the memory bus stayed at its maximum from the first load.
+- After a hang the GPU gets a real power cycle, since this model can't use the
+  soft reset.
+- The [board overlay](../handset/dt/30-video.dtso) stops at 307.2 MHz, slows
+  the GPU down at 85 °C and switches the phone off at 100 °C, as the
+  processor's zones do.
+
+Linux doesn't load this module by itself, so a fault can't reach the boot.
+Once it has passed on a phone, a line `msm` in `/etc/modules-load.d` turns it on.
+
+The firmware is `qcom/a300_pm4.fw` and `qcom/a300_pfp.fw` from
+[linux-firmware](https://git.kernel.org/pub/scm/linux/kernel/git/firmware/linux-firmware.git/tree/qcom)
+(Qualcomm's redistributable licence, `LICENSE.qcom` there), in
+`/lib/firmware/qcom`. Mesa needs the FD304 patch from `wpe-patches/mesa3d`.
+The render node belongs to the group `render`.
+
+To test, boot with software drawing and run `modprobe msm`. A pass is:
+`renderD128` exists, `dmesg` has no `gpu hw init failed` and no IOMMU fault,
+the [renderer trial](../../../tests/web/renderer-trial.sh) reads back the right
+pixels, and `/sys/devices/platform/soc@0/1c00000.gpu/power/runtime_status`
+says `suspended` a second later. Then try ten minutes of drawing with an eye
+on `gpu-thermal`, a suspend and wake, and the camera at the same time.
+
+## RAM experiment
+
+Opt-in Linux 6.18.71 driver port for the Nokia 2720 Flip.
 
 The GPL-2.0-only patch adapts the three Adreno files from
 [Bananarchy 0003, luxferre and contributors](https://code.luxferre.top/luxferre/bananarchy/src/commit/72137a97720d54c9964626e1c4cfac02924d126a/patches/kernel/0003-msm8909-adreno-304-gpu-support.patch)

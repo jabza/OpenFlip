@@ -1,24 +1,84 @@
-# TA-1168 connectivity profile
+# Connections of the handset system
 
-The opt-in [Wi-Fi RAM trial](wifi-handset-trial.md) stages only the WLAN
-subset alongside WebKit. The package checks below remain independent.
+Mobile data, Wi-Fi, hotspot, Bluetooth, location and the time on the Nokia 2720 Flip. How the radios start and how to test them is in [Radio bring-up](radio-bringup.md). **Nothing on this page has run on the phone yet**, except that Wi-Fi with this driver and this supplicant joined a network in the [RAM trial](wifi-handset-trial.md).
 
-The [fragment](../board/nokia-beatles/connectivity.fragment) selects candidate ARMv7 userspace packages for **offline evaluation**. The default OpenFlip configuration, RAM boot path and handset images are unchanged. The fragment supplies no handset firmware, kernel drivers, data service, Wi-Fi credentials or modem access. No association, registration, messaging or voice result follows from a Kconfig pass.
+`openflip-device` owns all of it ([radio.c](../native/device/radio.c), [wifi.c](../native/device/wifi.c), [bluetooth.c](../native/device/bluetooth.c)). The shell and apps use `org.openflip.Device1` through [client.h](../native/device/client.h). On the phone `openflip-device set radio wifi on`, `openflip-device wifi scan` and so on do the same from a terminal.
 
-## Check or export
+## Switches
 
-From the repository root under Linux or WSL, run `bash scripts/connectivity-config.sh --check`. Expect `OPENFLIP_CONNECTIVITY_CONFIG_OK`. The [checker](../scripts/connectivity-config.sh) uses the local Buildroot 2026.11 tree under `${WORK:-$HOME/.cache/openflip}`, Bash, Make, host C build tools, Python 3, and the cached Buildroot host `systemctl` or the system copy. It generates Buildroot's host Kconfig front end in a temporary output tree. It requests only the `defconfig` target. There is no package download, package compilation, image creation or device operation.
+All radios are **off until somebody turns them on** with `SetRadio`. The choice is kept over a restart. Flight mode turns off all transmitters and brings back what was on. The hotspot is never turned on again by itself.
 
-The test merges [openflip_defconfig](../configs/openflip_defconfig) with the fragment and checks the resolved `.config`. It verifies the original post-build hook still runs first. It runs the second hook twice on a synthetic target, followed by `systemctl --root=<temporary-target> preset-all`. Missing masks, a retained activation descriptor or an enabled unit fail the check. Negative fixtures cover an incorrect target, a symlink escaping the target, alternate D-Bus launchers, unexpected firmware and drivers, RMTFS, an instantiated service and a custom supplicant configuration.
+Each radio reports one state: off, starting, on, joining, online, wrong password, no address or failed. A start that never worked stays failed until the owner tries again. A radio that worked and then died is started again at most three times an hour.
 
-To export the validated merged input for a later review, use a fresh directory. This command writes only the configuration.
+## Wi-Fi
+
+* 2.4 GHz only. Open networks and WPA2 with a password. Networks that offer WPA2 and WPA3 together work through WPA2. **WPA3 alone does not**: `wcn36xx` has no protected management frames. Company networks (EAP) and WEP are refused.
+* Saved networks are in `/var/lib/openflip/wifi/networks.conf`, readable by root only. A new network is saved only after it accepted the password.
+* A wrong password, a network that gives no address (20 seconds) and any other failure (30 seconds) are told apart.
+* The phone looks for saved networks less and less often, and not at all while the screen is dark. The radio sleeps between beacons. In standby the connection ends and comes back after waking.
+* Channels follow the world-wide setting (00) and the country that access points announce. On channels 12 and 13 the phone only listens until it has heard an access point there.
+* Names may hold any bytes. Control characters and bytes that are not UTF-8 are shown as `?`.
+
+## Mobile data
+
+ModemManager connects and says which address the operator gave. `openflip-device` writes that into `/run/systemd/network/50-openflip-mobile.network` and systemd-networkd applies it. Wi-Fi has metric 600 and mobile data 2000, so Wi-Fi goes first whenever it is there. ModemManager never changes routes itself.
+
+| Setting | First value | Meaning |
+| --- | --- | --- |
+| `mobile_data` | 1 | connect when registered |
+| `mobile_roaming` | 0 | also on a foreign network |
+| `apn`, `apn_user`, `apn_password` | none | the owner's own access point |
+
+Without an own access point the phone takes the operator's from the [provider list](https://gitlab.gnome.org/GNOME/mobile-broadband-provider-info) (360 KB, 57 KB compressed), tries its next entry after a refusal and then an empty name, which most LTE networks accept. A failed connection is tried again after 15 seconds, later up to every half hour.
+
+## Hotspot
+
+* WPA2, channel 6, IPv4, one radio: **Wi-Fi and hotspot exclude each other**. Turning the hotspot on stops Wi-Fi and turning it off brings it back.
+* Name and password are set with `SetHotspot`. Without a password ten random letters are made on first use and kept.
+* Devices get 192.168.72.x from systemd-networkd and ask the phone for names. The [nftables rules](../board/nokia-beatles/handset/rootfs/etc/nftables/openflip-hotspot.nft) let them reach the mobile network and nothing else on the phone. The rules and the forwarding go away with the hotspot.
+* It turns itself off after ten minutes without a device. The phone does not sleep while it is on.
+
+## Bluetooth
+
+The owner picks a device and pairs. The phone says it has neither display nor keys, which gives "just works" pairing. A numeric question is accepted only for the picked device and only while pairing. Old headsets get the PIN 0000. Requests from any other device are refused. Keyboards are not supported.
+
+**What plain BlueZ gives:** scanning, pairing, connecting, and the remote control keys of headphones. It carries **no sound**.
+
+* Music (A2DP) needs a program that encodes SBC and offers itself to BlueZ as an endpoint. Buildroot has bluez-alsa 4.3.1 for that. It uses GLib, which ModemManager and BlueZ bring anyway, plus the small `sbc` library, and presents the headphones as an ALSA device. SBC is the cheapest codec for this processor. This is the recommended way.
+* Calls (HFP) have two halves. bluez-alsa can speak the headset's commands over RFCOMM. The voice cannot pass through Linux, because `btqcomsmd` has no voice channel: the DSP has to send it to the Bluetooth core itself (kernel patch 0216).
+
+`bluetooth_audio` in the state says that a device that can play sound is connected.
+
+## Location
+
+The modem contains the GPS receiver. ModemManager offers it on each modem as `org.freedesktop.ModemManager1.Modem.Location`: `Setup(sources, signal)`, `GetLocation()` and `InjectAssistanceData()` for the satellite forecast file (XTRA) named in `AssistanceDataServers`. Apps must not get that interface. A location service, which asks the owner first, should
+
+1. require the mobile network switch to be on, since the modem is off otherwise,
+2. call `Setup` with GPS raw (4) and, for a first rough place, 3GPP (1),
+3. fetch the forecast file when online and older than a day, over HTTPS where the server has it,
+4. call `Setup(0, false)` when the last app stops asking, or the receiver drains the battery.
+
+This service is not written yet. Nothing turns the receiver on today.
+
+## Time
+
+systemd-timesyncd sets the clock once there is a network. Until then the operator's time (NITZ) is used. The phone's own counter cannot be set, so `openflip-device` keeps the difference between counter and time and applies it at the next start. The time zone that an operator sends is not applied.
+
+## Packages
+
+[handset-radio.fragment](../configs/handset-radio.fragment) holds the Buildroot options. Merge it over `openflip_defconfig`:
 
 ```sh
-profile=$(mktemp -d)
-bash scripts/connectivity-config.sh --defconfig > "$profile/openflip-connectivity.defconfig"
+out=$(mktemp -d); br=$WORK/buildroot-2026.11
+CONFIG_=BR2_ KCONFIG_CONFIG=$out/merged $br/support/kconfig/merge_config.sh -m \
+    configs/openflip_defconfig configs/handset-radio.fragment
+make -C $br O=$out BR2_EXTERNAL=$PWD BR2_DEFCONFIG=$out/merged defconfig
+python3 scripts/check-config.py $out/merged $out/.config
 ```
 
-Keep both hooks for any future filesystem build. Supply the normal OpenFlip shell inputs to the first hook and preserve executable mode on both scripts. The existing 128 MiB ext4 target has no measured space budget for these packages.
+ModemManager is built without polkit, and its own D-Bus policy lets every user send requests. [openflip-radio.conf](../board/nokia-beatles/handset/rootfs/etc/dbus-1/system.d/openflip-radio.conf) takes that back for ModemManager and BlueZ. Only root, and the phone service through its own policy, may use them.
+
+The older [connectivity.fragment](../board/nokia-beatles/connectivity.fragment) is an offline check of a smaller set, where everything stays masked. `bash scripts/connectivity-config.sh --check` checks it. It is not part of the handset system.
 
 ## Isolated package build
 
@@ -42,41 +102,3 @@ The first build and independent recheck passed. The eight ARM hard-float executa
 | Wi-Fi | `iw`, `wpa_supplicant`, `wpa_cli` | 1,454,480 |
 
 The private package tree also contains 43 ModemManager plug-ins and the `qmi-firmware-update` utility. Exclude the updater and review the minimum plug-in set when preparing a phone image.
-
-## Resolved package choices
-
-| Area | Buildroot 2026.11 result |
-| --- | --- |
-| ABI | ARM Cortex-A7 hard float, dynamic libraries, MMU, wide characters, threads, toolchain headers at least 4.15, systemd and udev. |
-| Cellular control | ModemManager 1.24.2 with `LIBQRTR` selects its QMI backend, libqmi 1.38.0 and libqrtr-glib 1.4.0. The presence of libqrtr-glib also enables QRTR in the libqmi recipe. D-Bus, GLib and libgudev resolve. MBIM, AT commands over D-Bus and uqmi stay off. |
-| QRTR | The independent `qrtr` 1.2 package installs tools. Its recipe disables the userspace name server and systemd service. The pinned 6.12.1 handset kernel provides the QRTR transport. RMTFS is excluded. |
-| Wi-Fi | `iw`, libnl, wpa_supplicant 2.12 with nl80211, a local control socket and `wpa_cli`. The generated config includes `BGSCAN_SIMPLE`. D-Bus control, WEXT, WPS, AUTOSCAN, AP mode, EAP and WPA3 SAE are off. `wireless-regdb` 2026.09.03 supplies the database and detached signature. Acceptance by the handset kernel is untested. |
-| IP | Empty automatic DHCP setting. ifupdown scripts, networkd, resolved, dhcpcd, NetworkManager, ConnMan, iwd and hostapd stay out of this profile. |
-
-The relevant local recipes are `package/modem-manager`, `package/libqmi`, `package/libqrtr-glib`, `package/qrtr`, `package/rmtfs`, `package/wpa_supplicant`, `package/wireless-regdb` and `package/systemd` in the pinned Buildroot tree.
-
-## Activation policy
-
-**No service owns either radio in this profile.** Buildroot installs systemd units and runs presets later during filesystem creation. The post-build guard accepts only the configured output's canonical `target` directory and checks the profile again. It performs the following steps before the preset pass.
-
-* Mask `ModemManager.service`, its D-Bus alias, the global supplicant service, its D-Bus alias and its plain, wired and nl80211 templates. Install an early disable preset for those units.
-* Remove the two known D-Bus system activation descriptors if present. Reject unexpected direct launchers for those daemons and RMTFS. A systemd mask alone would leave direct D-Bus execution unchecked.
-* Discard only Buildroot's exact sample supplicant configuration, which contains an open network. Refuse to overwrite a custom configuration. Reject stale ifupdown supplicant hooks, explicit supplicant instances, RMTFS or userspace QRTR name-service units and RMTFS binaries.
-* Require nonempty `regulatory.db` and `regulatory.db.p7s` files. Reject other staged firmware and modules in the merged `/usr/lib` trees. The check examines file presence. The kernel must still verify the signature.
-
-This is a build guard for the pinned clean tree. Privileged manual execution, later image overlays and a kernel with built-in radio loaders would fall outside its scope. Inspect the final assembled root and the actual phone staging list separately. In particular, [phone-system.py](../scripts/phone-system.py) selects a subset of Buildroot files. Copying individual daemons could omit these controls or required plugins. No remote filesystem service may expose factory modem storage during this phase.
-
-Buildroot installs `wpa_supplicant.service` with `Type=dbus` and `-u` even though the selected binary uses socket control. The default service is unsuitable for this configuration. Keep the masks and use a single reviewed interface supervisor when Wi-Fi testing begins.
-
-## ModemManager integration constraints
-
-In 1.24.2, `src/mm-qrtr-bus-watcher.c` waits four seconds for WDS, NAS and DMS on the same node. A UIM response alone cannot establish that ModemManager will see the modem. The QRTR kernel-device adapter assigns `ID_MM_QCOM_SOC` and the physical ID `qcom-soc`. The matching udev rules group recognized WWAN, RPMSG and BAM-DMUX ports under that ID. Check actual node services and port grouping before treating the modem as ready.
-
-The selected `data/org.freedesktop.ModemManager1.conf.nopolkit` policy limits bus-name ownership to root but permits all system-bus clients to send requests. **Keep activation blocked and that file out of the image.** The [phone service's policy](phone-service.md#who-can-do-what) closes ModemManager to everyone but that service. The recipe requests systemd suspend support while logind remains off. Test suspend and resume explicitly.
-
-## Gates before a controlled integration
-
-1. Constrain D-Bus access, review the staged units, aliases, udev rules and plug-ins, then validate the ModemManager suspend path. Measure final image footprint, startup, idle memory and power. Verify an offline boot with no radio process, radio driver or factory partition access.
-2. Follow the [hardware gates](radio-bringup.md) and require a successful device-local firmware inventory. Introduce Wi-Fi alone in a separate reviewed configuration. One supervisor must own the interface and serialize firmware readiness, driver binding, association, IP configuration, DNS and teardown. Choose one IP owner. Confirm disconnection on demand and behaviour across sleep and resume.
-3. Keep cellular activation separate. Audit RMTFS mappings and potential durable writes against a verified recovery plan before adding the service or loading MSS. Evaluate any further firmware-serving and mapper requirements. Order firmware and storage readiness before the processor, then QRTR service discovery, then a single ModemManager owner. Prevent concurrent direct modem control. Stop in reverse order and inhibit automatic retries after a failed prerequisite.
-4. Validate SIM state, registration, SMS, cellular data and voice individually. Confirm routing and carrier coverage separately. The offline build establishes no hardware result.
