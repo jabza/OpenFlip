@@ -34,8 +34,7 @@
     X(flight, 0, 0, 1) \
     X(hotspot, 0, 0, 1) \
     X(lock_after, 0, 0, 3)          /* closed for 0, 1, 5 or 15 minutes */ \
-    X(lock_notices, 1, 0, 1)        /* counts of what is waiting */ \
-    X(update_auto, 1, 0, 1)
+    X(lock_notices, 1, 0, 1)        /* counts of what is waiting */
 
 // Short texts. name, longest length in bytes.
 #define TEXTS(X) \

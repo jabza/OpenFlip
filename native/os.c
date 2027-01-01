@@ -18,6 +18,8 @@ static int64_t volume_until, closed_at;
 static int64_t rain_from;
 
 enum os_power os_power;
+struct update_snapshot os_update;
+void (*os_update_send)(enum update_request request);
 static const struct phone *phone;
 static int64_t last_now;
 

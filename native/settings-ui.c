@@ -20,7 +20,7 @@ enum page_id {
     P_ROOT, P_NETWORK, P_SOUND, P_DISPLAY, P_KEYS, P_LOCK, P_TIME, P_SYSTEM, P_HOTSPOT, P_TABLES,
     P_CHOICE = P_TABLES, P_ZONE, P_TOOL, P_LEVEL, P_TEXT, P_PIN, P_CLOCK, P_CODE, P_ABOUT, P_CONFIRM
 };
-enum kind { OPEN, TOGGLE, CHOICE, LEVEL, TEXT, DO, INFO };
+enum kind { OPEN, TOGGLE, CHOICE, LEVEL, TEXT, DO, INFO, UPDATE_NOW, UPDATE_AUTO };
 struct item {
     enum kind kind;
     const char *text;
@@ -107,6 +107,24 @@ static const char *no_data(void)
 static const char *no_pin(void) { return lock_enabled() ? NULL : "Set a PIN first"; }
 static const char *automatic(void) { return setting(SET_time_auto) ? "Turn automatic time off first" : NULL; }
 static const char *not_matrix(void) { return setting(SET_theme) == UI_MATRIX ? NULL : "Only in the Matrix theme"; }
+
+// --- Updates -----------------------------------------------------------------
+
+static const char *update_tag(void)
+{
+    static char out[23];
+    update_label(&os_update, out);
+    return out;
+}
+static const char *system_tag(void) { return os_update.state == UPDATE_READY ? "Update ready" : ""; }
+static const char *no_updates(void) { return os_update.known && os_update_send ? NULL : "Not available yet"; }
+// What OK does on the row.
+static const char *update_key(void)
+{
+    enum update_request action = update_action(&os_update);
+    return no_updates() ? NULL : action == UPDATE_CHECK ? "Check" : action == UPDATE_INSTALL ? "Download" :
+           action == UPDATE_RESTART ? "Restart" : NULL;
+}
 
 // --- PIN -------------------------------------------------------------------
 
@@ -284,10 +302,11 @@ static void code_draw(void)
 
 // --- Confirmations ---------------------------------------------------------
 
-static const struct question { enum ui_icon icon; const char *ask, *detail, *yes; enum os_power power; } questions[] = {
-    { UI_ICON_RESTART, "Restart the phone?", "It takes about half a minute.", "Restart", OS_RESTART },
-    { UI_ICON_POWER, "Power off?", "Calls, messages and alarms stop until you turn it on again.", "Power off", OS_POWER_OFF },
-    { UI_ICON_WARNING, "Erase everything?", "Contacts, messages, notes, sign-ins and settings are deleted. This can't be undone.", "Erase", OS_ERASE },
+static const struct question { enum ui_icon icon; const char *ask, *detail, *yes; enum os_power power; bool update; } questions[] = {
+    { UI_ICON_RESTART, "Restart the phone?", "It takes about half a minute.", "Restart", OS_RESTART, false },
+    { UI_ICON_POWER, "Power off?", "Calls, messages and alarms stop until you turn it on again.", "Power off", OS_POWER_OFF, false },
+    { UI_ICON_WARNING, "Erase everything?", "Contacts, messages, notes, sign-ins and settings are deleted. This can't be undone.", "Erase", OS_ERASE, false },
+    { UI_ICON_RESTART, "Restart to update?", "It takes about a minute. If the new version doesn't start, the old one comes back.", "Restart", OS_STAY_ON, true },
 };
 static const struct question *question;
 static void restart(int64_t now) { (void)now; question = &questions[0]; go(P_CONFIRM, NULL); }
@@ -324,7 +343,7 @@ static const struct item root[] = {
     { OPEN, "Home keys", P_KEYS, UI_ICON_SHORTCUT, NULL, NULL, NULL, NULL },
     { OPEN, "Lock", P_LOCK, UI_ICON_LOCK, NULL, NULL, NULL, NULL },
     { OPEN, "Time", P_TIME, UI_ICON_CLOCK, NULL, NULL, NULL, NULL },
-    { OPEN, "System", P_SYSTEM, UI_ICON_INFO, NULL, NULL, NULL, NULL },
+    { OPEN, "System", P_SYSTEM, UI_ICON_INFO, NULL, system_tag, NULL, NULL },
 };
 static const struct item network[] = {
     { .text = "Wi-Fi", .kind = TOGGLE, .id = SET_wifi, NO_ICON },
@@ -387,7 +406,8 @@ static const struct item times[] = {
 };
 static const struct item system_[] = {
     { .text = "Battery", .kind = INFO, .id = 0, NO_ICON, .tag = battery_tag },
-    { .text = "Auto-update", .kind = TOGGLE, .id = SET_update_auto, NO_ICON },
+    { .text = "Update", .kind = UPDATE_NOW, .id = 0, NO_ICON, .tag = update_tag, .blocked = no_updates },
+    { .text = "Auto-update", .kind = UPDATE_AUTO, .id = 0, NO_ICON, .blocked = no_updates },
     { .text = "About", .kind = OPEN, .id = P_ABOUT, NO_ICON },
     { .text = "Restart", .kind = DO, .id = 0, NO_ICON, .run = restart },
     { .text = "Power off", .kind = DO, .id = 0, NO_ICON, .run = power_off },
@@ -430,6 +450,7 @@ static void item_row(int i, struct ui_row *out, void *ctx)
     out->text = item->text;
     out->dim = item->blocked && item->blocked();
     if (item->kind == TOGGLE) out->mark = setting(item->id) ? UI_ON : UI_OFF;
+    else if (item->kind == UPDATE_AUTO) out->mark = os_update.automatic ? UI_ON : UI_OFF;
     else if (item->kind == CHOICE) out->tag = choice_name(item->more, choice_index(item->more, setting(item->id)));
     else if (item->kind == TEXT) out->tag = setting_text(item->id);
     else if (item->kind == LEVEL) {
@@ -484,6 +505,15 @@ static void open_item(const struct item *item, int64_t now)
         ui_editor_open(&editor, text, item->id == TEXT_hotspot_name ? 33 : TEXT_SIZE);
         if (item->id == TEXT_hotspot_password) editor.mode = UI_LOWER;
         go(P_TEXT, item);
+        break;
+    case UPDATE_AUTO:
+        os_update_send(os_update.automatic ? UPDATE_AUTOMATIC_OFF : UPDATE_AUTOMATIC_ON);
+        break;
+    case UPDATE_NOW:
+        if (update_action(&os_update) == UPDATE_RESTART) {
+            question = &questions[3];
+            go(P_CONFIRM, NULL);
+        } else if (update_key()) os_update_send(update_action(&os_update));
         break;
     case DO:
         item->run(now);
@@ -591,7 +621,8 @@ static bool page_key(enum handset_key key, int64_t now)
         if (open) home_key_set(p->before, list->selected < tool_count() ? tool_at(list->selected)->id : "");
         break;
     case P_CONFIRM:
-        if (key == HS_OK) os_power = question->power;
+        if (key == HS_OK && question->update) os_update_send(UPDATE_RESTART);
+        else if (key == HS_OK) os_power = question->power;
         open = key == HS_OK;
         break;
     case P_CODE: case P_ABOUT: open = false; break;
@@ -697,7 +728,9 @@ static void draw(int64_t now)
         p->list.count = t.count;
         ui_list_draw(&p->list, 1, item_row, &t);
         item = &t.items[p->list.selected];
-        ui_keys("Back", item->kind == TOGGLE ? setting(item->id) ? "Turn off" : "Turn on" :
+        bool on = item->kind == TOGGLE ? setting(item->id) : os_update.automatic;
+        ui_keys("Back", item->kind == TOGGLE || item->kind == UPDATE_AUTO ? on ? "Turn off" : "Turn on" :
+                item->kind == UPDATE_NOW ? update_key() :
                 item->kind == OPEN || item->kind == DO ? "Open" : item->kind == INFO ? NULL : "Change", NULL);
     } }
     if (note && now < note_until) ui_note(note);

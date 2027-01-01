@@ -16,7 +16,7 @@
 #include <unistd.h>
 
 enum { WIDTH = 240, HEIGHT = 320, INPUTS = 32 };
-static struct pollfd inputs[INPUTS + 2];
+static struct pollfd inputs[INPUTS + 1 + HANDSET_SERVICES];
 static bool gpio[INPUTS], dropped[INPUTS], closed, ready;
 static bool monotonic[INPUTS];
 static int64_t next_scan;
@@ -218,10 +218,10 @@ enum handset_key handset_poll(int timeout_ms)
 
 enum handset_key handset_poll_with_fd(int timeout_ms, int peer)
 {
-    return handset_poll_with_peers(timeout_ms, peer, (struct pollfd){ .fd = -1 });
+    return handset_poll_with_peers(timeout_ms, peer, NULL, 0);
 }
 
-enum handset_key handset_poll_with_peers(int timeout_ms, int web, struct pollfd phone)
+enum handset_key handset_poll_with_peers(int timeout_ms, int web, const struct pollfd *services, int services_count)
 {
     if (!ready) return HS_NONE;
     int64_t now = now_ms(), until = now + timeout_ms;
@@ -238,8 +238,9 @@ enum handset_key handset_poll_with_peers(int timeout_ms, int web, struct pollfd 
         if (timeout_ms >= 0 && until - now < wait)
             wait = now < until ? (int)(until - now) : 0;
         inputs[INPUTS] = (struct pollfd){ .fd = web, .events = POLLIN };
-        inputs[INPUTS + 1] = phone;
-        int count = poll(inputs, INPUTS + 2, key_wait(wait, now));
+        int others = services_count < HANDSET_SERVICES ? services_count : HANDSET_SERVICES;
+        for (int i = 0; i < others; ++i) inputs[INPUTS + 1 + i] = services[i];
+        int count = poll(inputs, (nfds_t)(INPUTS + 1 + others), key_wait(wait, now));
         if (count < 0 && errno != EINTR) return HS_NONE;
         bool idle = !count;
         bool draining = false;

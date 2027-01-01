@@ -320,6 +320,11 @@ static bool open_trial(struct phone *s, struct foreground *w, const char *path, 
 }
 #endif
 
+#ifndef OPENFLIP_NO_SYSTEM_BUS
+static struct update_client *updates;
+static void ask_update(enum update_request request) { update_client_send(updates, request); }
+#endif
+
 static int session(bool trial, bool quick, const char *socket_path)
 {
     // Only the RAM init on the verified Nokia board produces this summary.
@@ -350,6 +355,9 @@ static int session(bool trial, bool quick, const char *socket_path)
     struct phone s = {.page = SPLASH, .trial = trial, .quick = quick, .cell = PHONE_SNAPSHOT_UNKNOWN};
 #ifndef OPENFLIP_NO_SYSTEM_BUS
     struct phone_client *phone = phone_client_open();
+    updates = update_client_open();
+    os_update_send = ask_update;
+    int64_t next_update = 0;
 #endif
     struct foreground web = { .fd = -1 };
     unsigned duration = quick ? QUICK_SECONDS : TEST_SECONDS;
@@ -398,6 +406,15 @@ static int session(bool trial, bool quick, const char *socket_path)
         if (phone_client_update(phone, &s.cell) && !s.closed) {
             cached = false;
             next_frame = 0;
+        }
+        if (update_client_update(updates, &os_update)) {
+            cached = false;
+            next_frame = 0;
+        }
+        // The service may start later than this screen. Then it reports by itself.
+        if (!os_update.known && now >= next_update) {
+            ask_update(UPDATE_REFRESH);
+            next_update = now + 60000;
         }
 #endif
         if (web_interrupted(&web, &s, now)) { cached = false; next_frame = 0; }
@@ -598,12 +615,13 @@ static int session(bool trial, bool quick, const char *socket_path)
         if (web.retry_at && wake > web.retry_at) wake = web.retry_at;
         if (web.fd >= 0 && !web.painted && wake > web.deadline) wake = web.deadline;
         int wait = poll_delay(wake, monotonic_ms());
-        struct pollfd peer = { .fd = -1 };
+        struct pollfd peers[2] = { { .fd = -1 }, { .fd = -1 } };
 #ifndef OPENFLIP_NO_SYSTEM_BUS
-        wait = phone_client_poll(phone, &peer, wait);
+        wait = phone_client_poll(phone, &peers[0], wait);
+        wait = update_client_poll(updates, &peers[1], wait);
 #endif
         handset_digit_holds((web.painted && !s.closed && !s.call) || os_typing(&s));
-        enum handset_key key = handset_poll_with_peers(wait, web.fd, peer);
+        enum handset_key key = handset_poll_with_peers(wait, web.fd, peers, 2);
         if (key == HS_NONE) {
             if (web.fd < 0) continue;
             if (web_interrupted(&web, &s, monotonic_ms())) {
@@ -680,6 +698,8 @@ static int session(bool trial, bool quick, const char *socket_path)
 #endif
 #ifndef OPENFLIP_NO_SYSTEM_BUS
     phone_client_close(phone);
+    update_client_close(updates);
+    updates = NULL;
 #endif
     if (cover_ready) cover_close();
     handset_draw(NULL);

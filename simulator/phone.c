@@ -6,6 +6,8 @@
 #include "settings.h"
 #include "tones.h"
 #include "ui.h"
+#include "brand.h"
+#include "update/fake.h"
 #include <string.h>
 #include <time.h>
 
@@ -46,6 +48,7 @@ CALL("start") void start(double now)
     os_init();
     fake_saved = page_save;
     started = (int64_t)now;
+    fake_update_start(OPENFLIP_VERSION);
     phone.power = (struct power_snapshot){ .present = 1, .capacity = 74, .voltage_uv = 3900000 };
     phone.cell = (struct phone_snapshot){ .known = true, .available = true, .modem = 3, .registration = 1, .sim = 2, .signal = 80 };
 }
@@ -98,8 +101,10 @@ CALL("draw") double draw(double at)
     bool rains = os_rains(&phone);
     if (rains && !rained) os_rain_start(now);
     rained = rains;
+    bool updating = fake_update_tick(now);
     os_draw(&phone, now);
     int64_t next = rains ? now + OS_RAIN_MS : os_next(&phone, now);
+    if (updating && next > now + 200) next = now + 200;
     return next == APP_IDLE ? 1e15 : (double)next;
 }
 

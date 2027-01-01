@@ -6,6 +6,7 @@
 #include "power.h"
 #include "phone/client.h"
 #include "ui.h"
+#include "update/client.h"
 
 enum { WIDTH = UI_W, MAIN_H = UI_H, COVER_H = UI_COVER_H };
 enum page { HOME, TOOLS, CAMERA, TOOL, SPLASH, PROBE, DIAL, CONFIRM_OFF, APP };
@@ -59,6 +60,10 @@ int64_t os_now(void);                      // The time of the last key or draw
 // What the owner confirmed in Settings or the power question. The shell acts.
 enum os_power { OS_STAY_ON, OS_POWER_OFF, OS_RESTART, OS_ERASE };
 extern enum os_power os_power;
+// What the update service last said. The shell fills it in and sets the way
+// to ask for something. Without one, Settings says that it isn't available.
+extern struct update_snapshot os_update;
+extern void (*os_update_send)(enum update_request request);
 
 // True if the screen changed. Lid events arrive as keys.
 bool os_key(struct phone *s, enum handset_key key, int64_t now);

@@ -7,6 +7,7 @@
 #include "os.h"
 #include "platform.h"
 #include "settings.h"
+#include "update/fake.h"
 #include <lvgl.h>
 #include <stdio.h>
 #include <stdlib.h>
@@ -301,6 +302,44 @@ static void preferences(void)
     puts("OPENFLIP_SETTINGS_OK");
 }
 
+static void updates(void)
+{
+    struct phone s = { .page = HOME };
+    // Without the service nothing happens. With it, each OK is the next step.
+    press(&s, "udddddd" "oddo", 0);
+    CHECK(!os_update.known);
+    fake_update_start("1.0.0");
+    press(&s, "o", 3000);
+    CHECK(!os_update.automatic);
+    press(&s, "ouo", 3200);
+    CHECK(os_update.automatic && os_update.state == UPDATE_CHECKING);
+    fake_update_tick(6000);
+    CHECK(os_update.state == UPDATE_AVAILABLE);
+    press(&s, "o", 7000);
+    fake_update_tick(10000);
+    frame(&s, "settings-update", 10000);
+    press(&s, "o", 10100); // Nothing to do meanwhile
+    CHECK(os_update.state == UPDATE_DOWNLOADING && os_update.progress == 50);
+    fake_update_tick(20000);
+    fake_update_tick(30000);
+    CHECK(os_update.state == UPDATE_READY && !os_power);
+    press(&s, "e", 31000);
+    frame(&s, "home-update", 32000);
+    // Never without asking first.
+    press(&s, "udddddd" "odo", 33000);
+    frame(&s, "settings-restart", 35000);
+    CHECK(!os_power);
+    press(&s, "b", 36000);
+    CHECK(!os_power);
+    press(&s, "oo", 37000);
+    CHECK(os_power == OS_RESTART);
+    os_power = OS_STAY_ON;
+    os_update = (struct update_snapshot){0};
+    os_update_send = NULL;
+    settings_reset();
+    puts("OPENFLIP_UPDATE_UI_OK");
+}
+
 // Any key at any moment, and every screen that it leads to must draw.
 static void monkey(int steps)
 {
@@ -359,6 +398,7 @@ void os_test(bool frames)
     power();
     lock();
     preferences();
+    updates();
     themes();
     monkey(4000);
     struct phone s = { .page = PROBE };

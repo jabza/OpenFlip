@@ -8,6 +8,8 @@
 #include <string.h>
 #include <time.h>
 
+#define COUNT(a) ((int)(sizeof(a) / sizeof((a)[0])))
+
 // Kept by name: an update may move a tool, and a build may lack one.
 static char keys[HOME_KEYS][16];
 static bool loaded;
@@ -84,18 +86,19 @@ int home_clock(int y, int64_t now)
 bool home_alerts(int bottom)
 {
     int missed = ui_status.missed, unread = ui_status.unread, y = bottom - ALERTS_H;
-    if (missed < 1 && unread < 1) return false;
+    bool update = missed < 1 && unread < 1 && os_update.state == UPDATE_READY;
+    if (missed < 1 && unread < 1 && !update) return false;
     ui_fill(0, y, UI_W, ALERTS_H, UI_BG);
     ui_fill(0, y, UI_W, 1, UI_LINE);
-    char text[2][20];
+    char text[3][20] = { "", "", "Update ready" };
     snprintf(text[0], sizeof *text, "%d missed", missed > 99 ? 99 : missed);
     snprintf(text[1], sizeof *text, "%d new", unread > 99 ? 99 : unread);
-    const enum ui_icon icons[] = { UI_ICON_CALL_MISSED, UI_ICON_MESSAGES };
-    bool shown[] = { missed > 0, unread > 0 };
+    const enum ui_icon icons[] = { UI_ICON_CALL_MISSED, UI_ICON_MESSAGES, UI_ICON_RESTART };
+    bool shown[] = { missed > 0, unread > 0, update };
     int total = -16;
-    for (int i = 0; i < 2; ++i) if (shown[i]) total += 30 + ui_width(UI_SMALL, text[i]) + 16;
+    for (int i = 0; i < COUNT(icons); ++i) if (shown[i]) total += 30 + ui_width(UI_SMALL, text[i]) + 16;
     int x = (UI_W - total) / 2;
-    for (int i = 0; i < 2; ++i) {
+    for (int i = 0; i < COUNT(icons); ++i) {
         if (!shown[i]) continue;
         int w = ui_width(UI_SMALL, text[i]);
         ui_icon(x, y + 3, UI_M, icons[i], UI_ACCENT);
