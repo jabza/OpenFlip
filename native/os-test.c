@@ -1,0 +1,289 @@
+// The screens and the way between them, on a virtual clock. Runs on the PC,
+// in the ARM emulator and on the phone. With a folder name as the prefix it
+// also writes each frame for scripts/frame-png.py.
+#include "os-test.h"
+#include "home.h"
+#include "lock.h"
+#include "os.h"
+#include "platform.h"
+#include "settings.h"
+#include <lvgl.h>
+#include <stdio.h>
+#include <stdlib.h>
+#include <string.h>
+
+#define CHECK(expr) do { if (!(expr)) { fprintf(stderr, "Screen test failed at %d: %s\n", __LINE__, #expr); exit(1); } } while (0)
+static bool dump;
+
+bool save_frame(const char *name, bool cover)
+{
+    char path[80];
+    snprintf(path, sizeof path, "%s.rgb565", name);
+    FILE *file = fopen(path, "wb");
+    if (!file) return false;
+    size_t count = UI_W * (cover ? UI_COVER_H : UI_H);
+    bool ok = fwrite(ui_frame(), sizeof(uint16_t), count, file) == count;
+    return fclose(file) == 0 && ok;
+}
+
+static unsigned hash(const struct phone *s, const char *name)
+{
+    int count = UI_W * (s->closed ? UI_COVER_H : UI_H), lit = 0;
+    const uint16_t *pixels = ui_frame();
+    unsigned hash = 2166136261u;
+    for (int i = 0; i < count; ++i) {
+        lit += pixels[i] != pixels[0];
+        hash = (hash ^ pixels[i]) * 16777619u;
+    }
+    CHECK(lit > 200 && lit < count*3/5);
+    if (dump) CHECK(save_frame(name, s->closed));
+    printf("LVGL %s %08x\n", name, hash);
+    return hash;
+}
+
+static unsigned frame(const struct phone *s, const char *name, int64_t now)
+{
+    os_draw(s, now);
+    return hash(s, name);
+}
+
+static void press(struct phone *s, const char *keys, int64_t now)
+{
+    for (; *keys; ++keys) {
+        enum handset_key key = *keys == 'u' ? HS_UP : *keys == 'd' ? HS_DOWN : *keys == 'l' ? HS_LEFT :
+            *keys == 'r' ? HS_RIGHT : *keys == 'o' ? HS_OK : *keys == 'b' ? HS_BACK : *keys == 'e' ? HS_END :
+            *keys == '<' ? HS_LEFT_SOFT : *keys == '>' ? HS_RIGHT_SOFT : HS_DIGIT_0 + *keys - '0';
+        CHECK(os_key(s, key, now));
+        now += 500;
+    }
+}
+
+static void splash(void)
+{
+    struct phone s = { .page = SPLASH };
+    int age = 0, next, n = 0;
+    while ((next = os_splash(age)) < OS_SPLASH_MS) {
+        char name[16];
+        snprintf(name, sizeof name, "type-%02d", n++);
+        if (dump) hash(&s, name);
+        CHECK(next > age);
+        age = next;
+    }
+    unsigned lit = hash(&s, "splash"); // The cursor ends lit, as the bootloader draws it.
+    os_splash(1200);
+    CHECK(hash(&s, "splash-blink") != lit);
+}
+
+static void home(void)
+{
+    struct phone s = { .page = HOME };
+    unsigned still = frame(&s, "home", 1000), rain = frame(&s, "rain", 3442);
+    CHECK(os_rains(&s) && still != rain);
+    ui_status.missed = 1;
+    ui_status.unread = 2;
+    CHECK(frame(&s, "home-waiting", 3442) != rain);
+    // The moving streams must never run over the line of alerts.
+    static uint16_t line[ALERTS_H * UI_W];
+    const uint16_t *at = ui_frame() + (UI_BOTTOM - ALERTS_H) * UI_W;
+    memcpy(line, at, sizeof line);
+    for (int i = 1; i < 60; ++i) os_rain(&s, 3442 + i*OS_RAIN_MS);
+    CHECK(!memcmp(line, at, sizeof line));
+    s.closed = true;
+    unsigned cover = frame(&s, "cover-waiting", 3442);
+    ui_status.missed = ui_status.unread = 0;
+    CHECK(frame(&s, "cover-home", 3442) != cover);
+    s.closed = false;
+    setting_set(SET_rain, 2);
+    CHECK(!os_rains(&s) && frame(&s, "home-still", 3442) != rain);
+    setting_set(SET_rain, 0);
+
+    // Every shortcut, and back to Home.
+    press(&s, "o", 0);
+    CHECK(s.page == TOOLS);
+    press(&s, "be", 0);
+    CHECK(s.page == HOME);
+    press(&s, "u", 0);
+    CHECK(s.page == APP && s.app[0] == &settings_app);
+    press(&s, "b", 0);
+    CHECK(s.page == HOME && !s.app[0]);
+    home_key_set(HOME_LEFT, "stopwatch");
+    press(&s, "l", 0);
+    CHECK(s.app[0] == &stopwatch_app);
+    press(&s, "e", 0);
+    home_key_set(HOME_LEFT, "gone-from-this-build");
+    CHECK(!os_key(&s, HS_LEFT, 0) && s.page == HOME);
+    home_key_set(HOME_LEFT, "messages");
+
+    press(&s, "09", 5500);
+    CHECK(s.page == DIAL && !strcmp(s.number, "09"));
+    press(&s, "b", 5700);
+    CHECK(!strcmp(s.number, "0"));
+    press(&s, "e", 5800);
+    puts("OPENFLIP_HANDSET_UI_OK");
+}
+
+static void launcher(void)
+{
+    struct phone s = { .page = HOME };
+    int count = tool_count();
+    CHECK(count > 6 && !tool_at(count) && !tool_at(-1) && tool_find("stopwatch") >= 0);
+    press(&s, "o", 0);
+    CHECK(s.selection == 0);
+    unsigned first = frame(&s, "tools", 0);
+    press(&s, "d", 0);
+    CHECK(s.selection == 1 && frame(&s, "tools-2", 0) != first);
+    press(&s, "uu", 0);
+    CHECK(s.selection == count - 1);
+    frame(&s, "tools-end", 0);
+    press(&s, "dl", 0);
+    CHECK(s.page == HOME && s.selection == 0);
+    press(&s, "o", 0);
+    CHECK(frame(&s, "tools", 0) == first);
+    press(&s, "b", 0);
+
+    // A tool keeps running behind the lid and a call, and returns unchanged.
+    s.selection = tool_find("stopwatch");
+    press(&s, "oo", 0);
+    CHECK(s.page == APP && s.app[0] == &stopwatch_app);
+    CHECK(os_key(&s, HS_OK, 1000) && os_next(&s, 1000) == 1100);
+    CHECK(os_key(&s, HS_CLOSED, 1200) && s.closed && !os_key(&s, HS_OK, 1300));
+    CHECK(os_key(&s, HS_OPENED, 1400) && os_next(&s, 1400) == 1500);
+    CHECK(os_key(&s, HS_OK, 6000));
+    unsigned paused = frame(&s, "stopwatch", 6000);
+    os_ring(&s);
+    frame(&s, "call-in", 6100);
+    s.closed = true;
+    frame(&s, "cover-call", 6100);
+    s.closed = false;
+    CHECK(os_key(&s, HS_RIGHT_SOFT, 6200) && s.call == CONNECTED);
+    frame(&s, "call", 6200);
+    CHECK(os_key(&s, HS_END, 6300) && !s.call && frame(&s, "restored", 6400) == paused);
+    press(&s, ">", 7000);
+    CHECK(frame(&s, "stopwatch-zero", 7100) != paused);
+    press(&s, "<", 7200);
+    CHECK(s.page == TOOLS && !s.app[0]);
+    press(&s, "b", 7300);
+    CHECK(s.page == HOME);
+}
+
+// Web tools only claim the screen while it is theirs.
+static void web(void)
+{
+    struct phone s = { .page = TOOLS, .selection = tool_find("whatsapp") };
+    CHECK(s.selection >= 0 && web_intent(&s).mode == WEB_NONE);
+    press(&s, "o", 0);
+    CHECK(web_intent(&s).mode == WEB_STANDALONE && web_intent(&s).profile == tool_at(s.selection)->web);
+    frame(&s, "web-offline", 0);
+    s.web_open = true;
+    frame(&s, "web-opening", 0);
+    s.closed = true;
+    CHECK(web_intent(&s).mode == WEB_NONE);
+    s.closed = false;
+    os_ring(&s);
+    CHECK(web_intent(&s).mode == WEB_NONE);
+    os_hang_up(&s);
+    s.locked = true;
+    CHECK(web_intent(&s).mode == WEB_NONE);
+    s.locked = false;
+    CHECK(web_intent(&s).mode == WEB_STANDALONE);
+    press(&s, "b", 0);
+    CHECK(s.page == TOOLS && web_intent(&s).mode == WEB_NONE);
+    s.selection = tool_find("browser");
+    press(&s, "o", 0);
+    CHECK(web_intent(&s).mode == WEB_BROWSER && !web_intent(&s).profile);
+    puts("OPENFLIP_WHATSAPP_ROUTE_OK\nOPENFLIP_UBER_ROUTE_OK\nOPENFLIP_WEB_TOOLS_OK");
+}
+
+static void power(void)
+{
+    struct phone s = { .page = HOME };
+    press(&s, "e", 0);
+    CHECK(s.page == HOME);
+    s.trial = true;
+    press(&s, "oe", 1000);
+    CHECK(s.page == HOME && !os_key(&s, HS_POWER, 1600)); // The same press again.
+    CHECK(os_key(&s, HS_POWER, 2000) && s.page == CONFIRM_OFF);
+    frame(&s, "power-off", 2100);
+    CHECK(!os_key(&s, HS_END, 2100) && !os_key(&s, HS_RIGHT_SOFT, 2100) && !s.confirmed_off);
+    press(&s, "b", 2200);
+    press(&s, "e", 3000);
+    CHECK(s.page == CONFIRM_OFF && os_key(&s, HS_CLOSED, 3100) && s.page == HOME);
+    CHECK(!os_key(&s, HS_OK, 3200) && os_key(&s, HS_OPENED, 3300));
+    press(&s, "eo", 4000);
+    CHECK(s.confirmed_off);
+    puts("OPENFLIP_TRIAL_UI_OK");
+}
+
+static void lock(void)
+{
+    struct phone s = { .page = HOME };
+    os_wake(&s);
+    CHECK(!s.locked);
+    CHECK(!lock_set("123") && !lock_enabled() && lock_set("2468") && lock_enabled());
+    s.selection = tool_find("stopwatch");
+    press(&s, "oo", 0);
+    CHECK(os_key(&s, HS_CLOSED, 100) && !s.locked && os_key(&s, HS_OPENED, 200) && s.locked);
+    frame(&s, "lock", 200);
+    press(&s, "13", 300);
+    frame(&s, "lock-pin", 300);
+    // The app behind the lock neither draws, types nor gets a key.
+    CHECK(s.app[0] == &stopwatch_app && !os_typing(&s) && !os_rains(&s));
+    press(&s, "57", 400);
+    CHECK(s.locked);
+    frame(&s, "lock-wrong", 1000);
+    press(&s, "2468", 1000);
+    CHECK(!s.locked && s.page == APP);
+    // Five wrong PINs start a wait, also for the right one.
+    CHECK(os_key(&s, HS_CLOSED, 4000) && os_key(&s, HS_OPENED, 4001) && s.locked);
+    for (int i = 0; i < 5; ++i) press(&s, "1111", 5000 + i*2000);
+    frame(&s, "lock-wait", 15000);
+    CHECK(!os_key(&s, HS_DIGIT_2, 15000) && s.locked && lock_next(15000) != APP_IDLE);
+    press(&s, "2468", 45000);
+    CHECK(!s.locked);
+    setting_set(SET_lock_after, 1);
+    CHECK(os_key(&s, HS_CLOSED, 50000) && os_key(&s, HS_OPENED, 109000) && !s.locked);
+    CHECK(os_key(&s, HS_CLOSED, 110000) && os_key(&s, HS_OPENED, 170000) && s.locked);
+    setting_set(SET_lock_after, 0);
+    lock_clear();
+    CHECK(!lock_enabled());
+    puts("OPENFLIP_LOCK_OK");
+}
+
+static void themes(void)
+{
+    static const char *const names[] = { "home", "one-bit", "minimal" };
+    struct phone s = { .page = HOME };
+    unsigned before = 0;
+    for (int i = 0; i < UI_THEMES; ++i) {
+        char name[32];
+        setting_set(SET_theme, i);
+        unsigned now = frame(&s, names[i], 1000);
+        CHECK(now != before);
+        before = now;
+        s.page = TOOLS;
+        snprintf(name, sizeof name, "%s-tools", names[i]);
+        frame(&s, name, 1000);
+        s.page = HOME;
+        s.closed = true;
+        snprintf(name, sizeof name, "cover-%s", names[i]);
+        frame(&s, name, 1000);
+        s.closed = false;
+    }
+    setting_set(SET_theme, 0);
+}
+
+void os_test(bool frames)
+{
+    dump = frames;
+    splash();
+    home();
+    launcher();
+    web();
+    power();
+    lock();
+    themes();
+    struct phone s = { .page = PROBE };
+    frame(&s, "probe", 0);
+    CHECK(lv_mem_test() == LV_RESULT_OK);
+    puts("OPENFLIP_LVGL_OK");
+}

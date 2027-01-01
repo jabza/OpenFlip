@@ -49,3 +49,8 @@ int64_t fake_wake;
 void alert_play(enum alert alert) { if (alert >= fake_alert) fake_alert = alert; }
 void alert_stop(void) { fake_alert = ALERT_NONE; }
 void wake_at(int64_t wall_ms) { fake_wake = wall_ms; }
+
+void random_bytes(void *out, int size)
+{
+    for (unsigned char *p = out; size--; ++p) *p = (unsigned char)(rand() >> 4);
+}

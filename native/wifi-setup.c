@@ -17,7 +17,7 @@
 #include <time.h>
 #include <unistd.h>
 
-LV_FONT_DECLARE(ink_16)
+LV_FONT_DECLARE(ui_ink_16)
 
 enum { BLACK = 0x000000, INK = 0xbcffba, GREEN = 0x31ff48, DIM = 0x83bb8a,
        RULE = 0x206930, FIELD = 0x081f0c, ALERT = 0xff8375 };
@@ -205,7 +205,7 @@ static void label(int x, int y, int width, lv_text_align_t align, unsigned color
     lv_obj_set_pos(o, x, y);
     lv_obj_set_size(o, width, 16);
     lv_label_set_long_mode(o, LV_LABEL_LONG_CLIP);
-    lv_obj_set_style_text_font(o, &ink_16, 0);
+    lv_obj_set_style_text_font(o, &ui_ink_16, 0);
     lv_obj_set_style_text_align(o, align, 0);
     lv_obj_set_style_text_color(o, lv_color_hex(color), 0);
     lv_label_set_text(o, text);

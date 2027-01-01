@@ -22,3 +22,6 @@ void alert_stop(void);
 
 // Wake the phone from standby at this wall time. One pending time, 0 clears.
 void wake_at(int64_t wall_ms);
+
+// From the kernel's generator. For salts and keys.
+void random_bytes(void *out, int size);

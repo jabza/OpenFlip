@@ -1,0 +1,379 @@
+#include "os.h"
+#include "home.h"
+#include "lock.h"
+#include "platform.h"
+#include "settings.h"
+#include <stdio.h>
+#include <string.h>
+
+#define COUNT(a) ((int)(sizeof(a) / sizeof((a)[0])))
+#include "mark.h"
+#include "rain.h"
+
+enum { VOLUME_MS = 1500, CALLING_H = 36 };
+void (*os_draw_scanner)(void);
+static const struct app *requested;
+static struct ui_list tools;
+static int64_t volume_until, closed_at;
+static int64_t rain_from;
+
+void app_go(const struct app *app) { requested = app; }
+
+static int depth(const struct phone *s)
+{
+    int n = 0;
+    while (n < COUNT(s->app) && s->app[n]) ++n;
+    return n;
+}
+
+static void leave(struct phone *s, int keep)
+{
+    for (int open = depth(s); open > keep; --open) {
+        if (s->app[0]->close) s->app[0]->close();
+        memmove(s->app, s->app + 1, sizeof s->app - sizeof *s->app);
+        s->app[COUNT(s->app)-1] = NULL;
+    }
+    if (!s->app[0] && s->page == APP) s->page = s->app_origin;
+}
+
+void os_leave_apps(struct phone *s) { leave(s, 0); }
+
+static void open_app(struct phone *s, const struct app *app, int64_t now)
+{
+    if (s->page != APP) {
+        leave(s, 0);
+        s->app_origin = s->page;
+    } else if (depth(s) == COUNT(s->app)) return; // Too deep to return from.
+    memmove(s->app + 1, s->app, sizeof s->app - sizeof *s->app);
+    s->app[0] = app;
+    s->page = APP;
+    if (app->open) app->open(now);
+}
+
+static bool app_key(struct phone *s, enum handset_key key, int64_t now)
+{
+    requested = NULL;
+    enum app_action action = s->app[0]->key(key, now);
+    if (action == APP_BACK) leave(s, depth(s) - 1);
+    if (requested) open_app(s, requested, now);
+    return action != APP_IGNORED || requested;
+}
+
+bool os_open(struct phone *s, int index, int64_t now)
+{
+    const struct tool *t = tool_at(index);
+    if (!t) return false;
+    // Home remembers the place in Tools, also for a tool opened by its key.
+    s->selection = index;
+    if (t->kind == TOOL_APP) open_app(s, t->app, now);
+    else if (t->kind == TOOL_CAMERA) { s->app_origin = s->page; s->page = CAMERA; }
+    else { s->app_origin = s->page; s->page = TOOL; }
+    return true;
+}
+
+struct web_intent web_intent(const struct phone *s)
+{
+    const struct tool *t = tool_at(s->selection);
+    if (t && s->page == TOOL && !s->closed && !s->locked && !s->call) {
+        if (t->kind == TOOL_BROWSER) return (struct web_intent){WEB_BROWSER, NULL};
+        if (t->kind == TOOL_WEB) return (struct web_intent){WEB_STANDALONE, t->web};
+    }
+    return (struct web_intent){0};
+}
+
+void os_ring(struct phone *s) { if (!s->call) s->call = RINGING; }
+void os_wake(struct phone *s)
+{
+    s->locked = lock_enabled();
+    lock_show();
+}
+void os_hang_up(struct phone *s) { s->call = IDLE; }
+bool os_typing(const struct phone *s)
+{
+    return !s->closed && !s->locked && !s->call && s->page == APP && s->app[0]->typing && s->app[0]->typing();
+}
+
+static bool lid(struct phone *s, bool closed, int64_t now)
+{
+    static const int minutes[] = { 0, 1, 5, 15 };
+    if (closed && !s->closed) closed_at = now;
+    if (!closed && s->closed && !s->locked && lock_enabled() &&
+        now - closed_at >= minutes[setting(SET_lock_after)] * 60000LL) {
+        s->locked = true;
+        lock_show();
+    }
+    s->closed = closed;
+    volume_until = 0;
+    if (s->page == CONFIRM_OFF) s->page = HOME;
+    return true;
+}
+
+static bool volume(enum handset_key key, int64_t now)
+{
+    // The first press only shows the level, so a look doesn't change it.
+    if (now < volume_until) setting_set(SET_ring_volume, setting(SET_ring_volume) + (key == HS_VOLUME_UP ? 10 : -10));
+    volume_until = now + VOLUME_MS;
+    return true;
+}
+
+static bool tools_key(struct phone *s, enum handset_key key, int64_t now)
+{
+    if (key == HS_OK || key == HS_RIGHT) return os_open(s, s->selection, now);
+    if (key == HS_LEFT_SOFT || key == HS_BACK || key == HS_LEFT) {
+        s->page = HOME;
+        return true;
+    }
+    tools.count = tool_count();
+    tools.selected = s->selection;
+    if (!ui_list_key(&tools, key)) return false;
+    s->selection = tools.selected;
+    return true;
+}
+
+static bool dial_key(struct phone *s, enum handset_key key)
+{
+    size_t n = strlen(s->number);
+    if ((key == HS_BACK || key == HS_RIGHT_SOFT) && n) s->number[n-1] = 0;
+    else if (key == HS_BACK || key == HS_LEFT_SOFT) s->page = HOME;
+    else if (n < sizeof s->number - 1 && ((key >= HS_DIGIT_0 && key <= HS_DIGIT_9) || key == HS_STAR || key == HS_HASH)) {
+        s->number[n] = (char)(key == HS_STAR ? '*' : key == HS_HASH ? '#' : '0' + key - HS_DIGIT_0);
+        s->number[n+1] = 0;
+    }
+    return true;
+}
+
+static bool home_key(struct phone *s, enum handset_key key, int64_t now)
+{
+    if ((key >= HS_DIGIT_0 && key <= HS_DIGIT_9) || key == HS_STAR || key == HS_HASH || key == HS_CALL) {
+        s->number[0] = 0;
+        s->page = DIAL;
+        return dial_key(s, key);
+    }
+    enum home_key shortcut;
+    switch (key) {
+    case HS_OK: case HS_LEFT_SOFT: case HS_DOWN: s->page = TOOLS; return true;
+    case HS_UP: shortcut = HOME_UP; break;
+    case HS_LEFT: shortcut = HOME_LEFT; break;
+    case HS_RIGHT: shortcut = HOME_RIGHT; break;
+    case HS_RIGHT_SOFT: shortcut = HOME_SOFT; break;
+    default: return false;
+    }
+    return os_open(s, home_key_tool(shortcut), now);
+}
+
+bool os_key(struct phone *s, enum handset_key key, int64_t now)
+{
+    if (key == HS_NONE) return false;
+    if (key == HS_CLOSED || key == HS_OPENED) return lid(s, key == HS_CLOSED, now);
+    if (s->closed) return false;
+    if (s->call) {
+        if (key == HS_LEFT_SOFT || key == HS_END || key == HS_POWER) s->call = IDLE;
+        else if (s->call == RINGING && (key == HS_RIGHT_SOFT || key == HS_CALL || key == HS_OK)) s->call = CONNECTED;
+        else return false;
+        return true;
+    }
+    if (s->locked) {
+        enum lock_event event = lock_key(key, now);
+        if (event == LOCK_OPEN) s->locked = false;
+        return event != LOCK_IGNORED;
+    }
+    if (key == HS_VOLUME_UP || key == HS_VOLUME_DOWN) return volume(key, now);
+    if (s->trial && s->page == CONFIRM_OFF) {
+        if (key == HS_BACK || key == HS_LEFT_SOFT || key == HS_LEFT) s->page = HOME;
+        else if (key == HS_OK) s->confirmed_off = true;
+        else return false; // Only the centre key can confirm.
+        return true;
+    }
+    if (key == HS_END || key == HS_POWER) {
+        // The GPIO End and PMIC power inputs can report the same press.
+        if (s->trial && now < s->end_guard) return false;
+        s->end_guard = now + 400;
+        bool home = s->page == HOME;
+        leave(s, 0);
+        s->page = home && s->trial ? CONFIRM_OFF : HOME;
+        return true;
+    }
+    switch (s->page) {
+    case HOME: return home_key(s, key, now);
+    case TOOLS: return tools_key(s, key, now);
+    case DIAL: return dial_key(s, key);
+    case APP: return app_key(s, key, now);
+    case CAMERA: case TOOL:
+        if (key != HS_BACK && key != HS_LEFT && key != HS_LEFT_SOFT) return false;
+        s->page = s->app_origin;
+        return true;
+    default: return false;
+    }
+}
+
+bool os_rains(const struct phone *s)
+{
+    return setting(SET_theme) == UI_MATRIX && setting(SET_rain) != 2 && !s->call &&
+           (s->closed || (s->page == HOME && !s->locked));
+}
+
+void os_rain_start(int64_t now)
+{
+    raining = false;
+    rain_from = now;
+}
+
+// The line of alerts sits on top of the moving streams. Put it back each time.
+static uint16_t strip[UI_W * CALLING_H];
+static int strip_y, strip_h;
+
+void os_rain(const struct phone *s, int64_t now)
+{
+    falling = setting(SET_rain) == 1;
+    rain(ui_frame(), (uint32_t)(now - rain_from), s->closed);
+    memcpy(ui_frame() + strip_y*UI_W, strip, sizeof *strip * UI_W * strip_h);
+}
+
+static void fill_status(const struct phone *s)
+{
+    const struct power_snapshot *p = &s->power;
+    bool high = power_above_design(p);
+    ui_status.battery = p->capacity >= 0 && p->capacity <= 100 && p->present != 0 ? p->capacity : -1;
+    ui_status.charging = p->usb_online == 1 || p->status == POWER_CHARGING;
+    ui_status.signal = s->cell.signal < 0 || !s->cell.known ? -1 : (s->cell.signal + 24) / 25;
+    ui_status.silent = setting(SET_profile) != 0;
+    ui_status.flight = setting(SET_flight);
+    ui_status.notice = high ? p->usb_online == 1 ? "UNPLUG USB" : "HIGH VOLTAGE" : s->notice;
+    ui_status.notice_alert = high;
+}
+
+static void tool_row(int i, struct ui_row *out, void *ctx)
+{
+    (void)ctx;
+    out->icon = tool_at(i)->icon;
+    out->text = tool_at(i)->name;
+}
+
+static void draw_home(const struct phone *s, int64_t now)
+{
+    bool matrix = os_rains(s);
+    const struct tool *soft = tool_at(home_key_tool(HOME_SOFT));
+    if (!matrix) home_clock(s->closed ? 52 : 86, now);
+    else clock_text(rain_time, sizeof rain_time, now);
+    int bottom = s->closed ? UI_COVER_H : UI_BOTTOM;
+    bool alerts = home_alerts(bottom);
+    strip_h = alerts ? ALERTS_H : 0;
+    strip_y = bottom - ALERTS_H;
+    if (s->closed) return;
+    char date[28];
+    date_text(date, sizeof date, now, true);
+    ui_keys("Tools", matrix ? date : NULL, soft ? soft->name : NULL);
+}
+
+static void draw_volume(void)
+{
+    int y = UI_BOTTOM - CALLING_H, level = setting(SET_ring_volume);
+    ui_fill(0, y, UI_W, CALLING_H, UI_BG);
+    ui_fill(0, y, UI_W, 1, UI_LINE);
+    ui_icon(UI_PAD, y + 7, UI_M, level ? UI_ICON_VOLUME : UI_ICON_MUTE, UI_ACCENT);
+    ui_bar(UI_PAD + 34, y + 13, UI_W - 2*UI_PAD - 34, 12, level, 100);
+    strip_y = y;
+    strip_h = CALLING_H;
+}
+
+static void draw_page(const struct phone *s, int64_t now)
+{
+    const struct tool *t = tool_at(s->selection);
+    switch (s->page) {
+    case TOOLS:
+        tools.count = tool_count();
+        tools.selected = s->selection;
+        ui_list_draw(&tools, 1, tool_row, NULL);
+        ui_keys("Back", "Open", NULL);
+        break;
+    case CAMERA:
+        if (s->camera == VIEW_LIVE) ui_keys("Back", "Capture", NULL);
+        else if (s->camera == VIEW_REVIEW) ui_keys("Back", "Retake", NULL);
+        else {
+            ui_empty(UI_ICON_CAMERA, s->camera == VIEW_OPENING ? "Opening camera" : "Camera unavailable", NULL);
+            ui_keys("Back", s->camera == VIEW_ERROR ? "Retry" : NULL, NULL);
+        }
+        break;
+    case TOOL:
+        if (t->kind == TOOL_QR) {
+            ui_keys("Back", s->camera == VIEW_LIVE ? NULL : "Scan again", NULL);
+            if (os_draw_scanner) os_draw_scanner();
+            else ui_empty(UI_ICON_QR, "Camera unavailable", NULL);
+        } else {
+            // A failed launch ends here too. Never draw a page that isn't loaded.
+            ui_empty(t->icon, t->name, s->web_open ? "Opening..." : "No connection");
+            ui_keys("Back", NULL, NULL);
+        }
+        break;
+    case DIAL:
+        ui_text(UI_PAD, 120, UI_W - 2*UI_PAD, UI_CENTRE, UI_BOLD, UI_INK, s->number);
+        ui_text(UI_PAD, 160, UI_W - 2*UI_PAD, UI_CENTRE, UI_SMALL, UI_MUTED, "No service");
+        ui_keys("Back", NULL, *s->number ? "Delete" : NULL);
+        break;
+    case CONFIRM_OFF:
+        ui_confirm(UI_ICON_POWER, "Power off?", "Calls, messages and alarms stop until you turn it on again.");
+        ui_keys("Back", "Power off", NULL);
+        break;
+    case APP: s->app[0]->draw(now); break;
+    case PROBE:
+        ui_text(0, 60, UI_W, UI_CENTRE, UI_BOLD, UI_INK, "OpenFlip " OPENFLIP_VERSION);
+        ui_text(0, 92, UI_W, UI_CENTRE, UI_BODY, UI_ACCENT, "Nokia 2720 Flip");
+        ui_para(UI_PAD, 150, UI_W - 2*UI_PAD, UI_CENTRE, UI_BODY, UI_INK,
+                "Press a key, then close and reopen the lid. Watch the bar above.");
+        ui_text(0, 262, UI_W, UI_CENTRE, UI_SMALL, UI_MUTED, "Powers off after 2 minutes");
+        break;
+    default: break;
+    }
+}
+
+void os_draw(const struct phone *s, int64_t now)
+{
+    if (s->page == SPLASH) return;
+    ui_theme(setting(SET_theme), setting(SET_large_text));
+    fill_status(s);
+    strip_h = 0;
+    const char *title = NULL;
+    if (!s->closed && !s->call && !s->locked)
+        title = s->page == TOOLS ? "Tools" : s->page == CAMERA ? "Camera" : s->page == DIAL ? "Phone" :
+                s->page == APP ? s->app[0]->name : s->page == TOOL ? tool_at(s->selection)->name : NULL;
+    ui_begin(s->closed, title);
+    if (s->call) {
+        ui_empty(UI_ICON_PHONE, "Alex Morgan", s->call == RINGING ? "Incoming call" : "In call");
+        if (!s->closed) ui_keys(s->call == RINGING ? "Decline" : "End", s->call == RINGING ? "Answer" : NULL, NULL);
+    } else if (s->closed) draw_home(s, now);
+    else if (s->locked) lock_draw(now);
+    else if (s->page == HOME) draw_home(s, now);
+    else draw_page(s, now);
+    if (!s->closed && !s->call && now < volume_until) draw_volume();
+    ui_end();
+    if (!os_rains(s)) return;
+    memcpy(strip, ui_frame() + strip_y*UI_W, sizeof *strip * UI_W * strip_h);
+    os_rain(s, now);
+}
+
+int64_t os_next(const struct phone *s, int64_t now)
+{
+    int64_t next = APP_IDLE;
+    bool clock = s->closed || s->locked || s->page == HOME;
+    if (clock && !s->call) next = now + 60000 - wall_clock(now) % 60000;
+    if (!s->closed && s->locked && lock_next(now) < next) next = lock_next(now);
+    if (!s->closed && !s->locked && !s->call && s->page == APP && s->app[0]->next) next = s->app[0]->next(now);
+    if (volume_until > now && volume_until < next) next = volume_until;
+    return next;
+}
+
+// One timer per character or blink edge. Avoid continuous early-boot redraws.
+#define CAPTION "OpenFlip " OPENFLIP_VERSION
+enum { TYPE_STEP_MS = 34, CURSOR_HALF_MS = 540, LETTERS = sizeof CAPTION - 1, TYPE_MS = TYPE_STEP_MS*LETTERS };
+_Static_assert(LETTERS <= 30, "splash caption must fit the display");
+
+int os_splash(int age)
+{
+    int n = age < TYPE_MS ? age / TYPE_STEP_MS : LETTERS;
+    char caption[sizeof CAPTION] = {0};
+    memcpy(caption, CAPTION, n);
+    bool cursor = age < TYPE_MS || ((age - TYPE_MS) / CURSOR_HALF_MS) % 2 == 0;
+    ui_splash(caption, (UI_W - LETTERS*7 - 6)/2, cursor);
+    int next = age < TYPE_MS ? (n+1) * TYPE_STEP_MS : TYPE_MS + ((age - TYPE_MS) / CURSOR_HALF_MS + 1)*CURSOR_HALF_MS;
+    return next < OS_SPLASH_MS ? next : OS_SPLASH_MS;
+}
