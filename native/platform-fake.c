@@ -5,6 +5,10 @@
 #include <string.h>
 #include <time.h>
 
+// The simulator keeps files in the browser and has time zones of its own.
+void (*fake_saved)(const char *name, const void *data, int size);
+__attribute__((weak)) void fake_zone(const char *name) { (void)name; }
+
 static struct file { char name[24]; void *data; int size; } files[16];
 
 static struct file *find(const char *name)
@@ -35,6 +39,7 @@ bool store_save(const char *name, const void *data, int size)
     strcpy(f->name, name);
     f->data = copy;
     f->size = size;
+    if (fake_saved) fake_saved(name, data, size);
     return true;
 }
 
@@ -59,14 +64,24 @@ bool clock_set(int64_t wall_ms)
 }
 void zone_set(const char *rule, const char *name)
 {
-    (void)name;
+    fake_zone(name);
+#ifdef __wasm__
+    (void)rule;
+#else
     setenv("TZ", rule, 1);
     tzset();
+#endif
 }
 
 enum alert fake_alert;
+int fake_plays;
 int64_t fake_wake;
-void alert_play(enum alert alert) { if (alert >= fake_alert) fake_alert = alert; }
+void alert_play(enum alert alert) 
+{
+    if (alert < fake_alert) return;
+    fake_alert = alert;
+    ++fake_plays;
+}
 void alert_stop(void) { fake_alert = ALERT_NONE; }
 void wake_at(int64_t wall_ms) { fake_wake = wall_ms; }
 

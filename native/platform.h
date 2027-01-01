@@ -29,3 +29,9 @@ void wake_at(int64_t wall_ms);
 
 // From the kernel's generator. For salts and keys.
 void random_bytes(void *out, int size);
+
+// Only in platform-fake.c, for the simulator and the tests.
+extern enum alert fake_alert;
+extern int fake_plays;
+extern int64_t fake_wall_offset;
+extern void (*fake_saved)(const char *name, const void *data, int size);

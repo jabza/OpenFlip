@@ -3,60 +3,53 @@
 <head>
   <meta charset="utf-8">
   <meta name="viewport" content="width=device-width,initial-scale=1">
-  <title>OpenFlip · Device Simulator</title>
+  <title>OpenFlip simulator</title>
+  <meta name="claude:search" content="A working Nokia 2720 Flip that runs the real OpenFlip screens, compiled from the phone's own C code. Press its keypad or your keyboard, close the lid, ring it, change themes, and try Home, Tools, Settings and the lock screen. A dark page with the phone in the middle.">
   <link rel="stylesheet" href="style.css">
-  <script defer src="brand.js"></script>
-  <script defer src="fonts/ink.js"></script>
-  <script defer src="fonts/rain.js"></script>
-  <script defer src="rain.js"></script>
-  <script defer src="web-tools.js"></script>
-  <script defer src="browser.js"></script>
-  <script defer src="model.js"></script>
-  <script defer src="ui.js"></script>
+  <script defer src="simulator.js"></script>
 </head>
 <body>
 <header>
-  <h1><button id="replay" aria-label="OpenFlip · Replay splash" title="Replay splash"><canvas width="24" height="16"></canvas></button></h1>
+  <h1>OpenFlip</h1>
   <span>Device simulator</span>
-  <button id="reset" class="reset"><svg viewBox="0 0 24 24"><path d="M4 10a8 8 0 1 1 2 8M4 4v6h6"/></svg>Reset</button>
+  <button id="restart">Restart</button>
+  <button id="reset">Erase</button>
 </header>
 <main>
   <aside class="controls">
-    <h2>Device</h2>
-    <p class="model">Nokia 2720 Flip</p>
-    <p class="size" id="size"></p>
-    <button id="flip" data-key="flip" aria-keyshortcuts="F"><svg viewBox="0 0 24 24"><path d="M5 11 8 3h12l-3 8ZM5 14h12l3 7H8Z"/></svg><span>Close flip</span><kbd aria-hidden="true">F</kbd></button>
-    <button id="ring" data-key="ring" aria-keyshortcuts="I"><svg viewBox="0 0 24 24"><path d="M4 3h4l2 5-3 2q2 5 7 7l2-3 5 2v4c-1 3-9 0-14-5S1 4 4 3ZM20 3l-6 6m0-5v5h5"/></svg><span>Incoming call</span><kbd aria-hidden="true">I</kbd></button>
-    <div class="volume"><button data-key="vol-" aria-label="Volume down">−</button><span id="volume"></span><button data-key="vol+" aria-label="Volume up">+</button></div>
+    <h2>Phone</h2>
+    <button id="flip"><svg viewBox="0 0 24 24"><path d="M5 11 8 3h12l-3 8ZM5 14h12l3 7H8Z"/></svg><span>Close flip</span><kbd aria-hidden="true">F</kbd></button>
+    <button id="ring"><svg viewBox="0 0 24 24"><path d="M4 3h4l2 5-3 2q2 5 7 7l2-3 5 2v4c-1 3-9 0-14-5S1 4 4 3ZM20 3l-6 6m0-5v5h5"/></svg><span>Incoming call</span><kbd aria-hidden="true">I</kbd></button>
+    <button id="message"><svg viewBox="0 0 24 24"><path d="M3 5h18v12H9l-5 4v-4H3ZM7 9h10M7 13h6"/></svg><span>New message</span><kbd aria-hidden="true">M</kbd></button>
+    <div class="volume"><button data-key="VOLUME_DOWN" aria-label="Volume down">−</button><span>Volume keys</span><button data-key="VOLUME_UP" aria-label="Volume up">+</button></div>
     <h2>Theme</h2>
-    <div id="themes"></div>
+    <div id="themes"><button>Matrix</button><button>One Bit</button><button>Minimal</button></div>
+    <h2>Pretend</h2>
+    <label>Battery<input id="battery" type="range" min="0" max="100" value="74"></label>
+    <label>Signal<input id="signal" type="range" min="0" max="100" step="25" value="75"></label>
+    <label>Charger<input id="charger" type="checkbox"></label>
+    <label>Sound<input id="sound" type="checkbox" checked></label>
   </aside>
   <section class="stage" aria-label="Interactive phone">
     <div class="phone">
       <div class="lid">
         <div class="speaker"></div>
-        <section class="screen" aria-label="Phone display">
-          <canvas id="rain" width="240" height="320" aria-hidden="true"></canvas>
-          <div id="status"><canvas id="mark" aria-label="OpenFlip" width="24" height="16"></canvas><i class="signal"></i><span>4G</span><i class="battery"></i></div>
-          <div id="page" aria-live="polite"></div>
-          <div id="soft"></div>
-          <div id="splash" role="img" aria-label="OpenFlip"><canvas></canvas><div class="version"><span></span></div></div>
-        </section>
+        <canvas id="screen" class="screen" width="240" height="320" role="img" aria-label="Phone display"></canvas>
         <div class="brand">OPENFLIP</div>
       </div>
       <div class="hinge"></div>
       <div class="base">
         <div class="nav">
-          <button data-key="leftSoft" aria-label="Left softkey">━</button>
-          <button data-key="rightSoft" aria-label="Right softkey">━</button>
-          <button data-key="call" aria-label="Call or answer"><svg viewBox="0 0 24 24"><path d="M3 3h5l2 5-3 2q2 5 7 7l2-3 5 2v4c-1 3-9 0-14-5S1 4 3 3Z"/></svg></button>
-          <button data-key="end" aria-label="End call or Home"><svg viewBox="0 0 24 24"><path d="M2 15v-3c3-5 17-5 20 0v3h-5l-1-3h-8l-1 3Z"/></svg></button>
+          <button data-key="LEFT_SOFT" aria-label="Left softkey">━</button>
+          <button data-key="RIGHT_SOFT" aria-label="Right softkey">━</button>
+          <button data-key="CALL" aria-label="Call or answer"><svg viewBox="0 0 24 24"><path d="M3 3h5l2 5-3 2q2 5 7 7l2-3 5 2v4c-1 3-9 0-14-5S1 4 3 3Z"/></svg></button>
+          <button data-key="END" aria-label="End call or Home"><svg viewBox="0 0 24 24"><path d="M2 15v-3c3-5 17-5 20 0v3h-5l-1-3h-8l-1 3Z"/></svg></button>
           <div class="pad">
-            <button data-key="up" aria-label="Up">▴</button>
-            <button data-key="left" aria-label="Left">◂</button>
-            <button data-key="ok">OK</button>
-            <button data-key="right" aria-label="Right">▸</button>
-            <button data-key="down" aria-label="Down">▾</button>
+            <button data-key="UP" aria-label="Up">▴</button>
+            <button data-key="LEFT" aria-label="Left">◂</button>
+            <button data-key="OK">OK</button>
+            <button data-key="RIGHT" aria-label="Right">▸</button>
+            <button data-key="DOWN" aria-label="Down">▾</button>
           </div>
         </div>
         <div id="digits"></div>
@@ -67,17 +60,18 @@
   <aside class="notes">
     <h2>Keyboard</h2>
     <dl>
-      <div><dt>Navigate</dt><dd><kbd>←</kbd><kbd>↑</kbd><kbd>↓</kbd><kbd>→</kbd></dd></div>
-      <div><dt>Select</dt><dd><kbd>Enter</kbd></dd></div>
-      <div><dt id="left-action">Left softkey</dt><dd><kbd id="left-shortcut">Q</kbd></dd></div>
-      <div><dt id="right-action">Right softkey</dt><dd><kbd id="right-shortcut">E</kbd></dd></div>
-      <div><dt>Back / Delete</dt><dd><kbd>Backspace</kbd></dd></div>
+      <div><dt>Move</dt><dd><kbd>←</kbd><kbd>↑</kbd><kbd>↓</kbd><kbd>→</kbd></dd></div>
+      <div><dt>OK</dt><dd><kbd>Enter</kbd></dd></div>
+      <div><dt>Left softkey</dt><dd><kbd>Q</kbd></dd></div>
+      <div><dt>Right softkey</dt><dd><kbd>E</kbd></dd></div>
+      <div><dt>Back, delete</dt><dd><kbd>Backspace</kbd></dd></div>
       <div><dt>Answer</dt><dd><kbd>A</kbd></dd></div>
-      <div><dt>End / Home</dt><dd><kbd>Esc</kbd></dd></div>
+      <div><dt>End, Home</dt><dd><kbd>Esc</kbd></dd></div>
+      <div><dt>Keypad</dt><dd><kbd>0</kbd>–<kbd>9</kbd><kbd>*</kbd><kbd>#</kbd></dd></div>
+      <div><dt>Volume</dt><dd><kbd>−</kbd><kbd>+</kbd></dd></div>
     </dl>
-    <h2>Event log</h2>
-    <ol id="events"></ol>
-    <p class="notice">Local simulation · Calls and network status are simulated.</p>
+    <p class="notice" id="state" role="status">Starting</p>
+    <p class="notice">These are the phone's own screens. Calls, messages, Wi-Fi and the network are pretend.</p>
   </aside>
 </main>
 </body>

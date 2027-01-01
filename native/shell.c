@@ -113,7 +113,6 @@ static int64_t monotonic_ms(void)
 
 // USB accepts one bounded display-clock sample per RAM boot. This never changes
 // the RTC, writes storage, or sets system time for TLS or update verification.
-extern int64_t fake_wall_offset;
 static bool parse_time(const char *line, int64_t now)
 {
     if (strncmp(line, "OF_TIME ", 8) || strlen(line) != 21 ||

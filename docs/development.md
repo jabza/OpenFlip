@@ -2,7 +2,7 @@
 
 For the prepared Nokia TA-1168, follow the [RAM-boot quick start](ram-boot.md).
 
-The [interactive simulator](../simulator/index.html) and the ARM guest are independent. The simulator exercises controls and layout on a PC. The guest runs the actual ARM kernel, Buildroot, systemd and LVGL renderer. Neither emulates the Qualcomm modem, battery, camera sensor, Nokia boot chain or shared panel wiring.
+The [simulator](#interactive-simulator) and the ARM guest are independent. The simulator runs the phone's own screens in a browser. The guest runs the actual ARM kernel, Buildroot, systemd and LVGL renderer. Neither emulates the Qualcomm modem, battery, camera sensor, Nokia boot chain or shared panel wiring.
 
 ## Windows and WSL development
 
@@ -19,10 +19,6 @@ ext4 filesystem. It rejects a stale standalone disk if the migrated tree
 exists. Hosts with only the legacy `OPENFLIP_BUILD` disk can still attach it
 on demand. Never use the two copies interchangeably after a migration.
 
-Use the [interface review](interface-design.md) at
-[localhost](http://127.0.0.1:2720/design/) to explore the app flows with
-sample data while the kernel is compiling.
-
 ```powershell
 .\scripts\dev-volume.ps1 prepare
 .\scripts\dev-volume.ps1 rootfs
@@ -38,35 +34,31 @@ The native shell builds one object per C file with header dependencies. Subseque
 
 The kernel and native build use Linux's available processors. The separate WPE SDK uses half that count, rounded up. WebKit C++ concurrency also accounts for Linux memory. The ARM Ubuntu dependency probe and the Buildroot runtime have different sysroots and output directories. Only use the latter for a release.
 
-For a local design session run `node scripts/design.cjs` on Windows and open [the live simulator](http://127.0.0.1:2720/?live). It serves an explicit set of assets on loopback. Source changes refresh the page. **ARM preview** shows the last verified LVGL screenshots after a frames build. The **Preview** action for a web tool opens the desktop browser and cannot establish ARM compatibility.
-
 ## Interactive simulator
 
-Open `simulator/index.html` directly, or serve it on loopback as shown in the README. No network is needed for the phone UI. Browser uses **Open site** and WhatsApp and Wikipedia use **Preview** to hand an HTTPS destination to the desktop browser. The host browser handles subsequent navigation. No WPE build is bundled.
+```sh
+pip install ziglang
+python scripts/simulator.py
+```
+
+Open [localhost:2720](http://127.0.0.1:2720). This works on Windows, macOS and Linux, without WSL. The script downloads LVGL once, compiles `native/` and `simulator/phone.c` to WebAssembly and serves the result. Run it again after a change. It compiles only what changed. `--page FILE` writes a single page that opens without a server.
+
+The screens, keys, settings, tones and the lock are the phone's own code. The page adds the keypad, a clock, storage and sound. Calls, messages, Wi-Fi, the camera and web pages are pretend, so the simulator says nothing about drivers, speed or websites.
 
 | Try | Keys |
 | --- | --- |
-| Open Tools, start and pause the stopwatch | Enter, Enter, Enter, Enter. Press # when paused to reset. |
-| Preview Camera and return | From Home press E, Enter, Backspace. Images are simulated and never saved. |
-| Dial or see contacts | Type digits from Home or press Right. A starts a simulated call, Esc ends it. |
-| Interrupt a tool | F closes the flip. I rings. Minus mutes. F opens, A answers, Esc hangs up. Check that focus returns. |
-| Change theme | Up from Home, choose with arrows, Enter. Reset clears the saved theme and bookmarks. |
-| Use Browser | Tools → Browser → Search or address. Use the on-screen keypad for multi-tap or type or paste from the computer keyboard. Press OK to review the destination, # to toggle a bookmark, then Back to edit or OK to open. |
-| Preview Uber | Tools, Uber. Review the mobile site and explicitly confirm before opening. |
-| Preview WhatsApp | Tools → WhatsApp. The host preview requires explicit confirmation. |
-| Search Wikipedia | Tools → Wikipedia → Right. Enter a query and review the destination. |
+| Open a tool | Enter, arrows, Enter. Backspace goes back and Esc goes Home. |
+| Close the phone | F. A volume key lights the outside display again. |
+| Interrupt a tool with a call | I rings, A answers, Esc hangs up. The tool is still where you left it. |
+| Get a message | M. Home and the outside display show one line. |
+| Lock with a PIN | Settings, Lock, Set a PIN. Then F twice. |
+| Hear the ringtones | Settings, Sound, Ringtone, then arrows. |
 
-The left softkey goes back in menus and editors. The right softkey performs the displayed action. Home keeps Tools and Camera. Use Q and E, or Alt+Q and Alt+E while typing. The [first-run review](interface-design.md) also accepts F1 and F2.
+Q and E are the softkeys, 0 to 9, * and # the keypad. In a text field, press a digit again for the next letter or hold it for the number. **Erase** forgets every setting and the PIN.
 
-While editing, computer letters are literal text. In the main simulator, phone keys 2–9 cycle letters within 800 ms. Hold a phone digit or PC numpad key for 500 ms to enter that number once. Right commits the current letter, Left deletes, 0 gives a space, 1 cycles URL punctuation, * adds a dot and # switches case or numeric mode. Search uses DuckDuckGo in this prototype. The local event log omits typed text and dialled digits.
+`node tests/simulator.cjs` checks a page that `--page out/simulator.html` wrote. It needs Playwright. `node --test tests/*.test.js` checks the browser's start page.
 
-Run `node --test tests/model.test.js tests/interaction.test.js` with Node 22 or newer. For the browser test, start the server on port 2720 and run these commands from the checkout in PowerShell with Edge installed. The test intercepts external previews.
-
-```powershell
-npm install --prefix ./out/ui-test --no-save --ignore-scripts playwright-core
-$env:NODE_PATH = (Resolve-Path ./out/ui-test/node_modules).Path
-node tests/browser.cjs
-```
+To see the same screens as a native program with memory checks, run `make pc`. `make shots KEYS='ok ok +1500 =stopwatch'` saves pictures.
 
 ## Build the ARM guest
 
@@ -129,6 +121,6 @@ On Windows, `py scripts/boot-ram.py --squashfs` validates the local image. Run `
 
 [VT323](https://github.com/google/fonts/tree/main/ofl/vt323) and its [SIL Open Font License](../simulator/fonts/OFL.txt) are included. The native font tables use lv_font_conv 1.5.3. Each table records its generation options in its header. Keep the font and LVGL licences with redistributed binaries. The development disk contains third-party software. Review Buildroot legal information and source obligations before distributing a handset image.
 
-One Bit uses [OpenFlip Ink](../simulator/fonts/INK-OFL.txt), a subset of Terminus 4.49.1 generated by [ink-fonts.py](../scripts/ink-fonts.py). The [radio reference](https://github.com/Guru-RF/OpenX6X00/blob/HEAD/tools/fonts/mkpixel.sh) uses the same source bitmap family. Both simulators use [the solid Prompt splash, theme-coloured status mark and version string](../simulator/brand.js). Replay the splash from the top-left icon. A normal keypad action dismisses it immediately.
+The other fonts and the icons in `native/ui` come from Terminus, Inter, Pixelarticons, Lucide and Simple Icons. [ui-assets.py](../scripts/ui-assets.py) makes them from pinned versions and [LICENSES.md](../native/ui/LICENSES.md) has their terms.
 
 To package the two local kits after a successful test run, use `python3 scripts/package-sim.py --work "$HOME/.cache/openflip"`. WebKit experiments have [their own test procedure](../webkit/README.md) and stay outside both kits.

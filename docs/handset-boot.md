@@ -66,7 +66,7 @@ The next hardware run used RAM image SHA-256 `9111691992ab35cab44e71a2ef694c5c14
 
 The 1.0.0 visual baseline at `b983661` produced RAM image SHA-256 `610a7b8271f717015a10bb0e72dd089c7091f983c4a890780dd245a4b6e5975c`. On the TA-1168, Fastboot acknowledged the upload after 0.77 s and systemd reported a synchronised clock and the first Home frame at 6.45 s. The main display reached 14.8 draws/s by frame 90 with a longest reported interval of 71 ms in that sample. This run verifies a USB RAM boot only. Both screen layouts passed the separate ARM frame comparison.
 
-The Matrix cover uses all 30 × 24 character cells for rain and the time. The ARM frame test compares all 57,600 pixels of each cover capture with the simulator. The inner screen keeps the status bar and the date between Tools and Camera.
+The Matrix cover uses all 30 × 24 character cells for rain and the time. The simulator compiles the same code.
 
 A freeze reported during early RAM sessions prompted a test with the USB monitor disconnected in software. The shell now skips a diagnostic sample when the host falls behind. On image `349011b13e6b789aa9cd5cb48b5ebcc1047c64245b3272075e9386c5ea167045`, the handset skipped 63 reports over more than two minutes, averaged 14.8 draws/s and recorded a longest frame interval of 81 ms. This test found no long stall. It does not establish the cause of the earlier freeze. Use `SkippedReports` and `MaxGapMs` to check subsequent runs.
 

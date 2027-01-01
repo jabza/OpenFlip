@@ -91,8 +91,9 @@ shots: pc
 	mkdir -p out/shots
 	cd out/shots && rm -f *.rgb565 && $(PC)/openflip-shell --keys $(KEYS)
 	python3 scripts/frame-png.py out/shots
+# The same screens in the browser. Needs only "pip install ziglang".
 simulator:
-	python3 -m http.server 2720 --bind 127.0.0.1 --directory simulator
+	python3 scripts/simulator.py
 
 # Keep the experimental browser and ICU out of the base runtime image.
 .PHONY: web-source jsc jsc-test jsc-compare wpe wpe-sdk-config wpe-sdk wpe-runtime-base wpe-configure
