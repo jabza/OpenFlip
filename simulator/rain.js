@@ -127,6 +127,7 @@ class PhoneRain extends FullRain {
   static clockInk = PhoneRain.heads + 5;
   static minTrail = 16;
   static maxTrail = 23;
+  static dripPath = [0,0,1,1,2,2,3,4,5,6,7,8,9,10,11,12];
   falling = false;
 
   // Each new head carries its own tail length. Old letters already on
@@ -157,6 +158,7 @@ class PhoneRain extends FullRain {
   }
 
   reset(c, now) {
+    if (c === this.columns[0]) this.drip = {col:-1, born:now};
     c.greenInk = new Uint8Array(this.rows);
     c.glow = new Uint8Array(this.rows);
     c.period = 85 + this.random(45);
@@ -205,21 +207,38 @@ class PhoneRain extends FullRain {
       this.tile.height = ink.length * 10;
       const pen = this.tile.getContext('2d');
       ink.forEach((colour, kind) => {
+        const phase = kind - PhoneRain.clockInk;
+        const head = kind < PhoneRain.heads || (phase >= 0 && phase < PhoneRain.heads);
+        // Bake the short pulse into the glyph atlas, staying inside its cell.
+        if (phase >= 0 && phase < PhoneRain.heads+6) {
+          const edge = head ? PhoneRain.heads : PhoneRain.heads+1+Math.floor((phase-PhoneRain.heads)/2);
+          pen.fillStyle = '#' + ink[edge];
+          marks.forEach((mark, i) => mark.forEach((bits, y) => {
+            for (let x = 0; x < 5; x++) if (bits & (16 >> x)) {
+              pen.fillRect(i*8+x, 10*kind+1+y, 4, head ? 2 : 1);
+              pen.fillRect(i*8+1+x, 10*kind+y, 2, head ? 4 : 3);
+            }
+          }));
+        }
         pen.fillStyle = '#' + colour;
         marks.forEach((mark, i) => mark.forEach((bits, y) => {
           for (let x = 0; x < 5; x++) if (bits & (16 >> x))
-            pen.fillRect(i*8+1+x, 10*kind+1+y, kind >= PhoneRain.clockInk ? 2 : 1, 1);
+            pen.fillRect(i*8+1+x, 10*kind+1+y, kind >= PhoneRain.clockInk ? 2 : 1, head ? 2 : 1);
         }));
       });
     }
     ctx.clearRect(0, 0, 240, 320);
+    const base = cover ? 14 : 15, drip = this.drip;
     for (let col = 0; col < 30; col++) {
       const c = this.columns[col];
       const rows = cover ? 24 : 26;
+      if (drip.col === col && (base !== drip.base || this.falling || c.greenInk[base] < PhoneRain.heads))
+        drip.col = -1;
+      let tip = -1;
       for (let row = 0; row < rows; row++) {
         if (!c.glow[row]) continue;
-        let kind = c.greenInk[row];
-        const y = row - (cover ? 8 : 9);
+        let kind = c.greenInk[row], sign = c.sign[row];
+        const y = row - (base-6);
         if (time && y >= 0 && y < 7) {
           if (col === 14 || col === 15) {
             if (y === 2 || y === 4) kind = c.glow[row];
@@ -229,12 +248,36 @@ class PhoneRain extends FullRain {
             if (x >= 0 && x < 5) {
               const bits = digits[Number(time[index])][y];
               if (bits & (16 >> x)) kind = c.glow[row];
-              else if (x > 0 && x < 4 && y > 0 && y < 6)
-                kind = Math.min(PhoneRain.clockInk-1, Math.max(PhoneRain.heads+2, kind+3));
+              else if (kind >= PhoneRain.heads && x > 0 && x < 4 && y > 0 && y < 6)
+                kind = Math.min(PhoneRain.clockInk-1, kind+3);
             }
           }
         }
-        ctx.drawImage(this.tile, c.sign[row]*8, kind*10, 8, 10,
+        // A real head seven rows below just left a highlight old enough
+        // to restart as its own stream. Keep the glyph and peak colour.
+        if (time && row === base) {
+          if (drip.col < 0 && !this.falling && ((this.moved - drip.born) >>> 0) >= 1100 &&
+              c.greenInk[base+7] < PhoneRain.heads && kind >= PhoneRain.clockInk) {
+            Object.assign(drip, {col, base, sign, peak:c.greenInk[base+7], born:this.moved});
+          }
+          if (drip.col === col) {
+            const age = Math.floor(((this.moved - drip.born) >>> 0) / FullRain.frameMs);
+            if (age < PhoneRain.dripPath.length) tip = base + PhoneRain.dripPath[age];
+            // Two frames of light before release, then a fast afterimage.
+            if (age >= 6) continue;
+            sign = drip.sign;
+            if (age < 2) kind = PhoneRain.clockInk + drip.peak;
+            else if (age < 5) kind = ink.length-5+age;
+            else kind = PhoneRain.heads+3;
+          }
+        }
+        if (row > base && tip >= row && tip-row < 4) {
+          if (tip === row) {
+            sign = drip.sign;
+            kind = PhoneRain.clockInk + drip.peak;
+          } else if (kind >= PhoneRain.heads) kind = PhoneRain.heads + tip-row-1;
+        }
+        ctx.drawImage(this.tile, sign*8, kind*10, 8, 10,
           col*8, (cover ? 0 : 28) + row*10, 8, 10);
       }
     }

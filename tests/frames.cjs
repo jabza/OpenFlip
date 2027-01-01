@@ -11,6 +11,10 @@ assert.deepEqual(read('tools'), read('restored'), 'restored selection must be pi
 const {PhoneRain, marks, ink} = require('node:vm').runInNewContext(
   ['brand.js', 'rain.js'].map(file => fs.readFileSync('simulator/' + file, 'utf8')).join('\n') +
   '\n;({PhoneRain,...OPENFLIP_MATRIX})');
+const palette = ink.map(hex => {
+  const [r,g,b] = Buffer.from(hex, 'hex');
+  return ((r >> 3) << 11) | ((g >> 2) << 5) | (b >> 3);
+});
 const rain = new PhoneRain(30,26);
 rain.tile = {};
 rain.start(0);
@@ -21,14 +25,28 @@ for (const [name, ms] of [['home',0], ['rain',2442], ['cover-home',2442], ['cove
   rain.drawHome({
     clearRect() {},
     drawImage(tile, sx, sy, w, h, x, y) {
-      const [r,g,b] = Buffer.from(ink[sy/h], 'hex');
-      const colour = ((r >> 3) << 11) | ((g >> 2) << 5) | (b >> 3);
-      const mark = marks[sx/w];
+      const kind = sy/h, colour = palette[kind], mark = marks[sx/w];
+      const phase = kind - PhoneRain.clockInk, bold = phase >= 0;
+      const head = kind < PhoneRain.heads || (bold && phase < PhoneRain.heads);
+      if (bold && phase < 10) {
+        const edge = palette[head ? 4 : 5 + Math.floor((phase-4)/2)];
+        for (let j = 0; j < 7; j++) for (let i = 0; i < 5; i++) {
+          if (!(mark[j] & (16 >> i))) continue;
+          for (let v = 0; v < (head ? 2 : 1); v++) for (let u = 0; u < 2; u++) {
+            const p = 2*((y+j+1+v)*240 + x+i+1+u);
+            for (const off of [-480,-2,2,480]) expected.writeUInt16LE(edge, p+off);
+          }
+        }
+      }
       for (let j = 0; j < 7; j++) for (let i = 0; i < 5; i++)
         if (mark[j] & (16 >> i)) {
           const offset = 2*((y+j+1)*240+x+i+1);
           expected.writeUInt16LE(colour, offset);
-          if (sy >= PhoneRain.clockInk*h) expected.writeUInt16LE(colour, offset+2);
+          if (bold) expected.writeUInt16LE(colour, offset+2);
+          if (head) {
+            expected.writeUInt16LE(colour, offset+480);
+            if (bold) expected.writeUInt16LE(colour, offset+482);
+          }
         }
     }
   }, '09:41', cover);

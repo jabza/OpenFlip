@@ -25,6 +25,12 @@ static char rain_time[6];
 static bool raining;
 static bool falling;
 
+// One clock sign at a time can leave the baseline and lead a short stream.
+static struct {
+    int col, base, sign, peak;
+    uint32_t born;
+} drip;
+
 static uint32_t random_below(uint32_t n)
 {
     if (!seed) seed = 0x1D872B41;
@@ -69,6 +75,8 @@ static void feed(struct drop *d, int row)
 static void begin_rain(uint32_t now)
 {
     seed ^= now;
+    drip.col = -1;
+    drip.born = now;
     for (int i = 0; i < COLS; i++) {
         struct drop *d = &drops[i];
         d->period = 85 + random_below(45);
@@ -115,9 +123,27 @@ static int clock_ink(int col, int y, int green, int glow)
     int x = col - offsets[index], digit = rain_time[index] - '0';
     if (x < 0 || x >= 5 || digit < 0 || digit > 9) return green;
     if (rain_digits[digit][y] & (16 >> x)) return glow;
-    if (x > 0 && x < 4 && y > 0 && y < 6)
-        return green < HEADS ? HEADS+2 : green == HEADS ? HEADS+3 : HEADS+4;
+    if (green >= HEADS && x > 0 && x < 4 && y > 0 && y < 6)
+        return green == HEADS ? HEADS+3 : HEADS+4;
     return green;
+}
+
+// Draw a one-pixel pulse around only the strokes that caught a head.
+// The 6 x 8 bold mark and its fringe fit the original 8 x 10 cell.
+static void pulse(uint16_t *cell, const uint8_t *mark, int phase)
+{
+    if (phase < 0 || phase >= HEADS+6) return;
+    int height = phase < HEADS ? 2 : 1;
+    uint16_t edge = rain_ink[phase < HEADS ? HEADS : HEADS+1+(phase-HEADS)/2];
+    for (int y = 0; y < 7; y++)
+        for (int x = 0; x < 5; x++) {
+            if (!(mark[y] & (16 >> x))) continue;
+            uint16_t *p = cell + (y+1)*240 + x+1;
+            p[-240] = p[-239] = edge;
+            p[height*240] = p[height*240+1] = edge;
+            p[-1] = p[2] = edge;
+            if (height == 2) p[239] = p[242] = edge;
+        }
 }
 
 static void rain(uint16_t *frame, uint32_t now, bool cover)
@@ -129,18 +155,56 @@ static void rain(uint16_t *frame, uint32_t now, bool cover)
     for (int col = 0; col < COLS; col++) {
         struct drop *d = &drops[col];
         advance_drop(d, now);
+        int base = cover ? 14 : 15;
+        if (drip.col == col && (base != drip.base || falling || !rain_time[0] ||
+                               d->green_ink[base] < HEADS)) drip.col = -1;
+        // A head seven rows below the baseline lit this character seven
+        // advances ago. Release the same sign without changing the RNG.
+        if (drip.col < 0 && !falling && now - drip.born >= 1100 &&
+            d->green_ink[base+7] < HEADS && clock_ink(col, 6, 0, 1)) {
+            drip.col = col;
+            drip.base = base;
+            drip.sign = d->letter[base];
+            drip.peak = d->green_ink[base+7];
+            drip.born = now;
+        }
+        // Flare at rest for two frames, then accelerate into the rain.
+        static const uint8_t path[] = {0,0,1,1,2,2,3,4,5,6,7,8,9,10,11,12};
+        unsigned age = (now - drip.born) / RAIN_MS;
+        int tip = drip.col == col && age < COUNT(path) ? base + path[age] : -1;
         for (int row = 0; row < rows; row++) {
             if (!d->glow[row]) continue;
-            int kind = clock_ink(col, row - (cover ? 8 : 9), d->green_ink[row], d->glow[row]);
-            const uint8_t *mark = rain_marks[d->letter[row]];
+            int kind = clock_ink(col, row - (base-6), d->green_ink[row], d->glow[row]);
+            int sign = d->letter[row];
+            if (row == base && drip.col == col) {
+                // The departing glyph leaves a four-frame afterimage.
+                if (age >= 6) continue;
+                sign = drip.sign;
+                if (age < 2) kind = CLOCK_INK + drip.peak;
+                else if (age < 5) kind = (int)COUNT(rain_ink) - 5 + (int)age;
+                else kind = HEADS+3;
+            } else if (row > base && tip >= row && tip-row < 4) {
+                if (tip == row) {
+                    sign = drip.sign;
+                    kind = CLOCK_INK + drip.peak;
+                } else if (kind >= HEADS) kind = HEADS + tip-row-1;
+            }
+            const uint8_t *mark = rain_marks[sign];
+            // Tips gain one vertical pixel of light, even through digits.
+            bool head = kind < HEADS || (kind >= CLOCK_INK && kind < CLOCK_INK+HEADS);
+            uint16_t *cell = frame + (y0 + row*10)*240 + col*8;
+            pulse(cell, mark, kind-CLOCK_INK);
             for (int v = 0; v < 7; v++) {
-                uint16_t *dst = frame + (y0 + row*10 + 1 + v)*240 + col*8+1;
+                uint16_t *dst = cell + (1+v)*240 + 1;
                 // Terminal bold adds one horizontal pixel to the same
                 // glyph, entirely inside its original 8 x 10 cell.
                 unsigned bits = mark[v] << 1;
                 if (kind >= CLOCK_INK) bits |= bits >> 1;
                 for (int u = 0; u < 6; u++)
-                    if (bits & (32 >> u)) dst[u] = rain_ink[kind];
+                    if (bits & (32 >> u)) {
+                        dst[u] = rain_ink[kind];
+                        if (head) dst[u+240] = rain_ink[kind];
+                    }
             }
         }
     }

@@ -72,14 +72,27 @@ async function checkRain(browser, url) {
       if (step % 4) continue;
       const base = capture(null), shown = capture('09:41');
       let bright = 0;
+      const drip = layer.drip, age = Math.floor((layer.moved - drip.born)/66);
+      const tip = drip.base + PhoneRain.dripPath[age];
       for (let i = 0; i < base.length; i+=4) {
+        // Only the released cell and its travelling head may change shape.
+        const row = Math.floor((Math.floor(i/960) - 28)/10);
+        if (Math.floor((i/4)%240/8) === drip.col) {
+          if (row === drip.base) {
+            if (age >= 6 && shown[i+3]) return 'released cell stayed lit';
+            continue;
+          }
+          if (row === tip) continue;
+        }
         if (base[i+3] && !shown[i+3]) return 'lost original glyph';
         if (shown[i+3] && !base[i+3]) {
-          // The only extra ink allowed is one pixel directly right of
-          // an existing stroke in the same occupied cell.
-          if ((i/4)%8 < 2 || (i/4)%8 > 6 || !base[i-1] ||
-              shown[i] !== shown[i-4] || shown[i+1] !== shown[i-3] ||
-              shown[i+2] !== shown[i-2]) return 'unrelated clock pixel';
+          // Bold can extend a stroke to the right, then the pulse reaches
+          // just one neighbour. Neither may light an empty cell.
+          const x = (i/4)%8, y = (Math.floor(i/960)-28)%10;
+          const bold = (dx,dy) => x+dx >= 0 && x+dx < 8 && y+dy >= 0 && y+dy < 10 &&
+            (base[i+4*dx+960*dy+3] || (x+dx > 0 && base[i+4*dx+960*dy-1]));
+          if (!bold(0,0) && !bold(-1,0) && !bold(1,0) && !bold(0,-1) && !bold(0,1))
+            return 'unrelated clock pixel';
           bright++;
         }
       }

@@ -119,7 +119,7 @@ test('clock matches the head, dims immediately and fades to dark green before th
   }
 });
 
-test('digit interiors soften a passing head, but no shading spans the clock', () => {
+test('intense heads travel through the digits and leave a softer green trail', () => {
   const layer = new PhoneRain(30,26);
   layer.start(0);
   layer.tile = {};
@@ -135,14 +135,80 @@ test('digit interiors soften a passing head, but no shading spans the clock', ()
       if (dy === 28 + row*10) line[dx/8] = ink[y/10];
     }
   }, '00:00');
-  for (let peak = 0; peak < PhoneRain.heads; peak++)
+  for (let peak = 0; peak < PhoneRain.heads; peak++) {
     assert.equal(ink[peak], ink[PhoneRain.clockInk + peak]);
-  for (const shade of ink.slice(PhoneRain.clockInk)) {
+    const [r,g,b] = Buffer.from(ink[peak], 'hex');
+    assert.ok(g > r && g >= 240 && b >= 150 && r-b <= 36, 'bright green tip without yellow');
+    const resting = ink[PhoneRain.clockInk + PhoneRain.heads + peak];
+    assert.ok(rgb565(ink[peak]) > rgb565(resting), 'tip stands out from its afterglow');
+  }
+  for (const shade of ink.slice(PhoneRain.clockInk + PhoneRain.heads)) {
     const [r,g,b] = Buffer.from(shade, 'hex');
     // An equal ratio across the ramp keeps the light lime as it dims.
-    assert.equal(r, Math.round(g * 199/255));
-    assert.equal(b, Math.round(g * 131/255));
+    assert.equal(r, Math.round(g * 165/255));
+    assert.equal(b, Math.round(g * 117/255));
   }
   for (const col of [0,2,7,8,13,14,15,16,22,28,29]) assert.equal(line[col], ink[0]);
-  for (const col of [4,10,19,25]) assert.equal(line[col], ink[PhoneRain.heads+2]);
+  for (const col of [4,10,19,25]) assert.equal(line[col], ink[0]);
+});
+
+test('a settled bottom letter restarts as a bright head, trails and refills on both panels', () => {
+  for (const cover of [false,true]) {
+    const rain = new PhoneRain(30,26), base = cover ? 14 : 15;
+    rain.start(0);
+    rain.tile = {};
+    const grid = Array.from({length:30}, () => Array(26));
+    const ctx = {
+      clearRect() { for (const column of grid) column.fill(null); },
+      drawImage(tile,x,y,w,h,dx,dy) {
+        grid[dx/w][(dy-(cover ? 0 : 28))/h] = {sign:x/w, ink:y/h};
+      }
+    };
+    let source, released, followed = false, refilled = false;
+    for (let ms = 0; ms < 6000; ms += 66) {
+      rain.move(ms);
+      rain.drawHome(ctx, '09:41', cover);
+      const {col,born} = rain.drip;
+      if (!released && col >= 0) {
+        assert.ok(ms >= 1100);
+        const c = rain.columns[col];
+        const head = grid[col][base];
+        assert.ok(c.glow[base] >= PhoneRain.clockInk+PhoneRain.heads);
+        assert.ok(c.greenInk[base+7] < PhoneRain.heads);
+        assert.equal(head.sign, c.sign[base]);
+        assert.equal(head.ink, PhoneRain.clockInk + c.greenInk[base+7]);
+        source = col;
+        released = {head,born,previous:rgb565(ink[head.ink])};
+      }
+      if (!released) continue;
+      const age = (ms - released.born)/66;
+      if (age < 2) {
+        assert.deepEqual(grid[source][base], released.head);
+        continue;
+      }
+      if (age < 6) {
+        const after = grid[source][base];
+        assert.equal(after.sign, released.head.sign);
+        const brightness = rgb565(ink[after.ink]);
+        assert.ok(brightness < released.previous);
+        released.previous = brightness;
+        if (age === 2) assert.deepEqual(grid[source][base+1], released.head);
+        continue;
+      }
+      if (age === 6) assert.equal(grid[source][base], null);
+      if (age === 7) {
+        assert.deepEqual(grid[source][base+4], released.head);
+        assert.equal(grid[source][base+3].ink, PhoneRain.heads);
+        assert.equal(grid[source][base+2].ink, PhoneRain.heads+1);
+        assert.equal(grid[source][base+1].ink, PhoneRain.heads+2);
+        followed = true;
+      }
+      if (released && grid[source][base]) {
+        assert.ok(rain.columns[source].greenInk[base] < PhoneRain.heads);
+        refilled = true;
+        break;
+      }
+    }
+    assert.ok(followed && refilled);
+  }
 });

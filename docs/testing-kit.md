@@ -14,7 +14,9 @@ Open `index.html` in a desktop browser. If local storage is restricted, run `pyt
 4. With no call active, click the top-left OpenFlip icon to replay the ASCII splash on the main screen. Press F to close the flip, then click the icon again to check the cover. If the cover is asleep, wake it with a volume key. Press F to reopen.
 5. In Tools, open Browser and type an address. OK previews the destination. **Open site** opens the real website in your desktop browser. The simulator has no embedded WPE engine.
 
-On Matrix Home, check that the date sits between Tools and Camera. Letters print in place and occasionally change. Check that the clock and the heads of the streams share a highlight colour. When a head moves on, the symbol it just lit should dim immediately, then get darker with each step of that column. Add `?rain=fall` to the simulator URL to compare moving letters at the same pace.
+On Matrix Home, check that the date sits between Tools and Camera. Letters print in place and occasionally change. A bright green head should stay visible as it travels through the time. Look for a brief pulse around each clock character it hits. The character should dim immediately to a softer green, then darken with each step of that column. Empty cells must stay black.
+
+Watch the bottom edge of the digits. After seven column advances, a highlighted letter can flare for two frames, drop out and lead a new streak with a three-character tail. Only one letter can detach at a time. Its old position fades to black in four frames and stays dark until the next head arrives. Add `?rain=fall` to the simulator URL to compare the mode where all letters move and no extra streaks form.
 
 Press F on Matrix Home. Only rain and the time should appear on the 240 × 240 cover, with rain reaching the top and bottom rows. The animation should stop when the cover goes dark after eight seconds. Wake it with either volume key and reopen the lid to check that the status bar, date and softkeys return. Reduced motion keeps both screens still.
 
