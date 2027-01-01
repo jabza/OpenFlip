@@ -26,7 +26,7 @@
 #include "settings.h"
 
 enum { TEST_SECONDS = 300, QUICK_SECONDS = 45, TRIAL_REMAINING = 999, REPORT_MAX = 999999 };
-#include "web/tool.h"
+#include "web/app.h"
 #include "web/client.h"
 #ifdef OPENFLIP_WIFI
 #include "wifi-setup.h"
@@ -179,144 +179,143 @@ static unsigned rate_tenths(unsigned frames, int64_t duration)
     return rate > 9999 ? 9999 : (unsigned)rate;
 }
 
-// The native event loop owns the panel and can drop the host at any time.
-// Even a slow or stopped WebProcess cannot keep End or the lid from working.
-enum { WEB_START_MS = 30000 };
-struct foreground {
-    int fd;
-    const struct web_tool *profile;
-    int64_t deadline;
-    bool painted, hidden, resuming;
-    const char *socket_path;
-    int64_t retry_at;
-    unsigned retries;
+// The socket to the browser host. Each pass compares it with what the open
+// tool wants, so a slow or stopped host never keeps a key, End or the lid
+// from working.
+enum {
+    WEB_START_MS = 30000,       // from connect to the host's first word
+    WEB_WARM_MS = 15000,        // a page waits this long after its tool closed
+    WEB_PAUSE_MS = 120000,      // and this long behind a call, the lock or the lid
+    WEB_PRIVATE_MS = 30000,     // or only this long, if it is a bank
+    WEB_TRIES = 5
 };
+static struct web_link {
+    int fd;
+    const struct web_tool *tool;
+    bool ready, hidden, rested;
+    int64_t deadline, retry_at, close_at;
+    int tries;
+} web = { .fd = -1 };
 
-static void web_stop(struct foreground *w, struct phone *s)
+bool web_link_send(const void *data, size_t size)
 {
-    if (w->fd >= 0) close(w->fd);
-    *w = (struct foreground){ .fd = -1 };
-    s->web_open = false;
+    return web.fd >= 0 && send(web.fd, data, size, MSG_DONTWAIT | MSG_NOSIGNAL) == (ssize_t)size;
 }
 
-static bool web_interrupted(struct foreground *w, struct phone *s, int64_t now)
+static void web_stop(void)
 {
-    if (w->fd < 0 && !w->retry_at) return false;
-    struct web_intent route = web_intent(s);
-    bool safe = !s->closed && !s->call && !power_above_design(&s->power);
-    if (safe && w->hidden && now < w->deadline && route.mode == WEB_NONE &&
-        s->page != DIAL && s->page != CONFIRM_OFF) return false;
-    if (safe && !w->hidden && route.mode != WEB_NONE && route.profile == w->profile &&
-        (w->painted || now < w->deadline)) {
-        if (!w->retry_at || now < w->retry_at) return false;
-        // Re-enter only the route that still owns the screen. Never replay
-        // keys or a previous site's navigation after a failed connection.
-        w->retry_at = 0;
-        w->fd = web_connect(w->socket_path, w->profile ? w->profile->id : "browser");
-        if (w->fd >= 0) return false;
-    }
-    if (!w->hidden && s->page == TOOL && (s->closed || s->call)) s->page = TOOLS;
-    web_stop(w, s);
-    return true;
+    if (web.fd >= 0) close(web.fd);
+    web = (struct web_link){ .fd = -1 };
 }
 
-static bool dispatch(struct phone *s, struct foreground *w, const char *socket_path,
-                     enum handset_key key, int64_t now)
+// Starts, hides or ends the host. True if the screen needs a redraw.
+static bool web_update(const struct phone *s, const char *path, bool dark, int64_t now)
 {
-    bool interrupted = web_interrupted(w, s, now);
-    if (w->hidden && (key == HS_END || key == HS_POWER)) web_stop(w, s);
-    if (w->fd >= 0 && w->painted) {
-        if (key == HS_LEFT_SOFT && w->profile) {
-            // Return to the native launcher. The host can decline to keep
-            // the page at any time by closing its end of the connection.
-            if (web_visibility(w->fd, false)) {
-                w->painted = false;
-                w->hidden = true;
-                w->deadline = now + WEB_WARM_MS;
-                s->web_open = false;
-            } else web_stop(w, s);
-            return handle_key(s, key, now);
+    struct web_intent want = web_intent(s);
+    bool shown = want.shown && !dark;
+    if (!path || power_above_design(&s->power)) want.open = shown = false;
+    if (web.fd >= 0 && want.open && want.tool != web.tool) {
+        // systemd needs a moment to release its only place.
+        web_stop();
+        web.retry_at = now + 150;
+    }
+    if (web.fd < 0) {
+        // After the last try, only a new request from the owner starts over.
+        if (web.tries >= WEB_TRIES && !shown) web.rested = true;
+        else if (web.rested) web.tries = web.rested = 0;
+        if (!want.open || !path || now < web.retry_at || web.tries >= WEB_TRIES) {
+            if (!want.open) web_stop();
+            return false;
         }
-        if (web_input_key(key) || (!w->profile && (key == HS_RIGHT_SOFT || key == HS_LEFT_SOFT))) {
-            if (web_send_key(w->fd, key)) return false;
-            web_stop(w, s);
-            return true;
+        // Wait for a place, but not while nobody is looking.
+        if (s->closed || s->call || s->locked || dark) return false;
+        web.tool = want.tool;
+        web.hidden = false;
+        web.deadline = now + WEB_START_MS;
+        web.fd = web_connect(path, want.tool ? want.tool->id : "browser");
+        if (web.fd >= 0) return false;
+        web.retry_at = now + (200 << web.tries++);
+        return web.tries == WEB_TRIES && web_app_lost(false);
+    }
+    if (!web.ready && now >= web.deadline) {
+        web_stop();
+        web.tries = WEB_TRIES;
+        return web_app_lost(false);
+    }
+    if (shown == web.hidden && web.ready) {
+        web.hidden = !shown;
+        if (!web_visibility(web.fd, shown)) {
+            web_stop();
+            return web_app_lost(!shown);
         }
     }
-    bool launch = socket_path && !power_above_design(&s->power) && s->page != TOOL && !s->closed && !s->call;
-    bool changed = handle_key(s, key, now);
-    if (launch && changed) {
-        struct web_intent route = web_intent(s);
-        const struct web_tool *tool = route.profile;
-        if (route.mode != WEB_NONE) {
-            if (w->hidden && w->profile == tool && web_visibility(w->fd, true)) {
-                w->hidden = false;
-                w->resuming = true;
-                w->deadline = now + WEB_START_MS;
-                s->web_open = true;
-                return true;
-            }
-            bool switching = w->hidden;
-            web_stop(w, s);
-            // Give systemd a moment to release its single activation slot.
-            // The UI loop keeps processing native input throughout.
-            *w = (struct foreground){ .fd = -1, .profile = tool, .socket_path = socket_path,
-                                      .deadline = now + WEB_START_MS };
-            if (switching) w->retry_at = now + 150;
-            else w->fd = web_connect(socket_path, tool ? tool->id : "browser");
-            s->web_open = w->fd >= 0 || w->retry_at;
-            return true;
-        }
+    // The front screen of an open tool keeps its page for as long as the host
+    // has the memory. Otherwise it goes after a while.
+    bool away = !want.open || s->closed || s->call || s->locked || dark;
+    if (!away) web.close_at = 0;
+    else if (!web.close_at) {
+        bool private = web.tool && web.tool->private;
+        web.close_at = now + (want.open ? private ? WEB_PRIVATE_MS : WEB_PAUSE_MS : private ? 0 : WEB_WARM_MS);
     }
-    if (web_interrupted(w, s, now)) return true;
-    return changed || interrupted;
+    else if (now >= web.close_at) {
+        web_stop();
+        return web_app_lost(true);
+    }
+    return false;
 }
 
-static enum web_read_result web_update(struct foreground *w, struct phone *s)
+static int64_t web_wake(int64_t wake)
 {
-    if (w->hidden) {
-        // Drop any already queued frame without overwriting native pixels.
-        uint8_t discard;
-        ssize_t n = recv(w->fd, &discard, 1, MSG_TRUNC | MSG_DONTWAIT);
-        if (n == WEB_FRAME_BYTES || (n < 0 && (errno == EAGAIN || errno == EINTR))) return WEB_WAIT;
-        web_stop(w, s);
-        return WEB_EOF;
-    }
-    enum web_read_result status = web_receive(w->fd, pixels);
-    if (status == WEB_FRAME) {
-        w->painted = true;
-        w->resuming = false;
-    } else if (status != WEB_WAIT) {
-        // Teardown can race an immediate relaunch. A refused activation
-        // or an expired warm view can retry only before the first frame.
-        if (!w->painted && w->socket_path && w->retries < 3 &&
-            ((status == WEB_ERROR && errno == ECONNRESET) ||
-             (status == WEB_EOF && w->resuming))) {
-            close(w->fd);
-            w->fd = -1;
-            w->resuming = false;
-            w->retry_at = monotonic_ms() + (200 << w->retries++);
-            return WEB_WAIT;
+    if (web.fd < 0 && web.retry_at && web.tries < WEB_TRIES && web.retry_at < wake) wake = web.retry_at;
+    if (web.fd >= 0 && !web.ready && web.deadline < wake) wake = web.deadline;
+    if (web.fd >= 0 && web.close_at && web.close_at < wake) wake = web.close_at;
+    return wake;
+}
+
+// One packet from the host. Only a picture that changes nothing else skips
+// the redraw, by going straight into the frame that is on the screen.
+enum web_change { WEB_SAME, WEB_PAGE, WEB_SCREEN };
+static enum web_change web_read(int64_t now)
+{
+    static char text[WEB_TEXT_MAX];
+    size_t size = 0;
+    int rows = 0;
+    switch (web_receive(web.fd, web_app_page(), &rows, text, &size)) {
+    case WEB_WAIT: return WEB_SAME;
+    case WEB_PICTURE:
+        if (web_app_picture(rows)) return WEB_SCREEN;
+        return !web.hidden && web_app_blit(pixels) ? WEB_PAGE : WEB_SAME;
+    case WEB_TEXT:
+        if (!web.ready) {
+            web.ready = true;
+            web.tries = 0;
         }
-        if (status == WEB_EOF && w->painted) s->page = TOOLS;
-        web_stop(w, s);
+        return web_app_message(text, size, now) ? WEB_SCREEN : WEB_SAME;
+    default: {
+        // A host on its way out can still accept one connection.
+        bool early = !web.ready, hidden = web.hidden;
+        int tries = web.tries;
+        web_stop();
+        if (early && tries < WEB_TRIES) {
+            web.tries = tries + 1;
+            web.retry_at = now + (200 << tries);
+            return WEB_SAME;
+        }
+        return web_app_lost(hidden) ? WEB_SCREEN : WEB_SAME;
     }
-    return status;
+    }
 }
 
 #ifdef OPENFLIP_WEB_RAM
-static bool open_trial(struct phone *s, struct foreground *w, const char *path, int64_t now, bool online)
+static bool open_trial(struct phone *s, const char *path, int64_t now, bool online)
 {
-    if (s->page != HOME || s->closed || s->call || s->power.present == 0 ||
+    if (!path || s->page != HOME || s->closed || s->call || s->power.present == 0 ||
         s->power.voltage_uv < 3400000 || power_above_design(&s->power)) return false;
-    if (online) {
-        s->page = TOOLS;
-        s->selection = tool_find("browser");
-        return dispatch(s, w, path, HS_OK, now) && s->web_open;
-    }
-    s->page = TOOLS;
-    s->selection = tool_find("wikipedia");
-    return dispatch(s, w, path, HS_OK, now) && s->web_open;
+    int index = tool_find(online ? "browser" : "wikipedia");
+    const struct web_tool *tool = tool_at(index)->web;
+    if (!os_open(s, index, now)) return false;
+    web_app_start(tool ? tool->url : "https://html.duckduckgo.com/html/");
+    return true;
 }
 #endif
 
@@ -359,7 +358,6 @@ static int session(bool trial, bool quick, const char *socket_path)
     os_update_send = ask_update;
     int64_t next_update = 0;
 #endif
-    struct foreground web = { .fd = -1 };
     unsigned duration = quick ? QUICK_SECONDS : TEST_SECONDS;
 #ifdef OPENFLIP_WEB_RAM
     const bool wiki_trial = socket_path && !trial;
@@ -417,7 +415,7 @@ static int session(bool trial, bool quick, const char *socket_path)
             next_update = now + 60000;
         }
 #endif
-        if (web_interrupted(&web, &s, now)) { cached = false; next_frame = 0; }
+        if (web_update(&s, socket_path, asleep, now)) { cached = false; next_frame = 0; }
         if (!fake_wall_offset && serial >= 0 && now >= next_clock_poll) {
             if (sync_clock(serial, now)) { cached = false; next_frame = 0; }
             next_clock_poll = now + 250;
@@ -426,7 +424,7 @@ static int session(bool trial, bool quick, const char *socket_path)
             s.page = HOME;
             os_wake(&s);
 #ifdef OPENFLIP_WEB_RAM
-            if (wiki_trial && open_trial(&s, &web, socket_path, now, online)) wiki_start = now;
+            if (wiki_trial && open_trial(&s, socket_path, now, online)) wiki_start = now;
 #endif
             next_frame = 0;
         }
@@ -438,9 +436,9 @@ static int session(bool trial, bool quick, const char *socket_path)
             cover_until = 0;
             cover_state = cover_ready ? 2 : 3;
         }
-        // The inner screen goes dark when nobody presses a key. A page from the
-        // browser host or a viewfinder keeps it on: it may be a video or a code.
-        bool busy = s.closed || s.call || web.painted || s.page == CAMERA || s.page == SPLASH || scanner_open(&s);
+        // The inner screen goes dark when nobody presses a key. A viewfinder and
+        // a page that plays keep it on.
+        bool busy = s.closed || s.call || (web_intent(&s).shown && web_app_awake()) || s.page == CAMERA || s.page == SPLASH || scanner_open(&s);
         if (busy) last_key = now;
         if (!asleep && now - last_key >= setting(SET_screen_off) * 1000LL) {
             if (handset_draw(NULL)) { result = 1; break; }
@@ -450,7 +448,7 @@ static int session(bool trial, bool quick, const char *socket_path)
             cached = false;
             next_frame = 0;
         }
-        bool visible = !web.painted && !asleep && (!s.closed || (cover_ready && cover_until));
+        bool visible = !asleep && (!s.closed || (cover_ready && cover_until));
 #ifdef OPENFLIP_WIFI
         if ((s.closed || s.call) && s.page == CAMERA) s.page = HOME;
         bool viewfinder = visible && !s.closed && !s.call && s.page == CAMERA;
@@ -534,7 +532,7 @@ static int session(bool trial, bool quick, const char *socket_path)
                     char bms[BMS_RECORD_SIZE];
                     web_bms_record(bms, &p);
                     if (status != VOLT_OK) {
-                        web_stop(&web, &s);
+                        web_stop();
                         int n = snprintf(diagnostics, sizeof diagnostics, "%sOPENFLIP_WEB_POWER_STOP %d %d %d\n",
                                          bms, status, p.voltage_uv, p.usb_online);
                         if (serial >= 0 && n > 0 && n < (int)sizeof diagnostics) try_report(serial, diagnostics, n);
@@ -553,7 +551,7 @@ static int session(bool trial, bool quick, const char *socket_path)
 #endif
                     snprintf(diagnostics, sizeof diagnostics, "%s%s\n%s %d %d %u %d\n",
                              bms, pair, online ? "OPENFLIP_BROWSER" : "OPENFLIP_WIKI",
-                             s.web_open, web.painted, wiki_frames, first_paint_ms);
+                             web.fd >= 0, wiki_frames > 0, wiki_frames, first_paint_ms);
                 } else
 #endif
                     p = power_read();
@@ -569,15 +567,16 @@ static int session(bool trial, bool quick, const char *socket_path)
                 s.power = p;
 #if defined(OPENFLIP_WIFI) && defined(OPENFLIP_WEB_RAM)
                 // The initial paired reading must pass before the live launch.
-                if (!next_power && online && open_trial(&s, &web, socket_path, now, true)) {
+                if (!next_power && online && open_trial(&s, socket_path, now, true)) {
                     wiki_start = now;
                     next_frame = 0;
                     cached = false;
                 }
 #endif
                 if (high && web.fd >= 0) {
-                    web_stop(&web, &s);
-                    s.page = TOOLS;
+                    web_stop();
+                    web_app_lost(true);
+                    os_leave_apps(&s);
                     cached = false;
                     next_frame = 0;
                 }
@@ -612,34 +611,28 @@ static int session(bool trial, bool quick, const char *socket_path)
         int64_t dark = last_key + setting(SET_screen_off) * 1000LL;
         if (!asleep && !busy && dark < wake) wake = dark;
         if (wake > deadline) wake = deadline;
-        if (web.retry_at && wake > web.retry_at) wake = web.retry_at;
-        if (web.fd >= 0 && !web.painted && wake > web.deadline) wake = web.deadline;
+        wake = web_wake(wake);
         int wait = poll_delay(wake, monotonic_ms());
         struct pollfd peers[2] = { { .fd = -1 }, { .fd = -1 } };
 #ifndef OPENFLIP_NO_SYSTEM_BUS
         wait = phone_client_poll(phone, &peers[0], wait);
         wait = update_client_poll(updates, &peers[1], wait);
 #endif
-        handset_digit_holds((web.painted && !s.closed && !s.call) || os_typing(&s));
+        handset_digit_holds(os_typing(&s));
         enum handset_key key = handset_poll_with_peers(wait, web.fd, peers, 2);
         if (key == HS_NONE) {
             if (web.fd < 0) continue;
-            if (web_interrupted(&web, &s, monotonic_ms())) {
-                cached = false;
-                next_frame = 0;
-                continue;
-            }
-            enum web_read_result status = web_update(&web, &s);
-            if (status == WEB_FRAME) {
+            enum web_change change = web_read(monotonic_ms());
+            if (change == WEB_PAGE) {
                 if (handset_draw(pixels)) { result = 1; break; }
 #ifdef OPENFLIP_WEB_RAM
-                if (wiki_trial && (online ? !web.profile : web.profile && !strcmp(web.profile->id, "wikipedia"))) {
+                if (wiki_trial) {
                     wiki_frames++;
-                    if (first_paint_ms < 0 && wiki_start >= 0 && (online || portal_painted(pixels)))
+                    if (first_paint_ms < 0 && wiki_start >= 0 && (online || portal_painted(web_app_page(), WEB_PAGE_H)))
                         first_paint_ms = (int)(monotonic_ms() - wiki_start);
                 }
 #endif
-            } else if (status != WEB_WAIT) {
+            } else if (change == WEB_SCREEN && !asleep) {
                 cached = false;
                 next_frame = 0;
             }
@@ -664,7 +657,7 @@ static int session(bool trial, bool quick, const char *socket_path)
                 continue;
             }
         }
-        bool changed = dispatch(&s, &web, socket_path, key, monotonic_ms());
+        bool changed = handle_key(&s, key, monotonic_ms());
         if (os_power) break; // The trial service handles shutdown on clean exit.
         if (key == HS_OPENED || key == HS_CLOSED) rain_start = -1;
         if (key == HS_OPENED) {
@@ -691,7 +684,7 @@ static int session(bool trial, bool quick, const char *socket_path)
             next_frame = 0;
         }
     }
-    web_stop(&web, &s);
+    web_stop();
 #ifdef OPENFLIP_WIFI
     camera_reset();
     scan_end(&qr_tool);
@@ -712,174 +705,200 @@ static int session(bool trial, bool quick, const char *socket_path)
 }
 
 #define CHECK(expr) do { if (!(expr)) { fprintf(stderr, "Shell test failed: %s\n", #expr); exit(1); } } while (0)
-static void check_foreground(void)
+// Plays the host on a real socket: what does it get, and what does it cause?
+static int web_peer = -1;
+static const char *web_got(void)
 {
-    const int FIRST_WEB = tool_find("whatsapp"), BROWSER = tool_find("browser"), SECOND = tool_find("uber");
-    struct phone s = { .page = TOOLS, .selection = FIRST_WEB, .trial = true };
-    struct foreground w = { .fd = -1 };
-    CHECK(dispatch(&s, &w, NULL, HS_OK, 0) && !s.web_open);
-    CHECK(dispatch(&s, &w, NULL, HS_BACK, 1) && s.page == TOOLS);
-    // A real local seqpacket listener proves the launcher sends only the ID.
-    // A private path is created for this process and removed before any checks.
+    static char packet[256];
+    ssize_t n = recv(web_peer, packet, sizeof packet - 1, MSG_DONTWAIT);
+    packet[n > 0 ? n : 0] = 0;
+    return n ? packet : "closed";
+}
+
+static enum web_change web_say(const char *text, int64_t now)
+{
+    CHECK(send(web_peer, text, strlen(text), MSG_DONTWAIT) == (ssize_t)strlen(text));
+    return web_read(now);
+}
+
+static enum web_change web_paint(uint16_t colour, int rows, int64_t now)
+{
+    static uint16_t picture[WEB_PIXELS];
+    for (int i = 0; i < rows * WEB_WIDTH; ++i) picture[i] = colour;
+    ssize_t size = rows * WEB_WIDTH * (ssize_t)sizeof *picture;
+    CHECK(send(web_peer, picture, (size_t)size, MSG_DONTWAIT) == size);
+    return web_read(now);
+}
+
+static void check_web(void)
+{
     char dir[] = "/tmp/of-web-XXXXXX";
     CHECK(mkdtemp(dir) != NULL);
-    int listener = socket(AF_UNIX, SOCK_SEQPACKET | SOCK_NONBLOCK, 0);
+    int listener = socket(AF_UNIX, SOCK_SEQPACKET | SOCK_NONBLOCK, 0), capacity = WEB_FRAME_BYTES;
     struct sockaddr_un addr = { .sun_family = AF_UNIX };
     snprintf(addr.sun_path, sizeof addr.sun_path, "%s/s", dir);
     CHECK(listener >= 0 && !bind(listener, (struct sockaddr *)&addr, sizeof addr) && !listen(listener, 1));
-    // Browser is a distinct socket identity and has no registry profile.
-    s.selection = BROWSER;
-    CHECK(dispatch(&s, &w, addr.sun_path, HS_OK, 2));
-    int generic = accept(listener, NULL, NULL);
-    CHECK(generic >= 0 && w.fd >= 0 && s.web_open && !w.profile);
-    char first[33] = {0};
-    CHECK(recv(generic, first, sizeof first, MSG_DONTWAIT) == 7 && !strcmp(first, "browser"));
-    w.painted = true;
-    CHECK(!dispatch(&s, &w, NULL, HS_RIGHT_SOFT, 3));
-    CHECK(recv(generic, first, sizeof first, MSG_DONTWAIT) == 1 && first[0] == HS_RIGHT_SOFT);
-    CHECK(dispatch(&s, &w, NULL, HS_TORCH, 3) && ui_status.torch && s.web_open && w.painted);
-    CHECK(dispatch(&s, &w, NULL, HS_TORCH, 3) && !ui_status.torch);
-    CHECK(!dispatch(&s, &w, NULL, HS_HOLD_3, 3));
-    CHECK(recv(generic, first, sizeof first, MSG_DONTWAIT) == 1 && first[0] == HS_HOLD_3);
-    CHECK(dispatch(&s, &w, NULL, HS_CLOSED, 4) && w.fd == -1 && s.page == TOOLS);
-    CHECK(dispatch(&s, &w, NULL, HS_OPENED, 5) && !s.web_open);
-    close(generic);
+    const char *path = addr.sun_path;
+#define KEY(k) handle_key(&s, k, now)
+#define TICK(ms) web_update(&s, path, false, now += (ms))
+#define ACCEPT() do { \
+        web_peer = accept(listener, NULL, NULL); \
+        CHECK(web_peer >= 0 && !setsockopt(web_peer, SOL_SOCKET, SO_SNDBUF, &capacity, sizeof capacity)); \
+    } while (0)
+
+    // The front screen needs no host, and only the id leaves when one starts.
+    struct phone s = { .page = TOOLS, .selection = tool_find("uber") };
+    int64_t now = 0;
+    CHECK(KEY(HS_OK) && s.page == APP && !web_update(&s, NULL, false, now) && web.fd < 0);
+    CHECK(!TICK(1) && web.fd >= 0 && web.tool == tool_at(s.selection)->web);
+    ACCEPT();
+    CHECK(!strcmp(web_got(), "uber") && !*web_got());
+    CHECK(web_say("r", now) == WEB_SAME && web.ready && !*web_got());
+    CHECK(!TICK(1) && web.hidden && (uint8_t)*web_got() == WEB_HIDE);
+    // Trip opens one address, with the size and zoom first.
+    CHECK(KEY(HS_OK) && !strcmp(web_got(), "v240x260") && !strcmp(web_got(), "z75"));
+    CHECK(!strcmp(web_got(), "ohttps://m.uber.com/go/home") && !*web_got());
+    CHECK(!TICK(1) && (uint8_t)*web_got() == WEB_SHOW);
+    CHECK(!KEY(HS_DOWN) && !*web_got());               // nothing to steer yet
+    CHECK(web_paint(0x5a5a, WEB_PAGE_H, now) == WEB_SCREEN);
+    live_frame(&s, now);
+    CHECK(pixels[UI_TOP*UI_W] == 0x5a5a && pixels[UI_BOTTOM*UI_W - 1] == 0x5a5a && pixels[UI_W*UI_H - 1] != 0x5a5a);
+    uint16_t bar = pixels[UI_W*(UI_TOP - 2)];
+    CHECK(web_paint(0x1234, WEB_PAGE_H, now) == WEB_PAGE);
+    CHECK(pixels[UI_TOP*UI_W] == 0x1234 && pixels[UI_W*(UI_TOP - 2)] == bar);
+    CHECK(!KEY(HS_DOWN) && *web_got() == HS_DOWN);
+    CHECK(KEY(HS_TORCH) && ui_status.torch && !*web_got() && KEY(HS_TORCH) && !ui_status.torch);
+    // Back shows the front screen. The page waits there without a reload.
+    CHECK(KEY(HS_LEFT_SOFT) && s.page == APP && !TICK(1) && (uint8_t)*web_got() == WEB_HIDE);
+    CHECK(web_paint(0x4321, WEB_PAGE_H, now) == WEB_SAME && pixels[UI_TOP*UI_W] == 0x1234);
+    CHECK(KEY(HS_OK) && !TICK(1) && (uint8_t)*web_got() == WEB_SHOW && !*web_got());
+    live_frame(&s, now);
+    CHECK(pixels[UI_TOP*UI_W] == 0x4321);
+
+    // Typing stays in the phone's editor and reaches the page as keystrokes.
+    CHECK(web_say("et 40 60 2 0\nab", now) == WEB_SCREEN && !KEY(HS_RIGHT) && *web_got() == HS_RIGHT);
+    CHECK(KEY(HS_OK) && !*web_got() && KEY(HS_DIGIT_2) && !*web_got());
+    now += 800;
+    CHECK(os_next(&s, now) == now && !strcmp(web_got(), "ta"));
+    CHECK(KEY(HS_BACK) && !strcmp(web_got(), "t\b") && KEY(HS_LEFT) && !strcmp(web_got(), "t\x1c"));
+    CHECK(KEY(HS_HOLD_5) && !strcmp(web_got(), "t5"));
+    CHECK(KEY(HS_HASH) && KEY(HS_DIGIT_3) && !*web_got() && KEY(HS_HASH) && !strcmp(web_got(), "tD"));
+    CHECK(KEY(HS_OK) && !strcmp(web_got(), "t\n"));
+    CHECK(web_say("et 40 60 0 0\n", now) == WEB_SCREEN && KEY(HS_BACK) && !*web_got());
+    CHECK(web_say("e", now) == WEB_SCREEN);
+    // A number takes every press at once. The symbols hold the point and plus.
+    CHECK(web_say("en 40 60 0 0\n", now += 500) == WEB_SCREEN && KEY(HS_OK) && !os_typing(&s));
+    CHECK(KEY(HS_DIGIT_2) && !strcmp(web_got(), "t2") && KEY(HS_DIGIT_2) && !strcmp(web_got(), "t2"));
+    CHECK(KEY(HS_STAR) && KEY(HS_OK) && !strcmp(web_got(), "t.") && KEY(HS_LEFT_SOFT));
+    CHECK(web_say("e", now) == WEB_SCREEN);
+
+    // A list, a question and a link to another site.
+    CHECK(web_say("qo1\n One\n-Two\n Three", now) == WEB_SCREEN && !KEY(HS_OK));
+    CHECK(KEY(HS_DIGIT_8) && KEY(HS_DIGIT_8) && KEY(HS_OK) && !strcmp(web_got(), "a2"));
+    CHECK(web_say("qcSure?", now) == WEB_SCREEN && KEY(HS_LEFT_SOFT) && !strcmp(web_got(), "a-1"));
+    CHECK(web_say("qlhttps://example.com/x", now) == WEB_SCREEN && KEY(HS_OK) && !strcmp(web_got(), "a-1"));
+    CHECK(!TICK(1) && web.fd < 0 && !strcmp(web_got(), "closed"));
+    close(web_peer);
+    CHECK(!TICK(200) && web.fd >= 0);
+    ACCEPT();
+    CHECK(!strcmp(web_got(), "browser") && web_say("r", now) == WEB_SAME);
+    CHECK(*web_got() == 'v' && *web_got() == 'z' && !strcmp(web_got(), "ohttps://example.com/x"));
+    // Back at the start of its history returns to the tool it came from.
+    CHECK(KEY(HS_BACK) && !TICK(1) && web.fd < 0);
+    close(web_peer);
+
+    // A host that is still leaving refuses. Try again, then say so.
+    CHECK(!TICK(200) && web.fd >= 0);
+    for (int i = 0; i < WEB_TRIES; ++i) {
+        ACCEPT();
+        close(web_peer);
+        CHECK(web.fd >= 0 && web_read(now) == WEB_SAME && web.fd < 0);
+        CHECK(!TICK((200 << i) - 1) && web.fd < 0);
+        if (!TICK(1) && web.fd < 0) break;
+    }
+    web_stop();
+
+    // A call, the lid and the lock only hide a page, for a while.
+    s = (struct phone){ .page = TOOLS, .selection = tool_find("whatsapp") };
+    CHECK(KEY(HS_OK) && !TICK(1) && web.fd >= 0);    // straight to the chats
+    ACCEPT();
+    CHECK(web_say("r", now) == WEB_SAME && web_paint(1, WEB_PAGE_H, now) == WEB_SCREEN);
+    while (*web_got()) {}
+    os_ring(&s);
+    CHECK(!TICK(1) && web.hidden && (uint8_t)*web_got() == WEB_HIDE);
+    os_hang_up(&s);
+    CHECK(!TICK(1) && !web.hidden && (uint8_t)*web_got() == WEB_SHOW);
+    CHECK(KEY(HS_CLOSED) && !TICK(1) && web.hidden && !TICK(WEB_PAUSE_MS - 1) && web.fd >= 0);
+    CHECK(TICK(1) && web.fd < 0 && !TICK(1000) && web.fd < 0);
+    close(web_peer);
+    // Opening the lid loads the same page again.
+    CHECK(KEY(HS_OPENED) && !TICK(1) && web.fd >= 0);
+    ACCEPT();
+    CHECK(!strcmp(web_got(), "whatsapp") && web_say("r", now) == WEB_SAME && *web_got() == 'v' && *web_got() == 'z');
+    CHECK(!strcmp(web_got(), "ohttps://web.whatsapp.com/") && web_paint(1, WEB_PAGE_H, now) == WEB_SCREEN);
+    // End goes Home. The page is there for a moment, in case it was a mistake.
+    CHECK(KEY(HS_END) && s.page == HOME && !TICK(1) && web.hidden && !TICK(WEB_WARM_MS - 1) && web.fd >= 0);
+    CHECK(TICK(1) && web.fd < 0);
+    close(web_peer);
+
+    // Errors: a stuck host, a bad packet, a crash and a charger fault.
+    s = (struct phone){ .page = TOOLS, .selection = tool_find("browser") };
+    CHECK(KEY(HS_OK) && !TICK(1) && web.fd >= 0 && !web.tool);
+    ACCEPT();
+    CHECK(!TICK(WEB_START_MS - 1) && TICK(1) && web.fd < 0 && !TICK(5000) && web.fd < 0);
+    close(web_peer);
+    CHECK(KEY(HS_DIGIT_2) && KEY(HS_OK) && !TICK(1) && web.fd >= 0);
+    ACCEPT();
+    CHECK(web_say("r", now) == WEB_SAME && web_paint(1, WEB_PAGE_H, now) == WEB_SCREEN);
+    CHECK(web_paint(1, 300, now) == WEB_SCREEN && web.fd < 0);
+    close(web_peer);
+    web_stop();
+    CHECK(KEY(HS_OK) && !TICK(1) && web.fd >= 0);
+    ACCEPT();
+    s.power.voltage_uv = 4482000;
+    TICK(1);
+    TICK(WEB_WARM_MS);
+    CHECK(web.fd < 0);
+    close(web_peer);
 #ifdef OPENFLIP_WEB_RAM
-    struct phone snapshot = { .page = HOME, .power = { .present = 1, .voltage_uv = 4200000 } };
-    struct foreground probe = { .fd = -1 };
-    CHECK(open_trial(&snapshot, &probe, addr.sun_path, 6, false));
-    int wiki = accept(listener, NULL, NULL);
-    char requested[33] = {0};
-    CHECK(wiki >= 0 && recv(wiki, requested, sizeof requested, MSG_DONTWAIT) == 9 &&
-          !strcmp(requested, "wikipedia"));
-    web_stop(&probe, &snapshot);
-    close(wiki);
-    snapshot.page = HOME;
-    CHECK(open_trial(&snapshot, &probe, addr.sun_path, 7, true));
-    int live = accept(listener, NULL, NULL);
-    memset(requested, 0, sizeof requested);
-    CHECK(live >= 0 && recv(live, requested, sizeof requested, MSG_DONTWAIT) == 7 &&
-          !strcmp(requested, "browser"));
-    probe.painted = true;
-    CHECK(!dispatch(&snapshot, &probe, addr.sun_path, HS_LEFT_SOFT, 8));
-    CHECK(recv(live, requested, sizeof requested, MSG_DONTWAIT) == 1 && requested[0] == HS_LEFT_SOFT);
-    CHECK(!dispatch(&snapshot, &probe, addr.sun_path, HS_RIGHT_SOFT, 9));
-    CHECK(recv(live, requested, sizeof requested, MSG_DONTWAIT) == 1 && requested[0] == HS_RIGHT_SOFT);
-    web_stop(&probe, &snapshot);
-    close(live);
+    for (int online = 0; online < 2; ++online) {
+        web_stop();
+        s = (struct phone){ .page = HOME, .power = { .present = 1, .voltage_uv = 4200000 } };
+        CHECK(open_trial(&s, path, now, online) && !TICK(1));
+        ACCEPT();
+        CHECK(!strcmp(web_got(), online ? "browser" : "wikipedia"));
+        close(web_peer);
+    }
     puts("OPENFLIP_WIKI_LAUNCH_OK");
 #endif
-    s.selection = FIRST_WEB;
-    CHECK(dispatch(&s, &w, addr.sun_path, HS_OK, 10));
-    int peer = accept(listener, NULL, NULL);
+    web_stop();
+    os_leave_apps(&s);
     close(listener);
-    CHECK(!unlink(addr.sun_path) && !rmdir(dir));
-    CHECK(peer >= 0 && w.fd >= 0 && s.web_open && !w.painted);
-    char id[33] = {0};
-    CHECK(recv(peer, id, sizeof id, MSG_DONTWAIT) == 8 && !strcmp(id, "whatsapp"));
-    CHECK(web_update(&w, &s) == WEB_WAIT);
-    CHECK(!dispatch(&s, &w, NULL, HS_DIGIT_1, 11));
-    CHECK(recv(peer, id, sizeof id, MSG_DONTWAIT) < 0 && errno == EAGAIN);
-    int capacity = WEB_FRAME_BYTES;
-    CHECK(!setsockopt(peer, SOL_SOCKET, SO_SNDBUF, &capacity, sizeof capacity));
-    memset(pixels, 0x5a, WEB_FRAME_BYTES);
-    CHECK(send(peer, pixels, WEB_FRAME_BYTES, MSG_DONTWAIT) == (ssize_t)WEB_FRAME_BYTES);
-    memset(pixels, 0, WEB_FRAME_BYTES);
-    CHECK(web_update(&w, &s) == WEB_FRAME && w.painted);
-    CHECK(pixels[0] == 0x5a5a && pixels[WEB_PIXELS-1] == 0x5a5a);
-    CHECK(!dispatch(&s, &w, NULL, HS_DOWN, 12));
-    CHECK(recv(peer, id, sizeof id, MSG_DONTWAIT) == 1 && id[0] == HS_DOWN);
-    CHECK(dispatch(&s, &w, NULL, HS_CLOSED, 13) && w.fd == -1 && s.page == TOOLS);
-    CHECK(!s.web_open && recv(peer, id, sizeof id, MSG_DONTWAIT) == 0);
-    close(peer);
-    CHECK(dispatch(&s, &w, addr.sun_path, HS_OPENED, 14) && w.fd == -1 && s.page == TOOLS);
-
-    for (int test = 0; test < 14; test++) {
-        int pair[2];
-        CHECK(!socketpair(AF_UNIX, SOCK_SEQPACKET, 0, pair));
-        s = (struct phone){ .page = TOOL, .app_origin = TOOLS, .selection = test < 7 ? FIRST_WEB : BROWSER, .web_open = true };
-        w = (struct foreground){ .fd = pair[0], .profile = web_intent(&s).profile, .deadline = WEB_START_MS };
-        if (test % 7 == 0) {
-            CHECK(!web_interrupted(&w, &s, WEB_START_MS - 1));
-            CHECK(web_interrupted(&w, &s, WEB_START_MS));
-        } else if (test % 7 == 1) {
-            CHECK(send(pair[1], id, 1, MSG_DONTWAIT) == 1);
-            CHECK(web_update(&w, &s) == WEB_ERROR);
-        } else if (test % 7 == 2) {
-            w.painted = true;
-            CHECK(dispatch(&s, &w, NULL, HS_END, 0) && s.page == HOME);
-        } else if (test % 7 == 3) {
-            w.painted = true;
-            os_ring(&s);
-            CHECK(web_interrupted(&w, &s, 1) && s.page == TOOLS && s.call == RINGING);
-        } else if (test % 7 == 4) {
-            CHECK(dispatch(&s, &w, NULL, HS_LEFT_SOFT, 1) && s.page == TOOLS);
-        } else if (test % 7 == 5) {
-            w.painted = true;
-            s.power.voltage_uv = 4482000;
-            CHECK(web_interrupted(&w, &s, 1));
-        } else {
-            w.painted = true;
-            CHECK(!shutdown(pair[1], SHUT_WR));
-            CHECK(web_update(&w, &s) == WEB_EOF && s.page == TOOLS);
-        }
-        CHECK(w.fd == -1 && !s.web_open);
-        close(pair[1]);
-    }
-    for (int i = 0; i < 8; ++i) {
-        int pair[2];
-        CHECK(!socketpair(AF_UNIX, SOCK_SEQPACKET, 0, pair));
-        s = (struct phone){ .page = TOOL, .app_origin = TOOLS, .selection = i == 1 ? SECOND : FIRST_WEB, .web_open = true };
-        w = (struct foreground){ .fd = pair[0], .profile = web_intent(&s).profile,
-                                 .socket_path = addr.sun_path, .painted = true };
-        CHECK(dispatch(&s, &w, addr.sun_path, HS_LEFT_SOFT, 100));
-        CHECK(w.hidden && !w.painted && !s.web_open && s.page == TOOLS);
-        CHECK(recv(pair[1], id, sizeof id, MSG_DONTWAIT) == 1 && (uint8_t)id[0] == WEB_HIDE);
-        CHECK(!web_interrupted(&w, &s, 101));
-        if (i < 2) {
-            pixels[0] = 0x4321;
-            CHECK(send(pair[1], pixels, WEB_FRAME_BYTES, MSG_DONTWAIT) == WEB_FRAME_BYTES);
-            pixels[0] = 0x9876;
-            CHECK(web_update(&w, &s) == WEB_WAIT && pixels[0] == 0x9876);
-            CHECK(dispatch(&s, &w, addr.sun_path, HS_OK, 102));
-            CHECK(w.fd == pair[0] && !w.hidden && w.resuming && s.web_open);
-            CHECK(recv(pair[1], id, sizeof id, MSG_DONTWAIT) == 1 && (uint8_t)id[0] == WEB_SHOW);
-            CHECK(send(pair[1], pixels, WEB_FRAME_BYTES, MSG_DONTWAIT) == WEB_FRAME_BYTES);
-            CHECK(web_update(&w, &s) == WEB_FRAME && w.painted && !w.resuming);
-            CHECK(dispatch(&s, &w, addr.sun_path, HS_END, 103) && s.page == HOME);
-        } else if (i == 2) {
-            CHECK(!web_interrupted(&w, &s, 99 + WEB_WARM_MS));
-            CHECK(web_interrupted(&w, &s, 100 + WEB_WARM_MS));
-        } else if (i == 3) {
-            while (s.selection != SECOND) CHECK(dispatch(&s, &w, addr.sun_path, HS_DOWN, 101) && w.hidden);
-            CHECK(dispatch(&s, &w, addr.sun_path, HS_OK, 102));
-            CHECK(w.fd == -1 && w.retry_at > 102 && w.profile == tool_at(SECOND)->web);
-            CHECK(dispatch(&s, &w, addr.sun_path, HS_CLOSED, 103) && !w.retry_at);
-        } else if (i == 4) {
-            os_ring(&s);
-            CHECK(web_interrupted(&w, &s, 102) && s.call == RINGING);
-        } else if (i == 5) {
-            CHECK(dispatch(&s, &w, addr.sun_path, HS_CLOSED, 102) && s.closed);
-        } else if (i == 6) {
-            CHECK(!shutdown(pair[1], SHUT_WR));
-            CHECK(web_update(&w, &s) == WEB_EOF && s.page == TOOLS);
-        } else {
-            CHECK(dispatch(&s, &w, addr.sun_path, HS_OK, 102) && w.resuming);
-            CHECK(!shutdown(pair[1], SHUT_WR));
-            CHECK(web_update(&w, &s) == WEB_WAIT && w.retry_at);
-            CHECK(dispatch(&s, &w, addr.sun_path, HS_END, 103) && !w.retry_at);
-        }
-        CHECK(w.fd == -1 && !s.web_open);
-        close(pair[1]);
-    }
-    puts("OPENFLIP_WEB_WARM_OK");
-    puts("OPENFLIP_WEB_FOREGROUND_OK");
+    CHECK(!unlink(path) && !rmdir(dir));
+    puts("OPENFLIP_WEB_WARM_OK\nOPENFLIP_WEB_FOREGROUND_OK");
+#undef KEY
+#undef TICK
+#undef ACCEPT
 }
 
 #ifdef OPENFLIP_PC
 // Press keys on a virtual clock and save the real screens, for example
 //   --keys ok ok +1500 =stopwatch. +n waits n ms and =name writes a frame.
 //   theme=2 changes a setting, missed=1 and unread=2 what is waiting.
+//   web=PATH joins a real browser host. From there +n waits in real time.
+static const char *web_host;
+static int64_t web_wait(struct phone *s, int ms)
+{
+    int64_t now = monotonic_ms(), end = now + ms;
+    for (; now < end; now = monotonic_ms()) {
+        web_update(s, web_host, false, now);
+        os_next(s, now);
+        struct pollfd host = { .fd = web.fd, .events = POLLIN };
+        if (poll(&host, 1, end - now < 20 ? (int)(end - now) : 20) > 0) web_read(now);
+    }
+    return now;
+}
+
 static int press_keys(char **word)
 {
     static const char *const names[] = {
@@ -894,7 +913,13 @@ static int press_keys(char **word)
     for (; *word; ++word) {
         enum handset_key key = HS_NONE;
         char *value = strchr(*word, '=');
-        if (**word == '+') now += strtol(*word + 1, NULL, 10);
+        if (**word == '+') {
+            int ms = atoi(*word + 1);
+            now = web_host ? web_wait(&s, ms) : now + ms;
+        } else if (!strncmp(*word, "web=", 4)) {
+            web_host = value + 1;
+            now = monotonic_ms();
+        }
         else if (**word == '=') {
             live_frame(&s, now);
             if (!save_frame(*word + 1, s.closed)) return 1;
@@ -922,8 +947,9 @@ static int press_keys(char **word)
         }
         if (key == HS_NONE) continue;
         handle_key(&s, key, now);
-        now += 100;
+        now = web_host ? web_wait(&s, 30) : now + 100;
     }
+    web_stop();
     return 0;
 }
 #endif
@@ -965,7 +991,7 @@ int main(int argc, char **argv)
     if (live) return session(trial, quick, with_web ? WEB_SOCKET_PATH : NULL);
     if (getppid() == 1 && !access("/run/systemd/system", F_OK)) puts("OPENFLIP_SYSTEMD_OK");
     CHECK(handset_self_test() == 0);
-    check_foreground();
+    check_web();
     // Backpressure on a nonblocking monitor skips a report and the same
     // descriptor can be used immediately once the host resumes reading.
     int channel[2];

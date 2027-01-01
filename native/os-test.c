@@ -180,32 +180,41 @@ static void launcher(void)
     CHECK(s.page == HOME);
 }
 
-// Web tools only claim the screen while it is theirs.
+// Web tools start with a screen of their own, and only claim the host while
+// they are open.
 static void web(void)
 {
-    struct phone s = { .page = TOOLS, .selection = tool_find("whatsapp") };
-    CHECK(s.selection >= 0 && web_intent(&s).mode == WEB_NONE);
+    static const char *const ids[] = { "whatsapp", "uber", "wikipedia", "youtube", "browser" };
+    struct phone s = { .page = TOOLS };
+    for (int i = 0; i < (int)(sizeof ids / sizeof *ids); ++i) {
+        s.selection = tool_find(ids[i]);
+        CHECK(s.selection >= 0 && !web_intent(&s).open);
+        press(&s, "o", 0);
+        CHECK(web_intent(&s).open && web_intent(&s).shown == !i && web_intent(&s).tool == tool_at(s.selection)->web);
+        char name[24];
+        snprintf(name, sizeof name, "web-%s", ids[i]);
+        frame(&s, name, 0);
+        press(&s, "b", 0);
+        CHECK(s.page == TOOLS && !web_intent(&s).open);
+    }
+    press(&s, "o5", 0);
+    frame(&s, "web-entry", 0);
     press(&s, "o", 0);
-    CHECK(web_intent(&s).mode == WEB_STANDALONE && web_intent(&s).profile == tool_at(s.selection)->web);
-    frame(&s, "web-offline", 0);
-    s.web_open = true;
+    CHECK(web_intent(&s).shown);
     frame(&s, "web-opening", 0);
     s.closed = true;
-    CHECK(web_intent(&s).mode == WEB_NONE);
+    CHECK(web_intent(&s).open && !web_intent(&s).shown);
     s.closed = false;
     os_ring(&s);
-    CHECK(web_intent(&s).mode == WEB_NONE);
+    CHECK(!web_intent(&s).shown);
     os_hang_up(&s);
     s.locked = true;
-    CHECK(web_intent(&s).mode == WEB_NONE);
+    CHECK(!web_intent(&s).shown);
     s.locked = false;
-    CHECK(web_intent(&s).mode == WEB_STANDALONE);
-    press(&s, "b", 0);
-    CHECK(s.page == TOOLS && web_intent(&s).mode == WEB_NONE);
-    s.selection = tool_find("browser");
-    press(&s, "o", 0);
-    CHECK(web_intent(&s).mode == WEB_BROWSER && !web_intent(&s).profile);
-    puts("OPENFLIP_WHATSAPP_ROUTE_OK\nOPENFLIP_UBER_ROUTE_OK\nOPENFLIP_WEB_TOOLS_OK");
+    CHECK(web_intent(&s).shown);
+    press(&s, "bb", 0);
+    CHECK(s.page == TOOLS && !web_intent(&s).open);
+    puts("OPENFLIP_WHATSAPP_ROUTE_OK\nOPENFLIP_WEB_TOOLS_OK");
 }
 
 static void power(void)

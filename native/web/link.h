@@ -1,0 +1,33 @@
+// What the shell and the browser host say to each other. Every packet on the
+// socket is one message. Neither side trusts the length or the text it gets.
+//
+// Shell to host. The first packet is the tool's id. After that one byte is a
+// handset key, WEB_HIDE or WEB_SHOW, and anything longer starts with a letter:
+//   o URL          open it, if the tool may go there
+//   v WxH          size of the page on the screen
+//   z PERCENT      page zoom
+//   t TEXT         type into the focused field. \b deletes, \n is Return,
+//                  \x1c and \x1d move the caret left and right
+//   a N            answer to the last question, -1 for none
+//   d WORD         back, forward, reload, stop, clear, window (leave full
+//                  screen), escape (close what is open in the page)
+//
+// Host to shell. A packet with the exact size of a page is its picture, as
+// RGB565. All others are text:
+//   r              ready for an address
+//   p N            loaded percent, 100 when it is done
+//   u BF\nURL\nTITLE   the page. B and F are 1 if it can go back or forward
+//   e              no field has the focus
+//   e KIND TOP BOTTOM CARET MORE\nTEXT   a field, with the line around the caret
+//   q KIND ...     a question, and q alone withdraws it
+//   x CODE\nURL    the page can't be shown
+//   f N, m N       full screen, and sound playing
+#pragma once
+#include <stdbool.h>
+#include <stddef.h>
+
+enum { WEB_TEXT_MAX = 16384, WEB_URL_MAX = 2048, WEB_PAGE_H = 260 };
+
+// Sends to the host that belongs to the open tool. False if there is none.
+// shell.c has the socket. Builds without one link fake.c.
+bool web_link_send(const void *data, size_t size);

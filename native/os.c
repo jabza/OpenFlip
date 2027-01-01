@@ -3,6 +3,7 @@
 #include "lock.h"
 #include "platform.h"
 #include "settings.h"
+#include "web/app.h"
 #include <stdio.h>
 #include <string.h>
 
@@ -86,6 +87,10 @@ bool os_open(struct phone *s, int index, int64_t now)
     // Home remembers the place in Tools, also for a tool opened by its key.
     s->selection = index;
     if (t->kind == TOOL_APP) open_app(s, t->app, now);
+    else if (t->kind == TOOL_WEB || t->kind == TOOL_BROWSER) {
+        web_app_choose(t->web);
+        open_app(s, &web_app, now);
+    }
     else if (t->kind == TOOL_CAMERA) { s->app_origin = s->page; s->page = CAMERA; }
     else { s->app_origin = s->page; s->page = TOOL; }
     return true;
@@ -93,12 +98,14 @@ bool os_open(struct phone *s, int index, int64_t now)
 
 struct web_intent web_intent(const struct phone *s)
 {
-    const struct tool *t = tool_at(s->selection);
-    if (t && s->page == TOOL && !s->closed && !s->locked && !s->call) {
-        if (t->kind == TOOL_BROWSER) return (struct web_intent){WEB_BROWSER, NULL};
-        if (t->kind == TOOL_WEB) return (struct web_intent){WEB_STANDALONE, t->web};
+    struct web_intent intent = {0};
+    for (int i = 0; s->page == APP && i < COUNT(s->app) && s->app[i]; ++i) {
+        if (s->app[i] != &web_app) continue;
+        struct web_want want = web_app_want();
+        intent = (struct web_intent){ .open = true, .tool = want.tool,
+            .shown = want.shown && !i && !s->closed && !s->locked && !s->call };
     }
-    return (struct web_intent){0};
+    return intent;
 }
 
 void os_ring(struct phone *s) { if (!s->call) s->call = RINGING; }
@@ -335,15 +342,9 @@ static void draw_page(const struct phone *s, int64_t now)
         }
         break;
     case TOOL:
-        if (t->kind == TOOL_QR) {
-            ui_keys("Back", s->camera == VIEW_LIVE ? NULL : "Scan again", NULL);
-            if (os_draw_scanner) os_draw_scanner();
-            else ui_empty(UI_ICON_QR, "Camera unavailable", NULL);
-        } else {
-            // A failed launch ends here too. Never draw a page that isn't loaded.
-            ui_empty(t->icon, t->name, s->web_open ? "Opening..." : "No connection");
-            ui_keys("Back", NULL, NULL);
-        }
+        ui_keys("Back", s->camera == VIEW_LIVE ? NULL : "Scan again", NULL);
+        if (os_draw_scanner) os_draw_scanner();
+        else ui_empty(t->icon, "Camera unavailable", NULL);
         break;
     case DIAL:
         ui_text(UI_PAD, 120, UI_W - 2*UI_PAD, UI_CENTRE, UI_BOLD, UI_INK, s->number);

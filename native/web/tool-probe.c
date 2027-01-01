@@ -29,8 +29,11 @@ static bool painted(uint16_t colour)
 
 static const char *exercise(int fd)
 {
-    // Move focus to the number field, type 19 and submit with Return.
-    static const enum handset_key keys[] = { HS_RIGHT, HS_DIGIT_1, HS_DIGIT_9, HS_OK };
+    // Highlight the number field, open it, type 19, go to the button and press it.
+    static const enum handset_key keys[] = { HS_DOWN, HS_OK, HS_DIGIT_1, HS_DIGIT_9, HS_DOWN, HS_OK };
+    static char text[WEB_TEXT_MAX];
+    size_t size;
+    int rows = 0;
     const size_t count = sizeof(keys) / sizeof(keys[0]);
     struct pollfd peer = { .fd = fd, .events = POLLIN };
     int64_t start = milliseconds();
@@ -56,9 +59,9 @@ static const char *exercise(int fd)
         int rc = poll(&peer, 1, (int)(wake - now));
         if (!rc || (rc < 0 && errno == EINTR)) continue;
         if (rc < 0 || !(peer.revents & POLLIN)) return "socket";
-        enum web_read_result result = web_receive(fd, frame);
+        enum web_read_result result = web_receive(fd, frame, &rows, text, &size);
         if (result == WEB_WAIT) continue;
-        if (result != WEB_FRAME) return "frame";
+        if (result != WEB_PICTURE || rows != WEB_HEIGHT) return "frame";
         // Only the form's WebAssembly result 19 + 23 = 42 paints #008040.
         if (painted(0x0408)) return sent == count ? NULL : "early-answer";
         if (next_key < 0 && painted(0x1082)) next_key = 0; // #101010

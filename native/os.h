@@ -19,7 +19,7 @@ struct phone {
     enum call call;
     enum viewer camera;
     int selection;              // Index for tool_at()
-    bool closed, locked, web_open;
+    bool closed, locked;
     bool trial, quick;
     int64_t end_guard;
     const struct app *app[4];   // Foreground first. Back returns to the next.
@@ -45,12 +45,10 @@ int tool_find(const char *id);  // -1 if this build doesn't have it
 // Opens it as if it were chosen in Tools. Back returns to where it came from.
 bool os_open(struct phone *s, int index, int64_t now);
 
-// The browser's view of the route. Derived each time and never queued, so a
-// call, the lid, the lock or Back always wins over a page that is loading.
-struct web_intent {
-    enum { WEB_NONE, WEB_STANDALONE, WEB_BROWSER } mode;
-    const struct web_tool *profile;
-};
+// What the open web tool needs from the browser host. Derived each time and
+// never queued, so a call, the lid, the lock or Back always wins over a page
+// that is loading. Not shown but still open means that it may wait a while.
+struct web_intent { bool open, shown; const struct web_tool *tool; };
 struct web_intent web_intent(const struct phone *s);
 
 void os_init(void);                        // Settings and what follows from them

@@ -1,0 +1,213 @@
+// Moves a highlight between the things on a page that can be tapped. The host
+// calls it for the arrow keys and then taps what is highlighted for OK, so a
+// page made for fingers works without a pointer on the screen. It is the same
+// for every site and runs apart from the page's own scripts.
+//
+// Only what can be seen and isn't covered counts. A dialog therefore keeps the
+// highlight until it is closed.
+(() => {
+    "use strict";
+    const MARK = "data-keypad", FAR = 0.3, STEP = 0.6;
+    const NAMED = "a[href],area[href],button,input:not([type=hidden]),select,textarea,summary,label,iframe,video," +
+        "[contenteditable=''],[contenteditable=true],[onclick]," +
+        ["button", "link", "tab", "option", "checkbox", "radio", "switch", "slider", "combobox", "textbox",
+            "searchbox", "menuitem", "menuitemcheckbox", "menuitemradio", "treeitem", "gridcell"].map(r => `[role=${r}]`).join();
+    const CONTROLS = NAMED + ",[tabindex]";
+    let current = null, marked = null, last = null, area = null, inside = false;
+
+    const parent = e => e.assignedSlot || e.parentElement || e.getRootNode().host || null;
+    const holds = (a, b) => { for (; b; b = parent(b)) if (a === b) return true; return false; };
+    function* up(e) { for (; e; e = parent(e)) yield e; }
+
+    function under(x, y) {
+        let e = document.elementFromPoint(x, y);
+        while (e?.shadowRoot) {
+            const inner = e.shadowRoot.elementFromPoint(x, y);
+            if (!inner || inner === e) break;
+            e = inner;
+        }
+        return e;
+    }
+
+    function box(e) {
+        let best = null;
+        // A link that runs over two lines has two boxes with nothing in the corners.
+        for (const r of e.getClientRects()) if (!best || r.width * r.height > best.width * best.height) best = r;
+        return best && best.width >= 4 && best.height >= 4 ? best : null;
+    }
+
+    // A point where a tap reaches e, or null if something else is on top of it.
+    function point(e, r = box(e)) {
+        if (!r) return null;
+        const left = Math.max(r.left, 0), right = Math.min(r.right, innerWidth);
+        const top = Math.max(r.top, 0), bottom = Math.min(r.bottom, innerHeight);
+        if (right - left < 2 || bottom - top < 2) return null;
+        const y = (top + bottom) / 2, edge = Math.min(8, (right - left) / 4);
+        let near = null;
+        for (const x of [(left + right) / 2, left + edge, right - edge]) {
+            const hit = under(x, y);
+            if (!hit || hit === document.body || hit === document.documentElement) continue;
+            if (holds(e, hit) || hit.control === e || e.control && hit === e.control) return { x, y };
+            // The row around it takes the tap, as with a fade drawn over a strip
+            // of tabs. Nothing covers it, but it needs a click of its own.
+            if (holds(hit, e)) near = { x, y, click: true };
+        }
+        return near;
+    }
+
+    // Brings e into view from behind the edges or under a bar that stays put.
+    function reveal(e) {
+        const r = box(e);
+        if (r.top >= 0 && r.bottom <= innerHeight && point(e, r)) return true;
+        const before = [...up(e), document.scrollingElement].map(p => [p, p.scrollTop]);
+        for (const block of r.height > innerHeight ? ["nearest"] : ["center", "end", "start"]) {
+            e.scrollIntoView({ block, inline: "nearest", behavior: "instant" });
+            if (point(e)) return true;
+        }
+        for (const [p, top] of before) if (p.scrollTop !== top) p.scrollTop = top;
+        return false;
+    }
+
+    // The fixed bar or dialog that e is part of, or null for the page itself.
+    function layer(e) {
+        for (const p of up(e)) if (/fixed|sticky/.test(getComputedStyle(p).position)) return p;
+        return null;
+    }
+
+    function usable(e) {
+        if (e.disabled || e.ariaDisabled === "true" || !e.checkVisibility({ visibilityProperty: true })) return false;
+        if (e.localName === "label") return !!e.control && !box(e.control);
+        // A container that only takes the focus isn't a thing to tap.
+        if (e.hasAttribute("tabindex") && !e.matches(NAMED)) return e.tabIndex >= 0 && !e.querySelector(CONTROLS);
+        return true;
+    }
+
+    function things() {
+        const found = new Set(), roots = [document];
+        for (const root of roots) {
+            for (const e of root.querySelectorAll(CONTROLS)) found.add(e);
+            for (const e of root.querySelectorAll("*")) if (e.shadowRoot) roots.push(e.shadowRoot);
+        }
+        // Some pages only say with the shape of the pointer that a tap does something.
+        for (let y = 12; y < innerHeight; y += 20) for (let x = 20; x < innerWidth; x += innerWidth / 5) {
+            let e = under(x, y), whole = null;
+            if (!e || getComputedStyle(e).cursor !== "pointer") continue;
+            for (const p of up(e)) {
+                if (found.has(p)) { whole = null; break; }
+                if (getComputedStyle(p).cursor === "pointer") whole = p;
+                else break;
+            }
+            if (whole) found.add(whole);
+        }
+        return [...found].filter(usable);
+    }
+
+    // How far r is from o in one direction. Infinity if it isn't on that side.
+    function distance(o, r, dx, dy) {
+        const [a1, a2, b1, b2, c1, c2, d1, d2] = dy
+            ? [o.top, o.bottom, r.top, r.bottom, o.left, o.right, r.left, r.right]
+            : [o.left, o.right, r.left, r.right, o.top, o.bottom, r.top, r.bottom];
+        const forward = dx + dy > 0;
+        const slack = Math.min(a2 - a1, b2 - b1) / 3;
+        const gap = forward ? b1 - a2 : a1 - b2;
+        const inner = forward ? b1 > (a1 + a2) / 2 && b2 <= a2 : b2 < (a1 + a2) / 2 && b1 >= a1;
+        if (gap < -slack && !inner) return Infinity;
+        const aside = Math.max(0, d1 - c2, c1 - d2);
+        if (dx && aside) return Infinity;       // Left and Right stay in their row
+        return Math.max(0, gap) + aside * 0.5 + Math.abs(d1 - c1) * 0.02;
+    }
+
+    function scroller(e, dy) {
+        const room = (s, height) => dy > 0 ? s.scrollTop + height < s.scrollHeight - 1 : s.scrollTop > 0;
+        for (const p of up(e)) {
+            if (p === document.body || p === document.documentElement) break;
+            if (/auto|scroll/.test(getComputedStyle(p).overflowY) && room(p, p.clientHeight)) return p;
+            if (getComputedStyle(p).position === "fixed") return null;
+        }
+        const page = document.scrollingElement;
+        const fixed = /hidden|clip/.test(getComputedStyle(page).overflowY + getComputedStyle(document.body).overflowY);
+        return !fixed && room(page, innerHeight) ? page : null;
+    }
+
+    // Many pages draw their own checkbox over an invisible real one. Mark what shows.
+    function shown(e) {
+        for (const p of [e, e.labels?.[0], parent(e)]) if (p && box(p) && getComputedStyle(p).opacity > 0.2) return p;
+        return e;
+    }
+
+    function mark(e) {
+        marked?.removeAttribute(MARK);
+        current = e;
+        marked = e && shown(e);
+        marked?.setAttribute(MARK, "");
+    }
+
+    function settle() {
+        let active = document.activeElement;
+        while (active?.shadowRoot?.activeElement) active = active.shadowRoot.activeElement;
+        if (inside) {
+            if (active === current) return;
+            inside = false;
+        } else if (!active?.matches("input,textarea,[contenteditable=''],[contenteditable=true]")) return;
+        if (active !== current && active !== document.body && point(active)) mark(active);
+    }
+
+    // True if the highlight or the page moved. "tab" asks the host for that key,
+    // which is how the keys work inside a frame from another site.
+    function move(dx, dy) {
+        settle();
+        if (inside) return "tab";
+        // A page that redraws itself may have put another element in its place.
+        let origin = current && !current.isConnected ? last : current && point(current) ? box(current) : null;
+        if (!origin || !current.isConnected) mark(null);
+        if (!origin) {
+            // Come in from the edge of whatever scrolled last, or of the page.
+            const a = area?.isConnected ? area.getBoundingClientRect() : { left: 0, right: innerWidth, top: 0, bottom: innerHeight };
+            const edge = dy > 0 ? a.top : dy < 0 ? a.bottom : dx > 0 ? a.left : a.right;
+            origin = dy ? { left: a.left, right: a.right, top: edge, bottom: edge } : { left: edge, right: edge, top: a.top, bottom: a.bottom };
+        }
+        const middle = current || under(innerWidth / 2, innerHeight / 2) || document.body;
+        const list = dy ? scroller(middle, dy) : null, page = document.scrollingElement;
+        const home = layer(middle), ahead = dy ? innerHeight * FAR : 0, others = [];
+        const near = things().filter(e => e !== current).map(e => ({ e, r: box(e) }))
+            .filter(({ r }) => r && r.right > 0 && r.left < innerWidth && r.bottom > -ahead && r.top < innerHeight + ahead)
+            .map(c => ({ ...c, d: distance(origin, c.r, dx, dy) })).filter(c => c.d < Infinity)
+            .sort((a, b) => a.d - b.d);
+        for (const c of near) {
+            if (layer(c.e) !== home || list && list !== page && !holds(list, c.e)) { others.push(c); continue; }
+            // Scroll past a long text rather than jump over it.
+            if (list && c.d > innerHeight * 0.8) break;
+            if (reveal(c.e)) return choose(c.e);
+        }
+        if (list) {
+            list.scrollBy({ top: dy * (list === page ? innerHeight : list.clientHeight) * STEP, behavior: "instant" });
+            last = null;
+            area = list === page ? null : list;
+            return true;
+        }
+        // Bars that stay on the screen come after everything that scrolls.
+        for (const c of others) if (point(c.e)) return choose(c.e);
+        return false;
+    }
+
+    function choose(e) {
+        mark(e);
+        last = box(e);
+        area = null;
+        inside = e.localName === "iframe";
+        if (inside) e.focus();
+        else if (document.activeElement !== e) document.activeElement?.blur?.();
+        return true;
+    }
+
+    // Where OK should tap, in the page's own pixels.
+    function target() {
+        settle();
+        if (inside || !current?.isConnected) return "";
+        const p = point(current);
+        if (p?.click) current.click();
+        return p?.click ? true : p ? `${p.x} ${p.y}` : "";
+    }
+
+    globalThis.openflip = { move, target };
+})();

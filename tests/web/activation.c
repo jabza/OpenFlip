@@ -14,6 +14,14 @@
 
 static uint16_t frame[WEB_PIXELS];
 
+static enum web_read_result next_packet(int fd)
+{
+    static char text[WEB_TEXT_MAX];
+    size_t size;
+    int rows;
+    return web_receive(fd, frame, &rows, text, &size);
+}
+
 static bool private_dir(const char *name)
 {
     struct stat s;
@@ -52,7 +60,7 @@ static int fixture(void)
 static bool check_frame(int fd, uint16_t first)
 {
     struct pollfd p = { .fd = fd, .events = POLLIN };
-    return poll(&p, 1, 10000) == 1 && web_receive(fd, frame) == WEB_FRAME &&
+    return poll(&p, 1, 10000) == 1 && next_packet(fd) == WEB_PICTURE &&
            frame[0] == first && frame[WEB_PIXELS - 1] == 0xabcd;
 }
 
@@ -60,7 +68,7 @@ static bool closed_by_peer(int fd, int timeout)
 {
     struct pollfd p = { .fd = fd, .events = POLLIN };
     if (poll(&p, 1, timeout) != 1 || !(p.revents & (POLLHUP | POLLERR))) return false;
-    enum web_read_result r = web_receive(fd, frame);
+    enum web_read_result r = next_packet(fd);
     return r == WEB_EOF || r == WEB_ERROR;
 }
 
@@ -116,7 +124,7 @@ static bool inspect_host(sd_bus *bus, int fd, pid_t pid, char **unit)
         // systemd replies when the freezer transition finishes. Queue a key
         // while frozen, then thaw even if the intermediate check failed.
         ok = freezer(bus, name, "FreezeUnit") && setting(group, "cgroup.events", "frozen 1") &&
-             web_send_key(fd, HS_DOWN) && web_receive(fd, frame) == WEB_WAIT;
+             web_send_key(fd, HS_DOWN) && next_packet(fd) == WEB_WAIT;
         bool thawed = freezer(bus, name, "ThawUnit");
         ok = ok && thawed && setting(group, "cgroup.events", "frozen 0") &&
              check_frame(fd, 0x2345) && !memcmp(frame + 1, &pid, sizeof pid);

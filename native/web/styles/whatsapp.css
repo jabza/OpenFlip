@@ -1,0 +1,13 @@
+/* WhatsApp Web has no phone layout. Show one column: the list of chats, or the
+   chat that is open. This only hides and widens what the page already drew. */
+.two { min-width: 0 !important; overflow: hidden !important; }
+.two > header { display: none !important; }
+.two > div:has(#side), .two > div:has(#main) {
+  flex: 0 0 100% !important; width: 100% !important; min-width: 0 !important; max-width: none !important;
+}
+.two > div:has([data-testid="drawer-left"] *), .two > div:has([data-testid="drawer-right"] *) {
+  flex: 0 0 100% !important; width: 100% !important; max-width: none !important;
+}
+.two:has(#main) > div:has(#side) { display: none !important; }
+/* Before this phone is linked: let the code and its steps fit. */
+#app:not(:has(#side)) div { min-width: 0 !important; max-width: 100% !important; }
