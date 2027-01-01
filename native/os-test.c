@@ -533,6 +533,7 @@ void os_test(bool frames)
     calendar_test();
     notes_test();
     calls_test();
+    messages_test();
     themes();
     monkey(4000);
     struct phone s = { .page = PROBE };

@@ -265,6 +265,9 @@ int phone_calls(struct phone_call out[PHONE_CALLS])
 
 // Texts
 
+int fake_phone_reads;
+// A sender without a number only matches itself, as in the phone's records.
+static bool same(const char *a, const char *b) { return !strcmp(a, b) || phone_same_number(a, b); }
 static struct text *store(const char *number, const char *text, enum sms_state state, int64_t when)
 {
     if (f.text_count == TEXTS) {
@@ -311,14 +314,15 @@ void phone_sms_delete(int64_t id)
 int phone_sms_count(const char *number)
 {
     int n = 0;
-    for (int i = 0; i < f.text_count; ++i) n += !f.texts[i].draft && phone_same_number(f.texts[i].number, number);
+    for (int i = 0; i < f.text_count; ++i) n += !f.texts[i].draft && same(f.texts[i].number, number);
     return n;
 }
 bool phone_sms(const char *number, int back, struct sms *out)
 {
+    ++fake_phone_reads;
     for (int i = f.text_count; i--;) {
         struct text *t = &f.texts[i];
-        if (t->draft || !phone_same_number(t->number, number) || back--) continue;
+        if (t->draft || !same(t->number, number) || back--) continue;
         *out = (struct sms){ .id = t->id, .when = t->when, .state = t->state };
         copy(out->text, sizeof out->text, t->text);
         return true;
@@ -329,12 +333,12 @@ void phone_draft(const char *number, char out[PHONE_TEXT])
 {
     *out = 0;
     for (int i = 0; i < f.text_count; ++i)
-        if (f.texts[i].draft && phone_same_number(f.texts[i].number, number)) copy(out, PHONE_TEXT, f.texts[i].text);
+        if (f.texts[i].draft && same(f.texts[i].number, number)) copy(out, PHONE_TEXT, f.texts[i].text);
 }
 void phone_draft_save(const char *number, const char *text)
 {
     for (int i = f.text_count; i--;)
-        if (f.texts[i].draft && phone_same_number(f.texts[i].number, number)) forget(i);
+        if (f.texts[i].draft && same(f.texts[i].number, number)) forget(i);
     if (*text) store(number, text, SMS_SENDING, wall_clock(f.now))->draft = true;
 }
 static int conversations(struct conversation *all)
@@ -343,7 +347,7 @@ static int conversations(struct conversation *all)
     for (int i = f.text_count; i--;) {
         struct text *t = &f.texts[i];
         int k = 0;
-        while (k < n && !phone_same_number(all[k].number, t->number)) ++k;
+        while (k < n && !same(all[k].number, t->number)) ++k;
         if (k == n) {
             all[n] = (struct conversation){ .when = t->when, .draft = t->draft, .mine = t->state != SMS_RECEIVED,
                                             .failed = t->state == SMS_FAILED };
@@ -367,11 +371,11 @@ int phone_conversations(int first, struct conversation *out, int max)
 void phone_conversation_read(const char *number)
 {
     for (int i = 0; i < f.text_count; ++i)
-        if (f.texts[i].unread && phone_same_number(f.texts[i].number, number)) f.texts[i].unread = false, f.changed = true;
+        if (f.texts[i].unread && same(f.texts[i].number, number)) f.texts[i].unread = false, f.changed = true;
 }
 void phone_conversation_delete(const char *number)
 {
-    for (int i = f.text_count; i--;) if (phone_same_number(f.texts[i].number, number)) forget(i);
+    for (int i = f.text_count; i--;) if (same(f.texts[i].number, number)) forget(i);
 }
 int phone_unread(void)
 {
@@ -447,8 +451,10 @@ bool phone_update(int64_t now)
     for (int i = 0; i < f.text_count; ++i) {
         struct text *t = &f.texts[i];
         if (now < text_due(t)) continue;
-        t->state = t->state == SMS_SENDING ? SMS_SENT : SMS_DELIVERED;
+        bool lost = t->state == SMS_SENDING && same(t->number, FAKE_PHONE_LOST);
+        t->state = lost ? SMS_FAILED : t->state == SMS_SENDING ? SMS_SENT : SMS_DELIVERED;
         f.changed = true;
+        if (lost) tell(PHONE_SMS_NOT_SENT, t->number, t->text);
         if (t->state != SMS_DELIVERED) continue;
         f.reply_at = now + REPLY_AFTER;
         strcpy(f.reply_to, t->number);
