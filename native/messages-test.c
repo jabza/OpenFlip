@@ -11,7 +11,7 @@ static int64_t now;
 static void keys(struct phone *s, const char *k)
 {
     press(s, k, now);
-    now = wait_ms(s, now + 500*(int64_t)strlen(k), 100);
+    now = wait_ms(s, now + 400*(int64_t)strlen(k), 100);
 }
 
 static void sizes(void)
@@ -98,7 +98,7 @@ static void writing(struct phone *s)
     keys(s, "253");
     frame(s, "messages-filter", now);
     keys(s, ">>>");
-    CHECK(os_typing(s) && os_key(s, HS_HOLD_0, now));
+    CHECK(os_typing(s) && os_key(s, HS_DIGIT_0, now) && os_key(s, HS_HOLD_0, now));
     keys(s, "447700900777o");
     CHECK(!os_key(s, HS_OK, now - 400)); // The same press again
     keys(s, "4");

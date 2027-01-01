@@ -60,7 +60,7 @@ void press(struct phone *s, const char *keys, int64_t now)
             *keys == '<' ? HS_LEFT_SOFT : *keys == '>' ? HS_RIGHT_SOFT : *keys == 'c' ? HS_CALL :
             *keys == '*' ? HS_STAR : *keys == '#' ? HS_HASH : HS_DIGIT_0 + *keys - '0';
         CHECK(os_key(s, key, now));
-        now += 500;
+        now += 400; // Soon enough for the next letter of a key
     }
 }
 
@@ -405,6 +405,33 @@ static void writing(void)
         CHECK(ui_editor_key(&e, steps[i].key, (int64_t)i * 1000) == UI_EDIT_CHANGED && e.mode == steps[i].mode);
     }
     CHECK(!strcmp(text, "AdGj6") && ui_editor_holds(&e));
+    // A press within half a second gives the next letter, and a later one a new letter.
+    ui_editor_open(&e, text, sizeof text);
+    *text = e.cursor = 0;
+    ui_editor_key(&e, HS_DIGIT_2, 0);
+    ui_editor_key(&e, HS_DIGIT_2, KEY_TAP_MS - 1);
+    ui_editor_key(&e, HS_DIGIT_2, 2*KEY_TAP_MS - 1);
+    CHECK(!strcmp(text, "b") && e.pending == HS_DIGIT_2 && ui_editor_due(&e) == 3*KEY_TAP_MS - 1);
+    // Another key doesn't wait, and a space is there at once.
+    ui_editor_key(&e, HS_DIGIT_0, 1000);
+    ui_editor_key(&e, HS_DIGIT_0, 1100);
+    CHECK(!strcmp(text, "ba  ") && !e.pending);
+    // A held key gives its digit instead of the letter that its press wrote.
+    ui_editor_key(&e, HS_HOLD_0, 1550);
+    ui_editor_key(&e, HS_DIGIT_3, 2000);
+    ui_editor_key(&e, HS_HOLD_3, 2450);
+    CHECK(!strcmp(text, "ba 03") && !e.pending);
+    ui_editor_key(&e, HS_DIGIT_3, 3000);
+    ui_editor_key(&e, HS_DIGIT_3, 3200);
+    ui_editor_key(&e, HS_HOLD_3, 3650); // The first press was a letter of its own
+    CHECK(!strcmp(text, "ba 03d3"));
+    ui_editor_key(&e, HS_DIGIT_4, 4000);
+    ui_editor_tick(&e, 4500);
+    ui_editor_key(&e, HS_HOLD_4, 4500); // A slow redraw settled it before the hold arrived
+    CHECK(!strcmp(text, "ba 03d34"));
+    e.digits = true;
+    ui_editor_key(&e, HS_DIGIT_5, 5000);
+    CHECK(ui_editor_key(&e, HS_HOLD_5, 5450) == UI_EDIT_IGNORED && !strcmp(text, "ba 03d345"));
     puts("OPENFLIP_WRITING_OK");
 }
 

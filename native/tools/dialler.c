@@ -17,8 +17,8 @@ static bool type(char number[PHONE_NUMBER], enum handset_key key)
 {
     size_t n = strlen(number);
     char c = key >= HS_DIGIT_0 && key <= HS_DIGIT_9 ? (char)('0' + key - HS_DIGIT_0) :
-             key == HS_STAR ? '*' : key == HS_HASH ? '#' : key == HS_HOLD_0 ? '+' :
-             key >= HS_HOLD_1 && key <= HS_HOLD_9 ? (char)('0' + key - HS_HOLD_0) : 0;
+             key == HS_STAR ? '*' : key == HS_HASH ? '#' : key == HS_HOLD_0 ? '+' : 0;
+    if (c == '+' && n && number[n - 1] == '0') --n; // The press wrote it
     if (key == HS_BACK && n) number[n - 1] = 0;
     else if (c && n < PHONE_NUMBER - 1) {
         number[n] = c;

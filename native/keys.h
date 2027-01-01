@@ -11,3 +11,8 @@ enum handset_key {
     HS_HOLD_5, HS_HOLD_6, HS_HOLD_7, HS_HOLD_8, HS_HOLD_9,
     HS_TORCH    // Volume up held, with the lid open or closed
 };
+
+// A digit acts when it's pressed. Held in a text field, HS_HOLD_n follows and
+// takes the place of what the press wrote. The next press of the same key
+// within KEY_TAP_MS gives its next letter.
+enum { KEY_TAP_MS = 500, KEY_HOLD_MS = 450 };

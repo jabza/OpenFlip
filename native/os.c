@@ -243,7 +243,7 @@ static bool tools_key(struct phone *s, enum handset_key key, int64_t now)
 
 static bool home_key(struct phone *s, enum handset_key key, int64_t now)
 {
-    if ((key >= HS_DIGIT_0 && key <= HS_HASH) || (key >= HS_HOLD_0 && key <= HS_HOLD_9))
+    if (key >= HS_DIGIT_0 && key <= HS_HASH)
         return os_open(s, tool_find("phone"), now) && app_key(s, key, now);
     if (key == HS_CALL) return os_open(s, tool_find("recents"), now);
     enum home_key shortcut;

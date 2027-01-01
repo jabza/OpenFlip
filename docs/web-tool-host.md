@@ -46,7 +46,7 @@ checks do not establish site availability, sign-in or message delivery.
    32 ASCII bytes. Do not append NUL or a newline.
 2. Send exactly one unsigned byte per subsequent packet, using the values
    from `enum handset_key`. Pass only D-pad, OK, Back, digits, star and hash.
-   Held digits have distinct codes `HS_HOLD_0` through `HS_HOLD_9`.
+   A digit arrives when it is pressed. `HS_HOLD_0` through `HS_HOLD_9` follow if it stays down.
    Only Browser also accepts the right softkey. The shell reserves the left
    softkey for Back to Tools. The shell can hide an online
    view with `0xf0` and show it again with `0xf1`. Hidden views accept only a
@@ -61,7 +61,7 @@ All four D-pad directions move focus. Outside editors, 2, 8, 4 and 6
 scroll up, down, left and right. In an editor, Left and Right move the
 caret and Up and Down move focus. The centre square sends
 Enter. WPE input-method focus selects direct numeric entry or multi-tap text.
-Hold a number for 500 ms to insert one literal digit without changing case.
+Hold a number for 450 ms to insert the digit in place of the letter without changing case.
 The separate Backspace key edits the field or cancels a pending tap. Outside editing it goes through
 page history and closes the view when history is empty. Pending taps are
 cancelled on focus loss or a new document.

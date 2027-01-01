@@ -116,11 +116,20 @@ bool web_keypad_press(struct web_keypad *state, WPEView *view, enum handset_key 
             return true;
         }
     }
+    bool held = key >= HS_HOLD_0 && key <= HS_HOLD_9;
+    enum handset_key tapped = held ? key - HS_HOLD_0 + HS_DIGIT_0 : HS_NONE;
+    bool scrolls = !editing && (tapped == HS_DIGIT_2 || tapped == HS_DIGIT_8 || tapped == HS_DIGIT_4 || tapped == HS_DIGIT_6);
+    // The press came first. In text the digit replaces its letter. Elsewhere it was the digit.
+    if (held && state->mode != WEB_KEYPAD_TEXT && !scrolls) return true;
+    if (held && state->pending == tapped) {
+        if (state->index) --state->index; // That one was settled before the press
+        else state->pending = HS_NONE;
+    }
     if (state->pending) commit(state, view, now);
     if (!editing && (key == HS_DIGIT_2 || key == HS_DIGIT_8 ||
                      key == HS_DIGIT_4 || key == HS_DIGIT_6))
         scroll_page(view, now, key);
-    else if (key >= HS_HOLD_0 && key <= HS_HOLD_9)
+    else if (held)
         character(view, now, '0' + key - HS_HOLD_0, false);
     else if (state->mode == WEB_KEYPAD_TEXT && (digit || key == HS_STAR)) {
         state->pending = key;
