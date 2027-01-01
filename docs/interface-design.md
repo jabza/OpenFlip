@@ -21,7 +21,8 @@ The outside display is 240 × 240 and has no softkeys. It shows the time, one li
 - **Volume up**, held for 0.7 seconds, switches the torch. It works on every screen, during a call, and with the phone locked or closed. A short press still shows or changes the volume. The status bar shows a light while the torch is on.
 - **Right softkey** has at most one extra action, such as Delete.
 - **End** goes Home from anywhere. It never deletes or sends.
-- **Hold a digit** in a text field to enter the number. **#** changes between small letters and capitals, and nothing else.
+- **A letter** appears when its key goes down. Press the key again within half a second for its next letter. Any other key goes on at once, and so does Right.
+- **Hold a digit** in a text field to turn the letter into the number. **#** changes between small letters and capitals, and nothing else.
 - Nothing needs a double press or a hidden gesture.
 
 ## Home and Tools
@@ -64,6 +65,10 @@ Large text in Settings, Display works in all three. Colours are named by their j
 ## Words
 
 Labels are one or two plain words. A message says what happened and what to do next. Questions name the action on the key: "Erase", not "Yes".
+
+## Radios
+
+Wi-Fi, Bluetooth and the hotspot have a page each, with the switch in the first row. Wi-Fi and Bluetooth list what is around below it, and the row that the owner is on stays selected while the list changes. The row in Settings, Network says how it is: "Off", the network's name or "Failed". Flight mode dims the other switches and says why.
 
 ## Settings take effect at once
 

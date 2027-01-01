@@ -68,9 +68,9 @@ A hash following an unmatched double quote in the passphrase is rejected
 because the supplicant can interpret it as a comment. The final network
 row allows manual entry. A scan failure still offers that row.
 
-- Tap 2–9 repeatedly for letters. Wait 750 ms or press D-pad Right to finish
+- Tap 2–9 repeatedly for letters. Wait 500 ms or press D-pad Right to finish
   a letter. Only the pending letter is visible in a password.
-- Hold 0–9 for 500 ms to enter one digit and keep the current letter mode.
+- Hold 0–9 for 450 ms to enter the digit instead of the letter and keep the current letter mode.
   **#** changes between small letters and capitals.
 - **\*** opens symbols. **0** gives a space in letter mode.
 - Close the lid to blank the panel. Reopen it to resume within the time limit.

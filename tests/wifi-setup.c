@@ -65,7 +65,7 @@ int handset_draw(const uint16_t *frame)
                 assert(frame[(37 + offset + y)*240 + 78 + (y < 28 ? y : 55-y) + x]);
     } else if (drawing == READY) {
         assert(has_label("Connected"));
-        assert(has_label("Go to Home") || has_label("Open Browser"));
+        assert(has_label("Go to Home"));
     } else {
         assert(frame[30 * 240 + 8]);
         if (drawing == NETWORKS || drawing == NAME || drawing == PASSWORD)
@@ -77,7 +77,7 @@ int handset_draw(const uint16_t *frame)
 
 enum handset_key handset_poll(int timeout)
 {
-    assert(remaining && timeout >= -1 && timeout <= TAP_MS);
+    assert(remaining && timeout >= -1 && timeout <= KEY_TAP_MS);
     if (*sequence >= HS_HOLD_0 && *sequence <= HS_HOLD_9) assert(holds);
     remaining--;
     return *sequence++;
@@ -124,6 +124,15 @@ static void test_editor(void)
             }
         }
     }
+    // Held, a key gives its digit in place of the letter from the press.
+    for (int digit = 0; digit < 10; ++digit) {
+        change_page(&s, NAME);
+        s.name[0] = 0;
+        edit(&s, HS_DIGIT_0 + digit, 0);
+        edit(&s, HS_HOLD_0 + digit, KEY_HOLD_MS);
+        assert(!s.pending && strlen(s.name) == 1);
+        covered[(unsigned char)s.name[0]] = true;
+    }
     for (int i = 0; i < SYMBOLS; ++i) {
         change_page(&s, NAME);
         s.name[0] = 0;
@@ -139,7 +148,7 @@ static void test_editor(void)
     assert(s.page == NAME && s.error);
     edit(&s, HS_DIGIT_2, 0);
     edit(&s, HS_DIGIT_2, 100);
-    edit(&s, HS_DIGIT_2, 100 + TAP_MS);
+    edit(&s, HS_DIGIT_2, 100 + KEY_TAP_MS);
     assert(!strcmp(s.name, "b") && candidate(&s) == 'a');
     edit(&s, HS_BACK, 1000);
     assert(!s.pending && !strcmp(s.name, "b"));
@@ -247,7 +256,7 @@ static void test_first_run(void)
     first(join, sizeof join / sizeof *join, 0);
     assert(scans == 1 && joins == 1);
 #ifdef OPENFLIP_WEB_RAM
-    assert(access("state/setup-complete", F_OK) && has_label("Open Browser"));
+    assert(access("state/setup-complete", F_OK) && has_label("Go to Home"));
 #else
     assert(!access("state/setup-complete", F_OK) && has_label("Go to Home"));
     first(NULL, 0, 0);

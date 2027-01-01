@@ -136,8 +136,3 @@ void random_bytes(void *out, int size)
         if (n > 0) p += n, size -= (int)n;
     }
 }
-
-// --- Place ---
-
-// Nothing connects the receiver to the shell yet.
-bool place_get(struct position *out) { (void)out; return false; }

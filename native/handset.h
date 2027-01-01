@@ -13,9 +13,12 @@
 
 /* Single-threaded, single-panel interface. Errors from open/draw return -1. */
 int handset_open(void);
-/* Editors opt into one digit on release or one hold at 500 ms. Changing
- * mode cancels pending input. By default digits fire on press. */
+/* A digit fires on its press. With holds, one that stays down also gives
+ * HS_HOLD_n after KEY_HOLD_MS. Changing the mode cancels a hold under way. */
 void handset_digit_holds(bool enabled);
+/* When the key that was returned last went down, on CLOCK_MONOTONIC. A slow
+ * redraw may lie between the press and the call that returns it. */
+int64_t handset_key_ms(void);
 enum handset_key handset_poll(int timeout_ms);
 /* A readable or disconnected peer wakes the caller with HS_NONE. */
 enum handset_key handset_poll_with_fd(int timeout_ms, int peer);

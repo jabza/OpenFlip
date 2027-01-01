@@ -21,12 +21,12 @@ LV_FONT_DECLARE(ui_ink_16)
 
 enum { BLACK = 0x000000, INK = 0xbcffba, GREEN = 0x31ff48, DIM = 0x83bb8a,
        RULE = 0x206930, FIELD = 0x081f0c, ALERT = 0xff8375 };
-enum { TAP_MS = 750, VISIBLE_ROWS = 6, COLS = 8, SYMBOLS = 32 };
+enum { VISIBLE_ROWS = 6, COLS = 8, SYMBOLS = 32 };
 enum screen { WELCOME, SCANNING, NETWORKS, NAME, PASSWORD, JOINING, READY, UNAVAILABLE, QR_SCAN };
 enum mode { LOWER, UPPER };
 static const char *const modes[] = { "abc", "ABC" };
 static const char *const groups[] = {
-    " 0", ".,!?-1", "abc2", "def3", "ghi4", "jkl5", "mno6", "pqrs7", "tuv8", "wxyz9"
+    " ", ".,!?-1", "abc2", "def3", "ghi4", "jkl5", "mno6", "pqrs7", "tuv8", "wxyz9"
 };
 static const char symbols[] = "!@#$%&*?-_+=.,:;/\\'\"()[]{}<>^~|\x60";
 _Static_assert(sizeof symbols == SYMBOLS + 1, "punctuation grid");
@@ -124,8 +124,13 @@ static void edit(struct setup *s, enum handset_key key, int64_t now)
     }
     if (s->pending && key == s->pending && now < s->due) {
         if (!groups[key - HS_DIGIT_0][++s->choice]) s->choice = 0;
-        s->due = now + TAP_MS;
+        s->due = now + KEY_TAP_MS;
         return;
+    }
+    // The digit takes the place of what the press wrote.
+    if (s->pending && key == s->pending - HS_DIGIT_0 + HS_HOLD_0) {
+        if (s->choice) --s->choice; // That one was settled before the press
+        else s->pending = HS_NONE;
     }
     commit(s);
     if (key == HS_HASH) s->mode = !s->mode;
@@ -135,7 +140,7 @@ static void edit(struct setup *s, enum handset_key key, int64_t now)
         if ((int)strlen(entry(s)) < capacity(s)) {
             s->pending = key;
             s->choice = 0;
-            s->due = now + TAP_MS;
+            s->due = now + KEY_TAP_MS;
         } else s->error = "Character limit reached";
     } else if (key == HS_OK) {
         if (s->page == NAME && !*s->name) s->error = "Enter a network name";

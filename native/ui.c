@@ -522,7 +522,7 @@ void ui_list_draw(struct ui_list *l, int lines, void (*row)(int i, struct ui_row
 
 // Nokia order first, then accented letters of the same key.
 static const char *const groups[] = {
-    " 0\n", ".,?!'1-@/:;()\"", "abc2\u00e0\u00e1\u00e2\u00e3\u00e4\u00e5\u00e6\u00e7", "def3\u00e8\u00e9\u00ea\u00eb\u00f0",
+    " \n", ".,?!'1-@/:;()\"", "abc2\u00e0\u00e1\u00e2\u00e3\u00e4\u00e5\u00e6\u00e7", "def3\u00e8\u00e9\u00ea\u00eb\u00f0",
     "ghi4\u00ec\u00ed\u00ee\u00ef", "jkl5", "mno6\u00f1\u00f2\u00f3\u00f4\u00f5\u00f6\u00f8", "pqrs7\u00df",
     "tuv8\u00f9\u00fa\u00fb\u00fc", "wxyz9\u00fd\u00fe"
 };
@@ -531,7 +531,7 @@ static const char *const symbols[] = {
     "+", "=", "*", "%", "$", "\u00a3", "\u20ac", "~", "<", ">", "[", "]", "{", "}", "\\", "|",
     "^", "`", "\u00b0", "\u2022"
 };
-enum { TAP_MS = 750, SYMBOL_COLS = 9 };
+enum { SYMBOL_COLS = 9 };
 
 static int letter_size(const char *c)
 {
@@ -578,6 +578,14 @@ static void commit(struct ui_editor *e)
     insert(e, c);
 }
 
+// The key may still be down.
+static void settle(struct ui_editor *e)
+{
+    enum handset_key key = e->pending;
+    commit(e);
+    e->done = e->error ? HS_NONE : key;
+}
+
 void ui_editor_open(struct ui_editor *e, char *text, int size)
 {
     *e = (struct ui_editor){ .text = text, .size = size, .cursor = (int)strlen(text), .symbol = -1,
@@ -615,24 +623,35 @@ enum ui_edit ui_editor_key(struct ui_editor *e, enum handset_key key, int64_t no
         const char *at = groups[key - HS_DIGIT_0];
         for (int i = 0; i <= e->choice; ++i) at += letter_size(at);
         e->choice = !*at || (*at == '\n' && !e->multiline) ? 0 : e->choice + 1;
-        e->due = now + TAP_MS;
+        e->due = now + KEY_TAP_MS;
         return UI_EDIT_CHANGED;
     }
+    if (key >= HS_HOLD_0 && key <= HS_HOLD_9) {
+        // The digit takes the place of what the press wrote.
+        enum handset_key tapped = key - HS_HOLD_0 + HS_DIGIT_0;
+        if (e->digits) return UI_EDIT_IGNORED;
+        if (e->pending == tapped && e->choice) --e->choice; // That one was settled before the press
+        else if (e->pending == tapped) e->pending = HS_NONE;
+        else if (e->done == tapped) erase(e);
+        commit(e);
+        e->done = HS_NONE;
+        insert(e, (char[]){ (char)('0' + key - HS_HOLD_0), 0 });
+        return UI_EDIT_CHANGED;
+    }
+    e->done = HS_NONE;
     if (key == HS_LEFT_SOFT) return UI_EDIT_CANCEL;
     if (key == HS_BACK || key == HS_RIGHT_SOFT)
         return erase(e) || key == HS_RIGHT_SOFT ? UI_EDIT_CHANGED : UI_EDIT_CANCEL;
     bool waiting = e->pending != HS_NONE;
     commit(e);
     if (key == HS_OK) return UI_EDIT_DONE;
-    char digit[2] = {0};
-    if (key >= HS_HOLD_0 && key <= HS_HOLD_9) *digit = (char)('0' + key - HS_HOLD_0);
-    else if (key >= HS_DIGIT_0 && key <= HS_DIGIT_9 && e->digits)
-        *digit = (char)('0' + key - HS_DIGIT_0);
-    if (*digit) insert(e, digit);
+    if (key >= HS_DIGIT_0 && key <= HS_DIGIT_9 && e->digits) insert(e, (char[]){ (char)('0' + key - HS_DIGIT_0), 0 });
     else if (key >= HS_DIGIT_0 && key <= HS_DIGIT_9) {
         e->pending = key;
         e->choice = 0;
-        e->due = now + TAP_MS;
+        e->due = now + KEY_TAP_MS;
+        // Without lines there is nothing but the space on this key.
+        if (key == HS_DIGIT_0 && !e->multiline) settle(e);
     } else if (key == HS_HASH && !e->digits) e->mode = e->mode == UI_LOWER ? UI_UPPER : UI_LOWER;
     else if (key == HS_STAR) e->symbol = 0;
     else if (key == HS_LEFT || key == HS_RIGHT) {
@@ -650,7 +669,7 @@ int64_t ui_editor_due(const struct ui_editor *e) { return e->pending ? e->due : 
 bool ui_editor_tick(struct ui_editor *e, int64_t now)
 {
     if (!e->pending || now < e->due) return false;
-    commit(e);
+    settle(e);
     return true;
 }
 

@@ -4,6 +4,7 @@
 #include "cover.h"
 #include "power.h"
 #include "notices.h"
+#include "device/fake.h"
 #include "hue/hue.h"
 #include "phone/phone.h"
 #include <fcntl.h>
@@ -353,6 +354,7 @@ static int session(bool trial, bool quick, const char *socket_path)
         if (i >= 50) return 1;
         nanosleep(&(struct timespec){.tv_nsec = 100000000}, NULL);
     }
+    os_device = device_open();
     os_init();
     struct phone s = {.page = SPLASH, .trial = trial, .quick = quick};
     phone_open();
@@ -396,6 +398,8 @@ static int session(bool trial, bool quick, const char *socket_path)
     bool cached = false, cover_ready = false;
     int64_t cover_until = 0, last_key = monotonic_ms();
     bool asleep = false;
+    int awake = -1; // While a screen is lit, the phone must not suspend
+    int64_t next_hold = 0, leave_by = 0;
     unsigned cover_state = 0;
     bool managed = getppid() == 1 && !access("/run/systemd/system", F_OK);
     struct statfs usr;
@@ -404,7 +408,7 @@ static int session(bool trial, bool quick, const char *socket_path)
                           !statvfs("/usr", &flags) && (flags.f_flag & ST_RDONLY);
     for (;;) {
         int64_t now = monotonic_ms(), age = now - start;
-        if (now >= deadline) break;
+        if (now >= deadline || (leave_by && now >= leave_by)) break;
         bool news = phone_update(now);
         news |= hue_update(now);
         if (os_tick(&s, now) || news) {
@@ -479,6 +483,15 @@ static int session(bool trial, bool quick, const char *socket_path)
             asleep = false;
             cached = false;
             next_frame = 0;
+        }
+        // Both screens went dark above, before the phone may sleep.
+        bool lit = s.closed ? cover_ready && cover_until : !asleep;
+        if (!lit && awake >= 0) {
+            close(awake);
+            awake = -1;
+        } else if (lit && awake < 0 && os_hardware.connected && now >= next_hold) {
+            awake = device_inhibit(os_device, "screen");
+            next_hold = now + 5000;
         }
         bool visible = !asleep && (!s.closed || (cover_ready && cover_until));
 #ifdef OPENFLIP_WIFI
@@ -638,14 +651,15 @@ static int session(bool trial, bool quick, const char *socket_path)
         if (wake > deadline) wake = deadline;
         wake = web_wake(wake);
         int wait;
-        struct pollfd peers[3] = { { .fd = -1 }, { .fd = -1 }, { .fd = -1 } };
+        struct pollfd peers[4] = { { .fd = -1 }, { .fd = -1 }, { .fd = -1 }, { .fd = -1 } };
         wait = phone_wait(&peers[0], poll_delay(os_due(now) < wake ? os_due(now) : wake, monotonic_ms()), monotonic_ms());
 #ifndef OPENFLIP_NO_SYSTEM_BUS
         wait = update_client_poll(updates, &peers[1], wait);
 #endif
         wait = hue_wait(&peers[2], wait, monotonic_ms());
+        wait = device_poll(os_device, &peers[3], wait);
         handset_digit_holds(os_typing(&s));
-        enum handset_key key = handset_poll_with_peers(wait, web.fd, peers, 3);
+        enum handset_key key = handset_poll_with_peers(wait, web.fd, peers, 4);
         if (key == HS_NONE) {
             if (web.fd < 0) continue;
             enum web_change change = web_read(monotonic_ms());
@@ -663,11 +677,13 @@ static int session(bool trial, bool quick, const char *socket_path)
             continue;
         }
         last_key = monotonic_ms();
+        if (leave_by) continue;
         if (asleep) {
             // This press only lights the screen. End would otherwise leave an
             // app that the owner can't see.
             asleep = cached = false;
             next_frame = 0;
+            handset_digit_holds(false); // Nor does it write when it stays down
             if (key != HS_CLOSED && key != HS_OPENED) continue;
         }
         unsigned *counter = key == HS_CLOSED || key == HS_OPENED ? &switches : &keys;
@@ -681,8 +697,18 @@ static int session(bool trial, bool quick, const char *socket_path)
                 continue;
             }
         }
-        bool changed = handle_key(&s, key, monotonic_ms());
-        if (os_power) break; // The trial service handles shutdown on clean exit.
+        // Between two letters the time of the press counts, not that of a redraw.
+        int64_t at = os_typing(&s) && handset_key_ms() > now ? handset_key_ms() : monotonic_ms();
+        bool changed = handle_key(&s, key, at);
+        if (os_power) {
+            // The service stops all programs in order, this one too. Without it
+            // the trial service handles a clean exit, which erases nothing.
+            bool asked = os_power == OS_ERASE ? device_factory_reset(os_device) :
+                         os_power == OS_RESTART ? device_restart(os_device) : device_power_off(os_device);
+            if (!asked) break;
+            leave_by = monotonic_ms() + 20000;
+            web_stop();
+        }
         if (key == HS_OPENED || key == HS_CLOSED) rain_start = -1;
         if (key == HS_OPENED) {
             cover_close();
@@ -721,6 +747,9 @@ static int session(bool trial, bool quick, const char *socket_path)
     if (cover_ready) cover_close();
     handset_draw(NULL);
     handset_close();
+    if (awake >= 0) close(awake);
+    device_close(os_device);
+    os_device = NULL;
     if (serial >= 0) {
         tcflush(serial, TCOFLUSH);
         close(serial);
@@ -792,7 +821,7 @@ static void check_web(void)
     CHECK(web_paint(0x1234, WEB_PAGE_H, now) == WEB_PAGE);
     CHECK(pixels[UI_TOP*UI_W] == 0x1234 && pixels[UI_W*(UI_TOP - 2)] == bar);
     CHECK(!KEY(HS_DOWN) && *web_got() == HS_DOWN);
-    CHECK(KEY(HS_TORCH) && ui_status.torch && !*web_got() && KEY(HS_TORCH) && !ui_status.torch);
+    CHECK(KEY(HS_TORCH) && s.page == APP && !*web_got());           // the shell keeps this key
     // Back shows the front screen. The page waits there without a reload.
     CHECK(KEY(HS_LEFT_SOFT) && s.page == APP && !TICK(1) && (uint8_t)*web_got() == WEB_HIDE);
     CHECK(web_paint(0x4321, WEB_PAGE_H, now) == WEB_SAME && pixels[UI_TOP*UI_W] == 0x1234);
@@ -853,38 +882,45 @@ static void check_web(void)
 
     // Maps starts where the phone is. If the phone finds out later, it starts
     // again, unless somebody uses the map already.
-    fake_placed = false;
-    s = (struct phone){ .page = TOOLS, .selection = tool_find("maps") };
-    CHECK(KEY(HS_OK) && !TICK(1) && web.fd >= 0);
-    ACCEPT();
-    CHECK(!strcmp(web_got(), "maps") && web_say("r", now) == WEB_SAME && *web_got() == 'v' && *web_got() == 'z');
-    CHECK(!strcmp(web_got(), "ohttps://www.google.com/maps") && os_next(&s, now) && !*web_got());
-    fake_place = (struct position){ .latitude = 53.4794, .longitude = -2.2453, .metres = 30 };
-    fake_placed = true;
-    CHECK(os_next(&s, now += 30000) && !strcmp(web_got(), "g53.479400 -2.245300 30"));
-    CHECK(*web_got() == 'v' && *web_got() == 'z');
-    CHECK(!strcmp(web_got(), "ohttps://www.google.com/maps/@53.479400,-2.245300,16z") && !*web_got());
-    CHECK(web_paint(1, WEB_PAGE_H, now) == WEB_SCREEN);
-    // A few steps are no news. A street further is, and never moves the map.
-    fake_place.latitude += 0.00005;
-    CHECK(os_next(&s, now += 30000) && !*web_got());
-    fake_place.latitude += 0.01;
-    CHECK(!KEY(HS_DIGIT_4) && *web_got() == HS_DIGIT_4);
-    CHECK(os_next(&s, now += 30000) && *web_got() == 'g' && !*web_got());
-    fake_place.age = 300000;
-    fake_place.latitude += 0.01;
-    CHECK(os_next(&s, now += 30000) && !*web_got());
-    // # zooms what the page can't zoom itself.
-    CHECK(!KEY(HS_HASH) && *web_got() == HS_HASH);
-    snprintf(said, sizeof said, "k%d 0", HS_HASH);
-    CHECK(web_say(said, now) == WEB_SAME && !strcmp(web_got(), "z85"));
-    web_stop();
-    close(web_peer);
+    struct device_position place = { .latitude = 53.4794, .longitude = -2.2453, .accuracy = 30, .time = 1798761600 };
+    clock_show(0, place.time * 1000);
+    if (fake_device_place) {
+        fake_device_place(NULL);
+        s = (struct phone){ .page = TOOLS, .selection = tool_find("maps") };
+        CHECK(KEY(HS_OK) && !TICK(1) && web.fd >= 0);
+        ACCEPT();
+        CHECK(!strcmp(web_got(), "maps") && web_say("r", now) == WEB_SAME && *web_got() == 'v' && *web_got() == 'z');
+        CHECK(!strcmp(web_got(), "ohttps://www.google.com/maps") && os_next(&s, now) && !*web_got());
+        fake_device_place(&place);
+        CHECK(os_next(&s, now += 30000) && !strcmp(web_got(), "g53.479400 -2.245300 30"));
+        CHECK(*web_got() == 'v' && *web_got() == 'z');
+        CHECK(!strcmp(web_got(), "ohttps://www.google.com/maps/@53.479400,-2.245300,16z") && !*web_got());
+        CHECK(web_paint(1, WEB_PAGE_H, now) == WEB_SCREEN);
+        // A few steps are no news. A street further is, and never moves the map.
+        place.latitude += 0.00005;
+        fake_device_place(&place);
+        CHECK(os_next(&s, now += 30000) && !*web_got());
+        place.latitude += 0.01;
+        fake_device_place(&place);
+        CHECK(!KEY(HS_DIGIT_4) && *web_got() == HS_DIGIT_4);
+        CHECK(os_next(&s, now += 30000) && *web_got() == 'g' && !*web_got());
+        place.time -= 300;
+        place.latitude += 0.01;
+        fake_device_place(&place);
+        CHECK(os_next(&s, now += 30000) && !*web_got());
+        // # zooms what the page can't zoom itself.
+        CHECK(!KEY(HS_HASH) && *web_got() == HS_HASH);
+        snprintf(said, sizeof said, "k%d 0", HS_HASH);
+        CHECK(web_say(said, now) == WEB_SAME && !strcmp(web_got(), "z85"));
+        web_stop();
+        close(web_peer);
+    }
 
     // In Browser a page says its title, and its address for a password. Only a
     // site that may know the place hears of it.
     char site[40];
-    fake_place.age = 0;
+    place.time += 300;
+    if (fake_device_place) fake_device_place(&place);
     web_app_choose(NULL);
     s = (struct phone){ .page = TOOLS, .selection = tool_find("browser") };
     CHECK(KEY(HS_OK) && s.page == APP);
@@ -901,8 +937,11 @@ static void check_web(void)
     CHECK(web_say("qp", now) == WEB_SCREEN && KEY(HS_LEFT_SOFT) && !strcmp(web_got(), "a-1"));
     CHECK(os_next(&s, now += 30000) && !*web_got());
     CHECK(web_say("qp", now) == WEB_SCREEN && KEY(HS_OK) && !strcmp(web_got(), "a0"));
-    CHECK(os_next(&s, now += 30000) && *web_got() == 'g' && !*web_got());
-    fake_placed = false;
+    if (fake_device_place) {
+        CHECK(os_next(&s, now += 30000) && *web_got() == 'g' && !*web_got());
+        fake_device_place(NULL);
+    }
+    clock_show(0, 0);
     web_stop();
     close(web_peer);
 
@@ -969,6 +1008,13 @@ static void check_web(void)
 
 #ifdef OPENFLIP_PC
 #include "phone/fake.h"
+static void pass(struct phone *s, int64_t now)
+{
+    phone_update(now);
+    hue_update(now);
+    fake_device_tick(now);
+    os_tick(s, now);
+}
 // Press keys on a virtual clock and save the real screens, for example
 //   --keys ok ok +1500 =stopwatch. +n waits n ms and =name writes a frame.
 //   theme=2 changes a setting, sim=1 locks the SIM, and ring=07700900142 and
@@ -1005,10 +1051,9 @@ static int press_keys(char **word)
     struct phone s = { .page = HOME };
     int64_t now = 1000;
     fake_phone_start(now);
+    os_device = device_open();
     for (; *word; ++word) {
-        phone_update(now);
-        hue_update(now);
-        os_tick(&s, now);
+        pass(&s, now);
         enum handset_key key = HS_NONE;
         char *value = strchr(*word, '=');
         if (**word == '+') {
@@ -1016,9 +1061,7 @@ static int press_keys(char **word)
             // In steps, since one thing that happens leads to the next.
             else for (long left = strtol(*word + 1, NULL, 10); left > 0; left -= 100) {
                 now += left < 100 ? left : 100;
-                phone_update(now);
-                hue_update(now);
-                os_tick(&s, now);
+                pass(&s, now);
             }
         } else if (!strncmp(*word, "web=", 4)) {
             web_host = value + 1;
@@ -1033,8 +1076,10 @@ static int press_keys(char **word)
             if (!os_open(&s, tool_find(value + 1), now)) return 2;
         } else if (!strncmp(*word, "ring=", 5)) fake_phone_ring(value + 1);
         else if (!strncmp(*word, "text=", 5)) fake_phone_text(value + 1, "Are you on your way?");
-        else if (!strncmp(*word, "place=", 6))
-            fake_placed = sscanf(value + 1, "%lf,%lf", &fake_place.latitude, &fake_place.longitude) == 2;
+        else if (!strncmp(*word, "place=", 6)) {
+            struct device_position place = { .accuracy = 20, .time = wall_clock(now) / 1000 };
+            if (sscanf(value + 1, "%lf,%lf", &place.latitude, &place.longitude) == 2) fake_device_place(&place);
+        }
         else if (!strncmp(*word, "sim=", 4)) fake_phone_sim(atoi(value + 1));
         else if (!strncmp(*word, "end=", 4)) fake_phone_remote_end(atoi(value + 1));
         else if (!strncmp(*word, "route=", 6)) fake_phone_route(atoi(value + 1));
@@ -1047,7 +1092,11 @@ static int press_keys(char **word)
             setting_set(id, atoi(value + 1));
         }
         else if (**word >= '0' && **word <= '9' && !(*word)[1]) key = HS_DIGIT_0 + **word - '0';
-        else if (!strncmp(*word, "hold-", 5)) key = HS_HOLD_0 + (*word)[5] - '0';
+        else if (!strncmp(*word, "hold-", 5)) {
+            key = HS_HOLD_0 + (*word)[5] - '0';
+            handle_key(&s, HS_DIGIT_0 + (*word)[5] - '0', now);
+            now += KEY_HOLD_MS;
+        }
         else {
             for (int i = 0; i < (int)(sizeof names / sizeof *names); ++i)
                 if (names[i] && !strcmp(names[i], *word)) key = (enum handset_key)i;

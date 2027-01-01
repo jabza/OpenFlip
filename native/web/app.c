@@ -1,6 +1,7 @@
 #define _POSIX_C_SOURCE 200809L
 #include "app.h"
 #include "address.h"
+#include "../hardware.h"
 #include "../platform.h"
 #include "../ui.h"
 #include <math.h>

@@ -1,4 +1,4 @@
-"""The phone's sounds, vibration, torch and wake time: native/platform-alert.c.
+"""The phone's sounds and vibration: native/platform-alert.c.
 
 Runs on the PC on a private bus with a simulated system service, and a simulated
 sound card or ALSA's own library writing to a file: /usr/bin/python3.12 -B
@@ -33,8 +33,6 @@ class Device(phone["Device"]):
     """The system service, with the methods that the shell uses."""
     def on_AudioRoute(self, path, route): assert route in ("ring", "default")
     def on_Vibrate(self, path, on, off, repeats): pass
-    def on_Torch(self, path, on): pass
-    def on_WakeAt(self, path, seconds): pass
 
 
 class World:
@@ -305,20 +303,18 @@ def test_never_waits(w):
     """The keys don't notice a card that takes a second or a bus that stands still."""
     w.start()
     w.card("state").value = SLOW
-    for action in (lambda: w.play(RING), w.stop, lambda: w.lib.torch_set(True), lambda: w.play(ALARM), w.stop):
+    for action in (lambda: w.play(RING), w.stop, lambda: w.play(ALARM), w.stop):
         begun = time.monotonic()
         action()
         assert time.monotonic() - begun < .02
         w.quiet(.1)
-    w.until(lambda: w.device.heard("Torch") == [(True,)] and not w.lib.card_open())
+    w.quiet(1) # The card is still opening
+    w.until(lambda: not w.lib.card_open())
     w.card("state").value = FINE
     os.kill(w.daemon, signal.SIGSTOP)
     try:
         begun = time.monotonic()
-        for _ in range(1000):
-            w.lib.torch_set(True)
-            w.lib.torch_set(False)
-            w.lib.wake_at(c.c_int64(now()))
+        for _ in range(1000): w.stop()
         w.play(RING)
         assert time.monotonic() - begun < .2
         time.sleep(.5)
@@ -326,47 +322,28 @@ def test_never_waits(w):
         w.stop()
     finally:
         os.kill(w.daemon, signal.SIGCONT)
-    w.until(lambda: w.device.last("Torch") == (False,))
     w.silent()
-
-
-def test_torch_and_wake(w):
-    w.start()
-    w.lib.torch_set(True)
-    w.lib.wake_at(c.c_int64(1798804800999))
-    w.until(lambda: len(w.device.log) == 2)
-    assert w.device.log == [("Torch", True), ("WakeAt", 1798804800)], w.device.log
-    w.lib.torch_set(True)
-    w.quiet(.1)
-    w.lib.torch_set(False)
-    w.lib.wake_at(c.c_int64(0))
-    w.until(lambda: len(w.device.log) == 4)
-    assert w.device.log[2:] in ([("Torch", False), ("WakeAt", 0)], [("WakeAt", 0), ("Torch", False)])
 
 
 def test_service_comes_and_goes(w):
     """Without it there's sound alone. One that starts is told what it has to know."""
-    w.lib.torch_set(True)
-    w.lib.wake_at(c.c_int64(1798804800000))
     w.play(ALARM)
     w.until(lambda: w.heard() > RATE // 20, .3)
     w.start()
-    w.until(lambda: w.device.awake() == 1 and len(w.device.log) == 5)
+    w.until(lambda: w.device.awake() == 1 and len(w.device.log) == 3)
     assert sorted(w.device.log, key=str) == sorted([
-        ("AudioRoute", "ring"), ("Inhibit", "alert"), ("Torch", True), ("Vibrate", *BUZZ[ALARM]),
-        ("WakeAt", 1798804800)], key=str), w.device.log
+        ("AudioRoute", "ring"), ("Inhibit", "alert"), ("Vibrate", *BUZZ[ALARM])], key=str), w.device.log
     w.device.close()
     w.quiet(.1)
     w.stop()
     w.until(lambda: not w.lib.card_open())
     w.start()
     w.quiet(.2)
-    assert sorted(w.device.log) == [("Torch", True), ("WakeAt", 1798804800)], w.device.log
+    assert not w.device.log, w.device.log
 
 
 def test_no_bus(w):
     os.environ["DBUS_SYSTEM_BUS_ADDRESS"] = "unix:path=/nowhere"
-    w.lib.torch_set(True)
     w.play(RING)
     w.until(lambda: w.heard() > RATE // 20, .3)
     w.stop()
@@ -423,7 +400,6 @@ def build(temp, name, *extra):
 
 def child(test, temp, so, address, daemon):
     lib = c.CDLL(str(so))
-    lib.torch_set.argtypes = [c.c_bool]
     world = World(temp, lib, address)
     world.daemon = daemon
     try:

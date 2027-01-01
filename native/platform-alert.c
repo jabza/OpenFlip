@@ -1,6 +1,5 @@
-// What makes a noise or a light: ringing, vibration, the torch, and waking the
-// phone for an alarm. ALSA plays. The rest is asked of the system service, which
-// may be missing. Then the phone is silent or dark, and nothing waits for it.
+// What makes a noise: ringing and vibration. ALSA plays. The rest is asked of
+// the system service, which may be missing. Then nothing waits for it.
 //
 // The screens only write down what they want. One thread makes it so. It alone
 // touches ALSA and its bus connection, so neither can ever hold up a key.
@@ -54,9 +53,7 @@ static pthread_mutex_t lock = PTHREAD_MUTEX_INITIALIZER;
 static struct wanted {
     unsigned turn;          // Counts alerts, so that the same one starts again.
     struct sound sound;
-    int torch;              // -1 until somebody asks
-    int64_t wake;           // Seconds since 1970, or -1
-} wanted = {.torch = -1, .wake = -1};
+} wanted;
 static int bell = -1;       // Wakes the thread
 
 static void *work(void *unused);
@@ -105,31 +102,12 @@ void alert_stop(void)
     if (any) ring_bell();
 }
 
-void torch_set(bool on)
-{
-    pthread_mutex_lock(&lock);
-    wanted.torch = on;
-    pthread_mutex_unlock(&lock);
-    ring_bell();
-}
-
-void wake_at(int64_t wall_ms)
-{
-    pthread_mutex_lock(&lock);
-    wanted.wake = wall_ms / 1000; // Rather a moment early
-    pthread_mutex_unlock(&lock);
-    ring_bell();
-}
-
 // --- The thread's side ---
 
 static struct {
     int64_t now;
     sd_bus *bus;
     int64_t reconnect_at;
-    int torch;                  // What the service was told last.
-    int64_t wake;
-
     unsigned turn;
     struct sound sound;         // .alert is 0 when it's over.
     snd_pcm_t *pcm;
@@ -140,7 +118,7 @@ static struct {
     int64_t open_at, buzz_at;   // When to try the device, and when that round ends.
     sd_bus_slot *routing, *holding;
     int awake;                  // Keeps the phone from standby while it's open.
-} t = {.torch = -1, .wake = -1, .awake = -1};
+} t = {.awake = -1};
 
 static int64_t monotonic(void)
 {
@@ -320,8 +298,6 @@ static int started(sd_bus_message *m, void *data, sd_bus_error *error)
     (void)data, (void)error;
     const char *owner;
     if (sd_bus_message_skip(m, "ss") < 0 || sd_bus_message_read(m, "s", &owner) <= 0 || !*owner) return 0;
-    t.torch = -1;
-    t.wake = -1;
     if (t.sound.loud) route(true);
     if (t.sound.buzz) t.buzz_at = t.now;
     if (t.sound.alert) hold(true);
@@ -334,8 +310,6 @@ static void talk(void)
                                 "',member='NameOwnerChanged',arg0='" DEVICE "'";
     if (!t.bus && t.now < t.reconnect_at) return;
     if (!t.bus) {
-        t.torch = -1;
-        t.wake = -1;
         if (sd_bus_open_system(&t.bus) < 0 || sd_bus_set_method_call_timeout(t.bus, 2000000) < 0 ||
             sd_bus_add_match_async(t.bus, NULL, match, started, NULL, NULL) < 0) {
             disconnect();
@@ -373,9 +347,6 @@ static void *work(void *unused)
         talk();
         if (w.turn != t.turn) begin(&w.sound);
         t.turn = w.turn;
-        if (t.bus && w.torch != t.torch) tell(NULL, NULL, "Torch", "b", w.torch);
-        if (t.bus && w.wake != t.wake) tell(NULL, NULL, "WakeAt", "t", (uint64_t)w.wake);
-        if (t.bus) t.torch = w.torch, t.wake = w.wake;
         rest(play());
     }
     return unused;

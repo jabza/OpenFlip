@@ -5,6 +5,7 @@
 #include "app.h"
 #include "power.h"
 #include "calls.h"
+#include "hardware.h"
 #include "phone/phone.h"
 #include "ui.h"
 #include "update/client.h"

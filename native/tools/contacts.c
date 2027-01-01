@@ -180,6 +180,11 @@ static enum app_action save(void)
 
 static enum app_action edit_key(enum handset_key k, int64_t now)
 {
+    // The press already wrote a 0.
+    if (on_number && k == HS_HOLD_0 && editor.cursor && editor.text[editor.cursor-1] == '0') {
+        editor.text[editor.cursor-1] = '+';
+        return APP_DRAW;
+    }
     if (on_number && (k == HS_HOLD_0 || k == HS_STAR || k == HS_HASH))
         return insert(k == HS_HOLD_0 ? '+' : k == HS_STAR ? '*' : '#') ? APP_DRAW : APP_IGNORED;
     bool symbols = editor.symbol >= 0;

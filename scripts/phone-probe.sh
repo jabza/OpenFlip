@@ -129,7 +129,7 @@ elif [[ ${2:-} == --ui ]]; then
     # Static initramfs diagnostic without systemd or a system bus.
     "$work/rootfs/host/bin/arm-linux-gcc" -std=c11 -Wall -Wextra -Werror -Os -static -s \
         -I"$work/lvgl-9.4.0" -I"$work" -Inative -DLV_CONF_INCLUDE_SIMPLE -DOPENFLIP_NO_SYSTEM_BUS \
-        -DLV_LVGL_H_INCLUDE_SIMPLE $(ls native/*.c native/{tools,ui}/*.c native/phone/{fake,match}.c native/hue/fake.c native/update/{fake,label}.c | grep -v '/wifi-\|/platform\(-alert\)\?\.c') \
+        -DLV_LVGL_H_INCLUDE_SIMPLE $(ls native/*.c native/{tools,ui}/*.c native/phone/{fake,match}.c native/{hue,device}/fake.c native/update/{fake,label}.c | grep -v '/wifi-\|/platform\(-alert\)\?\.c') \
         "$work/lvgl-arm/lib/liblvgl.a" -lm -o "$root/bin/openflip-shell"
 fi
 cp "$src/nokia,beatles-gc9305-panel.bin" "$root/lib/firmware/"
