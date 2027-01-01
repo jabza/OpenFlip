@@ -2,7 +2,7 @@
 #define _POSIX_C_SOURCE 200809L
 #include "fake.h"
 #include "hue.h"
-#include "settings.h"
+#include "hardware.h"
 #include "text.h"
 #include <limits.h>
 #include <poll.h>
@@ -44,7 +44,7 @@ void fake_hue_start(void)
     for (int i = 0; i < COUNT; ++i) f.sims[i].light.id = i + 1;
 }
 
-enum hue_bluetooth hue_bluetooth(void) { return setting(SET_bluetooth) ? HUE_READY : HUE_OFF; }
+enum hue_bluetooth hue_bluetooth(void) { return radio_on(DEVICE_BT) ? HUE_READY : HUE_OFF; }
 
 void hue_open(void)
 {

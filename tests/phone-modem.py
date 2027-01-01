@@ -1214,19 +1214,59 @@ def test_time(w):
     w.until(lambda: not w.lib.phone_time(c.byref(told)))
 
 
-def test_shell_start(w):
-    """Starting the shell sends no command."""
-    recorder = Recorder(w.address, radio=True, data=DATA_ON)
-    w.until(lambda: w.status().known and w.status().radio)
+def test_settings_start(w):
+    """Starting the shell sends no command, whatever state the service is in."""
+    for radio, data in ((False, DATA_OFF), (True, DATA_ON), (False, DATA_ON), (True, DATA_FAILED)):
+        recorder = Recorder(w.address, radio=radio, data=data)
+        w.until(lambda: w.status().known and w.status().radio == radio and w.status().data == data)
+        w.quiet()
+        assert recorder.log == [("GetStatus",), ("GetDetail",), ("GetCalls",), ("GetTime",)], recorder.log
+        recorder.close()
+        w.until(lambda: not w.status().known)
+    # Without the service a change can't be sent, and isn't made up for later.
+    w.lib.phone_radio(False)
     w.quiet()
-    assert recorder.log == [("GetStatus",), ("GetDetail",), ("GetCalls",), ("GetTime",)], recorder.log
+    recorder = Recorder(w.address, radio=True, data=DATA_OFF)
+    w.until(lambda: w.status().known)
+    w.quiet()
+    assert len(recorder.log) == 4
     recorder.close()
-    w.until(lambda: not w.status().known)
+
+
+def test_settings(w):
+    """What Settings changes reaches the modem, and the service keeps it."""
+    found = Apn()
+    state = lambda: (w.status().radio, w.status().data != DATA_OFF, w.lib.phone_apn(c.byref(found)) and found.roaming)
+    w.begin(radio=False)
+    w.lib.phone_apn_save(c.byref(Apn(b"internet.demo", b"me", b"", False)))
+    w.quiet()
+    assert state() == (False, False, False) and not w.modem.count("Enable")
+    w.lib.phone_radio(True)
+    w.until(lambda: w.status().registration == 1)
+    w.lib.phone_data(True)
+    w.until(lambda: w.status().data == DATA_ON)
+    found.roaming = True
+    w.lib.phone_apn_save(c.byref(found))
+    w.until(lambda: state() == (True, True, True))
+    assert (found.name, found.user) == ("internet.demo", "me")
+    w.lib.phone_radio(False)
+    w.until(lambda: not w.status().radio)
+    w.quiet()
+    assert w.lib.phone_dial(b"112")
+    w.until(lambda: state() == (True, True, True))
+    # The service starts again. Nothing is said twice.
+    w.stop()
+    w.start()
+    w.until(lambda: w.status().registration == 1)
+    before = list(w.modem.log)
+    w.quiet()
+    assert w.modem.log == before and state() == (True, True, True)
 
 
 def test_settings_clock(w):
     """The network's time sets the clock once, if the owner wants that."""
-    w.lib.settings_reset()
+    w.lib.settings_listen(None)
+    w.lib.settings_load()
     w.follow = True
     w.begin()
     offset = c.c_int64.in_dll(w.lib, "fake_wall_offset")
@@ -1420,7 +1460,7 @@ def test_idle(w):
 
 
 # Tests in which somebody else owns the service's name or asks it things.
-OPEN_BUS = ("strangers_open_bus", "shell_start")
+OPEN_BUS = ("strangers_open_bus", "settings_start")
 
 
 def configure(temp, *, policy=True):

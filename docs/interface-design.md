@@ -66,6 +66,10 @@ Large text in Settings, Display works in all three. Colours are named by their j
 
 Labels are one or two plain words. A message says what happened and what to do next. Questions name the action on the key: "Erase", not "Yes".
 
+## Radios
+
+Wi-Fi, Bluetooth and the hotspot have a page each, with the switch in the first row. Wi-Fi and Bluetooth list what is around below it, and the row that the owner is on stays selected while the list changes. The row in Settings, Network says how it is: "Off", the network's name or "Failed". Flight mode dims the other switches and says why.
+
 ## Settings take effect at once
 
 Moving over a theme shows it, and moving over a ringtone plays it. OK keeps it and Back returns to the old one. Anything that can't be undone asks first, and the safe answer is selected.

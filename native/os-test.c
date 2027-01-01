@@ -2,6 +2,8 @@
 // in the ARM emulator and on the phone. With a folder name as the prefix it
 // also writes each frame for scripts/frame-png.py.
 #include "test.h"
+#include "device/fake.h"
+#include "hardware.h"
 #include "home.h"
 #include "hue/hue.h"
 #include "lock.h"
@@ -59,7 +61,9 @@ void press(struct phone *s, const char *keys, int64_t now)
             *keys == 'r' ? HS_RIGHT : *keys == 'o' ? HS_OK : *keys == 'b' ? HS_BACK : *keys == 'e' ? HS_END :
             *keys == '<' ? HS_LEFT_SOFT : *keys == '>' ? HS_RIGHT_SOFT : *keys == 'c' ? HS_CALL :
             *keys == '*' ? HS_STAR : *keys == '#' ? HS_HASH : HS_DIGIT_0 + *keys - '0';
+        fake_device_tick(now);
         CHECK(os_key(s, key, now));
+        hardware_tick(now);
         now += 400; // Soon enough for the next letter of a key
     }
 }
@@ -70,6 +74,7 @@ int64_t wait_ms(struct phone *s, int64_t now, int ms)
         now += end - now < 100 ? end - now : 100;
         phone_update(now);
         hue_update(now);
+        fake_device_tick(now);
         os_tick(s, now);
     }
     return now;
@@ -131,13 +136,13 @@ static void home(void)
     setting_set(SET_rain, 1);
 
     // The torch works anywhere and leaves the page as it is.
-    CHECK(os_key(&s, HS_TORCH, 5000) && fake_torch && ui_status.torch && s.page == HOME);
+    CHECK(os_key(&s, HS_TORCH, 5000) && fake_device.torch == 1 && ui_status.torch && s.page == HOME);
     s.closed = true;
-    CHECK(os_key(&s, HS_TORCH, 6000) && !fake_torch && s.closed);
+    CHECK(os_key(&s, HS_TORCH, 6000) && !fake_device.torch && s.closed);
     s.closed = false;
-    CHECK(os_open(&s, tool_find("torch"), 7000) && fake_torch);
+    CHECK(os_open(&s, tool_find("torch"), 7000) && fake_device.torch == 1);
     frame(&s, "torch", 7000);
-    CHECK(os_key(&s, HS_OK, 7100) && !fake_torch && os_key(&s, HS_END, 8000) && s.page == HOME);
+    CHECK(os_key(&s, HS_OK, 7100) && !fake_device.torch && os_key(&s, HS_END, 8000) && s.page == HOME);
 
     // Every shortcut, and back to Home.
     press(&s, "o", 0);
@@ -335,14 +340,24 @@ static void preferences(void)
     phone_status(&cell);
     phone_apn(&apn);
     CHECK(cell.data == PHONE_DATA_ON && apn.roaming);
-    press(&s, "dddo", 18800);
+    // The hotspot takes the Wi-Fi radio, with the name and password from its page.
+    press(&s, "doo", 18750);
+    wait_ms(&s, 19600, 2000);
+    char name[33], password[64];
+    CHECK(device_hotspot_read(os_device, name, password) && !strcmp(name, "OpenFlip") &&
+          !strcmp(password, setting_text(TEXT_hotspot_password)));
+    CHECK(os_hardware.hotspot == DEVICE_ON && os_hardware.wifi == DEVICE_OFF);
+    frame(&s, "settings-sharing", 21600);
+    press(&s, "ob", 21600);
+    CHECK(os_hardware.hotspot == DEVICE_OFF);
+    press(&s, "ddo", 22500);
     phone_status(&cell);
-    frame(&s, "settings-flight", 18900);
+    frame(&s, "settings-flight", 23800);
     CHECK(!cell.radio && ui_status.flight);
-    press(&s, "oe", 19000);
+    press(&s, "oe", 24000);
     phone_status(&cell);
     CHECK(cell.radio);
-    frame(&s, "home-radio", 19100);
+    frame(&s, "home-radio", 25000);
     CHECK(!ui_status.flight);
     // Set a PIN, mistype the repeat once, then remove it again.
     press(&s, "uddddoo1234o1235o", 20000);
@@ -438,40 +453,86 @@ static void writing(void)
 static void networks(void)
 {
     struct phone s = { .page = HOME };
-    press(&s, "uooo", 0); // No radio, no change
-    CHECK(s.app[0] == &wifi_app && setting(SET_wifi));
-    fake_wifi_start();
-    os_next(&s, 3000);
-    press(&s, "dd", 4000);
-    frame(&s, "wifi", 5000);
+    // Without the service there is no radio, and nothing to change.
+    os_device = NULL;
+    int64_t now = wait_ms(&s, 1000, 100);
+    press(&s, "uooo", now);
+    CHECK(s.app[0] == &wifi_app && !radio_on(DEVICE_WIFI) && !strcmp(wifi_tag(), "Off"));
+    frame(&s, "wifi-missing", now + 1300);
+    os_device = fake_device_start();
+    now = wait_ms(&s, now + 5000, 100);
+    CHECK(!strcmp(wifi_tag(), "Home"));
+    press(&s, "dd", now);
+    frame(&s, "wifi", now);
     // A wrong password can be corrected. The right one connects.
-    press(&s, "o", 6000);
-    for (int i = 0; i < 8; ++i) CHECK(os_key(&s, HS_HOLD_0, 7000));
-    frame(&s, "wifi-password", 7000);
-    press(&s, "o", 7100);
-    CHECK(os_wifi.joining && !strcmp(os_wifi.tried, "Upstairs"));
-    fake_wifi_tick(9000);
-    CHECK(os_wifi.problem == WIFI_WRONG_PASSWORD);
-    frame(&s, "wifi-wrong", 9000);
-    press(&s, "o", 10000);
-    CHECK(os_key(&s, HS_HOLD_1, 11000));
-    press(&s, "o", 11100);
-    fake_wifi_tick(13000);
-    CHECK(os_wifi.list[0].connected && !strcmp(os_wifi.list[0].name, "Upstairs") && !strcmp(wifi_tag(), "Upstairs"));
+    press(&s, "o", now);
+    for (int i = 0; i < 8; ++i) CHECK(os_key(&s, HS_HOLD_0, now));
+    frame(&s, "wifi-password", now);
+    press(&s, "o", now);
+    CHECK(fake_device.wifi == DEVICE_JOINING && !strcmp(fake_device.wifi_name, "Upstairs"));
+    now = wait_ms(&s, now, 2000);
+    CHECK(os_hardware.wifi == DEVICE_WRONG_PASSWORD);
+    frame(&s, "wifi-wrong", now);
+    press(&s, "o", now);
+    CHECK(os_key(&s, HS_HOLD_1, now + 500));
+    press(&s, "o", now + 600);
+    now = wait_ms(&s, now + 600, 2000);
+    CHECK(os_hardware.wifi == DEVICE_ONLINE && !strcmp(wifi_tag(), "Upstairs"));
     // The selection went up with it. Forget asks first.
-    press(&s, ">", 14000);
-    frame(&s, "wifi-forget", 14000);
-    press(&s, "b>o", 15000);
-    CHECK(!os_wifi.list[0].saved && !os_wifi.list[0].connected);
-    press(&s, "uo", 17000);
-    CHECK(!setting(SET_wifi) && !strcmp(wifi_tag(), "Off"));
-    fake_wifi_tick(18000);
-    frame(&s, "wifi-off", 18000);
-    press(&s, "bbb", 19000);
-    CHECK(s.page == HOME);
-    memset(&os_wifi, 0, sizeof os_wifi);
-    os_wifi_ask = NULL;
-    settings_reset();
+    os_draw(&s, now);
+    press(&s, ">", now);
+    frame(&s, "wifi-forget", now);
+    press(&s, "b>o", now);
+    now = wait_ms(&s, now + 2000, 100);
+    struct device_wifi list[8];
+    CHECK(device_wifi_list(os_device, list, 8) == 5 && !list[0].joined && !strcmp(list[0].name, "Home"));
+    press(&s, "uuo", now);
+    now = wait_ms(&s, now + 2000, 100);
+    CHECK(!radio_on(DEVICE_WIFI) && !strcmp(wifi_tag(), "Off"));
+    frame(&s, "wifi-off", now);
+    press(&s, "o", now);
+
+    // Bluetooth finds a speaker while its page is open, pairs and forgets it.
+    press(&s, "bddddo", now);
+    CHECK(s.app[0] == &bluetooth_app && !strcmp(bluetooth_tag(), "On"));
+    os_draw(&s, now + 3000);
+    now = wait_ms(&s, now + 3000, 2000);
+    press(&s, "do", now);
+    now = wait_ms(&s, now, 2000);
+    CHECK(!strcmp(bluetooth_tag(), "Headphones"));
+    press(&s, "ddo", now);
+    frame(&s, "bluetooth", now + 1200);
+    now = wait_ms(&s, now + 1200, 2000);
+    struct device_bluetooth peers[8];
+    CHECK(device_bluetooth_list(os_device, peers, 8) == 4 && peers[2].paired && peers[2].connected);
+    press(&s, ">", now);
+    frame(&s, "bluetooth-forget", now);
+    press(&s, "o", now);
+    CHECK(device_bluetooth_list(os_device, peers, 8) == 4 && !peers[2].paired);
+
+    // Flight mode stops all radios, and the switch says so.
+    press(&s, "bdo", now + 1000);
+    now += 3000;
+    now = wait_ms(&s, now + 2000, 100);
+    CHECK(radio_on(DEVICE_FLIGHT) && !strcmp(wifi_tag(), "Off") && !strcmp(bluetooth_tag(), "Off"));
+    frame(&s, "flight", now);
+    press(&s, "uuuuuoo", now);
+    frame(&s, "wifi-flight", now + 2900);
+    CHECK(radio_on(DEVICE_WIFI));
+    press(&s, "bdddddo", now + 8000);
+    now = wait_ms(&s, now + 12000, 2000);
+    CHECK(!radio_on(DEVICE_FLIGHT) && !strcmp(wifi_tag(), "Home"));
+    press(&s, "e", now);
+
+    // The phone says when it turns off by itself, and what it's doing.
+    fake_device.battery_empty = 1;
+    now = wait_ms(&s, now, 100);
+    frame(&s, "battery-empty", now);
+    fake_device.battery_empty = 0;
+    now = wait_ms(&s, now, 100);
+    os_power = OS_RESTART;
+    frame(&s, "restarting", now);
+    os_power = OS_STAY_ON;
     puts("OPENFLIP_NETWORKS_OK");
 }
 
@@ -566,6 +627,8 @@ void os_test(bool frames)
 {
     dump = frames;
     fake_phone_start(0);
+    os_device = fake_device_start();
+    hardware_tick(0);
     splash();
     home();
     launcher();

@@ -38,6 +38,7 @@ int64_t os_now(void) { return last_now; }
 static void apply(enum setting id, int value)
 {
     if (id == SET_time_zone) home_zone(value);
+    hardware_setting(id, value);
 }
 
 void os_init(void)
@@ -68,13 +69,14 @@ static const struct { void (*tick)(int64_t now); int64_t (*next)(int64_t now); }
 
 void os_popup(const struct app *app) { popup = app; }
 void os_popup_done(const struct app *app) { popup_over = app; }
-bool os_urgent(const struct phone *s) { return s->call || s->popup; }
+bool os_urgent(const struct phone *s) { return s->call || s->popup || hardware_empty(); }
 
 bool os_tick(struct phone *s, int64_t now)
 {
     phone = s;
     last_now = now;
-    bool changed = cellular_tick(now);
+    bool changed = hardware_tick(now);
+    changed |= cellular_tick(now);
     changed |= calls_tick(now) || s->call != calls_state();
     s->call = calls_state();
     int64_t line = notices_due(now);
@@ -217,8 +219,7 @@ static bool lid(struct phone *s, bool closed, int64_t now)
 
 void os_torch(bool on)
 {
-    ui_status.torch = on;
-    torch_set(on);
+    if (device_torch(os_device, on)) ui_status.torch = on;
 }
 
 static bool volume(enum handset_key key, int64_t now)
@@ -335,7 +336,7 @@ bool os_key(struct phone *s, enum handset_key key, int64_t now)
 
 bool os_rains(const struct phone *s)
 {
-    return setting(SET_theme) == UI_MATRIX && setting(SET_rain) && !os_urgent(s) &&
+    return setting(SET_theme) == UI_MATRIX && setting(SET_rain) && !os_urgent(s) && !os_power &&
            (s->closed || (s->page == HOME && !s->locked && !sim_front(s)));
 }
 
@@ -360,11 +361,12 @@ static void fill_status(const struct phone *s)
 {
     const struct power_snapshot *p = &s->power;
     bool high = power_above_design(p);
-    ui_status.battery = p->capacity >= 0 && p->capacity <= 100 && p->present != 0 ? p->capacity : -1;
-    ui_status.charging = p->usb_online == 1 || p->status == POWER_CHARGING;
+    const struct device_state *h = &os_hardware;
+    ui_status.battery = h->battery >= 0 ? h->battery : p->capacity >= 0 && p->capacity <= 100 && p->present != 0 ? p->capacity : -1;
+    ui_status.charging = h->charging == 1 || h->full == 1 || p->usb_online == 1 || p->status == POWER_CHARGING;
     struct phone_status cell;
     phone_status(&cell);
-    ui_status.flight = cell.known && !cell.radio;
+    ui_status.flight = radio_on(DEVICE_FLIGHT) || (cell.known && !cell.radio);
     ui_status.signal = cell.signal < 0 || !cell.known ? -1 : (cell.signal + 24) / 25;
     ui_status.silent = setting(SET_profile) != 0;
     ui_status.notice = high ? p->usb_online == 1 ? "UNPLUG USB" : "HIGH VOLTAGE" : s->notice;
@@ -461,6 +463,14 @@ static void draw_page(const struct phone *s, int64_t now)
     }
 }
 
+// Until the phone goes dark.
+static void leaving_draw(void)
+{
+    if (os_power == OS_ERASE) ui_empty(UI_ICON_WARNING, "Erasing", "The phone starts again as new.");
+    else if (os_power == OS_RESTART) ui_empty(UI_ICON_RESTART, "Restarting", "It takes about half a minute.");
+    else ui_empty(UI_ICON_POWER, "Powering off", "Hold End to turn it on again.");
+}
+
 void os_draw(const struct phone *s, int64_t now)
 {
     if (s->page == SPLASH) return;
@@ -474,10 +484,16 @@ void os_draw(const struct phone *s, int64_t now)
     else if (!s->closed && !s->call && !s->locked)
         title = s->page == TOOLS ? "Tools" : s->page == CAMERA ? "Camera" :
                 s->page == APP ? s->app[0]->name : s->page == TOOL ? tool_at(s->selection)->name : NULL;
-    ui_begin(s->closed, title);
+    ui_begin(s->closed, os_power ? NULL : title);
+    if (os_power) {
+        leaving_draw();
+        ui_end();
+        return;
+    }
     if (s->call) {
         calls_draw(s->closed, now);
-    } else if (s->popup) s->popup->draw(now);
+    } else if (hardware_empty()) hardware_empty_draw();
+    else if (s->popup) s->popup->draw(now);
     else if (s->closed) draw_home(s, now);
     else if (s->locked && s->emergency) emergency_draw();
     else if (s->locked) lock_draw(now);

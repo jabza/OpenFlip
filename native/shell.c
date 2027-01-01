@@ -354,6 +354,7 @@ static int session(bool trial, bool quick, const char *socket_path)
         if (i >= 50) return 1;
         nanosleep(&(struct timespec){.tv_nsec = 100000000}, NULL);
     }
+    os_device = device_open();
     os_init();
     struct phone s = {.page = SPLASH, .trial = trial, .quick = quick};
     phone_open();
@@ -396,6 +397,8 @@ static int session(bool trial, bool quick, const char *socket_path)
     bool cached = false, cover_ready = false;
     int64_t cover_until = 0, last_key = monotonic_ms();
     bool asleep = false;
+    int awake = -1; // While a screen is lit, the phone must not suspend
+    int64_t next_hold = 0, leave_by = 0;
     unsigned cover_state = 0;
     bool managed = getppid() == 1 && !access("/run/systemd/system", F_OK);
     struct statfs usr;
@@ -404,7 +407,7 @@ static int session(bool trial, bool quick, const char *socket_path)
                           !statvfs("/usr", &flags) && (flags.f_flag & ST_RDONLY);
     for (;;) {
         int64_t now = monotonic_ms(), age = now - start;
-        if (now >= deadline) break;
+        if (now >= deadline || (leave_by && now >= leave_by)) break;
         bool news = phone_update(now);
         news |= hue_update(now);
         if (os_tick(&s, now) || news) {
@@ -469,6 +472,15 @@ static int session(bool trial, bool quick, const char *socket_path)
             asleep = false;
             cached = false;
             next_frame = 0;
+        }
+        // Both screens went dark above, before the phone may sleep.
+        bool lit = s.closed ? cover_ready && cover_until : !asleep;
+        if (!lit && awake >= 0) {
+            close(awake);
+            awake = -1;
+        } else if (lit && awake < 0 && os_hardware.connected && now >= next_hold) {
+            awake = device_inhibit(os_device, "screen");
+            next_hold = now + 5000;
         }
         bool visible = !web.painted && !asleep && (!s.closed || (cover_ready && cover_until));
 #ifdef OPENFLIP_WIFI
@@ -635,14 +647,15 @@ static int session(bool trial, bool quick, const char *socket_path)
         if (web.retry_at && wake > web.retry_at) wake = web.retry_at;
         if (web.fd >= 0 && !web.painted && wake > web.deadline) wake = web.deadline;
         int wait;
-        struct pollfd peers[3] = { { .fd = -1 }, { .fd = -1 }, { .fd = -1 } };
+        struct pollfd peers[4] = { { .fd = -1 }, { .fd = -1 }, { .fd = -1 }, { .fd = -1 } };
         wait = phone_wait(&peers[0], poll_delay(os_due(now) < wake ? os_due(now) : wake, monotonic_ms()), monotonic_ms());
 #ifndef OPENFLIP_NO_SYSTEM_BUS
         wait = update_client_poll(updates, &peers[1], wait);
 #endif
         wait = hue_wait(&peers[2], wait, monotonic_ms());
+        wait = device_poll(os_device, &peers[3], wait);
         handset_digit_holds((web.painted && !s.closed && !s.call) || os_typing(&s));
-        enum handset_key key = handset_poll_with_peers(wait, web.fd, peers, 3);
+        enum handset_key key = handset_poll_with_peers(wait, web.fd, peers, 4);
         if (key == HS_NONE) {
             if (web.fd < 0) continue;
             if (web_interrupted(&web, &s, monotonic_ms())) {
@@ -667,6 +680,7 @@ static int session(bool trial, bool quick, const char *socket_path)
             continue;
         }
         last_key = monotonic_ms();
+        if (leave_by) continue;
         if (asleep) {
             // This press only lights the screen. End would otherwise leave an
             // app that the owner can't see.
@@ -689,7 +703,15 @@ static int session(bool trial, bool quick, const char *socket_path)
         // Between two letters the time of the press counts, not that of a redraw.
         int64_t at = os_typing(&s) && handset_key_ms() > now ? handset_key_ms() : monotonic_ms();
         bool changed = dispatch(&s, &web, socket_path, key, at);
-        if (os_power) break; // The trial service handles shutdown on clean exit.
+        if (os_power) {
+            // The service stops all programs in order, this one too. Without it
+            // the trial service handles a clean exit, which erases nothing.
+            bool asked = os_power == OS_ERASE ? device_factory_reset(os_device) :
+                         os_power == OS_RESTART ? device_restart(os_device) : device_power_off(os_device);
+            if (!asked) break;
+            leave_by = monotonic_ms() + 20000;
+            web_stop(&web, &s);
+        }
         if (key == HS_OPENED || key == HS_CLOSED) rain_start = -1;
         if (key == HS_OPENED) {
             cover_close();
@@ -728,6 +750,9 @@ static int session(bool trial, bool quick, const char *socket_path)
     if (cover_ready) cover_close();
     handset_draw(NULL);
     handset_close();
+    if (awake >= 0) close(awake);
+    device_close(os_device);
+    os_device = NULL;
     if (serial >= 0) {
         tcflush(serial, TCOFLUSH);
         close(serial);
@@ -761,8 +786,7 @@ static void check_foreground(void)
     w.painted = true;
     CHECK(!dispatch(&s, &w, NULL, HS_RIGHT_SOFT, 3));
     CHECK(recv(generic, first, sizeof first, MSG_DONTWAIT) == 1 && first[0] == HS_RIGHT_SOFT);
-    CHECK(dispatch(&s, &w, NULL, HS_TORCH, 3) && ui_status.torch && s.web_open && w.painted);
-    CHECK(dispatch(&s, &w, NULL, HS_TORCH, 3) && !ui_status.torch);
+    CHECK(dispatch(&s, &w, NULL, HS_TORCH, 3) && s.web_open && w.painted);
     CHECK(!dispatch(&s, &w, NULL, HS_HOLD_3, 3));
     CHECK(recv(generic, first, sizeof first, MSG_DONTWAIT) == 1 && first[0] == HS_HOLD_3);
     CHECK(dispatch(&s, &w, NULL, HS_CLOSED, 4) && w.fd == -1 && s.page == TOOLS);
@@ -901,7 +925,15 @@ static void check_foreground(void)
 }
 
 #ifdef OPENFLIP_PC
+#include "device/fake.h"
 #include "phone/fake.h"
+static void pass(struct phone *s, int64_t now)
+{
+    phone_update(now);
+    hue_update(now);
+    fake_device_tick(now);
+    os_tick(s, now);
+}
 // Press keys on a virtual clock and save the real screens, for example
 //   --keys ok ok +1500 =stopwatch. +n waits n ms and =name writes a frame.
 //   theme=2 changes a setting, sim=1 locks the SIM, and ring=07700900142 and
@@ -920,19 +952,16 @@ static int press_keys(char **word)
     struct phone s = { .page = HOME };
     int64_t now = 1000;
     fake_phone_start(now);
+    os_device = device_open();
     for (; *word; ++word) {
-        phone_update(now);
-        hue_update(now);
-        os_tick(&s, now);
+        pass(&s, now);
         enum handset_key key = HS_NONE;
         char *value = strchr(*word, '=');
         if (**word == '+') {
             // In steps, since one thing that happens leads to the next.
             for (long left = strtol(*word + 1, NULL, 10); left > 0; left -= 100) {
                 now += left < 100 ? left : 100;
-                phone_update(now);
-                hue_update(now);
-                os_tick(&s, now);
+                pass(&s, now);
             }
         }
         else if (**word == '=') {

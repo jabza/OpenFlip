@@ -1,8 +1,8 @@
 // Philips Hue lights without their app. Open it and press OK: the light that
 // was used last is still selected. A digit sets its brightness from the list.
 #include "app.h"
+#include "hardware.h"
 #include "hue/hue.h"
-#include "settings.h"
 #include "text.h"
 #include "ui.h"
 #include <stdio.h>
@@ -261,7 +261,7 @@ static enum app_action key(enum handset_key k, int64_t now)
     follow();
     note = NULL;
     if (hue_bluetooth() == HUE_OFF && k == HS_OK) {
-        setting_set(SET_bluetooth, 1);
+        radio_set(DEVICE_BT, true);
         return APP_DRAW;
     }
     bool off = hue_bluetooth() == HUE_OFF || hue_bluetooth() == HUE_ABSENT;

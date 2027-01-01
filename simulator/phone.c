@@ -1,5 +1,7 @@
 // The phone's own screens as a WebAssembly module. Everything that draws or
 // decides is the code in native/. This file only stands in for the devices.
+#include "device/fake.h"
+#include "hardware.h"
 #include "home.h"
 #include "hue/hue.h"
 #include "networks.h"
@@ -49,11 +51,11 @@ CALL("room") void *room(int size) { static char bytes[65536]; return size <= (in
 CALL("start") void start(double now)
 {
     ui_init();
+    os_device = fake_device_start();
     os_init();
     fake_saved = page_save;
     started = (int64_t)now;
     fake_update_start(OPENFLIP_VERSION);
-    fake_wifi_start();
     phone.power = (struct power_snapshot){ .present = 1, .capacity = 74, .voltage_uv = 3900000 };
     fake_phone_start(started);
 }
@@ -61,6 +63,11 @@ CALL("battery") void battery(int percent, int plugged)
 {
     phone.power.capacity = percent;
     phone.power.usb_online = plugged;
+    fake_device.battery = percent;
+    fake_device.charging = plugged;
+    fake_device.battery_low = percent <= 15 && !plugged;
+    fake_device.battery_critical = percent <= 5 && !plugged;
+    fake_device.battery_empty = percent <= 1 && !plugged;
 }
 CALL("signal") void signal_level(int percent) { fake_phone_signal(percent); }
 CALL("message") void message(void) { fake_phone_text("07700 900142", "Are you on your way?"); }
@@ -105,7 +112,7 @@ CALL("draw") double draw(double at)
     if (rains && !rained) os_rain_start(now);
     rained = rains;
     bool changes = fake_update_tick(now);
-    changes = fake_wifi_tick(now) || changes;
+    changes = fake_device_tick(now) || changes;
     os_draw(&phone, now);
     int64_t next = rains ? now + OS_RAIN_MS : os_next(&phone, now);
     if (changes && next > now + 200) next = now + 200;

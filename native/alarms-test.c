@@ -1,4 +1,5 @@
 #include "test.h"
+#include "device/fake.h"
 #include "home.h"
 #include "lock.h"
 #include "notices.h"

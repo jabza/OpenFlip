@@ -10,7 +10,7 @@
 #include <stdio.h>
 #include <string.h>
 
-enum { KEPT = 20, ROWS = 64, BANNER_MS = 5000, LOW = 15 };
+enum { KEPT = 20, ROWS = 64, BANNER_MS = 5000 };
 
 // --- what other tools posted ---
 static struct notice kept[KEPT]; // Oldest first
@@ -93,19 +93,6 @@ bool notices_tick(const struct phone *s, int64_t now)
             notice_post(&n);
         }
         changed = true;
-    }
-    // Once per discharge. It goes by itself when the charger is in.
-    static bool low;
-    const struct power_snapshot *p = &s->power;
-    bool charging = p->usb_online == 1 || p->status == POWER_CHARGING;
-    if (charging && low) {
-        low = false;
-        notice_clear("battery");
-        changed = true;
-    } else if (!low && !charging && p->capacity >= 0 && p->capacity <= LOW && p->present != 0) {
-        low = changed = true;
-        struct notice n = { .key = "battery", .title = "Battery low", .text = "Plug in the charger soon.", .when = wall_clock(now) };
-        notice_post(&n);
     }
     if (banner_until && now >= banner_until) {
         banner_until = 0;

@@ -1,29 +1,30 @@
 #include "networks.h"
-#include "settings.h"
+#include "hardware.h"
 #include "ui.h"
 #include <stdio.h>
 #include <string.h>
 
-struct wifi_view os_wifi;
-void (*os_wifi_ask)(enum wifi_ask ask, const char *name, const char *password);
-
-enum { SCAN_MS = 15000, NOTE_MS = 3000 };
+enum { SCAN_MS = 15000, NOTE_MS = 3000, MOST = 24 };
 static enum page_of { LIST, NAME, PASSWORD, FORGET } page;
 static struct ui_list list;
+static struct device_wifi around[MOST];
+static int count;
 static struct ui_editor editor;
 static char at[33], name[33], password[64];
 static int64_t scan_at, note_until;
 static const char *note;
 
-static bool on(void) { return setting(SET_wifi) && os_wifi_ask; }
-static int shown(void) { return on() ? os_wifi.count : 0; }
+static bool on(void) { return radio_on(DEVICE_WIFI) && !radio_missing(); }
 // The switch, the networks, and a way to type the name of a hidden one.
-static int rows(void) { return on() ? shown() + 2 : 1; }
-static const struct wifi_network *network(int row) { return row > 0 && row <= shown() ? &os_wifi.list[row-1] : NULL; }
+static int rows(void) { return on() ? count + 2 : 1; }
+static const struct device_wifi *network(int row) { return row > 0 && row <= count ? &around[row-1] : NULL; }
+// The last network that was tried, and how that went.
+static bool tried(const struct device_wifi *n) { return !strcmp(os_hardware.wifi_name, n->name); }
+static bool failed(void) { return os_hardware.wifi >= DEVICE_WRONG_PASSWORD; }
 
-static const struct wifi_network *find(const char *wanted)
+static const struct device_wifi *find(const char *wanted)
 {
-    for (int i = 1; i <= shown(); ++i)
+    for (int i = 1; i <= count; ++i)
         if (!strcmp(network(i)->name, wanted)) return network(i);
     return NULL;
 }
@@ -31,23 +32,29 @@ static const struct wifi_network *find(const char *wanted)
 // Networks come and go while the owner looks. Stay on the same one.
 static void follow(void)
 {
-    const struct wifi_network *n = *at ? find(at) : NULL;
-    if (n) list.selected = (int)(n - os_wifi.list) + 1;
+    count = on() ? (int)device_wifi_list(os_device, around, MOST) : 0;
+    const struct device_wifi *n = *at ? find(at) : NULL;
+    if (n) list.selected = (int)(n - around) + 1;
     list.count = rows();
     if (list.selected >= list.count) list.selected = list.count - 1;
 }
 
 static void stay(void)
 {
-    const struct wifi_network *n = network(list.selected);
+    const struct device_wifi *n = network(list.selected);
     snprintf(at, sizeof at, "%s", n ? n->name : "");
 }
 
 const char *wifi_tag(void)
 {
     if (!on()) return "Off";
-    for (int i = 1; i <= shown(); ++i) if (network(i)->connected) return network(i)->name;
-    return "On";
+    switch (os_hardware.wifi) {
+    case DEVICE_ONLINE: return os_hardware.wifi_name;
+    case DEVICE_STARTING: return "Starting";
+    case DEVICE_JOINING: return "Joining";
+    case DEVICE_FAILED: return *os_hardware.wifi_name ? "On" : "Failed";
+    default: return "On";
+    }
 }
 
 static void forget_password(void)
@@ -71,18 +78,17 @@ static void say(const char *what, int64_t now)
 
 static void choose(int64_t now)
 {
-    const struct wifi_network *n = network(list.selected);
+    const struct device_wifi *n = network(list.selected);
     if (!list.selected) {
-        if (!os_wifi_ask) say("Not available yet", now);
-        else setting_set(SET_wifi, !setting(SET_wifi));
+        if (radio_missing()) say(radio_missing(), now);
+        else radio_set(DEVICE_WIFI, !radio_on(DEVICE_WIFI));
         scan_at = now;
     } else if (!n) {
         *name = 0;
         type(NAME);
-    } else if (n->connected || (os_wifi.joining && !strcmp(os_wifi.tried, n->name))) return;
-    else if (n->lock == WIFI_LOGIN) say("It asks for a user name. OpenFlip can't do that yet.", now);
-    else if (n->lock == WIFI_OPEN || (n->saved && !(os_wifi.problem && !strcmp(os_wifi.tried, n->name))))
-        os_wifi_ask(WIFI_JOIN, n->name, NULL);
+    } else if (n->joined || (os_hardware.wifi == DEVICE_JOINING && tried(n))) return;
+    else if (!n->secured || (n->saved && !(os_hardware.wifi == DEVICE_WRONG_PASSWORD && tried(n))))
+        device_wifi_join(os_device, n->name, NULL);
     else {
         // After a wrong password, correct it rather than type it all again.
         if (strcmp(name, n->name)) forget_password();
@@ -103,7 +109,7 @@ static enum app_action edit(enum handset_key k, int64_t now)
         // A hidden network may have none.
         if (n < 8 && (n || find(name))) editor.error = "At least 8 letters or digits";
         else {
-            os_wifi_ask(WIFI_JOIN, name, n ? password : NULL);
+            device_wifi_join(os_device, name, n ? password : NULL);
             page = LIST;
         }
     }
@@ -116,12 +122,12 @@ static enum app_action key(enum handset_key k, int64_t now)
     note = NULL;
     if (page == NAME || page == PASSWORD) return edit(k, now);
     if (page == FORGET) {
-        if (k == HS_OK) os_wifi_ask(WIFI_FORGET, at, NULL);
+        if (k == HS_OK) device_wifi_forget(os_device, at);
         if (k == HS_OK || back) page = LIST;
         return k == HS_OK || back ? APP_DRAW : APP_IGNORED;
     }
     follow();
-    const struct wifi_network *n = network(list.selected);
+    const struct device_wifi *n = network(list.selected);
     if (back) return APP_BACK;
     if (ui_list_key(&list, k)) stay();
     else if (k == HS_OK || k == HS_RIGHT) choose(now);
@@ -133,23 +139,22 @@ static enum app_action key(enum handset_key k, int64_t now)
 static void row(int i, struct ui_row *out, void *ctx)
 {
     (void)ctx;
-    const struct wifi_network *n = network(i);
+    const struct device_wifi *n = network(i);
     if (!i) {
         out->text = "Wi-Fi";
         out->mark = on() ? UI_ON : UI_OFF;
-        out->dim = !os_wifi_ask;
+        out->dim = radio_missing();
     } else if (!n) {
         out->text = "Other network";
-        out->tag = !shown() && os_wifi.searching ? "Searching" : NULL;
+        out->tag = !count ? "Searching" : NULL;
     } else {
-        bool tried = !strcmp(os_wifi.tried, n->name);
         out->text = n->name;
-        out->strong = n->connected;
-        out->dim = n->lock == WIFI_LOGIN;
-        if (n->connected) out->mark = UI_CHOSEN;
-        else out->tag = tried && os_wifi.joining ? "Joining" :
-                        tried && os_wifi.problem ? os_wifi.problem == WIFI_WRONG_PASSWORD ? "Wrong password" : "Failed" :
-                        n->bars < 1 ? "Weak" : n->saved ? "Saved" : n->lock == WIFI_OPEN ? "Open" : NULL;
+        out->strong = n->joined;
+        if (n->joined) out->mark = UI_CHOSEN;
+        else out->tag = tried(n) && os_hardware.wifi == DEVICE_JOINING ? "Joining" :
+                        tried(n) && failed() ? os_hardware.wifi == DEVICE_WRONG_PASSWORD ? "Wrong password" :
+                                               os_hardware.wifi == DEVICE_NO_ADDRESS ? "No address" : "Failed" :
+                        n->signal < 25 ? "Weak" : n->saved ? "Saved" : !n->secured ? "Open" : NULL;
     }
 }
 
@@ -169,8 +174,8 @@ static void draw(int64_t now)
     }
     follow();
     ui_list_draw(&list, 1, row, NULL);
-    const struct wifi_network *n = network(list.selected);
-    ui_keys("Back", !list.selected ? on() ? "Turn off" : "Turn on" : !n ? "Type" : n->connected ? NULL : "Join",
+    const struct device_wifi *n = network(list.selected);
+    ui_keys("Back", !list.selected ? on() ? "Turn off" : "Turn on" : !n ? "Type" : n->joined ? NULL : "Join",
             n && n->saved ? "Forget" : NULL);
     if (note && now < note_until) ui_note(note);
 }
@@ -180,7 +185,7 @@ static int64_t next(int64_t now)
     int64_t due = APP_IDLE;
     if (on()) {
         if (now >= scan_at) {
-            os_wifi_ask(WIFI_SCAN, NULL, NULL);
+            device_wifi_scan(os_device);
             scan_at = now + SCAN_MS;
         }
         due = scan_at;
