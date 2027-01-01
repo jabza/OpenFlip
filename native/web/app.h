@@ -25,4 +25,6 @@ bool web_app_lost(bool expected);                        // the host ended
 // Copy just the page into a frame that is already on the screen. False if
 // something lies over it, or nothing was drawn yet.
 bool web_app_blit(uint16_t *frame);
+// The top line over a page. Site gets room for its host name.
+const char *web_app_heading(char site[static 40]);
 bool web_app_awake(void);                                // sound or full screen

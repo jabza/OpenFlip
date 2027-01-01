@@ -794,17 +794,22 @@ static const char *domain(const char *site)
     return last ? last : site;
 }
 
-static void page_draw(void)
+// The name of the tool on its own pages, and the title of any other. A page
+// picks that itself, so a password field shows who really gets the password.
+const char *web_app_heading(char site[static 40])
 {
-    char site[28], line[80];
-    address_site(url, site, sizeof site);
-    bool own = false;
+    bool own = !*address_site(url, site, 40);
     for (int i = 0; tool && i < tool->action_count && !own; ++i) {
-        char other[28];
+        char other[40];
         own = !strcmp(domain(site), domain(address_site(tool->actions[i].url, other, sizeof other)));
     }
-    // Say whose page it is when that isn't the tool itself, as on a sign-in.
-    ui_title(own || !*site ? name() : site);
+    return own ? name() : *title && !(field.focused && field.secret) ? title : site;
+}
+
+static void page_draw(void)
+{
+    char site[40], line[80];
+    ui_title(web_app_heading(site));
     if (!painted) {
         snprintf(line, sizeof line, "Opening %s", name());
         ui_empty(tool ? tool->icon : UI_ICON_BROWSER, line, site);
@@ -846,7 +851,9 @@ static void keys_draw(void)
 static void draw(int64_t now)
 {
     (void)now;
-    if (over != NOTHING || !on_page) ui_title(name());
+    char site[40];
+    // The menu always has the real address.
+    if (over != NOTHING || !on_page) ui_title(over == MENU && on_page && *address_site(url, site, sizeof site) ? site : name());
     switch (over) {
     case ENTRY: entry_draw(); return;
     case MENU:
@@ -1048,10 +1055,11 @@ bool web_app_message(const char *packet, size_t size, int64_t now)
         *name_line = 0;
         can_back = body[0] == '1';
         can_forward = body[1] == '1';
-        bool other = strcmp(url, line + 1);
+        char site[40], before[TITLE_MAX];
+        snprintf(before, sizeof before, "%s", web_app_heading(site));
         strcpy(url, line + 1);
         copy_line(title, sizeof title, name_line + 1);
-        return other && on_page && over == NOTHING;
+        return on_page && over == NOTHING && strcmp(before, web_app_heading(site));
     }
     case 'e': {
         bool was = field.typing, before = field.focused;

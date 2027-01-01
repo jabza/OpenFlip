@@ -27,6 +27,10 @@ Every tool has its own cookies and storage. A tool goes only to the sites in its
 
 [focus.js](../native/web/focus.js) moves a highlight between the things on a page that can be tapped. Up and Down go through the page and scroll when nothing else is near. Left and Right stay in their row. OK taps the highlighted thing, just as a finger would. Only what is visible and not covered counts, so the highlight stays inside a dialog until that closes. Bars that stay on the screen come after everything that scrolls.
 
+The line at the top is the title of the page, or the tool's name on its own pages. A page writes its own title. So the address shows instead while a password field is in use, and always at the top of the menu.
+
+On a map, 2, 4, 6 and 8 pull it along like a finger, and * and # turn a wheel over it. The script looks at what lies under the middle of the page. Something that takes every touch for itself (`touch-action: none`) counts as a map, unless something in front of it scrolls.
+
 It replaces WebKit's own spatial navigation. That skips everything inside shadow trees, picks things that are covered, and crashed on the NatWest login page. The script is the same for every site and runs in a world of its own, so a page can't see or change it. Inside a frame from another site the arrow keys work as Tab.
 
 | Key | On a page | In a text field |
