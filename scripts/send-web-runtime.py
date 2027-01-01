@@ -128,6 +128,8 @@ def watch(port, wifi=False):
             if wifi and row == b'OPENFLIP_WIFI_CLOCK' and not clock_sent:
                 write_all(port, f'OPENFLIP_UTC {int(time.time())}\n'.encode('ascii'), deadline)
                 clock_sent = True
+            elif wifi and re.fullmatch(rb'OPENFLIP_CAMERA 1 [0-9]{1,4}', row):
+                print(row.decode('ascii'), flush=True)
             elif wifi and re.fullmatch(rb'OPENFLIP_VIDEO (?:0 12|[1-9][0-9]{0,2} 0)', row):
                 print(row.decode('ascii'), flush=True)
             elif wifi and re.fullmatch(rb'OPENFLIP_(?:BMS(?: [0-9]{1,10}){10}|VADC_LIVE [0-9]{7}(?: [0-9]{5}){3}|MEMORY(?: (?:-1|[0-9]{1,19})){5})', row):

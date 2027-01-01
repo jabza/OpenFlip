@@ -16,6 +16,7 @@ if [[ -n ${OPENFLIP_WIFI_TARGET:-} ]]; then
     [[ $web == true && -f "$work/wifi.private" ]]
     wifi_sources=(-DOPENFLIP_WIFI native/probe/radio-inventory.c native/probe/wifi.c)
     if [[ -f "$work/video-test.private" ]]; then wifi_sources+=(-DOPENFLIP_VIDEO_TEST); fi
+    if [[ -d "$work/camera" ]]; then wifi_sources+=(-DOPENFLIP_CAMERA); fi
 fi
 screen=false
 if [[ -f "$work/vadc-screen.private" ]]; then
@@ -112,6 +113,9 @@ if [[ ${2:-} == --system ]]; then
             done
             install -d "$root/usr/lib/openflip-wifi"
             install -m 0644 "$work/wifi-modules/"*.ko "$root/usr/lib/openflip-wifi/"
+            if [[ -d "$work/camera" ]]; then
+                install -Dm644 "$work/camera/msm8905-cam.ko" "$root/usr/lib/openflip-camera/msm8905-cam.ko"
+            fi
             install -m 0644 "$OPENFLIP_WIFI_TARGET/lib/firmware/"regulatory.db{,.p7s} "$root/lib/firmware/"
         fi
     fi

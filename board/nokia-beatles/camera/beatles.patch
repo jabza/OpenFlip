@@ -1,0 +1,311 @@
+--- a/msm8905-cam.c
++++ b/msm8905-cam.c
+@@ -17,10 +17,8 @@
+ #include <linux/module.h>
+ #include <linux/mutex.h>
+ #include <linux/of.h>
+-#include <linux/of_platform.h>
+ #include <linux/platform_device.h>
+ #include <linux/poll.h>
+-#include <linux/regmap.h>
+ #include <linux/regulator/consumer.h>
+ #include <linux/slab.h>
+ #include <linux/videodev2.h>
+@@ -50,11 +48,7 @@
+ #define CAM_OUT_BPP           3U
+ #define CAM_OUT_STRIDE        (CAM_OUT_WIDTH * CAM_OUT_BPP)
+ #define CAM_OUT_FRAME_BYTES   (CAM_OUT_STRIDE * CAM_OUT_HEIGHT)
+-#define CAM_MAX_MMAP_BUFS     4U
+-
+-/* PM8909 USID 1 WCD analog codec micbias1 (2.8V) and earpiece PA (+6 dB) */
+-#define PM8909_CDC_A_MICB_1_VAL  0xf141U
+-#define PM8909_CDC_A_RX_EAR_CTL  0xf1c0U
++#define CAM_MAX_MMAP_BUFS     1U
+ 
+ #define GPIO_CAM_MCLK0        26U
+ #define GPIO_CAM_I2C_SDA      29U
+@@ -204,7 +198,6 @@
+   void __iomem *tlmm_base;
+   void __iomem *camss_base;
+   void __iomem *vbif_base;
+-  struct regmap *usid1_regmap;
+   struct regulator *vdd_l6;
+   struct regulator *vdd_l17;
+ 
+@@ -218,15 +211,12 @@
+   u32 sequence;
+   u16 chip_id;
+   u8 wire_addr;
+-  bool streaming;
+   bool hw_initialized;
+   bool rotate_180;
+   bool l6_enabled;
+   bool l17_enabled;
+-  bool spmi_saved;
+-  bool micb1_val_saved;
+-  u32 saved_ear_ctl;
+-  u32 saved_micb1_val;
++  u32 saved_votes;
++  bool owned;
+ };
+ 
+ static struct msm8905_cam_dev *g_cam;
+@@ -521,21 +511,6 @@
+   }
+ }
+ 
+-static void msm8905_cam_spmi_restore(struct msm8905_cam_dev *cam)
+-{
+-  if (!cam->usid1_regmap || !cam->spmi_saved)
+-    return;
+-
+-  if (cam->micb1_val_saved) {
+-    regmap_write(cam->usid1_regmap, PM8909_CDC_A_MICB_1_VAL,
+-                 cam->saved_micb1_val);
+-    cam->micb1_val_saved = false;
+-  }
+-  regmap_update_bits(cam->usid1_regmap, PM8909_CDC_A_RX_EAR_CTL,
+-                     0x20U, cam->saved_ear_ctl);
+-  cam->spmi_saved = false;
+-}
+-
+ /* Shared power-down path for both hw_deinit and early hw_init failure */
+ static void msm8905_cam_hw_teardown_common(struct msm8905_cam_dev *cam)
+ {
+@@ -563,15 +538,13 @@
+   cam_w32(cam->gcc_base, 0x5a000U, 0x0U);
+ 
+   /* Release SMMU vote clocks and power down VFE GDSC */
+-  cam_w32(cam->gcc_base, 0x4500cU, cam_r32(cam->gcc_base, 0x4500cU) & ~0x3202U);
++  cam_w32(cam->gcc_base, 0x4500cU, (cam_r32(cam->gcc_base, 0x4500cU) & ~0x3202U) | cam->saved_votes);
+   cam_w32(cam->gcc_base, 0x58034U, cam_r32(cam->gcc_base, 0x58034U) | 1U);
+   wmb();
+ 
+-  msm8905_cam_spmi_restore(cam);
+   msm8905_cam_regulators_disable(cam);
+ 
+   cam->hw_initialized = false;
+-  cam->streaming = false;
+ }
+ 
+ static void msm8905_cam_hw_deinit(struct msm8905_cam_dev *cam)
+@@ -603,31 +576,15 @@
+     return 0;
+   }
+ 
+-  /* 1. Enable RPM-owned PM8909 LDO6 (1.8V) and LDO17 (2.85V) plus codec rails */
++  /* 1. Enable RPM-owned PM8909 LDO6 (1.8V) and LDO17 (2.85V) */
+   ret = msm8905_cam_regulators_enable(cam);
+   if (ret)
+     return ret;
+ 
+-  if (cam->usid1_regmap) {
+-    unsigned int val = 0;
+-
+-    cam->saved_ear_ctl =
+-      (regmap_read(cam->usid1_regmap, PM8909_CDC_A_RX_EAR_CTL, &val) == 0)
+-        ? (val & 0x20U)
+-        : 0U;
+-    if (regmap_read(cam->usid1_regmap, PM8909_CDC_A_MICB_1_VAL, &val) == 0) {
+-      cam->saved_micb1_val = val;
+-      cam->micb1_val_saved = true;
+-    } else {
+-      cam->micb1_val_saved = false;
+-    }
+-    cam->spmi_saved = true;
+-
+-    regmap_write(cam->usid1_regmap, PM8909_CDC_A_MICB_1_VAL, 0x60U);
+-    regmap_update_bits(cam->usid1_regmap, PM8909_CDC_A_RX_EAR_CTL, 0x20U, 0x20U);
+-  }
+   usleep_range(2000, 3000);
+ 
++  /* Retain clock votes already held by other peripherals. */
++  cam->saved_votes = cam_r32(cam->gcc_base, 0x4500cU) & 0x3202U;
+   /* 2. Power on VFE GDSC and SMMU vote clocks */
+   cam_w32(cam->gcc_base, 0x58034U, cam_r32(cam->gcc_base, 0x58034U) & ~1U);
+   usleep_range(1000, 2000);
+@@ -1178,7 +1135,7 @@
+   u32 idx = 0;
+   int ret;
+ 
+-  if (b->type != V4L2_BUF_TYPE_VIDEO_CAPTURE ||
++  if (!cam->hw_initialized || b->type != V4L2_BUF_TYPE_VIDEO_CAPTURE ||
+       b->memory != V4L2_MEMORY_MMAP)
+     return -EINVAL;
+ 
+@@ -1213,7 +1170,6 @@
+ 
+   if (i != V4L2_BUF_TYPE_VIDEO_CAPTURE)
+     return -EINVAL;
+-  cam->streaming = true;
+   return msm8905_cam_hw_init(cam);
+ }
+ 
+@@ -1225,7 +1181,6 @@
+ 
+   if (i != V4L2_BUF_TYPE_VIDEO_CAPTURE)
+     return -EINVAL;
+-  cam->streaming = false;
+   for (idx = 0; idx < CAM_MAX_MMAP_BUFS; idx++)
+     cam->buf_queued[idx] = false;
+   msm8905_cam_hw_deinit(cam);
+@@ -1253,37 +1208,6 @@
+   .vidioc_streamoff          = msm8905_cam_streamoff,
+ };
+ 
+-static ssize_t msm8905_cam_read(struct file *file, char __user *buf,
+-                                size_t count, loff_t *ppos)
+-{
+-  struct msm8905_cam_dev *cam = video_drvdata(file);
+-  int ret;
+-
+-  if ( mutex_lock_interruptible(&cam->lock) )
+-    return -ERESTARTSYS;
+-
+-  if (*ppos == 0 || *ppos >= CAM_OUT_FRAME_BYTES) {
+-    ret = msm8905_cam_capture_rgb(cam, cam->mmap_bufs[0]);
+-    if (ret) {
+-      mutex_unlock(&cam->lock);
+-      return ret;
+-    }
+-    *ppos = 0;
+-  }
+-
+-  if (count > CAM_OUT_FRAME_BYTES - *ppos)
+-    count = CAM_OUT_FRAME_BYTES - *ppos;
+-
+-  if (copy_to_user(buf, cam->mmap_bufs[0] + *ppos, count)) {
+-    mutex_unlock(&cam->lock);
+-    return -EFAULT;
+-  }
+-
+-  *ppos += count;
+-  mutex_unlock(&cam->lock);
+-  return count;
+-}
+-
+ static int msm8905_cam_mmap(struct file *file, struct vm_area_struct *vma)
+ {
+   struct msm8905_cam_dev *cam = video_drvdata(file);
+@@ -1300,6 +1224,20 @@
+ static __poll_t msm8905_cam_poll(struct file *file, poll_table *wait)
+ {
+   return EPOLLIN | EPOLLRDNORM;
++}
++
++/* One local capture owner. Do not expose the previous caller's frame. */
++static int msm8905_cam_open(struct file *file)
++{
++  struct msm8905_cam_dev *cam = video_drvdata(file);
++  int ret;
++
++  mutex_lock(&cam->lock);
++  ret = cam->owned ? -EBUSY : v4l2_fh_open(file);
++  if (!ret)
++    cam->owned = true;
++  mutex_unlock(&cam->lock);
++  return ret;
+ }
+ 
+ static int msm8905_cam_release(struct file *file)
+@@ -1316,6 +1254,11 @@
+     for (idx = 0; idx < CAM_MAX_MMAP_BUFS; idx++)
+       cam->buf_queued[idx] = false;
+     msm8905_cam_hw_deinit(cam);
++    cam->owned = false;
++    cam->num_bufs = 0;
++    memzero_explicit(cam->mmap_bufs[0], CAM_OUT_FRAME_BYTES);
++    memzero_explicit(cam->raw_dma_buf, CAM_DMA_ALLOC_BYTES);
++    memzero_explicit(cam->row_buf, sizeof(cam->row_buf));
+   }
+   mutex_unlock(&cam->lock);
+   return ret;
+@@ -1323,34 +1266,13 @@
+ 
+ static const struct v4l2_file_operations msm8905_cam_fops = {
+   .owner          = THIS_MODULE,
+-  .open           = v4l2_fh_open,
++  .open           = msm8905_cam_open,
+   .release        = msm8905_cam_release,
+-  .read           = msm8905_cam_read,
+   .mmap           = msm8905_cam_mmap,
+   .poll           = msm8905_cam_poll,
+   .unlocked_ioctl = video_ioctl2,
+ };
+ 
+-static void msm8905_cam_lookup_usid1_regmap(struct msm8905_cam_dev *cam)
+-{
+-  struct device_node *np;
+-  struct platform_device *codec_pdev;
+-
+-  np = of_find_compatible_node(NULL, NULL, "qcom,pm8916-wcd-analog-codec");
+-  if (!np)
+-    return;
+-
+-  codec_pdev = of_find_device_by_node(np);
+-  of_node_put(np);
+-  if (!codec_pdev)
+-    return;
+-
+-  if (codec_pdev->dev.parent)
+-    cam->usid1_regmap = dev_get_regmap(codec_pdev->dev.parent, NULL);
+-
+-  put_device(&codec_pdev->dev);
+-}
+-
+ static int __init msm8905_cam_init(void)
+ {
+   struct msm8905_cam_dev *cam;
+@@ -1358,9 +1280,8 @@
+   int ret;
+   u32 i;
+ 
+-  if (!of_machine_is_compatible("qcom,msm8905") &&
+-      !of_machine_is_compatible("qcom,msm8909") &&
+-      !of_machine_is_compatible("nokia,argon")) {
++  if (!of_machine_is_compatible("nokia,beatles") ||
++      !of_machine_is_compatible("qcom,msm8905")) {
+     return -ENODEV;
+   }
+ 
+@@ -1369,10 +1290,7 @@
+     return -ENOMEM;
+ 
+   mutex_init(&cam->lock);
+-  /* The 2720 Flip, 8000 4G, and 6300 4G sensors are mounted 180 degrees rotated. */
+-  cam->rotate_180 = of_machine_is_compatible("nokia,beatles") ||
+-                    of_machine_is_compatible("nokia,sparkler") ||
+-                    of_machine_is_compatible("nokia,leo");
++  cam->rotate_180 = true;
+ 
+   cam->pdev = platform_device_register_simple("msm8905-cam", -1, NULL, 0);
+   if (IS_ERR(cam->pdev)) {
+@@ -1381,7 +1299,9 @@
+     return ret;
+   }
+ 
+-  dma_coerce_mask_and_coherent(&cam->pdev->dev, DMA_BIT_MASK(32));
++  ret = dma_coerce_mask_and_coherent(&cam->pdev->dev, DMA_BIT_MASK(32));
++  if (ret)
++    goto err_pdev;
+   cam->raw_dma_buf = dma_alloc_coherent(&cam->pdev->dev, CAM_DMA_ALLOC_BYTES,
+                                         &cam->raw_dma_phys, GFP_KERNEL);
+   if (!cam->raw_dma_buf) {
+@@ -1406,8 +1326,6 @@
+     goto err_iomap;
+   }
+ 
+-  msm8905_cam_lookup_usid1_regmap(cam);
+-
+   strscpy(cam->v4l2_dev.name, "msm8905-cam", sizeof(cam->v4l2_dev.name));
+   ret = v4l2_device_register(&cam->pdev->dev, &cam->v4l2_dev);
+   if (ret)
+@@ -1419,7 +1337,7 @@
+   cam->vdev.ioctl_ops = &msm8905_cam_ioctl_ops;
+   cam->vdev.release = video_device_release_empty;
+   cam->vdev.lock = &cam->lock;
+-  cam->vdev.device_caps = V4L2_CAP_VIDEO_CAPTURE | V4L2_CAP_READWRITE |
++  cam->vdev.device_caps = V4L2_CAP_VIDEO_CAPTURE |
+                           V4L2_CAP_STREAMING;
+   video_set_drvdata(&cam->vdev, cam);
+ 

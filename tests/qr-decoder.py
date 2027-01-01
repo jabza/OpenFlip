@@ -18,7 +18,7 @@ with tempfile.TemporaryDirectory(prefix="openflip-qr-") as tmp:
     subprocess.run(cc + ["-c", lvgl / "src/libs/qrcode/qrcodegen.c", "-o", out / "generator.o"],
                    env=env, check=True)
     binary = out / "qr-decoder"
-    subprocess.run(cc + ["-Wall", "-Wextra", "-Werror", repo / "tests/qr-decoder.c",
+    subprocess.run(cc + ["-Wall", "-Wextra", "-Werror", "-pthread", repo / "tests/qr-decoder.c",
                          repo / "native/qr/decoder.c", out / "generator.o", out / "libquirc.a",
                          "-lm", "-o", binary], env=env, check=True)
     # All discovery, including the negative path, stays inside this temporary tree.
@@ -31,6 +31,16 @@ with tempfile.TemporaryDirectory(prefix="openflip-qr-") as tmp:
         (node / "device/driver").symlink_to("../../drivers/" + driver)
         (node / "index").write_text(f"{subindex}\n")
         (node / "name").write_text("msm_vfe0_video0\n")
+        (node / "dev").write_text(f"81:{index}\n")
+    (out / "fake-platform/msm8905-cam").mkdir(parents=True)
+    (out / "wrong-parent/msm8905-cam").mkdir(parents=True)
+    for index in range(4, 8):
+        node = out / "fake-class" / f"video{index}"
+        node.mkdir()
+        parent = "wrong-parent" if index == 5 else "fake-platform"
+        (node / "device").symlink_to(f"../../{parent}/msm8905-cam")
+        (node / "name").write_text("codec\n" if index == 7 else "msm8905-cam\n")
+        (node / "index").write_text("1\n" if index == 6 else "0\n")
         (node / "dev").write_text(f"81:{index}\n")
     result = subprocess.run([tools / "bin/qemu-arm", "-cpu", "cortex-a7", "-L",
                              work / "rootfs/staging", binary], env=env, cwd=tmp, check=True,

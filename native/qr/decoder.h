@@ -1,6 +1,7 @@
 #ifndef OPENFLIP_QR_DECODER_H
 #define OPENFLIP_QR_DECODER_H
 
+#include <stdbool.h>
 #include <stddef.h>
 #include <stdint.h>
 
@@ -21,9 +22,15 @@ int qr_decode_gray(const uint8_t *pixels, unsigned width, unsigned height,
 struct qr_camera;
 /* Open only on explicit user action. NULL means no usable capture source. */
 struct qr_camera *qr_camera_open(void);
+/* Pass NULL for the Camera colour view without decoding. On Nokia the
+ * worker performs sensor I/O and decoding. A zero timeout never waits
+ * for the worker. Returns -1 on error, 1 on decode, 0 otherwise. */
 int qr_camera_step(struct qr_camera *camera, int timeout_ms, struct qr_result *out);
-/* Borrowed contiguous grayscale bytes, valid until the next step or close.
- * Returns NULL if no frame has arrived. */
+/* Copy the latest Camera view into a packed RGB565 rectangle, centre cropped.
+ * Returns false without touching dest if no view is ready. */
+bool qr_camera_color(const struct qr_camera *camera, uint16_t *dest, unsigned width, unsigned height);
+/* Borrowed contiguous grayscale QR bytes, valid until the next step or close.
+ * Returns NULL if no QR frame has arrived. */
 const uint8_t *qr_camera_preview(const struct qr_camera *camera, unsigned *width, unsigned *height);
 void qr_camera_close(struct qr_camera *camera);
 

@@ -131,6 +131,14 @@ static _Noreturn void first_run(int port)
     // the owner to select a network before requesting the TLS clock.
     bool clock_set = sync_utc(port);
     dprintf(port, "OPENFLIP_WIFI 8 %d 0\n", clock_set);
+#ifdef OPENFLIP_CAMERA
+    // Register the V4L2 endpoint only. The sensor powers up at STREAMON.
+    // An optional camera failure must not prevent keypad setup.
+    int camera = open("/usr/lib/openflip-camera/msm8905-cam.ko", O_RDONLY | O_CLOEXEC | O_NOFOLLOW);
+    int error = camera < 0 || syscall(SYS_finit_module, camera, "", 0) ? errno : 0;
+    if (camera >= 0) close(camera);
+    dprintf(port, "OPENFLIP_CAMERA 1 %d\n", error);
+#endif
     int pair[2];
     if (socketpair(AF_UNIX, SOCK_SEQPACKET | SOCK_CLOEXEC, 0, pair)) _exit(8);
     pid_t radio = fork();

@@ -21,6 +21,16 @@ HELPERS = BASE_HELPERS + (
     "/usr/libexec/wpe-webkit-2.0/WPEGPUProcess",
 )
 BASE_MODULES = ("/usr/lib/gio/modules/libgiognutls.so", "/usr/lib/pkcs11/p11-kit-trust.so")
+# Dynamic factories are invisible to a DT_NEEDED walk of the engine. Share
+# this allowlist with staging and the ARM test. No camera or network plugin.
+PLAYBACK_PLUGINS = (
+    "coreelements", "app", "playback", "typefindfunctions", "autodetect",
+    "videoconvertscale", "videoparsersbad", "vpx", "libav", "isomp4", "matroska",
+    "audioparsers", "audioconvert", "audioresample", "audiomixer", "volume",
+    "opus", "opusparse", "alsa",
+)
+PLAYBACK_MODULES = tuple(f"/usr/lib/gstreamer-1.0/libgst{name}.so" for name in PLAYBACK_PLUGINS)
+PLAYBACK_DATA = ("/usr/share/alsa/alsa.conf", "/usr/share/alsa/pcm/default.conf")
 MODULES = (
     "/usr/lib/" + ENGINE,
     "/usr/lib/wpe-webkit-2.0/injected-bundle/libWPEInjectedBundle.so",
@@ -148,11 +158,13 @@ def elf(image, executable, expected_soname=None):
     return deps
 
 
-def audit(root, host):
+def audit(root, host, playback=False):
     errors = set()
     sizes = {}
     helpers = BASE_HELPERS if host is None else (host, *HELPERS)
     modules = BASE_MODULES if host is None else MODULES
+    if playback:
+        modules += PLAYBACK_MODULES
     pending = deque((name, True) for name in helpers)
     pending.extend((name, False) for name in (*modules, LOADER))
     visited = set()
@@ -172,6 +184,8 @@ def audit(root, host):
                 deps = elf(image, executable, ENGINE if name.endswith("/" + ENGINE) else None)
                 if name == host and ENGINE not in deps:
                     raise ValueError("host lacks DT_NEEDED " + ENGINE)
+                if playback and name == MODULES[0] and "libgstreamer-1.0.so.0" not in deps:
+                    raise ValueError("playback engine lacks GStreamer")
                 if name == MODULES[0] and any(image.find(p) >= 0 for p in (
                         b"/usr/local/libexec/wpe-webkit-", b"/usr/local/lib/wpe-webkit-")):
                     raise ValueError("engine embeds /usr/local helper paths")
@@ -191,7 +205,7 @@ def audit(root, host):
         except (ValueError, OSError) as error:
             errors.add(f"{name}: {error}")
 
-    for name in DATA:
+    for name in DATA + (PLAYBACK_DATA if playback else ()):
         try:
             path = target_file(root, name)
             info = path.stat()
@@ -219,6 +233,7 @@ def audit(root, host):
 def main():
     parser = argparse.ArgumentParser(description=__doc__)
     parser.add_argument("root", type=Path, help="complete staged target root (Linux filesystem)")
+    parser.add_argument("--playback", action="store_true", help="require GStreamer playback plugins and ALSA")
     mode = parser.add_mutually_exclusive_group()
     mode.add_argument("--base", action="store_true", help="check only the finalized Buildroot prerequisites")
     mode.add_argument("--host", default="/usr/bin/openflip-web-host", help="installed WPE host path")
@@ -229,7 +244,7 @@ def main():
     host = PurePosixPath(args.host)
     if ".." in host.parts or not any(host.is_relative_to(p) for p in ("/usr/bin", "/usr/libexec")):
         parser.error("--host must be under /usr/bin or /usr/libexec")
-    errors, sizes = audit(root, None if args.base else str(host))
+    errors, sizes = audit(root, None if args.base else str(host), args.playback)
     for error in errors:
         print("ERROR", error)
     status = "FAIL" if errors else "OK"

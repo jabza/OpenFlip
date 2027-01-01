@@ -6,18 +6,23 @@ pixels per frame. A single detected symbol with a nonempty decoded payload retur
 1. No match or multiple detected symbols return 0. Invalid arguments and camera
 errors return -1. Treat the result as untrusted bytes and use its explicit length.
 
-Open the camera only for a user-requested scan. The V4L2 reader checks sysfs
-before opening a video node. It accepts Qualcomm CAMSS VFE capture nodes and
-primary UVC video nodes. It requires a working streaming interface and one
+Open the camera only for a user-requested scan or preview. The V4L2 reader checks
+sysfs before opening a video node. It accepts the Nokia rear camera, Qualcomm
+CAMSS VFE capture nodes and primary UVC video nodes. It requires one
 contiguous buffer per frame, including on the V4L2 multi-planar API. It reads
 luma from grayscale, planar or semiplanar YUV, or packed 4:2:2 formats. Polling
 waits at most 100 ms per call, with zero for a nonblocking UI loop. The latest
 preview is tightly packed and borrowed until the next step or close.
 
-The tested Nokia 2720 build has `CONFIG_MEDIA_SUPPORT` disabled. Its current
-device tree lacks a working camera sensor pipeline. This build returns camera
-unavailable. The phone still needs kernel support, sensor wiring in the device
-tree and a configured media graph before an on-device scan can work.
+The Nokia 2720 path requires the [msm8905-cam module](https://code.luxferre.top/luxferre/bananarchy/src/commit/8b7d5d1f86a6fc4574086c0bca4f22b355dee8a5/src/msm8905-cam).
+It checks the platform parent, video name, index, device numbers and V4L2
+identity. The module reports ready even while capture can block, so a worker
+handles sensor startup, capture and QR decoding on demand. Closing waits for
+any in-flight capture. A single mapped RGB24 buffer feeds a clockwise rotation
+from 800 × 600 to 600 × 800 grayscale for QR. Passing NULL to
+`qr_camera_step` skips decoding and retains the 240 × 320 RGB565 view for
+`qr_camera_color`. Missing hardware returns unavailable. Hardware operation
+still needs verification.
 
 The decoder does no network or file I/O. The camera keeps its preview in RAM.
 Never log or save frames or payloads. Clear the result and any derived secrets
