@@ -1,0 +1,113 @@
+# Files, clock and sounds of the shell
+
+What the screens need from the phone without being a screen is in
+[platform.h](../native/platform.h). [platform.c](../native/platform.c) and
+[platform-alert.c](../native/platform-alert.c) do it on the phone.
+[platform-fake.c](../native/platform-fake.c) pretends to on the PC and in the
+browser.
+
+**The sound card, the system service, the modem and setting the clock were only
+simulated. Nothing here has run on a phone.** The ARM program was linked with
+ALSA and passes its self-test in an emulator.
+
+## Where the files are
+
+In `/var/lib/openflip/shell`. systemd makes the folder for
+[openflip.service](../board/nokia-beatles/units/openflip.service) with mode 0700,
+and the files have mode 0600. They aren't encrypted.
+
+| File | What's in it |
+| --- | --- |
+| `settings` | One line of text for each setting |
+| `lock` | The lock code's hash and the wrong tries. Never the code itself |
+| `home-keys` | What the keys on Home open |
+| `notices` | Notices that weren't cleared |
+
+Other Tools add files of their own with `store_save()`. Contacts, texts and the
+call log are in the [phone service's file](phone-service.md#records), and web
+apps keep theirs in `/var/lib/openflip-web`.
+
+A file is written under another name, synced and then renamed. So after a crash
+or a pulled battery there's the old one or the new one, never half of one. If
+saving fails the old one stays.
+
+Without the folder, or if it's read-only, the files are in memory and the phone
+works until it's turned off. **The RAM images keep `/var` in memory too**, so
+there everything is gone at power-off.
+
+## Erasing them
+
+In a RAM image, turn the phone off. On an installed system the shell must not be
+running, since it would write its files back:
+
+```sh
+systemctl stop openflip.service     # The development unit turns the phone off here
+rm -r /var/lib/openflip/shell
+```
+
+The next start makes an empty folder, and every setting has its default. This
+also removes the lock code. To erase single files, delete only those. Contacts,
+texts and the phone service's settings need the same with
+`openflip-phone.service` and `/var/lib/openflip-phone`.
+
+**Erase everything** in Settings doesn't do any of this yet.
+
+## The clock
+
+The network's time sets the clock if **Settings > Time > Automatic** is
+on. That happens when the clock was never set, is more than 2 seconds behind or
+more than 10 ahead. The network tells whole seconds and some of them late, so a
+clock that's a little ahead is left alone.
+
+It isn't used if it isn't between 2026 and 2100, or came more than 12 hours ago.
+If the shell started again in between, that can be 24.
+If the kernel says that the clock is synchronised, as timesyncd does over Wi-Fi,
+that one is better and stays.
+
+The shell runs as root and keeps one capability, `CAP_SYS_TIME`. It doesn't write
+the battery-backed clock. A time sample over USB only changes what's displayed,
+until the clock is really set.
+
+`zone_set()` changes the time zone of the shell alone. `/etc/localtime` stays.
+[phone_zone_hint()](../native/zone-hint.h) names the city in the list whose time
+fits the SIM network's country and offset. In a country with several zones, or
+when the two don't fit, it may not know one. Settings doesn't show it yet.
+
+## Sounds, vibration and the torch
+
+One thread plays the tones and talks to the system service, so a card or service
+that hangs never holds up a key. It sleeps when nothing plays.
+
+* It plays 48 kHz, 16 bits, one channel, to the ALSA device `ring`, which has to
+  exist and accept that. The volume is already in the samples.
+* A call outranks an alarm, then a timer, then a message. Ring, alarm and timer
+  repeat until they're stopped. A ring takes 3 seconds to its full volume.
+* Alarms and timers sound in every profile.
+* If the card is missing, busy or breaks, it still vibrates if that's on. Every
+  2 seconds it looks for the card again. A message doesn't wait for it.
+
+`org.openflip.Device1` does what needs more rights. Nobody waits for its answers
+except for `AudioRoute("ring")`, and for that 0.3 seconds at most. If it starts
+later, it's told the present state.
+
+| Method | When |
+| --- | --- |
+| `AudioRoute(s)` | `ring` before a sound, `default` after it |
+| `Vibrate(u on, u off, u repeats)` | For one round at a time, in ms. `0, 0, 0` stops |
+| `Inhibit(s "alert") → h` | Held while something rings or vibrates |
+| `Torch(b)`, `WakeAt(t)` | When they change. 0 clears the wake time |
+
+## Tests on a PC
+
+```sh
+gcc -std=c11 -fsanitize=address,undefined tests/platform-files.c native/files.c -o /tmp/files
+mkdir /tmp/files.d && /tmp/files /tmp/files.d
+/usr/bin/python3.12 -B tests/platform-alert.py
+/usr/bin/python3.12 -B tests/phone-modem.py settings_start settings settings_clock
+```
+
+[platform-files.c](../tests/platform-files.c) kills a writer 60 times and lets
+each step of a save fail. [platform-alert.py](../tests/platform-alert.py) looks at
+every sample that a simulated card played, and once at what ALSA's own library
+wrote to a file. Starting and stopping take less than 50 ms there. The last line
+runs Settings against the phone service. Starting the shell sends it no command.
