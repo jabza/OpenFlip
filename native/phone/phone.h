@@ -142,3 +142,4 @@ int phone_wait(struct pollfd *peer, int timeout, int64_t now);
 // Shared by both backends.
 bool phone_matches(const char *digits, const char *name, const char *number);
 bool phone_same_number(const char *a, const char *b);
+int phone_name_order(const char *a, const char *b); // For sorting. Ignores accents.
