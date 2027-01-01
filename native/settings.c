@@ -21,7 +21,6 @@ static int values[SETTING_COUNT];
 static char texts[TEXT_COUNT][TEXT_SIZE];
 static bool loaded;
 static void (*listener)(enum setting id, int value);
-bool settings_loading;
 enum { FILE_SIZE = 1400 };
 
 static void defaults(void)
@@ -86,9 +85,7 @@ void setting_set(enum setting id, int value)
 
 static void tell_all(void)
 {
-    settings_loading = true;
     for (int i = 0; listener && i < SETTING_COUNT; ++i) listener(i, values[i]);
-    settings_loading = false;
 }
 
 void settings_load(void)

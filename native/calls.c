@@ -226,7 +226,6 @@ const struct call_trouble *calls_trouble(void)
     static const struct call_trouble
         starting = { "Not ready yet", "Calls aren't ready yet. Try again in a moment." },
         flight = { "Flight mode is on", "Flight mode is on. Turn it off in Settings." },
-        off = { "Mobile network is off", "The mobile network is off. Turn it on in Settings." },
         empty = { "No SIM card", "No SIM card. Only emergency calls work." },
         locked = { "SIM locked", "The SIM is locked. Only emergency calls work." },
         refused = { "No service", "The network refuses this SIM. Ask your provider." },
@@ -234,7 +233,7 @@ const struct call_trouble *calls_trouble(void)
     struct phone_status s;
     phone_status(&s);
     if (!s.known) return &starting;
-    if (!s.radio) return setting(SET_flight) ? &flight : &off;
+    if (!s.radio) return &flight;
     if (s.sim == PHONE_SIM_ABSENT) return &empty;
     if (s.sim == PHONE_SIM_LOCKED || s.sim == PHONE_SIM_BLOCKED) return &locked;
     if (s.modem != PHONE_MODEM_ENABLED) return &starting;

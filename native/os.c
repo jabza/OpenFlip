@@ -37,7 +37,6 @@ int64_t os_now(void) { return last_now; }
 static void apply(enum setting id, int value)
 {
     if (id == SET_time_zone) home_zone(value);
-    cellular_setting(id, value);
 }
 
 void os_init(void)
@@ -374,7 +373,6 @@ static void fill_status(const struct phone *s)
 static void tool_row(int i, struct ui_row *out, void *ctx)
 {
     (void)ctx;
-    out->icon = tool_at(i)->icon;
     out->text = tool_at(i)->name;
 }
 

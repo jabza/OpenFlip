@@ -114,13 +114,12 @@ static bool data(void) { return cell().data > PHONE_DATA_OFF; }
 static bool abroad(void)
 {
     struct phone_apn apn;
-    phone_apn(&apn);
-    return apn.roaming;
+    return phone_apn(&apn) && apn.roaming;
 }
 static void abroad_set(bool on)
 {
     struct phone_apn apn;
-    phone_apn(&apn);
+    if (!phone_apn(&apn)) return;
     apn.roaming = on;
     phone_apn_save(&apn);
 }
@@ -500,7 +499,6 @@ static void tool_row(int i, struct ui_row *out, void *ctx)
 {
     (void)ctx;
     const struct tool *t = tool_at(i);
-    out->icon = t ? t->icon : UI_ICON_CLOSE;
     out->text = t ? t->name : "Nothing";
     out->mark = home_key_tool(here()->before) == (t ? i : -1) ? UI_CHOSEN : UI_NOT_CHOSEN;
 }

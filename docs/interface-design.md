@@ -26,7 +26,7 @@ The outside display is 240 × 240 and has no softkeys. It shows the time, one li
 
 ## Home and Tools
 
-Home is the time. One line below it says what is waiting, and the line is absent when nothing is. Four keys open what the owner picks in Settings, Home keys. Tools is one flat list with an icon beside each name, in a fixed order.
+Home is the time. One line below it says what is waiting, and the line is absent when nothing is. Four keys open what the owner picks in Settings, Home keys. Tools is one flat list of names, in a fixed order.
 
 ## Calls
 

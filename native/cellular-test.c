@@ -1,4 +1,4 @@
-// Settings and the phone service against the simulated phone.
+// The network's clock against the simulated phone.
 #include "test.h"
 #include "cellular.h"
 #include "phone/fake.h"
@@ -6,62 +6,10 @@
 #include "settings.h"
 #include <string.h>
 
-static bool shown(int flight, int cellular, int data, int roaming)
-{
-    return setting(SET_flight) == flight && setting(SET_cellular) == cellular &&
-           setting(SET_mobile_data) == data && setting(SET_roaming) == roaming;
-}
-
 static bool tick(int64_t now)
 {
     phone_update(now);
     return cellular_tick(now);
-}
-
-static void radio(void)
-{
-    struct phone_apn apn = { .name = "internet.demo", .roaming = true };
-    struct phone_status s;
-    fake_phone_start(0);
-    phone_radio(false);
-    phone_data(false);
-    phone_apn_save(&apn);
-    int before = fake_phone_commands();
-    // The defaults say on. Loading them, and Settings at their defaults again, sends nothing.
-    settings_load();
-    CHECK(shown(0, 1, 1, 0) && tick(0) && shown(0, 0, 0, 1));
-    settings_reset();
-    CHECK(shown(0, 1, 1, 0) && tick(10) && shown(0, 0, 0, 1) && !tick(20));
-    setting_set(SET_ring_volume, 30);
-    CHECK(fake_phone_commands() == before);
-    // What the owner changes does.
-    setting_set(SET_cellular, 1);
-    phone_status(&s);
-    CHECK(s.radio && fake_phone_commands() == before + 1);
-    tick(30);
-    setting_set(SET_mobile_data, 1);
-    setting_set(SET_roaming, 0);
-    phone_status(&s);
-    CHECK(phone_apn(&apn) && !apn.roaming && !strcmp(apn.name, "internet.demo") && s.data == PHONE_DATA_ON);
-    tick(40);
-    CHECK(shown(0, 1, 1, 0) && fake_phone_commands() == before + 3);
-    // Flight mode remembers that the radio was on.
-    setting_set(SET_flight, 1);
-    phone_status(&s);
-    CHECK(!s.radio);
-    tick(50);
-    CHECK(shown(1, 1, 1, 0));
-    setting_set(SET_flight, 0);
-    tick(60);
-    phone_status(&s);
-    CHECK(s.radio && shown(0, 1, 1, 0) && fake_phone_commands() == before + 5);
-    // An emergency call in flight mode turned it on.
-    setting_set(SET_flight, 1);
-    tick(70);
-    phone_radio(true);
-    before = fake_phone_commands();
-    tick(80);
-    CHECK(shown(0, 1, 1, 0) && fake_phone_commands() == before);
 }
 
 static void network_clock(void)
@@ -110,7 +58,6 @@ static void network_clock(void)
 void cellular_test(void)
 {
     int64_t offset = fake_wall_offset;
-    radio();
     network_clock();
     fake_wall_offset = offset;
     fake_phone_start(0);
