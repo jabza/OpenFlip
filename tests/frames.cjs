@@ -16,7 +16,12 @@ const palette = ink.map(hex => {
   return ((r >> 3) << 11) | ((g >> 2) << 5) | (b >> 3);
 });
 const rain = new PhoneRain(30,26);
-rain.tile = {};
+rain.shades = [0,1,2,3,4];
+rain.tile = 2;
+const shaded = rain.shades.map(level => ink.map(hex => {
+  const [r,g,b] = Buffer.from(PhoneRain.tint(hex, level), 'hex');
+  return ((r >> 3) << 11) | ((g >> 2) << 5) | (b >> 3);
+}));
 rain.start(0);
 for (const [name, ms] of [['home',0], ['rain',2442], ['cover-home',2442], ['cover-rain',2574]]) {
   const actual = read(name), expected = Buffer.alloc(actual.length);
@@ -25,11 +30,11 @@ for (const [name, ms] of [['home',0], ['rain',2442], ['cover-home',2442], ['cove
   rain.drawHome({
     clearRect() {},
     drawImage(tile, sx, sy, w, h, x, y) {
-      const kind = sy/h, colour = palette[kind], mark = marks[sx/w];
+      const kind = sy/h, colour = shaded[tile][kind], mark = marks[sx/w];
       const phase = kind - PhoneRain.clockInk, bold = phase >= 0;
       const head = kind < PhoneRain.heads || (bold && phase < PhoneRain.heads);
       if (bold && phase < 10) {
-        const edge = palette[head ? 4 : 5 + Math.floor((phase-4)/2)];
+        const edge = palette[head ? PhoneRain.body : PhoneRain.body + 1 + Math.floor((phase-4)/2)];
         for (let j = 0; j < 7; j++) for (let i = 0; i < 5; i++) {
           if (!(mark[j] & (16 >> i))) continue;
           for (let v = 0; v < (head ? 2 : 1); v++) for (let u = 0; u < 2; u++) {

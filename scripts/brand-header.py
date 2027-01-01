@@ -51,3 +51,14 @@ for color in matrix['ink']:
     red, green, blue = bytes.fromhex(color)
     palette.append((red >> 3) << 11 | (green >> 2) << 5 | (blue >> 3))
 print("static const uint16_t rain_ink[] = {" + ",".join(map(str, palette)) + "};")
+
+# Bake the digit lighting into RGB565. The phone only selects a colour.
+print("static const uint16_t rain_shades[][sizeof(rain_ink)/sizeof(rain_ink[0])] = {")
+for factors in matrix['light']:
+    shades = []
+    for color in matrix['ink']:
+        r, g, b = [min(255, (v * factor + 50) // 100)
+                   for v, factor in zip(bytes.fromhex(color), factors)]
+        shades.append((r >> 3) << 11 | (g >> 2) << 5 | (b >> 3))
+    print("    {" + ",".join(map(str, shades)) + "},")
+print("};")

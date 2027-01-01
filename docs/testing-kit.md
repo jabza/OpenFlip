@@ -14,9 +14,9 @@ Open `index.html` in a desktop browser. If local storage is restricted, run `pyt
 4. With no call active, click the top-left OpenFlip icon to replay the ASCII splash on the main screen. Press F to close the flip, then click the icon again to check the cover. If the cover is asleep, wake it with a volume key. Press F to reopen.
 5. In Tools, open Browser and type an address. OK previews the destination. **Open site** opens the real website in your desktop browser. The simulator has no embedded WPE engine.
 
-On Matrix Home, check that the date sits between Tools and Camera. Letters print in place and occasionally change. A bright green head should stay visible as it travels through the time. Look for a brief pulse around each clock character it hits. The character should dim immediately to a softer green, then darken with each step of that column. Empty cells must stay black.
+On Matrix Home, check that the date sits between Tools and Camera. Watch a single stroke of a digit as a bright green tip crosses it. The stroke should flare briefly, fade through lighter and darker greens and return to ordinary rain for the last quarter of the pass. The upper-left edge should catch more light than the lower-right edge. Look for occasional letter changes and a one-pixel shimmer as characters fade. Neither should restart the highlight.
 
-Columns advance independently every 74–126 ms. Each head keeps one of four brightness levels for its trip down the screen. Look for occasional changes in the middle of a visible trail while most letters stay still.
+Each column advances at a steady pace of 74–126 ms per row. The spacing between tips varies from 14 to 28 rows. Each tip has one of four brightness levels and two progressively dimmer characters behind it. Check that the tips stay on their columns and gaps stay black.
 
 Watch the bottom edge of the digits. After seven column advances, a connected strip of two or three letters can flare for two frames, drop out and start another streak. Only one strip can detach at a time. Each vacated position fades to black in four frames and stays dark until the next head arrives. Add `?rain=fall` to the simulator URL to compare the mode where all letters move and no extra streaks form.
 

@@ -75,9 +75,11 @@ async function checkRain(browser, url) {
       const drip = layer.drip, age = Math.floor((layer.moved - drip.born)/66);
       const tip = drip.base + PhoneRain.dripPath[age];
       for (let i = 0; i < base.length; i+=4) {
-        // Only the released cell and its travelling head may change shape.
+        // A travelling strip can replace a glyph. Settled clock letters
+        // must preserve every original pixel at their one-pixel offset.
+        const col = Math.floor((i/4)%240/8);
         const row = Math.floor((Math.floor(i/960) - 28)/10);
-        if (Math.floor((i/4)%240/8) === drip.col) {
+        if (col === drip.col) {
           if (row <= drip.base && row > drip.base-drip.count) {
             if (age >= 2*drip.count+4 && row === drip.base && shown[i+3])
               return 'released strip stayed lit';
@@ -85,7 +87,12 @@ async function checkRain(browser, url) {
           }
           if (row <= tip && row > tip-drip.count) continue;
         }
-        if (base[i+3] && !shown[i+3]) return 'lost original glyph';
+        if (base[i+3] && !shown[i+3]) {
+          const c = layer.columns[col];
+          if (!(c.clockRows & (1 << row))) return 'lost original glyph';
+          const drift = PhoneRain.shimmer(col, row-9, c.sign[row], c.glow[row]);
+          if (!drift || !shown[i + [0,-4,4,-960,960][drift] + 3]) return 'lost shifted glyph';
+        }
         if (shown[i+3] && !base[i+3]) {
           // Bold can extend a stroke to the right, then the pulse reaches
           // just one neighbour. Neither may light an empty cell.
