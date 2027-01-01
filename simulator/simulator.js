@@ -283,16 +283,6 @@ $('sound').addEventListener('change', () => { silence(); played = -1; audio(); i
 for (const id of ['battery', 'signal', 'charger']) $(id).addEventListener('input', pretend);
 [...$('themes').children].forEach((button, i) => button.addEventListener('click', () => { phone.theme(i); if (!off) draw(); }));
 
-let way = 0, tint = 0;
-function matrix() {
-  phone.theme(0);
-  phone.rain_way(way, tint);
-  for (const [id, on] of [['ways', way], ['tints', tint]])
-    [...$(id).children].forEach((b, i) => b.setAttribute('aria-pressed', i === on));
-  if (!off) { asleep = false; lastKey = performance.now(); draw(); }
-}
-[...$('ways').children].forEach((button, i) => button.addEventListener('click', () => { way = i; matrix(); }));
-[...$('tints').children].forEach((button, i) => button.addEventListener('click', () => { tint = i; matrix(); }));
 // The phone keeps its shape and fills the height that there is.
 function fit() {
   const stage = document.querySelector('.stage'), narrow = innerWidth <= 620;

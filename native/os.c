@@ -310,8 +310,6 @@ bool os_rains(const struct phone *s)
            (s->closed || (s->page == HOME && !s->locked));
 }
 
-void os_rain_way(int way, int tint);
-void os_rain_way(int way, int tint) { rain_way = way; rain_tint = tint; raining = false; }
 
 void os_rain_start(int64_t now)
 {

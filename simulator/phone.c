@@ -140,7 +140,3 @@ CALL("tone") int16_t *tone(int alert, int rate, int position)
     tone_render(kind_of(alert), tone_of(alert), samples, 4096, rate, position);
     return samples;
 }
-
-// Until Tom has picked one.
-extern void os_rain_way(int way, int tint);
-CALL("rain_way") void rain_way(int way, int tint) { os_rain_way(way, tint); }
