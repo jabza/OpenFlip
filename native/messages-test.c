@@ -181,7 +181,6 @@ static void failing(struct phone *s)
     CHECK(!phone_sms_count(FAKE_PHONE_LOST) && s->app[0] == &messages_app);
     frame(s, "messages-deleted", now);
     os_leave_apps(s);
-    notice_clear("unsent07700900000");
     CHECK(!notice_count());
 }
 

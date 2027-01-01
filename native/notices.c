@@ -1,5 +1,6 @@
 #include "notices.h"
 #include "app.h"
+#include "calls.h"
 #include "os.h"
 #include "phone/phone.h"
 #include "platform.h"
@@ -59,6 +60,14 @@ void notice_clear(const char *key) { if (drop(key)) save(); }
 int notice_count(void) { load(); return count; }
 
 // --- what the phone reports ---
+void notices_read(const char *number)
+{
+    load();
+    for (int i = count; i--;)
+        if (!strcmp(kept[i].tool, "messages") && phone_same_number(kept[i].arg, number)) notice_clear(kept[i].key);
+    if (!strcmp(banner.tool, "messages") && phone_same_number(banner.arg, number)) banner_until = 0;
+}
+
 bool notices_tick(const struct phone *s, int64_t now)
 {
     bool changed = false;
@@ -241,7 +250,6 @@ static void open_notices(int64_t now)
 
 static enum app_action key(enum handset_key k, int64_t now)
 {
-    (void)now;
     collect();
     if (k == HS_BACK || k == HS_LEFT || k == HS_LEFT_SOFT) return APP_BACK;
     if (!list.count) return APP_IGNORED;
@@ -256,7 +264,7 @@ static enum app_action key(enum handset_key k, int64_t now)
         phone_records_seen(0);
         *chosen = 0;
         list.selected = 0;
-    } else if (k == HS_CALL && *i.n.arg && i.kind != POSTED) phone_dial(i.n.arg);
+    } else if (k == HS_CALL && *i.n.arg && i.kind != POSTED) calls_dial(i.n.arg, now);
     else if (k == HS_OK || k == HS_RIGHT) {
         if (!*i.n.tool) return APP_IGNORED;
         if (i.kind != TEXT) clear(&i); // A text counts as read once it's on screen.

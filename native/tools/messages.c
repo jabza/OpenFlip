@@ -1,5 +1,6 @@
 // Texts: the list of conversations, one of them, and writing.
 #include "app.h"
+#include "calls.h"
 #include "contacts.h"
 #include "messages.h"
 #include "notices.h"
@@ -64,7 +65,7 @@ static const char *obstacle(void)
            "No network. Try again later.";
 }
 
-static void call(int64_t now) { if (!phone_dial(who)) say(obstacle(), now); }
+static void call(int64_t now) { calls_dial(who, now); }
 
 // --- writing ---
 
@@ -203,6 +204,7 @@ static enum app_action sure_key(enum handset_key k, int64_t now)
     else if (k != HS_OK) return APP_IGNORED;
     else if (offered[options.selected] == DELETE_ALL) {
         phone_conversation_delete(who);
+        notices_read(who);
         return leave();
     } else {
         phone_sms_delete(message_id);
@@ -360,9 +362,9 @@ static void draw_thread(int64_t now)
     if (phone_sms_count(who)) {
         sent = false;
         // Read once it's on screen, and then there's no need to announce it.
-        if (thread_draw(now) && find(who, &c) >= 0 && c.unread) {
-            phone_conversation_read(who);
-            notices_hide();
+        if (thread_draw(now) && find(who, &c) >= 0) {
+            if (c.unread) phone_conversation_read(who);
+            notices_read(who);
         }
     } else if (*draft) {
         char start[120];
