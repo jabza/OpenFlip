@@ -9,6 +9,7 @@
 #define APP_TOOL(key, sign, a) { .id = key, .icon = UI_ICON_##sign, .app = &a }
 static const struct tool native[] = {
     APP_TOOL("stopwatch", STOPWATCH, stopwatch_app),
+    APP_TOOL("torch", TORCH, torch_app),
     APP_TOOL("settings", SETTINGS, settings_app),
     { .id = "browser", .name = "Browser", .icon = UI_ICON_BROWSER, .kind = TOOL_BROWSER },
     { .id = "camera", .name = "Camera", .icon = UI_ICON_CAMERA, .kind = TOOL_CAMERA },
@@ -18,8 +19,8 @@ static const struct tool native[] = {
 // follow at the end, so a new one shows up without a change here.
 static const char *const order[] = {
     "notices", "phone", "messages", "contacts", "whatsapp", "browser", "uber", "alarms", "calendar", "settings",
-    "camera", "notes", "calculator", "timer", "stopwatch", "recents", "wikipedia", "youtube", "spotify",
-    "qr", "torch"
+    "camera", "torch", "notes", "calculator", "timer", "stopwatch", "recents", "wikipedia", "youtube", "spotify",
+    "qr"
 };
 static const struct { const char *id; enum ui_icon icon; } web_icons[] = {
     { "whatsapp", UI_ICON_WHATSAPP }, { "uber", UI_ICON_UBER }, { "wikipedia", UI_ICON_WIKIPEDIA },

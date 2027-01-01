@@ -126,6 +126,12 @@ static bool lid(struct phone *s, bool closed, int64_t now)
     return true;
 }
 
+void os_torch(bool on)
+{
+    ui_status.torch = on;
+    torch_set(on);
+}
+
 static bool volume(enum handset_key key, int64_t now)
 {
     // The first press only shows the level, so a look doesn't change it.
@@ -185,6 +191,13 @@ bool os_key(struct phone *s, enum handset_key key, int64_t now)
     phone = s;
     last_now = now;
     if (key == HS_CLOSED || key == HS_OPENED) return lid(s, key == HS_CLOSED, now);
+    if (key == HS_TORCH) {
+        // Works everywhere, also while the phone is closed or locked. The same
+        // press already showed the volume, which matters less now.
+        os_torch(!ui_status.torch);
+        volume_until = 0;
+        return true;
+    }
     if (s->closed) return false;
     if (s->call) {
         if (key == HS_LEFT_SOFT || key == HS_END || key == HS_POWER) s->call = IDLE;
@@ -231,6 +244,9 @@ bool os_rains(const struct phone *s)
     return setting(SET_theme) == UI_MATRIX && setting(SET_rain) && !s->call &&
            (s->closed || (s->page == HOME && !s->locked));
 }
+
+void os_rain_way(int way, int tint);
+void os_rain_way(int way, int tint) { rain_way = way; rain_tint = tint; raining = false; }
 
 void os_rain_start(int64_t now)
 {

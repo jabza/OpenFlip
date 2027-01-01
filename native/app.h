@@ -28,4 +28,4 @@ struct app {
 // Open another app from key(). Back returns to the caller as it was left.
 void app_go(const struct app *app);
 
-extern const struct app stopwatch_app, settings_app;
+extern const struct app stopwatch_app, settings_app, torch_app;

@@ -57,7 +57,7 @@ static bool large, on_cover;
 static lv_obj_t *title_label;
 static lv_display_t *display;
 static uint16_t pixels[UI_H * UI_W] __attribute__((aligned(8)));
-struct ui_status ui_status = { -1, -1, -1, false, false, false, false, false, 0, 0, NULL, NULL, false };
+struct ui_status ui_status = { .battery = -1, .signal = -1, .wifi = -1 };
 
 static void flush(lv_display_t *d, const lv_area_t *area, uint8_t *data)
 {
@@ -302,7 +302,7 @@ static void status_bar(const char *title)
             }
         }
         const struct { bool on; enum ui_icon icon; } extra[] = {
-            { s->wifi >= 0, UI_ICON_WIFI }, { s->bluetooth, UI_ICON_BLUETOOTH },
+            { s->torch, UI_ICON_TORCH }, { s->wifi >= 0, UI_ICON_WIFI }, { s->bluetooth, UI_ICON_BLUETOOTH },
             { s->silent, UI_ICON_BELL_OFF }, { s->alarm, UI_ICON_ALARM }
         };
         int size = look->icons[UI_S]->line_height;

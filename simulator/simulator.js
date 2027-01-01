@@ -5,11 +5,11 @@
 const $ = id => document.getElementById(id);
 // In the order of enum handset_key in native/keys.h.
 const KEY = Object.fromEntries(('NONE UP DOWN LEFT RIGHT OK BACK LEFT_SOFT RIGHT_SOFT END CALL CLOSED OPENED ' +
-  '0 1 2 3 4 5 6 7 8 9 STAR HASH POWER VOLUME_UP VOLUME_DOWN HOLD_0').split(' ').map((name, i) => [name, i]));
+  '0 1 2 3 4 5 6 7 8 9 STAR HASH POWER VOLUME_UP VOLUME_DOWN HOLD_0 HOLD_1 HOLD_2 HOLD_3 HOLD_4 HOLD_5 HOLD_6 HOLD_7 HOLD_8 HOLD_9 TORCH').split(' ').map((name, i) => [name, i]));
 const KEYBOARD = { ArrowUp: 'UP', ArrowDown: 'DOWN', ArrowLeft: 'LEFT', ArrowRight: 'RIGHT', Enter: 'OK',
   Backspace: 'BACK', Escape: 'END', q: 'LEFT_SOFT', e: 'RIGHT_SOFT', a: 'CALL', '*': 'STAR', '#': 'HASH',
   '+': 'VOLUME_UP', '=': 'VOLUME_UP', '-': 'VOLUME_DOWN' };
-const HOLD_MS = 500, NEVER = 1e14;
+const HOLD_MS = 500, TORCH_MS = 700, NEVER = 1e14;
 const canvas = $('screen'), context = canvas.getContext('2d');
 let phone, memory, timer, asleep, off, lastKey, missed = 0, unread = 0;
 
@@ -129,7 +129,7 @@ function draw() {
   $('flip').querySelector('span').textContent = closed ? 'Open flip' : 'Close flip';
   [...$('themes').children].forEach((b, i) => b.setAttribute('aria-pressed', i === phone.theme(-1)));
   $('state').textContent = off ? 'Switched off. Press End to start.' : asleep ?
-    closed ? 'The outside display is dark. A volume key lights it.' : 'The display is dark. Any key lights it.' : '';
+    closed ? 'The outside display is dark. A volume key lights it.' : 'The display is dark. Any key lights it.' : phone.torch() ? 'The torch is on.' : '';
   if (asleep || off) return;
   const next = phone.draw(now), height = closed ? 240 : 320;
   const frame = new Uint16Array(memory.buffer, phone.frame(), 240 * height);
@@ -146,13 +146,12 @@ function press(name) {
   audio();
   if (off) { if (name === 'END' || name === 'POWER') boot(); return; }
   const lid = name === 'CLOSED' || name === 'OPENED', closed = phone.closed();
-  if (closed && !lid && !name.startsWith('VOLUME')) return; // The keypad is inside
+  if (closed && !lid && !name.startsWith('VOLUME') && name !== 'TORCH') return; // The keypad is inside
   const woke = asleep;
   asleep = false;
   lastKey = performance.now();
   if (!woke || lid) {
-    const number = name.startsWith('HOLD') ? KEY.HOLD_0 + +name.slice(5) : KEY[name];
-    phone.key(number, lastKey);
+    phone.key(KEY[name], lastKey);
     if (!lid && phone.clicks()) play(0, 0);
     const asked = phone.power();
     if (asked) {
@@ -217,13 +216,15 @@ function down(name, button) {
   if (held.has(name) || !phone) return;
   button?.classList.add('pressed');
   const digit = /^\d$/.test(name) && !off && phone.typing();
-  held.set(name, { button, hold: digit && setTimeout(() => { held.get(name).hold = 0; press('HOLD_' + name); }, HOLD_MS) });
+  const light = name === 'VOLUME_UP' && setTimeout(() => press('TORCH'), TORCH_MS);
+  held.set(name, { button, light, hold: digit && setTimeout(() => { held.get(name).hold = 0; press('HOLD_' + name); }, HOLD_MS) });
   if (!digit) press(name);
 }
 function up(name) {
   const key = held.get(name);
   if (!key) return;
   held.delete(name);
+  clearTimeout(key.light);
   key.button?.classList.remove('pressed');
   if (key.hold) { clearTimeout(key.hold); press(name); }
 }
@@ -285,6 +286,16 @@ $('sound').addEventListener('change', () => { silence(); played = -1; audio(); i
 for (const id of ['battery', 'signal', 'charger']) $(id).addEventListener('input', pretend);
 [...$('themes').children].forEach((button, i) => button.addEventListener('click', () => { phone.theme(i); if (!off) draw(); }));
 
+let way = 0, tint = 0;
+function matrix() {
+  phone.theme(0);
+  phone.rain_way(way, tint);
+  for (const [id, on] of [['ways', way], ['tints', tint]])
+    [...$(id).children].forEach((b, i) => b.setAttribute('aria-pressed', i === on));
+  if (!off) { asleep = false; lastKey = performance.now(); draw(); }
+}
+[...$('ways').children].forEach((button, i) => button.addEventListener('click', () => { way = tint = i; matrix(); }));
+[...$('tints').children].forEach((button, i) => button.addEventListener('click', () => { tint = i; matrix(); }));
 // The phone keeps its shape and fills the height that there is.
 function fit() {
   const stage = document.querySelector('.stage'), narrow = innerWidth <= 620;

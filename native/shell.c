@@ -717,6 +717,8 @@ static void check_foreground(void)
     w.painted = true;
     CHECK(!dispatch(&s, &w, NULL, HS_RIGHT_SOFT, 3));
     CHECK(recv(generic, first, sizeof first, MSG_DONTWAIT) == 1 && first[0] == HS_RIGHT_SOFT);
+    CHECK(dispatch(&s, &w, NULL, HS_TORCH, 3) && ui_status.torch && s.web_open && w.painted);
+    CHECK(dispatch(&s, &w, NULL, HS_TORCH, 3) && !ui_status.torch);
     CHECK(!dispatch(&s, &w, NULL, HS_HOLD_3, 3));
     CHECK(recv(generic, first, sizeof first, MSG_DONTWAIT) == 1 && first[0] == HS_HOLD_3);
     CHECK(dispatch(&s, &w, NULL, HS_CLOSED, 4) && w.fd == -1 && s.page == TOOLS);
@@ -865,7 +867,7 @@ static int press_keys(char **word)
         [HS_OK] = "ok", [HS_BACK] = "back", [HS_LEFT_SOFT] = "menu-left",
         [HS_RIGHT_SOFT] = "menu-right", [HS_END] = "end", [HS_CALL] = "call",
         [HS_CLOSED] = "close", [HS_OPENED] = "open", [HS_STAR] = "*", [HS_HASH] = "#",
-        [HS_VOLUME_UP] = "vol+", [HS_VOLUME_DOWN] = "vol-"
+        [HS_VOLUME_UP] = "vol+", [HS_VOLUME_DOWN] = "vol-", [HS_TORCH] = "torch"
     };
     struct phone s = { .page = HOME };
     int64_t now = 1000;

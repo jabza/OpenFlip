@@ -10,7 +10,7 @@ header{height:70px;border-bottom:1px solid #ffffff14;padding:0 4vw;gap:24px}
 h1{margin:0;font-size:22px;letter-spacing:-1px;font-weight:650;gap:9px}
 header span{color:#a1acaf;padding-left:24px;border-left:1px solid #465051}
 main{display:grid;grid-template-columns:234px 1fr 234px;gap:30px;align-items:center;max-width:1080px;margin:auto;padding:20px 30px;min-height:calc(100vh - 70px)}
-h2{font:600 11px var(--mono);color:#93a19f;letter-spacing:2px;text-transform:uppercase;margin:38px 0 16px}
+h2{font:600 11px var(--mono);color:#93a19f;letter-spacing:2px;text-transform:uppercase;margin:26px 0 12px}
 h2:first-child{margin-top:0}
 aside button{width:100%;border-radius:9px;gap:12px;height:46px;padding:0 13px}
 .controls>button,.volume{background:#1b2021;box-shadow:inset 0 0 0 1px #363c3e;border-radius:9px;margin-bottom:9px}
@@ -20,11 +20,11 @@ kbd{display:inline-block;color:#c5cece;border:1px solid #434b4b;background:#2329
 aside button kbd{margin-left:auto}
 .volume button{width:44px;justify-content:center;font-size:20px;color:#ccc}
 .volume span{margin:auto;color:#bdc8c9;font-size:13px}
-#themes button{padding:0 12px;margin:2px 0}
+#themes button,#ways button,#tints button{padding:0 12px;margin:2px 0}
 label{height:36px;justify-content:space-between;gap:16px;color:#c3cbcc}
 input{accent-color:var(--a)}input[type=range]{width:128px}input[type=checkbox]{width:18px;height:18px}
 #restart{margin-left:auto}header button{color:#b2bdbe}header button:hover{color:white}
-#themes button[aria-pressed=true]{background:#202c27;box-shadow:inset 0 0 0 1px #40594d}
+#themes button[aria-pressed=true],#ways button[aria-pressed=true],#tints button[aria-pressed=true]{background:#202c27;box-shadow:inset 0 0 0 1px #40594d}
 #themes button[aria-pressed=true]::after{content:'✓';margin-left:auto;color:var(--a)}
 dl{margin:0}
 dl div{height:42px;justify-content:space-between;border-bottom:1px solid var(--line);color:#c3cbcc}
@@ -74,3 +74,6 @@ dd{margin:0;display:flex;gap:4px}
   #themes button[aria-pressed=true]::after{display:none}
   .stage{width:100%}
 }
+#themes,#ways,#tints{display:grid;grid-template-columns:repeat(3,1fr);gap:4px}
+#themes button,#ways button,#tints button{justify-content:center;padding:0;height:38px;background:#1b2021}
+#themes button[aria-pressed=true]::after{display:none}

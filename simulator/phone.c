@@ -67,6 +67,7 @@ CALL("calling") int calling(void) { return phone.call; }
 CALL("frame") uint16_t *frame(void) { return ui_frame(); }
 CALL("typing") int typing(void) { return os_typing(&phone); }
 CALL("power") int power(void) { int asked = os_power; os_power = OS_STAY_ON; return asked; }
+CALL("torch") int torch(void) { return ui_status.torch; }
 CALL("theme") int theme(int chosen)
 {
     if (chosen >= 0) setting_set(SET_theme, chosen);
@@ -128,3 +129,7 @@ CALL("tone") int16_t *tone(int alert, int rate, int position)
     tone_render(kind_of(alert), tone_of(alert), samples, 4096, rate, position);
     return samples;
 }
+
+// Until Tom has picked one.
+extern void os_rain_way(int way, int tint);
+CALL("rain_way") void rain_way(int way, int tint) { os_rain_way(way, tint); }

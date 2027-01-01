@@ -18,7 +18,7 @@ enum ui_size { UI_S, UI_M, UI_L };   // 12 or 16, 24 and 36 pixels
 // The shell refreshes this before a draw. -1 means unknown or absent.
 struct ui_status {
     int battery, signal, wifi;       // percent, 0..4 bars, 0..3 bars
-    bool charging, silent, alarm, bluetooth, flight;
+    bool charging, silent, alarm, bluetooth, flight, torch;
     int missed, unread;              // Home and cover alerts
     const char *network;             // "4G", or NULL
     const char *notice;              // Replaces the icons, for warnings and tests

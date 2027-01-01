@@ -30,9 +30,11 @@ static unsigned hash(const struct phone *s, const char *name)
 {
     int count = UI_W * (s->closed ? UI_COVER_H : UI_H), lit = 0;
     const uint16_t *pixels = ui_frame();
+    int ground = ui_colour(UI_BG) >> 10 & 63;
     unsigned hash = 2166136261u;
     for (int i = 0; i < count; ++i) {
-        lit += pixels[i] != pixels[0];
+        // Enough to see. The glow around the rain's letters doesn't count.
+        lit += abs((pixels[i] >> 5 & 63) - ground) > 12;
         hash = (hash ^ pixels[i]) * 16777619u;
     }
     CHECK(lit > 200 && lit < count*3/5);
@@ -96,6 +98,16 @@ static void home(void)
     setting_set(SET_rain, 0);
     CHECK(!os_rains(&s) && frame(&s, "home-still", 3442) != rain);
     setting_set(SET_rain, 1);
+
+    // The torch works anywhere and leaves the page as it is.
+    extern bool fake_torch;
+    CHECK(os_key(&s, HS_TORCH, 5000) && fake_torch && ui_status.torch && s.page == HOME);
+    s.closed = true;
+    CHECK(os_key(&s, HS_TORCH, 6000) && !fake_torch && s.closed);
+    s.closed = false;
+    CHECK(os_open(&s, tool_find("torch"), 7000) && fake_torch);
+    frame(&s, "torch", 7000);
+    CHECK(os_key(&s, HS_OK, 7100) && !fake_torch && os_key(&s, HS_END, 8000) && s.page == HOME);
 
     // Every shortcut, and back to Home.
     press(&s, "o", 0);

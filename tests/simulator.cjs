@@ -35,6 +35,20 @@ const { chromium } = require('playwright');
   assert.equal(await press('5'), cover, 'The keypad is inside the closed phone');
   assert.equal(await press('f'), tools);
 
+  // Holding volume up switches the torch, also with the phone closed. A short press doesn't.
+  const torch = () => page.evaluate(() => document.getElementById('state').textContent === 'The torch is on.');
+  const hold = async ms => {
+    await page.keyboard.down('+');
+    await page.waitForTimeout(ms);
+    await page.keyboard.up('+');
+    return torch();
+  };
+  assert.equal(await hold(100), false);
+  assert.equal(await hold(900), true);
+  await press('f');
+  assert.equal(await hold(900), false);
+  await press('f');
+
   // A message, then a PIN that survives a reload and opens with the right digits only.
   await press('Escape');
   assert.notEqual(await press('m'), home);
