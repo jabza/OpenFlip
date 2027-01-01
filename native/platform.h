@@ -9,6 +9,10 @@
 // Use localtime_r and mktime for anything shown or chosen in local time.
 int64_t wall_clock(int64_t now);
 
+bool clock_set(int64_t wall_ms);
+// The POSIX rule is enough for localtime_r. The name is for what needs one.
+void zone_set(const char *rule, const char *name);
+
 // Small private files, such as the list of alarms. A save replaces the whole
 // file or, after a power cut, leaves the old one. Load returns the size, or -1.
 int store_load(const char *name, void *data, int size);
@@ -20,5 +24,18 @@ enum alert { ALERT_NONE, ALERT_MESSAGE, ALERT_TIMER, ALERT_ALARM, ALERT_RING };
 void alert_play(enum alert alert);
 void alert_stop(void);
 
+// The camera's light.
+void torch_set(bool on);
+
 // Wake the phone from standby at this wall time. One pending time, 0 clears.
 void wake_at(int64_t wall_ms);
+
+// From the kernel's generator. For salts and keys.
+void random_bytes(void *out, int size);
+
+// Only in platform-fake.c, for the simulator and the tests.
+extern enum alert fake_alert;
+extern int fake_plays;
+extern bool fake_torch;
+extern int64_t fake_wall_offset;
+extern void (*fake_saved)(const char *name, const void *data, int size);

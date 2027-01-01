@@ -16,7 +16,7 @@
 #include <unistd.h>
 
 enum { WIDTH = 240, HEIGHT = 320, INPUTS = 32 };
-static struct pollfd inputs[INPUTS + 2];
+static struct pollfd inputs[INPUTS + 1 + HANDSET_SERVICES];
 static bool gpio[INPUTS], dropped[INPUTS], closed, ready;
 static bool monotonic[INPUTS];
 static int64_t next_scan;
@@ -39,6 +39,10 @@ static struct pending_key {
 } key_queue[KEY_CAPACITY];
 static unsigned queued;
 static bool digit_holds;
+/* Volume up acts at once. Held this long it also switches the torch. */
+enum { TORCH_MS = 700 };
+static int64_t torch_at;
+static unsigned torch_source;
 
 void handset_digit_holds(bool enabled)
 {
@@ -49,6 +53,7 @@ void handset_digit_holds(bool enabled)
 static void cancel_source(unsigned source)
 {
     unsigned kept = 0;
+    if (torch_source == source) torch_at = 0;
     for (unsigned j = 0; j < queued; ++j)
         if (key_queue[j].source != source) key_queue[kept++] = key_queue[j];
     queued = kept;
@@ -56,14 +61,20 @@ static void cancel_source(unsigned source)
 
 static int key_wait(int wait, int64_t now)
 {
-    if (!queued) return wait;
-    int64_t remaining = key_queue[0].deadline - now;
+    int64_t due = queued ? key_queue[0].deadline : INT64_MAX;
+    if (torch_at && torch_at < due) due = torch_at;
+    if (due == INT64_MAX) return wait;
+    int64_t remaining = due - now;
     if (remaining <= 0) return 0;
     return remaining < wait ? (int)remaining : wait;
 }
 
 static enum handset_key take_key(int64_t now)
 {
+    if (torch_at && now >= torch_at) {
+        torch_at = 0;
+        return HS_TORCH;
+    }
     if (!queued || key_queue[0].deadline > now) return HS_NONE;
     enum handset_key k = key_queue[0].key;
     if (key_queue[0].deadline) k += HS_HOLD_0 - HS_DIGIT_0;
@@ -85,6 +96,10 @@ static enum handset_key key_event(unsigned source, enum handset_key k, int value
             p->deadline = 0;
             return take_key(0);
         }
+    }
+    if (k == HS_VOLUME_UP && value < 2) {
+        torch_at = value ? now + TORCH_MS : 0;
+        torch_source = source;
     }
     if (value != 1 && !(value == 2 && k >= HS_UP && k <= HS_RIGHT)) return HS_NONE;
     if (!digit_holds || (!digit && !queued)) return k;
@@ -203,10 +218,10 @@ enum handset_key handset_poll(int timeout_ms)
 
 enum handset_key handset_poll_with_fd(int timeout_ms, int peer)
 {
-    return handset_poll_with_peers(timeout_ms, peer, (struct pollfd){ .fd = -1 });
+    return handset_poll_with_peers(timeout_ms, peer, NULL, 0);
 }
 
-enum handset_key handset_poll_with_peers(int timeout_ms, int web, struct pollfd phone)
+enum handset_key handset_poll_with_peers(int timeout_ms, int web, const struct pollfd *services, int services_count)
 {
     if (!ready) return HS_NONE;
     int64_t now = now_ms(), until = now + timeout_ms;
@@ -223,8 +238,9 @@ enum handset_key handset_poll_with_peers(int timeout_ms, int web, struct pollfd 
         if (timeout_ms >= 0 && until - now < wait)
             wait = now < until ? (int)(until - now) : 0;
         inputs[INPUTS] = (struct pollfd){ .fd = web, .events = POLLIN };
-        inputs[INPUTS + 1] = phone;
-        int count = poll(inputs, INPUTS + 2, key_wait(wait, now));
+        int others = services_count < HANDSET_SERVICES ? services_count : HANDSET_SERVICES;
+        for (int i = 0; i < others; ++i) inputs[INPUTS + 1 + i] = services[i];
+        int count = poll(inputs, (nfds_t)(INPUTS + 1 + others), key_wait(wait, now));
         if (count < 0 && errno != EINTR) return HS_NONE;
         bool idle = !count;
         bool draining = false;
@@ -477,6 +493,10 @@ int handset_self_test(void)
         keycode(KEY_VOLUMEDOWN, false) != HS_VOLUME_DOWN) return 1;
     if (key_event(0, HS_DIGIT_2, 1, 100) != HS_DIGIT_2 ||
         key_event(0, HS_DIGIT_2, 0, 101) != HS_NONE) return 1;
+    if (key_event(0, HS_VOLUME_UP, 1, 1000) != HS_VOLUME_UP || key_wait(5000, 1000) != TORCH_MS ||
+        take_key(1699) || key_event(0, HS_VOLUME_UP, 2, 1690) || take_key(1700) != HS_TORCH || take_key(9000) ||
+        key_event(0, HS_VOLUME_UP, 0, 9001) || key_event(0, HS_VOLUME_UP, 1, 9100) != HS_VOLUME_UP ||
+        key_event(0, HS_VOLUME_UP, 0, 9300) || take_key(9900) || key_wait(5000, 9900) != 5000) return 1;
     handset_digit_holds(true);
     for (unsigned i = 0; i < 10; ++i) {
         enum handset_key digit = HS_DIGIT_0 + i;

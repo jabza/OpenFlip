@@ -8,5 +8,6 @@ enum handset_key {
     HS_DIGIT_5, HS_DIGIT_6, HS_DIGIT_7, HS_DIGIT_8, HS_DIGIT_9,
     HS_STAR, HS_HASH, HS_POWER, HS_VOLUME_UP, HS_VOLUME_DOWN,
     HS_HOLD_0, HS_HOLD_1, HS_HOLD_2, HS_HOLD_3, HS_HOLD_4,
-    HS_HOLD_5, HS_HOLD_6, HS_HOLD_7, HS_HOLD_8, HS_HOLD_9
+    HS_HOLD_5, HS_HOLD_6, HS_HOLD_7, HS_HOLD_8, HS_HOLD_9,
+    HS_TORCH    // Volume up held, with the lid open or closed
 };

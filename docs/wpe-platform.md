@@ -8,7 +8,7 @@
 | --- | --- |
 | OpenFlip's resolved Buildroot 2026.11 configuration | 32-bit Cortex-A7, hard-float glibc, C++, shared libraries, NPTL and `BR2_PACKAGE_WPEWEBKIT_ARCH_SUPPORTS=y`. The guest has no selected WPE, GLES/EGL provider or Wayland stack. LVGL draws in RAM. The desktop simulator opens confirmed URLs in the host browser. |
 | [Buildroot package](https://github.com/buildroot/buildroot/tree/2026.11/package/wpewebkit) | The local recipe pins **2.50.5**. It selects WPEBackend-fdo, libwpe indirectly, Wayland and protocols, and needs EGL and GLES. It disables MiniBrowser. Enabling this package alone would leave us without the requested engine revision or a browser UI. |
-| [Shared ARM32 WebKit](../webkit/README.md) | OpenFlip pins a private Git commit based on WebKit 2.54.6+4. The shared tree carries the Snapdragon 205 profile, compiler changes and test scripts. The [earlier OX62 comparisons](ox62-feedback.md) and [stock handset results](handset-tests.md) cover previous builds. |
+| [Shared ARM32 WebKit](../webkit/README.md) | OpenFlip pins a Git commit based on WebKit 2.54.6+4. The shared tree carries the Snapdragon 205 profile, compiler changes and test scripts. The [earlier OX62 comparisons](ox62-feedback.md) and [stock handset results](handset-tests.md) cover previous builds. |
 | Browser build | A separate Buildroot SDK supplies ARM dependencies. Check the generated WPE options, linked libraries, sandbox, painting and keypad behaviour independently. The native image does not require any of them. |
 
 ## First-class Web Apps

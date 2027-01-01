@@ -1,284 +1,394 @@
 // SPDX-License-Identifier: GPL-3.0-only
 // Original screensaver and glyph handling (c) 2026 Joeri Van Dooren ON6URE / Guru-RF.
 // Adapted from OX62 src/display/rain.cpp and rain.hpp at 3b4d007a1bf6581cf9e73df77cc028ddcd6c09ac.
-// OpenFlip uses a 30 x 26 grid, a time mask, the original OpenFlip symbols and direct RGB565 output.
+// OpenFlip has its own symbols and digits, a 30 x 26 grid, RGB565 output and
+// the way the light moves.
 // See simulator/GPL-3.0.txt.
-#ifndef OPENFLIP_RAIN_H
-#define OPENFLIP_RAIN_H
+#pragma once
 #include <stdbool.h>
 #include <stdint.h>
+#include <string.h>
 
-enum { RAIN_MS = 66, COLS = 30, ROWS = 26, SIGNS = COUNT(rain_marks) };
-// Three head positions at four brightness levels, five greens, then the clock.
-enum { HEADS = 4, BODY = HEADS * 3, CLOCK_INK = BODY + 5, MIN_TRAIL = 13, MAX_TRAIL = 26 };
-enum { MAX_REACH = MAX_TRAIL - MAX_TRAIL/4 };
-_Static_assert(COUNT(rain_ink) >= CLOCK_INK + 2*HEADS + MAX_REACH - 2, "Matrix fade palette");
-_Static_assert(COUNT(rain_shades) == 5, "Matrix digit lighting");
 
-struct drop {
-    int age, length, span, green, peak;
-    uint32_t period, due, clock_rows;
-    uint8_t letter[ROWS], green_ink[ROWS], glow[ROWS];
-    bool colon;
+// Five columns in the low bits of seven rows, and seven columns in twelve.
+static const uint8_t rain_marks[][7] = {
+    {31,1,10,4,4,4,8}, {2,2,4,12,20,4,4}, {4,31,17,1,2,4,8}, {0,31,4,4,4,4,31}, {2,31,2,6,10,18,6},
+    {8,31,9,9,9,17,2}, {4,4,31,4,31,4,4}, {4,7,9,17,2,4,8}, {8,15,18,2,2,4,8}, {14,17,19,21,25,17,14},
+    {4,12,4,4,4,4,14}, {0,10,31,10,31,10,0}, {4,4,31,4,4,8,16}, {0,14,0,0,0,31,0}, {0,10,10,10,17,17,17},
+    {18,18,18,18,2,4,8}, {16,16,16,17,18,20,24}, {0,31,1,1,1,31,0}, {31,1,1,15,1,1,31}, {10,31,10,10,2,4,8},
+    {16,17,30,16,16,16,15}, {31,8,31,8,8,7,0}, {14,0,31,1,1,2,12}, {31,17,17,1,1,2,12}, {17,17,9,1,2,4,8},
+    {21,21,21,1,1,2,12}, {14,0,31,4,4,4,8}, {8,8,8,12,10,8,8}, {8,31,9,10,8,4,4}, {0,31,17,17,17,31,0},
+    {1,1,2,2,4,8,16}, {14,17,1,6,8,16,31}, {31,2,4,2,1,17,14}, {31,1,2,4,8,8,8},
+};
+static const uint8_t rain_digits[][12] = {
+    {62,127,99,99,99,99,99,99,99,99,127,62},
+    {12,28,60,12,12,12,12,12,12,12,63,63},
+    {62,127,99,3,3,7,30,56,112,96,127,127},
+    {62,127,99,3,3,30,30,3,3,99,127,62},
+    {6,14,30,54,102,102,127,127,6,6,6,6},
+    {127,127,96,96,126,127,3,3,3,99,127,62},
+    {62,127,96,96,126,127,99,99,99,99,127,62},
+    {127,127,3,6,6,12,12,24,24,24,24,24},
+    {62,127,99,99,99,62,62,99,99,99,127,62},
+    {62,127,99,99,99,127,63,3,3,3,127,62},
 };
 
-static struct drop drops[COLS];
-static uint32_t seed = 0x2545F491;
-static char rain_time[6];
+// Letters stand still and light runs down them, as in the film: a nearly white
+// head, a bright neck and a long dim body, one strip close behind the other.
+// A head that crosses the time charges its letters. They glow and dim. Piece by
+// piece, all across the digits, they let go and run down as strips of their own.
+enum { RAIN_MS = 66, COLS = 40, ROWS = 32, CELL_W = 6, CELL_H = 8, SIGNS = COUNT(rain_marks) };
+enum { DIGIT_H = 12, TEARS = 12, ROW = 256, LIGHTS = 512, FOREVER = INT32_MAX };
+enum { FULL = 256, HEAD = 333, FLASH = 410, TEAR = 320, BLOOM = 154 }; // Light. FULL is a bright letter.
+
+static struct stream { int age, length, span, green, peak, period, due; } streams[COLS];
+static struct cell {
+    int rain, tear;             // Light of what runs through it
+    int lit, leave;             // When a letter was charged, and when it lets go
+    uint8_t sign, tear_sign;
+    bool clock;
+} cells[COLS][ROWS];
+static struct tear { int y, speed; } tears[COLS][TEARS]; // In 1/256 rows, speed 0 is free
+static uint16_t rain_light[2][LIGHTS]; // Of the rain, and of the time
+static uint32_t seed = 0x2545F491, rain_at;
+static char rain_time[6], rain_shown[6];
 static bool raining;
-static bool falling;
+static int rain_ms, next_cue, cue;
 
-// Only one vertical strip can detach at a time.
-static struct {
-    int col, base, count, peak, signs[3];
-    uint32_t born;
-} drip;
+// How the time leaves: in short lines, in lines as tall as a digit, in lines
+// and crumbs, or in rows across all digits.
+enum { LINES, TALL, MIXED, ACROSS, NO_PART = -1 };
+static int rain_way = LINES, rain_tint; // Green, gold or ice
 
-static uint32_t random_below(uint32_t n)
+static int random_below(int n)
 {
-    if (!seed) seed = 0x1D872B41;
     seed ^= seed << 13;
     seed ^= seed >> 17;
     seed ^= seed << 5;
-    return seed % n;
+    return (int)((seed >> 8) % (uint32_t)n);
 }
 
-// Stage each new stream at the top. Its green tail and slower clock fade
-// travel together. New settings never reshape a trail already in view.
-static void start_trail(struct drop *d)
+static void mix_light(void)
 {
-    d->length = MIN_TRAIL + random_below(MAX_TRAIL - MIN_TRAIL + 1);
-    // A few trails run together, with occasional longer gaps. Never
-    // alter the speed of a head already crossing the screen.
-    d->span = d->length + rain_gaps[random_below(COUNT(rain_gaps))];
-    // Three out of four streams pick from the short range. A head
-    // keeps its brightness until it leaves the panel.
-    int limit = random_below(4) && d->length > 16 ? 16 : d->length;
-    d->green = 4 + random_below(limit - 3);
-    // Thin the visible rain without changing the spacing or clock reveal.
-    d->green -= (d->green + 5) / 10;
-    d->peak = random_below(HEADS);
-    d->age = 0;
-}
-
-static void feed(struct drop *d, int row)
-{
-    if (d->age >= d->span) start_trail(d);
-    int age = d->age++;
-    // All three positions inherit the same peak. Only the tip prints a glyph.
-    int green = age < 3 ? age*HEADS + d->peak : BODY + 4*(age-1)/(d->green-1);
-    d->green_ink[row] = green >= CLOCK_INK ? CLOCK_INK-1 : green;
-    // Keep the gap between streams completely black.
-    if (age >= d->length) { d->glow[row] = 0; return; }
-    // Digits release after three quarters of a trail. Let the two
-    // colon dots fade over the whole trail, still respecting gaps.
-    int reach = d->colon ? d->length : d->length - d->length/4;
-    if (age >= reach) { d->glow[row] = d->green_ink[row]; return; }
-    int ink = CLOCK_INK + d->peak;
-    if (age) {
-        ink += HEADS;
-        ink += (age-1)*(COUNT(rain_ink)-1-ink)/(reach-2);
-    }
-    d->glow[row] = ink;
-}
-
-static void begin_rain(uint32_t now)
-{
-    seed ^= now;
-    drip.col = -1;
-    drip.born = now;
-    for (int i = 0; i < COLS; i++) {
-        struct drop *d = &drops[i];
-        d->clock_rows = 0;
-        d->colon = i == 14 || i == 15;
-        // Keep each column's relative pace. The fastest step (70 ms)
-        // still leaves time for a whole 66 ms frame.
-        d->period = ((74 + random_below(53)) * 94 + 50) / 100;
-        d->due = now + random_below(d->period);
-        start_trail(d);
-        d->age = random_below(d->span);
-        for (int row = ROWS-1; row >= 0; row--) {
-            feed(d, row);
-            d->letter[row] = random_below(SIGNS);
+    static const int keys[][9][4] = {
+        {{0,0,0,0}, {18,0,24,6}, {51,6,66,16}, {102,24,112,26}, {141,48,146,38}, {192,84,198,68}, {256,150,255,124}, {333,222,255,206}, {LIGHTS,240,255,232}},
+        {{0,0,0,0}, {18,16,24,0}, {51,46,62,4}, {102,92,112,10}, {141,134,150,20}, {192,186,200,36}, {256,238,244,92}, {333,255,252,190}, {LIGHTS,255,255,226}},
+        {{0,0,0,0}, {18,0,24,18}, {51,2,64,50}, {102,10,112,90}, {141,22,150,124}, {192,52,204,174}, {256,132,255,228}, {333,214,255,246}, {LIGHTS,238,255,252}},
+    };
+    for (int of = 0; of < 2; ++of) {
+        const int (*key)[4] = keys[of ? rain_tint : 0];
+        for (int i = 0, k = 0; i < LIGHTS; ++i) {
+            if (i > key[k+1][0]) ++k;
+            int part[3], span = key[k+1][0] - key[k][0];
+            for (int j = 0; j < 3; ++j)
+                part[j] = key[k][j+1] + (key[k+1][j+1] - key[k][j+1]) * (i - key[k][0]) / span;
+            rain_light[of][i] = (uint16_t)(part[0] >> 3 << 11 | part[1] >> 2 << 5 | part[2] >> 3);
         }
     }
+}
+
+// The character of rain_time that a column shows.
+static int part_of(int col)
+{
+    static const int8_t first[] = {2, 10, 18, 22, 30}, wide[] = {7, 7, 2, 7, 7};
+    for (int i = 0; i < 5; ++i)
+        if (col >= first[i] && col < first[i] + wide[i]) return i;
+    return NO_PART;
+}
+
+static bool in_clock(int col, int y)
+{
+    static const int8_t first[] = {2, 10, 18, 22, 30};
+    int part = part_of(col);
+    if (part < 0 || y < 0 || y >= DIGIT_H || !rain_time[0]) return false;
+    if (part == 2) return y == 3 || y == 4 || y == 7 || y == 8;
+    int digit = rain_time[part] - '0';
+    return digit >= 0 && digit <= 9 && rain_digits[digit][y] & (64 >> (col - first[part]));
+}
+
+static void start_stream(struct stream *s)
+{
+    static const uint8_t gaps[] = {0,0,0,0,0,1,1,1,1,1,1,1,2,2,3,6};
+    s->length = 16 + random_below(17);
+    s->span = s->length + gaps[random_below(COUNT(gaps))];
+    int green = 4 + random_below((random_below(4) ? 16 : s->length) - 3);
+    s->green = green * 9/8;
+    s->peak = 205 + random_below(4) * 17;
+    s->age = 0;
+}
+
+static int feed(struct stream *s)
+{
+    static const int neck[] = {HEAD, 205, 159, 128, 108};
+    if (s->age >= s->span) start_stream(s);
+    int age = s->age++;
+    if (age >= s->length) return 0;
+    if (age < COUNT(neck)) return neck[age] * s->peak / FULL;
+    int body = age - COUNT(neck) + 1;
+    return body < s->green ? 87 - 74 * body / s->green : 8;
+}
+
+static void flow(int col, int top)
+{
+    struct stream *s = &streams[col];
+    if (rain_ms < s->due) return;
+    s->due += s->period;
+    if (s->due < rain_ms) s->due = rain_ms + s->period;
+    struct cell *c = cells[col];
+    for (int row = ROWS - 1; row > 0; --row) c[row].rain = c[row-1].rain;
+    c[0].rain = feed(s);
+    if (s->age == 1) s->period = 57 + random_below(41);
+    for (int row = 0; row < ROWS; ++row) {
+        if (c[row].rain < FULL) continue;
+        c[row].sign = (uint8_t)random_below(SIGNS);
+        if (!in_clock(col, row - top) || c[row].tear > 77) continue;
+        c[row].clock = true;
+        c[row].lit = rain_ms;
+        c[row].leave = FOREVER;
+    }
+    int other = random_below(ROWS * 5);
+    if (other < ROWS && !c[other].clock) c[other].sign = (uint8_t)random_below(SIGNS);
+}
+
+// A new strip starts in this column, so that its part of the time is written
+// again soon.
+static void write_column(int col, int wait)
+{
+    streams[col].age = streams[col].span;
+    streams[col].due = rain_ms + wait;
+    streams[col].period = 62 + random_below(14);
+}
+
+static void loosen(int col, int row, int wait)
+{
+    struct cell *c = &cells[col][row];
+    if (c->clock && c->leave > rain_ms + wait) c->leave = rain_ms + wait;
+}
+
+// The letter of the time whose light is oldest, out of a few. Its neighbours
+// at the sides are still there, so that no stroke is lost as a whole.
+static bool oldest_letter(int top, int *at, int *height)
+{
+    int oldest = -1;
+    for (int i = 0; i < 32; ++i) {
+        int col = random_below(COLS), row = top + random_below(DIGIT_H);
+        const struct cell *c = &cells[col][row];
+        if (!c->clock || c->leave != FOREVER || rain_ms - c->lit <= oldest) continue;
+        bool alone = false;
+        for (int side = -1; side <= 1; side += 2)
+            if (in_clock(col + side, row - top) && (!c[side*ROWS].clock || c[side*ROWS].leave != FOREVER)) alone = true;
+        if (alone) continue;
+        oldest = rain_ms - c->lit;
+        *at = col;
+        *height = row;
+    }
+    return oldest >= 0;
+}
+
+// The lowest letter goes first and the others follow it.
+static void drop_line(int col, int from, int to, int top, int pace)
+{
+    if (col < 0 || col >= COLS) return;
+    for (int row = to; row >= from; --row)
+        if (row >= top && row < top + DIGIT_H) loosen(col, row, (to - row) * pace);
+    write_column(col, 500 + random_below(400));
+}
+
+static void drop_crumb(int col, int row, int top)
+{
+    for (int side = -1; side <= 1; ++side) {
+        int reach = side ? random_below(2) : 1 + random_below(2);
+        drop_line(col + side, row - reach, row + reach, top, 50);
+    }
+}
+
+static void drop_row(int row)
+{
+    for (int col = 0; col < COLS; ++col) {
+        if (part_of(col) == NO_PART) continue;
+        loosen(col, row, col * 11 + random_below(60));
+        if (random_below(2)) write_column(col, 300 + random_below(500));
+    }
+}
+
+static void let_go(int col)
+{
+    struct cell *c = cells[col];
+    for (int row = ROWS - 1; row >= 0; --row) {
+        c[row].tear = c[row].tear * (c[row].tear > 154 ? 205 : 222) / 256;
+        if (!c[row].clock || rain_ms < c[row].leave) continue;
+        c[row].clock = false;
+        c[row].tear = TEAR;
+        c[row].tear_sign = c[row].sign;
+        for (int i = 0; i < TEARS; ++i)
+            if (!tears[col][i].speed) {
+                tears[col][i] = (struct tear){ .y = row * ROW, .speed = 42 };
+                break;
+            }
+    }
+}
+
+static void run_down(int col, int top)
+{
+    for (int i = 0; i < TEARS; ++i) {
+        struct tear *t = &tears[col][i];
+        if (!t->speed) continue;
+        int from = t->y / ROW;
+        t->speed = t->speed < 376 ? t->speed + 29 : 405;
+        t->y += t->speed;
+        for (int row = from + 1; row <= t->y / ROW && row < ROWS; ++row) {
+            struct cell *c = &cells[col][row];
+            if (c->clock && in_clock(col, row - top)) c->lit = rain_ms; // Charged once more
+            else if (c->clock) c->leave = 0;
+            else {
+                c->tear = TEAR;
+                c->tear_sign = (uint8_t)random_below(SIGNS);
+            }
+        }
+        if (t->y >= ROWS * ROW) t->speed = 0;
+    }
+}
+
+static void rain_step(int top)
+{
+    rain_ms += RAIN_MS;
+    if (strcmp(rain_shown, rain_time)) {
+        // The old minute runs away, and rain writes the new one.
+        for (int col = 0; col < COLS; ++col) {
+            int part = part_of(col);
+            if (part == NO_PART || rain_shown[part] == rain_time[part]) continue;
+            for (int row = 0; row < ROWS; ++row)
+                if (!in_clock(col, row - top)) loosen(col, row, random_below(200));
+            write_column(col, random_below(300));
+        }
+        memcpy(rain_shown, rain_time, sizeof rain_shown);
+    }
+    if (rain_ms >= next_cue) {
+        static const int every[] = {130, 260, 130, 790};
+        next_cue = rain_ms + every[rain_way];
+        int col, row, kind = random_below(4);
+        if (rain_way == ACROSS) drop_row(top + DIGIT_H - 1 - cue*5 % DIGIT_H);
+        else if (!oldest_letter(top, &col, &row)) kind = 0;
+        else if (rain_way == TALL) drop_line(col, top, top + DIGIT_H - 1, top, 66);
+        else if (rain_way == LINES || kind > 1) drop_line(col, row - 1 - random_below(2), row + 1 + random_below(2), top, 50);
+        else if (kind) drop_crumb(col, row, top);
+        else drop_line(col, row, row, top, 0);
+        ++cue;
+    }
+    for (int col = 0; col < COLS; ++col) {
+        flow(col, top);
+        let_go(col);
+        run_down(col, top);
+    }
+}
+
+static void begin_rain(int top)
+{
+    mix_light();
+    memset(cells, 0, sizeof cells);
+    memset(tears, 0, sizeof tears);
+    rain_ms = cue = 0;
+    next_cue = FOREVER;
+    // It has rained for a while, and a shower is about to write the time.
+    char time[sizeof rain_time];
+    memcpy(time, rain_time, sizeof time);
+    memset(rain_time, 0, sizeof rain_time);
+    memset(rain_shown, 0, sizeof rain_shown);
+    for (int col = 0; col < COLS; ++col) {
+        struct stream *s = &streams[col];
+        start_stream(s);
+        s->age = random_below(s->span);
+        s->period = 57 + random_below(41);
+        s->due = random_below(s->period);
+        for (int row = ROWS - 1; row >= 0; --row) cells[col][row] = (struct cell){ .rain = feed(s), .sign = (uint8_t)random_below(SIGNS) };
+    }
+    memcpy(rain_time, time, sizeof time);
+    for (int i = 0; i < 6; ++i) rain_step(top);
+    next_cue = rain_ms + 2600;
     raining = true;
 }
 
-static void advance_drop(struct drop *d, uint32_t now)
+// What a cell shows, and how much of it glows around the letter.
+static int shine(int col, int row, int top, int *sign, int *glow, bool *time)
 {
-    if ((int32_t)(now - d->due) < 0) return;
-    memmove(d->green_ink+1, d->green_ink, ROWS-1);
-    memmove(d->glow+1, d->glow, ROWS-1);
-    feed(d, 0);
-    if (falling) memmove(d->letter+1, d->letter, ROWS-1);
-    int next = random_below(SIGNS);
-    for (int row = 0; row < ROWS; row++)
-        if (falling ? row == 0 : d->green_ink[row] < HEADS)
-            d->letter[row] = (next + row) % SIGNS;
-    if (!random_below(5)) {
-        // Keep the same primary pick and RNG sequence. If it is nearly
-        // black, try a second row in the visible middle of the stream.
-        int pair = random_below(ROWS * ROWS);
-        int row = pair % ROWS;
-        if (d->glow[row] && d->green_ink[row] >= HEADS) {
-            int other = pair / ROWS;
-            if (d->green_ink[row] == CLOCK_INK-1 && d->glow[other] &&
-                d->green_ink[other] > BODY && d->green_ink[other] < BODY+3)
-                row = other;
-            d->letter[row] = (d->letter[row] + 1 + random_below(SIGNS-1)) % SIGNS;
-        }
-    } else if (!falling && d->clock_rows) {
-        // Reuse random bits so a letter change never shifts the next stream.
-        unsigned row = (seed >> 8) % (ROWS * 8);
-        if (row < ROWS && (d->clock_rows & (1u << row)) &&
-            d->glow[row] >= CLOCK_INK+HEADS && d->green_ink[row] >= BODY)
-            d->letter[row] = (d->letter[row] + 1 + (seed >> 20) % (SIGNS-1)) % SIGNS;
+    const struct cell *c = &cells[col][row];
+    int light = c->rain;
+    *sign = c->sign;
+    *glow = light > FULL ? 218 : 0;
+    *time = c->clock;
+    // The rain steps back beside the time.
+    if (row >= top - 1 && row <= top + DIGIT_H && light < FULL) light = light * (light < 128 ? 5 : 8) / 13;
+    if (c->tear > light) {
+        light = c->tear;
+        *sign = c->tear_sign;
+        *glow = light > 179 ? 205 : 0;
+        *time = true;
     }
-    d->due += d->period;
-    if ((int32_t)(now - d->due) >= 0) d->due = now + d->period;
+    if (c->clock) {
+        int age = rain_ms - c->lit;
+        light = age < 2*RAIN_MS ? FLASH : 282 - 100 * (age < 5000 ? age : 5000) / 5000;
+        *sign = c->sign;
+        *glow = light;
+    }
+    return light;
 }
 
-// Recolour existing signs only. The small interior of each digit has a
-// lower green ceiling, leaving the space between numerals untouched.
-static int clock_ink(int col, int y, int green, int glow, int *shade)
+static void draw_rain(uint16_t *frame, int y0, int rows, int top)
 {
-    if (glow == green || !rain_time[0] || y < 0 || y >= 7) return green;
-    if (drops[col].colon) {
-        if (shade) *shade = col == 14 ? 3 : 1;
-        return y == 2 || y == 4 ? glow : green;
-    }
-    static const int offsets[] = {2, 8, 0, 17, 23};
-    int index = col < 8 ? 0 : col < 14 ? 1 : col < 23 ? 3 : 4;
-    int x = col - offsets[index], digit = rain_time[index] - '0';
-    if (x < 0 || x >= 5 || digit < 0 || digit > 9) return green;
-    const uint8_t *shape = rain_digits[digit];
-    int bit = 16 >> x;
-    if (shape[y] & bit) {
-        if (shade) {
-            // Treat exposed top and left edges as facing the light.
-            int dx = !!(shape[y] & (bit >> 1)) - !!(shape[y] & (bit << 1));
-            int dy = (y < 6 && (shape[y+1] & bit)) - (y > 0 && (shape[y-1] & bit));
-            int level = 2 + dx + dy + (y < 2) - (y > 4);
-            *shade = level < 0 ? 0 : level > 4 ? 4 : level;
+    static uint8_t sign[COLS][ROWS];
+    static bool time[COLS][ROWS];
+    static int16_t light[COLS][ROWS], lamp[COLS+2][ROWS+2], glow[COLS+2][ROWS+2];
+    for (int col = 0; col < COLS; ++col)
+        for (int row = 0; row < rows; ++row) {
+            int s, g;
+            light[col][row] = (int16_t)shine(col, row, top, &s, &g, &time[col][row]);
+            sign[col][row] = (uint8_t)s;
+            lamp[col+1][row+1] = (int16_t)(g > BLOOM ? g - BLOOM : 0);
         }
-        return glow;
-    }
-    if (green >= BODY && x > 0 && x < 4 && y > 0 && y < 6)
-        return green == BODY ? BODY+3 : BODY+4;
-    return green;
-}
-
-// Draw a one-pixel pulse around only the strokes that caught a head.
-// The 6 x 8 bold mark and its fringe fit the original 8 x 10 cell.
-static void pulse(uint16_t *cell, const uint8_t *mark, int phase)
-{
-    if (phase < 0 || phase >= HEADS+6) return;
-    int height = phase < HEADS ? 2 : 1;
-    // Borrow the third head colour for the rim on contact only.
-    uint16_t edge = rain_ink[phase < HEADS ? 2*HEADS+phase : BODY+1+(phase-HEADS)/2];
-    for (int y = 0; y < 7; y++)
-        for (int x = 0; x < 5; x++) {
-            if (!(mark[y] & (16 >> x))) continue;
-            uint16_t *p = cell + (y+1)*240 + x+1;
-            p[-240] = p[-239] = edge;
-            p[height*240] = p[height*240+1] = edge;
-            p[-1] = p[2] = edge;
-            if (height == 2) p[239] = p[242] = edge;
+    for (int row = rows; row <= ROWS; ++row)
+        for (int col = 0; col < COLS + 2; ++col) lamp[col][row+1] = glow[col][row+1] = 0;
+    for (int col = 1; col <= COLS; ++col)
+        for (int row = 1; row <= rows; ++row) {
+            int near = lamp[col-1][row] + lamp[col+1][row] + lamp[col][row-1] + lamp[col][row+1];
+            int far = lamp[col-1][row-1] + lamp[col+1][row-1] + lamp[col-1][row+1] + lamp[col+1][row+1];
+            glow[col][row] = (int16_t)((lamp[col][row]*49 + near*17 + far*9) / 256);
         }
-}
-
-// A settled letter can lean one pixel for a few fade steps. Pick the
-// direction once per sign without advancing the stream generator.
-static int shimmer(int col, int y, int sign, int kind)
-{
-    uint32_t key = (1u + col + COLS*(y + 7*sign)) * 0x9e3779b1u;
-    int start = CLOCK_INK + HEADS + 6 + (key >> 16) % 12;
-    if (!(key & (1u << 29)) || kind < start || kind >= start + 4) return 0;
-    // By now the pulse is gone and the bold glyph has a free pixel on each side.
-    static const int offsets[] = {-1, 1, -240, 240};
-    return offsets[key >> 30];
+    for (int y = 0; y < rows * CELL_H; ++y) {
+        uint16_t *to = frame + (y0 + y) * 240;
+        int row = y / CELL_H, line = y % CELL_H;
+        // Between the middles of four cells, so that the glow has no edges.
+        int v = 2*line + 1 - CELL_H, other = v < 0 ? row : row + 2, far = v < 0 ? -v : v;
+        int soft[COLS+2];
+        for (int col = 0; col < COLS + 2; ++col)
+            soft[col] = glow[col][row+1] * (2*CELL_H - far) + glow[col][other] * far;
+        for (int col = 0; col < COLS; ++col, to += CELL_W) {
+            unsigned bits = line < 7 && light[col][row] ? rain_marks[sign[col][row]][line] : 0;
+            int here = soft[col+1], left = soft[col], right = soft[col+2];
+            if (!(bits | (unsigned)here | (unsigned)left | (unsigned)right)) {
+                memset(to, 0, CELL_W * sizeof *to);
+                continue;
+            }
+            for (int x = 0; x < CELL_W; ++x) {
+                int u = 2*x + 1 - CELL_W, away = u < 0 ? -u : u;
+                int i = (here * (2*CELL_W - away) + (u < 0 ? left : right) * away) / (4*CELL_W*CELL_H);
+                bool ink = bits & (16U >> x);
+                if (ink) i += light[col][row];
+                to[x] = rain_light[!ink || time[col][row]][i < LIGHTS ? i : LIGHTS - 1];
+            }
+        }
+    }
 }
 
 static void rain(uint16_t *frame, uint32_t now, bool cover)
 {
-    if (!raining) begin_rain(now);
-    int rows = cover ? 24 : ROWS;
-    int y0 = cover ? 0 : 28;
-    memset(frame + y0*240, 0, rows*10*240*sizeof(*frame));
-    for (int col = 0; col < COLS; col++) {
-        struct drop *d = &drops[col];
-        advance_drop(d, now);
-        d->clock_rows = 0;
-        int base = cover ? 14 : 15;
-        if (drip.col == col && (base != drip.base || falling || !rain_time[0] ||
-                               d->green_ink[base] < HEADS)) drip.col = -1;
-        // Capture two or three connected letters lit by the same pass.
-        if (drip.col < 0 && !falling && now - drip.born >= 1100 &&
-            d->green_ink[base+7] < HEADS && clock_ink(col, 6, 0, 1, NULL) &&
-            clock_ink(col, 5, 0, 1, NULL)) {
-            drip.col = col;
-            drip.base = base;
-            drip.count = clock_ink(col, 4, 0, 1, NULL) ? 3 : 2;
-            drip.peak = d->green_ink[base+7];
-            for (int k = 0; k < drip.count; k++) drip.signs[k] = d->letter[base-k];
-            drip.born = now;
-        }
-        // Flare at rest for two frames, then accelerate into the rain.
-        static const uint8_t path[] = {0,0,1,1,2,2,3,4,5,6,7,8,9,10,11,12};
-        unsigned age = (now - drip.born) / RAIN_MS;
-        int tip = drip.col == col && age < COUNT(path) ? base + path[age] : -1;
-        for (int row = 0; row < rows; row++) {
-            if (!d->glow[row]) continue;
-            // Blank just the spacer between the dots, even during a head pass.
-            if (d->colon && rain_time[0] && row == base-3) continue;
-            int shade = 2;
-            int kind = clock_ink(col, row - (base-6), d->green_ink[row], d->glow[row], &shade);
-            int sign = d->letter[row];
-            int behind = tip-row, source = base-row;
-            if (drip.col == col && behind >= 0 && behind < drip.count) {
-                sign = drip.signs[behind];
-                kind = CLOCK_INK + (behind == 0 ? drip.peak : behind == 1 ? 5 : 12);
-            } else if (drip.col == col && source >= 0 && source < drip.count &&
-                       d->green_ink[row] >= HEADS &&
-                       (d->glow[row] < CLOCK_INK || d->glow[row] >= CLOCK_INK+HEADS+2)) {
-                // Fade each vacated spot as the last letter passes it.
-                int fade = (int)age - 2*(drip.count-source);
-                if (fade < 0 || fade >= 4) continue;
-                sign = drip.signs[source];
-                kind = fade < 3 ? (int)COUNT(rain_ink)-3+fade : BODY+3;
-            } else if (row > base && behind >= drip.count && behind < 5 && kind >= BODY) {
-                kind = behind == 2 ? 2*HEADS + drip.peak : BODY + behind-3;
-            } else if (kind >= CLOCK_INK+HEADS) {
-                d->clock_rows |= 1u << row;
-            }
-            bool settled = (d->clock_rows & (1u << row)) != 0;
-            if (settled) {
-                // Match PhoneRain.texture. Persist the tone until the glyph changes.
-                int grain = (sign*3 + col*5 + row - (base-6)) & 7;
-                if (grain < 2 && shade < 4) ++shade;
-                if (grain == 7 && shade > 0) --shade;
-            }
-            uint16_t colour = settled ? rain_shades[shade][kind] : rain_ink[kind];
-            const uint8_t *mark = rain_marks[sign];
-            // Tips gain one vertical pixel of light, even through digits.
-            bool head = kind < HEADS || (kind >= CLOCK_INK && kind < CLOCK_INK+HEADS);
-            uint16_t *cell = frame + (y0 + row*10)*240 + col*8;
-            pulse(cell, mark, kind-CLOCK_INK);
-            if (settled && !falling) cell += shimmer(col, row - (base-6), sign, kind);
-            for (int v = 0; v < 7; v++) {
-                uint16_t *dst = cell + (1+v)*240 + 1;
-                // Terminal bold adds one horizontal pixel to the same
-                // glyph, entirely inside its original 8 x 10 cell.
-                unsigned bits = mark[v] << 1;
-                if (kind >= CLOCK_INK) bits |= bits >> 1;
-                for (int u = 0; u < 6; u++)
-                    if (bits & (32 >> u)) {
-                        dst[u] = colour;
-                        if (head) dst[u+240] = colour;
-                    }
-            }
-        }
+    int rows = cover ? 30 : ROWS, top = cover ? 9 : 10;
+    if (!raining) {
+        seed = (seed ^ now) | 1;
+        begin_rain(top);
+        rain_at = now;
     }
+    int steps = (int)(now - rain_at + RAIN_MS/2) / RAIN_MS;
+    rain_at += (uint32_t)steps * RAIN_MS;
+    for (int i = steps < 64 ? steps : 64; i > 0; --i) rain_step(top);
+    draw_rain(frame, cover ? 0 : 30, rows, top);
 }
-#endif

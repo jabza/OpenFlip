@@ -9,9 +9,14 @@ CC := $(WORK)/rootfs/host/bin/arm-linux-gcc
 SYSTEMD := $(WORK)/rootfs/staging/usr/lib/libsystemd.so
 SQLITE := $(WORK)/rootfs/staging/usr/lib/libsqlite3.so
 PHONE := $(WORK)/openflip-phone
-SRC := native/shell.c native/ui.c $(wildcard native/tools/*.c) native/handset.c native/cover.c native/power.c \
-       $(addprefix native/phone/,client.c link.c records.c match.c) \
-       $(wildcard native/vt323_*.c native/ink_*.c)
+# The same screens make two programs. The one for the phone talks to its services.
+# The test program simulates them, so it also runs in the emulator.
+TEST := $(OPENFLIP_NATIVE_BINARY)-test
+REAL := native/platform-fake.c native/phone/link.c native/phone/records.c
+FAKE := native/os-test.c native/platform-fake.c native/phone/fake.c
+SRC := $(filter-out native/wifi-%.c native/platform%.c native/os-test.c,$(wildcard native/*.c)) \
+       $(wildcard native/tools/*.c native/ui/*.c) native/phone/match.c \
+       native/update/client.c native/update/fake.c native/update/label.c
 FLAGS := -std=c11 -Wall -Wextra -Werror -Os -I$(LVGL) -I$(WORK) -Inative \
          -DLV_CONF_INCLUDE_SIMPLE -DLV_LVGL_H_INCLUDE_SIMPLE
 ifeq ($(WEB_RAM),1)
@@ -29,18 +34,21 @@ QR_LIB := $(QR)/libquirc.a
 $(OBJ)/qr/camera.o $(OBJ)/qr/decoder.o: $(QR_LIB) | $(OBJ)/qr
 $(QR_LIB): scripts/qr-build.sh
 	bash $< "$(realpath $(WORK)/rootfs)/.." "$(QR)"
-$(OBJ)/wifi-setup.o: $(WORK)/brand.h
 endif
 OBJS := $(patsubst native/%.c,$(OBJ)/%.o,$(SRC))
+REAL_OBJS := $(patsubst native/%.c,$(OBJ)/%.o,$(REAL))
+FAKE_OBJS := $(patsubst native/%.c,$(OBJ)/%.o,$(FAKE))
 # The phone service is a program of its own. It shares two files with the shell.
 PHONE_SRC := $(addprefix native/phone/,status.c calls.c texts.c store.c data.c device.c records.c match.c)
 PHONE_OBJS := $(patsubst native/%.c,$(OBJ)/%.o,$(PHONE_SRC))
 
 .PHONY: shell
-shell: $(OPENFLIP_NATIVE_BINARY) $(PHONE)
+shell: $(OPENFLIP_NATIVE_BINARY) $(TEST) $(PHONE)
 
-$(OPENFLIP_NATIVE_BINARY): $(OBJS) $(LIB) $(SYSTEMD) $(SQLITE) $(QR_LIB)
-	$(CC) -s $(OBJS) $(LIB) $(QR_LIB) $(THREADS) -lm -lsystemd -lsqlite3 -o $@
+$(OPENFLIP_NATIVE_BINARY): $(REAL_OBJS)
+$(TEST): $(FAKE_OBJS)
+$(OPENFLIP_NATIVE_BINARY) $(TEST): $(OBJS) $(LIB) $(SYSTEMD) $(SQLITE) $(QR_LIB)
+	$(CC) -s $(filter %.o,$^) $(LIB) $(QR_LIB) $(THREADS) -lm -lsystemd -lsqlite3 -o $@
 
 $(PHONE): $(PHONE_OBJS) $(SYSTEMD) $(SQLITE)
 	$(CC) -s $(PHONE_OBJS) -lsystemd -lsqlite3 -o $@
@@ -50,19 +58,18 @@ $(PHONE): $(PHONE_OBJS) $(SYSTEMD) $(SQLITE)
 $(SYSTEMD) $(SQLITE) &:
 	$(MAKE) -C "$(WORK)/rootfs" systemd sqlite staging-finalize
 
-$(WORK)/brand.h: scripts/brand-header.py simulator/brand.js
-	python3 $< > $@.tmp && mv $@.tmp $@
-
 $(WORK)/web-tools.h: scripts/web-tools-header.py simulator/web-tools.js
 	python3 $< > $@.tmp && mv $@.tmp $@
 
-$(OBJ) $(OBJ)/phone $(OBJ)/probe $(OBJ)/qr $(OBJ)/tools:
+$(OBJ) $(OBJ)/phone $(OBJ)/probe $(OBJ)/qr $(OBJ)/tools $(OBJ)/ui $(OBJ)/update:
 	mkdir -p "$@"
 
-$(OBJ)/shell.o: $(WORK)/brand.h $(WORK)/web-tools.h
+$(OBJ)/shell.o $(OBJ)/tools.o: $(WORK)/web-tools.h
+$(patsubst native/%.c,$(OBJ)/%.o,$(wildcard native/ui/*.c)): | $(OBJ)/ui
 $(patsubst native/%.c,$(OBJ)/%.o,$(wildcard native/phone/*.c)): $(SYSTEMD) $(SQLITE) | $(OBJ)/phone
+$(OBJ)/update/client.o $(OBJ)/update/fake.o $(OBJ)/update/label.o: $(SYSTEMD) | $(OBJ)/update
 $(patsubst native/%.c,$(OBJ)/%.o,$(wildcard native/tools/*.c)): | $(OBJ)/tools
 $(OBJ)/%.o: native/%.c scripts/native.mk $(CC) $(WORK)/rootfs/host/share/buildroot/toolchainfile.cmake | $(OBJ)
 	$(CC) $(FLAGS) -MMD -MP -c $< -o $@
 
--include $(OBJS:.o=.d) $(PHONE_OBJS:.o=.d)
+-include $(OBJS:.o=.d) $(REAL_OBJS:.o=.d) $(FAKE_OBJS:.o=.d) $(PHONE_OBJS:.o=.d)

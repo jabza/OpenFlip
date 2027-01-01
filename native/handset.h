@@ -19,8 +19,10 @@ void handset_digit_holds(bool enabled);
 enum handset_key handset_poll(int timeout_ms);
 /* A readable or disconnected peer wakes the caller with HS_NONE. */
 enum handset_key handset_poll_with_fd(int timeout_ms, int peer);
-/* Borrow both descriptors for one wait. Keypad and lid events take priority. */
-enum handset_key handset_poll_with_peers(int timeout_ms, int web, struct pollfd phone);
+/* Borrow the browser's descriptor and those of the services for one wait.
+ * Keypad and lid events take priority. */
+enum { HANDSET_SERVICES = 4 };
+enum handset_key handset_poll_with_peers(int timeout_ms, int web, const struct pollfd *services, int count);
 /* A complete 240 x 320 RGB565 frame, or NULL to clear the inner screen. */
 int handset_draw(const uint16_t *pixels);
 void handset_close(void);

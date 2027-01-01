@@ -190,22 +190,13 @@ here keeps it awake.
 
 ## Device Info
 
-The systemd shell still reads [Phone1](../native/phone/client.c) with an older,
-smaller client for this page when running an interactive session. Open **Tools →
-Device info**. A known snapshot with no ModemManager owner shows **Modem service
-offline**. With a modem present, the page can show SIM state, network
-registration and recent signal quality. Missing readings display as `--`. A
-genuine 0% is distinct from an unknown signal. The header and battery rows keep
-their voltage warnings. No phone status fields are added to USB reports.
+The shell reads everything through [link.c](../native/phone/link.c). **Settings >
+About** shows the SIM, the network and its signal. Missing readings show as `--`.
+No phone status is added to USB reports.
 
-The client watches for name changes and sends one asynchronous `GetStatus` to
-the existing unique owner, with activation disabled. Further changes arrive
-through `StatusChanged`. A newer signal cancels a pending read. Loss of
-ownership or invalid data replaces the readings with **Phone status unknown**.
-If the bus disconnects, the shell retries after five seconds. The keypad and lid
-share a poll with the web socket and the bus, including its write readiness and
-deadlines. A status change redraws only a visible Device Info page and cannot
-wake the cover.
+If the bus disconnects, the shell asks again after five seconds. The keypad and
+lid share a poll with the web socket and the bus, and keys always go first. The
+[input priority check](../tests/handset-poll.c) covers that.
 
 The systemd binary links libsystemd. The static stock kit and UI-only initramfs
 use `OPENFLIP_NO_SYSTEM_BUS` and have no D-Bus dependency.
@@ -218,7 +209,6 @@ cc -std=c11 -fsanitize=address,undefined tests/phone-records.c native/phone/matc
 mkdir /tmp/records.d && /tmp/records /tmp/records.d
 /usr/bin/python3.12 -B tests/phone-modem.py
 /usr/bin/python3.12 -B tests/phone-status.py
-/usr/bin/python3.12 -B tests/phone-client.py
 ```
 
 [phone-modem.py](../tests/phone-modem.py) runs the service and `link.c` with
@@ -237,8 +227,6 @@ also depends on the flash and wasn't tested.
 ModemManager and the policy for each role, against both the well-known and the
 unique name. A timeout doesn't count as a refusal. With the Buildroot tree in
 `WORK` it also runs the ARM self-test and uses the staged image.
-[phone-client.py](../tests/phone-client.py) needs that tree. It covers the older
-client and the [input priority check](../tests/handset-poll.c).
 
 ## Isolated ARM system test
 

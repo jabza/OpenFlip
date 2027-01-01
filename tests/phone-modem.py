@@ -1292,6 +1292,9 @@ def configure(temp, *, policy=True):
 def build(temp):
     subprocess.run(["cc", *CFLAGS, *SERVICE, "-lsystemd", "-lsqlite3", "-o", temp / "openflip-phone"], check=True)
     subprocess.run([temp / "openflip-phone", "--self-test"], check=True)
+    # A busy bus must never hold up the keys.
+    subprocess.run(["cc", *CFLAGS, REPO / "tests/handset-poll.c", "-o", temp / "handset-poll"], check=True)
+    subprocess.run([temp / "handset-poll"], check=True, timeout=5)
     so = temp / "link.so"
     subprocess.run(["cc", *CFLAGS, "-fPIC", "-shared", f'-DPHONE_RECORDS="{temp}/state/records.db"',
                     *LINK, "-lsystemd", "-lsqlite3", "-o", so], check=True)

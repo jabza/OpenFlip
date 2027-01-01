@@ -7,13 +7,13 @@ static int64_t elapsed, started;
 
 static enum app_action key(enum handset_key k, int64_t now)
 {
-    if (k == HS_OK || k == HS_RIGHT_SOFT) {
+    if (k == HS_OK) {
         if (running) elapsed += now - started;
         else started = now;
         running = !running;
         return APP_DRAW;
     }
-    if (k == HS_HASH && !running && elapsed) {
+    if (k == HS_RIGHT_SOFT && !running && elapsed) {
         elapsed = 0;
         return APP_DRAW;
     }
@@ -22,15 +22,14 @@ static enum app_action key(enum handset_key k, int64_t now)
 
 static void draw(int64_t now)
 {
-    unsigned tenths = (unsigned)(((elapsed + (running ? now - started : 0)) / 100) % 60000);
-    char text[16];
-    center(50, "STOPWATCH", &vt323_22, colors->accent);
+    unsigned tenths = (unsigned)(((elapsed + (running ? now - started : 0)) / 100) % 360000);
+    char text[24];
     snprintf(text, sizeof text, "%02u:%02u", tenths/600 % 100, tenths/10 % 60);
-    center(110, text, &vt323_64, colors->ink);
-    snprintf(text, sizeof text, ".%u s", tenths % 10);
-    center(180, text, &vt323_18, colors->accent);
-    if (!running && elapsed) center(215, "# Reset", &vt323_18, colors->ink);
-    ui_keys(minimal ? "Back" : "BACK", NULL, running ? "PAUSE" : elapsed ? "RESUME" : "START");
+    int y = ui_text(0, 96, UI_W, UI_CENTRE, UI_DIGITS, UI_INK, text);
+    if (tenths >= 60000) snprintf(text, sizeof text, "+%u min  .%u s", tenths/60000 * 100, tenths % 10);
+    else snprintf(text, sizeof text, ".%u s", tenths % 10);
+    ui_text(0, y + 12, UI_W, UI_CENTRE, UI_BODY, UI_MUTED, text);
+    ui_keys("Back", running ? "Pause" : elapsed ? "Resume" : "Start", !running && elapsed ? "Reset" : NULL);
 }
 
 static int64_t next(int64_t now) { return running ? now + 100 : APP_IDLE; }

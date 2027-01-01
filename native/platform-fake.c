@@ -1,8 +1,13 @@
+#define _POSIX_C_SOURCE 200809L
 // Nothing is saved, played or woken. For the PC build and the simulator.
 #include "platform.h"
 #include <stdlib.h>
 #include <string.h>
 #include <time.h>
+
+// The simulator keeps files in the browser and has time zones of its own.
+void (*fake_saved)(const char *name, const void *data, int size);
+__attribute__((weak)) void fake_zone(const char *name) { (void)name; }
 
 static struct file { char name[24]; void *data; int size; } files[16];
 
@@ -34,6 +39,7 @@ bool store_save(const char *name, const void *data, int size)
     strcpy(f->name, name);
     f->data = copy;
     f->size = size;
+    if (fake_saved) fake_saved(name, data, size);
     return true;
 }
 
@@ -44,8 +50,44 @@ int64_t wall_clock(int64_t now)
     return fake_wall_offset ? now + fake_wall_offset : (int64_t)time(NULL) * 1000;
 }
 
+static int64_t since_start(void)
+{
+    struct timespec t;
+    clock_gettime(CLOCK_MONOTONIC, &t);
+    return (int64_t)t.tv_sec * 1000 + t.tv_nsec / 1000000;
+}
+int64_t (*fake_now)(void) = since_start; // A script runs on a clock of its own.
+bool clock_set(int64_t wall_ms)
+{
+    fake_wall_offset = wall_ms - fake_now();
+    return true;
+}
+void zone_set(const char *rule, const char *name)
+{
+    fake_zone(name);
+#ifdef __wasm__
+    (void)rule;
+#else
+    setenv("TZ", rule, 1);
+    tzset();
+#endif
+}
+
 enum alert fake_alert;
+int fake_plays;
 int64_t fake_wake;
-void alert_play(enum alert alert) { if (alert >= fake_alert) fake_alert = alert; }
+void alert_play(enum alert alert) 
+{
+    if (alert < fake_alert) return;
+    fake_alert = alert;
+    ++fake_plays;
+}
 void alert_stop(void) { fake_alert = ALERT_NONE; }
+bool fake_torch;
+void torch_set(bool on) { fake_torch = on; }
 void wake_at(int64_t wall_ms) { fake_wake = wall_ms; }
+
+void random_bytes(void *out, int size)
+{
+    for (unsigned char *p = out; size--; ++p) *p = (unsigned char)(rand() >> 4);
+}

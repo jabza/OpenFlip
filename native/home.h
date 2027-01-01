@@ -1,0 +1,19 @@
+// Home, the cover, the lock screen's clock and the tool that each key opens.
+#pragma once
+#include <stdbool.h>
+#include <stdint.h>
+
+enum home_key { HOME_UP, HOME_LEFT, HOME_RIGHT, HOME_SOFT, HOME_KEYS };
+int home_key_tool(enum home_key key);               // tool_at() index, or -1
+void home_key_set(enum home_key key, const char *id);
+
+// Time as the owner wants it, or "--:--" before the clock is set.
+void clock_text(char *out, int size, int64_t now);
+void date_text(char *out, int size, int64_t now); // "Fri 01 Jan"
+
+void home_zone(int id);              // A city by its saved number
+const char *home_zone_city(int id);
+
+int home_clock(int y, int64_t now);  // Large time with the date. Returns the y below.
+enum { ALERTS_H = 30 };
+bool home_alerts(int bottom);        // One line: missed calls and new messages
