@@ -169,7 +169,8 @@ class PhoneRain extends FullRain {
     c.colon = c === this.columns[14] || c === this.columns[15];
     c.greenInk = new Uint8Array(this.rows);
     c.glow = new Uint8Array(this.rows);
-    c.period = 74 + this.random(53);
+    // Keep the same relative pace per column, with a 70 ms minimum.
+    c.period = Math.round((74 + this.random(53)) * 94 / 100);
     c.due = (now + this.random(c.period)) >>> 0;
     this.startTrail(c);
     c.age = this.random(c.span);
@@ -186,6 +187,10 @@ class PhoneRain extends FullRain {
       c.greenInk.copyWithin(1,0);
       c.glow.copyWithin(1,0);
       this.feed(c, 0);
+      // A head can refill the detached strip between two canvas draws.
+      // Retire it on the actual step so it cannot erase the new trail.
+      if (c === this.columns[this.drip.col] && c.greenInk[this.drip.base] < PhoneRain.heads)
+        this.drip.col = -1;
       const count = OPENFLIP_MATRIX.marks.length;
       if (this.falling) c.sign.copyWithin(1,0);
       const next = this.random(count);

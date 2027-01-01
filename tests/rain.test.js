@@ -46,7 +46,9 @@ test('columns keep independent rates and each new head picks a brightness', () =
   const rain = new PhoneRain(30,26);
   rain.start(0);
   const periods = rain.columns.map(c => c.period);
-  assert.ok(Math.min(...periods) >= 74 && Math.max(...periods) <= 126);
+  assert.ok(Math.min(...periods) >= 70 && Math.max(...periods) <= 118);
+  const meanRate = periods.reduce((sum, ms) => sum + 1000/ms, 0) / periods.length;
+  assert.ok(meanRate > 11 && meanRate < 11.5, 'seeded mean rows per second');
   assert.ok(Math.max(...periods) - Math.min(...periods) >= 40);
   const peaks = new Set();
   for (let ms = 0; ms < 12000; ms += 66) {
@@ -364,15 +366,19 @@ test('intense heads travel through the digits and leave a softer green trail', (
     assert.ok(green(peak) - body >= 18, 'separate even the dimmest head from the brightest trail');
     assert.ok(green(hit) >= 60 && green(hit) > green(peak));
   }
-  // Keep the four contact colours and ease into a slightly cooler green.
+  // Preserve the four contact colours. A fading letter needs stronger
+  // green than blue, even on the brightest facet of a digit.
   assert.deepEqual(Array.from(ink.slice(PhoneRain.clockInk, PhoneRain.clockInk + PhoneRain.heads)),
     ['8cff83','7ffb7a','72f774','65f370']);
   const trail = ink.slice(PhoneRain.clockInk + PhoneRain.heads);
   for (const [i,shade] of trail.entries()) {
     const [r,g,b] = Buffer.from(shade, 'hex');
-    assert.ok(g > r && g > b && Math.abs(b-r) <= 22);
-    if (i < 3) assert.ok(r > b, 'retain the head tint at first');
-    if (i >= 6) assert.ok(b > r && b-r <= 12, 'cool the afterglow slightly');
+    assert.ok(g > r && r > b && r-b <= 26, 'green afterglow without a blue cast');
+    if (i >= 6) assert.ok(r/g < 0.44 && b/g < 0.34, 'saturated green midtones');
+    for (let level = 0; level < 5; level++) {
+      const pixel = rgb565(PhoneRain.tint(shade, level));
+      assert.ok((pixel >> 11) >= (pixel & 31), 'no blue cast after RGB565 conversion');
+    }
   }
   // A tip energises only a stroke. The holes in 00:00 and the
   // surrounding cells keep the ordinary tip brightness.
@@ -383,10 +389,11 @@ test('intense heads travel through the digits and leave a softer green trail', (
 });
 
 test('a connected strip peels off, fades and refills on both panels', () => {
-  let darkGap = false, immediateRefill = false;
-  for (const cover of [false,true]) {
+  let darkGap = false, immediateRefill = false, interrupted = false, fullFade = false;
+  // Long pause, empty tail during the fade, and a closely following head.
+  for (const cover of [false,true]) for (const start of [0,26,110]) {
     const rain = new PhoneRain(30,26), base = cover ? 14 : 15;
-    rain.start(0);
+    rain.start(start);
     rain.tile = {};
     const grid = Array.from({length:30}, () => Array(26));
     const ctx = {
@@ -396,12 +403,12 @@ test('a connected strip peels off, fades and refills on both panels', () => {
       }
     };
     let source, released, followed = false, refilled = false;
-    for (let ms = 0; ms < 6000; ms += 66) {
+    for (let ms = start; ms < start + 6000; ms += 66) {
       rain.move(ms);
       rain.drawHome(ctx, '09:41', cover);
       const {col,born} = rain.drip;
       if (!released && col >= 0) {
-        assert.ok(ms >= 1100);
+        assert.ok(ms - start >= 1100);
         const c = rain.columns[col];
         const head = grid[col][base];
         assert.ok(c.glow[base] >= PhoneRain.clockInk+PhoneRain.heads);
@@ -427,10 +434,17 @@ test('a connected strip peels off, fades and refills on both panels', () => {
       if (fade < 0) continue;
       if (fade < 4) {
         const after = grid[source][base];
+        if (!rain.columns[source].glow[base]) {
+          // A gap in the rain always wins, even during an afterimage.
+          assert.equal(after, null);
+          interrupted = true;
+          continue;
+        }
         assert.equal(after.sign, strip[n-1].sign);
         const brightness = rgb565(ink[after.ink]);
         assert.ok(brightness < released.previous);
         released.previous = brightness;
+        if (fade === 3) fullFade = true;
         continue;
       }
       // A close pair can put the next head on the first frame after
@@ -448,5 +462,5 @@ test('a connected strip peels off, fades and refills on both panels', () => {
     }
     assert.ok(followed && refilled);
   }
-  assert.ok(darkGap && immediateRefill);
+  assert.ok(darkGap && immediateRefill && interrupted && fullFade);
 });

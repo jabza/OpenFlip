@@ -91,7 +91,9 @@ static void begin_rain(uint32_t now)
         struct drop *d = &drops[i];
         d->clock_rows = 0;
         d->colon = i == 14 || i == 15;
-        d->period = 74 + random_below(53);
+        // Keep each column's relative pace. The fastest step (70 ms)
+        // still leaves time for a whole 66 ms frame.
+        d->period = ((74 + random_below(53)) * 94 + 50) / 100;
         d->due = now + random_below(d->period);
         start_trail(d);
         d->age = random_below(d->span);
