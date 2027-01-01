@@ -496,7 +496,9 @@ static bool command(const char *text)
     case 'v':
         if (strcmp(value, "240x260") && strcmp(value, "240x320")) return false;
         height = atoi(strchr(value, 'x') + 1);
-        return wpe_toplevel_resize(wpe_view_get_toplevel(surface()), WEB_WIDTH, height);
+        // False if it has this size already, as for each page after the first.
+        wpe_toplevel_resize(wpe_view_get_toplevel(surface()), WEB_WIDTH, height);
+        return true;
     case 'z':
         if (*end || number < 50 || number > 200) return false;
         webkit_web_view_set_zoom_level(web, number / 100.0);
