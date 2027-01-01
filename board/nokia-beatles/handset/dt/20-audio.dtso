@@ -1,0 +1,39 @@
+// SPDX-License-Identifier: GPL-2.0
+/dts-v1/;
+/plugin/;
+
+/* The pinned tree already has the whole sound card: the DSP services, both
+ * halves of the codec, the headset jack and the links for media and calls.
+ * Only its two Bluetooth call ports have numbers, 136 and 137, that Linux
+ * gives to other ports. With those the card does not register at all. Use
+ * INTERNAL_BT_SCO_RX 149 and INTERNAL_BT_SCO_TX 150 from our patch 0216.
+ * Phandle 0x3e is the q6afe "dais" node. tests/audio-guest.py checks this. */
+/ {
+	fragment@0 {
+		target-path = "/soc@0/remoteproc@4080000/smd-edge/apr/apr-service@4/dais/dai@136";
+		__overlay__ {
+			reg = <149>;
+		};
+	};
+
+	fragment@1 {
+		target-path = "/soc@0/remoteproc@4080000/smd-edge/apr/apr-service@4/dais/dai@137";
+		__overlay__ {
+			reg = <150>;
+		};
+	};
+
+	fragment@2 {
+		target-path = "/soc@0/sound@7702000/dai-link-bt-sco-rx/cpu";
+		__overlay__ {
+			sound-dai = <0x3e 149>;
+		};
+	};
+
+	fragment@3 {
+		target-path = "/soc@0/sound@7702000/dai-link-bt-sco-tx/cpu";
+		__overlay__ {
+			sound-dai = <0x3e 150>;
+		};
+	};
+};

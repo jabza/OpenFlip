@@ -1,0 +1,43 @@
+From: OpenFlip <openflip@localhost>
+Subject: [PATCH] ASoC: apq8016_sbc: no digital boost on the Nokia 2720 Flip
+
+The playback volumes of the codec go up to +40 dB, and the browser's user must
+be in the audio group to play sound. Hold them at 0 dB in the kernel for this
+board, as sc8280xp does for the ThinkPad X13s.
+
+Untested on the phone.
+Source: OpenFlip. Licence: GPL-2.0, as the files it changes.
+---
+ sound/soc/qcom/apq8016_sbc.c | 15 +++++++++++++++
+ 1 file changed, 15 insertions(+)
+
+diff --git a/sound/soc/qcom/apq8016_sbc.c b/sound/soc/qcom/apq8016_sbc.c
+index 3023cf180..99b54e47d 100644
+--- a/sound/soc/qcom/apq8016_sbc.c
++++ b/sound/soc/qcom/apq8016_sbc.c
+@@ -182,10 +182,25 @@ static int qdsp6_dai_get_lpass_id(struct snd_soc_dai *cpu_dai)
+ 	}
+ }
+ 
++/*
++ * These reach +40 dB and any program in the audio group can write them. 84 is
++ * 0 dB. Above it a loud sound only clips, which heats the 2720 Flip's small
++ * speaker and hurts an ear at the earpiece.
++ */
++static void nokia_beatles_limit_volume(struct snd_soc_card *card)
++{
++	snd_soc_limit_volume(card, "RX1 Digital Volume", 84);
++	snd_soc_limit_volume(card, "RX2 Digital Volume", 84);
++	snd_soc_limit_volume(card, "RX3 Digital Volume", 84);
++}
++
+ static int msm8916_qdsp6_dai_init(struct snd_soc_pcm_runtime *rtd)
+ {
+ 	struct snd_soc_dai *cpu_dai = snd_soc_rtd_to_cpu(rtd, 0);
+ 
++	if (cpu_dai->id == PRIMARY_MI2S_RX && of_machine_is_compatible("nokia,beatles"))
++		nokia_beatles_limit_volume(rtd->card);
++
+ 	snd_soc_dai_set_fmt(cpu_dai, SND_SOC_DAIFMT_BP_FP);
+ 	return apq8016_dai_init(rtd, qdsp6_dai_get_lpass_id(cpu_dai));
+ }
