@@ -1,6 +1,7 @@
 #!/usr/bin/env python3
-"""Cross-compile the WPE 2.0 smoke or Web Tool host using the Ubuntu ARM probe or a Buildroot SDK."""
+"""Cross-compile the WPE 2.0 smoke, media or Web Tool host using the Ubuntu ARM probe or a Buildroot SDK."""
 import argparse
+import base64
 import json
 import os
 from pathlib import Path
@@ -81,13 +82,19 @@ def main():
     parser.add_argument("--sdk", type=Path, default=os.environ.get("WEB_SDK") or None,
                         help="Buildroot output or host directory (default WEB_SDK, otherwise Ubuntu ARM probe)")
     parser.add_argument("--tool", action="store_true", help="build the Web Tool host instead of the smoke host")
+    parser.add_argument("--media", type=Path, metavar="WEBM",
+                        help="build the HTML video test around this clip (requires the playback engine)")
     parser.add_argument("--link", "--output", type=Path, metavar="BINARY",
                         help="also link against a completed WPE build and write BINARY")
     args = parser.parse_args()
+    if args.tool and args.media:
+        parser.error("Choose --tool or --media")
     source, build = pinned_build(parser)
     config = (build / "cmakeconfig.h").read_text().splitlines()
     playback = all(f"#define {key} 1" in config for key in
                    ("USE_GSTREAMER", "ENABLE_VIDEO", "ENABLE_MEDIA_SOURCE"))
+    if args.media and not playback:
+        parser.error("--media needs the playback engine")
     for feature in ("2022_GLIB_API", "WPE_PLATFORM_HEADLESS", "BUBBLEWRAP_SANDBOX", "WEBASSEMBLY"):
         if f"#define ENABLE_{feature} 1" not in config:
             parser.error(f"WPE needs ENABLE_{feature}")
@@ -151,6 +158,11 @@ def main():
                                                cwd=ROOT)
             (temp / "web-tools.h").write_bytes(manifest)
             sources = [web / "tool-host.c", web / "keypad.c"]
+        elif args.media:
+            clip = base64.b64encode(args.media.read_bytes()).decode("ascii")
+            media = (ROOT / "tests/web/media-page.html").read_text(encoding="utf-8").replace("@CLIP@", clip)
+            (temp / "media-page.h").write_text(json.dumps(media) + "\n", encoding="ascii")
+            sources = [ROOT / "tests/web/media-host.c"]
         else:
             sources = [web / "host-smoke.c"]
         includes = [temp, source / "UIProcess/API", source / "WPEPlatform",
@@ -171,7 +183,7 @@ def main():
         else:
             for unit in sources:
                 subprocess.run([*command, unit, "-c", "-o", temp / (unit.stem + ".o")], check=True)
-        host = "TOOL" if args.tool else "HOST"
+        host = "TOOL" if args.tool else "MEDIA" if args.media else "HOST"
         phase = "LINK" if args.link else "COMPILE"
         print(f"OPENFLIP_WPE_{host}_{phase}_OK")
 
