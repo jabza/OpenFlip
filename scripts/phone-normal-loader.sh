@@ -1,6 +1,7 @@
 #!/usr/bin/env bash
 # Offline build only. Reuses an existing local phone-loader.sh cache.
-# Usage: bash scripts/phone-normal-loader.sh ~/.cache/openflip/lk2nd.<id>
+# Usage: bash scripts/phone-normal-loader.sh ~/.cache/openflip/lk2nd.<id> [--watchdog-test]
+# --watchdog-test makes a second loader for RAM only, which hangs on purpose.
 set -euo pipefail
 cd "$(dirname "$0")/.."
 cache=$(realpath "${1:?supply a local phone-loader.sh cache with its src directory}")
@@ -29,6 +30,9 @@ for change in "$patch_dir"/000{1,2,3,4,5}-*.patch; do
     patch -d "$src" -p1 --fuzz=0 --batch < "$change"
 done
 cp "$patch_dir"/openflip-slot.[ch] native/boot/{slot,sha256}.[ch] native/boot/layout.h "$src/app/aboot/"
+if [[ ${2:-} == --watchdog-test ]]; then
+    sed -i '1i #define OPENFLIP_WATCHDOG_TEST 1' "$src/app/aboot/openflip-slot.c"
+fi
 
 # base.mk defines the force macro only when the make variable equals 1.
 make -C "$src" -j2 TOOLCHAIN_PREFIX=arm-none-eabi- BUILDDIR="$build" \
@@ -36,6 +40,13 @@ make -C "$src" -j2 TOOLCHAIN_PREFIX=arm-none-eabi- BUILDDIR="$build" \
     'MKBOOTIMG_CMDLINE=lk2nd lk2nd.compatible=nokia,beatles lk2nd.display=on' \
     lk2nd-msm8909
 
+if [[ ${2:-} == --watchdog-test ]]; then
+    out=out/nokia-beatles/watchdog-test
+    mkdir -p "$out"
+    cp "$build/lk2nd.img" "$out/OpenFlip-lk2nd-watchdog.img"
+    (cd "$out" && sha256sum OpenFlip-lk2nd-watchdog.img | tee SHA256SUMS)
+    exit
+fi
 out=out/nokia-beatles/normal-loader
 mkdir -p "$out"
 cp "$build/lk2nd.img" "$stage/OpenFlip-lk2nd-normal.img"

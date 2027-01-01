@@ -6,12 +6,13 @@ import struct
 
 OUTPUT = Path(__file__).resolve().parents[1] / 'out/nokia-beatles/normal-loader'
 IMAGE = 'OpenFlip-lk2nd-normal.img'
-# The manifest checks the local copy. Independently pin the reviewed build.
-DIGEST = 'fe213e12d32683a5966150cc154707b0f68b073eaa9a1601f6efb49e0c55c29c'
+# The manifest checks the local copy. Independently pin the reviewed build, made
+# with Ubuntu 24.04's gcc-arm-none-eabi 13.2.1. Another compiler gives other bytes.
+DIGEST = '74fadcaa3424e59fdc369b46b3085d5f422e1954dad3038ff2f3cdd94837c23a'
 CONFIG = 'beb760ff683ec40464803e56249b461a0cb9f4683e773b70d70e0817a3b2ccc3'
-SYMBOLS = 'c47d947c4a3461c26320410110a6786753141269b10de68cb20279fd82fb1387'
+SYMBOLS = '0135a62b2400486544ed3b67f0f225a3ef3417f2bcd66f72f04ff8e4180fc6d6'
 QCDT = 'b546e588d3b892c91e0fd3078a49887db716cf229633589531b7b6562b8e3d1e'
-SPLASH = 'b3b73f6bd15c57a256a4d27bc8012bf4c8211001f762c7bab7ec26c1827fdd49'
+SPLASH = '0a99d0659ec18ece4dd70f3a2ca417cb74d96aa8481532ef59accef78f85c918'
 MEMBASE = 0x8f600000
 
 
@@ -68,7 +69,7 @@ def check_symbols(text, kernel):
                 f'Unexpected code linked: {name}')
     start, length = symbols['openflip_runs']
     colors, size = symbols['openflip_colors']
-    require(0 < start < colors < len(kernel) and length == 21088 and size == 40,
+    require(0 < start < colors < len(kernel) and length == 1158 and size == 6,
             'Unexpected splash table layout')
     palette = kernel[colors:colors+size]
     frame = bytearray()

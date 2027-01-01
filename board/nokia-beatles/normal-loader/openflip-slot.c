@@ -92,6 +92,12 @@ bool openflip_slot(struct openflip_slot *out)
 	unsigned slot;
 	bool trial = false;
 
+#ifdef OPENFLIP_WATCHDOG_TEST
+	/* RAM test only. A start that hangs has to end in a restart by the PMIC. */
+	arm_watchdog();
+	for (;;)
+		udelay(1000);
+#endif
 	if (!find_partitions()) {
 		dprintf(CRITICAL, "OpenFlip: unexpected partitions\n");
 		return false;

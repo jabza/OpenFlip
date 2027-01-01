@@ -506,7 +506,7 @@ def panics(build):
         phone.expect('OPENFLIP_UPDATE_PANIC')
         phone.wait_exit()
     returns(phone, '1.0.4')
-    install(phone, '1.0.3')
+    install(phone, '1.0.5')
     phone.stop()
     with phone.disk.open('r+b') as f:   # all but the superblock
         f.seek(sim.address('root', 1, 4096, 8 << 20))
@@ -514,7 +514,7 @@ def panics(build):
     for _ in range(2):
         assert phone.start() == 'b' and phone.trial
         phone.wait_exit()
-    returns(phone, '1.0.3')
+    returns(phone, '1.0.5')
     phone.stop()
 
 
