@@ -18,7 +18,7 @@ On Matrix Home, check that the date sits between Tools and Camera. Watch a singl
 
 On both screens, the colon dots should linger through the final quarter of each trail, then disappear in the gaps. Even the brightest passing tip should leave the row between the dots completely black. The first flash should keep its original green. Watch for a subtle shift towards a more saturated green as the clock characters dim.
 
-Each column advances at a steady pace of 70–118 ms per row. The spacing between tips varies from 13 to 32 rows. Some trails run into the next head and others leave up to six black rows. Each tip has one of four brightness levels and two progressively dimmer characters behind it. Check that the tips stay on their columns and the more saturated green appears only where the time catches the light.
+Each column advances at a steady pace of 70–118 ms per row. The spacing between tips varies from 13 to 32 rows. Some trails run into the next head and others leave up to six black rows. Each tip has one of four brightness levels and two progressively dimmer characters behind it. Follow a tip through a digit. Its green should stay the same while the edge of the character lights up briefly.
 
 Watch the bottom edge of the digits. After seven column advances, a connected strip of two or three letters can flare for two frames, drop out and start another streak. Only one strip can detach at a time. Each vacated position fades to black in four frames and stays dark until the next head arrives. Add `?rain=fall` to the simulator URL to compare the mode where all letters move and no extra streaks form.
 

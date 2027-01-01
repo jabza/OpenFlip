@@ -175,7 +175,8 @@ static void pulse(uint16_t *cell, const uint8_t *mark, int phase)
 {
     if (phase < 0 || phase >= HEADS+6) return;
     int height = phase < HEADS ? 2 : 1;
-    uint16_t edge = rain_ink[phase < HEADS ? BODY : BODY+1+(phase-HEADS)/2];
+    // Borrow the third head colour for the rim on contact only.
+    uint16_t edge = rain_ink[phase < HEADS ? 2*HEADS+phase : BODY+1+(phase-HEADS)/2];
     for (int y = 0; y < 7; y++)
         for (int x = 0; x < 5; x++) {
             if (!(mark[y] & (16 >> x))) continue;

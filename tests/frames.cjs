@@ -34,7 +34,8 @@ for (const [name, ms] of [['home',0], ['rain',2442], ['cover-home',2442], ['cove
       const phase = kind - PhoneRain.clockInk, bold = phase >= 0;
       const head = kind < PhoneRain.heads || (bold && phase < PhoneRain.heads);
       if (bold && phase < 10) {
-        const edge = palette[head ? PhoneRain.body : PhoneRain.body + 1 + Math.floor((phase-4)/2)];
+        const edge = palette[head ? 2*PhoneRain.heads + phase :
+          PhoneRain.body + 1 + Math.floor((phase-PhoneRain.heads)/2)];
         for (let j = 0; j < 7; j++) for (let i = 0; i < 5; i++) {
           if (!(mark[j] & (16 >> i))) continue;
           for (let v = 0; v < (head ? 2 : 1); v++) for (let u = 0; u < 2; u++) {

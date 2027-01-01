@@ -62,7 +62,8 @@ test('columns keep independent rates and each new head picks a brightness', () =
     });
   }
   assert.equal(peaks.size, 4);
-  assert.ok(Math.max(...peaks) < 60 && Math.max(...peaks) - Math.min(...peaks) >= 12);
+  assert.equal(Math.max(...peaks), 63);
+  assert.ok(Math.min(...peaks) >= 60, 'all four bright tips survive RGB565');
 });
 
 test('every stream has three progressively dimmer head signs before the body', () => {
@@ -240,7 +241,7 @@ test('five minutes of rain stay patchy and reveal time from the first frame', t 
   t.diagnostic(`Visible rain signs per frame: ${(visibleRain/frames).toFixed(1)}`);
   assert.ok(visibleRain/frames > 234 && visibleRain/frames < 251, 'leave space around the time');
   t.diagnostic(`Bright clock signs per frame after shading: ${(brightClock/frames).toFixed(1)}`);
-  assert.ok(brightClock/frames > 44 && brightClock/frames < 49, 'brighten the middle of each reveal');
+  assert.ok(brightClock/frames > 47 && brightClock/frames < 53, 'brighten the middle of each reveal');
   assert.ok(gaps.has(0) && gaps.has(1) && gaps.has(6), 'mix close arrivals with occasional pauses');
   assert.ok(Math.min(...intervals) <= 15 && Math.max(...intervals) >= 27, 'vary the interval between heads');
   assert.ok(lengths.size > 10 && Math.min(...lengths) === 4 && Math.max(...lengths) >= 20);
@@ -277,8 +278,8 @@ test('a head reveals the clock, dims immediately and returns to plain rain befor
       if (behind === 0) assert.equal(light, rgb565(ink[PhoneRain.clockInk + peak]));
       if (behind === 1) assert.ok(lastGreen - green >= 3, 'visible first step');
       if (behind === Math.floor(reach/2))
-        assert.ok(green >= 46 && green <= 49, 'keep a readable midtone halfway through the reveal');
-      if (behind === Math.floor(3*reach/4)) assert.ok(green <= 42);
+        assert.ok(green >= 47 && green <= 50, 'keep a readable midtone halfway through the reveal');
+      if (behind === Math.floor(3*reach/4)) assert.ok(green <= 43);
       if (behind === reach-1) assert.equal(light, rgb565(ink.at(-1)));
       if (behind >= len) assert.equal(light, 0);
       else if (behind >= reach) {
@@ -356,20 +357,15 @@ test('intense heads travel through the digits and leave a softer green trail', (
   const body = green(PhoneRain.body);
   for (let peak = 0; peak < PhoneRain.heads; peak++) {
     const hit = PhoneRain.clockInk + peak;
-    for (const kind of [peak, hit]) {
-      const pixel = rgb565(ink[kind]);
-      const red = (pixel >> 11) / 31, blue = (pixel & 31) / 31;
-      assert.ok(green(kind)/63 - Math.max(red,blue) >= 0.43, 'retain a saturated green tip');
-      assert.ok(Math.abs(red-blue) < 0.09, 'avoid a yellow or cyan cast');
-      if (peak) assert.ok(green(kind) < green(kind-1));
-    }
-    assert.ok(green(peak) - body >= 18, 'separate even the dimmest head from the brightest trail');
-    assert.ok(green(hit) >= 60 && green(hit) > green(peak));
+    assert.equal(ink[peak], ink[hit], 'tip colour must not change as it crosses a digit');
+    const pixel = rgb565(ink[peak]);
+    const red = (pixel >> 11) / 31, blue = (pixel & 31) / 31;
+    assert.ok(green(peak)/63 - red >= 0.40, 'retain a saturated green tip');
+    assert.ok(red > blue && red-blue <= 0.10, 'match the slightly warm clock green');
+    if (peak) assert.ok(green(peak) < green(peak-1));
+    assert.ok(green(peak) - body >= 36, 'separate even the dimmest head from the brightest trail');
   }
-  // Preserve the four contact colours. A fading letter needs stronger
-  // green than blue, even on the brightest facet of a digit.
-  assert.deepEqual(Array.from(ink.slice(PhoneRain.clockInk, PhoneRain.clockInk + PhoneRain.heads)),
-    ['8cff83','7ffb7a','72f774','65f370']);
+  // Even the brightest facet must keep a green afterglow.
   const trail = ink.slice(PhoneRain.clockInk + PhoneRain.heads);
   for (const [i,shade] of trail.entries()) {
     const [r,g,b] = Buffer.from(shade, 'hex');

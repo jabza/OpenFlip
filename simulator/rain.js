@@ -258,7 +258,8 @@ class PhoneRain extends FullRain {
       const head = kind < PhoneRain.heads || (phase >= 0 && phase < PhoneRain.heads);
       // Bake the short pulse into the glyph atlas, staying inside its cell.
       if (phase >= 0 && phase < PhoneRain.heads+6) {
-        const edge = head ? PhoneRain.body : PhoneRain.body+1+Math.floor((phase-PhoneRain.heads)/2);
+        const edge = head ? 2*PhoneRain.heads + phase :
+          PhoneRain.body+1+Math.floor((phase-PhoneRain.heads)/2);
         pen.fillStyle = '#' + ink[edge];
         marks.forEach((mark, i) => mark.forEach((bits, y) => {
           for (let x = 0; x < 5; x++) if (bits & (16 >> x)) {
