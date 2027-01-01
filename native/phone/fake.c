@@ -18,6 +18,7 @@ static struct {
     struct phone_status status;
     struct phone_apn apn;
     struct phone_audio audio;
+    char tones[16];
     struct contact people[PEOPLE];
     struct text texts[TEXTS]; // Oldest first
     struct call_record log[CALLS]; // Newest first
@@ -190,7 +191,10 @@ static struct live *add(const char *number, enum call_state state)
     *c = (struct live){ .call = { .id = (unsigned)++f.id, .state = state }, .from = f.now, .outgoing = state == CALL_DIALLING };
     copy(c->call.number, PHONE_NUMBER, number);
     phone_name(number, c->call.name);
-    if (f.call_count == 1) f.audio = (struct phone_audio){0};
+    if (f.call_count == 1) {
+        f.audio = (struct phone_audio){0};
+        *f.tones = 0;
+    }
     f.changed = true;
     return c;
 }
@@ -239,8 +243,14 @@ void phone_swap(void)
     }
     f.changed = true;
 }
-void phone_tone(char key) { (void)key; }
+void phone_tone(char key)
+{
+    size_t n = strlen(f.tones);
+    if (n < sizeof f.tones - 1) memcpy(f.tones + n, (char[]){key, 0}, 2);
+}
+const char *fake_phone_tones(void) { return f.tones; }
 void phone_mute(bool on) { f.audio.muted = on; f.changed = true; }
+void fake_phone_route(enum phone_route route) { f.audio.route = route; f.changed = true; }
 void phone_speaker(bool on) { f.audio.route = on ? ROUTE_SPEAKER : ROUTE_EARPIECE; f.changed = true; }
 struct phone_audio phone_audio(void) { return f.audio; }
 int phone_calls(struct phone_call out[PHONE_CALLS])

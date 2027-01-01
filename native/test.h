@@ -24,3 +24,4 @@ void timer_test(void);
 void calculator_test(void);
 void calendar_test(void);
 void notes_test(void);
+void calls_test(void);

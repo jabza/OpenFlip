@@ -28,6 +28,29 @@ The outside display is 240 × 240 and has no softkeys. It shows the time, one li
 
 Home is the time. One line below it says what is waiting, and the line is absent when nothing is. Four keys open what the owner picks in Settings, Home keys. Tools is one flat list with an icon beside each name, in a fixed order.
 
+## Calls
+
+A call covers everything, also with the phone closed or locked. The page below is as it was afterwards.
+
+| Keys | While it rings | In a call |
+| --- | --- | --- |
+| Call | Answer | Switch between two calls |
+| End | Decline | End the call on the screen |
+| Centre | Answer | Speaker or earpiece |
+| Left softkey | Decline | Mute or unmute |
+| Right softkey | | Swap, if there are two calls |
+| Digits, * and # | | Send the tone and show it |
+| Volume | Stop the ringing, without declining | |
+
+- There is no softkey for ending a call. The phone has a red key for it, and one beside Speaker would be pressed by mistake.
+- Keys do nothing in the first half second of a new call. They were meant for the page before.
+- Closing the lid ends the call, unless the sound goes to the speaker, a headset or Bluetooth. Opening it doesn't answer.
+- **Only a key that says so makes a call**: Call, or the centre key on a number, a match or a Call row. Right never does. If a call can't be made the screen says why.
+
+On Home a digit, * or # starts the Phone tool and Call opens Recents. In Phone, the keys of a name find that person too. Hold 0 for +.
+
+SOS on the lock screen opens a dialler for emergency numbers only. It never unlocks the phone. A locked SIM asks for its PIN on Home, after the phone's own lock, or when the owner tries to call. One press of OK is one attempt.
+
 ## Themes
 
 | Theme | Look |

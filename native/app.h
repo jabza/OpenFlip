@@ -35,3 +35,4 @@ void app_show(const char *tool, const char *arg);
 extern const struct app notices_app, stopwatch_app, settings_app, torch_app;
 extern const struct app alarms_app, timer_app, calculator_app;
 extern const struct app calendar_app, notes_app;
+extern const struct app phone_app, contacts_app, recents_app;
