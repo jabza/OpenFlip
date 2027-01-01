@@ -6,9 +6,9 @@ The [simulator](#interactive-simulator) and the ARM guest are independent. The s
 
 ## Windows and WSL development
 
-Keep the editable checkout on Windows and use Linux storage for the build, SDK, compiler objects and generated sources. Windows retains the native USB connection. Codex can stay on Windows. All build targets below run offline with respect to the handset, although Buildroot may download public package sources.
+Keep the editable checkout on Windows and use Linux storage for the build, SDK, compiler objects and generated sources. Windows retains the native USB connection. All build targets below run offline with respect to the handset, although Buildroot may download public package sources.
 
-This PC keeps Ubuntu and the OpenFlip toolchain on D:. Ubuntu's
+On the main development PC, Ubuntu and the OpenFlip toolchain are on D:. Ubuntu's
 `/srv/openflip-build` is bind-mounted at `/mnt/wsl/openflip-build` so the
 existing Buildroot and CMake paths remain valid. The fstab entry is
 `/srv/openflip-build /mnt/wsl/openflip-build none bind,nosuid,nodev,noauto 0 0`.

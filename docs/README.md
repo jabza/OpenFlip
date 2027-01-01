@@ -1,0 +1,49 @@
+# OpenFlip documentation
+
+New here? Read the [README](../README.md), then the [architecture guide](architecture.md).
+
+## Start here
+
+- [Architecture](architecture.md): what runs when, and how calls interrupt the browser
+- [Roadmap to 1.0.0](roadmap.md): what has to work, and how we test it
+- [Development and testing](development.md): set up, build, emulate and test
+- [Simulator and emulator kits](testing-kit.md): controls and things to try
+- [Interface review](interface-design.md): screens and keypad controls
+- [Compared with KaiOS](kaios-comparison.md): what changes for the owner
+
+## On the phone
+
+- [RAM-boot quick start](ram-boot.md): run a build on a prepared TA-1168 without touching its storage
+- [First boot](handset-boot.md): identifying, backing up and booting the phone
+- [Preservation](preservation.md): what must stay on the phone, and the private backup
+- [Wi-Fi and first run](wifi-handset-trial.md)
+- [Web apps on the phone](web-handset-trial.md)
+
+## Phone hardware
+
+- [Cover display driver](cover-driver.md)
+- [Battery gauge](battery-gauge.md)
+- [Radio bring-up](radio-bringup.md) and [radio kernel](radio-kernel.md)
+- [Sound](handset-audio.md)
+- [Wi-Fi and modem packages](connectivity.md)
+- [Adreno 304 graphics](../board/nokia-beatles/gpu/README.md)
+- [One kernel for emulator and phone](kernel-parity.md)
+- [Measurements under stock software](handset-tests.md)
+- [What Bananarchy teaches us](bananarchy.md)
+
+## Phone service, browser and web apps
+
+- [Phone service](phone-service.md)
+- [Browser platform](wpe-platform.md) and [engine build](../webkit/README.md)
+- [Web app host](web-tool-host.md)
+- [Browser memory](browser-memory.md)
+- [Sandbox kernel settings](web-kernel.md)
+- [Checking the web runtime](web-runtime.md)
+- [Network test](web-net-test.md)
+- [Early ARM compiler results](ox62-feedback.md)
+- [QR reader](../native/qr/README.md)
+
+## Updates
+
+- [Signed A/B updates](updates.md)
+- [Slot simulator](slot-store.md)
