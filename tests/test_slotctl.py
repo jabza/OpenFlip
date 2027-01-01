@@ -98,7 +98,7 @@ class SlotControl(unittest.TestCase):
         # During a trial the confirmed slot is the only way back.
         self.run_slot('set-state', 'A', 'bad', ok=False)
         self.run_slot('set-state', 'B', 'bad', ok=False)
-        self.run_slot('set-state', 'B', 'good')
+        self.run_slot('confirm', '0')
         self.assertEqual(self.state(), replace(charged, generation=4, confirmed=1,
                                                pending=sim.ABSENT, remaining=0))
         self.run_slot('set-state', 'B', 'good')  # repeating it changes nothing

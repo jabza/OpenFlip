@@ -1,7 +1,8 @@
 """Turn one phone build into a signed OpenFlip update. Never touches a phone.
 
 prepare needs no key. It adds the hash tree to the root, packs the boot image
-around its hash and writes the RAUC manifest. sign and verify need rauc.
+around its hash and writes the RAUC manifest. It needs unsquashfs. sign and
+verify need rauc.
 See docs/releases.md.
 """
 import argparse
@@ -92,6 +93,13 @@ def boot_image(source, cmdline):
     return image
 
 
+def root_version(squashfs):
+    """Settings shows this version, so it has to be the released one."""
+    text = subprocess.check_output(['unsquashfs', '-cat', squashfs, 'etc/os-release'], text=True)
+    match = re.search(r'^VERSION_ID="?([^"\n]*)"?$', text, re.M)
+    return match and match[1]
+
+
 def prepare(source, out, version):
     number = release_number(version)
     for name in INPUTS:
@@ -99,7 +107,8 @@ def prepare(source, out, version):
     build = json.loads((source / 'build.json').read_text())
     commit = build.get('commit', '')
     require(re.fullmatch('[0-9a-f]{40}', commit), 'build.json needs the full commit')
-    require(build.get('version') == version, f'The root says it is {build.get("version")}, not {version}')
+    found = root_version(source / 'root.squashfs')
+    require(found == version, f'The root says it is {found}, not {version}')
     out.mkdir(parents=True)
     root, word = root_image((source / 'root.squashfs').read_bytes())
     boot = boot_image(source, f'{build["cmdline"]} {word}')

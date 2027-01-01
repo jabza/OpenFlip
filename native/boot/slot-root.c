@@ -190,8 +190,11 @@ int slot_root(char path[32])
     rc = slot_map(boot.slot ? "openflip-root-b" : "openflip-root-a", "linear", params,
                   SLOT_ROOT_BYTES / 512, true, lower);
     if (rc) return rc;
-    /* The hash tree follows the last data block directly. */
-    snprintf(params, sizeof params, "1 %s %s 4096 4096 %u %u sha256 %s %s", lower, lower,
-             boot.blocks, boot.blocks, boot.hash, boot.salt);
+    /* The hash tree follows the last data block directly. A damaged trial
+     * restarts at once, which leads back to the old release. A confirmed root
+     * only fails the read, because restarting would never end. */
+    snprintf(params, sizeof params, "1 %s %s 4096 4096 %u %u sha256 %s %s%s", lower, lower,
+             boot.blocks, boot.blocks, boot.hash, boot.salt,
+             boot.trial ? " 1 restart_on_corruption" : "");
     return slot_map("openflip-root", "verity", params, (uint64_t)boot.blocks * 8, true, path);
 }

@@ -197,6 +197,20 @@ static void set_state(struct slot_record *record, unsigned slot, bool good)
     if (!slot_publish(&io, record)) fail("cannot save the boot record");
 }
 
+/* openflip-confirm.service stops this wait if the phone becomes unhealthy. */
+static void confirm(const char *seconds)
+{
+    struct slot_boot boot;
+    struct slot_record record;
+    char *end;
+    unsigned long wait = strtoul(seconds, &end, 10);
+    if (*end || wait > 600) fail("expected a number of seconds");
+    if (!running(&boot)) fail("not started from a slot");
+    for (; wait; --wait) sleep(1);
+    open_state(&record);
+    set_state(&record, boot.slot, true);
+}
+
 static void print_status(const struct slot_record *record)
 {
     struct slot_boot boot;
@@ -277,6 +291,10 @@ int main(int argc, char **argv)
         attach();
         return 0;
     }
+    if (argc == 3 && !strcmp(command, "confirm")) {
+        confirm(argv[2]);
+        return 0;
+    }
     if (argc == 2 && !strcmp(command, "get-current")) {
         struct slot_boot boot;
         if (!running(&boot)) fail("not started from a slot");
@@ -294,6 +312,6 @@ int main(int argc, char **argv)
     else if (argc == 4 && slot < 2 && !strcmp(command, "set-state") &&
              (!strcmp(argv[3], "good") || !strcmp(argv[3], "bad")))
         set_state(&record, slot, argv[3][0] == 'g');
-    else fail("usage: openflip-slot status | attach | release VERSION | RAUC backend command");
+    else fail("usage: openflip-slot status | attach | confirm SECONDS | release VERSION | RAUC backend command");
     return 0;
 }

@@ -1,0 +1,12 @@
+[Unit]
+Description=Look for an OpenFlip update every day
+ConditionKernelCommandLine=openflip.slot
+
+[Timer]
+OnBootSec=15min
+OnUnitActiveSec=1d
+RandomizedDelaySec=2h
+AccuracySec=10min
+
+[Install]
+WantedBy=timers.target
