@@ -79,11 +79,13 @@ The initial versions to evaluate are [Linux 6.18.71](https://www.kernel.org/) an
 - [ ] Rebuild a pinned 6.18.y ARMv7 kernel and 2720 device tree from a clean environment.
 - [x] Boot the RAM image repeatedly through diagnostic lk2nd and receive OpenFlip USB reports from systemd and the LVGL shell.
 - [x] Verify USB, the keypad, both panels, lid events, the cover timeout and a volume wake on the TA-1168.
-- [ ] Verify read-only storage access from the OpenFlip kernel.
+- [x] Match eMMC capacity and all 33 partition labels, indices and boundaries through sysfs on the TA-1168. The [storage tests](docs/handset-boot.md#storage-tests) left the partitions unopened.
 
 ### 3. Base OS
 
 - [x] Build a minimal systemd root filesystem with [Buildroot](https://buildroot.org/downloads/manual/manual.html) and boot it on the ARMv7 QEMU profile. Signed rollback is tracked in the [release criteria](docs/roadmap.md).
+- [x] Boot a read-only SquashFS root in QEMU and mount a read-only SquashFS `/usr` from RAM on the phone.
+- [ ] Demonstrate automatic boot from storage, recovery and rollback with an untimed image.
 - [ ] Confirm Wi-Fi, SIM detection, network registration and cellular data separately.
 - [ ] Demonstrate native calls, SMS storage, audio and power events through a test client with WebKit stopped.
 

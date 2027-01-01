@@ -11,7 +11,6 @@ import sys
 
 ROOT = Path(__file__).resolve().parents[1]
 OUT = ROOT / 'out'
-DIR = OUT / 'nokia-beatles/system'
 IMAGE = 'OpenFlip-nokia-beatles-ram-test.img'
 BOOT_SIZE = 25640960
 
@@ -36,7 +35,7 @@ def validate(data, manifest):
     require(data[offset:offset+2] == b'\x1f\x8b', 'Missing compressed initramfs')
 
 
-def boot(data):
+def run_loader(data=None):
     sys.path.insert(0, str(OUT / 'native-edl/.python'))
     import usb.core
     import usb.util
@@ -83,6 +82,9 @@ def boot(data):
                 and getvar('lk2nd:panel') == 'qcom,mdss_spi_gc9305_v2_qvga_cmd',
                 'Unexpected loader, handset or panel')
         require(int(getvar('partition-size:boot'), 0) == BOOT_SIZE, 'Unexpected boot partition')
+        if data is None:
+            print('OPENFLIP_LOADER_OK Nokia 2720 Flip, board, panel and boot limit verified')
+            return
         require(len(data) <= int(getvar('max-download-size'), 0), 'Insufficient download space')
         send(f'download:{len(data):08x}'.encode())
         require(int(response(b'DATA'), 16) == len(data), 'Device length mismatch')
@@ -98,10 +100,21 @@ def boot(data):
 
 if __name__ == '__main__':
     parser = argparse.ArgumentParser(description=__doc__)
-    parser.add_argument('--boot', action='store_true', help='send the verified system image to RAM')
+    action = parser.add_mutually_exclusive_group()
+    action.add_argument('--boot', action='store_true', help='send the verified system image to RAM')
+    action.add_argument('--check-loader', action='store_true',
+                        help='only query the connected diagnostic loader, without sending an image')
+    parser.add_argument('--squashfs', action='store_true',
+                        help='select the RAM image with a compressed read-only /usr')
     args = parser.parse_args()
-    payload = (DIR / IMAGE).read_bytes()
-    validate(payload, (DIR / 'SHA256SUMS').read_text())
+    if args.check_loader:
+        if args.squashfs:
+            parser.error('--check-loader takes no image options')
+        run_loader()
+        sys.exit(0)
+    directory = OUT / 'nokia-beatles' / ('squashfs' if args.squashfs else 'system')
+    payload = (directory / IMAGE).read_bytes()
+    validate(payload, (directory / 'SHA256SUMS').read_text())
     print(f'Checked {len(payload)} bytes, SHA256 {sha256(payload).hexdigest()}')
     if args.boot:
-        boot(payload)
+        run_loader(payload)

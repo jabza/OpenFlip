@@ -34,7 +34,13 @@ In that run the first cover draw took 1,075 ms. After startup, the counter rose 
 
 The diagnostic loader waits for a host command and leaves the earlier splash visible. The separate OpenFlip-branded lk2nd build passed offline checks against the reference board data. It has yet to run on the handset. Changing the image displayed by lk2nd would still leave the earlier factory startup stage to check.
 
-Recovery, a normal automatic boot path and a persistent OpenFlip installation still need separate validation. Keep the private original backup and calibration files.
+### Storage tests
+
+On the TA-1168, RAM image SHA-256 `1dc749ff63cfa4d84cb7dedbbe6a20da9185a356380e6e4e6ffac7dbf6fff353` reported `OPENFLIP_STORAGE MATCH 7634944 33 0`. The probe checked `mmc0` through sysfs. Capacity was 7,634,944 sectors of 512 bytes. All 33 partition indices, labels, starts and lengths matched the [recorded map](../board/nokia-beatles/ta-1168-22.01.17.02.csv). The probe opened no raw device and wrote nothing to eMMC. After the session expired, `py scripts/boot-ram.py --check-loader` confirmed automatic return to diagnostic lk2nd.
+
+A separate 13,490,176-byte RAM image, SHA-256 `82aecfed52020caa0c71e8396aa0417e010212c508118e9af35f2fe860ad6e0f`, mounted `/usr` read-only through a loop device backed by a SquashFS file in the initramfs. The USB monitor reported `ReadOnlyUsr=True`, `Systemd=True` and the same storage match. Clock sync took 7.830 s from the host command. At frame 90 the shell reported 14.8 draws/s and a maximum gap of 72 ms. See [build and replay instructions](development.md#read-only-storage-tests).
+
+Both saved partition tables and all ten private recovery checksums passed revalidation. Restoration, automatic OpenFlip startup and a persistent installation remain untested. Keep the private original backup and calibration files.
 
 ## Original stock observations
 
@@ -82,7 +88,7 @@ Build in Linux or WSL with `bash scripts/dev.sh phone-probe`. This needs the [de
 
 The output `out/nokia-beatles/OpenFlip-nokia-beatles-ram-test.img` is a short-lived boot test. **Never install it in boot or recovery.** It lacks a normal root filesystem. Its initramfs mounts only virtual filesystems, starts the display and input probes, reports counters on USB serial and requests shutdown after about two minutes. The cover panel, radio and systemd are outside this test.
 
-On a host with a supported temporary boot route, run `scripts/watch-phone.ps1` in Windows PowerShell. It looks for one Linux USB serial gadget (1d6b:0104). Disconnect unrelated gadgets with the same USB ID. Expect an OpenFlip splash, then a diagnostic screen. Check for `OPENFLIP_RAM nokia-beatles`, zero module failures, display success and key / lid counters that change on command. Verify that stock firmware can boot again afterwards. Use `-SelfTest` to exercise the monitor offline.
+On a host with a supported temporary boot route, run `scripts/watch-phone.ps1` in Windows PowerShell. It looks for one Linux USB serial gadget (1d6b:0104). Disconnect unrelated gadgets with the same USB ID. Expect an OpenFlip splash, then a diagnostic screen. Check for `OPENFLIP_RAM nokia-beatles`, zero module failures, display success and key / lid counters that change on command. On the prepared TA-1168, verify return to diagnostic lk2nd. Use `-SelfTest` to exercise the monitor offline.
 
 ## Verify the Linux handoff
 

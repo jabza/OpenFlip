@@ -53,7 +53,15 @@ The WSL wrapper excludes Windows paths and supports a pre-existing private tool 
 
 The kernel and ext4 image are in `$WORK/kernel/arch/arm/boot/zImage` and `$WORK/rootfs/images/rootfs.ext4`. Serial logs are `$WORK/qemu-early.log` and `$WORK/qemu-systemd.log`. The hardware unit writes a read-only inventory snapshot to `/run/openflip/hardware`. The smoke unit runs only with `openflip.test=1`.
 
-The LVGL binary currently renders a scripted sequence to RAM. It uses RGB565 with a single 153,600-byte main buffer. The cover uses 115,200 bytes of that allocation. The renderer tests call priority, lid transitions and selection restoration. Camera, browser, phone services and physical input are still unconnected in this binary. A QEMU memory reading cannot predict RAM available with the modem online.
+The LVGL self-test renders a scripted sequence to RAM. It uses RGB565 with a single 153,600-byte main buffer. The cover uses 115,200 bytes of that allocation. The renderer tests call priority, lid transitions and selection restoration. The handset mode uses physical keys and displays. A QEMU memory reading cannot predict RAM available with the modem online.
+
+## Read-only storage tests
+
+Run `make smoke-ro` to boot `$WORK/rootfs/images/rootfs.squashfs` read-only in QEMU with volatile `/var`. The 9,043,968-byte development root includes systemd, D-Bus and LVGL and excludes WPE. Check `$WORK/qemu-squashfs.log` for `OPENFLIP_READONLY_OK`, `OPENFLIP_LVGL_OK`, `OPENFLIP_SMOKE_OK` and clean poweroff.
+
+For the [prepared TA-1168](handset-boot.md#run-another-interactive-test-on-this-prepared-handset), run `make rootfs`, then `make phone-system` for the baseline and `make phone-squashfs` for the compressed variant. Both images run from RAM. The latter checks `OPENFLIP_USR_RO_OK` in QEMU before export to `out/nokia-beatles/squashfs/`.
+
+On Windows, `py scripts/boot-ram.py --squashfs` validates the local image. Run `py scripts/boot-ram.py --squashfs --boot` on the prepared host to start the session. Use `.\scripts\watch-phone.ps1 -SyncClock -TimeoutSeconds 60` to check `ReadOnlyUsr=True`, `Systemd=True` and the [storage match](handset-boot.md#storage-tests). Here only `/usr` uses SquashFS, backed by a file in RAM. After the timer expires, use `py scripts/boot-ram.py --check-loader` to confirm return to the loader without sending an image.
 
 ## Source assets
 

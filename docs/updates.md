@@ -1,6 +1,6 @@
 # Signed A/B updates for OpenFlip
 
-[OpenFlip](../README.md) · Proposed design. Boot selection and storage still need validation on the international Nokia 2720 Flip.
+[OpenFlip](../README.md) · Proposed design. The TA-1168 storage map is verified. Slot selection, installation and automatic rollback remain untested.
 
 ## What the phone updates
 
@@ -13,9 +13,11 @@ Buildroot produces a matching set for each release. Install that set into the in
 | Boot state | Redundant records of the confirmed slot, trial slot and remaining tries | Update with power-loss recovery before each trial |
 | Factory firmware, radio calibration, bootloader and independent recovery | Device-specific components | Leave untouched |
 
-The [Bananarchy manual](https://code.luxferre.top/luxferre/bananarchy/src/branch/master/MANUAL.md) describes an 800 MiB stock system partition, a 413 MiB compressed root and a separate 2,448 MiB userdata partition for its split layout. Two roots of that size already need 826 MiB. Measure our own compressed WPE image, both boot sets, growth margin and update staging space against the actual handset map before choosing boundaries. Test with a disk image first.
+## Slot budgets
 
-The [stock TA-1168 map](../board/nokia-beatles/ta-1168-22.01.17.02.csv) confirms 800 MiB for system and 200 MiB for cache, with a separate recovery partition. It records 512-byte sector offsets from sysfs for firmware 22.01.17.02. This is a reference for sizing, never a partitioning script. Keep the independent recovery partition available throughout a trial.
+Run `python3 scripts/check-slot-budget.py` offline. The [calculator](../scripts/check-slot-budget.py) uses the [TA-1168 map](../board/nokia-beatles/ta-1168-22.01.17.02.csv) verified [on the phone](handset-boot.md#storage-tests). Dividing `system` and `cache` equally gives each slot at most 400 MiB for its root and 100 MiB for its boot files before reserves. Boot, recovery and factory partitions stay separate. The tool makes no changes.
+
+The 9,043,968-byte QEMU development root excludes WPE. For a candidate check, supply all six byte counts listed by `--help`. Measure the larger complete root and boot set, allowances for both roots and both boot sets, the staged signed bundle and spare userdata space after protecting shared data. A fit only establishes capacity. Test the layout and failure recovery on a disk image first.
 
 ## From GitHub to a trial boot
 

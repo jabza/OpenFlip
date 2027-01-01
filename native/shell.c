@@ -4,6 +4,9 @@
 #include "cover.h"
 #include <fcntl.h>
 #include <sys/ioctl.h>
+#include <sys/statfs.h>
+#include <sys/statvfs.h>
+#include <linux/magic.h>
 #include <errno.h>
 #include <time.h>
 #include <termios.h>
@@ -415,6 +418,15 @@ static void live_frame(struct phone *s, int64_t now)
 
 static int session(void)
 {
+    // Only the RAM init on the verified Nokia board produces this summary.
+    char storage[64] = {0};
+    FILE *summary = fopen("/openflip-storage", "r");
+    if (summary) {
+        if (!fgets(storage, sizeof storage, summary) ||
+            storage[strspn(storage, "ABCDEFGHIJKLMNOPQRSTUVWXYZ0123456789 ")] != '\n')
+            storage[0] = 0;
+        fclose(summary);
+    }
     for (int i = 0; handset_open(); ++i) {
         if (i >= 50) return 1;
         nanosleep(&(struct timespec){.tv_nsec = 100000000}, NULL);
@@ -432,6 +444,10 @@ static int session(void)
     int64_t cover_until = 0;
     unsigned cover_state = 0;
     bool managed = getppid() == 1 && !access("/run/systemd/system", F_OK);
+    struct statfs usr;
+    struct statvfs flags;
+    bool compressed_usr = !statfs("/usr", &usr) && usr.f_type == SQUASHFS_MAGIC &&
+                          !statvfs("/usr", &flags) && (flags.f_flag & ST_RDONLY);
     for (;;) {
         int64_t now = monotonic_ms(), age = now - start;
         if (age >= 300000) break;
@@ -506,14 +522,16 @@ static int session(void)
             if (serial < 0) serial = open_monitor();
             unsigned fps10 = frames > 1 && last_frame > first_frame ?
                 (unsigned)((frames-1) * 10000 / (last_frame-first_frame)) : 0;
-            char sample[256];
+            char sample[320];
             int size = snprintf(sample, sizeof sample,
                 "OPENFLIP_TIMING %u %u\n"
                 "OPENFLIP_COVER %u\n"
-                "OPENFLIP_UI %d %d %u %u %u\n"
+                "OPENFLIP_UI %d %d %u %u %u %d\n"
+                "%s%s"
                 "OPENFLIP_RAM nokia-beatles modules_failed=0 display=1 key_presses=%u switches=%u remaining=%u\n",
                 max_gap_ms, missed_reports, cover_state, managed, clock_base != 0, frames, fps10,
-                draw_max_ms, keys, switches, 300 - (unsigned)(age / 1000));
+                draw_max_ms, compressed_usr, storage[0] ? "OPENFLIP_STORAGE " : "", storage,
+                keys, switches, 300 - (unsigned)(age / 1000));
             if (serial >= 0 && size > 0 && size < (int)sizeof sample && !try_report(serial, sample, size))
                 missed_reports++;
             next_report = now + 2000;

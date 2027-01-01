@@ -1,9 +1,11 @@
-// First-boot diagnostic only. Do not mount or open any storage device.
+// First-boot diagnostic only. Never mount or open physical storage.
 #define _GNU_SOURCE
 #include <dirent.h>
 #include <errno.h>
 #include <fcntl.h>
 #include <linux/fb.h>
+#include <linux/loop.h>
+#include <linux/magic.h>
 #include <poll.h>
 #include <signal.h>
 #include <stdbool.h>
@@ -14,12 +16,16 @@
 #include <sys/ioctl.h>
 #include <sys/reboot.h>
 #include <sys/stat.h>
+#include <sys/statfs.h>
+#include <sys/statvfs.h>
 #include <sys/syscall.h>
 #include <sys/utsname.h>
 #include <sys/wait.h>
 #include <time.h>
 #include <termios.h>
 #include <unistd.h>
+
+void probe_storage(void);
 
 static const char *modules[] = {
     "pm8916_bms_vm", "pm8916_lbc", "mux-core", "mux-gpio", "spi-mux",
@@ -89,6 +95,36 @@ static int probe_modules(bool load)
         if (fd >= 0) close(fd);
     }
     return failures;
+}
+
+// In the compressed variant, /usr exists only in the supplied initramfs file.
+// Both kernels have loop support. Only the phone needs the filesystem module.
+static bool mount_ram_usr(bool guest)
+{
+    if (!guest) {
+        int module = open("/modules/squashfs.ko", O_RDONLY | O_CLOEXEC);
+        if (module < 0) return false;
+        int rc = syscall(SYS_finit_module, module, "", 0);
+        close(module);
+        if (rc) return false;
+    }
+    int image = open("/usr.squashfs", O_RDONLY | O_NOFOLLOW | O_CLOEXEC);
+    if (image < 0) return false;
+    struct statfs fs;
+    struct stat st;
+    bool ram = !fstat(image, &st) && S_ISREG(st.st_mode) && !fstatfs(image, &fs) &&
+               ((unsigned)fs.f_type == RAMFS_MAGIC || fs.f_type == TMPFS_MAGIC);
+    int loop = ram ? open("/dev/loop0", O_RDONLY | O_CLOEXEC | O_NOFOLLOW) : -1;
+    struct loop_config config = {.fd = image, .info.lo_flags = LO_FLAGS_READ_ONLY | LO_FLAGS_AUTOCLEAR};
+    struct statvfs flags;
+    bool ok = loop >= 0 && !ioctl(loop, LOOP_CONFIGURE, &config) &&
+              !mount("/dev/loop0", "/usr", "squashfs", MS_RDONLY | MS_NODEV | MS_NOSUID, NULL) &&
+              !statfs("/usr", &fs) && fs.f_type == SQUASHFS_MAGIC &&
+              !statvfs("/usr", &flags) && (flags.f_flag & ST_RDONLY) &&
+              valid_file("/usr/lib/systemd/systemd", 0) && valid_file("/usr/bin/openflip-shell", 0);
+    if (loop >= 0) close(loop);
+    close(image);
+    return ok;
 }
 
 static void start_system(bool test)
@@ -211,12 +247,20 @@ int main(void)
     fd = open("/sys/firmware/devicetree/base/compatible", O_RDONLY);
     if (fd < 0 || read(fd, board, sizeof board - 1) <= 0) finish();
     close(fd);
-    if (!strcmp(board, "linux,dummy-virt")) test_guest();
+    bool guest = !strcmp(board, "linux,dummy-virt");
     struct utsname info;
-    if (strcmp(board, "nokia,beatles") || uname(&info) || strcmp(info.release, "6.12.1-msm8916")) {
+    if (!guest && (strcmp(board, "nokia,beatles") || uname(&info) || strcmp(info.release, "6.12.1-msm8916"))) {
         puts("Unsupported board or kernel");
         finish();
     }
+    if (valid_file("/usr.squashfs", 0)) {
+        if (!mount_ram_usr(guest)) {
+            puts("OPENFLIP_PROBE_FAIL compressed /usr");
+            finish();
+        }
+        puts("OPENFLIP_USR_RO_OK");
+    }
+    if (guest) test_guest();
     // Keep diagnostic key presses out of the framebuffer console.
     int tty = open("/dev/tty1", O_RDWR | O_NOCTTY | O_CLOEXEC);
     if (tty >= 0) {
@@ -244,6 +288,7 @@ int main(void)
     // The optional interactive image falls back to the known diagnostic
     // if the panel, keypad or LVGL cannot start. Never mount internal storage.
     if (!failures && valid_file("/usr/lib/systemd/systemd", 0)) {
+        probe_storage();
         if (valid_file("/lib/firmware/nokia,beatles-gc9305-ext-panel.bin", 49) &&
             mount("debugfs", "/sys/kernel/debug", "debugfs", flags, "mode=0700") && errno != EBUSY)
             puts("No cover panel controls");

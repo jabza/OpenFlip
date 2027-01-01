@@ -45,9 +45,24 @@ function ConvertFrom-OpenFlipChunk([hashtable] $State, [string] $Chunk) {
         }
         $line = $State.Line
         $skip = $State.Skip
+        # Accept storage only immediately before its RAM line, even across reads.
+        $storage = $State.Storage
+        $State.Storage = $null
         $State.Line = ''
         $State.Skip = $false
         if ($skip) { continue }
+        if ($line -cmatch '\AOPENFLIP_STORAGE (MATCH|MISSING|AMBIGUOUS|TYPE|IO|SIZE|INDEX|COUNT|LAYOUT) ([0-9]{1,10}) ([0-9]{1,3}) ([0-9]{1,3})\r{0,2}\z') {
+            if ($Matches[1] -eq 'MATCH' -and $line.TrimEnd() -cne 'OPENFLIP_STORAGE MATCH 7634944 33 0') {
+                continue
+            }
+            $State.Storage = @{
+                Result = $Matches[1]
+                Sectors = [long]$Matches[2]
+                Partitions = [int]$Matches[3]
+                Mismatch = [int]$Matches[4]
+            }
+            continue
+        }
         if ($line -cmatch '\AOPENFLIP_TIMING (\d{1,6}) (\d{1,6})\r{0,2}\z') {
             $State.MaxGapMs = [int]$Matches[1]
             $State.SkippedReports = [int]$Matches[2]
@@ -59,13 +74,14 @@ function ConvertFrom-OpenFlipChunk([hashtable] $State, [string] $Chunk) {
                 'GPIO','Blanking')[[int]$Matches[1]]
             continue
         }
-        if ($line -cmatch '\AOPENFLIP_UI ([01]) ([01]) (\d{1,6}) (\d{1,4}) (\d{1,6})\r{0,2}\z') {
+        if ($line -cmatch '\AOPENFLIP_UI ([01]) ([01]) (\d{1,6}) (\d{1,4}) (\d{1,6})(?: ([01]))?\r{0,2}\z') {
             $State.UI = $true
             $State.Systemd = $Matches[1] -eq '1'
             $State.Synced = $Matches[2] -eq '1'
             $State.Frames = [int]$Matches[3]
             $State.RainFPS = [int]$Matches[4] / 10
             $State.MaxDrawMs = [int]$Matches[5]
+            $State.SquashFS = $Matches[6] -eq '1'
             continue
         }
         if ($line -cmatch '\AOPENFLIP_FB (-?[0-9]{1,3}(?: [0-9]{1,10}){11})\r{0,2}\z') {
@@ -82,8 +98,13 @@ function ConvertFrom-OpenFlipChunk([hashtable] $State, [string] $Chunk) {
             KeyPresses    = [uint32]$Matches[3]
             Switches      = [uint32]$Matches[4]
             SecondsLeft   = [int]$Matches[5]
+            Storage       = $storage.Result
+            StorageSectors = $storage.Sectors
+            StoragePartitions = $storage.Partitions
+            StorageMismatch = $storage.Mismatch
             Framebuffer   = $State.Frame
             Systemd       = $State.Systemd
+            ReadOnlyUsr   = $State.SquashFS
             Cover         = $State.Cover
             Synced        = $State.Synced
             Frames        = $State.Frames
@@ -92,6 +113,7 @@ function ConvertFrom-OpenFlipChunk([hashtable] $State, [string] $Chunk) {
             MaxGapMs      = $State.MaxGapMs
             SkippedReports = $State.SkippedReports
         }
+        $State.SquashFS = $false
     }
 }
 
@@ -128,8 +150,20 @@ if ($SelfTest) {
     }
     $ui = ConvertFrom-OpenFlipChunk $state ("OPENFLIP_UI 1 1 360 178 29" + $lf + $valid + $lf)
     if (!$ui.Synced -or !$ui.Systemd -or $ui.RainFPS -ne 17.8) { throw 'UI counters failed.' }
+    $rows = @(ConvertFrom-OpenFlipChunk $state ("OPENFLIP_UI 1 1 10 150 30 1" + $lf + $valid + $lf + $valid + $lf))
+    if ($ui.ReadOnlyUsr -or !$rows[0].ReadOnlyUsr -or $rows[1].ReadOnlyUsr) { throw 'SquashFS status failed.' }
     $timing = ConvertFrom-OpenFlipChunk $state ('OPENFLIP_TIMING 72 16' + $lf + $valid + $lf)
     if ($timing.MaxGapMs -ne 72 -or $timing.SkippedReports -ne 16) { throw 'Timing counters failed.' }
+    $match = 'OPENFLIP_STORAGE MATCH 7634944 33 0'
+    ConvertFrom-OpenFlipChunk $state $match.Substring(0, 15)
+    $rows = @(ConvertFrom-OpenFlipChunk $state ($match.Substring(15) + $cr + $cr + $lf + $valid + $lf + $valid + $lf))
+    if ($rows.Count -ne 2 -or $rows[0].Storage -ne 'MATCH' -or $rows[0].StorageSectors -ne 7634944 -or
+        $rows[0].StoragePartitions -ne 33 -or $null -ne $rows[1].Storage) { throw 'Storage framing failed.' }
+    $bad = ConvertFrom-OpenFlipChunk $state ('OPENFLIP_STORAGE LAYOUT 7634944 33 15' + $lf + $valid + $lf)
+    if ($bad.Storage -ne 'LAYOUT' -or $bad.StorageMismatch -ne 15) { throw 'Storage mismatch lost.' }
+    foreach ($line in @($match.Replace('33','32'), ($match + ' forbidden'), ($match + $lf + 'noise'))) {
+        if ((ConvertFrom-OpenFlipChunk $state ($line + $lf + $valid + $lf)).Storage) { throw 'Invalid storage record accepted.' }
+    }
     'OPENFLIP_MONITOR_OK'
     return
 }

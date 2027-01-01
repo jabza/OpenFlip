@@ -7,11 +7,18 @@ python3 scripts/phone-sources.py "$src"
 stage=$(mktemp -d "$work/probe-build.XXXXXXXX")
 root="$stage/initfs"
 mkdir -p "$root"/{bin,dev,sys,proc,screens,lib/firmware,modules}
+python3 scripts/storage-map.py > "$stage/storage-map.h"
+cc -std=c11 -Wall -Wextra -Werror -Os -DSTORAGE_TEST -I"$stage" native/probe/storage.c -o "$stage/storage-test"
+python3 tests/storage-probe.py "$stage/storage-test"
 for tool in init input display serial; do
     output="$root/bin/openflip-$tool"
-    if [[ $tool == init ]]; then output="$root/init"; fi
+    sources=("native/probe/$tool.c")
+    if [[ $tool == init ]]; then
+        output="$root/init"
+        sources+=(native/probe/storage.c)
+    fi
     arm-linux-gnueabihf-gcc -std=c11 -Wall -Wextra -Werror -Os -static -s \
-        -mcpu=cortex-a7 -mfloat-abi=hard -mfpu=neon-vfpv4 "native/probe/$tool.c" -o "$output"
+        -mcpu=cortex-a7 -mfloat-abi=hard -mfpu=neon-vfpv4 -I"$stage" "${sources[@]}" -o "$output"
 done
 cp out/frames/{splash,probe}.rgb565 "$root/screens/"
 if [[ ${2:-} == --system ]]; then
@@ -29,10 +36,22 @@ elif [[ ${2:-} == --ui ]]; then
 fi
 cp "$src/nokia,beatles-gc9305-panel.bin" "$root/lib/firmware/"
 while read -r sha name; do
+    if [[ $name == keyboard/squashfs.ko && ${3:-} != --squashfs ]]; then continue; fi
     if [[ $name == *.ko ]]; then cp "$src/$name" "$root/modules/"; fi
 done < board/nokia-beatles/inputs.sha256
 mkdir -p "$root/usr/share/licenses/openflip"
 cp simulator/{GPL-3.0.txt,fonts/INK-OFL.txt,fonts/OFL.txt} "$work/lvgl-9.4.0/LICENCE.txt" "$root/usr/share/licenses/openflip/"
+if [[ ${3:-} == --squashfs ]]; then
+    [[ $2 == --system ]]
+    mv "$root/bin/openflip-shell" "$root/usr/bin/openflip-shell"
+    ln -s ../usr/bin/openflip-shell "$root/bin/openflip-shell"
+    mv "$root/usr" "$stage/usr"
+    mkdir "$root/usr"
+    "$work/rootfs/host/bin/mksquashfs" "$stage/usr" "$root/usr.squashfs" \
+        -noappend -no-progress -quiet -no-xattrs -all-root -all-time 0 -mkfs-time 0 \
+        -comp xz -b 128K -processors 2
+    echo "Read-only handset /usr $(stat -c %s "$root/usr.squashfs") bytes"
+fi
 # This RAM disk contains no command interpreter, disk tools, modem firmware or device secrets.
 (
     cd "$root"
@@ -48,6 +67,7 @@ for marker in OPENFLIP_INPUT_OK OPENFLIP_DISPLAY_OK OPENFLIP_PROBE_OK 'reboot: P
 done
 if grep -Eq 'Kernel panic|Oops:|BUG:|Out of memory:|OPENFLIP_PROBE_FAIL' "$log"; then exit 1; fi
 if [[ ${2:-} == --system ]]; then
+    if [[ ${3:-} == --squashfs ]]; then grep -F OPENFLIP_USR_RO_OK "$log"; fi
     grep -F 'org.freedesktop.DBus' "$log"
     grep -F 'OPENFLIP_SYSTEMD_OK' "$log"
 fi
@@ -69,6 +89,7 @@ out=out/nokia-beatles
 if [[ ${2:-} == --ui || ${2:-} == --system ]]; then
     timeout 45s python3 tests/phone-handoff.py --lk2nd "$stage/$image"
     if [[ $2 == --system ]]; then out="$out/system"; else out="$out/interactive"; fi
+    if [[ ${3:-} == --squashfs ]]; then out="out/nokia-beatles/squashfs"; fi
 fi
 mkdir -p "$out"
 cp "$stage/$image" "$stage/SHA256SUMS" "$out/"

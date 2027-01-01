@@ -12,6 +12,12 @@ echo "D-Bus reports systemd on the system bus"
 test -c /dev/ttyAMA0
 test -r /sys/fs/cgroup/cgroup.controllers
 grep -qw memory /sys/fs/cgroup/cgroup.controllers
+if grep -qw 'openflip[.]readonly=1' /proc/cmdline; then
+    grep -q ' / squashfs ro,' /proc/mounts
+    grep -q ' /var tmpfs rw,' /proc/mounts
+    test "$(cat /sys/block/vda/ro)" = 1
+    echo "OPENFLIP_READONLY_OK"
+fi
 openflip-shell --self-test
 echo "OpenFlip guest $(uname -r) $(uname -m)"
 grep -E '^(MemTotal|MemAvailable):' /proc/meminfo

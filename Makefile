@@ -62,6 +62,9 @@ early: kernel
 	bash scripts/qemu.sh "$(WORK)" early
 smoke: all
 	bash scripts/qemu.sh "$(WORK)" systemd
+.PHONY: smoke-ro
+smoke-ro: all
+	bash scripts/qemu.sh "$(WORK)" squashfs
 frames: shell
 	mkdir -p out/frames
 	cd out/frames && timeout 30s qemu-arm -cpu cortex-a7 -L $(BOUT)/staging $(OPENFLIP_NATIVE_BINARY) --frames
@@ -93,7 +96,9 @@ wpe-configure: web-source
 	WORK="$(WORK)" bash scripts/engine.sh wpe-configure
 
 # A separate, no-storage diagnostic image for the real board. Never flashes.
-.PHONY: phone-probe phone-boot-probe phone-loader phone-ui phone-system
+.PHONY: phone-probe phone-boot-probe phone-loader phone-ui phone-system phone-squashfs
+phone-squashfs: kernel frames
+	bash scripts/phone-probe.sh "$(WORK)" --system --squashfs
 phone-system: kernel frames
 	bash scripts/phone-probe.sh "$(WORK)" --system
 phone-ui: kernel frames
