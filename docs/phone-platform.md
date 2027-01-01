@@ -87,12 +87,12 @@ that hangs never holds up a key. It sleeps when nothing plays.
   2 seconds it looks for the card again. A message doesn't wait for it.
 
 `org.openflip.Device1` does what needs more rights. Nobody waits for its answers
-except for `AudioRoute("ring")`, and for that 0.3 seconds at most. If it starts
+except for `AudioRoute("speaker")`, and for that 0.3 seconds at most. If it starts
 later, it's told the present state.
 
 | Method | When |
 | --- | --- |
-| `AudioRoute(s)` | `ring` before a sound, `default` after it |
+| `AudioRoute(s)` | `speaker` before a sound, even with a headset in, and `off` after it, which leaves the choice to the device |
 | `Vibrate(u on, u off, u repeats)` | For one round at a time, in ms. `0, 0, 0` stops |
 | `Inhibit(s "alert") → h` | Held while something rings or vibrates |
 | `Torch(b)`, `WakeAt(t)` | When they change. 0 clears the wake time |

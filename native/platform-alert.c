@@ -198,8 +198,9 @@ static void route(bool on)
 {
     t.routing = sd_bus_slot_unref(t.routing);
     t.routed = on;
-    if (!on) tell(NULL, NULL, "AudioRoute", "s", "default");
-    else t.open_at = t.now + (tell(&t.routing, routed, "AudioRoute", "s", "ring") < 0 ? 0 : ROUTE_WAIT);
+    // Everybody has to hear it, even with a headset in. Off lets the device choose.
+    if (!on) tell(NULL, NULL, "AudioRoute", "s", "off");
+    else t.open_at = t.now + (tell(&t.routing, routed, "AudioRoute", "s", "speaker") < 0 ? 0 : ROUTE_WAIT);
 }
 
 static void vibrate(unsigned on, unsigned off, unsigned times) { tell(NULL, NULL, "Vibrate", "uuu", on, off, times); }

@@ -297,6 +297,7 @@ int call_dial(sd_bus_message *m, void *data, sd_bus_error *error)
     publish(s);
     if (emergency) {
         s->give_up = now_ms() + (*s->modem ? 15000 : 60000);
+        device_land(s);
         if (!s->radio || !*s->modem) radio_set(s, true);
     }
     return done(m, 0);

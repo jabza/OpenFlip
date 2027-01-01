@@ -1,15 +1,23 @@
 // Mobile data and the network's clock.
 //
-// The connection is made once when there's a network, and again only if that
-// changed, the owner changed something or it had worked for a while. A wrong
-// access point name must not make the phone dial all day.
+// The connection is made when there's a network, and made again at once only if
+// that changed, the owner changed something or it had worked for a while. After a
+// failure the phone waits, longer each time, as a wrong access point name must
+// not make it dial all day.
+//
+// Without a name from the owner it takes those in the provider list for the SIM's
+// operator, one after another, and then leaves the choice to the network.
 #define _GNU_SOURCE // timegm
 #include "service.h"
 #include <stdio.h>
 #include <stdlib.h>
 #include <time.h>
 
-enum { LASTED = 60000, FRESH = 12*3600*1000 }; // ms
+#ifndef PHONE_DATA_WAIT
+#define PHONE_DATA_WAIT 60000
+#endif
+enum { LASTED = 60000, FRESH = 12*3600*1000, LONGEST_WAIT = 30*60000 }; // ms
+enum { LISTED = 4 }; // Names from the list that are tried
 enum { IPV4 = 1, STATIC = 2 }; // MMBearerIpFamily and MMBearerIpMethod
 
 static int append_link(sd_bus_message *m, const struct service *s)
@@ -42,6 +50,20 @@ static void unlink_bearer(struct service *s)
     link_set(s, &none);
 }
 
+// The next attempt is made at once.
+static void fresh_start(struct service *s)
+{
+    s->data_tried = false;
+    s->data_wait = s->data_retry = 0;
+}
+
+static void try_later(struct service *s)
+{
+    s->data_wait = !s->data_wait ? PHONE_DATA_WAIT :
+                   s->data_wait < LONGEST_WAIT / 2 ? 2 * s->data_wait : LONGEST_WAIT;
+    s->data_retry = now_ms() + s->data_wait;
+}
+
 static int bearer_read(sd_bus_message *m, void *data, sd_bus_error *error)
 {
     (void)error;
@@ -59,9 +81,11 @@ static int bearer_read(sd_bus_message *m, void *data, sd_bus_error *error)
     };
     s->data_asked = sd_bus_slot_unref(s->data_asked);
     if (failed(m) || read_fields(m, fields) < 0 || !connected || !*interface) {
-        if (s->data_since && now_ms() - s->data_since >= LASTED) s->data_tried = false;
+        bool lasted = s->data_since && now_ms() - s->data_since >= LASTED;
         s->data_since = 0;
         unlink_bearer(s);
+        if (lasted) fresh_start(s);
+        else try_later(s);
     } else {
         struct link l = {0};
         snprintf(l.interface, sizeof l.interface, "%s", interface);
@@ -104,19 +128,20 @@ static int connected(sd_bus_message *m, void *data, sd_bus_error *error)
     if (!failed(m) && sd_bus_message_read(m, "o", &path) > 0 && strlen(path) < sizeof s->bearer) {
         strcpy(s->bearer, path);
         read_bearer(s);
+    } else if (s->listed) {
+        ++s->listed_next;
+        s->data_tried = false;
+    } else {
+        s->listed_next = 0;
+        try_later(s);
     }
     data_update(s);
     return 0;
 }
 
-static int connect_data(struct service *s)
+static int connect_to(struct service *s, const struct apn *apn)
 {
-    char apn[101], user[65], password[65];
-    records_get(&s->records, "apn", apn, sizeof apn);
-    records_get(&s->records, "apn_user", user, sizeof user);
-    records_get(&s->records, "apn_password", password, sizeof password);
-    // Without a name the network chooses its usual one.
-    const char *optional[][2] = {{"apn", apn}, {"user", user}, {"password", password}};
+    const char *optional[][2] = {{"apn", apn->name}, {"user", apn->user}, {"password", apn->password}};
     sd_bus_message *m = NULL;
     int r = sd_bus_message_new_method_call(s->bus, &m, s->owner, s->modem, SIMPLE, "Connect");
     if (r >= 0) r = sd_bus_message_open_container(m, 'a', "{sv}");
@@ -130,11 +155,51 @@ static int connect_data(struct service *s)
     return r;
 }
 
+static int home_read(sd_bus_message *m, void *data, sd_bus_error *error)
+{
+    (void)error;
+    struct service *s = data;
+    const char *code = "";
+    struct apn apn = {0};
+    s->data_asked = sd_bus_slot_unref(s->data_asked);
+    if (!failed(m) && sd_bus_message_read(m, "v", "s", &code) <= 0) code = "";
+    s->listed = s->listed_next < LISTED && provider_apn(code, s->listed_next, &apn);
+    // Without a name the network chooses its usual one.
+    if (!s->listed) apn = (struct apn){0};
+    if (connect_to(s, &apn) < 0) try_later(s);
+    data_update(s);
+    return 0;
+}
+
+static void connect_data(struct service *s)
+{
+    struct apn apn;
+    records_get(&s->records, "apn", apn.name, sizeof apn.name);
+    records_get(&s->records, "apn_user", apn.user, sizeof apn.user);
+    records_get(&s->records, "apn_password", apn.password, sizeof apn.password);
+    s->listed = false;
+    bool asked = !*apn.name && GET(s, &s->data_asked, s->sim, SIM, "OperatorIdentifier", home_read, s) >= 0;
+    if (!asked && connect_to(s, &apn) < 0) try_later(s);
+}
+
+int64_t data_deadline(const struct service *s)
+{
+    return s->data_retry ? s->data_retry - now_ms() : INT64_MAX;
+}
+
+void data_next(struct service *s)
+{
+    if (data_deadline(s) > 0) return;
+    s->data_retry = 0;
+    s->data_tried = false;
+    data_update(s);
+}
+
 void data_update(struct service *s)
 {
     // ModemManager ends a connection that was made at home.
     bool barred = (s->current.registration == 5 || s->current.registration == 10) && !s->roaming;
-    if (!registered(s)) s->data_tried = false;
+    if (!registered(s)) fresh_start(s);
     else if (s->data && s->radio && !barred && !s->data_asked && !*s->bearer && !s->data_tried) {
         s->data_tried = true;
         connect_data(s);
@@ -159,7 +224,8 @@ void data_again(struct service *s)
 {
     bool open = s->data_asked || *s->bearer;
     s->data_asked = sd_bus_slot_unref(s->data_asked);
-    s->data_tried = false;
+    fresh_start(s);
+    s->listed_next = 0;
     s->data_since = 0;
     unlink_bearer(s);
     // This also stops one that's still being made.
@@ -170,7 +236,8 @@ void data_again(struct service *s)
 void data_lost(struct service *s)
 {
     s->data_asked = sd_bus_slot_unref(s->data_asked);
-    s->data_tried = s->time_tried = false;
+    fresh_start(s);
+    s->time_tried = false;
     s->data_since = 0;
     unlink_bearer(s);
     s->time_asked = sd_bus_slot_unref(s->time_asked);

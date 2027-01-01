@@ -53,6 +53,8 @@ struct call {
     char path[64], number[PHONE_NUMBER];
 };
 
+struct apn { char name[101], user[65], password[65]; };
+
 struct link {
     char interface[16], address[46], gateway[46], dns[3][46];
     unsigned prefix, mtu;
@@ -97,6 +99,9 @@ struct service {
     int data_state;
     bool data_tried, roaming;
     int64_t data_since;
+    bool listed;             // The name came from the provider list.
+    int listed_next;         // Which of its names to use. It stays at one that works.
+    int64_t data_wait, data_retry; // How long to wait after a failure, and until when.
     char bearer[64];
     struct link link;
     sd_bus_slot *time_asked;
@@ -106,6 +111,7 @@ struct service {
 
     int told;              // What the device was told about the radio, or -1.
     const char *audio;     // The last route the device was told, or NULL.
+    int repeats;           // How often it had to be told again in these calls.
     sd_bus_slot *holding;
     bool held;
     int awake;             // Keeps the phone from standby while it's open.
@@ -188,10 +194,17 @@ int64_t read_time(const char *text, int *offset); // ISO 8601, 0 if it's not.
 void data_update(struct service *s);
 void data_again(struct service *s); // The owner changed something.
 void data_lost(struct service *s);
+void data_next(struct service *s);              // Tries again once it's time.
+int64_t data_deadline(const struct service *s); // Wait in ms, or INT64_MAX.
 void time_update(struct service *s);
+
+// provider.c: internet access point n of the operator with this code, from 0 on.
+bool provider_apn(const char *code, int n, struct apn *out);
 
 // device.c: org.openflip.Device1. It may be missing. Nothing depends on it.
 int device_appeared(sd_bus_message *m, void *data, sd_bus_error *error);
+int device_changed(sd_bus_message *m, void *data, sd_bus_error *error);
 void device_radio(struct service *s, bool on);
+void device_land(struct service *s);   // Ends flight mode, for an emergency call.
 void device_mute(struct service *s, bool on);
 void device_update(struct service *s); // Call audio and standby, as needed now.
