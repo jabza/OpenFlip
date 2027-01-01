@@ -1,11 +1,12 @@
 """First install of a signed OpenFlip release on the TA-1168, over USB.
 
-usage: install-phone.py prepare BUNDLE OUT --keyring CERT     in Linux or WSL
+usage: install-phone.py prepare BUNDLE LOADER OUT --keyring CERT     in Linux or WSL
        install-phone.py check OUT                             offline
        install-phone.py write OUT --erase-kaios               from Windows
        install-phone.py loader OUT                            from Windows
 
-prepare checks the signature and unpacks the release. write replaces KaiOS in
+prepare checks the signature and unpacks the release. LOADER is the
+OpenFlip-lk2nd-normal.img that came with it. write replaces KaiOS in
 the system and cache partitions, then starts OpenFlip with the new boot loader
 in RAM. The installed loader stays, so a failed first start changes nothing
 that the phone needs to start again. loader makes that boot loader permanent.
@@ -27,7 +28,7 @@ from ram_fastboot import require
 import slot_store as slots
 
 ROOT = Path(__file__).resolve().parents[1]
-LOADER = ROOT / 'out/nokia-beatles/normal-loader'
+LOADER = 'OpenFlip-lk2nd-normal.img'
 BLOCK, MIB = 4096, 1 << 20
 PIECE = 16 * MIB
 FILES = ('root.img', 'boot.img')
@@ -61,13 +62,23 @@ def plan(root, boot, release):
     yield from ((name, at, record.ljust(BLOCK, b'\0')) for name, at in records)
 
 
-def prepare(bundle, out, keyring):
+def check_loader(data):
+    """Only the reviewed build may reach the boot partition."""
+    checker = runpy.run_path(str(ROOT / 'scripts/check-normal-loader.py'))
+    checker['check_image'](data)
+    require(sha256(data).hexdigest() == checker['DIGEST'], 'Unreviewed boot loader')
+    return data
+
+
+def prepare(bundle, loader, out, keyring):
+    image = check_loader(loader.read_bytes())
     release = runpy.run_path(str(ROOT / 'scripts/release-bundle.py'))
     found = release['verify'](bundle, keyring)
     release['rauc'](keyring, 'extract', bundle, out)
     for path in out.iterdir():
         if path.name not in FILES:
             path.unlink()
+    (out / LOADER).write_bytes(image)
     (out / 'release.json').write_text(json.dumps({
         'version': found['version'], 'release': release['release_number'](found['version']),
         'build': found['build'], **{name: sha256((out / name).read_bytes()).hexdigest() for name in FILES}},
@@ -84,9 +95,8 @@ def load(directory):
     return root, boot, about['release']
 
 
-def normal_loader():
-    runpy.run_path(str(ROOT / 'scripts/check-normal-loader.py'))['check'](LOADER)
-    return (LOADER / 'OpenFlip-lk2nd-normal.img').read_bytes()
+def normal_loader(directory):
+    return check_loader((directory / LOADER).read_bytes())
 
 
 def flash(usb, name, data):
@@ -106,7 +116,7 @@ def open_writer(usb):
 
 
 def write(directory):
-    image = normal_loader()
+    image = normal_loader(directory)
     writes = list(plan(*load(directory)))
     with fb.connection() as usb:
         loader = open_writer(usb)
@@ -124,7 +134,7 @@ def write(directory):
 
 
 def write_loader(directory):
-    image = normal_loader()
+    image = normal_loader(directory)
     load(directory)
     with fb.connection() as usb:
         flash(open_writer(usb), 'lk2nd', image)
@@ -139,14 +149,14 @@ def main(argv=None):
     parser.add_argument('--keyring', type=Path)
     parser.add_argument('--erase-kaios', action='store_true')
     args = parser.parse_args(argv)
-    if len(args.paths) != (2 if args.command == 'prepare' else 1):
+    if len(args.paths) != (3 if args.command == 'prepare' else 1):
         parser.error('wrong number of paths')
     if args.command == 'prepare':
         if not args.keyring:
             parser.error('prepare needs --keyring')
         prepare(*args.paths, args.keyring)
     elif args.command == 'check':
-        normal_loader()
+        normal_loader(*args.paths)
         load(*args.paths)
     elif args.command == 'write':
         if not args.erase_kaios:

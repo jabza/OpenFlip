@@ -128,7 +128,7 @@ class InstallPhone(unittest.TestCase):
                 self.disk.write(name.encode().ljust(16, b'.'))
         self.phone = Phone(self.disk)
         self.enterContext(redirect_stdout(StringIO()))
-        self.enterContext(patch.object(install, 'normal_loader', lambda: b'ANDROID!new loader'.ljust(4096, b'n')))
+        self.enterContext(patch.object(install, 'normal_loader', lambda directory: b'ANDROID!new loader'.ljust(4096, b'n')))
         self.enterContext(patch.object(fb, 'connection', lambda: nullcontext((self.phone, 129, 1))))
 
     def start(self):

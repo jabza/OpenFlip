@@ -1,0 +1,107 @@
+# Build, sign and publish one OpenFlip release. Started by hand, from main only.
+# docs/releases.md explains the steps and who can start them.
+name: Release
+run-name: Release ${{ inputs.version }}
+on:
+  workflow_dispatch:
+    inputs:
+      version:
+        description: Version such as 1.0.1, or 1.1.0-rc.1 for a test release that phones ignore
+        required: true
+permissions: {}
+concurrency: release
+env:
+  VERSION: ${{ inputs.version }}
+
+jobs:
+  build:
+    if: github.ref == 'refs/heads/main'
+    runs-on: ubuntu-24.04
+    timeout-minutes: 350
+    permissions:
+      contents: read
+    steps:
+      - uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7.0.1
+        with:
+          persist-credentials: false
+      - name: Check the version
+        run: |
+          python3 scripts/release-bundle.py number "$VERSION"
+          if git ls-remote --exit-code origin "refs/tags/v$VERSION"; then
+            echo "::error::v$VERSION exists. Every release needs a new number."
+            exit 1
+          fi
+      - name: Install the build tools
+        run: |
+          sudo rm -rf /usr/local/lib/android /usr/share/dotnet /opt/ghc /usr/local/.ghcup
+          sudo apt-get update
+          sudo apt-get install -y --no-install-recommends bc bison bzip2 cmake cpio curl device-tree-compiler \
+            file flex gcc-arm-linux-gnueabihf libc6-dev-armhf-cross libssl-dev patch perl qemu-user rsync \
+            squashfs-tools unzip wget xz-utils gcc-arm-none-eabi
+      - uses: actions/cache@55cc8345863c7cc4c66a329aec7e433d2d1c52a9 # v6.1.0
+        with:
+          path: ~/openflip/dl
+          key: downloads-${{ hashFiles('scripts/fetch.sh', 'configs/**') }}
+          restore-keys: downloads-
+      - name: Test
+        run: |
+          make test
+          python3 -B -m unittest discover -s tests -p 'test_*.py'
+      - name: Build the phone system
+        run: make release-set WORK="$HOME/openflip" VERSION="$VERSION" OUT="$PWD/out/release-set"
+      - name: Package it without a key
+        run: python3 scripts/release-bundle.py prepare out/release-set out/prepared --version "$VERSION"
+      - name: Build the boot loader and collect all source
+        run: |
+          cache=$(bash scripts/phone-loader.sh "$HOME/openflip" --fetch | tail -1)
+          bash scripts/phone-normal-loader.sh "$cache"
+          mkdir out/prepared/publish
+          cp out/nokia-beatles/normal-loader/OpenFlip-lk2nd-normal.img out/prepared/publish/
+          bash scripts/release-sources.sh "$HOME/openflip" "$cache" "out/prepared/publish/openflip-sources-$VERSION.tar"
+      - uses: actions/upload-artifact@043fb46d1a93c77aae656e7c1c64a875d1fc6a0a # v7.0.1
+        with:
+          name: prepared
+          path: out/prepared
+          compression-level: 0
+          retention-days: 7
+
+  # A separate job, so nothing that was downloaded for the build runs near the key.
+  sign:
+    needs: build
+    runs-on: ubuntu-24.04
+    timeout-minutes: 20
+    environment: release
+    permissions:
+      contents: write
+    steps:
+      - uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7.0.1
+        with:
+          persist-credentials: false
+      - uses: actions/download-artifact@3e5f45b2cfb9172054b4087a40e8e0b5a5461e7c # v8.0.1
+        with:
+          name: prepared
+          path: out/prepared
+      - run: sudo apt-get update && sudo apt-get install -y --no-install-recommends rauc squashfs-tools
+      - name: Sign
+        env:
+          KEY: ${{ secrets.OPENFLIP_UPDATE_KEY }}
+        run: |
+          test -n "$KEY" || { echo '::error::Run scripts/update-key.sh once to create the key.'; exit 1; }
+          umask 077
+          key=$(mktemp /dev/shm/key.XXXXXXXX)
+          trap 'rm -f "$key"' EXIT
+          printf '%s\n' "$KEY" > "$key"
+          umask 022
+          python3 scripts/release-bundle.py sign out/prepared out/release \
+            --cert board/nokia-beatles/update/update.crt --key "$key"
+      - name: Publish
+        env:
+          GH_TOKEN: ${{ github.token }}
+          GH_REPO: ${{ github.repository }}
+        run: |
+          cp out/prepared/build.json out/prepared/publish/* out/release/
+          (cd out/release && sha256sum -- * > /tmp/SHA256SUMS && mv /tmp/SHA256SUMS .)
+          # Phones read releases/latest, which skips prereleases.
+          case $VERSION in *-rc.*) kind=--prerelease ;; *) kind=--latest ;; esac
+          gh release create "v$VERSION" --target "$GITHUB_SHA" --title "OpenFlip $VERSION" \
+            --generate-notes "$kind" out/release/*

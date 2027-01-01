@@ -1,34 +1,69 @@
-# Signed A/B updates for OpenFlip
+# Signed updates
 
-[OpenFlip](../README.md) · Proposed design. The TA-1168 storage map is verified. The [slot simulator](slot-store.md) exercises selection, trial confirmation and rollback on disposable storage. Physical installation and rollback remain untested.
+[OpenFlip](../README.md) · [Slots and boot records](slot-store.md) · [Making a release](releases.md)
 
-## What the phone updates
+The phone keeps two complete systems. An update goes into the one that isn't running, gets two tries to start, and stays only if it works. Otherwise the phone goes back to the old one by itself. Contacts, messages and settings live apart from both.
 
-Buildroot produces a matching set for each release. Install that set into the inactive slot, including the Linux kernel. Keep the running slot available for rollback.
+**Tested in QEMU, not on the phone yet.** See [what is tested](#what-is-tested).
 
-| Area | Contents | During an ordinary update |
-| --- | --- | --- |
-| A and B | Each has a kernel, device tree, initramfs and read-only SquashFS root with matching modules and system apps | Replace only the inactive set |
-| Shared data | Contacts, messages, settings, browser profiles and update status | Preserve across both boots. Keep data formats readable by the previous version during trial boots. |
-| Boot state | Redundant records of the confirmed slot, trial slot and remaining tries | Update with power-loss recovery before each trial |
-| Factory firmware, radio calibration, bootloader and independent recovery | Device-specific components | Leave untouched |
+## What the owner sees
 
-## Slot budgets
+Once a day, on Wi-Fi and while charging, the phone looks for a newer release, fetches it and installs it in the background. It never restarts by itself. Settings shows the state in one row and can start each step by hand. Automatic updates can be switched off there. On mobile data nothing is fetched.
 
-Run `python3 scripts/check-slot-budget.py` offline. The [calculator](../scripts/check-slot-budget.py) uses the [TA-1168 map](../board/nokia-beatles/ta-1168-22.01.17.02.csv) verified [on the phone](handset-boot.md#storage-tests). Dividing `system` and `cache` equally gives each slot at most 400 MiB for its root and 100 MiB for its boot files before reserves. The simulator reserves 2 MiB of cache for redundant boot state, leaving 99 MiB per boot set. Boot, recovery and factory partitions stay separate. The tool makes no changes.
+## From GitHub to a confirmed system
 
-The 9,043,968-byte QEMU development root excludes WPE. For a candidate check, supply all six byte counts listed by `--help`. Measure the larger complete root and boot set, allowances for both roots and both boot sets, the staged signed bundle and spare userdata space after protecting shared data. A fit only establishes capacity. Run `python3 scripts/slot_store.py` for the synthetic disk test. Complete images, real power failure and the boot selector still need validation.
+1. **Look.** `openflip-update` reads a small text file from the [newest release](https://github.com/jabza/OpenFlip/releases/latest). The file is unsigned. It only says which version to fetch.
+2. **Fetch.** `curl` runs as its own user with no privileges. It continues an interrupted download. The repository is public, so the phone holds no token.
+3. **Check and write.** [RAUC](https://rauc.readthedocs.io) checks the signature against the certificate in the running system and refuses another phone or layout. It then writes the root and the boot image to the idle slot. Every block it reads from the bundle is checked.
+4. **Schedule.** [`openflip-slot`](../native/boot/slotctl.c) reads both images back from the eMMC, compares them with the bundle and refuses a version that isn't higher than every version tried before. Only then does it change the boot records.
+5. **Try.** The [boot loader](../board/nokia-beatles/normal-loader/openflip-slot.c) checks the boot image, records the attempt and only then starts it. It also starts a 60 second watchdog in the power chip, which Linux has to take over. The kernel checks each block of the root with dm-verity.
+6. **Confirm.** When `openflip-health.target` has been reached for a minute, the system is confirmed. A missing SIM, signal or Wi-Fi must not count as unhealthy. If it isn't reached in time, the phone restarts.
 
-## From GitHub to a trial boot
+After two failed tries the loader starts the old system. That version is never offered again, so the fix needs a higher number.
 
-1. Package both boot files and root as one [signed RAUC bundle](https://rauc.readthedocs.io/en/latest/basic.html). Include a board/layout identifier and increasing release version. Keep the signing key outside the repository and include the trusted certificate in OpenFlip. [Buildroot provides RAUC](https://github.com/buildroot/buildroot/blob/master/package/rauc/Config.in).
-2. Test the signed bundle locally. For over-the-air updates, use [GitHub Releases](https://docs.github.com/en/rest/releases/releases#get-the-latest-release) in a private repository with [immutable releases](https://docs.github.com/en/code-security/supply-chain-security/understanding-your-software-supply-chain/immutable-releases) enabled. Plan read-only access for the test handset before enabling the systemd timer or **Check for updates**. Default to stable releases and Wi-Fi. Let the user choose when to restart.
-3. Check available space, power and call state. Download to staging storage. Require RAUC signature verification and check the signed target, layout and version before installation. Reject older or repeated releases. GitHub metadata only helps discover candidates. If staging space is too tight, test RAUC streaming with HTTP range requests through the real release redirects.
-4. With A running, write and verify B completely before making it eligible for a trial. The boot selector records an attempt **before** entering B's kernel. Use a tested hardware watchdog to reset a hung boot. After two unsuccessful trials, boot A and suppress automatic retries of the failed release.
-5. A systemd health check confirms B with [RAUC mark-good](https://rauc.readthedocs.io/en/latest/using.html) only after the expected kernel and root, writable data, keypad, display and phone service respond. A missing SIM, poor signal or unavailable Wi-Fi must not trigger rollback.
+## If something is damaged
 
-## The part to prove first
+| What | What happens |
+| --- | --- |
+| The bundle, its signature or its target | Refused. The idle slot may be half written, and nothing starts from it. |
+| The new kernel, root or health check | Two tries, then the old system |
+| The power, at any moment | The running system starts again, or the new one if it was already scheduled |
+| One boot record | The other one is used, and Linux repairs the first |
+| A block of the confirmed root | That read fails, and the rest keeps working |
+| Both records, or the confirmed boot image | The loader waits in Fastboot. [Installing over USB](releases.md#first-install) keeps the owner's data. |
 
-[lk2nd's documented extlinux support](https://github.com/msm8916-mainline/lk2nd/blob/main/Documentation/boot.md#extlinuxconf) selects the default label. Two menu entries alone cannot recover from a kernel hang. Prototype a boot selector with persistent attempts and a [custom RAUC backend](https://rauc.readthedocs.io/en/latest/integration.html). Keep an independent recovery path if either boot record is damaged.
+Updates never write to the boot loader, the recovery partition, the radio firmware or its calibration.
 
-Before shipping, interrupt power during each write and boot-state change, try a corrupted or wrong-board download, and boot a deliberately failing test kernel. Require automatic return to the confirmed slot with contacts and messages intact. Bundle verification protects the update process. Verified boot would require separate work on the device's boot chain.
+## Who is trusted
+
+One certificate is built into the system. Its private key exists only as a secret of this repository on GitHub, and only the release workflow on `main` can read it. Whoever can push to `main` can therefore sign an update. If the key is lost, phones need one installation over USB with a new certificate.
+
+This protects the update, not the phone in someone else's hands. The factory boot chain of an unlocked phone starts any loader.
+
+## The parts
+
+| Part | Where |
+| --- | --- |
+| Service, `org.openflip.Update1` on D-Bus | [`native/update/service.c`](../native/update/service.c) |
+| The shell's side | [`native/update/client.h`](../native/update/client.h) |
+| Boot records and the checked root | [`native/boot/`](../native/boot) |
+| RAUC settings and systemd units | [`board/nokia-beatles/update/`](../board/nokia-beatles/update) |
+| Adding all of it to a root | [`scripts/stage-update.py`](../scripts/stage-update.py) |
+
+The settings in `system.conf` that aren't obvious: `check-purpose=codesign` accepts only a certificate made for signing code, `use-bundle-signing-time` keeps updates working when the clock is wrong, and the `custom` boot loader backend is `openflip-slot`.
+
+## What is tested
+
+`python3 -B tests/update-qemu.py WORK` needs a kernel and root from the [development build](development.md). It starts a disk with the phone's partition map and runs the real kernel, RAUC, curl over TLS, systemd and the loader's slot code. The release server and the keys are made for the run. Name scenarios to run only those.
+
+| Scenario | Shows |
+| --- | --- |
+| `good` | Download cut by a power loss and continued, install, trial, confirmation, restart |
+| `rejected` | Changed, cut short, wrongly signed, wrong-phone and older bundles, then a good one |
+| `unhealthy` | A system that starts but never becomes healthy, two tries, return, next release |
+| `panics` | A kernel crash and a damaged root, each with two tries and return |
+| `cuts` | Power cuts from half a second to 15 seconds into an installation |
+
+`python3 -B -m unittest discover -s tests` covers the records, the loader code with torn writes, and the USB installer.
+
+Not tested yet, because only the phone can show it: the restart by the power chip, real power cuts on its eMMC, and the time and heat of an installation.
