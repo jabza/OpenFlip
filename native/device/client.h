@@ -42,6 +42,9 @@ struct device_state {
     int data_free_mb, data_mb;
     int wake_reason;                /* reserved, DEVICE_UNKNOWN */
     int battery_empty;              /* 1: the phone turns itself off within 30 s unless plugged in */
+    int vpn;                        /* enum device_link */
+    char vpn_name[33];              /* the tunnel switched on, also while it waits for a network */
+    int location;                   /* enum device_link: STARTING looks for a place, ONLINE has one */
 };
 /* Start from this, so the first update reports only what is really known. */
 #define DEVICE_STATE_UNKNOWN ((struct device_state){ \
@@ -51,10 +54,18 @@ struct device_state {
     .mic_mute = -1, .call_audio = -1, .radio = {-1, -1, -1, -1, -1}, \
     .wifi = -1, .bluetooth = -1, .cellular = -1, .hotspot = -1, .wifi_signal = -1, \
     .card = -1, .card_free_mb = -1, .card_mb = -1, .data_free_mb = -1, .data_mb = -1, \
-    .wake_reason = -1, .battery_empty = -1})
+    .wake_reason = -1, \
+    .battery_empty = -1, .vpn = -1, .location = -1})
 
 struct device_wifi { char name[33]; int signal; bool secured, saved, joined; };
 struct device_bluetooth { char address[18], name[33]; bool paired, connected, audio; };
+struct device_vpn { char name[33]; bool on; };
+struct device_position {
+    double latitude, longitude;     /* degrees, WGS 84 */
+    double accuracy;                /* metres, 68 percent */
+    int64_t time;                   /* when it was measured, Unix seconds */
+    bool satellites;                /* false: from radio masts and Wi-Fi nearby */
+};
 
 struct device_client;
 struct device_client *device_open(void);
@@ -69,7 +80,7 @@ int device_poll(struct device_client *client, struct pollfd *peer, int timeout_m
  * false only when the request could not be queued. */
 bool device_brightness(struct device_client *, int level);      /* 1..14, kept */
 bool device_keypad_light(struct device_client *, bool on);      /* kept */
-bool device_torch(struct device_client *, bool on);
+bool device_torch(struct device_client *, bool on);            /* off by itself after 10 minutes, then torch reads 0 */
 bool device_vibrate(struct device_client *, unsigned on_ms, unsigned off_ms, unsigned repeats); /* 0 stops */
 bool device_volume(struct device_client *, enum device_stream, int percent); /* kept */
 bool device_call_audio(struct device_client *, int route);      /* enum device_route, or DEVICE_UNKNOWN to end */
@@ -91,6 +102,24 @@ size_t device_bluetooth_list(struct device_client *, struct device_bluetooth *ou
 bool device_bluetooth_pair(struct device_client *, const char *address);
 bool device_bluetooth_connect(struct device_client *, const char *address, bool connect);
 bool device_bluetooth_forget(struct device_client *, const char *address);
+
+/* The hotspot's settings, for the settings page and its QR code. Waits for the
+ * reply, at most 200 ms. False when there is none. */
+bool device_hotspot_read(struct device_client *, char name[33], char password[64]);
+
+/* VPN tunnels are WireGuard. The configuration is the text of a .conf file,
+ * which is also what a WireGuard QR code holds. One tunnel at a time. */
+size_t device_vpn_list(struct device_client *, struct device_vpn *out, size_t max);
+bool device_vpn_add(struct device_client *, const char *name, const char *config); /* replaces that name */
+bool device_vpn_switch(struct device_client *, const char *name, bool on);         /* kept */
+bool device_vpn_forget(struct device_client *, const char *name);
+
+/* Ask the owner first. Satellites and lookups run only while somebody wants
+ * the position, and end when this client switches it off or goes away. */
+bool device_location(struct device_client *, bool on);
+/* The latest position, also the last known one right after switching it on.
+ * False when there is none. Look again whenever device_update returns true. */
+bool device_position(struct device_client *, struct device_position *out);
 
 /* Hold off suspend while the descriptor is open. -1 on failure. This one
  * call waits for its reply, at most 200 ms. It outlives a restart of the service.

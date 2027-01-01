@@ -222,6 +222,7 @@ static const sd_bus_vtable table[] = {
     METHOD("CallAudio", "s", "", set_route),
     METHOD("MicMute", "b", "", mic_mute),
     METHOD("SetRadio", "sb", "", set_radio),
+    METHOD("Radio", "sb", "", set_radio),     /* what openflip-phone calls it */
     METHOD("WakeAt", "t", "", wake_at),
     METHOD("Inhibit", "s", "h", inhibit),
     METHOD("PowerOff", "", "", turn_off),

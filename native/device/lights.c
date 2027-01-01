@@ -11,12 +11,13 @@
 #include <sys/ioctl.h>
 #include <unistd.h>
 
-enum { LEVELS = 14, FIRST_LEVEL = 10, BUZZ_MIN_MS = 20, BUZZ_MAX_MS = 30000 };
+enum { LEVELS = 14, FIRST_LEVEL = 10, BUZZ_MIN_MS = 20, BUZZ_MAX_MS = 30000,
+       TORCH_MS = 600000 }; /* a press in a pocket must not empty the battery */
 
 static char backlight[300], keypad[300], torch[300];
 static bool keypad_wanted, torch_on, dark;
 static struct { int fd; short id; unsigned on, off, left; } buzz = {.fd = -1};
-static sd_event_source *buzz_timer;
+static sd_event_source *buzz_timer, *torch_timer;
 
 /* ---- LEDs and backlight ---- */
 
@@ -85,6 +86,14 @@ static int brightness(struct device *d, int level)
     return 0;
 }
 
+static int torch_end(sd_event_source *source, uint64_t now, void *data)
+{
+    (void)source; (void)now;
+    lights_set(data, "torch", 0);
+    power_check(data);
+    return 0;
+}
+
 int lights_set(struct device *d, const char *what, int value)
 {
     if (!strcmp(what, "brightness")) return brightness(d, value);
@@ -100,6 +109,8 @@ int lights_set(struct device *d, const char *what, int value)
         int rc = set(d, torch, "brightness", value ? top(d, torch) : 0);
         if (rc < 0) return rc;
         torch_on = value;
+        if (torch_on) timer_arm(d, &torch_timer, TORCH_MS, torch_end);
+        else timer_stop(torch_timer);
         state_int(d, "torch", torch_on);
         return 0;
     }

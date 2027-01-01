@@ -39,7 +39,8 @@ class State(c.Structure):
             "wifi bluetooth cellular hotspot").split()] + [
         ("wifi_name", c.c_char * 33)] + [(name, c.c_int) for name in (
             "wifi_signal card card_free_mb card_mb data_free_mb data_mb "
-            "wake_reason battery_empty").split()]
+            "wake_reason battery_empty vpn").split()] + [
+        ("vpn_name", c.c_char * 33), ("location", c.c_int)]
 
 
 class Wifi(c.Structure):
@@ -84,7 +85,7 @@ def setUpModule():
 class Client:
     def __init__(self):
         self.c = c.c_void_p(API.device_open())
-        self.s = State(False, *[-1] * 9, (-1,) * 3, *[-1] * 5, (-1,) * 5, *[-1] * 4, b"", *[-1] * 8)
+        self.s = State(False, *[-1] * 9, (-1,) * 3, *[-1] * 5, (-1,) * 5, *[-1] * 4, b"", *[-1] * 9, b"", -1)
         self.updates = 0
 
     def spin(self, predicate=None, seconds=5.0):
