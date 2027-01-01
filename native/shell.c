@@ -4,6 +4,7 @@
 #include "cover.h"
 #include "power.h"
 #include "notices.h"
+#include "hue/hue.h"
 #include "phone/phone.h"
 #include <fcntl.h>
 #include <sys/ioctl.h>
@@ -404,6 +405,7 @@ static int session(bool trial, bool quick, const char *socket_path)
         int64_t now = monotonic_ms(), age = now - start;
         if (now >= deadline) break;
         bool news = phone_update(now);
+        news |= hue_update(now);
         if (os_tick(&s, now) || news) {
             cached = false;
             next_frame = 0;
@@ -632,13 +634,14 @@ static int session(bool trial, bool quick, const char *socket_path)
         if (web.retry_at && wake > web.retry_at) wake = web.retry_at;
         if (web.fd >= 0 && !web.painted && wake > web.deadline) wake = web.deadline;
         int wait;
-        struct pollfd peers[2] = { { .fd = -1 }, { .fd = -1 } };
+        struct pollfd peers[3] = { { .fd = -1 }, { .fd = -1 }, { .fd = -1 } };
         wait = phone_wait(&peers[0], poll_delay(os_due(now) < wake ? os_due(now) : wake, monotonic_ms()), monotonic_ms());
 #ifndef OPENFLIP_NO_SYSTEM_BUS
         wait = update_client_poll(updates, &peers[1], wait);
 #endif
+        wait = hue_wait(&peers[2], wait, monotonic_ms());
         handset_digit_holds((web.painted && !s.closed && !s.call) || os_typing(&s));
-        enum handset_key key = handset_poll_with_peers(wait, web.fd, peers, 2);
+        enum handset_key key = handset_poll_with_peers(wait, web.fd, peers, 3);
         if (key == HS_NONE) {
             if (web.fd < 0) continue;
             if (web_interrupted(&web, &s, monotonic_ms())) {
@@ -913,6 +916,7 @@ static int press_keys(char **word)
     fake_phone_start(now);
     for (; *word; ++word) {
         phone_update(now);
+        hue_update(now);
         os_tick(&s, now);
         enum handset_key key = HS_NONE;
         char *value = strchr(*word, '=');
@@ -921,6 +925,7 @@ static int press_keys(char **word)
             for (long left = strtol(*word + 1, NULL, 10); left > 0; left -= 100) {
                 now += left < 100 ? left : 100;
                 phone_update(now);
+                hue_update(now);
                 os_tick(&s, now);
             }
         }

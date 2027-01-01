@@ -8,7 +8,7 @@ mkdir -p "$dest"
 cc="$sdk/host/bin/arm-linux-gcc"
 "$cc" -std=c11 -Wall -Wextra -Werror -Os -static -s native/probe/measure.c -o "$dest/measure"
 "$cc" -std=c11 -Wall -Wextra -Werror -Os -static -s -DOPENFLIP_NO_SYSTEM_BUS -I"$work/lvgl-9.4.0" -I"$work" \
-    -Inative -DLV_CONF_INCLUDE_SIMPLE -DLV_LVGL_H_INCLUDE_SIMPLE $(ls native/*.c native/{tools,ui}/*.c native/phone/{fake,match}.c | grep -v '/wifi-\|/platform.c') \
+    -Inative -DLV_CONF_INCLUDE_SIMPLE -DLV_LVGL_H_INCLUDE_SIMPLE $(ls native/*.c native/{tools,ui}/*.c native/phone/{fake,match}.c native/hue/fake.c native/update/{fake,label}.c | grep -v '/wifi-\|/platform.c') \
     "$work/lvgl-arm/lib/liblvgl.a" -lm -o "$dest/lvgl"
 qemu-arm -cpu cortex-a7 "$dest/lvgl" --self-test > "$dest/expected.txt"
 grep -x OPENFLIP_LVGL_OK "$dest/expected.txt"

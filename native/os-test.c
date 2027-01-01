@@ -3,6 +3,7 @@
 // also writes each frame for scripts/frame-png.py.
 #include "test.h"
 #include "home.h"
+#include "hue/hue.h"
 #include "lock.h"
 #include "networks.h"
 #include "os.h"
@@ -68,6 +69,7 @@ int64_t wait_ms(struct phone *s, int64_t now, int ms)
     for (int64_t end = now + ms; now < end;) {
         now += end - now < 100 ? end - now : 100;
         phone_update(now);
+        hue_update(now);
         os_tick(s, now);
     }
     return now;
@@ -454,6 +456,7 @@ static void monkey(int steps)
         unsigned dice = random >> 16 & 1023;
         enum handset_key key = dice < 220 ? HS_DOWN : dice < 330 ? HS_UP : dice < 620 ? HS_OK : dice < 680 ? HS_RIGHT :
             dice < 720 ? HS_LEFT : dice < 750 ? HS_RIGHT_SOFT : dice < 780 ? HS_LEFT_SOFT : HS_NONE + dice % (HS_HOLD_9 + 1);
+        hue_update(now);
         os_key(&s, key, now);
         if (dice == 1023) ring(&s, "07700 900142", now);
         os_power = OS_STAY_ON;
@@ -506,6 +509,7 @@ void os_test(bool frames)
     networks();
     updates();
     notices_test();
+    hue_test();
     themes();
     monkey(4000);
     struct phone s = { .page = PROBE };

@@ -12,8 +12,8 @@ PHONE := $(WORK)/openflip-phone
 # The same screens make two programs. The one for the phone talks to its services.
 # The test program simulates them, so it also runs in the emulator.
 TEST := $(OPENFLIP_NATIVE_BINARY)-test
-REAL := native/platform-fake.c native/phone/link.c native/phone/records.c
-FAKE := $(wildcard native/*-test.c) native/platform-fake.c native/phone/fake.c
+REAL := native/platform-fake.c native/phone/link.c native/phone/records.c native/hue/bluez.c
+FAKE := $(wildcard native/*-test.c) native/platform-fake.c native/phone/fake.c native/hue/fake.c
 SRC := $(filter-out native/wifi-%.c native/platform%.c native/%-test.c,$(wildcard native/*.c)) \
        $(wildcard native/tools/*.c native/ui/*.c) native/phone/match.c \
        native/update/client.c native/update/fake.c native/update/label.c
@@ -61,12 +61,13 @@ $(SYSTEMD) $(SQLITE) &:
 $(WORK)/web-tools.h: scripts/web-tools-header.py simulator/web-tools.js
 	python3 $< > $@.tmp && mv $@.tmp $@
 
-$(OBJ) $(OBJ)/phone $(OBJ)/probe $(OBJ)/qr $(OBJ)/tools $(OBJ)/ui $(OBJ)/update:
+$(OBJ) $(OBJ)/hue $(OBJ)/phone $(OBJ)/probe $(OBJ)/qr $(OBJ)/tools $(OBJ)/ui $(OBJ)/update:
 	mkdir -p "$@"
 
 $(OBJ)/shell.o $(OBJ)/tools.o: $(WORK)/web-tools.h
 $(patsubst native/%.c,$(OBJ)/%.o,$(wildcard native/ui/*.c)): | $(OBJ)/ui
 $(patsubst native/%.c,$(OBJ)/%.o,$(wildcard native/phone/*.c)): $(SYSTEMD) $(SQLITE) | $(OBJ)/phone
+$(OBJ)/hue/bluez.o $(OBJ)/hue/fake.o: $(SYSTEMD) | $(OBJ)/hue
 $(OBJ)/update/client.o $(OBJ)/update/fake.o $(OBJ)/update/label.o: $(SYSTEMD) | $(OBJ)/update
 $(patsubst native/%.c,$(OBJ)/%.o,$(wildcard native/tools/*.c)): | $(OBJ)/tools
 $(OBJ)/%.o: native/%.c scripts/native.mk $(CC) $(WORK)/rootfs/host/share/buildroot/toolchainfile.cmake | $(OBJ)
