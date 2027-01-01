@@ -31,7 +31,7 @@ After two failed tries the loader starts the old system. That version is never o
 | One boot record | The other one is used, and Linux repairs the first |
 | A block of the confirmed root | That read fails, and the rest keeps working |
 | The health check of a confirmed system | Nothing restarts. The phone runs with what works |
-| Both records, or the confirmed boot image | The loader waits in Fastboot. [Installing over USB](releases.md#first-install) keeps the owner's data. |
+| Both records, or the confirmed boot image | The loader waits in Fastboot. [Installing again over USB](releases.md#first-install) with `--keep-data` keeps the owner's data. |
 
 Updates never write to the boot loader, the recovery partition, the radio firmware or its calibration.
 

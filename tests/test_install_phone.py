@@ -114,10 +114,12 @@ class InstallPhone(unittest.TestCase):
         self.out = Path(temporary.name)
         self.root = b'hsqs' + os.urandom(20 * sim.MIB + 100)
         self.boot = b'ANDROID!' + os.urandom(3 * sim.MIB)
+        install.empty_data(self.out / 'data.img')
         about = {'version': '1.0.0', 'release': RELEASE, 'build': 'a' * 40}
         for name, data in (('root.img', self.root), ('boot.img', self.boot)):
             (self.out / name).write_bytes(data)
-            about[name] = sha256(data).hexdigest()
+        for name in install.FILES:
+            about[name] = sha256((self.out / name).read_bytes()).hexdigest()
         (self.out / 'release.json').write_text(json.dumps(about))
         self.disk = (self.out / 'disk').open('w+b')
         self.addCleanup(self.disk.close)
@@ -151,11 +153,30 @@ class InstallPhone(unittest.TestCase):
         self.disk.seek(sim.address('root', 0, 0, 1))
         self.assertEqual(self.disk.read(len(self.root)), self.root)
         self.assertTrue(self.phone.booted.startswith(b'ANDROID!new loader'))
-        self.untouched('system', 'cache')
+        self.untouched('system', 'cache', 'userdata')
         install.main(['loader', str(self.out)])
         self.assertEqual(self.phone.flashed[-1], 'lk2nd')
         self.disk.seek(sim.PARTITIONS['boot'][0])
         self.assertEqual(self.disk.read(18), b'ANDROID!new loader')
+
+    def test_userdata_starts_empty_and_grows(self):
+        install.main(['write', str(self.out), '--erase-kaios'])
+        start, size = sim.PARTITIONS['userdata']
+        partition = self.out / 'userdata'
+        self.disk.seek(start)
+        with partition.open('wb') as f:
+            f.write(self.disk.read(64 * sim.MIB))
+            f.truncate(size)
+        for command in (['e2fsck', '-fn'], ['resize2fs'], ['e2fsck', '-fn']):
+            subprocess.run([*command, partition], check=True, capture_output=True)
+        about = subprocess.run(['dumpe2fs', '-h', partition], check=True, capture_output=True, text=True).stdout
+        self.assertRegex(about, r'volume name: +openflip-data\n')
+        self.assertRegex(about, rf'Block count: +{size // 4096}\n')
+
+    def test_installing_again_can_keep_the_data(self):
+        install.main(['write', str(self.out), '--keep-data'])
+        self.assertEqual(self.start().returncode, 0)
+        self.untouched('system', 'cache')
 
     def test_unplugged_at_any_write_waits_in_fastboot(self):
         install.main(['write', str(self.out), '--erase-kaios'])
@@ -167,11 +188,12 @@ class InstallPhone(unittest.TestCase):
                 install.main(['write', str(self.out), '--erase-kaios'])
             # One old record is left only after the first write, with nothing else changed yet.
             self.assertEqual(self.start().returncode, 0 if stop == 1 else 1, stop)
-        self.assertEqual(total, 7)
+        self.assertEqual(total, 11)
 
     def test_refuses_without_consent_or_with_changed_files(self):
-        with redirect_stderr(StringIO()), self.assertRaises(SystemExit):
-            install.main(['write', str(self.out)])
+        for consent in ([], ['--erase-kaios', '--keep-data']):
+            with redirect_stderr(StringIO()), self.assertRaises(SystemExit):
+                install.main(['write', str(self.out), *consent])
         (self.out / 'root.img').write_bytes(self.root[:-1] + b'x')
         with self.assertRaisesRegex(ValueError, 'changed since prepare'):
             install.main(['write', str(self.out), '--erase-kaios'])

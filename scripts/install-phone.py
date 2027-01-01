@@ -3,14 +3,17 @@
 usage: install-phone.py prepare BUNDLE LOADER OUT --keyring CERT     in Linux or WSL
        install-phone.py check OUT                             offline
        install-phone.py write OUT --erase-kaios               from Windows
+       install-phone.py write OUT --keep-data                 from Windows
        install-phone.py loader OUT                            from Windows
 
 prepare checks the signature and unpacks the release. LOADER is the
-OpenFlip-lk2nd-normal.img that came with it. write replaces KaiOS in
-the system and cache partitions, then starts OpenFlip with the new boot loader
-in RAM. The installed loader stays, so a failed first start changes nothing
-that the phone needs to start again. loader makes that boot loader permanent.
-It comes last, after the phone has started, and only it writes to boot.
+OpenFlip-lk2nd-normal.img that came with it. write fills the system and cache
+partitions, then starts OpenFlip with the new boot loader in RAM. The installed
+loader stays, so a failed first start changes nothing that the phone needs to
+start again. --erase-kaios also starts an empty userdata, so everything that was
+on the phone is gone. --keep-data installs again on a phone that already runs
+OpenFlip. loader makes the boot loader permanent. It comes last, after the phone
+has started, and only it writes to boot.
 Nothing here touches the modem, calibration, recovery or the partition table.
 See docs/releases.md.
 """
@@ -20,6 +23,7 @@ import json
 from pathlib import Path
 import runpy
 import struct
+import subprocess
 import sys
 import time
 
@@ -31,7 +35,7 @@ ROOT = Path(__file__).resolve().parents[1]
 LOADER = 'OpenFlip-lk2nd-normal.img'
 BLOCK, MIB = 4096, 1 << 20
 PIECE = 16 * MIB
-FILES = ('root.img', 'boot.img')
+FILES = ('root.img', 'boot.img', 'data.img')
 
 
 def sparse(offset, data):
@@ -43,11 +47,21 @@ def sparse(offset, data):
     return struct.pack('<I4H4I', 0xed26ff3a, 1, 0, 28, 12, BLOCK, skip + count, 1 + bool(skip), 0) + b''.join(chunks)
 
 
-def plan(root, boot, release):
+def empty_data(path):
+    """A small ext4 for userdata. OpenFlip grows it at the first start and never
+    formats by itself. The group layout and the journal keep their size then."""
+    subprocess.run(['mkfs.ext4', '-q', '-F', '-b', '4096', '-I', '256', '-i', '8192', '-m', '1', '-J', 'size=16',
+                    '-L', 'openflip-data', '-E', 'lazy_itable_init=0,lazy_journal_init=0', path, '64M'],
+                   check=True, stdout=subprocess.DEVNULL)
+
+
+def plan(root, boot, data, release):
     """Every write in order, as (partition, offset, bytes). The records come last."""
     def place(kind, slot, blob):
         name = 'system' if kind == 'root' else 'cache'
-        at = slots.address(kind, slot, 0, len(blob)) - slots.PARTITIONS[name][0]
+        yield from pieces(name, slots.address(kind, slot, 0, len(blob)) - slots.PARTITIONS[name][0], blob)
+
+    def pieces(name, at, blob):
         for start in range(0, len(blob), PIECE):
             piece = blob[start:start+PIECE]
             yield name, at + start, piece + bytes(-len(piece) % BLOCK)
@@ -57,6 +71,7 @@ def plan(root, boot, release):
     records = [('cache', slots.REGIONS['state', copy][0] - slots.PARTITIONS['cache'][0]) for copy in (0, 1)]
     # Without a record the loader waits in Fastboot, whatever else is half written.
     yield from ((name, at, bytes(BLOCK)) for name, at in records)
+    yield from pieces('userdata', 0, data)
     yield from place('root', 0, root)
     yield from place('boot', 0, boot)
     yield from ((name, at, record.ljust(BLOCK, b'\0')) for name, at in records)
@@ -79,6 +94,7 @@ def prepare(bundle, loader, out, keyring):
         if path.name not in FILES:
             path.unlink()
     (out / LOADER).write_bytes(image)
+    empty_data(out / 'data.img')
     (out / 'release.json').write_text(json.dumps({
         'version': found['version'], 'release': release['release_number'](found['version']),
         'build': found['build'], **{name: sha256((out / name).read_bytes()).hexdigest() for name in FILES}},
@@ -87,12 +103,12 @@ def prepare(bundle, loader, out, keyring):
 
 def load(directory):
     about = json.loads((directory / 'release.json').read_text())
-    root, boot = ((directory / name).read_bytes() for name in FILES)
-    for name, data in zip(FILES, (root, boot)):
-        require(sha256(data).hexdigest() == about[name], f'{name} changed since prepare')
+    root, boot, data = ((directory / name).read_bytes() for name in FILES)
+    for name, found in zip(FILES, (root, boot, data)):
+        require(sha256(found).hexdigest() == about[name], f'{name} changed since prepare')
     require(boot.startswith(b'ANDROID!') and root.startswith(b'hsqs'), 'Unexpected release files')
     print(f'OpenFlip {about["version"]}, root {len(root):,} bytes, boot {len(boot):,} bytes')
-    return root, boot, about['release']
+    return root, boot, data, about['release']
 
 
 def normal_loader(directory):
@@ -109,15 +125,16 @@ def open_writer(usb):
     """Only the diagnostic loader accepts writes."""
     loader = fb.Loader(*usb)
     loader.identify((fb.INSTALLED, fb.BRANDED), check_split=True)
-    for name in ('system', 'cache'):
+    for name in ('system', 'cache', 'userdata'):
         require(int(loader.getvar('partition-size:' + name), 0) == slots.PARTITIONS[name][1],
                 f'Unexpected {name} partition')
     return loader
 
 
-def write(directory):
+def write(directory, keep_data):
     image = normal_loader(directory)
-    writes = list(plan(*load(directory)))
+    root, boot, data, release = load(directory)
+    writes = list(plan(root, boot, b'' if keep_data else data, release))
     with fb.connection() as usb:
         loader = open_writer(usb)
         total = sum(len(data) for _, _, data in writes)
@@ -147,7 +164,9 @@ def main(argv=None):
     parser.add_argument('command', choices=('prepare', 'check', 'write', 'loader'))
     parser.add_argument('paths', nargs='+', type=Path)
     parser.add_argument('--keyring', type=Path)
-    parser.add_argument('--erase-kaios', action='store_true')
+    consent = parser.add_mutually_exclusive_group()
+    consent.add_argument('--erase-kaios', action='store_true', help='erase everything on the phone, also its userdata')
+    consent.add_argument('--keep-data', action='store_true', help='the phone already runs OpenFlip')
     args = parser.parse_args(argv)
     if len(args.paths) != (3 if args.command == 'prepare' else 1):
         parser.error('wrong number of paths')
@@ -159,9 +178,9 @@ def main(argv=None):
         normal_loader(*args.paths)
         load(*args.paths)
     elif args.command == 'write':
-        if not args.erase_kaios:
-            parser.error('write replaces KaiOS for good. Say so with --erase-kaios')
-        write(*args.paths)
+        if not args.erase_kaios and not args.keep_data:
+            parser.error('write erases the whole phone with --erase-kaios. Use --keep-data to install OpenFlip again')
+        write(*args.paths, args.keep_data)
     else:
         write_loader(*args.paths)
 

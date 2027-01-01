@@ -42,9 +42,9 @@ It adds the hash tree to the root, puts the root's hash on the kernel command li
 
 ## First install
 
-This replaces KaiOS. Make the [private backup](preservation.md) first. The phone needs the diagnostic loader in Fastboot, as for a [RAM boot](ram-boot.md).
+This replaces KaiOS and **erases everything on the phone**: contacts, messages, photos and apps. Copy what you want to keep, and make the [private backup](preservation.md) first. The phone needs the diagnostic loader in Fastboot, as for a [RAM boot](ram-boot.md).
 
-Download the bundle and `OpenFlip-lk2nd-normal.img` from the release. In WSL, with `rauc` and `squashfs-tools`, check both and unpack:
+Download the bundle and `OpenFlip-lk2nd-normal.img` from the release. In WSL, with `rauc`, `squashfs-tools` and `e2fsprogs`, check both and unpack:
 
 ```sh
 python3 scripts/install-phone.py prepare openflip-nokia-beatles-1.0.0.raucb \
@@ -58,7 +58,7 @@ py -B scripts/install-phone.py check out\install
 py -B scripts/install-phone.py write out\install --erase-kaios
 ```
 
-`write` fills the `system` and `cache` partitions and then starts OpenFlip with the new boot loader in RAM. The installed loader is still there. If the cable comes out or the system doesn't start, start again from the top.
+`write` fills the `system` and `cache` partitions, puts an empty file system in `userdata` and then starts OpenFlip with the new boot loader in RAM. The installed loader is still there. If the cable comes out or the system doesn't start, start again from the top.
 
 Nothing reads the whole root back after this, so try calls, the camera and the web before you go on. A damaged part only shows when it is used.
 
@@ -68,6 +68,6 @@ When OpenFlip runs well, go back to Fastboot and make the loader permanent. This
 py -B scripts/install-phone.py loader out\install
 ```
 
-From then on the phone starts by itself. Volume Down at power on leads to Fastboot, Volume Up to the factory recovery. **Don't use its cache wipe or factory reset.** On most Android phones they erase `cache`, where OpenFlip keeps its boot images, and the phone then waits in Fastboot for a new installation. To install over USB later, start the diagnostic loader in RAM first with `boot-loader-ram.py --boot`.
+From then on the phone starts by itself. Volume Down at power on leads to Fastboot, Volume Up to the factory recovery. **Don't use its cache wipe or factory reset.** On most Android phones they erase `cache`, where OpenFlip keeps its boot images, and the phone then waits in Fastboot for a new installation. To install over USB later, start the diagnostic loader in RAM first with `boot-loader-ram.py --boot`, then use `write` with `--keep-data` instead of `--erase-kaios`. Your contacts, messages and settings stay.
 
 **Not done on a phone yet.** [`tests/test_install_phone.py`](../tests/test_install_phone.py) runs the installer against the loader's flash rules with the cable pulled at each step, and then starts the result with the real loader code.
