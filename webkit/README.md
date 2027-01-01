@@ -4,7 +4,7 @@ OpenFlip builds the web runtime separately from its native phone image. WhatsApp
 
 ## Exact source
 
-[webkit/revision](revision) pins our [fork of WPE WebKit for 32-bit ARM](https://github.com/jabza/webkit-wpe-arm32) at an exact Git commit. The current pin starts with `44d8f92d`. Its `arm32/UPSTREAM` records WebKit `5bc83b47b348071004f7a448ad3b07b684ffebe4 2.54.6+4`. The shared tree includes the ARM32 compiler work, optional Capstone support, the GCC JSSet include and the Snapdragon 205 preset. The [earlier OX62 patch tests](../docs/ox62-feedback.md) are historical.
+[webkit/revision](revision) pins our [fork of WPE WebKit for 32-bit ARM](https://github.com/jabza/webkit-wpe-arm32) at an exact Git commit. The current pin starts with `39b2127a`, which adds one fix to `44d8f92d` so that video builds with GBM and without GStreamerGL. Its `arm32/UPSTREAM` records WebKit `5bc83b47b348071004f7a448ad3b07b684ffebe4 2.54.6+4`. The shared tree includes the ARM32 compiler work, optional Capstone support, the GCC JSSet include and the Snapdragon 205 preset. The [earlier OX62 patch tests](../docs/ox62-feedback.md) are historical.
 
 Run these commands in the [Linux development environment](../docs/development.md) from the OpenFlip checkout. Use a Linux filesystem for `WORK`. For a local build, you can set `OPENFLIP_WEBKIT_REPO` to an absolute path to a Git repository containing the pinned commit.
 
@@ -55,6 +55,20 @@ The [handset trial](../docs/web-handset-trial.md) starts with Wikipedia.
 Use `WPE_PLAYBACK=1` for the isolated Mesa FD304 and GStreamer build.
 Its SDK and Ninja output stay separate from the first browser. Site-facing
 WebGL, WebGPU and WebRTC remain disabled in both profiles.
+
+After a playback build, run the in-page video test from the same checkout.
+
+```sh
+bash scripts/web-qemu.sh playback
+```
+
+It plays a generated one-second VP8 and Opus clip three times in a sandboxed
+page: as a file, through Media Source Extensions and with sound on. The
+[page](../tests/web/media-page.html) must report the end of each clip and the
+[host](../tests/web/media-host.c) must see its colour bars move in the RGB565
+frame. It emits `OPENFLIP_WPE_MEDIA_OK`. The guest has no sound card, so this
+says nothing about audible output or frame rate on the phone. To see where
+playback stops, set `WEB_GST_DEBUG`, for example to `webkitmse*:5`.
 
 ## Test the foreground process
 

@@ -1,6 +1,7 @@
 /* One frame for the temporary TA-1168 voltage comparison. The existing
  * display helper owns framebuffer conversion. No sysfs or USB control. */
 #define _GNU_SOURCE
+#include "../power.h"
 #include <fcntl.h>
 #include <linux/magic.h>
 #include <stdbool.h>
@@ -59,10 +60,10 @@ static bool parse(const char *s, int values[5])
     }
     if (*s && strcmp(s, "\n")) return false;
     int uv = values[0], vb = values[1], lo = values[2], hi = values[3];
-    if (uv < 3400000 || uv > 4400000 || uv % 300 || lo >= hi || vb <= lo) return false;
+    if (uv < BATTERY_MIN_UV || uv > BATTERY_MAX_UV || uv % 300 || lo >= hi || vb <= lo) return false;
     // Same absolute reference and divider as scripts/compare-battery.py.
     int64_t direct = 3 * (625000 + (int64_t)(vb - lo) * 625000 / (hi - lo));
-    if (direct < 3400000 || direct > 4400000) return false;
+    if (direct < BATTERY_MIN_UV || direct > BATTERY_MAX_UV) return false;
     values[4] = (int)direct;
     return true;
 }
@@ -105,7 +106,7 @@ static bool render(const char *arg, const char *detail)
         int uv;
         char tail;
         if (sscanf(detail, "range %7d%c", &uv, &tail) == 1 && uv > 0 &&
-            (uv < 3400000 || uv > 4400000)) {
+            (uv < BATTERY_MIN_UV || uv > BATTERY_MAX_UV)) {
             voltage(192, "BMS", uv);
             detail = "range";
         }

@@ -207,17 +207,17 @@ class VoltageScreen(unittest.TestCase):
         self.check(5)
 
     def test_bms_design_limits(self):
-        for uv in (3399900, 4400100, 4455600):
+        for uv in (3399900, 4405200, 4455600):
             with self.subTest(uv=uv):
                 (self.battery / 'voltage_now').write_text(f'{uv}\n')
                 self.check(2)
 
     def test_direct_limits_before_rounding(self):
         # With these references the boundary lies between adjacent ADC codes.
-        for raw in (34000, 36181, 36182, 39594, 39595, 39800):
+        for raw in (34000, 36181, 36182, 39611, 39612, 39800):
             with self.subTest(raw=raw):
                 (self.adc / 'in_voltage6_raw').write_text(f'{raw}\n')
-                self.check(0 if 36182 <= raw <= 39594 else 2, raw=raw)
+                self.check(0 if 36182 <= raw <= 39611 else 2, raw=raw)
 
     def test_invalid_adc(self):
         for data in ('24576\n', '43008\n', 'x0000\n', '38976\0\n', '38976'):

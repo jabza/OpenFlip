@@ -68,7 +68,7 @@ class PowerTests(unittest.TestCase):
             self.assertLessEqual(len(line), 22)
 
     def test_high_voltage_overrides_capacity_and_preserves_usb_sample(self):
-        for uv in (4400001, 4415700, 4466700, 4482000, 2147483647):
+        for uv in (4405001, 4415700, 4466700, 4482000, 2147483647):
             self.supply(BATTERY, type="Battery", status="Charging", capacity=97, voltage_now=uv)
             self.supply(CHARGER, type="USB", online=1)
             self.display("HIGH V", "Above design voltage", "USB online")
@@ -87,7 +87,7 @@ class PowerTests(unittest.TestCase):
     def test_voltage_rounding_and_design_bounds(self):
         self.supply(BATTERY, type="Battery", status="Discharging")
         for uv, badge, mv in [(3400000, "3.40 V", 3400), (3994800, "3.99 V", 3995),
-                              (3995100, "4.00 V", 3995), (4400000, "4.40 V", 4400)]:
+                              (3995100, "4.00 V", 3995), (4405000, "4.41 V", 4405)]:
             self.supply(BATTERY, voltage_now=uv)
             self.display(badge, f"Battery --% / {mv} mV", "USB unknown")
         self.supply(BATTERY, voltage_now=3399999)

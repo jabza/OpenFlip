@@ -255,6 +255,30 @@ static void rear_test(void)
     for (unsigned y = 0; y < SIDE; ++y)
         for (unsigned x = 0; x < SIDE; ++x)
             memset(rear + ((y + 140) * RAW_W + x + 240) * 3, pixels[y][x], 3);
+    // A dark, tinted scene still decodes, and the scanner shows it in colour,
+    // brighter than the sensor's own levels. The Camera view stays as captured.
+    static uint8_t bright[RGB_BYTES];
+    memcpy(bright, rear, sizeof bright);
+    for (size_t i = 0; i < sizeof rear; i += 3) {
+        rear[i] = rear[i] / 5;
+        rear[i + 1] = rear[i + 1] / 8;
+        rear[i + 2] = rear[i + 2] / 10;
+    }
+    for (int scan = 0; scan < 2; ++scan) {
+        c = rear_open();
+        struct qr_result dark;
+        int rc = 0;
+        for (int i = 0; i < 30 && !rc && !(c->preview && !scan); ++i)
+            rc = qr_camera_step(c, 100, scan ? &dark : NULL);
+        unsigned w, h;
+        const uint16_t *p = qr_camera_view(c, &w, &h);
+        assert(rc == scan && p && w == VIEW_W && h == VIEW_H);
+        unsigned v = p[10 * VIEW_W + 10], r = v >> 11, g = v >> 5 & 63, b = v & 31;
+        if (scan) assert(r > 14 && r > g / 2 && g / 2 > b && b > 7 && r < 31);
+        else assert(r == 51 >> 3 && g == 31 >> 2 && b == 25 >> 3);
+        qr_camera_close(c);
+    }
+    memcpy(rear, bright, sizeof rear);
     for (int test = 0; test < 3; test++) {
         fail_dq = test == 2;
         used = test == 1 ? RGB_BYTES - 1 : RGB_BYTES;
@@ -320,7 +344,7 @@ int main(void)
     assert(qr_decode_gray(*pixels, UINT_MAX, SIDE, STRIDE, &out) == -1);
     assert(qr_decode_gray(NULL, SIDE, SIDE, STRIDE, &out) == -1);
     assert(qr_decode_gray(*pixels, SIDE, SIDE, STRIDE, NULL) == -1);
-    assert(qr_camera_step(NULL, 0, &out) == -1);
+    assert(qr_camera_step(NULL, 0, &out) == -1 && !qr_camera_view(NULL, NULL, NULL));
     stream(V4L2_PIX_FMT_YUYV, 2, 0, false);
     stream(V4L2_PIX_FMT_UYVY, 2, 1, true);
     stream(V4L2_PIX_FMT_NV12, 1, 0, true);

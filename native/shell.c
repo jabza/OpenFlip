@@ -310,7 +310,7 @@ static enum web_change web_read(int64_t now)
 static bool open_trial(struct phone *s, const char *path, int64_t now, bool online)
 {
     if (!path || s->page != HOME || s->closed || s->call || s->power.present == 0 ||
-        s->power.voltage_uv < 3400000 || power_above_design(&s->power)) return false;
+        s->power.voltage_uv < BATTERY_MIN_UV || power_above_design(&s->power)) return false;
     int index = tool_find(online ? "browser" : "wikipedia");
     const struct web_tool *tool = tool_at(index)->web;
     if (!os_open(s, index, now)) return false;

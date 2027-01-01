@@ -31,6 +31,11 @@ const uint8_t *qr_camera_preview(const struct qr_camera *c, unsigned *w, unsigne
     (void)c; (void)w; (void)h;
     return NULL;
 }
+const uint16_t *qr_camera_view(const struct qr_camera *c, unsigned *w, unsigned *h)
+{
+    (void)c; (void)w; (void)h;
+    return NULL;
+}
 void handset_digit_holds(bool enabled) { holds = enabled; }
 
 static bool has_label(const char *text)

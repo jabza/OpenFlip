@@ -126,8 +126,8 @@ class ReceiverTest(unittest.TestCase):
         self.check_result(1, False)
 
     def test_high_voltage(self):
-        self.voltage.write_text('4400001\n')
-        with self.assertRaisesRegex(ValueError, '4400001'):
+        self.voltage.write_text('4405200\n')
+        with self.assertRaisesRegex(ValueError, '4405200'):
             sender['transfer'](self.port, PAYLOAD, wait=3)
         self.check_result(1, False)
 

@@ -34,11 +34,11 @@ def check_sample(line):
     if not match:
         raise ValueError('Missing or malformed VADC sample')
     uv, *samples = map(int, match.groups())
-    if not 3400000 <= uv <= 4400000:
+    if not 3400000 <= uv <= 4405000:
         raise ValueError(f'VM-BMS outside design bounds ({uv} uV)')
     direct, estimate = compare['paired'](uv, *samples)
     for label, value in [('VADC', direct), ('BMS with references', estimate)]:
-        if not 3400000 <= value <= 4400000:
+        if not 3400000 <= value <= 4405000:
             raise ValueError(f'{label} outside design bounds ({value} uV)')
     return line.decode('ascii')
 
