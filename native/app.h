@@ -23,9 +23,13 @@ struct app {
     void (*draw)(int64_t now);  // ui.h calls for the body and the softkeys.
     int64_t (*next)(int64_t now); // Next redraw without a key, or APP_IDLE.
     bool (*typing)(void);       // While true a held digit arrives as HS_HOLD_n.
+    void (*show)(const char *arg); // Where to start, from app_show(). After open.
 };
 
 // Open another app from key(). Back returns to the caller as it was left.
 void app_go(const struct app *app);
+// Open a Tool by its id from key() and hand it a place to start, such as a
+// phone number. Nothing happens if this build doesn't have it.
+void app_show(const char *tool, const char *arg);
 
-extern const struct app stopwatch_app, settings_app, torch_app;
+extern const struct app notices_app, stopwatch_app, settings_app, torch_app;

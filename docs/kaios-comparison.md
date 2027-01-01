@@ -10,7 +10,7 @@ KaiOS is still the working reference for everyday phone use.
 | Area | Stock KaiOS | OpenFlip | What still needs proof |
 | --- | --- | --- | --- |
 | Keys and screens | Built-in web apps provide the interface on Gecko. | Native LVGL 9.4.0 owns the keypad, Home, Tools and both displays. The phone can render these without starting WPE. | Check input under web and radio load on the same build. |
-| Calls and texts | The shipped software handles calling, SIM selection, contacts and messages. | A native phone service outside the UI will own calls and SMS. Its current Phone1 API provides read-only status. | Register a SIM on the intended network, test incoming and outgoing calls, two-way audio, SMS, wake and interruption. |
+| Calls and texts | The shipped software handles calling, SIM selection, contacts and messages. | A [native phone service](phone-service.md) outside the UI owns calls, texts and contacts. It has only met a simulated modem. | Register a SIM on the intended network, test incoming and outgoing calls, two-way audio, SMS, wake and interruption. |
 | Browsing | [Nokia's guide](https://www.hmd.com/en_gb/support/nokia-2720-user-guide/browse-the-web) uses the scroll key to move a mouse cursor. | [OpenFlip's keypad adapter](../native/web/keypad.c) uses Up and Down to focus controls, Left and Right for pages or text editing and OK to activate. | Check controls that rely on touch or drag, including maps, with a physical keypad. |
 | Web apps | KaiStore distributes apps written for the platform. The old WhatsApp client has been retired. | One WPE host gives WhatsApp, Wikipedia and Uber separate launcher identities, site permissions and sign-in stores. Browser has its own general HTTPS profile. | Test the actual sites at 240 by 320 with keys. WhatsApp Web is a linked-device experiment. |
 | Switching | Behaviour depends on the built-in or installed app. | Keep one loaded page for up to 15 seconds after returning to Tools when memory permits. Switching web tools releases it. A later launch uses site storage. | Test what each site persists after a cold launch, reboot and logout. A draft can disappear. |
@@ -50,7 +50,7 @@ handset questions.
 ## A slow website during a call
 
 The [architecture](architecture.md) keeps key handling in the native shell.
-Phone1 currently reads status. It will also own call state outside the web service. The web group has a 192 MiB reclaim threshold,
+The phone service owns call state outside the web service. The web group has a 192 MiB reclaim threshold,
 a 256 MiB maximum and no swap. These limits cover the host and its helpers
 together. They reserve no RAM in advance. A 512 MiB ARM guest verified
 the limits, refusal of a second host, watchdog cleanup and a new connection

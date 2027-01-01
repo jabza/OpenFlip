@@ -8,6 +8,7 @@
 #define COUNT(a) ((int)(sizeof(a) / sizeof((a)[0])))
 #define APP_TOOL(key, sign, a) { .id = key, .icon = UI_ICON_##sign, .app = &a }
 static const struct tool native[] = {
+    APP_TOOL("notices", BELL, notices_app),
     APP_TOOL("stopwatch", STOPWATCH, stopwatch_app),
     APP_TOOL("torch", TORCH, torch_app),
     APP_TOOL("settings", SETTINGS, settings_app),

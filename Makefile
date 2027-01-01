@@ -65,7 +65,7 @@ smoke-ro: all
 	bash scripts/qemu.sh "$(WORK)" squashfs
 frames: shell
 	mkdir -p out/frames
-	cd out/frames && timeout 30s qemu-arm -cpu cortex-a7 -L $(BOUT)/staging $(OPENFLIP_NATIVE_BINARY) --frames
+	cd out/frames && timeout 30s qemu-arm -cpu cortex-a7 -L $(BOUT)/staging $(OPENFLIP_NATIVE_BINARY)-test --frames
 	node tests/frames.cjs
 test:
 	node --test tests/*.test.js
@@ -73,21 +73,27 @@ test:
 # The same shell for the PC. Needs only a C compiler, CMake and libsystemd.
 .PHONY: pc shots
 PC := $(WORK)/pc
-PC_SRC := $(wildcard native/*.c native/tools/*.c native/ui/*.c native/update/*.c) native/phone/client.c
+PC_SRC := $(wildcard native/*.c native/tools/*.c native/ui/*.c native/update/*.c) native/phone/fake.c native/phone/match.c
 PC_SRC := $(filter-out native/wifi-%.c native/update/service.c,$(PC_SRC))
 $(PC)/lvgl/lib/liblvgl.a: native/lv_conf.h | $(LVGL)/CMakeLists.txt
 	cmake -S $(LVGL) -B $(PC)/lvgl -DCMAKE_BUILD_TYPE=RelWithDebInfo -DBUILD_SHARED_LIBS=OFF \
 		-DLV_BUILD_CONF_PATH=$(CURDIR)/native/lv_conf.h -DCONFIG_LV_BUILD_EXAMPLES=OFF \
 		-DCONFIG_LV_BUILD_DEMOS=OFF -DCONFIG_LV_USE_THORVG_INTERNAL=OFF
 	cmake --build $(PC)/lvgl --target lvgl -j$(JOBS)
-pc: $(PC)/lvgl/lib/liblvgl.a
-	python3 scripts/web-tools-header.py > $(PC)/web-tools.h
-	$(CC) -std=c11 -Wall -Wextra -Werror -O1 -g -fsanitize=address,undefined -DOPENFLIP_PC \
-		-I$(LVGL) -I$(PC) -Inative -DLV_CONF_INCLUDE_SIMPLE -DLV_LVGL_H_INCLUDE_SIMPLE \
-		$(PC_SRC) $(PC)/lvgl/lib/liblvgl.a -lm -lsystemd -o $(PC)/openflip-shell
-	$(PC)/openflip-shell --self-test > $(PC)/self-test.log && tail -n 1 $(PC)/self-test.log
+PC_OBJ := $(patsubst native/%.c,$(PC)/obj/%.o,$(PC_SRC))
+$(PC)/web-tools.h: scripts/web-tools-header.py simulator/web-tools.js
+	mkdir -p $(PC) && python3 $< > $@.tmp && mv $@.tmp $@
+$(PC)/obj/%.o: native/%.c Makefile $(PC)/web-tools.h | $(LVGL)/CMakeLists.txt
+	@mkdir -p $(@D)
+	$(CC) -std=c11 -Wall -Wextra -Werror -O1 -g -fsanitize=address,undefined -DOPENFLIP_PC -MMD -MP \
+		-I$(LVGL) -I$(PC) -Inative -DLV_CONF_INCLUDE_SIMPLE -DLV_LVGL_H_INCLUDE_SIMPLE -c $< -o $@
+-include $(PC_OBJ:.o=.d)
+$(PC)/openflip-shell: $(PC_OBJ) $(PC)/lvgl/lib/liblvgl.a
+	$(CC) -fsanitize=address,undefined $^ -lm -lsystemd -o $@
+pc: $(PC)/openflip-shell
+	$< --self-test > $(PC)/self-test.log && tail -n 1 $(PC)/self-test.log
 # make shots KEYS='ok ok +1500 =stopwatch' writes out/shots/stopwatch.png
-shots: pc
+shots: $(PC)/openflip-shell
 	mkdir -p out/shots
 	cd out/shots && rm -f *.rgb565 && $(PC)/openflip-shell --keys $(KEYS)
 	python3 scripts/frame-png.py out/shots

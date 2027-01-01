@@ -16,5 +16,7 @@ StandardOutput=null
 StandardError=null
 NoNewPrivileges=yes
 CapabilityBoundingSet=
+# To read the phone service's records.
+SupplementaryGroups=openflip-phone
 RuntimeMaxSec=315s
 TimeoutStopSec=3s

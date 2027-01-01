@@ -3,7 +3,8 @@
 #include "handset.h"
 #include "cover.h"
 #include "power.h"
-#include "phone/client.h"
+#include "notices.h"
+#include "phone/phone.h"
 #include <fcntl.h>
 #include <sys/ioctl.h>
 #include <sys/statfs.h>
@@ -352,9 +353,9 @@ static int session(bool trial, bool quick, const char *socket_path)
         nanosleep(&(struct timespec){.tv_nsec = 100000000}, NULL);
     }
     os_init();
-    struct phone s = {.page = SPLASH, .trial = trial, .quick = quick, .cell = PHONE_SNAPSHOT_UNKNOWN};
+    struct phone s = {.page = SPLASH, .trial = trial, .quick = quick};
+    phone_open();
 #ifndef OPENFLIP_NO_SYSTEM_BUS
-    struct phone_client *phone = phone_client_open();
     updates = update_client_open();
     os_update_send = ask_update;
     int64_t next_update = 0;
@@ -402,11 +403,27 @@ static int session(bool trial, bool quick, const char *socket_path)
     for (;;) {
         int64_t now = monotonic_ms(), age = now - start;
         if (now >= deadline) break;
-#ifndef OPENFLIP_NO_SYSTEM_BUS
-        if (phone_client_update(phone, &s.cell) && !s.closed) {
+        bool news = phone_update(now);
+        if (os_tick(&s, now) || news) {
             cached = false;
             next_frame = 0;
         }
+        bool arrived = notices_news();
+        if (arrived && !s.closed) {
+            asleep = false;
+            last_key = now;
+        }
+        if (s.closed && (arrived || os_urgent(&s))) {
+            // A message, or until a call or an alarm is over.
+            if (!cover_ready) {
+                if (handset_draw(NULL)) { result = 1; break; }
+                cover_state = cover_open();
+                cover_ready = !cover_state;
+                next_frame = 0;
+            }
+            if (cover_ready) cover_until = now + setting(SET_cover_seconds) * 1000LL;
+        }
+#ifndef OPENFLIP_NO_SYSTEM_BUS
         if (update_client_update(updates, &os_update)) {
             cached = false;
             next_frame = 0;
@@ -440,7 +457,7 @@ static int session(bool trial, bool quick, const char *socket_path)
         }
         // The inner screen goes dark when nobody presses a key. A page from the
         // browser host or a viewfinder keeps it on: it may be a video or a code.
-        bool busy = s.closed || s.call || web.painted || s.page == CAMERA || s.page == SPLASH || scanner_open(&s);
+        bool busy = s.closed || os_urgent(&s) || web.painted || s.page == CAMERA || s.page == SPLASH || scanner_open(&s);
         if (busy) last_key = now;
         if (!asleep && now - last_key >= setting(SET_screen_off) * 1000LL) {
             if (handset_draw(NULL)) { result = 1; break; }
@@ -614,10 +631,10 @@ static int session(bool trial, bool quick, const char *socket_path)
         if (wake > deadline) wake = deadline;
         if (web.retry_at && wake > web.retry_at) wake = web.retry_at;
         if (web.fd >= 0 && !web.painted && wake > web.deadline) wake = web.deadline;
-        int wait = poll_delay(wake, monotonic_ms());
+        int wait;
         struct pollfd peers[2] = { { .fd = -1 }, { .fd = -1 } };
+        wait = phone_wait(&peers[0], poll_delay(os_due(now) < wake ? os_due(now) : wake, monotonic_ms()), monotonic_ms());
 #ifndef OPENFLIP_NO_SYSTEM_BUS
-        wait = phone_client_poll(phone, &peers[0], wait);
         wait = update_client_poll(updates, &peers[1], wait);
 #endif
         handset_digit_holds((web.painted && !s.closed && !s.call) || os_typing(&s));
@@ -696,8 +713,8 @@ static int session(bool trial, bool quick, const char *socket_path)
     camera_reset();
     scan_end(&qr_tool);
 #endif
+    phone_close();
 #ifndef OPENFLIP_NO_SYSTEM_BUS
-    phone_client_close(phone);
     update_client_close(updates);
     updates = NULL;
 #endif
@@ -877,9 +894,11 @@ static void check_foreground(void)
 }
 
 #ifdef OPENFLIP_PC
+#include "phone/fake.h"
 // Press keys on a virtual clock and save the real screens, for example
 //   --keys ok ok +1500 =stopwatch. +n waits n ms and =name writes a frame.
-//   theme=2 changes a setting, missed=1 and unread=2 what is waiting.
+//   theme=2 changes a setting, sim=1 locks the SIM, and ring=07700900142 and
+//   text=07700900142 are an incoming call and a text.
 static int press_keys(char **word)
 {
     static const char *const names[] = {
@@ -891,10 +910,20 @@ static int press_keys(char **word)
     };
     struct phone s = { .page = HOME };
     int64_t now = 1000;
+    fake_phone_start(now);
     for (; *word; ++word) {
+        phone_update(now);
+        os_tick(&s, now);
         enum handset_key key = HS_NONE;
         char *value = strchr(*word, '=');
-        if (**word == '+') now += strtol(*word + 1, NULL, 10);
+        if (**word == '+') {
+            // In steps, since one thing that happens leads to the next.
+            for (long left = strtol(*word + 1, NULL, 10); left > 0; left -= 100) {
+                now += left < 100 ? left : 100;
+                phone_update(now);
+                os_tick(&s, now);
+            }
+        }
         else if (**word == '=') {
             live_frame(&s, now);
             if (!save_frame(*word + 1, s.closed)) return 1;
@@ -902,14 +931,15 @@ static int press_keys(char **word)
             os_leave_apps(&s);
             s.page = HOME;
             if (!os_open(&s, tool_find(value + 1), now)) return 2;
-        } else if (!strncmp(*word, "missed=", 7)) ui_status.missed = atoi(value + 1);
-        else if (!strncmp(*word, "unread=", 7)) ui_status.unread = atoi(value + 1);
+        } else if (!strncmp(*word, "ring=", 5)) fake_phone_ring(value + 1);
+        else if (!strncmp(*word, "text=", 5)) fake_phone_text(value + 1, "Are you on your way?");
+        else if (!strncmp(*word, "sim=", 4)) fake_phone_sim(atoi(value + 1));
         else if (value) {
             *value = 0;
             int id = setting_find(*word);
             if (id < 0) { fprintf(stderr, "Unknown setting %s\n", *word); return 2; }
             setting_set(id, atoi(value + 1));
-        } else if (!strcmp(*word, "ring")) os_ring(&s);
+        }
         else if (**word >= '0' && **word <= '9' && !(*word)[1]) key = HS_DIGIT_0 + **word - '0';
         else if (!strncmp(*word, "hold-", 5)) key = HS_HOLD_0 + (*word)[5] - '0';
         else {
@@ -984,6 +1014,7 @@ int main(int argc, char **argv)
     CHECK(poll_delay(0, 10) == 0 && poll_delay(42, 10) == 32);
     CHECK(poll_delay(INT64_MAX, 10) == INT_MAX);
     CHECK(rate_tenths(900001, 60000000) == 150 && rate_tenths(1, 0) == 0);
-    os_test(dump);
+    if (os_test) os_test(dump);
+    else puts("OPENFLIP_LVGL_OK");
     return 0;
 }

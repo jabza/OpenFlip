@@ -1,7 +1,10 @@
 // Test-image client only. Verify the real system-bus sender, never a fixture PID.
+#include <errno.h>
+#include <fcntl.h>
 #include <stdbool.h>
 #include <stdio.h>
 #include <string.h>
+#include <sys/stat.h>
 #include <systemd/sd-bus.h>
 #include <unistd.h>
 
@@ -56,6 +59,23 @@ static bool lookup(sd_bus *bus, const char *method, const char *owner, unsigned 
     return ok;
 }
 
+// This runs as the shell does: root, no capabilities, and the service's group.
+static bool opens(int flags, int error)
+{
+    int fd = open("/var/lib/openflip-phone/records.db", flags);
+    if (fd < 0) return error && errno == error;
+    close(fd);
+    return !error;
+}
+
+static bool private_records(void)
+{
+    struct stat s;
+    return opens(O_RDONLY, 0) && opens(O_RDWR, EACCES) &&
+        !stat("/var/lib/openflip-phone/records.db", &s) && s.st_uid == 989 && (s.st_mode & 0777) == 0640 &&
+        !stat("/var/lib/openflip-phone", &s) && s.st_gid == 989 && (s.st_mode & 0777) == 0750;
+}
+
 int main(int argc, char **argv)
 {
     // Refuse to contact a bus unless running inside the dedicated virt image.
@@ -75,6 +95,7 @@ int main(int argc, char **argv)
     int r = sd_bus_call_method(bus, PHONE, PATH, PHONE, "GetStatus", &error, &reply, "");
     if (denied) {
         CHECK(r < 0 && sd_bus_error_has_name(&error, SD_BUS_ERROR_ACCESS_DENIED));
+        CHECK(opens(O_RDONLY, EACCES));
         puts("OPENFLIP_PHONE_DENIED_OK uid=990");
     } else {
         int active, modem, sim, registration, signal;
@@ -89,6 +110,12 @@ int main(int argc, char **argv)
         CHECK(credentials(pid) && no_modem(bus));
         printf("OPENFLIP_PHONE_CREDENTIALS_OK pid=%u uid=%u gid=989 caps=0 no_new_privs=1\n", pid, uid);
         puts("OPENFLIP_PHONE_OFFLINE_OK mm_owner=0 status=false,-1,-1,-1,-1");
+        CHECK(sd_bus_call_method(bus, PHONE, PATH, PHONE, "SaveContact", NULL, NULL, "xss",
+                                 (int64_t)0, "Test", "0123456") >= 0);
+        CHECK(sd_bus_call_method(bus, PHONE, PATH, PHONE, "Dial", &error, NULL, "s", "0123456") < 0 &&
+              sd_bus_error_has_name(&error, PHONE ".Error.RadioOff"));
+        CHECK(private_records());
+        puts("OPENFLIP_PHONE_RECORDS_OK mode=0640 writer=989");
     }
     sd_bus_message_unref(reply);
     sd_bus_error_free(&error);

@@ -4,6 +4,7 @@ import argparse
 import os
 from pathlib import Path
 import runpy
+import shutil
 import subprocess
 import tempfile
 
@@ -22,16 +23,18 @@ def stage(root, work, env):
     with (root / "etc/group").open("a") as groups:
         groups.write("test-client:x:990:\n")
     cc = work / "rootfs/host/bin/arm-linux-gcc"
-    for source, binary in (("native/phone/status.c", "openflip-phone"),
-                           ("tests/phone-service-guest.c", "phone-check")):
-        subprocess.run([cc, "-std=c11", "-Os", "-s", "-Wall", "-Wextra", "-Werror",
-                        REPO / source, "-lsystemd", "-o", root / "bin" / binary], env=env, check=True)
+    subprocess.run(["make", "-f", "scripts/native.mk", f"WORK={work}", work / "openflip-phone"],
+                   cwd=REPO, env=env, check=True)
+    shutil.copy(work / "openflip-phone", root / "bin/openflip-phone")
+    subprocess.run([cc, "-std=c11", "-Os", "-s", "-Wall", "-Wextra", "-Werror",
+                    REPO / "tests/phone-service-guest.c", "-lsystemd", "-o", root / "bin/phone-check"],
+                   env=env, check=True)
     # Leave the deployed daemon, unit and bus policy untouched. Test clients
     # run under separate real systemd identities on the guest's system bus.
     units = root / "usr/lib/systemd/system"
     for name, dependency, identity, mode in (
         ("phone-denied", "openflip-phone", "User=test-client\nGroup=test-client\nRemainAfterExit=yes", "denied"),
-        ("phone-status", "phone-denied", "User=root", "status"),
+        ("phone-status", "phone-denied", "SupplementaryGroups=openflip-phone", "status"),
     ):
         success = "SuccessAction=poweroff-force" if mode == "status" else ""
         (units / f"{name}.service").write_text(f"""[Unit]
@@ -84,7 +87,8 @@ def check(work, kernel, scratch):
                                 timeout=75, env=env)
     lines = log.read_text(errors="replace").splitlines()
     evidence = [line for line in lines if line.startswith("OPENFLIP_PHONE_")]
-    expected = ["OPENFLIP_PHONE_DENIED_OK", "OPENFLIP_PHONE_CREDENTIALS_OK", "OPENFLIP_PHONE_OFFLINE_OK"]
+    expected = ["OPENFLIP_PHONE_DENIED_OK", "OPENFLIP_PHONE_CREDENTIALS_OK", "OPENFLIP_PHONE_OFFLINE_OK",
+                "OPENFLIP_PHONE_RECORDS_OK"]
     if (result.returncode or [line.split()[0] for line in evidence] != expected
             or any("Kernel panic" in line or "Oops:" in line for line in lines)
             or not any("reboot: Power down" in line for line in lines)):

@@ -7,7 +7,15 @@ LVGL := $(WORK)/lvgl-9.4.0
 LIB := $(WORK)/lvgl-arm/lib/liblvgl.a
 CC := $(WORK)/rootfs/host/bin/arm-linux-gcc
 SYSTEMD := $(WORK)/rootfs/staging/usr/lib/libsystemd.so
-SRC := $(filter-out native/wifi-%.c,$(wildcard native/*.c)) $(wildcard native/tools/*.c native/ui/*.c) native/phone/client.c \
+SQLITE := $(WORK)/rootfs/staging/usr/lib/libsqlite3.so
+PHONE := $(WORK)/openflip-phone
+# The same screens make two programs. The one for the phone talks to its services.
+# The test program simulates them, so it also runs in the emulator.
+TEST := $(OPENFLIP_NATIVE_BINARY)-test
+REAL := native/platform-fake.c native/phone/link.c native/phone/records.c
+FAKE := $(wildcard native/*-test.c) native/platform-fake.c native/phone/fake.c
+SRC := $(filter-out native/wifi-%.c native/platform%.c native/%-test.c,$(wildcard native/*.c)) \
+       $(wildcard native/tools/*.c native/ui/*.c) native/phone/match.c \
        native/update/client.c native/update/fake.c native/update/label.c
 FLAGS := -std=c11 -Wall -Wextra -Werror -Os -I$(LVGL) -I$(WORK) -Inative \
          -DLV_CONF_INCLUDE_SIMPLE -DLV_LVGL_H_INCLUDE_SIMPLE
@@ -28,16 +36,27 @@ $(QR_LIB): scripts/qr-build.sh
 	bash $< "$(realpath $(WORK)/rootfs)/.." "$(QR)"
 endif
 OBJS := $(patsubst native/%.c,$(OBJ)/%.o,$(SRC))
+REAL_OBJS := $(patsubst native/%.c,$(OBJ)/%.o,$(REAL))
+FAKE_OBJS := $(patsubst native/%.c,$(OBJ)/%.o,$(FAKE))
+# The phone service is a program of its own. It shares two files with the shell.
+PHONE_SRC := $(addprefix native/phone/,status.c calls.c texts.c store.c data.c device.c records.c match.c)
+PHONE_OBJS := $(patsubst native/%.c,$(OBJ)/%.o,$(PHONE_SRC))
 
 .PHONY: shell
-shell: $(OPENFLIP_NATIVE_BINARY)
+shell: $(OPENFLIP_NATIVE_BINARY) $(TEST) $(PHONE)
 
-$(OPENFLIP_NATIVE_BINARY): $(OBJS) $(LIB) $(SYSTEMD) $(QR_LIB)
-	$(CC) -s $(OBJS) $(LIB) $(QR_LIB) $(THREADS) -lm -lsystemd -o $@
+$(OPENFLIP_NATIVE_BINARY): $(REAL_OBJS)
+$(TEST): $(FAKE_OBJS)
+$(OPENFLIP_NATIVE_BINARY) $(TEST): $(OBJS) $(LIB) $(SYSTEMD) $(SQLITE) $(QR_LIB)
+	$(CC) -s $(filter %.o,$^) $(LIB) $(QR_LIB) $(THREADS) -lm -lsystemd -lsqlite3 -o $@
 
-# A fresh Buildroot toolchain alone does not install sd-bus headers or libraries.
-$(SYSTEMD):
-	$(MAKE) -C "$(WORK)/rootfs" systemd
+$(PHONE): $(PHONE_OBJS) $(SYSTEMD) $(SQLITE)
+	$(CC) -s $(PHONE_OBJS) -lsystemd -lsqlite3 -o $@
+
+# A fresh Buildroot toolchain alone does not install their headers or libraries.
+# One recipe for both, since two Buildroot runs at a time would collide.
+$(SYSTEMD) $(SQLITE) &:
+	$(MAKE) -C "$(WORK)/rootfs" systemd sqlite staging-finalize
 
 $(WORK)/web-tools.h: scripts/web-tools-header.py simulator/web-tools.js
 	python3 $< > $@.tmp && mv $@.tmp $@
@@ -47,10 +66,10 @@ $(OBJ) $(OBJ)/phone $(OBJ)/probe $(OBJ)/qr $(OBJ)/tools $(OBJ)/ui $(OBJ)/update:
 
 $(OBJ)/shell.o $(OBJ)/tools.o: $(WORK)/web-tools.h
 $(patsubst native/%.c,$(OBJ)/%.o,$(wildcard native/ui/*.c)): | $(OBJ)/ui
-$(OBJ)/phone/client.o: $(SYSTEMD) | $(OBJ)/phone
+$(patsubst native/%.c,$(OBJ)/%.o,$(wildcard native/phone/*.c)): $(SYSTEMD) $(SQLITE) | $(OBJ)/phone
 $(OBJ)/update/client.o $(OBJ)/update/fake.o $(OBJ)/update/label.o: $(SYSTEMD) | $(OBJ)/update
 $(patsubst native/%.c,$(OBJ)/%.o,$(wildcard native/tools/*.c)): | $(OBJ)/tools
 $(OBJ)/%.o: native/%.c scripts/native.mk $(CC) $(WORK)/rootfs/host/share/buildroot/toolchainfile.cmake | $(OBJ)
 	$(CC) $(FLAGS) -MMD -MP -c $< -o $@
 
--include $(OBJS:.o=.d)
+-include $(OBJS:.o=.d) $(REAL_OBJS:.o=.d) $(FAKE_OBJS:.o=.d) $(PHONE_OBJS:.o=.d)

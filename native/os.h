@@ -4,13 +4,13 @@
 #pragma once
 #include "app.h"
 #include "power.h"
-#include "phone/client.h"
+#include "calls.h"
+#include "phone/phone.h"
 #include "ui.h"
 #include "update/client.h"
 
 enum { WIDTH = UI_W, MAIN_H = UI_H, COVER_H = UI_COVER_H };
 enum page { HOME, TOOLS, CAMERA, TOOL, SPLASH, PROBE, DIAL, CONFIRM_OFF, APP };
-enum call { IDLE, RINGING, CONNECTED };
 // What the camera and QR screens have to show. The shell owns the sensor.
 enum viewer { VIEW_ABSENT, VIEW_OPENING, VIEW_LIVE, VIEW_REVIEW, VIEW_ERROR };
 
@@ -27,7 +27,7 @@ struct phone {
     char number[23];
     const char *notice;         // Replaces the status icons during tests
     struct power_snapshot power;
-    struct phone_snapshot cell;
+    const struct app *popup;    // A ringing alarm, above all but a call
 };
 
 struct web_tool;
@@ -67,7 +67,15 @@ extern void (*os_update_send)(enum update_request request);
 
 // True if the screen changed. Lid events arrive as keys.
 bool os_key(struct phone *s, enum handset_key key, int64_t now);
-void os_ring(struct phone *s);
+// Call on each loop, after phone_update(). Does what is due without a key, such
+// as an alarm. True if the screen changed. os_due() is when to call it again.
+bool os_tick(struct phone *s, int64_t now);
+int64_t os_due(int64_t now);
+// Shows an app that nobody opened, also while the phone is closed or locked. It
+// stays until its key() says APP_BACK. Draw for the cover if os_phone()->closed.
+void os_popup(const struct app *app);
+bool os_urgent(const struct phone *s); // A call or a popup keeps the screen lit
+void os_ring(struct phone *s);    // For tests of what a call interrupts
 void os_wake(struct phone *s);    // Locks if there is a PIN. Call once after the start screen.
 void os_hang_up(struct phone *s);
 void os_leave_apps(struct phone *s);

@@ -17,6 +17,11 @@ const { chromium } = require('playwright');
     await page.waitForTimeout(60);
     return createHash('sha1').update(await page.evaluate(() => document.getElementById('screen').toDataURL())).digest('hex');
   };
+  // The phone network, or a passing line, takes a moment.
+  const becomes = async (wanted, message) => {
+    for (let i = 0; i < 100 && await screen() !== wanted; ++i);
+    assert.equal(await screen(), wanted, message);
+  };
   const press = async (...keys) => { for (const key of keys) await page.keyboard.press(key); return screen(); };
 
   await page.waitForTimeout(2200); // The start screen
@@ -29,7 +34,8 @@ const { chromium } = require('playwright');
   // A call and the lid leave the tool as it was.
   await press('i');
   assert.notEqual(await press('a'), tools);
-  assert.equal(await press('Escape'), tools);
+  await press('Escape');
+  await becomes(tools, 'The tool is as it was after a call');
   const cover = await press('f');
   assert.equal(await page.evaluate(() => document.getElementById('screen').height / document.getElementById('screen').width), 1);
   assert.equal(await press('5'), cover, 'The keypad is inside the closed phone');

@@ -8,7 +8,9 @@
 #include "tones.h"
 #include "ui.h"
 #include "brand.h"
+#include "phone/fake.h"
 #include "update/fake.h"
+#include <poll.h>
 #include <string.h>
 #include <time.h>
 
@@ -20,7 +22,7 @@ PAGE("zone") void page_zone(const char *name);
 PAGE("local") void page_local(double seconds, int parts[7]);
 PAGE("instant") double page_instant(int year, int month, int day, int hour, int minute);
 
-static struct phone phone = { .page = SPLASH, .cell = PHONE_SNAPSHOT_UNKNOWN };
+static struct phone phone = { .page = SPLASH };
 static int64_t started;
 
 // wasi-libc has no time zones, but the browser has all of them.
@@ -52,21 +54,16 @@ CALL("start") void start(double now)
     fake_update_start(OPENFLIP_VERSION);
     fake_wifi_start();
     phone.power = (struct power_snapshot){ .present = 1, .capacity = 74, .voltage_uv = 3900000 };
-    phone.cell = (struct phone_snapshot){ .known = true, .available = true, .modem = 3, .registration = 1, .sim = 2, .signal = 80 };
+    fake_phone_start(started);
 }
 CALL("battery") void battery(int percent, int plugged)
 {
     phone.power.capacity = percent;
     phone.power.usb_online = plugged;
 }
-CALL("signal") void signal_level(int percent) { phone.cell.signal = percent; }
-CALL("waiting") void waiting(int missed, int unread)
-{
-    ui_status.missed = missed;
-    ui_status.unread = unread;
-}
-CALL("message") void message(void) { alert_play(ALERT_MESSAGE); }
-CALL("ring") void ring(void) { os_ring(&phone); }
+CALL("signal") void signal_level(int percent) { fake_phone_signal(percent); }
+CALL("message") void message(void) { fake_phone_text("07700 900142", "Are you on your way?"); }
+CALL("ring") void ring(void) { fake_phone_ring("07700 900142"); }
 CALL("closed") int closed(void) { return phone.closed; }
 CALL("calling") int calling(void) { return phone.call; }
 CALL("frame") uint16_t *frame(void) { return ui_frame(); }
@@ -100,6 +97,8 @@ CALL("draw") double draw(double at)
         phone.page = HOME;
         os_wake(&phone);
     }
+    phone_update(now);
+    os_tick(&phone, now);
     bool rains = os_rains(&phone);
     if (rains && !rained) os_rain_start(now);
     rained = rains;
@@ -108,6 +107,10 @@ CALL("draw") double draw(double at)
     os_draw(&phone, now);
     int64_t next = rains ? now + OS_RAIN_MS : os_next(&phone, now);
     if (changes && next > now + 200) next = now + 200;
+    struct pollfd none;
+    int wait = phone_wait(&none, -1, now);
+    if (wait >= 0 && next > now + wait) next = now + wait;
+    if (os_due(now) < next) next = os_due(now);
     return next == APP_IDLE ? 1e15 : (double)next;
 }
 
