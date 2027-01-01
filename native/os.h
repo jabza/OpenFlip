@@ -74,6 +74,7 @@ int64_t os_due(int64_t now);
 // Shows an app that nobody opened, also while the phone is closed or locked. It
 // stays until its key() says APP_BACK. Draw for the cover if os_phone()->closed.
 void os_popup(const struct app *app);
+void os_popup_done(const struct app *app); // From a tick, when nobody answered
 bool os_urgent(const struct phone *s); // A call or a popup keeps the screen lit
 void os_ring(struct phone *s);    // For tests of what a call interrupts
 void os_wake(struct phone *s);    // Locks if there is a PIN. Call once after the start screen.
