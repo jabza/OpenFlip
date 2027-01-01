@@ -25,9 +25,9 @@ static char rain_time[6];
 static bool raining;
 static bool falling;
 
-// One clock sign at a time can leave the baseline and lead a short stream.
+// Only one vertical strip can detach at a time.
 static struct {
-    int col, base, sign, peak;
+    int col, base, count, peak, signs[3];
     uint32_t born;
 } drip;
 
@@ -58,8 +58,8 @@ static void feed(struct drop *d, int row)
 {
     if (d->age >= d->span) start_trail(d);
     int age = d->age++;
-    // Reach the darkest green earlier without cutting off a clock fade.
-    int green = age ? HEADS + 5*(age-1)/(d->green-1) : d->peak;
+    // Longer, darker trails leave room for the clock to stand out.
+    int green = age ? HEADS + 4*(age-1)/(d->green-1) : d->peak;
     d->green_ink[row] = green >= CLOCK_INK ? CLOCK_INK-1 : green;
     // Step out of the bright head colours immediately. All four peaks
     // fade to the same dark green on the last sign before the gap.
@@ -79,7 +79,7 @@ static void begin_rain(uint32_t now)
     drip.born = now;
     for (int i = 0; i < COLS; i++) {
         struct drop *d = &drops[i];
-        d->period = 85 + random_below(45);
+        d->period = 74 + random_below(53);
         d->due = now + random_below(d->period);
         start_trail(d);
         d->age = random_below(d->span);
@@ -102,11 +102,18 @@ static void advance_drop(struct drop *d, uint32_t now)
     for (int row = 0; row < ROWS; row++)
         if (falling ? row == 0 : d->green_ink[row] < HEADS)
             d->letter[row] = (next + row) % SIGNS;
-    // Occasionally change one occupied sign in the middle of a stream.
     if (!random_below(5)) {
-        int row = random_below(ROWS);
-        if (d->glow[row] && d->green_ink[row] >= HEADS)
+        // Keep the same primary pick and RNG sequence. If it is nearly
+        // black, try a second row in the visible middle of the stream.
+        int pair = random_below(ROWS * ROWS);
+        int row = pair % ROWS;
+        if (d->glow[row] && d->green_ink[row] >= HEADS) {
+            int other = pair / ROWS;
+            if (d->green_ink[row] == CLOCK_INK-1 && d->glow[other] &&
+                d->green_ink[other] > HEADS && d->green_ink[other] < HEADS+3)
+                row = other;
             d->letter[row] = (d->letter[row] + 1 + random_below(SIGNS-1)) % SIGNS;
+        }
     }
     d->due += d->period;
     if ((int32_t)(now - d->due) >= 0) d->due = now + d->period;
@@ -158,14 +165,15 @@ static void rain(uint16_t *frame, uint32_t now, bool cover)
         int base = cover ? 14 : 15;
         if (drip.col == col && (base != drip.base || falling || !rain_time[0] ||
                                d->green_ink[base] < HEADS)) drip.col = -1;
-        // A head seven rows below the baseline lit this character seven
-        // advances ago. Release the same sign without changing the RNG.
+        // Capture two or three connected letters lit by the same pass.
         if (drip.col < 0 && !falling && now - drip.born >= 1100 &&
-            d->green_ink[base+7] < HEADS && clock_ink(col, 6, 0, 1)) {
+            d->green_ink[base+7] < HEADS && clock_ink(col, 6, 0, 1) &&
+            clock_ink(col, 5, 0, 1)) {
             drip.col = col;
             drip.base = base;
-            drip.sign = d->letter[base];
+            drip.count = clock_ink(col, 4, 0, 1) ? 3 : 2;
             drip.peak = d->green_ink[base+7];
+            for (int k = 0; k < drip.count; k++) drip.signs[k] = d->letter[base-k];
             drip.born = now;
         }
         // Flare at rest for two frames, then accelerate into the rain.
@@ -176,18 +184,19 @@ static void rain(uint16_t *frame, uint32_t now, bool cover)
             if (!d->glow[row]) continue;
             int kind = clock_ink(col, row - (base-6), d->green_ink[row], d->glow[row]);
             int sign = d->letter[row];
-            if (row == base && drip.col == col) {
-                // The departing glyph leaves a four-frame afterimage.
-                if (age >= 6) continue;
-                sign = drip.sign;
-                if (age < 2) kind = CLOCK_INK + drip.peak;
-                else if (age < 5) kind = (int)COUNT(rain_ink) - 5 + (int)age;
-                else kind = HEADS+3;
-            } else if (row > base && tip >= row && tip-row < 4) {
-                if (tip == row) {
-                    sign = drip.sign;
-                    kind = CLOCK_INK + drip.peak;
-                } else if (kind >= HEADS) kind = HEADS + tip-row-1;
+            int behind = tip-row, source = base-row;
+            if (drip.col == col && behind >= 0 && behind < drip.count) {
+                sign = drip.signs[behind];
+                kind = CLOCK_INK + (behind == 0 ? drip.peak : behind == 1 ? 5 : 12);
+            } else if (drip.col == col && source >= 0 && source < drip.count &&
+                       d->green_ink[row] >= HEADS && d->glow[row] >= CLOCK_INK+HEADS+2) {
+                // Fade each vacated spot as the last letter passes it.
+                int fade = (int)age - 2*(drip.count-source);
+                if (fade < 0 || fade >= 4) continue;
+                sign = drip.signs[source];
+                kind = fade < 3 ? (int)COUNT(rain_ink)-3+fade : HEADS+3;
+            } else if (row > base && behind >= drip.count && behind < drip.count+2 && kind >= HEADS) {
+                kind = HEADS + behind-drip.count;
             }
             const uint8_t *mark = rain_marks[sign];
             // Tips gain one vertical pixel of light, even through digits.

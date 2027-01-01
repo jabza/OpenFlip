@@ -145,7 +145,7 @@ class PhoneRain extends FullRain {
     if (c.age >= c.span) this.startTrail(c);
     const age = c.age++;
     c.greenInk[row] = age ? Math.min(PhoneRain.clockInk-1,
-      PhoneRain.heads + Math.floor(5*(age-1)/(c.green-1))) : c.peak;
+      PhoneRain.heads + Math.floor(4*(age-1)/(c.green-1))) : c.peak;
     // Drop out of the head colours on the next step, then use the
     // remaining shades to reach dark green just before the gap.
     if (age >= c.len) { c.glow[row] = 0; return; }
@@ -161,7 +161,7 @@ class PhoneRain extends FullRain {
     if (c === this.columns[0]) this.drip = {col:-1, born:now};
     c.greenInk = new Uint8Array(this.rows);
     c.glow = new Uint8Array(this.rows);
-    c.period = 85 + this.random(45);
+    c.period = 74 + this.random(53);
     c.due = (now + this.random(c.period)) >>> 0;
     this.startTrail(c);
     c.age = this.random(c.span);
@@ -186,9 +186,17 @@ class PhoneRain extends FullRain {
           c.sign[row] = (next + row) % count;
       }
       if (!this.random(5)) {
-        const row = this.random(this.rows);
-        if (c.glow[row] && c.greenInk[row] >= PhoneRain.heads)
+        // Give a nearly black tail one more chance to turn a visible
+        // midstream letter. One random draw keeps the rain timing intact.
+        const pair = this.random(this.rows * this.rows);
+        let row = pair % this.rows;
+        if (c.glow[row] && c.greenInk[row] >= PhoneRain.heads) {
+          const other = Math.floor(pair / this.rows);
+          if (c.greenInk[row] === PhoneRain.clockInk-1 && c.glow[other] &&
+              c.greenInk[other] > PhoneRain.heads && c.greenInk[other] < PhoneRain.heads+3)
+            row = other;
           c.sign[row] = (c.sign[row] + 1 + this.random(count-1)) % count;
+        }
       }
       c.due = (c.due + c.period) >>> 0;
       if (((now - c.due) | 0) >= 0) c.due = (now + c.period) >>> 0;
@@ -234,7 +242,19 @@ class PhoneRain extends FullRain {
       const rows = cover ? 24 : 26;
       if (drip.col === col && (base !== drip.base || this.falling || c.greenInk[base] < PhoneRain.heads))
         drip.col = -1;
-      let tip = -1;
+      const index = col < 8 ? 0 : col < 14 ? 1 : col < 23 ? 3 : 4;
+      const x = col - offsets[index];
+      const digit = time && x >= 0 && x < 5 ? digits[Number(time[index])] : null;
+      const bit = 16 >> x;
+      if (time && drip.col < 0 && !this.falling && ((this.moved - drip.born) >>> 0) >= 1100 &&
+          c.greenInk[base+7] < PhoneRain.heads && digit && (digit[6] & digit[5] & bit)) {
+        const count = digit[4] & bit ? 3 : 2;
+        Object.assign(drip, {col, base, count, peak:c.greenInk[base+7], born:this.moved,
+          signs:[c.sign[base],c.sign[base-1],c.sign[base-2]]});
+      }
+      const age = Math.floor(((this.moved - drip.born) >>> 0) / FullRain.frameMs);
+      const active = time && drip.col === col;
+      const tip = active && age < PhoneRain.dripPath.length ? base + PhoneRain.dripPath[age] : -1;
       for (let row = 0; row < rows; row++) {
         if (!c.glow[row]) continue;
         let kind = c.greenInk[row], sign = c.sign[row];
@@ -242,40 +262,24 @@ class PhoneRain extends FullRain {
         if (time && y >= 0 && y < 7) {
           if (col === 14 || col === 15) {
             if (y === 2 || y === 4) kind = c.glow[row];
-          } else {
-            const index = col < 8 ? 0 : col < 14 ? 1 : col < 23 ? 3 : 4;
-            const x = col - offsets[index];
-            if (x >= 0 && x < 5) {
-              const bits = digits[Number(time[index])][y];
-              if (bits & (16 >> x)) kind = c.glow[row];
-              else if (kind >= PhoneRain.heads && x > 0 && x < 4 && y > 0 && y < 6)
-                kind = Math.min(PhoneRain.clockInk-1, kind+3);
-            }
+          } else if (digit) {
+            if (digit[y] & bit) kind = c.glow[row];
+            else if (kind >= PhoneRain.heads && x > 0 && x < 4 && y > 0 && y < 6)
+              kind = Math.min(PhoneRain.clockInk-1, kind+3);
           }
         }
-        // A real head seven rows below just left a highlight old enough
-        // to restart as its own stream. Keep the glyph and peak colour.
-        if (time && row === base) {
-          if (drip.col < 0 && !this.falling && ((this.moved - drip.born) >>> 0) >= 1100 &&
-              c.greenInk[base+7] < PhoneRain.heads && kind >= PhoneRain.clockInk) {
-            Object.assign(drip, {col, base, sign, peak:c.greenInk[base+7], born:this.moved});
-          }
-          if (drip.col === col) {
-            const age = Math.floor(((this.moved - drip.born) >>> 0) / FullRain.frameMs);
-            if (age < PhoneRain.dripPath.length) tip = base + PhoneRain.dripPath[age];
-            // Two frames of light before release, then a fast afterimage.
-            if (age >= 6) continue;
-            sign = drip.sign;
-            if (age < 2) kind = PhoneRain.clockInk + drip.peak;
-            else if (age < 5) kind = ink.length-5+age;
-            else kind = PhoneRain.heads+3;
-          }
-        }
-        if (row > base && tip >= row && tip-row < 4) {
-          if (tip === row) {
-            sign = drip.sign;
-            kind = PhoneRain.clockInk + drip.peak;
-          } else if (kind >= PhoneRain.heads) kind = PhoneRain.heads + tip-row-1;
+        const behind = tip-row, source = base-row;
+        if (active && behind >= 0 && behind < drip.count) {
+          sign = drip.signs[behind];
+          kind = PhoneRain.clockInk + (behind === 0 ? drip.peak : behind === 1 ? 5 : 12);
+        } else if (active && source >= 0 && source < drip.count && c.greenInk[row] >= PhoneRain.heads &&
+                   c.glow[row] >= PhoneRain.clockInk+PhoneRain.heads+2) {
+          const fade = age - 2*(drip.count-source);
+          if (fade < 0 || fade >= 4) continue;
+          sign = drip.signs[source];
+          kind = fade < 3 ? ink.length-3+fade : PhoneRain.heads+3;
+        } else if (active && row > base && behind >= drip.count && behind < drip.count+2 && kind >= PhoneRain.heads) {
+          kind = PhoneRain.heads + behind-drip.count;
         }
         ctx.drawImage(this.tile, sign*8, kind*10, 8, 10,
           col*8, (cover ? 0 : 28) + row*10, 8, 10);

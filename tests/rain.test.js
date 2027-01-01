@@ -42,6 +42,57 @@ test('fall and print share the same pace across timer wrap and late frames', () 
   assert.ok(moves > 3000 && mutations > moves/12 && mutations < moves/4);
 });
 
+test('columns keep independent rates and each new head picks a brightness', () => {
+  const rain = new PhoneRain(30,26);
+  rain.start(0);
+  const periods = rain.columns.map(c => c.period);
+  assert.ok(Math.min(...periods) >= 74 && Math.max(...periods) <= 126);
+  assert.ok(Math.max(...periods) - Math.min(...periods) >= 40);
+  const peaks = new Set();
+  for (let ms = 0; ms < 12000; ms += 66) {
+    rain.move(ms);
+    rain.columns.forEach((c,i) => {
+      assert.equal(c.period, periods[i]);
+      if (c.greenInk[0] >= PhoneRain.heads) return;
+      const level = c.greenInk[0];
+      assert.equal(c.glow[0], PhoneRain.clockInk + level);
+      peaks.add((rgb565(ink[level]) >> 5) & 63);
+    });
+  }
+  assert.equal(peaks.size, 4);
+  assert.ok(Math.max(...peaks) < 60 && Math.max(...peaks) - Math.min(...peaks) >= 12);
+});
+
+test('lit trails occasionally change a sign behind the tip without flickering', t => {
+  for (const cover of [false,true]) {
+    const rain = new PhoneRain(30,26);
+    rain.start(0);
+    rain.tile = {};
+    let visible = 0, turns = 0;
+    const ctx = {
+      clearRect() {},
+      drawImage(tile, sx, sy, w, h, x, y) {
+        const kind = sy/h;
+        // Measure ordinary lit trails only. Ignore the head, clock, and
+        // last two shades that can be nearly invisible on the LCD.
+        if (kind < PhoneRain.heads || kind >= PhoneRain.heads+3) return;
+        const c = rain.columns[x/w], row = (y-(cover ? 0 : 28))/h;
+        if (c.greenInk[row] < PhoneRain.heads) return;
+        visible++;
+        if (c.previous[row] !== sx/w) turns++;
+      }
+    };
+    for (let ms = 0; ms < 60000; ms += 66) {
+      for (const c of rain.columns) c.previous = c.sign.slice();
+      rain.move(ms);
+      rain.drawHome(ctx, '09:41', cover);
+    }
+    const ratio = turns/visible;
+    t.diagnostic(`${cover ? 'Cover' : 'Main'}: ${(turns/60).toFixed(1)} changes/s, ${(ratio*100).toFixed(2)}% of lit trail signs per frame`);
+    assert.ok(ratio > 0.005 && ratio < 0.01);
+  }
+});
+
 test('five minutes of rain stay patchy and reveal time from the first frame', t => {
   const layer = new PhoneRain(30,26);
   layer.start(0);
@@ -75,7 +126,7 @@ test('five minutes of rain stay patchy and reveal time from the first frame', t 
   t.diagnostic(`Occupied cells ${low}–${high} of 780, highlighted ${dim}–${bright} at 09:41`);
   assert.ok(low > 680 && high < 770 && high-low < 74);
   assert.ok(dim >= 55 && bright >= 76);
-  assert.ok(visibleTrail/frames > 165 && visibleTrail/frames < 215, 'keep the rain sparse');
+  assert.ok(visibleTrail/frames > 210 && visibleTrail/frames < 260, 'longer trails with dark gaps');
   assert.ok(brightClock/frames > 58, 'retain the brighter part of the clock fade');
   assert.ok(lengths.size > 10 && Math.min(...lengths) === 4 && Math.max(...lengths) >= 20);
 });
@@ -85,7 +136,7 @@ function rgb565(value) {
   return ((r >> 3) << 11) | ((g >> 2) << 5) | (b >> 3);
 }
 
-test('clock matches the head, dims immediately and fades to dark green before the gap', () => {
+test('clock catches the head, dims immediately and fades to dark green before the gap', () => {
   const layer = new PhoneRain(30,26);
   layer.start(0);
   layer.tile = {};
@@ -107,7 +158,7 @@ test('clock matches the head, dims immediately and fades to dark green before th
         }
       }, '09:41');
       const green = (light >> 5) & 63;
-      if (behind === 0) assert.equal(light, rgb565(ink[peak]));
+      if (behind === 0) assert.equal(light, rgb565(ink[PhoneRain.clockInk + peak]));
       if (behind === 1) assert.ok(lastGreen - green >= 3, 'visible first step');
       if (behind === Math.floor(len/2))
         assert.ok(green >= 46, 'clock stays bright through the middle of the fade');
@@ -136,23 +187,25 @@ test('intense heads travel through the digits and leave a softer green trail', (
     }
   }, '00:00');
   for (let peak = 0; peak < PhoneRain.heads; peak++) {
-    assert.equal(ink[peak], ink[PhoneRain.clockInk + peak]);
-    const [r,g,b] = Buffer.from(ink[peak], 'hex');
-    assert.ok(g > r && g >= 240 && b >= 150 && r-b <= 36, 'bright green tip without yellow');
-    const resting = ink[PhoneRain.clockInk + PhoneRain.heads + peak];
-    assert.ok(rgb565(ink[peak]) > rgb565(resting), 'tip stands out from its afterglow');
+    const [r,g,b] = Buffer.from(ink[PhoneRain.clockInk + peak], 'hex');
+    assert.ok(g > r && g >= 235 && b >= 120 && r-b <= 36, 'bright green tip without yellow');
+    const tip = rgb565(ink[peak]);
+    if (peak) assert.ok(tip < rgb565(ink[peak-1]));
+    assert.ok(tip <= rgb565(ink[PhoneRain.clockInk + peak]));
   }
   for (const shade of ink.slice(PhoneRain.clockInk + PhoneRain.heads)) {
     const [r,g,b] = Buffer.from(shade, 'hex');
-    // An equal ratio across the ramp keeps the light lime as it dims.
-    assert.equal(r, Math.round(g * 165/255));
-    assert.equal(b, Math.round(g * 117/255));
+    assert.equal(r, Math.round(g * 157/255));
+    assert.equal(b, Math.round(g * 115/255));
   }
-  for (const col of [0,2,7,8,13,14,15,16,22,28,29]) assert.equal(line[col], ink[0]);
-  for (const col of [4,10,19,25]) assert.equal(line[col], ink[0]);
+  // A tip energises only a stroke. The holes in 00:00 and the
+  // surrounding cells keep the ordinary tip brightness.
+  for (const col of [2,3,5,6,8,9,11,12,17,18,20,21,23,24,26,27])
+    assert.equal(line[col], ink[PhoneRain.clockInk]);
+  for (const col of [0,1,4,7,10,13,14,15,16,19,22,25,28,29]) assert.equal(line[col], ink[0]);
 });
 
-test('a settled bottom letter restarts as a bright head, trails and refills on both panels', () => {
+test('a connected strip peels off, fades and refills on both panels', () => {
   for (const cover of [false,true]) {
     const rain = new PhoneRain(30,26), base = cover ? 14 : 15;
     rain.start(0);
@@ -178,32 +231,32 @@ test('a settled bottom letter restarts as a bright head, trails and refills on b
         assert.equal(head.sign, c.sign[base]);
         assert.equal(head.ink, PhoneRain.clockInk + c.greenInk[base+7]);
         source = col;
-        released = {head,born,previous:rgb565(ink[head.ink])};
+        const n = rain.drip.count;
+        assert.ok(n === 2 || n === 3);
+        const strip = grid[col].slice(base-n+1,base+1);
+        assert.deepEqual(strip.map(item => item.sign), Array.from(c.sign.slice(base-n+1,base+1)));
+        released = {strip,born,n,previous:65536};
       }
       if (!released) continue;
+      const {strip,n} = released;
       const age = (ms - released.born)/66;
-      if (age < 2) {
-        assert.deepEqual(grid[source][base], released.head);
-        continue;
+      if (age <= 7) {
+        const tip = base+PhoneRain.dripPath[age];
+        assert.deepEqual(grid[source].slice(tip-n+1,tip+1),strip);
+        if (age === 7) followed = true;
       }
-      if (age < 6) {
+      const fade = age - 2*n;
+      if (fade < 0) continue;
+      if (fade < 4) {
         const after = grid[source][base];
-        assert.equal(after.sign, released.head.sign);
+        assert.equal(after.sign, strip[n-1].sign);
         const brightness = rgb565(ink[after.ink]);
         assert.ok(brightness < released.previous);
         released.previous = brightness;
-        if (age === 2) assert.deepEqual(grid[source][base+1], released.head);
         continue;
       }
-      if (age === 6) assert.equal(grid[source][base], null);
-      if (age === 7) {
-        assert.deepEqual(grid[source][base+4], released.head);
-        assert.equal(grid[source][base+3].ink, PhoneRain.heads);
-        assert.equal(grid[source][base+2].ink, PhoneRain.heads+1);
-        assert.equal(grid[source][base+1].ink, PhoneRain.heads+2);
-        followed = true;
-      }
-      if (released && grid[source][base]) {
+      if (fade === 4) assert.equal(grid[source][base], null);
+      if (grid[source][base]) {
         assert.ok(rain.columns[source].greenInk[base] < PhoneRain.heads);
         refilled = true;
         break;

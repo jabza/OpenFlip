@@ -16,7 +16,9 @@ Open `index.html` in a desktop browser. If local storage is restricted, run `pyt
 
 On Matrix Home, check that the date sits between Tools and Camera. Letters print in place and occasionally change. A bright green head should stay visible as it travels through the time. Look for a brief pulse around each clock character it hits. The character should dim immediately to a softer green, then darken with each step of that column. Empty cells must stay black.
 
-Watch the bottom edge of the digits. After seven column advances, a highlighted letter can flare for two frames, drop out and lead a new streak with a three-character tail. Only one letter can detach at a time. Its old position fades to black in four frames and stays dark until the next head arrives. Add `?rain=fall` to the simulator URL to compare the mode where all letters move and no extra streaks form.
+Columns advance independently every 74–126 ms. Each head keeps one of four brightness levels for its trip down the screen. Look for occasional changes in the middle of a visible trail while most letters stay still.
+
+Watch the bottom edge of the digits. After seven column advances, a connected strip of two or three letters can flare for two frames, drop out and start another streak. Only one strip can detach at a time. Each vacated position fades to black in four frames and stays dark until the next head arrives. Add `?rain=fall` to the simulator URL to compare the mode where all letters move and no extra streaks form.
 
 Press F on Matrix Home. Only rain and the time should appear on the 240 × 240 cover, with rain reaching the top and bottom rows. The animation should stop when the cover goes dark after eight seconds. Wake it with either volume key and reopen the lid to check that the status bar, date and softkeys return. Reduced motion keeps both screens still.
 
