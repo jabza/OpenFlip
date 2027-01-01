@@ -32,13 +32,24 @@ static inline bool qr_wifi_text(const uint8_t *data, size_t end, size_t *pos,
             if (*pos == end) return false;
             c = data[(*pos)++];
             if (!c || !strchr("\\;,:\"", c)) return false;
-        } else if (c == '"' || c == ':' || c == ',') return false;
+        } else if (c == '"') return false; // Many generators leave : and , unescaped.
         if (c < 32 || c > 126) return false;
         // Match the pinned supplicant's comment handling in probe/wifi-connect.c.
         if (secret && c == '#' && !quoted) return false;
         if (c == '"') quoted = !quoted;
         if (c != ' ') visible = true;
         out[n++] = (char)c;
+    }
+    return false;
+}
+
+// Phones add fields for WPA3, such as R:1. Skip a value without storing it.
+static inline bool qr_wifi_skip(const uint8_t *data, size_t end, size_t *pos)
+{
+    while (*pos < end) {
+        uint8_t c = data[(*pos)++];
+        if (c == ';') return true;
+        if (c < 32 || c > 126 || (c == '\\' && (*pos)++ >= end)) return false;
     }
     return false;
 }
@@ -50,11 +61,17 @@ static inline bool qr_wifi_parse(const uint8_t *data, size_t length, char name[3
     qr_wifi_clear(name, 33);
     qr_wifi_clear(password, 64);
     if (!data || !name || !password || length < 7 || length > 256 ||
-        memcmp(data, "WIFI:", 5) || data[length - 1] != ';') return false;
-    size_t pos = 5, end = length - 1; // Reserve the final empty field.
+        memcmp(data, "WIFI:", 5)) return false;
+    size_t pos = 5, end = length;
     bool ssid = false, phrase = false, type = false, hidden = false;
     while (pos < end) {
-        if (end - pos < 3 || data[pos + 1] != ':') goto invalid;
+        // The final empty field is optional. Some router labels put an admin
+        // password there, without a key. It is never stored.
+        bool field = end - pos >= 2 && data[pos + 1] == ':';
+        bool empty = data[pos] == ';';
+        bool enterprise = end - pos >= 4 && !memcmp(data + pos, "PH2:", 4);
+        if (!field && !enterprise && ssid && phrase && type && (!empty || end - pos == 1)) return true;
+        if (!field || end - pos < 3) goto invalid;
         uint8_t key = data[pos];
         pos += 2;
         if (key == 'S' && !ssid) {
@@ -64,7 +81,10 @@ static inline bool qr_wifi_parse(const uint8_t *data, size_t length, char name[3
             if (!qr_wifi_text(data, end, &pos, password, 63, true)) goto invalid;
             phrase = true;
         } else if (key == 'T' && !type) {
-            static const char *const modes[] = {"WPA;", "WPA2;", "WPA-PSK;", "WPA2-PSK;"};
+            // A WPA2/WPA3 network can share itself as SAE and still accept this
+            // WPA2 client. Joining a WPA3-only network fails with its own message.
+            static const char *const modes[] = {"WPA;", "WPA2;", "WPA-PSK;", "WPA2-PSK;",
+                                                "WPA/WPA2;", "WPA2/WPA3;", "WPA3;", "SAE;"};
             for (size_t i = 0; i < sizeof modes / sizeof modes[0]; ++i) {
                 size_t n = strlen(modes[i]);
                 if (end - pos >= n && !memcmp(data + pos, modes[i], n)) {
@@ -76,9 +96,12 @@ static inline bool qr_wifi_parse(const uint8_t *data, size_t length, char name[3
             if (!type) goto invalid;
         } else if (key == 'H' && !hidden) {
             // The current RAM client only associates with broadcast networks.
-            if (end - pos < 6 || memcmp(data + pos, "false;", 6)) goto invalid;
-            pos += 6;
+            if (data[pos] == ';') ++pos;
+            else if (end - pos < 6 || memcmp(data + pos, "false;", 6)) goto invalid;
+            else pos += 6;
             hidden = true;
+        } else if (key == 'R' || key == 'I' || key == 'K') {
+            if (!qr_wifi_skip(data, end, &pos)) goto invalid;
         } else goto invalid;
     }
     if (ssid && phrase && type) return true;
