@@ -289,6 +289,9 @@ static gboolean input(gint fd, GIOCondition condition, gpointer data)
     WPEView *surface = webkit_web_view_get_wpe_view(view);
     if (control) {
         if (key == WEB_HIDE) {
+#ifdef OPENFLIP_PLAYBACK
+            webkit_web_view_set_is_muted(view, TRUE);
+#endif
             if (!warm_budget()) {
                 stop(false);
                 return G_SOURCE_CONTINUE;
@@ -303,6 +306,9 @@ static gboolean input(gint fd, GIOCondition condition, gpointer data)
         } else {
             g_clear_handle_id(&warm_timer, g_source_remove);
             wpe_view_set_visible(surface, TRUE);
+#ifdef OPENFLIP_PLAYBACK
+            webkit_web_view_set_is_muted(view, FALSE);
+#endif
             // A static page may not generate a new buffer on remapping.
             publish(fd);
         }
@@ -550,6 +556,12 @@ int main(int argc, char **argv)
     g_signal_connect(session, "download-started", G_CALLBACK(deny_download), NULL);
 
     g_autoptr(WebKitSettings) settings = webkit_settings_new();
+#ifdef OPENFLIP_PLAYBACK
+    webkit_settings_set_enable_media(settings, profile == &browser);
+    webkit_settings_set_enable_mediasource(settings, profile == &browser);
+    webkit_settings_set_media_playback_requires_user_gesture(settings, TRUE);
+    webkit_settings_set_media_playback_allows_inline(settings, TRUE);
+#endif
     webkit_settings_set_enable_tabs_to_links(settings, TRUE);
     webkit_settings_set_enable_spatial_navigation(settings, TRUE);
     webkit_settings_set_javascript_can_open_windows_automatically(settings, FALSE);

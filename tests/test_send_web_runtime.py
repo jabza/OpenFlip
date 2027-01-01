@@ -115,10 +115,11 @@ class RuntimeTests(unittest.TestCase):
 
     def test_video_report(self):
         end = b'OPENFLIP_RAM nokia-beatles modules_failed=0 display=1 key_presses=0 switches=0 remaining=1\n'
-        rows = b'OPENFLIP_VIDEO 0 12\nOPENFLIP_VIDEO 126 0\n'
+        rows = (b'OPENFLIP_CAMERA 1 0\nOPENFLIP_CAMERA 1 19\n'
+                b'OPENFLIP_VIDEO 0 12\nOPENFLIP_VIDEO 126 0\n')
         for wifi in (True, False):
             with redirect_stdout(StringIO()) as out:
-                sender.watch(Peer(ready=b'OPENFLIP_VIDEO private\nOPENFLIP_VIDEO 0 0\n' + rows + end), wifi=wifi)
+                sender.watch(Peer(ready=b'OPENFLIP_CAMERA 1 text\nOPENFLIP_VIDEO private\nOPENFLIP_VIDEO 0 0\n' + rows + end), wifi=wifi)
             self.assertEqual(out.getvalue(), ((rows if wifi else b'') + end).decode())
 
     def test_wifi_calibrated_voltage_report(self):

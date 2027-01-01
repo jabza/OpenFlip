@@ -93,6 +93,11 @@ def verify_image(work, project, kernel, env, variant):
 
     shell = read_usr("bin/openflip-shell")
     if wifi:
+        if (work / "camera").is_dir():
+            if (b"OPENFLIP_CAMERA " not in init or b"msm8905-cam" not in shell or
+                    read_usr("lib/openflip-camera/msm8905-cam.ko") !=
+                    (work / "camera/msm8905-cam.ko").read_bytes()):
+                raise SystemExit("Missing camera startup, client or matching module")
         if (work / "video-test.private").is_file() and (
                 b"OPENFLIP_VIDEO " not in init or
                 not read_usr("bin/openflip-video-test").startswith(b"\x7fELF")):
@@ -128,7 +133,8 @@ def verify_image(work, project, kernel, env, variant):
     return directory
 
 
-def build(kernel_work, variant="cover-driver", connectivity=None, video_test=False):
+def build(kernel_work, variant="cover-driver", connectivity=None, video_test=False,
+          camera=False, playback=False):
     wifi = variant == "wifi"
     web = variant in ("web", "wifi")
     verify(kernel_work)
@@ -170,6 +176,7 @@ def build(kernel_work, variant="cover-driver", connectivity=None, video_test=Fal
     if web:
         (work / "web.private").touch()
         env["OPENFLIP_WEB_WORK"] = str(WORK)
+        env["WPE_PLAYBACK"] = "1" if playback else "0"
     if wifi:
         if not connectivity or connectivity.parent != VOL or not connectivity.name.startswith("connectivity.") or \
                 connectivity.resolve(strict=True) != connectivity or connectivity.stat().st_uid != os.getuid():
@@ -178,6 +185,8 @@ def build(kernel_work, variant="cover-driver", connectivity=None, video_test=Fal
         (work / "wifi.private").touch()
         if video_test:
             (work / "video-test.private").touch()
+        if camera:
+            run("bash", "scripts/camera-module.sh", WORK, kernel_work / "kernel", work / "camera")
         (work / "wifi-modules").mkdir()
         for name in engine["WIFI_MODULES"]:
             shutil.copyfile(kernel_work / "kernel" / name, work / "wifi-modules" / Path(name).name)
@@ -213,9 +222,13 @@ if __name__ == "__main__":
                         help="test only the WLAN radio with local firmware and a verified browser runtime")
     parser.add_argument("--video-test", action="store_true",
                         help="run a silent VP8 software test during Wi-Fi setup (requires playback SDK)")
+    parser.add_argument("--camera", action="store_true",
+                        help="include the Nokia rear camera module in the Wi-Fi RAM build")
+    parser.add_argument("--playback", action="store_true",
+                        help="use the separate media-enabled WPE engine and GStreamer SDK")
     args = parser.parse_args()
-    if args.video_test and not args.connectivity:
-        parser.error("--video-test requires --wifi")
+    if (args.video_test or args.camera or args.playback) and not args.connectivity:
+        parser.error("--video-test, --camera and --playback require --wifi")
     variant = "wifi" if args.connectivity else args.variant
     build(args.kernel_work or engine["build"](wifi=bool(args.connectivity)), variant,
-          args.connectivity, args.video_test)
+          args.connectivity, args.video_test, args.camera, args.playback)

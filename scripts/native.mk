@@ -20,7 +20,8 @@ ifeq ($(WIFI_SETUP),1)
 SRC += native/wifi-setup.c native/wifi-scan.c native/wifi-join.c
 SRC += native/qr/camera.c native/qr/decoder.c
 QR := $(WORK)/qr
-FLAGS += -DOPENFLIP_WIFI -I$(QR)
+FLAGS += -DOPENFLIP_WIFI -I$(QR) -pthread
+THREADS := -pthread
 QR_LIB := $(QR)/libquirc.a
 $(OBJ)/qr/camera.o $(OBJ)/qr/decoder.o: $(QR_LIB) | $(OBJ)/qr
 $(QR_LIB): scripts/qr-build.sh
@@ -33,7 +34,7 @@ OBJS := $(patsubst native/%.c,$(OBJ)/%.o,$(SRC))
 shell: $(OPENFLIP_NATIVE_BINARY)
 
 $(OPENFLIP_NATIVE_BINARY): $(OBJS) $(LIB) $(SYSTEMD) $(QR_LIB)
-	$(CC) -s $(OBJS) $(LIB) $(QR_LIB) -lm -lsystemd -o $@
+	$(CC) -s $(OBJS) $(LIB) $(QR_LIB) $(THREADS) -lm -lsystemd -o $@
 
 # A fresh Buildroot toolchain alone does not install sd-bus headers or libraries.
 $(SYSTEMD):

@@ -86,6 +86,8 @@ def main():
     args = parser.parse_args()
     source, build = pinned_build(parser)
     config = (build / "cmakeconfig.h").read_text().splitlines()
+    playback = all(f"#define {key} 1" in config for key in
+                   ("USE_GSTREAMER", "ENABLE_VIDEO", "ENABLE_MEDIA_SOURCE"))
     for feature in ("2022_GLIB_API", "WPE_PLATFORM_HEADLESS", "BUBBLEWRAP_SANDBOX", "WEBASSEMBLY"):
         if f"#define ENABLE_{feature} 1" not in config:
             parser.error(f"WPE needs ENABLE_{feature}")
@@ -159,6 +161,8 @@ def main():
                    "-mcpu=cortex-a7", "-mfpu=neon-vfpv4", "-mfloat-abi=hard", "-mthumb",
                    "-std=c11", "-Os", "-Wall", "-Wextra", "-Werror", "-D_FILE_OFFSET_BITS=64",
                    *["-I" + str(path) for path in includes], *cflags]
+        if playback:
+            command.append("-DOPENFLIP_PLAYBACK")
         if args.link:
             command.extend([*sources, f"-L{build}/lib", f"-L{libs}", f"-Wl,-rpath-link,{build}/lib",
                             f"-Wl,-rpath-link,{libs}", f"-Wl,-rpath-link,{sysroot}/lib",

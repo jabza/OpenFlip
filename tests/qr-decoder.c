@@ -12,6 +12,7 @@ static void *fake_mmap(void *p, size_t size, int prot, int flags, int fd, off_t 
 static int fake_munmap(void *p, size_t size);
 #define QR_VIDEO_CLASS "fake-class"
 #define QR_VIDEO_DEV "fake-dev"
+#define QR_NOKIA_DEVICE "fake-platform/msm8905-cam"
 #define ioctl fake_ioctl
 #define poll fake_poll
 #define mmap fake_mmap
@@ -23,9 +24,11 @@ static int fake_munmap(void *p, size_t size);
 enum { SIDE = 320, PAD = 16, STRIDE = SIDE + PAD, OFFSET = 8 };
 static uint8_t pixels[SIDE][STRIDE];
 static uint8_t flat[SIDE][SIDE];
-static uint8_t dma[OFFSET + SIDE * (2 * SIDE + PAD)];
+static uint8_t dma[RGB_BYTES], rear[RGB_BYTES];
 static unsigned stride, fourcc, used, queued;
-static bool running, mapped, ready;
+static bool running, mapped, ready, nokia, fail_dq;
+static pthread_t ui;
+static pthread_mutex_t gate = PTHREAD_MUTEX_INITIALIZER;
 
 static int fake_ioctl(int fd, unsigned long request, void *arg)
 {
@@ -40,13 +43,16 @@ static int fake_ioctl(int fd, unsigned long request, void *arg)
             fmt->fmt.pix_mp.pixelformat = fourcc;
             fmt->fmt.pix_mp.plane_fmt[0].bytesperline = stride;
         } else {
-            fmt->fmt.pix.width = fmt->fmt.pix.height = SIDE;
+            fmt->fmt.pix.width = nokia ? RAW_W : SIDE;
+            fmt->fmt.pix.height = nokia ? RAW_H : SIDE;
             fmt->fmt.pix.pixelformat = fourcc;
             fmt->fmt.pix.bytesperline = stride;
+            fmt->fmt.pix.sizeimage = sizeof dma;
         }
         return 0;
     }
     case VIDIOC_REQBUFS:
+        if (nokia) assert(((struct v4l2_requestbuffers *)arg)->count == 1);
         ((struct v4l2_requestbuffers *)arg)->count = 1;
         return 0;
     case VIDIOC_QUERYBUF:
@@ -57,14 +63,25 @@ static int fake_ioctl(int fd, unsigned long request, void *arg)
         return 0;
     case VIDIOC_QBUF:
         assert(!b->index && mapped);
+        if (nokia && running) assert(!dma[0] && !dma[sizeof dma - 1]);
         ++queued;
         return 0;
     case VIDIOC_STREAMON:
         assert(queued == 1 && !running);
+        if (nokia) {
+            assert(!pthread_equal(ui, pthread_self()));
+            pthread_mutex_lock(&gate);
+            pthread_mutex_unlock(&gate);
+        }
         running = true;
         return 0;
     case VIDIOC_DQBUF:
         assert(running && queued == 1);
+        if (nokia) {
+            assert(!pthread_equal(ui, pthread_self()));
+            if (fail_dq) { errno = ETIMEDOUT; return -1; }
+            memcpy(dma, rear, sizeof dma);
+        }
         --queued;
         if (V4L2_TYPE_IS_MULTIPLANAR(b->type)) {
             assert(b->length == 1);
@@ -85,6 +102,7 @@ static int fake_ioctl(int fd, unsigned long request, void *arg)
 
 static int fake_poll(struct pollfd *fds, nfds_t n, int timeout)
 {
+    assert(!nokia);
     assert(n == 1 && fds->fd == -1 && fds->events == POLLIN);
     assert(timeout == 100);
     fds->revents = ready ? POLLIN : 0;
@@ -178,6 +196,86 @@ static void stream(unsigned format, unsigned step, unsigned luma, bool multi)
     assert(!running && !mapped);
 }
 
+static struct qr_camera *rear_open(void)
+{
+    struct qr_camera *c = calloc(1, sizeof *c);
+    assert(c);
+    c->fd = -1;
+    struct v4l2_capability caps = {
+        .driver = "msm8905-cam", .bus_info = "platform:msm8905-cam",
+        .capabilities = V4L2_CAP_DEVICE_CAPS,
+        .device_caps = V4L2_CAP_VIDEO_CAPTURE | V4L2_CAP_STREAMING
+    };
+    assert(!capture_caps(c, "uvcvideo", &caps));
+    caps.bus_info[0] = 'x';
+    assert(!capture_caps(c, "msm8905-cam", &caps));
+    caps.bus_info[0] = 'p';
+    caps.device_caps |= V4L2_CAP_VIDEO_M2M;
+    assert(!capture_caps(c, "msm8905-cam", &caps));
+    caps.device_caps &= ~V4L2_CAP_VIDEO_M2M;
+    assert(capture_caps(c, "msm8905-cam", &caps));
+    assert(start(c) && c->worker && !running);
+    return c;
+}
+
+static void rear_test(void)
+{
+    nokia = true;
+    ui = pthread_self();
+    fourcc = V4L2_PIX_FMT_RGB24;
+    stride = RAW_W * 3;
+    used = sizeof rear;
+    for (unsigned y = 0; y < RAW_H; ++y) {
+        for (unsigned x = 0; x < RAW_W; ++x) {
+            uint8_t *p = rear + (y * RAW_W + x) * 3;
+            if (y < RAW_H / 2) p[x < RAW_W / 2 ? 0 : 1] = 255;
+            else if (x < RAW_W / 2) p[2] = 255;
+            else memset(p, 255, 3);
+        }
+    }
+    struct qr_camera *c = rear_open();
+    static uint16_t view[VIEW_H][VIEW_W];
+    pthread_mutex_lock(&gate); // Hold fake STREAMON while the UI keeps stepping.
+    assert(!qr_camera_step(c, 0, NULL));
+    assert(!qr_camera_step(c, 0, NULL));
+    assert(!qr_camera_color(c, *view, VIEW_W, VIEW_H));
+    pthread_mutex_unlock(&gate);
+    for (int i = 0; i < 30 && !c->preview; ++i) assert(!qr_camera_step(c, 100, NULL));
+    assert(!c->reader && qr_camera_color(c, *view, VIEW_W, VIEW_H));
+    assert(view[0][0] == 0x001f && view[0][VIEW_W - 1] == 0xf800);
+    assert(view[VIEW_H - 1][0] == 0xffff && view[VIEW_H - 1][VIEW_W - 1] == 0x07e0);
+    uint16_t tiny[4];
+    assert(qr_camera_color(c, tiny, 2, 2) && tiny[0] == 0x001f && tiny[3] == 0x07e0);
+    qr_camera_close(c);
+    assert(!running && !mapped);
+
+    memset(rear, 255, sizeof rear);
+    rear[1] = rear[2] = 0;
+    symbol(wifi, sizeof wifi - 1, false);
+    for (unsigned y = 0; y < SIDE; ++y)
+        for (unsigned x = 0; x < SIDE; ++x)
+            memset(rear + ((y + 140) * RAW_W + x + 240) * 3, pixels[y][x], 3);
+    for (int test = 0; test < 3; test++) {
+        fail_dq = test == 2;
+        used = test == 1 ? RGB_BYTES - 1 : RGB_BYTES;
+        c = rear_open();
+        struct qr_result out;
+        int rc = 0;
+        for (int i = 0; i < 30 && !rc; ++i) rc = qr_camera_step(c, 100, &out);
+        unsigned w, h;
+        const uint8_t *p = qr_camera_preview(c, &w, &h);
+        if (!test) {
+            assert(rc == 1 && p && w == 600 && h == 800 && p[599] == 77);
+            expect(&out, wifi, sizeof wifi - 1);
+        } else {
+            assert(rc == -1 && !p);
+            expect(&out, wifi, 0);
+        }
+        qr_camera_close(c);
+        assert(!running && !mapped);
+    }
+}
+
 static void driver(const char *dir, const char *expected)
 {
     int fd = open(dir, O_RDONLY | O_DIRECTORY);
@@ -194,6 +292,10 @@ int main(void)
     driver("fake-class/video1", NULL); // UVC metadata.
     driver("fake-class/video2", "uvcvideo");
     driver("fake-class/video3", "qcom-camss");
+    driver("fake-class/video4", "msm8905-cam");
+    driver("fake-class/video5", NULL);
+    driver("fake-class/video6", NULL);
+    driver("fake-class/video7", NULL);
     assert(!qr_camera_open());
     qr_camera_close(NULL);
     struct qr_result out;
@@ -223,6 +325,7 @@ int main(void)
     stream(V4L2_PIX_FMT_UYVY, 2, 1, true);
     stream(V4L2_PIX_FMT_NV12, 1, 0, true);
     stream(V4L2_PIX_FMT_GREY, 1, 0, false);
+    rear_test();
     puts("OPENFLIP_QR_DECODER_OK");
     return 0;
 }
