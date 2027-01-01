@@ -203,7 +203,7 @@ test('five minutes of rain stay patchy and reveal time from the first frame', t 
   layer.start(0);
   layer.shades = [0,1,2,3,4];
   layer.tile = 2;
-  const lengths = new Set(), intervals = new Set();
+  const lengths = new Set(), intervals = new Set(), gaps = new Set();
   const green = layer.shades.map(level =>
     ink.map(colour => (rgb565(PhoneRain.tint(colour, level)) >> 5) & 63));
   let frames = 0, visibleTrail = 0, brightClock = 0;
@@ -225,6 +225,7 @@ test('five minutes of rain stay patchy and reveal time from the first frame', t 
     layer.move(ms);
     lengths.add(layer.columns[5].green);
     intervals.add(layer.columns[5].span);
+    gaps.add(layer.columns[5].span - layer.columns[5].len);
     layer.drawHome(ctx, '09:41');
     low = Math.min(low, cells);
     high = Math.max(high, cells);
@@ -236,7 +237,8 @@ test('five minutes of rain stay patchy and reveal time from the first frame', t 
   assert.ok(dim >= 30 && dim <= 54 && bright >= 73, 'let strokes vanish between passes');
   assert.ok(visibleTrail/frames > 210 && visibleTrail/frames < 260, 'longer trails with dark gaps');
   t.diagnostic(`Bright clock signs per frame after shading: ${(brightClock/frames).toFixed(1)}`);
-  assert.ok(brightClock/frames > 39 && brightClock/frames < 49, 'brighten the middle of each reveal');
+  assert.ok(brightClock/frames > 44 && brightClock/frames < 49, 'brighten the middle of each reveal');
+  assert.ok(gaps.has(0) && gaps.has(1) && gaps.has(6), 'mix close arrivals with occasional pauses');
   assert.ok(Math.min(...intervals) <= 15 && Math.max(...intervals) >= 27, 'vary the interval between heads');
   assert.ok(lengths.size > 10 && Math.min(...lengths) === 4 && Math.max(...lengths) >= 20);
 });
@@ -272,8 +274,8 @@ test('a head reveals the clock, dims immediately and returns to plain rain befor
       if (behind === 0) assert.equal(light, rgb565(ink[PhoneRain.clockInk + peak]));
       if (behind === 1) assert.ok(lastGreen - green >= 3, 'visible first step');
       if (behind === Math.floor(reach/2))
-        assert.ok(green >= 44 && green <= 49, 'keep a readable midtone halfway through the reveal');
-      if (behind === Math.floor(3*reach/4)) assert.ok(green <= 41);
+        assert.ok(green >= 46 && green <= 49, 'keep a readable midtone halfway through the reveal');
+      if (behind === Math.floor(3*reach/4)) assert.ok(green <= 42);
       if (behind === reach-1) assert.equal(light, rgb565(ink.at(-1)));
       if (behind >= len) assert.equal(light, 0);
       else if (behind >= reach) {
@@ -310,8 +312,8 @@ test('intense heads travel through the digits and leave a softer green trail', (
   }
   for (const shade of ink.slice(PhoneRain.clockInk + PhoneRain.heads)) {
     const [r,g,b] = Buffer.from(shade, 'hex');
-    assert.equal(r, Math.round(g * 157/255));
-    assert.equal(b, Math.round(g * 115/255));
+    assert.equal(r, Math.round(g * 136/255));
+    assert.equal(b, Math.round(g * 110/255));
   }
   // A tip energises only a stroke. The holes in 00:00 and the
   // surrounding cells keep the ordinary tip brightness.
@@ -321,6 +323,7 @@ test('intense heads travel through the digits and leave a softer green trail', (
 });
 
 test('a connected strip peels off, fades and refills on both panels', () => {
+  let darkGap = false, immediateRefill = false;
   for (const cover of [false,true]) {
     const rain = new PhoneRain(30,26), base = cover ? 14 : 15;
     rain.start(0);
@@ -370,13 +373,20 @@ test('a connected strip peels off, fades and refills on both panels', () => {
         released.previous = brightness;
         continue;
       }
-      if (fade === 4) assert.equal(grid[source][base], null);
-      if (grid[source][base]) {
-        assert.ok(rain.columns[source].greenInk[base] < PhoneRain.heads);
-        refilled = true;
-        break;
+      // A close pair can put the next head on the first frame after
+      // the four-step afterimage. Until it arrives the gap must be black.
+      const next = rain.columns[source].greenInk[base];
+      if (next >= PhoneRain.heads) {
+        assert.equal(grid[source][base], null);
+        darkGap = true;
+        continue;
       }
+      assert.equal(grid[source][base].ink, PhoneRain.clockInk + next);
+      if (fade === 4) immediateRefill = true;
+      refilled = true;
+      break;
     }
     assert.ok(followed && refilled);
   }
+  assert.ok(darkGap && immediateRefill);
 });

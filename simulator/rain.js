@@ -135,7 +135,8 @@ class PhoneRain extends FullRain {
   // screen continue to fade undisturbed when another stream starts.
   startTrail(c) {
     c.len = PhoneRain.minTrail + this.random(PhoneRain.maxTrail - PhoneRain.minTrail + 1);
-    c.span = c.len + 1 + (this.random(5) === 0 ? 1 : 0);
+    const gaps = OPENFLIP_MATRIX.gaps;
+    c.span = c.len + gaps[this.random(gaps.length)];
     const limit = this.random(4) ? Math.min(16, c.len) : c.len;
     c.green = 4 + this.random(limit-3);
     c.peak = this.random(PhoneRain.heads);

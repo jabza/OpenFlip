@@ -47,7 +47,9 @@ static uint32_t random_below(uint32_t n)
 static void start_trail(struct drop *d)
 {
     d->length = MIN_TRAIL + random_below(MAX_TRAIL - MIN_TRAIL + 1);
-    d->span = d->length + 1 + (random_below(5) == 0);
+    // A few trails run together, with occasional longer gaps. Never
+    // alter the speed of a head already crossing the screen.
+    d->span = d->length + rain_gaps[random_below(COUNT(rain_gaps))];
     // Three out of four streams pick from the short range. A head
     // keeps its brightness until it leaves the panel.
     int limit = random_below(4) && d->length > 16 ? 16 : d->length;

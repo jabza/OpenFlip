@@ -39,6 +39,10 @@ print("};")
 
 # Only the compact OpenFlip glyphs go on the phone.
 matrix = constant("MATRIX")
+gaps = matrix["gaps"]
+if not gaps or not all(type(n) is int and 0 <= n <= 255 for n in gaps):
+    raise ValueError("Invalid rain gap")
+print("static const uint8_t rain_gaps[] = {" + ",".join(map(str, gaps)) + "};")
 for name in ("marks", "digits"):
     print(f"static const uint8_t rain_{name}[][7] = {{")
     for row in matrix[name]:
