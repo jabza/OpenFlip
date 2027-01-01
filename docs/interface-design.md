@@ -41,7 +41,7 @@ A call covers everything, also with the phone closed or locked. The page below i
 | Left softkey | Decline | Mute or unmute |
 | Right softkey | | Swap, if there are two calls |
 | Digits, * and # | | Send the tone and show it |
-| Volume | Stop the ringing, without declining | |
+| Volume | Stop the ringing, without declining | Louder or quieter, also with the phone closed |
 
 - There is no softkey for ending a call. The phone has a red key for it, and one beside Speaker would be pressed by mistake.
 - Keys do nothing in the first half second of a new call. They were meant for the page before.
