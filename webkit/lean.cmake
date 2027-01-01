@@ -1,5 +1,9 @@
 # Preload with -C for the WPE port only. Keep JSCOnly tests independent.
 # The first profile targets keypad-driven web content with software presentation.
+# WPE Platform uses AT-SPI directly. The legacy ATK bridge needs a second stack.
+set(USE_ATK OFF CACHE BOOL "Exclude the legacy ATK bridge" FORCE)
+set(USE_ATSPI ON CACHE BOOL "Retain the WPE Platform accessibility bus" FORCE)
+set(USE_GSTREAMER OFF CACHE BOOL "No multimedia framework in the first web profile" FORCE)
 # Do not inherit 3D features from a previous configure in the same directory.
 foreach(opt ENABLE_WEBGL ENABLE_WEBGPU ENABLE_MODEL_ELEMENT
     ENABLE_WEBXR ENABLE_WEBXR_HIT_TEST ENABLE_WEBXR_LAYERS USE_ANGLE_EGL USE_VULKAN)

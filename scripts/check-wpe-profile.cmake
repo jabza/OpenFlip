@@ -4,7 +4,7 @@ cmake_minimum_required(VERSION 3.20)
 file(STRINGS "${HEADER}" definitions REGEX "^#define [A-Z0-9_]+ [01]$")
 foreach(name ENABLE_WEBGL ENABLE_WEBGPU ENABLE_WEBXR ENABLE_WEBXR_LAYERS
         ENABLE_WEBXR_HIT_TEST ENABLE_MODEL_ELEMENT USE_ANGLE USE_VULKAN
-        ENABLE_C_LOOP ENABLE_WPE_LEGACY_API ENABLE_WPE_1_1_API)
+        ENABLE_C_LOOP ENABLE_WPE_LEGACY_API ENABLE_WPE_1_1_API USE_ATK USE_GSTREAMER)
     if(NOT "#define ${name} 0" IN_LIST definitions)
         message(FATAL_ERROR "Expected ${name} disabled in ${HEADER}")
     endif()

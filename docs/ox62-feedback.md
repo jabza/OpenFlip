@@ -1,5 +1,11 @@
 # OX62 ARMv7 compatibility report
 
+## 55a19af comparison on ARMv7
+
+The [new import](https://github.com/jabza/OX62/tree/55a19af7afc797eb4e6e2ee10203744fcbaf871a/webkit-2.54-armv7) uses all 43 engine patches. With the same GCC 16 toolchain the original 34-patch control appeared correct with regex JIT enabled, but the interpreter disagreed with Node on seed 105, case 159. Disabling the JIT alone did not resolve it.
+
+On the 43-patch build the [comparison runner](../tests/web/compare-ox62.py) produced identical results to Node for all 1,500 seed-105 cases in both modes and 300 generated Wasm programs. The ARM compiler trace also showed Baseline, DFG and BBQ execution. The tests ran under qemu-arm. Rerun on the handset before carrying over any performance numbers. Keep the direct JSSet include below for GCC.
+
 ## Patch 0032 depends on an indirect include
 
 [OX62 revision 3b4d007](https://github.com/jabza/OX62/tree/3b4d007a1bf6581cf9e73df77cc028ddcd6c09ac/webkit-2.54-armv7) applied to the WPE WebKit 2.54.6 release archive. OpenFlip uses the JSCOnly port with GCC 16.2.0, Cortex-A7 Thumb-2, NEON VFPv4 and hard float. The failing configuration has WebAssembly, Baseline and DFG enabled, FTL disabled and no Capstone in the source archive.
@@ -22,4 +28,4 @@ The same test passed on an actual dual-core Nokia TA-1168 with 512 MB RAM. Compi
 * The 32-bit shell could open the script on WSL's Linux filesystem after failing to open the same file on a Windows mount. The test runner copies the fixture to Linux storage first.
 * A stripped ARM kit needs the transitive dependency `libatomic.so.1` with this Buildroot toolchain.
 
-OpenFlip keeps the regular expression JIT off per the upstream report. The five browser experiments have not been validated by these standalone JavaScriptCore tests.
+The new profile enables the regex JIT. The standalone tests do not exercise WebCore, the browser process model or rendering.

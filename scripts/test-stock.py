@@ -24,7 +24,7 @@ options = []
 for line in (repo / "webkit/nokia-beatles.env").read_text().splitlines():
     if line.startswith("#") or not line:
         continue
-    if not re.fullmatch(r"JSC_(largeHeapSize=[0-9]+|useRegExpJIT=false)", line):
+    if not re.fullmatch(r"JSC_(largeHeapSize=[0-9]+|useRegExpJIT=true)", line):
         raise SystemExit("Unexpected Nokia profile entry.")
     options.append(line)
 profile = " ".join(options)
@@ -73,7 +73,7 @@ for src, name, digest in (
     if src:
         data = src.read_bytes()
         if hashlib.sha256(data).hexdigest() != digest:
-            raise SystemExit(f"Expected OX62 {name} from 3b4d007.")
+            raise SystemExit(f"Expected OX62 {name} from 55a19af.")
         (kit / name).write_bytes(data)
         files.append(name)
 for name in [*files, "expected.txt"]:
@@ -125,7 +125,7 @@ def fixed_work(folder):
             samples.append(dict(case=case, profile=name, run=index+1, elapsed_ms=int(metrics[1]),
                                 peak_rss_kib=int(metrics[2]), result=result[1]))
         print(f"OX62 round {index + 1}/6 {name} passed")
-    record = dict(ox62="3b4d007a1bf6581cf9e73df77cc028ddcd6c09ac", options=options,
+    record = dict(ox62="55a19af7afc797eb4e6e2ee10203744fcbaf871a", options=options,
                   library_sha256=hashlib.sha256((kit / "libJavaScriptCore.so.1").read_bytes()).hexdigest(),
                   samples=samples)
     (kit.parent / "ox62-bench.json").write_text(json.dumps(record, indent=2) + "\n")
@@ -137,7 +137,7 @@ def read_options(folder):
                  "./jsc --dumpOptions=2 -e 0 2>&1")
     actual = dict(re.findall(r"^\s*([A-Za-z0-9]+)=(true|false|[0-9]+)\b", dump, re.M))
     expected = dict(useJIT="true", useDFGJIT="true", useWasm="true", useBBQJIT="true",
-                    useRegExpJIT="false", largeHeapSize="8388608")
+                    useRegExpJIT="true", largeHeapSize="8388608")
     for key, value in expected.items():
         if actual.get(key) != value:
             raise SystemExit(f"Unexpected JSC option {key}: {actual.get(key)}")

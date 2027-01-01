@@ -1,0 +1,94 @@
+From 2c7fc05fa9f90fcaebb893384e17f1e7001e53fa Mon Sep 17 00:00:00 2001
+From: Claude <noreply@anthropic.com>
+Date: Fri, 1 Jan 2027 05:51:19 +0000
+Subject: [PATCH] [JSC] Yarr's interpreter: a letter without twins matches only
+ itself, whatever Unicode's other cases
+
+/\u212a/i.test("k") and /\u017f/i.test("S") were true in the interpreter and
+false in compiled code. False is right: without the flag u or v,
+Canonicalize() never takes a letter above U+007F to one below it, and
+"k".toUpperCase() isn't U+212A. YarrPattern knows that and leaves such
+letters as plain characters, and so does the compiler; the interpreter asked
+ICU for the other cases once more.
+
+It looked as if 32-bit's compiler for regular expressions were wrong, since
+random patterns gave two answers with and without it. The same seeds do that
+on x86_64 with WebKit 2.54.6 as Debian builds it, and V8 agrees with the
+compiler. 64-bit only interprets what the compiler leaves out, lookbehinds
+for one, so it's rarely seen there.
+---
+ .../stress/regexp-ignore-case-twins-only.js   | 38 +++++++++++++++++++
+ .../JavaScriptCore/yarr/YarrInterpreter.cpp   | 15 +++-----
+ 2 files changed, 44 insertions(+), 9 deletions(-)
+ create mode 100644 JSTests/stress/regexp-ignore-case-twins-only.js
+
+diff --git a/JSTests/stress/regexp-ignore-case-twins-only.js b/JSTests/stress/regexp-ignore-case-twins-only.js
+new file mode 100644
+index 00000000000..6e572dfa264
+--- /dev/null
++++ b/JSTests/stress/regexp-ignore-case-twins-only.js
+@@ -0,0 +1,38 @@
++//@ runDefault("--useRegExpJIT=0")
++//@ runDefault
++
++// U+212A (the sign for Kelvin), U+017F (long s), U+1E9E, U+2126 and U+0131 have another case in Unicode, but without the
++// flag u or v they match only themselves: Canonicalize() never goes from a letter above U+007F to one below, and
++// "K".toUpperCase() is no U+212A.
++function shouldBe(actual, expected, what) {
++    if (actual !== expected)
++        throw new Error(what + ": " + actual + " instead of " + expected);
++}
++
++const cases = [
++    ["\u212a", ["k", "K"], true],
++    ["\u017f", ["s", "S"], true],
++    ["\u1e9e", ["\xdf"], true],
++    ["\u2126", ["\u03c9", "\u03a9"], true],
++    ["\u0131", ["i", "I"], false],
++    ["\u0130", ["i", "I"], false],
++];
++
++for (const [letter, others, twinsInUnicode] of cases) {
++    for (const other of others) {
++        for (const subject of [other, other + "\u0142", "x".repeat(50) + other + "\u0142"]) {
++            for (const quantifier of ["", "+", "+?", "{1}", "{1,2}", "{1,2}?"]) {
++                const what = JSON.stringify(letter + quantifier) + " in " + JSON.stringify(subject);
++                shouldBe(new RegExp(letter + quantifier, "i").test(subject), false, what);
++                shouldBe(new RegExp(letter + quantifier, "iu").test(subject), twinsInUnicode, what + " with u");
++                shouldBe(new RegExp("(?<=" + letter + quantifier + ")", "i").test(subject), false, what + " behind");
++            }
++            shouldBe(new RegExp(letter + "*$", "i").exec(other + other).index, 2, letter + "*$");
++        }
++        shouldBe(new RegExp(other, "i").test(letter + "\u0142"), false, other + " in " + letter);
++    }
++    shouldBe(new RegExp(letter, "i").test(letter), true, letter);
++}
++
++shouldBe(/k+/i.exec("aKkK\u212a")[0], "KkK", "k+");
++shouldBe(/\u03c9+/i.exec("a\u03c9\u03a9\u2126")[0], "\u03c9\u03a9", "\u03c9+");
+diff --git a/Source/JavaScriptCore/yarr/YarrInterpreter.cpp b/Source/JavaScriptCore/yarr/YarrInterpreter.cpp
+index efad5309d83..03994c9e0fc 100644
+--- a/Source/JavaScriptCore/yarr/YarrInterpreter.cpp
++++ b/Source/JavaScriptCore/yarr/YarrInterpreter.cpp
+@@ -2366,15 +2366,12 @@ public:
+ 
+     void atomPatternCharacter(char32_t ch, MatchDirection matchDirection, unsigned inputPosition, unsigned frameLocation, Checked<unsigned> quantityMaxCount, QuantifierType quantityType, OptionSet<Flags> flags)
+     {
+-        if (flags.contains(Flags::IgnoreCase)) {
+-            char32_t lo = u_tolower(ch);
+-            char32_t hi = u_toupper(ch);
+-
+-            if (lo != hi) {
+-                m_bodyDisjunction->terms.append(ByteTerm(lo, hi, inputPosition, frameLocation, quantityMaxCount, quantityType, flags));
+-                m_bodyDisjunction->terms.last().m_matchDirection = matchDirection;
+-                return;
+-            }
++        // YarrPattern has already turned every other character that has twins into a character class. What is left
++        // matches itself only, even if Unicode gives it another case: /\u212a/i doesn't match "k" and /\u017f/i not "S".
++        if (flags.contains(Flags::IgnoreCase) && isASCIIAlpha(ch)) {
++            m_bodyDisjunction->terms.append(ByteTerm(toASCIILower(ch), toASCIIUpper(ch), inputPosition, frameLocation, quantityMaxCount, quantityType, flags));
++            m_bodyDisjunction->terms.last().m_matchDirection = matchDirection;
++            return;
+         }
+ 
+         m_bodyDisjunction->terms.append(ByteTerm(ch, inputPosition, frameLocation, quantityMaxCount, quantityType, flags));

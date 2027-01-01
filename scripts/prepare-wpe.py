@@ -12,8 +12,9 @@ work = Path(sys.argv[1]).resolve()
 project = Path(__file__).resolve().parents[1]
 patches = project / "webkit"
 base = "wpewebkit-2.54.6"
+ox62 = "55a19af7afc797eb4e6e2ee10203744fcbaf871a"
 archive = work / "downloads" / (base + ".tar.xz")
-target = work / "webkit-src" / base
+target = work / "webkit-src" / f"{base}-{ox62[:7]}"
 archive_sha = "4f13364740c9fb2d406fb838f5d0369cfc7e9e8037fee5f42b3c7283ac36ffcb"
 
 
@@ -76,7 +77,7 @@ with tempfile.TemporaryDirectory(dir=target.parent, prefix=".openflip-") as tmp:
 
 (work / "webkit-src" / "openflip-source.json").write_text(json.dumps({
     "release": base, "archive_sha256": archive_sha,
-    "ox62": "3b4d007a1bf6581cf9e73df77cc028ddcd6c09ac",
+    "ox62": ox62, "source": target.name,
     "series_sha256": digest(patches / "series.sha256"), "patches": len(series),
     "files": {p: digest(target / p) for p in sorted(changed) if (target / p).is_file()}
 }, indent=2) + "\n")

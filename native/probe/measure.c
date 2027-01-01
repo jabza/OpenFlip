@@ -34,13 +34,13 @@ int main(int argc, char **argv)
         else if (!strcmp(argv[1], "jsc"))
             execl("./ld-linux-armhf.so.3", "ld-linux-armhf.so.3", "--library-path", ".",
                   "./jsc", "--reportCompileTimes=1", "--dumpBBQDisassembly=1",
-                  "--useRegExpJIT=false", "--useConcurrentJIT=false", "engine.js", (char *)NULL);
+                  "--useConcurrentJIT=false", "engine.js", (char *)NULL);
         else if (bench)
             execl("./ld-linux-armhf.so.3", "ld-linux-armhf.so.3", "--library-path", ".",
-                  "./jsc", "--useRegExpJIT=false", "bench.js", "--", argv[2], (char *)NULL);
+                  "./jsc", "bench.js", "--", argv[2], (char *)NULL);
         else
             execl("./ld-linux-armhf.so.3", "ld-linux-armhf.so.3", "--library-path", ".",
-                  "./jsc", "--useRegExpJIT=false",
+                  "./jsc",
                   !strcmp(argv[1], "list") ? "handset.js" : "wasmops.js", (char *)NULL);
         perror("exec");
         _exit(2);

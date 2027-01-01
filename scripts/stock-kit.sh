@@ -13,7 +13,9 @@ cc="$sdk/host/bin/arm-linux-gcc"
 qemu-arm -cpu cortex-a7 "$dest/lvgl" --self-test > "$dest/expected.txt"
 grep -x OPENFLIP_LVGL_OK "$dest/expected.txt"
 if [[ ${2:-} == --jsc ]]; then
-    jsc=${JSC_OUT:-out/jsc-arm}
+    root=$(pwd)
+    source scripts/web-paths.sh
+    jsc=$JSC_OUT
     for file in "$sdk/staging/lib/"{ld-linux-armhf.so.3,libc.so.6,libm.so.6,libgcc_s.so.1,libatomic.so.1} \
                 "$sdk/staging/usr/lib/"{libstdc++.so.6,libicuuc.so.78,libicudata.so.78,libicui18n.so.78} \
                 "$jsc/bin/jsc" "$jsc/lib/libJavaScriptCore.so.1"; do
@@ -29,7 +31,7 @@ if [[ ${2:-} == --jsc ]]; then
     set +a
     (cd "$dest" && timeout 120s qemu-arm -cpu cortex-a7 ./ld-linux-armhf.so.3 \
         --library-path . ./jsc --reportCompileTimes=1 --dumpBBQDisassembly=1 \
-        --useRegExpJIT=false --useConcurrentJIT=false "$localtest/engine.js") > "$dest/qemu.log" 2>&1
+        --useConcurrentJIT=false "$localtest/engine.js") > "$dest/qemu.log" 2>&1
     for tier in 'using Baseline' 'using DFG' 'Generated BBQ' 'OPENFLIP_WEB_ENGINE_OK'; do
         grep -qF "$tier" "$dest/qemu.log"
     done

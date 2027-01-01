@@ -85,6 +85,46 @@
     }
   });
 
+  // OX62 0035–0036. Exercise the host clock before Intl builds its zone list.
+  check('RegExp legacy and Unicode folding', function () {
+    for (const [letter, ascii] of [['\u212a', 'k'], ['\u017f', 'S']]) {
+      const legacy = new RegExp(letter, 'i');
+      equal(legacy.test(letter), true);
+      equal(legacy.test(ascii), false);
+      equal(new RegExp(letter, 'iu').test(ascii), true);
+      equal(new RegExp('(?<=' + letter + ')x', 'i').test(ascii + 'x'), false);
+    }
+  });
+  check('Local date before and after Intl', function () {
+    const dates = [0, 6].map(month => new Date(Date.UTC(2024, month, 15, 12)));
+    const before = dates.map(d => d.getTimezoneOffset());
+    const local = new Intl.DateTimeFormat('en', {hour: '2-digit', minute: '2-digit', hourCycle: 'h23'});
+    const utc = new Intl.DateTimeFormat('en', {timeZone: 'UTC', hour: '2-digit', minute: '2-digit', hourCycle: 'h23'});
+    dates.forEach((d, i) => {
+      equal(new Date(+d).getTimezoneOffset(), before[i]);
+      equal(local.format(d), utc.format(+d - before[i] * 60000));
+    });
+  });
+
+  // OX62 0038–0039. Keep the property key dynamic and mix int32/double lastIndex.
+  function resize(a, name, size) {
+    a[name] = size;
+    return a[name];
+  }
+  check('Computed length and mixed numeric indices', function () {
+    const re = /b/g;
+    for (let i = 0; i < 20000; i++) {
+      const a = i & 1 ? [1, 2, 3] : [1.5, 2.5, 3.5];
+      equal(resize(a, 'length', 1), 1);
+      equal(resize(a, 'length', i & 2 ? '3' : 3), 3);
+      equal(2 in a, false);
+      re.lastIndex = i & 1 ? 1 : 2.5;
+      equal(re.test('ab'), !!(i & 1));
+      equal(re.lastIndex, i & 1 ? 2 : 0);
+    }
+    equal(resize([], 'other', 7), 7);
+  });
+
   // A tiny local module with no imports. All lengths fit in one LEB128 byte.
   // The four functions are add32, add64, put(address, value), get(address).
   function section(id, bytes) { return [id, bytes.length, ...bytes]; }
@@ -133,6 +173,56 @@
       equal(view.getUint32(1, true), 0x12345678);
       view.setInt32(view.byteLength - 4, -2720, true);
       equal(wasm.get(view.byteLength - 4), -2720);
+    });
+
+    // OX62 0040–0043. Keep distinct i64s below the operation, then consume
+    // them and the original count so register clobbers affect the answer.
+    function pressured(op, depth) {
+      const live = [];
+      for (let i = 0; i < depth; i++) live.push(0x20, 2, 0x42, i, 0x7c); // guard + i
+      // An extra i32 forces an odd register count. Save the result in local
+      // 2, extend the surviving i32, then add it back before folding guards.
+      const odd = depth === 1;
+      if (odd) live.push(0x20, 2, 0xa7);
+      const recover = odd ? [0x21, 2, 0xad, 0x20, 2, 0x7c] : [];
+      const bytes = new Uint8Array([
+        0, 97, 115, 109, 1, 0, 0, 0,
+        ...section(1, [1, 0x60, 3, 0x7e, 0x7e, 0x7e, 1, 0x7e]),
+        ...section(3, [1, 0]), ...section(7, [1, ...expose('run', 0, 0)]),
+        ...section(10, [1, ...body([...live, 0x20, 0, ...op,
+          0x20, 1, 0x85, ...recover, ...Array(depth).fill(0x7c)])])
+      ]);
+      return new WebAssembly.Instance(new WebAssembly.Module(bytes)).exports.run;
+    }
+    const u64 = a => BigInt.asUintN(64, a);
+    const rot = (a, n) => (u64(a) << n) | (u64(a) >> (64n - n));
+    // i64.const 0, comparison, if (result i64) 17 else -1 end.
+    const branch = cmp => [0x42, 0, cmp, 0x04, 0x7e, 0x42, 17, 0x05, 0x42, 0x7f, 0x0b];
+    for (const [name, op, expected] of [
+      ['mul', [0x20, 1, 0x7e], (a, b) => a * b],
+      ['lt_u zero', branch(0x54), () => -1n],
+      ['ge_u zero', branch(0x5a), () => 17n],
+      ['div_s constant', [0x42, 37, 0x7f], a => a / 37n],
+      ['rem_u constant', [0x42, 37, 0x82], a => u64(a) % 37n],
+      ['xor constant', [0x42, 37, 0x85], a => a ^ 37n],
+      ['shl', [0x20, 1, 0x86], (a, b) => a << (b & 63n)],
+      ['shr_s', [0x20, 1, 0x87], (a, b) => a >> (b & 63n)],
+      ['shr_u', [0x20, 1, 0x88], (a, b) => u64(a) >> (b & 63n)],
+      ['rotl', [0x20, 1, 0x89], (a, b) => rot(a, b & 63n)],
+      ['rotr', [0x20, 1, 0x8a], (a, b) => rot(a, -b & 63n)]
+    ]) check('Wasm i64 ' + name, function () {
+      const guard = 0x3210fedc89abcdefn;
+      const counts = [0n, 1n, 31n, 32n, 33n, 63n, 64n, -0x123456789abcdeffn];
+      for (const depth of [1, 3]) {
+        const run = pressured(op, depth);
+        const sum = depth === 1 ? guard + (guard & 0xffffffffn) : 3n * guard + 3n;
+        for (const a of [0n, 0x12345678fedcba98n, -0x7654321001234567n]) {
+          for (const b of counts) {
+            const want = BigInt.asIntN(64, (expected(a, b) ^ b) + sum);
+            for (let i = 0; i < 100; i++) equal(run(a, b, guard), want);
+          }
+        }
+      }
     });
   }
   const result = failures.length ? 'OPENFLIP_WEB_ENGINE_FAIL' : 'OPENFLIP_WEB_ENGINE_OK';

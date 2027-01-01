@@ -1,0 +1,76 @@
+From 0000000000000000000000000000000000000000 Mon Sep 17 00:00:00 2001
+From: Wren <wren@localhost>
+Date: Fri, 1 Jan 2027 05:50:09 +0000
+Subject: WebCore GStreamer: do not pass uint64_t to G_TYPE_INT varargs (32-bit
+ crash in WebCodecs)
+
+VideoDecoder::Config and AudioDecoder::Config hold width/height/sampleRate/numberOfChannels as uint64_t. The decoders
+pass them straight to gst_caps_set_simple()/gst_caps_new_simple() after a G_TYPE_INT tag. On a 32-bit target a
+G_TYPE_INT vararg is read as one 32-bit word but the uint64_t occupies two, so every following vararg is shifted: the
+next field name reads as garbage, GLib prints "type id '0' is invalid" and gst_caps_set_simple_valist() segfaults.
+Reproduced on the TV by a streaming site calling VideoDecoder.isConfigSupported() (WebCodecs): web process SIGSEGV in
+GStreamerInternalVideoDecoder::GStreamerInternalVideoDecoder. No change on 64-bit.
+
+From: patch 0024 of mihai2mn/robin-webos (buildroot-external/patches/wpewebkit/2.54.3). Licence: that of the changed
+files (BSD-2-Clause or LGPL-2.0-or-later, see each file).
+Changed here: only moved to the lines of WebKit 5bc83b47b348071004f7a448ad3b07b684ffebe4 (2.54.6 and a few fixes).
+---
+ .../platform/audio/gstreamer/AudioDecoderGStreamer.cpp | 10 +++++-----
+ .../graphics/gstreamer/VideoDecoderGStreamer.cpp       |  2 +-
+ 2 files changed, 6 insertions(+), 6 deletions(-)
+
+diff --git a/Source/WebCore/platform/audio/gstreamer/AudioDecoderGStreamer.cpp b/Source/WebCore/platform/audio/gstreamer/AudioDecoderGStreamer.cpp
+index c4d7855fab..04cd870316 100644
+--- a/Source/WebCore/platform/audio/gstreamer/AudioDecoderGStreamer.cpp
++++ b/Source/WebCore/platform/audio/gstreamer/AudioDecoderGStreamer.cpp
+@@ -161,14 +161,14 @@ GStreamerInternalAudioDecoder::GStreamerInternalAudioDecoder(const String& codec
+ 
+     ASCIILiteral parser;
+     if (codecName.startsWith("mp4a"_s)) {
+-        m_inputCaps = adoptGRef(gst_caps_new_simple("audio/mpeg", "mpegversion", G_TYPE_INT, 4, "channels", G_TYPE_INT, config.numberOfChannels, nullptr));
++        m_inputCaps = adoptGRef(gst_caps_new_simple("audio/mpeg", "mpegversion", G_TYPE_INT, 4, "channels", G_TYPE_INT, static_cast<int>(config.numberOfChannels), nullptr));
+         auto codecData = wrapSpanData(config.description);
+         if (codecData)
+             gst_caps_set_simple(m_inputCaps.get(), "codec_data", GST_TYPE_BUFFER, codecData.get(), "stream-format", G_TYPE_STRING, "raw", nullptr);
+         else
+             gst_caps_set_simple(m_inputCaps.get(), "stream-format", G_TYPE_STRING, "adts", nullptr);
+     } else if (codecName == "mp3"_s) {
+-        m_inputCaps = adoptGRef(gst_caps_new_simple("audio/mpeg", "mpegversion", G_TYPE_INT, 1, "layer", G_TYPE_INT, 3, "rate", G_TYPE_INT, config.sampleRate, "channels", G_TYPE_INT, config.numberOfChannels, "parsed", G_TYPE_BOOLEAN, TRUE, nullptr));
++        m_inputCaps = adoptGRef(gst_caps_new_simple("audio/mpeg", "mpegversion", G_TYPE_INT, 1, "layer", G_TYPE_INT, 3, "rate", G_TYPE_INT, static_cast<int>(config.sampleRate), "channels", G_TYPE_INT, static_cast<int>(config.numberOfChannels), "parsed", G_TYPE_BOOLEAN, TRUE, nullptr));
+     } else if (codecName == "opus"_s) {
+         int channelMappingFamily = config.numberOfChannels <= 2 ? 0 : 1;
+         m_inputCaps = adoptGRef(gst_caps_new_simple("audio/x-opus", "channel-mapping-family", G_TYPE_INT, channelMappingFamily, nullptr));
+@@ -176,9 +176,9 @@ GStreamerInternalAudioDecoder::GStreamerInternalAudioDecoder(const String& codec
+         if (m_header)
+             parser = "opusparse"_s;
+     } else if (codecName == "alaw"_s)
+-        m_inputCaps = adoptGRef(gst_caps_new_simple("audio/x-alaw", "rate", G_TYPE_INT, config.sampleRate, "channels", G_TYPE_INT, config.numberOfChannels, nullptr));
++        m_inputCaps = adoptGRef(gst_caps_new_simple("audio/x-alaw", "rate", G_TYPE_INT, static_cast<int>(config.sampleRate), "channels", G_TYPE_INT, static_cast<int>(config.numberOfChannels), nullptr));
+     else if (codecName == "ulaw"_s)
+-        m_inputCaps = adoptGRef(gst_caps_new_simple("audio/x-mulaw", "rate", G_TYPE_INT, config.sampleRate, "channels", G_TYPE_INT, config.numberOfChannels, nullptr));
++        m_inputCaps = adoptGRef(gst_caps_new_simple("audio/x-mulaw", "rate", G_TYPE_INT, static_cast<int>(config.sampleRate), "channels", G_TYPE_INT, static_cast<int>(config.numberOfChannels), nullptr));
+     else if (codecName == "flac"_s) {
+         m_header = wrapSpanData(config.description);
+         if (!m_header) {
+@@ -214,7 +214,7 @@ GStreamerInternalAudioDecoder::GStreamerInternalAudioDecoder(const String& codec
+             return;
+         }
+         m_inputCaps = adoptGRef(gst_caps_new_simple("audio/x-raw", "format", G_TYPE_STRING, gst_audio_format_to_string(gstPcmFormat),
+-            "rate", G_TYPE_INT, config.sampleRate, "channels", G_TYPE_INT, config.numberOfChannels,
++            "rate", G_TYPE_INT, static_cast<int>(config.sampleRate), "channels", G_TYPE_INT, static_cast<int>(config.numberOfChannels),
+             "layout", G_TYPE_STRING, "interleaved", nullptr));
+     } else {
+         DEC_WARNING("Unsupported codec");
+diff --git a/Source/WebCore/platform/graphics/gstreamer/VideoDecoderGStreamer.cpp b/Source/WebCore/platform/graphics/gstreamer/VideoDecoderGStreamer.cpp
+index e51a557867..ac13a4fce7 100644
+--- a/Source/WebCore/platform/graphics/gstreamer/VideoDecoderGStreamer.cpp
++++ b/Source/WebCore/platform/graphics/gstreamer/VideoDecoderGStreamer.cpp
+@@ -232,7 +232,7 @@ GStreamerInternalVideoDecoder::GStreamerInternalVideoDecoder(const String& codec
+     }
+ 
+     if (config.width && config.height)
+-        gst_caps_set_simple(m_inputCaps.get(), "width", G_TYPE_INT, config.width, "height", G_TYPE_INT, config.height, nullptr);
++        gst_caps_set_simple(m_inputCaps.get(), "width", G_TYPE_INT, static_cast<int>(config.width), "height", G_TYPE_INT, static_cast<int>(config.height), nullptr);
+ 
+     m_colorSpaceFromConfig = config.colorSpace;
+ 
