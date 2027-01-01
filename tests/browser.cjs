@@ -79,6 +79,10 @@ async function checkRain(browser, url) {
         // must preserve every original pixel at their one-pixel offset.
         const col = Math.floor((i/4)%240/8);
         const row = Math.floor((Math.floor(i/960) - 28)/10);
+        if ((col === 14 || col === 15) && row === 12) {
+          if (shown[i+3]) return 'lit colon gap';
+          continue;
+        }
         if (col === drip.col) {
           if (row <= drip.base && row > drip.base-drip.count) {
             if (age >= 2*drip.count+4 && row === drip.base && shown[i+3])

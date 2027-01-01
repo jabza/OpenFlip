@@ -16,6 +16,8 @@ Open `index.html` in a desktop browser. If local storage is restricted, run `pyt
 
 On Matrix Home, check that the date sits between Tools and Camera. Watch a single stroke of a digit as a bright green tip crosses it. The stroke should flare briefly, fade through lighter and darker greens and return to ordinary rain for the last quarter of the pass. The upper-left edge should catch more light than the lower-right edge. Look for occasional letter changes and a one-pixel shimmer as characters fade. Neither should restart the highlight.
 
+On both screens, the colon dots should linger through the final quarter of each trail, then disappear in the gaps. Even the brightest passing tip should leave the row between the dots completely black. The first flash should keep its original green. Watch for a subtle shift towards a cooler green as the clock characters dim.
+
 Each column advances at a steady pace of 74–126 ms per row. The spacing between tips varies from 13 to 32 rows. Some trails run into the next head and others leave up to six black rows. Each tip has one of four brightness levels and two progressively dimmer characters behind it. Check that the tips stay on their columns and the more saturated green appears only where the time catches the light.
 
 Watch the bottom edge of the digits. After seven column advances, a connected strip of two or three letters can flare for two frames, drop out and start another streak. Only one strip can detach at a time. Each vacated position fades to black in four frames and stays dark until the next head arrives. Add `?rain=fall` to the simulator URL to compare the mode where all letters move and no extra streaks form.

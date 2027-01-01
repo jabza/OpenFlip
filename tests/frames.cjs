@@ -57,6 +57,9 @@ for (const [name, ms] of [['home',0], ['rain',2442], ['cover-home',2442], ['cove
   }, '09:41', cover);
   for (let y = cover ? 0 : 28; y < end; y++) for (let x = 0; x < 240; x++) {
     const offset = (240*y+x)*2;
+    const gap = cover ? 110 : 148;
+    if (x >= 112 && x < 128 && y >= gap && y < gap+10)
+      assert.equal(actual.readUInt16LE(offset), 0, name + ' lit colon gap');
     if (actual.readUInt16LE(offset) !== expected.readUInt16LE(offset)) {
       assert.fail(`${name} rain at (${x},${y}) differs from simulator`);
     }

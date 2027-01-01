@@ -19,6 +19,7 @@ struct drop {
     int age, length, span, green, peak;
     uint32_t period, due, clock_rows;
     uint8_t letter[ROWS], green_ink[ROWS], glow[ROWS];
+    bool colon;
 };
 
 static struct drop drops[COLS];
@@ -54,6 +55,8 @@ static void start_trail(struct drop *d)
     // keeps its brightness until it leaves the panel.
     int limit = random_below(4) && d->length > 16 ? 16 : d->length;
     d->green = 4 + random_below(limit - 3);
+    // Thin the visible rain without changing the spacing or clock reveal.
+    d->green -= (d->green + 5) / 10;
     d->peak = random_below(HEADS);
     d->age = 0;
 }
@@ -67,9 +70,9 @@ static void feed(struct drop *d, int row)
     d->green_ink[row] = green >= CLOCK_INK ? CLOCK_INK-1 : green;
     // Keep the gap between streams completely black.
     if (age >= d->length) { d->glow[row] = 0; return; }
-    // The last quarter of a pass is plain rain, including inside the
-    // digits. The next tip has to reveal each stroke again.
-    int reach = d->length - d->length/4;
+    // Digits release after three quarters of a trail. Let the two
+    // colon dots fade over the whole trail, still respecting gaps.
+    int reach = d->colon ? d->length : d->length - d->length/4;
     if (age >= reach) { d->glow[row] = d->green_ink[row]; return; }
     int ink = CLOCK_INK + d->peak;
     if (age) {
@@ -87,6 +90,7 @@ static void begin_rain(uint32_t now)
     for (int i = 0; i < COLS; i++) {
         struct drop *d = &drops[i];
         d->clock_rows = 0;
+        d->colon = i == 14 || i == 15;
         d->period = 74 + random_below(53);
         d->due = now + random_below(d->period);
         start_trail(d);
@@ -138,7 +142,7 @@ static void advance_drop(struct drop *d, uint32_t now)
 static int clock_ink(int col, int y, int green, int glow, int *shade)
 {
     if (glow == green || !rain_time[0] || y < 0 || y >= 7) return green;
-    if (col == 14 || col == 15) {
+    if (drops[col].colon) {
         if (shade) *shade = col == 14 ? 3 : 1;
         return y == 2 || y == 4 ? glow : green;
     }
@@ -223,6 +227,8 @@ static void rain(uint16_t *frame, uint32_t now, bool cover)
         int tip = drip.col == col && age < COUNT(path) ? base + path[age] : -1;
         for (int row = 0; row < rows; row++) {
             if (!d->glow[row]) continue;
+            // Blank just the spacer between the dots, even during a head pass.
+            if (d->colon && rain_time[0] && row == base-3) continue;
             int shade = 2;
             int kind = clock_ink(col, row - (base-6), d->green_ink[row], d->glow[row], &shade);
             int sign = d->letter[row];

@@ -139,6 +139,8 @@ class PhoneRain extends FullRain {
     c.span = c.len + gaps[this.random(gaps.length)];
     const limit = this.random(4) ? Math.min(16, c.len) : c.len;
     c.green = 4 + this.random(limit-3);
+    // Shorten only the green tail, keeping every head and clock hit.
+    c.green -= Math.round(c.green/10);
     c.peak = this.random(PhoneRain.heads);
     c.age = 0;
   }
@@ -150,8 +152,8 @@ class PhoneRain extends FullRain {
       Math.min(PhoneRain.clockInk-1, PhoneRain.body + Math.floor(4*(age-1)/(c.green-1)));
     // Keep the gap between streams completely black.
     if (age >= c.len) { c.glow[row] = 0; return; }
-    // Return to plain rain for the last quarter of every pass.
-    const reach = c.len - Math.floor(c.len/4);
+    // The dots fade over the full trail. Digits release a quarter earlier.
+    const reach = c.colon ? c.len : c.len - Math.floor(c.len/4);
     if (age >= reach) { c.glow[row] = c.greenInk[row]; return; }
     let ink = PhoneRain.clockInk + c.peak;
     if (age) {
@@ -164,6 +166,7 @@ class PhoneRain extends FullRain {
   reset(c, now) {
     if (c === this.columns[0]) this.drip = {col:-1, born:now};
     c.clockRows = 0;
+    c.colon = c === this.columns[14] || c === this.columns[15];
     c.greenInk = new Uint8Array(this.rows);
     c.glow = new Uint8Array(this.rows);
     c.period = 74 + this.random(53);
@@ -298,10 +301,11 @@ class PhoneRain extends FullRain {
       const tip = active && age < PhoneRain.dripPath.length ? base + PhoneRain.dripPath[age] : -1;
       for (let row = 0; row < rows; row++) {
         if (!c.glow[row]) continue;
+        if (c.colon && time && row === base-3) continue;
         let kind = c.greenInk[row], sign = c.sign[row];
         const y = row - (base-6);
         if (time && y >= 0 && y < 7 && c.glow[row] !== kind) {
-          if (col === 14 || col === 15) {
+          if (c.colon) {
             if (y === 2 || y === 4) kind = c.glow[row];
           } else if (digit) {
             if (digit[y] & bit) kind = c.glow[row];

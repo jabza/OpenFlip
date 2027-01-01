@@ -206,19 +206,19 @@ test('five minutes of rain stay patchy and reveal time from the first frame', t 
   const lengths = new Set(), intervals = new Set(), gaps = new Set();
   const green = layer.shades.map(level =>
     ink.map(colour => (rgb565(PhoneRain.tint(colour, level)) >> 5) & 63));
-  let frames = 0, visibleTrail = 0, brightClock = 0;
+  let frames = 0, visibleRain = 0, brightClock = 0;
   let cells, highlights, low = 780, high = 0, dim = 780, bright = 0;
   const ctx = {
     clearRect() { cells = highlights = 0; frames++; },
     drawImage(tile, x, y) {
       cells++;
-      // Count ordinary tails separately from their bright tips. A dim
-      // background character can remain occupied well after it fades.
+      // Count visible tips and tails separately from the clock. A dim
+      // character can remain occupied well after it fades.
       const kind = y/10;
       if (kind >= PhoneRain.clockInk) {
         highlights++;
         if (green[tile][kind] >= 42) brightClock++;
-      } else if (kind >= PhoneRain.heads && green[tile][kind] >= 12) visibleTrail++;
+      } else if (green[tile][kind] >= 12) visibleRain++;
     }
   };
   for (let ms = 0; ms < 300000; ms += 66) {
@@ -235,7 +235,8 @@ test('five minutes of rain stay patchy and reveal time from the first frame', t 
   t.diagnostic(`Occupied cells ${low}–${high} of 780, highlighted ${dim}–${bright} at 09:41`);
   assert.ok(low > 680 && high < 770 && high-low < 74);
   assert.ok(dim >= 30 && dim <= 54 && bright >= 73, 'let strokes vanish between passes');
-  assert.ok(visibleTrail/frames > 210 && visibleTrail/frames < 260, 'longer trails with dark gaps');
+  t.diagnostic(`Visible rain signs per frame: ${(visibleRain/frames).toFixed(1)}`);
+  assert.ok(visibleRain/frames > 234 && visibleRain/frames < 251, 'leave space around the time');
   t.diagnostic(`Bright clock signs per frame after shading: ${(brightClock/frames).toFixed(1)}`);
   assert.ok(brightClock/frames > 44 && brightClock/frames < 49, 'brighten the middle of each reveal');
   assert.ok(gaps.has(0) && gaps.has(1) && gaps.has(6), 'mix close arrivals with occasional pauses');
@@ -252,7 +253,7 @@ test('a head reveals the clock, dims immediately and returns to plain rain befor
   const layer = new PhoneRain(30,26);
   layer.start(0);
   layer.tile = {};
-  const c = layer.columns[14]; // upper colon dot, inner row eleven
+  const c = layer.columns[2]; // left stroke of the zero in 09:41
   for (let peak = 0; peak < PhoneRain.heads; peak++) for (let len = PhoneRain.minTrail; len <= PhoneRain.maxTrail; len++) {
     c.peak = peak;
     c.age = 0;
@@ -266,7 +267,7 @@ test('a head reveals the clock, dims immediately and returns to plain rain befor
       layer.drawHome({
         clearRect() {},
         drawImage(tile, x, y, width, height, destX, destY) {
-          if (Math.round(destX/8) === 14 && Math.round((destY-28)/10) === 11)
+          if (Math.round(destX/8) === 2 && Math.round((destY-28)/10) === 11)
             light = rgb565(ink[y/10]);
         }
       }, '09:41');
@@ -283,6 +284,50 @@ test('a head reveals the clock, dims immediately and returns to plain rain befor
         assert.equal(c.clockRows & (1 << 11), 0);
       } else assert.ok(green < lastGreen, 'green fades on every step');
       lastGreen = green;
+    }
+  }
+});
+
+test('colon dots linger to the end of the trail with a black row between them', () => {
+  for (const cover of [false, true]) {
+    const rain = new PhoneRain(30,26);
+    rain.start(0);
+    rain.tile = {};
+    const gap = cover ? 11 : 12;
+    const cells = new Map();
+    const ctx = {
+      clearRect() { cells.clear(); },
+      drawImage(tile, x, y, w, h, dx, dy) {
+        const col = Math.round(dx/w), row = Math.round((dy-(cover ? 0 : 28))/h);
+        if (col === 14 || col === 15) cells.set(col*100 + row, y/h);
+      }
+    };
+    for (const len of [PhoneRain.minTrail, PhoneRain.maxTrail]) {
+      for (let age = 0; age <= len; age++) {
+        for (const col of [14,15]) {
+          const c = rain.columns[col];
+          // Force a full-bright tip into the spacer, even in the tail.
+          c.greenInk[gap] = 0;
+          c.glow[gap] = PhoneRain.clockInk;
+          for (const row of [gap-1,gap+1]) {
+            Object.assign(c, {len, age, peak:0, span:len+1});
+            rain.feed(c, row);
+          }
+        }
+        rain.drawHome(ctx, '09:41', cover);
+        for (const col of [14,15]) {
+          const centre = col*100 + gap;
+          assert.ok(!cells.has(centre));
+          for (const key of [centre-1,centre+1]) {
+            if (!age) assert.equal(cells.get(key), PhoneRain.clockInk);
+            else if (age === len) assert.ok(!cells.has(key));
+            else if (age === len-1) assert.equal(cells.get(key), ink.length-1);
+            else assert.ok(cells.get(key) >= PhoneRain.clockInk + PhoneRain.heads);
+          }
+        }
+        rain.drawHome(ctx, null, cover);
+        for (const col of [14,15]) assert.equal(cells.get(col*100 + gap), 0);
+      }
     }
   }
 });
@@ -319,16 +364,22 @@ test('intense heads travel through the digits and leave a softer green trail', (
     assert.ok(green(peak) - body >= 18, 'separate even the dimmest head from the brightest trail');
     assert.ok(green(hit) >= 60 && green(hit) > green(peak));
   }
-  for (const shade of ink.slice(PhoneRain.clockInk + PhoneRain.heads)) {
+  // Keep the four contact colours and ease into a slightly cooler green.
+  assert.deepEqual(Array.from(ink.slice(PhoneRain.clockInk, PhoneRain.clockInk + PhoneRain.heads)),
+    ['8cff83','7ffb7a','72f774','65f370']);
+  const trail = ink.slice(PhoneRain.clockInk + PhoneRain.heads);
+  for (const [i,shade] of trail.entries()) {
     const [r,g,b] = Buffer.from(shade, 'hex');
-    assert.equal(r, Math.round(g * 136/255));
-    assert.equal(b, Math.round(g * 110/255));
+    assert.ok(g > r && g > b && Math.abs(b-r) <= 22);
+    if (i < 3) assert.ok(r > b, 'retain the head tint at first');
+    if (i >= 6) assert.ok(b > r && b-r <= 12, 'cool the afterglow slightly');
   }
   // A tip energises only a stroke. The holes in 00:00 and the
   // surrounding cells keep the ordinary tip brightness.
   for (const col of [2,3,5,6,8,9,11,12,17,18,20,21,23,24,26,27])
     assert.equal(line[col], ink[PhoneRain.clockInk]);
-  for (const col of [0,1,4,7,10,13,14,15,16,19,22,25,28,29]) assert.equal(line[col], ink[0]);
+  for (const col of [0,1,4,7,10,13,16,19,22,25,28,29]) assert.equal(line[col], ink[0]);
+  for (const col of [14,15]) assert.equal(line[col], undefined, 'a tip cannot fill the colon gap');
 });
 
 test('a connected strip peels off, fades and refills on both panels', () => {

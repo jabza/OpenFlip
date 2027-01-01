@@ -14,7 +14,7 @@ Open [the interactive simulator](simulator/index.html) locally or run `python -m
 
 Open the flip to a clock and phone status. Type a number to dial, press OK or the left softkey for **Tools**, or the right softkey for **Camera**. Right on the D-pad opens Contacts. Back restores the previous selection. Closing the lid blanks the inner screen. A side key briefly wakes the cover clock.
 
-Matrix prints green symbols on black. Each stream has a bright tip that tapers over three characters. Passing tips reveal the time in the rain itself. The upper-left edges of each digit catch more light, and a few letters shift by one pixel as they fade. The last quarter of each pass returns to plain rain. Occasionally two or three letters break away from a digit and fall together.
+Matrix prints green symbols on black. Each stream has a bright tip that tapers over three characters. Passing tips reveal the time in the rain itself. The upper-left edges of each digit catch more light, and a few letters shift by one pixel as they fade through a slightly cooler green. The digits return to plain rain for the last quarter of each pass. The colon lingers until the end, with a black gap between the dots. Occasionally two or three letters break away from a digit and fall together.
 
 The inner screen shows the date between Tools and Camera. Closing the lid fills the square cover with just rain and the time for eight seconds. Either volume key wakes it again.
 
