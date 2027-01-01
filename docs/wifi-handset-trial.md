@@ -56,7 +56,7 @@ The right softkey on Welcome is a shortcut to this choice.
 | Network name | Back to networks | Next | Delete |
 | Password | Back to the previous screen | Join | Delete |
 | Symbols | Back to the field | Insert | |
-| Connected | | Open Browser in the trial, Home on an installed system | |
+| Connected | | Home | |
 
 **Scan QR code** appears inside **Set up Wi-Fi**. The scanner starts
 automatically and asks before joining. A working camera driver is required.
@@ -138,7 +138,7 @@ by the monitor.
 | `OPENFLIP_WIFI 9 image_fs calibration_fs metadata nv` | Firmware preparation failure. The first three fields use the [radio status enums](../native/probe/radio-inventory.h). The last is the calibration presence flag |
 | `OPENFLIP_WIFI 6 0 0` | Offline path selected |
 | `OPENFLIP_WIFI 5 result 0` | Setup exit. Zero also covers offline selection |
-| `OPENFLIP_BROWSER` | Browser session, paint and frame counters. Confirm live content separately |
+| `OPENFLIP_BROWSER open painted frames ms tool` | The page that was opened last: whether a browser runs, whether it painted again after the first picture, how often, the milliseconds from opening to the first picture or −1, and its tool. Confirm live content separately |
 | `OPENFLIP_VIDEO status verified` | Optional software VP8 test. `0 12` means all 12 generated frames passed |
 | `OPENFLIP_MEMORY current peak available high oom_kills` | Browser cgroup usage, peak and system available memory in KiB, then high-limit events and OOM kills. −1 means unavailable |
 

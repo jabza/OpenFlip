@@ -310,14 +310,14 @@ static enum web_change web_read(int64_t now)
 }
 
 #ifdef OPENFLIP_WEB_RAM
-static bool open_trial(struct phone *s, const char *path, int64_t now, bool online)
+// Only for the offline test image, which has a saved page to check.
+static bool open_trial(struct phone *s, const char *path, int64_t now)
 {
     if (!path || s->page != HOME || s->closed || s->call || s->power.present == 0 ||
         s->power.voltage_uv < BATTERY_MIN_UV || power_above_design(&s->power)) return false;
-    int index = tool_find(online ? "browser" : "wikipedia");
-    const struct web_tool *tool = tool_at(index)->web;
+    int index = tool_find("wikipedia");
     if (!os_open(s, index, now)) return false;
-    web_app_start(tool ? tool->url : "https://html.duckduckgo.com/html/");
+    web_app_start(tool_at(index)->web->url);
     return true;
 }
 #endif
@@ -370,7 +370,9 @@ static int session(bool trial, bool quick, const char *socket_path)
     const bool online = false;
 #endif
     if (wiki_trial) duration = online ? 600 : 60;
+    // For the page that was opened last.
     int64_t wiki_start = -1;
+    bool opening = false;
     int first_paint_ms = -1;
     unsigned wiki_frames = 0;
 #endif
@@ -436,6 +438,16 @@ static int session(bool trial, bool quick, const char *socket_path)
         }
 #endif
         if (web_update(&s, socket_path, asleep, now)) { cached = false; next_frame = 0; }
+#ifdef OPENFLIP_WEB_RAM
+        if (web_app_opening() != opening) {
+            opening = !opening;
+            if (opening) {
+                wiki_start = now;
+                wiki_frames = 0;
+                first_paint_ms = -1;
+            } else if (online && web_intent(&s).shown) first_paint_ms = (int)(now - wiki_start);
+        }
+#endif
         if (!clock_synced && serial >= 0 && now >= next_clock_poll) {
             if (sync_clock(serial, now)) { clock_synced = true; cached = false; next_frame = 0; }
             next_clock_poll = now + 250;
@@ -444,7 +456,7 @@ static int session(bool trial, bool quick, const char *socket_path)
             s.page = HOME;
             os_wake(&s);
 #ifdef OPENFLIP_WEB_RAM
-            if (wiki_trial && open_trial(&s, socket_path, now, online)) wiki_start = now;
+            if (wiki_trial && !online) open_trial(&s, socket_path, now);
 #endif
             next_frame = 0;
         }
@@ -569,9 +581,10 @@ static int session(bool trial, bool quick, const char *socket_path)
 #ifdef OPENFLIP_WIFI
                     if (online) web_memory_report(memory);
 #endif
-                    snprintf(diagnostics, sizeof diagnostics, "%s%s\n%s %d %d %u %d\n",
+                    snprintf(diagnostics, sizeof diagnostics, "%s%s\n%s %d %d %u %d %s\n",
                              bms, pair, online ? "OPENFLIP_BROWSER" : "OPENFLIP_WIKI",
-                             web.fd >= 0, wiki_frames > 0, wiki_frames, first_paint_ms);
+                             web.fd >= 0, wiki_frames > 0, wiki_frames, first_paint_ms,
+                             web.fd < 0 ? "-" : web.tool ? web.tool->id : "browser");
                 } else
 #endif
                     p = power_read();
@@ -585,14 +598,6 @@ static int session(bool trial, bool quick, const char *socket_path)
                     next_frame = 0;
                 }
                 s.power = p;
-#if defined(OPENFLIP_WIFI) && defined(OPENFLIP_WEB_RAM)
-                // The initial paired reading must pass before the live launch.
-                if (!next_power && online && open_trial(&s, socket_path, now, true)) {
-                    wiki_start = now;
-                    next_frame = 0;
-                    cached = false;
-                }
-#endif
                 if (high && web.fd >= 0) {
                     web_stop();
                     web_app_lost(true);
@@ -647,11 +652,9 @@ static int session(bool trial, bool quick, const char *socket_path)
             if (change == WEB_PAGE) {
                 if (handset_draw(pixels)) { result = 1; break; }
 #ifdef OPENFLIP_WEB_RAM
-                if (wiki_trial) {
-                    wiki_frames++;
-                    if (first_paint_ms < 0 && wiki_start >= 0 && (online || portal_painted(web_app_page(), WEB_PAGE_H)))
-                        first_paint_ms = (int)(monotonic_ms() - wiki_start);
-                }
+                ++wiki_frames;
+                if (wiki_trial && !online && first_paint_ms < 0 && portal_painted(web_app_page(), WEB_PAGE_H))
+                    first_paint_ms = (int)(monotonic_ms() - wiki_start);
 #endif
             } else if (change == WEB_SCREEN && !asleep) {
                 cached = false;
@@ -946,14 +949,12 @@ static void check_web(void)
     CHECK(web.fd < 0);
     close(web_peer);
 #ifdef OPENFLIP_WEB_RAM
-    for (int online = 0; online < 2; ++online) {
-        web_stop();
-        s = (struct phone){ .page = HOME, .power = { .present = 1, .voltage_uv = 4200000 } };
-        CHECK(open_trial(&s, path, now, online) && !TICK(1));
-        ACCEPT();
-        CHECK(!strcmp(web_got(), online ? "browser" : "wikipedia"));
-        close(web_peer);
-    }
+    web_stop();
+    s = (struct phone){ .page = HOME, .power = { .present = 1, .voltage_uv = 4200000 } };
+    CHECK(open_trial(&s, path, now) && !TICK(1) && web_app_opening());
+    ACCEPT();
+    CHECK(!strcmp(web_got(), "wikipedia"));
+    close(web_peer);
     puts("OPENFLIP_WIKI_LAUNCH_OK");
 #endif
     web_stop();

@@ -268,7 +268,6 @@ static void preview(void)
     struct setup s = { .first_run = true, .symbol = -1, .page = WELCOME, .radio_ready = true,
                        .names = {"Studio", "Workshop", "Garden"}, .count = 3, .name = "Studio" };
 #ifdef OPENFLIP_WEB_RAM
-    s.browser = true;
 #endif
     snapshot(&s, "welcome.rgb565");
     change_page(&s, NETWORKS);

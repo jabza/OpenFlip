@@ -1039,6 +1039,8 @@ struct web_want web_app_want(void)
 uint16_t *web_app_page(void) { return page; }
 bool web_app_awake(void) { return on_page && (playing || (full && painted) || (loading && !painted)); }
 
+bool web_app_opening(void) { return on_page && !painted && over != PROBLEM; }
+
 bool web_app_picture(int height)
 {
     bool first = !painted;

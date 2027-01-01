@@ -33,7 +33,7 @@ _Static_assert(sizeof symbols == SYMBOLS + 1, "punctuation grid");
 
 struct setup {
     enum screen page;
-    bool first_run, browser, offline, radio_ready;
+    bool first_run, offline, radio_ready;
     int64_t entered;
     int count, selected;
     char names[12][33], name[33], password[64];
@@ -275,7 +275,7 @@ static void introduction(const struct setup *s)
         snprintf(name, sizeof name, "%.28s", s->name);
         label(8, 175, 224, LV_TEXT_ALIGN_CENTER, DIM, name);
         if (strlen(s->name) > 28) label(8, 192, 224, LV_TEXT_ALIGN_CENTER, DIM, s->name + 28);
-        choice(225, true, s->browser ? "Open Browser" : "Go to Home");
+        choice(225, true, "Go to Home");
     }
 }
 
@@ -528,13 +528,13 @@ static int run(struct setup *s)
     }
 }
 
-static int show_setup(bool first_run, bool browser)
+static int show_setup(bool first_run, bool starts_radio)
 {
     lv_display_t *display = lv_display_get_default();
     if (!display || handset_open()) return 11;
     lv_display_set_flush_cb(display, flush);
     struct setup s = { .page = first_run ? WELCOME : SCANNING, .symbol = -1,
-                       .first_run = first_run, .browser = browser, .radio_ready = !browser,
+                       .first_run = first_run, .radio_ready = !starts_radio,
                        .entered = now_ms() };
     int status = run(&s);
     handset_digit_holds(false);
