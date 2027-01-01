@@ -303,12 +303,21 @@ test('intense heads travel through the digits and leave a softer green trail', (
       if (dy === 28 + row*10) line[dx/8] = ink[y/10];
     }
   }, '00:00');
+  // Compare channels after handset quantisation. Packed RGB565 values
+  // sort primarily by red, which cannot tell us if the tip is brighter.
+  const green = kind => (rgb565(ink[kind]) >> 5) & 63;
+  const body = green(PhoneRain.body);
   for (let peak = 0; peak < PhoneRain.heads; peak++) {
-    const [r,g,b] = Buffer.from(ink[PhoneRain.clockInk + peak], 'hex');
-    assert.ok(g-r >= 80 && g >= 235 && b >= 112 && r-b <= 29, 'bright green tip without yellow');
-    const tip = rgb565(ink[peak]);
-    if (peak) assert.ok(tip < rgb565(ink[peak-1]));
-    assert.ok(tip <= rgb565(ink[PhoneRain.clockInk + peak]));
+    const hit = PhoneRain.clockInk + peak;
+    for (const kind of [peak, hit]) {
+      const pixel = rgb565(ink[kind]);
+      const red = (pixel >> 11) / 31, blue = (pixel & 31) / 31;
+      assert.ok(green(kind)/63 - Math.max(red,blue) >= 0.43, 'retain a saturated green tip');
+      assert.ok(Math.abs(red-blue) < 0.09, 'avoid a yellow or cyan cast');
+      if (peak) assert.ok(green(kind) < green(kind-1));
+    }
+    assert.ok(green(peak) - body >= 18, 'separate even the dimmest head from the brightest trail');
+    assert.ok(green(hit) >= 60 && green(hit) > green(peak));
   }
   for (const shade of ink.slice(PhoneRain.clockInk + PhoneRain.heads)) {
     const [r,g,b] = Buffer.from(shade, 'hex');
