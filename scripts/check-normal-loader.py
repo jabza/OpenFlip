@@ -55,10 +55,12 @@ def check_symbols(text, kernel):
                  'lk2nd_keys_publish', 'lk2nd_keys_pressed', 'target_volume_down',
                  'pm8x41_resin_status', 'fastboot_init', 'cmd_getvar', 'cmd_download',
                  'cmd_boot', 'cmd_continue', 'display_fastboot_menu', 'openflip_runs',
-                 'openflip_colors'):
+                 'openflip_colors', 'openflip_slot', 'record_write', 'mmc_write'):
         require(name in symbols, f'Missing symbol {name}')
     for name in symbols:
-        require(not name.startswith(('cmd_flash', 'cmd_erase', 'cmd_set_active', 'cmd_oem_write',
+        # phone-normal-loader.sh checks that only record_write calls mmc_write.
+        require(name in ('mmc_write', 'mmc_sdhci_write') or
+                not name.startswith(('cmd_flash', 'cmd_erase', 'cmd_set_active', 'cmd_oem_write',
                                      'write_device_info', 'mmc_write', 'mmc_erase', 'mmc_sdhci_write',
                                      'mmc_sdhci_erase', 'write_partition', 'write_gpt_partition',
                                      'flash_write', 'flash_erase', 'lk2nd_boot', 'emmc_recovery_init',
@@ -90,7 +92,7 @@ def check_image(data):
     require(data[start+tree:] == b'SEANDROIDENFORCE', 'Wrong image length or trailer')
     kernel = data[page:page+size]
     for marker in (b'openflip-beatles-normal\0', b'USB FASTBOOT', b'OpenFlip: blocked eMMC setting',
-                   b'OpenFlip: unexpected boot split',
+                   b'OpenFlip: unexpected boot split', b'OpenFlip: no usable slot', b' openflip.slot=',
                    b'OpenFlip: invalid boot payload', b'Could not do normal boot. Reverting to fastboot mode.'):
         require(marker in kernel, f'Missing marker {marker!r}')
     for marker in (b'Fastboot mode was forced with compile-time flag.', b'beatles-diag',

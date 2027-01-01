@@ -25,9 +25,10 @@ python3 scripts/loader-splash.py "$src" out/frames/splash.rgb565
 b5eefaf743e847fab6f1385294c8a60b8c347b2bf96ae1058e979696f7d8ca50  platform/msm_shared/mmc_sdhci.c
 EOF
 )
-for change in "$patch_dir"/000{1,2,3,4}-*.patch; do
+for change in "$patch_dir"/000{1,2,3,4,5}-*.patch; do
     patch -d "$src" -p1 --fuzz=0 --batch < "$change"
 done
+cp "$patch_dir"/openflip-slot.[ch] native/boot/{slot,sha256}.[ch] native/boot/layout.h "$src/app/aboot/"
 
 # base.mk defines the force macro only when the make variable equals 1.
 make -C "$src" -j2 TOOLCHAIN_PREFIX=arm-none-eabi- BUILDDIR="$build" \
@@ -41,6 +42,13 @@ cp "$build/lk2nd.img" "$stage/OpenFlip-lk2nd-normal.img"
 cp "$build/config.h" "$stage/"
 # objdump writes the temporary absolute filename on its second line.
 sed '2s#^.*/lk:#lk:#' "$build/lk.sym" > "$stage/lk.sym"
+# The state records must stay the only reason this loader writes to eMMC.
+writers=$(arm-none-eabi-objdump -d "$build/lk" |
+    awk '/^[0-9a-f]+ <.*>:$/{f=$2} /<(mmc_write|mmc_sdhci_write)>$/{print f $NF}' | sort -u | tr '\n' ' ')
+if [[ $writers != '<mmc_write>:<mmc_sdhci_write> <record_write>:<mmc_write> ' ]]; then
+    echo "Unexpected eMMC writer: $writers" >&2
+    exit 1
+fi
 (cd "$stage" && sha256sum OpenFlip-lk2nd-normal.img config.h lk.sym > SHA256SUMS)
 python3 scripts/check-normal-loader.py "$stage"
 cp "$stage/OpenFlip-lk2nd-normal.img" "$stage/config.h" "$stage/lk.sym" "$stage/SHA256SUMS" "$out/"
