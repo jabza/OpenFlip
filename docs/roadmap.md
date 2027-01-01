@@ -2,6 +2,14 @@
 
 The first release is a usable tool phone on one documented international 2019 Nokia 2720 Flip variant. Each step below produces test evidence for that same release. Keep the PC simulator, stock-kernel tests and RAM diagnostic labelled separately as development builds. No intermediate public releases are planned.
 
+## Current TA-1168 checkpoint
+
+Use revision `b983661` as the Matrix visual baseline for 1.0.0. The [handset runs](handset-boot.md) exercise the keypad, both displays and lid wake under systemd. They still require a host to boot a five-minute RAM image. The handset uses the 6.12.1-msm8916 board kernel. Linux 6.18 has booted in QEMU.
+
+**Next milestone — read-only storage and recovery.** Start with the existing RAM boot. Identify the internal eMMC separately from any removable card. Compare its capacity and partition boundaries against the private recovery record. Report matches and discrepancies over USB without logging device identifiers or mounting filesystems. Verify return to the diagnostic loader. The existing recovery copy has been checked, but restoration remains untested.
+
+Use those measurements to check the [A/B layout](updates.md) and prepare a separate, untimed boot candidate. Prove automatic boot and recovery before relying on persistent storage. The next priority is charging, wake, network registration and a real two-way call with WebKit stopped.
+
 ## What must work
 
 | Step | Required evidence |
