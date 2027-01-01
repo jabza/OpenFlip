@@ -1,8 +1,12 @@
-"""ARM self-test plus private Linux buses. No host system bus or radio."""
+"""Status reading, its exact questions and the bus policy on private Linux buses.
+
+Without the ARM Buildroot tree in WORK it only runs what a PC can: no ARM
+self-test and no staged image. No host system bus or radio either way."""
 from contextlib import contextmanager
 import os
 from pathlib import Path
 import runpy
+import shutil
 import subprocess
 import tempfile
 import time
@@ -22,13 +26,16 @@ root = "/org/freedesktop/ModemManager1"
 modem = mm + ".Modem"
 cell = modem + ".Modem3gpp"
 props = "org.freedesktop.DBus.Properties"
+sim = root + "/SIM/3"
+voice, messaging = modem + ".Voice", modem + ".Messaging"
 no_service = (False, -1, -1, -1, -1)
+sources = runpy.run_path(str(repo / "tests/phone-modem.py"))["SERVICE"]
 DBusGMainLoop(set_as_default=True)
 context = GLib.MainContext.default()
 
 
 class Fake:
-    """Only allow discovery and five specific property reads."""
+    """Only allow discovery and these property reads. Nothing here is a command."""
     def __init__(self, address, number):
         self.bus = dbus.bus.BusConnection(address)
         self.number = number
@@ -39,10 +46,17 @@ class Fake:
         self.errors = []
         self.values = {
             (modem, "State"): dbus.Int32(8),
-            (modem, "Sim"): dbus.ObjectPath(root + "/SIM/3"),
+            (modem, "Sim"): dbus.ObjectPath(sim),
             (modem, "UnlockRequired"): dbus.UInt32(1),
             (cell, "RegistrationState"): dbus.UInt32(5),
             (modem, "SignalQuality"): dbus.Struct((dbus.UInt32(78), dbus.Boolean(True))),
+            (cell, "OperatorName"): dbus.String("Tele Demo"),
+            # Already silent, or the service would see to that. Its radio is off.
+            (modem, "PowerState"): dbus.UInt32(2),
+            (mm + ".Sim", "EmergencyNumbers"): dbus.Array([], signature="s"),
+            (voice, "Calls"): dbus.Array([], signature="o"),
+            (messaging, "Messages"): dbus.Array([], signature="o"),
+            (modem, "UnlockRetries"): dbus.Dictionary({}, signature="uu"),
         }
         self.bus.add_message_filter(self.respond)
         self.bus.request_name(mm)
@@ -56,8 +70,8 @@ class Fake:
         if call == (root + "/Modem", "org.freedesktop.DBus.Introspectable", "Introspect"):
             child = f"<node name='{self.number}'/>" if self.present else ""
             response.append(f"<node>{child}</node>", signature="s")
-        elif (call == (self.node, props, "Get") and
-              tuple(message.get_args_list()) in self.values):
+        elif (call[1:] == (props, "Get") and tuple(message.get_args_list()) in self.values and
+              call[0] == (sim if message.get_args_list()[0] == mm + ".Sim" else self.node)):
             if self.hold:
                 return wire.HANDLER_RESULT_HANDLED
             response.append(self.values[tuple(message.get_args_list())], signature="v")
@@ -114,10 +128,12 @@ def exercise(command, address):
         fake = Fake(address, "7")
         ready = (True, 4, 2, 5, 78)
         until(lambda: status() == ready and ready in changes)
+        until(lambda: len(fake.calls) >= len(fake.values))
         assert fake.calls == [
             ((root + "/Modem", "org.freedesktop.DBus.Introspectable", "Introspect"), ()),
-            *[((fake.node, props, "Get"), key) for key in fake.values],
-        ]
+            *[((sim if key[0] == mm + ".Sim" else fake.node, props, "Get"), key)
+              for key in fake.values if key[1] != "UnlockRetries"],
+        ], fake.calls
         fake.values[cell, "RegistrationState"] = dbus.UInt32(4)
         fake.values[modem, "SignalQuality"] = dbus.Struct((dbus.UInt32(82), dbus.Boolean(False)))
         fake.change(cell)
@@ -235,21 +251,27 @@ def permissions(image, roles):
                 # A timeout, missing destination or remote UnknownMethod never
                 # counts as denial. These calls must stop at the private bus.
                 reject(root, "org.freedesktop.DBus.ObjectManager", "GetManagedObjects")
-                reject(fake.node, props, "GetAll", "s", [modem])
                 reject(fake.node, props, "Set")
-                reject(fake.node, modem, "Enable")
+                reject(fake.node, modem, "FactoryReset")
                 reject(fake.node, modem, "Command")
+                reject(fake.node, modem + ".Firmware", "Select")
+                reject(fake.node, modem + ".Location", "GetLocation")
                 reject(fake.node, "org.freedesktop.DBus.Introspectable", "Introspect")
                 if "openflip-phone" not in roles:
                     reject(root + "/Modem", "org.freedesktop.DBus.Introspectable", "Introspect")
                     reject(fake.node, props, "Get", "ss", [modem, "State"])
+                    reject(fake.node, props, "GetAll", "s", [modem])
+                    reject(fake.node, modem, "Enable", "b", [True])
+                    reject(sim, mm + ".Sim", "SendPin", "s", ["0000"])
+                    reject(fake.node, voice, "CreateCall")
             for destination in (phone, service.get_unique_name()):
-                for node, interface, member in ((path, phone, "SetStatus"), (path, props, "GetAll"),
+                for node, interface, member in ((path, props, "GetAll"),
                                                 (path + "/other", phone, "GetStatus"),
                                                 (path, None, "GetStatus")):
                     denied(client.call_blocking, destination, node, interface, member, "", [], timeout=.5)
                 if "root" not in roles:
-                    denied(client.call_blocking, destination, path, phone, "GetStatus", "", [], timeout=.5)
+                    for member in ("GetStatus", "GetCalls", "Dial", "Radio"):
+                        denied(client.call_blocking, destination, path, phone, member, "", [], timeout=.5)
             raw, sanitised = [], []
             client.add_signal_receiver(lambda *args: raw.append(args), "PropertiesChanged", props)
             client.add_signal_receiver(lambda *args: sanitised.append(args), "StatusChanged", phone)
@@ -274,34 +296,42 @@ def permissions(image, roles):
 
 with tempfile.TemporaryDirectory() as directory:
     temp = Path(directory)
-    binary = temp / "openflip-phone"
-    subprocess.run([work / "rootfs/host/bin/arm-linux-gcc", "-std=c11", "-Wall", "-Wextra",
-                    "-Werror", "-Os", repo / "native/phone/status.c", "-lsystemd", "-o", binary],
-                   check=True)
-    command = ["qemu-arm", "-cpu", "cortex-a7", "-L", work / "rootfs/staging", binary]
-    subprocess.run([*command, "--self-test"], check=True, timeout=4)
+    flags = ["-std=c11", "-Wall", "-Wextra", "-Werror", "-Os", *sources]
+    image = temp / "image"
+    arm = work / "rootfs/host/bin/arm-linux-gcc"
+    if arm.exists():
+        binary = temp / "openflip-phone"
+        subprocess.run([arm, *flags, "-lsystemd", "-lsqlite3", "-o", binary], check=True)
+        subprocess.run(["qemu-arm", "-cpu", "cortex-a7", "-L", work / "rootfs/staging", binary, "--self-test"],
+                       check=True, timeout=4)
+        (image / "lib").mkdir(parents=True)
+        runpy.run_path(str(repo / "scripts/phone-system.py"))["stage"](work / "rootfs/target", image)
+        assert "openflip-phone:!:989:989:" in (image / "etc/passwd").read_text()
+        assert "openflip-phone:x:989:" in (image / "etc/group").read_text()
+        assert (image / "usr/lib/libsqlite3.so.0").exists()
+        units = image / "usr/lib/systemd/system"
+        unit = (units / "openflip-phone.service").read_text().splitlines()
+        assert "User=openflip-phone" in unit and "Group=openflip-phone" in unit
+        assert "StateDirectoryMode=0750" in unit and "UMask=0027" in unit
+        assert "SupplementaryGroups=openflip-phone" in (units / "openflip.service").read_text().splitlines()
+        assert not list((image / "usr/share/dbus-1/system-services").iterdir())
+        assert not list(image.rglob("*ModemManager*"))
+    else:
+        settings = image / "usr/share/dbus-1"
+        (settings / "system.d").mkdir(parents=True)
+        shutil.copy("/usr/share/dbus-1/system.conf", settings)
+        shutil.copy(repo / "native/phone/org.openflip.Phone1.conf", settings / "system.d")
     # qemu-user does not emulate SO_PEERGROUPS length negotiation correctly.
     # Exercise the same service source with native Linux D-Bus sockets here.
-    (temp / "systemd").symlink_to(work / "rootfs/staging/usr/include/systemd")
     native = temp / "host-phone"
-    subprocess.run(["cc", "-std=c11", "-Wall", "-Wextra", "-Werror", "-Os", "-I", temp,
-                    repo / "native/phone/status.c", "-l:libsystemd.so.0", "-o", native], check=True)
-    command = [native]
+    subprocess.run(["cc", *flags, "-lsystemd", "-lsqlite3", "-o", native], check=True)
+    os.environ["STATE_DIRECTORY"] = directory
     address = "unix:path=" + str(temp / "bus")
-    assert subprocess.run(command, env=dict(os.environ, DBUS_SYSTEM_BUS_ADDRESS=address),
+    assert subprocess.run([native], env=dict(os.environ, DBUS_SYSTEM_BUS_ADDRESS=address),
                           timeout=4).returncode == 1
-    image = temp / "image"
-    (image / "lib").mkdir(parents=True)
-    runpy.run_path(str(repo / "scripts/phone-system.py"))["stage"](work / "rootfs/target", image)
-    assert "openflip-phone:!:989:989:" in (image / "etc/passwd").read_text()
-    assert "openflip-phone:x:989:" in (image / "etc/group").read_text()
-    unit = (image / "usr/lib/systemd/system/openflip-phone.service").read_text().splitlines()
-    assert "User=openflip-phone" in unit and "Group=openflip-phone" in unit
-    assert not list((image / "usr/share/dbus-1/system-services").iterdir())
-    assert not list(image.rglob("*ModemManager*"))
     for roles in (set(), {"root"}, {"openflip-phone"}):
         permissions(image, roles)
     with private_bus(image, {"root", "openflip-phone"}) as address:
-        exercise(command, address)
+        exercise([native], address)
 print("OPENFLIP_PHONE_POLICY_OK")
-print("OPENFLIP_PHONE_STATUS_OK")
+print("OPENFLIP_PHONE_STATUS_OK" if arm.exists() else "OPENFLIP_PHONE_STATUS_OK, without ARM")

@@ -99,11 +99,14 @@ CMake and the libsystemd headers, and no ARM toolchain.
 `make shots` presses keys on a virtual clock and saves the real screens.
 
 ```sh
-make shots KEYS='ok =tools ok ok +1500 =stopwatch theme-1 =one-bit'
+make shots KEYS='ok =tools tool=stopwatch ok +1500 =stopwatch theme=1 =one-bit'
 ```
 
-A word presses a key, `+1500` waits that many milliseconds, `theme-1` picks a
-theme and `=name` writes `out/shots/name.png`. Keys are `ok`, `up`, `down`,
+A word presses a key, `+1500` waits that many milliseconds and `=name` writes
+`out/shots/name.png`. `tool=notes` opens a Tool and `theme=1` changes a setting.
+`ring=07700900142` and `text=07700900142` are a call and a text from that number,
+and `sim=1` locks the SIM. The people and the modem are made up in
+[fake.c](../native/phone/fake.c). Keys are `ok`, `up`, `down`,
 `left`, `right`, `back`, `menu-left`, `menu-right`, `call`, `end`, `open`,
 `close`, `vol+`, `vol-`, `*`, `#`, a digit, or `hold-5` for a held digit.
 

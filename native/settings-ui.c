@@ -658,15 +658,16 @@ static void about_draw(void)
 {
     const struct phone *s = os_phone();
     struct power_display d = power_format(&s->power);
-    static const char *const sim[] = { "No SIM", "SIM locked", "SIM ready" };
+    static const char *const sim[] = { "No SIM", "Locked", "Ready", "Blocked" };
     static const char *const network_state[] = { "Not registered", "Home network", "Searching", "Refused", "Unknown", "Roaming" };
-    const struct phone_snapshot *c = &s->cell;
+    struct phone_status c;
+    phone_status(&c);
     ui_text(UI_PAD, 42, UI_W - 2*UI_PAD, UI_LEFT, UI_BOLD, UI_INK, "OpenFlip " OPENFLIP_VERSION);
     const char *lines[][2] = {
         { "Phone", "Nokia 2720 Flip" },
-        { "SIM", c->known && c->available && c->sim >= 0 && c->sim < COUNT(sim) ? sim[c->sim] : "Unknown" },
-        { "Network", c->known && c->available && c->registration >= 0 && c->registration < COUNT(network_state) ?
-                     network_state[c->registration] : "Unknown" },
+        { "SIM", c.known && c.sim >= 0 && c.sim < COUNT(sim) ? sim[c.sim] : "Unknown" },
+        { "Network", c.known && c.registration >= 0 && c.registration < COUNT(network_state) ?
+                     network_state[c.registration] : "Unknown" },
         { "Battery", d.battery },
         { "Power", d.source },
     };

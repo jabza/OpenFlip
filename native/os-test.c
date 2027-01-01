@@ -1,11 +1,12 @@
 // The screens and the way between them, on a virtual clock. Runs on the PC,
 // in the ARM emulator and on the phone. With a folder name as the prefix it
 // also writes each frame for scripts/frame-png.py.
-#include "os-test.h"
+#include "test.h"
 #include "home.h"
 #include "lock.h"
 #include "networks.h"
 #include "os.h"
+#include "phone/fake.h"
 #include "platform.h"
 #include "settings.h"
 #include "update/fake.h"
@@ -14,7 +15,6 @@
 #include <stdlib.h>
 #include <string.h>
 
-#define CHECK(expr) do { if (!(expr)) { fprintf(stderr, "Screen test failed at %d: %s\n", __LINE__, #expr); exit(1); } } while (0)
 static bool dump;
 
 bool save_frame(const char *name, bool cover)
@@ -45,21 +45,48 @@ static unsigned hash(const struct phone *s, const char *name)
     return hash;
 }
 
-static unsigned frame(const struct phone *s, const char *name, int64_t now)
+unsigned frame(const struct phone *s, const char *name, int64_t now)
 {
     os_draw(s, now);
     return hash(s, name);
 }
 
-static void press(struct phone *s, const char *keys, int64_t now)
+void press(struct phone *s, const char *keys, int64_t now)
 {
     for (; *keys; ++keys) {
         enum handset_key key = *keys == 'u' ? HS_UP : *keys == 'd' ? HS_DOWN : *keys == 'l' ? HS_LEFT :
             *keys == 'r' ? HS_RIGHT : *keys == 'o' ? HS_OK : *keys == 'b' ? HS_BACK : *keys == 'e' ? HS_END :
-            *keys == '<' ? HS_LEFT_SOFT : *keys == '>' ? HS_RIGHT_SOFT : HS_DIGIT_0 + *keys - '0';
+            *keys == '<' ? HS_LEFT_SOFT : *keys == '>' ? HS_RIGHT_SOFT : *keys == 'c' ? HS_CALL :
+            *keys == '*' ? HS_STAR : *keys == '#' ? HS_HASH : HS_DIGIT_0 + *keys - '0';
         CHECK(os_key(s, key, now));
         now += 500;
     }
+}
+
+int64_t wait_ms(struct phone *s, int64_t now, int ms)
+{
+    for (int64_t end = now + ms; now < end;) {
+        now += end - now < 100 ? end - now : 100;
+        phone_update(now);
+        os_tick(s, now);
+    }
+    return now;
+}
+
+bool ring(struct phone *s, const char *number, int64_t now)
+{
+    fake_phone_ring(number);
+    phone_update(now);
+    return os_tick(s, now);
+}
+
+void end_calls(struct phone *s, int64_t now)
+{
+    for (int i = 0; i < 9 && s->call; ++i) {
+        phone_update(now + i*1000);
+        os_tick(s, now + i*1000);
+    }
+    CHECK(!s->call);
 }
 
 static void splash(void)
@@ -102,7 +129,6 @@ static void home(void)
     setting_set(SET_rain, 1);
 
     // The torch works anywhere and leaves the page as it is.
-    extern bool fake_torch;
     CHECK(os_key(&s, HS_TORCH, 5000) && fake_torch && ui_status.torch && s.page == HOME);
     s.closed = true;
     CHECK(os_key(&s, HS_TORCH, 6000) && !fake_torch && s.closed);
@@ -164,14 +190,16 @@ static void launcher(void)
     CHECK(os_key(&s, HS_OPENED, 1400) && os_next(&s, 1400) == 1500);
     CHECK(os_key(&s, HS_OK, 6000));
     unsigned paused = frame(&s, "stopwatch", 6000);
-    os_ring(&s);
+    CHECK(ring(&s, "07700 900142", 6050) && s.call == RINGING && fake_alert == ALERT_RING);
     frame(&s, "call-in", 6100);
     s.closed = true;
     frame(&s, "cover-call", 6100);
     s.closed = false;
-    CHECK(os_key(&s, HS_RIGHT_SOFT, 6200) && s.call == CONNECTED);
+    CHECK(os_key(&s, HS_OK, 6200) && s.call == CONNECTED && !fake_alert);
     frame(&s, "call", 6200);
-    CHECK(os_key(&s, HS_END, 6300) && !s.call && frame(&s, "restored", 6400) == paused);
+    CHECK(os_key(&s, HS_END, 6300));
+    end_calls(&s, 6300);
+    CHECK(frame(&s, "restored", 6400) == paused);
     press(&s, ">", 7000);
     CHECK(frame(&s, "stopwatch-zero", 7100) != paused);
     press(&s, "<", 7200);
@@ -205,9 +233,10 @@ static void web(void)
     s.closed = true;
     CHECK(web_intent(&s).open && !web_intent(&s).shown);
     s.closed = false;
-    os_ring(&s);
+    ring(&s, "", 0);
     CHECK(!web_intent(&s).shown);
-    os_hang_up(&s);
+    os_key(&s, HS_END, 0);
+    end_calls(&s, 0);
     s.locked = true;
     CHECK(!web_intent(&s).shown);
     s.locked = false;
@@ -452,7 +481,7 @@ static void monkey(int steps)
         enum handset_key key = dice < 220 ? HS_DOWN : dice < 330 ? HS_UP : dice < 620 ? HS_OK : dice < 680 ? HS_RIGHT :
             dice < 720 ? HS_LEFT : dice < 750 ? HS_RIGHT_SOFT : dice < 780 ? HS_LEFT_SOFT : HS_NONE + dice % (HS_HOLD_9 + 1);
         os_key(&s, key, now);
-        if (dice == 1023) os_ring(&s);
+        if (dice == 1023) ring(&s, "07700 900142", now);
         os_power = OS_STAY_ON;
         now += dice * 3;
         if (os_next(&s, now) <= now || i % 4 == 0) os_draw(&s, now);
@@ -491,6 +520,7 @@ static void themes(void)
 void os_test(bool frames)
 {
     dump = frames;
+    fake_phone_start(0);
     splash();
     home();
     launcher();
@@ -502,6 +532,7 @@ void os_test(bool frames)
     writing();
     networks();
     updates();
+    notices_test();
     themes();
     monkey(4000);
     struct phone s = { .page = PROBE };

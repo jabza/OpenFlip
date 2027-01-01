@@ -72,7 +72,7 @@ Buildroot installs `wpa_supplicant.service` with `Type=dbus` and `-u` even thoug
 
 In 1.24.2, `src/mm-qrtr-bus-watcher.c` waits four seconds for WDS, NAS and DMS on the same node. A UIM response alone cannot establish that ModemManager will see the modem. The QRTR kernel-device adapter assigns `ID_MM_QCOM_SOC` and the physical ID `qcom-soc`. The matching udev rules group recognized WWAN, RPMSG and BAM-DMUX ports under that ID. Check actual node services and port grouping before treating the modem as ready.
 
-The selected `data/org.freedesktop.ModemManager1.conf.nopolkit` policy limits bus-name ownership to root but permits all system-bus clients to send requests. **Keep activation blocked until a reviewed policy restricts callers.** The recipe requests systemd suspend support while logind remains off. Test suspend and resume explicitly.
+The selected `data/org.freedesktop.ModemManager1.conf.nopolkit` policy limits bus-name ownership to root but permits all system-bus clients to send requests. **Keep activation blocked and that file out of the image.** The [phone service's policy](phone-service.md#who-can-do-what) closes ModemManager to everyone but that service. The recipe requests systemd suspend support while logind remains off. Test suspend and resume explicitly.
 
 ## Gates before a controlled integration
 

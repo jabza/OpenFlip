@@ -166,7 +166,7 @@ def build(kernel_work, variant="cover-driver", connectivity=None, video_test=Fal
     frames = project / "out/frames"
     frames.mkdir(parents=True)
     run("timeout", "30s", "qemu-arm", "-cpu", "cortex-a7", "-L", work / "rootfs/staging",
-        shell, "--frames", cwd=frames)
+        str(shell) + "-test", "--frames", cwd=frames)
     run("node", "tests/frames.cjs")
     (work / "cover-driver.private").touch()
     if variant in ("vadc", "vadc-screen"):

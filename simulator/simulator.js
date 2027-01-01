@@ -11,7 +11,7 @@ const KEYBOARD = { ArrowUp: 'UP', ArrowDown: 'DOWN', ArrowLeft: 'LEFT', ArrowRig
   '+': 'VOLUME_UP', '=': 'VOLUME_UP', '-': 'VOLUME_DOWN' };
 const HOLD_MS = 500, TORCH_MS = 700, NEVER = 1e14;
 const canvas = $('screen'), context = canvas.getContext('2d');
-let phone, memory, timer, asleep, off, lastKey, missed = 0, unread = 0;
+let phone, memory, timer, asleep, off, lastKey;
 
 // --- what the phone keeps ---
 const PREFIX = 'openflip/';
@@ -103,7 +103,6 @@ async function boot() {
   };
   for (const [name, data] of Object.entries(files)) give(name, Uint8Array.from(atob(data), c => c.charCodeAt(0)));
   asleep = off = false;
-  missed = unread = 0;
   lastKey = performance.now();
   phone.start(lastKey);
   pretend();
@@ -164,7 +163,6 @@ function press(name) {
 function pretend() {
   phone.battery(+$('battery').value, $('charger').checked);
   phone.signal(+$('signal').value);
-  phone.waiting(missed, unread);
   if (!off) draw();
 }
 
@@ -252,7 +250,6 @@ function ring() {
 function message() {
   audio();
   if (off) return;
-  ++unread;
   asleep = false;
   lastKey = performance.now();
   phone.message();
