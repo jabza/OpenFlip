@@ -37,5 +37,5 @@ void random_bytes(void *out, int size);
 extern enum alert fake_alert;
 extern int fake_plays;
 extern bool fake_torch;
-extern int64_t fake_wall_offset;
+extern int64_t fake_wall_offset, fake_wake;
 extern void (*fake_saved)(const char *name, const void *data, int size);

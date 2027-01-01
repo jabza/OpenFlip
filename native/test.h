@@ -18,3 +18,7 @@ bool ring(struct phone *s, const char *number, int64_t now);
 void end_calls(struct phone *s, int64_t now);
 
 void notices_test(void);
+void wake_test(void);
+void alarms_test(void);
+void timer_test(void);
+void calculator_test(void);

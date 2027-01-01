@@ -5,6 +5,8 @@
 #include "platform.h"
 #include "settings.h"
 #include "text.h"
+#include "tools/alarms.h"
+#include "tools/timer.h"
 #include <stdio.h>
 #include <string.h>
 
@@ -14,7 +16,7 @@
 
 enum { VOLUME_MS = 1500, CALLING_H = 36 };
 void (*os_draw_scanner)(void);
-static const struct app *requested, *popup;
+static const struct app *requested, *popup, *popup_over;
 static struct ui_list tools;
 static int64_t volume_until, closed_at;
 static int64_t rain_from;
@@ -37,6 +39,8 @@ void os_init(void)
 {
     settings_listen(apply);
     settings_load();
+    alarms_load();
+    timer_load();
 }
 
 static char place[PHONE_NUMBER];
@@ -51,10 +55,12 @@ void app_show(const char *tool, const char *arg)
 
 // What goes on without a screen of its own.
 static const struct { void (*tick)(int64_t now); int64_t (*next)(int64_t now); } background[] = {
-    {NULL, NULL}
+    { timer_tick, timer_next },
+    { alarms_tick, alarms_next }, // Last, so that its popup wins
 };
 
 void os_popup(const struct app *app) { popup = app; }
+void os_popup_done(const struct app *app) { popup_over = app; }
 bool os_urgent(const struct phone *s) { return s->call || s->popup; }
 
 bool os_tick(struct phone *s, int64_t now)
@@ -63,8 +69,15 @@ bool os_tick(struct phone *s, int64_t now)
     last_now = now;
     bool changed = calls_tick(now) || s->call != calls_state();
     s->call = calls_state();
+    int64_t line = notices_due(now);
     for (int i = 0; i < COUNT(background); ++i) if (background[i].tick) background[i].tick(now);
+    changed |= notices_due(now) != line; // One of them posted something
     changed |= notices_tick(s, now);
+    if (popup_over) {
+        if (s->popup == popup_over) s->popup = NULL;
+        popup_over = NULL;
+        changed = true;
+    }
     if (popup) {
         s->popup = popup;
         popup = NULL;
@@ -256,7 +269,9 @@ bool os_key(struct phone *s, enum handset_key key, int64_t now)
         volume_until = 0;
         return true;
     }
-    if (s->closed) return false;
+    // Outside there are only the volume keys. They answer an alarm.
+    bool outside = s->popup && !s->call && (key == HS_VOLUME_UP || key == HS_VOLUME_DOWN);
+    if (s->closed && !outside) return false;
     if (s->call) {
         bool changed = calls_key(key, now);
         return os_tick(s, now) || changed;

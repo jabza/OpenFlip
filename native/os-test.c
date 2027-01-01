@@ -524,6 +524,10 @@ void os_test(bool frames)
     networks();
     updates();
     notices_test();
+    wake_test();
+    alarms_test();
+    timer_test();
+    calculator_test();
     themes();
     monkey(4000);
     struct phone s = { .page = PROBE };
