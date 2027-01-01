@@ -72,7 +72,7 @@ static int sample(int fd, const char *name)
 static int check_supply(const struct power_snapshot *p)
 {
     if (p->present == 0 || p->voltage_uv == POWER_UNKNOWN) return VOLT_NO_BMS;
-    if (p->voltage_uv < 3400000 || power_above_design(p)) return VOLT_RANGE;
+    if (p->voltage_uv < BATTERY_MIN_UV || power_above_design(p)) return VOLT_RANGE;
 #ifdef OPENFLIP_VADC_SCREEN
     if (p->usb_online != 0) return p->usb_online == 1 ? VOLT_USB_ON : VOLT_USB_UNKNOWN;
 #endif
@@ -109,7 +109,7 @@ int voltage_record(char line[64], struct power_snapshot *snapshot)
     // No adjusted reading may suppress a high indication on either route.
     long long span = hi - lo;
     long long uv_times_span = 1875000LL * (span + vb - lo);
-    if (uv_times_span < 3400000LL * span || uv_times_span > 4400000LL * span) return VOLT_RANGE;
+    if (uv_times_span < BATTERY_MIN_UV * span || uv_times_span > BATTERY_MAX_UV * span) return VOLT_RANGE;
     if (before.usb_online != after.usb_online) return VOLT_USB_UNKNOWN;
     if (before.voltage_uv != after.voltage_uv) return VOLT_BMS_CHANGED;
 #ifdef OPENFLIP_WIFI

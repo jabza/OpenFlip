@@ -212,7 +212,8 @@ int main(void) {
                 return result.stdout
             self.assertEqual(run(4273893, 39287, 0), 'OPENFLIP_BMS ' + record +
                              'OPENFLIP_VADC_LIVE 4273893 39287 31128 37495\n')
-            run(4400001, 39287, 2)
+            run(4405000, 39287, 0)
+            run(4405001, 39287, 2)
             run(3399999, 39287, 2)
             run(4273893, 39800, 2)
             run(4273893, 36000, 2)

@@ -361,6 +361,15 @@ The second count would have crossed the old software threshold with the
 original multiplier. Setup continued with the calibrated reading and the
 same 4.400 V guard.
 
+The boot OCV still uses the original multiplier, so a charged battery can stop
+a run before the first calibrated reading. One boot stopped at 4.402800 V
+(count 14676), which the references from an earlier run convert to about
+4.266 V. Every OpenFlip build now accepts up to 4.405 V on both channels, the
+owner's choice so that the phone works while plugged in. The limit is in
+`native/power.h`. The charger setting stays at 4.375 V and the kernel's check
+of a calibrated sample at 4.400 V. A fuller battery can still pass 4.405 V on
+the original multiplier, so the boot OCV needs its own conversion.
+
 Later in that run the fifth capture took 64.785 ms. Both channels reported
 4.274658 V, but the former 50 ms acquisition limit marked the sample
 unavailable and ended the trial with status 5. The current one-second
