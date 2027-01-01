@@ -7,7 +7,10 @@ LVGL := $(WORK)/lvgl-9.4.0
 LIB := $(WORK)/lvgl-arm/lib/liblvgl.a
 CC := $(WORK)/rootfs/host/bin/arm-linux-gcc
 SYSTEMD := $(WORK)/rootfs/staging/usr/lib/libsystemd.so
-SRC := native/shell.c native/ui.c $(wildcard native/tools/*.c) native/handset.c native/cover.c native/power.c native/phone/client.c \
+SQLITE := $(WORK)/rootfs/staging/usr/lib/libsqlite3.so
+PHONE := $(WORK)/openflip-phone
+SRC := native/shell.c native/ui.c $(wildcard native/tools/*.c) native/handset.c native/cover.c native/power.c \
+       $(addprefix native/phone/,client.c link.c records.c match.c) \
        $(wildcard native/vt323_*.c native/ink_*.c)
 FLAGS := -std=c11 -Wall -Wextra -Werror -Os -I$(LVGL) -I$(WORK) -Inative \
          -DLV_CONF_INCLUDE_SIMPLE -DLV_LVGL_H_INCLUDE_SIMPLE
@@ -29,16 +32,23 @@ $(QR_LIB): scripts/qr-build.sh
 $(OBJ)/wifi-setup.o: $(WORK)/brand.h
 endif
 OBJS := $(patsubst native/%.c,$(OBJ)/%.o,$(SRC))
+# The phone service is a program of its own. It shares two files with the shell.
+PHONE_SRC := $(addprefix native/phone/,status.c calls.c texts.c store.c data.c device.c records.c match.c)
+PHONE_OBJS := $(patsubst native/%.c,$(OBJ)/%.o,$(PHONE_SRC))
 
 .PHONY: shell
-shell: $(OPENFLIP_NATIVE_BINARY)
+shell: $(OPENFLIP_NATIVE_BINARY) $(PHONE)
 
-$(OPENFLIP_NATIVE_BINARY): $(OBJS) $(LIB) $(SYSTEMD) $(QR_LIB)
-	$(CC) -s $(OBJS) $(LIB) $(QR_LIB) $(THREADS) -lm -lsystemd -o $@
+$(OPENFLIP_NATIVE_BINARY): $(OBJS) $(LIB) $(SYSTEMD) $(SQLITE) $(QR_LIB)
+	$(CC) -s $(OBJS) $(LIB) $(QR_LIB) $(THREADS) -lm -lsystemd -lsqlite3 -o $@
 
-# A fresh Buildroot toolchain alone does not install sd-bus headers or libraries.
-$(SYSTEMD):
-	$(MAKE) -C "$(WORK)/rootfs" systemd
+$(PHONE): $(PHONE_OBJS) $(SYSTEMD) $(SQLITE)
+	$(CC) -s $(PHONE_OBJS) -lsystemd -lsqlite3 -o $@
+
+# A fresh Buildroot toolchain alone does not install their headers or libraries.
+# One recipe for both, since two Buildroot runs at a time would collide.
+$(SYSTEMD) $(SQLITE) &:
+	$(MAKE) -C "$(WORK)/rootfs" systemd sqlite staging-finalize
 
 $(WORK)/brand.h: scripts/brand-header.py simulator/brand.js
 	python3 $< > $@.tmp && mv $@.tmp $@
@@ -50,9 +60,9 @@ $(OBJ) $(OBJ)/phone $(OBJ)/probe $(OBJ)/qr $(OBJ)/tools:
 	mkdir -p "$@"
 
 $(OBJ)/shell.o: $(WORK)/brand.h $(WORK)/web-tools.h
-$(OBJ)/phone/client.o: $(SYSTEMD) | $(OBJ)/phone
+$(patsubst native/%.c,$(OBJ)/%.o,$(wildcard native/phone/*.c)): $(SYSTEMD) $(SQLITE) | $(OBJ)/phone
 $(patsubst native/%.c,$(OBJ)/%.o,$(wildcard native/tools/*.c)): | $(OBJ)/tools
 $(OBJ)/%.o: native/%.c scripts/native.mk $(CC) $(WORK)/rootfs/host/share/buildroot/toolchainfile.cmake | $(OBJ)
 	$(CC) $(FLAGS) -MMD -MP -c $< -o $@
 
--include $(OBJS:.o=.d)
+-include $(OBJS:.o=.d) $(PHONE_OBJS:.o=.d)

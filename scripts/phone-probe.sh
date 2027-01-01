@@ -87,8 +87,7 @@ if [[ ${2:-} == --system ]]; then
     python3 scripts/phone-system.py "$work/rootfs/target" "$root"
     if [[ $mode != parity ]]; then cp "$src/nokia,beatles-gc9305-ext-panel.bin" "$root/lib/firmware/"; fi
     install -m 755 "$work/openflip-shell" "$root/bin/openflip-shell"
-    "$work/rootfs/host/bin/arm-linux-gcc" -std=c11 -Wall -Wextra -Werror -Os -s \
-        native/phone/status.c -lsystemd -o "$root/bin/openflip-phone"
+    install -m 755 "$work/openflip-phone" "$root/bin/openflip-phone"
     qemu-arm -cpu cortex-a7 -L "$work/rootfs/staging" "$root/bin/openflip-phone" --self-test
     unit="$root/usr/lib/systemd/system/openflip"
     sed -e 's/--handset/--self-test/' -e 's/Output=null/Output=tty/' -e 's/Error=null/Error=tty/' \
