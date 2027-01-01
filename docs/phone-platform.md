@@ -22,6 +22,7 @@ and the files have mode 0600. They aren't encrypted.
 | `lock` | The lock code's hash and the wrong tries. Never the code itself |
 | `home-keys` | What the keys on Home open |
 | `notices` | Notices that weren't cleared |
+| `words` | Words that the owner chose or spelled, the last one first. 400 at most, and none from a password field |
 
 Other Tools add files of their own with `store_save()`. Contacts, texts and the
 call log are in the [phone service's file](phone-service.md#records), and web
@@ -99,13 +100,25 @@ later, it's told the present state.
 | `Inhibit(s "alert") → h` | Held while something rings or vibrates |
 | `Torch(b)`, `WakeAt(t)` | When they change. 0 clears the wake time |
 
+## Words
+
+[words.c](../native/words.c) finds words for one key press per letter. The list
+has 55,596 English words, British spelling first, in the order of their keys, so
+a key press costs a binary search and one pass over the words that start that
+way. That takes about 2 ms for a single key in the ARM emulator and far less from
+the second key on. The list is 484 KB before compression.
+
+Rude words aren't offered until the owner has spelled them once. In 198 words of
+made-up texts the first offer was right 183 times, and the second one always
+after that. To change the list, edit [words.py](../scripts/words.py) and run it.
+
 ## Tests on a PC
 
 ```sh
 gcc -std=c11 -fsanitize=address,undefined tests/platform-files.c native/files.c -o /tmp/files
 mkdir /tmp/files.d && /tmp/files /tmp/files.d
 /usr/bin/python3.12 -B tests/platform-alert.py
-/usr/bin/python3.12 -B tests/phone-modem.py settings_start settings settings_clock
+/usr/bin/python3.12 -B tests/phone-modem.py shell_start settings_clock
 ```
 
 [platform-files.c](../tests/platform-files.c) kills a writer 60 times and lets

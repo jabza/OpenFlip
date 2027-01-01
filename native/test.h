@@ -29,3 +29,4 @@ void messages_test(void);
 void hue_test(void);
 void cellular_test(void);
 void zone_hint_test(void);
+void words_test(void);

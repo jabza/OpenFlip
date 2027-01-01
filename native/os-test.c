@@ -562,6 +562,7 @@ void os_test(bool frames)
     hue_test();
     cellular_test();
     zone_hint_test();
+    words_test();
     themes();
     monkey(4000);
     struct phone s = { .page = PROBE };
