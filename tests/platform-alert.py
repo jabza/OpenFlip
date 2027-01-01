@@ -20,10 +20,11 @@ REPO = Path(__file__).resolve().parents[1]
 phone = runpy.run_path(str(REPO / "tests/phone-modem.py"))
 DEVICE, CFLAGS, context = phone["DEVICE"], phone["CFLAGS"], phone["context"]
 SOURCES = [REPO / f"native/{name}.c" for name in ("platform-alert", "platform", "files", "settings", "tones")]
-MESSAGE, TIMER, ALARM, RING = range(1, 5)
+MESSAGE, TIMER, ALARM, RING, WAITING = range(1, 6)
 FINE, BUSY, DEAD, STUCK, SLOW = range(5)
 RATE = 48000
-BUZZ = {MESSAGE: (150, 100, 2), TIMER: (300, 300, 15), ALARM: (600, 400, 10), RING: (800, 1200, 5)}
+BUZZ = {MESSAGE: (150, 100, 2), TIMER: (300, 300, 15), ALARM: (600, 400, 10), RING: (800, 1200, 5),
+        WAITING: (200, 1800, 5)}
 
 
 def now(): return int(time.monotonic() * 1000)
@@ -162,6 +163,16 @@ def test_profiles(w):
                 assert w.device.count("Inhibit") == (sounds or shakes) and w.device.count("AudioRoute") == sounds
                 w.stop()
                 w.silent()
+    # A second call only ever shakes the phone.
+    for profile in range(3):
+        w.set(profile=profile, vibrate=0)
+        w.device.log.clear()
+        opened = w.card("opened").value
+        w.play(WAITING)
+        w.quiet(.1)
+        assert w.device.heard("Vibrate") == [BUZZ[WAITING]] * (profile != 2) and w.card("opened").value == opened
+        w.stop()
+        w.silent()
     # Silent by volume, in the sound profile
     w.set(profile=0, vibrate=0, ring_volume=0)
     w.device.log.clear()

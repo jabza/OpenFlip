@@ -38,7 +38,8 @@ static const int64_t NEVER = INT64_MAX;
 // on for long if the shell dies.
 static const struct { unsigned on, off, times; } buzzes[] = {
     [ALERT_MESSAGE] = {150, 100, 2}, [ALERT_TIMER] = {300, 300, 15},
-    [ALERT_ALARM] = {600, 400, 10}, [ALERT_RING] = {800, 1200, 5}
+    [ALERT_ALARM] = {600, 400, 10}, [ALERT_RING] = {800, 1200, 5},
+    [ALERT_WAITING] = {200, 1800, 5}
 };
 
 struct sound {
@@ -83,6 +84,7 @@ static struct sound choose(enum alert alert)
     int profile = setting(SET_profile); // 0 sound, 1 vibrate, 2 silent
     s.loud = (always || profile == 0) && s.volume > 0;
     s.buzz = profile == 1 || ((always || profile == 0) && setting(SET_vibrate));
+    if (alert == ALERT_WAITING) s.loud = false, s.buzz = profile != 2;
     return s;
 }
 

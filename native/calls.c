@@ -16,7 +16,7 @@ enum { GRACE_MS = 500, SAME_PRESS_MS = 400, NOTE_MS = 4000, OTHER_H = 37, SIGNS_
 static unsigned asking;         // The call that waits for an answer
 static int64_t asked_at, ended_at;
 static unsigned silenced;       // Its ringing was stopped with a volume key
-static bool sounding;
+static enum alert sounding;
 static struct { unsigned call; char keys[15]; } tones; // Sent in this call
 static struct { unsigned call; int seconds; } over;    // How long it was
 
@@ -36,12 +36,14 @@ bool calls_tick(int64_t now)
     struct phone_call c[PHONE_CALLS];
     int n = phone_calls(c);
     unsigned id = n && asks(c) ? c->id : 0;
-    bool sound = id && id != silenced && !second(c, n);
+    enum alert sound = !id || id == silenced ? ALERT_NONE : second(c, n) ? ALERT_WAITING : ALERT_RING;
     bool changed = id != asking || sound != sounding;
     if (id != asking) asked_at = now;
     asking = id;
-    if (sound && !sounding) alert_play(ALERT_RING);
-    else if (!sound && sounding) alert_stop();
+    if (sound != sounding) {
+        alert_stop();
+        if (sound) alert_play(sound);
+    }
     sounding = sound;
     if (n && c->state == CALL_ENDED && over.call != c->id) {
         over.call = c->id;

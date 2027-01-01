@@ -83,6 +83,8 @@ that hangs never holds up a key. It sleeps when nothing plays.
 * A call outranks an alarm, then a timer, then a message. Ring, alarm and timer
   repeat until they're stopped. A ring takes 3 seconds to its full volume.
 * Alarms and timers sound in every profile.
+* A second caller only makes the phone vibrate, as it's at the ear. In the silent
+  profile it doesn't even do that.
 * If the card is missing, busy or breaks, it still vibrates if that's on. Every
   2 seconds it looks for the card again. A message doesn't wait for it.
 

@@ -97,11 +97,11 @@ static void two_calls(void)
     now = incoming(&s, "07700 900142", now);
     press(&s, "o", now);
     now = incoming(&s, "020 7946 0112", now);
-    CHECK(s.call == RINGING && !fake_alert && call[0].state != CALL_ENDED);
+    CHECK(s.call == RINGING && fake_alert == ALERT_WAITING && call[0].state != CALL_ENDED);
     frame(&s, "call-second", now);
     // Declining keeps the first.
     press(&s, "<", now);
-    CHECK(calls() == 2 && call[0].state == CALL_ACTIVE && !strcmp(call[0].name, "Alex Morgan"));
+    CHECK(calls() == 2 && !fake_alert && call[0].state == CALL_ACTIVE && !strcmp(call[0].name, "Alex Morgan"));
     now = wait_ms(&s, now, 2500);
     now = incoming(&s, "020 7946 0112", now);
     press(&s, "o", now);

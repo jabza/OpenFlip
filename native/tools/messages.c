@@ -99,9 +99,9 @@ static void stop_writing(void)
 static void send_text(int64_t now)
 {
     if (blank()) say("Write something first.", now);
-    else if (!phone_sms_send(who, text)) say(obstacle(), now);
+    // It stays a draft until the service has taken it, or it could get lost.
+    else if (keep_draft(text), !phone_sms_send(who, text)) say(obstacle(), now);
     else {
-        keep_draft("");
         thread_open(who, true);
         sent = true;
         page = THREAD;
