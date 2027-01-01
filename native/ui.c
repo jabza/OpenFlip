@@ -225,6 +225,19 @@ void ui_qr(int x, int y, int size, const char *text)
     lv_obj_set_pos(code, x + 8, y + 8);
 }
 
+void ui_image(int x, int y, int w, int h, const uint16_t *rgb565)
+{
+    static lv_image_dsc_t picture;
+    picture = (lv_image_dsc_t){
+        .header = { .magic = LV_IMAGE_HEADER_MAGIC, .cf = LV_COLOR_FORMAT_RGB565, .w = (uint32_t)w, .h = (uint32_t)h,
+                    .stride = (uint32_t)w * 2 },
+        .data_size = (uint32_t)(w * h) * 2, .data = (const uint8_t *)rgb565
+    };
+    lv_obj_t *obj = lv_image_create(lv_screen_active());
+    lv_image_set_src(obj, &picture);
+    lv_obj_set_pos(obj, x, y);
+}
+
 // Titles and softkeys take the theme's case. Leave UTF-8 letters alone.
 static const char *cased(char *buffer, size_t size, const char *text)
 {
@@ -433,7 +446,7 @@ void ui_list_draw_in(struct ui_list *l, int lines, int top, int bottom,
     int visible = (bottom - top) / step;
     if (l->count < 1 || visible < 1) return;
     if (l->selected >= l->count) l->selected = l->count - 1;
-    if (l->selected < 0) l->selected = 0;
+    if (l->selected < -1) l->selected = 0;
     // Keep the next row in view so that the list shows where it goes.
     int margin = visible > 2;
     if (l->first > l->selected - margin) l->first = l->selected - margin;
@@ -610,7 +623,7 @@ enum ui_edit ui_editor_key(struct ui_editor *e, enum handset_key key, int64_t no
         e->choice = 0;
         e->due = now + TAP_MS;
     } else if (key == HS_HASH && !e->digits) e->mode = e->mode == UI_LOWER ? UI_UPPER : UI_LOWER;
-    else if (key == HS_STAR && !e->digits) e->symbol = 0;
+    else if (key == HS_STAR) e->symbol = 0;
     else if (key == HS_LEFT || key == HS_RIGHT) {
         // Right accepts the letter in hand before it moves past anything.
         if (waiting && key == HS_RIGHT) return UI_EDIT_CHANGED;
@@ -715,10 +728,14 @@ void ui_editor_hint(const struct ui_editor *e, int y)
         ui_text(UI_PAD, y, UI_W - 2*UI_PAD, UI_LEFT, UI_SMALL, UI_ALERT, e->error);
         return;
     }
+    ui_text(UI_W - UI_PAD - 80, y, 80, UI_RIGHT, UI_SMALL, UI_MUTED, e->digits ? "* .+-" : "* .,?!");
     if (e->digits) return;
     char text[24];
     snprintf(text, sizeof text, "# %s", modes[e->mode]);
-    ui_text(UI_PAD, y, 80, UI_LEFT, UI_SMALL, UI_MUTED, text);
-    ui_text(UI_W - UI_PAD - 110, y, 110, UI_RIGHT, UI_SMALL, UI_MUTED, "* .,?!");
+    ui_text(UI_PAD, y, 60, UI_LEFT, UI_SMALL, UI_MUTED, text);
+    if (e->tight) {
+        ui_text(80, y, UI_W - 160, UI_CENTRE, UI_SMALL, UI_MUTED, "Hold 0-9");
+        return;
+    }
     ui_text(UI_PAD, y + ui_height(UI_SMALL) + 8, UI_W - 2*UI_PAD, UI_LEFT, UI_SMALL, UI_MUTED, "Hold a key for its number");
 }
