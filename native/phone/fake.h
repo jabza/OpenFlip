@@ -8,5 +8,7 @@ void fake_phone_start(int64_t now);  // With sample people, texts and calls
 void fake_phone_ring(const char *number); // "" is a withheld number
 void fake_phone_remote_end(enum call_end end); // The other side hangs up
 void fake_phone_text(const char *number, const char *text);
+#define FAKE_PHONE_LOST "07700 900000" // Texts to this number can't be sent
+extern int fake_phone_reads; // Counts the texts that were read
 void fake_phone_sim(enum phone_sim_state sim); // The PIN is 1234, the PUK 12345678
 void fake_phone_signal(int percent); // -1 loses the network
