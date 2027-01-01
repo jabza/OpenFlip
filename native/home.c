@@ -47,6 +47,7 @@ static const struct zone *zone_of(int id)
 }
 void home_zone(int id) { zone_set(zone_of(id)->rule, zone_of(id)->name); }
 const char *home_zone_city(int id) { return zone_of(id)->city; }
+const char *home_zone_rule(int id) { return zone_of(id)->rule; }
 
 static bool local(struct tm *t, int64_t now)
 {

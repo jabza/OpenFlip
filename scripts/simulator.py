@@ -84,7 +84,7 @@ def build():
         path.write_text(header)
     native = ROOT / "native"
     # Devices, processes and sockets stay on the phone. So do the tests.
-    skip = re.compile(r"^(shell|handset|cover|.*-test|platform|wifi-.*)\.c$")
+    skip = re.compile(r"^(shell|handset|cover|.*-test|platform|platform-alert|wifi-.*)\.c$")
     sources = [p for p in native.glob("*.c") if not skip.match(p.name)]
     for folder in ("tools", "ui", "phone", "hue", "web", "device", "update"):
         sources += [p for p in (native / folder).glob("*.c") if folder in ("tools", "ui") or p.name in ("app.c", "fake.c", "label.c", "match.c")]

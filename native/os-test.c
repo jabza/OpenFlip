@@ -469,7 +469,7 @@ static void monkey(int steps)
 {
     struct phone s = { .page = HOME };
     unsigned random = 20270101;
-    int64_t now = 100000;
+    int64_t now = 200000000;
     for (int i = 0; i < steps; ++i) {
         random = random * 1103515245 + 12345;
         unsigned dice = random >> 16 & 1023;
@@ -538,6 +538,8 @@ void os_test(bool frames)
     calls_test();
     messages_test();
     hue_test();
+    cellular_test();
+    zone_hint_test();
     themes();
     monkey(4000);
     struct phone s = { .page = PROBE };

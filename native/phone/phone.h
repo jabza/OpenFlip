@@ -30,6 +30,7 @@ struct phone_status {
     int tries;        // Attempts left for the PIN, or the PUK when blocked.
     int data;         // Off means the owner's choice. Connecting includes waiting
                       // for a network or for the radio.
+    int country;      // The network's, by its mobile code. 234 is the United Kingdom.
     char operator_name[32];
 };
 void phone_status(struct phone_status *out);
@@ -37,8 +38,16 @@ void phone_radio(bool on);
 void phone_data(bool on);
 // The access point for mobile data. Without a name the network picks its own.
 struct phone_apn { char name[101], user[65], password[65]; bool roaming; };
-void phone_apn(struct phone_apn *out);
+bool phone_apn(struct phone_apn *out); // False if it can't be read now.
 void phone_apn_save(const struct phone_apn *apn);
+// The network's clock. It tells when the phone registers and when the time zone
+// changes. False if it never did, or not for half a day.
+struct phone_time {
+    int64_t wall; // Now, in ms since 1970.
+    int64_t age;  // How long ago the service passed it on, in ms.
+    int offset;   // From UTC in minutes, with summer time. As of then.
+};
+bool phone_time(struct phone_time *out);
 // Each call spends one attempt. Never repeat one without a new key press.
 void phone_unlock(const char *pin);
 void phone_unblock(const char *puk, const char *pin);

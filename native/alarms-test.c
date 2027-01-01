@@ -228,6 +228,7 @@ static void answers(void)
     add("2300");
     pass(0);
     ring(&s, "07700 900142", now);
+    now = wait_ms(&s, now, 600); // Until then a key was meant for the page before
     press(&s, "o", now);
     now = wait_ms(&s, now, 20*MINUTE);
     CHECK(s.call == CONNECTED && !s.popup && !fake_alert);
@@ -238,6 +239,7 @@ static void answers(void)
     pass(10000);
     ring(&s, "07700 900142", now);
     CHECK(fake_alert == ALERT_RING);
+    now = wait_ms(&s, now, 600);
     os_key(&s, HS_LEFT_SOFT, now);
     end_calls(&s, now);
     CHECK(s.popup && fake_alert == ALERT_ALARM);

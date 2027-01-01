@@ -13,7 +13,7 @@ static int calls(void) { return phone_calls(call); }
 
 static int64_t start(struct phone *s)
 {
-    static int64_t begin;
+    static int64_t begin = 100000000; // Later than any other test
     begin += 1000000;
     *s = (struct phone){ .page = HOME };
     fake_phone_start(begin);

@@ -14,3 +14,5 @@ void fake_phone_sim(enum phone_sim_state sim); // The PIN is 1234, the PUK 12345
 void fake_phone_signal(int percent); // -1 loses the network
 void fake_phone_route(enum phone_route route); // As if a headset was plugged in
 const char *fake_phone_tones(void); // What was sent in this call
+void fake_phone_time(int country, int64_t wall, int offset); // What the network tells
+int fake_phone_commands(void); // How often radio, data or access point were set
