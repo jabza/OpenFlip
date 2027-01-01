@@ -1,0 +1,67 @@
+From 486b2c5c2d141f90b600ea1dd270e5883792fd7b Mon Sep 17 00:00:00 2001
+From: Claude <noreply@anthropic.com>
+Date: Thu, 31 Dec 2026 23:07:43 +0000
+Subject: [PATCH] [ARMv7] BBQ loads aligned pairs with ldrd again
+
+f2084b592 split every loadPair32() in two loads, for those that aren't
+aligned. BBQ's own slots, the globals and the memory's address and size are
+always aligned. And the carry of the bounds check comes with the addition.
+59 instead of 70 instructions a turn in a loop with one load and one store.
+
+Co-Authored-By: Claude Opus 5.6 <noreply@anthropic.com>
+Claude-Session: https://claude.ai/code/session_01LMMM5wmr2rLW8hDRFUB5JJ
+---
+ Source/JavaScriptCore/wasm/WasmBBQJIT.cpp      | 2 +-
+ Source/JavaScriptCore/wasm/WasmBBQJIT32_64.cpp | 4 ++--
+ Source/JavaScriptCore/wasm/WasmBBQJIT32_64.h   | 3 +--
+ 3 files changed, 4 insertions(+), 5 deletions(-)
+
+diff --git a/Source/JavaScriptCore/wasm/WasmBBQJIT.cpp b/Source/JavaScriptCore/wasm/WasmBBQJIT.cpp
+index 31350cf9626..21ab313c151 100644
+--- a/Source/JavaScriptCore/wasm/WasmBBQJIT.cpp
++++ b/Source/JavaScriptCore/wasm/WasmBBQJIT.cpp
+@@ -4269,7 +4269,7 @@ void BBQJIT::loadWebAssemblyGlobalState(GPRReg wasmBaseMemoryPointer, GPRReg was
+ void BBQJIT::loadWebAssemblyMemory(uint8_t memoryIndex, GPRReg baseRegister, GPRReg boundsCheckingSizeRegister)
+ {
+     // Nothing is caged on 32-bit.
+-    m_jit.loadPairPtr(GPRInfo::wasmContextInstancePointer, TrustedImm32(JSWebAssemblyInstance::offsetOfCachedMemoryBaseSizePair(memoryIndex)), baseRegister, boundsCheckingSizeRegister);
++    m_jit.loadPair32Aligned(GPRInfo::wasmContextInstancePointer, TrustedImm32(JSWebAssemblyInstance::offsetOfCachedMemoryBaseSizePair(memoryIndex)), baseRegister, boundsCheckingSizeRegister);
+ }
+ #endif
+ 
+diff --git a/Source/JavaScriptCore/wasm/WasmBBQJIT32_64.cpp b/Source/JavaScriptCore/wasm/WasmBBQJIT32_64.cpp
+index dee18e2a545..bd1a4bf2f05 100644
+--- a/Source/JavaScriptCore/wasm/WasmBBQJIT32_64.cpp
++++ b/Source/JavaScriptCore/wasm/WasmBBQJIT32_64.cpp
+@@ -3472,7 +3472,7 @@ void BBQJIT::emitLoad(TypeKind type, Location src, Location dst)
+         break;
+     case TypeKind::I31ref:
+     case TypeKind::I64:
+-        m_jit.loadPair32(src.asAddress(), dst.asGPRlo(), dst.asGPRhi());
++        m_jit.loadPair32Aligned(src.asAddress(), dst.asGPRlo(), dst.asGPRhi());
+         break;
+     case TypeKind::F32:
+         m_jit.loadFloat(src.asAddress(), dst.asFPR());
+@@ -3493,7 +3493,7 @@ void BBQJIT::emitLoad(TypeKind type, Location src, Location dst)
+     case TypeKind::Noneref:
+     case TypeKind::Nofuncref:
+     case TypeKind::Noexternref:
+-        m_jit.loadPair32(src.asAddress(), dst.asGPRlo(), dst.asGPRhi());
++        m_jit.loadPair32Aligned(src.asAddress(), dst.asGPRlo(), dst.asGPRhi());
+         break;
+     case TypeKind::V128:
+         m_jit.loadVector(src.asAddress(), dst.asFPR());
+diff --git a/Source/JavaScriptCore/wasm/WasmBBQJIT32_64.h b/Source/JavaScriptCore/wasm/WasmBBQJIT32_64.h
+index 7f40a7fc835..4eb08a2bfa4 100644
+--- a/Source/JavaScriptCore/wasm/WasmBBQJIT32_64.h
++++ b/Source/JavaScriptCore/wasm/WasmBBQJIT32_64.h
+@@ -85,8 +85,7 @@ auto BBQJIT::emitCheckAndPrepareAndMaterializePointerApply(Value pointer, uint64
+     // Regardless of the memory's kind, we must check that no memory access exceeds the current memory size.
+     if (boundary) {
+         // The sum can pass 4 GiB, which 32 bits don't hold: a carry is out of bounds too.
+-        m_jit.add32(TrustedImm32(static_cast<uint32_t>(boundary)), pointerReg, wasmScratchGPR);
+-        recordJumpToThrowException(ExceptionType::OutOfBoundsMemoryAccess, m_jit.branch32(RelationalCondition::Below, wasmScratchGPR, pointerReg));
++        recordJumpToThrowException(ExceptionType::OutOfBoundsMemoryAccess, m_jit.branchAdd32(ResultCondition::Carry, pointerReg, TrustedImm32(static_cast<uint32_t>(boundary)), wasmScratchGPR));
+         recordJumpToThrowException(ExceptionType::OutOfBoundsMemoryAccess, m_jit.branchPtr(RelationalCondition::AboveOrEqual, wasmScratchGPR, boundsCheckingSizeRegister));
+     } else
+         recordJumpToThrowException(ExceptionType::OutOfBoundsMemoryAccess, m_jit.branchPtr(RelationalCondition::AboveOrEqual, pointerReg, boundsCheckingSizeRegister));

@@ -1,0 +1,51 @@
+From bfa5e12a41b6961094cb1528bcd83da7c137dfdf Mon Sep 17 00:00:00 2001
+From: Angelos Oikonomopoulos <angelos@igalia.com>
+Date: Fri, 27 Nov 2026 13:48:18 -0800
+Subject: [PATCH] [2.52][BBQJIT] Properly throw on null reference
+ https://bugs.webkit.org/show_bug.cgi?id=333286
+
+Reviewed by Justin Michaud.
+
+The earlier Location::fromGPR2() decides on the high/low ordering of the
+registers by register number, so GPRInfo::argumentGPR3 holds the high
+part.
+
+Canonical link: https://commits.webkit.org/305877.1199@webkitglib/2.52
+
+(cherry picked from commit b36910e4177feda8d83a84ad4948f3bb67b2e4ae)
+---
+ JSTests/wasm/stress/throw-null-ref.js          | 10 ++--------
+ Source/JavaScriptCore/wasm/WasmBBQJIT32_64.cpp |  2 +-
+ 2 files changed, 3 insertions(+), 9 deletions(-)
+
+diff --git a/JSTests/wasm/stress/throw-null-ref.js b/JSTests/wasm/stress/throw-null-ref.js
+index 27ce2e7cc12..ed1c1a91c58 100644
+--- a/JSTests/wasm/stress/throw-null-ref.js
++++ b/JSTests/wasm/stress/throw-null-ref.js
+@@ -23,11 +23,5 @@ var instance = new WebAssembly.Instance(wasm_module);
+ 
+ const { throw_null_ref } = instance.exports
+ 
+-for (let i = 0; i < wasmTestLoopCount; ++i) {
+-    try {
+-        throw_null_ref();
+-        print("bad!");
+-        break;
+-    } catch (e) {
+-    }
+-}
++for (let i = 0; i < wasmTestLoopCount; ++i)
++    assert.throws(() => throw_null_ref(), WebAssembly.RuntimeError, "throw_ref on a null reference");
+diff --git a/Source/JavaScriptCore/wasm/WasmBBQJIT32_64.cpp b/Source/JavaScriptCore/wasm/WasmBBQJIT32_64.cpp
+index f0c578e788b..00b147a76df 100644
+--- a/Source/JavaScriptCore/wasm/WasmBBQJIT32_64.cpp
++++ b/Source/JavaScriptCore/wasm/WasmBBQJIT32_64.cpp
+@@ -2923,7 +2923,7 @@ void BBQJIT::emitCatchTableImpl(ControlData& entryData, ControlType::TryTableTar
+     }
+ 
+     // Check for a null exception
+-    auto noexnref = m_jit.branch32(CCallHelpers::Equal, GPRInfo::argumentGPR2, TrustedImm32(JSValue::NullTag));
++    auto noexnref = m_jit.branch32(CCallHelpers::Equal, GPRInfo::argumentGPR3, TrustedImm32(JSValue::NullTag));
+ 
+     m_jit.move(GPRInfo::wasmContextInstancePointer, GPRInfo::argumentGPR0);
+     emitThrowRefImpl(m_jit);

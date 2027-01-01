@@ -1,0 +1,39 @@
+WPE: start OpenGL only when the settings want it
+
+WPE starts OpenGL in every page's process and ends the process when there is none, also with
+hardware acceleration switched off, where nothing uses it. GTK already waits for the settings.
+Do the same here: with HardwareAcceleration and AcceleratedCompositing off a page is painted by
+the processor and needs no graphics chip, no driver and no device.
+
+diff -ru a/Source/WebKit/WebProcess/WebPage/CoordinatedGraphics/DrawingAreaCoordinatedGraphicsGLib.cpp b/Source/WebKit/WebProcess/WebPage/CoordinatedGraphics/DrawingAreaCoordinatedGraphicsGLib.cpp
+--- a/Source/WebKit/WebProcess/WebPage/CoordinatedGraphics/DrawingAreaCoordinatedGraphicsGLib.cpp	2026-12-31 21:26:22.248233492 +0000
++++ b/Source/WebKit/WebProcess/WebPage/CoordinatedGraphics/DrawingAreaCoordinatedGraphicsGLib.cpp	2026-12-31 21:26:22.279683711 +0000
+@@ -114,7 +114,7 @@
+ {
+     Ref page = *m_webPage->corePage();
+     Settings& settings = page->settings();
+-#if PLATFORM(GTK)
++#if PLATFORM(GTK) || PLATFORM(WPE)
+     if (settings.hardwareAccelerationEnabled()) {
+         WebProcess::singleton().initializePlatformDisplayIfNeeded();
+         WebProcess::singleton().initializeVulkanIfNeeded();
+diff -ru a/Source/WebKit/WebProcess/glib/WebProcessGLib.cpp b/Source/WebKit/WebProcess/glib/WebProcessGLib.cpp
+--- a/Source/WebKit/WebProcess/glib/WebProcessGLib.cpp	2026-12-31 21:26:22.242554622 +0000
++++ b/Source/WebKit/WebProcess/glib/WebProcessGLib.cpp	2026-12-31 21:26:22.279508711 +0000
+@@ -235,13 +235,11 @@
+             if (!implementationLibraryName.isNull() && implementationLibraryName.data()[0] != '\0')
+                 wpe_loader_init(parameters.implementationLibraryName.data());
+             PlatformDisplay::setSharedDisplay(PlatformDisplayLibWPE::create(parameters.hostClientFileDescriptor.release()));
+-        } else
+-            initializePlatformDisplayIfNeeded();
++        }
++        // With WPEPlatform OpenGL is started by DrawingAreaCoordinatedGraphics::updatePreferences(),
++        // and only when the settings want it, so pages can be drawn where there is no OpenGL.
+     }
+-#else
+-    initializePlatformDisplayIfNeeded();
+ #endif
+-    initializeVulkanIfNeeded();
+ #endif // PLATFORM(WPE)
+ 
+     m_availableInputDevices = parameters.availableInputDevices;

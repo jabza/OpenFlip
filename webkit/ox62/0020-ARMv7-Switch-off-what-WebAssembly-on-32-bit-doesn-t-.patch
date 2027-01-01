@@ -1,0 +1,29 @@
+From 7afbc879cc2737a155329115f27a1d7f34bdf3db Mon Sep 17 00:00:00 2001
+From: Claude <noreply@anthropic.com>
+Date: Thu, 31 Dec 2026 21:10:02 +0000
+Subject: [PATCH] [ARMv7] Switch off what WebAssembly on 32-bit doesn't have
+
+Relaxed SIMD, 64-bit memories, wide arithmetic and JSPI are new since
+2.52 and only written for 64-bit.
+
+Co-Authored-By: Claude Opus 5.6 <noreply@anthropic.com>
+Claude-Session: https://claude.ai/code/session_01LMMM5wmr2rLW8hDRFUB5JJ
+---
+ Source/JavaScriptCore/runtime/Options.cpp | 4 ++++
+ 1 file changed, 4 insertions(+)
+
+diff --git a/Source/JavaScriptCore/runtime/Options.cpp b/Source/JavaScriptCore/runtime/Options.cpp
+index 85e64179bb8..f267aec1b74 100644
+--- a/Source/JavaScriptCore/runtime/Options.cpp
++++ b/Source/JavaScriptCore/runtime/Options.cpp
+@@ -841,6 +841,10 @@ void Options::notifyOptionsChanged()
+     Options::forceUnlinkedDFG() = false;
+     Options::useWasmSIMD() = false;
+     Options::useWasmIPInt() = false;
++    Options::useWasmRelaxedSIMD() = false;
++    Options::useWasmMemory64() = false;
++    Options::useWasmWideArithmetic() = false;
++    Options::useJSPI() = false;
+ #if !CPU(ARM_THUMB2)
+     Options::useBBQJIT() = false;
+ #endif

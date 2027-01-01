@@ -1,0 +1,88 @@
+# First boot on an international Nokia 2720 Flip
+
+## Verified development path
+
+The international TA-1168 has a diagnostic lk2nd in its boot partition. Earlier work changed the boot partition and the owner unlocked the handset. The previous stock system and recovery partitions remain in place. The Bananarchy board port supplies the bring-up kernel, DTB, panel data and loader support. OpenFlip supplies the systemd userspace and interface. The Bananarchy distribution was never installed.
+
+Repeated USB RAM boots reached OpenFlip, the 240 × 320 display and the keypad. The interactive build runs the LVGL shell under systemd, with a USB display-time sample and no persistent clock setting. The handset tests have exercised Home, Tools and animated rain. A five-minute session exits automatically. The KaiOS splash can remain visible when lk2nd is waiting for USB. Check for Fastboot **18d1:d00d** to distinguish that state from a KaiOS boot.
+
+### Run another interactive test on this prepared handset
+
+1. In Linux or WSL build the [development environment](development.md), run `make rootfs`, then `make phone-system`. The build checks ARM frames, systemd, D-Bus, and both RAM layouts before exporting the application image to `out/nokia-beatles/system/`.
+2. On the prepared Windows host, `py scripts/boot-ram.py` checks the header and local SHA-256 manifest offline. The diagnostic loader reserves 524,288 bytes of the 26,165,248-byte boot partition. It advertises a 25,640,960-byte child limit. This is a size check only. **Never install a timed RAM image.**
+3. With WinUSB bound to that Fastboot interface and the local PyUSB and libusb runtime in place, use `py scripts/boot-ram.py --boot`. The script checks the loader, panel, model and board before sending only a download and RAM boot. It expects PyUSB under `out/native-edl/.python` and `out/native-legacy/libusb-1.0.dll`.
+4. Run `.\scripts\watch-phone.ps1 -SyncClock -TimeoutSeconds 60` in PowerShell. Check module failures, display, systemd, sync, frame rate, keys and switch counts. The one-time local time sample is for display only. The monitor can also run without clock sync.
+5. On Matrix Home, the development build prints characters in place by default. Volume Up previews moving letters. Volume Down restores printing. These keys wake the outer display when closed. Check a lid close, the eight-second cover timeout, volume wake and return to Home separately. GPIO36 reports closure as an asserted `SW_KEYPAD_SLIDE` on this board. See the [board reference](https://code.luxferre.top/luxferre/bananarchy/src/commit/8b7d5d1f86a6fc4574086c0bca4f22b355dee8a5/src/bananarchy-daemons/bananarchy-lid.c). A successful switch count alone does not verify the outside LCD.
+
+On the TA-1168 the first working cover build reported Main → Showing → Sleeping → Showing → Main, with two lid transitions and one volume press. The owner confirmed that the display lit twice. That build drew a still frame. The animated version shares the inner screen's 66 ms timer, routes updates to one panel at a time and stops the timer during cover sleep. Check that the frame count rises while Showing and stops while Sleeping.
+
+The next hardware run used RAM image SHA-256 `9111691992ab35cab44e71a2ef694c5c1452850f608e492481e18c53ace7a915`. After panel startup, serial samples two seconds apart showed 15, 45, 75 and 105 cover frames. On reopening, the main panel returned to 14.8 frames/s. These are completed software draws. The owner independently confirmed visible movement and a clean top edge. The browser tests separately exercise the animated eight-second timeout, volume wake and reduced motion.
+
+Recovery, a normal automatic boot path and a persistent OpenFlip installation still need separate validation. Keep the private original backup and calibration files.
+
+## Original stock observations
+
+**Development handset.** The original private backup predates the owner's unlock. Repeated live reads on the TA-1168 confirmed `is_unlocked=1` and `is_tampered=0`. Other bytes in the first sector changed between sessions. Leave `devinfo` alone, including during boot restoration.
+
+The [Bananarchy project](https://bananarchy.top/index.html) reports testing the 2720 Flip. An [independent early port report](https://www.reddit.com/r/flipphones/comments/1xpe92x/i_have_not_been_capable_of_waiting_for_official/) also shows the phone running Bananarchy. Neither identifies this exact TA and firmware combination. The [project changelog](https://code.luxferre.top/luxferre/bananarchy/src/branch/master/CHANGELOG.md) explicitly mentions TA-1175. [lk2nd's USB boot interface](https://github.com/msm8916-mainline/lk2nd/blob/main/Documentation/boot.md) is available after the secondary loader starts. Its availability on other installations does not establish that stock KaiOS provides it.
+
+**TA-1168, stock firmware 22.01.17.02.** [Component tests](handset-tests.md) have run over USB under the stock Linux kernel. The standard ADB bootloader request returned to KaiOS on this device. Windows saw ADB again and no Fastboot interface. The production ADB daemon declines administrator mode. Its shell cannot read boot or recovery. This does not establish the state of every possible boot mode. The references below use [Bananarchy commit 8b7d5d1](https://code.luxferre.top/luxferre/bananarchy/src/commit/8b7d5d1f86a6fc4574086c0bca4f22b355dee8a5). Its [release list](https://code.luxferre.top/luxferre/bananarchy/src/commit/8b7d5d1f86a6fc4574086c0bca4f22b355dee8a5/README.md) identifies `bananarchy-nokia-beatles-b0101-firegoat.zip` as a verified **beta**. That report does not establish a reversible boot path on a particular stock handset.
+
+The [reference guide](https://bananarchy.top/guide.html) lists the international Nokia as `nokia-beatles`. An ADB recovery request switched this TA-1168 to a confirmed Qualcomm USB 05c6:9008 interface. The first Windows inventory showed [Code 28](https://learn.microsoft.com/en-us/windows-hardware/drivers/install/cm-prob-failed-install) and no matching Windows Update driver. A recovery USB ID alone says nothing about whether a programmer is accepted, the stock bootloader is unlocked or a particular kernel can run.
+
+## Observed recovery path
+
+On 1 January 2027, usbipd-win 5.3.0 connected the 9008 interface to Ubuntu WSL. The Windows firewall exception was restricted to the WSL virtual adapter and the current guest address. The address can change when WSL restarts. The temporary USB registration was removed after the test.
+
+The handset accepted the signed Nokia Beatles programmer in RAM. The client requested read-only eMMC access. Both GPTs passed CRC and consistency checks and matched the 33 measured entries. The limited recovery set contains both GPTs, boot, recovery, devinfo, modemst1, modemst2, fsc, fsg and persist. All ten files matched independent reads from the phone and the saved SHA-256 manifest. The user area, personal files and stock system were excluded. The handset restarted into the original firmware. No restoration or persistent change was attempted.
+
+Use `python scripts/verify-phone-backup.py --recovery-dir PATH` to verify a private folder offline. The complete recovery set is 96,455,168 bytes. Keep the folder outside source control. Hashes detect changes against this manifest, which must itself be kept private and trusted.
+
+The pre-unlock backup reports **locked**. The stock boot and recovery headers both specify 2,048-byte pages and kernel, RAM disk and tags addresses of `0x80008000`, `0x81000000` and `0x80000100`. The original boot payload contains 46 distinct chipset/board/PMIC combinations, including the diagnostic's exact tuple. This establishes format compatibility only. No supported stock temporary boot route was established. A signed recovery programmer and a trusted operating system image are distinct requirements.
+
+The running device reports SoC 331, platform QRD version 65536, subtype ID 0 and PMIC model 65549. Both saved images contain a matching MSM8905 QRD SKUB description among their 46 appended device trees. The actual factory tree selected at boot was not exported by this kernel.
+
+## Before attempting a boot
+
+1. Record the TA number, region, firmware build, SIM configuration and existing bootloader state. Keep serial numbers and radio IDs private. The [loader mapping](https://code.luxferre.top/luxferre/bananarchy/src/commit/8b7d5d1f86a6fc4574086c0bca4f22b355dee8a5/flash-edl.py#L58-L82) distinguishes international `Nokia_beatles` from the US `Nokia_bts_us`. The [changelog](https://code.luxferre.top/luxferre/bananarchy/src/commit/8b7d5d1f86a6fc4574086c0bca4f22b355dee8a5/CHANGELOG.md#L47) mentions TA-1175. This is not a compatibility list for all TA variants.
+2. Before a persistent change, preserve the partition tables, radio calibration, boot state and any partition to be overwritten. For the development handset, skip personal files and a full system copy. Keep the recovery material private, verify sizes and hashes against a second read and document a supported restoration route. The [reference backup list](https://code.luxferre.top/luxferre/bananarchy/src/commit/8b7d5d1f86a6fc4574086c0bca4f22b355dee8a5/flash-edl.py#L1159-L1195) includes `fsc`, `fsg`, both `modemst` partitions, `persist` and selected boot partitions. Its primary GPT read covers only the first 16 KiB. It can skip missing entries and reuse existing files. Check the entire table and the secondary copy separately. For an existing full raw image, the optional [offline verifier](../scripts/verify-phone-backup.py) validates both GPT copies and can compare two files. It never opens a handset.
+3. Check each extracted reference image against the [six recorded SHA-256 values](https://code.luxferre.top/luxferre/bananarchy/src/commit/8b7d5d1f86a6fc4574086c0bca4f22b355dee8a5/scripts/check-rebuild.sh#L609-L614). These cover individual files, not the complete archive or a signed OpenFlip release. The [packaging script](https://code.luxferre.top/luxferre/bananarchy/src/commit/8b7d5d1f86a6fc4574086c0bca4f22b355dee8a5/prepare-release.sh#L110-L127) includes the display loader and standalone boot image for Beatles. The [diagnostic loader](https://code.luxferre.top/luxferre/bananarchy/src/commit/8b7d5d1f86a6fc4574086c0bca4f22b355dee8a5/scripts/build-lk2nd-beatles.sh#L16-L22) is a separate build.
+
+## Choose the least invasive available path
+
+- **Stock or unknown boot chain.** Stop at identification if no supported temporary boot is available. The [manual, methods B and C](https://code.luxferre.top/luxferre/bananarchy/src/commit/8b7d5d1f86a6fc4574086c0bca4f22b355dee8a5/MANUAL.md#L84-L103) assumes a working lk2nd environment. A USB connection or a microSD card alone does not establish that capability.
+- **Already authorised temporary boot.** Prefer a RAM-only diagnostic when the existing bootloader explicitly supports it. The [port notes](https://code.luxferre.top/luxferre/bananarchy/src/commit/8b7d5d1f86a6fc4574086c0bca4f22b355dee8a5/bootloader/lk2nd/README.md#L123-L192) report a chain-loaded diagnostic with working USB, framebuffer and final DTB inspection. A separate debug kernel transfer was accepted but produced no userspace USB. Verify the actual boot stage reached. A transfer acknowledgement or splash alone is insufficient.
+- **Compatible lk2nd already installed.** The manual describes removable `pmOS_boot` discovery before internal storage. Prefer a dedicated test card with an explicit Beatles DTB, matched kernel and RAM-only initramfs. Check the selected boot source first. Keep internal filesystems unmounted and disable repair, migration and installation. Require an identifiable OpenFlip userspace marker, a clean shutdown and a successful return to the original system with the card removed.
+
+**Do not use the installer as a probe.** The [wrapper](https://code.luxferre.top/luxferre/bananarchy/src/commit/8b7d5d1f86a6fc4574086c0bca4f22b355dee8a5/flash-edl.sh) calls the [Python flasher](https://code.luxferre.top/luxferre/bananarchy/src/commit/8b7d5d1f86a6fc4574086c0bca4f22b355dee8a5/flash-edl.py#L1110-L1128). It can change boot state and overwrite boot, recovery and an optional lk2nd partition. A [fresh split install](https://code.luxferre.top/luxferre/bananarchy/src/commit/8b7d5d1f86a6fc4574086c0bca4f22b355dee8a5/flash-edl.py#L1278-L1357) writes cache, system and userdata. The legacy path overwrites userdata and can erase the stock system header. Its update mode presumes an existing compatible installation. Treat any persistent change as a separate decision.
+
+## Two different device trees
+
+The [Beatles loader notes](https://code.luxferre.top/luxferre/bananarchy/src/commit/8b7d5d1f86a6fc4574086c0bca4f22b355dee8a5/bootloader/lk2nd/README.md#L8-L30) document a stock bootloader crash when the QCDT entries lack the CPU nodes it expects. Check the [loader validation rules](https://code.luxferre.top/luxferre/bananarchy/src/commit/8b7d5d1f86a6fc4574086c0bca4f22b355dee8a5/bootloader/lk2nd/README.md#L235-L259) for the shared `0x14b` DTB, CPU nodes and GC9305 v2 panel stream. Linux separately needs [`qcom-msm8905-nokia-beatles.dtb`](https://code.luxferre.top/luxferre/bananarchy/src/commit/8b7d5d1f86a6fc4574086c0bca4f22b355dee8a5/devices/nokia-beatles/qcom-msm8905-nokia-beatles.dts). Compare final memory reservations, enabled CPUs, boot arguments and initramfs bounds after loader adjustments. Establish the reference kernel and board combination before trying the 6.18 port. Keep the first test independent of the modem and cover panel.
+
+## RAM diagnostic
+
+Build in Linux or WSL with `bash scripts/dev.sh phone-probe`. This needs the [development dependencies](development.md), device-tree-compiler, cpio and zstd (or Python 3.14). The [pinned inputs](../board/nokia-beatles/inputs.sha256) combine Bananarchy's known 6.12.1-msm8916 kernel and Nokia DTB with matching ARMv7 modules from the postmarketOS package. The virtual board continues to use 6.18 LTS.
+
+The output `out/nokia-beatles/OpenFlip-nokia-beatles-ram-test.img` is a short-lived boot test. **Never install it in boot or recovery.** It lacks a normal root filesystem. Its initramfs mounts only virtual filesystems, starts the display and input probes, reports counters on USB serial and requests shutdown after about two minutes. The cover panel, radio and systemd are outside this test.
+
+On a host with a supported temporary boot route, run `scripts/watch-phone.ps1` in Windows PowerShell. It looks for one Linux USB serial gadget (1d6b:0104). Disconnect unrelated gadgets with the same USB ID. Expect an OpenFlip splash, then a diagnostic screen. Check for `OPENFLIP_RAM nokia-beatles`, zero module failures, display success and key / lid counters that change on command. Verify that stock firmware can boot again afterwards. Use `-SelfTest` to exercise the monitor offline.
+
+## Verify the Linux handoff
+
+The first version reused the stock addresses. The pinned 6.12.1 kernel expands to 20,329,740 bytes starting at `0x80008000`. Its runtime footprint including BSS ends at `0x813c1258` exclusive, according to the matching System.map. That covers the entire old RAM disk. A 42,189-byte DTB at the old tags address would also extend into the kernel. Actual loaders can relocate either component, so this analysis applies to a loader using the declared addresses.
+
+| Component | Old header | Revised RAM test |
+| --- | --- | --- |
+| Kernel | `0x80008000` | `0x80008000` |
+| Device tree | `0x80000100` | `0x83000000` |
+| Initial RAM disk | `0x81000000` | `0x84000000` |
+
+The first fixed reservation in this DTB starts at `0x87a00000`. The revised header deliberately differs from the factory layout. It has booted through diagnostic lk2nd on the TA-1168. Direct stock-loader compatibility remains unconfirmed. The embedded kernel has both `CONFIG_ATAGS` and `CONFIG_ARM_APPENDED_DTB` disabled. The loader must place the DTB in intact RAM, supply the final initramfs bounds under `/chosen` and pass the DTB address in ARM register r2. Verify the effective addresses if a loader overrides them.
+
+The diagnostic build runs two separate tests.
+
+1. [The memory test](../tests/phone-handoff.py) runs the real handset zImage decompressor on QEMU VExpress A15, an ARMv7 machine with the same RAM base. It checks the entry address and r2, then compares the expanded kernel, DTB and RAM disk byte for byte. Restoring only the old RAM disk address in a test copy reproduced corruption. The revised image passed with `OPENFLIP_DECOMPRESS_OK`. This exercise stops before Linux initialises hardware. It does not simulate stock firmware or a Qualcomm loader.
+2. The virtual Cortex-A7 board runs the same RAM filesystem under the virtual-board kernel. It requires `OPENFLIP_INPUT_OK`, `OPENFLIP_DISPLAY_OK`, `OPENFLIP_PROBE_OK` and clean poweroff. The physical USB and input checks run separately on the handset.
+
+Only a live `OPENFLIP_RAM nokia-beatles` report from the development handset confirms that its kernel reached our initial userspace over USB.

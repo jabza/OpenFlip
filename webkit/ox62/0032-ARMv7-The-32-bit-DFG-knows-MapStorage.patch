@@ -1,0 +1,81 @@
+From cc88764bf85baab916417036a40ff84d727494e0 Mon Sep 17 00:00:00 2001
+From: Wren <wren@localhost>
+Date: Thu, 31 Dec 2026 23:20:45 +0000
+Subject: [PATCH] [ARMv7] The 32-bit DFG knows MapStorage
+
+for (const x of map) and for (const x of set) killed the process as soon as
+the function around them got to the DFG: iterator_open's fast path for a map
+or a set makes a MapStorage node on every machine, and only the 64-bit
+backend had it. ("DFG ASSERTION FAILED: unexpected node in DFG backend")
+
+On 32-bit the empty value isn't a null pointer, so a map without storage has
+to be spelled out.
+
+The mistake and its remedy are from robin-webos
+(github.com/mihai2mn/robin-webos), the hunk "compileMapStorage" of
+buildroot-external/patches/wpewebkit/2.54.3/0015-jsc-32bit-jit-and-dfg-build-on-2.54.patch,
+under the licences of the files it changes. Here it stands in
+DFGSpeculativeJIT32_64.cpp, beside the other nodes with two halves.
+---
+ .../dfg/DFGSpeculativeJIT32_64.cpp            | 34 ++++++++++++++++++-
+ 1 file changed, 33 insertions(+), 1 deletion(-)
+
+diff --git a/Source/JavaScriptCore/dfg/DFGSpeculativeJIT32_64.cpp b/Source/JavaScriptCore/dfg/DFGSpeculativeJIT32_64.cpp
+index 1624d42a21e..9ae45806c0e 100644
+--- a/Source/JavaScriptCore/dfg/DFGSpeculativeJIT32_64.cpp
++++ b/Source/JavaScriptCore/dfg/DFGSpeculativeJIT32_64.cpp
+@@ -4046,6 +4046,10 @@ void SpeculativeJIT::compile(Node* node)
+         compileIsEmptyStorage(node);
+         break;
+ 
++    case MapStorage:
++        compileMapStorage(node);
++        break;
++
+     case MapStorageOrSentinel:
+         compileMapStorageOrSentinel(node);
+         break;
+@@ -4640,7 +4644,6 @@ void SpeculativeJIT::compile(Node* node)
+     case InByValMegamorphic:
+     case MultiGetByVal:
+     case MultiPutByVal:
+-    case MapStorage:
+     case ArrayShift:
+     case ArrayUnshift:
+         DFG_CRASH(m_graph, node, "unexpected node in DFG backend");
+@@ -5759,6 +5762,35 @@ void SpeculativeJIT::compileNewResolvedPromise(Node* node)
+     cellResult(resultGPR, node);
+ }
+ 
++void SpeculativeJIT::compileMapStorage(Node* node)
++{
++    SpeculateCellOperand map(this, node->child1());
++    GPRTemporary resultTag(this);
++    GPRTemporary resultPayload(this);
++
++    GPRReg mapGPR = map.gpr();
++    GPRReg resultTagGPR = resultTag.gpr();
++    GPRReg resultPayloadGPR = resultPayload.gpr();
++
++    if (node->child1().useKind() == MapObjectUse) {
++        speculateMapObject(node->child1(), mapGPR);
++        loadPtr(Address(mapGPR, JSMap::offsetOfStorage()), resultPayloadGPR);
++    } else if (node->child1().useKind() == SetObjectUse) {
++        speculateSetObject(node->child1(), mapGPR);
++        loadPtr(Address(mapGPR, JSSet::offsetOfStorage()), resultPayloadGPR);
++    } else
++        RELEASE_ASSERT_NOT_REACHED();
++
++    // A map that never held anything has no storage. A null pointer is the empty value on 64-bit
++    // only, so say it here.
++    move(TrustedImm32(JSValue::CellTag), resultTagGPR);
++    Jump hasStorage = branchTestPtr(NonZero, resultPayloadGPR);
++    move(TrustedImm32(JSValue::EmptyValueTag), resultTagGPR);
++    hasStorage.link(this);
++
++    jsValueResult(resultTagGPR, resultPayloadGPR, node);
++}
++
+ #endif
+ 
+ } } // namespace JSC::DFG

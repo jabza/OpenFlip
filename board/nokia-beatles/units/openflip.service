@@ -1,0 +1,18 @@
+[Unit]
+Description=OpenFlip development shell
+DefaultDependencies=no
+Requires=dbus.service
+After=dbus.service
+SuccessAction=poweroff-force
+FailureAction=poweroff-force
+
+[Service]
+Type=exec
+ExecStartPre=/usr/bin/dbus-send --system --print-reply --dest=org.freedesktop.DBus /org/freedesktop/DBus org.freedesktop.DBus.ListNames
+ExecStart=/bin/openflip-shell --handset
+StandardOutput=null
+StandardError=null
+NoNewPrivileges=yes
+CapabilityBoundingSet=
+RuntimeMaxSec=315s
+TimeoutStopSec=3s

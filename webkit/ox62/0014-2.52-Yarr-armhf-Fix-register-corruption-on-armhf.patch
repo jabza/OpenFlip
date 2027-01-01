@@ -1,0 +1,39 @@
+From 9a04b20bde472382f25a6a61d7fa805275adc20f Mon Sep 17 00:00:00 2001
+From: Angelos Oikonomopoulos <angelos@igalia.com>
+Date: Wed, 9 Dec 2026 06:34:29 -0800
+Subject: [PATCH] [2.52][Yarr][armhf] Fix register corruption on armhf
+ https://bugs.webkit.org/show_bug.cgi?id=329555
+
+Reviewed by Justin Michaud.
+
+The #else branch uses regT0 (a callee register) as scratch before saving
+it. Handle this in an ARM_THUMB2 path instead.
+
+Canonical link: https://commits.webkit.org/305877.1209@webkitglib/2.52
+
+(cherry picked from commit dbc43f1197623e416724c1259ef4e882ceb78b59)
+---
+ Source/JavaScriptCore/yarr/YarrJIT.cpp | 9 +++++++++
+ 1 file changed, 9 insertions(+)
+
+diff --git a/Source/JavaScriptCore/yarr/YarrJIT.cpp b/Source/JavaScriptCore/yarr/YarrJIT.cpp
+index 865a2fc3598..704d085fdb3 100644
+--- a/Source/JavaScriptCore/yarr/YarrJIT.cpp
++++ b/Source/JavaScriptCore/yarr/YarrJIT.cpp
+@@ -6719,7 +6719,16 @@ class YarrGenerator final : public YarrJITInfo {
+             size_t stackSizeForCalleeSaves = WTF::roundUpToMultipleOf<stackAlignmentBytes()>(m_calleeSaves.registerCount() * sizeof(UCPURegister));
+ #if CPU(X86_64) || CPU(ARM64)
+             m_jit.subPtr(GPRInfo::callFrameRegister, CCallHelpers::TrustedImm32(stackSizeForCalleeSaves), MacroAssembler::stackPointerRegister);
++#elif CPU(ARM_THUMB2)
++            // ARMv7 sub can't use SP as the destination, so use LR as a
++            // temporary. Can't use regT0 like below since it's hasn't been
++            // saved by emitSaveCalleeSavesFor yet and can't save the callee
++            // saves until we've adjusted SP (no red zone).
++            ASSERT(!m_calleeSaves.find(MacroAssembler::linkRegister));
++            m_jit.subPtr(GPRInfo::callFrameRegister, CCallHelpers::TrustedImm32(stackSizeForCalleeSaves), MacroAssembler::linkRegister);
++            m_jit.move(MacroAssembler::linkRegister, MacroAssembler::stackPointerRegister);
+ #else
++            ASSERT(!m_calleeSaves.find(MacroAssembler::regT0));
+             m_jit.subPtr(GPRInfo::callFrameRegister, CCallHelpers::TrustedImm32(stackSizeForCalleeSaves), m_regs.regT0);
+             m_jit.move(m_regs.regT0, MacroAssembler::stackPointerRegister);
+ #endif

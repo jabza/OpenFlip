@@ -1,0 +1,255 @@
+// Printable ASCII. Spaces outside the mark are transparent.
+const marks = [
+  {
+    title: "Brick",
+    splash: `             ##M
+             #H*
+             #H*
+             #H*
+             #H*
+            HXX%*
+ @@@@@@@@@@@@@@@@#M
+@################H:%x
+@##MMHHHHHHHHHMMMX:%x-
+@##x::::::::::xMMX:%x-
+@##MMHHHHHHHHHMMMX:%x-
+@##x::::::::::xMMX:%x-
+@##MMHHHHHHHHHMMMX:%x-
+@##x::::::::::xMMX:%x-
+@##MMHHHHHHHHHMMMX:%x-
+@##MMMMMMMMMMHHHHX:%x-
+@#..............HX:%x-
+@#.XMMHHHHHXX%*.HX:%x-
+@#.MMHHHHHXX%**.HX:%x-
+@#..............HX:%x-
+@#MMMMMMHHHHHHHHHX:%x-
+@#MMMMMMHHHHHHHHHX:%x-
+@#M:::MM:::HH:::HX:%x-
+@#M...MM...HH...HX:%x-
+@#M===MM===HH===HX:%x-
+@#MMMMMHHHHHHHXXXX:%x-
+@#M:::MM:::HH:::HX:%x-
+@#M...MM...HH...HX:%x-
+@#M===MM===HH===HX:%x-
+@#MMMMMHHHHHHHXXXX:%x-
+@#M:::MM:::HH:::HX:%x-
+@#M...MM...HH...HX:%x-
+@#M===MM===HH===HX:%x-
+@#MMMMMHHHHHHHXXXX:%x-
+@#M:::MM:::HH:::HX:%x-
+@#M...MM...HH...HX:%x-
+@#M===MM===HH===HX:%x-
+@#MMMMMHHHHHHHXXXX:%x-
+@#MMMMMHHHHHHHXXXX:%x-
+@X%%%%%%%%%%%%%%%x:%x-
+@HMMMMMHHHHHHXXXXX:%x-
+@HMMMMMHHHHHHXXXXX:%x-
+@HMMM::::::::XXXXX:%x-
+@HMMMMMHHHHHHXXXXX:%x-
+ MMMMMMHHHHHHXXXX+::`,
+    icon: `     #*
+     #*
+@MMMH#%+
+#=---H%+
+#MMMMH%+
+#-----*+
+#xHHHx*+
+#-----*+
+#M M M%+
+#MMMMH%+
+#M M M%+
+#MMMMH%+
+#M M M%+
+#MMMMH%+
+#H---X%+
+ %%%%x*`
+  },
+  {
+    title: "Vector",
+    splash: `                                 #
+                                @###
+                               @@M%#
+                             M@@M%%
+                           @MMMM%%
+                          @@@Mxxx
+                         @@.@@@xx
+                        @@....@@%%%
+                       @@......@@@%%
+                      @@.........@@%%%
+                     @@..MM...xx..@@@%%
+                    @@..MMMM...xx...@@%%%
+                   @@..MMMMMMM..xx...@@@%%
+                  @@..MMMMMMMMM........@@%%%
+                 @@..MMMMMM@@@@@@......%@:x+
+                @@....@@@@@@@@@@@@....%%:x+
+               @@H.....@@@@@@@#####..%%:x+
+              @@:HHH.....#########..%%:x+
+             @@#:::HH.....#######..%%:x+
+            @@M###::HHH.....####..%%:x+
+           @@MMHX##:::HH.....##..%%:x+
+          @@MMHXXX###::HHH......%%:x+
+         @@MMHXXXXX%##:::HH....%%:x+
+        @@MMHXXXXX%%%###::HHH.%%:x+
+       @@MMHXXXXX%%%%xx##:::H%%:x+
+      @@MMHXXXXX%%%%xxxx###:%%:x+
+     @@MMHXXXXX%%%%xxxxx*+#%%:x+
+    @@MMHXXXXX%%%%xxxxx*++%%:x+
+   @@MMHXXXXX%%%%xxxxx*++%%:x+
+  @@MMHXXXXX%%%%xxxxx*++%%:x+
+ @@MMHXXXXX%%%%xxxxx*++%%:x+
+@@MMHXXXXX%%%%xxxxx*++%%:x+
+@%MHXXXXX%%%%xxxxx*++%%:x+
+ %%%XXX..%%%xxxxx*++%%:x+
+   %%XX%..%xxxxx*++%%:x+
+    %%%%%..xxxx*++%%:x+
+      %%%xxxxx*++%%:x+
+       %%%xxx*++%%:x+
+         %%x*++%%:x+
+          %%%+%%:x+
+            %%%:x+
+             %:x+`,
+    icon: `         @x
+        @x
+       @x
+      @##x
+     @...#Hx
+    @..H...#x
+   @..M##x..x
+  @#*..##..x
+  @MH#*...x
+ @MHHx#M+x
+@MHHxx*xx
+@HHxx*xx
+ #xx*xx
+  %*xx
+   xx`
+  },
+  {
+    title: "Pocket",
+    splash: `             ##
+           ##%+
+           @M%%+
+            @M%+
+            @M%%xx
+             Mxxxx
+            MMxx@@@%*
+             @@@##H%*=
+          @@@######H%*
+       @@@####..###H%*=
+    @@@####...######H%*
+@@@@####...####..###H%*=
+ @####..####...####..H%*
+ @@######...####...X.H%*=
+  @####..####...XXXXX.H%*
+  @@######...MM#XXXXX.H%*=
+   @###...%%MM#XXXXXXX.H%*
+   @@..%%%%MMM#XXXXXXX.H%*=
+    @.%%%%%MMM#XXXXXXXX.H%*
+    @@.%%%%MM#XXXXXXXX..H%*=
+     @.%%%MMM#XXXXX....MMH%*
+     @@.%%MMMXXX....MMM..H%*=
+      @.%%MM#....MMM....##H%*
+      @@.M....MMM......#HHH%*=
+       @...MMM....##...HH..H%*
+       @@MM......#HH.....##H%*=
+        @...##...HH.....##HHH%*
+        @@.#HH.....##....H..H%*=
+         @.HH.....##HH.....##H%*
+         @@..##....H......#HHH%*=
+          @.##HH.....##...HH..H%*
+          @@.H......#HH.....##H%*=
+           @...##...HH.....##HHH%*
+           @@.#HH.....##....H..H%*=
+            @.HH.....##HH.......H%*
+            @@..##....H.........H%*=
+             @.##HH............HHH%*
+             @@.H...........HHH
+              @..........HHH
+              @@......HHH
+               @...HHH
+               @@HH`,
+    icon: `      @x
+      Mx
+      Mx
+@######H*
+#H....HH*
+ #MHMMM%x
+ #......x
+ #.%M##.x
+  #.HHHx.x
+  #......x
+  #.# # #x
+  #......x
+   #.# # #x
+   #......x
+   #MMMMMMx
+    XHHH%*`
+  },
+  {
+    title: "Studio",
+    splash: `    ###
+    @M%#
+    @M%+
+    @M%+
+    @M%+
+    @M%+M
+    @M%+MMMM
+  XX@M%+XXMMMMM
+@XXXMM%+XXXXXMMMMM
+@@@@MxxxXXXXXXXXMMMMM
+@MMM@@@xxXXXXXXXXXXMMMMM
+@MMMMMM@@@XXXXXXXXXXXXMM+
+@MMMM==HHH@@@XXXXXXXXX:++
+@...MMM===HHX@@@XXXXxx:++
+@.##...HHH===XXX@@::xx:++
+@.#####...HHXXXXX%::xx:++
+@.######MM...XXXX%::xx:++
+@.####MMMXXXX...X%::xx:++
+@.###MMMXXXXXXXX.%::xx:++
+@...MMXXXXXXXXXX.%::xx:++
+@MMM...XXXXXXXXX.%::xx:++
+@...MMM...XXXXXX.%::xx:++
+@.##...HHH...XXX.%::xx:++
+@.%%#.....HHX....%::xx:++
+@...%...##...XXX.%::xx:++
+@.##....%%#.....X%::**:++
+@.%%#.....%...##.%::**:++
+@...%...##....%%#%::**:++
+@@@@....%%#.....%%::**:++
+@###@@@...%...##.%::**:++
+@###MMM@@@....%%#%::**:++
+@###MMMHHX@@@...%%::**:++
+@###MMMHHXXX%@@@.%::**:++
+@###MMMHHXXX%%xx@%::**:++
+@###MMMHHXXX%%xxx%::**:++
+@###MMMHHXXX%%xxx%::**:++
+@###MMMHHXXX%%xxx%::**:++
+@###MMMHHXXX%%xxx%::**:++
+@###MM:HHXXX%%xxx%::**:++
+@###MM:HH:XX%%xxx%::**:++
+@###MM:HH:XX:%xxx%::**:++
+@###MMMHH:XX:%xxx%::**:++
+ %%%MMMHHXXX:%xxx%::**:++
+    %%%HHXXX%%xxx%::**:++
+       %%%XX%%xxx%::**:++
+          %%%%xxx%::**:+
+             %%%x%::**
+                %%::`,
+    icon: `  @x
+  @x
+ #M##x
+@MMM##Mx
+#..MHMx*
+#Mx..Mx*
+#HMM..x*
+#..XMHx*
+#.#...x*
+#...#.x*
+@MH...x*
+#HXMHMx*
+#HXXx%x*
+#HXXx%x*
+  XXx%x*
+    x%x`
+  }
+];

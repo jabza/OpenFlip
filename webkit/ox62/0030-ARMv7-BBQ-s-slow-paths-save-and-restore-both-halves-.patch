@@ -1,0 +1,113 @@
+From 5ae347ee7c3426a3273eb07c53ec51ebbb1cb4d8 Mon Sep 17 00:00:00 2001
+From: Claude <noreply@anthropic.com>
+Date: Thu, 31 Dec 2026 22:48:37 +0000
+Subject: [PATCH] [ARMv7] BBQ's slow paths save and restore both halves of
+ 64-bit values
+
+The write barrier's slow path spills whatever is bound to a register. A 64-bit
+value is bound to two on 32-bit, and both were stored as if each were the
+whole value. (2.52's write barrier flushed everything on the fast path.)
+
+Co-Authored-By: Claude Opus 5.6 <noreply@anthropic.com>
+Claude-Session: https://claude.ai/code/session_01LMMM5wmr2rLW8hDRFUB5JJ
+---
+ Source/JavaScriptCore/wasm/WasmBBQJIT.cpp | 41 ++++++++++++++++++++---
+ Source/JavaScriptCore/wasm/WasmBBQJIT.h   |  8 ++++-
+ 2 files changed, 44 insertions(+), 5 deletions(-)
+
+diff --git a/Source/JavaScriptCore/wasm/WasmBBQJIT.cpp b/Source/JavaScriptCore/wasm/WasmBBQJIT.cpp
+index 775a600291e..31350cf9626 100644
+--- a/Source/JavaScriptCore/wasm/WasmBBQJIT.cpp
++++ b/Source/JavaScriptCore/wasm/WasmBBQJIT.cpp
+@@ -4311,6 +4311,22 @@ void BBQJIT::RegisterBindings::dump(PrintStream& out) const
+         out.print("]");
+ }
+ 
++BBQJIT::RegisterBindings BBQJIT::copyBindings()
++{
++    RegisterBindings bindings { m_gprAllocator.copyBindings(), m_fprAllocator.copyBindings() };
++#if USE(JSVALUE32_64)
++    for (unsigned i = 0; i < bindings.m_gprBindings.size(); ++i) {
++        Value value = bindings.m_gprBindings[i].toValue();
++        if (value.isNone())
++            continue;
++        Location location = locationOf(value);
++        if (location.isGPR2() && location.asGPRhi() == static_cast<GPRReg>(i))
++            bindings.m_highHalves.add(location.asGPRhi(), IgnoreVectors);
++    }
++#endif
++    return bindings;
++}
++
+ void BBQJIT::slowPathSpillBindings(const RegisterBindings& bindings)
+ {
+     for (unsigned i = 0; i < bindings.m_fprBindings.size(); ++i) {
+@@ -4322,8 +4338,13 @@ void BBQJIT::slowPathSpillBindings(const RegisterBindings& bindings)
+     // FIXME: These should be store load pairs.
+     for (unsigned i = 0; i < bindings.m_gprBindings.size(); ++i) {
+         Value value = bindings.m_gprBindings[i].toValue();
+-        if (!value.isNone())
+-            emitStore(value.type(), Location::fromGPR(static_cast<GPRReg>(i)), canonicalSlot(value));
++        if (value.isNone())
++            continue;
++#if USE(JSVALUE32_64)
++        m_jit.store32(static_cast<GPRReg>(i), slotOfHalf(bindings, value, static_cast<GPRReg>(i)));
++#else
++        emitStore(value.type(), Location::fromGPR(static_cast<GPRReg>(i)), canonicalSlot(value));
++#endif
+     }
+ }
+ 
+@@ -4338,11 +4359,23 @@ void BBQJIT::slowPathRestoreBindings(const RegisterBindings& bindings)
+     // FIXME: These should be store load pairs.
+     for (unsigned i = 0; i < bindings.m_gprBindings.size(); ++i) {
+         Value value = bindings.m_gprBindings[i].toValue();
+-        if (!value.isNone())
+-            emitLoad(value.type(), canonicalSlot(value), Location::fromGPR(static_cast<GPRReg>(i)));
++        if (value.isNone())
++            continue;
++#if USE(JSVALUE32_64)
++        m_jit.load32(slotOfHalf(bindings, value, static_cast<GPRReg>(i)), static_cast<GPRReg>(i));
++#else
++        emitLoad(value.type(), canonicalSlot(value), Location::fromGPR(static_cast<GPRReg>(i)));
++#endif
+     }
+ }
+ 
++#if USE(JSVALUE32_64)
++MacroAssembler::Address BBQJIT::slotOfHalf(const RegisterBindings& bindings, Value value, GPRReg gpr)
++{
++    return canonicalSlot(value).asAddress().withOffset(bindings.m_highHalves.contains(gpr, IgnoreVectors) ? 4 : 0);
++}
++#endif
++
+ template<typename Args>
+ void BBQJIT::saveValuesAcrossCallAndPassArguments(const Args& arguments, const CallInformation& callInfo, const RTT& signature)
+ {
+diff --git a/Source/JavaScriptCore/wasm/WasmBBQJIT.h b/Source/JavaScriptCore/wasm/WasmBBQJIT.h
+index de2906a00a0..6c7ac27c75f 100644
+--- a/Source/JavaScriptCore/wasm/WasmBBQJIT.h
++++ b/Source/JavaScriptCore/wasm/WasmBBQJIT.h
+@@ -497,8 +497,11 @@ public:
+         // FIXME: We should really compress this since it's copied by slow paths to know how to restore the correct state.
+         GPRAllocator::RegisterBindings m_gprBindings { RegisterBinding::none() }; // Tables mapping from each register to the current value bound to it.
+         FPRAllocator::RegisterBindings m_fprBindings { RegisterBinding::none() };
++#if USE(JSVALUE32_64)
++        RegisterSet m_highHalves { }; // A 64-bit value is bound to two registers: these hold the high half.
++#endif
+     };
+-    RegisterBindings copyBindings() { return { m_gprAllocator.copyBindings(), m_fprAllocator.copyBindings() }; }
++    RegisterBindings copyBindings();
+ 
+     template<unsigned GPRs, unsigned FPRs>
+     class ScratchScope {
+@@ -2109,6 +2112,9 @@ public:
+ 
+     void slowPathSpillBindings(const RegisterBindings&);
+     void slowPathRestoreBindings(const RegisterBindings&);
++#if USE(JSVALUE32_64)
++    MacroAssembler::Address slotOfHalf(const RegisterBindings&, Value, GPRReg);
++#endif
+     void NODELETE restoreValuesAfterCall(const CallInformation&);
+ 
+     template<size_t N>

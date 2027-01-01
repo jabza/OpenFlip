@@ -1,0 +1,20 @@
+# Generated images, local SDKs and download cache
+/out/
+/logs/
+/log.txt
+/build/
+/dl/
+/.cache/
+__pycache__/
+*.pyc
+
+# Device backups and signing material stay local
+/private/
+/backups/
+/recovery/
+*.bin
+*.raw
+*.dump
+*.img
+*.key
+*.pem

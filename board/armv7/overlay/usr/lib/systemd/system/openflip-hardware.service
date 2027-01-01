@@ -1,0 +1,13 @@
+[Unit]
+Description=Record the OpenFlip boot hardware profile
+After=systemd-udev-trigger.service
+
+[Service]
+Type=oneshot
+ExecStart=/bin/sh /usr/libexec/openflip/hardware.sh
+RemainAfterExit=yes
+RuntimeDirectory=openflip
+NoNewPrivileges=yes
+ProtectSystem=strict
+ProtectHome=yes
+ProtectKernelTunables=yes

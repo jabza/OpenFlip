@@ -1,0 +1,69 @@
+<!doctype html>
+<meta charset="utf-8">
+<title>OpenFlip — ASCII handset studies</title>
+<style>
+@font-face{font-family:VT;src:url('../../simulator/fonts/VT323-Regular.ttf')}
+*{box-sizing:border-box}
+body{background:#18191a;color:#efefef;margin:0;padding:26px 26px 24px;font-family:'Segoe UI',Arial,sans-serif;width:max-content}
+main{display:flex;gap:18px}
+section{width:240px}
+h2{display:flex;align-items:baseline;font-size:19px;margin:0 0 14px;letter-spacing:-.3px;line-height:24px;font-weight:500}
+b{color:white;font:22px VT;border-right:1px solid #535353;padding:0 12px 0 2px;margin:0 12px 0 0}
+.screen,.status,.zoom{position:relative;background:#000;color:#fff;filter:grayscale(1)}
+.screen{width:240px;height:320px}
+pre{margin:0;position:absolute;left:0;right:0;text-align:center;font:700 11px/9px Consolas,monospace;white-space:pre}
+pre span{display:inline-block;width:6.5px;text-align:center}
+.version{color:#b5b5b5;font:18px/18px VT;position:absolute;bottom:17px;width:100%;display:flex;align-items:center;justify-content:center}
+.version:after{content:'';width:7px;height:13px;margin-left:3px;background:white}
+.status{height:26px;display:flex;align-items:center;margin-top:12px;padding:0 9px}
+.time{position:absolute;left:0;width:100%;text-align:center;color:#d3d3d3;font:16px VT}
+.sig{margin-left:auto;height:10px;display:flex;gap:2px;align-items:end}
+.sig i{width:2px;height:100%;background:#ddd}
+.battery{width:17px;height:9px;border:1px solid #ddd;position:relative;margin-left:8px}
+.battery:before{content:'';position:absolute;inset:1px 3px 1px 1px;background:#ddd}
+.battery:after{content:'';position:absolute;left:16px;top:2px;width:2px;height:3px;background:#ddd}
+.zoom{margin-top:1px;height:124px;display:flex;align-items:center;justify-content:center}
+.zoom canvas{image-rendering:pixelated;width:144px;height:96px}
+small{position:absolute;bottom:9px;right:10px;color:#a1a1a1;font:11px Consolas,monospace}
+.cover .screen{height:240px}
+.cover pre{font:700 9px/7px Consolas,monospace}
+.cover pre span{width:5.5px}
+.cover .status,.cover .zoom{display:none}
+</style>
+<main></main>
+<script src="marks.js"></script>
+<script>
+const tone = {'@':255,'#':231,'%':184,'*':162,'+':127,'=':108,'-':98,':':82,'.':65};
+const cover = location.search === '?cover';
+if (cover) document.body.classList.add('cover');
+function grey(n){return 'rgb('+n+','+n+','+n+')'}
+marks.forEach(({title,splash,icon},i)=>{
+  const section=document.createElement('section');
+  section.innerHTML='<h2><b>'+('ABCD'[i])+'</b>'+title+'</h2><div class="screen"><pre></pre><div class="version">OpenFlip 1.0.0-dev</div></div><div class="status"><canvas width="24" height="16"></canvas><span class="time">12:01</span><span class="sig"><i style="height:25%"></i><i style="height:50%"></i><i style="height:75%"></i><i></i></span><span class="battery"></span></div><div class="zoom"><canvas width="24" height="16"></canvas><small>6×</small></div>';
+  const pre=section.querySelector('pre'), lines=splash.split('\n'), width=Math.max(...lines.map(row=>row.length));
+  pre.style.top=Math.round(((cover?204:278)-lines.length*(cover?7:9))/2)+'px';
+  lines.forEach((row,y)=>{
+    for(const [x,c] of [...row.padEnd(width)].entries()){
+      const span=document.createElement('span');
+      const t=tone[c]??220;
+      const light=i===3 ? (c==='.'||c==='-'?216:c==='%'||c==='#'?100:245) :
+         i===2 && '01'.includes(c) ? 105 :
+         Math.round(t*(1-.32*x/width-.10*y/lines.length));
+      span.style.color=grey(light);
+      span.textContent=c;
+      pre.append(span);
+    }
+    pre.append('\n');
+  });
+  const mini=icon.split('\n'), offset=Math.floor((24-Math.max(...mini.map(row=>row.length)))/2);
+  section.querySelectorAll('canvas').forEach(canvas=>{
+    const ctx=canvas.getContext('2d');
+    mini.forEach((row,y)=>[...row].forEach((c,x)=>{
+      if(c===' ')return;
+      ctx.fillStyle=grey(tone[c]);
+      ctx.fillRect(x+offset,y,1,1);
+    }));
+  });
+  document.querySelector('main').append(section);
+});
+</script>

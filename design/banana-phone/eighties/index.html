@@ -1,0 +1,78 @@
+<!doctype html>
+<meta charset="utf-8">
+<title>OpenFlip — 1980s phone studies</title>
+<style>
+@font-face{font-family:VT;src:url('../../../simulator/fonts/VT323-Regular.ttf')}
+*{box-sizing:border-box}
+body{background:#18191a;color:#efefef;margin:0;padding:26px 26px 24px;font-family:'Segoe UI',Arial,sans-serif;width:max-content}
+main{display:flex;gap:18px}
+section{width:240px}
+h2{display:flex;align-items:baseline;font-size:19px;margin:0 0 14px;letter-spacing:-.3px;line-height:24px;font-weight:500}
+b{color:white;font:22px VT;border-right:1px solid #535353;padding:0 12px 0 2px;margin:0 12px 0 0}
+.screen,.status,.zoom{position:relative;background:#000;color:#fff;filter:grayscale(1)}
+.screen{width:240px;height:320px}
+.art{display:block;position:absolute;image-rendering:pixelated}
+.version{color:#b5b5b5;font:18px/18px VT;position:absolute;bottom:17px;width:100%;display:flex;align-items:center;justify-content:center}
+.version:after{content:'';width:7px;height:13px;margin-left:3px;background:white}
+.status{height:26px;display:flex;align-items:center;margin-top:12px;padding:0 9px}
+.time{position:absolute;left:0;width:100%;text-align:center;color:#d3d3d3;font:16px VT}
+.sig{margin-left:auto;height:10px;display:flex;gap:2px;align-items:end}
+.sig i{width:2px;height:100%;background:#ddd}
+.battery{width:17px;height:9px;border:1px solid #ddd;position:relative;margin-left:8px}
+.battery:before{content:'';position:absolute;inset:1px 3px 1px 1px;background:#ddd}
+.battery:after{content:'';position:absolute;left:16px;top:2px;width:2px;height:3px;background:#ddd}
+.zoom{margin-top:1px;height:124px;display:flex;align-items:center;justify-content:center}
+.zoom canvas{image-rendering:pixelated;width:144px;height:96px}
+small{position:absolute;bottom:9px;right:10px;color:#a1a1a1;font:11px Consolas,monospace}
+.cover .screen{height:240px}
+.cover .status,.cover .zoom{display:none}
+</style>
+<main></main>
+<script src="marks.js"></script>
+<script>
+const cover = location.search === '?cover';
+if (cover) document.body.classList.add('cover');
+
+// The same ASCII rows fit both screens. Each glyph uses three bits per scanline.
+// The cover font omits the last row, with no resampling or smoothing.
+const glyphs = {
+  '.':[0,0,0,2,0], ':':[0,2,0,2,0], '-':[0,0,7,0,0], '=':[0,7,0,7,0],
+  '+':[0,2,7,2,0], '*':[0,5,2,5,0], 'x':[5,2,2,5,0], '%':[5,1,2,4,5],
+  'X':[5,5,2,5,5], 'H':[5,5,7,5,5], 'M':[5,7,7,5,5], '#':[5,7,5,7,5],
+  '@':[7,5,7,4,7]
+};
+const ramp = ' .:-=+*x%XHM#@';
+const shades = [0,22,35,46,60,74,88,104,121,142,164,188,218,255];
+function grey(n){return 'rgb('+n+','+n+','+n+')'}
+
+function draw(canvas, source, mini) {
+  const ctx=canvas.getContext('2d');
+  const rows=source.split('\n');
+  const width=Math.max(...rows.map(line=>line.length));
+  const dx=mini?1:cover?3:4, dy=mini?1:cover?4:5;
+  const left=Math.floor((canvas.width-width*dx)/2);
+  const top=Math.floor((canvas.height-rows.length*dy)/2);
+  if(left<0 || top<0) throw Error('Artwork exceeds the canvas');
+  canvas.textContent=source;
+  rows.forEach((row,j)=>[...row].forEach((char,i)=>{
+    if(char===' ') return;
+    const shade=shades[ramp.indexOf(char)], x=left+i*dx, y=top+j*dy;
+    ctx.fillStyle=grey(mini?shade:Math.round(shade*.48));
+    ctx.fillRect(x,y,dx,dy);
+    if(mini) return;
+    ctx.fillStyle=grey(Math.min(255,Math.round(shade*1.18)));
+    for(let row=0;row<dy;row++) for(let col=0;col<3;col++){
+      if(glyphs[char][row] & (4>>col)) ctx.fillRect(x+col,y+row,1,1);
+    }
+  }));
+}
+marks.forEach(({title,splash,icon},i)=>{
+  const section=document.createElement('section');
+  section.innerHTML='<h2><b>'+('ABCD'[i])+'</b>'+title+'</h2><div class="screen"><canvas class="art" width="240" height="276"></canvas><div class="version">OpenFlip 1.0.0-dev</div></div><div class="status"><canvas width="24" height="16"></canvas><span class="time">12:01</span><span class="sig"><i style="height:25%"></i><i style="height:50%"></i><i style="height:75%"></i><i></i></span><span class="battery"></span></div><div class="zoom"><canvas width="24" height="16"></canvas><small>6×</small></div>';
+  const art=section.querySelector('.art');
+  if(cover) art.height=204;
+  draw(art,splash,false);
+  section.querySelectorAll('.status canvas,.zoom canvas').forEach(canvas=>draw(canvas,icon,true));
+  document.querySelector('main').append(section);
+});
+</script>

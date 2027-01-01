@@ -1,0 +1,36 @@
+# OpenFlip local testing kits
+
+**Simulation only. Never flash these files to a phone.** The two kits run independently on a PC. Keep them private. They have no handset drivers validated on a Nokia 2720 Flip and provide no real calls or emergency service.
+
+Extract the entire ZIP to a new folder. In Linux or WSL, run `sha256sum -c SHA256SUMS` from that folder to check the contents. These checksums detect accidental corruption. They do not authenticate a release.
+
+## OpenFlip-simulator.zip
+
+Open `index.html` in a desktop browser. If local storage is restricted, run `python -m http.server 2720 --bind 127.0.0.1` from the extracted folder and visit [the local simulator](http://127.0.0.1:2720).
+
+1. Press Enter to open Tools. Move down to Messages. Press F to close the lid, I to simulate a call, F to open, A to answer and Esc to end. Check that Messages remains selected.
+2. Press Esc to reach Home. Use E for Camera and Backspace to return. No photo is saved.
+3. Press Up from Home and select Matrix for code rain, One Bit for the stippled e-ink look or Minimal for quiet monochrome. Check that controls stay in the same place across all three.
+4. With no call active, click the top-left OpenFlip icon to replay the ASCII splash on the main screen. Press F to close the flip, then click the icon again to check the cover. If the cover is asleep, wake it with a volume key. Press F to reopen.
+5. In Tools, open Browser and type an address. OK previews the destination. **Open site** opens the real website in your desktop browser. The simulator has no embedded WPE engine.
+
+On Matrix Home, check that the date sits between Tools and Camera. Letters print in place and occasionally change. The pale yellow-green clock highlights fade with their own columns. Add `?rain=fall` to the simulator URL to compare moving letters at the same pace.
+
+Press F on Home. Rain should animate on the 240 × 240 cover for eight seconds, stop when it goes dark and start again with a volume key. Reduced motion keeps both screens still.
+
+Font licences are included in the `fonts/` folder. Reset clears simulator bookmarks and theme preferences.
+
+## OpenFlip-armv7-qemu.zip
+
+Use Linux or WSL with Bash, GNU coreutils and `qemu-system-arm`. In the extracted folder run these commands as a regular user.
+
+```sh
+bash scripts/qemu.sh "$PWD" early
+bash scripts/qemu.sh "$PWD" systemd
+```
+
+The first boot should report `OPENFLIP_EARLY_OK`. The second should report `OPENFLIP_LVGL_OK` and `OPENFLIP_SMOKE_OK`. Each test ends with a power-down and leaves a serial log in the extracted folder. The native display test runs in memory. It has no interactive window.
+
+## Rebuild from the checkout
+
+Run `python scripts/package-sim.py` for the browser kit. To include the separate ARM kit, run the early and smoke tests in Linux first, then `python3 scripts/package-sim.py --work "$HOME/.cache/openflip"`. The script writes ZIP files under `out/` and checks that each guest log passed and is at least as recent as its images.

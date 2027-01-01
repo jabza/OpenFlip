@@ -1,0 +1,553 @@
+From 4d11e4927ea0d19d70a338a2aa13282e0049723d Mon Sep 17 00:00:00 2001
+From: Angelos Oikonomopoulos <angelos@igalia.com>
+Date: Wed, 9 Dec 2026 06:20:05 -0800
+Subject: [PATCH] [2.52][JSC] Only use concurrent JIT when we can atomically
+ write 64-bits https://bugs.webkit.org/show_bug.cgi?id=331679
+
+Reviewed by Justin Michaud.
+
+When LPAE is available, rely on 64-bit writes being atomic (there's no
+other sensible implementation of the spec requirements). We can only do
+that for aligned addresses however, so introduce storePair32Aligned and
+use it (storeAndFence32 needs all added variants). All the paths for
+which we need atomicity are guaranteed to be aligned.
+
+When LPAE is not available, simply skip the invalid tag + barriers dance
+that costs a lot of performance and disable concurrent JIT instead.
+
+Canonical link: https://commits.webkit.org/305877.1204@webkitglib/2.52
+
+(cherry picked from commit 7c914e1b9d667e4ded5ab6a9d0407fa697848fe4)
+---
+ Source/JavaScriptCore/assembler/CPU.cpp       |  16 ++
+ Source/JavaScriptCore/assembler/CPU.h         |   9 +
+ .../assembler/MacroAssemblerARMv7.h           | 156 ++++++++++++++++++
+ Source/JavaScriptCore/jit/AssemblyHelpers.h   |  25 +--
+ .../jit/AssemblyHelpersSpoolers.h             |   4 +-
+ .../llint/LowLevelInterpreter.asm             |   4 +-
+ .../llint/LowLevelInterpreter32_64.asm        |  56 +++----
+ Source/JavaScriptCore/runtime/JSCJSValue.h    |  35 +---
+ Source/JavaScriptCore/runtime/Options.cpp     |   5 +
+ 9 files changed, 229 insertions(+), 81 deletions(-)
+
+diff --git a/Source/JavaScriptCore/assembler/CPU.cpp b/Source/JavaScriptCore/assembler/CPU.cpp
+index d6b5afd6845..3900ddc6369 100644
+--- a/Source/JavaScriptCore/assembler/CPU.cpp
++++ b/Source/JavaScriptCore/assembler/CPU.cpp
+@@ -31,6 +31,14 @@
+ #include <sys/sysctl.h>
+ #endif
+ 
++#if CPU(ARM_THUMB2) && OS(LINUX) && __has_include(<sys/auxv.h>)
++#include <asm/hwcap.h>
++#include <sys/auxv.h>
++#ifndef HWCAP_LPAE
++#define HWCAP_LPAE (1 << 20)
++#endif
++#endif
++
+ #if ENABLE(ASSEMBLER)
+ #include "MacroAssembler.h"
+ #endif
+@@ -186,4 +194,12 @@ bool isX86_64_AVX()
+ }
+ #endif
+ 
++#if CPU(ARM_THUMB2) && OS(LINUX) && __has_include(<sys/auxv.h>)
++bool isARMv7_LPAE()
++{
++    static const bool result = getauxval(AT_HWCAP) & HWCAP_LPAE;
++    return result;
++}
++#endif
++
+ } // namespace JSC
+diff --git a/Source/JavaScriptCore/assembler/CPU.h b/Source/JavaScriptCore/assembler/CPU.h
+index 9760eb057fd..089838de50e 100644
+--- a/Source/JavaScriptCore/assembler/CPU.h
++++ b/Source/JavaScriptCore/assembler/CPU.h
+@@ -128,6 +128,15 @@ constexpr bool isX86_64_AVX()
+ }
+ #endif
+ 
++#if CPU(ARM_THUMB2) && OS(LINUX) && __has_include(<sys/auxv.h>)
++JS_EXPORT_PRIVATE bool isARMv7_LPAE();
++#else
++constexpr bool isARMv7_LPAE()
++{
++    return false;
++}
++#endif
++
+ constexpr bool isRISCV64()
+ {
+ #if CPU(RISCV64)
+diff --git a/Source/JavaScriptCore/assembler/MacroAssemblerARMv7.h b/Source/JavaScriptCore/assembler/MacroAssemblerARMv7.h
+index d764ed66a9c..bd318e0522a 100644
+--- a/Source/JavaScriptCore/assembler/MacroAssemblerARMv7.h
++++ b/Source/JavaScriptCore/assembler/MacroAssemblerARMv7.h
+@@ -84,6 +84,15 @@ public:
+             return !(value & ~0x3fc);
+         }
+     };
++
++    struct AddressValidDoubleWordOffset : Address {
++        explicit AddressValidDoubleWordOffset(RegisterID base, int32_t offset = 0)
++            : Address(base, offset)
++        {
++            RELEASE_ASSERT(BoundsDoubleWordOffset::within(offset));
++        }
++        Address withOffset(int32_t) = delete;
++    };
+ #define DUMMY_REGISTER_VALUE(id, name, r, cs) 0,
+     static constexpr unsigned numGPRs = std::initializer_list<int>({ FOR_EACH_GP_REGISTER(DUMMY_REGISTER_VALUE) }).size();
+     static constexpr unsigned numFPRs = std::initializer_list<int>({ FOR_EACH_FP_REGISTER(DUMMY_REGISTER_VALUE) }).size();
+@@ -1682,6 +1691,110 @@ public:
+         storePair32(src1, src2, Address(armAddress.base, armAddress.u.offset));
+     }
+ 
++    void storePair32AlignedValidOffset(RegisterID src1, RegisterID src2, AddressValidDoubleWordOffset address)
++    {
++        m_assembler.strd(src1, src2, address.base, address.offset, true, false);
++    }
++
++    void storePair32Aligned(RegisterID src1, RegisterID src2, Address address)
++    {
++        if (BoundsDoubleWordOffset::within(address.offset))
++            m_assembler.strd(src1, src2, address.base, address.offset, true, false);
++        else {
++            RegisterID scratch = getCachedDataTempRegisterIDAndInvalidate();
++            storePair32AlignedValidOffset(src1, src2, eliminateOffset(address, scratch));
++            cachedDataTempRegister().invalidate();
++        }
++    }
++
++    void storePair32Aligned(RegisterID src1, RegisterID src2, RegisterID dest, TrustedImm32 offset)
++    {
++        storePair32Aligned(src1, src2, Address(dest, offset.m_value));
++    }
++
++    void storePair32Aligned(RegisterID src1, TrustedImm32 imm, Address address)
++    {
++        AddressValidDoubleWordOffset newAddress = setupAddressDoubleWord(address);
++        RELEASE_ASSERT(address.base == newAddress.base || newAddress.base == dataTempRegister);
++        RegisterID scratch = newAddress.base == dataTempRegister ? addressTempRegister : dataTempRegister;
++        move(imm, scratch);
++        storePair32AlignedValidOffset(src1, scratch, newAddress);
++    }
++
++    void storePair32Aligned(TrustedImm32 imm1, TrustedImm32 imm2, Address address)
++    {
++        AddressValidDoubleWordOffset newAddress = setupAddressDoubleWord(address);
++        RELEASE_ASSERT(address.base == newAddress.base || newAddress.base == dataTempRegister);
++        if (newAddress.base != dataTempRegister) {
++            // dataTempRegister is available.
++            move(imm1, dataTempRegister);
++            move(imm2, addressTempRegister);
++            storePair32AlignedValidOffset(dataTempRegister, addressTempRegister, newAddress);
++            return;
++        }
++        // Select a live register to use as scratch.
++        RegisterID extraScratch;
++        for (extraScratch = firstRegister(); extraScratch == address.base; extraScratch = static_cast<RegisterID>(extraScratch + 1))
++            { }
++        move32ToFloat(extraScratch, fpTempRegister);
++        move(imm1, extraScratch);
++        move(imm2, addressTempRegister);
++        storePair32AlignedValidOffset(extraScratch, addressTempRegister, newAddress);
++        moveFloatTo32(fpTempRegister, extraScratch);
++    }
++
++    void storePair32Aligned(TrustedImm32 imm1, TrustedImm32 imm2, BaseIndex address)
++    {
++        RegisterID scratch;
++        Address newAddress = setupAddressDoubleWord(address);
++        RELEASE_ASSERT(newAddress.base == addressTempRegister);
++        if (!BoundsDoubleWordOffset::within(newAddress.offset)) {
++            add32(TrustedImm32(address.offset), newAddress.base, newAddress.base);
++            invalidateCachedAddressTempRegister();
++            newAddress = Address(newAddress.base, 0);
++        }
++        // We have the final address in addressTempRegister, so we need to find
++        // an extra scratch reg. We can find it in the first 3 registers, since
++        // we only need to avoid the incoming BaseIndex registers and the
++        // temporaries are higher.
++        for (scratch = firstRegister(); (scratch == address.base) || (scratch == address.index); scratch = static_cast<RegisterID>(scratch + 1))
++            { }
++        move32ToFloat(scratch, fpTempRegister);
++        move(imm1, scratch);
++        move(imm2, dataTempRegister);
++        storePair32Aligned(scratch, dataTempRegister, newAddress);
++        moveFloatTo32(fpTempRegister, scratch);
++    }
++
++    void storePair32Aligned(RegisterID src1, RegisterID src2, BaseIndex address)
++    {
++        Address newAddress = setupAddressDoubleWord(address);
++        RELEASE_ASSERT(newAddress.base == addressTempRegister);
++
++        if (BoundsDoubleWordOffset::within(newAddress.offset)) {
++            m_assembler.strd(src1, src2, newAddress.base, newAddress.offset, true, false);
++            return;
++        }
++        AddressValidDoubleWordOffset validAddress = eliminateOffset(newAddress, dataTempRegister);
++        cachedDataTempRegister().invalidate();
++        storePair32AlignedValidOffset(src1, src2, validAddress);
++    }
++
++    void storePair32Aligned(RegisterID src1, TrustedImm32 imm, const void* address)
++    {
++        AddressValidDoubleWordOffset newAddress = setupAddressDoubleWord(AbsoluteAddress(address));
++        RELEASE_ASSERT(newAddress.base == addressTempRegister || newAddress.base == dataTempRegister);
++        RegisterID scratch = newAddress.base == addressTempRegister ? dataTempRegister : addressTempRegister;
++        move(imm, scratch);
++        storePair32AlignedValidOffset(src1, scratch, newAddress);
++    }
++
++    void storePair32Aligned(RegisterID src1, RegisterID src2, const void* address)
++    {
++        AddressValidDoubleWordOffset newAddress = setupAddressDoubleWord(AbsoluteAddress(address));
++        storePair32AlignedValidOffset(src1, src2, newAddress);
++    }
++
+     void transfer32(Address src, Address dest)
+     {
+         if (src == dest)
+@@ -4315,6 +4428,49 @@ protected:
+         return addressTempRegister;
+     }
+ 
++    AddressValidDoubleWordOffset setupAddressDoubleWord(AbsoluteAddress address, RegisterID scratch = addressTempRegister)
++    {
++        if (auto offset = absoluteAddressWithinShortOffset<BoundsDoubleWordOffset>(address, cachedAddressTempRegister()))
++            return AddressValidDoubleWordOffset(addressTempRegister, *offset);
++        if (auto offset = absoluteAddressWithinShortOffset<BoundsDoubleWordOffset>(address, cachedDataTempRegister()))
++            return AddressValidDoubleWordOffset(dataTempRegister, *offset);
++        move(TrustedImmPtr(address.m_ptr), scratch);
++        return AddressValidDoubleWordOffset(scratch);
++    }
++
++    // Can take addressTempRegister as base.
++    // May clobber dataTempRegister.
++    AddressValidDoubleWordOffset setupAddressDoubleWord(Address address)
++    {
++        if (BoundsDoubleWordOffset::within(address.offset))
++            return AddressValidDoubleWordOffset(address.base, address.offset);
++        eliminateOffset(address, dataTempRegister);
++        cachedDataTempRegister().invalidate();
++        return AddressValidDoubleWordOffset(dataTempRegister, 0);
++    }
++
++    // Can take {address,data}TempRegister in any position of the BaseIndex
++    // Clobbers addressTempRegister.
++    // Does not clobber dataTempRegister.
++    Address setupAddressDoubleWord(BaseIndex address)
++    {
++        RegisterID scratch = getCachedAddressTempRegisterIDAndInvalidate();
++        if (address.scale == TimesOne)
++            add32(address.base, address.index, scratch);
++        else {
++            ShiftTypeAndAmount shift { ARMShiftType::SRType_LSL, static_cast<unsigned>(address.scale) };
++            m_assembler.add(scratch, address.base, address.index, shift);
++        }
++        return Address(scratch, address.offset);
++    }
++
++    AddressValidDoubleWordOffset eliminateOffset(Address address, RegisterID target)
++    {
++        RELEASE_ASSERT(!BoundsDoubleWordOffset::within(address.offset));
++        add32(TrustedImm32(address.offset), address.base, target);
++        return AddressValidDoubleWordOffset(target, 0);
++    }
++
+     void moveFixedWidthEncoding(TrustedImm32 imm, RegisterID dst)
+     {
+         uint32_t value = imm.m_value;
+diff --git a/Source/JavaScriptCore/jit/AssemblyHelpers.h b/Source/JavaScriptCore/jit/AssemblyHelpers.h
+index dde84d431b7..e47ba6112f6 100644
+--- a/Source/JavaScriptCore/jit/AssemblyHelpers.h
++++ b/Source/JavaScriptCore/jit/AssemblyHelpers.h
+@@ -88,25 +88,12 @@ public:
+     void storeAndFence32(Tag&& tag, Payload&& payload, Dst&& dst)
+     {
+         static_assert(!PayloadOffset && TagOffset == 4, "Assumes little-endian system");
+-
+-        auto const finish = [&](auto&& tagDst) {
+-            if (Options::useConcurrentJIT()) {
+-                store32(TrustedImm32(JSValue::InvalidTag), tagDst);
+-                storeFence();
+-                store32(payload, dst);
+-                storeFence();
+-                store32(tag, tagDst);
+-            } else {
+-                store32(payload, dst);
+-                store32(tag, tagDst);
+-            }
+-        };
+-
+-        if constexpr (std::is_pointer_v<std::remove_reference_t<Dst>>) {
+-            void* tagAddr = reinterpret_cast<void*>(reinterpret_cast<uintptr_t>(dst) + TagOffset);
+-            finish(tagAddr);
+-        } else
+-            finish(dst.withOffset(TagOffset));
++        // CJIT is only enabled when LPAE is enabled (such as for armv8l). In this case,
++        // 64-bit aligned stores are atomic: https://developer.arm.com/documentation/ddi0406/c/Application-Level-Architecture/Application-Level-Memory-Model/Memory-types-and-attributes-and-the-memory-order-model/Atomicity-in-the-ARM-architecture
++        // > In an implementation that includes the Large Physical Address Extension
++        // ... The system designer must ensure that all writable memory locations that
++        // might be used to hold translations, such as bulk SDRAM, can be accessed with 64-bit single-copy atomicity.
++        storePair32Aligned(payload, tag, dst);
+     }
+ #endif
+ 
+diff --git a/Source/JavaScriptCore/jit/AssemblyHelpersSpoolers.h b/Source/JavaScriptCore/jit/AssemblyHelpersSpoolers.h
+index dc7b06df96c..3bb4d9a6863 100644
+--- a/Source/JavaScriptCore/jit/AssemblyHelpersSpoolers.h
++++ b/Source/JavaScriptCore/jit/AssemblyHelpersSpoolers.h
+@@ -246,7 +246,7 @@ private:
+ #if USE(JSVALUE64)
+         m_jit.storePair64(reg1, reg2, m_baseGPR, TrustedImm32(offset));
+ #else
+-        m_jit.storePair32(reg1, reg2, m_baseGPR, TrustedImm32(offset));
++        m_jit.storePair32Aligned(reg1, reg2, m_baseGPR, TrustedImm32(offset));
+ #endif
+     }
+     ALWAYS_INLINE void executePair(ptrdiff_t offset, FPRReg reg1, FPRReg reg2)
+@@ -594,7 +594,7 @@ protected:
+ #if USE(JSVALUE64)
+         m_jit.storePair64(src1, src2, m_dstBufferGPR, TrustedImm32(offset));
+ #else
+-        m_jit.storePair32(src1, src2, m_dstBufferGPR, TrustedImm32(offset));
++        m_jit.storePair32Aligned(src1, src2, m_dstBufferGPR, TrustedImm32(offset));
+ #endif
+     }
+ 
+diff --git a/Source/JavaScriptCore/llint/LowLevelInterpreter.asm b/Source/JavaScriptCore/llint/LowLevelInterpreter.asm
+index d16072c11ed..295a397bd3e 100644
+--- a/Source/JavaScriptCore/llint/LowLevelInterpreter.asm
++++ b/Source/JavaScriptCore/llint/LowLevelInterpreter.asm
+@@ -1784,8 +1784,8 @@ macro functionInitialization(profileArgSkip)
+         loadi ThisArgumentOffset + TagOffset - 8 + profileArgSkip * 8[cfr, t0], t1
+         loadi ThisArgumentOffset + PayloadOffset - 8 + profileArgSkip * 8[cfr, t0], t2
+         storeJSValueConcurrent(
+-            macro (val, offset)
+-                storei val, profileArgSkip * sizeof ArgumentValueProfile + ValueProfile::m_buckets + offset[t3]
++            macro (tagReg, payloadReg)
++                store2ia payloadReg, tagReg, profileArgSkip * sizeof ArgumentValueProfile + ValueProfile::m_buckets[t3]
+             end,
+             t1,
+             t2
+diff --git a/Source/JavaScriptCore/llint/LowLevelInterpreter32_64.asm b/Source/JavaScriptCore/llint/LowLevelInterpreter32_64.asm
+index 57771479e06..881cf924cfb 100644
+--- a/Source/JavaScriptCore/llint/LowLevelInterpreter32_64.asm
++++ b/Source/JavaScriptCore/llint/LowLevelInterpreter32_64.asm
+@@ -51,16 +51,8 @@ macro getOperandWide32JS(opcodeStruct, fieldName, dst)
+ end
+ 
+ macro storeJSValueConcurrent(store, tag, payload)
+-    if JIT
+-        store(InvalidTag, TagOffset)
+-        writefence
+-        store(payload, PayloadOffset)
+-        writefence
+-        store(tag, TagOffset)
+-    else
+-        store(payload, PayloadOffset)
+-        store(tag, TagOffset)
+-    end
++    # See storeAndFence32 comment
++    store(tag, payload)
+ end
+ 
+ macro makeReturn(get, dispatch, fn)
+@@ -684,8 +676,8 @@ macro valueProfile(size, opcodeStruct, profileName, tag, payload, scratch)
+     getu(size, opcodeStruct, profileName, scratch)
+     muli constexpr (-sizeof(ValueProfile)), scratch
+     storeJSValueConcurrent(
+-        macro(val, offset)
+-            storei val, constexpr (-sizeof(UnlinkedMetadataTable::LinkingData)) + ValueProfile::m_buckets + offset[metadataTable, scratch, 1]
++        macro(tagReg, payloadReg)
++            store2ia payloadReg, tagReg, constexpr (-sizeof(UnlinkedMetadataTable::LinkingData)) + ValueProfile::m_buckets[metadataTable, scratch, 1]
+         end,
+         tag,
+         payload
+@@ -1437,8 +1429,8 @@ macro storePropertyAtVariableOffset(propertyOffsetAsInt, objectAndStorage, tag,
+     addp sizeof JSObjectWithButterfly - (firstOutOfLineOffset - 2) * 8, objectAndStorage
+ .ready:
+     storeJSValueConcurrent(
+-        macro(val, offset)
+-            storei val, (firstOutOfLineOffset - 2) * 8 + offset[objectAndStorage, propertyOffsetAsInt, 8]
++        macro(tagReg, payloadReg)
++            store2ia payloadReg, tagReg, (firstOutOfLineOffset - 2) * 8[objectAndStorage, propertyOffsetAsInt, 8]
+         end,
+         tag,
+         payload
+@@ -1907,8 +1899,8 @@ macro putByValOp(opcodeName, opcodeStruct, osrExitPoint)
+                 const payload = operand
+                 loadConstantOrVariable2Reg(size, operand, tag, payload)
+                 storeJSValueConcurrent(
+-                    macro (val, offset)
+-                        storei val, offset[base, index, 8]
++                    macro (tagReg, payloadReg)
++                        store2ia payloadReg, tagReg, [base, index, 8]
+                     end,
+                     tag,
+                     payload
+@@ -1923,8 +1915,8 @@ macro putByValOp(opcodeName, opcodeStruct, osrExitPoint)
+         get(m_value, t2)
+         loadConstantOrVariable2Reg(size, t2, t1, t2)
+         storeJSValueConcurrent(
+-            macro (val, offset)
+-                storei val, ArrayStorage::m_vector + offset[t0, t3, 8]
++            macro (tagReg, payloadReg)
++                store2ia payloadReg, tagReg, ArrayStorage::m_vector[t0, t3, 8]
+             end,
+             t1,
+             t2
+@@ -2809,8 +2801,8 @@ llintOpWithMetadata(op_put_to_scope, OpPutToScope, macro (size, get, dispatch, m
+     .noVariableWatchpointSet:
+         loadp OpPutToScope::Metadata::m_operand[t5], t0
+         storeJSValueConcurrent(
+-            macro (val, offset)
+-                storei val, offset[t0]
++            macro (tagReg, payloadReg)
++                store2ia payloadReg, tagReg, [t0]
+             end,
+             t1,
+             t2
+@@ -2822,8 +2814,8 @@ llintOpWithMetadata(op_put_to_scope, OpPutToScope, macro (size, get, dispatch, m
+         loadConstantOrVariable(size, t1, t2, t3)
+         loadp OpPutToScope::Metadata::m_operand[t5], t1
+         storeJSValueConcurrent(
+-            macro (val, offset)
+-                storei val, JSLexicalEnvironment_variables + offset[t0, t1, 8]
++            macro (tagReg, payloadReg)
++                store2ia payloadReg, tagReg, JSLexicalEnvironment_variables[t0, t1, 8]
+             end,
+             t2,
+             t3
+@@ -2839,8 +2831,8 @@ llintOpWithMetadata(op_put_to_scope, OpPutToScope, macro (size, get, dispatch, m
+     .noVariableWatchpointSet:
+         loadp OpPutToScope::Metadata::m_operand[t5], t1
+         storeJSValueConcurrent(
+-            macro (val, offset)
+-                storei val, JSLexicalEnvironment_variables + offset[t0, t1, 8]
++            macro (tagReg, payloadReg)
++                store2ia payloadReg, tagReg, JSLexicalEnvironment_variables[t0, t1, 8]
+             end,
+             t2,
+             t3
+@@ -2959,8 +2951,8 @@ llintOp(op_put_to_arguments, OpPutToArguments, macro (size, get, dispatch)
+     loadConstantOrVariable(size, t1, t2, t3)
+     getu(size, OpPutToArguments, m_index, t1)
+     storeJSValueConcurrent(
+-        macro (val, offset)
+-            storei val, DirectArguments_storage + offset[t0, t1, 8]
++        macro (tagReg, payloadReg)
++            store2ia payloadReg, tagReg, DirectArguments_storage[t0, t1, 8]
+         end,
+         t2,
+         t3
+@@ -2995,8 +2987,8 @@ llintOpWithMetadata(op_profile_type, OpProfileType, macro (size, get, dispatch,
+ 
+     # Store the JSValue onto the log entry.
+     storeJSValueConcurrent(
+-        macro (val, offset)
+-            storei val, TypeProfilerLog::LogEntry::value + offset[t2]
++        macro (tagReg, payloadReg)
++            store2ia payloadReg, tagReg, TypeProfilerLog::LogEntry::value[t2]
+         end,
+         t5,
+         t0
+@@ -3248,8 +3240,8 @@ llintOp(op_put_internal_field, OpPutInternalField, macro (size, get, dispatch)
+     loadConstantOrVariable(size, t1, t2, t3)
+     getu(size, OpPutInternalField, m_index, t1)
+     storeJSValueConcurrent(
+-        macro (val, offset)
+-            storei val, JSInternalFieldObjectImpl_internalFields + offset[t0, t1, SlotSize]
++        macro (tagReg, payloadReg)
++            store2ia payloadReg, tagReg, JSInternalFieldObjectImpl_internalFields[t0, t1, SlotSize]
+         end,
+         t2,
+         t3
+@@ -3282,8 +3274,8 @@ llintOp(op_log_shadow_chicken_tail, OpLogShadowChickenTail, macro (size, get, di
+     storep ShadowChickenTailMarker, ShadowChicken::Packet::callee[t0]
+     loadVariable(get, m_thisValue, t3, t2, t1)
+     storeJSValueConcurrent(
+-        macro (val, offset)
+-            storei val, ShadowChicken::Packet::thisValue + offset[t0]
++        macro (tagReg, payloadReg)
++            store2ia payloadReg, tagReg, ShadowChicken::Packet::thisValue[t0]
+         end,
+         t2,
+         t1
+diff --git a/Source/JavaScriptCore/runtime/JSCJSValue.h b/Source/JavaScriptCore/runtime/JSCJSValue.h
+index 5d51535bfd2..14c2c5cfb46 100644
+--- a/Source/JavaScriptCore/runtime/JSCJSValue.h
++++ b/Source/JavaScriptCore/runtime/JSCJSValue.h
+@@ -1331,41 +1331,24 @@ ALWAYS_INLINE void clearEncodedJSValueConcurrent(EncodedJSValue& dest)
+ 
+ #elif USE(JSVALUE32_64)
+ 
+-inline JSValue JSValue::decodeConcurrent(const volatile EncodedJSValue *encodedJSValue)
++inline JSValue JSValue::decodeConcurrent(const volatile EncodedJSValue* encodedJSValue)
+ {
+-    for (;;) {
+-        auto v = JSValue::decode(reinterpret_cast<const volatile std::atomic<EncodedJSValue>*>(encodedJSValue)->load());
+-        if (v.tag() != InvalidTag)
+-            return v;
+-    }
++    // A volatile 64-bit access compiles to a single LDRD, which is single-copy atomic on ARM
++    // with LPAE
++    ASSERT(is8ByteAligned(const_cast<EncodedJSValue*>(encodedJSValue)));
++    return JSValue::decode(*encodedJSValue);
+ }
+ 
+ inline void updateEncodedJSValueConcurrent(EncodedJSValue& dest, EncodedJSValue value)
+ {
+-    auto destDesc = const_cast<volatile EncodedValueDescriptor*>(reinterpret_cast<EncodedValueDescriptor*>(&dest));
+-
+-    EncodedValueDescriptor desc;
+-    memcpy(&desc, &value, sizeof(value));
+-
+-    auto destTag = const_cast<volatile int32_t*>(&destDesc->asBits.tag);
+-    auto destPayload = const_cast<volatile int32_t*>(&destDesc->asBits.payload);
+-
+-    *destTag = JSValue::InvalidTag;
+-    WTF::storeStoreFence();
+-    *destPayload = desc.asBits.payload;
+-    WTF::storeStoreFence();
+-    *destTag = desc.asBits.tag;
++    ASSERT(is8ByteAligned(&dest));
++    *const_cast<volatile EncodedJSValue*>(&dest) = value;
+ }
+ 
+ inline void clearEncodedJSValueConcurrent(EncodedJSValue& dest)
+ {
+-    auto destDesc = const_cast<volatile EncodedValueDescriptor*>(reinterpret_cast<EncodedValueDescriptor*>(&dest));
+-    auto destTag = const_cast<volatile int32_t*>(&destDesc->asBits.tag);
+-    auto destPayload = const_cast<volatile int32_t*>(&destDesc->asBits.payload);
+-
+-    *destTag = JSValue::EmptyValueTag;
+-    WTF::storeStoreFence();
+-    *destPayload = 0;
++    ASSERT(is8ByteAligned(&dest));
++    *const_cast<volatile EncodedJSValue*>(&dest) = JSValue::encode(JSValue());
+ }
+ 
+ #else
+diff --git a/Source/JavaScriptCore/runtime/Options.cpp b/Source/JavaScriptCore/runtime/Options.cpp
+index 683bc60a7a8..85e64179bb8 100644
+--- a/Source/JavaScriptCore/runtime/Options.cpp
++++ b/Source/JavaScriptCore/runtime/Options.cpp
+@@ -971,6 +971,11 @@ void Options::notifyOptionsChanged()
+     if (Options::useProfiler())
+         Options::useConcurrentJIT() = false;
+ 
++#if USE(JSVALUE32_64)
++    if (!isARMv7_LPAE())
++        Options::useConcurrentJIT() = false;
++#endif
++
+     if (Options::alwaysUseShadowChicken())
+         Options::maximumInliningDepth() = 1;
+         

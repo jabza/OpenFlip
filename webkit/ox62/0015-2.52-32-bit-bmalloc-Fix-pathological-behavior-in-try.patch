@@ -1,0 +1,72 @@
+From 7d1a02a6e9d8a49413f392179dffddb38e352d21 Mon Sep 17 00:00:00 2001
+From: Angelos Oikonomopoulos <angelos@igalia.com>
+Date: Wed, 9 Dec 2026 06:35:13 -0800
+Subject: [PATCH] [2.52][32-bit][bmalloc] Fix pathological behavior in
+ tryVMAllocate https://bugs.webkit.org/show_bug.cgi?id=330093
+
+Reviewed by Justin Michaud.
+
+When tryVMAllocate manually aligns an allocation, it does so leaving a
+hole between the new and the previous allocation. For the typical
+naturally-aligned 1MB allocations, this results in
+- allocate 2MB
+- unmap the top half, leaving an 1MB hole
+- (when the next 1MB allocation comes in) allocate 2MB (which can't fit
+  in the hole)
+- unmap the top half, leaving an 1MB hole, and so on.
+
+This results in 1MB allocations interspersed with 1MB holes, which
+halves the usable address space and creates lots of VMAs.
+
+We could also align upwards, but this would still mean an extra munmap
+in the common case (and VMA churn).
+
+Canonical link: https://commits.webkit.org/305877.1210@webkitglib/2.52
+
+(cherry picked from commit 94b52db277346a52490ea46076eada7217632c14)
+---
+ Source/bmalloc/bmalloc/VMAllocate.h | 24 +++++++++++++++++++++++-
+ 1 file changed, 23 insertions(+), 1 deletion(-)
+
+diff --git a/Source/bmalloc/bmalloc/VMAllocate.h b/Source/bmalloc/bmalloc/VMAllocate.h
+index 036636ceec1..5b1afc01306 100644
+--- a/Source/bmalloc/bmalloc/VMAllocate.h
++++ b/Source/bmalloc/bmalloc/VMAllocate.h
+@@ -161,14 +161,36 @@ inline void* vmAllocate(size_t vmSize, VMTag usage = VMTag::Malloc)
+ // Use this function to create maskable memory regions.
+ inline void* tryVMAllocate(size_t vmAlignment, size_t vmSize, VMTag usage = VMTag::Malloc)
+ {
++    char* mapped;
+     vmValidate(vmSize);
+     vmValidate(vmAlignment);
+ 
++#if BOS(LINUX) && BCPU(ADDRESS32)
++    // Work around pathological behavior when allocating naturally-aligned 1MB
++    // chunks (which is the typical case). In this case, the slow path in the
++    // rest of this function allocates vmAlignment + vmSize and unmaps
++    // rightExtra, leaving behind a large hole. But for the next 1MB/1MB
++    // allocation it will try to allocate 2MB again which can't fit in the hole,
++    // so that all 1MB allocations are interleaved with 1MB holes. This halves
++    // the usable address space.
++    //
++    // However, after we've aligned the last allocation, all we need to do is
++    // allocate just vmSize and the kernel is going to give us an adjacent,
++    // hence naturally-aligned, range. If there have been intervening
++    // allocations this will fail and we fall back to manual alignment.
++    mapped = static_cast<char*>(tryVMAllocate(vmSize, usage));
++    if (!mapped)
++        return nullptr;
++    if (roundUpToMultipleOf(vmAlignment, mapped) == mapped)
++        return mapped;
++    vmDeallocate(mapped, vmSize);
++#endif
++
+     size_t mappedSize = vmAlignment + vmSize;
+     if (mappedSize < vmAlignment || mappedSize < vmSize) // Check for overflow
+         return nullptr;
+ 
+-    char* mapped = static_cast<char*>(tryVMAllocate(mappedSize, usage));
++    mapped = static_cast<char*>(tryVMAllocate(mappedSize, usage));
+     if (!mapped)
+         return nullptr;
+     char* mappedEnd = mapped + mappedSize;

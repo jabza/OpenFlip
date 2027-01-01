@@ -1,0 +1,43 @@
+From d0dd7870239fc3bc1d33817ea62a3ac9e63ae1b2 Mon Sep 17 00:00:00 2001
+From: Claude <noreply@anthropic.com>
+Date: Thu, 31 Dec 2026 22:42:28 +0000
+Subject: [PATCH] [ARMv7] BBQ's select has to choose both halves of a 64-bit
+ value
+
+The branchless select looked at one register for each value. On 32-bit an i64
+and a reference have two, and the result can share one with an operand.
+
+Co-Authored-By: Claude Opus 5.6 <noreply@anthropic.com>
+Claude-Session: https://claude.ai/code/session_01LMMM5wmr2rLW8hDRFUB5JJ
+---
+ Source/JavaScriptCore/wasm/WasmBBQJIT.cpp | 11 ++++++++++-
+ 1 file changed, 10 insertions(+), 1 deletion(-)
+
+diff --git a/Source/JavaScriptCore/wasm/WasmBBQJIT.cpp b/Source/JavaScriptCore/wasm/WasmBBQJIT.cpp
+index 4ebd15cd1f1..775a600291e 100644
+--- a/Source/JavaScriptCore/wasm/WasmBBQJIT.cpp
++++ b/Source/JavaScriptCore/wasm/WasmBBQJIT.cpp
+@@ -1912,13 +1912,22 @@ void BBQJIT::pushArrayNewFromSegment(ArraySegmentOperation operation, TypeSignat
+             consume(condition);
+             if (type == TypeKind::F32 || type == TypeKind::F64)
+                 m_jit.moveDoubleConditionallyTest32(ResultCondition::NonZero, conditionLocation.asGPR(), conditionLocation.asGPR(), lhsLocation.asFPR(), rhsLocation.asFPR(), resultLocation.asFPR());
++#if USE(JSVALUE32_64)
++            else if (resultLocation.isGPR2()) {
++                // The halves of the result can alias any half of the operands, and the condition.
++                m_jit.moveConditionallyTest32(ResultCondition::NonZero, conditionLocation.asGPR(), conditionLocation.asGPR(), lhsLocation.asGPRlo(), rhsLocation.asGPRlo(), wasmScratchGPR);
++                m_jit.moveConditionallyTest32(ResultCondition::NonZero, conditionLocation.asGPR(), conditionLocation.asGPR(), lhsLocation.asGPRhi(), rhsLocation.asGPRhi(), resultLocation.asGPRhi());
++                m_jit.move(wasmScratchGPR, resultLocation.asGPRlo());
++            }
++#endif
+             else
+                 m_jit.moveConditionallyTest32(ResultCondition::NonZero, conditionLocation.asGPR(), conditionLocation.asGPR(), lhsLocation.asGPR(), rhsLocation.asGPR(), resultLocation.asGPR());
+         } else {
+             bool inverted = false;
+ 
+             // If the operands or the result alias, we want the matching one to be on top.
+-            if (rhsLocation == resultLocation) {
++            // On 32-bit, half of the result can alias half of an operand: a constant can't be on top.
++            if (rhsLocation == resultLocation || (is32Bit() && lhs.isConst())) {
+                 std::swap(lhs, rhs);
+                 std::swap(lhsLocation, rhsLocation);
+                 inverted = true;

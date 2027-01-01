@@ -1,0 +1,92 @@
+From e89454263c7dc6bb78821ec3c48d6d3315cadd22 Mon Sep 17 00:00:00 2001
+From: Claude <noreply@anthropic.com>
+Date: Thu, 31 Dec 2026 21:35:45 +0000
+Subject: [PATCH] [ARMv7] Compile the DFG and the thunks on 32-bit again
+
+New since the JIT was switched off on 32-bit: nodes and a thunk that only
+64-bit has, and a conditional move ARMv7's assembler doesn't know.
+
+Co-Authored-By: Claude Opus 5.6 <noreply@anthropic.com>
+Claude-Session: https://claude.ai/code/session_01LMMM5wmr2rLW8hDRFUB5JJ
+---
+ .../JavaScriptCore/bytecode/InlineCacheCompiler.cpp  |  1 +
+ Source/JavaScriptCore/dfg/DFGSpeculativeJIT.cpp      | 12 ++++++++++++
+ Source/JavaScriptCore/dfg/DFGSpeculativeJIT32_64.cpp |  1 +
+ 3 files changed, 14 insertions(+)
+
+diff --git a/Source/JavaScriptCore/bytecode/InlineCacheCompiler.cpp b/Source/JavaScriptCore/bytecode/InlineCacheCompiler.cpp
+index 7a9e7182069..9c75e0c8378 100644
+--- a/Source/JavaScriptCore/bytecode/InlineCacheCompiler.cpp
++++ b/Source/JavaScriptCore/bytecode/InlineCacheCompiler.cpp
+@@ -8399,6 +8399,7 @@ MacroAssemblerCodeRef<JITThunkPtrTag> getByIdMissHandler(VM&) { return { }; }
+ MacroAssemblerCodeRef<JITThunkPtrTag> getByIdCustomAccessorHandler(VM&) { return { }; }
+ MacroAssemblerCodeRef<JITThunkPtrTag> getByIdCustomValueHandler(VM&) { return { }; }
+ MacroAssemblerCodeRef<JITThunkPtrTag> getByIdGetterHandler(VM&) { return { }; }
++MacroAssemblerCodeRef<JITThunkPtrTag> getByIdMegamorphicGetterHandler(VM&) { return { }; }
+ MacroAssemblerCodeRef<JITThunkPtrTag> getByIdProxyObjectLoadHandler(VM&) { return { }; }
+ MacroAssemblerCodeRef<JITThunkPtrTag> getByIdModuleNamespaceLoadHandler(VM&) { return { }; }
+ MacroAssemblerCodeRef<JITThunkPtrTag> putByIdReplaceHandler(VM&) { return { }; }
+diff --git a/Source/JavaScriptCore/dfg/DFGSpeculativeJIT.cpp b/Source/JavaScriptCore/dfg/DFGSpeculativeJIT.cpp
+index 7cb4f8e0593..cd4bee47f8e 100644
+--- a/Source/JavaScriptCore/dfg/DFGSpeculativeJIT.cpp
++++ b/Source/JavaScriptCore/dfg/DFGSpeculativeJIT.cpp
+@@ -1861,7 +1861,13 @@ void SpeculativeJIT::compileStringSubstr(Node* node)
+     if (lengthGPR != InvalidGPRReg) {
+         // size = max(0, min(length, tempGPR))
+         moveConditionally32(LessThan, lengthGPR, tempGPR, lengthGPR, tempGPR, tempGPR);
++#if CPU(ARM_THUMB2)
++        Jump isNotNegative = branch32(GreaterThanOrEqual, tempGPR, TrustedImm32(0));
++        move(TrustedImm32(0), tempGPR);
++        isNotNegative.link(this);
++#else
+         moveConditionally32(LessThan, tempGPR, TrustedImm32(0), TrustedImm32(0), tempGPR, tempGPR);
++#endif
+     }
+ 
+     JumpList doneCases;
+@@ -7932,6 +7938,7 @@ void SpeculativeJIT::compileStringEquality(
+ 
+     done.link(this);
+ 
++#if USE(JSVALUE64)
+     Vector<SilentRegisterSavePlan> savePlans;
+     silentSpillAllRegistersImpl(false, savePlans, leftTempGPR);
+     Label doneOperationCall = label();
+@@ -7949,6 +7956,9 @@ void SpeculativeJIT::compileStringEquality(
+             exceptionCheck(*exceptionReg);
+         jump().linkTo(doneOperationCall, this);
+     });
++#else
++    addSlowPathGenerator(slowPathCall(slowCase, this, operationCompareStringEq, leftTempGPR, LinkableConstant::globalObject(*this, node), leftGPR, rightGPR));
++#endif
+ 
+     blessedBooleanResult(leftTempGPR, node);
+ }
+@@ -15782,6 +15792,7 @@ void SpeculativeJIT::compileNewButterflyWithSize(Node* node)
+     storageResult(storageGPR, node);
+ }
+ 
++#if USE(JSVALUE64)
+ void SpeculativeJIT::compileGetCellButterflySlot(Node* node)
+ {
+     SpeculateCellOperand scratch(this, node->child1());
+@@ -15891,6 +15902,7 @@ void SpeculativeJIT::compileArraySortCommit(Node* node)
+     storePtr(storageGPR, &vm().m_cachedSortScratch);
+     noResult(node);
+ }
++#endif
+ 
+ void SpeculativeJIT::compileNewArrayWithButterfly(Node* node)
+ {
+diff --git a/Source/JavaScriptCore/dfg/DFGSpeculativeJIT32_64.cpp b/Source/JavaScriptCore/dfg/DFGSpeculativeJIT32_64.cpp
+index 6055a281746..1624d42a21e 100644
+--- a/Source/JavaScriptCore/dfg/DFGSpeculativeJIT32_64.cpp
++++ b/Source/JavaScriptCore/dfg/DFGSpeculativeJIT32_64.cpp
+@@ -30,6 +30,7 @@
+ #if ENABLE(DFG_JIT)
+ 
+ #include "ArrayPrototype.h"
++#include "BaselineJITRegisters.h"
+ #include "CallFrameShuffler.h"
+ #include "ClonedArguments.h"
+ #include "DFGAbstractInterpreterInlines.h"

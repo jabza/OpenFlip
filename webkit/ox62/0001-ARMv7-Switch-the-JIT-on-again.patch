@@ -1,0 +1,184 @@
+From ad4d095d807013f26945f35dbfbd876272f5f160 Mon Sep 17 00:00:00 2001
+From: Claude <noreply@anthropic.com>
+Date: Thu, 31 Dec 2026 20:16:55 +0000
+Subject: [PATCH] [ARMv7] Switch the JIT on again
+
+Takes back 65307538 (309239@main), "[ARMv7] Disable JIT", 13 March 2026.
+The extra checks of forceICFailure in Repatch.cpp and the lines that skip
+tests stay as they are.
+
+Co-Authored-By: Claude Opus 5.6 <noreply@anthropic.com>
+Claude-Session: https://claude.ai/code/session_01LMMM5wmr2rLW8hDRFUB5JJ
+---
+ Source/JavaScriptCore/dfg/DFGJITCompiler.cpp | 20 ++++++++++++++++++++
+ Source/JavaScriptCore/runtime/Options.h      |  2 +-
+ Source/JavaScriptCore/runtime/OptionsList.h  |  4 ++--
+ Source/WTF/wtf/PlatformEnable.h              | 18 +++++++++++++++---
+ Tools/Scripts/run-jsc-stress-tests           | 14 ++++++++++----
+ 5 files changed, 48 insertions(+), 10 deletions(-)
+
+diff --git a/Source/JavaScriptCore/dfg/DFGJITCompiler.cpp b/Source/JavaScriptCore/dfg/DFGJITCompiler.cpp
+index 4ae9d3bf21b..b72efdbdcd5 100644
+--- a/Source/JavaScriptCore/dfg/DFGJITCompiler.cpp
++++ b/Source/JavaScriptCore/dfg/DFGJITCompiler.cpp
+@@ -269,11 +269,26 @@ void JITCompiler::link(LinkBuffer& linkBuffer)
+     for (unsigned i = 0; i < m_calls.size(); ++i)
+         linkBuffer.link(m_calls[i].m_call, m_calls[i].m_function);
+ 
++#if USE(JSVALUE32_64)
++    finalizeInlineCaches(m_getByIds, linkBuffer);
++    finalizeInlineCaches(m_getByIdsWithThis, linkBuffer);
++    finalizeInlineCaches(m_getByVals, linkBuffer);
++    finalizeInlineCaches(m_getByValsWithThis, linkBuffer);
++    finalizeInlineCaches(m_putByIds, linkBuffer);
++    finalizeInlineCaches(m_putByVals, linkBuffer);
++    finalizeInlineCaches(m_delByIds, linkBuffer);
++    finalizeInlineCaches(m_delByVals, linkBuffer);
++    finalizeInlineCaches(m_inByIds, linkBuffer);
++    finalizeInlineCaches(m_inByVals, linkBuffer);
++    finalizeInlineCaches(m_instanceOfs, linkBuffer);
++    finalizeInlineCaches(m_privateBrandAccesses, linkBuffer);
++#else
+     m_jitCode->m_unlinkedPropertyInlineCaches = FixedVector<UnlinkedPropertyInlineCache>(m_unlinkedPropertyInlineCaches.size());
+     if (m_jitCode->m_unlinkedPropertyInlineCaches.size())
+         std::move(m_unlinkedPropertyInlineCaches.begin(), m_unlinkedPropertyInlineCaches.end(), m_jitCode->m_unlinkedPropertyInlineCaches.begin());
+     ASSERT(m_jitCode->common.m_handlerPropertyInlineCaches.isEmpty());
+     ASSERT(m_jitCode->common.m_repatchingPropertyInlineCaches.isEmpty());
++#endif
+ 
+     for (auto& record : m_jsDirectCalls) {
+         auto& info = *record.info;
+@@ -621,9 +636,14 @@ LinkerIR::Constant JITCompiler::addToConstantPool(LinkerIR::Type type, void* pay
+ 
+ std::tuple<CompileTimePropertyInlineCache, PropertyInlineCacheIndex> JITCompiler::addPropertyInlineCache()
+ {
++#if USE(JSVALUE64)
+     unsigned index = m_unlinkedPropertyInlineCaches.size();
+     DFG::UnlinkedPropertyInlineCache* propertyCache = &m_unlinkedPropertyInlineCaches.alloc();
+     return std::tuple { propertyCache, PropertyInlineCacheIndex { index } };
++#else
++    PropertyInlineCache* propertyCache = jitCode()->common.m_handlerPropertyInlineCaches.add();
++    return std::tuple { propertyCache, PropertyInlineCacheIndex(0) };
++#endif
+ }
+ 
+ std::tuple<CompileTimeCallLinkInfo, JITCompiler::LinkableConstant> JITCompiler::addCallLinkInfo(CodeOrigin codeOrigin)
+diff --git a/Source/JavaScriptCore/runtime/Options.h b/Source/JavaScriptCore/runtime/Options.h
+index 308c8da9ddf..3563085c972 100644
+--- a/Source/JavaScriptCore/runtime/Options.h
++++ b/Source/JavaScriptCore/runtime/Options.h
+@@ -174,7 +174,7 @@ private:
+     static unsigned computeNumberOfGCMarkers(unsigned maxNumberOfGCMarkers);
+     static unsigned computeNumberOfWorkerThreads(int maxNumberOfWorkerThreads, int minimum = 1);
+     static int32_t computePriorityDeltaOfWorkerThreads(int32_t twoCorePriorityDelta, int32_t multiCorePriorityDelta);
+-    static constexpr bool jitEnabledByDefault() { return isAddress64Bit(); }
++    static constexpr bool jitEnabledByDefault() { return is32Bit() || isAddress64Bit(); }
+     static constexpr bool ipintEnabledByDefault() { return isARM64() || isARM64E() || isX86_64(); }
+     static double defaultQuickDFGTierUpThresholdFactor()
+     {
+diff --git a/Source/JavaScriptCore/runtime/OptionsList.h b/Source/JavaScriptCore/runtime/OptionsList.h
+index 30507f47b3f..af3b234eea0 100644
+--- a/Source/JavaScriptCore/runtime/OptionsList.h
++++ b/Source/JavaScriptCore/runtime/OptionsList.h
+@@ -84,7 +84,7 @@ bool hasCapacityToUseLargeGigacage();
+     v(Bool, useLLInt,  true, Normal, "allows the LLINT to be used if true"_s) \
+     v(Bool, useJIT, jitEnabledByDefault(), Normal, "allows the executable pages to be allocated for JIT and thunks if true"_s) \
+     v(Bool, useBaselineJIT, true, Normal, "allows the baseline JIT to be used if true"_s) \
+-    v(Bool, useDFGJIT, is64Bit(), Normal, "allows the DFG JIT to be used if true"_s) \
++    v(Bool, useDFGJIT, true, Normal, "allows the DFG JIT to be used if true"_s) \
+     v(Bool, useRegExpJIT, jitEnabledByDefault() && is64Bit(), Normal, "allows the RegExp JIT to be used if true"_s) \
+     v(Bool, useDOMJIT, is64Bit(), Normal, "allows the DOMJIT to be used if true"_s) \
+     \
+@@ -101,7 +101,7 @@ bool hasCapacityToUseLargeGigacage();
+     v(Size, jitMemoryReservationAddress, 0, Restricted, "If non-zero, we will attempt to allocate JIT memory at the address provided and crash if we cannot.") \
+     \
+     v(Bool, forceCodeBlockLiveness, false, Normal, nullptr) \
+-    v(Bool, forceICFailure, is32Bit(), Normal, nullptr) \
++    v(Bool, forceICFailure, false, Normal, nullptr) \
+     v(Bool, forceUnlinkedDFG, false, Normal, nullptr) \
+     \
+     v(Unsigned, repatchCountForCoolDown, 8, Normal, nullptr) \
+diff --git a/Source/WTF/wtf/PlatformEnable.h b/Source/WTF/wtf/PlatformEnable.h
+index 08d8ea5a09b..dff53a90840 100644
+--- a/Source/WTF/wtf/PlatformEnable.h
++++ b/Source/WTF/wtf/PlatformEnable.h
+@@ -726,9 +726,17 @@
+ #endif
+ 
+ #if USE(JSVALUE32_64)
++#if CPU(ARM_THUMB2) && CPU(ARM_HARDFP) && OS(LINUX)
++/* On ARMv7 Linux the JIT is enabled unless explicitly disabled. */
++#if !defined(ENABLE_JIT)
++#define ENABLE_JIT 1
++#endif
++#else
++/* Disable JIT on all other 32bit architectures. */
+ #undef ENABLE_JIT
+ #define ENABLE_JIT 0
+ #endif
++#endif
+ 
+ #if CPU(RISCV64)
+ #undef ENABLE_WEBASSEMBLY
+@@ -758,8 +766,6 @@
+ #if USE(JSVALUE32_64)
+ #undef ENABLE_FTL_JIT
+ #define ENABLE_FTL_JIT 0
+-#undef ENABLE_DFG_JIT
+-#define ENABLE_DFG_JIT 0
+ #endif
+ 
+ /* If possible, try to enable a disassembler. This is optional. We proceed in two
+@@ -788,7 +794,13 @@
+ #define ENABLE_DFG_JIT 1
+ #endif
+ 
+-#if CPU(ARM64) && (OS(DARWIN) || OS(LINUX) || OS(FREEBSD))
++/* Enable the DFG JIT on ARMv7.  Only tested on iOS, Linux, and FreeBSD. */
++#if (CPU(ARM_THUMB2) || CPU(ARM64)) && (OS(DARWIN) || OS(LINUX) || OS(FREEBSD))
++#define ENABLE_DFG_JIT 1
++#endif
++
++/* Enable the DFG JIT on MIPS. */
++#if CPU(MIPS)
+ #define ENABLE_DFG_JIT 1
+ #endif
+ 
+diff --git a/Tools/Scripts/run-jsc-stress-tests b/Tools/Scripts/run-jsc-stress-tests
+index 3d79bf1f761..1c4801afcdb 100755
+--- a/Tools/Scripts/run-jsc-stress-tests
++++ b/Tools/Scripts/run-jsc-stress-tests
+@@ -617,16 +617,16 @@ end
+ 
+ $hostOS = determineOS unless $hostOS
+ $architecture = determineArchitecture unless $architecture
+-$isFTLPlatform = !($architecture == "x86" || $architecture == "mips" || $architecture == "riscv64" || $hostOS == "playstation" || $architecture == "arm")
+-# Special case windows, we want to run the wasm tests temporarily without B3/Air support
+-$isWasmPlatform = (not $cloop) && $jitTests && ($isFTLPlatform || ($hostOS == "windows" && $architecture == "x86_64"))
++$isFTLPlatform = !($architecture == "x86" || $architecture == "mips" || $architecture == "riscv64" || $hostOS == "playstation")
++# Special case armv7 and windows, we want to run the wasm tests temporarily without B3/Air support
++$isWasmPlatform = (not $cloop) && $jitTests && ($isFTLPlatform || $architecture == "arm" || ($hostOS == "windows" && $architecture == "x86_64"))
+ $isOMGPlatform = $isFTLPlatform
+ $isSIMDPlatform = $isWasmPlatform && ($architecture == "arm64" || $architecture == "x86_64")
+ 
+ $skipLockdown = false
+ $skipMiniMode = false
+ 
+-if $platform == "watchos" || $architecture == "arm"
++if $platform == "watchos"
+     $jitTests = false
+     $isFTLPlatform = false
+     $isWasmPlatform = false
+@@ -635,6 +635,12 @@ if $platform == "watchos" || $architecture == "arm"
+     $memoryLimited = true
+ end
+ 
++if $architecture == "arm"
++    $isFTLPlatform = false
++    $isWasmPlatform = false
++    $skipLockdown = true
++end
++
+ # This is meant for skipping execution of tests than require a lot of address
+ # space. Cf. $memoryLimited, which is meant for tests that actually make use of
+ # a lot of memory.

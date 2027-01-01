@@ -1,0 +1,1033 @@
+From f1ce6d8e9f67f678768e37a799d403bab31c28f0 Mon Sep 17 00:00:00 2001
+From: Claude <noreply@anthropic.com>
+Date: Thu, 31 Dec 2026 21:10:07 +0000
+Subject: [PATCH] [ARMv7] Bring the 32-bit BBQ up to the head
+
+Memories by index, signatures as RTTs, the restored frame of tail calls
+into another instance, 64-bit offsets and lengths in the shared interface.
+
+Co-Authored-By: Claude Opus 5.6 <noreply@anthropic.com>
+Claude-Session: https://claude.ai/code/session_01LMMM5wmr2rLW8hDRFUB5JJ
+---
+ Source/JavaScriptCore/wasm/WasmBBQJIT.cpp     |  14 +-
+ Source/JavaScriptCore/wasm/WasmBBQJIT.h       |  26 ++-
+ .../JavaScriptCore/wasm/WasmBBQJIT32_64.cpp   | 168 +++++++++------
+ Source/JavaScriptCore/wasm/WasmBBQJIT32_64.h  | 200 ++++++------------
+ Source/JavaScriptCore/wasm/WasmCallee.h       |   2 +-
+ .../wasm/WasmIRGeneratorHelpers.h             |  13 +-
+ 6 files changed, 211 insertions(+), 212 deletions(-)
+
+diff --git a/Source/JavaScriptCore/wasm/WasmBBQJIT.cpp b/Source/JavaScriptCore/wasm/WasmBBQJIT.cpp
+index 0acbb09106c..d47c1ac547e 100644
+--- a/Source/JavaScriptCore/wasm/WasmBBQJIT.cpp
++++ b/Source/JavaScriptCore/wasm/WasmBBQJIT.cpp
+@@ -1110,7 +1110,7 @@ void BBQJIT::emitMutatorFence()
+ 
+ Address BBQJIT::materializePointer(Location pointerLocation, uint32_t uoffset)
+ {
+-    if (static_cast<uint64_t>(uoffset) > static_cast<uint64_t>(std::numeric_limits<int32_t>::max()) || !B3::Air::Arg::isValidAddrForm(B3::Air::Move, static_cast<int32_t>(uoffset), Width::Width128)) {
++    if (!isValidAddressOffset(uoffset)) {
+         m_jit.addPtr(TrustedImmPtr(static_cast<int64_t>(uoffset)), pointerLocation.asGPR());
+         return Address(pointerLocation.asGPR());
+     }
+@@ -4256,6 +4256,14 @@ void BBQJIT::loadWebAssemblyGlobalState(GPRReg wasmBaseMemoryPointer, GPRReg was
+     m_jit.cageConditionally(Gigacage::Primitive, wasmBaseMemoryPointer, wasmBoundsCheckingSizeRegister, wasmScratchGPR);
+ }
+ 
++#if USE(JSVALUE32_64)
++void BBQJIT::loadWebAssemblyMemory(uint8_t memoryIndex, GPRReg baseRegister, GPRReg boundsCheckingSizeRegister)
++{
++    // Nothing is caged on 32-bit.
++    m_jit.loadPairPtr(GPRInfo::wasmContextInstancePointer, TrustedImm32(JSWebAssemblyInstance::offsetOfCachedMemoryBaseSizePair(memoryIndex)), baseRegister, boundsCheckingSizeRegister);
++}
++#endif
++
+ void BBQJIT::flushRegistersForException()
+ {
+     // Flush all locals.
+@@ -4469,7 +4477,7 @@ void BBQJIT::emitTailCall(FunctionSpaceIndex functionIndexSpace, const RTT& sign
+         m_jit.loadPtr(Address(GPRInfo::wasmContextInstancePointer, targetInstOffset), wasmScratchGPR);
+ 
+         // We can trash wasmBaseMemoryPointer and wasmBoundsCheckingSizeRegister since we won't use them during argument setup and we'll restore them for our callee anyway.
+-        emitRestoreInstanceFrameIfNeeded(m_jit, GPRInfo::wasmContextInstancePointer, callerStackSize, m_frameSize, topSourceOffsetFromFP, wasmScratchGPR, wasmBaseMemoryPointer);
++        emitRestoreInstanceFrameIfNeeded(m_jit, GPRInfo::wasmContextInstancePointer, callerStackSize, m_frameSize, topSourceOffsetFromFP, wasmScratchGPR, is32Bit() ? wasmScratchGPR2 : wasmBaseMemoryPointer);
+     }
+ 
+ #if CPU(X86_64)
+@@ -4731,7 +4739,7 @@ void BBQJIT::emitIndirectTailCall(const char* opcode, const Value& callee, GPRRe
+         m_jit.loadPtr(CCallHelpers::Address(importableFunction, WasmToWasmImportableFunction::offsetOfBoxedCallee()), wasmScratchGPR);
+         Jump skipRestoreFrame = branchIfCalleeNotWasmToJS(m_jit, wasmScratchGPR);
+         needsRestoreFrame.link(m_jit);
+-        emitRestoreInstanceFrameIfNeeded(m_jit, GPRInfo::wasmContextInstancePointer, callerStackSize, m_frameSize, topSourceOffsetFromFP, wasmScratchGPR, wasmBaseMemoryPointer);
++        emitRestoreInstanceFrameIfNeeded(m_jit, GPRInfo::wasmContextInstancePointer, callerStackSize, m_frameSize, topSourceOffsetFromFP, wasmScratchGPR, is32Bit() ? wasmScratchGPR2 : wasmBaseMemoryPointer);
+         m_jit.loadPtr(CCallHelpers::Address(importableFunction, WasmToWasmImportableFunction::offsetOfTargetInstance()), GPRInfo::wasmContextInstancePointer);
+ #if USE(JSVALUE64)
+         loadWebAssemblyGlobalState(wasmBaseMemoryPointer, wasmBoundsCheckingSizeRegister);
+diff --git a/Source/JavaScriptCore/wasm/WasmBBQJIT.h b/Source/JavaScriptCore/wasm/WasmBBQJIT.h
+index a0a5ff80240..de2906a00a0 100644
+--- a/Source/JavaScriptCore/wasm/WasmBBQJIT.h
++++ b/Source/JavaScriptCore/wasm/WasmBBQJIT.h
+@@ -1150,6 +1150,18 @@ public:
+ 
+     // Memory
+ 
++    // Whether a load or store can take this offset in its address, next to the base register.
++    static bool isValidAddressOffset(uint64_t offset)
++    {
++        if (offset > static_cast<uint64_t>(std::numeric_limits<int32_t>::max()))
++            return false;
++#if CPU(ARM_THUMB2)
++        return MacroAssemblerARMv7::BoundsNonDoubleWordOffset::within(static_cast<int32_t>(offset));
++#else
++        return B3::Air::Arg::isValidAddrForm(B3::Air::Move, static_cast<int32_t>(offset), Width::Width128);
++#endif
++    }
++
+     inline Location emitCheckAndPreparePointer(Value pointer, uint64_t uoffset, uint32_t sizeOfOperation, uint8_t memoryIndex)
+     {
+         if (WTF::sumOverflows<uint64_t>(static_cast<uint64_t>(sizeOfOperation), uoffset)) {
+@@ -1160,6 +1172,7 @@ public:
+         ScratchScope<1, 0> scratches(*this);
+         Location pointerLocation;
+ 
++#if USE(JSVALUE64)
+         std::optional<ScratchScope<2, 0>> nonZeroMemoryScratches;
+         GPRReg baseRegister = wasmBaseMemoryPointer;
+         GPRReg boundsCheckingSizeRegister = wasmBoundsCheckingSizeRegister;
+@@ -1174,6 +1187,7 @@ public:
+                 Address(GPRInfo::wasmContextInstancePointer, JSWebAssemblyInstance::offsetOfCachedMemoryBaseSizePair(memoryIndex) + sizeof(void*)),
+                 boundsCheckingSizeRegister);
+         }
++#endif
+ 
+         uint64_t boundary = static_cast<uint64_t>(sizeOfOperation) + uoffset - 1;
+ 
+@@ -1194,10 +1208,11 @@ public:
+         ASSERT(pointerLocation.isGPR());
+ 
+ #if USE(JSVALUE32_64)
+-        ScratchScope<2, 0> globals(*this);
+-        GPRReg wasmBaseMemoryPointer = globals.gpr(0);
+-        GPRReg wasmBoundsCheckingSizeRegister = globals.gpr(1);
+-        loadWebAssemblyGlobalState(wasmBaseMemoryPointer, wasmBoundsCheckingSizeRegister);
++        // There are no pinned memory registers on 32-bit, so every memory is loaded from the instance.
++        ScratchScope<2, 0> memoryScratches(*this);
++        GPRReg baseRegister = memoryScratches.gpr(0);
++        GPRReg boundsCheckingSizeRegister = memoryScratches.gpr(1);
++        loadWebAssemblyMemory(memoryIndex, baseRegister, boundsCheckingSizeRegister);
+ #endif
+ 
+         // conservatively force bounds checking if memoryIndex != 0
+@@ -2079,6 +2094,9 @@ public:
+     void restoreWebAssemblyGlobalState();
+ 
+     void loadWebAssemblyGlobalState(GPRReg wasmBaseMemoryPointer, GPRReg wasmBoundsCheckingSizeRegister);
++#if USE(JSVALUE32_64)
++    void loadWebAssemblyMemory(uint8_t memoryIndex, GPRReg baseRegister, GPRReg boundsCheckingSizeRegister);
++#endif
+ 
+     void restoreWebAssemblyGlobalStateAfterWasmCall();
+ 
+diff --git a/Source/JavaScriptCore/wasm/WasmBBQJIT32_64.cpp b/Source/JavaScriptCore/wasm/WasmBBQJIT32_64.cpp
+index e100b2709cb..cc8e892bead 100644
+--- a/Source/JavaScriptCore/wasm/WasmBBQJIT32_64.cpp
++++ b/Source/JavaScriptCore/wasm/WasmBBQJIT32_64.cpp
+@@ -45,6 +45,7 @@
+ #include "JSWebAssemblyStruct.h"
+ #include "MacroAssembler.h"
+ #include "RegisterSet.h"
++#include "SIMDShuffle.h"
+ #include "WasmBBQDisassembler.h"
+ #include "WasmCallingConvention.h"
+ #include "WasmCompilationMode.h"
+@@ -62,11 +63,7 @@
+ #include <bit>
+ #include <wtf/Assertions.h>
+ #include <wtf/Compiler.h>
+-#include <wtf/HashFunctions.h>
+-#include <wtf/HashMap.h>
+ #include <wtf/MathExtras.h>
+-#include <wtf/PlatformRegisters.h>
+-#include <wtf/SmallSet.h>
+ #include <wtf/StdLibExtras.h>
+ 
+ namespace JSC { namespace Wasm { namespace BBQJITImpl {
+@@ -117,7 +114,7 @@ bool BBQJIT::typeNeedsGPR2(TypeKind type)
+     return toValueKind(type) == TypeKind::I64;
+ }
+ 
+-uint32_t BBQJIT::sizeOfType(TypeKind type)
++uint32_t NODELETE BBQJIT::sizeOfType(TypeKind type)
+ {
+     switch (type) {
+     case TypeKind::I32:
+@@ -398,9 +395,13 @@ Value BBQJIT::instanceValue()
+ 
+ // Memory
+ 
+-[[nodiscard]] PartialResult BBQJIT::load(LoadOpType loadOp, Value pointer, Value& result, uint32_t uoffset)
++[[nodiscard]] PartialResult BBQJIT::load(LoadOpType loadOp, Value pointer, Value& result, uint64_t uoffset, uint8_t memoryIndex)
+ {
+-    if (sumOverflows<uint32_t>(uoffset, sizeOfLoadOp(loadOp))) [[unlikely]] {
++    bool offsetAndSizeOverflows = m_info.memory(memoryIndex).isMemory64()
++        ? sumOverflows<uint64_t>(uoffset, sizeOfLoadOp(loadOp))
++        : sumOverflows<uint32_t>(uoffset, sizeOfLoadOp(loadOp));
++
++    if (offsetAndSizeOverflows) [[unlikely]] {
+         // FIXME: Same issue as in AirIRGenerator::load(): https://bugs.webkit.org/show_bug.cgi?id=166435
+         emitThrowException(ExceptionType::OutOfBoundsMemoryAccess);
+         consume(pointer);
+@@ -431,7 +432,7 @@ Value BBQJIT::instanceValue()
+             break;
+         }
+     } else {
+-        result = emitCheckAndPrepareAndMaterializePointerApply(pointer, uoffset, sizeOfLoadOp(loadOp), [&](auto location) -> Value {
++        result = emitCheckAndPrepareAndMaterializePointerApply(pointer, uoffset, sizeOfLoadOp(loadOp), memoryIndex, [&](auto location) -> Value {
+             consume(pointer);
+             Value result = topValue(typeOfLoadOp(loadOp));
+             Location resultLocation = allocate(result);
+@@ -493,21 +494,25 @@ Value BBQJIT::instanceValue()
+         });
+     }
+ 
+-    LOG_INSTRUCTION(LOAD_OP_NAMES[(unsigned)loadOp - (unsigned)I32Load], pointer, uoffset, RESULT(result));
++    LOG_INSTRUCTION(LOAD_OP_NAMES[(unsigned)loadOp - (unsigned)I32Load], memoryIndex, pointer, uoffset, RESULT(result));
+ 
+     return { };
+ }
+ 
+-[[nodiscard]] PartialResult BBQJIT::store(StoreOpType storeOp, Value pointer, Value value, uint32_t uoffset)
++[[nodiscard]] PartialResult BBQJIT::store(StoreOpType storeOp, Value pointer, Value value, uint64_t uoffset, uint8_t memoryIndex)
+ {
+     Location valueLocation = locationOf(value);
+-    if (sumOverflows<uint32_t>(uoffset, sizeOfStoreOp(storeOp))) [[unlikely]] {
++    bool offsetAndSizeOverflows = m_info.memory(memoryIndex).isMemory64()
++        ? sumOverflows<uint64_t>(uoffset, sizeOfStoreOp(storeOp))
++        : sumOverflows<uint32_t>(uoffset, sizeOfStoreOp(storeOp));
++
++    if (offsetAndSizeOverflows) [[unlikely]] {
+         // FIXME: Same issue as in AirIRGenerator::load(): https://bugs.webkit.org/show_bug.cgi?id=166435
+         emitThrowException(ExceptionType::OutOfBoundsMemoryAccess);
+         consume(pointer);
+         consume(value);
+     } else {
+-        emitCheckAndPrepareAndMaterializePointerApply(pointer, uoffset, sizeOfStoreOp(storeOp), [&](auto location) -> void {
++        emitCheckAndPrepareAndMaterializePointerApply(pointer, uoffset, sizeOfStoreOp(storeOp), memoryIndex, [&](auto location) -> void {
+             Location valueLocation;
+             if (value.isConst() && value.isFloat()) {
+                 ScratchScope<0, 1> scratches(*this);
+@@ -581,7 +586,7 @@ Value BBQJIT::instanceValue()
+         });
+     }
+ 
+-    LOG_INSTRUCTION(STORE_OP_NAMES[(unsigned)storeOp - (unsigned)I32Store], pointer, uoffset, value, valueLocation);
++    LOG_INSTRUCTION(STORE_OP_NAMES[(unsigned)storeOp - (unsigned)I32Store], memoryIndex, pointer, uoffset, value, valueLocation);
+ 
+     return { };
+ }
+@@ -776,7 +781,7 @@ void BBQJIT::emitAtomicOpGeneric(ExtAtomicOpType op, Address address, Location o
+     m_jit.branchTest32(ResultCondition::NonZero, wasmScratchGPR2).linkTo(reloopLabel, &m_jit);
+ }
+ 
+-[[nodiscard]] Value BBQJIT::emitAtomicLoadOp(ExtAtomicOpType loadOp, Type valueType, Location pointer, uint32_t uoffset)
++[[nodiscard]] Value BBQJIT::emitAtomicLoadOp(ExtAtomicOpType loadOp, Type valueType, Location pointer, uint64_t uoffset)
+ {
+     ASSERT(pointer.isGPR());
+ 
+@@ -851,7 +856,7 @@ void BBQJIT::emitAtomicOpGeneric(ExtAtomicOpType op, Address address, Location o
+     return result;
+ }
+ 
+-void BBQJIT::emitAtomicStoreOp(ExtAtomicOpType storeOp, Type, Location pointer, Value value, uint32_t uoffset)
++void BBQJIT::emitAtomicStoreOp(ExtAtomicOpType storeOp, Type, Location pointer, Value value, uint64_t uoffset)
+ {
+     ASSERT(pointer.isGPR());
+ 
+@@ -899,7 +904,7 @@ void BBQJIT::emitAtomicStoreOp(ExtAtomicOpType storeOp, Type, Location pointer,
+     });
+ }
+ 
+-Value BBQJIT::emitAtomicBinaryRMWOp(ExtAtomicOpType op, Type valueType, Location pointer, Value value, uint32_t uoffset)
++Value BBQJIT::emitAtomicBinaryRMWOp(ExtAtomicOpType op, Type valueType, Location pointer, Value value, uint64_t uoffset)
+ {
+     ASSERT(pointer.isGPR());
+ 
+@@ -1065,7 +1070,7 @@ Value BBQJIT::emitAtomicBinaryRMWOp(ExtAtomicOpType op, Type valueType, Location
+     return result;
+ }
+ 
+-[[nodiscard]] Value BBQJIT::emitAtomicCompareExchange(ExtAtomicOpType op, Type valueType, Location pointer, Value expected, Value value, uint32_t uoffset)
++[[nodiscard]] Value BBQJIT::emitAtomicCompareExchange(ExtAtomicOpType op, Type valueType, Location pointer, Value expected, Value value, uint64_t uoffset)
+ {
+     ASSERT(pointer.isGPR());
+ 
+@@ -1329,7 +1334,7 @@ Value BBQJIT::marshallToI64(Value value)
+     }
+ }
+ 
+-[[nodiscard]] PartialResult BBQJIT::addArrayNew(uint32_t typeIndex, ExpressionType size, ExpressionType initValue, ExpressionType& result)
++[[nodiscard]] PartialResult BBQJIT::addArrayNew(TypeSignatureIndex typeIndex, ExpressionType size, ExpressionType initValue, ExpressionType& result)
+ {
+     result = topValue(TypeKind::Arrayref);
+ 
+@@ -1337,7 +1342,7 @@ Value BBQJIT::marshallToI64(Value value)
+ 
+     Vector<Value, 8> arguments = {
+         instanceValue(),
+-        Value::fromI32(typeIndex),
++        Value::fromI32(typeIndex.rawIndex()),
+         size,
+         initValue,
+     };
+@@ -1350,14 +1355,14 @@ Value BBQJIT::marshallToI64(Value value)
+     return { };
+ }
+ 
+-[[nodiscard]] PartialResult BBQJIT::addArrayNewFixed(uint32_t typeIndex, ArgumentList& args, ExpressionType& result)
++[[nodiscard]] PartialResult BBQJIT::addArrayNewFixed(TypeSignatureIndex typeIndex, ArgumentList& args, ExpressionType& result)
+ {
+     // Allocate an uninitialized array whose length matches the argument count
+     // FIXME: inline the allocation.
+     // https://bugs.webkit.org/show_bug.cgi?id=244388
+     Vector<Value, 8> arguments = {
+         instanceValue(),
+-        Value::fromI32(typeIndex),
++        Value::fromI32(typeIndex.rawIndex()),
+         Value::fromI32(args.size()),
+     };
+     Value allocationResult = Value::fromTemp(TypeKind::Arrayref, currentControlData().enclosedHeight() + currentControlData().implicitSlots() + m_parser->expressionStack().size() + args.size());
+@@ -1394,11 +1399,11 @@ Value BBQJIT::marshallToI64(Value value)
+     return { };
+ }
+ 
+-[[nodiscard]] PartialResult BBQJIT::addArrayNewDefault(uint32_t typeIndex, ExpressionType size, ExpressionType& result)
++[[nodiscard]] PartialResult BBQJIT::addArrayNewDefault(TypeSignatureIndex typeIndex, ExpressionType size, ExpressionType& result)
+ {
+     Vector<Value, 8> arguments = {
+         instanceValue(),
+-        Value::fromI32(typeIndex),
++        Value::fromI32(typeIndex.rawIndex()),
+         size,
+     };
+     result = topValue(TypeKind::Arrayref);
+@@ -1411,7 +1416,7 @@ Value BBQJIT::marshallToI64(Value value)
+     return { };
+ }
+ 
+-[[nodiscard]] PartialResult BBQJIT::addArrayGet(ExtGCOpType arrayGetKind, uint32_t typeIndex, TypedExpression typedArray, ExpressionType index, ExpressionType& result)
++[[nodiscard]] PartialResult BBQJIT::addArrayGet(ExtGCOpType arrayGetKind, TypeSignatureIndex typeIndex, TypedExpression typedArray, ExpressionType index, ExpressionType& result)
+ {
+     auto arrayref = typedArray.value();
+     StorageType elementType = getArrayElementType(typeIndex);
+@@ -1542,7 +1547,7 @@ Value BBQJIT::marshallToI64(Value value)
+     return { };
+ }
+ 
+-void BBQJIT::emitArraySetUnchecked(uint32_t typeIndex, Value arrayref, Value index, Value value)
++void BBQJIT::emitArraySetUnchecked(TypeSignatureIndex typeIndex, Value arrayref, Value index, Value value)
+ {
+     StorageType elementType = getArrayElementType(typeIndex);
+ 
+@@ -1664,7 +1669,7 @@ void BBQJIT::emitArraySetUnchecked(uint32_t typeIndex, Value arrayref, Value ind
+     consume(value);
+ }
+ 
+-[[nodiscard]] PartialResult BBQJIT::addArraySet(uint32_t typeIndex, TypedExpression typedArray, ExpressionType index, ExpressionType value)
++[[nodiscard]] PartialResult BBQJIT::addArraySet(TypeSignatureIndex typeIndex, TypedExpression typedArray, ExpressionType index, ExpressionType value)
+ {
+     auto arrayref = typedArray.value();
+     if (arrayref.isConst()) {
+@@ -1724,7 +1729,7 @@ void BBQJIT::emitArraySetUnchecked(uint32_t typeIndex, Value arrayref, Value ind
+     return { };
+ }
+ 
+-[[nodiscard]] PartialResult BBQJIT::addArrayFill(uint32_t typeIndex, TypedExpression typedArray, ExpressionType offset, ExpressionType value, ExpressionType size)
++[[nodiscard]] PartialResult BBQJIT::addArrayFill(TypeSignatureIndex typeIndex, TypedExpression typedArray, ExpressionType offset, ExpressionType value, ExpressionType size)
+ {
+     auto arrayref = typedArray.value();
+     if (arrayref.isConst()) {
+@@ -1763,7 +1768,7 @@ void BBQJIT::emitArraySetUnchecked(uint32_t typeIndex, Value arrayref, Value ind
+     return { };
+ }
+ 
+-bool BBQJIT::emitStructSet(GPRReg structGPR, const StructType& structType, uint32_t fieldIndex, Value value)
++bool BBQJIT::emitStructSet(GPRReg structGPR, const RTT& structType, uint32_t fieldIndex, Value value)
+ {
+     unsigned fieldOffset = JSWebAssemblyStruct::offsetOfData() + structType.offsetOfFieldInPayload(fieldIndex);
+     RELEASE_ASSERT((std::numeric_limits<int32_t>::max() & fieldOffset) == fieldOffset);
+@@ -1838,17 +1843,17 @@ bool BBQJIT::emitStructSet(GPRReg structGPR, const StructType& structType, uint3
+     return isRefType(storageType.unpacked());
+ }
+ 
+-[[nodiscard]] PartialResult BBQJIT::addStructNewDefault(uint32_t typeIndex, ExpressionType& result)
++[[nodiscard]] PartialResult BBQJIT::addStructNewDefault(TypeSignatureIndex typeIndex, ExpressionType& result)
+ {
+ 
+     Vector<Value, 8> arguments = {
+         instanceValue(),
+-        Value::fromI32(typeIndex),
++        Value::fromI32(typeIndex.rawIndex()),
+     };
+     result = topValue(TypeKind::I64);
+     emitCCall(operationWasmStructNewEmpty, arguments, result);
+ 
+-    const auto& structType = *m_info.typeSignatures[typeIndex]->expand().template as<StructType>();
++    const RTT& structType = m_info.rtt(typeIndex);
+     Location structLocation = loadIfNecessary(result);
+     emitThrowOnNullReference(ExceptionType::BadStructNew, structLocation);
+     bool needsWriteBarrier = false;
+@@ -1867,17 +1872,17 @@ bool BBQJIT::emitStructSet(GPRReg structGPR, const StructType& structType, uint3
+     return { };
+ }
+ 
+-[[nodiscard]] PartialResult BBQJIT::addStructNew(uint32_t typeIndex, ArgumentList& args, Value& result)
++[[nodiscard]] PartialResult BBQJIT::addStructNew(TypeSignatureIndex typeIndex, ArgumentList& args, Value& result)
+ {
+     Vector<Value, 8> arguments = {
+         instanceValue(),
+-        Value::fromI32(typeIndex),
++        Value::fromI32(typeIndex.rawIndex()),
+     };
+     // Note: using topValue here would be wrong because args[0] would be clobbered by the result.
+     Value allocationResult = Value::fromTemp(TypeKind::Structref, currentControlData().enclosedHeight() + currentControlData().implicitSlots() + m_parser->expressionStack().size() + args.size());
+     emitCCall(operationWasmStructNewEmpty, arguments, allocationResult);
+ 
+-    const auto& structType = *m_info.typeSignatures[typeIndex]->expand().template as<StructType>();
++    const RTT& structType = m_info.rtt(typeIndex);
+     Location structLocation = loadIfNecessary(allocationResult);
+     emitThrowOnNullReference(ExceptionType::BadStructNew, structLocation);
+     bool needsWriteBarrier = false;
+@@ -1904,7 +1909,7 @@ bool BBQJIT::emitStructSet(GPRReg structGPR, const StructType& structType, uint3
+     return { };
+ }
+ 
+-[[nodiscard]] PartialResult BBQJIT::addStructGet(ExtGCOpType structGetKind, TypedExpression typedStruct, const StructType& structType, const RTT&, uint32_t fieldIndex, Value& result)
++[[nodiscard]] PartialResult BBQJIT::addStructGet(ExtGCOpType structGetKind, TypedExpression typedStruct, const RTT& structType, uint32_t fieldIndex, Value& result)
+ {
+     auto structValue = typedStruct.value();
+     TypeKind resultKind = structType.field(fieldIndex).type.unpacked().kind;
+@@ -1975,7 +1980,7 @@ bool BBQJIT::emitStructSet(GPRReg structGPR, const StructType& structType, uint3
+     return { };
+ }
+ 
+-[[nodiscard]] PartialResult BBQJIT::addStructSet(TypedExpression typedStruct, const StructType& structType, const RTT&, uint32_t fieldIndex, Value value)
++[[nodiscard]] PartialResult BBQJIT::addStructSet(TypedExpression typedStruct, const RTT& structRTT, uint32_t fieldIndex, Value value)
+ {
+     auto structValue = typedStruct.value();
+     if (structValue.isConst()) {
+@@ -1992,7 +1997,7 @@ bool BBQJIT::emitStructSet(GPRReg structGPR, const StructType& structType, uint3
+     if (typedStruct.type().isNullable())
+         emitThrowOnNullReference(ExceptionType::NullAccess, structLocation);
+ 
+-    bool needsWriteBarrier = emitStructSet(structLocation.asGPRlo(), structType, fieldIndex, value);
++    bool needsWriteBarrier = emitStructSet(structLocation.asGPRlo(), structRTT, fieldIndex, value);
+     if (needsWriteBarrier)
+         emitWriteBarrier(structLocation.asGPRlo());
+ 
+@@ -2096,6 +2101,33 @@ bool BBQJIT::emitStructSet(GPRReg structGPR, const StructType& structType, uint3
+     );
+ }
+ 
++// Wide Arithmetic
++// Options::useWasmWideArithmetic() is always false on 32-bit.
++
++[[nodiscard]] PartialResult BBQJIT::addI64Add128(Value, Value, Value, Value, Value&, Value&)
++{
++    UNREACHABLE_FOR_PLATFORM();
++    return { };
++}
++
++[[nodiscard]] PartialResult BBQJIT::addI64Sub128(Value, Value, Value, Value, Value&, Value&)
++{
++    UNREACHABLE_FOR_PLATFORM();
++    return { };
++}
++
++[[nodiscard]] PartialResult BBQJIT::addI64MulWideU(Value, Value, Value&, Value&)
++{
++    UNREACHABLE_FOR_PLATFORM();
++    return { };
++}
++
++[[nodiscard]] PartialResult BBQJIT::addI64MulWideS(Value, Value, Value&, Value&)
++{
++    UNREACHABLE_FOR_PLATFORM();
++    return { };
++}
++
+ void BBQJIT::emitThrowOnNullReference(ExceptionType type, Location ref)
+ {
+     recordJumpToThrowException(type, m_jit.branch32(MacroAssembler::Equal, ref.asGPRhi(), TrustedImm32(JSValue::NullTag)));
+@@ -2181,7 +2213,7 @@ void BBQJIT::emitThrowOnNullReference(ExceptionType type, Location ref)
+ 
+     EMIT_BINARY(
+         "I64Shl", TypeKind::I64,
+-        BLOCK(Value::fromI64(lhs.asI64() << rhs.asI64())),
++        BLOCK(Value::fromI64(lhs.asI64() << (rhs.asI64() & 63))),
+         BLOCK(
+             emitI64Shl(lhsLocation, rhsLocation, resultLocation);
+         ),
+@@ -2225,7 +2257,7 @@ void BBQJIT::emitThrowOnNullReference(ExceptionType type, Location ref)
+ 
+     EMIT_BINARY(
+         "I64ShrS", TypeKind::I64,
+-        BLOCK(Value::fromI64(lhs.asI64() >> rhs.asI64())),
++        BLOCK(Value::fromI64(lhs.asI64() >> (rhs.asI64() & 63))),
+         BLOCK(
+             emitI64ShrS(lhsLocation, rhsLocation, resultLocation);
+         ),
+@@ -2268,7 +2300,7 @@ void BBQJIT::emitThrowOnNullReference(ExceptionType type, Location ref)
+ 
+     EMIT_BINARY(
+         "I64ShrU", TypeKind::I64,
+-        BLOCK(Value::fromI64(static_cast<uint64_t>(lhs.asI64()) >> static_cast<uint64_t>(rhs.asI64()))),
++        BLOCK(Value::fromI64(static_cast<int64_t>(static_cast<uint64_t>(lhs.asI64()) >> (rhs.asI64() & 63)))),
+         BLOCK(
+             emitI64ShrU(lhsLocation, rhsLocation, resultLocation);
+         ),
+@@ -2628,7 +2660,7 @@ PartialResult BBQJIT::addI32WrapI64(Value operand, Value& result)
+ {
+     EMIT_UNARY(
+         "F32Nearest", TypeKind::F32,
+-        BLOCK(Value::fromF32(std::nearbyintf(operand.asF32()))),
++        BLOCK(Value::fromF32(roundevenf(operand.asF32()))),
+         BLOCK(
+             auto arg = Value::pinned(TypeKind::F32, operandLocation);
+             consume(result);
+@@ -2641,7 +2673,7 @@ PartialResult BBQJIT::addI32WrapI64(Value operand, Value& result)
+ {
+     EMIT_UNARY(
+         "F64Nearest", TypeKind::F64,
+-        BLOCK(Value::fromF64(std::nearbyint(operand.asF64()))),
++        BLOCK(Value::fromF64(roundeven(operand.asF64()))),
+         BLOCK(
+             auto arg = Value::pinned(TypeKind::F64, operandLocation);
+             consume(result);
+@@ -2711,9 +2743,7 @@ PartialResult BBQJIT::addI32WrapI64(Value operand, Value& result)
+ 
+ void BBQJIT::emitCatchPrologue()
+ {
+-    m_frameSizeLabels.append(m_jit.moveWithPatch(TrustedImmPtr(nullptr), GPRInfo::nonPreservedNonArgumentGPR0));
+-    m_jit.subPtr(GPRInfo::callFrameRegister, GPRInfo::nonPreservedNonArgumentGPR0, wasmScratchGPR);
+-    m_jit.move(wasmScratchGPR, MacroAssembler::stackPointerRegister);
++    m_jit.subPtr(GPRInfo::callFrameRegister, TrustedImm32(m_frameSize), MacroAssembler::stackPointerRegister);
+ 
+     static_assert(noOverlap(GPRInfo::nonPreservedNonArgumentGPR0, GPRInfo::returnValueGPR, GPRInfo::returnValueGPR2));
+ }
+@@ -2727,7 +2757,7 @@ void BBQJIT::emitCatchAllImpl(ControlData& dataCatch)
+     dataCatch.startBlock(*this, emptyStack);
+ }
+ 
+-void BBQJIT::emitCatchImpl(ControlData& dataCatch, const TypeDefinition& exceptionSignature, ResultList& results)
++void BBQJIT::emitCatchImpl(ControlData& dataCatch, const RTT& exceptionSignature, ResultList& results)
+ {
+     m_catchEntrypoints.append(m_jit.label());
+     emitCatchPrologue();
+@@ -2735,13 +2765,13 @@ void BBQJIT::emitCatchImpl(ControlData& dataCatch, const TypeDefinition& excepti
+     Stack emptyStack { };
+     dataCatch.startBlock(*this, emptyStack);
+ 
+-    if (exceptionSignature.as<FunctionSignature>()->argumentCount()) {
++    if (exceptionSignature.argumentCount()) {
+         ScratchScope<1, 0> scratches(*this);
+         GPRReg bufferGPR = scratches.gpr(0);
+         m_jit.loadPtr(Address(GPRInfo::returnValueGPR, JSWebAssemblyException::offsetOfPayload() + JSWebAssemblyException::Payload::offsetOfStorage()), bufferGPR);
+         unsigned offset = 0;
+-        for (unsigned i = 0; i < exceptionSignature.as<FunctionSignature>()->argumentCount(); ++i) {
+-            Type type = exceptionSignature.as<FunctionSignature>()->argumentType(i);
++        for (unsigned i = 0; i < exceptionSignature.argumentCount(); ++i) {
++            Type type = exceptionSignature.argumentType(i);
+             Value result = Value::fromTemp(type.kind, dataCatch.enclosedHeight() + dataCatch.implicitSlots() + i);
+             Location slot = canonicalSlot(result);
+             switch (type.kind) {
+@@ -2832,7 +2862,7 @@ void BBQJIT::emitCatchTableImpl(ControlData& entryData, ControlType::TryTableTar
+     }
+ 
+     if (target.type == CatchKind::Catch || target.type == CatchKind::CatchRef) {
+-        auto signature = target.exceptionSignature->template as<FunctionSignature>();
++        auto signature = target.exceptionSignature;
+         if (signature->argumentCount()) {
+             ScratchScope<1, 0> scratches(*this);
+             GPRReg bufferGPR = scratches.gpr(0);
+@@ -2909,7 +2939,7 @@ void BBQJIT::emitCatchTableImpl(ControlData& entryData, ControlType::TryTableTar
+     targetControl.addBranch(m_jit.jump());
+ }
+ 
+-[[nodiscard]] PartialResult BBQJIT::addThrowRef(Value exception, Stack&)
++[[nodiscard]] PartialResult BBQJIT::addThrowRef(Value exception, std::span<TypedExpression>)
+ {
+     LOG_INSTRUCTION("ThrowRef", exception);
+ 
+@@ -2950,7 +2980,7 @@ void BBQJIT::emitCatchTableImpl(ControlData& entryData, ControlType::TryTableTar
+     return { };
+ }
+ 
+-[[nodiscard]] PartialResult BBQJIT::addBranchNull(ControlData& data, ExpressionType reference, Stack& returnValues, bool shouldNegate, ExpressionType& result)
++[[nodiscard]] PartialResult BBQJIT::addBranchNull(ControlData& data, ExpressionType reference, std::span<TypedExpression> returnValues, bool shouldNegate, ExpressionType& result)
+ {
+     if (reference.isConst() && (reference.asRef() == JSValue::encode(jsNull())) == shouldNegate) {
+         // If branch is known to be not-taken, exit early.
+@@ -3014,7 +3044,7 @@ void BBQJIT::emitCatchTableImpl(ControlData& entryData, ControlType::TryTableTar
+     return { };
+ }
+ 
+-[[nodiscard]] PartialResult BBQJIT::addBranchCast(ControlData& data, ExpressionType reference, Stack& returnValues, bool allowNull, int32_t heapType, bool shouldNegate)
++[[nodiscard]] PartialResult BBQJIT::addBranchCast(ControlData& data, ExpressionType reference, std::span<TypedExpression> returnValues, bool allowNull, int32_t heapType, bool shouldNegate)
+ {
+     Value condition;
+     if (reference.isConst()) {
+@@ -3049,7 +3079,7 @@ void BBQJIT::emitCatchTableImpl(ControlData& entryData, ControlType::TryTableTar
+     return { };
+ }
+ 
+-int BBQJIT::alignedFrameSize(int frameSize) const
++int NODELETE BBQJIT::alignedFrameSize(int frameSize) const
+ {
+     // On armv7 account for misalignment due to of saved {FP, PC}
+     constexpr int misalignment = 4 + 4;
+@@ -3068,18 +3098,18 @@ void BBQJIT::restoreWebAssemblyGlobalStateAfterWasmCall()
+ 
+ // SIMD
+ 
+-void BBQJIT::notifyFunctionUsesSIMD()
++void NODELETE BBQJIT::notifyFunctionUsesSIMD()
+ {
+     m_usesSIMD = false;
+ }
+ 
+-[[nodiscard]] PartialResult BBQJIT::addSIMDLoad(ExpressionType, uint32_t, ExpressionType&)
++[[nodiscard]] PartialResult BBQJIT::addSIMDLoad(ExpressionType, uint32_t, ExpressionType&, uint8_t)
+ {
+     UNREACHABLE_FOR_PLATFORM();
+     return { };
+ }
+ 
+-[[nodiscard]] PartialResult BBQJIT::addSIMDStore(ExpressionType, ExpressionType, uint32_t)
++[[nodiscard]] PartialResult BBQJIT::addSIMDStore(ExpressionType, ExpressionType, uint32_t, uint8_t)
+ {
+     UNREACHABLE_FOR_PLATFORM();
+     return { };
+@@ -3109,31 +3139,31 @@ void BBQJIT::notifyFunctionUsesSIMD()
+     return { };
+ }
+ 
+-[[nodiscard]] PartialResult BBQJIT::addSIMDLoadSplat(SIMDLaneOperation, ExpressionType, uint32_t, ExpressionType&)
++[[nodiscard]] PartialResult BBQJIT::addSIMDLoadSplat(SIMDLaneOperation, ExpressionType, uint32_t, ExpressionType&, uint8_t)
+ {
+     UNREACHABLE_FOR_PLATFORM();
+     return { };
+ }
+ 
+-[[nodiscard]] PartialResult BBQJIT::addSIMDLoadLane(SIMDLaneOperation, ExpressionType, ExpressionType, uint32_t, uint8_t, ExpressionType&)
++[[nodiscard]] PartialResult BBQJIT::addSIMDLoadLane(SIMDLaneOperation, ExpressionType, ExpressionType, uint32_t, uint8_t, ExpressionType&, uint8_t)
+ {
+     UNREACHABLE_FOR_PLATFORM();
+     return { };
+ }
+ 
+-[[nodiscard]] PartialResult BBQJIT::addSIMDStoreLane(SIMDLaneOperation, ExpressionType, ExpressionType, uint32_t, uint8_t)
++[[nodiscard]] PartialResult BBQJIT::addSIMDStoreLane(SIMDLaneOperation, ExpressionType, ExpressionType, uint32_t, uint8_t, uint8_t)
+ {
+     UNREACHABLE_FOR_PLATFORM();
+     return { };
+ }
+ 
+-[[nodiscard]] PartialResult BBQJIT::addSIMDLoadExtend(SIMDLaneOperation, ExpressionType, uint32_t, ExpressionType&)
++[[nodiscard]] PartialResult BBQJIT::addSIMDLoadExtend(SIMDLaneOperation, ExpressionType, uint32_t, ExpressionType&, uint8_t)
+ {
+     UNREACHABLE_FOR_PLATFORM();
+     return { };
+ }
+ 
+-[[nodiscard]] PartialResult BBQJIT::addSIMDLoadPad(SIMDLaneOperation, ExpressionType, uint32_t, ExpressionType&)
++[[nodiscard]] PartialResult BBQJIT::addSIMDLoadPad(SIMDLaneOperation, ExpressionType, uint32_t, ExpressionType&, uint8_t)
+ {
+     UNREACHABLE_FOR_PLATFORM();
+     return { };
+@@ -3144,19 +3174,19 @@ void BBQJIT::materializeVectorConstant(v128_t, Location)
+     UNREACHABLE_FOR_PLATFORM();
+ }
+ 
+-ExpressionType BBQJIT::addConstant(v128_t)
++ExpressionType BBQJIT::addSIMDConstant(v128_t)
+ {
+     UNREACHABLE_FOR_PLATFORM();
+     return { };
+ }
+ 
+-[[nodiscard]] PartialResult BBQJIT::addExtractLane(SIMDInfo, uint8_t, Value, Value&)
++[[nodiscard]] PartialResult BBQJIT::addSIMDExtractLane(SIMDInfo, uint8_t, Value, Value&)
+ {
+     UNREACHABLE_FOR_PLATFORM();
+     return { };
+ }
+ 
+-[[nodiscard]] PartialResult BBQJIT::addReplaceLane(SIMDInfo, uint8_t, ExpressionType, ExpressionType, ExpressionType&)
++[[nodiscard]] PartialResult BBQJIT::addSIMDReplaceLane(SIMDInfo, uint8_t, ExpressionType, ExpressionType, ExpressionType&)
+ {
+     UNREACHABLE_FOR_PLATFORM();
+     return { };
+@@ -3470,16 +3500,16 @@ void BBQJIT::emitLoad(TypeKind type, Location src, Location dst)
+     }
+ }
+ 
+-[[nodiscard]] PartialResult BBQJIT::addCallRef(unsigned callProfileIndex, const TypeDefinition& originalSignature, ArgumentList& args, ResultList& results, CallType callType)
++[[nodiscard]] PartialResult BBQJIT::addCallRef(unsigned callProfileIndex, const RTT& signature, ArgumentList& args, ResultList& results, CallType callType)
+ {
+     emitIncrementCallProfileCount(callProfileIndex);
+     Value callee = args.takeLast();
+-    const TypeDefinition& signature = originalSignature.expand();
+-    ASSERT(signature.as<FunctionSignature>()->argumentCount() == args.size());
++    ASSERT(signature.argumentCount() == args.size());
+ 
+     CallInformation callInfo = wasmCallingConvention().callInformationFor(signature, CallRole::Caller);
+     Checked<int32_t> calleeStackSize = WTF::roundUpToMultipleOf<stackAlignmentBytes()>(callInfo.headerAndArgumentStackSizeInBytes);
+-    m_maxCalleeStackSize = std::max<int>(calleeStackSize, m_maxCalleeStackSize);
++    m_maxCalleeStackSizeForValidation = std::max<uint32_t>(calleeStackSize, m_maxCalleeStackSizeForValidation);
++    ASSERT(static_cast<uint32_t>(alignedFrameSize(m_maxCalleeStackSizeForValidation + m_frameSizeForValidation)) <= m_frameSize);
+ 
+     GPRReg importableFunction = GPRInfo::nonPreservedNonArgumentGPR1;
+     {
+diff --git a/Source/JavaScriptCore/wasm/WasmBBQJIT32_64.h b/Source/JavaScriptCore/wasm/WasmBBQJIT32_64.h
+index 1d59f687963..7f40a7fc835 100644
+--- a/Source/JavaScriptCore/wasm/WasmBBQJIT32_64.h
++++ b/Source/JavaScriptCore/wasm/WasmBBQJIT32_64.h
+@@ -31,139 +31,72 @@
+ #include "WasmBBQJIT.h"
+ #include "WasmCallingConvention.h"
+ #include "WasmCompilationContext.h"
++#include "WasmExceptionType.h"
+ #include "WasmFunctionParser.h"
+ #include "WasmLimits.h"
++#include "js/JSWebAssemblyInstance.h"
++#include <wtf/CheckedArithmetic.h>
++#include <wtf/Scope.h>
+ 
+ namespace JSC { namespace Wasm { namespace BBQJITImpl {
+ 
+ template<typename Functor>
+-auto BBQJIT::emitCheckAndPrepareAndMaterializePointerApply(Value pointer, uint32_t uoffset, uint32_t sizeOfOperation, Functor&& functor) -> decltype(auto)
++auto BBQJIT::emitCheckAndPrepareAndMaterializePointerApply(Value pointer, uint64_t uoffset, uint32_t sizeOfOperation, uint8_t memoryIndex, Functor&& functor) -> decltype(auto)
+ {
++    // Options turn off memory64 and the signaling memory on 32-bit.
++    RELEASE_ASSERT(!m_info.memory(memoryIndex).isMemory64());
++    ASSERT(m_mode == MemoryMode::BoundsChecking);
++    ASSERT(uoffset <= std::numeric_limits<uint32_t>::max());
++
+     uint64_t boundary = static_cast<uint64_t>(sizeOfOperation) + uoffset - 1;
+ 
+-    ScratchScope<1, 0> scratches(*this);
+-    Location pointerLocation;
++    // There are no pinned memory registers on 32-bit, so every memory is loaded from the instance.
++    ScratchScope<2, 0> memoryScratches(*this);
++    GPRReg baseRegister = memoryScratches.gpr(0);
++    GPRReg boundsCheckingSizeRegister = memoryScratches.gpr(1);
++    loadWebAssemblyMemory(memoryIndex, baseRegister, boundsCheckingSizeRegister);
+ 
+-    ScratchScope<2, 0> globals(*this);
+-    GPRReg wasmBaseMemoryPointer = globals.gpr(0);
+-    GPRReg wasmBoundsCheckingSizeRegister = globals.gpr(1);
+-    loadWebAssemblyGlobalState(wasmBaseMemoryPointer, wasmBoundsCheckingSizeRegister);
++    if (boundary > std::numeric_limits<uint32_t>::max()) {
++        recordJumpToThrowException(ExceptionType::OutOfBoundsMemoryAccess, m_jit.jump());
++        return functor(CCallHelpers::Address(baseRegister, 0));
++    }
+ 
+     if (pointer.isConst()) {
+-        uint64_t constantPointer = static_cast<uint64_t>(static_cast<uint32_t>(pointer.asI32()));
+-        uint64_t finalOffset = constantPointer + uoffset;
+-        if (!(finalOffset > static_cast<uint64_t>(std::numeric_limits<int32_t>::max()) || !B3::Air::Arg::isValidAddrForm(B3::Air::Move, static_cast<int32_t>(finalOffset), Width::Width128))) {
+-            switch (m_mode) {
+-            case MemoryMode::BoundsChecking: {
+-                m_jit.move(TrustedImmPtr(constantPointer + boundary), wasmScratchGPR);
+-                recordJumpToThrowException(ExceptionType::OutOfBoundsMemoryAccess, m_jit.branchPtr(RelationalCondition::AboveOrEqual, wasmScratchGPR, wasmBoundsCheckingSizeRegister));
+-                break;
+-            }
+-            case MemoryMode::Signaling: {
+-                if (uoffset >= Memory::fastMappedRedzoneBytes()) {
+-                    uint64_t maximum = m_info.memory.maximum() ? m_info.memory.maximum().bytes() : std::numeric_limits<uint32_t>::max();
+-                    if ((constantPointer + boundary) >= maximum)
+-                        recordJumpToThrowException(ExceptionType::OutOfBoundsMemoryAccess, m_jit.jump());
+-                }
+-                break;
+-            }
+-            }
+-            return functor(CCallHelpers::Address(wasmBaseMemoryPointer, static_cast<int32_t>(finalOffset)));
+-        }
+-        // Constant pointer, but finalOffset doesn't fit in addressing mode
+-        // Fold constantPointer + boundary into a single immediate for bounds checking
+-        GPRReg boundsCheckReg = wasmScratchGPR;
+-        if (boundary) {
+-            uint64_t foldedValue = constantPointer + boundary;
+-            // Check for 32-bit overflow at compile time
+-            if (foldedValue > std::numeric_limits<uint32_t>::max()) {
+-                // Overflow occurred - unconditional throw
+-                recordJumpToThrowException(ExceptionType::OutOfBoundsMemoryAccess, m_jit.jump());
+-            } else {
+-                m_jit.move(TrustedImm32(foldedValue), boundsCheckReg);
+-                switch (m_mode) {
+-                case MemoryMode::BoundsChecking: {
+-                    recordJumpToThrowException(ExceptionType::OutOfBoundsMemoryAccess, m_jit.branchPtr(RelationalCondition::AboveOrEqual, boundsCheckReg, wasmBoundsCheckingSizeRegister));
+-                    break;
+-                }
+-                case MemoryMode::Signaling: {
+-                    if (uoffset >= Memory::fastMappedRedzoneBytes()) {
+-                        uint64_t maximum = m_info.memory.maximum() ? m_info.memory.maximum().bytes() : std::numeric_limits<uint32_t>::max();
+-                        recordJumpToThrowException(ExceptionType::OutOfBoundsMemoryAccess, m_jit.branchPtr(RelationalCondition::AboveOrEqual, boundsCheckReg, TrustedImmPtr(static_cast<int64_t>(maximum))));
+-                    }
+-                    break;
+-                }
+-                }
+-            }
+-        } else {
+-            switch (m_mode) {
+-            case MemoryMode::BoundsChecking:
+-                m_jit.move(TrustedImm32(constantPointer), boundsCheckReg);
+-                recordJumpToThrowException(ExceptionType::OutOfBoundsMemoryAccess, m_jit.branchPtr(RelationalCondition::AboveOrEqual, boundsCheckReg, wasmBoundsCheckingSizeRegister));
+-                break;
+-            case MemoryMode::Signaling:
+-                if (uoffset >= Memory::fastMappedRedzoneBytes()) {
+-                    uint64_t maximum = m_info.memory.maximum() ? m_info.memory.maximum().bytes() : std::numeric_limits<uint32_t>::max();
+-                    m_jit.move(TrustedImm32(constantPointer), boundsCheckReg);
+-                    recordJumpToThrowException(ExceptionType::OutOfBoundsMemoryAccess, m_jit.branchPtr(RelationalCondition::AboveOrEqual, boundsCheckReg, TrustedImmPtr(static_cast<int64_t>(maximum))));
+-                }
+-                break;
+-            }
+-        }
+-        // Use original constantPointer (not folded) for address calculation
+-        m_jit.add32(TrustedImm32(constantPointer), wasmBaseMemoryPointer, wasmScratchGPR);
+-        if (static_cast<uint64_t>(uoffset) > static_cast<uint64_t>(std::numeric_limits<int32_t>::max()) || !B3::Air::Arg::isValidAddrForm(B3::Air::Move, static_cast<int32_t>(uoffset), Width::Width128)) {
+-            m_jit.addPtr(TrustedImmPtr(static_cast<int64_t>(uoffset)), wasmScratchGPR);
+-            return functor(Address(wasmScratchGPR));
++        uint64_t constantPointer = static_cast<uint32_t>(pointer.asI32());
++        if (constantPointer + boundary > std::numeric_limits<uint32_t>::max()) {
++            recordJumpToThrowException(ExceptionType::OutOfBoundsMemoryAccess, m_jit.jump());
++            return functor(CCallHelpers::Address(baseRegister, 0));
+         }
+-        return functor(Address(wasmScratchGPR, static_cast<int32_t>(uoffset)));
+-    } else
+-        pointerLocation = loadIfNecessary(pointer);
+-    ASSERT(pointerLocation.isGPR());
+-
+-    GPRReg pointerReg = pointerLocation.asGPR();
+-    switch (m_mode) {
+-    case MemoryMode::BoundsChecking: {
+-        // We're not using signal handling only when the memory is not shared.
+-        // Regardless of signaling, we must check that no memory access exceeds the current memory size.
+-        if (boundary) {
+-            m_jit.add32(TrustedImm32(boundary), pointerReg, wasmScratchGPR);
+-            recordJumpToThrowException(ExceptionType::OutOfBoundsMemoryAccess, m_jit.branch32(RelationalCondition::Below, wasmScratchGPR, pointerReg));
+-            recordJumpToThrowException(ExceptionType::OutOfBoundsMemoryAccess, m_jit.branchPtr(RelationalCondition::AboveOrEqual, wasmScratchGPR, wasmBoundsCheckingSizeRegister));
+-        } else
+-            recordJumpToThrowException(ExceptionType::OutOfBoundsMemoryAccess, m_jit.branchPtr(RelationalCondition::AboveOrEqual, pointerReg, wasmBoundsCheckingSizeRegister));
+-        break;
+-    }
+ 
+-    case MemoryMode::Signaling: {
+-        // We've virtually mapped 4GiB+redzone for this memory. Only the user-allocated pages are addressable, contiguously in range [0, current],
+-        // and everything above is mapped PROT_NONE. We don't need to perform any explicit bounds check in the 4GiB range because WebAssembly register
+-        // memory accesses are 32-bit. However WebAssembly register + offset accesses perform the addition in 64-bit which can push an access above
+-        // the 32-bit limit (the offset is unsigned 32-bit). The redzone will catch most small offsets, and we'll explicitly bounds check any
+-        // register + large offset access. We don't think this will be generated frequently.
+-        //
+-        // We could check that register + large offset doesn't exceed 4GiB+redzone since that's technically the limit we need to avoid overflowing the
+-        // PROT_NONE region, but it's better if we use a smaller immediate because it can codegens better. We know that anything equal to or greater
+-        // than the declared 'maximum' will trap, so we can compare against that number. If there was no declared 'maximum' then we still know that
+-        // any access equal to or greater than 4GiB will trap, no need to add the redzone.
+-        if (uoffset >= Memory::fastMappedRedzoneBytes()) {
+-            uint64_t maximum = m_info.memory.maximum() ? m_info.memory.maximum().bytes() : std::numeric_limits<uint32_t>::max();
+-            if (boundary) {
+-                m_jit.add32(TrustedImm32(boundary), pointerReg, wasmScratchGPR);
+-                recordJumpToThrowException(ExceptionType::OutOfBoundsMemoryAccess, m_jit.branchPtr(RelationalCondition::AboveOrEqual, wasmScratchGPR, TrustedImmPtr(static_cast<int64_t>(maximum))));
+-            } else
+-                recordJumpToThrowException(ExceptionType::OutOfBoundsMemoryAccess, m_jit.branchPtr(RelationalCondition::AboveOrEqual, pointerReg, TrustedImmPtr(static_cast<int64_t>(maximum))));
+-        }
+-        break;
+-    }
+-    }
+-    m_jit.add32(pointerReg, wasmBaseMemoryPointer, wasmScratchGPR);
++        m_jit.move(TrustedImm32(static_cast<uint32_t>(constantPointer + boundary)), wasmScratchGPR);
++        recordJumpToThrowException(ExceptionType::OutOfBoundsMemoryAccess, m_jit.branchPtr(RelationalCondition::AboveOrEqual, wasmScratchGPR, boundsCheckingSizeRegister));
+ 
+-    if (static_cast<uint64_t>(uoffset) > static_cast<uint64_t>(std::numeric_limits<int32_t>::max()) || !B3::Air::Arg::isValidAddrForm(B3::Air::Move, static_cast<int32_t>(uoffset), Width::Width128)) {
+-        m_jit.addPtr(TrustedImmPtr(static_cast<int64_t>(uoffset)), wasmScratchGPR);
++        uint64_t finalOffset = constantPointer + uoffset;
++        if (isValidAddressOffset(finalOffset))
++            return functor(CCallHelpers::Address(baseRegister, static_cast<int32_t>(finalOffset)));
++        m_jit.add32(TrustedImm32(static_cast<uint32_t>(finalOffset)), baseRegister, wasmScratchGPR);
+         return functor(Address(wasmScratchGPR));
+     }
+-    return functor(Address(wasmScratchGPR, static_cast<int32_t>(uoffset)));
++
++    Location pointerLocation = loadIfNecessary(pointer);
++    ASSERT(pointerLocation.isGPR());
++    GPRReg pointerReg = pointerLocation.asGPR();
++
++    // Regardless of the memory's kind, we must check that no memory access exceeds the current memory size.
++    if (boundary) {
++        // The sum can pass 4 GiB, which 32 bits don't hold: a carry is out of bounds too.
++        m_jit.add32(TrustedImm32(static_cast<uint32_t>(boundary)), pointerReg, wasmScratchGPR);
++        recordJumpToThrowException(ExceptionType::OutOfBoundsMemoryAccess, m_jit.branch32(RelationalCondition::Below, wasmScratchGPR, pointerReg));
++        recordJumpToThrowException(ExceptionType::OutOfBoundsMemoryAccess, m_jit.branchPtr(RelationalCondition::AboveOrEqual, wasmScratchGPR, boundsCheckingSizeRegister));
++    } else
++        recordJumpToThrowException(ExceptionType::OutOfBoundsMemoryAccess, m_jit.branchPtr(RelationalCondition::AboveOrEqual, pointerReg, boundsCheckingSizeRegister));
++
++    m_jit.add32(pointerReg, baseRegister, wasmScratchGPR);
++    if (isValidAddressOffset(uoffset))
++        return functor(Address(wasmScratchGPR, static_cast<int32_t>(uoffset)));
++
++    m_jit.add32(TrustedImm32(static_cast<uint32_t>(uoffset)), wasmScratchGPR);
++    return functor(Address(wasmScratchGPR));
+ }
+ 
+ #define PREPARE_FOR_MOD_OR_DIV
+@@ -276,7 +209,7 @@ void BBQJIT::emitModOrDiv(Value& lhs, Location lhsLocation, Value& rhs, Location
+     auto lhsArg = Value::pinned(argType, lhsLocation);
+     auto rhsArg = Value::pinned(argType, rhsLocation);
+     consume(result);
+-    emitCCall(modOrDiv, Vector<Value, 8> { lhsArg, rhsArg }, result);
++    emitCCall(modOrDiv, std::array { lhsArg, rhsArg }, result);
+ }
+ 
+ #define PREPARE_FOR_SHIFT
+@@ -289,11 +222,12 @@ void BBQJIT::emitShuffleMove(Vector<Value, N, OverflowHandler>& srcVector, Vecto
+     if (srcLocation == dst)
+         return; // Easily eliminate redundant moves here.
+ 
++    uint32_t dstSize = srcVector[index].size();
+     statusVector[index] = ShuffleStatus::BeingMoved;
+     for (unsigned i = 0; i < srcVector.size(); i ++) {
+         // This check should handle constants too - constants always have location None, and no
+         // dst should ever be a constant. But we assume that's asserted in the caller.
+-        auto aliasesDst = [&] (Location loc) -> bool {
++        auto aliasesDst = [&] (Location loc, uint32_t size) -> bool {
+             if (loc.isGPR()) {
+                 if (dst.isGPR2())
+                     return loc.asGPR() == dst.asGPRhi() || loc.asGPR() == dst.asGPRlo();
+@@ -305,9 +239,9 @@ void BBQJIT::emitShuffleMove(Vector<Value, N, OverflowHandler>& srcVector, Vecto
+                         || loc.asGPRlo() == dst.asGPRhi() || loc.asGPRlo() == dst.asGPRlo();
+                 }
+             }
+-            return loc == dst;
++            return Location::rangesOverlap(loc, size, dst, dstSize);
+         };
+-        if (aliasesDst(locationOf(srcVector[i]))) {
++        if (aliasesDst(locationOf(srcVector[i]), srcVector[i].size())) {
+             switch (statusVector[i]) {
+             case ShuffleStatus::ToMove:
+                 emitShuffleMove(srcVector, dstVector, statusVector, i);
+@@ -333,25 +267,26 @@ void BBQJIT::emitShuffleMove(Vector<Value, N, OverflowHandler>& srcVector, Vecto
+     statusVector[index] = ShuffleStatus::Moved;
+ }
+ 
+-template<typename Func, size_t N>
+-void BBQJIT::emitCCall(Func function, const Vector<Value, N>& arguments)
++template<typename Func>
++void BBQJIT::emitCCall(Func function, std::span<const Value> arguments)
+ {
+     // Currently, we assume the Wasm calling convention is the same as the C calling convention
+     Vector<Type, 16> resultTypes;
+     auto argumentTypes = WTF::map<16>(arguments, [](auto& value) {
+         return Type { value.type(), 0u };
+     });
+-    RefPtr<TypeDefinition> functionType = TypeInformation::typeDefinitionForFunction(resultTypes, argumentTypes);
+-    CallInformation callInfo = cCallingConventionArmThumb2().callInformationFor(*functionType, CallRole::Caller);
++    Ref<const RTT> functionRTT = TypeInformation::rttForFunction(resultTypes, argumentTypes);
++    CallInformation callInfo = cCallingConventionArmThumb2().callInformationFor(functionRTT.get(), CallRole::Caller);
+     Checked<int32_t> calleeStackSize = WTF::roundUpToMultipleOf<stackAlignmentBytes()>(callInfo.headerAndArgumentStackSizeInBytes);
+-    m_maxCalleeStackSize = std::max<int>(calleeStackSize, m_maxCalleeStackSize);
++    m_maxCalleeStackSizeForValidation = std::max<uint32_t>(calleeStackSize, m_maxCalleeStackSizeForValidation);
++    ASSERT(static_cast<uint32_t>(alignedFrameSize(m_maxCalleeStackSizeForValidation + m_frameSizeForValidation)) <= m_frameSize);
+ 
+     // Prepare wasm operation calls.
+     m_jit.prepareWasmCallOperation(GPRInfo::wasmContextInstancePointer);
+ 
+     // Preserve caller-saved registers and other info
+     prepareForExceptions();
+-    saveValuesAcrossCallAndPassArguments(arguments, callInfo, *functionType);
++    saveValuesAcrossCallAndPassArguments(arguments, callInfo, functionRTT.get());
+ 
+     // Materialize address of native function and call register
+     void* taggedFunctionPtr = tagCFunctionPtr<void*, OperationPtrTag>(function);
+@@ -359,8 +294,8 @@ void BBQJIT::emitCCall(Func function, const Vector<Value, N>& arguments)
+     m_jit.call(wasmScratchGPR, OperationPtrTag);
+ }
+ 
+-template<typename Func, size_t N>
+-void BBQJIT::emitCCall(Func function, const Vector<Value, N>& arguments, Value& result)
++template<typename Func>
++void BBQJIT::emitCCall(Func function, std::span<const Value> arguments, Value& result)
+ {
+     ASSERT(result.isTemp());
+ 
+@@ -370,17 +305,18 @@ void BBQJIT::emitCCall(Func function, const Vector<Value, N>& arguments, Value&
+         return Type { value.type(), 0u };
+     });
+ 
+-    RefPtr<TypeDefinition> functionType = TypeInformation::typeDefinitionForFunction(resultTypes, argumentTypes);
+-    CallInformation callInfo = cCallingConventionArmThumb2().callInformationFor(*functionType, CallRole::Caller);
++    Ref<const RTT> functionRTT = TypeInformation::rttForFunction(resultTypes, argumentTypes);
++    CallInformation callInfo = cCallingConventionArmThumb2().callInformationFor(functionRTT.get(), CallRole::Caller);
+     Checked<int32_t> calleeStackSize = WTF::roundUpToMultipleOf<stackAlignmentBytes()>(callInfo.headerAndArgumentStackSizeInBytes);
+-    m_maxCalleeStackSize = std::max<int>(calleeStackSize, m_maxCalleeStackSize);
++    m_maxCalleeStackSizeForValidation = std::max<uint32_t>(calleeStackSize, m_maxCalleeStackSizeForValidation);
++    ASSERT(static_cast<uint32_t>(alignedFrameSize(m_maxCalleeStackSizeForValidation + m_frameSizeForValidation)) <= m_frameSize);
+ 
+     // Prepare wasm operation calls.
+     m_jit.prepareWasmCallOperation(GPRInfo::wasmContextInstancePointer);
+ 
+     // Preserve caller-saved registers and other info
+     prepareForExceptions();
+-    saveValuesAcrossCallAndPassArguments(arguments, callInfo, *functionType);
++    saveValuesAcrossCallAndPassArguments(arguments, callInfo, functionRTT.get());
+ 
+     // Materialize address of native function and call register
+     void* taggedFunctionPtr = tagCFunctionPtr<void*, OperationPtrTag>(function);
+diff --git a/Source/JavaScriptCore/wasm/WasmCallee.h b/Source/JavaScriptCore/wasm/WasmCallee.h
+index 8539b3fef6e..b3fdbbf7fc2 100644
+--- a/Source/JavaScriptCore/wasm/WasmCallee.h
++++ b/Source/JavaScriptCore/wasm/WasmCallee.h
+@@ -221,7 +221,7 @@ public:
+     friend class Callee;
+     friend class JSC::LLIntOffsetsExtractor;
+ 
+-    static constexpr size_t restoreFrameSizeInBytes = (static_cast<size_t>(CallFrameSlot::callee) + 1) * sizeof(Register);
++    static constexpr size_t restoreFrameSizeInBytes = WTF::roundUpToMultipleOf<stackAlignmentBytes()>((static_cast<size_t>(CallFrameSlot::callee) + 1) * sizeof(Register));
+ 
+     static RestoreFrameCallee& singleton();
+ 
+diff --git a/Source/JavaScriptCore/wasm/WasmIRGeneratorHelpers.h b/Source/JavaScriptCore/wasm/WasmIRGeneratorHelpers.h
+index 4692cb899e6..34854e3dc71 100644
+--- a/Source/JavaScriptCore/wasm/WasmIRGeneratorHelpers.h
++++ b/Source/JavaScriptCore/wasm/WasmIRGeneratorHelpers.h
+@@ -283,11 +283,11 @@ inline void emitRestoreInstanceFrameIfNeeded(CCallHelpers& jit, GPRReg currentIn
+         {
+             auto scratch3 = jit.scratchRegister();
+             DisallowMacroScratchRegisterUsage disallowScratch(jit);
+-            jit.loadPair64(scratch1, scratch2, scratch3);
++            jit.loadPairPtr(scratch1, scratch2, scratch3);
+             // FIXME: This could be a PostIndexAddress.
+-            jit.storePair64(scratch2, scratch3, CCallHelpers::Address(scratch1, -restoreFrameSize));
++            jit.storePairPtr(scratch2, scratch3, CCallHelpers::Address(scratch1, -static_cast<int32_t>(restoreFrameSize)));
+         }
+-        jit.addPtr(CCallHelpers::TrustedImm32(16), scratch1);
++        jit.addPtr(CCallHelpers::TrustedImm32(2 * sizeof(void*)), scratch1);
+         // FIXME: It'd be nice to use the address scratch on ARM64 to hold the end point.
+         jit.addPtr(CCallHelpers::TrustedImm32(topSourceOffsetFromFP), GPRInfo::callFrameRegister, scratch2);
+         jit.branchPtr(CCallHelpers::Below, scratch1, scratch2).linkTo(loop, &jit);
+@@ -318,8 +318,15 @@ inline void emitRestoreInstanceFrameIfNeeded(CCallHelpers& jit, GPRReg currentIn
+     jit.storePairPtr(scratch1, scratch2, CCallHelpers::Address(MacroAssembler::framePointerRegister, restoreFrameBase));
+ #endif
+     // Store current instance and callee to the frame.
++#if USE(JSVALUE64)
+     jit.move(CCallHelpers::TrustedImm64(g_restoreFrameCalleeBoxed), scratch1);
+     jit.storePairPtr(currentInstanceReg, scratch1, CCallHelpers::Address(MacroAssembler::framePointerRegister, restoreFrameBase + static_cast<int32_t>(CallFrameSlot::codeBlock) * static_cast<int32_t>(sizeof(Register))));
++#else
++    jit.storePtr(currentInstanceReg, CCallHelpers::Address(MacroAssembler::framePointerRegister, restoreFrameBase + static_cast<int32_t>(CallFrameSlot::codeBlock) * static_cast<int32_t>(sizeof(Register))));
++    jit.move(CCallHelpers::TrustedImm32(static_cast<int32_t>(g_restoreFrameCalleeBoxed)), scratch1);
++    jit.move(CCallHelpers::TrustedImm32(JSValue::NativeCalleeTag), scratch2);
++    jit.storePairPtr(scratch1, scratch2, CCallHelpers::Address(MacroAssembler::framePointerRegister, restoreFrameBase + static_cast<int32_t>(CallFrameSlot::callee) * static_cast<int32_t>(sizeof(Register))));
++#endif
+ 
+     // Account for the lowering of callFrameRegister we're going to do below.
+     jit.addPtr(CCallHelpers::TrustedImm32(restoreFrameBase), GPRInfo::callFrameRegister, scratch1);

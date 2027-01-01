@@ -1,0 +1,30 @@
+From 88d26eff4e0a447e06334f28c9d149d14e8e3224 Mon Sep 17 00:00:00 2001
+From: Angelos Oikonomopoulos <angelos@igalia.com>
+Date: Wed, 9 Dec 2026 06:32:41 -0800
+Subject: [PATCH] [2.52][LLInt][32-bits] Fix tag check in
+ op_to_property_key_or_number https://bugs.webkit.org/show_bug.cgi?id=332542
+
+Reviewed by Justin Michaud.
+
+The tag is in t1, not t2.
+
+Canonical link: https://commits.webkit.org/305877.1208@webkitglib/2.52
+
+(cherry picked from commit 21d74842bb1cb8807eb3a2d6c6934ce082c66d9a)
+---
+ Source/JavaScriptCore/llint/LowLevelInterpreter32_64.asm | 2 +-
+ 1 file changed, 1 insertion(+), 1 deletion(-)
+
+diff --git a/Source/JavaScriptCore/llint/LowLevelInterpreter32_64.asm b/Source/JavaScriptCore/llint/LowLevelInterpreter32_64.asm
+index 881cf924cfb..5beba99a77a 100644
+--- a/Source/JavaScriptCore/llint/LowLevelInterpreter32_64.asm
++++ b/Source/JavaScriptCore/llint/LowLevelInterpreter32_64.asm
+@@ -2449,7 +2449,7 @@ end)
+ llintOpWithReturn(op_to_property_key_or_number, OpToPropertyKeyOrNumber, macro (size, get, dispatch, return)
+     get(m_src, t2)
+     loadConstantOrVariable(size, t2, t1, t0)
+-    addi 1, t2
++    addi 1, t1, t2
+     bib t2, LowestTag + 1, .done
+     bineq t1, CellTag, .opToPropertyKeyOrNumberSlow
+     bbeq JSCell::m_type[t0], SymbolType, .done

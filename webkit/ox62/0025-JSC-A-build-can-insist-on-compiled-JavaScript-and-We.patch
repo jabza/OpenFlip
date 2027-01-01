@@ -1,0 +1,55 @@
+From ada2b0da8fe0a9d70ef6083d8360cffd881b64d6 Mon Sep 17 00:00:00 2001
+From: Claude <noreply@anthropic.com>
+Date: Thu, 31 Dec 2026 21:17:35 +0000
+Subject: [PATCH] [JSC] A build can insist on compiled JavaScript and
+ WebAssembly
+
+-DOX62_NEVER_C_LOOP=ON stops the build if the C loop is on or a compiler is
+off, instead of quietly making a slow library.
+
+Co-Authored-By: Claude Opus 5.6 <noreply@anthropic.com>
+Claude-Session: https://claude.ai/code/session_01LMMM5wmr2rLW8hDRFUB5JJ
+---
+ Source/JavaScriptCore/CMakeLists.txt               |  3 +++
+ .../JavaScriptCore/llint/LowLevelInterpreter.cpp   | 14 ++++++++++++++
+ 2 files changed, 17 insertions(+)
+
+diff --git a/Source/JavaScriptCore/CMakeLists.txt b/Source/JavaScriptCore/CMakeLists.txt
+index 14cfc582cba..c0c3dd84ebb 100644
+--- a/Source/JavaScriptCore/CMakeLists.txt
++++ b/Source/JavaScriptCore/CMakeLists.txt
+@@ -1800,6 +1800,9 @@ add_dependencies(JavaScriptCore_CopyPrivateHeaders Bytecodes JSCBuiltins JSCWebP
+ target_include_directories(LowLevelInterpreterLib
+     PRIVATE "$<TARGET_PROPERTY:JavaScriptCore,INCLUDE_DIRECTORIES>" "${JavaScriptCore_PRIVATE_FRAMEWORK_HEADERS_DIR}/JavaScriptCore")
+ add_dependencies(LowLevelInterpreterLib Bytecodes JSCBuiltins JSCWebPreferenceOptions)
++if (OX62_NEVER_C_LOOP)
++    target_compile_definitions(LowLevelInterpreterLib PRIVATE OX62_NEVER_C_LOOP=1)
++endif ()
+ if (TARGET WTF_CopyHeaders)
+     add_dependencies(LowLevelInterpreterLib WTF_CopyHeaders)
+ endif ()
+diff --git a/Source/JavaScriptCore/llint/LowLevelInterpreter.cpp b/Source/JavaScriptCore/llint/LowLevelInterpreter.cpp
+index dd0b44ded02..a196a1b5acb 100644
+--- a/Source/JavaScriptCore/llint/LowLevelInterpreter.cpp
++++ b/Source/JavaScriptCore/llint/LowLevelInterpreter.cpp
+@@ -29,6 +29,20 @@
+ #include "LLIntOfflineAsmConfig.h"
+ #include <wtf/InlineASM.h>
+ 
++#if defined(OX62_NEVER_C_LOOP) && OX62_NEVER_C_LOOP
++// Set with -DOX62_NEVER_C_LOOP=ON: this build must run JavaScript and WebAssembly as compiled code. Without this, a
++// release that switches the compilers off for a processor still builds, and is only found out by being slow.
++#if ENABLE(C_LOOP)
++#error "The C loop is on: JavaScript would run in the slowest interpreter"
++#endif
++#if !ENABLE(JIT) || !ENABLE(DFG_JIT)
++#error "The JavaScript compilers are off (ENABLE_JIT, ENABLE_DFG_JIT)"
++#endif
++#if !ENABLE(WEBASSEMBLY) || !ENABLE(WEBASSEMBLY_BBQJIT)
++#error "WebAssembly or its compiler is off (ENABLE_WEBASSEMBLY, ENABLE_WEBASSEMBLY_BBQJIT)"
++#endif
++#endif
++
+ #if ENABLE(C_LOOP)
+ #include "Bytecodes.h"
+ #include "CLoopStackInlines.h"
