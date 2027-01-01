@@ -1,0 +1,54 @@
+From 0000000000000000000000000000000000000000 Mon Sep 17 00:00:00 2001
+From: Minecrell <minecrell@minecrell.net>
+Date: Sat, 7 Dec 2019 12:55:10 +0100
+Subject: [PATCH] MSM8916: ARM: dma-mapping: Add support for CONFIG_IOMMU_DMA
+ (v4)
+
+The custom IOMMU DMA implementation in ARM does not work correctly for
+some use cases (e.g. the Venus driver on Qualcomm). It seems like the
+bottom-up allocations done in the ARM32 implementation (0x0 allocated
+first) prevents Venus from booting, while the top-down allocations used
+by dma-iommu (max address first) work correctly.
+
+IOMMU DMA is easy to hook up for ARM32 as well so do that rather than
+messing with the old implementation.
+
+v2: Improve commit description
+v3: Update for upstream changes (remove dma-iommu.h)
+v4: Drop iommu_setup_dma_ops()
+Source: https://github.com/msm8916-mainline/linux/commit/2bc535e2500a1ef4b99cd13268d8f41150a09124
+---
+ arch/arm/Kconfig          | 1 +
+ arch/arm/mm/dma-mapping.c | 7 +++++++
+ 2 files changed, 8 insertions(+)
+
+diff --git a/arch/arm/Kconfig b/arch/arm/Kconfig
+index b4ef6a27e..6e8c88b81 100644
+--- a/arch/arm/Kconfig
++++ b/arch/arm/Kconfig
+@@ -12,6 +12,7 @@ config ARM
+ 	select ARCH_HAS_DEBUG_VIRTUAL if MMU
+ 	select ARCH_HAS_DMA_ALLOC if MMU
+ 	select ARCH_HAS_DMA_OPS
++	select ARCH_HAS_DMA_PREP_COHERENT if IOMMU_DMA
+ 	select ARCH_HAS_DMA_WRITE_COMBINE if !ARM_DMA_MEM_BUFFERABLE
+ 	select ARCH_HAS_ELF_RANDOMIZE
+ 	select ARCH_HAS_FORTIFY_SOURCE
+diff --git a/arch/arm/mm/dma-mapping.c b/arch/arm/mm/dma-mapping.c
+index 00615a152..3f9b758ca 100644
+--- a/arch/arm/mm/dma-mapping.c
++++ b/arch/arm/mm/dma-mapping.c
+@@ -1797,6 +1797,13 @@ void arch_teardown_dma_ops(struct device *dev)
+ 	set_dma_ops(dev, NULL);
+ }
+ 
++#ifdef CONFIG_IOMMU_DMA
++void arch_dma_prep_coherent(struct page *page, size_t size)
++{
++	__dma_clear_buffer(page, size, NORMAL);
++}
++#endif
++
+ void arch_sync_dma_for_device(phys_addr_t paddr, size_t size,
+ 		enum dma_data_direction dir)
+ {

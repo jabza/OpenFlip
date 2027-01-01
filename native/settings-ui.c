@@ -21,18 +21,19 @@ enum page_id {
     P_ROOT, P_NETWORK, P_SOUND, P_DISPLAY, P_KEYS, P_LOCK, P_TIME, P_SYSTEM, P_HOTSPOT, P_TABLES,
     P_CHOICE = P_TABLES, P_ZONE, P_TOOL, P_LEVEL, P_TEXT, P_PIN, P_CLOCK, P_CODE, P_ABOUT, P_CONFIRM
 };
-enum kind { OPEN, TOGGLE, CHOICE, LEVEL, TEXT, DO, INFO, UPDATE_NOW, UPDATE_AUTO, TO_APP };
+enum kind { OPEN, TOGGLE, CHOICE, LEVEL, TEXT, DO, INFO, UPDATE_NOW, SWITCH, TO_APP };
 struct item {
     enum kind kind;
     const char *text;
     int id;                       // page, setting or text
     enum ui_icon icon;
-    const void *more;             // struct choice, range or app
+    const void *more;             // struct choice, range, onoff or app
     const char *(*tag)(void);
     const char *(*blocked)(void); // why not now, or NULL
     void (*run)(int64_t now);
 };
 struct choice { const char *title; int count; const char *const *names; const int *values; const char *(*name)(int); enum alert sound; };
+struct onoff { bool (*get)(void); void (*set)(bool on); }; // Kept by a service
 struct range { const char *title; enum ui_icon icon; int step, max; const char *unit; enum alert sound; };
 
 // Where we are. Each page keeps its place in its list.
@@ -100,11 +101,31 @@ static const char *clock_tag(void)
 }
 static const char *no_password(void) { return *setting_text(TEXT_hotspot_password) ? "" : "None"; }
 
-static const char *in_flight(void) { return setting(SET_flight) ? "Turn flight mode off first" : NULL; }
-static const char *no_data(void)
+// The phone service keeps these, so that they hold without the screens too.
+static struct phone_status cell(void)
 {
-    return in_flight() ? in_flight() : setting(SET_mobile_data) ? NULL : "Turn mobile data on first";
+    struct phone_status out;
+    phone_status(&out);
+    return out;
 }
+static bool flight(void) { return cell().known && !cell().radio; }
+static void flight_set(bool on) { phone_radio(!on); }
+static bool data(void) { return cell().data > PHONE_DATA_OFF; }
+static bool abroad(void)
+{
+    struct phone_apn apn;
+    return phone_apn(&apn) && apn.roaming;
+}
+static void abroad_set(bool on)
+{
+    struct phone_apn apn;
+    if (!phone_apn(&apn)) return;
+    apn.roaming = on;
+    phone_apn_save(&apn);
+}
+static const char *no_service(void) { return cell().known ? NULL : "Not available yet"; }
+static const char *in_flight(void) { return flight() ? "Turn flight mode off first" : no_service(); }
+static const char *no_data(void) { return in_flight() ? in_flight() : data() ? NULL : "Turn mobile data on first"; }
 static const char *no_pin(void) { return lock_enabled() ? NULL : "Set a PIN first"; }
 static const char *automatic(void) { return setting(SET_time_auto) ? "Turn automatic time off first" : NULL; }
 static const char *not_matrix(void) { return setting(SET_theme) == UI_MATRIX ? NULL : "Only in the Matrix theme"; }
@@ -118,6 +139,8 @@ static const char *update_tag(void)
     return out;
 }
 static const char *system_tag(void) { return os_update.state == UPDATE_READY ? "Update ready" : ""; }
+static bool update_auto(void) { return os_update.automatic; }
+static void update_auto_set(bool on) { os_update_send(on ? UPDATE_AUTOMATIC_ON : UPDATE_AUTOMATIC_OFF); }
 static const char *no_updates(void) { return os_update.known && os_update_send ? NULL : "Not available yet"; }
 // What OK does on the row.
 static const char *update_key(void)
@@ -149,12 +172,7 @@ static bool pin_key(enum handset_key key, int64_t now)
         --top;
         return true;
     }
-    if (key == HS_BACK || key == HS_RIGHT_SOFT) {
-        if (n) pin.digits[n-1] = 0;
-        return n > 0;
-    }
-    if (key >= HS_DIGIT_0 && key <= HS_DIGIT_9 && n < PIN_MAX) {
-        pin.digits[n] = (char)('0' + key - HS_DIGIT_0);
+    if (ui_digits_key(pin.digits, PIN_MAX, key)) {
         pin.wrong = NULL;
         return true;
     }
@@ -336,6 +354,9 @@ static const struct range alarm_volume = { "Alarm volume", UI_ICON_ALARM, 10, 10
 static const struct range media_volume = { "Media volume", UI_ICON_SPOTIFY, 10, 100, "%", ALERT_NONE };
 static const struct range brightness = { "Brightness", UI_ICON_BRIGHTNESS, 1, 14, "", ALERT_NONE };
 
+static const struct onoff flight_switch = { flight, flight_set }, data_switch = { data, phone_data };
+static const struct onoff abroad_switch = { abroad, abroad_set }, auto_switch = { update_auto, update_auto_set };
+
 #define NO_ICON .icon = UI_ICON_NONE
 static const struct item root[] = {
     { OPEN, "Network", P_NETWORK, UI_ICON_WIFI, NULL, NULL, NULL, NULL },
@@ -348,11 +369,11 @@ static const struct item root[] = {
 };
 static const struct item network[] = {
     { .text = "Wi-Fi", .kind = TO_APP, .id = 0, NO_ICON, .more = &wifi_app, .tag = wifi_tag },
-    { .text = "Mobile data", .kind = TOGGLE, .id = SET_mobile_data, NO_ICON, .blocked = in_flight },
-    { .text = "Data abroad", .kind = TOGGLE, .id = SET_roaming, NO_ICON, .blocked = no_data },
+    { .text = "Mobile data", .kind = SWITCH, .id = 0, NO_ICON, .more = &data_switch, .blocked = in_flight },
+    { .text = "Data abroad", .kind = SWITCH, .id = 0, NO_ICON, .more = &abroad_switch, .blocked = no_data },
     { .text = "Hotspot", .kind = OPEN, .id = P_HOTSPOT, NO_ICON, .tag = hotspot_tag },
     { .text = "Bluetooth", .kind = TOGGLE, .id = SET_bluetooth, NO_ICON },
-    { .text = "Flight mode", .kind = TOGGLE, .id = SET_flight, NO_ICON },
+    { .text = "Flight mode", .kind = SWITCH, .id = 0, NO_ICON, .more = &flight_switch, .blocked = no_service },
 };
 static const struct item hotspot[] = {
     { .text = "Hotspot", .kind = TOGGLE, .id = SET_hotspot, NO_ICON, .blocked = no_data },
@@ -408,7 +429,7 @@ static const struct item times[] = {
 static const struct item system_[] = {
     { .text = "Battery", .kind = INFO, .id = 0, NO_ICON, .tag = battery_tag },
     { .text = "Update", .kind = UPDATE_NOW, .id = 0, NO_ICON, .tag = update_tag, .blocked = no_updates },
-    { .text = "Auto-update", .kind = UPDATE_AUTO, .id = 0, NO_ICON, .blocked = no_updates },
+    { .text = "Auto-update", .kind = SWITCH, .id = 0, NO_ICON, .more = &auto_switch, .blocked = no_updates },
     { .text = "About", .kind = OPEN, .id = P_ABOUT, NO_ICON },
     { .text = "Restart", .kind = DO, .id = 0, NO_ICON, .run = restart },
     { .text = "Power off", .kind = DO, .id = 0, NO_ICON, .run = power_off },
@@ -451,7 +472,7 @@ static void item_row(int i, struct ui_row *out, void *ctx)
     out->text = item->text;
     out->dim = item->blocked && item->blocked();
     if (item->kind == TOGGLE) out->mark = setting(item->id) ? UI_ON : UI_OFF;
-    else if (item->kind == UPDATE_AUTO) out->mark = os_update.automatic ? UI_ON : UI_OFF;
+    else if (item->kind == SWITCH) out->mark = ((const struct onoff *)item->more)->get() ? UI_ON : UI_OFF;
     else if (item->kind == CHOICE) out->tag = choice_name(item->more, choice_index(item->more, setting(item->id)));
     else if (item->kind == TEXT) out->tag = setting_text(item->id);
     else if (item->kind == LEVEL) {
@@ -478,7 +499,6 @@ static void tool_row(int i, struct ui_row *out, void *ctx)
 {
     (void)ctx;
     const struct tool *t = tool_at(i);
-    out->icon = t ? t->icon : UI_ICON_CLOSE;
     out->text = t ? t->name : "Nothing";
     out->mark = home_key_tool(here()->before) == (t ? i : -1) ? UI_CHOSEN : UI_NOT_CHOSEN;
 }
@@ -507,9 +527,11 @@ static void open_item(const struct item *item, int64_t now)
         if (item->id == TEXT_hotspot_password) editor.mode = UI_LOWER;
         go(P_TEXT, item);
         break;
-    case UPDATE_AUTO:
-        os_update_send(os_update.automatic ? UPDATE_AUTOMATIC_OFF : UPDATE_AUTOMATIC_ON);
+    case SWITCH: {
+        const struct onoff *s = item->more;
+        s->set(!s->get());
         break;
+    }
     case UPDATE_NOW:
         if (update_action(&os_update) == UPDATE_RESTART) {
             question = &questions[3];
@@ -658,10 +680,9 @@ static void about_draw(void)
 {
     const struct phone *s = os_phone();
     struct power_display d = power_format(&s->power);
-    static const char *const sim[] = { "No SIM", "Locked", "Ready", "Blocked" };
     static const char *const network_state[] = { "Not registered", "Home network", "Searching", "Refused", "Unknown", "Roaming" };
-    struct phone_status c;
-    phone_status(&c);
+    static const char *const sim[] = { "No SIM", "Locked", "Ready", "Blocked" };
+    struct phone_status c = cell();
     ui_text(UI_PAD, 42, UI_W - 2*UI_PAD, UI_LEFT, UI_BOLD, UI_INK, "OpenFlip " OPENFLIP_VERSION);
     const char *lines[][2] = {
         { "Phone", "Nokia 2720 Flip" },
@@ -733,8 +754,8 @@ static void draw(int64_t now)
         p->list.count = t.count;
         ui_list_draw(&p->list, 1, item_row, &t);
         item = &t.items[p->list.selected];
-        bool on = item->kind == TOGGLE ? setting(item->id) : os_update.automatic;
-        ui_keys("Back", item->kind == TOGGLE || item->kind == UPDATE_AUTO ? on ? "Turn off" : "Turn on" :
+        bool on = item->kind == TOGGLE ? setting(item->id) : item->kind == SWITCH && ((const struct onoff *)item->more)->get();
+        ui_keys("Back", item->kind == TOGGLE || item->kind == SWITCH ? on ? "Turn off" : "Turn on" :
                 item->kind == UPDATE_NOW ? update_key() :
                 item->kind == OPEN || item->kind == DO || item->kind == TO_APP ? "Open" : item->kind == INFO ? NULL : "Change", NULL);
     } }

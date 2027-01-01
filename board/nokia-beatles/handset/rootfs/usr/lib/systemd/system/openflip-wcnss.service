@@ -1,0 +1,15 @@
+# The processor that runs both Wi-Fi and Bluetooth. Loading its driver
+# starts it, so the drivers that talk to it are there first.
+[Unit]
+Description=Wi-Fi and Bluetooth processor
+Requires=openflip-firmware.service
+After=openflip-firmware.service
+StopWhenUnneeded=yes
+
+[Service]
+Type=oneshot
+RemainAfterExit=yes
+ExecStart=/usr/sbin/modprobe -a wcnss_ctrl wcn36xx btqcomsmd
+ExecStart=/usr/sbin/modprobe qcom_wcnss_pil
+ExecStopPost=/usr/sbin/modprobe -r qcom_wcnss_pil
+TimeoutSec=30

@@ -1,0 +1,57 @@
+From 0000000000000000000000000000000000000000 Mon Sep 17 00:00:00 2001
+From: Minecrell <minecrell@minecrell.net>
+Date: Fri, 29 Nov 2019 19:33:22 +0100
+Subject: [PATCH] MSM8916: iommu/qcom: Select IOMMU_DMA instead of
+ ARM_DMA_USE_IOMMU (v6)
+
+The ARM32 IOMMU DMA implementation does not really work properly
+with qcom_iommu. It fails to attach to any IOMMU because a domain
+is created by default in the driver.
+
+Now that there is IOMMU_DMA support for ARM32, select it instead
+of ARM_DMA_USE_IOMMU.
+
+v2: 'depend on' instead of 'select' to fix circular dependency
+v3: Move "select IOMMU_DMA" to CONFIG_ARCH_MSM8916
+v4: Also patch ARM_SMMU
+v5: Move "select IOMMU_DMA" to ARCH_QCOM because ARCH_MSM8916 is gone
+v6: Move to a newly introduced iommu/arm/Kconfig file
+Source: https://github.com/msm8916-mainline/linux/commit/81d3c570bdfdb036d1e83920fa5039af31a05129
+---
+ arch/arm/mach-qcom/Kconfig | 1 +
+ drivers/iommu/arm/Kconfig  | 4 ++--
+ 2 files changed, 3 insertions(+), 2 deletions(-)
+
+diff --git a/arch/arm/mach-qcom/Kconfig b/arch/arm/mach-qcom/Kconfig
+index f4765be1b..85b06e491 100644
+--- a/arch/arm/mach-qcom/Kconfig
++++ b/arch/arm/mach-qcom/Kconfig
+@@ -4,6 +4,7 @@ menuconfig ARCH_QCOM
+ 	depends on ARCH_MULTI_V7
+ 	select ARM_GIC
+ 	select ARM_AMBA
++	select IOMMU_DMA
+ 	select CLKSRC_QCOM
+ 	select HAVE_ARM_ARCH_TIMER
+ 	select PINCTRL
+diff --git a/drivers/iommu/arm/Kconfig b/drivers/iommu/arm/Kconfig
+index ef42bbe07..45c21b513 100644
+--- a/drivers/iommu/arm/Kconfig
++++ b/drivers/iommu/arm/Kconfig
+@@ -6,7 +6,7 @@ config ARM_SMMU
+ 	depends on !GENERIC_ATOMIC64	# for IOMMU_IO_PGTABLE_LPAE
+ 	select IOMMU_API
+ 	select IOMMU_IO_PGTABLE_LPAE
+-	select ARM_DMA_USE_IOMMU if ARM
++	select ARM_DMA_USE_IOMMU if ARM && !IOMMU_DMA
+ 	help
+ 	  Support for implementations of the ARM System MMU architecture
+ 	  versions 1 and 2.
+@@ -139,6 +139,6 @@ config QCOM_IOMMU
+ 	select QCOM_SCM
+ 	select IOMMU_API
+ 	select IOMMU_IO_PGTABLE_LPAE
+-	select ARM_DMA_USE_IOMMU
++	select ARM_DMA_USE_IOMMU if !IOMMU_DMA
+ 	help
+ 	  Support for IOMMU on certain Qualcomm SoCs.

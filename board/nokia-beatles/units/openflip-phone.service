@@ -13,7 +13,7 @@ BusName=org.openflip.Phone1
 User=openflip-phone
 Group=openflip-phone
 # Contacts, texts and the call log. The group may read them. Only the shell is
-# in it, as root without capabilities can't pass over file permissions.
+# in it, as its root can't pass over file permissions.
 StateDirectory=openflip-phone
 StateDirectoryMode=0750
 UMask=0027

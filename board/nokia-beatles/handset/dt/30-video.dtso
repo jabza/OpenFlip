@@ -1,0 +1,131 @@
+// SPDX-License-Identifier: GPL-2.0
+/dts-v1/;
+/plugin/;
+
+/* Camera, GPU and video decoder. tests/handset-video.py checks the numbers
+ * below against the pinned tree and everything the drivers ask for:
+ *   0x04 rpmpd (0 is VDDCX)   0x12 its "nominal" level   0x14 gcc
+ *   0x6c LDO17   0x6d LDO6   0xa0 bimc   0xa1 pcnoc   0xa2 snoc
+ * GCC clocks and power switches: see dt-bindings/clock/qcom,gcc-msm8909.h. */
+/ {
+	/* Sensor behind CSIPHY0, CSID0, ISPIF and VFE0. */
+	fragment@0 {
+		target-path = "/soc@0";
+		__overlay__ {
+			camera@1b00000 {
+				compatible = "nokia,beatles-camera";
+				reg = <0x01b00000 0x20000>, <0x01b40000 0x1000>;
+				/* GPLL0, then the IOMMU's: apss_tcu, vfe_tbu, smmu_cfg, gtcu_ahb */
+				clocks = <0x14 1>, <0x14 57>, <0x14 71>, <0x14 69>, <0x14 66>;
+				power-domains = <0x04 0>, <0x14 4>;
+				required-opps = <0x12>;
+				interconnects = <0xa2 5 0xa0 6>;
+				vddio-supply = <0x6d>;
+				vdda-supply = <0x6c>;
+			};
+		};
+	};
+
+	/* The GPU runs up to 307.2 MHz, which the core rail's nominal level
+	 * allows. 409.6 MHz needs the turbo level: more heat than it's worth. */
+	fragment@1 {
+		target-path = "/soc@0/gpu@1c00000";
+		gpu: __overlay__ {
+			power-domains = <0x04 0>, <0x14 1>;
+			required-opps = <0x12>;
+
+			opp-table {
+				opp-409600000 {
+					status = "disabled";
+				};
+			};
+		};
+	};
+
+	/* Slow the GPU down at 85 C and switch off at 100 C, like the
+	 * processor's own zones. The pinned tree only reports heat here. */
+	fragment@2 {
+		target-path = "/thermal-zones/gpu-thermal";
+		__overlay__ {
+			trips {
+				gpu_hot: trip-point0 {
+					temperature = <85000>;
+					type = "passive";
+				};
+				gpu_crit {
+					temperature = <100000>;
+					hysteresis = <2000>;
+					type = "critical";
+				};
+			};
+			cooling-maps {
+				map0 {
+					trip = <&gpu_hot>;
+					/* THERMAL_NO_LIMIT */
+					cooling-device = <&gpu 0xffffffff 0xffffffff>;
+				};
+			};
+		};
+	};
+
+	/* Venus, off until somebody tries it: see docs/video-decoder.md. These
+	 * three nodes are switched on together or not at all. */
+	fragment@3 {
+		target-path = "/reserved-memory";
+		__overlay__ {
+			/* For its firmware, which has to be below 0x90000000 */
+			venus_mem: venus {
+				size = <0x600000>;
+				alignment = <0x100000>;
+				alloc-ranges = <0x8e000000 0x2000000>;
+				no-map;
+				status = "disabled";
+			};
+		};
+	};
+
+	fragment@4 {
+		target-path = "/soc@0";
+		__overlay__ {
+			#address-cells = <1>;
+			#size-cells = <1>;
+
+			apps_iommu: iommu@1e20000 {
+				compatible = "qcom,msm8909-iommu", "qcom,msm8916-iommu", "qcom,msm-iommu-v1";
+				#address-cells = <1>;
+				#size-cells = <1>;
+				#iommu-cells = <1>;
+				ranges = <0 0x01e20000 0x20000>;
+				clocks = <0x14 69>, <0x14 57>;
+				clock-names = "iface", "bus";
+				qcom,iommu-secure-id = <17>;
+				status = "disabled";
+
+				/* Only Venus. The camera's context stays as TrustZone left it. */
+				iommu-ctx@5000 {
+					compatible = "qcom,msm-iommu-v1-sec";
+					reg = <0x5000 0x1000>;
+					interrupts = <0 106 4>;
+				};
+			};
+
+			video-codec@1d00000 {
+				compatible = "qcom,msm8909-venus";
+				reg = <0x01d00000 0xff000>;
+				interrupts = <0 44 4>;
+				clocks = <0x14 147>, <0x14 144>, <0x14 145>, <0x14 146>;
+				clock-names = "core", "iface", "bus", "vcodec0_core";
+				power-domains = <0x04 0>, <0x14 2>, <0x14 3>;
+				power-domain-names = "cx", "venus", "vcodec0";
+				required-opps = <0x12>;
+				interconnects = <0xa2 4 0xa0 6>, <0xa0 0 0xa1 39>;
+				interconnect-names = "video-mem", "cpu-cfg";
+				iommus = <&apps_iommu 5>;
+				memory-region = <&venus_mem>;
+				/* The phone's own file, from its modem partition */
+				firmware-name = "venus.mdt";
+				status = "disabled";
+			};
+		};
+	};
+};

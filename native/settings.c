@@ -83,6 +83,11 @@ void setting_set(enum setting id, int value)
     if (listener) listener(id, value);
 }
 
+static void tell_all(void)
+{
+    for (int i = 0; listener && i < SETTING_COUNT; ++i) listener(i, values[i]);
+}
+
 void settings_load(void)
 {
     defaults();
@@ -101,14 +106,14 @@ void settings_load(void)
         int id = setting_find(line);
         if (id >= 0) values[id] = clamp(id, number);
     }
-    for (int i = 0; listener && i < SETTING_COUNT; ++i) listener(i, values[i]);
+    tell_all();
 }
 
 void settings_reset(void)
 {
     defaults();
     save();
-    for (int i = 0; listener && i < SETTING_COUNT; ++i) listener(i, values[i]);
+    tell_all();
 }
 
 void settings_listen(void (*changed)(enum setting id, int value)) { listener = changed; }

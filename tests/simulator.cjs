@@ -33,6 +33,7 @@ const { chromium } = require('playwright');
 
   // A call and the lid leave the tool as it was.
   await press('i');
+  await page.waitForTimeout(600); // Until then a key was meant for the page before
   assert.notEqual(await press('a'), tools);
   await press('Escape');
   await becomes(tools, 'The tool is as it was after a call');

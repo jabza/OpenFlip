@@ -8,12 +8,13 @@ LIB := $(WORK)/lvgl-arm/lib/liblvgl.a
 CC := $(WORK)/rootfs/host/bin/arm-linux-gcc
 SYSTEMD := $(WORK)/rootfs/staging/usr/lib/libsystemd.so
 SQLITE := $(WORK)/rootfs/staging/usr/lib/libsqlite3.so
+ALSA := $(WORK)/rootfs/staging/usr/lib/libasound.so
 PHONE := $(WORK)/openflip-phone
 # The same screens make two programs. The one for the phone talks to its services.
 # The test program simulates them, so it also runs in the emulator.
 TEST := $(OPENFLIP_NATIVE_BINARY)-test
-REAL := native/platform-fake.c native/phone/link.c native/phone/records.c
-FAKE := $(wildcard native/*-test.c) native/platform-fake.c native/phone/fake.c
+REAL := native/platform.c native/platform-alert.c native/phone/link.c native/phone/records.c native/hue/bluez.c
+FAKE := $(wildcard native/*-test.c) native/platform-fake.c native/phone/fake.c native/hue/fake.c
 SRC := $(filter-out native/wifi-%.c native/platform%.c native/%-test.c,$(wildcard native/*.c)) \
        $(wildcard native/tools/*.c native/ui/*.c) native/phone/match.c native/web/app.c \
        native/update/client.c native/update/fake.c native/update/label.c
@@ -45,32 +46,60 @@ PHONE_OBJS := $(patsubst native/%.c,$(OBJ)/%.o,$(PHONE_SRC))
 .PHONY: shell
 shell: $(OPENFLIP_NATIVE_BINARY) $(TEST) $(PHONE)
 
-$(OPENFLIP_NATIVE_BINARY): $(REAL_OBJS)
+# Only the real one makes a sound, on a thread of its own.
+$(OPENFLIP_NATIVE_BINARY): $(REAL_OBJS) $(ALSA)
+$(OPENFLIP_NATIVE_BINARY): SOUND := -lasound -pthread
+$(OBJ)/platform-alert.o: $(ALSA) $(SYSTEMD)
 $(TEST): $(FAKE_OBJS)
 $(OPENFLIP_NATIVE_BINARY) $(TEST): $(OBJS) $(LIB) $(SYSTEMD) $(SQLITE) $(QR_LIB)
-	$(CC) -s $(filter %.o,$^) $(LIB) $(QR_LIB) $(THREADS) -lm -lsystemd -lsqlite3 -o $@
+	$(CC) -s $(filter %.o,$^) $(LIB) $(QR_LIB) $(THREADS) $(SOUND) -lm -lsystemd -lsqlite3 -o $@
 
 $(PHONE): $(PHONE_OBJS) $(SYSTEMD) $(SQLITE)
 	$(CC) -s $(PHONE_OBJS) -lsystemd -lsqlite3 -o $@
 
 # A fresh Buildroot toolchain alone does not install their headers or libraries.
-# One recipe for both, since two Buildroot runs at a time would collide.
-$(SYSTEMD) $(SQLITE) &:
-	$(MAKE) -C "$(WORK)/rootfs" systemd sqlite staging-finalize
+# One recipe for all, since two Buildroot runs at a time would collide.
+$(SYSTEMD) $(SQLITE) $(ALSA) &:
+	$(MAKE) -C "$(WORK)/rootfs" systemd sqlite alsa-lib staging-finalize
 
 $(WORK)/web-tools.h: scripts/web-tools-header.py native/web/tools.json
 	python3 $< > $@.tmp && mv $@.tmp $@
 
-$(OBJ) $(OBJ)/phone $(OBJ)/probe $(OBJ)/qr $(OBJ)/tools $(OBJ)/ui $(OBJ)/update $(OBJ)/web:
+$(OBJ) $(OBJ)/hue $(OBJ)/phone $(OBJ)/probe $(OBJ)/qr $(OBJ)/tools $(OBJ)/ui $(OBJ)/update $(OBJ)/web:
 	mkdir -p "$@"
 
 $(OBJ)/web/app.o: | $(OBJ)/web
 $(OBJ)/shell.o $(OBJ)/tools.o: $(WORK)/web-tools.h
 $(patsubst native/%.c,$(OBJ)/%.o,$(wildcard native/ui/*.c)): | $(OBJ)/ui
 $(patsubst native/%.c,$(OBJ)/%.o,$(wildcard native/phone/*.c)): $(SYSTEMD) $(SQLITE) | $(OBJ)/phone
+$(OBJ)/hue/bluez.o $(OBJ)/hue/fake.o: $(SYSTEMD) | $(OBJ)/hue
 $(OBJ)/update/client.o $(OBJ)/update/fake.o $(OBJ)/update/label.o: $(SYSTEMD) | $(OBJ)/update
 $(patsubst native/%.c,$(OBJ)/%.o,$(wildcard native/tools/*.c)): | $(OBJ)/tools
 $(OBJ)/%.o: native/%.c scripts/native.mk $(CC) $(WORK)/rootfs/host/share/buildroot/toolchainfile.cmake | $(OBJ)
 	$(CC) $(FLAGS) -MMD -MP -c $< -o $@
 
 -include $(OBJS:.o=.d) $(REAL_OBJS:.o=.d) $(FAKE_OBJS:.o=.d) $(PHONE_OBJS:.o=.d)
+
+# ---- openflip-device: the service and its command, one binary ----
+# make -f scripts/native.mk device WORK=... builds $(WORK)/openflip-device.
+# The shell and openflip-phone link $(OBJ)/device/client.o. A build without a
+# system bus compiles native/device/client-stub.c instead.
+ALSA := $(WORK)/rootfs/staging/usr/lib/libasound.so
+DEVICE_OBJS := $(addprefix $(OBJ)/device/,main.o cli.o state.o battery.o lights.o power.o \
+                 storage.o audio.o radio.o wifi.o bluetooth.o)
+
+.PHONY: device
+device: $(WORK)/openflip-device
+
+$(WORK)/openflip-device: $(DEVICE_OBJS) $(SYSTEMD) $(ALSA)
+	$(CC) -s $(DEVICE_OBJS) -lasound -lm -lsystemd -o $@
+
+$(ALSA):
+	$(MAKE) -C "$(WORK)/rootfs" alsa-lib
+
+$(OBJ)/device/audio.o: $(ALSA)
+$(DEVICE_OBJS) $(OBJ)/device/client.o: $(SYSTEMD) | $(OBJ)/device
+$(OBJ)/device:
+	mkdir -p "$@"
+
+-include $(DEVICE_OBJS:.o=.d) $(OBJ)/device/client.d

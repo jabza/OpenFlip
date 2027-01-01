@@ -19,18 +19,20 @@
 enum { LINGER = 2000, RECONNECT = 5000, READ_AGAIN = 500, EVENTS = 8 };
 
 static const struct phone_status unknown = {
-    .modem = -1, .sim = -1, .registration = -1, .signal = -1, .tries = -1, .data = -1
+    .modem = -1, .sim = -1, .registration = -1, .signal = -1, .tries = -1, .data = -1, .country = -1
 };
 
 static struct {
     sd_bus *bus;
-    sd_bus_slot *asked[3]; // GetStatus, GetDetail and GetCalls of a new owner.
+    sd_bus_slot *asked[4]; // GetStatus, GetDetail, GetCalls and GetTime of a new owner.
     char owner[256];
     int64_t now, retry_at;
     bool failed, more, changed;
     struct phone_status status;
     bool blocked;
     char emergency[128];
+    int64_t network_time, network_at; // At that boot time. 0 if unknown.
+    int network_offset;
 
     struct { struct phone_call call; int64_t until; } calls[2 * PHONE_CALLS]; // Until is for ended ones.
     int call_count;
@@ -127,17 +129,39 @@ static int on_status(sd_bus_message *m, void *data, sd_bus_error *error)
 static int on_detail(sd_bus_message *m, void *data, sd_bus_error *error)
 {
     (void)data, (void)error;
-    int radio, blocked, tries, state;
+    int radio, blocked, tries, state, country;
     const char *name, *emergency;
     if (!from_service(m) || sd_bus_message_read(m, PHONE_DETAIL, &radio, &blocked, &tries, &state, &name,
-                                                &emergency) <= 0) return 0;
+                                                &emergency, &country) <= 0) return 0;
     l.status.known = true;
     l.status.radio = radio;
     l.blocked = blocked;
     l.status.tries = tries;
     l.status.data = state;
+    l.status.country = country;
     records_copy(l.status.operator_name, sizeof l.status.operator_name, name);
     snprintf(l.emergency, sizeof l.emergency, "%s", emergency);
+    l.changed = true;
+    return 0;
+}
+
+// This one also counts while the phone sleeps.
+static int64_t boot_ms(void)
+{
+    struct timespec t;
+    clock_gettime(CLOCK_BOOTTIME, &t);
+    return (int64_t)t.tv_sec * 1000 + t.tv_nsec / 1000000;
+}
+
+static int on_time(sd_bus_message *m, void *data, sd_bus_error *error)
+{
+    (void)data, (void)error;
+    int64_t wall;
+    int offset;
+    if (!from_service(m) || sd_bus_message_read(m, PHONE_TIME, &wall, &offset) <= 0) return 0;
+    l.network_time = wall;
+    l.network_at = boot_ms();
+    l.network_offset = offset;
     l.changed = true;
     return 0;
 }
@@ -217,11 +241,12 @@ static int on_event(sd_bus_message *m, void *data, sd_bus_error *error)
 
 static void forget(void)
 {
-    for (int i = 0; i < 3; ++i) l.asked[i] = sd_bus_slot_unref(l.asked[i]);
+    for (int i = 0; i < 4; ++i) l.asked[i] = sd_bus_slot_unref(l.asked[i]);
     l.changed |= l.status.known || l.call_count;
     *l.owner = 0;
     l.status = unknown;
     l.blocked = false;
+    l.network_time = 0;
     l.call_count = 0;
     l.audio = (struct phone_audio){0};
 }
@@ -270,7 +295,7 @@ static int owner(sd_bus_message *m, void *data, sd_bus_error *error)
     strcpy(l.owner, name);
     if (!*name) return 0;
     if (get(&l.asked[0], on_status, "GetStatus") < 0 || get(&l.asked[1], on_detail, "GetDetail") < 0 ||
-        get(&l.asked[2], on_calls, "GetCalls") < 0) l.failed = true;
+        get(&l.asked[2], on_calls, "GetCalls") < 0 || get(&l.asked[3], on_time, "GetTime") < 0) l.failed = true;
     // It has repaired what a power cut left, which a reader can't do itself.
     reopen();
     return 0;
@@ -299,6 +324,7 @@ static bool connect(void)
         {FROM(PHONE, PHONE, PHONE_PATH, "StatusChanged"), on_status},
         {FROM(PHONE, PHONE, PHONE_PATH, "DetailChanged"), on_detail},
         {FROM(PHONE, PHONE, PHONE_PATH, "CallsChanged"), on_calls},
+        {FROM(PHONE, PHONE, PHONE_PATH, "TimeChanged"), on_time},
         {FROM(PHONE, PHONE, PHONE_PATH, "RecordsChanged"), on_records},
         {FROM(PHONE, PHONE, PHONE_PATH, "Event"), on_event},
         {FROM(DBUS, DBUS, BUS_PATH, "NameOwnerChanged") ",arg0='" PHONE "'", owner},
@@ -403,14 +429,22 @@ void phone_data(bool on) { command("Data", "b", on); }
 void phone_unlock(const char *pin) { command("Unlock", "s", pin); }
 void phone_unblock(const char *puk, const char *pin) { command("Unblock", "ss", puk, pin); }
 
-void phone_apn(struct phone_apn *out)
+bool phone_time(struct phone_time *out)
+{
+    int64_t age = boot_ms() - l.network_at;
+    *out = (struct phone_time){.wall = l.network_time + age, .age = age, .offset = l.network_offset};
+    return l.network_time != 0;
+}
+
+bool phone_apn(struct phone_apn *out)
 {
     char roaming[2];
-    records_get(&l.records, "apn", out->name, sizeof out->name);
-    records_get(&l.records, "apn_user", out->user, sizeof out->user);
-    records_get(&l.records, "apn_password", out->password, sizeof out->password);
-    records_get(&l.records, "roaming", roaming, sizeof roaming);
+    bool read = records_get(&l.records, "apn", out->name, sizeof out->name);
+    read &= records_get(&l.records, "apn_user", out->user, sizeof out->user);
+    read &= records_get(&l.records, "apn_password", out->password, sizeof out->password);
+    read &= records_get(&l.records, "roaming", roaming, sizeof roaming);
     out->roaming = *roaming == '1';
+    return read;
 }
 
 void phone_apn_save(const struct phone_apn *apn)

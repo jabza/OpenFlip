@@ -1,0 +1,19 @@
+# Started by 60-openflip-device.rules when a card with a file system is in.
+# Ends with the device, so a card that was pulled out leaves nothing behind.
+[Unit]
+Description=Memory card
+DefaultDependencies=no
+BindsTo=dev-openflip-card.device
+# A card that cannot be repaired is still worth a try: wanted, not required.
+Wants=systemd-fsck@dev-openflip-card.service
+After=dev-openflip-card.device systemd-fsck@dev-openflip-card.service
+Conflicts=umount.target
+Before=umount.target
+
+[Mount]
+What=/dev/openflip/card
+Where=/media/card
+Options=rw,nosuid,nodev,noexec,noatime,umask=0077
+# Open files must not hold up the removal.
+LazyUnmount=yes
+TimeoutSec=30s

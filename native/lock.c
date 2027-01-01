@@ -146,15 +146,10 @@ enum lock_event lock_key(enum handset_key key, int64_t now)
     int n = (int)strlen(entry);
     if (key == HS_LEFT_SOFT) return LOCK_EMERGENCY;
     if (lock_wait(now)) return LOCK_IGNORED;
-    if (key == HS_RIGHT_SOFT || key == HS_BACK) {
-        if (!n) return LOCK_IGNORED;
-        entry[n - 1] = 0;
-        return LOCK_DRAW;
-    }
-    if (key < HS_DIGIT_0 || key > HS_DIGIT_9 || n >= saved.size) return LOCK_IGNORED;
+    if (!ui_digits_key(entry, saved.size, key)) return LOCK_IGNORED;
+    if ((int)strlen(entry) < n) return LOCK_DRAW;
     refused = false;
-    entry[n++] = (char)('0' + key - HS_DIGIT_0);
-    if (n < saved.size) return LOCK_DRAW;
+    if (n + 1 < saved.size) return LOCK_DRAW;
     enum lock_answer answer = lock_try(entry, now);
     lock_show();
     refused = answer != LOCK_RIGHT;

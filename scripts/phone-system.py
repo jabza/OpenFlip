@@ -36,6 +36,9 @@ def stage(target, root):
     install('usr/lib/libkmod.so.2')
     # The phone service writes the records and the shell reads them.
     install('usr/lib/libsqlite3.so.0')
+    # The shell rings. ALSA finds a device by name through these files.
+    install('usr/lib/libasound.so.2')
+    shutil.copytree(target / 'usr/share/alsa', root / 'usr/share/alsa')
     install('usr/lib/ld-linux-armhf.so.3')
     (root / 'lib/ld-linux-armhf.so.3').symlink_to('../usr/lib/ld-linux-armhf.so.3')
     for tool in ['systemd', 'systemd-executor', 'systemd-shutdown']:

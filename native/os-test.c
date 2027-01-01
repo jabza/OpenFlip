@@ -3,6 +3,7 @@
 // also writes each frame for scripts/frame-png.py.
 #include "test.h"
 #include "home.h"
+#include "hue/hue.h"
 #include "lock.h"
 #include "networks.h"
 #include "os.h"
@@ -68,6 +69,7 @@ int64_t wait_ms(struct phone *s, int64_t now, int ms)
     for (int64_t end = now + ms; now < end;) {
         now += end - now < 100 ? end - now : 100;
         phone_update(now);
+        hue_update(now);
         os_tick(s, now);
     }
     return now;
@@ -155,10 +157,12 @@ static void home(void)
     home_key_set(HOME_LEFT, "messages");
 
     press(&s, "09", 5500);
-    CHECK(s.page == DIAL && !strcmp(s.number, "09"));
-    press(&s, "b", 5700);
-    CHECK(!strcmp(s.number, "0"));
-    press(&s, "e", 5800);
+    CHECK(s.page == APP && s.app[0] == &phone_app);
+    press(&s, "bbb", 5700);
+    CHECK(s.page == HOME);
+    press(&s, "c", 5900);
+    CHECK(s.app[0] == &recents_app);
+    press(&s, "e", 6000);
     puts("OPENFLIP_HANDSET_UI_OK");
 }
 
@@ -195,11 +199,11 @@ static void launcher(void)
     s.closed = true;
     frame(&s, "cover-call", 6100);
     s.closed = false;
-    CHECK(os_key(&s, HS_OK, 6200) && s.call == CONNECTED && !fake_alert);
-    frame(&s, "call", 6200);
-    CHECK(os_key(&s, HS_END, 6300));
-    end_calls(&s, 6300);
-    CHECK(frame(&s, "restored", 6400) == paused);
+    CHECK(os_key(&s, HS_OK, 6600) && s.call == CONNECTED && !fake_alert);
+    frame(&s, "call", 6600);
+    CHECK(os_key(&s, HS_END, 6700));
+    end_calls(&s, 6700);
+    CHECK(frame(&s, "restored", 6800) == paused);
     press(&s, ">", 7000);
     CHECK(frame(&s, "stopwatch-zero", 7100) != paused);
     press(&s, "<", 7200);
@@ -235,8 +239,8 @@ static void web(void)
     s.closed = false;
     ring(&s, "", 0);
     CHECK(!web_intent(&s).shown);
-    os_key(&s, HS_END, 0);
-    end_calls(&s, 0);
+    os_key(&s, HS_END, 10000);
+    end_calls(&s, 10000);
     s.locked = true;
     CHECK(!web_intent(&s).shown);
     s.locked = false;
@@ -327,6 +331,28 @@ static void preferences(void)
     press(&s, "uo", 16000);
     frame(&s, "settings-join", 17000);
     press(&s, "e", 18000);
+    // The phone service keeps the radio, mobile data and data abroad.
+    struct phone_status cell;
+    struct phone_apn apn;
+    press(&s, "uodo", 18500);
+    phone_status(&cell);
+    CHECK(cell.data == PHONE_DATA_OFF);
+    press(&s, "do", 18600); // Needs mobile data
+    phone_apn(&apn);
+    CHECK(!apn.roaming);
+    press(&s, "uodo", 18700);
+    phone_status(&cell);
+    phone_apn(&apn);
+    CHECK(cell.data == PHONE_DATA_ON && apn.roaming);
+    press(&s, "dddo", 18800);
+    phone_status(&cell);
+    frame(&s, "settings-flight", 18900);
+    CHECK(!cell.radio && ui_status.flight);
+    press(&s, "oe", 19000);
+    phone_status(&cell);
+    CHECK(cell.radio);
+    frame(&s, "home-radio", 19100);
+    CHECK(!ui_status.flight);
     // Set a PIN, mistype the repeat once, then remove it again.
     press(&s, "uddddoo1234o1235o", 20000);
     CHECK(!lock_enabled());
@@ -474,12 +500,13 @@ static void monkey(int steps)
 {
     struct phone s = { .page = HOME };
     unsigned random = 20270101;
-    int64_t now = 100000;
+    int64_t now = 200000000;
     for (int i = 0; i < steps; ++i) {
         random = random * 1103515245 + 12345;
         unsigned dice = random >> 16 & 1023;
         enum handset_key key = dice < 220 ? HS_DOWN : dice < 330 ? HS_UP : dice < 620 ? HS_OK : dice < 680 ? HS_RIGHT :
             dice < 720 ? HS_LEFT : dice < 750 ? HS_RIGHT_SOFT : dice < 780 ? HS_LEFT_SOFT : HS_NONE + dice % (HS_HOLD_9 + 1);
+        hue_update(now);
         os_key(&s, key, now);
         if (dice == 1023) ring(&s, "07700 900142", now);
         os_power = OS_STAY_ON;
@@ -533,6 +560,17 @@ void os_test(bool frames)
     networks();
     updates();
     notices_test();
+    wake_test();
+    alarms_test();
+    timer_test();
+    calculator_test();
+    calendar_test();
+    notes_test();
+    calls_test();
+    messages_test();
+    hue_test();
+    cellular_test();
+    zone_hint_test();
     themes();
     monkey(4000);
     struct phone s = { .page = PROBE };

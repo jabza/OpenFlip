@@ -1,0 +1,30 @@
+[Unit]
+Description=OpenFlip battery, lights, sound, radios and sleep
+DefaultDependencies=no
+Wants=dbus.service
+After=dbus.service
+Conflicts=shutdown.target
+Before=shutdown.target
+# The phone must not run without this. Never give up on it.
+StartLimitIntervalSec=0
+
+[Service]
+Type=dbus
+BusName=org.openflip.Device1
+ExecStart=/usr/bin/openflip-device daemon
+Restart=always
+RestartSec=1s
+TimeoutStopSec=5s
+# Kept settings, one of them the hotspot password.
+StateDirectory=openflip/device
+StateDirectoryMode=0700
+UMask=0077
+# Inhibitors live on in here while the service restarts.
+FileDescriptorStoreMax=64
+NotifyAccess=main
+CPUWeight=200
+OOMScoreAdjust=-900
+NoNewPrivileges=yes
+
+[Install]
+WantedBy=multi-user.target

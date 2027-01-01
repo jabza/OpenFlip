@@ -1,0 +1,318 @@
+#!/usr/bin/env python3
+"""Wi-Fi, hotspot and mobile data of the handset system in an emulated ARM
+computer with two simulated radios. Real: the handset kernel with mac80211,
+openflip-device, our units, rules and network files, systemd, networkd,
+resolved, nftables and wpa_supplicant on both ends. Not real: the radio chip,
+the modem and their firmware. About five minutes.
+
+    python3 tests/device-radio-guest.py --kernel DIR [--supplicant FILE]
+
+DIR is the output of scripts/handset-kernel.py. The programs come from
+Ubuntu's ARM archive, checked by apt, into WORK/radio-guest. Root, apt,
+qemu-system-arm, e2fsprogs and arm-linux-gnueabihf-gcc are needed. Nothing on
+this computer's network changes. FILE replaces Ubuntu's wpa_supplicant 2.10,
+for example with the one from the Buildroot target."""
+import argparse
+import os
+from pathlib import Path
+import re
+import shutil
+import subprocess
+import sys
+
+ROOT = Path(__file__).resolve().parents[1]
+HANDSET = ROOT / "board/nokia-beatles/handset"
+PACKAGES = """systemd systemd-resolved systemd-timesyncd udev dbus wpasupplicant hostapd iw nftables iproute2
+busybox-static kmod bluez iputils-ping libsystemd-dev dnsmasq-base bash coreutils util-linux mount grep sed mawk
+procps libc-bin""".split()
+LIB = "usr/lib/arm-linux-gnueabihf"
+AUDIO = """#include "internal.h"
+int audio_start(struct device *d) { (void)d; return 0; }
+int audio_route(struct device *d, const char *r) { (void)d; (void)r; return 0; }
+int audio_call(struct device *d, const char *r) { (void)d; (void)r; return 0; }
+int audio_mic_mute(struct device *d, bool m) { (void)d; (void)m; return 0; }
+int audio_volume(struct device *d, const char *s, int p) { (void)d; (void)s; (void)p; return 0; }
+"""
+UNITS = {   # instead of the radio processor and its firmware
+    "openflip-wcnss.service.d/test.conf": """[Service]
+ExecStart=
+ExecStart=/usr/sbin/modprobe mac80211_hwsim radios=2
+ExecStart=/bin/sh -c 'ip netns add far 2>/dev/null; sleep 1; \
+iw phy $(cat /sys/class/net/wlan1/phy80211/name) set netns name far'
+ExecStopPost=
+ExecStopPost=/usr/sbin/modprobe -r mac80211_hwsim
+""",
+    "openflip-firmware.service": "[Service]\nType=oneshot\nRemainAfterExit=yes\nExecStart=/bin/true\n",
+    "sys-subsystem-net-devices-wlan0.device.d/slow.conf": "[Unit]\nJobRunningTimeoutSec=300\n",
+    "guest-test.service": """[Unit]
+After=openflip-device.service
+[Service]
+ExecStart=/root/scenario
+StandardOutput=tty
+StandardError=tty
+TTYPath=/dev/ttyAMA0
+""",
+}
+MASKED = ("systemd-firstboot", "systemd-logind", "hostapd", "dnsmasq", "serial-getty@ttyAMA0", "getty@tty1")
+SCENARIO = r'''#!/bin/bash
+# wlan0 and ap0 are the phone. Space "far" is another device with wlan1,
+# space "net" is the mobile network behind wwan0.
+exec 2>&1
+export PATH=/usr/sbin:/usr/bin
+D=openflip-device NAME="It's \"far\" é" FAILED=0
+ok() { echo "PASS $*"; }
+bad() { echo "FAIL $*"; FAILED=1; }
+check() { local what=$1; shift; if "$@" >/dev/null 2>&1; then ok "$what"; else bad "$what"; fi; }
+reach() { # WHAT SECONDS COMMAND...
+    local what=$1 end=$((SECONDS + $2)); shift 2
+    until "$@" >/dev/null 2>&1; do
+        if [ $SECONDS -ge $end ]; then bad "$what"; $D status; systemctl list-jobs --no-pager; journalctl -b --no-pager -q | tail -25; return; fi
+        sleep .5
+    done
+    ok "$what"
+}
+is() { $D status | grep -qx "$1 $2"; }
+not() { ! "$@"; }
+far() { ip netns exec far "$@"; }
+net() { ip netns exec net "$@"; }
+inactive() { ! systemctl is-active -q "$1"; }
+named() { journalctl -b -q -o cat _COMM=systemd-network + _COMM=wpa_supplicant + _COMM=openflip-device | grep far; }
+far_side() {
+    far ip addr add 10.9.0.1/24 dev wlan1
+    far hostapd -B /root/hostapd.conf >/dev/null
+    far dnsmasq --no-resolv --no-hosts --bind-interfaces --user=root --pid-file= --interface=wlan1 \
+        --dhcp-range=10.9.0.50,10.9.0.60,1h --dhcp-option=3,10.9.0.1 --dhcp-option=6,10.9.0.1 --address=/far.example/10.9.0.1
+}
+
+$D inhibit test &
+for unit in systemd-networkd systemd-resolved systemd-timesyncd openflip-wifi openflip-wcnss bluetooth; do
+    check "$unit is off at boot" inactive $unit
+done
+check "no radio interface at boot" [ ! -e /sys/class/net/wlan0 ]
+
+$D set radio wifi on
+reach "Wi-Fi turns on" 300 is wifi on
+check "saved networks are private" [ "$(stat -c %a /var/lib/openflip/wifi/networks.conf)" = 600 ]
+far_side
+found() { $D wifi scan; sleep 2; $D wifi list | grep -qF "$NAME"; }
+reach "an odd name is found" 120 found
+echo "wrong password" | $D wifi join "$NAME"
+reach "a wrong password is told" 160 is wifi wrong-password
+check "and not saved" not grep -q "^network=" /var/lib/openflip/wifi/networks.conf
+echo "right password" | $D wifi join "$NAME"
+reach "the right one brings an address" 160 is wifi online
+check "names resolve" getent hosts far.example
+check "no service logs its name" not named
+
+$D set radio flight on
+reach "flight mode turns it off" 60 is wifi off
+reach "and its processor" 60 inactive openflip-wcnss
+pkill hostapd; pkill dnsmasq
+$D set radio flight off
+reach "it comes back" 300 is wifi on
+far_side
+reach "and joins by itself" 300 is wifi online
+
+ip netns add net
+ip link add wwan0 type veth peer name net0 netns net
+net ip addr add 10.64.0.1/24 dev net0; net ip link set net0 up; net ip link set lo up
+net ip addr add 198.51.100.7/32 dev lo
+ip link set wwan0 up    # ModemManager does this
+sleep 2
+check "mobile data has no address before it is connected" not sh -c "ip -4 addr show dev wwan0 | grep inet"
+mkdir -p /run/systemd/network
+printf '%s\n' '[Match]' Name=wwan0 '[Link]' ActivationPolicy=manual RequiredForOnline=no MTUBytes=1430 \
+    '[Network]' LinkLocalAddressing=no IPv6AcceptRA=no LLMNR=no MulticastDNS=no Address=10.64.0.2/30 DNS=10.64.0.1 \
+    '[Route]' Destination=0.0.0.0/0 Scope=link Metric=2000 > /run/systemd/network/50-openflip-mobile.network
+networkctl reload       # both as radio.c does
+mobile() { ip route | grep "default dev wwan0.*metric 2000"; }
+reach "it gets address and route" 60 mobile
+check "Wi-Fi goes first" sh -c "ip route get 198.51.100.7 | grep 'dev wlan0'"
+net dnsmasq --no-resolv --no-hosts --bind-interfaces --user=root --pid-file= --listen-address=10.64.0.1 --address=/mobile.example/198.51.100.7
+sleep 1
+check "names are not asked at the operator meanwhile" not resolvectl query mobile.example
+
+echo "phone password" | $D hotspot "Phone's own"
+$D set radio hotspot on
+reach "the hotspot turns on" 300 is hotspot on
+check "instead of Wi-Fi" inactive openflip-wifi
+pkill hostapd; far ip addr flush dev wlan1
+far wpa_supplicant -B -i wlan1 -D nl80211 -c /root/station.conf >/dev/null
+reach "another device joins" 300 far sh -c "iw dev wlan1 link | grep Connected"
+check "and gets an address" far busybox udhcpc -i wlan1 -n -q -t 10 -s /root/lease
+check "it reaches the mobile network" far ping -c 2 -W 5 198.51.100.7
+net busybox nc -l -p 99 > /tmp/peer & sleep 1
+echo hello | far busybox nc -w 3 198.51.100.7 99; sleep 1
+check "also over TCP" grep hello /tmp/peer
+check "the phone answers for names" far sh -c "busybox nslookup mobile.example 192.168.72.1 | grep 198.51.100.7"
+busybox nc -l -p 4444 > /tmp/hole & sleep 1
+echo x | far busybox nc -w 3 192.168.72.1 4444; sleep 1
+check "and opens no other port" [ ! -s /tmp/hole ]
+$D set radio hotspot off
+reach "Wi-Fi comes back after it" 300 is wifi on
+check "without the rules" [ -z "$(nft list ruleset)" ]
+check "without forwarding" grep -qx 0 /proc/sys/net/ipv4/ip_forward
+check "without its interface" [ ! -e /sys/class/net/ap0 ]
+$D wifi forget "$NAME"
+reach "a saved network is forgotten" 60 not grep -q "^network=" /var/lib/openflip/wifi/networks.conf
+rm /run/systemd/network/50-openflip-mobile.network; networkctl reload
+reach "mobile data goes away" 60 not mobile
+
+modprobe bluetooth
+$D set radio bluetooth on
+reach "bluetoothd runs" 120 systemctl is-active bluetooth
+check "nothing failed" [ -z "$(systemctl --failed --no-legend)" ]
+echo "GUEST_DONE $FAILED"
+sync; systemctl poweroff -ff
+'''
+
+
+def run(*command, **options):
+    return subprocess.run([str(part) for part in command], check=True, **options)
+
+
+def programs(top):
+    """Ubuntu's ARM packages, unpacked and never installed on this computer."""
+    apt, files = top / "apt", top / "packages"
+    if files.exists():
+        return files
+    for folder in ("lists/partial", "cache/archives/partial"):
+        (apt / folder).mkdir(parents=True, exist_ok=True)
+    (apt / "status").touch()
+    key = "/usr/share/keyrings/ubuntu-archive-keyring.gpg"
+    (apt / "sources.list").write_text("".join(
+        f"deb [arch=armhf signed-by={key}] http://ports.ubuntu.com/ubuntu-ports {suite} main universe\n"
+        for suite in ("noble", "noble-updates")))
+    (apt / "apt.conf").write_text(f"""Dir::State "{apt}"; Dir::State::status "{apt}/status";
+Dir::State::lists "{apt}/lists"; Dir::Cache "{apt}/cache"; Dir::Etc::sourcelist "{apt}/sources.list";
+Dir::Etc::sourceparts "-"; APT::Architecture "armhf"; APT::Architectures {{ "armhf"; }};
+APT::Install-Recommends "false"; APT::Sandbox::User "root";\n""")
+    env = dict(os.environ, APT_CONFIG=str(apt / "apt.conf"))
+    run("apt-get", "-q", "update", env=env)
+    run("apt-get", "-q", "-y", "--download-only", "install", *PACKAGES, env=env)
+    stage = top / "packages.new"
+    shutil.rmtree(stage, ignore_errors=True)
+    for package in sorted((apt / "cache/archives").glob("*.deb")):
+        run("dpkg-deb", "-x", package, stage)
+    stage.rename(files)
+    return files
+
+
+def assemble(top, files, kernel, supplicant):
+    guest = top / "root"
+    shutil.rmtree(guest, ignore_errors=True)
+    shutil.copytree(files, guest, symlinks=True)
+    for name in ("bin", "sbin", "lib"):
+        if not (guest / name).is_symlink():
+            shutil.copytree(guest / name, guest / "usr" / name, symlinks=True, dirs_exist_ok=True)
+            shutil.rmtree(guest / name)
+            (guest / name).symlink_to(f"usr/{name}")
+    for link, target in (("usr/bin/sh", "bash"), ("usr/bin/awk", "mawk"), ("usr/sbin/ip", "../bin/ip"),
+                         ("usr/sbin/init", "/usr/lib/systemd/systemd")):
+        (guest / link).unlink(missing_ok=True)
+        (guest / link).symlink_to(target)
+    for name in ("proc", "sys", "dev", "run", "tmp", "root"):
+        (guest / name).mkdir(exist_ok=True)
+    etc = guest / "etc"
+    for name in ("etc/init.d", "etc/systemd/system-generators", "usr/share/doc", "usr/share/man", "usr/share/locale"):
+        shutil.rmtree(guest / name, ignore_errors=True)
+    (etc / "passwd").write_text("root:x:0:0:root:/root:/bin/sh\nmessagebus:x:101:101::/:/bin/false\n")
+    (etc / "group").write_text("root:x:0:\nmessagebus:x:101:\n")
+    subprocess.run(["systemd-sysusers", f"--root={guest}"], capture_output=True)
+    (etc / "machine-id").write_text("0123456789abcdef" * 2 + "\n")
+    (etc / "nsswitch.conf").write_text("passwd: files\ngroup: files\nhosts: resolve files dns\n")
+    (etc / "resolv.conf").unlink(missing_ok=True)
+    (etc / "resolv.conf").symlink_to("../run/systemd/resolve/stub-resolv.conf")
+
+    # Ours.
+    shutil.copytree(HANDSET / "rootfs", guest, symlinks=True, dirs_exist_ok=True)
+    shutil.copy(ROOT / "native/device/org.openflip.Device1.conf", guest / "usr/share/dbus-1/system.d")
+    (top / "audio.c").write_text(AUDIO)
+    sources = [p for p in sorted((ROOT / "native/device").glob("*.c")) if p.name not in ("audio.c", "client-stub.c")]
+    run("arm-linux-gnueabihf-gcc", "-std=c11", "-O2", "-Wall", "-Wextra", "-I", ROOT / "native/device",
+        "-isystem", files / "usr/include", *sources, top / "audio.c", "-o", guest / "usr/bin/openflip-device",
+        "-L", files / LIB, f"-Wl,-rpath-link,{files / LIB}", "-lsystemd")
+    if supplicant:
+        shutil.copy(supplicant, guest / "usr/sbin/wpa_supplicant")
+
+    # Two modules that the phone has no use for, built for its kernel.
+    extra = top / "modules"
+    extra.mkdir(exist_ok=True)
+    for source in ("net/wireless/virtual/mac80211_hwsim.c", "net/wireless/virtual/mac80211_hwsim.h", "net/veth.c"):
+        shutil.copy(kernel / "linux/drivers" / source, extra)
+    (extra / "Kbuild").write_text("obj-m := mac80211_hwsim.o veth.o\n")
+    run("make", "-s", "-C", kernel / "kernel", f"M={extra}", "ARCH=arm", "CROSS_COMPILE=" + os.environ.get(
+        "CROSS_COMPILE", "arm-linux-gnueabihf-"), "modules")
+    shutil.copytree(kernel / "modules/lib/modules", guest / "usr/lib/modules", symlinks=True, dirs_exist_ok=True)
+    release = (kernel / "kernel/include/config/kernel.release").read_text().strip()
+    for module in extra.glob("*.ko"):
+        shutil.copy(module, guest / "usr/lib/modules" / release)
+    run("depmod", "-b", guest, release)
+
+    for name, text in UNITS.items():
+        path = etc / "systemd/system" / name
+        path.parent.mkdir(parents=True, exist_ok=True)
+        path.write_text(text)
+    for name in MASKED:
+        (etc / f"systemd/system/{name}.service").unlink(missing_ok=True)
+        (etc / f"systemd/system/{name}.service").touch()
+    run("systemctl", f"--root={guest}", "preset-all", capture_output=True)
+    for name, target in (("default.target", "/usr/lib/systemd/system/multi-user.target"),
+                         ("multi-user.target.wants/guest-test.service", "../guest-test.service")):
+        link = etc / "systemd/system" / name
+        link.unlink(missing_ok=True)
+        link.symlink_to(target)
+    home = guest / "root"
+    (home / "scenario").write_text(SCENARIO)
+    (home / "scenario").chmod(0o755)
+    (home / "lease").write_text("""#!/bin/busybox sh
+[ "$1" = bound ] || exit 0
+ip addr add $ip/24 dev $interface; ip route add default via $router\n""")
+    (home / "lease").chmod(0o755)
+    (home / "hostapd.conf").write_text(r"""interface=wlan1
+driver=nl80211
+ssid2=P"It's \"far\" \xc3\xa9"
+hw_mode=g
+channel=6
+ieee80211n=1
+wpa=2
+wpa_key_mgmt=WPA-PSK
+rsn_pairwise=CCMP
+wpa_passphrase=right password
+""")
+    (home / "station.conf").write_text('network={\n ssid=P"Phone\'s own"\n psk="phone password"\n}\n')
+    image = top / "root.ext4"
+    image.unlink(missing_ok=True)
+    with open(image, "wb") as file:
+        file.truncate(500 << 20)
+    run("mke2fs", "-q", "-t", "ext4", "-d", guest, image)
+    return image
+
+
+def main():
+    parser = argparse.ArgumentParser(description=__doc__, formatter_class=argparse.RawDescriptionHelpFormatter)
+    parser.add_argument("--work", type=Path, default=Path(os.environ.get("WORK", Path.home() / ".cache/openflip")))
+    parser.add_argument("--kernel", type=Path, required=True)
+    parser.add_argument("--supplicant", type=Path)
+    args = parser.parse_args()
+    top, kernel = args.work.resolve() / "radio-guest", args.kernel.resolve()
+    top.mkdir(parents=True, exist_ok=True)
+    image = assemble(top, programs(top), kernel, args.supplicant)
+    machine = ["qemu-system-arm", "-M", "virt", "-cpu", "cortex-a7", "-smp", "2", "-m", "512", "-nographic",
+               "-no-reboot", "-nic", "none", "-kernel", kernel / "zImage",
+               "-append", "console=ttyAMA0 root=/dev/vda rw loglevel=4 systemd.show_status=0",
+               "-drive", f"file={image},format=raw,if=none,id=disk", "-device", "virtio-blk-device,drive=disk"]
+    log = []
+    with subprocess.Popen([str(part) for part in machine], stdin=subprocess.DEVNULL, stdout=subprocess.PIPE,
+                          stderr=subprocess.STDOUT, text=True, errors="replace") as guest:
+        for line in guest.stdout:
+            print(line, end="", flush=True)
+            log.append(line.strip())
+    passed = sum(line.startswith("PASS ") for line in log)
+    if "GUEST_DONE 0" not in log or any(re.match("FAIL ", line) for line in log):
+        sys.exit("The guest did not pass")
+    print(f"OPENFLIP_RADIO_GUEST_OK {passed} checks")
+
+
+if __name__ == "__main__":
+    main()

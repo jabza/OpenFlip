@@ -26,6 +26,11 @@ doesn't enable the modem and refuses to dial or send. If it finds a modem that's
 awake, it sets ModemManager's low power state, since disabling alone leaves the
 radio on. Then it asks the system service to stop the modem's processor.
 
+Settings follow the service. At the start the shell reads its state and shows
+that, whatever its own file says, and sends nothing. Only a change that the owner
+makes in Settings is sent: flight mode and cellular as `Radio`, mobile data as
+`Data`, roaming with the saved access point as `Apn`.
+
 **Emergency numbers are the one exception.** These are 112, 911 and 999, and
 what ModemManager reads from the SIM. Dialling one with the radio off turns the
 radio on and leaves it on, so that the emergency service can call back. It works
@@ -90,8 +95,9 @@ had held for a minute.
 IPv4 address, prefix, gateway, DNS servers and MTU to whoever will. An empty
 address means DHCP.
 
-`GetTime` and `TimeChanged` give the network's clock and its offset from UTC.
-Nothing sets the phone's clock from it yet.
+`GetTime` and `TimeChanged` give the network's clock and its offset from UTC. An
+answer older than 12 hours is no answer. The shell [sets the phone's
+clock](phone-platform.md#the-clock) from it if the owner wants that.
 
 ## Records
 
@@ -105,8 +111,8 @@ writer. In the RAM images it's gone at power-off.
   empty one. The settings are in it too. If that happens at the start, the radio
   is off.
 * **The shell only reads it.** The file has mode 0640 and its directory 0750.
-  The shell runs as root without capabilities, which has to obey file
-  permissions like everyone else. Its unit puts it in the group
+  The shell runs as root with the right to set the clock and no other, so it
+  has to obey file permissions like everyone else. Its unit puts it in the group
   `openflip-phone`. A write-ahead log would need a shared file that readers can
   write to. This is another reason for the rollback journal.
 * **The call log** keeps the last 500. Texts are never dropped by themselves.
@@ -152,10 +158,10 @@ describes each type.
 | Reading | Signal | |
 | --- | --- | --- |
 | `GetStatus` `biiii` | `StatusChanged` | Is there a ModemManager, modem, SIM, registration, signal |
-| `GetDetail` `bbiiss` | `DetailChanged` | Radio, PUK needed, attempts left, data, operator, emergency numbers |
+| `GetDetail` `bbiissi` | `DetailChanged` | Radio, PUK needed, attempts left, data, operator, emergency numbers, country |
 | `GetCalls` `a(uiixs)ib` | `CallsChanged` | Calls, audio route, microphone off |
 | `GetLink` `ssusasu` | `LinkChanged` | The mobile data interface |
-| `GetTime` `xi` | `TimeChanged` | The network's clock |
+| `GetTime` `xi` | `TimeChanged` | The network's clock in ms since 1970, 0 if unknown, and its offset in minutes |
 | | `RecordsChanged` `u` | Which tables to read again |
 | | `Event` `iss` | A text came, a call was missed, a text wasn't sent |
 
@@ -165,7 +171,8 @@ Commands return once the request is accepted, not when it's done. They give
 Unknown numbers in the status are `-1`. With no ModemManager it's `false, -1,
 -1, -1, -1`. Modem states go from absent (0) through disabled, changing, locked
 and enabled to failed (5). The SIM is absent (0), locked (1) or ready (2).
-Registration keeps the 3GPP codes. Signal is 0 to 100.
+Registration keeps the 3GPP codes. Signal is 0 to 100. The country is the first
+three digits of the network's number, such as 234 for the United Kingdom.
 
 The service asks the bus who owns ModemManager's name, and talks to that owner
 only. It never starts it that way. It reads named properties one after another
@@ -175,7 +182,7 @@ and uses exactly one modem. With two it says "unknown".
 
 `org.openflip.Device1` at `/org/openflip/Device1` does what needs more rights.
 It's written separately. Calls and texts work without it, but without sound on
-the real phone.
+the real phone. The shell [asks it for other things](phone-platform.md#sounds-vibration-and-the-torch).
 
 | Method | When |
 | --- | --- |

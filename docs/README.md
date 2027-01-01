@@ -34,7 +34,9 @@ New here? Read the [README](../README.md), then the [architecture guide](archite
 ## Phone service, browser and web apps
 
 - [Phone service](phone-service.md)
+- [Files, clock and sounds of the shell](phone-platform.md): where its files are and how to erase them
 - [Browser platform](wpe-platform.md) and [engine build](../webkit/README.md)
+- [Lights](hue.md): Philips Hue over Bluetooth, simulated so far
 - [Web app host](web-tool-host.md)
 - [Browser memory](browser-memory.md)
 - [Sandbox kernel settings](web-kernel.md)

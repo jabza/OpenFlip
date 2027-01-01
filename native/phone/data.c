@@ -9,7 +9,7 @@
 #include <stdlib.h>
 #include <time.h>
 
-enum { LASTED = 60000 };       // ms
+enum { LASTED = 60000, FRESH = 12*3600*1000 }; // ms
 enum { IPV4 = 1, STATIC = 2 }; // MMBearerIpFamily and MMBearerIpMethod
 
 static int append_link(sd_bus_message *m, const struct service *s)
@@ -214,8 +214,9 @@ static int64_t boot_ms(void)
 
 static int append_time(sd_bus_message *m, const struct service *s)
 {
-    int64_t now = s->network_time ? s->network_time + boot_ms() - s->network_at : 0;
-    return sd_bus_message_append(m, PHONE_TIME, now, s->network_offset);
+    int64_t age = boot_ms() - s->network_at;
+    bool fresh = s->network_time && age < FRESH;
+    return sd_bus_message_append(m, PHONE_TIME, fresh ? s->network_time + age : INT64_C(0), s->network_offset);
 }
 
 int time_get(sd_bus_message *m, void *data, sd_bus_error *error)

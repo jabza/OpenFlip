@@ -1,0 +1,306 @@
+From 0000000000000000000000000000000000000000 Mon Sep 17 00:00:00 2001
+From: OpenFlip <openflip@localhost>
+Date: Fri, 1 Jan 2027 22:04:43 +0000
+Subject: [PATCH] drm/msm/a3xx: Add Adreno 304, and power it down properly when
+ idle
+
+Adreno 304 is the GPU of MSM8909 and MSM8905. It is an A306 with less
+GMEM and without a usable soft reset.
+
+The setup values come from Bananarchy (luxferre and contributors), who
+took them from Qualcomm's own driver. Four things are added here so that
+the GPU can run without a display driver and costs nothing when idle:
+
+- After a hang, A304 gets a real power cycle. adreno_recover() can't do
+  that, because its suspend waits for the hung GPU to go idle first.
+- A304 has three VBIF ports like A306, so the bus halt waits for three.
+- The node may name the core rail (CX) next to the GDSC. Both are on only
+  while the GPU runs, and so is the memory bus vote, which was held at
+  its maximum from probe until unload.
+- Without any display support built in, the GPU gets a DRM device of its
+  own without the separate_gpu_kms=1 option.
+
+Untested on a phone in this form.
+
+Source: https://code.luxferre.top/luxferre/bananarchy/src/commit/72137a97720d54c9964626e1c4cfac02924d126a/patches/kernel/0003-msm8909-adreno-304-gpu-support.patch
+---
+ drivers/gpu/drm/msm/adreno/a3xx_catalog.c |  11 +++
+ drivers/gpu/drm/msm/adreno/a3xx_gpu.c     | 115 +++++++++++++++++++---
+ drivers/gpu/drm/msm/adreno/a3xx_gpu.h     |   5 +
+ drivers/gpu/drm/msm/adreno/adreno_gpu.h   |   5 +
+ drivers/gpu/drm/msm/msm_drv.c             |   3 +-
+ 5 files changed, 124 insertions(+), 15 deletions(-)
+
+diff --git a/drivers/gpu/drm/msm/adreno/a3xx_catalog.c b/drivers/gpu/drm/msm/adreno/a3xx_catalog.c
+index 6ae8716fc..1c1455eb1 100644
+--- a/drivers/gpu/drm/msm/adreno/a3xx_catalog.c
++++ b/drivers/gpu/drm/msm/adreno/a3xx_catalog.c
+@@ -11,6 +11,17 @@
+ 
+ static const struct adreno_info a3xx_gpus[] = {
+ 	{
++		.chip_ids = ADRENO_CHIP_IDS(0x03000400),
++		.family = ADRENO_3XX,
++		.revn  = 304,
++		.fw = {
++			[ADRENO_FW_PM4] = "a300_pm4.fw",
++			[ADRENO_FW_PFP] = "a300_pfp.fw",
++		},
++		.gmem  = (SZ_64K + SZ_32K),
++		.inactive_period = DRM_MSM_INACTIVE_PERIOD,
++		.funcs = &a3xx_gpu_funcs,
++	}, {
+ 		.chip_ids = ADRENO_CHIP_IDS(0x03000512),
+ 		.family = ADRENO_3XX,
+ 		.fw = {
+diff --git a/drivers/gpu/drm/msm/adreno/a3xx_gpu.c b/drivers/gpu/drm/msm/adreno/a3xx_gpu.c
+index 3d72d005f..f13453d4a 100644
+--- a/drivers/gpu/drm/msm/adreno/a3xx_gpu.c
++++ b/drivers/gpu/drm/msm/adreno/a3xx_gpu.c
+@@ -6,6 +6,8 @@
+  * Copyright (c) 2014 The Linux Foundation. All rights reserved.
+  */
+ 
++#include <linux/pm_domain.h>
++
+ #include "a3xx_gpu.h"
+ 
+ #define A3XX_INT0_MASK \
+@@ -28,6 +30,7 @@ extern bool hang_debug;
+ #define A3XX_VBIF_XIN_HALT_CTRL0_MASK	GENMASK(5, 0)
+ 
+ static void a3xx_dump(struct msm_gpu *gpu);
++static int a3xx_vbif_halt(struct msm_gpu *gpu);
+ static bool a3xx_idle(struct msm_gpu *gpu);
+ 
+ static void a3xx_submit(struct msm_gpu *gpu, struct msm_gem_submit *submit)
+@@ -120,7 +123,9 @@ static int a3xx_hw_init(struct msm_gpu *gpu)
+ 
+ 	DBG("%s", gpu->name);
+ 
+-	if (adreno_is_a305(adreno_gpu)) {
++	if (adreno_is_a304(adreno_gpu)) {
++		gpu_write(gpu, REG_A3XX_VBIF_ROUND_ROBIN_QOS_ARB, 0x0003);
++	} else if (adreno_is_a305(adreno_gpu)) {
+ 		/* Set up 16 deep read/write request queues: */
+ 		gpu_write(gpu, REG_A3XX_VBIF_IN_RD_LIM_CONF0, 0x10101010);
+ 		gpu_write(gpu, REG_A3XX_VBIF_IN_RD_LIM_CONF1, 0x10101010);
+@@ -243,7 +248,8 @@ static int a3xx_hw_init(struct msm_gpu *gpu)
+ 	gpu_write(gpu, REG_A3XX_UCHE_CACHE_MODE_CONTROL_REG, 0x00000001);
+ 
+ 	/* Enable Clock gating: */
+-	if (adreno_is_a305b(adreno_gpu) ||
++	if (adreno_is_a304(adreno_gpu) ||
++	    adreno_is_a305b(adreno_gpu) ||
+ 	    adreno_is_a306(adreno_gpu) ||
+ 	    adreno_is_a306a(adreno_gpu))
+ 		gpu_write(gpu, REG_A3XX_RBBM_CLOCK_CTL, 0xaaaaaaaa);
+@@ -342,7 +348,8 @@ static int a3xx_hw_init(struct msm_gpu *gpu)
+ 		gpu_write(gpu, REG_A3XX_CP_PFP_UCODE_DATA, ptr[i]);
+ 
+ 	/* CP ROQ queue sizes (bytes) - RB:16, ST:16, IB1:32, IB2:64 */
+-	if (adreno_is_a305(adreno_gpu) ||
++	if (adreno_is_a304(adreno_gpu) ||
++	    adreno_is_a305(adreno_gpu) ||
+ 	    adreno_is_a306(adreno_gpu) ||
+ 	    adreno_is_a306a(adreno_gpu) ||
+ 	    adreno_is_a320(adreno_gpu)) {
+@@ -365,9 +372,58 @@ static int a3xx_hw_init(struct msm_gpu *gpu)
+ 	return a3xx_me_init(gpu) ? 0 : -EINVAL;
+ }
+ 
++static int a3xx_pm_resume(struct msm_gpu *gpu)
++{
++	struct a3xx_gpu *a3xx_gpu = to_a3xx_gpu(to_adreno_gpu(gpu));
++	struct dev_pm_domain_list *pds = a3xx_gpu->pds;
++	int i, ret;
++
++	for (i = 0; pds && i < pds->num_pds; i++) {
++		ret = pm_runtime_resume_and_get(pds->pd_devs[i]);
++		if (ret)
++			goto err;
++	}
++
++	/*
++	 * Set the ICC path to maximum speed while the GPU runs, by multiplying
++	 * the fastest frequency by the bus width (8).
++	 */
++	icc_set_bw(a3xx_gpu->icc_path, 0, Bps_to_icc(gpu->fast_rate) * 8);
++
++	ret = msm_gpu_pm_resume(gpu);
++	if (!ret)
++		return 0;
++
++	icc_set_bw(a3xx_gpu->icc_path, 0, 0);
++err:
++	while (pds && i--)
++		pm_runtime_put_sync(pds->pd_devs[i]);
++
++	return ret;
++}
++
++static int a3xx_power_off(struct msm_gpu *gpu)
++{
++	struct a3xx_gpu *a3xx_gpu = to_a3xx_gpu(to_adreno_gpu(gpu));
++	struct dev_pm_domain_list *pds = a3xx_gpu->pds;
++	int i, ret;
++
++	ret = msm_gpu_pm_suspend(gpu);
++	if (ret)
++		return ret;
++
++	icc_set_bw(a3xx_gpu->icc_path, 0, 0);
++
++	for (i = pds ? pds->num_pds : 0; i--; )
++		pm_runtime_put_sync(pds->pd_devs[i]);
++
++	return 0;
++}
++
+ static void a3xx_recover(struct msm_gpu *gpu)
+ {
+-	int i;
++	struct adreno_gpu *adreno_gpu = to_adreno_gpu(gpu);
++	int i, ret;
+ 
+ 	adreno_dump_info(gpu);
+ 
+@@ -380,6 +436,22 @@ static void a3xx_recover(struct msm_gpu *gpu)
+ 	if (hang_debug)
+ 		a3xx_dump(gpu);
+ 
++	/*
++	 * A304 loses its IOMMU programming after a soft reset, so it gets a
++	 * real power cycle instead. adreno_recover() can't do that here: its
++	 * suspend waits for the GPU to go idle, which a hung one never does.
++	 */
++	if (adreno_is_a304(adreno_gpu)) {
++		a3xx_vbif_halt(gpu);	/* as far as it still can */
++		a3xx_power_off(gpu);
++		ret = a3xx_pm_resume(gpu);
++		if (!ret)
++			ret = msm_gpu_hw_init(gpu);
++		if (ret)
++			DRM_DEV_ERROR(gpu->dev->dev, "gpu recovery failed: %d\n", ret);
++		return;
++	}
++
+ 	gpu_write(gpu, REG_A3XX_RBBM_SW_RESET_CMD, 1);
+ 	gpu_read(gpu, REG_A3XX_RBBM_SW_RESET_CMD);
+ 	gpu_write(gpu, REG_A3XX_RBBM_SW_RESET_CMD, 0);
+@@ -511,8 +583,10 @@ static int a3xx_vbif_halt(struct msm_gpu *gpu)
+ 	u32 ack;
+ 	int ret;
+ 
+-	/* A306(A) only have three VBIF XIN ports. */
+-	if (adreno_is_a306(adreno_gpu) || adreno_is_a306a(adreno_gpu))
++	/* A304 and A306(A) only have three VBIF XIN ports. */
++	if (adreno_is_a304(adreno_gpu) ||
++	    adreno_is_a306(adreno_gpu) ||
++	    adreno_is_a306a(adreno_gpu))
+ 		mask = GENMASK(2, 0);
+ 
+ 	gpu_write(gpu, REG_A3XX_VBIF_XIN_HALT_CTRL0, mask);
+@@ -537,7 +611,7 @@ static int a3xx_pm_suspend(struct msm_gpu *gpu)
+ 	if (ret)
+ 		return ret;
+ 
+-	return msm_gpu_pm_suspend(gpu);
++	return a3xx_power_off(gpu);
+ }
+ 
+ static u32 a3xx_get_rptr(struct msm_gpu *gpu, struct msm_ringbuffer *ring)
+@@ -585,6 +659,23 @@ static struct msm_gpu *a3xx_gpu_init(struct drm_device *dev)
+ 
+ 	adreno_gpu->registers = a3xx_registers;
+ 
++	/*
++	 * The driver core attaches a single power domain by itself. With more
++	 * than one (the core rail's vote next to the GDSC) it leaves that to us.
++	 */
++	if (!pdev->dev.pm_domain) {
++		struct dev_pm_domain_attach_data pd_data = {
++			.pd_flags = PD_FLAG_NO_DEV_LINK,
++		};
++
++		ret = devm_pm_domain_attach_list(&pdev->dev, &pd_data,
++						 &a3xx_gpu->pds);
++		if (ret < 0) {
++			kfree(a3xx_gpu);
++			return ERR_PTR(ret);
++		}
++	}
++
+ 	ret = adreno_gpu_init(dev, pdev, adreno_gpu, config->info->funcs, 1);
+ 	if (ret)
+ 		goto fail;
+@@ -613,12 +704,8 @@ static struct msm_gpu *a3xx_gpu_init(struct drm_device *dev)
+ 	}
+ 
+ 
+-	/*
+-	 * Set the ICC path to maximum speed for now by multiplying the fastest
+-	 * frequency by the bus width (8). We'll want to scale this later on to
+-	 * improve battery life.
+-	 */
+-	icc_set_bw(icc_path, 0, Bps_to_icc(gpu->fast_rate) * 8);
++	/* a3xx_pm_resume() votes for icc_path, only while the GPU is on */
++	a3xx_gpu->icc_path = icc_path;
+ 	icc_set_bw(ocmem_icc_path, 0, Bps_to_icc(gpu->fast_rate) * 8);
+ 
+ 	return gpu;
+@@ -636,7 +723,7 @@ const struct adreno_gpu_funcs a3xx_gpu_funcs = {
+ 		.set_param = adreno_set_param,
+ 		.hw_init = a3xx_hw_init,
+ 		.pm_suspend = a3xx_pm_suspend,
+-		.pm_resume = msm_gpu_pm_resume,
++		.pm_resume = a3xx_pm_resume,
+ 		.recover = a3xx_recover,
+ 		.submit = a3xx_submit,
+ 		.active_ring = adreno_active_ring,
+diff --git a/drivers/gpu/drm/msm/adreno/a3xx_gpu.h b/drivers/gpu/drm/msm/adreno/a3xx_gpu.h
+index 3d4ec9dbd..2cd3d9e4d 100644
+--- a/drivers/gpu/drm/msm/adreno/a3xx_gpu.h
++++ b/drivers/gpu/drm/msm/adreno/a3xx_gpu.h
+@@ -20,6 +20,11 @@ struct a3xx_gpu {
+ 
+ 	/* if OCMEM is used for GMEM: */
+ 	struct adreno_ocmem ocmem;
++
++	/* only when the node lists more than one power domain: */
++	struct dev_pm_domain_list *pds;
++
++	struct icc_path *icc_path;
+ };
+ #define to_a3xx_gpu(x) container_of(x, struct a3xx_gpu, base)
+ 
+diff --git a/drivers/gpu/drm/msm/adreno/adreno_gpu.h b/drivers/gpu/drm/msm/adreno/adreno_gpu.h
+index 3b20a4b1d..aeb07ae23 100644
+--- a/drivers/gpu/drm/msm/adreno/adreno_gpu.h
++++ b/drivers/gpu/drm/msm/adreno/adreno_gpu.h
+@@ -300,6 +300,11 @@ static inline bool adreno_is_a225(const struct adreno_gpu *gpu)
+ 	return adreno_is_revn(gpu, 225);
+ }
+ 
++static inline bool adreno_is_a304(const struct adreno_gpu *gpu)
++{
++	return adreno_is_revn(gpu, 304);
++}
++
+ static inline bool adreno_is_a305(const struct adreno_gpu *gpu)
+ {
+ 	return adreno_is_revn(gpu, 305);
+diff --git a/drivers/gpu/drm/msm/msm_drv.c b/drivers/gpu/drm/msm/msm_drv.c
+index 2eb5a8520..ad8f6d464 100644
+--- a/drivers/gpu/drm/msm/msm_drv.c
++++ b/drivers/gpu/drm/msm/msm_drv.c
+@@ -54,7 +54,8 @@ static bool modeset = true;
+ MODULE_PARM_DESC(modeset, "Use kernel modesetting [KMS] (1=on (default), 0=disable)");
+ module_param(modeset, bool, 0600);
+ 
+-static bool separate_gpu_kms;
++/* Without display support the GPU can only have a device of its own */
++static bool separate_gpu_kms = !IS_ENABLED(CONFIG_DRM_MSM_KMS);
+ MODULE_PARM_DESC(separate_gpu_kms, "Use separate DRM device for the GPU (0=single DRM device for both GPU and display (default), 1=two DRM devices)");
+ module_param(separate_gpu_kms, bool, 0400);
+ 
