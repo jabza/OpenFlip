@@ -1,4 +1,5 @@
 #include "os.h"
+#include "events.h"
 #include "home.h"
 #include "lock.h"
 #include "notices.h"
@@ -51,7 +52,7 @@ void app_show(const char *tool, const char *arg)
 
 // What goes on without a screen of its own.
 static const struct { void (*tick)(int64_t now); int64_t (*next)(int64_t now); } background[] = {
-    {NULL, NULL}
+    {events_tick, events_due},
 };
 
 void os_popup(const struct app *app) { popup = app; }

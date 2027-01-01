@@ -33,3 +33,4 @@ void app_go(const struct app *app);
 void app_show(const char *tool, const char *arg);
 
 extern const struct app notices_app, stopwatch_app, settings_app, torch_app;
+extern const struct app calendar_app;

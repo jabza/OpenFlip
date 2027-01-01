@@ -506,6 +506,7 @@ void os_test(bool frames)
     networks();
     updates();
     notices_test();
+    calendar_test();
     themes();
     monkey(4000);
     struct phone s = { .page = PROBE };
