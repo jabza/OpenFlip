@@ -302,6 +302,39 @@ static void preferences(void)
     puts("OPENFLIP_SETTINGS_OK");
 }
 
+// Time and date in the owner's city, with its summer time.
+static void local_times(void)
+{
+    static const struct { int64_t utc; const char *city, *clock, *date; } at[] = {
+        { 1798842600, "London", "22:30", "Fri 01 Jan" }, { 1798842600, "Berlin", "23:30", "Fri 01 Jan" },
+        { 1798842600, "Auckland", "11:30", "Sat 02 Jan" }, { 1798842600, "New York", "17:30", "Fri 01 Jan" },
+        { 1806195540, "London", "00:59", "Sun 28 Mar" }, { 1806195600, "London", "02:00", "Sun 28 Mar" },
+        { 1814398200, "London", "00:30", "Thu 01 Jul" }, { 1824944400, "London", "01:00", "Sun 31 Oct" },
+        { 1824940800, "London", "01:00", "Sun 31 Oct" },
+    };
+    int64_t offset = fake_wall_offset;
+    char text[28];
+    // A new phone is in London, in summer too.
+    zone_set("UTC0", "UTC");
+    os_init();
+    fake_wall_offset = 1814398200000;
+    clock_text(text, sizeof text, 0);
+    CHECK(!strcmp(text, "00:30"));
+    for (size_t i = 0; i < sizeof at / sizeof *at; ++i) {
+        int id = 0;
+        while (id < 511 && strcmp(home_zone_city(id), at[i].city)) ++id;
+        setting_set(SET_time_zone, id);
+        fake_wall_offset = at[i].utc * 1000;
+        clock_text(text, sizeof text, 0);
+        CHECK(!strcmp(text, at[i].clock));
+        date_text(text, sizeof text, 0);
+        CHECK(!strcmp(text, at[i].date));
+    }
+    fake_wall_offset = offset;
+    settings_reset();
+    puts("OPENFLIP_LOCAL_TIME_OK");
+}
+
 static void updates(void)
 {
     struct phone s = { .page = HOME };
@@ -398,6 +431,7 @@ void os_test(bool frames)
     power();
     lock();
     preferences();
+    local_times();
     updates();
     themes();
     monkey(4000);

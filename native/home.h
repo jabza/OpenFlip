@@ -9,7 +9,7 @@ void home_key_set(enum home_key key, const char *id);
 
 // Time as the owner wants it, or "--:--" before the clock is set.
 void clock_text(char *out, int size, int64_t now);
-void date_text(char *out, int size, int64_t now, bool short_day);
+void date_text(char *out, int size, int64_t now); // "Fri 01 Jan"
 
 void home_zone(int id);              // A city by its saved number
 const char *home_zone_city(int id);

@@ -62,16 +62,11 @@ void clock_text(char *out, int size, int64_t now)
     else snprintf(out, size, "%02d:%02d", t.tm_hour, t.tm_min);
 }
 
-void date_text(char *out, int size, int64_t now, bool short_day)
+void date_text(char *out, int size, int64_t now)
 {
     struct tm t;
     if (!local(&t, now)) snprintf(out, size, "Clock not set");
-    else {
-        char day[12], month[12];
-        strftime(day, sizeof day, short_day ? "%a" : "%A", &t);
-        strftime(month, sizeof month, short_day ? "%b" : "%B", &t);
-        snprintf(out, size, "%s %d %s", day, t.tm_mday, month);
-    }
+    else strftime(out, (size_t)size, "%a %d %b", &t);
 }
 
 int home_clock(int y, int64_t now)
@@ -79,7 +74,7 @@ int home_clock(int y, int64_t now)
     char text[28];
     clock_text(text, sizeof text, now);
     y = ui_text(0, y, UI_W, UI_CENTRE, UI_DIGITS, UI_INK, text);
-    date_text(text, sizeof text, now, false);
+    date_text(text, sizeof text, now);
     return ui_text(0, y + 12, UI_W, UI_CENTRE, UI_BODY, UI_MUTED, text);
 }
 

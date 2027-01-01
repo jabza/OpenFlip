@@ -297,9 +297,12 @@ static void draw_home(const struct phone *s, int64_t now)
     strip_h = alerts ? ALERTS_H : 0;
     strip_y = bottom - ALERTS_H;
     if (s->closed) return;
+    ui_keys("Tools", NULL, soft ? soft->name : NULL);
+    if (!matrix) return;
+    // Between the softkeys, but not written as one: it is no key.
     char date[28];
-    date_text(date, sizeof date, now, true);
-    ui_keys("Tools", matrix ? date : NULL, soft ? soft->name : NULL);
+    date_text(date, sizeof date, now);
+    ui_text(66, UI_BOTTOM + (UI_H - UI_BOTTOM - ui_height(UI_SMALL))/2, 108, UI_CENTRE, UI_SMALL, UI_INK, date);
 }
 
 static void draw_volume(void)
