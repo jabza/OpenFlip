@@ -1,0 +1,17 @@
+# The modem processor. ModemManager pulls it in for the mobile network, and
+# sound needs it too, because the sound DSP is part of it. It starts with
+# its transmitter off. It goes away when nobody needs it any more.
+[Unit]
+Description=Modem processor
+Requires=openflip-firmware.service openflip-rmtfs.service
+After=openflip-firmware.service openflip-rmtfs.service
+StopWhenUnneeded=yes
+
+[Service]
+Type=oneshot
+RemainAfterExit=yes
+ExecStart=/bin/sh /usr/libexec/openflip/radio.sh modem-start
+# Also after a start that failed halfway.
+ExecStopPost=/bin/sh /usr/libexec/openflip/radio.sh modem-stop
+TimeoutStartSec=90
+TimeoutStopSec=30

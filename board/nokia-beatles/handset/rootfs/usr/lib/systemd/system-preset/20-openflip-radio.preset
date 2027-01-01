@@ -1,0 +1,10 @@
+# No radio and no network service at boot. openflip-device starts the radio
+# units when the owner wants them, and those pull in the network services.
+disable ModemManager.service
+disable bluetooth.service
+disable rmtfs.service
+disable wpa_supplicant*
+disable systemd-networkd*
+disable systemd-resolved*
+disable systemd-timesyncd.service
+disable nftables.service

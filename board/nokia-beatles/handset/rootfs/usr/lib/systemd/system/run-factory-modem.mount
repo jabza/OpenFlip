@@ -1,0 +1,10 @@
+# Factory firmware of the radio processors. Nothing writes here.
+[Unit]
+Description=Factory firmware, read only
+
+[Mount]
+What=/dev/factory/modem
+Where=/run/factory/modem
+Type=vfat
+Options=ro,nosuid,nodev,noexec,umask=0077,shortname=lower
+DirectoryMode=0700

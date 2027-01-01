@@ -1,0 +1,10 @@
+# Started by the units that need factory firmware, never at boot.
+[Unit]
+Description=Show the factory firmware to the kernel
+Requires=run-factory-modem.mount run-factory-persist.mount
+After=run-factory-modem.mount run-factory-persist.mount
+
+[Service]
+Type=oneshot
+RemainAfterExit=yes
+ExecStart=/bin/sh /usr/libexec/openflip/radio.sh firmware

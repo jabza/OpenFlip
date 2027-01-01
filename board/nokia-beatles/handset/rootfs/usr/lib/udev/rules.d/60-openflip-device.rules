@@ -1,0 +1,11 @@
+# The memory card: its first partition, or the whole card if it has none.
+# The phone's own flash has the type MMC and is left alone. This file comes
+# before 60-persistent-storage.rules, so it asks blkid itself.
+ACTION=="remove", GOTO="openflip_card_end"
+SUBSYSTEM!="block", GOTO="openflip_card_end"
+SUBSYSTEMS=="mmc", ATTRS{type}=="SD", ENV{OPENFLIP_CARD}="1"
+ENV{OPENFLIP_CARD}!="1", GOTO="openflip_card_end"
+ENV{DEVTYPE}=="partition", ENV{PARTN}!="1", GOTO="openflip_card_end"
+IMPORT{builtin}="blkid"
+ENV{ID_FS_TYPE}=="vfat|exfat", SYMLINK+="openflip/card", TAG+="systemd", ENV{SYSTEMD_WANTS}+="media-card.mount"
+LABEL="openflip_card_end"
