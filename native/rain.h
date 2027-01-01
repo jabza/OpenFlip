@@ -10,7 +10,7 @@
 
 enum { RAIN_MS = 66, COLS = 30, ROWS = 26, SIGNS = COUNT(rain_marks) };
 // Four head levels, five greens, then the shared highlight fade.
-enum { HEADS = 4, CLOCK_INK = HEADS + 5, MIN_TRAIL = 14, MAX_TRAIL = 21 };
+enum { HEADS = 4, CLOCK_INK = HEADS + 5, MIN_TRAIL = 16, MAX_TRAIL = 23 };
 _Static_assert(COUNT(rain_ink) >= CLOCK_INK + 2*HEADS + MAX_TRAIL - 2, "Matrix fade palette");
 
 struct drop {
@@ -42,7 +42,7 @@ static void start_trail(struct drop *d)
     d->span = d->length + 1 + (random_below(5) == 0);
     // Three out of four streams pick from the short range. A head
     // keeps its brightness until it leaves the panel.
-    int limit = random_below(4) ? 14 : d->length;
+    int limit = random_below(4) ? MIN_TRAIL : d->length;
     d->green = 4 + random_below(limit - 3);
     d->peak = random_below(HEADS);
     d->age = 0;
@@ -52,7 +52,8 @@ static void feed(struct drop *d, int row)
 {
     if (d->age >= d->span) start_trail(d);
     int age = d->age++;
-    int green = age ? HEADS + 4*(age-1)/(d->green-1) : d->peak;
+    // Reach the darkest green earlier without cutting off a clock fade.
+    int green = age ? HEADS + 5*(age-1)/(d->green-1) : d->peak;
     d->green_ink[row] = green >= CLOCK_INK ? CLOCK_INK-1 : green;
     // Step out of the bright head colours immediately. All four peaks
     // fade to the same dark green on the last sign before the gap.

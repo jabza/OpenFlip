@@ -47,12 +47,20 @@ test('five minutes of rain stay patchy and reveal time from the first frame', t 
   layer.start(0);
   layer.tile = {}; // Inspect the actual atlas draw calls without a browser.
   const lengths = new Set();
+  const green = ink.map(colour => (rgb565(colour) >> 5) & 63);
+  let frames = 0, visibleTrail = 0, brightClock = 0;
   let cells, highlights, low = 780, high = 0, dim = 780, bright = 0;
   const ctx = {
-    clearRect() { cells = highlights = 0; },
+    clearRect() { cells = highlights = 0; frames++; },
     drawImage(tile, x, y) {
       cells++;
-      if (y >= PhoneRain.clockInk*10) highlights++;
+      // Count ordinary tails separately from their bright tips. A dim
+      // background character can remain occupied well after it fades.
+      const kind = y/10;
+      if (kind >= PhoneRain.clockInk) {
+        highlights++;
+        if (green[kind] >= 42) brightClock++;
+      } else if (kind >= PhoneRain.heads && green[kind] >= 12) visibleTrail++;
     }
   };
   for (let ms = 0; ms < 300000; ms += 66) {
@@ -67,6 +75,8 @@ test('five minutes of rain stay patchy and reveal time from the first frame', t 
   t.diagnostic(`Occupied cells ${low}–${high} of 780, highlighted ${dim}–${bright} at 09:41`);
   assert.ok(low > 680 && high < 770 && high-low < 74);
   assert.ok(dim >= 55 && bright >= 76);
+  assert.ok(visibleTrail/frames > 165 && visibleTrail/frames < 215, 'keep the rain sparse');
+  assert.ok(brightClock/frames > 58, 'retain the brighter part of the clock fade');
   assert.ok(lengths.size > 10 && Math.min(...lengths) === 4 && Math.max(...lengths) >= 20);
 });
 
@@ -80,7 +90,7 @@ test('clock matches the head, dims immediately and fades to dark green before th
   layer.start(0);
   layer.tile = {};
   const c = layer.columns[14]; // upper colon dot, inner row eleven
-  for (let peak = 0; peak < PhoneRain.heads; peak++) for (let len = 14; len <= PhoneRain.maxTrail; len++) {
+  for (let peak = 0; peak < PhoneRain.heads; peak++) for (let len = PhoneRain.minTrail; len <= PhoneRain.maxTrail; len++) {
     c.peak = peak;
     c.age = 0;
     c.len = len;
@@ -99,6 +109,8 @@ test('clock matches the head, dims immediately and fades to dark green before th
       const green = (light >> 5) & 63;
       if (behind === 0) assert.equal(light, rgb565(ink[peak]));
       if (behind === 1) assert.ok(lastGreen - green >= 3, 'visible first step');
+      if (behind === Math.floor(len/2))
+        assert.ok(green >= 46, 'clock stays bright through the middle of the fade');
       if (behind === len-1) assert.equal(light, rgb565(ink.at(-1)));
       if (behind >= len) assert.equal(light, 0);
       else assert.ok(green < lastGreen, 'green fades on every step');
@@ -127,7 +139,9 @@ test('digit interiors soften a passing head, but no shading spans the clock', ()
     assert.equal(ink[peak], ink[PhoneRain.clockInk + peak]);
   for (const shade of ink.slice(PhoneRain.clockInk)) {
     const [r,g,b] = Buffer.from(shade, 'hex');
-    assert.ok(g > r && g > b, 'clock remains green at every brightness');
+    // An equal ratio across the ramp keeps the light lime as it dims.
+    assert.equal(r, Math.round(g * 199/255));
+    assert.equal(b, Math.round(g * 131/255));
   }
   for (const col of [0,2,7,8,13,14,15,16,22,28,29]) assert.equal(line[col], ink[0]);
   for (const col of [4,10,19,25]) assert.equal(line[col], ink[PhoneRain.heads+2]);

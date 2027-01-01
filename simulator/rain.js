@@ -125,8 +125,8 @@ class FullRain {
 class PhoneRain extends FullRain {
   static heads = 4;
   static clockInk = PhoneRain.heads + 5;
-  static minTrail = 14;
-  static maxTrail = 21;
+  static minTrail = 16;
+  static maxTrail = 23;
   falling = false;
 
   // Each new head carries its own tail length. Old letters already on
@@ -134,7 +134,7 @@ class PhoneRain extends FullRain {
   startTrail(c) {
     c.len = PhoneRain.minTrail + this.random(PhoneRain.maxTrail - PhoneRain.minTrail + 1);
     c.span = c.len + 1 + (this.random(5) === 0 ? 1 : 0);
-    const limit = this.random(4) ? 14 : c.len;
+    const limit = this.random(4) ? PhoneRain.minTrail : c.len;
     c.green = 4 + this.random(limit-3);
     c.peak = this.random(PhoneRain.heads);
     c.age = 0;
@@ -144,7 +144,7 @@ class PhoneRain extends FullRain {
     if (c.age >= c.span) this.startTrail(c);
     const age = c.age++;
     c.greenInk[row] = age ? Math.min(PhoneRain.clockInk-1,
-      PhoneRain.heads + Math.floor(4*(age-1)/(c.green-1))) : c.peak;
+      PhoneRain.heads + Math.floor(5*(age-1)/(c.green-1))) : c.peak;
     // Drop out of the head colours on the next step, then use the
     // remaining shades to reach dark green just before the gap.
     if (age >= c.len) { c.glow[row] = 0; return; }
