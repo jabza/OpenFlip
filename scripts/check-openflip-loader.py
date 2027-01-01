@@ -26,8 +26,8 @@ def check(data, qcdt):
             raise ValueError('Missing diagnostic marker ' + repr(marker))
     if b'BANANARCHY' in data or b'bananarchy-beatles-diag' in data:
         raise ValueError('Reference branding still present')
-    print('OPENFLIP_LOADER_OK, validated QCDT preserved')
 
 
 if __name__ == '__main__':
     check(*(Path(p).read_bytes() for p in sys.argv[1:]))
+    print('OPENFLIP_LOADER_OK, validated QCDT preserved')
