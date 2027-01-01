@@ -38,20 +38,18 @@ there everything is gone at power-off.
 
 ## Erasing them
 
-In a RAM image, turn the phone off. On an installed system the shell must not be
-running, since it would write its files back:
+In a RAM image, turn the phone off. On an installed system, **Erase everything**
+in Settings has `openflip-device` leave a mark and restart the phone. Before
+anything else opens a file, [erase.sh](../board/nokia-beatles/handset/rootfs/usr/libexec/openflip/erase.sh)
+then deletes what is in `/var/lib`, `/var/log`, `/var/cache`, `/var/spool` and
+`/var/tmp`: settings, the lock code, notes, contacts, texts, calls, Wi-Fi
+networks, paired devices and sign-ins. Only the updater's two folders stay, or
+the phone wouldn't know which system to start. The mark goes last, so after a
+power cut the next start erases the rest. The memory card and the SIM aren't
+touched. [erase.py](../tests/erase.py) tries all that in a scratch folder.
 
-```sh
-systemctl stop openflip.service     # The development unit turns the phone off here
-rm -r /var/lib/openflip/shell
-```
-
-The next start makes an empty folder, and every setting has its default. This
-also removes the lock code. To erase single files, delete only those. Contacts,
-texts and the phone service's settings need the same with
-`openflip-phone.service` and `/var/lib/openflip-phone`.
-
-**Erase everything** in Settings doesn't do any of this yet.
+To erase single files by hand, stop their program first, since it would write
+them back.
 
 ## The clock
 

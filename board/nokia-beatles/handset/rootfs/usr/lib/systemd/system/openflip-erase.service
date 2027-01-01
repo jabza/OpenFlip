@@ -1,0 +1,18 @@
+[Unit]
+Description=Erase the owner's data
+DefaultDependencies=no
+ConditionPathExists=/var/lib/openflip/factory-reset
+RequiresMountsFor=/var/lib/openflip
+Conflicts=shutdown.target
+# Nobody may have opened a file yet, and nobody may write one back.
+Before=sysinit.target systemd-journal-flush.service systemd-random-seed.service systemd-tmpfiles-setup.service
+Before=dbus.service openflip-device.service openflip-phone.service openflip.service shutdown.target
+
+[Service]
+Type=oneshot
+ExecStart=/usr/libexec/openflip/erase.sh
+# Half of it is better than a phone that doesn't start. The mark stays then.
+TimeoutStartSec=60s
+
+[Install]
+WantedBy=sysinit.target
