@@ -69,9 +69,8 @@ Live maps, media and background notifications are open questions.
 
 KaiOS can run independently of a development PC. OpenFlip still uses RAM
 boots through a diagnostic loader. Factory radio firmware and per-device
-calibration remain necessary. The shared ARM32 engine repository currently
-requires private access. A maintained open-source distribution will need
-a reproducible source path for its intended audience.
+calibration remain necessary. The source of OpenFlip and its browser engine
+is public.
 
 Keep the existing partitions and recovery material intact until the
 [release checks](roadmap.md) pass. The [battery discrepancy](battery-gauge.md)

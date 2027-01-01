@@ -45,3 +45,49 @@ These are initial release targets. The [stock-kernel measurements](handset-tests
 - Record emergency-call support separately through an authorised test facility. Never use live emergency numbers as test targets. Keep a working phone available during development.
 
 GPS, Bluetooth, dual-SIM behaviour and regional carrier support need explicit results before being advertised. A passing virtual boot only qualifies the development platform.
+
+## Device checklist
+
+Versions were chosen on 31 December 2026: [Linux 6.18.71](https://www.kernel.org/) and [WPE WebKit 2.54.6](https://wpewebkit.org/release/wpewebkit-2.54.6.html). Revisit the kernel before its [projected end of support](https://www.kernel.org/category/releases.html) in December 2028.
+
+### 1. Hardware research
+
+- [x] Verify a private recovery copy of both partition tables, boot, recovery, boot metadata and device-specific radio calibration on the TA-1168. See [handset boot](handset-boot.md). Restoration remains untested.
+- [ ] Assess [lk2nd](https://github.com/msm8916-mainline/lk2nd) and establish a recovery procedure for that exact handset.
+- [ ] Compare the 6.12 board support with [6.18 development work](https://github.com/msm8916-mainline/linux/blob/wip/msm8916/6.18-rc6/arch/arm/boot/dts/qcom/Makefile). Record required drivers, firmware, patch origins and licenses.
+
+### 2. Kernel bring-up
+
+- [ ] Rebuild a pinned 6.18.y ARMv7 kernel and 2720 device tree from a clean environment.
+- [x] Boot the RAM image repeatedly through diagnostic lk2nd and receive OpenFlip USB reports from systemd and the LVGL shell.
+- [x] Verify USB, the keypad, both panels, lid events, the cover timeout and a volume wake on the TA-1168.
+- [x] Match eMMC capacity and all 33 partition labels, indices and boundaries through sysfs on the TA-1168. The [storage tests](handset-boot.md#storage-tests) left the partitions unopened.
+
+### 3. Base OS
+
+- [x] Build a minimal systemd root filesystem with [Buildroot](https://buildroot.org/downloads/manual/manual.html) and boot it on the ARMv7 QEMU profile. Signed rollback is tracked in the [release criteria](roadmap.md).
+- [x] Boot a read-only SquashFS root in QEMU and mount a read-only SquashFS `/usr` from RAM on the phone.
+- [ ] Demonstrate automatic boot from storage, recovery and rollback with an untimed image.
+- [ ] Confirm Wi-Fi, SIM detection, network registration and cellular data separately.
+- [ ] Demonstrate native calls, SMS storage, audio and power events through a test client with WebKit stopped.
+
+### 4. Graphics and input
+
+- [ ] Launch a standalone Web App in sandboxed ARMv7 WPE, submit a form by keypad and reopen it after a browser restart.
+- [ ] Test [WPEPlatform direct DRM/KMS](https://wpewebkit.org/blog/2026-10-06-wpe-platform.html) with Mesa/Freedreno and compare against Wayland with software rendering. Verify that LVGL can take over for a call even when WPE hangs.
+- [ ] Navigate and enter text with the D-pad, softkeys, Back, digits and multi-tap. Check that returning restores focus.
+- [ ] Compare the same scrolling list in LVGL and WPE. Measure the cost of keeping WPE warm and decide when to reclaim it.
+
+### 5. Applications
+
+- [ ] Launch and return Home from every app, including after a web process crash.
+- [ ] Dial a saved contact and exchange SMS. Recover a draft after interruption.
+- [ ] Persist settings and deliver missed-call alerts without exposing private text on the cover.
+- [ ] Browse an external site, verify isolation from phone data and record per-app compatibility results in the project notes.
+
+### 6. Performance and reliability
+
+- [ ] Run the [browser switching and call tests](browser-memory.md#handset-tests). Confirm the phone stays responsive and can reclaim the browser's memory.
+- [ ] Compare power-on to first usable keypress, lid wake and input latency with the stock baseline.
+- [ ] Measure standby drain and reliable wake for calls, texts and alarms across repeated lid cycles.
+- [ ] Test inbound and outbound calls, two-way audio, SMS and LTE-only voice on each claimed carrier. Track emergency calling separately through an authorised test facility.

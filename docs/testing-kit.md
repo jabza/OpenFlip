@@ -1,6 +1,6 @@
 # OpenFlip local testing kits
 
-**Simulation only. Never flash these files to a phone.** The two kits run independently on a PC. Keep them private. They have no handset drivers validated on a Nokia 2720 Flip and provide no real calls or emergency service.
+**Simulation only. Never flash these files to a phone.** The two kits run independently on a PC. They have no handset drivers validated on a Nokia 2720 Flip and provide no real calls or emergency service.
 
 Extract the entire ZIP to a new folder. In Linux or WSL, run `sha256sum -c SHA256SUMS` from that folder to check the contents. These checksums detect accidental corruption. They do not authenticate a release.
 

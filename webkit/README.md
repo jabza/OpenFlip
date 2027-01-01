@@ -4,9 +4,9 @@ OpenFlip builds the web runtime separately from its native phone image. WhatsApp
 
 ## Exact source
 
-[webkit/revision](revision) pins the private [shared ARM32 WebKit repository](https://github.com/jabza/webkit-wpe-arm32) at an exact Git commit. The current pin starts with `44d8f92d`. Its `arm32/UPSTREAM` records WebKit `5bc83b47b348071004f7a448ad3b07b684ffebe4 2.54.6+4`. The shared tree includes the ARM32 compiler work, optional Capstone support, the GCC JSSet include and the Snapdragon 205 preset. The [earlier OX62 patch tests](../docs/ox62-feedback.md) are historical.
+[webkit/revision](revision) pins our [fork of WPE WebKit for 32-bit ARM](https://github.com/jabza/webkit-wpe-arm32) at an exact Git commit. The current pin starts with `44d8f92d`. Its `arm32/UPSTREAM` records WebKit `5bc83b47b348071004f7a448ad3b07b684ffebe4 2.54.6+4`. The shared tree includes the ARM32 compiler work, optional Capstone support, the GCC JSSet include and the Snapdragon 205 preset. The [earlier OX62 patch tests](../docs/ox62-feedback.md) are historical.
 
-Run these commands in the [Linux development environment](../docs/development.md) from the OpenFlip checkout. Use a Linux filesystem for `WORK`. Configure access to the private repository in Git's credential helper first. For a local build, you can instead set `OPENFLIP_WEBKIT_REPO` to an absolute path to a Git repository containing the pinned commit.
+Run these commands in the [Linux development environment](../docs/development.md) from the OpenFlip checkout. Use a Linux filesystem for `WORK`. For a local build, you can set `OPENFLIP_WEBKIT_REPO` to an absolute path to a Git repository containing the pinned commit.
 
 ```sh
 export WORK="${WORK:-$HOME/.cache/openflip}"
