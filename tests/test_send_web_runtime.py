@@ -130,6 +130,15 @@ class RuntimeTests(unittest.TestCase):
             sender.watch(Peer(ready=rows), wifi=True)
         self.assertEqual(out.getvalue(), rows.decode('ascii'))
 
+    def test_wifi_report_names_the_tool(self):
+        end = (b'OPENFLIP_RAM nokia-beatles modules_failed=0 display=1 key_presses=0 switches=0 remaining=1\n')
+        rows = b'OPENFLIP_BROWSER 1 1 20 4936 youtube\nOPENFLIP_BROWSER 0 0 0 -1 -\n'
+        odd = b'OPENFLIP_BROWSER 1 1 20 4936 https://example.org\nOPENFLIP_BROWSER 1 1 20 youtube\n'
+        for wifi in (False, True):
+            with redirect_stdout(StringIO()) as out:
+                sender.watch(Peer(ready=odd + rows + end), wifi=wifi)
+            self.assertEqual(out.getvalue(), ((rows if wifi else b'') + end).decode())
+
     def test_cached_diagnostic_cannot_override_guard(self):
         sample = b'OPENFLIP_BMS 1 1 9 3200 14798 39390 31127 37495 4303254 4307964\n'
         stop = b'OPENFLIP_WEB_POWER_STOP 2 4439400 1\n'
