@@ -37,7 +37,8 @@ static const int64_t NEVER = INT64_MAX;
 // on for long if the shell dies.
 static const struct { unsigned on, off, times; } buzzes[] = {
     [ALERT_MESSAGE] = {150, 100, 2}, [ALERT_TIMER] = {300, 300, 15},
-    [ALERT_ALARM] = {600, 400, 10}, [ALERT_RING] = {800, 1200, 5}
+    [ALERT_ALARM] = {600, 400, 10}, [ALERT_RING] = {800, 1200, 5},
+    [ALERT_WAITING] = {200, 1800, 5}
 };
 
 struct sound {
@@ -80,6 +81,7 @@ static struct sound choose(enum alert alert)
     int profile = setting(SET_profile); // 0 sound, 1 vibrate, 2 silent
     s.loud = (always || profile == 0) && s.volume > 0;
     s.buzz = profile == 1 || ((always || profile == 0) && setting(SET_vibrate));
+    if (alert == ALERT_WAITING) s.loud = false, s.buzz = profile != 2;
     return s;
 }
 
@@ -176,8 +178,9 @@ static void route(bool on)
 {
     t.routing = sd_bus_slot_unref(t.routing);
     t.routed = on;
-    if (!on) tell(NULL, NULL, "AudioRoute", "s", "default");
-    else t.open_at = t.now + (tell(&t.routing, routed, "AudioRoute", "s", "ring") < 0 ? 0 : ROUTE_WAIT);
+    // Everybody has to hear it, even with a headset in. Off lets the device choose.
+    if (!on) tell(NULL, NULL, "AudioRoute", "s", "off");
+    else t.open_at = t.now + (tell(&t.routing, routed, "AudioRoute", "s", "speaker") < 0 ? 0 : ROUTE_WAIT);
 }
 
 static void vibrate(unsigned on, unsigned off, unsigned times) { tell(NULL, NULL, "Vibrate", "uuu", on, off, times); }

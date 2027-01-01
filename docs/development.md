@@ -105,6 +105,8 @@ make shots KEYS='ok =tools tool=stopwatch ok +1500 =stopwatch theme=1 =one-bit'
 A word presses a key, `+1500` waits that many milliseconds and `=name` writes
 `out/shots/name.png`. `tool=notes` opens a Tool and `theme=1` changes a setting.
 `ring=07700900142` and `text=07700900142` are a call and a text from that number,
+`end=1` has the other side end the call as busy, `route=2` switches the call's sound,
+`radio=0` turns the mobile network off, `signal=20` sets its strength in percent
 and `sim=1` locks the SIM. The people and the modem are made up in
 [fake.c](../native/phone/fake.c). Keys are `ok`, `up`, `down`,
 `left`, `right`, `back`, `menu-left`, `menu-right`, `call`, `end`, `open`,

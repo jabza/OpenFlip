@@ -26,10 +26,9 @@ doesn't enable the modem and refuses to dial or send. If it finds a modem that's
 awake, it sets ModemManager's low power state, since disabling alone leaves the
 radio on. Then it asks the system service to stop the modem's processor.
 
-Settings follow the service. At the start the shell reads its state and shows
-that, whatever its own file says, and sends nothing. Only a change that the owner
-makes in Settings is sent: flight mode and cellular as `Radio`, mobile data as
-`Data`, roaming with the saved access point as `Apn`.
+Settings has no copy of these choices. It shows what the service says and sends
+only what the owner changes: flight mode as `Radio`, mobile data as `Data`, data
+abroad with the saved access point as `Apn`.
 
 **Emergency numbers are the one exception.** These are 112, 911 and 999, and
 what ModemManager reads from the SIM. Dialling one with the radio off turns the
@@ -87,13 +86,19 @@ requests, also across a restart.
 ## Mobile data
 
 The access point, user name, password and roaming are settings. Roaming is off
-until the owner allows it. The service connects once it has a network. After a
-failure it tries again only if the network or a setting changed, or if the link
-had held for a minute.
+until the owner allows it. The service connects once it has a network. Without a
+name from the owner it takes the internet access points that the
+[provider list](https://gitlab.gnome.org/GNOME/mobile-broadband-provider-info)
+has for the SIM's operator, four at most, and then an empty name, which leaves
+the choice to the network. It stays with the one that works.
 
-**Nobody sets up the interface yet.** `GetLink` and `LinkChanged` give its name,
-IPv4 address, prefix, gateway, DNS servers and MTU to whoever will. An empty
-address means DHCP.
+If none does, it starts over after a minute, then after two, up to every half
+hour. It tries at once if the network or a setting changed, or if the link had
+held for a minute.
+
+The [system service](connectivity.md#mobile-data) gives the interface its address.
+`GetLink` and `LinkChanged` tell its name, IPv4 address, prefix, gateway, DNS
+servers and MTU.
 
 `GetTime` and `TimeChanged` give the network's clock and its offset from UTC. An
 answer older than 12 hours is no answer. The shell [sets the phone's
@@ -126,7 +131,7 @@ libsqlite3 takes 1.1 MB in the image before compression.
 ## Who can do what
 
 The account `openflip-phone` has UID and GID 989 in the minimal image and a
-locked password. The unit has an empty capability bounding set and
+locked password. It's a member of the group `openflip`, to which Device1 answers. The unit has an empty capability bounding set and
 `NoNewPrivileges=yes`. The [policy](../native/phone/org.openflip.Phone1.conf)
 follows the Unix account attached to a bus connection.
 
@@ -186,12 +191,15 @@ the real phone. The shell [asks it for other things](phone-platform.md#sounds-an
 
 | Method | When |
 | --- | --- |
-| `Radio(s "cellular", b)` | Starts or stops the modem's processor and ModemManager |
+| `Radio(s "cellular", b)` | Starts or stops ModemManager, and the modem's transmitter with it |
+| `Radio(s "flight", false)` | Before an emergency call, since in flight mode the device only remembers the request above |
 | `CallAudio(s)` | `earpiece`, `speaker`, `headset`, `bluetooth` when a call starts or the route changes, `off` when the last one ends |
 | `MicMute(b)` | The owner mutes a call, and when it ends |
 | `Inhibit(s "phone") → h` | As soon as a call or text is seen. The phone may sleep when the descriptor is closed |
 
 Each request is made once. If Device1 starts later it's told the present state.
+If it says during a call that `call_audio` has stopped, for example because the
+modem's processor started again, it gets `CallAudio` once more, 8 times at most.
 Between the moment the modem wakes the phone and the `Inhibit` request nothing
 here keeps it awake.
 

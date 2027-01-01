@@ -313,6 +313,7 @@ bool phone_sms_send(const char *number, const char *text)
 {
     char clean[PHONE_NUMBER];
     if (!*text || strlen(text) >= PHONE_TEXT || !phone_dialable(number, clean) || f.status.registration != 1) return false;
+    phone_draft_save(clean, "");
     store(clean, text, SMS_SENDING, wall_clock(f.now));
     return true;
 }

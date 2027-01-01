@@ -75,6 +75,11 @@ static void texts(void)
     free(list);
     records_draft(&r, "0800", draft);
     assert(!strcmp(draft, "Later") && records_draft_save(&w, "0800", "", 0));
+    // Sending takes the draft along.
+    assert(records_draft_save(&w, "0802", "Now", 9000));
+    int64_t out = records_text_send(&w, "0802", "Now", 9001);
+    records_draft(&r, "0802", draft);
+    assert(out && !*draft && records_text_count(&r, "0802") == 1 && records_conversation_delete(&w, "0802"));
     assert(records_draft_save(&w, "0801", "", 0) && records_conversations(&r, &list) == 1);
     free(list);
 

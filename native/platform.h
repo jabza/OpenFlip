@@ -26,9 +26,10 @@ int store_load(const char *name, void *data, int size);
 bool store_save(const char *name, const void *data, int size);
 
 // Sound and vibration, in order of priority. One plays at a time. Ring, alarm
-// and timer repeat until they are stopped. A message plays once. Settings say how
+// and timer repeat until they are stopped. A message plays once. Waiting is a
+// second call: it only vibrates, since the phone is at the ear. Settings say how
 // loud, and whether at all. Each play reads them again.
-enum alert { ALERT_NONE, ALERT_MESSAGE, ALERT_TIMER, ALERT_ALARM, ALERT_RING };
+enum alert { ALERT_NONE, ALERT_MESSAGE, ALERT_TIMER, ALERT_ALARM, ALERT_RING, ALERT_WAITING };
 void alert_play(enum alert alert);
 void alert_stop(void);
 

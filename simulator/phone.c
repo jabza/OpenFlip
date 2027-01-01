@@ -131,6 +131,7 @@ CALL("clicks") int clicks(void) { return setting(SET_key_tones) && !setting(SET_
 CALL("vibrates") int vibrates(void) { return setting(SET_profile) == 1 || (setting(SET_profile) == 0 && setting(SET_vibrate)); }
 CALL("volume") int volume(int alert)
 {
+    if (alert == ALERT_WAITING) return 0;
     if (alert == ALERT_ALARM || alert == ALERT_TIMER) return setting(SET_alarm_volume);
     return setting(SET_profile) ? 0 : setting(SET_ring_volume);
 }

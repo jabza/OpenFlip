@@ -12,6 +12,7 @@
 #include "tools/timer.h"
 #include "tools/dialler.h"
 #include "web/app.h"
+#include "words.h"
 #include <stdio.h>
 #include <string.h>
 
@@ -63,6 +64,7 @@ void app_show(const char *tool, const char *arg)
 static const struct { void (*tick)(int64_t now); int64_t (*next)(int64_t now); } background[] = {
     { timer_tick, timer_next },
     { events_tick, events_due },
+    { words_tick, words_due },
     { alarms_tick, alarms_next }, // Last, so that its popup wins
 };
 

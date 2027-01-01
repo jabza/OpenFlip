@@ -1,6 +1,7 @@
 #include "calls.h"
 #include "app.h"
 #include "big.h"
+#include "hardware.h"
 #include "phone/phone.h"
 #include "platform.h"
 #include "settings.h"
@@ -11,14 +12,15 @@
 #include <string.h>
 
 #define COUNT(a) ((int)(sizeof(a) / sizeof((a)[0])))
-enum { GRACE_MS = 500, SAME_PRESS_MS = 400, NOTE_MS = 4000, OTHER_H = 37, SIGNS_H = 24 };
+enum { GRACE_MS = 500, SAME_PRESS_MS = 400, NOTE_MS = 4000, VOLUME_MS = 2000, OTHER_H = 37, SIGNS_H = 24 };
 
 static unsigned asking;         // The call that waits for an answer
 static int64_t asked_at, ended_at;
 static unsigned silenced;       // Its ringing was stopped with a volume key
-static bool sounding;
+static enum alert sounding;
 static struct { unsigned call; char keys[15]; } tones; // Sent in this call
 static struct { unsigned call; int seconds; } over;    // How long it was
+static struct { int level; int64_t until; } volume;    // Shown since a volume key
 
 static bool asks(const struct phone_call *c) { return c->state == CALL_INCOMING || c->state == CALL_WAITING; }
 static bool up(const struct phone_call *c) { return !asks(c) && c->state != CALL_ENDED; }
@@ -36,12 +38,14 @@ bool calls_tick(int64_t now)
     struct phone_call c[PHONE_CALLS];
     int n = phone_calls(c);
     unsigned id = n && asks(c) ? c->id : 0;
-    bool sound = id && id != silenced && !second(c, n);
+    enum alert sound = !id || id == silenced ? ALERT_NONE : second(c, n) ? ALERT_WAITING : ALERT_RING;
     bool changed = id != asking || sound != sounding;
     if (id != asking) asked_at = now;
     asking = id;
-    if (sound && !sounding) alert_play(ALERT_RING);
-    else if (!sound && sounding) alert_stop();
+    if (sound != sounding) {
+        alert_stop();
+        if (sound) alert_play(sound);
+    }
     sounding = sound;
     if (n && c->state == CALL_ENDED && over.call != c->id) {
         over.call = c->id;
@@ -86,6 +90,19 @@ static bool answer_key(const struct phone_call *c, enum handset_key key, int64_t
     return true;
 }
 
+// Each press counts, as the phone is at the ear and not looked at. It never gets
+// silent. The service says what it set a little later than keys can be pressed.
+static bool volume_key(enum handset_key key, int64_t now)
+{
+    int level = now < volume.until ? volume.level : os_hardware.volume[DEVICE_CALL];
+    if (level < 0) return false;
+    level += key == HS_VOLUME_UP ? 10 : -10;
+    volume.level = level < 10 ? 10 : level > 100 ? 100 : level;
+    volume.until = now + VOLUME_MS;
+    device_volume(os_device, DEVICE_CALL, volume.level);
+    return true;
+}
+
 bool calls_key(enum handset_key key, int64_t now)
 {
     struct phone_call c[PHONE_CALLS];
@@ -100,6 +117,7 @@ bool calls_key(enum handset_key key, int64_t now)
     bool used = true, talking = c->state == CALL_ACTIVE, other = n > 1 && c[1].state == CALL_HELD;
     if (asks(c)) used = answer_key(c, key, now);
     else if (c->state == CALL_ENDED) return false;
+    else if (key == HS_VOLUME_UP || key == HS_VOLUME_DOWN) return volume_key(key, now);
     else if (key == HS_END) phone_hang_up(c->id);
     else if (c->state == CALL_HELD && (key == HS_OK || key == HS_CALL)) phone_swap();
     else if (c->state == CALL_HELD) return false;
@@ -178,6 +196,13 @@ static void draw_signs(const struct phone_call *c, int y)
     }
 }
 
+static void draw_volume(int y)
+{
+    int x = UI_W/6;
+    ui_icon(x, y, UI_M, UI_ICON_VOLUME, UI_ACCENT);
+    ui_bar(x + 32, y + (SIGNS_H - 12)/2, UI_W - 2*x - 32, 12, volume.level, 100);
+}
+
 static void draw_keys(const struct phone_call *c, int n)
 {
     bool talking = c->state == CALL_ACTIVE, other = n > 1 && c[1].state == CALL_HELD;
@@ -204,16 +229,20 @@ void calls_draw(bool closed, int64_t now)
         if (!closed && c->state == CALL_ACTIVE && tones.call == c->id) big_para(y + 8, UI_ACCENT, tones.keys);
         else if (*c->name) ui_text(UI_PAD, y + 8, UI_W - 2*UI_PAD, UI_CENTRE, UI_SMALL, UI_MUTED, c->number);
     }
-    draw_signs(c, bottom - SIGNS_H - 8);
+    if (up(c) && now < volume.until) draw_volume(bottom - SIGNS_H - 8);
+    else draw_signs(c, bottom - SIGNS_H - 8);
     if (!closed) draw_keys(c, n);
 }
 
 int64_t calls_next(int64_t now)
 {
     struct phone_call c[PHONE_CALLS];
-    for (int i = phone_calls(c); i--;)
-        if (c[i].state == CALL_ACTIVE) return c[i].since + ((now - c[i].since) / 1000 + 1) * 1000;
-    return APP_IDLE;
+    int64_t next = now < volume.until ? volume.until : APP_IDLE;
+    for (int i = phone_calls(c); i--;) {
+        int64_t second = c[i].since + ((now - c[i].since) / 1000 + 1) * 1000;
+        if (c[i].state == CALL_ACTIVE && second < next) next = second;
+    }
+    return next;
 }
 
 // --- Starting one ------------------------------------------------------------

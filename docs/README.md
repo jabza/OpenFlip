@@ -34,6 +34,7 @@ New here? Read the [README](../README.md), then the [architecture guide](archite
 ## Phone service, browser and web apps
 
 - [Phone service](phone-service.md)
+- [Calls, tools and lights on the phone](phone-first-run.md): what to try there, and what counts as a pass
 - [Files, clock and sounds of the shell](phone-platform.md): where its files are and how to erase them
 - [Browser platform](wpe-platform.md) and [engine build](../webkit/README.md)
 - [Lights](hue.md): Philips Hue over Bluetooth, simulated so far

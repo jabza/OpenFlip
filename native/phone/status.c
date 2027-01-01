@@ -616,6 +616,7 @@ static const struct { const char *match; sd_bus_message_handler_t handler; } mat
     {PROPERTY_EVENT(BEARER, "Bearer"), on_link_changed},
     {EVENT(CLOCK, "NetworkTimeChanged"), on_time_changed},
     {SIGNAL_FROM(DBUS) DBUS "',path='" BUS_PATH "',member='NameOwnerChanged',arg0='" DEVICE "'", device_appeared},
+    {SIGNAL_FROM(DEVICE) DEVICE "',path='/org/openflip/Device1',member='Changed'", device_changed},
 };
 
 static int serve(struct service *s)
@@ -637,9 +638,11 @@ static int serve(struct service *s)
             records_changed(s, RECORDS_FILE);
         }
         calls_next(s);
+        data_next(s);
         device_update(s);
         if (r) continue;
-        int64_t left = calls_deadline(s);
+        int64_t left = calls_deadline(s), retry = data_deadline(s);
+        if (retry < left) left = retry;
         if (sd_bus_wait(s->bus, left == INT64_MAX ? UINT64_MAX : left > 0 ? (uint64_t)left * 1000 : 0) < 0)
             return 1;
     }

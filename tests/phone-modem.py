@@ -25,7 +25,7 @@ from gi.repository import GLib
 
 REPO = Path(__file__).resolve().parents[1]
 SERVICE = [REPO / f"native/phone/{name}.c" for name in
-           ("status", "calls", "texts", "store", "data", "device", "records", "match")]
+           ("status", "calls", "texts", "store", "data", "device", "records", "match", "provider")]
 LINK = [REPO / f"native/phone/{name}.c" for name in ("link", "records", "match")]
 # Settings are the shell's. Its clock only pretends here.
 SHELL = [REPO / f"native/{name}.c" for name in ("cellular", "settings", "files", "platform-fake")]
@@ -53,6 +53,33 @@ NORMAL, BUSY, REFUSED, NO_SERVICE, ERROR = range(5)
 OUT, IN, MISSED, DECLINED = range(4)
 RECEIVED, SENDING, SENT, DELIVERED, NOT_SENT = range(5)
 SMS_ARRIVED, CALL_MISSED, SMS_NOT_SENT = range(3)
+
+
+WAIT = 2500  # ms until the first new attempt to connect
+PROVIDERS = """<?xml version="1.0"?>
+<serviceproviders format="2.0"><country code="xx"><provider><name>One &amp; only</name>
+<gsm>
+	<network-id mcc="001" mnc="02"/>
+	<apn value="other.example">
+		<usage type="internet"/>
+	</apn>
+</gsm></provider><provider><gsm>
+	<network-id mcc="001" mnc="01"/>
+	<network-id mcc="001" mnc="03"/>
+	<apn value="mms.example">
+		<usage type="mms"/>
+	</apn>
+	<apn value="one.example">
+		<plan type="postpaid"/>
+		<usage type="internet"/>
+		<username>guest</username>
+		<password>a&amp;b</password>
+	</apn>
+	<apn value="two.example">
+		<usage type="internet"/>
+	</apn>
+</gsm></provider></country></serviceproviders>
+"""
 
 
 class Struct(c.Structure):
@@ -206,7 +233,8 @@ class Modem(Peer):
                        "OperatorCode": "23415" if up else ""},
                 VOICE: {"Calls": dbus.Array([], signature="o")},
                 MESSAGING: {"Messages": dbus.Array([], signature="o")}},
-            self.card: {MM + ".Sim": {"EmergencyNumbers": dbus.Array(emergency, signature="s")}}}
+            self.card: {MM + ".Sim": {"EmergencyNumbers": dbus.Array(emergency, signature="s"),
+                                      "OperatorIdentifier": "00101"}}}
         for call in calls:
             self.add_call(*call, quiet=True)
         for text in texts:
@@ -374,7 +402,7 @@ class Device(Peer):
         self.pipes = []
         super().__init__(address, DEVICE)
 
-    def on_Radio(self, path, name, on): assert name == "cellular"
+    def on_Radio(self, path, name, on): assert name == "cellular" or (name, on) == ("flight", False)
     def on_CallAudio(self, path, route): pass
     def on_MicMute(self, path, on): pass
 
@@ -397,6 +425,10 @@ class Device(Peer):
 
     def heard(self, member): return [entry[1:] for entry in self.log if entry[0] == member]
     def last(self, member): return (self.heard(member) or [None])[-1]
+
+    def changed(self, **values):
+        self.emit(DEVICE_PATH, DEVICE, "Changed", "a{sv}", dbus.Dictionary(
+            {name: i(value) for name, value in values.items()}, signature="sv"))
 
 
 class Recorder(Peer):
@@ -657,6 +689,32 @@ def test_outgoing(w):
     assert w.lib.phone_missed() == 0 and not w.events
 
 
+def test_sound_lost(w):
+    """The modem's processor restarts during a call, and the device loses the sound."""
+    w.begin()
+    call = w.dial()
+    w.modem.call(call, 4)
+    w.until(lambda: w.device.last("CallAudio") == ("earpiece",))
+    w.device.changed(call_audio=1, volume_call=60)
+    w.device.changed(headset=1)
+    w.quiet()
+    assert w.device.heard("CallAudio") == [("off",), ("earpiece",)]
+    w.device.changed(call_audio=-1)
+    w.until(lambda: w.device.heard("CallAudio")[2:] == [("earpiece",)])
+    # A device that keeps failing isn't asked without end.
+    for _ in range(20):
+        w.device.changed(call_audio=0)
+        w.quiet(.01)
+    w.quiet()
+    assert 3 < w.device.count("CallAudio") <= 10
+    w.modem.call(call, 7)
+    w.until(lambda: w.device.last("CallAudio") == ("off",))
+    heard = w.device.count("CallAudio")
+    w.device.changed(call_audio=0)
+    w.quiet()
+    assert w.device.count("CallAudio") == heard
+
+
 def test_ends(w):
     """Why a call didn't work, as far as ModemManager says it."""
     w.begin()
@@ -827,6 +885,8 @@ def test_emergency_off(w):
     assert w.lib.phone_emergency(b"999") and not w.lib.phone_emergency(b"9999")
     assert w.lib.phone_dial(b"112")
     w.until(lambda: w.device.last("Radio") == ("cellular", True) and w.call()[0] == DIALLING)
+    # In flight mode the device would only remember the second request.
+    assert w.device.heard("Radio")[-2:] == [("flight", False), ("cellular", True)]
     w.quiet()
     w.modem = Modem(w.address, power=2)
     w.until(lambda: w.modem.calls())
@@ -1099,6 +1159,40 @@ def test_data(w):
     w.until(lambda: w.status().data == DATA_ON and w.modem.count("Connect") == tried + 1)
     w.lib.phone_radio(False)
     w.until(lambda: w.status().data == DATA_CONNECTING and link(w) == NO_LINK)
+
+
+def test_data_listed(w):
+    """Without a name from the owner, those of the SIM's operator, then none, then a pause."""
+    w.begin()
+    tried = lambda: [(e[1].get("apn"), e[1].get("user"), e[1].get("password")) for e in w.modem.log if e[0] == "Connect"]
+    every = [("one.example", "guest", "a&b"), ("two.example", None, None), (None, None, None)]
+    w.modem.fail["Connect"] = MM + ".Error.Core.Failed"
+    w.lib.phone_data(True)
+    w.until(lambda: w.status().data == DATA_FAILED)
+    begun = time.monotonic()
+    w.quiet()
+    assert tried() == every, tried()
+    w.until(lambda: len(tried()) == 6)
+    assert tried() == 2 * every and time.monotonic() - begun > WAIT / 1000 * .9
+    # The second name works, and is the first one from then on.
+    del w.modem.fail["Connect"]
+    connect = w.modem.on_Connect
+
+    def picky(path, properties):
+        if properties.get("apn") != "two.example":
+            raise Refusal(MM + ".Error.Core.Failed")
+        return connect(path, properties)
+    w.modem.on_Connect = picky
+    w.lib.phone_data(False)
+    w.lib.phone_data(True)
+    w.until(lambda: w.status().data == DATA_ON)
+    assert tried()[6:] == every[:2]
+    w.modem.change(f"{ROOT}/Bearer/8", MM + ".Bearer", Connected=b(False))
+    w.modem.register(2)
+    w.until(lambda: w.status().data == DATA_CONNECTING)
+    w.modem.register(1)
+    w.until(lambda: w.status().data == DATA_ON)
+    assert tried()[8:] == every[1:2]
 
 
 def test_time(w):
@@ -1392,7 +1486,8 @@ def configure(temp, *, policy=True):
 
 
 def build(temp):
-    subprocess.run(["cc", *CFLAGS, *SERVICE, "-lsystemd", "-lsqlite3", "-o", temp / "openflip-phone"], check=True)
+    (temp / "providers.xml").write_text(PROVIDERS)
+    subprocess.run(["cc", *CFLAGS, *SERVICE, f'-DPHONE_PROVIDERS="{temp}/providers.xml"', f"-DPHONE_DATA_WAIT={WAIT}", "-lsystemd", "-lsqlite3", "-o", temp / "openflip-phone"], check=True)
     subprocess.run([temp / "openflip-phone", "--self-test"], check=True)
     # A busy bus must never hold up the keys.
     subprocess.run(["cc", *CFLAGS, REPO / "tests/handset-poll.c", "-o", temp / "handset-poll"], check=True)

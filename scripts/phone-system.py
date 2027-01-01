@@ -58,6 +58,10 @@ def stage(target, root):
         # The phone service must never share its bus grants with the shell.
         accounts.append('openflip-phone:!:989:989:Phone service:/:/bin/false'
                         if name == 'passwd' else 'openflip-phone:x:989:')
+        # Who may ask org.openflip.Device1 for light, sound and more. The bus
+        # only knows the groups in this file, not those of a unit.
+        if name == 'group':
+            accounts.append('openflip:x:987:openflip-phone')
         (root / 'etc' / name).write_text('\n'.join(accounts) + '\n')
     (root / 'etc/machine-id').touch()
     (root / 'etc/hostname').write_text('openflip\n')

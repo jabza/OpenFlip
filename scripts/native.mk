@@ -40,7 +40,7 @@ OBJS := $(patsubst native/%.c,$(OBJ)/%.o,$(SRC))
 REAL_OBJS := $(patsubst native/%.c,$(OBJ)/%.o,$(REAL))
 FAKE_OBJS := $(patsubst native/%.c,$(OBJ)/%.o,$(FAKE))
 # The phone service is a program of its own. It shares two files with the shell.
-PHONE_SRC := $(addprefix native/phone/,status.c calls.c texts.c store.c data.c device.c records.c match.c)
+PHONE_SRC := $(addprefix native/phone/,status.c calls.c texts.c store.c data.c device.c records.c match.c provider.c)
 PHONE_OBJS := $(patsubst native/%.c,$(OBJ)/%.o,$(PHONE_SRC))
 
 .PHONY: shell
@@ -84,7 +84,6 @@ $(OBJ)/%.o: native/%.c scripts/native.mk $(CC) $(WORK)/rootfs/host/share/buildro
 # make -f scripts/native.mk device WORK=... builds $(WORK)/openflip-device.
 # The shell and openflip-phone link $(OBJ)/device/client.o. A build without a
 # system bus compiles native/device/client-stub.c instead.
-ALSA := $(WORK)/rootfs/staging/usr/lib/libasound.so
 DEVICE_OBJS := $(addprefix $(OBJ)/device/,main.o cli.o state.o battery.o lights.o power.o \
                  storage.o audio.o radio.o wifi.o bluetooth.o)
 
@@ -93,9 +92,6 @@ device: $(WORK)/openflip-device
 
 $(WORK)/openflip-device: $(DEVICE_OBJS) $(SYSTEMD) $(ALSA)
 	$(CC) -s $(DEVICE_OBJS) -lasound -lm -lsystemd -o $@
-
-$(ALSA):
-	$(MAKE) -C "$(WORK)/rootfs" alsa-lib
 
 $(OBJ)/device/audio.o: $(ALSA)
 $(DEVICE_OBJS) $(OBJ)/device/client.o $(OBJ)/device/fake.o: $(SYSTEMD) | $(OBJ)/device

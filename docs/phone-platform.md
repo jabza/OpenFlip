@@ -22,6 +22,7 @@ and the files have mode 0600. They aren't encrypted.
 | `lock` | The lock code's hash and the wrong tries. Never the code itself |
 | `home-keys` | What the keys on Home open |
 | `notices` | Notices that weren't cleared |
+| `words` | Words that the owner chose or spelled, the last one first. 400 at most, and none from a password field |
 
 Other Tools add files of their own with `store_save()`. Contacts, texts and the
 call log are in the [phone service's file](phone-service.md#records), and web
@@ -37,20 +38,18 @@ there everything is gone at power-off.
 
 ## Erasing them
 
-In a RAM image, turn the phone off. On an installed system the shell must not be
-running, since it would write its files back:
+In a RAM image, turn the phone off. On an installed system, **Erase everything**
+in Settings has `openflip-device` leave a mark and restart the phone. Before
+anything else opens a file, [erase.sh](../board/nokia-beatles/handset/rootfs/usr/libexec/openflip/erase.sh)
+then deletes what is in `/var/lib`, `/var/log`, `/var/cache`, `/var/spool` and
+`/var/tmp`: settings, the lock code, notes, contacts, texts, calls, Wi-Fi
+networks, paired devices and sign-ins. Only the updater's two folders stay, or
+the phone wouldn't know which system to start. The mark goes last, so after a
+power cut the next start erases the rest. The memory card and the SIM aren't
+touched. [erase.py](../tests/erase.py) tries all that in a scratch folder.
 
-```sh
-systemctl stop openflip.service     # The development unit turns the phone off here
-rm -r /var/lib/openflip/shell
-```
-
-The next start makes an empty folder, and every setting has its default. This
-also removes the lock code. To erase single files, delete only those. Contacts,
-texts and the phone service's settings need the same with
-`openflip-phone.service` and `/var/lib/openflip-phone`.
-
-**Erase everything** in Settings doesn't do any of this yet.
+To erase single files by hand, stop their program first, since it would write
+them back.
 
 ## The clock
 
@@ -83,16 +82,18 @@ that hangs never holds up a key. It sleeps when nothing plays.
 * A call outranks an alarm, then a timer, then a message. Ring, alarm and timer
   repeat until they're stopped. A ring takes 3 seconds to its full volume.
 * Alarms and timers sound in every profile.
+* A second caller only makes the phone vibrate, as it's at the ear. In the silent
+  profile it doesn't even do that.
 * If the card is missing, busy or breaks, it still vibrates if that's on. Every
   2 seconds it looks for the card again. A message doesn't wait for it.
 
 `org.openflip.Device1` does what needs more rights. Nobody waits for its answers
-except for `AudioRoute("ring")`, and for that 0.3 seconds at most. If it starts
+except for `AudioRoute("speaker")`, and for that 0.3 seconds at most. If it starts
 later, it's told the present state.
 
 | Method | When |
 | --- | --- |
-| `AudioRoute(s)` | `ring` before a sound, `default` after it |
+| `AudioRoute(s)` | `speaker` before a sound, even with a headset in, and `off` after it, which leaves the choice to the device |
 | `Vibrate(u on, u off, u repeats)` | For one round at a time, in ms. `0, 0, 0` stops |
 | `Inhibit(s "alert") → h` | Held while something rings or vibrates |
 
@@ -112,6 +113,18 @@ stands in for the service. There a Wi-Fi password of zeros is wrong.
 Without the service, Settings says "Not available yet" and the torch stays dark.
 When the battery is nearly empty, the service switches the phone off and the
 screen says so before.
+
+## Words
+
+[words.c](../native/words.c) finds words for one key press per letter. The list
+has 55,596 English words, British spelling first, in the order of their keys, so
+a key press costs a binary search and one pass over the words that start that
+way. That takes about 2 ms for a single key in the ARM emulator and far less from
+the second key on. The list is 484 KB before compression.
+
+Rude words aren't offered until the owner has spelled them once. In 198 words of
+made-up texts the first offer was right 183 times, and the second one always
+after that. To change the list, edit [words.py](../scripts/words.py) and run it.
 
 ## Tests on a PC
 

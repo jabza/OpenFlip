@@ -12,6 +12,7 @@ OpenFlip's own code is [GPL-3.0-only](LICENSE). This page lists what comes from 
 | `native/ui/ui_sans_*.c` | [Inter](https://github.com/rsms/inter) | OFL-1.1, [its terms](native/ui/LICENSES.md) |
 | `native/ui/ui_pixel_*.c` | [Pixelarticons](https://github.com/halfmage/pixelarticons) | MIT, [its terms](native/ui/LICENSES.md) |
 | `native/ui/ui_line_*.c` | [Lucide](https://github.com/lucide-icons/lucide) and [Simple Icons](https://github.com/simple-icons/simple-icons) | ISC and CC0-1.0, [its terms](native/ui/LICENSES.md) |
+| `native/words-en.c` | The English word lists of [Android's keyboard](https://android.googlesource.com/platform/packages/inputmethods/LatinIME/), © 2014 The Android Open Source Project, shortened by [`scripts/words.py`](scripts/words.py) | Apache-2.0, [its terms](native/words-en.LICENSE.txt) |
 | [`board/nokia-beatles/cover-driver/`](board/nokia-beatles/cover-driver) | Linux kernel code | GPL-2.0, as each file states |
 | [`board/nokia-beatles/gpu/`](board/nokia-beatles/gpu) | Linux patch adapted from [Bananarchy](https://code.luxferre.top/luxferre/bananarchy) | GPL-2.0-only |
 | [`board/nokia-beatles/camera/`](board/nokia-beatles/camera), [`normal-loader/`](board/nokia-beatles/normal-loader), [`wpe-patches/`](board/nokia-beatles/wpe-patches) | Patches to Bananarchy's camera driver, lk2nd and Mesa | The license of the file each one changes |

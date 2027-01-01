@@ -275,7 +275,10 @@ enum records_received records_text_received(struct records *r, const char *numbe
 
 int64_t records_text_send(struct records *r, const char *number, const char *text, int64_t when)
 {
-    int64_t id = begin(r) ? add_text(r, thread_for(r, number), text, when, SMS_SENDING) : 0;
+    int64_t to = begin(r) ? thread_for(r, number) : 0;
+    // The draft becomes the text, both or neither.
+    int64_t id = RUN(r, "UPDATE threads SET draft='' WHERE id=?", "i", to) ?
+                 add_text(r, to, text, when, SMS_SENDING) : 0;
     return commit(r, id) ? id : 0;
 }
 

@@ -20,10 +20,11 @@ REPO = Path(__file__).resolve().parents[1]
 phone = runpy.run_path(str(REPO / "tests/phone-modem.py"))
 DEVICE, CFLAGS, context = phone["DEVICE"], phone["CFLAGS"], phone["context"]
 SOURCES = [REPO / f"native/{name}.c" for name in ("platform-alert", "platform", "files", "settings", "tones")]
-MESSAGE, TIMER, ALARM, RING = range(1, 5)
+MESSAGE, TIMER, ALARM, RING, WAITING = range(1, 6)
 FINE, BUSY, DEAD, STUCK, SLOW = range(5)
 RATE = 48000
-BUZZ = {MESSAGE: (150, 100, 2), TIMER: (300, 300, 15), ALARM: (600, 400, 10), RING: (800, 1200, 5)}
+BUZZ = {MESSAGE: (150, 100, 2), TIMER: (300, 300, 15), ALARM: (600, 400, 10), RING: (800, 1200, 5),
+        WAITING: (200, 1800, 5)}
 
 
 def now(): return int(time.monotonic() * 1000)
@@ -31,7 +32,7 @@ def now(): return int(time.monotonic() * 1000)
 
 class Device(phone["Device"]):
     """The system service, with the methods that the shell uses."""
-    def on_AudioRoute(self, path, route): assert route in ("ring", "default")
+    def on_AudioRoute(self, path, route): assert route in ("speaker", "off")
     def on_Vibrate(self, path, on, off, repeats): pass
 
 
@@ -69,7 +70,7 @@ class World:
     def silent(self):
         """Everything is given back: the card, the speaker, the motor and standby."""
         self.until(lambda: not self.lib.card_open())
-        self.until(lambda: self.device.last("AudioRoute") in (None, ("default",)) and not self.device.awake())
+        self.until(lambda: self.device.last("AudioRoute") in (None, ("off",)) and not self.device.awake())
         last = self.device.last("Vibrate")
         assert last is None or last[2] == 0 or last == BUZZ[MESSAGE], last
 
@@ -99,7 +100,7 @@ def test_ring(w):
     w.until(lambda: w.card("first_at", c.c_int64).value)
     assert w.card("first_at", c.c_int64).value - begun < 50
     w.until(lambda: len(w.device.log) == 3 and w.device.awake() == 1)
-    assert w.device.log == [("AudioRoute", "ring"), ("Inhibit", "alert"), ("Vibrate", *BUZZ[RING])], w.device.log
+    assert w.device.log == [("AudioRoute", "speaker"), ("Inhibit", "alert"), ("Vibrate", *BUZZ[RING])], w.device.log
     w.quiet(4)
     stopped = now()
     w.stop()
@@ -107,7 +108,7 @@ def test_ring(w):
     w.until(lambda: not w.lib.card_open())
     assert w.card("quiet_at", c.c_int64).value - stopped < 50
     w.silent()
-    assert w.device.log[3:] == [("Vibrate", 0, 0, 0), ("AudioRoute", "default")], w.device.log
+    assert w.device.log[3:] == [("Vibrate", 0, 0, 0), ("AudioRoute", "off")], w.device.log
     count = w.heard()
     assert abs(count - 4 * RATE) < RATE // 5, count
     same(w.samples(), w.expected(RING, 3, 60, count))
@@ -160,6 +161,16 @@ def test_profiles(w):
                 assert w.device.count("Inhibit") == (sounds or shakes) and w.device.count("AudioRoute") == sounds
                 w.stop()
                 w.silent()
+    # A second call only ever shakes the phone.
+    for profile in range(3):
+        w.set(profile=profile, vibrate=0)
+        w.device.log.clear()
+        opened = w.card("opened").value
+        w.play(WAITING)
+        w.quiet(.1)
+        assert w.device.heard("Vibrate") == [BUZZ[WAITING]] * (profile != 2) and w.card("opened").value == opened
+        w.stop()
+        w.silent()
     # Silent by volume, in the sound profile
     w.set(profile=0, vibrate=0, ring_volume=0)
     w.device.log.clear()
@@ -185,7 +196,7 @@ def test_priority(w):
     w.play(ALARM)
     w.quiet(.5)
     same(w.samples(count)[:RATE // 4], w.expected(RING, 1, 100, RATE // 4))
-    assert w.device.heard("AudioRoute") == [("ring",)] and w.device.awake() == 1
+    assert w.device.heard("AudioRoute") == [("speaker",)] and w.device.awake() == 1
     assert w.device.heard("Vibrate") == [BUZZ[ALARM], (0, 0, 0), BUZZ[RING]]
     w.play(RING)  # Again means from the start
     w.until(lambda: w.card("opened").value == 3)
@@ -332,7 +343,7 @@ def test_service_comes_and_goes(w):
     w.start()
     w.until(lambda: w.device.awake() == 1 and len(w.device.log) == 3)
     assert sorted(w.device.log, key=str) == sorted([
-        ("AudioRoute", "ring"), ("Inhibit", "alert"), ("Vibrate", *BUZZ[ALARM])], key=str), w.device.log
+        ("AudioRoute", "speaker"), ("Inhibit", "alert"), ("Vibrate", *BUZZ[ALARM])], key=str), w.device.log
     w.device.close()
     w.quiet(.1)
     w.stop()
@@ -372,7 +383,7 @@ def test_alsa(w):
     read = lambda: list(memoryview(file.read_bytes()).cast("h"))
     w.play(MESSAGE)
     frames = w.lib.tone_ms(1, 4) * RATE // 1000
-    w.until(lambda: w.device.last("AudioRoute") == ("default",))
+    w.until(lambda: w.device.last("AudioRoute") == ("off",))
     same(read(), w.expected(MESSAGE, 4, 50, frames))
     file.unlink()
     w.play(ALARM)

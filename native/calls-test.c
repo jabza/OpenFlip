@@ -2,6 +2,8 @@
 // lid, the lock and a locked SIM change.
 #include "test.h"
 #include "lock.h"
+#include "device/fake.h"
+#include "hardware.h"
 #include "phone/fake.h"
 #include "platform.h"
 #include "settings.h"
@@ -97,11 +99,11 @@ static void two_calls(void)
     now = incoming(&s, "07700 900142", now);
     press(&s, "o", now);
     now = incoming(&s, "020 7946 0112", now);
-    CHECK(s.call == RINGING && !fake_alert && call[0].state != CALL_ENDED);
+    CHECK(s.call == RINGING && fake_alert == ALERT_WAITING && call[0].state != CALL_ENDED);
     frame(&s, "call-second", now);
     // Declining keeps the first.
     press(&s, "<", now);
-    CHECK(calls() == 2 && call[0].state == CALL_ACTIVE && !strcmp(call[0].name, "Alex Morgan"));
+    CHECK(calls() == 2 && !fake_alert && call[0].state == CALL_ACTIVE && !strcmp(call[0].name, "Alex Morgan"));
     now = wait_ms(&s, now, 2500);
     now = incoming(&s, "020 7946 0112", now);
     press(&s, "o", now);
@@ -116,6 +118,32 @@ static void two_calls(void)
     CHECK(calls() && call[0].state == CALL_ACTIVE);
     now = hang_up(&s, now + 2000);
     CHECK(s.page == HOME);
+}
+
+static void loudness(void)
+{
+    struct phone s;
+    int64_t now = start(&s);
+    now = incoming(&s, "07700 900142", now);
+    now = keys(&s, "o", now);
+    fake_device.volume[DEVICE_CALL] = 80;
+    now = wait_ms(&s, now, 200);
+    unsigned plain = frame(&s, "call-plain", now);
+    for (int i = 0; i < 4; ++i) CHECK(os_key(&s, HS_VOLUME_UP, now + i));
+    CHECK(fake_device.volume[DEVICE_CALL] == 100 && frame(&s, "call-volume", now + 4) != plain);
+    CHECK(os_next(&s, now + 1999) <= now + 2003); // The bar goes by itself.
+    for (int i = 0; i < 14; ++i) CHECK(os_key(&s, HS_VOLUME_DOWN, now + 10 + i));
+    CHECK(fake_device.volume[DEVICE_CALL] == 10 && setting(SET_ring_volume) == 70);
+    // Also with the lid closed, as long as the call goes on.
+    press(&s, "o", now + 100);
+    CHECK(!os_key(&s, HS_CLOSED, now + 200) || s.closed);
+    CHECK(s.call == CONNECTED && os_key(&s, HS_VOLUME_UP, now + 300) && fake_device.volume[DEVICE_CALL] == 20);
+    os_key(&s, HS_OPENED, now + 400);
+    fake_device.volume[DEVICE_CALL] = DEVICE_UNKNOWN;
+    now = wait_ms(&s, now + 400, 2100);
+    CHECK(os_hardware.volume[DEVICE_CALL] < 0 && !os_key(&s, HS_VOLUME_UP, now)); // No sound card, nothing to show
+    fake_device.volume[DEVICE_CALL] = 50;
+    hang_up(&s, now);
 }
 
 static void endings(void)
@@ -426,6 +454,7 @@ void calls_test(void)
 {
     answering();
     two_calls();
+    loudness();
     endings();
     dialler();
     people();
