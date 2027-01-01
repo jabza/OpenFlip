@@ -8,7 +8,7 @@ New here? Read the [README](../README.md), then the [architecture guide](archite
 - [Roadmap to 1.0.0](roadmap.md): what has to work, and how we test it
 - [Development and testing](development.md): set up, build, emulate and test
 - [Simulator and emulator kits](testing-kit.md): controls and things to try
-- [Interface review](interface-design.md): screens and keypad controls
+- [Interface design](interface-design.md): the grid, the keys and the themes every screen follows
 - [Compared with KaiOS](kaios-comparison.md): what changes for the owner
 
 ## On the phone

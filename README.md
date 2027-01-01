@@ -30,15 +30,16 @@ The goal is [version 1.0.0](docs/roadmap.md): one release, good enough to be a d
 
 ## Try it
 
-The simulator runs in any desktop browser. You don't need a phone.
+The simulator runs the phone's own screens in a desktop browser. You don't need a phone.
 
 ```sh
 git clone https://github.com/jabza/OpenFlip
 cd OpenFlip
-make simulator
+pip install ziglang
+python scripts/simulator.py
 ```
 
-Open [localhost:2720](http://127.0.0.1:2720), or open `simulator/index.html` directly. Use the arrow keys and Enter to move around, F to close the flip and I for an incoming call.
+Open [localhost:2720](http://127.0.0.1:2720). Use the arrow keys and Enter to move around, F to close the flip and I for an incoming call.
 
 To build the system and boot it in an emulator, follow [Development and testing](docs/development.md). To run it on a prepared TA-1168, follow the [RAM-boot quick start](docs/ram-boot.md).
 
