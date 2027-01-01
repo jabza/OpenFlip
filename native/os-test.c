@@ -204,13 +204,14 @@ static void power(void)
     CHECK(s.page == HOME && !os_key(&s, HS_POWER, 1600)); // The same press again.
     CHECK(os_key(&s, HS_POWER, 2000) && s.page == CONFIRM_OFF);
     frame(&s, "power-off", 2100);
-    CHECK(!os_key(&s, HS_END, 2100) && !os_key(&s, HS_RIGHT_SOFT, 2100) && !s.confirmed_off);
+    CHECK(!os_key(&s, HS_END, 2100) && !os_key(&s, HS_RIGHT_SOFT, 2100) && !os_power);
     press(&s, "b", 2200);
     press(&s, "e", 3000);
     CHECK(s.page == CONFIRM_OFF && os_key(&s, HS_CLOSED, 3100) && s.page == HOME);
     CHECK(!os_key(&s, HS_OK, 3200) && os_key(&s, HS_OPENED, 3300));
     press(&s, "eo", 4000);
-    CHECK(s.confirmed_off);
+    CHECK(os_power == OS_POWER_OFF);
+    os_power = OS_STAY_ON;
     puts("OPENFLIP_TRIAL_UI_OK");
 }
 
@@ -249,6 +250,70 @@ static void lock(void)
     puts("OPENFLIP_LOCK_OK");
 }
 
+static void preferences(void)
+{
+    struct phone s = { .page = HOME };
+    // A theme shows while the owner moves over it. Back and End return to the old one.
+    press(&s, "uddoo", 0);
+    press(&s, "d", 3000);
+    CHECK(setting(SET_theme) == 1);
+    press(&s, "b", 3500);
+    CHECK(setting(SET_theme) == 0);
+    press(&s, "oude", 4000);
+    CHECK(setting(SET_theme) == 0 && s.page == HOME);
+    // Right away in the list, and kept after a restart.
+    press(&s, "uddodo", 7000);
+    CHECK(setting(SET_large_text) == 1);
+    frame(&s, "settings-display", 9500);
+    settings_load();
+    CHECK(setting(SET_large_text) == 1);
+    press(&s, "oe", 10000);
+    // The hotspot makes its own password before it is first used.
+    press(&s, "uodddo", 12000);
+    frame(&s, "settings-hotspot", 15000);
+    CHECK(strlen(setting_text(TEXT_hotspot_password)) == 10);
+    press(&s, "uo", 16000);
+    frame(&s, "settings-join", 17000);
+    press(&s, "e", 18000);
+    // Set a PIN, mistype the repeat once, then remove it again.
+    press(&s, "uddddoo1234o1235o", 20000);
+    CHECK(!lock_enabled());
+    press(&s, "1234o1234o", 30000);
+    CHECK(lock_enabled());
+    frame(&s, "settings-lock", 36000);
+    press(&s, "uo1234o", 40000);
+    CHECK(!lock_enabled());
+    press(&s, "e", 45000);
+    CHECK(wall_clock(0) != 0 && setting_find("theme") == SET_theme && setting_find("none") < 0);
+    settings_reset();
+    puts("OPENFLIP_SETTINGS_OK");
+}
+
+// Any key at any moment, and every screen that it leads to must draw.
+static void monkey(int steps)
+{
+    struct phone s = { .page = HOME };
+    unsigned random = 20270101;
+    int64_t now = 100000;
+    for (int i = 0; i < steps; ++i) {
+        random = random * 1103515245 + 12345;
+        unsigned dice = random >> 16 & 1023;
+        enum handset_key key = dice < 220 ? HS_DOWN : dice < 330 ? HS_UP : dice < 620 ? HS_OK : dice < 680 ? HS_RIGHT :
+            dice < 720 ? HS_LEFT : dice < 750 ? HS_RIGHT_SOFT : dice < 780 ? HS_LEFT_SOFT : HS_NONE + dice % (HS_HOLD_9 + 1);
+        os_key(&s, key, now);
+        if (dice == 1023) os_ring(&s);
+        os_power = OS_STAY_ON;
+        now += dice * 3;
+        if (os_next(&s, now) <= now || i % 4 == 0) os_draw(&s, now);
+        CHECK(s.selection >= 0 && s.selection < tool_count());
+        if (s.locked) lock_clear(), s.locked = false;
+    }
+    CHECK(lv_mem_test() == LV_RESULT_OK);
+    os_leave_apps(&s);
+    settings_reset();
+    puts("OPENFLIP_MONKEY_OK");
+}
+
 static void themes(void)
 {
     static const char *const names[] = { "home", "one-bit", "minimal" };
@@ -281,7 +346,9 @@ void os_test(bool frames)
     web();
     power();
     lock();
+    preferences();
     themes();
+    monkey(4000);
     struct phone s = { .page = PROBE };
     frame(&s, "probe", 0);
     CHECK(lv_mem_test() == LV_RESULT_OK);

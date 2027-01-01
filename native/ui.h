@@ -39,6 +39,7 @@ void ui_end(void);
 void ui_splash(const char *caption, int x, bool cursor);   // The whole start frame
 // What the left softkey, the centre key and the right softkey do. The centre
 // key always acts on the selection. NULL leaves a place empty.
+void ui_note(const char *text);      // A short remark over the end of the page
 void ui_keys(const char *left, const char *centre, const char *right);
 
 // One line, cut with an ellipsis. Returns the y below it.

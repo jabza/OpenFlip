@@ -17,6 +17,24 @@ static struct ui_list tools;
 static int64_t volume_until, closed_at;
 static int64_t rain_from;
 
+enum os_power os_power;
+static const struct phone *phone;
+static int64_t last_now;
+
+const struct phone *os_phone(void) { return phone; }
+int64_t os_now(void) { return last_now; }
+
+static void apply(enum setting id, int value)
+{
+    if (id == SET_time_zone) home_zone(value);
+}
+
+void os_init(void)
+{
+    settings_listen(apply);
+    settings_load();
+}
+
 void app_go(const struct app *app) { requested = app; }
 
 static int depth(const struct phone *s)
@@ -164,6 +182,8 @@ static bool home_key(struct phone *s, enum handset_key key, int64_t now)
 bool os_key(struct phone *s, enum handset_key key, int64_t now)
 {
     if (key == HS_NONE) return false;
+    phone = s;
+    last_now = now;
     if (key == HS_CLOSED || key == HS_OPENED) return lid(s, key == HS_CLOSED, now);
     if (s->closed) return false;
     if (s->call) {
@@ -180,7 +200,7 @@ bool os_key(struct phone *s, enum handset_key key, int64_t now)
     if (key == HS_VOLUME_UP || key == HS_VOLUME_DOWN) return volume(key, now);
     if (s->trial && s->page == CONFIRM_OFF) {
         if (key == HS_BACK || key == HS_LEFT_SOFT || key == HS_LEFT) s->page = HOME;
-        else if (key == HS_OK) s->confirmed_off = true;
+        else if (key == HS_OK) os_power = OS_POWER_OFF;
         else return false; // Only the centre key can confirm.
         return true;
     }
@@ -328,6 +348,8 @@ static void draw_page(const struct phone *s, int64_t now)
 void os_draw(const struct phone *s, int64_t now)
 {
     if (s->page == SPLASH) return;
+    phone = s;
+    last_now = now;
     ui_theme(setting(SET_theme), setting(SET_large_text));
     fill_status(s);
     strip_h = 0;

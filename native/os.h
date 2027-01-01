@@ -19,7 +19,7 @@ struct phone {
     enum viewer camera;
     int selection;              // Index for tool_at()
     bool closed, locked, web_open;
-    bool trial, quick, confirmed_off;
+    bool trial, quick;
     int64_t end_guard;
     const struct app *app[4];   // Foreground first. Back returns to the next.
     enum page app_origin;
@@ -51,6 +51,13 @@ struct web_intent {
     const struct web_tool *profile;
 };
 struct web_intent web_intent(const struct phone *s);
+
+void os_init(void);                        // Settings and what follows from them
+const struct phone *os_phone(void);        // For Settings > About
+int64_t os_now(void);                      // The time of the last key or draw
+// What the owner confirmed in Settings or the power question. The shell acts.
+enum os_power { OS_STAY_ON, OS_POWER_OFF, OS_RESTART, OS_ERASE };
+extern enum os_power os_power;
 
 // True if the screen changed. Lid events arrive as keys.
 bool os_key(struct phone *s, enum handset_key key, int64_t now);

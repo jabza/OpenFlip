@@ -3,6 +3,7 @@
 #include "os.h"
 #include "platform.h"
 #include "settings.h"
+#include "zones.h"
 #include <stdio.h>
 #include <string.h>
 #include <time.h>
@@ -32,6 +33,18 @@ void home_key_set(enum home_key key, const char *id)
     snprintf(keys[key], sizeof *keys, "%s", id);
     store_save("home-keys", keys, sizeof keys);
 }
+
+static const struct zone *zone_of(int id)
+{
+    const struct zone *first = NULL;
+    for (size_t i = 0; i < sizeof zones / sizeof *zones; ++i) {
+        if (zones[i].id == id) return &zones[i];
+        if (!zones[i].id) first = &zones[i];
+    }
+    return first;
+}
+void home_zone(int id) { zone_set(zone_of(id)->rule, zone_of(id)->name); }
+const char *home_zone_city(int id) { return zone_of(id)->city; }
 
 static bool local(struct tm *t, int64_t now)
 {

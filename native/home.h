@@ -11,6 +11,9 @@ void home_key_set(enum home_key key, const char *id);
 void clock_text(char *out, int size, int64_t now);
 void date_text(char *out, int size, int64_t now, bool short_day);
 
+void home_zone(int id);              // A city by its saved number
+const char *home_zone_city(int id);
+
 int home_clock(int y, int64_t now);  // Large time with the date. Returns the y below.
 enum { ALERTS_H = 30 };
 bool home_alerts(int bottom);        // One line: missed calls and new messages

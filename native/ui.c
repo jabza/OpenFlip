@@ -377,6 +377,14 @@ void ui_keys(const char *left, const char *centre, const char *right)
           LV_LABEL_LONG_MODE_DOTS);
 }
 
+void ui_note(const char *text)
+{
+    int w = UI_W - 2*UI_PAD, h = ui_para_height(w, UI_SMALL, text) + 16, y = UI_BOTTOM - h;
+    ui_fill(0, y, UI_W, h, UI_BG);
+    ui_fill(0, y, UI_W, 1, UI_ACCENT);
+    ui_para(UI_PAD, y + 8, w, UI_CENTRE, UI_SMALL, UI_INK, text);
+}
+
 void ui_empty(enum ui_icon id, const char *title, const char *detail)
 {
     int bottom = on_cover ? UI_COVER_H : UI_BOTTOM, w = UI_W - 4*UI_PAD;

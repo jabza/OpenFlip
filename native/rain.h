@@ -246,18 +246,6 @@ static void pulse(uint16_t *cell, const uint8_t *mark, int phase)
         }
 }
 
-// A settled letter can lean one pixel for a few fade steps. Pick the
-// direction once per sign without advancing the stream generator.
-static int shimmer(int col, int y, int sign, int kind)
-{
-    uint32_t key = (1u + col + COLS*(y + 7*sign)) * 0x9e3779b1u;
-    int start = CLOCK_INK + HEADS + 6 + (key >> 16) % 12;
-    if (!(key & (1u << 29)) || kind < start || kind >= start + 4) return 0;
-    // By now the pulse is gone and the bold glyph has a free pixel on each side.
-    static const int offsets[] = {-1, 1, -240, 240};
-    return offsets[key >> 30];
-}
-
 static void rain(uint16_t *frame, uint32_t now, bool cover)
 {
     if (!raining) begin_rain(now);
@@ -325,7 +313,6 @@ static void rain(uint16_t *frame, uint32_t now, bool cover)
             bool head = kind < HEADS || (kind >= CLOCK_INK && kind < CLOCK_INK+HEADS);
             uint16_t *cell = frame + (y0 + row*10)*240 + col*8;
             pulse(cell, mark, kind-CLOCK_INK);
-            if (settled) cell += shimmer(col, row - (base-6), sign, kind);
             for (int v = 0; v < 7; v++) {
                 uint16_t *dst = cell + (1+v)*240 + 1;
                 // Terminal bold adds one horizontal pixel to the same

@@ -347,7 +347,7 @@ static int session(bool trial, bool quick, const char *socket_path)
         if (i >= 50) return 1;
         nanosleep(&(struct timespec){.tv_nsec = 100000000}, NULL);
     }
-    settings_load();
+    os_init();
     struct phone s = {.page = SPLASH, .trial = trial, .quick = quick, .cell = PHONE_SNAPSHOT_UNKNOWN};
 #ifndef OPENFLIP_NO_SYSTEM_BUS
     struct phone_client *phone = phone_client_open();
@@ -648,7 +648,7 @@ static int session(bool trial, bool quick, const char *socket_path)
             }
         }
         bool changed = dispatch(&s, &web, socket_path, key, monotonic_ms());
-        if (s.confirmed_off) break; // The trial service handles shutdown on clean exit.
+        if (os_power) break; // The trial service handles shutdown on clean exit.
         if (key == HS_OPENED || key == HS_CLOSED) rain_start = -1;
         if (key == HS_OPENED) {
             cover_close();
