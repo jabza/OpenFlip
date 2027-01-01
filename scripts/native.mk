@@ -8,11 +8,12 @@ LIB := $(WORK)/lvgl-arm/lib/liblvgl.a
 CC := $(WORK)/rootfs/host/bin/arm-linux-gcc
 SYSTEMD := $(WORK)/rootfs/staging/usr/lib/libsystemd.so
 SQLITE := $(WORK)/rootfs/staging/usr/lib/libsqlite3.so
+ALSA := $(WORK)/rootfs/staging/usr/lib/libasound.so
 PHONE := $(WORK)/openflip-phone
 # The same screens make two programs. The one for the phone talks to its services.
 # The test program simulates them, so it also runs in the emulator.
 TEST := $(OPENFLIP_NATIVE_BINARY)-test
-REAL := native/platform-fake.c native/phone/link.c native/phone/records.c
+REAL := native/platform.c native/platform-alert.c native/phone/link.c native/phone/records.c
 FAKE := $(wildcard native/*-test.c) native/platform-fake.c native/phone/fake.c
 SRC := $(filter-out native/wifi-%.c native/platform%.c native/%-test.c,$(wildcard native/*.c)) \
        $(wildcard native/tools/*.c native/ui/*.c) native/phone/match.c \
@@ -45,18 +46,21 @@ PHONE_OBJS := $(patsubst native/%.c,$(OBJ)/%.o,$(PHONE_SRC))
 .PHONY: shell
 shell: $(OPENFLIP_NATIVE_BINARY) $(TEST) $(PHONE)
 
-$(OPENFLIP_NATIVE_BINARY): $(REAL_OBJS)
+# Only the real one makes a sound, on a thread of its own.
+$(OPENFLIP_NATIVE_BINARY): $(REAL_OBJS) $(ALSA)
+$(OPENFLIP_NATIVE_BINARY): SOUND := -lasound -pthread
+$(OBJ)/platform-alert.o: $(ALSA) $(SYSTEMD)
 $(TEST): $(FAKE_OBJS)
 $(OPENFLIP_NATIVE_BINARY) $(TEST): $(OBJS) $(LIB) $(SYSTEMD) $(SQLITE) $(QR_LIB)
-	$(CC) -s $(filter %.o,$^) $(LIB) $(QR_LIB) $(THREADS) -lm -lsystemd -lsqlite3 -o $@
+	$(CC) -s $(filter %.o,$^) $(LIB) $(QR_LIB) $(THREADS) $(SOUND) -lm -lsystemd -lsqlite3 -o $@
 
 $(PHONE): $(PHONE_OBJS) $(SYSTEMD) $(SQLITE)
 	$(CC) -s $(PHONE_OBJS) -lsystemd -lsqlite3 -o $@
 
 # A fresh Buildroot toolchain alone does not install their headers or libraries.
-# One recipe for both, since two Buildroot runs at a time would collide.
-$(SYSTEMD) $(SQLITE) &:
-	$(MAKE) -C "$(WORK)/rootfs" systemd sqlite staging-finalize
+# One recipe for all, since two Buildroot runs at a time would collide.
+$(SYSTEMD) $(SQLITE) $(ALSA) &:
+	$(MAKE) -C "$(WORK)/rootfs" systemd sqlite alsa-lib staging-finalize
 
 $(WORK)/web-tools.h: scripts/web-tools-header.py simulator/web-tools.js
 	python3 $< > $@.tmp && mv $@.tmp $@
