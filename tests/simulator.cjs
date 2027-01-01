@@ -56,6 +56,15 @@ const { chromium } = require('playwright');
   assert.equal(await hold(900), false);
   await press('f');
 
+  // A digit shows while its key is still down. Held, a 0 becomes a plus.
+  await press('Escape');
+  await page.keyboard.down('0');
+  const zero = await screen();
+  assert.notEqual(zero, home);
+  await page.waitForTimeout(600);
+  assert.notEqual(await screen(), zero, 'A held 0 becomes a plus');
+  await page.keyboard.up('0');
+
   // A message, then a PIN that survives a reload and opens with the right digits only.
   await press('Escape');
   assert.notEqual(await press('m'), home);

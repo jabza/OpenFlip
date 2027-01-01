@@ -672,6 +672,7 @@ static int session(bool trial, bool quick, const char *socket_path)
             // app that the owner can't see.
             asleep = cached = false;
             next_frame = 0;
+            handset_digit_holds(false); // Nor does it write when it stays down
             if (key != HS_CLOSED && key != HS_OPENED) continue;
         }
         unsigned *counter = key == HS_CLOSED || key == HS_OPENED ? &switches : &keys;
@@ -685,7 +686,9 @@ static int session(bool trial, bool quick, const char *socket_path)
                 continue;
             }
         }
-        bool changed = dispatch(&s, &web, socket_path, key, monotonic_ms());
+        // Between two letters the time of the press counts, not that of a redraw.
+        int64_t at = os_typing(&s) && handset_key_ms() > now ? handset_key_ms() : monotonic_ms();
+        bool changed = dispatch(&s, &web, socket_path, key, at);
         if (os_power) break; // The trial service handles shutdown on clean exit.
         if (key == HS_OPENED || key == HS_CLOSED) rain_start = -1;
         if (key == HS_OPENED) {
@@ -953,7 +956,11 @@ static int press_keys(char **word)
             setting_set(id, atoi(value + 1));
         }
         else if (**word >= '0' && **word <= '9' && !(*word)[1]) key = HS_DIGIT_0 + **word - '0';
-        else if (!strncmp(*word, "hold-", 5)) key = HS_HOLD_0 + (*word)[5] - '0';
+        else if (!strncmp(*word, "hold-", 5)) {
+            key = HS_HOLD_0 + (*word)[5] - '0';
+            handle_key(&s, HS_DIGIT_0 + (*word)[5] - '0', now);
+            now += KEY_HOLD_MS;
+        }
         else {
             for (int i = 0; i < (int)(sizeof names / sizeof *names); ++i)
                 if (names[i] && !strcmp(names[i], *word)) key = (enum handset_key)i;

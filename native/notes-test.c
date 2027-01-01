@@ -43,10 +43,10 @@ void notes_test(void)
 
     // "- a", then a new line, which begins the next item by itself.
     press(&s, ">111111102", now += 1000);
-    press(&s, "000", now += 9000);
+    press(&s, "00", now += 9000);
     press(&s, "3", now += 2000);
     frame(&s, "notes-edit", now);
-    press(&s, "000o", now += 2000); // The empty item at the end goes.
+    press(&s, "00o", now += 2000); // The empty item at the end goes.
     CHECK(!strcmp(saved(0), "- a\n- d") && !saved(1));
     frame(&s, "notes-list", now);
     // One key for each item. It's saved at once.

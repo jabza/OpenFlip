@@ -91,7 +91,7 @@ struct ui_editor {
     enum ui_mode mode;
     bool secret, multiline, digits;  // digits: numbers only, no letters
     int symbol, choice;
-    enum handset_key pending;
+    enum handset_key pending, done;  // the letter in hand, and the one that time has settled
     int64_t due;
     const char *error;
 };

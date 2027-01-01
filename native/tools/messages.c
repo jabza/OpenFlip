@@ -245,11 +245,14 @@ static enum app_action to_key(enum handset_key k, int64_t now)
         choose_person();
         return APP_DRAW;
     }
+    // Holding 0 gives the plus of a number from abroad. The press wrote the 0.
+    if (k == HS_HOLD_0 && !strcmp(to, "0")) {
+        *to = '+';
+        return APP_DRAW;
+    }
     size_t before = strlen(to);
     enum ui_edit did = ui_editor_key(&editor, k, now);
     if (did == UI_EDIT_CANCEL) page = LIST;
-    // Holding 0 gives the plus of a number from abroad.
-    if (k == HS_HOLD_0 && !before) *to = '+';
     if (strlen(to) != before) people.selected = 0;
     return did == UI_EDIT_IGNORED ? APP_IGNORED : APP_DRAW;
 }

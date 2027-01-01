@@ -157,7 +157,8 @@ static void dialler(void)
     now = hang_up(&s, now);
 
     // A held 0 is a plus, also as the first key on Home.
-    CHECK(os_typing(&s) && os_key(&s, HS_HOLD_0, now) && s.app[0] == &phone_app && os_typing(&s));
+    CHECK(os_typing(&s) && os_key(&s, HS_DIGIT_0, now) && s.app[0] == &phone_app && os_typing(&s));
+    CHECK(os_key(&s, HS_HOLD_0, now) && !os_key(&s, HS_HOLD_1, now));
     now = keys(&s, "447700900142c", now);
     CHECK(calls() && !strcmp(call->number, "+447700900142") && !strcmp(call->name, "Alex Morgan"));
     now = hang_up(&s, now);
@@ -247,7 +248,7 @@ static void people(void)
     press(&s, "oo", now + 14000);
     CHECK(phone_contact_count("") == count - 1);
     press(&s, "2obo", now + 15000); // Back in an empty number keeps the name.
-    CHECK(os_key(&s, HS_HOLD_0, now + 17000));
+    CHECK(os_key(&s, HS_DIGIT_0, now + 17000) && os_key(&s, HS_HOLD_0, now + 17450));
     press(&s, "447700900999o", now + 18000);
     CHECK(phone_contacts("", 0, &c, 1) == 1 && !strcmp(c.name, "A") && !strcmp(c.number, "+447700900999"));
     press(&s, "e", now + 30000);

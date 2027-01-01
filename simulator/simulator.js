@@ -9,7 +9,7 @@ const KEY = Object.fromEntries(('NONE UP DOWN LEFT RIGHT OK BACK LEFT_SOFT RIGHT
 const KEYBOARD = { ArrowUp: 'UP', ArrowDown: 'DOWN', ArrowLeft: 'LEFT', ArrowRight: 'RIGHT', Enter: 'OK',
   Backspace: 'BACK', Escape: 'END', q: 'LEFT_SOFT', e: 'RIGHT_SOFT', a: 'CALL', '*': 'STAR', '#': 'HASH',
   '+': 'VOLUME_UP', '=': 'VOLUME_UP', '-': 'VOLUME_DOWN' };
-const HOLD_MS = 500, TORCH_MS = 700, NEVER = 1e14;
+const HOLD_MS = 450, TORCH_MS = 700, NEVER = 1e14;
 const canvas = $('screen'), context = canvas.getContext('2d');
 let phone, memory, timer, asleep, off, lastKey;
 
@@ -215,8 +215,9 @@ function down(name, button) {
   button?.classList.add('pressed');
   const digit = /^\d$/.test(name) && !off && phone.typing();
   const light = name === 'VOLUME_UP' && setTimeout(() => press('TORCH'), TORCH_MS);
-  held.set(name, { button, light, hold: digit && setTimeout(() => { held.get(name).hold = 0; press('HOLD_' + name); }, HOLD_MS) });
-  if (!digit) press(name);
+  for (const other of held.values()) clearTimeout(other.hold); // Only the last key can be held
+  held.set(name, { button, light, hold: digit && setTimeout(() => press('HOLD_' + name), HOLD_MS) });
+  press(name);
 }
 function up(name) {
   const key = held.get(name);
@@ -224,7 +225,7 @@ function up(name) {
   held.delete(name);
   clearTimeout(key.light);
   key.button?.classList.remove('pressed');
-  if (key.hold) { clearTimeout(key.hold); press(name); }
+  clearTimeout(key.hold);
 }
 const letters = ['+', '', 'abc', 'def', 'ghi', 'jkl', 'mno', 'pqrs', 'tuv', 'wxyz'];
 for (const [name, label, small] of [...[1, 2, 3, 4, 5, 6, 7, 8, 9].map(n => [n, n, letters[n]]), ['STAR', '*', ''], [0, 0, '+'], ['HASH', '#', '']]) {
