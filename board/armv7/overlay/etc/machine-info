@@ -1,0 +1,2 @@
+# Sites ask for this. It selects their layout for phones.
+CHASSIS=handset
