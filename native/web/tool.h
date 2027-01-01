@@ -12,6 +12,7 @@ struct web_action {
     const char *prompt;         // asked before text, or said before it opens
     bool phone;                 // the text is a telephone number
     const char *from;           // parameter for a second, optional text: where to start
+    const char *here;           // used instead of url once the phone knows where it is
 };
 
 struct web_tool {
@@ -26,5 +27,6 @@ struct web_tool {
     bool escape;                // Back closes what is open inside the page
     bool private;               // forget the page as soon as the owner leaves it
     bool compatible;            // needs the identity that WebKit itself has for this site
+    bool location;              // may know where the phone is
     bool direct;                // open the first action at once. The rest is in the menu
 };

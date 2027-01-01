@@ -217,5 +217,17 @@
     // has the focus by then.
     const landed = () => tapped;
 
-    globalThis.openflip = { move, target, landed };
+    // The point where a finger would drag what is under the middle of the page,
+    // as on a map, or "" where it would scroll.
+    function drag() {
+        const x = innerWidth / 2, y = innerHeight / 2;
+        for (const e of up(under(x, y))) {
+            const s = getComputedStyle(e);
+            if (s.touchAction === "none") return `${x} ${y}`;
+            if (/auto|scroll/.test(s.overflowY) && e.scrollHeight > e.clientHeight + 1) break;
+        }
+        return "";
+    }
+
+    globalThis.openflip = { move, target, landed, drag };
 })();

@@ -121,6 +121,16 @@ const filler = '<p style="height:900px">Text</p>';
   await page.evaluate(() => openflip.target());
   await page.evaluate(() => openflip.landed());
 
+  // A map moves under a finger. What lies under the middle of the page decides.
+  const drag = () => page.evaluate(() => openflip.drag());
+  await load('<div id=map style="position:fixed;inset:0;touch-action:none"><canvas></canvas></div>');
+  const middle = await page.evaluate(() => `${innerWidth / 2} ${innerHeight / 2}`);
+  assert.equal(await drag(), middle);
+  await load(`<div style="position:fixed;inset:0;touch-action:none"><div style="height:100%;overflow:auto">${filler}</div></div>`);
+  assert.equal(await drag(), '');
+  await load(filler);
+  assert.equal(await drag(), '');
+
   // Inside a frame the host sends Tab instead.
   await load('<button id=a></button><iframe id=frame srcdoc="<button>x</button>" style="height:100px"></iframe><button id=b></button>');
   assert.equal(await go('ddd'), 'a frame tab');

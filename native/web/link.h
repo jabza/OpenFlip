@@ -9,8 +9,12 @@
 //   t TEXT         type into the focused field. \b deletes, \n is Return,
 //                  \x1c and \x1d move the caret left and right
 //   a N            answer to the last question, -1 for none
+//   g LAT LON M    where the phone is, give or take M metres. Only for a tool
+//                  that may know, or after a yes to question p
 //   d WORD         back, forward, reload, stop, clear, window (leave full
 //                  screen), escape (close what is open in the page)
+//
+// * and # only reach a page that has something to zoom, such as a map.
 //
 // Host to shell. A packet with the exact size of a page is its picture, as
 // RGB565. All others are text:
@@ -19,9 +23,11 @@
 //   u BF\nURL\nTITLE   the page. B and F are 1 if it can go back or forward
 //   e              no field has the focus
 //   e KIND TOP BOTTOM CARET MORE\nTEXT   a field, with the line around the caret
-//   k KEY AGE      a number key that came before its field was known, and how
-//                  many ms ago. Only the shell knows which letter it means
-//   q KIND ...     a question, and q alone withdraws it
+//   k KEY AGE      a key for the shell after all, and how many ms ago it came: a
+//                  letter for a field that wasn't known yet, or * or # without
+//                  anything to zoom
+//   q KIND ...     a question, and q alone withdraws it. Kind p is for a site
+//                  that wants to know where the phone is
 //   x CODE\nURL    the page can't be shown
 //   f N, m N       full screen, and sound playing
 #pragma once

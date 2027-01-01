@@ -25,7 +25,10 @@ static void policies(void)
     for (size_t i = 0; i < G_N_ELEMENTS(web_tools); ++i) {
         profile = lookup((const uint8_t *)web_tools[i].id, strlen(web_tools[i].id));
         assert(profile == &web_tools[i] && allowed(profile->url) && !allowed("about:blank"));
-        for (int j = 0; j < profile->action_count; ++j) assert(allowed(profile->actions[j].url));
+        for (int j = 0; j < profile->action_count; ++j) {
+            const struct web_action *a = &profile->actions[j];
+            assert(allowed(a->url) && (!a->here || (profile->location && allowed(a->here))));
+        }
     }
     profile = lookup((const uint8_t *)"whatsapp", 8);
     assert(profile && !strcmp(profile->id, "whatsapp"));
@@ -50,20 +53,45 @@ static void policies(void)
     profile = lookup((const uint8_t *)"saved", 5);
     assert(profile == &saved && allowed("about:blank") && !allowed("https://en.wikipedia.org/"));
     assert(permitted_key(HS_UP) && permitted_key(HS_OK) && permitted_key(HS_DIGIT_9) && permitted_key(HS_HOLD_0));
-    assert(permitted_key(WEB_SHOW) && permitted_key(WEB_HIDE));
+    assert(permitted_key(WEB_SHOW) && permitted_key(WEB_HIDE) && permitted_key(HS_STAR) && permitted_key(HS_HASH));
     profile = lookup((const uint8_t *)"offline", 7);
     assert(profile == &offline && allowed("about:blank"));
     assert(!allowed("about:blank#redirect") && !allowed("https://web.whatsapp.com/"));
     assert(permitted_key(HS_OK) && permitted_key(HS_DIGIT_9) && !permitted_key(WEB_HIDE));
     // Everything else belongs to the shell.
-    static const int shells[] = { HS_NONE, HS_BACK, HS_LEFT_SOFT, HS_RIGHT_SOFT, HS_STAR, HS_HASH, HS_CALL,
+    static const int shells[] = { HS_NONE, HS_BACK, HS_LEFT_SOFT, HS_RIGHT_SOFT, HS_CALL,
                                   HS_POWER, HS_END, HS_CLOSED, HS_TORCH, 255 };
     for (size_t i = 0; i < G_N_ELEMENTS(shells); ++i) assert(!permitted_key((uint8_t)shells[i]));
     assert(local_frame("about:srcdoc") && local_frame("blob:https://a.test/1") && !local_frame("https://a.test/"));
 }
 
+// Who may know where the phone is.
+static void places_for(void)
+{
+    profile = lookup((const uint8_t *)"maps", 4);
+    assert(may_locate("https://www.google.com") == ALLOW);
+    assert(may_locate("https://example.org") == REFUSE);
+    profile = lookup((const uint8_t *)"whatsapp", 8);
+    assert(may_locate("https://web.whatsapp.com") == REFUSE);
+    profile = &offline;
+    assert(may_locate("https://www.google.com") == REFUSE);
+    profile = &browser;
+    assert(may_locate(NULL) == REFUSE && may_locate("null") == REFUSE);
+    located.site = origin("https://example.org/map?q=1");
+    assert(!strcmp(located.site, "https://example.org") && !origin("http://example.org/") && !origin(NULL));
+    assert(may_locate("https://example.org") == REFUSE);
+    located.yes = true;
+    assert(may_locate("https://example.org") == ALLOW);
+    assert(may_locate("https://www.example.org") == ASK);
+    double at[3];
+    assert(place_parse("53.479400 -2.245300 30", at) && at[0] == 53.4794 && at[1] == -2.2453 && at[2] == 30);
+    static const char *const invalid[] = { "", "1", "1 2", "91 0 5", "0 181 5", "0 0 -1", "nan 0 5", "1 2 3 4", "1 2 3m" };
+    for (size_t i = 0; i < G_N_ELEMENTS(invalid); ++i) assert(!place_parse(invalid[i], at));
+}
+
 static void session_paths(const char *root)
 {
+    profile = &offline;
     assert(!profile_dir(root)); // Offline never opens user storage
     profile = &web_tools[0];
     assert(!profile_dir("/") && !profile_dir("relative") && !profile_dir(NULL));
@@ -159,6 +187,7 @@ int main(int argc, char **argv)
 {
     assert(argc == 2 && FRAME_SIZE == 153600);
     policies();
+    places_for();
     session_paths(argv[1]);
     protocol();
     puts("OPENFLIP_TOOL_HOST_PROTOCOL_OK");

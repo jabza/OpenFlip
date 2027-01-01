@@ -6,15 +6,15 @@ The shell starts the host through a [systemd socket](../board/nokia-beatles/unit
 
 ## The tools
 
-![The front screens of Uber, Google Maps, Trainline, NatWest, YouTube and Wikipedia in the Matrix theme](images/web-tools.png)
+![The front screens of Uber, Trainline, NatWest, YouTube, Wikipedia and Browser in the Matrix theme](images/web-tools.png)
 
 [tools.json](../native/web/tools.json) lists each tool: its icon, where it may go and what its front screen offers. [web-tools-header.py](../scripts/web-tools-header.py) checks the file and compiles it in. To add a tool, add an entry. It needs no code.
 
 | Tool | Opens with | Notes |
 | --- | --- | --- |
 | WhatsApp | The chats | Links to a phone that already has WhatsApp. Back closes a chat first. |
-| Uber | Trip, Food, Your trips, Food orders | `m.uber.com` and `ubereats.com`. Type the pickup address, since the phone has no location yet. |
-| Google Maps | Search, Drive, Walk, Train or bus, Map | Asks where to and where from, then opens the [Maps link](https://developers.google.com/maps/documentation/urls/get-started) for it. |
+| Uber | Trip, Food, Your trips, Food orders | `m.uber.com` and `ubereats.com`. Knows where the phone is. |
+| Google Maps | The map around the phone | Its menu has Search nearby, Drive, Walk, and Train or bus. Directions start where the phone is unless you type another place. |
 | Trainline | Book, My tickets, Train times | |
 | NatWest | Accounts, Pay, Statements, Cards, Mailbox | [Private](#a-bank). |
 | YouTube | Search, Home, Following, History, Library | The mobile site. Video needs the [playback build](../webkit/README.md). |
@@ -37,9 +37,9 @@ It replaces WebKit's own spatial navigation. That skips everything inside shadow
 | --- | --- | --- |
 | Arrows | Move the highlight | Left and Right move the cursor, Up and Down leave the field |
 | OK | Open, or start writing | Enter |
-| 2, 4, 6, 8 | Scroll | Letters. Hold for the number. |
+| 2, 4, 6, 8 | Scroll, or move a map | Letters. Hold for the number. |
 | Hold 2 or 8 | Top or end | The number |
-| * and # | Smaller or larger | Symbols, and small letters or capitals |
+| * and # | Smaller or larger, or zoom a map | Symbols, and small letters or capitals |
 | Back | Close what is open, or the previous page | Delete |
 | Left softkey | The same as Back | Done |
 | Right softkey | Menu: reload, forward, bookmark, sign out and clear | Delete |
@@ -68,7 +68,15 @@ Nobody has signed in to NatWest in our tests, and no session or screenshot of on
 
 Neither side trusts the other. The host checks each address against the tool again, and ends the session after a message that it doesn't know. The shell ignores pictures of any other size and text that is too long. The shell checks at most one frame that waits, so a busy page can't pile them up.
 
-The host refuses downloads, file choosers, pop-up windows, HTTP logins and every permission, such as location, camera and notifications.
+The host refuses downloads, file choosers, pop-up windows, HTTP logins and permissions such as camera and notifications.
+
+## Where the phone is
+
+A tool with `location` in tools.json may know where the phone is: Google Maps and Uber. In Browser a site asks first, with **Share your location?** on the phone's own screen, and the answer counts for that site until Browser ends. Every other tool refuses.
+
+The shell asks [the platform](../native/platform.h) for the place and passes it on while such a page is on the screen: every five seconds, if it is at most a minute old and ten metres from the last one. The receiver is off at all other times. A page hears "not found" after 20 seconds.
+
+Google Maps opens at the last place that the phone knew. An action's second address, `here`, has `{here}` for that and `{text}` for what was typed. If the phone had no place, or turns out to be more than 300 metres away, the map opens again there, unless a key was pressed in the meantime.
 
 ## Service
 

@@ -4,7 +4,8 @@ Actions fill the native front screen: fields first, then tiles in pairs, then ro
 opens its first action and keeps the others in its menu. A private one forgets its page as soon as
 its owner leaves it. With escape, Back first closes what is open inside the page, such as a chat.
 A compatible one keeps the identity that WebKit itself has for that site. The others say that this
-is a phone with Linux and WebKit. Zoom is the percentage at which the site's layout for phones fits
+is a phone with Linux and WebKit. One with location may know where the phone is. Its actions can
+have a second address in "here", with {here} for that place and {text} for what was typed. Zoom is the percentage at which the site's layout for phones fits
 240 pixels. Origins are complete, without wildcards, and IDs never change."""
 import json
 from pathlib import Path
@@ -14,7 +15,7 @@ ROOT = Path(__file__).parent.parent
 STYLES = ROOT / "native/web/styles"
 ICONS = ROOT / "native/ui/icons.h"
 SHAPES = ["field", "tile", "row"]
-FLAGS = ["media", "direct", "escape", "private", "compatible"]
+FLAGS = ["media", "direct", "escape", "private", "compatible", "location"]
 KNOWN = {"id", "name", "symbol", "url", "origins", "zoom", "actions", *FLAGS}
 
 
@@ -28,24 +29,28 @@ def target(url, origins):
     # Built-in launch targets only. Runtime navigation still needs host policy.
     origin, slash, path = url[8:].partition("/")
     if (not slash or "https://" + origin not in origins or not url.startswith("https://")
-            or not re.fullmatch(r"[\w./%:-]*(\?[\w=&-]+)?", path, re.ASCII)
+            or not re.fullmatch(r"[\w./%:@,-]*(\?[\w=&-]+)?", path, re.ASCII)
             or any(part in (".", "..") for part in path.split("/"))):
         raise ValueError(f"Invalid launch target: {url!r}")
     return origin
 
 
 def action(row, origins, icons):
-    known = {"shape", "icon", "label", "url", "parameter", "prompt", "phone", "from"}
+    known = {"shape", "icon", "label", "url", "parameter", "prompt", "phone", "from", "here"}
     shape, parameter, phone = row["shape"], row.get("parameter"), row.get("phone", False)
     if (set(row) - known or shape not in SHAPES or row["icon"] not in icons or not isinstance(phone, bool) or
             (shape == "field" or phone) and not parameter or
             "from" in row and (not parameter or phone) or
+            "here" in row and (row["here"].count("{here}") != 1 or "from" in row or
+                               row["here"].count("{text}") != bool(parameter)) or
             any(not re.fullmatch("[a-z_]+", row[key]) for key in ("parameter", "from") if key in row)):
         raise ValueError(f"Invalid action: {row}")
     target(row["url"], origins)
+    if "here" in row:
+        target(row["here"].replace("{here}", "0,0").replace("{text}", "x"), origins)
     fields = [f".shape = WEB_{shape.upper()}", f".icon = UI_ICON_{row['icon'].upper()}",
               f".label = {literal(row['label'])}", f".url = {literal(row['url'])}"]
-    fields += [f".{key} = {literal(row[key])}" for key in ("parameter", "prompt", "from") if key in row]
+    fields += [f".{key} = {literal(row[key])}" for key in ("parameter", "prompt", "from", "here") if key in row]
     if phone:
         fields.append(".phone = true")
     return "{ " + ", ".join(fields) + " }"
@@ -78,6 +83,7 @@ def compile_registry(tools, icons):
                 any(not re.fullmatch(r"https://(?:[a-z0-9-]+\.)+[a-z]+", o) for o in origins) or
                 not isinstance(zoom, int) or not 50 <= zoom <= 200 or symbol not in icons or
                 any(not isinstance(flag, bool) for flag in flags.values()) or set(tool) - KNOWN or
+                any("here" in a for a in actions) and not flags["location"] or
                 flags["direct"] and (len(actions) > 5 or "parameter" in actions[0]) or
                 not actions or order != sorted(order) or order.count(0) > 1 or order.count(1) % 2):
             raise ValueError(f"Invalid web tool: {key}")

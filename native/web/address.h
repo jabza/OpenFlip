@@ -36,6 +36,27 @@ static inline bool address_query(char *out, size_t size, const char *url, const 
     return true;
 }
 
+// Puts a place and typed words into an address from tools.json. False if they
+// don't fit.
+static inline bool address_here(char *out, size_t size, const char *pattern, double latitude, double longitude, const char *text)
+{
+    char words[WEB_URL_MAX], *query = words;
+    if (!address_query(words, sizeof words, "", "", text)) return false;
+    query += 2;                                     // ?=
+    size_t n = 0;
+    while (*pattern && n < size) {
+        int more = 1;
+        if (!strncmp(pattern, "{text}", 6)) more = snprintf(out + n, size - n, "%s", query);
+        else if (!strncmp(pattern, "{here}", 6)) more = snprintf(out + n, size - n, "%.6f,%.6f", latitude, longitude);
+        else out[n] = *pattern;
+        pattern += *pattern == '{' ? 6 : 1;
+        n += (size_t)more;
+    }
+    if (n >= size) return false;
+    out[n] = 0;
+    return true;
+}
+
 // Words become a search and bbc.co.uk becomes an address. Anything with login
 // details or another scheme is refused instead of being sent to a search site.
 static inline bool address_typed(char *out, size_t size, const char *text)

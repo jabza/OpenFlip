@@ -17,6 +17,7 @@ static struct _WPEEvent {
     double x, y;
 } events[8], sent[64];
 static unsigned made, released, count, consumed;
+static double wheel_x = 120, wheel_y = 130, drag_x, drag_y;
 
 gboolean wpe_view_get_mapped(WPEView *view) { assert(view == VIEW); return mapped; }
 gboolean wpe_view_get_has_focus(WPEView *view) { assert(view == VIEW); return focused; }
@@ -35,7 +36,7 @@ WPEEvent *wpe_event_scroll_new(WPEView *view, WPEInputSource source, guint32 tim
                                WPEModifiers mods, double dx, double dy, gboolean precise,
                                gboolean stop, double x, double y)
 {
-    assert(view == VIEW && source == WPE_INPUT_SOURCE_MOUSE && !mods && !precise && !stop && x == 120 && y == 130);
+    assert(view == VIEW && source == WPE_INPUT_SOURCE_MOUSE && !mods && !precise && !stop && x == wheel_x && y == wheel_y);
     return make((struct _WPEEvent){ .type = WPE_EVENT_SCROLL, .time = time, .x = dx, .y = dy });
 }
 
@@ -49,7 +50,9 @@ WPEEvent *wpe_event_keyboard_new(WPEEventType type, WPEView *view, WPEInputSourc
 WPEEvent *wpe_event_pointer_move_new(WPEEventType type, WPEView *view, WPEInputSource source, guint32 time,
                                      WPEModifiers mods, double x, double y, double dx, double dy)
 {
-    assert(view == VIEW && source == WPE_INPUT_SOURCE_MOUSE && !dx && !dy);
+    assert(view == VIEW && source == WPE_INPUT_SOURCE_MOUSE);
+    drag_x += dx;
+    drag_y += dy;
     return make((struct _WPEEvent){ .type = type, .time = time, .mods = mods, .x = x, .y = y });
 }
 
@@ -138,6 +141,27 @@ int main(void)
         assert(i == 3 ? sent[i].x < 0 && sent[i].y < 0 : sent[i].x == 12.5 && sent[i].y == 200);
         assert(sent[i].mods == (i == 1 ? WPE_MODIFIER_POINTER_BUTTON1 : 0));
     }
+    count = 0;
+
+    // A finger pulls a map, rests so that it doesn't glide on, and is gone.
+    drag_x = drag_y = 0;
+    int step = 0;
+    while (web_keypad_drag(VIEW, 120, 130, 80, -40, step, 111)) assert(++step < 20);
+    assert(made == released && count == (unsigned)step + 2 && drag_x == 80 && drag_y == -40);
+    assert(sent[0].type == WPE_EVENT_POINTER_DOWN && sent[0].x == 120 && sent[0].y == 130);
+    for (unsigned i = 1; i + 2 < count; ++i) {
+        assert(sent[i].type == WPE_EVENT_POINTER_MOVE && sent[i].mods == WPE_MODIFIER_POINTER_BUTTON1);
+        assert(sent[i].x >= sent[i-1].x && sent[i].y <= sent[i-1].y);
+    }
+    assert(sent[count-3].x == sent[count-4].x && sent[count-2].type == WPE_EVENT_POINTER_UP && !sent[count-2].mods);
+    assert(sent[count-2].x == 200 && sent[count-2].y == 90 && sent[count-1].type == WPE_EVENT_POINTER_LEAVE);
+    count = 0;
+    // # zooms in on the same point, and * out.
+    wheel_x = 50;
+    web_keypad_wheel(VIEW, 50, 130, true, 112);
+    web_keypad_wheel(VIEW, 50, 130, false, 113);
+    assert(made == released && count == 2 && sent[0].y == 3 && sent[1].y == -3);
+    wheel_x = 120;
     count = 0;
 
     // Text from the phone's editor.

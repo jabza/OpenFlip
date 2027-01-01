@@ -43,15 +43,46 @@ void web_keypad_tap(WPEView *view, double x, double y, uint32_t now)
     }
 }
 
-// Send a wheel step over the middle of the page, whatever has the focus.
-static void scroll_page(WPEView *view, uint32_t now, enum handset_key key)
+bool web_keypad_drag(WPEView *view, double x, double y, double dx, double dy, int step, uint32_t now)
 {
-    int dx = key == HS_DIGIT_4 ? 2 : key == HS_DIGIT_6 ? -2 : 0;
-    int dy = key == HS_DIGIT_2 ? 3 : key == HS_DIGIT_8 ? -3 : 0;
-    WPEEvent *event = wpe_event_scroll_new(view, WPE_INPUT_SOURCE_MOUSE, now, 0,
-        dx, dy, FALSE, FALSE, wpe_view_get_width(view) / 2, wpe_view_get_height(view) / 2);
+    // Resting before it lifts keeps a map from gliding on.
+    enum { MOVES = 5, REST = 3 };
+    if (!active(view)) return false;
+    bool down = !step, up = step > MOVES + REST;
+    double part = MIN(step, MOVES) / (double)MOVES, before = MIN(MAX(step - 1, 0), MOVES) / (double)MOVES;
+    x += dx * part;
+    y += dy * part;
+    WPEEvent *event = down || up
+        ? wpe_event_pointer_button_new(up ? WPE_EVENT_POINTER_UP : WPE_EVENT_POINTER_DOWN, view, WPE_INPUT_SOURCE_MOUSE, now,
+                                       up ? 0 : WPE_MODIFIER_POINTER_BUTTON1, WPE_BUTTON_PRIMARY, x, y, down)
+        : wpe_event_pointer_move_new(WPE_EVENT_POINTER_MOVE, view, WPE_INPUT_SOURCE_MOUSE, now, WPE_MODIFIER_POINTER_BUTTON1,
+                                     x, y, dx * (part - before), dy * (part - before));
     wpe_view_event(view, event);
     wpe_event_unref(event);
+    if (!up) return true;
+    event = wpe_event_pointer_move_new(WPE_EVENT_POINTER_LEAVE, view, WPE_INPUT_SOURCE_MOUSE, now, 0, -1, -1, 0, 0);
+    wpe_view_event(view, event);
+    wpe_event_unref(event);
+    return false;
+}
+
+static void wheel(WPEView *view, uint32_t now, double x, double y, int dx, int dy)
+{
+    WPEEvent *event = wpe_event_scroll_new(view, WPE_INPUT_SOURCE_MOUSE, now, 0, dx, dy, FALSE, FALSE, x, y);
+    wpe_view_event(view, event);
+    wpe_event_unref(event);
+}
+
+void web_keypad_wheel(WPEView *view, double x, double y, bool in, uint32_t now)
+{
+    if (active(view)) wheel(view, now, x, y, 0, in ? 3 : -3);
+}
+
+// A wheel step over the middle of the page, whatever has the focus.
+static void scroll_page(WPEView *view, uint32_t now, enum handset_key key)
+{
+    wheel(view, now, wpe_view_get_width(view) / 2, wpe_view_get_height(view) / 2,
+          key == HS_DIGIT_4 ? 2 : key == HS_DIGIT_6 ? -2 : 0, key == HS_DIGIT_2 ? 3 : key == HS_DIGIT_8 ? -3 : 0);
 }
 
 static void character(WPEView *view, uint32_t now, uint32_t c)

@@ -54,6 +54,7 @@
       "https://www.ubereats.com", "https://accounts.google.com", "https://appleid.apple.com"
     ],
     "zoom": 75,
+    "location": true,
     "actions": [
       { "shape": "tile", "icon": "uber", "label": "Trip", "url": "https://m.uber.com/go/home" },
       { "shape": "tile", "icon": "food", "label": "Food", "url": "https://www.ubereats.com/" },
@@ -93,18 +94,26 @@
       "https://accounts.google.com", "https://maps.app.goo.gl"
     ],
     "zoom": 75,
+    "direct": true,
+    "location": true,
     "actions": [
       {
-        "shape": "field", "icon": "search", "label": "Search places",
-        "url": "https://www.google.com/maps/search/?api=1", "parameter": "query"
+        "shape": "row", "icon": "map", "label": "Map",
+        "url": "https://www.google.com/maps", "here": "https://www.google.com/maps/@{here},16z"
       },
       {
-        "shape": "tile", "icon": "uber", "label": "Drive",
+        "shape": "row", "icon": "search", "label": "Search nearby",
+        "url": "https://www.google.com/maps/search/?api=1", "parameter": "query",
+        "here": "https://www.google.com/maps/search/{text}/@{here},15z",
+        "prompt": "A place, or what you need, such as coffee."
+      },
+      {
+        "shape": "row", "icon": "uber", "label": "Drive",
         "url": "https://www.google.com/maps/dir/?api=1&travelmode=driving", "parameter": "destination", "from": "origin",
         "prompt": "Where to? A place, street or postcode."
       },
       {
-        "shape": "tile", "icon": "person", "label": "Walk",
+        "shape": "row", "icon": "person", "label": "Walk",
         "url": "https://www.google.com/maps/dir/?api=1&travelmode=walking", "parameter": "destination", "from": "origin",
         "prompt": "Where to? A place, street or postcode."
       },
@@ -112,8 +121,7 @@
         "shape": "row", "icon": "train", "label": "Train or bus",
         "url": "https://www.google.com/maps/dir/?api=1&travelmode=transit", "parameter": "destination", "from": "origin",
         "prompt": "Where to? A place, street or postcode."
-      },
-      { "shape": "row", "icon": "map", "label": "Map", "url": "https://www.google.com/maps" }
+      }
     ]
   },
   {

@@ -756,6 +756,7 @@ static void check_web(void)
     snprintf(addr.sun_path, sizeof addr.sun_path, "%s/s", dir);
     CHECK(listener >= 0 && !bind(listener, (struct sockaddr *)&addr, sizeof addr) && !listen(listener, 1));
     const char *path = addr.sun_path;
+    char said[16];
 #define KEY(k) handle_key(&s, k, now)
 #define TICK(ms) web_update(&s, path, false, now += (ms))
 #define ACCEPT() do { \
@@ -843,6 +844,61 @@ static void check_web(void)
     }
     web_stop();
 
+    // Maps starts where the phone is. If the phone finds out later, it starts
+    // again, unless somebody uses the map already.
+    fake_placed = false;
+    s = (struct phone){ .page = TOOLS, .selection = tool_find("maps") };
+    CHECK(KEY(HS_OK) && !TICK(1) && web.fd >= 0);
+    ACCEPT();
+    CHECK(!strcmp(web_got(), "maps") && web_say("r", now) == WEB_SAME && *web_got() == 'v' && *web_got() == 'z');
+    CHECK(!strcmp(web_got(), "ohttps://www.google.com/maps") && os_next(&s, now) && !*web_got());
+    fake_place = (struct position){ .latitude = 53.4794, .longitude = -2.2453, .metres = 30 };
+    fake_placed = true;
+    CHECK(os_next(&s, now += 30000) && !strcmp(web_got(), "g53.479400 -2.245300 30"));
+    CHECK(*web_got() == 'v' && *web_got() == 'z');
+    CHECK(!strcmp(web_got(), "ohttps://www.google.com/maps/@53.479400,-2.245300,16z") && !*web_got());
+    CHECK(web_paint(1, WEB_PAGE_H, now) == WEB_SCREEN);
+    // A few steps are no news. A street further is, and never moves the map.
+    fake_place.latitude += 0.00005;
+    CHECK(os_next(&s, now += 30000) && !*web_got());
+    fake_place.latitude += 0.01;
+    CHECK(!KEY(HS_DIGIT_4) && *web_got() == HS_DIGIT_4);
+    CHECK(os_next(&s, now += 30000) && *web_got() == 'g' && !*web_got());
+    fake_place.age = 300000;
+    fake_place.latitude += 0.01;
+    CHECK(os_next(&s, now += 30000) && !*web_got());
+    // # zooms what the page can't zoom itself.
+    CHECK(!KEY(HS_HASH) && *web_got() == HS_HASH);
+    snprintf(said, sizeof said, "k%d 0", HS_HASH);
+    CHECK(web_say(said, now) == WEB_SAME && !strcmp(web_got(), "z85"));
+    web_stop();
+    close(web_peer);
+
+    // In Browser a page says its title, and its address for a password. Only a
+    // site that may know the place hears of it.
+    char site[40];
+    fake_place.age = 0;
+    web_app_choose(NULL);
+    s = (struct phone){ .page = TOOLS, .selection = tool_find("browser") };
+    CHECK(KEY(HS_OK) && s.page == APP);
+    web_app_start("https://login.example.org/in");
+    CHECK(!TICK(1) && web.fd >= 0);
+    ACCEPT();
+    CHECK(!strcmp(web_got(), "browser") && web_say("r", now) == WEB_SAME);
+    CHECK(*web_got() == 'v' && *web_got() == 'z' && *web_got() == 'o' && !strcmp(web_app_heading(site), "login.example.org"));
+    CHECK(web_say("u00\nhttps://login.example.org/in\nYour Bank", now) == WEB_SCREEN);
+    CHECK(!strcmp(web_app_heading(site), "Your Bank") && web_paint(1, WEB_PAGE_H, now) == WEB_SCREEN);
+    CHECK(web_say("es 40 60 0 0\n", now) == WEB_SCREEN && !strcmp(web_app_heading(site), "login.example.org"));
+    CHECK(web_say("e", now) == WEB_SCREEN && !strcmp(web_app_heading(site), "Your Bank"));
+    CHECK(os_next(&s, now += 30000) && !*web_got());
+    CHECK(web_say("qp", now) == WEB_SCREEN && KEY(HS_LEFT_SOFT) && !strcmp(web_got(), "a-1"));
+    CHECK(os_next(&s, now += 30000) && !*web_got());
+    CHECK(web_say("qp", now) == WEB_SCREEN && KEY(HS_OK) && !strcmp(web_got(), "a0"));
+    CHECK(os_next(&s, now += 30000) && *web_got() == 'g' && !*web_got());
+    fake_placed = false;
+    web_stop();
+    close(web_peer);
+
     // A call, the lid and the lock only hide a page, for a while.
     s = (struct phone){ .page = TOOLS, .selection = tool_find("whatsapp") };
     CHECK(KEY(HS_OK) && !TICK(1) && web.fd >= 0);    // straight to the chats
@@ -912,6 +968,7 @@ static void check_web(void)
 //   --keys ok ok +1500 =stopwatch. +n waits n ms and =name writes a frame.
 //   theme=2 changes a setting, sim=1 locks the SIM, and ring=07700900142 and
 //   text=07700900142 are an incoming call and a text.
+//   place=53.4794,-2.2453 is where the phone is.
 //   web=PATH joins a real browser host. From there +n waits in real time.
 static const char *web_host;
 static int64_t web_wait(struct phone *s, int ms)
@@ -966,6 +1023,8 @@ static int press_keys(char **word)
             if (!os_open(&s, tool_find(value + 1), now)) return 2;
         } else if (!strncmp(*word, "ring=", 5)) fake_phone_ring(value + 1);
         else if (!strncmp(*word, "text=", 5)) fake_phone_text(value + 1, "Are you on your way?");
+        else if (!strncmp(*word, "place=", 6))
+            fake_placed = sscanf(value + 1, "%lf,%lf", &fake_place.latitude, &fake_place.longitude) == 2;
         else if (!strncmp(*word, "sim=", 4)) fake_phone_sim(atoi(value + 1));
         else if (value) {
             *value = 0;

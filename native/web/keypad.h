@@ -17,6 +17,10 @@ bool web_keypad_press(struct web_keypad *state, WPEView *view, enum handset_key 
 void web_keypad_tab(WPEView *view, bool back, uint32_t now_ms);
 // One tap of a finger at a point in the view.
 void web_keypad_tap(WPEView *view, double x, double y, uint32_t now_ms);
+// One step of a finger that drags by dx, dy. Count up from 0. False after the last.
+bool web_keypad_drag(WPEView *view, double x, double y, double dx, double dy, int step, uint32_t now_ms);
+// One notch of a wheel at a point in the view. In zooms a map in, and scrolls up.
+void web_keypad_wheel(WPEView *view, double x, double y, bool in, uint32_t now_ms);
 // UTF-8 as keystrokes. \b deletes, \n is Return, \x1b is Escape,
 // and \x1c and \x1d move the caret.
 void web_keypad_type(WPEView *view, const char *text, uint32_t now_ms);

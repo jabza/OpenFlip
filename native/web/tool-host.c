@@ -7,6 +7,7 @@
 #include <glib-unix.h>
 #include <limits.h>
 #include <linux/capability.h>
+#include <math.h>
 #include <poll.h>
 #include <stdlib.h>
 #include <string.h>
@@ -64,7 +65,8 @@ static bool allowed(const char *uri)
 static bool permitted_key(uint8_t key)
 {
     return (key >= HS_UP && key <= HS_OK) || (key >= HS_DIGIT_0 && key <= HS_DIGIT_9) ||
-           (key >= HS_HOLD_0 && key <= HS_HOLD_9) || (profile != &offline && (key == WEB_SHOW || key == WEB_HIDE));
+           (key >= HS_HOLD_0 && key <= HS_HOLD_9) ||
+           (profile != &offline && (key == WEB_SHOW || key == WEB_HIDE || key == HS_STAR || key == HS_HASH));
 }
 
 // Documents a page creates for its own frames. They have no server of their
@@ -73,6 +75,36 @@ static bool local_frame(const char *uri)
 {
     return g_str_has_prefix(uri, "about:") || g_str_has_prefix(uri, "blob:https://") ||
            g_str_has_prefix(uri, "data:");
+}
+
+// The only permission there is: to know where the phone is. Google Maps and
+// Uber have it from tools.json. In Browser the owner answers once for each site.
+enum consent { REFUSE, ASK, ALLOW };
+static struct { char *site; bool yes; } located;
+
+static char *origin(const char *uri)
+{
+    return uri && g_str_has_prefix(uri, "https://") ? g_strndup(uri, 8 + strcspn(uri + 8, "/?#")) : NULL;
+}
+
+static enum consent may_locate(const char *site)
+{
+    g_autofree char *address = site ? g_strconcat(site, "/", NULL) : NULL;
+    if (!address || profile == &offline || profile == &saved || !allowed(address)) return REFUSE;
+    if (profile != &browser) return profile->location ? ALLOW : REFUSE;
+    return g_strcmp0(site, located.site) ? ASK : located.yes ? ALLOW : REFUSE;
+}
+
+// Latitude, longitude and metres.
+static bool place_parse(const char *text, double out[static 3])
+{
+    char *end = (char *)text;
+    for (int i = 0; i < 3; ++i) {
+        const char *from = end;
+        out[i] = g_ascii_strtod(from, &end);
+        if (end == from) return false;
+    }
+    return !*end && fabs(out[0]) <= 90 && fabs(out[1]) <= 180 && out[2] >= 0 && out[2] < 1e7;
 }
 
 // Linux reports the full length on MSG_TRUNC, so an oversized packet cannot
@@ -451,6 +483,46 @@ static void show(bool visible)
     if (hidden) budget_timer = g_timeout_add_seconds(3, check_budget, NULL);
 }
 
+// Where the phone is, as the shell says. A page waits for an answer no longer
+// than this. If the place is found later, the page hears of it then.
+enum { PLACE_WAIT_S = 20 };
+static WebKitGeolocationManager *places;
+static WebKitGeolocationPosition *place;
+static guint place_timer;
+
+static gboolean place_missing(gpointer unused)
+{
+    (void)unused;
+    place_timer = 0;
+    webkit_geolocation_manager_failed(places, "Not found yet");
+    return G_SOURCE_REMOVE;
+}
+
+static gboolean place_wanted(WebKitGeolocationManager *manager, gpointer data)
+{
+    (void)data;
+    if (place) webkit_geolocation_manager_update_position(manager, place);
+    else if (!place_timer) place_timer = g_timeout_add_seconds(PLACE_WAIT_S, place_missing, NULL);
+    return TRUE;
+}
+
+static void place_unwanted(WebKitGeolocationManager *manager, gpointer data)
+{
+    (void)manager; (void)data;
+    g_clear_handle_id(&place_timer, g_source_remove);
+}
+
+static bool place_set(const char *text)
+{
+    double at[3];
+    if (!place_parse(text, at)) return false;
+    g_clear_pointer(&place, webkit_geolocation_position_free);
+    place = webkit_geolocation_position_new(at[0], at[1], at[2]);
+    g_clear_handle_id(&place_timer, g_source_remove);
+    webkit_geolocation_manager_update_position(places, place);
+    return true;
+}
+
 static void wait_for_answer(void);
 static void cleared(GObject *manager, GAsyncResult *result, gpointer data)
 {
@@ -509,6 +581,7 @@ static bool command(const char *text)
         answer((int)number);
         return true;
     case 'd': return perform(value);
+    case 'g': return place_set(value);
     default: return false;
     }
 }
@@ -539,15 +612,43 @@ static void landed(GObject *view, GAsyncResult *result, gpointer data)
     step_done();
 }
 
+static void tell_key(int key, uint32_t age)
+{
+    tell(g_strdup_printf("k%d %u", key, age));
+}
+
+// On a map 2, 4, 6 and 8 pull in what lies there, and * and # zoom.
+static struct { double x, y, dx, dy; int step; } drag;
+static gboolean drag_on(gpointer unused)
+{
+    (void)unused;
+    if (web_keypad_drag(surface(), drag.x, drag.y, drag.dx, drag.dy, drag.step++, milliseconds())) return G_SOURCE_CONTINUE;
+    step_done();
+    return G_SOURCE_REMOVE;
+}
+
 static void stepped(GObject *view, GAsyncResult *result, gpointer data)
 {
     enum handset_key key = GPOINTER_TO_INT(data);
     g_autoptr(JSCValue) value = webkit_web_view_evaluate_javascript_finish(WEBKIT_WEB_VIEW(view), result, NULL);
     g_autofree char *answer = value && jsc_value_is_string(value) ? jsc_value_to_string(value) : NULL;
-    double x, y;
+    double x, y, zoom = webkit_web_view_get_zoom_level(WEBKIT_WEB_VIEW(view));
+    bool point = answer && sscanf(answer, "%lf %lf", &x, &y) == 2;
     if (hidden) ;
-    else if (key == HS_OK && answer && sscanf(answer, "%lf %lf", &x, &y) == 2) {
-        double zoom = webkit_web_view_get_zoom_level(WEBKIT_WEB_VIEW(view));
+    else if (key == HS_STAR || key == HS_HASH) {
+        if (point) web_keypad_wheel(surface(), x * zoom, y * zoom, key == HS_HASH, milliseconds());
+        else tell_key(key, 0);
+    }
+    else if (key >= HS_DIGIT_0 && point) {
+        drag.x = x * zoom;
+        drag.y = y * zoom;
+        drag.dx = key == HS_DIGIT_4 ? WEB_WIDTH / 3 : key == HS_DIGIT_6 ? -WEB_WIDTH / 3 : 0;
+        drag.dy = key == HS_DIGIT_2 ? WEB_WIDTH / 3 : key == HS_DIGIT_8 ? -WEB_WIDTH / 3 : 0;
+        drag.step = 0;
+        g_timeout_add(16, drag_on, NULL);
+        return;
+    }
+    else if (key == HS_OK && point) {
         web_keypad_tap(surface(), x * zoom, y * zoom, milliseconds());
         steps.tapped = true;
         webkit_web_view_call_async_javascript_function(WEBKIT_WEB_VIEW(view), "return openflip.landed()", -1,
@@ -568,23 +669,26 @@ static void step_next(void)
 {
     static const char *const script[] = {
         [HS_UP] = "openflip.move(0,-1)", [HS_DOWN] = "openflip.move(0,1)",
-        [HS_LEFT] = "openflip.move(-1,0)", [HS_RIGHT] = "openflip.move(1,0)", [HS_OK] = "openflip.target()"
+        [HS_LEFT] = "openflip.move(-1,0)", [HS_RIGHT] = "openflip.move(1,0)", [HS_OK] = "openflip.target()",
+        [HS_DIGIT_2] = "openflip.drag()", [HS_DIGIT_4] = "openflip.drag()", [HS_DIGIT_6] = "openflip.drag()",
+        [HS_DIGIT_8] = "openflip.drag()", [HS_STAR] = "openflip.drag()", [HS_HASH] = "openflip.drag()"
     };
     while (steps.count) {
         int key = steps.keys[0].key;
-        bool step = key < (int)G_N_ELEMENTS(script) && script[key];
-        // Most fields have the focus before the tap is over.
-        if (step ? steps.busy || strokes : steps.busy && !(steps.tapped && keypad.field)) return;
+        // In a field the number keys are letters. Most fields have the focus
+        // before the tap on them is over.
+        bool letter = keypad.field && key >= HS_DIGIT_0 && key != HS_STAR && key != HS_HASH;
+        if (steps.busy && !(letter && steps.tapped)) return;
         // The shell has to hear of the field before it gets a key for it.
-        if (!step && field_timer) return;
+        if (letter ? field_timer != 0 : strokes != 0) return;
         uint32_t age = milliseconds() - steps.keys[0].at;
         memmove(steps.keys, steps.keys + 1, (size_t)--steps.count * sizeof *steps.keys);
-        if (step) {
+        if (letter && online()) tell_key(key, age);
+        else if (letter || key >= (int)G_N_ELEMENTS(script) || !script[key]) key_press(key);
+        else {
             steps.busy = true;
             webkit_web_view_evaluate_javascript(web, script[key], -1, WORLD, NULL, NULL, stepped, GINT_TO_POINTER(key));
         }
-        else if (online() && keypad.field) tell(g_strdup_printf("k%d %u", key, age));
-        else key_press(key);
     }
 }
 
@@ -853,17 +957,42 @@ static WebKitWebView *deny_window(WebKitWebView *view, WebKitNavigationAction *a
     return NULL;
 }
 
-static gboolean deny_permission(WebKitWebView *view, WebKitPermissionRequest *request, gpointer data)
+static WebKitPermissionRequest *locating;
+
+static void located_done(int choice)
 {
-    (void)view; (void)data;
-    webkit_permission_request_deny(request);
+    g_autoptr(WebKitPermissionRequest) request = g_steal_pointer(&locating);
+    located.yes = !choice;
+    if (located.yes) webkit_permission_request_allow(request);
+    else webkit_permission_request_deny(request);
+}
+
+static gboolean permission(WebKitWebView *view, WebKitPermissionRequest *request, gpointer data)
+{
+    (void)data;
+    g_autofree char *site = origin(webkit_web_view_get_uri(view));
+    enum consent consent = WEBKIT_IS_GEOLOCATION_PERMISSION_REQUEST(request) ? may_locate(site) : REFUSE;
+    if (consent == ALLOW) webkit_permission_request_allow(request);
+    else if (consent == REFUSE) webkit_permission_request_deny(request);
+    else {
+        answer(-1);
+        g_free(located.site);
+        located.site = g_steal_pointer(&site);
+        located.yes = false;
+        locating = g_object_ref(request);
+        ask(g_strdup("qp"), located_done);
+    }
     return TRUE;
 }
 
-static gboolean deny_query(WebKitWebView *view, WebKitPermissionStateQuery *query, gpointer data)
+static gboolean permission_query(WebKitWebView *view, WebKitPermissionStateQuery *query, gpointer data)
 {
     (void)view; (void)data;
-    webkit_permission_state_query_finish(query, WEBKIT_PERMISSION_STATE_DENIED);
+    bool where = !g_strcmp0(webkit_permission_state_query_get_name(query), "geolocation");
+    g_autofree char *site = webkit_security_origin_to_string(webkit_permission_state_query_get_security_origin(query));
+    enum consent consent = where ? may_locate(site) : REFUSE;
+    webkit_permission_state_query_finish(query, consent == ALLOW ? WEBKIT_PERMISSION_STATE_GRANTED :
+        consent == ASK ? WEBKIT_PERMISSION_STATE_PROMPT : WEBKIT_PERMISSION_STATE_DENIED);
     return TRUE;
 }
 
@@ -974,6 +1103,9 @@ static WebKitWebContext *new_context(void)
     webkit_memory_pressure_settings_set_kill_threshold(memory, 1.0);
     WebKitWebContext *context = g_object_new(WEBKIT_TYPE_WEB_CONTEXT, "memory-pressure-settings", memory, NULL);
     webkit_web_context_set_cache_model(context, WEBKIT_CACHE_MODEL_DOCUMENT_BROWSER);
+    places = webkit_web_context_get_geolocation_manager(context);
+    g_signal_connect(places, "start", G_CALLBACK(place_wanted), NULL);
+    g_signal_connect(places, "stop", G_CALLBACK(place_unwanted), NULL);
     return context;
 }
 
@@ -1115,8 +1247,8 @@ int main(int argc, char **argv)
     g_signal_connect(view, "load-failed-with-tls-errors", G_CALLBACK(tls_failed), &profile);
     g_signal_connect(view, "web-process-terminated", G_CALLBACK(terminated), &profile);
     g_signal_connect(view, "create", G_CALLBACK(deny_window), &profile);
-    g_signal_connect(view, "permission-request", G_CALLBACK(deny_permission), &profile);
-    g_signal_connect(view, "query-permission-state", G_CALLBACK(deny_query), &profile);
+    g_signal_connect(view, "permission-request", G_CALLBACK(permission), &profile);
+    g_signal_connect(view, "query-permission-state", G_CALLBACK(permission_query), &profile);
     g_signal_connect(view, "authenticate", G_CALLBACK(deny_auth), &profile);
     g_signal_connect(view, "run-file-chooser", G_CALLBACK(deny_file), &profile);
     g_signal_connect(view, "script-dialog", G_CALLBACK(script_dialog), &profile);

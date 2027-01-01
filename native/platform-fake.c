@@ -85,6 +85,13 @@ void alert_play(enum alert alert)
 void alert_stop(void) { fake_alert = ALERT_NONE; }
 bool fake_torch;
 void torch_set(bool on) { fake_torch = on; }
+bool fake_placed;
+struct position fake_place;
+bool place_get(struct position *out)
+{
+    if (fake_placed) *out = fake_place;
+    return fake_placed;
+}
 void wake_at(int64_t wall_ms) { fake_wake = wall_ms; }
 
 void random_bytes(void *out, int size)

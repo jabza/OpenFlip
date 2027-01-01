@@ -3,6 +3,7 @@
 #include "address.h"
 #include "../platform.h"
 #include "../ui.h"
+#include <math.h>
 #include <stdlib.h>
 
 #define COUNT(a) ((int)(sizeof(a) / sizeof((a)[0])))
@@ -10,7 +11,8 @@ enum {
     BOOKMARKS = 24, ZOOMS = 16, ROWS = 400, TITLE_MAX = 96, FIELD_MAX = 1000,
     BAR_H = 60, GRID_H = 110,     // typing below a page, and the symbols under it
     ENTER_MS = 400,
-    SETTLE_MS = 900               // the page's own changes wait this long while typing
+    SETTLE_MS = 900,              // the page's own changes wait this long while typing
+    PLACE_MS = 1000, PLACE_NEW = 60000, NEAR_M = 300
 };
 enum over { NOTHING, ENTRY, MENU, QUESTION, PROBLEM, NOTE, KEYS, CLEAR };
 enum { ACTIONS = 8 };
@@ -47,6 +49,15 @@ static char entry_to[FIELD_MAX];    // where to go, while the editor asks where 
 static struct { bool focused, typing, more, secret, later; char kind; int bottom; int64_t typed_at, left_at, enter_at; } field;
 static char reported[FIELD_MAX];
 static int reported_at;
+
+// Where the phone is. A tool's file says if it may know. In Browser each site
+// asks. Only a page that is on the screen is told.
+static struct {
+    char site[40];              // the last one in Browser that was allowed to know
+    bool used, told, touched;   // for the page that is open
+    struct position at, last;      // where the page opened, and what it was told last
+    int64_t next;
+} here;
 
 static const struct web_action search_action = {
     .shape = WEB_FIELD, .icon = UI_ICON_SEARCH, .label = "Search or address",
@@ -185,6 +196,7 @@ static void page_open(const char *address)
     on_page = loading = true;
     painted = asked = full = can_back = can_forward = false;
     escape.sent = false;
+    here.touched = false;
     progress = drawn_progress = 0;
     over = NOTHING;
     field_close();
@@ -347,6 +359,15 @@ static void front_draw(void)
     ui_keys("Back", "Open", "Options");
 }
 
+// The address of an action, around the place where the phone was last.
+static const char *action_url(const struct web_action *a, const char *words)
+{
+    static char address[WEB_URL_MAX];
+    here.used = a->here && place_get(&here.at) &&
+                address_here(address, sizeof address, a->here, here.at.latitude, here.at.longitude, words);
+    return here.used ? address : a->url;
+}
+
 static void entry_open(const struct web_action *a)
 {
     entry = a;
@@ -369,7 +390,7 @@ static void choose(struct item item)
         over = NOTHING;
     }
     else {
-        page_open(a->url);
+        page_open(action_url(a, ""));
         opened = item.index;
     }
 }
@@ -422,7 +443,11 @@ static bool entry_done(void)
     else if (!entry->url) valid = address_typed(address, sizeof address, text);
     else if (entry->phone)
         valid = address_phone(number, text) && address_query(address, sizeof address, entry->url, entry->parameter, number);
-    else valid = *text && address_query(address, sizeof address, entry->url, entry->parameter, text);
+    else {
+        const char *to = *text ? action_url(entry, text) : entry->url;
+        if (here.used) valid = snprintf(address, sizeof address, "%s", to) > 0;
+        else valid = *text && address_query(address, sizeof address, entry->url, entry->parameter, text);
+    }
     if (valid) {
         opened = -1;
         page_open(address);
@@ -432,7 +457,10 @@ static bool entry_done(void)
 
 static void entry_draw(void)
 {
-    const char *prompt = *entry_to ? "Where from? Leave this empty to choose on the page." : entry->prompt;
+    struct position p;
+    bool found = place_get(&p) && p.age <= PLACE_NEW;
+    const char *prompt = !*entry_to ? entry->prompt : found ? "Where from? Leave this empty to start where you are."
+                                                            : "Where from? Leave this empty to choose on the page.";
     ui_title(!entry->url ? "Browser" : *entry_to ? "From" : entry->label);
     ui_editor_draw(&editor, UI_TOP + 12, 40);
     ui_editor_hint(&editor, UI_TOP + 60);
@@ -544,6 +572,7 @@ static bool question_key(enum handset_key key)
     }
     if (kind != 'o') {
         if (key != HS_OK) return false;
+        if (kind == 'p') address_site(url, here.site, sizeof here.site);
         if (kind != 'l') { answer(0); return true; }
         // Another site gets Browser's own storage, never this tool's session.
         char address[WEB_URL_MAX];
@@ -593,6 +622,10 @@ static void question_draw(void)
     } else if (kind == 'u') {
         ui_confirm(UI_ICON_WARNING, "Leave this page?", "Changes that you made may be lost.");
         ui_keys("Back", "Leave", NULL);
+    } else if (kind == 'p') {
+        snprintf(line, sizeof line, "%s wants to know where this phone is.", site);
+        ui_confirm(UI_ICON_MAP, "Share your location?", line);
+        ui_keys("No", "Share", NULL);
     } else {
         ui_title(site);
         int h = ui_para_height(UI_W - 2*UI_PAD, UI_BODY, question), room = UI_BOTTOM - UI_TOP - 16;
@@ -765,6 +798,7 @@ static bool page_key(enum handset_key key, int64_t now, bool *leave)
     }
     if (!painted) return false;
     escape.sent = false;
+    here.touched = true;
     if (field.typing) return field_key(key, now);
     if (key == HS_RIGHT_SOFT) {
         over = MENU;
@@ -781,8 +815,7 @@ static bool page_key(enum handset_key key, int64_t now, bool *leave)
         field_open();
         return field_key(key, now) || true;
     }
-    if (key == HS_STAR || key == HS_HASH) { zoom_step(key == HS_HASH ? 1 : -1); return false; }
-    if ((key >= HS_UP && key <= HS_OK) || number) page_send(key);
+    if ((key >= HS_UP && key <= HS_OK) || number || key == HS_STAR || key == HS_HASH) page_send(key);
     return false;
 }
 
@@ -836,8 +869,8 @@ static void page_draw(void)
 static void keys_draw(void)
 {
     static const char *const help[][2] = {
-        { "Arrows", "Move to links" }, { "Centre", "Open or write" }, { "2  8", "Scroll" },
-        { "4  6", "Scroll sideways" }, { "Hold 2  8", "Top, end" }, { "*  #", "Smaller, larger" },
+        { "Arrows", "Move to links" }, { "Centre", "Open or write" }, { "2  8", "Scroll, move a map" },
+        { "4  6", "The same sideways" }, { "Hold 2  8", "Top, end" }, { "*  #", "Smaller, larger" },
         { "Back", "Previous page" }
     };
     ui_title("Keys");
@@ -924,9 +957,44 @@ static enum app_action key(enum handset_key k, int64_t now)
     return leave ? APP_BACK : changed ? APP_DRAW : APP_IGNORED;
 }
 
+static double apart(const struct position *a, const struct position *b)
+{
+    double north = (a->latitude - b->latitude) * 111320;
+    double east = (a->longitude - b->longitude) * 111320 * cos(a->latitude * 0.0174533);
+    return sqrt(north * north + east * east);
+}
+
+// Tells the page where the phone is, for as long as it may know.
+static int64_t place_tick(int64_t now)
+{
+    char site[40];
+    struct position p;
+    if (!on_page || !ready || over == PROBLEM) return APP_IDLE;
+    if (tool ? !tool->location : !*here.site || strcmp(here.site, address_site(url, site, sizeof site))) return APP_IDLE;
+    if (now < here.next) return here.next;
+    here.next = now + PLACE_MS;
+    // An old place is only good for where a map starts.
+    if (!place_get(&p) || p.age > PLACE_NEW) return here.next;
+    here.next = now + 5 * PLACE_MS;
+    if (here.told && apart(&p, &here.last) < 10) return here.next;
+    char line[80];
+    snprintf(line, sizeof line, "%.6f %.6f %.0f", p.latitude, p.longitude, (double)p.metres);
+    here.told = send_text('g', line);
+    here.last = p;
+    // The map opened before the phone knew, or far from here. Start again,
+    // unless somebody is using it already.
+    if (opened >= 0 && tool && tool->actions[opened].here && !here.touched && (!here.used || apart(&p, &here.at) > NEAR_M)) {
+        int action = opened;
+        page_open(action_url(&tool->actions[opened], ""));
+        opened = action;
+        return now;
+    }
+    return here.next;
+}
+
 static int64_t next(int64_t now)
 {
-    int64_t wake = APP_IDLE;
+    int64_t wake = place_tick(now);
     if (!editing()) return wake;
     static char before[FIELD_MAX];
     strcpy(before, text);
@@ -937,8 +1005,9 @@ static int64_t next(int64_t now)
         return now;
     }
     if (over != ENTRY) field_settle(now);
-    if (ui_editor_due(&editor)) wake = ui_editor_due(&editor);
-    else if (over != ENTRY && field.later) wake = field.typed_at + SETTLE_MS;
+    int64_t due = ui_editor_due(&editor);
+    if (!due && over != ENTRY && field.later) due = field.typed_at + SETTLE_MS;
+    if (due && due < wake) wake = due;
     if (over != ENTRY && field.enter_at && field.enter_at + ENTER_MS < wake) wake = field.enter_at + ENTER_MS;
     return wake;
 }
@@ -956,6 +1025,7 @@ static void closed(void)
     if (over == QUESTION) answer(-1);
     over = NOTHING;
     from.set = false;
+    *here.site = 0;
 }
 
 const struct app web_app = { .name = "Web", .key = key, .draw = draw, .next = next, .typing = typing, .close = closed };
@@ -1036,7 +1106,8 @@ bool web_app_message(const char *packet, size_t size, int64_t now)
     char *body = copy + 1, *line = strchr(body, '\n');
     if (*copy == 'r') {
         ready = true;
-        asked = false;
+        asked = here.told = false;
+        here.next = 0;
         page_ask();
         return false;
     }
@@ -1071,7 +1142,9 @@ bool web_app_message(const char *packet, size_t size, int64_t now)
     }
     case 'k': {
         int key, age;
-        if (sscanf(body, "%d %d", &key, &age) != 2 || age < 0 || !field.focused || over != NOTHING) return false;
+        if (sscanf(body, "%d %d", &key, &age) != 2 || age < 0 || over != NOTHING) return false;
+        if (key == HS_STAR || key == HS_HASH) { zoom_step(key == HS_HASH ? 1 : -1); return false; }
+        if (!field.focused) return false;
         if (!(key >= HS_DIGIT_0 && key <= HS_DIGIT_9) && !(key >= HS_HOLD_0 && key <= HS_HOLD_9)) return false;
         // The time it was pressed tells a second letter from a second try.
         return page_key(key, now - age, &(bool){false});

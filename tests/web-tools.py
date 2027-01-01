@@ -34,6 +34,12 @@ def changed(position=0, **values):
 
 
 compile_registry([wiki, dict(wiki, id="reader", name="Reader")], icons)
+# Only a tool that may know the place can start there.
+near = dict(wiki, location=True, actions=[dict(wiki["actions"][0], here="https://en.wikipedia.org/wiki/@{here},{text}")])
+assert ".location = true" in compile_registry([near], icons) and "@{here},{text}" in compile_registry([near], icons)
+reject([dict(near, location=False)])
+for here in ("https://en.wikipedia.org/wiki/{text}", "https://en.wikipedia.org/wiki/{here}", "https://example.org/{here}{text}"):
+    reject([dict(near, actions=[dict(near["actions"][0], here=here)])])
 reject([])
 reject([wiki, wiki])
 for key, value in (("id", "browser"), ("id", "offline"), ("id", "Wiki"), ("name", "Browser"), ("zoom", 20),
