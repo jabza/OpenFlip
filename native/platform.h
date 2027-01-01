@@ -1,0 +1,24 @@
+// The few things native Tools need from the system. platform.c is the phone.
+// platform-fake.c keeps everything in memory for the PC and the browser.
+#pragma once
+
+#include <stdbool.h>
+#include <stdint.h>
+
+// Wall clock in ms since 1970 for a monotonic time, or 0 if it isn't set.
+// Use localtime_r and mktime for anything shown or chosen in local time.
+int64_t wall_clock(int64_t now);
+
+// Small private files, such as the list of alarms. A save replaces the whole
+// file or, after a power cut, leaves the old one. Load returns the size, or -1.
+int store_load(const char *name, void *data, int size);
+bool store_save(const char *name, const void *data, int size);
+
+// Sound and vibration, in order of priority. One plays at a time. Ring, alarm
+// and timer repeat until they are stopped. A message plays once.
+enum alert { ALERT_NONE, ALERT_MESSAGE, ALERT_TIMER, ALERT_ALARM, ALERT_RING };
+void alert_play(enum alert alert);
+void alert_stop(void);
+
+// Wake the phone from standby at this wall time. One pending time, 0 clears.
+void wake_at(int64_t wall_ms);
