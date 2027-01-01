@@ -1,4 +1,5 @@
 #include "os.h"
+#include "cellular.h"
 #include "home.h"
 #include "lock.h"
 #include "notices.h"
@@ -31,6 +32,7 @@ int64_t os_now(void) { return last_now; }
 static void apply(enum setting id, int value)
 {
     if (id == SET_time_zone) home_zone(value);
+    cellular_setting(id, value);
 }
 
 void os_init(void)
@@ -61,7 +63,8 @@ bool os_tick(struct phone *s, int64_t now)
 {
     phone = s;
     last_now = now;
-    bool changed = calls_tick(now) || s->call != calls_state();
+    bool changed = cellular_tick(now);
+    changed |= calls_tick(now) || s->call != calls_state();
     s->call = calls_state();
     for (int i = 0; i < COUNT(background); ++i) if (background[i].tick) background[i].tick(now);
     changed |= notices_tick(s, now);

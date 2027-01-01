@@ -177,12 +177,12 @@ bool records_set(struct records *r, const char *key, const char *value)
     return RUN(r, "INSERT OR REPLACE INTO settings VALUES(?,?)", "ss", key, value);
 }
 
-void records_get(struct records *r, const char *key, char *out, int size)
+bool records_get(struct records *r, const char *key, char *out, int size)
 {
     sqlite3_stmt *query = ask(r, "SELECT value FROM settings WHERE key=?", "s", key);
     *out = 0;
     if (row(query)) copy(out, size, query, 0);
-    finish(r, query);
+    return finish(r, query);
 }
 
 bool records_contact_save(struct records *r, const struct contact *c)

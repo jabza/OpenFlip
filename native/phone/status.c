@@ -11,7 +11,7 @@
 
 static const struct status unknown = {
     .modem = UNKNOWN, .sim = UNKNOWN, .registration = UNKNOWN, .signal = UNKNOWN,
-    .tries = UNKNOWN, .power = UNKNOWN
+    .tries = UNKNOWN, .power = UNKNOWN, .country = UNKNOWN
 };
 
 int64_t now_ms(void)
@@ -61,6 +61,13 @@ bool registered(const struct service *s)
 {
     int code = s->current.registration;
     return code == 1 || code == 5 || code == 9 || code == 10;
+}
+
+// The first three digits of a network's code. 234 is the United Kingdom.
+static int country(const char *code)
+{
+    size_t n = strspn(code, "0123456789");
+    return (n == 5 || n == 6) && !code[n] ? (code[0] - '0') * 100 + (code[1] - '0') * 10 + code[2] - '0' : UNKNOWN;
 }
 
 static int quality(unsigned percent, int recent)
@@ -147,7 +154,7 @@ static int status_append(sd_bus_message *m, const struct service *s)
 static int detail_append(sd_bus_message *m, const struct service *s)
 {
     return sd_bus_message_append(m, PHONE_DETAIL, s->radio, s->current.blocked, s->current.tries,
-                                 s->data_state, s->current.operator_name, s->emergency);
+                                 s->data_state, s->current.operator_name, s->emergency, s->current.country);
 }
 
 int answer(sd_bus_message *m, struct service *s, append_fn *append)
@@ -199,7 +206,7 @@ static void publish(struct service *s, const struct status *value, bool owner_ch
     if (owner_changed || old.modem != value->modem || old.sim != value->sim ||
         old.registration != value->registration || old.signal != value->signal)
         announce(s, "StatusChanged", status_append);
-    if (old.blocked != value->blocked || old.tries != value->tries ||
+    if (old.blocked != value->blocked || old.tries != value->tries || old.country != value->country ||
         strcmp(old.operator_name, value->operator_name)) detail_changed(s);
 }
 
@@ -315,18 +322,18 @@ static int set_unlock(sd_bus_message *m, void *data, sd_bus_error *error)
 
 // Reader. One question at a time, and another round if something changed.
 
-enum { DISCOVER, STATE, CARD, LOCK, REGISTRATION, SIGNAL, OPERATOR, POWER, RETRIES, EMERGENCY, COMPLETE };
+enum { DISCOVER, STATE, CARD, LOCK, REGISTRATION, SIGNAL, OPERATOR, COUNTRY, POWER, RETRIES, EMERGENCY, COMPLETE };
 static const struct { const char *interface, *name; } properties[] = {
     [STATE] = {MODEM, "State"}, [CARD] = {MODEM, "Sim"}, [LOCK] = {MODEM, "UnlockRequired"},
     [REGISTRATION] = {CELL, "RegistrationState"}, [SIGNAL] = {MODEM, "SignalQuality"},
-    [OPERATOR] = {CELL, "OperatorName"}, [POWER] = {MODEM, "PowerState"},
+    [OPERATOR] = {CELL, "OperatorName"}, [COUNTRY] = {CELL, "OperatorCode"}, [POWER] = {MODEM, "PowerState"},
     [RETRIES] = {MODEM, "UnlockRetries"}, [EMERGENCY] = {SIM, "EmergencyNumbers"}
 };
 
 static bool needed(const struct service *s, int stage)
 {
     switch (stage) {
-    case REGISTRATION: case SIGNAL: case OPERATOR: return s->next.modem == PHONE_MODEM_ENABLED;
+    case REGISTRATION: case SIGNAL: case OPERATOR: case COUNTRY: return s->next.modem == PHONE_MODEM_ENABLED;
     case RETRIES: return s->next.sim == PHONE_SIM_LOCKED;
     case EMERGENCY: return *s->card;
     default: return true;
@@ -387,6 +394,9 @@ static void read_property(struct service *s, sd_bus_message *m)
     case OPERATOR:
         if (sd_bus_message_read(m, "v", "s", &str) > 0)
             snprintf(s->next.operator_name, sizeof s->next.operator_name, "%s", str);
+        break;
+    case COUNTRY:
+        if (sd_bus_message_read(m, "v", "s", &str) > 0) s->next.country = country(str);
         break;
     case POWER:
         if (sd_bus_message_read(m, "v", "u", &u) > 0) s->next.power = u;
@@ -646,6 +656,8 @@ static int self_test(void)
         modem_state(8) != PHONE_MODEM_ENABLED || modem_state(99) != UNKNOWN ||
         sim_state(1, 2) != PHONE_SIM_LOCKED || sim_state(1, 1) != PHONE_SIM_READY ||
         sim_state(UNKNOWN, 1) != UNKNOWN || registration(4) != UNKNOWN || registration(11) != 11 ||
+        country("23415") != 234 || country("310260") != 310 || country("") != UNKNOWN ||
+        country("234") != UNKNOWN || country("23 15") != UNKNOWN ||
         quality(0, 1) || quality(80, 0) != UNKNOWN || quality(101, 1) != UNKNOWN ||
         !is_code("1234", 4) || is_code("123", 4) || is_code("12345678", 9) || is_code("12a4", 4) ||
         read_time("2027-01-01T10:30:00+05:30", &offset) != 1798779600000 || offset != 330 ||

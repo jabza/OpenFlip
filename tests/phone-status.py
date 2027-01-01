@@ -51,6 +51,7 @@ class Fake:
             (cell, "RegistrationState"): dbus.UInt32(5),
             (modem, "SignalQuality"): dbus.Struct((dbus.UInt32(78), dbus.Boolean(True))),
             (cell, "OperatorName"): dbus.String("Tele Demo"),
+            (cell, "OperatorCode"): dbus.String("23415"),
             # Already silent, or the service would see to that. Its radio is off.
             (modem, "PowerState"): dbus.UInt32(2),
             (mm + ".Sim", "EmergencyNumbers"): dbus.Array([], signature="s"),
@@ -313,7 +314,6 @@ with tempfile.TemporaryDirectory() as directory:
         unit = (units / "openflip-phone.service").read_text().splitlines()
         assert "User=openflip-phone" in unit and "Group=openflip-phone" in unit
         assert "StateDirectoryMode=0750" in unit and "UMask=0027" in unit
-        assert "SupplementaryGroups=openflip-phone" in (units / "openflip.service").read_text().splitlines()
         assert not list((image / "usr/share/dbus-1/system-services").iterdir())
         assert not list(image.rglob("*ModemManager*"))
     else:
@@ -321,6 +321,10 @@ with tempfile.TemporaryDirectory() as directory:
         (settings / "system.d").mkdir(parents=True)
         shutil.copy("/usr/share/dbus-1/system.conf", settings)
         shutil.copy(repo / "native/phone/org.openflip.Phone1.conf", settings / "system.d")
+    shell = (repo / "board/nokia-beatles/units/openflip.service").read_text().splitlines()
+    for line in ("SupplementaryGroups=openflip-phone", "StateDirectory=openflip/shell", "StateDirectoryMode=0700",
+                 "UMask=0077", "CapabilityBoundingSet=CAP_SYS_TIME", "NoNewPrivileges=yes"):
+        assert line in shell, line
     # qemu-user does not emulate SO_PEERGROUPS length negotiation correctly.
     # Exercise the same service source with native Linux D-Bus sockets here.
     native = temp / "host-phone"

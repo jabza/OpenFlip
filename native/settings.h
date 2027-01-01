@@ -63,5 +63,6 @@ int setting_find(const char *name);              // -1 if there is none
 void setting_set(enum setting id, int value);   // clamps, saves, then tells the listener
 void settings_load(void);
 void settings_reset(void);
+extern bool settings_loading;  // Load or reset is telling the listener, not the owner
 // One listener: the shell. Called after load for every setting, then per change.
 void settings_listen(void (*changed)(enum setting id, int value));

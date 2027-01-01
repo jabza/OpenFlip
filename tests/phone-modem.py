@@ -27,6 +27,8 @@ REPO = Path(__file__).resolve().parents[1]
 SERVICE = [REPO / f"native/phone/{name}.c" for name in
            ("status", "calls", "texts", "store", "data", "device", "records", "match")]
 LINK = [REPO / f"native/phone/{name}.c" for name in ("link", "records", "match")]
+# Settings are the shell's. Its clock only pretends here.
+SHELL = [REPO / f"native/{name}.c" for name in ("cellular", "settings", "files", "platform-fake")]
 PHONE, PHONE_PATH = "org.openflip.Phone1", "/org/openflip/Phone1"
 DEVICE, DEVICE_PATH = "org.openflip.Device1", "/org/openflip/Device1"
 MM, ROOT = "org.freedesktop.ModemManager1", "/org/freedesktop/ModemManager1"
@@ -62,12 +64,16 @@ class Struct(c.Structure):
 class Status(Struct):
     _fields_ = [("known", c.c_bool), ("radio", c.c_bool), ("modem", c.c_int), ("sim", c.c_int),
                 ("registration", c.c_int), ("signal", c.c_int), ("tries", c.c_int), ("data", c.c_int),
-                ("operator_name", c.c_char * 32)]
+                ("country", c.c_int), ("operator_name", c.c_char * 32)]
 
 
 class Apn(Struct):
     _fields_ = [("name", c.c_char * 101), ("user", c.c_char * 65), ("password", c.c_char * 65),
                 ("roaming", c.c_bool)]
+
+
+class Time(Struct):
+    _fields_ = [("wall", c.c_int64), ("age", c.c_int64), ("offset", c.c_int)]
 
 
 class Call(Struct):
@@ -196,7 +202,8 @@ class Modem(Peer):
                 MODEM: {"State": i(state), "Sim": o(self.card if sim else "/"), "UnlockRequired": u(lock),
                         "SignalQuality": dbus.Struct((u(70), b(True))), "PowerState": u(power),
                         "UnlockRetries": dbus.Dictionary({u(2): u(tries), u(4): u(10)}, signature="uu")},
-                CELL: {"RegistrationState": u(network if up else 0), "OperatorName": "Tele Demo" if up else ""},
+                CELL: {"RegistrationState": u(network if up else 0), "OperatorName": "Tele Demo" if up else "",
+                       "OperatorCode": "23415" if up else ""},
                 VOICE: {"Calls": dbus.Array([], signature="o")},
                 MESSAGING: {"Messages": dbus.Array([], signature="o")}},
             self.card: {MM + ".Sim": {"EmergencyNumbers": dbus.Array(emergency, signature="s")}}}
@@ -229,7 +236,7 @@ class Modem(Peer):
     def state(self, state):
         up = state >= 7
         self.change(self.node, CELL, RegistrationState=u(self.network if up else 0),
-                    OperatorName="Tele Demo" if up else "")
+                    OperatorName="Tele Demo" if up else "", OperatorCode="23415" if up else "")
         self.change(self.node, MODEM, State=i(state))
 
     def register(self, network):
@@ -392,6 +399,18 @@ class Device(Peer):
     def last(self, member): return (self.heard(member) or [None])[-1]
 
 
+class Recorder(Peer):
+    """In place of the phone service, to see all that the shell asks of it."""
+    def __init__(self, address, *, radio, data):
+        self.radio, self.data = radio, data
+        super().__init__(address, PHONE)
+
+    def on_GetStatus(self, path): return "biiii", True, ENABLED, SIM_READY, 1, 70
+    def on_GetDetail(self, path): return "bbiissi", self.radio, False, -1, self.data, "Tele Demo", " 112 ", 234
+    def on_GetCalls(self, path): return "a(uiixs)ib", dbus.Array([], signature="(uiixs)"), 0, False
+    def on_GetTime(self, path): return "xi", 1798779600000, 330
+
+
 class World:
     """A private bus with the service, the shell's link and both simulated peers on it."""
     def __init__(self, temp, lib):
@@ -408,6 +427,7 @@ class World:
         self.client = dbus.bus.BusConnection(self.address)
         self.modem = self.device = self.service = None
         self.events = []
+        self.follow = False     # Whether the shell's Settings run too.
         self.changes = 0        # How often the screens would have drawn.
         lib.phone_open()
 
@@ -462,6 +482,8 @@ class World:
         while context.iteration(False):
             pass
         self.changes += self.lib.phone_update(int(time.monotonic() * 1000))
+        if self.follow:
+            self.lib.cellular_tick(int(time.monotonic() * 1000))
         event = Event()
         while self.lib.phone_event(c.byref(event)):
             self.events.append((event.kind, event.number, event.name, event.text))
@@ -568,6 +590,7 @@ def test_radio(w):
     w.until(lambda: w.status().radio and w.device.last("Radio") == ("cellular", True))
     w.modem = Modem(w.address, power=2)
     w.until(lambda: w.status().registration == 1 and w.status().operator_name == "Tele Demo")
+    assert w.status().country == 234
     w.quiet()
     assert w.modem.log == [("Enable", True), ("GetNetworkTime",)] and w.status().signal == 70
     w.stop()
@@ -1086,6 +1109,103 @@ def test_time(w):
     w.modem.emit(w.modem.node, MODEM + ".Time", "NetworkTimeChanged", "s", "2027-06-01T00:00:00-08")
     w.until(lambda: w.ask("GetTime")[1] == -480)
     assert w.modem.count("GetNetworkTime") == 1
+    # The shell hears of it, also when it starts later, and goes on counting.
+    told = Time()
+    w.until(lambda: w.lib.phone_time(c.byref(told)) and told.offset == -480)
+    assert 0 <= told.wall - 1811836800000 < 5000 and told.age < 5000, (told.wall, told.age)
+    before = told.wall
+    w.quiet(.2)
+    assert w.lib.phone_time(c.byref(told)) and told.wall - before >= 200 <= told.age
+    w.stop()
+    w.until(lambda: not w.lib.phone_time(c.byref(told)))
+
+
+def shell(w, **settings):
+    """Starts the shell's Settings as they were saved. Returns a function that reads them."""
+    find = lambda name: w.lib.setting_find(name.encode())
+    w.lib.settings_listen(None)
+    w.lib.settings_reset()
+    for name, value in settings.items():
+        w.lib.setting_set(find(name), value)
+    w.lib.settings_listen(w.lib.cellular_setting)
+    w.lib.settings_load()
+    w.follow = True
+    return lambda *names: tuple(w.lib.setting(find(name)) for name in names)
+
+
+RADIO = ("flight", "cellular", "mobile_data", "roaming")
+
+
+def test_settings_start(w):
+    """Starting the shell sends no command, whatever Settings and the service say.
+
+    Roaming stays as it was saved, since there are no records here to correct it."""
+    for radio, data, saved, shown in (
+            (False, DATA_OFF, {}, (0, 0, 0, 0)), (True, DATA_ON, {}, (0, 1, 1, 0)),
+            (False, DATA_ON, {"flight": 1}, (1, 1, 1, 0)), (True, DATA_FAILED, {"flight": 1, "mobile_data": 0}, (0, 1, 1, 0)),
+            (True, DATA_OFF, {"cellular": 0, "roaming": 1}, (0, 1, 0, 1))):
+        read = shell(w, **saved)
+        recorder = Recorder(w.address, radio=radio, data=data)
+        w.until(lambda: w.status().known and w.status().radio == radio)
+        w.quiet()
+        assert recorder.log == [("GetStatus",), ("GetDetail",), ("GetCalls",), ("GetTime",)], recorder.log
+        assert read(*RADIO) == shown, (read(*RADIO), shown)
+        recorder.close()
+        w.until(lambda: not w.status().known)
+    # Without the service a change can't be sent, and isn't made up for later.
+    w.lib.setting_set(w.lib.setting_find(b"flight"), 1)
+    w.quiet()
+    recorder = Recorder(w.address, radio=True, data=DATA_OFF)
+    w.until(lambda: read("flight", "cellular", "mobile_data") == (0, 1, 0))
+    w.quiet()
+    assert len(recorder.log) == 4
+    recorder.close()
+
+
+def test_settings(w):
+    """What the owner changes reaches the modem. What the service changes shows."""
+    read = shell(w)
+    change = lambda name, value: w.lib.setting_set(w.lib.setting_find(name), value)
+    w.begin(radio=False)
+    w.lib.phone_apn_save(c.byref(Apn(b"internet.demo", b"me", b"", False)))
+    w.quiet()
+    assert read(*RADIO) == (0, 0, 0, 0) and not w.status().radio and not w.modem.count("Enable")
+    change(b"cellular", 1)
+    w.until(lambda: w.status().registration == 1)
+    change(b"mobile_data", 1)
+    w.until(lambda: w.status().data == DATA_ON)
+    change(b"roaming", 1)
+    found = Apn()
+    w.until(lambda: w.lib.phone_apn(c.byref(found)) and found.roaming)
+    assert (found.name, found.user) == ("internet.demo", "me") and read(*RADIO) == (0, 1, 1, 1)
+    change(b"flight", 1)
+    w.until(lambda: not w.status().radio)
+    w.quiet()
+    assert read(*RADIO) == (1, 1, 1, 1)
+    assert w.lib.phone_dial(b"112")
+    w.until(lambda: w.status().radio and read(*RADIO) == (0, 1, 1, 1))
+    # The service starts again. Nothing is said twice.
+    w.stop()
+    w.start()
+    w.until(lambda: w.status().registration == 1)
+    before = list(w.modem.log)
+    w.quiet()
+    assert w.modem.log == before and read(*RADIO) == (0, 1, 1, 1)
+
+
+def test_settings_clock(w):
+    """The network's time sets the clock once, if the owner wants that."""
+    shell(w)
+    w.begin()
+    offset = c.c_int64.in_dll(w.lib, "fake_wall_offset")
+    wall = lambda: int(time.monotonic() * 1000) + offset.value
+    w.until(lambda: offset.value)
+    assert 0 <= wall() - 1798779600000 < 5000, wall()
+    before = offset.value
+    w.quiet(.3)
+    assert offset.value == before
+    w.modem.emit(w.modem.node, MODEM + ".Time", "NetworkTimeChanged", "s", "2027-06-01T00:00:00-08")
+    w.until(lambda: 0 <= wall() - 1811836800000 < 5000)
 
 
 def test_people(w):
@@ -1267,6 +1387,10 @@ def test_idle(w):
     assert 4000 < w.lib.phone_wait(c.byref(peer), -1, now()) <= 5000 and peer.fd < 0
 
 
+# Tests in which somebody else owns the service's name or asks it things.
+OPEN_BUS = ("strangers_open_bus", "settings_start")
+
+
 def configure(temp, *, policy=True):
     """Only policy elements reach the private daemon. No host paths or services."""
     tree = ET.fromstring(f"""<busconfig><type>system</type><auth>EXTERNAL</auth>
@@ -1297,15 +1421,15 @@ def build(temp):
     subprocess.run([temp / "handset-poll"], check=True, timeout=5)
     so = temp / "link.so"
     subprocess.run(["cc", *CFLAGS, "-fPIC", "-shared", f'-DPHONE_RECORDS="{temp}/state/records.db"',
-                    *LINK, "-lsystemd", "-lsqlite3", "-o", so], check=True)
+                    *LINK, *SHELL, "-lsystemd", "-lsqlite3", "-o", so], check=True)
     lib = c.CDLL(str(so))
     lib.phone_audio.restype = Audio
-    for name in ("phone_dial", "phone_emergency", "phone_contact", "phone_name", "phone_sms", "phone_sms_send",
+    for name in ("phone_apn", "phone_time", "phone_dial", "phone_emergency", "phone_contact", "phone_name", "phone_sms", "phone_sms_send",
                  "phone_event", "phone_update"):
         getattr(lib, name).restype = c.c_bool
     for name in ("phone_radio", "phone_data", "phone_mute", "phone_speaker"):
         getattr(lib, name).argtypes = [c.c_bool]
-    for name in ("phone_contact_delete", "phone_sms_retry", "phone_sms_delete", "phone_record_delete", "phone_update"):
+    for name in ("phone_contact_delete", "phone_sms_retry", "phone_sms_delete", "phone_record_delete", "phone_update", "cellular_tick"):
         getattr(lib, name).argtypes = [c.c_int64]
     lib.phone_contact.argtypes = [c.c_int64, c.c_void_p]
     lib.phone_wait.argtypes = [c.c_void_p, c.c_int, c.c_int64]
@@ -1329,7 +1453,7 @@ def main():
         temp.chmod(0o755)
         lib = build(temp)
         for name in sys.argv[1:] or tests:
-            configure(temp, policy=name != "strangers_open_bus")
+            configure(temp, policy=name not in OPEN_BUS)
             world = World(temp, lib)
             begun = time.monotonic()
             try:

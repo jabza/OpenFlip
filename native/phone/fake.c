@@ -17,6 +17,9 @@ static struct {
     bool on, changed;
     struct phone_status status;
     struct phone_apn apn;
+    struct phone_time time;
+    int64_t time_at;
+    int commands;
     struct phone_audio audio;
     struct contact people[PEOPLE];
     struct text texts[TEXTS]; // Oldest first
@@ -26,7 +29,7 @@ static struct {
     int people_count, text_count, log_count, call_count, event_count;
     int64_t id, now, reply_at;
     char reply_to[PHONE_NUMBER];
-} f = { .status = { .modem = -1, .sim = -1, .registration = -1, .signal = -1, .tries = -1, .data = -1 } };
+} f = { .status = { .modem = -1, .sim = -1, .registration = -1, .signal = -1, .tries = -1, .data = -1, .country = -1 } };
 
 static void copy(char *out, int size, const char *in) { snprintf(out, (size_t)size, "%s", in); }
 
@@ -40,13 +43,28 @@ static void settle(void)
                      f.status.radio ? PHONE_MODEM_ENABLED : PHONE_MODEM_DISABLED;
     f.status.registration = ready ? 1 : -1;
     f.status.signal = ready ? 80 : -1;
+    f.status.country = ready ? 234 : -1;
     copy(f.status.operator_name, sizeof f.status.operator_name, ready ? "Example" : "");
     f.changed = true;
 }
-void phone_radio(bool on) { f.status.radio = on; settle(); }
-void phone_data(bool on) { f.status.data = on ? PHONE_DATA_ON : PHONE_DATA_OFF; f.changed = true; }
-void phone_apn(struct phone_apn *out) { *out = f.apn; }
-void phone_apn_save(const struct phone_apn *apn) { f.apn = *apn; f.changed = true; }
+void phone_radio(bool on) { f.status.radio = on; ++f.commands; settle(); }
+void phone_data(bool on) { f.status.data = on ? PHONE_DATA_ON : PHONE_DATA_OFF; ++f.commands; f.changed = true; }
+bool phone_apn(struct phone_apn *out) { *out = f.apn; return true; }
+void phone_apn_save(const struct phone_apn *apn) { f.apn = *apn; ++f.commands; f.changed = true; }
+int fake_phone_commands(void) { return f.commands; }
+bool phone_time(struct phone_time *out)
+{
+    int64_t age = f.now - f.time_at;
+    *out = (struct phone_time){ .wall = f.time.wall + age, .age = age, .offset = f.time.offset };
+    return f.time.wall != 0;
+}
+void fake_phone_time(int country, int64_t wall, int offset)
+{
+    f.status.country = country;
+    f.time = (struct phone_time){ .wall = wall, .offset = offset };
+    f.time_at = f.now;
+    f.changed = true;
+}
 
 static bool attempt(bool right, enum phone_sim_state wrong, int tries)
 {
