@@ -21,3 +21,4 @@ void notices_test(void);
 void wake_test(void);
 void alarms_test(void);
 void timer_test(void);
+void calculator_test(void);

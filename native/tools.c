@@ -12,6 +12,7 @@ static const struct tool native[] = {
     APP_TOOL("alarms", ALARM, alarms_app),
     APP_TOOL("timer", TIMER, timer_app),
     APP_TOOL("stopwatch", STOPWATCH, stopwatch_app),
+    APP_TOOL("calculator", CALCULATOR, calculator_app),
     APP_TOOL("torch", TORCH, torch_app),
     APP_TOOL("settings", SETTINGS, settings_app),
     { .id = "browser", .name = "Browser", .icon = UI_ICON_BROWSER, .kind = TOOL_BROWSER },
