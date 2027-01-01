@@ -27,8 +27,8 @@
 
 #define RAUC "de.pengutronix.rauc"
 #define RAUC_API RAUC ".Installer"
-#define CACHE "/var/cache/openflip-update"     // fetched bytes, owned by the fetcher
-#define STORE "/var/lib/openflip-update"       // root only: a complete bundle, settings
+#define STORE "/var/lib/openflip-update"       // root: a complete bundle, settings
+#define CACHE STORE "/fetch"                   // the fetcher: everything from the network
 #define INDEX CACHE "/index"
 #define BUNDLE STORE "/update.raucb"
 #define MANUAL STORE "/manual"
@@ -309,8 +309,9 @@ static int fetched(sd_event_source *source, const siginfo_t *info, void *data)
     return 0;
 }
 
-static void rejected(void)
+static void rejected(const char *reason)
 {
+    fprintf(stderr, "openflip-update: not installed: %s\n", reason);
     unlink(BUNDLE);
     read_slots();
     read_index();
@@ -320,7 +321,8 @@ static void rejected(void)
 static int install_reply(sd_bus_message *m, void *data, sd_bus_error *error)
 {
     (void)data, (void)error;
-    if (sd_bus_message_is_method_error(m, NULL) > 0 && u.state == UPDATE_INSTALLING) rejected();
+    if (sd_bus_message_is_method_error(m, NULL) > 0 && u.state == UPDATE_INSTALLING)
+        rejected(sd_bus_message_get_error(m)->message);
     return 0;
 }
 
@@ -338,7 +340,7 @@ static void install(void)
         sd_bus_message_new_method_call(u.bus, &m, RAUC, "/", RAUC_API, "InstallBundle") < 0 ||
         sd_bus_message_append(m, "sa{sv}", BUNDLE, 0) < 0 ||
         sd_bus_call_async(u.bus, NULL, m, install_reply, NULL, 60 * (uint64_t)SECOND) < 0)
-        rejected();
+        rejected(owned ? "no answer from RAUC" : "the file changed hands");
     sd_bus_message_unref(m);
 }
 
@@ -348,7 +350,7 @@ static int completed(sd_bus_message *m, void *data, sd_bus_error *error)
     int result = 1;
     if (u.state != UPDATE_INSTALLING || sd_bus_message_read(m, "i", &result) < 0) return 0;
     if (result) {
-        rejected();
+        rejected("RAUC refused the bundle");
         return 0;
     }
     unlink(BUNDLE);
@@ -387,7 +389,7 @@ static int rauc_owner(sd_bus_message *m, void *data, sd_bus_error *error)
     const char *name, *before, *after;
     if (sd_bus_message_read(m, "sss", &name, &before, &after) >= 0 && *before && !*after &&
         u.state == UPDATE_INSTALLING)
-        rejected();   // RAUC died. The running system is untouched.
+        rejected("RAUC stopped");   // the running system is untouched
     return 0;
 }
 
@@ -482,7 +484,7 @@ int main(int argc, char **argv)
     sigaddset(&children, SIGCHLD);
     if (sigprocmask(SIG_BLOCK, &children, NULL) || sd_event_default(&u.event) < 0) return 1;
     u.automatic = access(MANUAL, F_OK);
-    if (chown(CACHE, FETCH_UID, FETCH_UID)) return 1;
+    if ((mkdir(CACHE, 0755) && errno != EEXIST) || chown(CACHE, FETCH_UID, FETCH_UID)) return 1;
     // A file left by a crash was never installed, or is already in its slot.
     unlink(BUNDLE);
     if (!read_slots()) {

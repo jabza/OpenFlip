@@ -19,7 +19,6 @@ import json
 from pathlib import Path
 import runpy
 import struct
-import subprocess
 import sys
 import time
 
@@ -65,7 +64,7 @@ def plan(root, boot, release):
 def prepare(bundle, out, keyring):
     release = runpy.run_path(str(ROOT / 'scripts/release-bundle.py'))
     found = release['verify'](bundle, keyring)
-    subprocess.run(['rauc', f'--keyring={keyring}', 'extract', bundle, out], check=True)
+    release['rauc'](keyring, 'extract', bundle, out)
     for path in out.iterdir():
         if path.name not in FILES:
             path.unlink()

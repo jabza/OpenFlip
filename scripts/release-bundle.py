@@ -118,6 +118,7 @@ def prepare(source, out, version):
         f'[update]\ncompatible={COMPATIBLE}\nversion={version}\nbuild={commit}\n\n'
         '[bundle]\nformat=verity\n\n'
         '[image.rootfs]\nfilename=root.img\n\n[image.boot]\nfilename=boot.img\n')
+    shutil.copyfile(source / 'build.json', out / 'build.json')
     print(f'Prepared {version} ({number}), root {len(root):,} bytes, boot {len(boot):,} bytes')
 
 
@@ -125,14 +126,15 @@ def bundle_name(version):
     return f'openflip-nokia-beatles-{version}.raucb'
 
 
-def info(bundle, keyring):
-    text = subprocess.check_output(['rauc', f'--keyring={keyring}', 'info', '--output-format=json', bundle],
-                                   text=True)
-    return json.loads(text)
+def rauc(keyring, *command):
+    """Check a bundle by the phone's own rules, such as the certificate purpose."""
+    config = Path(__file__).resolve().parents[1] / 'board/nokia-beatles/update/system.conf'
+    return subprocess.run(['rauc', f'--conf={config}', f'--keyring={keyring}', *command], check=True,
+                          stdout=subprocess.PIPE, text=True).stdout
 
 
 def verify(bundle, keyring):
-    found = info(bundle, keyring)
+    found = json.loads(rauc(keyring, 'info', '--output-format=json', bundle))
     require(found['compatible'] == COMPATIBLE, f'Wrong device or layout: {found["compatible"]}')
     release_number(found['version'])
     require(sorted(key for image in found['images'] for key in image) == ['boot', 'rootfs'],
@@ -166,6 +168,8 @@ def main():
     step.add_argument('source', type=Path, help='directory with ' + ', '.join(INPUTS))
     step.add_argument('out', type=Path)
     step.add_argument('--version', required=True)
+    step = commands.add_parser('number', help='check a version and print its release number')
+    step.add_argument('version')
     step = commands.add_parser('sign')
     step.add_argument('prepared', type=Path)
     step.add_argument('out', type=Path)
@@ -177,6 +181,8 @@ def main():
     args = parser.parse_args()
     if args.command == 'prepare':
         prepare(args.source, args.out, args.version)
+    elif args.command == 'number':
+        print(release_number(args.version))
     elif args.command == 'sign':
         args.out.mkdir(parents=True, exist_ok=True)
         sign(args.prepared, args.out, args.cert, args.key)

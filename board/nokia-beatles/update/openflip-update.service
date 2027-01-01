@@ -8,12 +8,11 @@ Type=dbus
 BusName=org.openflip.Update1
 ExecStart=/usr/bin/openflip-update
 StateDirectory=openflip-update
-StateDirectoryMode=0700
-CacheDirectory=openflip-update
+StateDirectoryMode=0711
 CPUWeight=20
 IOWeight=10
 Nice=10
-# curl runs as uid 987, which owns only the cache directory.
+# curl runs as uid 987, which owns only the fetch directory inside.
 CapabilityBoundingSet=CAP_SETUID CAP_SETGID CAP_CHOWN CAP_FOWNER CAP_DAC_OVERRIDE CAP_KILL
 NoNewPrivileges=yes
 ProtectSystem=strict
