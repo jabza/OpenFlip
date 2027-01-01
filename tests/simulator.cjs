@@ -28,8 +28,11 @@ const { chromium } = require('playwright');
 
   // A call and the lid leave the tool as it was.
   await press('i');
+  await page.waitForTimeout(600); // Until then a key was meant for the page before
   assert.notEqual(await press('a'), tools);
-  assert.equal(await press('Escape'), tools);
+  await press('Escape');
+  await page.waitForTimeout(2200); // "Call ended" stays to be read
+  assert.equal(await screen(), tools);
   const cover = await press('f');
   assert.equal(await page.evaluate(() => document.getElementById('screen').height / document.getElementById('screen').width), 1);
   assert.equal(await press('5'), cover, 'The keypad is inside the closed phone');
