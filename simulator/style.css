@@ -74,6 +74,6 @@ dd{margin:0;display:flex;gap:4px}
   #themes button[aria-pressed=true]::after{display:none}
   .stage{width:100%}
 }
-#themes,#ways,#tints{display:grid;grid-template-columns:repeat(3,1fr);gap:4px}#ways{margin-bottom:4px}
+#themes,#ways,#tints{display:grid;grid-template-columns:repeat(3,1fr);gap:4px}#ways{grid-template-columns:repeat(2,1fr);margin-bottom:4px}
 #themes button,#ways button,#tints button{justify-content:center;padding:0;height:38px;background:#1b2021}
 #themes button[aria-pressed=true]::after{display:none}

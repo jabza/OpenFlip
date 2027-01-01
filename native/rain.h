@@ -35,33 +35,46 @@ static const uint8_t rain_digits[][12] = {
 
 // Letters stand still and light runs down them, as in the film: a nearly white
 // head, a bright neck and a long dim body, one strip close behind the other.
-// A head that crosses the time charges its letters. They glow and dim. Piece by
-// piece, all across the digits, they let go and run down as strips of their own.
+// A head that crosses the time charges its letters. They fade, until a piece of
+// the time lets go and runs down as a strip of its own. Its place stays dark for
+// a while, and then a new drop writes it again. Light only ever moves down.
 enum { RAIN_MS = 66, COLS = 40, ROWS = 32, CELL_W = 6, CELL_H = 8, SIGNS = COUNT(rain_marks) };
-enum { DIGIT_H = 12, TEARS = 12, ROW = 256, LIGHTS = 512, FOREVER = INT32_MAX };
-enum { FULL = 256, HEAD = 333, FLASH = 410, TEAR = 320, BLOOM = 154 }; // Light. FULL is a bright letter.
+enum { DIGIT_H = 12, PIECES = 8, ROW = 256, LIGHTS = 512, FOREVER = INT32_MAX };
+enum { FULL = 256, HEAD = 333, FLASH = 410, BLOOM = 154 }; // Light. FULL is a bright letter.
 
 static struct stream { int age, length, span, green, peak, period, due; } streams[COLS];
 static struct cell {
     int rain, tear;             // Light of what runs through it
-    int lit, leave;             // When a letter was charged, and when it lets go
-    uint8_t sign, tear_sign;
-    bool clock;
+    int lit;                    // When a letter was charged
+    uint8_t sign;
+    bool clock, dark;           // Dark: no head charges it yet
 } cells[COLS][ROWS];
-static struct tear { int y, speed; } tears[COLS][TEARS]; // In 1/256 rows, speed 0 is free
+// What falls. The place of its lowest letter in 1/256 rows, and 0 for no piece.
+static struct piece { int y, speed, length, light; } pieces[COLS][PIECES];
+// What a column of the time does next, and between which rows of the digit.
+static struct plan { int fall, from, to, refill; } plans[COLS];
 static uint16_t rain_light[2][LIGHTS]; // Of the rain, and of the time
 static uint32_t seed = 0x2545F491, rain_at;
 static char rain_time[6], rain_shown[6];
 static bool raining;
-static int rain_ms;
+static int rain_ms, next_fall;
 
-// How the time leaves and comes back: every line in its own time, letters that
-// melt off the lower edge, or a front that moves across the digits.
-enum { LINES, MELT, FRONT, NO_PART = -1 };
+// What falls: single lines, pieces of lines, small showers or large ones.
+enum { NO_PART = -1, FADE_MS = 14000 };
 enum { GAP = 190, STEP = 92, DIM = 205, LIT = 230, PULL = 15, FASTEST = 250 }; // Of the rain and of what falls
 static int rain_way, rain_tint; // Green, gold or ice
-static int turn[COLS];          // When a column of the time is next to go
-static const int fade[] = { 10000, 7000, 8600 };
+static const struct way {
+    int every;            // Ms from one to the next
+    int wide, wider;      // Columns
+    int top, high, more;  // First row and height
+    int apart;            // Ms within which the columns let go
+    int dark, darker;     // Ms until rain may write it again
+} ways[] = {
+    { 720, 1, 1, 1, 12, 1, 1, 1700, 2600 },
+    { 340, 1, 1, 9, 4, 4, 1, 1900, 3200 },
+    { 1900, 3, 3, 5, 6, 4, 600, 1900, 1500 },
+    { 4900, 8, 4, 5, 6, 5, 1200, 1800, 1400 },
+};
 
 static int random_below(int n)
 {
@@ -143,103 +156,111 @@ static void flow(int col, int top)
     for (int row = 0; row < ROWS; ++row) {
         if (c[row].rain < FULL) continue;
         c[row].sign = (uint8_t)random_below(SIGNS);
-        if (!in_clock(col, row - top)) continue;
+        if (!in_clock(col, row - top) || c[row].dark) continue;
         c[row].clock = true;
         c[row].lit = rain_ms;
-        c[row].leave = FOREVER;
     }
     int other = random_below(ROWS * 8);
     if (other < ROWS && !c[other].clock) c[other].sign = (uint8_t)random_below(SIGNS);
 }
 
-// A short new strip starts in this column, so that its part of the time is written
-// again soon.
-static void write_column(int col, int wait)
+// A short new strip starts in this column and writes its part of the time again.
+static void write_column(int col)
 {
     struct stream *s = &streams[col];
     start_stream(s);
     s->length = s->green = 9 + random_below(7);
     s->span = s->length + random_below(GAP);
-    s->due = rain_ms + wait;
+    s->due = rain_ms;
     s->period = 60 + random_below(8);
+    for (int row = 0; row < ROWS; ++row) cells[col][row].dark = false;
 }
 
-static void loosen(int col, int row, int wait)
+static int shade(const struct cell *c)
 {
-    struct cell *c = &cells[col][row];
-    if (c->clock && c->leave > rain_ms + wait) c->leave = rain_ms + wait;
+    int age = rain_ms - c->lit;
+    // No two neighbours are quite alike.
+    return age < 2*RAIN_MS ? FLASH : 300 - 200 * (age < FADE_MS ? age : FADE_MS) / FADE_MS + c->sign * 5 % 32 - 16;
 }
 
-// The lowest letter goes first and the others follow. A new drop is already on
-// its way and writes the column again from the top.
-static void drop_line(int col, int top)
-{
-    for (int y = 0; y < DIGIT_H; ++y) loosen(col, top + y, (DIGIT_H - 1 - y) * 50);
-    write_column(col, 120 + random_below(160));
-}
-
-// The lowest letters of a stroke let go one by one. Then the column is filled up.
-static void melt(int col, int top)
-{
-    int missing = 0, y = DIGIT_H - 1;
-    for (; y >= 0; --y) {
-        if (!in_clock(col, y)) continue;
-        if (cells[col][top + y].clock) break;
-        ++missing;
-    }
-    if (y >= 0) loosen(col, top + y, 0);
-    if (missing < 1 + col % 3 && y >= 0) turn[col] = rain_ms + 330 + random_below(500);
-    else {
-        write_column(col, random_below(200));
-        turn[col] = rain_ms + 4200 + random_below(4600);
-    }
-}
-
-static void next_turn(int col, int top)
-{
-    if (part_of(col) == NO_PART || rain_ms < turn[col]) return;
-    if (rain_way == MELT) melt(col, top);
-    else {
-        drop_line(col, top);
-        turn[col] += rain_way == FRONT ? 9500 : 10000 + random_below(5000);
-    }
-}
-
-static void let_go(int col)
+// Letters that touch fall together. All of them let go at once.
+static void let_go(int col, int from, int to)
 {
     struct cell *c = cells[col];
-    for (int row = ROWS - 1; row >= 0; --row) {
-        c[row].tear = c[row].tear * (c[row].tear > 154 ? 205 : 222) / 256;
-        if (!c[row].clock || rain_ms < c[row].leave) continue;
-        c[row].clock = false;
-        c[row].tear = TEAR;
-        c[row].tear_sign = c[row].sign;
-        for (int i = 0; i < TEARS; ++i)
-            if (!tears[col][i].speed) {
-                tears[col][i] = (struct tear){ .y = row * ROW, .speed = 42 };
+    for (int row = to; row >= from; --row) {
+        if (!c[row].clock) continue;
+        struct piece new = { .y = row * ROW, .speed = 12, .light = shade(&c[row]) };
+        for (; row >= from && c[row].clock; --row, ++new.length) {
+            c[row].tear = shade(&c[row]);
+            c[row].clock = false;
+        }
+        for (int i = 0; i < PIECES; ++i)
+            if (!pieces[col][i].speed) {
+                pieces[col][i] = new;
                 break;
             }
+    }
+    for (int row = from; row <= to; ++row) c[row].dark = true;
+}
+
+// Somewhere in the time, where nothing is dark yet.
+static void plan_fall(void)
+{
+    const struct way *w = &ways[rain_way];
+    int wide = w->wide + random_below(w->wider), best = 0, most = 0;
+    for (int i = 0; i < 12 && most < wide; ++i) {
+        int col = 2 + random_below(COLS - 3) - wide/2, free = 0;
+        for (int x = col; x < col + wide; ++x)
+            free += x >= 0 && x < COLS && part_of(x) != NO_PART && plans[x].fall == FOREVER && plans[x].refill == FOREVER;
+        if (free <= most) continue;
+        most = free;
+        best = col;
+    }
+    if (!most) return;
+    int dark = w->dark + random_below(w->darker);
+    for (int x = best < 0 ? 0 : best; x < best + wide && x < COLS; ++x) {
+        struct plan *p = &plans[x];
+        if (part_of(x) == NO_PART || p->fall != FOREVER || p->refill != FOREVER) continue;
+        p->fall = rain_ms + random_below(w->apart);
+        p->from = random_below(w->top);
+        p->to = p->from + w->high + random_below(w->more) - 1;
+        if (p->to >= DIGIT_H) p->to = DIGIT_H - 1;
+        p->refill = p->fall + dark + random_below(700);
+    }
+}
+
+static void follow_plan(int col, int top)
+{
+    struct plan *p = &plans[col];
+    if (rain_ms >= p->fall) {
+        let_go(col, top + p->from, top + p->to);
+        p->fall = FOREVER;
+    }
+    if (rain_ms >= p->refill) {
+        write_column(col);
+        p->refill = FOREVER;
     }
 }
 
 static void run_down(int col, int top)
 {
-    for (int i = 0; i < TEARS; ++i) {
-        struct tear *t = &tears[col][i];
-        if (!t->speed) continue;
-        int from = t->y / ROW;
-        t->speed = t->speed < FASTEST ? t->speed + PULL : FASTEST;
-        t->y += t->speed;
-        for (int row = from + 1; row <= t->y / ROW && row < ROWS; ++row) {
-            struct cell *c = &cells[col][row];
-            if (c->clock && in_clock(col, row - top)) c->lit = rain_ms; // Charged once more
-            else if (c->clock) c->leave = 0;
-            else {
-                c->tear = TEAR;
-                c->tear_sign = (uint8_t)random_below(SIGNS);
-            }
+    struct cell *c = cells[col];
+    for (int row = 0; row < ROWS; ++row) c[row].tear = c[row].tear * 150 / 256;
+    for (int i = 0; i < PIECES; ++i) {
+        struct piece *p = &pieces[col][i];
+        if (!p->speed) continue;
+        int from = p->y / ROW;
+        p->speed = p->speed < FASTEST ? p->speed + PULL : FASTEST;
+        p->y += p->speed;
+        if (p->light < 310) p->light += 12;
+        int head = p->y / ROW;
+        for (int row = from + 1; row <= head && row < ROWS; ++row)
+            if (c[row].clock && in_clock(col, row - top)) c[row].lit = rain_ms - 2*RAIN_MS; // Charged once more
+        for (int k = 0; k < p->length + 2; ++k) {
+            int row = head - k, light = p->light - k * p->light / (p->length + 4);
+            if (row >= 0 && row < ROWS && c[row].tear < light) c[row].tear = light;
         }
-        if (t->y >= ROWS * ROW) t->speed = 0;
+        if (head - p->length > ROWS) p->speed = 0;
     }
 }
 
@@ -251,16 +272,21 @@ static void rain_step(int top)
         for (int col = 0; col < COLS; ++col) {
             int part = part_of(col);
             if (part == NO_PART || rain_shown[part] == rain_time[part]) continue;
+            // Only what the new digit has no use for.
             for (int row = 0; row < ROWS; ++row)
-                if (!in_clock(col, row - top)) loosen(col, row, random_below(200));
-            write_column(col, random_below(300));
+                if (cells[col][row].clock && !in_clock(col, row - top)) let_go(col, row, row);
+            plans[col].fall = FOREVER;
+            plans[col].refill = rain_ms + random_below(500);
         }
         memcpy(rain_shown, rain_time, sizeof rain_shown);
     }
+    if (rain_ms >= next_fall) {
+        next_fall = rain_ms + ways[rain_way].every * (192 + random_below(128)) / 256;
+        plan_fall();
+    }
     for (int col = 0; col < COLS; ++col) {
-        next_turn(col, top);
+        follow_plan(col, top);
         flow(col, top);
-        let_go(col);
         run_down(col, top);
     }
 }
@@ -269,9 +295,10 @@ static void begin_rain(int top)
 {
     mix_light();
     memset(cells, 0, sizeof cells);
-    memset(tears, 0, sizeof tears);
+    memset(pieces, 0, sizeof pieces);
     rain_ms = 0;
-    for (int col = 0; col < COLS; ++col) turn[col] = FOREVER;
+    for (int col = 0; col < COLS; ++col) plans[col] = (struct plan){ .fall = FOREVER, .refill = FOREVER };
+    next_fall = FOREVER;
     // It has rained for a while, and a shower is about to write the time.
     char time[sizeof rain_time];
     memcpy(time, rain_time, sizeof time);
@@ -287,8 +314,7 @@ static void begin_rain(int top)
     }
     memcpy(rain_time, time, sizeof time);
     for (int i = 0; i < 6; ++i) rain_step(top);
-    for (int col = 0; col < COLS; ++col)
-        turn[col] = rain_ms + 2600 + (rain_way == FRONT ? col * 250 : random_below(rain_way == MELT ? 5000 : 12000));
+    next_fall = rain_ms + 2600;
     raining = true;
 }
 
@@ -305,16 +331,10 @@ static int shine(int col, int row, int top, int *sign, int *glow, bool *time)
     if (row >= top - 1 && row <= top + DIGIT_H && light < FULL) light = light * (light < 128 ? 5 : 8) / 13;
     if (c->tear > light) {
         light = c->tear;
-        *sign = c->tear_sign;
         *glow = light > 179 ? 205 : 0;
         *time = true;
     }
-    if (c->clock) {
-        int age = rain_ms - c->lit;
-        light = age < 2*RAIN_MS ? FLASH : 300 - 205 * (age < fade[rain_way] ? age : fade[rain_way]) / fade[rain_way];
-        *sign = c->sign;
-        *glow = light;
-    }
+    if (c->clock) *glow = light = shade(c);
     return light;
 }
 
