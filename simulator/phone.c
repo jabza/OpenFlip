@@ -103,7 +103,8 @@ CALL("draw") double draw(double at)
     bool rains = os_rains(&phone);
     if (rains && !rained) os_rain_start(now);
     rained = rains;
-    bool changes = fake_update_tick(now) | fake_wifi_tick(now);
+    bool changes = fake_update_tick(now);
+    changes = fake_wifi_tick(now) || changes;
     os_draw(&phone, now);
     int64_t next = rains ? now + OS_RAIN_MS : os_next(&phone, now);
     if (changes && next > now + 200) next = now + 200;
