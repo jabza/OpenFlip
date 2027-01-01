@@ -155,10 +155,12 @@ static void home(void)
     home_key_set(HOME_LEFT, "messages");
 
     press(&s, "09", 5500);
-    CHECK(s.page == DIAL && !strcmp(s.number, "09"));
-    press(&s, "b", 5700);
-    CHECK(!strcmp(s.number, "0"));
-    press(&s, "e", 5800);
+    CHECK(s.page == APP && s.app[0] == &phone_app);
+    press(&s, "bbb", 5700);
+    CHECK(s.page == HOME);
+    press(&s, "c", 5900);
+    CHECK(s.app[0] == &recents_app);
+    press(&s, "e", 6000);
     puts("OPENFLIP_HANDSET_UI_OK");
 }
 
@@ -195,11 +197,11 @@ static void launcher(void)
     s.closed = true;
     frame(&s, "cover-call", 6100);
     s.closed = false;
-    CHECK(os_key(&s, HS_OK, 6200) && s.call == CONNECTED && !fake_alert);
-    frame(&s, "call", 6200);
-    CHECK(os_key(&s, HS_END, 6300));
-    end_calls(&s, 6300);
-    CHECK(frame(&s, "restored", 6400) == paused);
+    CHECK(os_key(&s, HS_OK, 6600) && s.call == CONNECTED && !fake_alert);
+    frame(&s, "call", 6600);
+    CHECK(os_key(&s, HS_END, 6700));
+    end_calls(&s, 6700);
+    CHECK(frame(&s, "restored", 6800) == paused);
     press(&s, ">", 7000);
     CHECK(frame(&s, "stopwatch-zero", 7100) != paused);
     press(&s, "<", 7200);
@@ -223,8 +225,8 @@ static void web(void)
     s.closed = false;
     ring(&s, "", 0);
     CHECK(web_intent(&s).mode == WEB_NONE);
-    os_key(&s, HS_END, 0);
-    end_calls(&s, 0);
+    os_key(&s, HS_END, 10000);
+    end_calls(&s, 10000);
     s.locked = true;
     CHECK(web_intent(&s).mode == WEB_NONE);
     s.locked = false;
@@ -506,6 +508,7 @@ void os_test(bool frames)
     networks();
     updates();
     notices_test();
+    calls_test();
     themes();
     monkey(4000);
     struct phone s = { .page = PROBE };

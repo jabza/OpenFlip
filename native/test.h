@@ -18,3 +18,4 @@ bool ring(struct phone *s, const char *number, int64_t now);
 void end_calls(struct phone *s, int64_t now);
 
 void notices_test(void);
+void calls_test(void);

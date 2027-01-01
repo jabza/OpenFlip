@@ -206,7 +206,7 @@ static bool web_interrupted(struct foreground *w, struct phone *s, int64_t now)
     struct web_intent route = web_intent(s);
     bool safe = !s->closed && !s->call && !power_above_design(&s->power);
     if (safe && w->hidden && now < w->deadline && route.mode == WEB_NONE &&
-        s->page != DIAL && s->page != CONFIRM_OFF) return false;
+        s->page != CONFIRM_OFF) return false;
     if (safe && !w->hidden && route.mode != WEB_NONE && route.profile == w->profile &&
         (w->painted || now < w->deadline)) {
         if (!w->retry_at || now < w->retry_at) return false;
@@ -898,7 +898,9 @@ static void check_foreground(void)
 // Press keys on a virtual clock and save the real screens, for example
 //   --keys ok ok +1500 =stopwatch. +n waits n ms and =name writes a frame.
 //   theme=2 changes a setting, sim=1 locks the SIM, and ring=07700900142 and
-//   text=07700900142 are an incoming call and a text.
+//   text=07700900142 are an incoming call and a text. end=1 ends a call at the
+//   other side as busy, route=2 plugs in a headset, radio=0 turns the radio off
+//   and signal=-1 loses the network.
 static int press_keys(char **word)
 {
     static const char *const names[] = {
@@ -934,6 +936,10 @@ static int press_keys(char **word)
         } else if (!strncmp(*word, "ring=", 5)) fake_phone_ring(value + 1);
         else if (!strncmp(*word, "text=", 5)) fake_phone_text(value + 1, "Are you on your way?");
         else if (!strncmp(*word, "sim=", 4)) fake_phone_sim(atoi(value + 1));
+        else if (!strncmp(*word, "end=", 4)) fake_phone_remote_end(atoi(value + 1));
+        else if (!strncmp(*word, "route=", 6)) fake_phone_route(atoi(value + 1));
+        else if (!strncmp(*word, "radio=", 6)) phone_radio(atoi(value + 1));
+        else if (!strncmp(*word, "signal=", 7)) fake_phone_signal(atoi(value + 1));
         else if (value) {
             *value = 0;
             int id = setting_find(*word);

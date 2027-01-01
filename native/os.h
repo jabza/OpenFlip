@@ -10,7 +10,7 @@
 #include "update/client.h"
 
 enum { WIDTH = UI_W, MAIN_H = UI_H, COVER_H = UI_COVER_H };
-enum page { HOME, TOOLS, CAMERA, TOOL, SPLASH, PROBE, DIAL, CONFIRM_OFF, APP };
+enum page { HOME, TOOLS, CAMERA, TOOL, SPLASH, PROBE, CONFIRM_OFF, APP };
 // What the camera and QR screens have to show. The shell owns the sensor.
 enum viewer { VIEW_ABSENT, VIEW_OPENING, VIEW_LIVE, VIEW_REVIEW, VIEW_ERROR };
 
@@ -20,11 +20,11 @@ struct phone {
     enum viewer camera;
     int selection;              // Index for tool_at()
     bool closed, locked, web_open;
+    bool emergency;             // The dialler in front of the lock
     bool trial, quick;
     int64_t end_guard;
     const struct app *app[4];   // Foreground first. Back returns to the next.
     enum page app_origin;
-    char number[23];
     const char *notice;         // Replaces the status icons during tests
     struct power_snapshot power;
     const struct app *popup;    // A ringing alarm, above all but a call
