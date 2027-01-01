@@ -11,6 +11,8 @@ static const struct tool native[] = {
     APP_TOOL("notices", BELL, notices_app),
     APP_TOOL("alarms", ALARM, alarms_app),
     APP_TOOL("timer", TIMER, timer_app),
+    APP_TOOL("calendar", CALENDAR, calendar_app),
+    APP_TOOL("notes", NOTES, notes_app),
     APP_TOOL("stopwatch", STOPWATCH, stopwatch_app),
     APP_TOOL("calculator", CALCULATOR, calculator_app),
     APP_TOOL("torch", TORCH, torch_app),
