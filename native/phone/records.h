@@ -58,7 +58,7 @@ bool records_call_find(struct records *r, const char *path, struct records_call 
 // without one are 0. True if there was any.
 enum { RECORDS_OPEN = 5 };
 bool records_calls_close(struct records *r, const int64_t except[RECORDS_OPEN]);
-bool records_calls_seen(struct records *r);
+bool records_calls_seen(struct records *r, int64_t id); // And earlier ones from that number. 0 is all.
 bool records_call_delete(struct records *r, int64_t id); // 0 clears the history.
 
 // Cuts a longer text, but never in the middle of a character.

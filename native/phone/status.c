@@ -575,7 +575,7 @@ static const sd_bus_vtable api[] = {
     COMMAND("SaveDraft", "ss", draft_save),
     COMMAND("ReadConversation", "s", conversation_read),
     COMMAND("DeleteConversation", "s", conversation_delete),
-    COMMAND("SeenCalls", "", log_seen),
+    COMMAND("SeenCalls", "x", log_seen),
     COMMAND("DeleteCall", "x", log_delete),
     SD_BUS_SIGNAL("StatusChanged", PHONE_STATUS, 0),
     SD_BUS_SIGNAL("DetailChanged", PHONE_DETAIL, 0),

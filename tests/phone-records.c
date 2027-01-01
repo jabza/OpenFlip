@@ -110,7 +110,10 @@ static void calls(void)
     }
     assert(records_call_count(&r) == RECORDS_CALLS && records_missed(&r) == RECORDS_CALLS);
     assert(records_calls(&r, RECORDS_CALLS - 1, list, 3) == 1 && list[0].when == 5 && !*list[0].number);
-    assert(records_calls_seen(&w) && !records_missed(&r));
+    // One missed call takes the earlier ones from the same number with it.
+    assert((id = records_call_begin(&w, "0800", RECORD_MISSED, 1)) && records_call_end(&w, id, RECORD_MISSED, 0));
+    assert(records_calls_seen(&w, id) && records_missed(&r) == RECORDS_CALLS - 1);
+    assert(records_calls_seen(&w, 0) && !records_missed(&r) && records_calls(&r, RECORDS_CALLS - 1, list, 3) == 1);
     assert(records_call_delete(&w, list[0].id) && records_call_count(&r) == RECORDS_CALLS - 1);
     assert(records_call_delete(&w, 0) && !records_call_count(&r));
 }

@@ -13,8 +13,8 @@ PHONE := $(WORK)/openflip-phone
 # The test program simulates them, so it also runs in the emulator.
 TEST := $(OPENFLIP_NATIVE_BINARY)-test
 REAL := native/platform-fake.c native/phone/link.c native/phone/records.c
-FAKE := native/os-test.c native/platform-fake.c native/phone/fake.c
-SRC := $(filter-out native/wifi-%.c native/platform%.c native/os-test.c,$(wildcard native/*.c)) \
+FAKE := $(wildcard native/*-test.c) native/platform-fake.c native/phone/fake.c
+SRC := $(filter-out native/wifi-%.c native/platform%.c native/%-test.c,$(wildcard native/*.c)) \
        $(wildcard native/tools/*.c native/ui/*.c) native/phone/match.c \
        native/update/client.c native/update/fake.c native/update/label.c
 FLAGS := -std=c11 -Wall -Wextra -Werror -Os -I$(LVGL) -I$(WORK) -Inative \

@@ -446,7 +446,11 @@ bool records_calls_close(struct records *r, const int64_t except[RECORDS_OPEN])
            sqlite3_changes(r->db) > 0;
 }
 
-bool records_calls_seen(struct records *r) { return RUN(r, "UPDATE calls SET seen=1 WHERE seen=0", ""); }
+bool records_calls_seen(struct records *r, int64_t id)
+{
+    return RUN(r, "UPDATE calls SET seen=1 WHERE seen=0 AND (?1=0 OR (id<=?1 AND"
+               " number=(SELECT number FROM calls WHERE id=?1)))", "i", id);
+}
 
 bool records_call_delete(struct records *r, int64_t id)
 {

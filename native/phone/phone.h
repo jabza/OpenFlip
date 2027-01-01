@@ -126,7 +126,7 @@ struct call_record {
 };
 int phone_record_count(void);
 int phone_records(int first, struct call_record *out, int max);
-void phone_records_seen(void);
+void phone_records_seen(int64_t id); // And earlier ones from that number. 0 is all.
 void phone_record_delete(int64_t id); // 0 clears the history.
 int phone_missed(void); // Not seen yet.
 

@@ -559,7 +559,7 @@ int phone_records(int first, struct call_record *out, int max)
     return n;
 }
 
-void phone_records_seen(void) { if (l.missed) command("SeenCalls", ""); }
+void phone_records_seen(int64_t id) { if (l.missed) command("SeenCalls", "x", id); }
 void phone_record_delete(int64_t id) { command("DeleteCall", "x", id); }
 int phone_missed(void) { return l.missed; }
 

@@ -68,7 +68,9 @@ int conversation_delete(sd_bus_message *m, void *data, sd_bus_error *error)
 int log_seen(sd_bus_message *m, void *data, sd_bus_error *error)
 {
     struct service *s = data;
-    return saved(m, s, error, records_calls_seen(&s->records), RECORDS_LOG);
+    int64_t id;
+    int r = sd_bus_message_read(m, "x", &id);
+    return r < 0 ? r : saved(m, s, error, records_calls_seen(&s->records, id), RECORDS_LOG);
 }
 
 int log_delete(sd_bus_message *m, void *data, sd_bus_error *error)

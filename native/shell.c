@@ -3,6 +3,7 @@
 #include "handset.h"
 #include "cover.h"
 #include "power.h"
+#include "notices.h"
 #include "phone/phone.h"
 #include <fcntl.h>
 #include <sys/ioctl.h>
@@ -407,8 +408,13 @@ static int session(bool trial, bool quick, const char *socket_path)
             cached = false;
             next_frame = 0;
         }
-        if (s.closed && os_urgent(&s)) {
-            // Somebody is calling, or an alarm. Light the cover until it's over.
+        bool arrived = notices_news();
+        if (arrived && !s.closed) {
+            asleep = false;
+            last_key = now;
+        }
+        if (s.closed && (arrived || os_urgent(&s))) {
+            // A message, or until a call or an alarm is over.
             if (!cover_ready) {
                 if (handset_draw(NULL)) { result = 1; break; }
                 cover_state = cover_open();

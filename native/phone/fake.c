@@ -383,9 +383,13 @@ int phone_records(int first, struct call_record *out, int max)
     }
     return n > 0 ? n : 0;
 }
-void phone_records_seen(void)
+void phone_records_seen(int64_t id)
 {
-    for (int i = 0; i < f.log_count; ++i) if (!f.log[i].seen) f.log[i].seen = f.changed = true;
+    const char *from = NULL;
+    for (int i = 0; i < f.log_count; ++i) if (f.log[i].id == id) from = f.log[i].number;
+    for (int i = 0; i < f.log_count; ++i)
+        if (!f.log[i].seen && (!id || (from && f.log[i].id <= id && !strcmp(from, f.log[i].number))))
+            f.log[i].seen = f.changed = true;
 }
 void phone_record_delete(int64_t id)
 {

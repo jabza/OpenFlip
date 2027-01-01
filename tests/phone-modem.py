@@ -692,7 +692,7 @@ def test_incoming(w):
     w.until(lambda: w.history() == [(MISSED, "+447700900123", 0)] and w.lib.phone_missed() == 1)
     w.until(lambda: w.events == [(CALL_MISSED, "+447700900123", "Ann", "")] and not w.device.awake())
     assert w.device.heard("CallAudio") == [("off",)]
-    w.lib.phone_records_seen()
+    w.lib.phone_records_seen(c.c_int64(0))
     w.until(lambda: w.lib.phone_missed() == 0)
     # Declined. The network didn't say who it was.
     w.modem.ring("")

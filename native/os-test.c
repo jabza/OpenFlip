@@ -1,7 +1,7 @@
 // The screens and the way between them, on a virtual clock. Runs on the PC,
 // in the ARM emulator and on the phone. With a folder name as the prefix it
 // also writes each frame for scripts/frame-png.py.
-#include "os-test.h"
+#include "test.h"
 #include "home.h"
 #include "lock.h"
 #include "networks.h"
@@ -15,7 +15,6 @@
 #include <stdlib.h>
 #include <string.h>
 
-#define CHECK(expr) do { if (!(expr)) { fprintf(stderr, "Screen test failed at %d: %s\n", __LINE__, #expr); exit(1); } } while (0)
 static bool dump;
 
 bool save_frame(const char *name, bool cover)
@@ -46,32 +45,42 @@ static unsigned hash(const struct phone *s, const char *name)
     return hash;
 }
 
-static unsigned frame(const struct phone *s, const char *name, int64_t now)
+unsigned frame(const struct phone *s, const char *name, int64_t now)
 {
     os_draw(s, now);
     return hash(s, name);
 }
 
-static void press(struct phone *s, const char *keys, int64_t now)
+void press(struct phone *s, const char *keys, int64_t now)
 {
     for (; *keys; ++keys) {
         enum handset_key key = *keys == 'u' ? HS_UP : *keys == 'd' ? HS_DOWN : *keys == 'l' ? HS_LEFT :
             *keys == 'r' ? HS_RIGHT : *keys == 'o' ? HS_OK : *keys == 'b' ? HS_BACK : *keys == 'e' ? HS_END :
-            *keys == '<' ? HS_LEFT_SOFT : *keys == '>' ? HS_RIGHT_SOFT : HS_DIGIT_0 + *keys - '0';
+            *keys == '<' ? HS_LEFT_SOFT : *keys == '>' ? HS_RIGHT_SOFT : *keys == 'c' ? HS_CALL :
+            *keys == '*' ? HS_STAR : *keys == '#' ? HS_HASH : HS_DIGIT_0 + *keys - '0';
         CHECK(os_key(s, key, now));
         now += 500;
     }
 }
 
-// The fake phone rings and the shell notices, as it would on its next loop.
-static bool ring(struct phone *s, const char *number, int64_t now)
+int64_t wait_ms(struct phone *s, int64_t now, int ms)
+{
+    for (int64_t end = now + ms; now < end;) {
+        now += end - now < 100 ? end - now : 100;
+        phone_update(now);
+        os_tick(s, now);
+    }
+    return now;
+}
+
+bool ring(struct phone *s, const char *number, int64_t now)
 {
     fake_phone_ring(number);
     phone_update(now);
     return os_tick(s, now);
 }
 
-static void end_calls(struct phone *s, int64_t now)
+void end_calls(struct phone *s, int64_t now)
 {
     for (int i = 0; i < 9 && s->call; ++i) {
         phone_update(now + i*1000);
@@ -496,6 +505,7 @@ void os_test(bool frames)
     local_times();
     networks();
     updates();
+    notices_test();
     themes();
     monkey(4000);
     struct phone s = { .page = PROBE };

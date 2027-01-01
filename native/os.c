@@ -1,8 +1,10 @@
 #include "os.h"
 #include "home.h"
 #include "lock.h"
+#include "notices.h"
 #include "platform.h"
 #include "settings.h"
+#include "text.h"
 #include <stdio.h>
 #include <string.h>
 
@@ -37,7 +39,15 @@ void os_init(void)
     settings_load();
 }
 
+static char place[PHONE_NUMBER];
 void app_go(const struct app *app) { requested = app; }
+void app_show(const char *tool, const char *arg)
+{
+    const struct tool *t = tool_at(tool_find(tool));
+    if (!t || t->kind != TOOL_APP) return;
+    requested = t->app;
+    COPY(place, arg);
+}
 
 // What goes on without a screen of its own.
 static const struct { void (*tick)(int64_t now); int64_t (*next)(int64_t now); } background[] = {
@@ -54,6 +64,7 @@ bool os_tick(struct phone *s, int64_t now)
     bool changed = calls_tick(now) || s->call != calls_state();
     s->call = calls_state();
     for (int i = 0; i < COUNT(background); ++i) if (background[i].tick) background[i].tick(now);
+    changed |= notices_tick(s, now);
     if (popup) {
         s->popup = popup;
         popup = NULL;
@@ -69,7 +80,7 @@ bool os_tick(struct phone *s, int64_t now)
 
 int64_t os_due(int64_t now)
 {
-    int64_t due = APP_IDLE;
+    int64_t due = notices_due(now);
     for (int i = 0; i < COUNT(background); ++i) {
         int64_t next = background[i].next ? background[i].next(now) : APP_IDLE;
         if (next < due) due = next;
@@ -101,7 +112,10 @@ static void open_app(struct phone *s, const struct app *app, int64_t now)
     if (s->page != APP) {
         leave(s, 0);
         s->app_origin = s->page;
-    } else if (depth(s) == COUNT(s->app)) return; // Too deep to return from.
+    }
+    // An app keeps one state. If it's open further down, go back to it.
+    for (int i = 0; i < depth(s); ++i) if (s->app[i] == app) { leave(s, depth(s) - i); return; }
+    if (depth(s) == COUNT(s->app)) return; // Too deep to return from.
     memmove(s->app + 1, s->app, sizeof s->app - sizeof *s->app);
     s->app[0] = app;
     s->page = APP;
@@ -111,9 +125,13 @@ static void open_app(struct phone *s, const struct app *app, int64_t now)
 static bool app_key(struct phone *s, enum handset_key key, int64_t now)
 {
     requested = NULL;
+    *place = 0;
     enum app_action action = s->app[0]->key(key, now);
     if (action == APP_BACK) leave(s, depth(s) - 1);
-    if (requested) open_app(s, requested, now);
+    if (requested) {
+        open_app(s, requested, now);
+        if (*place && s->app[0] == requested && requested->show) requested->show(place);
+    }
     return action != APP_IGNORED || requested;
 }
 
@@ -363,6 +381,14 @@ static void draw_volume(void)
     strip_h = CALLING_H;
 }
 
+static void draw_banner(const struct phone *s, int64_t now)
+{
+    int y = (s->closed ? UI_COVER_H : UI_BOTTOM) - CALLING_H;
+    if (!notices_banner(s, y, CALLING_H, now)) return;
+    strip_y = y;
+    strip_h = CALLING_H;
+}
+
 static void draw_page(const struct phone *s, int64_t now)
 {
     const struct tool *t = tool_at(s->selection);
@@ -434,6 +460,7 @@ void os_draw(const struct phone *s, int64_t now)
     else if (s->locked) lock_draw(now);
     else if (s->page == HOME) draw_home(s, now);
     else draw_page(s, now);
+    if (!os_urgent(s) && !(s->page == APP && s->app[0] == &notices_app)) draw_banner(s, now);
     if (!s->closed && !os_urgent(s) && now < volume_until) draw_volume();
     ui_end();
     if (!os_rains(s)) return;
