@@ -6,6 +6,8 @@ The shell starts the host through a [systemd socket](../board/nokia-beatles/unit
 
 ## The tools
 
+![The front screens of Uber, Google Maps, Trainline, NatWest, YouTube and Wikipedia in the Matrix theme](images/web-tools.png)
+
 [tools.json](../native/web/tools.json) lists each tool: its icon, where it may go and what its front screen offers. [web-tools-header.py](../scripts/web-tools-header.py) checks the file and compiles it in. To add a tool, add an entry. It needs no code.
 
 | Tool | Opens with | Notes |
