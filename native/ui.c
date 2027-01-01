@@ -602,14 +602,14 @@ enum ui_edit ui_editor_key(struct ui_editor *e, enum handset_key key, int64_t no
     if (key == HS_OK) return UI_EDIT_DONE;
     char digit[2] = {0};
     if (key >= HS_HOLD_0 && key <= HS_HOLD_9) *digit = (char)('0' + key - HS_HOLD_0);
-    else if (key >= HS_DIGIT_0 && key <= HS_DIGIT_9 && (e->digits || e->mode == UI_123))
+    else if (key >= HS_DIGIT_0 && key <= HS_DIGIT_9 && e->digits)
         *digit = (char)('0' + key - HS_DIGIT_0);
     if (*digit) insert(e, digit);
     else if (key >= HS_DIGIT_0 && key <= HS_DIGIT_9) {
         e->pending = key;
         e->choice = 0;
         e->due = now + TAP_MS;
-    } else if (key == HS_HASH && !e->digits) e->mode = (e->mode + 1) % 4;
+    } else if (key == HS_HASH && !e->digits) e->mode = e->mode == UI_LOWER ? UI_UPPER : UI_LOWER;
     else if (key == HS_STAR && !e->digits) e->symbol = 0;
     else if (key == HS_LEFT || key == HS_RIGHT) {
         // Right accepts the letter in hand before it moves past anything.
@@ -630,7 +630,7 @@ bool ui_editor_tick(struct ui_editor *e, int64_t now)
     return true;
 }
 
-bool ui_editor_holds(const struct ui_editor *e) { return !e->digits && e->mode != UI_123 && e->symbol < 0; }
+bool ui_editor_holds(const struct ui_editor *e) { return !e->digits && e->symbol < 0; }
 
 void ui_editor_draw(const struct ui_editor *e, int y, int h)
 {
@@ -709,7 +709,7 @@ void ui_editor_draw(const struct ui_editor *e, int y, int h)
 
 void ui_editor_hint(const struct ui_editor *e, int y)
 {
-    static const char *const modes[] = { "Abc", "abc", "ABC", "123" };
+    static const char *const modes[] = { "Abc", "abc", "ABC" };
     if (e->symbol >= 0) return;
     if (e->error) {
         ui_text(UI_PAD, y, UI_W - 2*UI_PAD, UI_LEFT, UI_SMALL, UI_ALERT, e->error);
@@ -720,4 +720,5 @@ void ui_editor_hint(const struct ui_editor *e, int y)
     snprintf(text, sizeof text, "# %s", modes[e->mode]);
     ui_text(UI_PAD, y, 80, UI_LEFT, UI_SMALL, UI_MUTED, text);
     ui_text(UI_W - UI_PAD - 110, y, 110, UI_RIGHT, UI_SMALL, UI_MUTED, "* .,?!");
+    ui_text(UI_PAD, y + ui_height(UI_SMALL) + 8, UI_W - 2*UI_PAD, UI_LEFT, UI_SMALL, UI_MUTED, "Hold a key for its number");
 }

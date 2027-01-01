@@ -336,6 +336,23 @@ static void local_times(void)
     puts("OPENFLIP_LOCAL_TIME_OK");
 }
 
+static void writing(void)
+{
+    char text[16] = "";
+    struct ui_editor e;
+    ui_editor_open(&e, text, sizeof text);
+    // One capital, then # switches between small letters and capitals only.
+    static const struct { enum handset_key key; enum ui_mode mode; } steps[] = {
+        { HS_DIGIT_2, UI_ABC_ONCE }, { HS_DIGIT_3, UI_LOWER }, { HS_HASH, UI_UPPER }, { HS_DIGIT_4, UI_UPPER },
+        { HS_HASH, UI_LOWER }, { HS_DIGIT_5, UI_LOWER }, { HS_HASH, UI_UPPER }, { HS_HASH, UI_LOWER }, { HS_HOLD_6, UI_LOWER },
+    };
+    for (size_t i = 0; i < sizeof steps / sizeof *steps; ++i) {
+        CHECK(ui_editor_key(&e, steps[i].key, (int64_t)i * 1000) == UI_EDIT_CHANGED && e.mode == steps[i].mode);
+    }
+    CHECK(!strcmp(text, "AdGj6") && ui_editor_holds(&e));
+    puts("OPENFLIP_WRITING_OK");
+}
+
 static void networks(void)
 {
     struct phone s = { .page = HOME };
@@ -473,6 +490,7 @@ void os_test(bool frames)
     lock();
     preferences();
     local_times();
+    writing();
     networks();
     updates();
     themes();

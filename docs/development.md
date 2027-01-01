@@ -55,7 +55,7 @@ The screens, keys, settings, tones and the lock are the phone's own code. The pa
 | Switch the torch | Hold +. The page says that it is on. |
 | Hear the ringtones | Settings, Sound, Ringtone, then arrows. |
 
-Q and E are the softkeys, 0 to 9, * and # the keypad. In a text field, press a digit again for the next letter or hold it for the number. **Erase** forgets every setting and the PIN.
+Q and E are the softkeys, 0 to 9, * and # the keypad. In a text field, press a digit again for the next letter or hold it for the number. # changes between small letters and capitals. **Erase** forgets every setting and the PIN.
 
 `node tests/simulator.cjs` checks a page that `--page out/simulator.html` wrote. It needs Playwright. `node --test tests/*.test.js` checks the browser's start page.
 

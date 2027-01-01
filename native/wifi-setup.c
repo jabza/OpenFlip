@@ -23,8 +23,8 @@ enum { BLACK = 0x000000, INK = 0xbcffba, GREEN = 0x31ff48, DIM = 0x83bb8a,
        RULE = 0x206930, FIELD = 0x081f0c, ALERT = 0xff8375 };
 enum { TAP_MS = 750, VISIBLE_ROWS = 6, COLS = 8, SYMBOLS = 32 };
 enum screen { WELCOME, SCANNING, NETWORKS, NAME, PASSWORD, JOINING, READY, UNAVAILABLE, QR_SCAN };
-enum mode { LOWER, UPPER, NUMBER };
-static const char *const modes[] = { "abc", "ABC", "123" };
+enum mode { LOWER, UPPER };
+static const char *const modes[] = { "abc", "ABC" };
 static const char *const groups[] = {
     " 0", ".,!?-1", "abc2", "def3", "ghi4", "jkl5", "mno6", "pqrs7", "tuv8", "wxyz9"
 };
@@ -128,12 +128,11 @@ static void edit(struct setup *s, enum handset_key key, int64_t now)
         return;
     }
     commit(s);
-    if (key == HS_HASH) s->mode = (s->mode + 1) % 3;
+    if (key == HS_HASH) s->mode = !s->mode;
     else if (key == HS_STAR) s->symbol = 0;
     else if (key >= HS_HOLD_0 && key <= HS_HOLD_9) append(s, '0' + key - HS_HOLD_0);
     else if (key >= HS_DIGIT_0 && key <= HS_DIGIT_9) {
-        if (s->mode == NUMBER) append(s, '0' + key - HS_DIGIT_0);
-        else if ((int)strlen(entry(s)) < capacity(s)) {
+        if ((int)strlen(entry(s)) < capacity(s)) {
             s->pending = key;
             s->choice = 0;
             s->due = now + TAP_MS;
@@ -353,9 +352,9 @@ static void editor(struct setup *s)
          secret ? "8-63 characters" : "Up to 32 characters");
     rect(8, 191, 36, 22, GREEN);
     label(8, 194, 36, LV_TEXT_ALIGN_CENTER, BLACK, modes[s->mode]);
-    label(53, 194, 178, LV_TEXT_ALIGN_LEFT, INK, "# Switch mode");
-    line(225, INK, s->mode == NUMBER ? "* Symbols     0-9 Digits" : "* Symbols     0 Space");
-    line(250, DIM, s->mode == NUMBER ? "Press # for letters" : "Hold a key for a digit");
+    label(53, 194, 178, LV_TEXT_ALIGN_LEFT, INK, "# Change case");
+    line(225, INK, "* Symbols     0 Space");
+    line(250, DIM, "Hold a key for a digit");
     actions("BACK", secret ? "JOIN" : "NEXT", "DELETE");
 }
 
@@ -461,7 +460,7 @@ static int run(struct setup *s)
         if ((s->page == WELCOME || s->page == READY) && offset) wait = 25;
         if (s->scanner.camera) wait = 80;
         handset_digit_holds((s->page == NAME || s->page == PASSWORD) &&
-                            s->symbol < 0 && s->mode != NUMBER);
+                            s->symbol < 0);
         enum handset_key key = handset_poll(wait);
         now = now_ms();
         if (s->pending && now >= s->due) commit(s);
