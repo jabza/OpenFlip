@@ -1,6 +1,7 @@
 // The phone's own screens as a WebAssembly module. Everything that draws or
 // decides is the code in native/. This file only stands in for the devices.
 #include "home.h"
+#include "networks.h"
 #include "os.h"
 #include "platform.h"
 #include "settings.h"
@@ -51,6 +52,7 @@ CALL("start") void start(double now)
     fake_saved = page_save;
     started = (int64_t)now;
     fake_update_start(OPENFLIP_VERSION);
+    fake_wifi_start();
     phone.power = (struct power_snapshot){ .present = 1, .capacity = 74, .voltage_uv = 3900000 };
     fake_phone_start(started);
 }
@@ -100,10 +102,11 @@ CALL("draw") double draw(double at)
     bool rains = os_rains(&phone);
     if (rains && !rained) os_rain_start(now);
     rained = rains;
-    bool updating = fake_update_tick(now);
+    bool changes = fake_update_tick(now);
+    changes |= fake_wifi_tick(now);
     os_draw(&phone, now);
     int64_t next = rains ? now + OS_RAIN_MS : os_next(&phone, now);
-    if (updating && next > now + 200) next = now + 200;
+    if (changes && next > now + 200) next = now + 200;
     struct pollfd none;
     int wait = phone_wait(&none, -1, now);
     if (wait >= 0 && next > now + wait) next = now + wait;

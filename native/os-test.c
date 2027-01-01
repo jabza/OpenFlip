@@ -4,6 +4,7 @@
 #include "os-test.h"
 #include "home.h"
 #include "lock.h"
+#include "networks.h"
 #include "os.h"
 #include "phone/fake.h"
 #include "platform.h"
@@ -355,6 +356,46 @@ static void local_times(void)
     puts("OPENFLIP_LOCAL_TIME_OK");
 }
 
+static void networks(void)
+{
+    struct phone s = { .page = HOME };
+    press(&s, "uooo", 0); // No radio, no change
+    CHECK(s.app[0] == &wifi_app && setting(SET_wifi));
+    fake_wifi_start();
+    os_next(&s, 3000);
+    press(&s, "dd", 4000);
+    frame(&s, "wifi", 5000);
+    // A wrong password can be corrected. The right one connects.
+    press(&s, "o", 6000);
+    for (int i = 0; i < 8; ++i) CHECK(os_key(&s, HS_HOLD_0, 7000));
+    frame(&s, "wifi-password", 7000);
+    press(&s, "o", 7100);
+    CHECK(os_wifi.joining && !strcmp(os_wifi.tried, "Upstairs"));
+    fake_wifi_tick(9000);
+    CHECK(os_wifi.problem == WIFI_WRONG_PASSWORD);
+    frame(&s, "wifi-wrong", 9000);
+    press(&s, "o", 10000);
+    CHECK(os_key(&s, HS_HOLD_1, 11000));
+    press(&s, "o", 11100);
+    fake_wifi_tick(13000);
+    CHECK(os_wifi.list[0].connected && !strcmp(os_wifi.list[0].name, "Upstairs") && !strcmp(wifi_tag(), "Upstairs"));
+    // The selection went up with it. Forget asks first.
+    press(&s, ">", 14000);
+    frame(&s, "wifi-forget", 14000);
+    press(&s, "b>o", 15000);
+    CHECK(!os_wifi.list[0].saved && !os_wifi.list[0].connected);
+    press(&s, "uo", 17000);
+    CHECK(!setting(SET_wifi) && !strcmp(wifi_tag(), "Off"));
+    fake_wifi_tick(18000);
+    frame(&s, "wifi-off", 18000);
+    press(&s, "bbb", 19000);
+    CHECK(s.page == HOME);
+    memset(&os_wifi, 0, sizeof os_wifi);
+    os_wifi_ask = NULL;
+    settings_reset();
+    puts("OPENFLIP_NETWORKS_OK");
+}
+
 static void updates(void)
 {
     struct phone s = { .page = HOME };
@@ -453,6 +494,7 @@ void os_test(bool frames)
     lock();
     preferences();
     local_times();
+    networks();
     updates();
     themes();
     monkey(4000);

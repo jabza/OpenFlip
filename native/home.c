@@ -88,7 +88,7 @@ bool home_alerts(int bottom)
     char text[3][20] = { "", "", "Update ready" };
     snprintf(text[0], sizeof *text, "%d missed", missed > 99 ? 99 : missed);
     snprintf(text[1], sizeof *text, "%d new", unread > 99 ? 99 : unread);
-    const enum ui_icon icons[] = { UI_ICON_CALL_MISSED, UI_ICON_MESSAGES, UI_ICON_RESTART };
+    const enum ui_icon icons[] = { UI_ICON_CALL_MISSED, UI_ICON_MESSAGES, UI_ICON_UPDATE };
     bool shown[] = { missed > 0, unread > 0, update };
     int total = -16;
     for (int i = 0; i < COUNT(icons); ++i) if (shown[i]) total += 30 + ui_width(UI_SMALL, text[i]) + 16;
