@@ -21,7 +21,7 @@ The outside display is 240 × 240 and has no softkeys. It shows the time, one li
 - **Volume up**, held for 0.7 seconds, switches the torch. It works on every screen, during a call, and with the phone locked or closed. A short press still shows or changes the volume. The status bar shows a light while the torch is on.
 - **Right softkey** has at most one extra action, such as Delete.
 - **End** goes Home from anywhere. It never deletes or sends.
-- **Hold a digit** in a text field to enter the number.
+- **Hold a digit** in a text field to enter the number. **#** changes between small letters and capitals, and nothing else.
 - Nothing needs a double press or a hidden gesture.
 
 ## Home and Tools

@@ -80,14 +80,14 @@ void ui_list_draw_in(struct ui_list *list, int lines, int top, int bottom,
                      void (*row)(int i, struct ui_row *out, void *ctx), void *ctx);
 
 // Multi-tap entry. The caller owns the buffer. Hold a key for its digit,
-// # changes case, * opens the symbols and 0 is a space.
-enum ui_mode { UI_ABC_ONCE, UI_LOWER, UI_UPPER, UI_123 };
+// # changes between small letters and capitals, * opens the symbols and 0 is a space.
+enum ui_mode { UI_ABC_ONCE, UI_LOWER, UI_UPPER }; // The first is one capital
 enum ui_edit { UI_EDIT_IGNORED, UI_EDIT_CHANGED, UI_EDIT_DONE, UI_EDIT_CANCEL };
 struct ui_editor {
     char *text;
     int size, cursor;                // bytes, including the final zero
     enum ui_mode mode;
-    bool secret, multiline, digits;  // digits: numbers only, no mode key
+    bool secret, multiline, digits;  // digits: numbers only, no letters
     int symbol, choice;
     enum handset_key pending;
     int64_t due;
