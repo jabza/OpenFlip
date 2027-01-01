@@ -437,7 +437,7 @@ static void entry_draw(void)
     ui_editor_draw(&editor, UI_TOP + 12, 40);
     ui_editor_hint(&editor, UI_TOP + 60);
     if (editor.symbol < 0 && prompt)
-        ui_para(UI_PAD, UI_TOP + 92, UI_W - 2*UI_PAD, UI_LEFT, UI_SMALL, UI_MUTED, prompt);
+        ui_para(UI_PAD, UI_TOP + 116, UI_W - 2*UI_PAD, UI_LEFT, UI_SMALL, UI_MUTED, prompt);
     ui_keys("Back", entry->phone ? "Open" : entry->from && !*entry_to ? "Next" : "Go", "Delete");
 }
 
