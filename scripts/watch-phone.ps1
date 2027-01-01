@@ -48,13 +48,40 @@ function ConvertFrom-OpenFlipChunk([hashtable] $State, [string] $Chunk) {
         # Accept storage only immediately before its RAM line, even across reads.
         $storage = $State.Storage
         $State.Storage = $null
+        $power = $State.Power
+        $State.Power = $null
         $State.Line = ''
         $State.Skip = $false
         if ($skip) { continue }
+        if ($line -cmatch '\AOPENFLIP_POWER (-?[0-9]{1,10}(?: -?[0-9]{1,10}){9})\r{0,2}\z') {
+            $values = [long[]]($Matches[1].Split(' '))
+            if (($values | Where-Object { $_ -lt [int]::MinValue -or $_ -gt [int]::MaxValue }).Count) { continue }
+            $p = [object[]]$values
+            for ($i = 0; $i -lt $p.Length; $i++) {
+                if ($p[$i] -eq [int]::MinValue) { $p[$i] = $null }
+            }
+            if ($p[0] -notin @($null,0,1) -or $p[8] -notin @($null,0,1) -or
+                $p[1] -notin @($null,1,2,3,4) -or
+                ($null -ne $p[2] -and ($p[2] -lt 0 -or $p[2] -gt 100))) { continue }
+            $State.Power = [pscustomobject]@{
+                Present = $p[0]
+                Status = @('Unknown','Charging','Discharging','Not charging','Full')[[int]$p[1]]
+                Percent = $p[2]
+                VoltageUV = $p[3]
+                OpenCircuitUV = $p[4]
+                ChargeUAh = $p[5]
+                CurrentUA = $p[6]
+                TempDeciC = $p[7]
+                UsbOnline = $p[8]
+                ChargeLimitUA = $p[9]
+            }
+            continue
+        }
         if ($line -cmatch '\AOPENFLIP_STORAGE (MATCH|MISSING|AMBIGUOUS|TYPE|IO|SIZE|INDEX|COUNT|LAYOUT) ([0-9]{1,10}) ([0-9]{1,3}) ([0-9]{1,3})\r{0,2}\z') {
             if ($Matches[1] -eq 'MATCH' -and $line.TrimEnd() -cne 'OPENFLIP_STORAGE MATCH 7634944 33 0') {
                 continue
             }
+            $State.Power = $power
             $State.Storage = @{
                 Result = $Matches[1]
                 Sectors = [long]$Matches[2]
@@ -98,6 +125,7 @@ function ConvertFrom-OpenFlipChunk([hashtable] $State, [string] $Chunk) {
             KeyPresses    = [uint32]$Matches[3]
             Switches      = [uint32]$Matches[4]
             SecondsLeft   = [int]$Matches[5]
+            Power         = $power
             Storage       = $storage.Result
             StorageSectors = $storage.Sectors
             StoragePartitions = $storage.Partitions
@@ -155,6 +183,16 @@ if ($SelfTest) {
     $timing = ConvertFrom-OpenFlipChunk $state ('OPENFLIP_TIMING 72 16' + $lf + $valid + $lf)
     if ($timing.MaxGapMs -ne 72 -or $timing.SkippedReports -ne 16) { throw 'Timing counters failed.' }
     $match = 'OPENFLIP_STORAGE MATCH 7634944 33 0'
+    $sample = 'OPENFLIP_POWER 1 2 85 4111000 4150000 -2147483648 -59000 -12 0 -2147483648'
+    $rows = @(ConvertFrom-OpenFlipChunk $state ($sample + $lf + $match + $lf + $valid + $lf + $valid + $lf))
+    $p = $rows[0].Power
+    if ($p.Status -ne 'Discharging' -or $p.Percent -ne 85 -or $null -ne $p.ChargeUAh -or
+        $p.CurrentUA -ne -59000 -or $p.TempDeciC -ne -12 -or $p.UsbOnline -ne 0 -or $null -ne $rows[1].Power) {
+        throw 'Power data decoding failed.'
+    }
+    foreach ($badPower in @($sample.Replace('85','101'), $sample.Replace('85','9999999999'))) {
+        if ((ConvertFrom-OpenFlipChunk $state ($badPower + $lf + $valid + $lf)).Power) { throw 'Bad power data accepted.' }
+    }
     ConvertFrom-OpenFlipChunk $state $match.Substring(0, 15)
     $rows = @(ConvertFrom-OpenFlipChunk $state ($match.Substring(15) + $cr + $cr + $lf + $valid + $lf + $valid + $lf))
     if ($rows.Count -ne 2 -or $rows[0].Storage -ne 'MATCH' -or $rows[0].StorageSectors -ne 7634944 -or

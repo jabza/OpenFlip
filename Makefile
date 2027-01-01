@@ -47,7 +47,7 @@ lvgl: config $(LVGL)/CMakeLists.txt
 shell: lvgl
 	python3 scripts/brand-header.py > $(WORK)/brand.h
 	$(BOUT)/host/bin/arm-linux-gcc -std=c11 -Wall -Wextra -Werror -Os -I$(LVGL) -I$(WORK) -Inative -DLV_CONF_INCLUDE_SIMPLE \
-		-DLV_LVGL_H_INCLUDE_SIMPLE native/shell.c native/handset.c native/cover.c native/vt323_*.c native/ink_*.c $(LVOUT)/lib/liblvgl.a -lm -o $(OPENFLIP_NATIVE_BINARY)
+		-DLV_LVGL_H_INCLUDE_SIMPLE native/shell.c native/handset.c native/cover.c native/power.c native/vt323_*.c native/ink_*.c $(LVOUT)/lib/liblvgl.a -lm -o $(OPENFLIP_NATIVE_BINARY)
 rootfs: shell
 	test -x board/armv7/post-build.sh || chmod +x board/armv7/post-build.sh
 	$(BRMAKE)

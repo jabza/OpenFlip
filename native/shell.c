@@ -2,6 +2,7 @@
 #define _POSIX_C_SOURCE 200809L
 #include "handset.h"
 #include "cover.h"
+#include "power.h"
 #include <fcntl.h>
 #include <sys/ioctl.h>
 #include <sys/statfs.h>
@@ -48,6 +49,7 @@ struct phone {
     bool closed, running;
     int64_t elapsed, started;
     char number[23];
+    struct power_snapshot power;
 };
 static lv_display_t *display;
 static uint16_t pixels[MAIN_H * WIDTH] __attribute__((aligned(8)));
@@ -191,6 +193,33 @@ static void row(int i, const char *text, bool selected)
     }
 }
 
+static void battery_level(char text[5], const struct power_snapshot *p)
+{
+    if (p->capacity < 0 || p->capacity > 100) strcpy(text, "--%");
+    else snprintf(text, 5, "%u%%", (unsigned)p->capacity);
+}
+
+static void power_details(const struct power_snapshot *p)
+{
+    char level[5], line[48];
+    battery_level(level, p);
+    const char *state = p->status == POWER_CHARGING ? "Charging" :
+                        p->status == POWER_DISCHARGING ? "Discharging" :
+                        p->status == POWER_NOT_CHARGING ? "Not charging" :
+                        p->status == POWER_FULL ? "Full" : "Unknown";
+    snprintf(line, sizeof line, "Battery %s / %s", level, state);
+    center(218, p->present == 0 ? "No battery" : line, &vt323_18, colors->accent);
+    const char *usb = p->usb_online == 1 ? "online" : p->usb_online == 0 ? "offline" : "unknown";
+    if (p->voltage_uv > 0)
+        snprintf(line, sizeof line, "%u mV / USB %s", ((unsigned)p->voltage_uv + 500) / 1000, usb);
+    else snprintf(line, sizeof line, "-- mV / USB %s", usb);
+    center(240, line, &vt323_18, colors->ink);
+    if (p->limit_ua >= 0) {
+        snprintf(line, sizeof line, "Charge limit %u mA", ((unsigned)p->limit_ua + 500) / 1000);
+        center(262, line, &vt323_18, colors->ink);
+    }
+}
+
 static void render(const struct phone *s, const char *time, const char *date)
 {
     rain_visible = (s->page == HOME || s->closed) && s->page != SPLASH && !s->call && !s->theme;
@@ -232,6 +261,15 @@ static void render(const struct phone *s, const char *time, const char *date)
         return;
     }
     const char *status = interactive ? "RAM / OFFLINE" : minimal ? "Simulation" : "SIMULATION";
+    char battery[16];
+    if (interactive && !s->closed && s->page == HOME) {
+        // Twelve cells fit to the right of One Bit's stippled header.
+        char level[5];
+        battery_level(level, &s->power);
+        snprintf(battery, sizeof battery, "RAM %s%s", level,
+                 s->power.status == POWER_CHARGING ? " CHG" : "");
+        status = s->power.present == 0 ? "RAM NO BATT" : battery;
+    }
     label(99, 5, 133, LV_TEXT_ALIGN_RIGHT, status, &vt323_18, colors->accent);
     if (s->call) {
         center(height/2-36, s->call == RINGING ? "INCOMING CALL" : "IN CALL",
@@ -266,6 +304,7 @@ static void render(const struct phone *s, const char *time, const char *date)
         if (interactive) {
             center(164, "RAM test / 5 minutes", &vt323_18, colors->accent);
             center(190, "No storage writes", &vt323_18, colors->ink);
+            power_details(&s->power);
         }
     } else if (s->page == TOOLS || s->page == THEMES) {
         bool themes = s->page == THEMES;
@@ -435,6 +474,8 @@ static int session(void)
     struct phone s = {.page = SPLASH};
     const int64_t start = monotonic_ms();
     int64_t next_frame = 0, next_report = 0, next_clock_poll = 0, rain_start = -1;
+    int64_t next_power = 0;
+    char power[POWER_REPORT_SIZE] = {0};
     int64_t last_minute = -1, first_frame = 0, last_frame = 0;
     int serial = -1, result = 0;
     unsigned keys = 0, switches = 0, frames = 0, draw_max_ms = 0;
@@ -522,15 +563,29 @@ static int session(void)
             if (serial < 0) serial = open_monitor();
             unsigned fps10 = frames > 1 && last_frame > first_frame ?
                 (unsigned)((frames-1) * 10000 / (last_frame-first_frame)) : 0;
-            char sample[320];
+            if (now >= next_power) {
+                struct power_snapshot p = power_read();
+                bool header_changed = p.status != s.power.status || p.capacity != s.power.capacity ||
+                                      p.present != s.power.present;
+                if (!s.closed && ((s.page == HOME && header_changed) ||
+                    (s.page == TOOL && s.selection == DEVICE_INFO))) {
+                    cached = false;
+                    next_frame = 0;
+                }
+                s.power = p;
+                int length = power_report(power, &s.power);
+                if (length <= 0 || (size_t)length >= sizeof power) power[0] = 0;
+                next_power = now + 10000;
+            }
+            char sample[512];
             int size = snprintf(sample, sizeof sample,
                 "OPENFLIP_TIMING %u %u\n"
                 "OPENFLIP_COVER %u\n"
                 "OPENFLIP_UI %d %d %u %u %u %d\n"
-                "%s%s"
+                "%s%s%s"
                 "OPENFLIP_RAM nokia-beatles modules_failed=0 display=1 key_presses=%u switches=%u remaining=%u\n",
                 max_gap_ms, missed_reports, cover_state, managed, clock_base != 0, frames, fps10,
-                draw_max_ms, compressed_usr, storage[0] ? "OPENFLIP_STORAGE " : "", storage,
+                draw_max_ms, compressed_usr, power, storage[0] ? "OPENFLIP_STORAGE " : "", storage,
                 keys, switches, 300 - (unsigned)(age / 1000));
             if (serial >= 0 && size > 0 && size < (int)sizeof sample && !try_report(serial, sample, size))
                 missed_reports++;

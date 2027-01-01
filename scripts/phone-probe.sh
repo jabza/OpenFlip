@@ -10,6 +10,7 @@ mkdir -p "$root"/{bin,dev,sys,proc,screens,lib/firmware,modules}
 python3 scripts/storage-map.py > "$stage/storage-map.h"
 cc -std=c11 -Wall -Wextra -Werror -Os -DSTORAGE_TEST -I"$stage" native/probe/storage.c -o "$stage/storage-test"
 python3 tests/storage-probe.py "$stage/storage-test"
+python3 -B tests/power.py
 for tool in init input display serial; do
     output="$root/bin/openflip-$tool"
     sources=("native/probe/$tool.c")
@@ -31,7 +32,7 @@ if [[ ${2:-} == --system ]]; then
 elif [[ ${2:-} == --ui ]]; then
     "$work/rootfs/host/bin/arm-linux-gcc" -std=c11 -Wall -Wextra -Werror -Os -static -s \
         -I"$work/lvgl-9.4.0" -I"$work" -Inative -DLV_CONF_INCLUDE_SIMPLE \
-        -DLV_LVGL_H_INCLUDE_SIMPLE native/shell.c native/handset.c native/cover.c native/vt323_*.c native/ink_*.c \
+        -DLV_LVGL_H_INCLUDE_SIMPLE native/shell.c native/handset.c native/cover.c native/power.c native/vt323_*.c native/ink_*.c \
         "$work/lvgl-arm/lib/liblvgl.a" -lm -o "$root/bin/openflip-shell"
 fi
 cp "$src/nokia,beatles-gc9305-panel.bin" "$root/lib/firmware/"
