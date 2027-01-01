@@ -97,6 +97,26 @@ The kernel and ext4 image are in `$WORK/kernel/arch/arm/boot/zImage` and `$WORK/
 
 The LVGL self-test renders a scripted sequence to RAM. It uses RGB565 with a single 153,600-byte main buffer. The cover uses 115,200 bytes of that allocation. The renderer tests call priority, lid transitions and selection restoration. The handset mode uses physical keys and displays. A QEMU memory reading cannot predict RAM available with the modem online.
 
+## Native screens on the PC
+
+`make pc` builds the phone's own LVGL shell for Linux with address and
+undefined-behaviour checks, then runs its self-test. It needs a C compiler,
+CMake and the libsystemd headers, and no ARM toolchain.
+
+`make shots` presses keys on a virtual clock and saves the real screens.
+
+```sh
+make shots KEYS='ok =tools ok ok +1500 =stopwatch theme-1 =one-bit'
+```
+
+A word presses a key, `+1500` waits that many milliseconds, `theme-1` picks a
+theme and `=name` writes `out/shots/name.png`. Keys are `ok`, `up`, `down`,
+`left`, `right`, `back`, `menu-left`, `menu-right`, `call`, `end`, `open`,
+`close`, `vol+`, `vol-`, `*`, `#`, a digit, or `hold-5` for a held digit.
+
+Put each new Tool in its own file under `native/tools` and describe it with
+[struct app](../native/app.h). The shell keeps the panel, the lid, calls and End.
+
 ## Read-only storage tests
 
 Run `make smoke-ro` to boot `$WORK/rootfs/images/rootfs.squashfs` read-only in QEMU with volatile `/var`. The 9,043,968-byte development root includes systemd, D-Bus and LVGL and excludes WPE. Check `$WORK/qemu-squashfs.log` for `OPENFLIP_READONLY_OK`, `OPENFLIP_LVGL_OK`, `OPENFLIP_SMOKE_OK` and clean poweroff.

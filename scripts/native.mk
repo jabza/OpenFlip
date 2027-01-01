@@ -7,7 +7,7 @@ LVGL := $(WORK)/lvgl-9.4.0
 LIB := $(WORK)/lvgl-arm/lib/liblvgl.a
 CC := $(WORK)/rootfs/host/bin/arm-linux-gcc
 SYSTEMD := $(WORK)/rootfs/staging/usr/lib/libsystemd.so
-SRC := native/shell.c native/handset.c native/cover.c native/power.c native/phone/client.c \
+SRC := native/shell.c native/ui.c $(wildcard native/tools/*.c) native/handset.c native/cover.c native/power.c native/phone/client.c \
        $(wildcard native/vt323_*.c native/ink_*.c)
 FLAGS := -std=c11 -Wall -Wextra -Werror -Os -I$(LVGL) -I$(WORK) -Inative \
          -DLV_CONF_INCLUDE_SIMPLE -DLV_LVGL_H_INCLUDE_SIMPLE
@@ -46,11 +46,12 @@ $(WORK)/brand.h: scripts/brand-header.py simulator/brand.js
 $(WORK)/web-tools.h: scripts/web-tools-header.py simulator/web-tools.js
 	python3 $< > $@.tmp && mv $@.tmp $@
 
-$(OBJ) $(OBJ)/phone $(OBJ)/probe $(OBJ)/qr:
+$(OBJ) $(OBJ)/phone $(OBJ)/probe $(OBJ)/qr $(OBJ)/tools:
 	mkdir -p "$@"
 
 $(OBJ)/shell.o: $(WORK)/brand.h $(WORK)/web-tools.h
 $(OBJ)/phone/client.o: $(SYSTEMD) | $(OBJ)/phone
+$(patsubst native/%.c,$(OBJ)/%.o,$(wildcard native/tools/*.c)): | $(OBJ)/tools
 $(OBJ)/%.o: native/%.c scripts/native.mk $(CC) $(WORK)/rootfs/host/share/buildroot/toolchainfile.cmake | $(OBJ)
 	$(CC) $(FLAGS) -MMD -MP -c $< -o $@
 

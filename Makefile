@@ -69,6 +69,29 @@ frames: shell
 	node tests/frames.cjs
 test:
 	node --test tests/*.test.js
+
+# The same shell for the PC. Needs only a C compiler, CMake and libsystemd.
+.PHONY: pc shots
+PC := $(WORK)/pc
+PC_SRC := $(wildcard native/*.c native/tools/*.c) native/phone/client.c
+PC_SRC := $(filter-out native/wifi-%.c,$(PC_SRC))
+$(PC)/lvgl/lib/liblvgl.a: native/lv_conf.h | $(LVGL)/CMakeLists.txt
+	cmake -S $(LVGL) -B $(PC)/lvgl -DCMAKE_BUILD_TYPE=RelWithDebInfo -DBUILD_SHARED_LIBS=OFF \
+		-DLV_BUILD_CONF_PATH=$(CURDIR)/native/lv_conf.h -DCONFIG_LV_BUILD_EXAMPLES=OFF \
+		-DCONFIG_LV_BUILD_DEMOS=OFF -DCONFIG_LV_USE_THORVG_INTERNAL=OFF
+	cmake --build $(PC)/lvgl --target lvgl -j$(JOBS)
+pc: $(PC)/lvgl/lib/liblvgl.a
+	python3 scripts/brand-header.py > $(PC)/brand.h
+	python3 scripts/web-tools-header.py > $(PC)/web-tools.h
+	$(CC) -std=c11 -Wall -Wextra -Werror -O1 -g -fsanitize=address,undefined -DOPENFLIP_PC \
+		-I$(LVGL) -I$(PC) -Inative -DLV_CONF_INCLUDE_SIMPLE -DLV_LVGL_H_INCLUDE_SIMPLE \
+		$(PC_SRC) $(PC)/lvgl/lib/liblvgl.a -lm -lsystemd -o $(PC)/openflip-shell
+	$(PC)/openflip-shell --self-test > $(PC)/self-test.log && tail -n 1 $(PC)/self-test.log
+# make shots KEYS='ok ok +1500 =stopwatch' writes out/shots/stopwatch.png
+shots: pc
+	mkdir -p out/shots
+	cd out/shots && rm -f *.rgb565 && $(PC)/openflip-shell --keys $(KEYS)
+	python3 scripts/frame-png.py out/shots
 simulator:
 	python3 -m http.server 2720 --bind 127.0.0.1 --directory simulator
 

@@ -21,17 +21,10 @@
 #include <stdlib.h>
 #include <string.h>
 #include "mark.h"
+#include "app.h"
+#include "ui.h"
 
-LV_FONT_DECLARE(vt323_18)
-LV_FONT_DECLARE(vt323_22)
-LV_FONT_DECLARE(vt323_64)
-LV_FONT_DECLARE(ink_16)
-LV_FONT_DECLARE(ink_40)
-LV_FONT_DECLARE(ink_60)
-
-enum { WIDTH = 240, MAIN_H = 320, COVER_H = 240 };
 enum { TEST_SECONDS = 300, QUICK_SECONDS = 45, TRIAL_REMAINING = 999, REPORT_MAX = 999999 };
-#define COUNT(a) ((int)(sizeof(a) / sizeof((a)[0])))
 #include "web/tool.h"
 #include "web/client.h"
 #ifdef OPENFLIP_WIFI
@@ -78,37 +71,34 @@ static void camera_update(void)
 _Static_assert(sizeof(uint16_t) * WIDTH * MAIN_H == WEB_FRAME_BYTES, "web frame alignment");
 #include "web-tools.h"
 
-enum page { HOME, TOOLS, CAMERA, TOOL, THEMES, SPLASH, PROBE, DIAL, CONFIRM_OFF };
+enum page { HOME, TOOLS, CAMERA, TOOL, THEMES, SPLASH, PROBE, DIAL, CONFIRM_OFF, APP };
 enum tool { STOPWATCH, MESSAGES, CONTACTS, RECENTS, FIRST_WEB,
             BROWSER = FIRST_WEB + COUNT(web_tools), THEME_PICKER, DEVICE_INFO, QR_READER };
 enum call { IDLE, RINGING, CONNECTED };
 enum key { OK, DOWN, UP, BACK, RIGHT_SOFT, FLIP, RING, ANSWER, END };
 static const char *const tools[] = {
-    "Stopwatch", "Messages", "Contacts", "Recents",
+    [MESSAGES] = "Messages", "Contacts", "Recents",
     [BROWSER] = "Browser", "Themes", "Device info",
 #ifdef OPENFLIP_WIFI
     [QR_READER] = "Scan QR code",
 #endif
 };
+static const struct app *const apps[COUNT(tools)] = { [STOPWATCH] = &stopwatch_app };
 static const char *tool_name(int i)
 {
+    if (apps[i]) return apps[i]->name;
     return tools[i] ? tools[i] : web_tools[i - FIRST_WEB].name;
 }
 
-struct palette { const char *name; uint32_t bg, ink, accent, alert; };
-static const struct palette palettes[] = {
-    {"Matrix", 0x000000, 0xbcffba, 0x31ff48, 0xff3a32},
-    {"One Bit", 0xefece2, 0x000000, 0x000000, 0x000000},
-    {"Minimal", 0x101010, 0xf4f4f4, 0xe0e0e0, 0xffffff}
-};
 struct phone {
     enum page page;
     enum call call;
     int selection, theme, choice;
-    bool closed, running, web_open, monitor_cell;
+    bool closed, web_open, monitor_cell;
     bool trial, quick, confirmed_off;
     int64_t end_guard;
-    int64_t elapsed, started;
+    const struct app *app[4]; // Foreground first. Back returns to the next.
+    enum page app_origin;
     char number[23];
     struct power_snapshot power;
     struct phone_snapshot cell;
@@ -133,12 +123,8 @@ static struct web_intent web_intent(const struct phone *s)
 static lv_display_t *display;
 static uint16_t pixels[MAIN_H * WIDTH] __attribute__((aligned(8)));
 static unsigned flushes;
-static const struct palette *colors;
 static bool interactive;
-static bool minimal;
-static bool one_bit;
 static bool rain_visible;
-static bool splash;
 #define SPLASH_TEXT "OpenFlip " OPENFLIP_VERSION
 enum { TYPE_STEP_MS = 34, CURSOR_HALF_MS = 540, SPLASH_MS = 1800,
        CAPTION_LEN = sizeof(SPLASH_TEXT)-1, TYPE_MS = TYPE_STEP_MS*CAPTION_LEN };
@@ -215,6 +201,46 @@ static void flush(lv_display_t *d, const lv_area_t *area, uint8_t *data)
     lv_display_flush_ready(d);
 }
 
+static const struct app *requested;
+void app_go(const struct app *app) { requested = app; }
+
+static void app_leave(struct phone *s, int keep)
+{
+    int open = 0;
+    while (open < COUNT(s->app) && s->app[open]) ++open;
+    for (; open > keep; --open) {
+        if (s->app[0]->close) s->app[0]->close();
+        memmove(s->app, s->app + 1, sizeof s->app - sizeof *s->app);
+        s->app[COUNT(s->app)-1] = NULL;
+    }
+    if (!open && s->page == APP) s->page = s->app_origin;
+}
+
+static void app_open(struct phone *s, const struct app *app, int64_t now)
+{
+    if (s->page != APP) {
+        app_leave(s, 0);
+        s->app_origin = s->page;
+    } else if (s->app[COUNT(s->app)-1]) return; // Too deep to return from.
+    memmove(s->app + 1, s->app, sizeof s->app - sizeof *s->app);
+    s->app[0] = app;
+    s->page = APP;
+    if (app->open) app->open(now);
+}
+
+static bool app_key(struct phone *s, enum handset_key key, int64_t now)
+{
+    requested = NULL;
+    enum app_action action = s->app[0]->key(key, now);
+    if (action == APP_BACK) {
+        int open = 0;
+        while (open < COUNT(s->app) && s->app[open]) ++open;
+        app_leave(s, open - 1);
+    }
+    if (requested) app_open(s, requested, now);
+    return action != APP_IGNORED || requested;
+}
+
 static void input(struct phone *s, enum key k)
 {
     if (k == FLIP) s->closed = !s->closed;
@@ -243,48 +269,6 @@ static void input(struct phone *s, enum key k)
         if (k == OK) {
             s->theme = s->choice;
             s->page = HOME;
-        }
-    }
-}
-
-static lv_obj_t *label(int x, int y, int width, lv_text_align_t align,
-                       const char *str, const lv_font_t *font, uint32_t color)
-{
-    lv_obj_t *obj = lv_label_create(lv_screen_active());
-    if (!splash && minimal) font = font == &vt323_64 ? &lv_font_montserrat_40 : &lv_font_montserrat_14;
-    if (!splash && !minimal)
-        font = font == &vt323_64 ? (one_bit ? &ink_40 : &ink_60) : &ink_16;
-    lv_obj_set_pos(obj, x, y);
-    lv_obj_set_width(obj, width);
-    lv_obj_set_style_text_align(obj, align, 0);
-    lv_obj_set_style_text_font(obj, font, 0);
-    lv_obj_set_style_text_color(obj, lv_color_hex(color), 0);
-    lv_label_set_text(obj, str);
-    return obj;
-}
-
-static void center(int y, const char *text, const lv_font_t *font, uint32_t ink)
-{
-    label(0, y, WIDTH, LV_TEXT_ALIGN_CENTER, text, font, ink);
-}
-
-static void row(int i, const char *text, bool selected)
-{
-    lv_obj_t *obj = label(5, 65 + i * 27, WIDTH - 10, LV_TEXT_ALIGN_LEFT, text,
-                          &vt323_22, minimal ? (selected ? colors->ink : 0xababab) :
-                          (selected ? colors->bg : colors->ink));
-    lv_obj_set_style_pad_left(obj, 6, 0);
-    if (!one_bit && !minimal) {
-        lv_obj_set_style_pad_top(obj, 4, 0);
-        lv_obj_set_style_pad_bottom(obj, 4, 0);
-    }
-    if (selected) {
-        lv_obj_set_style_bg_opa(obj, LV_OPA_COVER, 0);
-        lv_obj_set_style_bg_color(obj, lv_color_hex(minimal ? 0x242424 : colors->accent), 0);
-        if (minimal) {
-            lv_obj_set_style_border_side(obj, LV_BORDER_SIDE_LEFT, 0);
-            lv_obj_set_style_border_width(obj, 3, 0);
-            lv_obj_set_style_border_color(obj, lv_color_hex(colors->ink), 0);
         }
     }
 }
@@ -330,15 +314,13 @@ static struct cell_display cell_format(const struct phone_snapshot *p)
     return d;
 }
 
-static void render(const struct phone *s, const char *time, const char *date)
+static void render(const struct phone *s, const char *time, const char *date, int64_t now)
 {
     struct web_intent web = web_intent(s);
     web_icon = NULL;
     rain_visible = (s->page == HOME || s->closed) && s->page != SPLASH && !s->call && !s->theme;
     if (rain_visible) snprintf(rain_time, sizeof rain_time, "%.5s", time);
-    colors = &palettes[s->theme];
-    minimal = s->theme == 2;
-    one_bit = s->theme == 1;
+    ui_theme(s->theme);
     splash = s->page == SPLASH;
     const int height = s->closed ? COVER_H : MAIN_H;
     if (lv_display_get_vertical_resolution(display) != height)
@@ -412,12 +394,11 @@ static void render(const struct phone *s, const char *time, const char *date)
         center(132, s->number, &vt323_22, colors->ink);
         center(180, "Radio offline", &vt323_18, colors->alert);
         if (*s->number) right = "DELETE";
-    } else if (s->page == TOOL && s->selection == STOPWATCH) {
-        center(50, "STOPWATCH", &vt323_22, colors->accent);
-        center(110, time, &vt323_64, colors->ink);
-        center(180, date, &vt323_18, colors->accent);
-        right = s->running ? "PAUSE" : s->elapsed ? "RESUME" : "START";
-        if (!s->running && s->elapsed) center(215, "# Reset", &vt323_18, colors->ink);
+    } else if (s->page == APP) {
+        ui_keys(left, NULL, "");
+        s->app[0]->draw(now);
+        left = softkeys.left ? softkeys.left : "";
+        right = softkeys.right ? softkeys.right : "";
     } else if (s->page == TOOL && s->selection == DEVICE_INFO) {
         // Reserve the same rows while the service is starting or restarting.
         bool cellular = interactive && s->monitor_cell;
@@ -532,8 +513,10 @@ static bool handle_key(struct phone *s, enum handset_key key, int64_t now)
             }
         }
         input(s, END);
+        app_leave(s, 0);
         return true;
     }
+    if (s->page == APP) return app_key(s, key, now);
     if (s->page == HOME && ((key >= HS_DIGIT_0 && key <= HS_DIGIT_9) ||
                             key == HS_STAR || key == HS_HASH || key == HS_CALL)) {
         s->number[0] = 0;
@@ -553,17 +536,9 @@ static bool handle_key(struct phone *s, enum handset_key key, int64_t now)
     bool accept = key == HS_OK || (s->page == HOME ? key == HS_LEFT_SOFT : key == HS_RIGHT_SOFT);
     if (web_intent(s).mode != WEB_NONE &&
         key != HS_BACK && key != HS_LEFT && key != HS_LEFT_SOFT) return false;
-    if (s->page == TOOL && s->selection == STOPWATCH) {
-        if (accept) {
-            if (s->running) s->elapsed += now - s->started;
-            else s->started = now;
-            s->running = !s->running;
-            return true;
-        }
-        if (key == HS_HASH && !s->running && s->elapsed) {
-            s->elapsed = 0;
-            return true;
-        }
+    if (s->page == TOOLS && accept && apps[s->selection]) {
+        app_open(s, apps[s->selection], now);
+        return true;
     }
     if (s->page == HOME && key == HS_RIGHT) {
         s->selection = CONTACTS;
@@ -642,12 +617,7 @@ static void live_frame(struct phone *s, int64_t now)
         clock_text[0] = 0;
         strcpy(date, "CLOCK NOT SET");
     }
-    if (!s->closed && s->page == TOOL && s->selection == STOPWATCH) {
-        unsigned ds = (unsigned)(((s->elapsed + (s->running ? now - s->started : 0))/100) % 60000);
-        snprintf(clock_text, sizeof clock_text, "%02u:%02u", ds/600 % 100, ds/10 % 60);
-        snprintf(date, sizeof date, ".%u s", ds%10);
-    }
-    render(s, clock_text, date);
+    render(s, clock_text, date, now);
 }
 
 static int poll_delay(int64_t wake, int64_t now)
@@ -929,7 +899,6 @@ static int session(bool trial, bool quick, const char *socket_path)
         if (visible && now >= next_frame) {
             int splash_next = s.page == SPLASH ? splash_step((int)age) : 0;
             bool animation = matrix;
-            bool timing = !s.closed && s.page == TOOL && s.selection == STOPWATCH && s.running;
             tick = matrix ? (unsigned)(now - rain_start) : 0;
             int64_t minute = clock_base ? (now + clock_base)/60000 : time(NULL)/60;
 #ifdef OPENFLIP_WIFI
@@ -980,7 +949,8 @@ static int session(bool trial, bool quick, const char *socket_path)
             else if (viewfinder && camera.source) next_frame = now + 66;
             else if (scanning && qr_tool.camera) next_frame = now + 80;
 #endif
-            else if (timing) next_frame = now + 100;
+            else if (!s.closed && s.page == APP)
+                next_frame = s.app[0]->next ? s.app[0]->next(now) : APP_IDLE;
             else if (s.page == SPLASH) next_frame = start + splash_next;
             else if (s.closed || s.page == HOME) {
                 int64_t wall = clock_base ? now + clock_base : (int64_t)time(NULL)*1000;
@@ -1084,7 +1054,8 @@ static int session(bool trial, bool quick, const char *socket_path)
 #ifndef OPENFLIP_NO_SYSTEM_BUS
         wait = phone_client_poll(phone, &peer, wait);
 #endif
-        handset_digit_holds(web.painted && !s.closed && !s.call);
+        handset_digit_holds(!s.closed && !s.call && (web.painted ||
+            (s.page == APP && s.app[0]->typing && s.app[0]->typing())));
         enum handset_key key = handset_poll_with_peers(wait, web.fd, peer);
         if (key == HS_NONE) {
             if (web.fd < 0) continue;
@@ -1183,7 +1154,7 @@ static void check_phone_info(void)
     s.cell.registration = 7;
     interactive = true;
     for (s.theme = 0; s.theme < COUNT(palettes); ++s.theme) {
-        render(&s, "", "");
+        render(&s, "", "", 0);
         lv_obj_t *root = lv_screen_active();
         bool warning = false, voltage = false, details = false, network = false;
         for (uint32_t i = 0; i < lv_obj_get_child_count(root); ++i) {
@@ -1361,11 +1332,21 @@ static void check_foreground(void)
     puts("OPENFLIP_WEB_FOREGROUND_OK");
 }
 
+static bool save_frame(const char *name, int count)
+{
+    char path[80];
+    snprintf(path, sizeof path, "%s.rgb565", name);
+    FILE *file = fopen(path, "wb");
+    if (!file) return false;
+    bool ok = fwrite(pixels, sizeof *pixels, count, file) == (size_t)count;
+    return fclose(file) == 0 && ok;
+}
+
 static bool dump;
 static unsigned frame(const struct phone *s, const char *name)
 {
     unsigned before = flushes;
-    render(s, "09:41", "THU 31 DEC");
+    render(s, "09:41", "THU 31 DEC", 0);
     CHECK(flushes > before);
     int count = WIDTH * (s->closed ? COVER_H : MAIN_H);
     unsigned hash = 2166136261u;
@@ -1376,15 +1357,50 @@ static unsigned frame(const struct phone *s, const char *name)
     }
     CHECK(foreground > 400 && foreground < count/2);
     if (dump) {
-        char path[80];
-        snprintf(path, sizeof path, "%s.rgb565", name);
-        FILE *file = fopen(path, "wb");
-        CHECK(file && fwrite(pixels, sizeof(*pixels), count, file) == (size_t)count);
-        CHECK(fclose(file) == 0);
+        CHECK(save_frame(name, count));
     }
     printf("LVGL %s 240x%d %08x\n", name, count / WIDTH, hash);
     return hash;
 }
+
+#ifdef OPENFLIP_PC
+// Press keys on a virtual clock and save the real screens, for example
+//   --keys ok ok +1500 =stopwatch. +n waits n ms and =name writes a frame.
+static int press_keys(char **word)
+{
+    static const char *const names[] = {
+        [HS_UP] = "up", [HS_DOWN] = "down", [HS_LEFT] = "left", [HS_RIGHT] = "right",
+        [HS_OK] = "ok", [HS_BACK] = "back", [HS_LEFT_SOFT] = "menu-left",
+        [HS_RIGHT_SOFT] = "menu-right", [HS_END] = "end", [HS_CALL] = "call",
+        [HS_CLOSED] = "close", [HS_OPENED] = "open", [HS_STAR] = "*", [HS_HASH] = "#",
+        [HS_VOLUME_UP] = "vol+", [HS_VOLUME_DOWN] = "vol-"
+    };
+    struct phone s = { .page = HOME };
+    int64_t now = 1000;
+    for (; *word; ++word) {
+        enum handset_key key = HS_NONE;
+        if (**word == '+') now += strtol(*word + 1, NULL, 10);
+        else if (**word == '=') {
+            live_frame(&s, now);
+            if (!save_frame(*word + 1, WIDTH * (s.closed ? COVER_H : MAIN_H))) return 1;
+        } else if (!strncmp(*word, "theme-", 6)) s.theme = (*word)[6] - '0';
+        else if (**word >= '0' && **word <= '9') key = HS_DIGIT_0 + **word - '0';
+        else if (!strncmp(*word, "hold-", 5)) key = HS_HOLD_0 + (*word)[5] - '0';
+        else {
+            for (int i = 0; i < COUNT(names); ++i)
+                if (names[i] && !strcmp(names[i], *word)) key = (enum handset_key)i;
+            if (key == HS_NONE) {
+                fprintf(stderr, "Unknown key %s\n", *word);
+                return 2;
+            }
+        }
+        if (key == HS_NONE) continue;
+        handle_key(&s, key, now);
+        now += 100;
+    }
+    return 0;
+}
+#endif
 
 int main(int argc, char **argv)
 {
@@ -1400,7 +1416,11 @@ int main(int argc, char **argv)
     bool first_run = argc == 2 && !strcmp(argv[1], "--first-run");
     setup = first_run || (argc == 2 && !strcmp(argv[1], "--wifi-setup"));
 #endif
-    if (!live && !setup && !dump && !(argc == 2 && !strcmp(argv[1], "--self-test"))) {
+    bool keys = false;
+#ifdef OPENFLIP_PC
+    keys = argc > 2 && !strcmp(argv[1], "--keys");
+#endif
+    if (!live && !setup && !dump && !keys && !(argc == 2 && !strcmp(argv[1], "--self-test"))) {
         fprintf(stderr, "Usage: openflip-shell --self-test | --frames | --handset | --quick | --trial | --web-trial | --web-handset\n");
         return 2;
     }
@@ -1412,6 +1432,9 @@ int main(int argc, char **argv)
 #ifdef OPENFLIP_WIFI
     if (first_run) return wifi_first_run();
     if (setup) return wifi_setup();
+#endif
+#ifdef OPENFLIP_PC
+    if (keys) return press_keys(argv + 2);
 #endif
     if (live) return session(trial, quick, with_web ? WEB_SOCKET_PATH : NULL);
     if (getppid() == 1 && !access("/run/systemd/system", F_OK)) puts("OPENFLIP_SYSTEMD_OK");
@@ -1437,14 +1460,17 @@ int main(int argc, char **argv)
     CHECK(!handle_key(&test, HS_VOLUME_UP, 0) && falling);
     CHECK(!handle_key(&test, HS_VOLUME_DOWN, 0) && !falling);
     CHECK(handle_key(&test, HS_LEFT_SOFT, 0) && test.page == TOOLS);
-    CHECK(handle_key(&test, HS_OK, 0) && test.page == TOOL);
-    CHECK(handle_key(&test, HS_OK, 100) && test.running);
+    CHECK(handle_key(&test, HS_OK, 0) && test.page == APP && test.app[0] == &stopwatch_app);
+    CHECK(stopwatch_app.next(0) == APP_IDLE);
+    CHECK(handle_key(&test, HS_OK, 100) && stopwatch_app.next(100) == 200);
     CHECK(handle_key(&test, HS_CLOSED, 200) && test.closed);
-    CHECK(!handle_key(&test, HS_OK, 300) && test.running);
+    CHECK(!handle_key(&test, HS_OK, 300) && stopwatch_app.next(300) == 400);
     CHECK(handle_key(&test, HS_OPENED, 400) && !test.closed);
-    CHECK(handle_key(&test, HS_RIGHT_SOFT, 5100) && test.elapsed == 5000 && !test.running);
-    CHECK(handle_key(&test, HS_HASH, 5200) && !test.elapsed);
-    CHECK(handle_key(&test, HS_LEFT_SOFT, 5201) && test.page == TOOLS);
+    CHECK(handle_key(&test, HS_RIGHT_SOFT, 5100) && stopwatch_app.next(5100) == APP_IDLE);
+    unsigned paused = frame(&test, "stopwatch");
+    CHECK(handle_key(&test, HS_HASH, 5200) && frame(&test, "stopwatch-zero") != paused);
+    CHECK(!handle_key(&test, HS_HASH, 5200));
+    CHECK(handle_key(&test, HS_LEFT_SOFT, 5201) && test.page == TOOLS && !test.app[0]);
     CHECK(handle_key(&test, HS_LEFT_SOFT, 5202) && test.page == HOME);
     CHECK(handle_key(&test, HS_END, 5300) && test.page == HOME);
     CHECK(handle_key(&test, HS_DIGIT_0, 5500) && test.page == DIAL);
@@ -1543,7 +1569,7 @@ int main(int argc, char **argv)
     input(&s, BACK);
     for (int i = 0; i < 20; ++i) {
         input(&s, FLIP);
-        render(&s, "09:41", "THU 31 DEC");
+        render(&s, "09:41", "THU 31 DEC", 0);
     }
     CHECK(!s.closed && lv_mem_test() == LV_RESULT_OK);
     struct phone web = {.page = HOME};
