@@ -1,6 +1,7 @@
 // The phone's own screens as a WebAssembly module. Everything that draws or
 // decides is the code in native/. This file only stands in for the devices.
 #include "home.h"
+#include "hue/hue.h"
 #include "networks.h"
 #include "os.h"
 #include "platform.h"
@@ -98,6 +99,7 @@ CALL("draw") double draw(double at)
         os_wake(&phone);
     }
     phone_update(now);
+    hue_update(now);
     os_tick(&phone, now);
     bool rains = os_rains(&phone);
     if (rains && !rained) os_rain_start(now);
@@ -108,7 +110,7 @@ CALL("draw") double draw(double at)
     int64_t next = rains ? now + OS_RAIN_MS : os_next(&phone, now);
     if (changes && next > now + 200) next = now + 200;
     struct pollfd none;
-    int wait = phone_wait(&none, -1, now);
+    int wait = hue_wait(&none, phone_wait(&none, -1, now), now);
     if (wait >= 0 && next > now + wait) next = now + wait;
     if (os_due(now) < next) next = os_due(now);
     return next == APP_IDLE ? 1e15 : (double)next;

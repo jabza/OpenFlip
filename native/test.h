@@ -26,3 +26,4 @@ void calendar_test(void);
 void notes_test(void);
 void calls_test(void);
 void messages_test(void);
+void hue_test(void);
