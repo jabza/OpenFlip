@@ -335,9 +335,9 @@ static void fill_status(const struct phone *s)
     ui_status.charging = p->usb_online == 1 || p->status == POWER_CHARGING;
     struct phone_status cell;
     phone_status(&cell);
+    ui_status.flight = cell.known && !cell.radio;
     ui_status.signal = cell.signal < 0 || !cell.known ? -1 : (cell.signal + 24) / 25;
     ui_status.silent = setting(SET_profile) != 0;
-    ui_status.flight = setting(SET_flight);
     ui_status.notice = high ? p->usb_online == 1 ? "UNPLUG USB" : "HIGH VOLTAGE" : s->notice;
     ui_status.notice_alert = high;
 }

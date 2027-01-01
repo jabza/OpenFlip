@@ -182,6 +182,17 @@ void ui_dots(int y, int filled, int total)
     }
 }
 
+bool ui_digits_key(char *digits, int max, enum handset_key key)
+{
+    int n = (int)strlen(digits);
+    if ((key == HS_BACK || key == HS_RIGHT_SOFT) && n) digits[n - 1] = 0;
+    else if (key >= HS_DIGIT_0 && key <= HS_DIGIT_9 && n < max) {
+        digits[n] = (char)('0' + key - HS_DIGIT_0);
+        digits[n + 1] = 0;
+    } else return false;
+    return true;
+}
+
 static void bar(int x, int y, int w, int h, int value, int max, uint32_t ink)
 {
     if (value < 0) value = 0;

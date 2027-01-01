@@ -318,6 +318,28 @@ static void preferences(void)
     press(&s, "uo", 16000);
     frame(&s, "settings-join", 17000);
     press(&s, "e", 18000);
+    // The phone service keeps the radio, mobile data and data abroad.
+    struct phone_status cell;
+    struct phone_apn apn;
+    press(&s, "uodo", 18500);
+    phone_status(&cell);
+    CHECK(cell.data == PHONE_DATA_OFF);
+    press(&s, "do", 18600); // Needs mobile data
+    phone_apn(&apn);
+    CHECK(!apn.roaming);
+    press(&s, "uodo", 18700);
+    phone_status(&cell);
+    phone_apn(&apn);
+    CHECK(cell.data == PHONE_DATA_ON && apn.roaming);
+    press(&s, "dddo", 18800);
+    phone_status(&cell);
+    frame(&s, "settings-flight", 18900);
+    CHECK(!cell.radio && ui_status.flight);
+    press(&s, "oe", 19000);
+    phone_status(&cell);
+    CHECK(cell.radio);
+    frame(&s, "home-radio", 19100);
+    CHECK(!ui_status.flight);
     // Set a PIN, mistype the repeat once, then remove it again.
     press(&s, "uddddoo1234o1235o", 20000);
     CHECK(!lock_enabled());

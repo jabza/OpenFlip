@@ -54,6 +54,8 @@ void ui_select(int x, int y, int w, int h);       // the highlight behind a sele
 void ui_box(int x, int y, int w, int h, enum ui_tone tone);      // outline
 void ui_bar(int x, int y, int w, int h, int value, int max);     // level or progress
 void ui_dots(int y, int filled, int total);               // centred PIN progress
+// Types or deletes a digit of a PIN with room for max of them. True if it changed.
+bool ui_digits_key(char *digits, int max, enum handset_key key);
 void ui_icon(int x, int y, enum ui_size size, enum ui_icon icon, enum ui_tone tone);
 void ui_qr(int x, int y, int size, const char *text);    // black on a white field
 // An empty, offline or unavailable screen. Detail may be NULL.

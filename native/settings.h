@@ -28,10 +28,6 @@
     X(key_tones, 0, 0, 1) \
     X(wifi, 1, 0, 1) \
     X(bluetooth, 0, 0, 1) \
-    X(cellular, 1, 0, 1) \
-    X(mobile_data, 1, 0, 1) \
-    X(roaming, 0, 0, 1) \
-    X(flight, 0, 0, 1) \
     X(hotspot, 0, 0, 1) \
     X(lock_after, 0, 0, 3)          /* closed for 0, 1, 5 or 15 minutes */ \
     X(lock_notices, 1, 0, 1)        /* counts of what is waiting */
