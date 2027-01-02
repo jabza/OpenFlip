@@ -65,7 +65,7 @@ int handset_draw(const uint16_t *frame)
                 assert(frame[(37 + offset + y)*240 + 78 + (y < 28 ? y : 55-y) + x]);
     } else if (drawing == READY) {
         assert(has_label("Connected"));
-        assert(has_label("Go to Home") || has_label("Open Browser"));
+        assert(has_label("Go to Home"));
     } else {
         assert(frame[30 * 240 + 8]);
         if (drawing == NETWORKS || drawing == NAME || drawing == PASSWORD)
@@ -256,7 +256,7 @@ static void test_first_run(void)
     first(join, sizeof join / sizeof *join, 0);
     assert(scans == 1 && joins == 1);
 #ifdef OPENFLIP_WEB_RAM
-    assert(access("state/setup-complete", F_OK) && has_label("Open Browser"));
+    assert(access("state/setup-complete", F_OK) && has_label("Go to Home"));
 #else
     assert(!access("state/setup-complete", F_OK) && has_label("Go to Home"));
     first(NULL, 0, 0);
@@ -277,7 +277,6 @@ static void preview(void)
     struct setup s = { .first_run = true, .symbol = -1, .page = WELCOME, .radio_ready = true,
                        .names = {"Studio", "Workshop", "Garden"}, .count = 3, .name = "Studio" };
 #ifdef OPENFLIP_WEB_RAM
-    s.browser = true;
 #endif
     snapshot(&s, "welcome.rgb565");
     change_page(&s, NETWORKS);

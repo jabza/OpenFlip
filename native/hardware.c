@@ -1,6 +1,8 @@
 #include "hardware.h"
+#include "lang.h"
 #include "notices.h"
 #include "platform.h"
+#include "text.h"
 #include "ui.h"
 #include <stdio.h>
 #include <string.h>
@@ -10,8 +12,8 @@ struct device_state os_hardware = DEVICE_STATE_UNKNOWN;
 
 bool radio_on(enum device_radio radio) { return os_hardware.radio[radio] == 1; }
 void radio_set(enum device_radio radio, bool on) { device_radio(os_device, radio, on); }
-const char *hardware_missing(void) { return os_hardware.connected ? NULL : "Not available yet"; }
-const char *radio_missing(void) { return radio_on(DEVICE_FLIGHT) ? "Turn flight mode off first" : hardware_missing(); }
+const char *hardware_missing(void) { return os_hardware.connected ? NULL : N_("Not available yet"); }
+const char *radio_missing(void) { return radio_on(DEVICE_FLIGHT) ? N_("Turn flight mode off first") : hardware_missing(); }
 
 void hardware_setting(enum setting id, int value)
 {
@@ -34,15 +36,34 @@ static void warn_of_battery(int64_t now)
     int level = os_hardware.battery_critical == 1 ? 2 : os_hardware.battery_low == 1;
     if (level > told) {
         struct notice n = { .key = "battery", .when = wall_clock(now) };
-        snprintf(n.title, sizeof n.title, level > 1 ? "Battery almost empty" : "Battery low");
-        if (os_hardware.battery >= 0) snprintf(n.text, sizeof n.text, "%d%% left. Plug in the charger.", os_hardware.battery);
+        COPY(n.title, level > 1 ? T("Battery almost empty") : T("Battery low"));
+        if (os_hardware.battery >= 0) snprintf(n.text, sizeof n.text, T("%d%% left. Plug in the charger."), os_hardware.battery);
         notice_post(&n);
     } else if (!level && told) notice_clear("battery");
     told = level;
 }
 
+enum { PLACE_MS = 10000 };
+static int64_t place_until, ticked;
+
+bool place_get(struct position *out)
+{
+    if (!place_until) device_location(os_device, true);
+    place_until = ticked + PLACE_MS;
+    struct device_position p;
+    if (!device_position(os_device, &p)) return false;
+    int64_t age = wall_clock(ticked) - p.time * 1000;
+    *out = (struct position){ p.latitude, p.longitude, p.accuracy, age > 0 ? age : 0 };
+    return true;
+}
+
 bool hardware_tick(int64_t now)
 {
+    ticked = now;
+    if (place_until && now >= place_until) {
+        device_location(os_device, false);
+        place_until = 0;
+    }
     bool was = os_hardware.connected;
     if (!device_update(os_device, &os_hardware)) return false;
     if (os_hardware.connected && !was) tell_all();
@@ -57,5 +78,5 @@ bool hardware_tick(int64_t now)
 bool hardware_empty(void) { return os_hardware.battery_empty == 1; }
 void hardware_empty_draw(void)
 {
-    ui_empty(UI_ICON_BATTERY, "Battery empty", "The phone turns off in a moment. Plug it in to keep it on.");
+    ui_empty(UI_ICON_BATTERY, "Battery empty", T("The phone turns off in a moment. Plug it in to keep it on."));
 }

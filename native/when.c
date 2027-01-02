@@ -1,5 +1,6 @@
 #define _POSIX_C_SOURCE 200809L
 #include "when.h"
+#include "lang.h"
 #include "settings.h"
 #include <stdio.h>
 #include <time.h>
@@ -9,6 +10,30 @@ static struct tm local(int64_t ms)
     struct tm t = {0};
     localtime_r(&(time_t){(time_t)(ms / 1000)}, &t);
     return t;
+}
+
+const char *when_weekday(int day)
+{
+    static const char *const names[] = { N_("Sun"), N_("Mon"), N_("Tue"), N_("Wed"), N_("Thu"), N_("Fri"), N_("Sat") };
+    return T(names[day]);
+}
+
+const char *when_month(int month)
+{
+    static const char *const names[] = {
+        N_("Jan"), N_("Feb"), N_("Mar"), N_("Apr"), N_("May"), N_("Jun"), N_("Jul"), N_("Aug"), N_("Sep"), N_("Oct"), N_("Nov"), N_("Dec")
+    };
+    return T(names[month]);
+}
+
+void when_date_text(char *out, int size, enum when_date form, const struct tm *t)
+{
+    const char *month = when_month(t->tm_mon);
+    int year = t->tm_year + 1900;
+    if (form == WHEN_DAY) snprintf(out, size, T("%s %02d %s|Fri 01 Jan"), when_weekday(t->tm_wday), t->tm_mday, month);
+    else if (form == WHEN_SHORT) snprintf(out, size, T("%02d %s|01 Jan"), t->tm_mday, month);
+    else if (form == WHEN_YEAR) snprintf(out, size, T("%02d %s %d|01 Jan 2027"), t->tm_mday, month, year);
+    else snprintf(out, size, "%s %d", month, year);
 }
 
 int when_number(const struct tm *date)
@@ -51,10 +76,10 @@ void when_time(char *out, int size, int64_t when)
     else snprintf(out, size, "%02d:%02d", t.tm_hour, t.tm_min);
 }
 
-static void date(char *out, int size, int64_t when, int64_t today, const char *near)
+static void date(char *out, int size, int64_t when, int64_t today, enum when_date near)
 {
     struct tm t = local(when), now = local(today);
-    strftime(out, (size_t)size, t.tm_year == now.tm_year ? near : "%d %b %Y", &t);
+    when_date_text(out, size, t.tm_year == now.tm_year ? near : WHEN_YEAR, &t);
 }
 
 void when_short(char *out, int size, int64_t when, int64_t today)
@@ -64,9 +89,9 @@ void when_short(char *out, int size, int64_t when, int64_t today)
     int ago = when_days(when, today);
     struct tm t = local(when);
     if (!ago) when_time(out, size, when);
-    else if (ago == 1) snprintf(out, size, "Yesterday");
-    else if (ago > 1 && ago < 7) strftime(out, (size_t)size, "%a", &t);
-    else date(out, size, when, today, "%d %b");
+    else if (ago == 1) snprintf(out, size, "%s", T("Yesterday"));
+    else if (ago > 1 && ago < 7) snprintf(out, size, "%s", when_weekday(t.tm_wday));
+    else date(out, size, when, today, WHEN_SHORT);
 }
 
 void when_day(char *out, int size, int64_t when, int64_t today)
@@ -74,8 +99,8 @@ void when_day(char *out, int size, int64_t when, int64_t today)
     *out = 0;
     if (when <= 0) return;
     int ago = when_days(when, today);
-    if (today > 0 && (!ago || ago == 1 || ago == -1)) snprintf(out, size, "%s", !ago ? "Today" : ago > 0 ? "Yesterday" : "Tomorrow");
-    else date(out, size, when, today, "%a %d %b");
+    if (today > 0 && (!ago || ago == 1 || ago == -1)) snprintf(out, size, "%s", !ago ? T("Today") : ago > 0 ? T("Yesterday") : T("Tomorrow"));
+    else date(out, size, when, today, WHEN_DAY);
 }
 
 void when_length(char *out, int size, int seconds)

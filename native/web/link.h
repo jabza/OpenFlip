@@ -1,0 +1,45 @@
+// What the shell and the browser host say to each other. Every packet on the
+// socket is one message. Neither side trusts the length or the text it gets.
+//
+// Shell to host. The first packet is the tool's id. After that one byte is a
+// handset key, WEB_HIDE or WEB_SHOW, and anything longer starts with a letter:
+//   o URL          open it, if the tool may go there
+//   v WxH          size of the page on the screen
+//   z PERCENT      page zoom
+//   t TEXT         type into the focused field. \b deletes, \n is Return,
+//                  \x1c and \x1d move the caret left and right
+//   a N            answer to the last question, -1 for none
+//   g LAT LON M    where the phone is, give or take M metres. Only for a tool
+//                  that may know, or after a yes to question p
+//   d WORD         back, forward, reload, stop, clear, window (leave full
+//                  screen), escape (close what is open in the page)
+//
+// * and # only reach a page that has something to zoom, such as a map.
+//
+// Host to shell. A packet with the exact size of a page is its picture, as
+// RGB565. All others are text:
+//   r              ready for an address
+//   p N            loaded percent, 100 when it is done
+//   u BF\nURL\nTITLE   the page. B and F are 1 if it can go back or forward
+//   e              no field has the focus
+//   e KIND TOP BOTTOM CARET MORE\nTEXT   a field, with the line around the caret
+//   k KEY AGE      a key for the shell after all, and how many ms ago it came: a
+//                  letter for a field that wasn't known yet, or * or # without
+//                  anything to zoom
+//   q KIND ...     a question, and q alone withdraws it. Kind p is for a site
+//                  that wants to know where the phone is
+//   x CODE\nURL    the page can't be shown
+//   f N, m N       full screen, and sound playing
+//   b N            1 while a map fills the page, for a tool with a bar
+//   h N            1 if the page doesn't react to keys, 0 if it does again
+#pragma once
+#include <stdbool.h>
+#include <stddef.h>
+
+enum { WEB_TEXT_MAX = 16384, WEB_URL_MAX = 2048, WEB_PAGE_H = 292, WEB_SHORT_H = 260 };
+#define WEB_PAGE_SIZE "240x292"            // below the title, down to the end of the screen
+#define WEB_SHORT_SIZE "240x260"           // or down to the softkeys, for a tool with a bar
+
+// Sends to the host that belongs to the open tool. False if there is none.
+// shell.c has the socket. Builds without one link fake.c.
+bool web_link_send(const void *data, size_t size);

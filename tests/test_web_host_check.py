@@ -59,7 +59,6 @@ class WebHostCheck(unittest.TestCase):
         def compile_unit(command, **kwargs):
             scratch = Path(next(flag[2:] for flag in map(str, command) if flag.startswith("-I")))
             self.assertTrue((scratch / "host-form.h").is_file())
-            self.assertTrue((scratch / "browser-start.h").is_file())
             manifest = scratch / "web-tools.h"
             if "--tool" in args:
                 self.assertIn("web_tools[]", manifest.read_text())

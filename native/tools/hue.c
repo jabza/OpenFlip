@@ -3,6 +3,7 @@
 #include "app.h"
 #include "hardware.h"
 #include "hue/hue.h"
+#include "lang.h"
 #include "text.h"
 #include "ui.h"
 #include <stdio.h>
@@ -13,9 +14,9 @@ enum { ALL = 0, NOTE_MS = 2500, STRIP_H = 46, COOL = 0, SOFT = 60, STEP = 10 };
 
 // Each keeps clear of its neighbours, also on a light with fewer colours.
 static const struct { const char *name; struct hue_colour at; } palette[] = {
-    { "White", {0, 0} }, { "Red", {6800, 3100} }, { "Orange", {5430, 4070} }, { "Yellow", {4455, 4845} },
-    { "Green", {2100, 6800} }, { "Turquoise", {1900, 3900} }, { "Sky blue", {1890, 2000} }, { "Blue", {1550, 600} },
-    { "Purple", {2100, 950} }, { "Pink", {4150, 2290} },
+    { N_("White"), {0, 0} }, { N_("Red"), {6800, 3100} }, { N_("Orange"), {5430, 4070} }, { N_("Yellow"), {4455, 4845} },
+    { N_("Green"), {2100, 6800} }, { N_("Turquoise"), {1900, 3900} }, { N_("Sky blue"), {1890, 2000} }, { N_("Blue"), {1550, 600} },
+    { N_("Purple"), {2100, 950} }, { N_("Pink"), {4150, 2290} },
 };
 
 static enum { LIST, LIGHT, OPTIONS, SEARCH, HELP, RENAME, FORGET } page;
@@ -51,7 +52,8 @@ static void collect(void)
 // All of them as one light. It can do what any of them can.
 static struct hue_light together(void)
 {
-    struct hue_light all = { .id = ALL, .name = "All lights", .state = HUE_AWAY };
+    struct hue_light all = { .id = ALL, .state = HUE_AWAY };
+    COPY(all.name, T("All lights"));
     bool lit = false;
     for (int i = 0; i < count && all.state != HUE_CONNECTED; ++i)
         if (lights[i].state <= HUE_CONNECTED) all.state = lights[i].state;
@@ -97,8 +99,8 @@ static int colour_index(const struct hue_light *l)
 
 static const char *warmth_name(int warmth)
 {
-    static const char *const names[] = { "Daylight", "Cool", "Neutral", "Warm", "Candle" };
-    return names[(warmth + 12) / 25];
+    static const char *const names[] = { N_("Daylight"), N_("Cool"), N_("Neutral"), N_("Warm"), N_("Candle") };
+    return T(names[(warmth + 12) / 25]);
 }
 
 // --- keys ---
@@ -221,7 +223,7 @@ static bool rename_key(enum handset_key k, int64_t now)
 {
     enum ui_edit edit = ui_editor_key(&editor, k, now);
     if (edit == UI_EDIT_CANCEL) page = OPTIONS;
-    if (edit == UI_EDIT_DONE && !*name) editor.error = "Give it a name";
+    if (edit == UI_EDIT_DONE && !*name) editor.error = N_("Give it a name");
     else if (edit == UI_EDIT_DONE) {
         hue_rename(chosen, name);
         page = LIST;
@@ -276,27 +278,27 @@ static enum app_action key(enum handset_key k, int64_t now)
 // --- pictures ---
 static const char *describe(const struct hue_light *l)
 {
-    static char text[40];
+    static char text[48];
     if (l->state != HUE_CONNECTED) {
-        static const char *const words[] = { "Connecting", "", "Out of reach", "Add it again" };
-        return words[l->state];
+        static const char *const words[] = { N_("Connecting"), "", N_("Out of reach"), N_("Add it again") };
+        return T(words[l->state]);
     }
-    if (!l->on) return "Off";
-    if (!l->dims) return "On";
-    snprintf(text, sizeof text, white(l) ? "%d%%" : "%d%%, %s", l->brightness, palette[colour_index(l)].name);
+    if (!l->on) return T("Off|light");
+    if (!l->dims) return T("On|light");
+    snprintf(text, sizeof text, white(l) ? "%d%%" : "%d%%, %s", l->brightness, T(palette[colour_index(l)].name));
     return text;
 }
 
 static const char *how_many(void)
 {
-    static char text[20];
+    static char text[32];
     int here = 0, on = 0;
     for (int i = 0; i < count; ++i) {
         here += lights[i].state == HUE_CONNECTED;
         on += lights[i].state == HUE_CONNECTED && lights[i].on;
     }
-    if (!on) return "Off";
-    snprintf(text, sizeof text, "%d of %d on", on, here);
+    if (!on) return T("Off|light");
+    snprintf(text, sizeof text, T("%d of %d on"), on, here);
     return text;
 }
 
@@ -313,13 +315,13 @@ static void light_row(int i, struct ui_row *out, void *ctx)
 
 static const char *verb(const struct hue_light *l)
 {
-    return l->state == HUE_CONNECTING ? "Switch" : l->on ? "Turn off" : "Turn on";
+    return l->state == HUE_CONNECTING ? N_("Switch") : l->on ? N_("Turn off") : N_("Turn on");
 }
 
 static void list_draw(void)
 {
     if (!count) {
-        ui_empty(UI_ICON_BRIGHTNESS, "No lights yet", "Philips Hue lights with Bluetooth work here without a bridge.");
+        ui_empty(UI_ICON_BRIGHTNESS, "No lights yet", T("Philips Hue lights with Bluetooth work here without a bridge."));
         ui_keys("Back", "Add", NULL);
         return;
     }
@@ -329,7 +331,7 @@ static void list_draw(void)
     if (l.state == HUE_CONNECTED && l.dims) {
         ui_fill(0, y, UI_W, 1, UI_LINE);
         ui_bar(UI_PAD, y + 9, UI_W - 2*UI_PAD, 10, l.on ? l.brightness : 0, 100);
-        ui_text(UI_PAD, y + 24, UI_W - 2*UI_PAD, UI_CENTRE, UI_SMALL, UI_MUTED, "1 to 9 dim, 0 is full");
+        ui_text(UI_PAD, y + 24, UI_W - 2*UI_PAD, UI_CENTRE, UI_SMALL, UI_MUTED, T("1 to 9 dim, 0 is full"));
     }
     ui_keys("Back", l.state == HUE_AWAY ? "Help" : l.state == HUE_UNPAIRED ? "Add" : verb(&l), l.id == ALL ? "Add" : "More");
 }
@@ -343,12 +345,12 @@ static void dial_row(int i, struct ui_row *out, void *ctx)
     *out = (struct ui_row){ .icon = UI_ICON_NONE };
     if (all[i] == BRIGHTNESS) {
         snprintf(percent, sizeof percent, "%d%%", l->brightness);
-        *out = (struct ui_row){ .icon = UI_ICON_NONE, .text = "Brightness", .detail = l->on ? percent : "Off",
+        *out = (struct ui_row){ .icon = UI_ICON_NONE, .text = T("Brightness"), .detail = l->on ? percent : T("Off|light"),
                                 .level = l->on ? l->brightness : 0, .max = 100 };
     } else if (all[i] == WARMTH) {
-        *out = (struct ui_row){ .icon = UI_ICON_NONE, .text = "Warmth", .detail = white(l) ? warmth_name(l->warmth) : "Not in use",
+        *out = (struct ui_row){ .icon = UI_ICON_NONE, .text = T("Warmth"), .detail = white(l) ? warmth_name(l->warmth) : T("Not in use"),
                                 .level = l->warmth, .max = white(l) ? 100 : 0 };
-    } else *out = (struct ui_row){ .icon = UI_ICON_NONE, .text = "Colour", .detail = palette[colour_index(l)].name };
+    } else *out = (struct ui_row){ .icon = UI_ICON_NONE, .text = T("Colour"), .detail = T(palette[colour_index(l)].name) };
 }
 
 static void light_draw(void)
@@ -358,8 +360,8 @@ static void light_draw(void)
     ui_title(l.name);
     if (l.state > HUE_CONNECTED) {
         ui_empty(UI_ICON_BRIGHTNESS, describe(&l), l.state == HUE_AWAY ?
-                 "Check that it has power and is near. If it was reset, forget it and add it again." :
-                 "This phone and the light no longer know each other.");
+                 T("Check that it has power and is near. If it was reset, forget it and add it again.") :
+                 T("This phone and the light no longer know each other."));
         ui_keys("Back", NULL, NULL);
         return;
     }
@@ -369,7 +371,7 @@ static void light_draw(void)
     else {
         ui_list_draw(&dials, 2, dial_row, &l);
         int y = UI_BOTTOM - ui_height(UI_SMALL) - 10;
-        ui_text(UI_PAD, y, UI_W - 2*UI_PAD, UI_CENTRE, UI_SMALL, UI_MUTED, "Left and Right set it");
+        ui_text(UI_PAD, y, UI_W - 2*UI_PAD, UI_CENTRE, UI_SMALL, UI_MUTED, T("Left and Right set it"));
     }
     ui_keys("Back", verb(&l), NULL);
 }
@@ -378,10 +380,11 @@ static void option_row(int i, struct ui_row *out, void *ctx)
 {
     (void)ctx;
     static const struct ui_row rows[] = {
-        { .icon = UI_ICON_ADD, .text = "Add a light" }, { .icon = UI_ICON_EDIT, .text = "Rename" },
-        { .icon = UI_ICON_DELETE, .text = "Forget" }
+        { .icon = UI_ICON_ADD, .text = N_("Add a light") }, { .icon = UI_ICON_EDIT, .text = N_("Rename") },
+        { .icon = UI_ICON_DELETE, .text = N_("Forget") }
     };
     *out = rows[i];
+    out->text = T(out->text);
 }
 
 static void found_row(int i, struct ui_row *out, void *ctx)
@@ -393,16 +396,16 @@ static void search_draw(void)
 {
     struct hue_light found[HUE_LIGHTS];
     enum hue_adding state = hue_adding();
-    ui_title("Add a light");
+    ui_title(T("Add a light"));
     if (state == HUE_ADDING) {
-        ui_empty(UI_ICON_BLUETOOTH, "Adding", "Keep the phone close to the light.");
+        ui_empty(UI_ICON_BLUETOOTH, "Adding", T("Keep the phone close to the light."));
         ui_keys("Back", NULL, NULL);
         return;
     }
     if (state == HUE_REFUSED || state == HUE_FAILED) {
         bool no = state == HUE_REFUSED;
         ui_empty(UI_ICON_WARNING, no ? "The light refused" : "That didn't work",
-                 no ? "It may belong to another phone. Help says how to free it." : "Hold the phone close to the light and try again.");
+                 no ? T("It may belong to another phone. Help says how to free it.") : T("Hold the phone close to the light and try again."));
         ui_keys("Back", "Try again", "Help");
         return;
     }
@@ -410,20 +413,20 @@ static void search_draw(void)
     if (search.count) {
         ui_list_draw_in(&search, 1, UI_TOP, UI_BOTTOM - 30, found_row, found);
         ui_text(UI_PAD, UI_BOTTOM - 24, UI_W - 2*UI_PAD, UI_CENTRE, UI_SMALL, UI_MUTED,
-                count == HUE_LIGHTS ? "Ten lights is the most" : hue_scanning() ? "Still looking" : "That's all");
-    } else if (hue_scanning()) ui_empty(UI_ICON_BLUETOOTH, "Looking for lights", "Switch the light on and hold the phone close to it.");
-    else ui_empty(UI_ICON_BRIGHTNESS, "No lights found", "One that is used by a phone or a bridge doesn't answer. Help says how to free it.");
+                count == HUE_LIGHTS ? T("Ten lights is the most") : hue_scanning() ? T("Still looking") : T("That's all"));
+    } else if (hue_scanning()) ui_empty(UI_ICON_BLUETOOTH, "Looking for lights", T("Switch the light on and hold the phone close to it."));
+    else ui_empty(UI_ICON_BRIGHTNESS, "No lights found", T("One that is used by a phone or a bridge doesn't answer. Help says how to free it."));
     ui_keys("Back", search.count ? count < HUE_LIGHTS ? "Add" : NULL : hue_scanning() ? NULL : "Again", "Help");
 }
 
 static void help_draw(void)
 {
     int w = UI_W - 2*UI_PAD;
-    ui_title("Free a light");
+    ui_title(T("Free a light"));
     int y = ui_para(UI_PAD, UI_TOP + 14, w, UI_LEFT, UI_SMALL, UI_INK,
-                    "In the Hue app: Settings, Voice assistants, Google Home, Make discoverable.");
+                    T("In the Hue app: Settings, Voice assistants, Google Home, Make discoverable."));
     ui_para(UI_PAD, y + 12, w, UI_LEFT, UI_SMALL, UI_INK,
-            "Or reset it: hold both On and Off of a Hue dimmer switch near it for 10 seconds.");
+            T("Or reset it: hold both On and Off of a Hue dimmer switch near it for 10 seconds."));
     ui_keys("Back", NULL, NULL);
 }
 
@@ -433,8 +436,8 @@ static void draw(int64_t now)
     enum hue_bluetooth bluetooth = hue_bluetooth();
     if (bluetooth == HUE_OFF || bluetooth == HUE_ABSENT) {
         bool off = bluetooth == HUE_OFF;
-        ui_empty(UI_ICON_BLUETOOTH, off ? "Bluetooth is off" : "No Bluetooth", off ? "The phone reaches the lights with it." :
-                 "It doesn't work on this phone yet.");
+        ui_empty(UI_ICON_BLUETOOTH, off ? "Bluetooth is off" : "No Bluetooth", off ? T("The phone reaches the lights with it.") :
+                 T("It doesn't work on this phone yet."));
         ui_keys("Back", off ? "Turn on" : NULL, NULL);
         return;
     }
@@ -449,7 +452,7 @@ static void draw(int64_t now)
     case SEARCH: search_draw(); break;
     case HELP: help_draw(); break;
     case RENAME:
-        ui_title("Rename");
+        ui_title(T("Rename"));
         ui_editor_draw(&editor, UI_TOP + 12, 120);
         ui_editor_hint(&editor, UI_TOP + 140);
         ui_keys("Cancel", "Save", "Delete");
@@ -457,8 +460,8 @@ static void draw(int64_t now)
     case FORGET: {
         char question[HUE_NAME + 10];
         struct hue_light l = current();
-        snprintf(question, sizeof question, "Forget %s?", l.name);
-        ui_confirm(UI_ICON_DELETE, question, "To add it again it has to be freed in the Hue app or reset.");
+        snprintf(question, sizeof question, T("Forget %s?"), l.name);
+        ui_confirm(UI_ICON_DELETE, question, T("To add it again it has to be freed in the Hue app or reset."));
         ui_keys("Back", "Forget", NULL);
     } }
     if (note && now < note_until) ui_note(note);
@@ -485,5 +488,5 @@ static void open_hue(int64_t now)
 static void close_hue(void) { hue_close(); }
 static bool typing(void) { return page == RENAME && ui_editor_holds(&editor); }
 
-const struct app hue_app = { .name = "Lights", .open = open_hue, .close = close_hue, .key = key, .draw = draw,
+const struct app hue_app = { .name = N_("Lights"), .open = open_hue, .close = close_hue, .key = key, .draw = draw,
                              .next = next, .typing = typing };

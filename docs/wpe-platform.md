@@ -13,17 +13,15 @@
 
 ## First-class Web Apps
 
-The [registry](../simulator/web-tools.js) defines a distinct ID, icon, allowed origins and keypad actions for WhatsApp, Wikipedia and Uber. WhatsApp opens the web chat destination, Wikipedia has a search action and Uber targets its mobile site. All three still need validation on the ARM runtime. Browser is a separate Tool for general navigation.
-
-The PC simulator's **Preview** opens a destination in the desktop browser. The ordinary native image shows an offline panel. In the opt-in trial, the shell sends a registered ID to the [WPE host](../native/web/tool-host.c). The host accepts one active view, restricts navigation by origin and rejects arbitrary URLs. The shell owns the panels, keypad and interruption handling.
+Each web tool has a native front screen and its own sites, cookies and storage. The [guide](web-tool-host.md) lists them and explains the keys, the rules for sites and the messages between the shell and the [WPE host](../native/web/tool-host.c). The shell owns the panels, the keypad and interruptions. The simulator in a browser shows the front screens and pretends that a page never comes.
 
 ## Wikipedia on the TA-1168
 
-Use [Wikipedia first](web-handset-trial.md) to check rendering, keypad navigation and return to Tools without an account. The isolated `--wikipedia` test checks the portal only. Use the actual tool for searches and link navigation.
+Use [Wikipedia first](web-handset-trial.md) to check rendering, keypad navigation and return to Tools without an account. The isolated `--wikipedia` test checks the portal only. Use the actual tool for searches and links.
 
 ## WhatsApp on the TA-1168
 
-The first account test is [WhatsApp Web](https://web.whatsapp.com/). The local simulator and native shell both use the `whatsapp` manifest ID. The allowed top-level origin is `https://web.whatsapp.com`. This is a navigation boundary. An embedded site may also need resources from other hosts. Preserve normal WebKit user-agent, TLS, storage, permission and sandbox behaviour.
+The first account test is [WhatsApp Web](https://web.whatsapp.com/). The allowed top-level origin is `https://web.whatsapp.com`. This is a navigation boundary. An embedded site may also need resources from other hosts. WhatsApp keeps WebKit's own identity and gets a small [style sheet](web-tool-host.md#what-a-site-learns-about-the-phone). TLS, storage, permissions and the sandbox are as for every site.
 
 1. Follow the [ARM32 build guide](../webkit/README.md#first-browser-profile) to prepare `wpe-runtime-base`, configure and build the port in a revision-specific directory with prefix `/usr`. Check the [kernel](web-kernel.md) and [runtime](web-runtime.md). Confirm sandboxed offline HTML, keypad input and the local form test on ARM.
 2. Compile the fixed-target [site probe](../native/web/site-probe.c) using `python3 -B scripts/site-probe.py --sdk "$WORK/wpe-sdk"`. This checks compilation only. Add `--link` with a fresh output path once WPE is built. Start the linked probe without arguments for an offline check. The [isolated network fixture](web-net-test.md) checks TLS separately without contacting the site. Only `--whatsapp` requests the site. For that test, run the probe unprivileged inside a disposable ARM environment with a working network, verified time and trust store. Keep diagnostic output limited to status codes. No account material in captures, logs or fixtures.
@@ -46,4 +44,4 @@ On the phone, keep one display owner responsible for both panels and call pre-em
 
 One full-screen ARGB8888 surface is 307,200 bytes at 240 × 320. The native RGB565 surface is 153,600 bytes. These figures exclude engine processes, decoded assets, caches and GPU allocations. Reuse buffers only after release, bound the queue and stop presenting web frames on lid close. Follow the [whole-service memory tests](browser-memory.md) with real calls and the modem online.
 
-Test each Web App with one on-demand host and one active view. General Browser navigation needs its own entry point. The shell retains the physical call, end and lid controls. Test D-pad focus and scrolling, OK activation, keypad text entry, Back through history and return to the previous Tools selection. A pointer-only action fails the compatibility test. Check visible focus and preserved input through interruption, then repeat with a hung and a terminated web process.
+Test each Web App with one on-demand host and one active view. General Browser navigation needs its own entry point. The shell retains the physical call, end and lid controls. Test the highlight and scrolling, OK, text entry, Back through history and return to the previous Tools selection. A pointer-only action fails the compatibility test. Check visible focus and preserved input through interruption, then repeat with a hung and a terminated web process.

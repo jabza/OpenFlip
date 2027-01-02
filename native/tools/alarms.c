@@ -3,6 +3,7 @@
 #include "alarms.h"
 #include "app.h"
 #include "home.h"
+#include "lang.h"
 #include "notices.h"
 #include "os.h"
 #include "platform.h"
@@ -111,9 +112,10 @@ static void time_text(char *out, int size, int hour, int minute)
 
 static void missed(const struct alarm *a)
 {
-    struct notice n = { .title = "Alarm missed", .tool = "alarms", .when = a->again };
+    struct notice n = { .tool = "alarms", .when = a->again };
     char at[12];
     time_text(at, sizeof at, a->hour, a->minute);
+    COPY(n.title, T("Alarm missed"));
     snprintf(n.key, sizeof n.key, "alarm%02d%02d", a->hour, a->minute);
     snprintf(n.text, sizeof n.text, "%s%s%s", at, *a->label ? " " : "", a->label);
     notice_post(&n);
@@ -265,24 +267,27 @@ static void popup_draw(int64_t now)
     clock_text(text, sizeof text, now);
     y = ui_text(0, y + 48, UI_W, UI_CENTRE, UI_DIGITS, UI_INK, text) + 10;
     if (*ringing->label) y = ui_text(UI_PAD, y, w, UI_CENTRE, UI_BOLD, UI_INK, ringing->label) + 2;
-    if (closed) ui_text(UI_PAD, y, w, UI_CENTRE, UI_BODY, UI_MUTED, "Alarm");
+    if (closed) ui_text(UI_PAD, y, w, UI_CENTRE, UI_BODY, UI_MUTED, T("Alarm"));
     else ui_keys("Stop", "Snooze", NULL);
 }
 
 static int64_t popup_next(int64_t now) { return now + MINUTE - wall_clock(now) % MINUTE; }
 
-static const struct app popup = { .name = "Alarm", .key = popup_key, .draw = popup_draw, .next = popup_next };
+static const struct app popup = { .name = N_("Alarm"), .key = popup_key, .draw = popup_draw, .next = popup_next };
 
 // --- pages ---
 enum { TIME, REPEAT, NAME, SOUND, DELETE, ROWS };
 static enum { LIST, EDIT, CLOCK, WEEK, WORDS, CONFIRM } page;
 static struct ui_list list, rows, week;
 static struct ui_editor editor;
-static char text[LABEL], note[48];
+static char text[LABEL], note[80];
 static int64_t note_until;
-static const char *const days[] = { "Sunday", "Monday", "Tuesday", "Wednesday", "Thursday", "Friday", "Saturday" };
+static const char *const days[] = {
+    N_("Sunday"), N_("Monday"), N_("Tuesday"), N_("Wednesday"), N_("Thursday"), N_("Friday"), N_("Saturday")
+};
 static const struct { const char *name, *key; uint8_t days; } presets[] = {
-    { "Weekdays", "Mon-Fri", 0x3e }, { "Weekends", "Sat-Sun", 0x41 }, { "Every day", "All", 0x7f }, { "Once", "None", 0 }
+    { N_("Weekdays"), N_("Mon-Fri"), 0x3e }, { N_("Weekends"), N_("Sat-Sun"), 0x41 },
+    { N_("Every day"), N_("All|days"), 0x7f }, { N_("Once"), N_("None|days"), 0 }
 };
 enum { PRESETS = sizeof presets / sizeof *presets };
 
@@ -300,10 +305,10 @@ static void tell_next(int64_t now)
     if (!wall) { say("It rings once the clock is set", now); return; }
     int minutes = (int)((next_ring(chosen(), wall) - wall + MINUTE - 1) / MINUTE);
     int d = minutes / 1440, h = minutes / 60 % 24, m = minutes % 60;
-    int n = snprintf(note, sizeof note, "Rings in");
-    if (d) n += snprintf(note + n, sizeof note - n, " %d day%s", d, d > 1 ? "s" : "");
-    if (h) n += snprintf(note + n, sizeof note - n, " %d h", h);
-    if (m && !d) snprintf(note + n, sizeof note - n, " %d min", m);
+    int n = snprintf(note, sizeof note, "%s", T("Rings in"));
+    if (d) n += snprintf(note + n, sizeof note - n, d > 1 ? T(" %d days") : T(" %d day"), d);
+    if (h) n += snprintf(note + n, sizeof note - n, T(" %d h"), h);
+    if (m && !d) snprintf(note + n, sizeof note - n, T(" %d min"), m);
     note_until = now + NOTE;
 }
 
@@ -320,10 +325,10 @@ static int day_of(int row) { return (row + 1) % 7; }
 static void repeat_text(char *out, int size, int set)
 {
     for (int i = 0; i < PRESETS; ++i)
-        if (presets[i].days == set) { snprintf(out, size, "%s", presets[i].name); return; }
+        if (presets[i].days == set) { snprintf(out, size, "%s", T(presets[i].name)); return; }
     int n = 0;
     for (int i = 0; i < 7; ++i)
-        if (set >> day_of(i) & 1) n += snprintf(out + n, size - n, "%s%.3s", n ? " " : "", days[day_of(i)]);
+        if (set >> day_of(i) & 1) n += snprintf(out + n, size - n, "%s%s", n ? " " : "", when_weekday(day_of(i)));
 }
 
 static int next_preset(int set)
@@ -427,21 +432,21 @@ static void clock_draw(void)
     }
     ui_text(x[0] + pair, y, colon + 1, UI_LEFT, UI_DIGITS, UI_INK, ":");
     ui_para(UI_PAD, 196, UI_W - 2*UI_PAD, UI_CENTRE, UI_SMALL, UI_MUTED,
-            entry.field == 2 ? "Up and Down change it" : "Type it, or use Up and Down");
+            entry.field == 2 ? T("Up and Down change it") : T("Type it, or use Up and Down"));
     ui_keys("Cancel", "Save", NULL);
 }
 
 // --- keys ---
 static enum app_action list_key(enum handset_key k, int64_t now)
 {
-    if (k == HS_BACK || k == HS_LEFT || k == HS_LEFT_SOFT) return APP_BACK;
+    if (k == HS_BACK || k == HS_LEFT || (k == HS_LEFT_SOFT && !saved.count)) return APP_BACK;
     if (k == HS_RIGHT_SOFT) {
         if (saved.count < MOST) clock_open(true);
         else say("Delete one first. There is room for 12.", now);
         return APP_DRAW;
     }
     if (!saved.count) return APP_IGNORED;
-    if (k == HS_RIGHT) {
+    if (k == HS_RIGHT || k == HS_LEFT_SOFT) {
         rows = (struct ui_list){ .count = ROWS };
         page = EDIT;
     } else if (k == HS_OK) {
@@ -543,7 +548,7 @@ static void list_row(int i, struct ui_row *out, void *ctx)
     if (a->again) {
         char again[12];
         when_time(again, sizeof again, a->again);
-        snprintf(detail, sizeof detail, "Snoozed until %s", again);
+        snprintf(detail, sizeof detail, T("Snoozed until %s"), again);
     } else if (!a->days && *a->label) COPY(detail, a->label);
     else {
         repeat_text(detail, sizeof detail, a->days);
@@ -559,36 +564,36 @@ static void list_draw(int64_t now)
     bool set = clock_now(now);
     list.count = saved.count;
     if (!saved.count) {
-        ui_empty(UI_ICON_ALARM, "No alarms", set ? "They also ring when the phone is closed or silent." :
-                 "The clock isn't set. Do that first in Settings, Time.");
+        ui_empty(UI_ICON_ALARM, "No alarms", set ? T("They also ring when the phone is closed or silent.") :
+                 T("The clock isn't set. Do that first in Settings, Time."));
         ui_keys("Back", NULL, "New");
         return;
     }
-    const char *hint = set ? "Press right to change" : "The clock isn't set, so they can't ring yet.";
-    int w = UI_W - 2*UI_PAD, y = UI_BOTTOM - ui_para_height(w, UI_SMALL, hint) - 6;
+    const char *wrong = set ? "" : T("The clock isn't set, so they can't ring yet.");
+    int w = UI_W - 2*UI_PAD, y = UI_BOTTOM - (set ? 0 : ui_para_height(w, UI_SMALL, wrong) + 6);
     ui_list_draw_in(&list, 2, UI_TOP, y, list_row, NULL);
-    ui_para(UI_PAD, y, w, UI_CENTRE, UI_SMALL, set ? UI_MUTED : UI_ALERT, hint);
-    ui_keys("Back", chosen()->again ? "Stop" : chosen()->on ? "Turn off" : "Turn on", "New");
+    if (!set) ui_para(UI_PAD, y, w, UI_CENTRE, UI_SMALL, UI_ALERT, wrong);
+    ui_keys("Change", chosen()->again ? "Stop" : chosen()->on ? "Turn off" : "Turn on", "New");
 }
 
 static void edit_row(int i, struct ui_row *out, void *ctx)
 {
     (void)ctx;
-    static const char *const names[] = { "Time", "Repeat", "Label", "Sound", "Delete" };
+    static const char *const names[] = { N_("Time"), N_("Repeat"), N_("Label"), N_("Sound"), N_("Delete") };
     static char tag[40];
     const struct alarm *a = chosen();
-    *out = (struct ui_row){ .icon = UI_ICON_NONE, .text = names[i], .tag = tag };
+    *out = (struct ui_row){ .icon = UI_ICON_NONE, .text = T(names[i]), .tag = tag };
     *tag = 0;
     if (i == TIME) time_text(tag, sizeof tag, a->hour, a->minute);
     else if (i == REPEAT) repeat_text(tag, sizeof tag, a->days);
-    else if (i == NAME) COPY(tag, *a->label ? a->label : "None");
+    else if (i == NAME) COPY(tag, *a->label ? a->label : T("None|label"));
     else if (i == SOUND) out->mark = a->sound ? UI_ON : UI_OFF;
 }
 
 static void week_row(int i, struct ui_row *out, void *ctx)
 {
     (void)ctx;
-    *out = (struct ui_row){ .icon = UI_ICON_NONE, .text = days[day_of(i)],
+    *out = (struct ui_row){ .icon = UI_ICON_NONE, .text = T(days[day_of(i)]),
                             .mark = chosen()->days >> day_of(i) & 1 ? UI_ON : UI_OFF };
 }
 
@@ -598,22 +603,22 @@ static void draw(int64_t now)
     switch (page) {
     case LIST: list_draw(now); break;
     case EDIT:
-        ui_title("Alarm");
+        ui_title(T("Alarm"));
         ui_list_draw(&rows, 1, edit_row, NULL);
         ui_keys("Back", rows.selected == SOUND ? chosen()->sound ? "Turn off" : "Turn on" :
                 rows.selected == DELETE ? "Delete" : "Change", NULL);
         break;
     case CLOCK:
-        ui_title(entry.fresh ? "New alarm" : "Time");
+        ui_title(entry.fresh ? T("New alarm") : T("Time"));
         clock_draw();
         break;
     case WEEK:
-        ui_title("Repeat");
+        ui_title(T("Repeat"));
         ui_list_draw(&week, 1, week_row, NULL);
         ui_keys("Back", chosen()->days >> day_of(week.selected) & 1 ? "Turn off" : "Turn on", presets[next_preset(chosen()->days)].key);
         break;
     case WORDS:
-        ui_title("Label");
+        ui_title(T("Label"));
         ui_editor_draw(&editor, UI_TOP + 12, 44);
         ui_editor_hint(&editor, UI_TOP + 64);
         ui_keys("Cancel", "Save", "Delete");
@@ -646,4 +651,4 @@ static void open(int64_t now)
 
 static bool typing(void) { return page == WORDS && ui_editor_holds(&editor); }
 
-const struct app alarms_app = { .name = "Alarms", .open = open, .key = key, .draw = draw, .next = next, .typing = typing };
+const struct app alarms_app = { .name = N_("Alarms"), .open = open, .key = key, .draw = draw, .next = next, .typing = typing };

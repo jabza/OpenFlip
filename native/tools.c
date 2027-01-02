@@ -1,4 +1,6 @@
-// What Tools offers, and in which order. Seven fit on the screen.
+// What Tools offers, and in which order. Seven fit on the screen. Notices isn't
+// one of them: Home's right softkey opens it.
+#include "lang.h"
 #include "os.h"
 #include <stddef.h>
 #include <string.h>
@@ -8,7 +10,6 @@
 #define COUNT(a) ((int)(sizeof(a) / sizeof((a)[0])))
 #define APP_TOOL(key, sign, a) { .id = key, .icon = UI_ICON_##sign, .app = &a }
 static const struct tool native[] = {
-    APP_TOOL("notices", BELL, notices_app),
     APP_TOOL("phone", PHONE, phone_app),
     APP_TOOL("messages", MESSAGES, messages_app),
     APP_TOOL("contacts", CONTACTS, contacts_app),
@@ -22,20 +23,16 @@ static const struct tool native[] = {
     APP_TOOL("torch", TORCH, torch_app),
     APP_TOOL("hue", BRIGHTNESS, hue_app),
     APP_TOOL("settings", SETTINGS, settings_app),
-    { .id = "browser", .name = "Browser", .icon = UI_ICON_BROWSER, .kind = TOOL_BROWSER },
-    { .id = "camera", .name = "Camera", .icon = UI_ICON_CAMERA, .kind = TOOL_CAMERA },
-    { .id = "qr", .name = "Scan code", .icon = UI_ICON_QR, .kind = TOOL_QR },
+    { .id = "browser", .name = N_("Browser"), .icon = UI_ICON_BROWSER, .kind = TOOL_BROWSER },
+    { .id = "camera", .name = N_("Camera"), .icon = UI_ICON_CAMERA, .kind = TOOL_CAMERA },
+    { .id = "qr", .name = N_("Scan code"), .icon = UI_ICON_QR, .kind = TOOL_QR },
 };
 // An id that this build doesn't have is skipped. Web tools that aren't listed
 // follow at the end, so a new one shows up without a change here.
 static const char *const order[] = {
-    "notices", "phone", "messages", "contacts", "whatsapp", "browser", "uber", "alarms", "calendar", "settings",
-    "camera", "torch", "hue", "notes", "calculator", "timer", "stopwatch", "recents", "wikipedia", "youtube", "spotify",
-    "qr"
-};
-static const struct { const char *id; enum ui_icon icon; } web_icons[] = {
-    { "whatsapp", UI_ICON_WHATSAPP }, { "uber", UI_ICON_UBER }, { "wikipedia", UI_ICON_WIKIPEDIA },
-    { "youtube", UI_ICON_YOUTUBE }, { "spotify", UI_ICON_SPOTIFY }, { "maps", UI_ICON_MAP }
+    "phone", "messages", "contacts", "whatsapp", "browser", "uber", "maps", "trainline", "natwest",
+    "alarms", "calendar", "settings", "camera", "torch", "hue", "notes", "calculator", "timer", "stopwatch", "recents",
+    "wikipedia", "youtube", "spotify", "qr"
 };
 static struct tool tools[COUNT(native) + COUNT(web_tools)];
 static int count;
@@ -53,11 +50,8 @@ static void add(const char *id)
         }
     for (int i = 0; i < COUNT(web_tools); ++i)
         if (!strcmp(web_tools[i].id, id)) {
-            struct tool t = { .id = id, .name = web_tools[i].name, .icon = UI_ICON_WEB, .kind = TOOL_WEB,
-                              .web = &web_tools[i] };
-            for (int k = 0; k < COUNT(web_icons); ++k)
-                if (!strcmp(web_icons[k].id, id)) t.icon = web_icons[k].icon;
-            tools[count++] = t;
+            tools[count++] = (struct tool){ .id = id, .name = web_tools[i].name, .icon = web_tools[i].icon,
+                                            .kind = TOOL_WEB, .web = &web_tools[i] };
             return;
         }
 }

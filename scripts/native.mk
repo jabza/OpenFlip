@@ -16,7 +16,7 @@ TEST := $(OPENFLIP_NATIVE_BINARY)-test
 REAL := native/platform.c native/platform-alert.c native/phone/link.c native/phone/records.c native/hue/bluez.c native/device/client.c
 FAKE := $(wildcard native/*-test.c) native/platform-fake.c native/phone/fake.c native/hue/fake.c native/device/fake.c
 SRC := $(filter-out native/wifi-%.c native/platform%.c native/%-test.c,$(wildcard native/*.c)) \
-       $(wildcard native/tools/*.c native/ui/*.c) native/phone/match.c \
+       $(wildcard native/tools/*.c native/ui/*.c) native/phone/match.c native/web/app.c \
        native/update/client.c native/update/fake.c native/update/label.c
 FLAGS := -std=c11 -Wall -Wextra -Werror -Os -I$(LVGL) -I$(WORK) -Inative \
          -DLV_CONF_INCLUDE_SIMPLE -DLV_LVGL_H_INCLUDE_SIMPLE
@@ -62,12 +62,13 @@ $(PHONE): $(PHONE_OBJS) $(SYSTEMD) $(SQLITE)
 $(SYSTEMD) $(SQLITE) $(ALSA) &:
 	$(MAKE) -C "$(WORK)/rootfs" systemd sqlite alsa-lib staging-finalize
 
-$(WORK)/web-tools.h: scripts/web-tools-header.py simulator/web-tools.js
+$(WORK)/web-tools.h: scripts/web-tools-header.py native/web/tools.json
 	python3 $< > $@.tmp && mv $@.tmp $@
 
-$(OBJ) $(OBJ)/hue $(OBJ)/phone $(OBJ)/probe $(OBJ)/qr $(OBJ)/tools $(OBJ)/ui $(OBJ)/update:
+$(OBJ) $(OBJ)/hue $(OBJ)/phone $(OBJ)/probe $(OBJ)/qr $(OBJ)/tools $(OBJ)/ui $(OBJ)/update $(OBJ)/web:
 	mkdir -p "$@"
 
+$(OBJ)/web/app.o: | $(OBJ)/web
 $(OBJ)/shell.o $(OBJ)/tools.o: $(WORK)/web-tools.h
 $(patsubst native/%.c,$(OBJ)/%.o,$(wildcard native/ui/*.c)): | $(OBJ)/ui
 $(patsubst native/%.c,$(OBJ)/%.o,$(wildcard native/phone/*.c)): $(SYSTEMD) $(SQLITE) | $(OBJ)/phone

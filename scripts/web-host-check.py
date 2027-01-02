@@ -151,8 +151,6 @@ def main():
         html = (ROOT / "tests/web/host-form.html").read_text(encoding="utf-8")
         (temp / "host-form.h").write_text(json.dumps(html) + "\n")
         web = ROOT / "native/web"
-        start = (web / "browser-start.html").read_text(encoding="utf-8")
-        (temp / "browser-start.h").write_text(json.dumps(start) + "\n", encoding="ascii")
         if args.tool:
             manifest = subprocess.check_output([sys.executable, "-B", ROOT / "scripts/web-tools-header.py"],
                                                cwd=ROOT)

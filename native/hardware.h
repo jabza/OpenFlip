@@ -13,6 +13,13 @@ void radio_set(enum device_radio radio, bool on);
 const char *hardware_missing(void);
 const char *radio_missing(void);         // Also in flight mode
 
+// Where the phone is, from satellites, radio masts or Wi-Fi nearby. Never waits.
+// Each call keeps the receiver on for another ten seconds, so nobody has to
+// switch it off. False if the phone doesn't know. Age says how many ms ago it
+// was there.
+struct position { double latitude, longitude, metres; int64_t age; };
+bool place_get(struct position *out);
+
 bool hardware_tick(int64_t now);         // True if something changed
 void hardware_setting(enum setting id, int value); // Brightness and sound, from the settings' listener
 bool hardware_empty(void);               // The phone is about to turn itself off

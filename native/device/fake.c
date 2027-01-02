@@ -315,6 +315,18 @@ bool device_vpn_forget(struct device_client *c, const char *name)
     memmove(v, v + 1, (--tunnel_count - i) * sizeof *v);
     return only.news = true;
 }
+static bool placed;
+static struct device_position place;
+void fake_device_place(const struct device_position *now)
+{
+    placed = now;
+    if (now) place = *now;
+}
 bool device_location(struct device_client *c, bool on) { (void)on; return c; }
-bool device_position(struct device_client *c, struct device_position *out) { (void)c, (void)out; return false; }
+bool device_position(struct device_client *c, struct device_position *out)
+{
+    (void)c;
+    if (placed) *out = place;
+    return placed;
+}
 int device_inhibit(struct device_client *c, const char *why) { (void)c, (void)why; return -1; }

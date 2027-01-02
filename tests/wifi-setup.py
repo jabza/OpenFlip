@@ -21,7 +21,7 @@ with tempfile.TemporaryDirectory(prefix="openflip-wifi-ui-") as tmp:
         work / "rootfs/host/bin/arm-linux-gcc", "-std=c11", "-Os", "-Wall", "-Wextra", "-Werror",
         "-DLV_CONF_INCLUDE_SIMPLE", "-DLV_LVGL_H_INCLUDE_SIMPLE",
         "-I", work / "lvgl-9.4.0", "-I", work, "-I", repo / "native",
-        repo / "tests/wifi-setup.c", repo / "native/ui/ui_ink_16.c", work / "lvgl-arm/lib/liblvgl.a",
+        repo / "tests/wifi-setup.c", repo / "native/lang.c", repo / "native/lang-words.c", repo / "native/ui/ui_ink_16.c", work / "lvgl-arm/lib/liblvgl.a",
         "-lm", "-o", binary,
     ]
     for variant, flags in (("ram", ["-DOPENFLIP_WEB_RAM"]), ("installed", [])):

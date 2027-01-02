@@ -99,21 +99,30 @@ admission and watchdog recovery. It does not start WPE.
 The offline disk requires the matching WebKit build, a passed runtime audit
 and the WPE paint test. The separate [keypad probe](../native/web/tool-probe.c)
 then opens the service with the local `offline` ID. It waits for the calculator's
-grey background, sends Right, 1, 9 and OK, and checks for a green result drawn by
-the page after WebAssembly adds 23. Only this path in the guest can earn
+grey background, goes to the field with Down and OK, types 19, goes to the button
+with Down and OK, and checks for a green result drawn by the page after
+WebAssembly adds 23. Only this path in the guest can earn
 `OPENFLIP_WEB_TOOL_OK`. Neither test connects to a website.
 
-For an integrated trial, `openflip-shell --web-trial` opens a host only when
-the user selects a registered Web Tool. The shell keeps panel and input ownership.
-A nonblocking seqpacket carries an app ID, single key events and exact 240 by 320
-RGB565 frames. The left softkey returns to Tools and requests a memory-gated
-15-second [quick return](../docs/browser-memory.md). Back navigates page history.
-End, a lid close or call preemption remove the foreground host connection.
-A 30-second initial frame deadline and packet validation keep failure in the native UI.
-Reopening the lid does not reconnect. Browser has no registered site identity.
+On the phone `openflip-shell --web-trial` opens the host when a web tool opens.
+The [web tool guide](../docs/web-tool-host.md) has the keys, the messages between
+the two and the rules for sites. A site counts as working only after someone used
+it on the phone.
 
-The ordinary RAM shell has no web service. Testing WhatsApp still requires a
-successful full engine run, real connectivity, TLS, normal sign-in and a working
-keypad chat flow. Do not infer support from a successful launch route.
+## Run the host on a PC
+
+Linux with WPE WebKit 2.54 and its headers, such as `libwpewebkit-2.0-dev` in
+Debian sid, runs the same host and the same shell against real sites. Use an
+account other than root.
+
+```sh
+python3 scripts/web-pc.py /tmp/web.sock &
+make pc
+"${WORK:-$HOME/.cache/openflip}/pc/openflip-shell" --keys web=/tmp/web.sock tool=uber ok +5000 =uber
+```
+
+This opens Uber, presses OK on Trip, waits five seconds and writes the screen to
+`uber.rgb565`. It shows layout and keys. It says nothing about speed or memory on
+the phone, and 64-bit WebKit has other compilers.
 
 Keep the host and all helpers in a single systemd service cgroup. Measure total resident memory and call latency with the modem online before deciding runtime limits. User-mode QEMU has the host's memory budget and cannot answer the 512 MB question.

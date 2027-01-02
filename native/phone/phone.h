@@ -160,5 +160,7 @@ int phone_wait(struct pollfd *peer, int timeout, int64_t now);
 bool phone_matches(const char *digits, const char *name, const char *number);
 bool phone_same_number(const char *a, const char *b);
 int phone_name_order(const char *a, const char *b); // For sorting. Ignores accents.
+int phone_letter(const char *text);      // The first one, small and without its accent
+int phone_letter_key(int letter);        // '2' for a to c
 // Without its punctuation. False for codes such as *100# and anything with letters.
 bool phone_dialable(const char *number, char clean[PHONE_NUMBER]);

@@ -7,6 +7,7 @@
 #include "hardware.h"
 #include "home.h"
 #include "hue/hue.h"
+#include "lang.h"
 #include "lock.h"
 #include "networks.h"
 #include "os.h"
@@ -49,21 +50,45 @@ static unsigned hash(const struct phone *s, const char *name)
     return hash;
 }
 
+// OPENFLIP_LANGUAGE=3 saves the frames in that language, and the texts in them
+// for scripts/lang.py --fit. The keys still go to screens in English.
+// OPENFLIP_LARGE=1 does it in the large text.
+static FILE *texts;
+static void watch(const char *text, bool cut) { fprintf(texts, "%c%s%c", cut ? '!' : ' ', text, 0); }
+
 unsigned frame(const struct phone *s, const char *name, int64_t now)
 {
+    const char *language = getenv("OPENFLIP_LANGUAGE");
+    if (language) {
+        if (!texts) CHECK((texts = fopen("texts", "w")));
+        fprintf(texts, "#%s%c", name, 0);
+        lang_use(atoi(language));
+        ui_watch = watch;
+    }
+    int large = setting(SET_large_text);
+    if (getenv("OPENFLIP_LARGE")) setting_set(SET_large_text, 1);
     os_draw(s, now);
-    return hash(s, name);
+    setting_set(SET_large_text, large);
+    unsigned drawn = hash(s, name);
+    if (language) {
+        fflush(texts);
+        ui_watch = NULL;
+        lang_use(setting(SET_language));
+    }
+    return drawn;
 }
 
 void press(struct phone *s, const char *keys, int64_t now)
 {
-    for (; *keys; ++keys) {
+    for (const char *all = keys; *keys; ++keys) {
         enum handset_key key = *keys == 'u' ? HS_UP : *keys == 'd' ? HS_DOWN : *keys == 'l' ? HS_LEFT :
             *keys == 'r' ? HS_RIGHT : *keys == 'o' ? HS_OK : *keys == 'b' ? HS_BACK : *keys == 'e' ? HS_END :
             *keys == '<' ? HS_LEFT_SOFT : *keys == '>' ? HS_RIGHT_SOFT : *keys == 'c' ? HS_CALL :
             *keys == '*' ? HS_STAR : *keys == '#' ? HS_HASH : HS_DIGIT_0 + *keys - '0';
         fake_device_tick(now);
-        CHECK(os_key(s, key, now));
+        bool taken = os_key(s, key, now);
+        if (!taken) fprintf(stderr, "Key %d of \"%s\" does nothing in %s\n", (int)(keys - all) + 1, all, s->app[0] ? s->app[0]->name : "-");
+        CHECK(taken);
         hardware_tick(now);
         now += 400; // Soon enough for the next letter of a key
     }
@@ -218,33 +243,48 @@ static void launcher(void)
     CHECK(s.page == HOME);
 }
 
-// Web tools only claim the screen while it is theirs.
+// Web tools start with a screen of their own, and only claim the host while
+// they are open.
 static void web(void)
 {
-    struct phone s = { .page = TOOLS, .selection = tool_find("whatsapp") };
-    CHECK(s.selection >= 0 && web_intent(&s).mode == WEB_NONE);
+    static const char *const ids[] = { "whatsapp", "uber", "wikipedia", "youtube", "browser" };
+    struct phone s = { .page = TOOLS };
+    for (int i = 0; i < (int)(sizeof ids / sizeof *ids); ++i) {
+        s.selection = tool_find(ids[i]);
+        CHECK(s.selection >= 0 && !web_intent(&s).open);
+        press(&s, "o", 0);
+        CHECK(web_intent(&s).open && web_intent(&s).shown == !i && web_intent(&s).tool == tool_at(s.selection)->web);
+        char name[24];
+        snprintf(name, sizeof name, "web-%s", ids[i]);
+        frame(&s, name, 0);
+        press(&s, "b", 0);
+        CHECK(s.page == TOOLS && !web_intent(&s).open);
+    }
+    press(&s, "o5", 0);
+    frame(&s, "web-entry", 0);
+    // Four keys, as a map has them
+    ui_begin(false, "Maps");
+    ui_icon((UI_W - 36)/2, 130, UI_L, UI_ICON_MAP, UI_ACCENT);
+    ui_keys4("-", "Menu", "5", "Here", "+");
+    ui_end();
+    hash(&s, "web-keys");
     press(&s, "o", 0);
-    CHECK(web_intent(&s).mode == WEB_STANDALONE && web_intent(&s).profile == tool_at(s.selection)->web);
-    frame(&s, "web-offline", 0);
-    s.web_open = true;
+    CHECK(web_intent(&s).shown);
     frame(&s, "web-opening", 0);
     s.closed = true;
-    CHECK(web_intent(&s).mode == WEB_NONE);
+    CHECK(web_intent(&s).open && !web_intent(&s).shown);
     s.closed = false;
     ring(&s, "", 0);
-    CHECK(web_intent(&s).mode == WEB_NONE);
+    CHECK(!web_intent(&s).shown);
     os_key(&s, HS_END, 10000);
     end_calls(&s, 10000);
     s.locked = true;
-    CHECK(web_intent(&s).mode == WEB_NONE);
+    CHECK(!web_intent(&s).shown);
     s.locked = false;
-    CHECK(web_intent(&s).mode == WEB_STANDALONE);
-    press(&s, "b", 0);
-    CHECK(s.page == TOOLS && web_intent(&s).mode == WEB_NONE);
-    s.selection = tool_find("browser");
-    press(&s, "o", 0);
-    CHECK(web_intent(&s).mode == WEB_BROWSER && !web_intent(&s).profile);
-    puts("OPENFLIP_WHATSAPP_ROUTE_OK\nOPENFLIP_UBER_ROUTE_OK\nOPENFLIP_WEB_TOOLS_OK");
+    CHECK(web_intent(&s).shown);
+    press(&s, "bb", 0);
+    CHECK(s.page == TOOLS && !web_intent(&s).open);
+    puts("OPENFLIP_WHATSAPP_ROUTE_OK\nOPENFLIP_WEB_TOOLS_OK");
 }
 
 static void power(void)
@@ -271,8 +311,9 @@ static void power(void)
 static void lock(void)
 {
     struct phone s = { .page = HOME };
+    setting_set(SET_guided, 1);
     os_wake(&s);
-    CHECK(!s.locked);
+    CHECK(!s.locked && s.page == HOME);
     CHECK(!lock_set("123") && !lock_enabled() && lock_set("2468") && lock_enabled());
     s.selection = tool_find("stopwatch");
     press(&s, "oo", 0);
@@ -448,6 +489,28 @@ static void writing(void)
     e.digits = true;
     ui_editor_key(&e, HS_DIGIT_5, 5000);
     CHECK(ui_editor_key(&e, HS_HOLD_5, 5450) == UI_EDIT_IGNORED && !strcmp(text, "ba 03d345"));
+    // The letters of a language come before those of others, and before the digit.
+    static const struct { const char *language, *letters; } own[] = {
+        { "de", "abc\u00e42" }, { "pl", "abc\u0105\u01072" }, { "fr", "abc\u00e0\u00e2" }, { "en", "abc2" }
+    };
+    for (size_t i = 0; i < sizeof own / sizeof *own; ++i) {
+        for (int k = 0; k < lang_count(); ++k) {
+            lang_use(lang_number(k));
+            if (!strcmp(lang_code(), own[i].language)) break;
+        }
+        for (const char *c = own[i].letters, *end; *c; c = end) {
+            end = c + 1;
+            while ((*end & 0xc0) == 0x80) ++end;
+            *text = 0;
+            ui_editor_open(&e, text, sizeof text);
+            e.mode = UI_LOWER;
+            int64_t now = 10000;
+            for (const char *d = own[i].letters; d <= c; ++d) if ((*d & 0xc0) != 0x80) ui_editor_key(&e, HS_DIGIT_2, now += 100);
+            ui_editor_tick(&e, now + KEY_TAP_MS);
+            CHECK(strlen(text) == (size_t)(end - c) && !memcmp(text, c, (size_t)(end - c)));
+        }
+    }
+    lang_use(setting(SET_language));
     puts("OPENFLIP_WRITING_OK");
 }
 
@@ -522,6 +585,52 @@ static void predict(void)
     press(&s, "e", now);
     setting_set(SET_predict, 0);
     puts("OPENFLIP_PREDICT_OK");
+}
+
+// The first start, from the language to Home
+static void first_start(void)
+{
+    struct phone s = { .page = HOME };
+    settings_reset();
+    os_device = fake_device_start();
+    device_wifi_forget(os_device, "Home");
+    phone_radio(false);
+    int64_t now = wait_ms(&s, 1000, 100);
+    os_wake(&s);
+    frame(&s, "guide-language", now);
+    press(&s, "d", now);
+    frame(&s, "guide-german", now);
+    CHECK(!strcmp(T("Back"), "Zur\u00fcck"));
+    press(&s, "uo", now);
+    frame(&s, "guide-mobile", now);
+    press(&s, "c1", now); // A call is possible all the time. It comes back here.
+    os_key(&s, HS_END, now);
+    press(&s, "o", now + 3000);
+    frame(&s, "guide-wifi", now);
+    press(&s, "odd", now);
+    frame(&s, "guide-networks", now);
+    press(&s, "o12345678o", now);
+    now = wait_ms(&s, now + 5000, 2000); // Joined, it goes back by itself
+    frame(&s, "guide-wifi-on", now);
+    press(&s, "o", now);
+    frame(&s, "guide-city", now);
+    press(&s, ">", now);
+    frame(&s, "guide-cities", now);
+    press(&s, "dobo", now);
+    frame(&s, "guide-city-chosen", now);
+    press(&s, "o", now);
+    frame(&s, "guide-pin", now);
+    press(&s, "o", now);
+    frame(&s, "guide-new-pin", now);
+    press(&s, "1234o1234o", now);
+    frame(&s, "guide-ready", now);
+    os_key(&s, HS_END, now); // Not over yet
+    CHECK(lock_enabled() && !setting(SET_guided));
+    press(&s, "o", now);
+    CHECK(setting(SET_guided) && s.page == HOME);
+    lock_clear();
+    settings_reset();
+    puts("OPENFLIP_GUIDE_OK");
 }
 
 static void networks(void)
@@ -623,6 +732,24 @@ static void networks(void)
     now = wait_ms(&s, now + 12000, 2000);
     CHECK(!radio_on(DEVICE_FLIGHT) && !strcmp(wifi_tag(), "Home"));
     press(&s, "e", now);
+    CHECK(ui_status.wifi > 0);
+
+    // Before the device service answers, the battery is unknown, not empty.
+    struct device_state known = fake_device;
+    fake_device = DEVICE_STATE_UNKNOWN;
+    now = wait_ms(&s, now, 100);
+    CHECK(frame(&s, "status-unknown", now) && ui_status.battery < 0 && ui_status.wifi < 0 && !ui_status.flight);
+    phone_radio(false);
+    now = wait_ms(&s, now, 100);
+    os_draw(&s, now);
+    CHECK(ui_status.flight);
+    // The service knows better. Joined Wi-Fi shows whatever the modem does.
+    fake_device = known;
+    now = wait_ms(&s, now, 100);
+    os_draw(&s, now);
+    CHECK(!ui_status.flight && ui_status.wifi > 0);
+    phone_radio(true);
+    now = wait_ms(&s, now, 100);
 
     // The phone says when it turns off by itself, and what it's doing.
     fake_device.battery_empty = 1;
@@ -640,7 +767,7 @@ static void updates(void)
 {
     struct phone s = { .page = HOME };
     // Without the service nothing happens. With it, each OK is the next step.
-    press(&s, "udddddd" "oddo", 0);
+    press(&s, "uu" "oddo", 0);
     CHECK(!os_update.known);
     fake_update_start("1.0.0");
     press(&s, "o", 3000);
@@ -660,7 +787,7 @@ static void updates(void)
     press(&s, "e", 31000);
     frame(&s, "home-update", 32000);
     // Never without asking first.
-    press(&s, "udddddd" "odo", 33000);
+    press(&s, "uu" "odo", 33000);
     frame(&s, "settings-restart", 35000);
     CHECK(!os_power);
     press(&s, "b", 36000);
@@ -754,6 +881,7 @@ void os_test(bool frames)
     zone_hint_test();
     words_test();
     predict();
+    first_start();
     themes();
     monkey(4000);
     struct phone s = { .page = PROBE };
