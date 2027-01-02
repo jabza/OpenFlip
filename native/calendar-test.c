@@ -248,12 +248,24 @@ static void screens(void)
     CHECK(event_at(0)->day == date(2028, 1, 1) && s.page == HOME);
     clear_events();
 
+    // A new one from the month is on the chosen day.
+    os_open(&s, tool_find("calendar"), now += 1000);
+    press(&s, "d>", now);
+    CHECK(os_typing(&s));
+    press(&s, "4", now += 2000);
+    press(&s, "o", now += 2000);
+    press(&s, "b", now += 2000);
+    CHECK(event_count() == 1 && event_at(0)->day == when_today(wall_clock(now)) + 7);
+    press(&s, "e", now);
+    clear_events();
+
     // Weeks and months run into each other, and stop at the ends.
     os_open(&s, tool_find("calendar"), now += 1000);
     press(&s, "#######", now); // 31 August, which has six weeks
     frame(&s, "calendar-six-weeks", now);
-    press(&s, ">", now += 5000);
+    press(&s, "<", now += 5000);
     frame(&s, "calendar-today", now);
+    CHECK(!os_key(&s, HS_LEFT_SOFT, now)); // Twice doesn't leave.
     press(&s, "r", now += 5000);
     frame(&s, "calendar-february", now);
     for (int i = 0; i < 1300; ++i) os_key(&s, i < 900 ? HS_HASH : HS_DOWN, now);

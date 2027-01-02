@@ -1,5 +1,6 @@
 #include "sim.h"
 #include "big.h"
+#include "lang.h"
 #include "phone/phone.h"
 #include "ui.h"
 #include <stdio.h>
@@ -37,7 +38,7 @@ bool sim_tick(void)
         need = now;
     } else if (checking && s.tries < tries) {
         forget();
-        wrong = need == NEEDS_PUK ? "Wrong PUK." : "Wrong PIN.";
+        wrong = need == NEEDS_PUK ? N_("Wrong PUK.") : N_("Wrong PIN.");
     }
     tries = s.tries;
     return changed;
@@ -64,7 +65,7 @@ static void confirm(void)
         strcpy(pin, code);
         step = NEW_AGAIN;
     } else if (strcmp(pin, code)) {
-        wrong = "Those were different. Start again.";
+        wrong = N_("Those were different. Start again.");
         step = NEW_PIN;
     } else {
         checking = true;
@@ -94,33 +95,31 @@ bool sim_key(enum handset_key key)
 
 static const char *title(void)
 {
-    return checking ? "Checking" : step == NEW_PIN ? "New SIM PIN" : step == NEW_AGAIN ? "New SIM PIN again" :
-           typing_puk() ? "SIM blocked" : "SIM PIN";
+    return checking ? T("Checking") : step == NEW_PIN ? T("New SIM PIN") : step == NEW_AGAIN ? T("New SIM PIN again") :
+           typing_puk() ? T("SIM blocked") : T("SIM PIN");
 }
 
 static void attempts(char *out, size_t size)
 {
     bool blocked = need == NEEDS_PUK;
-    const char *then = blocked ? "the SIM is lost" : "the SIM asks for its PUK";
-    if (tries == 1) snprintf(out, size, "Last try, then %s.", then);
-    else if (tries > 1 && blocked) snprintf(out, size, "%d tries left, then %s.", tries, then);
-    else if (tries > 1) snprintf(out, size, "%d tries left.", tries);
+    if (tries == 1) snprintf(out, size, "%s", blocked ? T("Last try, then the SIM is lost.") : T("Last try, then the SIM asks for its PUK."));
+    else if (tries > 1) snprintf(out, size, blocked ? T("%d tries left, then the SIM is lost.") : T("%d tries left."), tries);
     else *out = 0;
 }
 
 static void explain(char *out, size_t size)
 {
-    char left[64];
+    char left[96];
     attempts(left, sizeof left);
     if (checking) *out = 0;
-    else if (step != CODE) snprintf(out, size, "%s", wrong ? wrong : "4 to 8 digits");
-    else snprintf(out, size, "%s%s%s%s", wrong ? wrong : "", wrong ? " " : "",
-                  need == NEEDS_PUK ? "Enter the PUK from your provider. " : "", left);
+    else if (step != CODE) snprintf(out, size, "%s", wrong ? T(wrong) : T("4 to 8 digits"));
+    else snprintf(out, size, "%s%s%s%s", wrong ? T(wrong) : "", wrong ? " " : "",
+                  need == NEEDS_PUK ? T("Enter the PUK from your provider. ") : "", left);
 }
 
 void sim_draw(void)
 {
-    char text[160];
+    char text[240];
     int n = (int)strlen(code);
     ui_icon((UI_W - 36)/2, 52, UI_L, UI_ICON_SIM, UI_ACCENT);
     ui_text(0, 102, UI_W, UI_CENTRE, UI_BOLD, UI_INK, title());

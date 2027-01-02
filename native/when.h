@@ -15,10 +15,16 @@ int when_days(int64_t from, int64_t to);
 // "0:07", "12:34" or "1:02:03".
 void when_length(char *out, int size, int seconds);
 
+// "Fri 01 Jan", "01 Jan", "01 Jan 2027" or "Jan 2027", as the owner's language has it.
+enum when_date { WHEN_DAY, WHEN_SHORT, WHEN_YEAR, WHEN_MONTH };
+void when_date_text(char *out, int size, enum when_date form, const struct tm *date);
+const char *when_weekday(int day);            // "Sun" for 0
+const char *when_month(int month);            // "Jan" for 0
+
 // A date as the number of its day. No clock change shifts it, so the same day
 // next week is always 7 more. Only the year, month and day of the month count,
 // and month 12 is January of the next year.
 int when_number(const struct tm *date);
-struct tm when_date(int number);              // With its weekday, for strftime
+struct tm when_date(int number);              // With its weekday
 int when_today(int64_t wall);                 // The local date at this moment
 int64_t when_moment(int number, int minute);  // And back, from a local time of day
