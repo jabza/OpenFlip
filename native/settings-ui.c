@@ -11,6 +11,7 @@
 #include "sim.h"
 #include "tones.h"
 #include "ui.h"
+#include "zone-hint.h"
 #include "zones.h"
 #include <stdio.h>
 #include <string.h>
@@ -523,6 +524,7 @@ static void zone_row(int i, struct ui_row *out, void *ctx)
     (void)ctx;
     out->text = zones[i].city;
     out->mark = zones[i].id == setting(SET_time_zone) ? UI_CHOSEN : UI_NOT_CHOSEN;
+    if (zones[i].id == here()->before) out->tag = "Suggested";
 }
 
 static void tool_row(int i, struct ui_row *out, void *ctx)
@@ -577,9 +579,12 @@ static void open_item(const struct item *item, int64_t now)
     case OPEN:
         if (item->id == P_HOTSPOT) hotspot_begin();
         go(item->id, item);
-        if (item->id == P_ZONE)
+        if (item->id == P_ZONE) {
+            // Begin at the city that the mobile network suggests, if it does.
+            int hint = here()->before = phone_zone_hint();
             for (int i = 0; i < COUNT(zones); ++i)
-                if (zones[i].id == setting(SET_time_zone)) here()->list.selected = i;
+                if (zones[i].id == (hint < 0 ? setting(SET_time_zone) : hint)) here()->list.selected = i;
+        }
         if (item->id == P_TOOL) {
             here()->before = index;
             int tool = home_key_tool(index);

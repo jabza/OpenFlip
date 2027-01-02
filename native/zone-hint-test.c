@@ -65,6 +65,11 @@ void zone_hint_test(void)
     CHECK(!strcmp(home_zone_city(phone_zone_hint()), "Berlin"));
     phone_update(july - january);
     CHECK(!strcmp(home_zone_city(phone_zone_hint()), "Berlin"));
+    // Settings begins there, and the owner decides.
+    struct phone s = { .page = HOME };
+    os_open(&s, tool_find("settings"), 1000);
+    press(&s, "uuodo", 1000);
+    frame(&s, "settings-city", 4000);
     settings_reset(); // Back to the owner's time zone
     fake_phone_start(0);
     puts("OPENFLIP_ZONE_HINT_OK");
