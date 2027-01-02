@@ -108,19 +108,29 @@ Until commit `5e363ea` none of this worked on the phone: systemd-networkd couldn
 
 ## Location
 
-A program switches it on with `Location(true)` and reads `Position()`. It ends when the program switches it off or goes away, and when the last one has left the receiver is switched off. Only root and the group `openflip` may ask, and they have to ask the owner first. Positions never reach the state, the signals or the journal.
+[GeoClue](https://gitlab.freedesktop.org/geoclue/geoclue) finds the phone, as on other Linux systems. It weighs what the satellites, the Wi-Fi routers and the radio masts nearby say. `openflip-device` gives it the satellites and answers what it asks about routers and masts. It's also the only one that may ask GeoClue for a place, so that one service keeps the rule of who may know.
 
-| Source | Needs | Accuracy |
-| --- | --- | --- |
-| Satellites, the modem's receiver through ModemManager | The mobile network switch. No SIM card, no registration | Estimated from the satellites' geometry (HDOP), 50 m when unknown |
-| The last known place, `/var/lib/openflip/location` | | As it was, with its time |
+A program switches it on with `Location(true)` and reads `Position()`. In the shell that's `place_get()`. It ends when the program switches it off or goes away, and when the last one has left, GeoClue and the receiver end too. Only root and the group `openflip` may ask, and they have to ask the owner first. Positions never reach the state, the signals or the journal.
 
-* **No satellites in flight mode** or with the mobile network off: ModemManager doesn't run then. The modem itself may be silent, so this could be changed later.
-* **Satellite forecast** (XTRA). When online, once a day, the service fetches the file that the modem names, usually from Qualcomm. It tries https first. That server sees the phone's internet address and nothing else. A forecast of up to 7 days is used.
-* **No online lookup.** The owner decided against services that turn nearby Wi-Fi and masts into a place. Indoors an app gets the last known place and its age.
-* **Standby ends it.** With a dark screen and nothing that keeps the phone awake, the receiver is switched off until the phone is in use again. Navigation with a dark screen needs an inhibitor.
+| Source | Needs | Accuracy | First place |
+| --- | --- | --- | --- |
+| Wi-Fi routers nearby that the phone knows | Wi-Fi on. No network | About 20 to 100 m | 1.5 seconds |
+| Routers that it doesn't know, from [BeaconDB](https://beacondb.net) | Wi-Fi on, and any network | As BeaconDB says | 1.5 seconds, and what BeaconDB takes to answer |
+| Radio masts, the same way | The mobile network | 300 m to some kilometres | |
+| Satellites, the modem's receiver | The sky. No SIM card, no mobile network, also in flight mode | 3 to 50 m | Half a minute to some minutes |
+| The last known place, `/var/lib/openflip/location` | | As it was, with its time | At once |
 
-`location` is `starting` while it looks, `online` with a place from the last minute, and `failed` if there is no receiver.
+The times for Wi-Fi are from a PC, with the real GeoClue and a made-up Wi-Fi. Nobody has timed any of this on the phone yet.
+
+* **The receiver** is in the modem's processor, which runs anyway for the sound. [gps.c](../native/device/gps.c) talks to it by itself (QMI's LOC service over QRTR), without ModemManager, which only runs while the mobile network is on. Whether the modem finds satellites with its transmitter off is for `phone-check.sh place` to show.
+* **A faster start.** The receiver gets the time, the rough place from Wi-Fi, and a satellite forecast (XTRA). For the forecast the service fetches the file that the modem names, usually from Qualcomm, once a day when online and only while somebody looks for the place. It tries https first. That server sees the phone's internet address and nothing else. A forecast of up to 7 days is used.
+* **The phone learns.** While satellites or BeaconDB say where it is, it remembers which routers are around: the address, the place, and how far it's heard. It never keeps a name. After two different days it believes what it learned. Two in sight that agree are enough to answer without asking anybody. A router that moved is forgotten. The list is in `/var/lib/openflip/nearby`.
+* **BeaconDB** is filled by volunteers and young. In many streets it knows no router yet, and then only a mast or the satellites help there until the phone has learned the place. It is asked only for what the phone can't answer, and not while satellites do. It gets the addresses and strengths of at most 24 routers and 2 masts. Names don't leave the phone, nor does anything that says whose it is, but BeaconDB sees the internet address. Routers whose name ends in `_nomap` are left out. **Online lookup** in Settings, Location turns it off, as does `openflip-device location lookup off`. What the phone found out by itself is never sent there.
+* **Forget places** there deletes the last known place, the list of routers and the places that the tools remember.
+* **Standby ends it.** With a dark screen and nothing that keeps the phone awake, the search ends until the phone is in use again. Navigation with a dark screen needs an inhibitor.
+* **GeoClue sees no network** but this phone: its unit allows only local addresses. It asks [nearby.c](../native/device/nearby.c) at an address with a password that changes each time the phone starts.
+
+`location` is `starting` while it looks, `online` with a place from the last minute, and `failed` if there's nothing it could find a place with: no receiver, and no Wi-Fi or mobile network. Each search leaves one line in the journal: how long it took, how many satellites it heard, and how well.
 
 ## Time
 
@@ -138,7 +148,7 @@ make -C $br O=$out BR2_EXTERNAL=$PWD BR2_DEFCONFIG=$out/merged defconfig
 python3 scripts/check-config.py $out/merged $out/.config
 ```
 
-ModemManager is built without polkit, and its own D-Bus policy lets every user send requests. [openflip-radio.conf](../board/nokia-beatles/handset/rootfs/etc/dbus-1/system.d/openflip-radio.conf) takes that back for ModemManager and BlueZ. Only root, and the phone service through its own policy, may use them.
+ModemManager is built without polkit, and its own D-Bus policy lets every user send requests. [openflip-radio.conf](../board/nokia-beatles/handset/rootfs/etc/dbus-1/system.d/openflip-radio.conf) takes that back for ModemManager, BlueZ and GeoClue. Only root, and the phone service through its own policy, may use them. GeoClue may ask ModemManager for the masts in reach, and nothing else.
 
 The older [connectivity.fragment](../board/nokia-beatles/connectivity.fragment) is an offline check of a smaller set, where everything stays masked. `bash scripts/connectivity-config.sh --check` checks it. It is not part of the handset system.
 

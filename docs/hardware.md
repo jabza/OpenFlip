@@ -28,7 +28,7 @@ tried it on the phone. Change a row only with the date and commit of the test.
 | Modem | | Phone ¹⁰, without a SIM card and with its transmitter off: starts in 2.7 seconds, lets the phone sleep, and its calibration stayed the same. Five starts and four stops without a crash | [Radio](radio-bringup.md) |
 | Calls, texts, mobile data | | Computer. Phone ⁹: packets for mobile data reach the modem | [Radio](radio-bringup.md) |
 | Bluetooth headphones, Hue lights | | Phone ⁶ ⁷ ⁸: on within a second, and finds devices, with Wi-Fi beside it. Pairing, sound and lights: computer | [Connections](connectivity.md), [Lights](hue.md) |
-| Location by satellites | | Computer | [Connections](connectivity.md) |
+| Location by satellites, Wi-Fi and masts | | Computer | [Connections](connectivity.md#location) |
 | VPN | | Phone ⁸: makes a tunnel, and nothing goes around one without a server. ⁷ It did nothing before. A real server: emulator | [Connections](connectivity.md) |
 | Memory card | | Computer | [Device service](device-service.md) |
 | Browser | | Phone ³: the search page 2.8 seconds after Go, drawn by the processor. WhatsApp signs in and then needs more memory than there is | [Browser memory](browser-memory.md) |
@@ -196,6 +196,17 @@ beside all of it. Without a card a phone may only listen and make emergency call
 makes no call and sends nothing, and shows neither the networks' names nor the place. It goes on
 air only after the modem said that every slot is empty. With a card, or without an answer about
 it, it stops the modem (`python3 -B tests/phone-check-air.py` proves that with a made-up modem).
+
+**Where the phone is** is a check of its own, with the transmitter off and the same yes as
+the first one. Put the phone by a window with Wi-Fi on:
+
+```sh
+sh /usr/libexec/openflip/phone-check.sh place
+```
+
+It says how long it took to find the place by the Wi-Fi around and how sure that is, then how
+many satellites the receiver heard within three minutes and whether they gave a place. It never
+shows the place.
 
 With a card the phone joins the network, and that has an effect outside: texts that wait for
 the owner arrive in the test and are gone with it. So tell the owner first.

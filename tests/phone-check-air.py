@@ -1,5 +1,5 @@
 """phone-check.sh air goes on air only after the modem said that it holds no SIM
-card. python3 -B tests/phone-check-air.py"""
+card, and phone-check.sh place never does. python3 -B tests/phone-check-air.py"""
 import os
 from pathlib import Path
 import subprocess
@@ -36,13 +36,16 @@ esac""",
 case "$*" in
     "set radio flight "*) ;;
     "set radio cellular "*) echo turned-back >> modes ;;
-    *) echo 'cellular failed'; echo 'location online' ;;
+    location) echo "51.50330 -0.11960 within 25 m, 0 s old"; echo $$ > looks; exec /bin/sleep 20 ;;
+    *) echo 'cellular failed'; echo 'wifi online'
+       if kill -0 "$(cat looks)" 2> /dev/null; then echo 'location online'; else echo 'location off'; fi ;;
 esac""",
+    "journalctl": "if [ -e looks ]; then echo 'location: a place from satellites after 41 s, 9 heard, the best at 38 dB'; fi",
     "mmcli": "", "sleep": ""}
 
 
 class Air(unittest.TestCase):
-    def air(self, *cards, may=True):
+    def air(self, *cards, may=True, part="air"):
         """(what the modem was told, what the check says)"""
         with tempfile.TemporaryDirectory(prefix="openflip-air-") as folder:
             for name, text in TOOLS.items():
@@ -53,7 +56,7 @@ class Air(unittest.TestCase):
                 Path(folder, "openflip-may-transmit").touch()
             text = CHECK.read_text()
             functions = text[text.index("out=/run/"):text.index("sleeps()")]
-            script = functions.replace("/run/", folder + "/").replace("sh /usr/libexec/openflip/test-locked.sh", "true") + "\nair_part\n"
+            script = functions.replace("/run/", folder + "/").replace("sh /usr/libexec/openflip/test-locked.sh", "true") + f"\n{part}_part\n"
             done = subprocess.run(["sh", "-c", script], cwd=folder, capture_output=True, text=True, timeout=60,
                                   env=dict(os.environ, PATH=f"{folder}:{os.environ['PATH']}"))
             modes = Path(folder, "modes")
@@ -64,6 +67,7 @@ class Air(unittest.TestCase):
             modes, said = self.air(*cards)
             self.assertEqual(modes, ["online", "low-power", "online"], said)
             self.assertIn("PASS masts LTE RSRP -95 dBm", said)
+            self.assertIn("PASS satellites a place from satellites after 41 s, 9 heard, the best at 38 dB", said)
             for name in ("on-air", "flight-mode", "flight-mode-stays", "on-air-again"):
                 self.assertIn(f"PASS {name} ", said)
 
@@ -72,6 +76,18 @@ class Air(unittest.TestCase):
             modes, said = self.air(*cards)
             self.assertEqual(modes, ["stopped"], f"{cards}: {said}")
             self.assertIn("FAIL", said)
+
+    def test_place_keeps_the_transmitter_off(self):
+        modes, said = self.air("absent", part="place", may=False)
+        self.assertEqual(modes, [], said)
+        self.assertRegex(said, r"PASS place-nearby online after \S+ s, good to 25 m\n")
+        for name in ("place-silent", "satellites", "place-silent-after"):
+            self.assertIn(f"PASS {name} ", said)
+        self.assertNotIn("51.5", said)
+        # With a card it ends before it looks.
+        modes, said = self.air("present", part="place")
+        self.assertEqual(modes, ["stopped"], said)
+        self.assertNotIn("satellites", said)
 
     def test_without_the_owners_yes(self):
         self.assertEqual(self.air("absent", may=False)[0], [])

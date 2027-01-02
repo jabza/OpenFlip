@@ -13,6 +13,10 @@
 #                               the owner's yes to transmitting, `touch
 #                               /run/openflip-may-transmit`. It calls and sends nothing
 #
+#   sh phone-check.sh place     where the phone is, by Wi-Fi and by satellites, with the modem's
+#                               transmitter off: three minutes by a window, then the sleep.
+#                               Also without a SIM card, and with the same yes as for modem
+#
 # One line for each part: PASS, FAIL, or SKIP if there's nothing to try it with.
 # Join a Wi-Fi network first. Lid open, browser closed. Names of networks and
 # devices and numbers never show. It writes nothing but /run/phone-check.txt, and
@@ -316,21 +320,30 @@ air_part() {
     until_ok 30 on_air; judge $? on-air-again "the transmitter is $(mode) after $(since "$from")"
 }
 # Satellites are only heard. Near a window or outside.
+sky() { journalctl -b -u openflip-device --no-pager -o cat 2> /dev/null | sed -n 's/^location: \(.* from satellites\)/\1/p'; }
 satellites_part() {
-    $D location > /dev/null 2>&1 & places=$!
-    from=$(up) most=0 best=0
-    while [ $(($(up) - from)) -lt 18000 ] && ! is location online; do
-        sleep 3
-        read -r number loudest << END
-$(mmcli -m any --location-get 2> /dev/null | grep -o 'G.GSV,[^*]*' | awk -F, '{ for (i = 8; i <= NF; i += 4) if ($i > 0) { n++; if ($i > m) m = $i } } END { print n + 0, m + 0 }')
-END
-        [ "$number" -gt "$most" ] && most=$number
-        [ "$loudest" -gt "$best" ] && best=$loudest
-    done
-    took=$(since "$from")
-    [ "$most" -gt 0 ]; judge $? satellites "up to $most heard, the best at $best dB, and the receiver is $(state location) after $took"
-    [ "$most" -gt 0 ] || mmcli -m any --location-status 2>&1 | cut -c1-120 | while read -r line; do say "     $line"; done
+    before=$(sky | wc -l) from=$(up)
+    $D location > /run/phone-check.places 2>&1 & places=$!
+    # By the Wi-Fi around, long before the satellites. Only how sure it is may show.
+    if online; then
+        until_ok 30 is location online; found=$? took=$(since "$from"); sleep 3
+        judge $found place-nearby "$(state location) after $took, good to $(sed -n 's/^.* within \(.* m\),.*/\1/p' /run/phone-check.places | tail -1)"
+    else skip place-nearby "no Wi-Fi"; fi
+    until_ok 180 sh -c "! kill -0 $places || [ \"\$(journalctl -b -u openflip-device --no-pager -o cat | grep -c ' from satellites')\" -gt $before ]"
     kill $places; wait $places 2> /dev/null
+    until_ok 5 sh -c "$D status | grep -q '^location off'"; heard=$(sky | tail -n +$((before + 1)) | head -1)
+    case $heard in '' | *' 0 heard'*) false ;; esac; judge $? satellites "${heard:-the receiver did not answer}"
+    rm -f /run/phone-check.places
+    [ "$heard" ] || journalctl -b -u openflip-device --no-pager -o cat | grep '^location' | tail -3 | while read -r line; do say "     $line"; done
+}
+# The same with the transmitter off, as in flight mode: nothing leaves the phone by the modem.
+place_part() {
+    locked || return
+    systemctl start openflip-modem || { fail modem-start; why; return; }
+    silent place-silent || return
+    partitions > /run/phone-check.partitions
+    satellites_part
+    silent place-silent-after
 }
 air_end() {
     mobile false
@@ -413,8 +426,8 @@ log_part() {
 finish() { log_part; say "PHONE_CHECK_DONE $passed passed, $failed failed, $skipped skipped"; }
 
 if [ "$what" != asleep ]; then : > $out; fi
-if [ "$what" = modem ] || [ "$what" = air ]; then
-    if [ "$what" = air ]; then air_part; : > /run/phone-check.air; else modem_part; fi
+if [ "$what" = modem ] || [ "$what" = air ] || [ "$what" = place ]; then
+    if [ "$what" = air ]; then air_part; : > /run/phone-check.air; else ${what}_part; fi
     systemctl is-active -q openflip-modem || { rm -f /run/phone-check.partitions /run/phone-check.air; finish; exit; }
 fi
 if [ "$what" = all ] || [ "$what" = quick ]; then

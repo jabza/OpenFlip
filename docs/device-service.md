@@ -106,7 +106,7 @@ set. It can't start a phone that is off.
 `/var/lib/openflip/device/settings` has the kept settings, with the hotspot's
 password, which root alone can read back with `HotspotSettings`. VPN
 configurations are in `/var/lib/openflip/vpn`, the last place in
-`/var/lib/openflip/location`. Only root can read any of them. Passwords come over the bus or from standard
+`/var/lib/openflip/location`, and the routers and masts that it learned in `nearby` beside it. Only root can read any of them. Passwords come over the bus or from standard
 input, never as an argument, and no message repeats them.
 
 ## Tests
@@ -121,7 +121,8 @@ The first builds the service with the address and undefined behaviour checks of
 gcc and runs it on a private bus with a made-up `/sys`. It needs
 `libsystemd-dev` and `dbus-daemon`, and root for the policy and the card. The
 next three do the same for the radios, the VPN and the location with a made-up
-systemd, ModemManager, kernel netlink and `curl`. The last boots the handset kernel in QEMU and lets it really sleep and wake by
+systemd, ModemManager, kernel netlink, GeoClue, satellite receiver and `curl`. With
+`GEOCLUE=/usr/libexec/geoclue` the last one also tries the real GeoClue, with a made-up Wi-Fi. The last boots the handset kernel in QEMU and lets it really sleep and wake by
 the alarm. `DIR` is an unpacked ARM root with busybox, D-Bus and libsystemd.
 
 ### On the phone
@@ -142,6 +143,7 @@ Run each line as root. Keep `journalctl -fu openflip-device` open beside it.
 | Put in a card, copy a file, pull the card out while it's open | `card 1` with sizes, then `card 0`. `/media/card` is empty and nothing hangs |
 | `openflip-device vpn add test < wg.conf`, `vpn on test`, Wi-Fi on | `vpn online` within 15 seconds, and `curl https://ifconfig.me` shows the server's address |
 | The same with a wrong server address in the file | `vpn failed`, and `curl` gets no answer at all |
-| Mobile network on ([how](connectivity.md#mobile-network)), then `openflip-device location` under the open sky | A place within a few minutes, and `location off` in `status` after Ctrl-C |
+| `openflip-device location` with Wi-Fi on, indoors | A place within a few seconds, and `location off` in `status` after Ctrl-C |
+| The same under the open sky in flight mode | A place within a few minutes, good to 50 m or better. The journal says how many satellites it heard |
 | Close the lid with `location` running | It still sleeps, and there are no wakes by `smd-edge` every second |
 | Leave it closed overnight | Count the `slept` lines and compare the battery. Many short sleeps point to a noisy wake source |
