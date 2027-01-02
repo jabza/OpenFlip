@@ -60,7 +60,7 @@ enum media_form {
 // A part of a page
 struct media_part {
     char path[MEDIA_PATH];
-    int page, zoom, turn;                 // From 0. 1, 2, 4 or 8. Quarter turns to the right
+    int page, zoom, turn;                 // From 0. 1, 2, 4, 8 or 16. Quarter turns to the right
     int x, y, w, h;                       // In pixels at that zoom. At most 240 x 320
     bool words;                           // Only the text of a page as on paper
     char password[64];

@@ -224,6 +224,18 @@ static void looks(void)
     CHECK(v->form == MEDIA_AS_TEXT && v->text && strstr(v->text, "\305\274\303\263\305\202\304\207"));
     v = look((struct media_part){0}, fixtures, "make.py");
     CHECK(v->form == MEDIA_AS_TEXT && !strncmp(v->text, "\"\"\"Makes", 8));
+    // The confined program may do all that these need, on the processor it runs on.
+    static const struct { const char *name; enum media_form form; } others[] = {
+        { "report.odt", MEDIA_AS_BOOK }, { "report.doc", MEDIA_AS_BOOK }, { "report.rtf", MEDIA_AS_BOOK }, { "talk.pptx", MEDIA_AS_BOOK },
+        { "talk.odp", MEDIA_AS_BOOK }, { "talk.ppt.gz", MEDIA_AS_BOOK }, { "story.fb2", MEDIA_AS_BOOK }, { "page.html", MEDIA_AS_BOOK },
+        { "notes.md", MEDIA_AS_BOOK }, { "ann.vcf", MEDIA_AS_TEXT }, { "meeting.ics", MEDIA_AS_TEXT }, { "budget.ods", MEDIA_AS_TABLE },
+        { "budget.xls", MEDIA_AS_TABLE }, { "data.csv", MEDIA_AS_TABLE }, { "utf16.txt", MEDIA_AS_TEXT }, { "note.txt.gz", MEDIA_AS_TEXT },
+    };
+    for (size_t i = 0; i < sizeof others / sizeof *others; ++i) {
+        v = look((struct media_part){0}, fixtures, others[i].name);
+        if (v->state != MEDIA_SHOWN || v->form != others[i].form) printf("%s: %d as %d\n", others[i].name, (int)v->state, (int)v->form);
+        CHECK(v->state == MEDIA_SHOWN && v->form == others[i].form);
+    }
     takes();
     CHECK(look((struct media_part){0}, fixtures, "nothing.jpg")->state == MEDIA_MISSING);
     CHECK(look((struct media_part){0}, card, "link.jpg")->state == MEDIA_MISSING);

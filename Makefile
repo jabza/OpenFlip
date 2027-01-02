@@ -53,7 +53,7 @@ lvgl: config $(LVGL)/CMakeLists.txt
 	cmake --build $(LVOUT) --target lvgl -j$(JOBS)
 shell: lvgl
 	$(MAKE) -f scripts/native.mk WORK="$(WORK)" -j$(JOBS)
-# Reads and draws files for Gallery and Files. See docs/media.md.
+# Reads and draws pictures and documents for Files. See docs/media.md.
 .PHONY: media
 media: lvgl
 	bash scripts/media-build.sh "$(WORK)" --fetch
