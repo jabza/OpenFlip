@@ -36,6 +36,7 @@ struct web_tool {
     const char *ahead;          // a page to open while the owner still chooses, or NULL
     const char *leads;          // how those pages begin that it can then go to without loading everything again
     const char *login;          // how the address begins that signs somebody in, and takes where to go then
+    const char *plain;          // how the pages begin that get no "Android" in the browser's name, or NULL
     const struct web_site *sites;
     int site_count;
     bool location;              // may know where the phone is

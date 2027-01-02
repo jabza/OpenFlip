@@ -24,6 +24,7 @@
     "ahead": "https://m.uber.com/go/home",
     "leads": "https://m.uber.com/go/product-selection",
     "login": "https://m.uber.com/go/login-redirect/?previousPathname=",
+    "plain": "https://m.uber.com/go/",
     "origins": [
       "https://m.uber.com", "https://auth.uber.com", "https://riders.uber.com", "https://www.uber.com",
       "https://accounts.google.com", "https://appleid.apple.com"
