@@ -7,11 +7,13 @@ setTimeout(() => {
     let out = 'ms       plain  SIMD  times\n', one, two;
     try { one = load(plain); } catch (e) { b.textContent = e; return; }
     try { two = load(simd); } catch (e) { out += 'SIMD is off: ' + e.name + '\n'; }
-    ['blend', 'sad', 'matrix', 'colour'].forEach((name, job) => {
+    const jobs = ['blend', 'sad', 'matrix', 'colour'], next = job => {
+        if (job === 4) { b.textContent = out + 'to load ' + one[1].toFixed(0) + ' and ' + (two ? two[1].toFixed(0) : '-') + ' ms\nSIMD_DONE'; return; }
         const x = best(one[0], job, 20), y = two && best(two[0], job, 20);
-        out += name.padEnd(8) + x[0].toFixed(2).padStart(6) + (y ? y[0].toFixed(2).padStart(6) + (x[0] / y[0]).toFixed(1).padStart(6) + (x[1] === y[1] ? '' : ' WRONG') : '') + '\n';
-    });
-    b.textContent = out + 'to load ' + one[1].toFixed(0) + ' and ' + (two ? two[1].toFixed(0) : '-') + ' ms\nSIMD_DONE';
-    document.title = b.textContent;
+        out += jobs[job].padEnd(8) + x[0].toFixed(2).padStart(6) + (y ? y[0].toFixed(2).padStart(6) + (x[0] / y[0]).toFixed(1).padStart(6) + (x[1] === y[1] ? '' : ' WRONG') : '') + '\n';
+        b.textContent = out;
+        setTimeout(next, 100, job + 1);
+    };
+    next(0);
 }, 500);
 </script>
