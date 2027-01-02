@@ -29,7 +29,7 @@ Spotify wants step 5 again every six months, and the phone says so. Account, Dis
 | A list | Back | Open or play | Play, play next, add, remove |
 | Now playing | Back | Pause | Up next, shuffle, repeat, album, artist |
 
-- In Now playing, left and right go to another song. In a podcast they go 15 seconds, and held they go faster and faster, through any length in about 15 seconds. 0 to 9 jump to that tenth of it, in a song too. The volume has its own keys on the side.
+- In Now playing, left and right go to another song. In a podcast they go 15 seconds. Held, they go through a song or a podcast faster and faster, any length in about 15 seconds. 0 to 9 jump to that tenth of it, in a song too. The volume has its own keys on the side.
 - Music goes on with the phone closed or locked, and in other tools. Home shows what plays. The volume keys work with the phone closed. A tap of the [side button](interface-design.md#keys-mean-the-same-everywhere) or a headset's button pauses and plays. It takes turns with [the sound of Files](media.md#use-it): what began last is heard.
 - A call, an alarm or the timer pauses the music, and it goes on afterwards. So does the tone of a message. Spotify doesn't allow other sound over its music.
 - If the music moves to another device, the phone says so. Play here brings it back.
@@ -121,9 +121,11 @@ The screens are [spotify.c](../native/tools/spotify.c) and [spotify-setup.c](../
 | The phone's system in QEMU, with **Spotify's real player** | The service starts as its own user, fetches and unpacks the player and starts it with a made-up key. The player opens its WebSocket, announces itself and ends with the setup. 36 MB for both while it waits, 3 MB for the service alone |
 | The whole image in QEMU, with the browser | `tests/handset-image.py` passes: the service starts as its own user, may keep the phone awake and nothing else, other users are refused, and a program runs from its folder. It adds 56 KB to the image. The memory that is free after the start stays the same within 1 MB |
 | **A phone**, with a test system in RAM of `395f6ba`, and nobody signed in | The setup's address and code show whole, a computer in the same Wi-Fi gets the page, the phone sees that, and after Back the address is gone. The service alone takes 8 MB, shared libraries included. Spotify's player arrived in 9.6 seconds and was unpacked in 1.4, and it runs on this processor: it told its version. The sound library played a tone for 15 seconds without a gap, with 7 % of one core, the microphone heard it, and a second program's tone beside it |
-| **The same phone with a real account**, on 2 January 2027 | The owner did the setup, sent a song to the phone from another one, and heard it, also with the phone closed. Open and on the cable, the service and the player took 16 % of one processor core and 75 MB, and the whole phone 17 to 20 % of one core. 117 MB stayed free, and the kernel had no complaint. Its memory checks were on, which cost some of both |
-| The owner's own list of songs, search, a timer during a song, headphones, and the battery | **Not yet.** [What to try](#the-first-song-on-a-phone) |
-| A tap of the side button | In the self-test of `make pc`, and in the simulator. Not on a phone yet |
+| **The same phone with a real account**, on 2 January 2027, with a test system in RAM of `df1b976` | The owner did the setup and sent a song to the phone from another one. Music with the phone closed, a timer during a song, headphones, and search with playing what it found all worked. In 14 minutes of use, on the cable: |
+| | The service and the player took 15 to 18 % of one processor core while music played, closed or open, 1 % in a pause, and for a moment up to 138 % at a new song or a search, 31 % on average. They took 75 to 128 MB, and 55 to 119 MB stayed free |
+| | With Browser open beside the music, 49 MB stayed free and 173 MB were swapped out, and the sound went on. There was no gap in the sound's log, and no complaint from the kernel. Its memory checks were on, which cost some of all this |
+| The battery while music plays, and the setup after a restart | **Not yet.** [What to try](#the-first-song-on-a-phone) |
+| A tap of the side button, and Left and Right held | In the self-test of `make pc`, and in the simulator. Not on a phone yet |
 
 ```bash
 sudo apt install dbus-daemon libasound2-dev libcurl4-openssl-dev libpulse-dev libssl-dev libsystemd-dev

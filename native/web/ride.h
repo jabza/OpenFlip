@@ -17,12 +17,12 @@ static inline enum ride ride_read(const char *said, struct live_notice *n)
 {
     static const struct { const char *word, *title; bool waits; } stages[] = {
         { "search", N_("Finding a driver"), true }, { "coming", N_("Driver coming"), true },
-        { "here", N_("Driver is here"), false }, { "riding", N_("On your way"), false }
+        { "here", N_("Driver is here"), true }, { "riding", N_("On your way"), false }
     };
     char word[12] = "";
     int minutes = -1;
     sscanf(said, "%11s %d", word, &minutes);
-    // A ride that is gone before anybody came was called off, whoever did it.
+    // A ride that is gone before it began was called off, whoever did it.
     const struct live_notice *last = live_now(n->tool);
     bool waited = false;
     for (size_t i = 0; i < sizeof stages / sizeof *stages; ++i) {
@@ -32,7 +32,7 @@ static inline enum ride ride_read(const char *said, struct live_notice *n)
         const char *line = strchr(said, '\n');
         COPY(n->text, line ? line + 1 : "");
         n->text[strcspn(n->text, "\n")] = 0;
-        if (minutes >= 0) snprintf(n->tag, sizeof n->tag, T("%d min"), minutes > 999 ? 999 : minutes);
+        if (minutes >= 0) snprintf(n->tag, sizeof n->tag, T("%d min"), minutes > 999 ? 999 : minutes ? minutes : 1);
         return RIDE_ON;
     }
     if (!strcmp(word, "cancelled") || (!*word && waited)) return RIDE_CANCELLED;

@@ -10,7 +10,11 @@
 #define SPOTIFY_ROWS "(ibiisss)"
 #define SPOTIFY_A_LIST "iia" SPOTIFY_ROWS
 // Spotify gives ten rows of some lists at a time and fifty of the others.
-static inline int spotify_rows(const char *list) { return list[0] == 'f' || !__builtin_strncmp(list, "spotify:artist:", 15) ? 10 : 50; }
+static inline int spotify_rows(const char *list)
+{
+    // The best of every kind comes as one page. More of one kind comes ten at a time.
+    return !__builtin_strncmp(list, "find-", 5) || !__builtin_strncmp(list, "spotify:artist:", 15) ? 10 : 50;
+}
 
 #define SPOTIFY_PLAY "ssi" // A list or "", what of it or "", and its place
 

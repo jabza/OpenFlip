@@ -14,6 +14,7 @@ unsigned frame(const struct phone *s, const char *name, int64_t now);
 void press(struct phone *s, const char *keys, int64_t now);
 // Lets time pass as the shell would, in steps of a tenth of a second.
 int64_t wait_ms(struct phone *s, int64_t now, int ms);
+int64_t hold_ms(struct phone *s, enum handset_key arrow, int ms, int64_t now);
 bool ring(struct phone *s, const char *number, int64_t now);
 void end_calls(struct phone *s, int64_t now);
 

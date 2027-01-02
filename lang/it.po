@@ -2094,6 +2094,10 @@ msgstr "Muto"
 msgid "Muted"
 msgstr "Muto"
 
+#: web/app.c
+msgid "My location"
+msgstr "La mia posizione"
+
 #: zones.h
 msgid "Nairobi"
 msgstr ""
@@ -4191,6 +4195,10 @@ msgstr "Rifiutato"
 msgid "Use an app password, not the one of your Google account."
 msgstr "Usa una password per app, non quella del tuo account Google."
 
+#: tools/lookup.c
+msgid "Use my location"
+msgstr "La mia posizione"
+
 #: web/app.c
 msgid "Use words or a web address"
 msgstr "Usa parole o un indirizzo"
@@ -4294,14 +4302,6 @@ msgstr "Da dove parti"
 #: tools/trains.c web/tools.json
 msgid "Where to"
 msgstr "Dove vai"
-
-#: tools/lookup.c web/app.c
-msgid "Where you are"
-msgstr "La tua posizione"
-
-#: web/app.c
-msgid "Where you are, on a map"
-msgstr "Dove sei"
 
 #: tools/hue.c
 msgid "White"

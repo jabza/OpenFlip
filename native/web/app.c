@@ -560,7 +560,7 @@ static const struct spot *start_here(const struct web_action *a)
     static struct spot s;
     if ((!a->here && !a->start) || !place_get(&here.at) || (here.at.age > 10 * PLACE_NEW && !(direct() && a == tool->actions))) return NULL;
     s = (struct spot){ .latitude = here.at.latitude, .longitude = here.at.longitude };
-    COPY(s.address, *street.text && apart(&here.at, street.latitude, street.longitude) < NEAR_M ? street.text : T("Where you are"));
+    COPY(s.address, *street.text && apart(&here.at, street.latitude, street.longitude) < NEAR_M ? street.text : T("My location"));
     return &s;
 }
 
@@ -660,7 +660,7 @@ static void trip_draw(void)
             ui_text(UI_PAD, y + 5, w, UI_RIGHT, UI_SMALL, on ? ink : metres > WIDE_M ? UI_ALERT : UI_MUTED, far);
         }
         bool me = !at[i] || !*at[i]->name;      // the phone's own place, or still looking for it
-        const char *title = !at[i] ? T("Choose a place") : me ? T("Where you are") : at[i]->name;
+        const char *title = !at[i] ? T("Choose a place") : me ? T("My location") : at[i]->name;
         const char *more = at[i] ? at[i]->address : place_lost() ? T("Can't tell where you are") : T("Looking for where you are");
         if (me) ui_icon(UI_W - UI_PAD - 22, y + 7 + ui_height(UI_SMALL) + (ui_height(UI_BODY) - 24) / 2, UI_M, UI_ICON_PIN, ink);
         int below = ui_text(UI_PAD, y + 7 + ui_height(UI_SMALL), me ? w - 28 : w, UI_LEFT, UI_BODY, ink, title);
@@ -1597,7 +1597,7 @@ static void keys_draw(void)
 {
     static const char *const help[][2] = {
         { N_("Arrows"), N_("Move to links") }, { N_("Centre"), N_("Open or write") }, { "2  8", N_("Scroll, move a map") },
-        { "4  6", N_("The same sideways") }, { "5", N_("Where you are, on a map") }, { N_("Hold 2  8"), N_("Top, end") },
+        { "4  6", N_("The same sideways") }, { "5", N_("My location") }, { N_("Hold 2  8"), N_("Top, end") },
         { "*  #", N_("Smaller, larger") }, { N_("Top left"), N_("Main button") }, { N_("Back"), N_("Previous page") }
     };
     ui_title(T("Keys"));

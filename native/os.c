@@ -43,6 +43,8 @@ static const struct phone *phone;
 static int64_t last_now;
 
 const struct phone *os_phone(void) { return phone; }
+bool os_again;
+unsigned os_press;
 int64_t os_now(void) { return last_now; }
 
 static void apply(enum setting id, int value)
