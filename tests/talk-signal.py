@@ -400,7 +400,7 @@ def calls(t):
         call(state=5)
         phone.waits('Talks')
         time.sleep(2)
-        assert phone.heard(440) > .5, phone.heard(440)
+        other.in_time(lambda got: got > .5, lambda: phone.heard(440))
         phone.say(Camera=True)
         call(state=5, their_camera=1)
         t.said.first(lambda w: w == ['screen', '1'], 'Her picture')

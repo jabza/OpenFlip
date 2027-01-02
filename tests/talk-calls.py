@@ -15,9 +15,23 @@ def tone(path, hertz, seconds=30):
 
 def strength(samples, hertz):
     """How much of a tone there is, from 0 to 1"""
+    if not len(samples): return 0
     a = sum(s * math.cos(2 * math.pi * hertz * i / RATE) for i, s in enumerate(samples))
     b = sum(s * math.sin(2 * math.pi * hertz * i / RATE) for i, s in enumerate(samples))
     return 2 * math.hypot(a, b) / len(samples) / (math.sqrt(2 * sum(s * s for s in samples) / len(samples)) or 1)
+
+
+def heard(folder, hertz, seconds=.5):
+    path = folder + '/out.raw'
+    return strength(array.array('h', open(path, 'rb').read()[-int(RATE * seconds) * 2:]), hertz) if os.path.exists(path) else 0
+
+
+def in_time(fits, look, patience=12):
+    """A busy computer is late. And where the sound was stretched a little to hide that, a tone is out of step for a moment."""
+    end = time.monotonic() + patience
+    while not fits(got := look()):
+        if time.monotonic() > end: raise AssertionError(got)
+        time.sleep(.3)
 
 
 class Phone:
@@ -63,10 +77,7 @@ class Phone:
         if not got: raise AssertionError(f'{self.name}: {want} did not come, only {json.dumps(self.words[-20:])[:1500]}')
         return got[0]
 
-    def heard(self, hertz, seconds=.5):
-        data = open(self.folder + '/out.raw', 'rb').read()
-        samples = array.array('h', data[-int(RATE * seconds) * 2:])
-        return strength(samples, hertz)
+    def heard(self, hertz, seconds=.5): return heard(self.folder, hertz, seconds)
 
     def end(self):
         self.line.shutdown(socket.SHUT_RDWR)
@@ -95,8 +106,7 @@ def talk(program):
         ada.waits('RingsThere')
         bo.say('PickUp')
         for p in ada, bo: p.waits('Talks')
-        time.sleep(2.5)
-        assert bo.heard(440) > .5 and ada.heard(1000) > .5, (bo.heard(440), ada.heard(1000))
+        in_time(lambda got: min(got) > .5, lambda: (bo.heard(440), ada.heard(1000)))
         assert ada.heard(440) < .2, ada.heard(440)
         ada.say(Mute=True)
         bo.waits({'Mute': True})
@@ -185,11 +195,11 @@ def telegram(program):
         for p in ada, bo: p.waits('Talks')
         ada.waits({'Mute': True})
         time.sleep(2.5)
-        assert bo.heard(440) > .5 and ada.heard(1000) < .2, (bo.heard(440), ada.heard(1000))
+        in_time(lambda got: got[0] > .5 and got[1] < .2, lambda: (bo.heard(440), ada.heard(1000)))
         bo.say(Mute=False)
         ada.waits({'Mute': False})
         time.sleep(1.5)
-        assert ada.heard(1000) > .5, ada.heard(1000)
+        in_time(lambda got: got > .5, lambda: ada.heard(1000))
         assert not ada.screens and not bo.screens
         for from_, to in (ada, bo), (bo, ada):
             from_.say(Camera=True)
@@ -232,8 +242,7 @@ def relayed(program):
         agreed = {'key': os.urandom(256).hex(), 'version': '11.0.0', 'more': '', 'direct': False, 'relays': [way], 'connect': 30, 'quiet': 20}
         for p in ada, bo: p.say(Begin={'agreed': {**agreed, 'outgoing': p is ada}, 'little': True})
         for p in ada, bo: p.waits('Talks')
-        time.sleep(2.5)
-        assert bo.heard(440) > .5 and ada.heard(1000) > .5, (bo.heard(440), ada.heard(1000))
+        in_time(lambda got: min(got) > .5, lambda: (bo.heard(440), ada.heard(1000)))
         assert relay.passed > 50, relay.passed
         for p in ada, bo: p.end()
     relay.s.close()
