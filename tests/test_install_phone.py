@@ -173,6 +173,36 @@ class InstallPhone(unittest.TestCase):
         self.assertRegex(about, r'volume name: +openflip-data\n')
         self.assertRegex(about, rf'Block count: +{size // 4096}\n')
 
+    def test_video_firmware_comes_from_the_backup(self):
+        backup, data = self.out / 'backup', self.out / 'data.img'
+        (backup / 'kaios/etc/firmware').mkdir(parents=True)
+        firmware = b'\x7fELF' + os.urandom(658_092)
+
+        def save(contents):
+            (backup / 'kaios/etc/firmware/venus.mbn').write_bytes(contents)
+            (backup / 'system.bin').unlink(missing_ok=True)
+            subprocess.run(['mkfs.ext4', '-q', '-d', backup / 'kaios', backup / 'system.bin', '8M'], check=True, capture_output=True)
+            (backup / 'SHA256SUMS').write_text(f'{"0" * 64}  modem.bin\n'
+                                               f'{sha256((backup / "system.bin").read_bytes()).hexdigest()}  system.bin\n')
+
+        empty = data.read_bytes()
+        save(b'something else' * 1000)
+        with self.assertRaisesRegex(ValueError, 'No /etc/firmware/venus.mbn'):
+            install.video_firmware(backup, data)
+        save(firmware)
+        with (backup / 'system.bin').open('r+b') as f:
+            f.write(b'x')
+        with self.assertRaisesRegex(ValueError, 'damaged'):
+            install.video_firmware(backup, data)
+        self.assertEqual(data.read_bytes(), empty)
+        save(firmware)
+        install.video_firmware(backup, data)
+        self.assertEqual(install.read_file(data, '/lib/openflip/firmware/venus.mbn'), firmware)
+        for name, kind in (('/lib/openflip/firmware/venus.mbn', 'regular +Mode: +0600'), ('/lib/openflip', 'directory +Mode: +0755')):
+            about = subprocess.run(['debugfs', '-R', f'stat {name}', data], capture_output=True, text=True).stdout
+            self.assertRegex(about, kind)
+            self.assertRegex(about, r'User: +0 +Group: +0 ')
+
     def test_installing_again_can_keep_the_data(self):
         install.main(['write', str(self.out), '--keep-data'])
         self.assertEqual(self.start().returncode, 0)
@@ -198,6 +228,11 @@ class InstallPhone(unittest.TestCase):
         with self.assertRaisesRegex(ValueError, 'changed since prepare'):
             install.main(['write', str(self.out), '--erase-kaios'])
         self.assertFalse(self.phone.flashed)
+
+    def test_prepare_asks_for_the_backup(self):
+        with redirect_stderr(StringIO()) as said, self.assertRaises(SystemExit):
+            install.main(['prepare', 'bundle', 'loader', str(self.out / 'new'), '--keyring', 'certificate'])
+        self.assertIn('--backup', said.getvalue())
 
     def test_refuses_another_phone_or_partition_map(self):
         self.phone.sizes['cache'] -= 512

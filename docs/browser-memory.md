@@ -11,10 +11,10 @@ The [host](../native/web/tool-host.c) handles **one active view** per connection
 | Boot or use native phone functions | WPE starts only on demand. |
 | Open a web tool | Its front screen shows at once. A socket-activated host starts behind it. |
 | Go back to the front screen | The page waits, hidden, for as long as the tool is open and memory allows. |
-| Leave the tool, or press End | Hide the page for up to 15 seconds if memory allows. NatWest ends at once. |
+| Leave the tool, or press End | Hide the page for up to 15 seconds if memory allows. |
 | Reopen the same tool in time | Show the page if it survived. Its last frame belongs only to that page. |
 | Select another web tool | Drop the first connection and open the new profile. No second page is kept. |
-| A call, the lock or the closed lid | Hide the page for up to two minutes if memory allows, NatWest for 30 seconds. Keys and both displays stay native. |
+| A call, the lock or the closed lid | Hide the page for up to two minutes if memory allows. Keys and both displays stay native. |
 | The page is gone when you return | The tool opens its last address again with its stored data. Unsaved text may be lost. |
 
 A dark screen hides the page too. WhatsApp takes longer to start than the screen
@@ -31,7 +31,13 @@ deadlines of its own. There is no idle web host at startup and no promise of
 background WhatsApp notifications.
 
 WebKit itself tidies up when a page reaches 140 MiB, and harder at 210 MiB. It
-doesn't end a page for its size. The limits of the service do.
+doesn't end a page for its size. The limits of the service do. The host has to say
+so with a large number: for 0 WebKit 2.54 takes 90 % of the memory that Linux has,
+which is about 360 MiB here, and counts compressed memory too.
+
+While a large page loads, hardly any memory is free (3.8 MB when WhatsApp stopped on
+the phone). The kernel then refuses what has to be in one piece. So the host sends a
+picture in parts, tries again 40 ms after a refusal, and never ends for it.
 
 Two features of WebKit are off, because each starts one more web process beside
 the page's: service workers and the opener policy (`stay_small` in the host).

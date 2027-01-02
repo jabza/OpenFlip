@@ -185,10 +185,6 @@ msgstr "ãáâàçéêíõóôúü"
 msgid "About"
 msgstr "Acerca"
 
-#: web/tools.json
-msgid "Accounts"
-msgstr "Contas"
-
 #: zones.h
 msgid "Accra"
 msgstr ""
@@ -553,10 +549,6 @@ msgstr "Fotografar"
 #: zones.h
 msgid "Caracas"
 msgstr ""
-
-#: web/tools.json
-msgid "Cards"
-msgstr "Cartões"
 
 #: zones.h
 msgid "Casablanca"
@@ -1387,10 +1379,6 @@ msgstr ""
 msgid "Madrid"
 msgstr "Madrid"
 
-#: web/tools.json
-msgid "Mailbox"
-msgstr "Caixa de correio"
-
 #: zones.h
 msgid "Manila"
 msgstr ""
@@ -1527,10 +1515,6 @@ msgstr "Nome"
 #: settings-ui.c
 msgid "Names outside"
 msgstr "Nomes fora"
-
-#: web/tools.json, a name
-msgid "NatWest"
-msgstr ""
 
 #: web/tools.json
 msgid "Nearby"
@@ -1975,10 +1959,6 @@ msgstr "Pausa"
 #: tools/timer.c
 msgid "Paused"
 msgstr "Em pausa"
-
-#: web/tools.json
-msgid "Pay"
-msgstr "Pagar"
 
 #: tools/calculator.c
 msgid "percent"
@@ -2465,10 +2445,6 @@ msgstr "A ligar o Wi-Fi"
 #: tools/calendar.c
 msgid "Starts"
 msgstr "Início"
-
-#: web/tools.json
-msgid "Statements"
-msgstr "Extratos"
 
 #: tools/hue.c
 msgid "Still looking"

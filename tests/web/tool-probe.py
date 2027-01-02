@@ -2,12 +2,20 @@
 from pathlib import Path
 import select
 import socket
+import struct
 import subprocess
 import tempfile
 
 repo = Path(__file__).resolve().parents[2]
 initial = b"\x82\x10" * (240 * 320)
 answer = b"\x08\x04" * (240 * 320)
+
+
+def paint(peer, picture):
+    """A page in two parts, as the host sends it."""
+    half = 160 * 240 * 2
+    peer.send(struct.pack("<BBH", 0, 0, 0) + picture[:half])
+    peer.send(struct.pack("<BBH", 0, 1, 160) + picture[half:])
 
 
 def check(listener, probe, case):
@@ -18,23 +26,23 @@ def check(listener, probe, case):
             peer.settimeout(3)
             assert peer.recv(33) == b"offline"
             if case == "success":
-                peer.send(bytes(len(initial)))  # pre-resize paint
+                paint(peer, bytes(len(initial)))  # pre-resize paint
                 assert not select.select([peer], [], [], .05)[0]
-                peer.send(initial)
+                paint(peer, initial)
                 for key in (2, 5, 14, 22, 2, 5):  # Down, OK, 1, 9, Down, OK in individual packets
                     assert peer.recv(2) == bytes([key])
-                    peer.send(initial)  # e.g. caret repaint
+                    paint(peer, initial)  # e.g. caret repaint
                 mixed = bytearray(answer)
                 mixed[2 * (280 * 240 + 20)] = 0
-                peer.send(mixed)
+                paint(peer, mixed)
                 assert not select.select([peer], [], [], .05)[0]
-                peer.send(answer)
+                paint(peer, answer)
             elif case == "early-answer":
-                peer.send(answer)
+                paint(peer, answer)
             elif case == "frame":
-                peer.send(initial + b"x")
+                paint(peer, initial + b"x")
             elif case == "initial-timeout":
-                peer.send(bytes(len(initial)))
+                paint(peer, bytes(len(initial)))
             else:
                 raise AssertionError(case)
             out, err = child.communicate(timeout=5)
