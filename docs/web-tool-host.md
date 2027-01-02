@@ -12,7 +12,7 @@ The shell starts the host through a [systemd socket](../board/nokia-beatles/unit
 | --- | --- | --- |
 | Uber | Trip, Food, Your trips, Food orders | `m.uber.com` and `ubereats.com`. Knows where the phone is. |
 | Maps | The map around the phone | [OpenStreetMap](https://www.openstreetmap.org/). Its menu has Find a place, Nearby, Walk and Drive. Directions start where the phone is unless you type another place. It knows no traffic, trains or buses. |
-| Gmail | The inbox | A trial of `mail.google.com/mail/mu/mp/`, Google's mobile site. The sign-in was tried on a PC up to the password, and nothing of it has run on the phone yet. Attachments can't be saved, since the host refuses downloads. |
+| Gmail | The inbox | A trial of `mail.google.com/mail/mu/mp/`, Google's mobile site. On the phone, the sign-in page shows 3 to 6 seconds after OK and takes 115 MiB. What comes after the password hasn't been tried. Attachments can't be saved, since the host refuses downloads. |
 | Wikipedia | Search, Today, Random, Other languages | |
 | Browser | Address or search, bookmarks | Any HTTPS site. Searches with DuckDuckGo. |
 
