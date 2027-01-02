@@ -12,14 +12,17 @@
 #include "internal.h"
 #include "client.h"
 #include "../boot/early.h"
+#include "../handset.h"
 #include <ctype.h>
 #include <errno.h>
 #include <fcntl.h>
+#include <linux/input.h>
 #include <signal.h>
 #include <stdio.h>
 #include <stdlib.h>
 #include <string.h>
 #include <sys/epoll.h>
+#include <sys/ioctl.h>
 #include <sys/time.h>
 #include <systemd/sd-daemon.h>
 #include <time.h>
@@ -277,6 +280,44 @@ static void wake_source(struct device *d, uint64_t since, char *out, size_t size
     snprintf(out, size, "%s", *c.name ? c.name : "unknown");
 }
 
+/* ---- keypad ----
+ * With the lid closed nobody can reach the keypad, but in a pocket the lid may
+ * press on it. The End key has an interrupt of its own and always wakes, should
+ * the lid's switch ever be wrong. */
+
+static int find_lid(struct device *d, const char *path, const char *name, void *data)
+{
+    char file[600], text[128];
+    if (strncmp(name, "event", 5)) return 0;
+    snprintf(file, sizeof file, "%s/device/capabilities/sw", path);
+    if (attr_read(d, file, text, sizeof text) < 0 || !(strtoul(text, NULL, 16) & 1UL << SW_LID)) return 0;
+    snprintf(data, 32, "%.31s", name);
+    return 1;
+}
+
+static int keypad_wakes(struct device *d, const char *path, const char *name, void *data)
+{
+    char file[600];
+    (void)name;
+    snprintf(file, sizeof file, "%s/power/wakeup", path);
+    attr_write(d, file, data);      /* the driver's own files have no such thing */
+    return 0;
+}
+
+static void keypad_check(struct device *d)
+{
+    char name[32] = "", path[300];
+    unsigned long switches = 0;
+    if (class_each(d, "class/input", find_lid, name)) {
+        snprintf(path, sizeof path, "%s/input/%s", d->dev, name);
+        int fd = open(path, O_RDONLY | O_CLOEXEC | O_NONBLOCK);
+        if (fd < 0 || ioctl(fd, EVIOCGSW(sizeof switches), &switches) < 0) switches = 0;
+        if (fd >= 0) close(fd);
+    }
+    class_each(d, "bus/platform/drivers/matrix-keypad", keypad_wakes,
+               switches & HANDSET_LID_MASK ? "disabled" : "enabled");
+}
+
 static int fall_asleep(sd_event_source *source, uint64_t now, void *data)
 {
     (void)source; (void)now;
@@ -289,6 +330,7 @@ static int fall_asleep(sd_event_source *source, uint64_t now, void *data)
         return 0;
     }
     settings_flush(d);
+    keypad_check(d);
     int rc = *count ? attr_write(d, "power/wakeup_count", count) : -EBUSY;
     if (rc < 0) {
         if (++failures == 8) note("sleep: wake events keep coming");

@@ -235,7 +235,7 @@ static void launcher(void)
     CHECK(os_key(&s, HS_CLOSED, 1200) && s.closed && !os_key(&s, HS_OK, 1300));
     CHECK(os_key(&s, HS_OPENED, 1400) && os_next(&s, 1400) == 2000);
     CHECK(os_key(&s, HS_OK, 6000));
-    unsigned paused = frame(&s, "timer-paused", 6000);
+    unsigned paused = frame(&s, "before-call", 6000);
     CHECK(ring(&s, "07700 900142", 6050) && s.call == RINGING && fake_alert == ALERT_RING);
     frame(&s, "call-in", 6100);
     s.closed = true;

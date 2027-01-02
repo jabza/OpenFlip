@@ -46,7 +46,6 @@ ICONS = {
     "torch": ("lightbulb", "flashlight"),
     "browser": ("globe", "globe"),
     "web": ("link", "bookmark"),
-    "whatsapp": ("whatsapp", "si:0xf70f"),
     "uber": ("car", "car"),
     "wikipedia": ("book-open", "book-open"),
     "youtube": ("youtube", "si:0xf75e"),

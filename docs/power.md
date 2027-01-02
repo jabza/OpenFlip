@@ -21,7 +21,7 @@ firmware, and Linux knows no other way to switch the whole chip off.
 | Both processors | Each switched off by its own power controller (`standalone-power-collapse`) |
 | Processor clock | The slowest step, 100 MHz, set before sleep |
 | Memory and bus clocks | 19.2 MHz, if no driver holds more |
-| Both displays, their light, the torch, the vibrator | Off. The cover shows nothing. The main display keeps its power and sleeps by itself, to wake up in half the time: [cover driver](cover-driver.md#off-and-on-again) |
+| Both displays, their light, the torch, the vibrator | Off. The cover shows nothing, and the main display has no power. [Sleeping instead](cover-driver.md#off-and-on-again) would let it wake up in half the time |
 | Modem, Wi-Fi processor | Run on by themselves and sleep by their own rules |
 | PMIC: clock, charger, keys | Run on |
 | Shared L2 cache, interrupt controller, core voltage, crystal | **Stay on** |
@@ -38,7 +38,7 @@ path through the MPM.
 |---|---|---|
 | Lid opens or closes, side button, volume up | `gpio-keys` | on |
 | End key, at the PMIC | `pm8941_pwrkey` | on |
-| Any other key | `keypad` | on |
+| Any other key | `keypad` | on while the phone is open |
 | Cable in or out | the charger | on |
 | Alarm | the PMIC's clock through `timerfd` with an `_ALARM` clock | on |
 | Call, SMS, network change | a message from the modem | on |
@@ -48,10 +48,11 @@ path through the MPM.
 | Battery getting empty | **does not wake the phone.** The gauge counts again at the next wake | |
 | Overheating | the temperature sensor | on |
 
-Each switch is a `power/wakeup` file. The device service decides, see the
-[phone service](phone-service.md). A modem that reports every change of signal
-strength wakes the phone each time, so the service should ask for fewer reports
-before sleep.
+Each switch is a `power/wakeup` file. Before each sleep the [device service](device-service.md)
+switches the keypad off if the lid is closed, as a pocket may press the lid onto the
+keys. End stays on, in case the lid's switch is ever wrong. A modem that reports every
+change of signal strength wakes the phone each time, so the
+[phone service](phone-service.md) should ask for fewer reports before sleep.
 
 Two faults in Linux are mended for this. The power manager's answers were switched
 off too early, which cost five seconds for each late request. And messages from
