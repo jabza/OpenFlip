@@ -42,7 +42,7 @@ static const char page[] =
 #ifndef NODE
 #define NODE "/dev/dri/renderD128"
 #endif
-enum { STEPS = 40, HELD_MS = 6000, QUIET_MS = 300, LOST_MS = 5000, START_MS = 90000 };
+enum { STEPS = 40, HELD_MS = 6000, QUIET_MS = 300, LOST_MS = 5000, START_MS = 30000 };
 
 static uint16_t picture[WEB_PIXELS];
 static int pictures, link_fd, height;

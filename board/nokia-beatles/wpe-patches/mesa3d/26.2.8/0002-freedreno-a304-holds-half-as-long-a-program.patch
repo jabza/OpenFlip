@@ -24,7 +24,7 @@ Upstream: Not sent yet
 +    * a304 holds half as much: with 72 to 120 units in BUFFER mode the
 +    * shader processor hangs or draws nothing, and up to 63 work.
      */
-+   const uint32_t half = fd_dev_gpu_id(fp->compiler->dev_id) == 304 ? 64 : 128;
++   const uint32_t half = fd_dev_gpu_id(vp->compiler->dev_id) == 304 ? 64 : 128;
  
 -   if ((fpbuffersz + vpbuffersz) > 128) {
 -      if (fpbuffersz < 112) {

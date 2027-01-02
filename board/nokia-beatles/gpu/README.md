@@ -111,6 +111,22 @@ January 2027, in the units of its two programs together:
 With 64 the browser drew every shadow of [effects.html](../../../tests/web/effects.html)
 like the processor does.
 
+## Try a change of Mesa without a phone
+
+Mesa has a stand-in for the kernel's driver, which says it has the chip you name and
+draws nothing. So a crash shows, and a wrong picture doesn't. Buildroot has already
+compiled the rest of it, with `$S` its `host/bin` and in `build/mesa3d-26.2.8/buildroot-build`:
+
+```sh
+eval "$S/arm-linux-gcc -shared -fPIC -O1 $(grep -m1 'ARGS = .*libfreedreno.a.p' build.ninja | grep -o -- " -D[^ ]*" | tr -d '\n')" \
+    $($S/pkg-config --cflags libdrm) -I../include -I../src -Isrc ../src/drm-shim/*.c ../src/freedreno/drm-shim/*.c \
+    src/util/libmesa_util.a src/util/libmesa_util_simd.a src/c11/impl/libmesa_util_c11.a -ldrm -lz -lm -o shim.so
+```
+
+Then in a root with the browser's libraries, under QEMU:
+`LD_PRELOAD=/shim.so FD_GPU_ID=304 OPENFLIP_GPU_NO_NODE=1 OPENFLIP_GPU_ANY=1 openflip-gpu programs`.
+It says that every program failed, and must not crash.
+
 ## RAM experiment
 
 Opt-in Linux 6.18.71 driver port for the Nokia 2720 Flip.
