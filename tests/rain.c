@@ -3,6 +3,7 @@
 #include "../native/rain.h"
 #include <assert.h>
 #include <stdio.h>
+#include <stdlib.h>
 
 // The columns and rows that a time takes up.
 static void box(const char *time, int at[4])
@@ -41,6 +42,7 @@ int main(void)
     static int dark[COLS][ROWS];
     int lit = 0, all = 0, longest = 0, shortest_wait = ROWS, longest_wait = 0;
     static int waited[COLS];
+    int dimmest = LIGHTS, brightest = 0;
     for (int step = 0; step < 4000; ++step) {
         static struct strip before[COLS][STRIPS];
         static struct cell was[COLS][ROWS];
@@ -48,7 +50,7 @@ int main(void)
         memcpy(was, cells, sizeof was);
         for (int col = 0; col < COLS; ++col) run_down(col, TOP);
         for (int col = 0; col < COLS; ++col) {
-            const struct strip *head[ROWS] = {NULL};
+            bool head[ROWS] = {false};
             ++waited[col];
             for (int i = 0; i < STRIPS; ++i) {
                 const struct strip *s = &strips[col][i];
@@ -56,7 +58,7 @@ int main(void)
                 // From the very top, one row per step
                 if (before[col][i].length && s->head >= 0) assert(s->head == before[col][i].head + 1);
                 else assert(s->head == -1);
-                if (s->head >= 0 && s->head < ROWS) head[s->head] = s;
+                if (s->head >= 0 && s->head < ROWS) head[s->head] = true;
                 if (s->head) continue;
                 if (step > 200 && waited[col] < shortest_wait) shortest_wait = waited[col];
                 if (step > 200 && waited[col] > longest_wait) longest_wait = waited[col];
@@ -66,16 +68,23 @@ int main(void)
                 const struct cell *c = &cells[col][row], *old = &was[col][row];
                 int glow, shown = shine(c, &glow);
                 if (!in_clock(col, row - TOP)) {
-                    assert(!c->length);
+                    assert(!c->charge);
                     continue;
                 }
-                if (head[row]) assert(!c->age && c->length == head[row]->length);
-                else if (c->length) assert(c->age == old->age + 1 && c->length == old->length);
-                else assert(!old->length || old->age + 1 == HOLD + old->length);
-                bool held = c->length && c->age <= HOLD;
-                // Steady for two seconds, and then like the strip that lit it
-                if (held) assert(shown > CHARGE - 24);
-                else if (c->length && !c->light) assert(shown == light_at(c->age - HOLD, c->length, c->peak) * DIM / 256);
+                bool held = c->charge && c->age <= HOLD;
+                if (head[row]) assert(!c->age && c->charge >= DIMMEST);
+                else if (held) assert(c->age == old->age + 1 && c->charge == old->charge);
+                // Never in one go, and never out
+                else if (old->charge) assert(c->charge >= DARK && old->charge - c->charge <= FADE);
+                else assert(!c->charge);
+                if (c->charge && c->age > HOLD + FADE_MS / RAIN_MS) assert(c->charge < DARK + 12);
+                // Each is bright in its own way, and swells and sinks
+                if (held) {
+                    assert(shown >= DIMMEST && shown <= BRIGHTEST && glow == shown);
+                    if (shown < dimmest) dimmest = shown;
+                    if (shown > brightest) brightest = shown;
+                    if (c->age > 1) assert(abs(shown - shine(old, &glow)) <= 2*SWELL*2/BEAT + 2);
+                }
                 ++all;
                 lit += held;
                 dark[col][row] = held ? 0 : dark[col][row] + 1;
@@ -87,14 +96,15 @@ int main(void)
            shortest_wait * RAIN_MS, longest_wait * RAIN_MS);
     assert(HOLD * RAIN_MS <= 2000 && (HOLD + 1) * RAIN_MS > 2000);
     assert(lit > all * 2/3 && longest * RAIN_MS < 5500);
+    assert(dimmest < DIMMEST + 5 && brightest > BRIGHTEST - 5);
     assert(longest_wait > 6 * shortest_wait); // It never falls evenly
 
-    // The old minute fades. It doesn't stay.
+    // The old minute goes out.
     strcpy(rain_time, "04:59");
-    for (int i = 0; i < HOLD + 46; ++i)
+    for (int i = 0; i < HOLD + BRIGHTEST / FADE + 1; ++i)
         for (int col = 0; col < COLS; ++col) run_down(col, TOP);
     for (int col = 0; col < COLS; ++col)
-        for (int row = 0; row < ROWS; ++row) assert(!cells[col][row].length || in_clock(col, row - TOP));
+        for (int row = 0; row < ROWS; ++row) assert(!cells[col][row].charge || in_clock(col, row - TOP));
 
     static uint16_t frame[240 * 320];
     for (uint32_t now = 0; now < 20000; now += RAIN_MS) rain(frame, now, false);

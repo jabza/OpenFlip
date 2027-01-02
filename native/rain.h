@@ -36,16 +36,20 @@ static const uint8_t rain_digits[][12] = {
 // head, a bright neck and a dim body. Strips are long and short, bright and
 // faint, and come close together or far apart.
 // A letter of the time keeps the light of the head that passes it for HOLD_MS.
-// Then it fades as it would have behind that head. Nothing else shows the time.
+// Then it fades step by step, in up to FADE_MS, to the dark green of a tail. It
+// stays like that until the next head comes. Nothing else shows the time.
 // Every strip starts at the very top and falls one row per step, so all of them
 // have the same speed and none of them stutters.
 enum { RAIN_MS = 66, COLS = 40, ROWS = 32, CELL_W = 6, CELL_H = 8, SIGNS = COUNT(rain_marks) };
 enum { STRIPS = 4, LIGHTS = 512, DIGIT_W = 7, DIGIT_H = 12, COLON_W = 2 };
 enum { FULL = 256, HEAD = 333, BLOOM = 154, DIM = 205, LIT = 240 }; // Light. FULL is a bright letter.
-enum { BODY = 112, TAIL = 8, HOLD_MS = 2000, HOLD = HOLD_MS / RAIN_MS, CHARGE = 300 };
+enum { BODY = 112, TAIL = 8, HOLD_MS = 2000, HOLD = HOLD_MS / RAIN_MS };
+// What a head gives a letter of the time: some more, some less. It swells and sinks by SWELL meanwhile.
+enum { DIMMEST = 200, BRIGHTEST = 318, SWELL = 18, BEAT = 24, DARK = 56 };
+enum { FADE_MS = 2000, FADE = (BRIGHTEST - DARK) * RAIN_MS / FADE_MS + 1 }; // In one step
 
-// A letter of the time has a length. It is that of the strip that lit it, age steps ago.
-static struct cell { int light, age, length, peak; uint8_t sign; } cells[COLS][ROWS];
+// A letter of the time has a charge, from a head that passed age steps ago.
+static struct cell { int light, age, charge; uint8_t sign; } cells[COLS][ROWS];
 static struct strip { int head, length, peak; } strips[COLS][STRIPS];
 static int next_strip[COLS]; // In steps
 static uint16_t rain_light[LIGHTS];
@@ -120,7 +124,10 @@ static void run_down(int col, int top)
     struct cell *c = cells[col];
     for (int row = 0; row < ROWS; ++row) {
         c[row].light = 0;
-        if (c[row].length && ++c[row].age - HOLD >= c[row].length) c[row].length = 0;
+        if (!c[row].charge || ++c[row].age <= HOLD) continue;
+        // What belongs to the minute before goes out.
+        int end = in_clock(col, row - top) ? DARK + c[row].sign % 12 : 0, charge = c[row].charge - FADE;
+        c[row].charge = charge > end ? charge : end;
     }
     for (int i = 0; i < STRIPS; ++i) {
         struct strip *s = &strips[col][i];
@@ -130,8 +137,7 @@ static void run_down(int col, int top)
             struct cell *at = &c[s->head];
             at->sign = (uint8_t)random_below(SIGNS);
             at->age = 0;
-            at->length = in_clock(col, s->head - top) ? s->length : 0;
-            at->peak = s->peak;
+            at->charge = in_clock(col, s->head - top) ? DIMMEST + SWELL + random_below(BRIGHTEST - DIMMEST - 2*SWELL + 1) : 0;
         }
         for (int behind = 0; behind < s->length; ++behind) {
             int row = s->head - behind;
@@ -142,7 +148,7 @@ static void run_down(int col, int top)
     }
     if (--next_strip[col] <= 0) start_strip(col);
     int other = random_below(ROWS * 8);
-    if (other < ROWS && !c[other].length) c[other].sign = (uint8_t)random_below(SIGNS);
+    if (other < ROWS && !c[other].charge) c[other].sign = (uint8_t)random_below(SIGNS);
 }
 
 static void begin_rain(int top)
@@ -162,12 +168,13 @@ static void begin_rain(int top)
 // What a cell shows, and how much of it glows around the letter.
 static int shine(const struct cell *c, int *glow)
 {
-    *glow = 0;
-    if (c->length && c->age <= HOLD) return *glow = CHARGE - c->sign * 5 % 24;
-    int light = c->light, own = c->length ? light_at(c->age - HOLD, c->length, c->peak) : 0;
-    if (own > light) light = own;
-    light = light * (light >= FULL ? LIT : DIM) / 256;
-    return light >= LIT ? *glow = light : light;
+    int own = c->charge, light = c->light * (c->light >= FULL ? LIT : DIM) / 256;
+    if (own && c->age <= HOLD) {
+        int beat = (c->age + own) % BEAT; // Each at its own time
+        own += ((beat < BEAT/2 ? beat : BEAT - beat) * 4 - BEAT) * SWELL / BEAT;
+    }
+    *glow = own > light || light >= LIT ? (own > light ? own : light) : 0;
+    return own > light ? own : light;
 }
 
 static void draw_rain(uint16_t *frame, int y0, int rows)
