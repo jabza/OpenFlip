@@ -233,6 +233,7 @@ impl Store {
         Ok(())
     }
 
+    #[cfg(test)]
     pub fn name(&self, jid: &str) -> Result<String> {
         let jid = self.same(jid)?;
         let found: Option<(String, String, String)> = self.db.prepare_cached("SELECT name, push, number FROM person WHERE jid = ?")?

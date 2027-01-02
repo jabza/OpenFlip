@@ -343,6 +343,7 @@ impl Work {
 }
 
 /// A film's size and a picture of its start aren't always in the message.
+#[cfg(test)]
 pub fn length(path: &Path) -> Option<i64> {
     let f = open(path)?;
     f.tracks().iter().filter_map(|t| Some(t.time_base?.calc_duration(t.duration?)?.as_millis() as i64)).max()
