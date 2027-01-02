@@ -28,6 +28,7 @@ New here? Read the [README](../README.md), then the [architecture guide](archite
 - [Wi-Fi and modem packages](connectivity.md)
 - [Adreno 304 graphics](../board/nokia-beatles/gpu/README.md)
 - [One kernel for emulator and phone](kernel-parity.md)
+- [Speed](speed.md): what we set and how to measure it on the phone
 - [Measurements under stock software](handset-tests.md)
 - [What Bananarchy teaches us](bananarchy.md)
 
