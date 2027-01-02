@@ -66,7 +66,9 @@ void ui_dots(int y, int filled, int total);               // centred PIN progres
 // Types or deletes a digit of a PIN with room for max of them. True if it changed.
 bool ui_digits_key(char *digits, int max, enum handset_key key);
 void ui_icon(int x, int y, enum ui_size size, enum ui_icon icon, enum ui_tone tone);
-void ui_qr(int x, int y, int size, const char *text);    // black on a white field
+// A code as wide as the screen, over the status bar, since a small one is hard to
+// read. Returns the y below it, where two lines fit.
+int ui_qr(const char *text);
 void ui_viewfinder(void);  // Four corners. The camera's view goes on top, with the same ones.
 // A finished picture, such as a web page. It must stay valid until ui_end().
 // A frame has room for 16 of them.
@@ -97,6 +99,7 @@ bool ui_list_key(struct ui_list *list, enum handset_key key);
 bool ui_list_jump(struct ui_list *list, enum handset_key key, const char *(*name)(int i));
 // Seven single or five double rows fill the screen. The callback fills in row i.
 void ui_list_draw(struct ui_list *list, int lines, void (*row)(int i, struct ui_row *out, void *ctx), void *ctx);
+int ui_list_top(int count);          // Where so many single rows begin, if they end at the softkeys
 // The same between two heights, below a heading of the screen's own.
 void ui_list_draw_in(struct ui_list *list, int lines, int top, int bottom,
                      void (*row)(int i, struct ui_row *out, void *ctx), void *ctx);
