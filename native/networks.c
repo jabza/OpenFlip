@@ -15,7 +15,7 @@ static struct ui_editor editor;
 static char at[33], name[33], password[64];
 static int64_t scan_at, note_until;
 static const char *note, *refusal; // No refusal means that there is no camera
-static bool from_tool; // Scan code opened this page
+static bool from_tool; // QR Scanner opened this page
 static bool waiting;   // To join once Wi-Fi is on
 
 static bool on(void) { return radio_on(DEVICE_WIFI) && !radio_missing(); }

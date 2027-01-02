@@ -232,16 +232,17 @@ static enum app_action key(enum handset_key k, int64_t now)
     return APP_DRAW;
 }
 
-int timer_digits(int y, int hours, int minutes, int seconds, const char *tenths)
+// Large minutes and seconds, with the hours small in front if there are any.
+// Returns the y below.
+static int digits(int y, int hours, int minutes, int seconds)
 {
     char large[8], small[8] = "";
     snprintf(large, sizeof large, "%02d:%02d", minutes % 100, seconds % 100);
     if (hours) snprintf(small, sizeof small, "%dh", hours % 1000);
-    int side = hours ? ui_width(UI_BOLD, small) + 6 : 0, tail = tenths ? ui_width(UI_BOLD, tenths) + 4 : 0;
-    int w = ui_width(UI_DIGITS, large), x = (UI_W - side - w - tail) / 2;
+    int side = hours ? ui_width(UI_BOLD, small) + 6 : 0;
+    int w = ui_width(UI_DIGITS, large), x = (UI_W - side - w) / 2;
     int below = ui_text(x + side, y, w + 1, UI_LEFT, UI_DIGITS, UI_INK, large);
     ui_text(x, below - ui_height(UI_BOLD) - 4, side, UI_LEFT, UI_BOLD, UI_ACCENT, small);
-    if (tenths) ui_text(x + side + w + 4, below - ui_height(UI_BOLD) - 4, tail, UI_LEFT, UI_BOLD, UI_MUTED, tenths);
     return below;
 }
 
@@ -259,9 +260,9 @@ static void draw(int64_t now)
 {
     if (saved.state == READY) {
         int s = chosen();
-        if (typed) timer_digits(DIGITS_Y, typed / 10000, typed / 100 % 100, typed % 100, NULL);
+        if (typed) digits(DIGITS_Y, typed / 10000, typed / 100 % 100, typed % 100);
         else {
-            int below = timer_digits(DIGITS_Y, s / 3600, s / 60 % 60, s % 60, NULL);
+            int below = digits(DIGITS_Y, s / 3600, s / 60 % 60, s % 60);
             neighbour(DIGITS_Y - ui_height(UI_BODY) - 16, 1);
             neighbour(below + 16, -1);
         }
@@ -270,7 +271,7 @@ static void draw(int64_t now)
     }
     // A second counts until it is over, so that 0:00 is the end.
     int s = (int)((remaining(now) + 999) / 1000);
-    int y = timer_digits(DIGITS_Y, s / 3600, s / 60 % 60, s % 60, NULL) + 18;
+    int y = digits(DIGITS_Y, s / 3600, s / 60 % 60, s % 60) + 18;
     ui_bar(2*UI_PAD, y, UI_W - 4*UI_PAD, 14, (int)(remaining(now) / 100), (int)(saved.length / 100));
     char at[12], text[40] = "";
     when_time(at, sizeof at, saved.end);

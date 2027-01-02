@@ -17,9 +17,7 @@ The [host](../native/web/tool-host.c) handles **one active view** per connection
 | A call, the lock or the closed lid | Hide the page for up to two minutes if memory allows. Keys and both displays stay native. |
 | The page is gone when you return | The tool opens its last address again with its stored data. Unsaved text may be lost. |
 
-A dark screen hides the page too. WhatsApp takes longer to start than the screen
-stays on, and then shows a code for another phone to scan. So its page keeps the
-screen on until three minutes after the last key (`slow` in tools.json).
+A dark screen hides the page too.
 
 The host checks available RAM and its own cgroup charge every three seconds
 while hidden. Without compressed memory it wants at least 128 MiB available on
@@ -27,8 +25,8 @@ the system and less than 160 MiB charged to the service. With 64 MiB of
 compressed memory left the kernel can move the page aside, so its own size
 doesn't count and 64 MiB available is enough. A missing reading releases
 the page. These are provisional limits for the 512 MiB target. The shell has
-deadlines of its own. There is no idle web host at startup and no promise of
-background WhatsApp notifications.
+deadlines of its own. There is no idle web host at startup, and a page
+that isn't open can't notify.
 
 WebKit itself tidies up when a page reaches 140 MiB, and harder at 210 MiB. It
 doesn't end a page for its size. The limits of the service do. The host has to say
@@ -43,15 +41,22 @@ WhatsApp's linking page in an emulated phone the network process went from 33 to
 down to 10 to 13, and the page's process from 114 MiB at most to 98, in the same
 processor time.
 
-While a large page loads, hardly any memory is free (3.8 MB when WhatsApp stopped on
+While a large page loads, hardly any memory is free (3.8 MB in one case on
 the phone). The kernel then refuses what has to be in one piece. So the host sends a
 picture in parts, tries again 40 ms after a refusal, and never ends for it.
 
 Two features of WebKit are off, because each starts one more web process beside
 the page's: service workers and the opener policy (`choose_features` in the host).
 A tool has one page, no windows, no offline use and no web notifications. On a PC
-WhatsApp's linking page went from 391 to 315 MiB with them off, all processes
-together. What then remains is the page's own script and data.
+one large page went from 391 to 315 MiB with them off, all processes together. What then remains is the page's own script and data.
+
+### Uber
+
+Uber draws its map in 3D, two fingers high. On a PC the page with the list of rides
+needed 411 MiB with it and 224 without, all processes together, and less than half the
+processor time. So tools go without WebGL, and a [style](../native/web/styles/uber.css)
+closes the gap that the map leaves. Rides, prices and times come as text. The browser
+still has WebGL.
 
 The RAM test image has its whole system in memory and may have no compressed
 memory. There a page gets 256 MiB and nothing more, so that it ends before the

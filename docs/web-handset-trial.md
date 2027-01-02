@@ -173,5 +173,3 @@ WPE_PLAYBACK=1 bash scripts/dev.sh wpe
 3. Try the normal [YouTube site](https://m.youtube.com/) in Browser, record
    the actual format offered and verify live playback, audio and keypad
    controls. WebKit compatibility and sustained playback are open questions.
-   [WhatsApp](wpe-platform.md#whatsapp-on-the-ta-1168) remains the first
-   account and session-recovery trial.

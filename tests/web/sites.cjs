@@ -1,6 +1,6 @@
 // The scripts for single sites: what native/web/youtube.js lets YouTube play, and
-// where native/web/whatsapp.js starts. Needs Playwright. Chromium plays more than
-// the phone, so every refusal here comes from the script.
+// what youtube-ads.js takes out. Needs Playwright. Chromium plays more than the
+// phone, so every refusal here comes from the script.
 const assert = require('node:assert/strict');
 const { readFileSync } = require('node:fs');
 const path = require('node:path');
@@ -48,37 +48,6 @@ const types = {
     document.querySelector('video').dispatchEvent(new Event('loadstart'));
   })), ['tiny', 'small']);
 
-  // WhatsApp: the page with the code until a number is linked, and never in circles.
-  const visit = async (linked, back) => {
-    const context = await browser.newContext(), chat = await context.newPage();
-    const seen = [];
-    await chat.route('**/*', route => {
-      const where = new URL(route.request().url()).pathname;
-      if (where !== '/favicon.ico') seen.push(where);
-      const body = where === '/login/' && back ? '<script>location.replace("/")</script>' : '<p>Page';
-      return route.fulfill({ contentType: 'text/html', body });
-    });
-    await chat.goto('https://web.whatsapp.com/robots');
-    if (linked) await chat.evaluate(() => localStorage.setItem('last-wid-md', '"0"'));
-    seen.length = 0;
-    await chat.addInitScript('globalThis.openflip = {};' + readFileSync(path.join(__dirname, '../../native/web/whatsapp.js'), 'utf8'));
-    await chat.goto('https://web.whatsapp.com/').catch(() => {});
-    await chat.waitForTimeout(400);
-    await context.close();
-    return seen.join(' ');
-  };
-  assert.equal(await visit(false, false), '/ /login/');
-  assert.equal(await visit(true, false), '/');
-  assert.equal(await visit(false, true), '/ /login/ /');
-  // Back closes what is open in WhatsApp, and leaves when nothing is.
-  const talk = await browser.newPage();
-  await talk.setContent('<div id=app></div>');
-  await talk.evaluate('globalThis.openflip = {};' + readFileSync(path.join(__dirname, '../../native/web/whatsapp.js'), 'utf8'));
-  const list = '<div id=side style="position:fixed;inset:0"><div contenteditable=true></div></div>';
-  for (const [inside, open] of [['<canvas></canvas>', false], [list, false], [list + '<div id=main></div>', true],
-    [list + '<div style="position:fixed;inset:0">Settings</div>', true], [list + '<div role=menu></div>', true],
-    [list.replace('true>', 'true>Anna'), true]])
-    assert.equal(await talk.evaluate(html => { app.innerHTML = html; return openflip.opened(); }, inside), open, inside);
   // The ads that come in the same answer as the film, by each way that it arrives.
   const ads = readFileSync(path.join(__dirname, '../../native/web/youtube-ads.js'), 'utf8');
   const tube = await browser.newPage();

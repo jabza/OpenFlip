@@ -70,22 +70,22 @@ static void policies(void)
             assert(allowed(a->url) && (!a->here || (profile->location && allowed(a->here))));
         }
     }
-    profile = lookup((const uint8_t *)"whatsapp", 8);
-    assert(profile && !strcmp(profile->id, "whatsapp"));
-    assert(allowed(profile->url) && allowed("https://web.whatsapp.com/chat?q=1"));
+    profile = lookup((const uint8_t *)"maps", 4);
+    assert(profile && !strcmp(profile->id, "maps"));
+    assert(allowed(profile->url) && allowed("https://www.openstreetmap.org/search?query=1"));
     const char *blocked[] = {
         NULL, "", "about:blank", "javascript:window.alert(1)", "file:///etc/passwd",
-        "http://web.whatsapp.com/", "https://user@web.whatsapp.com/", "https://web.whatsapp.com",
-        "https://web.whatsapp.com:8443/", "https://web.whatsapp.com.other.example/",
-        "https://web.whatsapp.com@other.example/", "https://en.wikipedia.org/"
+        "http://www.openstreetmap.org/", "https://user@www.openstreetmap.org/", "https://www.openstreetmap.org",
+        "https://www.openstreetmap.org:8443/", "https://www.openstreetmap.org.other.example/",
+        "https://www.openstreetmap.org@other.example/", "https://en.wikipedia.org/"
     };
     for (size_t i = 0; i < G_N_ELEMENTS(blocked); i++) assert(!allowed(blocked[i]));
     profile = lookup((const uint8_t *)"uber", 4);
     assert(profile && allowed("https://m.uber.com/go/home") && allowed("https://auth.uber.com/"));
     assert(!allowed("http://m.uber.com/") && !allowed("https://auth.uber.com.example.org/"));
-    assert(!allowed("https://m.uber.com@other.example/") && !allowed("https://web.whatsapp.com/"));
+    assert(!allowed("https://m.uber.com@other.example/") && !allowed("https://www.openstreetmap.org/"));
     profile = lookup((const uint8_t *)"wikipedia", 9);
-    assert(profile && allowed("https://en.wikipedia.org/wiki/Linux") && !allowed("https://web.whatsapp.com/"));
+    assert(profile && allowed("https://en.wikipedia.org/wiki/Linux") && !allowed("https://www.openstreetmap.org/"));
     // The saved copy in a test image has no address of its own.
     profile = lookup((const uint8_t *)"saved", 5);
     assert(profile == &saved && allowed("about:blank") && !allowed("https://en.wikipedia.org/"));
@@ -93,7 +93,7 @@ static void policies(void)
     assert(permitted_key(WEB_SHOW) && permitted_key(WEB_HIDE) && permitted_key(HS_STAR) && permitted_key(HS_HASH));
     profile = lookup((const uint8_t *)"offline", 7);
     assert(profile == &offline && allowed("about:blank"));
-    assert(!allowed("about:blank#redirect") && !allowed("https://web.whatsapp.com/"));
+    assert(!allowed("about:blank#redirect") && !allowed("https://www.openstreetmap.org/"));
     assert(permitted_key(HS_OK) && permitted_key(HS_DIGIT_9) && !permitted_key(WEB_HIDE));
     // Everything else belongs to the shell.
     static const int shells[] = { HS_NONE, HS_BACK, HS_LEFT_SOFT, HS_RIGHT_SOFT, HS_CALL,
@@ -108,8 +108,8 @@ static void places_for(void)
     profile = lookup((const uint8_t *)"maps", 4);
     assert(may_locate("https://www.openstreetmap.org") == ALLOW);
     assert(may_locate("https://example.org") == REFUSE);
-    profile = lookup((const uint8_t *)"whatsapp", 8);
-    assert(may_locate("https://web.whatsapp.com") == REFUSE);
+    profile = lookup((const uint8_t *)"wikipedia", 9);
+    assert(may_locate("https://en.wikipedia.org") == REFUSE);
     profile = &offline;
     assert(may_locate("https://www.openstreetmap.org") == REFUSE);
     profile = &browser;
@@ -133,12 +133,8 @@ static void identities(void)
     static const char *const webkit[] = { "Mozilla/5.0 (Linux; like Android 4.4) " ENGINE "Mobile Safari/605.1.15",
                                           "Mozilla/5.0 (X11; Linux x86_64) " ENGINE "Safari/605.1.15" };
     for (size_t i = 0; i < G_N_ELEMENTS(webkit); ++i) {
-        profile = lookup((const uint8_t *)"uber", 4);
         g_autofree char *phone = agent_for(webkit[i], "armv7l");
         assert(!strcmp(phone, "Mozilla/5.0 (Linux; armv7l) " ENGINE "Mobile Safari/605.1.15"));
-        profile = lookup((const uint8_t *)"whatsapp", 8);
-        g_autofree char *known = agent_for(webkit[i], "armv7l");
-        assert(!strcmp(known, "Mozilla/5.0 (Macintosh; Intel Mac OS X 10_15) " ENGINE "Safari/605.1.15"));
     }
     assert(!agent_for("", "armv7l"));
 #undef ENGINE
@@ -152,7 +148,7 @@ static void session_paths(const char *root)
     assert(!profile_dir("/") && !profile_dir("relative") && !profile_dir(NULL));
     assert(!profile_dir("/a:/b"));
     g_autofree char *path = profile_dir(root);
-    assert(path && g_str_has_suffix(path, "/whatsapp"));
+    assert(path && g_str_has_suffix(path, "/wikipedia"));
     assert(chmod(path, 0755) == 0 && !profile_dir(root));
     assert(rmdir(path) == 0);
     assert(symlink(root, path) == 0 && !profile_dir(root));
@@ -169,15 +165,15 @@ static void protocol(void)
     close(sockets[0]); close(sockets[1]);
     assert(!socketpair(AF_UNIX, SOCK_SEQPACKET, 0, sockets));
     int fd = sockets[0], peer = sockets[1];
-    static const char bad[ID_LIMIT + 1] = "whatsapp";
-    const char *ids[] = { "WhatsApp", "whatsapp\n", "https://web.whatsapp.com/", "unknown" };
+    static const char bad[ID_LIMIT + 1] = "maps";
+    const char *ids[] = { "Maps", "maps\n", "https://www.openstreetmap.org/", "unknown" };
     for (size_t i = 0; i < G_N_ELEMENTS(ids); i++) {
         packet(peer, ids[i], strlen(ids[i]));
         assert(!handshake(fd));
     }
     packet(peer, bad, sizeof(bad));
     assert(!handshake(fd));
-    packet(peer, bad, 9); // Embedded NUL.
+    packet(peer, bad, 5); // Embedded NUL.
     assert(!handshake(fd));
     packet(peer, "offline", 7);
     assert(handshake(fd) == &offline && (fcntl(fd, F_GETFD) & FD_CLOEXEC));

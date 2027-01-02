@@ -277,16 +277,12 @@ static void say(int fd, char *text)
 
 // WebKit calls every phone "like Android 4.4", and Google turns that one away
 // as too old. Say what this is instead: a phone with Linux and WebKit.
-// WhatsApp only takes browsers it knows, so WebKit tells it "Macintosh". On a
-// phone it adds "Mobile", and then WhatsApp asks to update Safari. Send the same
-// as WebKit on a PC.
 static char *agent_for(const char *webkit, const char *machine)
 {
     const char *engine = strstr(webkit, ") ");
     if (!engine) return NULL;
     g_autoptr(GString) agent = g_string_new(engine + 2);
     g_string_replace(agent, " Mobile ", " ", 0);
-    if (profile->compatible) return g_strdup_printf("Mozilla/5.0 (Macintosh; Intel Mac OS X 10_15) %s", agent->str);
     g_string_replace(agent, " Safari/", " Mobile Safari/", 1);
     return g_strdup_printf("Mozilla/5.0 (Linux; %s) %s", machine, agent->str);
 }
@@ -315,7 +311,6 @@ static void hurry(void);
 static struct web_keypad keypad;
 static guint slow_timer, input_watch, budget_timer, field_timer;
 static int filled = -1;                 // what the shell was told last: a map fills the page
-static int opened = -1;                 // or something is open that Escape closes
 static WebKitBackForwardListItem *first; // where the tool opened this page
 
 // Only the GLib thread that owns the shell socket can signal liveness.
@@ -770,7 +765,6 @@ static bool perform(const char *word)
     else if (!strcmp(word, "forward")) webkit_web_view_go_forward(web);
     else if (!strcmp(word, "reload")) webkit_web_view_reload(web);
     else if (!strcmp(word, "stop")) webkit_web_view_stop_loading(web);
-    else if (!strcmp(word, "escape")) type("\x1b");
     else if (!strcmp(word, "window")) wpe_toplevel_unfullscreen(wpe_view_get_toplevel(surface()));
     else if (!strcmp(word, "clear")) {
         committed = painted = false;
@@ -797,7 +791,7 @@ static bool command(const char *text)
     case 'o':
         g_clear_object(&first);
         painted = false;
-        filled = opened = -1;
+        filled = -1;
         if (profile == &saved) {
             webkit_web_view_load_html(web, portal, NULL);
             return true;
@@ -896,23 +890,22 @@ static void responsive(GObject *view, GParamSpec *property, gpointer data)
     tell_hung(!webkit_web_view_get_is_web_process_responsive(WEBKIT_WEB_VIEW(view)));
 }
 
-// A tool with a bar says what its keys do, and one with chats where Back goes.
-// Both depend on what the page shows. Results come a while after the address changes, so look a few times.
+// A tool with a bar says what its keys do, which depends on what the page shows.
+// Results come a while after the address changes, so look a few times.
 static guint look_timer;
 static int looks;
 static void looked(GObject *view, GAsyncResult *result, gpointer data)
 {
     (void)data;
     g_autoptr(JSCValue) value = webkit_web_view_evaluate_javascript_finish(WEBKIT_WEB_VIEW(view), result, NULL);
-    int *told = profile->bar ? &filled : &opened;
-    if (!value || !jsc_value_is_boolean(value) || *told == jsc_value_to_boolean(value)) return;
-    tell(g_strdup_printf("%c%d", profile->bar ? 'b' : 'c', *told = jsc_value_to_boolean(value)));
+    if (!value || !jsc_value_is_boolean(value) || filled == jsc_value_to_boolean(value)) return;
+    tell(g_strdup_printf("b%d", filled = jsc_value_to_boolean(value)));
 }
 
 static gboolean look(gpointer unused)
 {
     (void)unused;
-    if (!hidden) webkit_web_view_evaluate_javascript(web, profile->bar ? "openflip.filled()" : "openflip.opened?.()", -1, WORLD, NULL, NULL, looked, NULL);
+    if (!hidden) webkit_web_view_evaluate_javascript(web, "openflip.filled()", -1, WORLD, NULL, NULL, looked, NULL);
     if (--looks > 0) return G_SOURCE_CONTINUE;
     look_timer = 0;
     return G_SOURCE_REMOVE;
@@ -920,14 +913,14 @@ static gboolean look(gpointer unused)
 
 static void look_soon(int times)
 {
-    if (!profile->bar && !profile->escape) return;
+    if (!profile->bar) return;
     looks = MAX(looks, times);
     if (!look_timer) look_timer = g_timeout_add(600, look, NULL);
 }
 
 static void stepped(GObject *view, GAsyncResult *result, gpointer data)
 {
-    look_soon(profile->escape ? 10 : 2);        // a chat takes its time to open
+    look_soon(2);
     g_clear_handle_id(&hung_timer, g_source_remove);
     tell_hung(false);
     enum handset_key key = GPOINTER_TO_INT(data);
@@ -1021,22 +1014,15 @@ static void add_focus(WebKitWebView *view)
     webkit_user_script_unref(script);
 }
 
-// Two sites need a word before they start. YouTube's also goes to Browser, and to
-// its films in frames of other sites.
-static void add_site_scripts(WebKitWebView *view)
+// YouTube needs a word before it starts. That also goes to Browser, and to its
+// films in frames of other sites.
+static void add_youtube_script(WebKitWebView *view)
 {
-    static const char *const youtube[] = { "https://*.youtube.com/*", "https://*.youtube-nocookie.com/*", NULL };
-    static const char *const whatsapp[] = { "https://web.whatsapp.com/*", NULL };
-    WebKitUserScript *script[] = {
-        webkit_user_script_new(web_youtube_script, WEBKIT_USER_CONTENT_INJECT_ALL_FRAMES,
-                               WEBKIT_USER_SCRIPT_INJECT_AT_DOCUMENT_START, youtube, NULL),
-        webkit_user_script_new_for_world(web_whatsapp_script, WEBKIT_USER_CONTENT_INJECT_TOP_FRAME,
-                                         WEBKIT_USER_SCRIPT_INJECT_AT_DOCUMENT_START, WORLD, whatsapp, NULL)
-    };
-    for (gsize i = 0; i < G_N_ELEMENTS(script); i++) {
-        webkit_user_content_manager_add_script(webkit_web_view_get_user_content_manager(view), script[i]);
-        webkit_user_script_unref(script[i]);
-    }
+    static const char *const sites[] = { "https://*.youtube.com/*", "https://*.youtube-nocookie.com/*", NULL };
+    WebKitUserScript *script = webkit_user_script_new(web_youtube_script, WEBKIT_USER_CONTENT_INJECT_ALL_FRAMES,
+                                                      WEBKIT_USER_SCRIPT_INJECT_AT_DOCUMENT_START, sites, NULL);
+    webkit_user_content_manager_add_script(webkit_web_view_get_user_content_manager(view), script);
+    webkit_user_script_unref(script);
 }
 
 static gboolean input(gint fd, GIOCondition condition, gpointer data)
@@ -1582,10 +1568,10 @@ static WebKitWebContext *new_context(void)
 {
     g_autoptr(WebKitMemoryPressureSettings) memory = webkit_memory_pressure_settings_new();
     // Tidying up costs time, and the page then decodes its pictures again, so it
-    // starts late. WebKit shall never end a page for its size: WhatsApp needs more
-    // than most, and the service has the last word. For 0 an engine without our change
-    // takes 90 % of the phone's memory, so name a size that no page here can have.
-    // Strict goes first, or WebKit refuses the other one.
+    // starts late. WebKit shall never end a page for its size, since the service
+    // has the last word. For 0 an engine without our change takes 90 % of the phone's
+    // memory, so name a size that no page here can have. Strict goes first, or WebKit
+    // refuses the other one.
     webkit_memory_pressure_settings_set_memory_limit(memory, 280);
     webkit_memory_pressure_settings_set_strict_threshold(memory, 0.75);
     webkit_memory_pressure_settings_set_conservative_threshold(memory, 0.5);
@@ -1680,7 +1666,6 @@ static void identify(WebKitSettings *settings)
     if (!agent) return;
     webkit_settings_set_user_agent(settings, agent);
     // WebKit's own list of sites would go before this.
-    if (profile->compatible) webkit_settings_set_enable_site_specific_quirks(settings, FALSE);
 }
 
 int main(int argc, char **argv)
@@ -1730,6 +1715,9 @@ int main(int argc, char **argv)
     // One picture for each press instead of five on the way there.
     webkit_settings_set_enable_smooth_scrolling(settings, FALSE);
     if (!web_acceleration(settings, dma)) return 1;
+    // No tool needs 3D drawings. Uber has its map in one, two fingers high, and that
+    // took as much memory as all the rest of the page.
+    webkit_settings_set_enable_webgl(settings, profile == &browser);
     // Visited pages are fetched again instead of being kept in memory.
     webkit_settings_set_enable_page_cache(settings, FALSE);
     choose_features(settings);
@@ -1742,7 +1730,7 @@ int main(int argc, char **argv)
         "web-context", context, "network-session", session, "settings", settings, NULL);
     web = view;
     add_focus(view);
-    add_site_scripts(view);
+    add_youtube_script(view);
     clean_youtube();
     if (film) film_follow(view);
     if (profile->style && online()) {

@@ -1,0 +1,6 @@
+/* Uber's map is a 3D drawing, which took more memory than the rest of the page, so
+   the host leaves it out. Without this its empty grey box would stay, and the arrow
+   keys would stop at its zoom buttons first. The page moves up to below its header. */
+main map { display: none !important; }
+main { padding-top: 56px !important; }
+main > div > section { top: 56px !important; }

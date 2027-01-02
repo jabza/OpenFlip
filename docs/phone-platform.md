@@ -42,7 +42,7 @@ In a RAM image, turn the phone off. On an installed system, **Erase everything**
 in Settings has `openflip-device` leave a mark and restart the phone. Before
 anything else opens a file, [erase.sh](../board/nokia-beatles/handset/rootfs/usr/libexec/openflip/erase.sh)
 then deletes what is in `/var/lib`, `/var/log`, `/var/cache`, `/var/spool` and
-`/var/tmp`: settings, the lock code, notes, contacts, texts, calls, Wi-Fi
+`/var/tmp`: settings, the lock code, contacts, texts, calls, Wi-Fi
 networks, paired devices and sign-ins. Only the updater's two folders stay, or
 the phone wouldn't know which system to start. The mark goes last, so after a
 power cut the next start erases the rest. The memory card and the SIM aren't
