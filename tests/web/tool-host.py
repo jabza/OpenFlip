@@ -15,3 +15,6 @@ with tempfile.TemporaryDirectory(prefix="openflip-tool-host-") as tmp:
     subprocess.run(["cc", "-std=c11", "-Os", "-Wall", "-Wextra", "-Werror", "-I", tmp,
                     repo / "tests/web/tool-host.c", *flags, "-o", target], check=True)
     subprocess.run([target, tmp], check=True, timeout=10)
+    subprocess.run(["cc", "-std=c11", "-O1", "-g", "-Wall", "-Wextra", "-Werror", "-fsanitize=address,undefined",
+                    repo / "tests/web/film.c", repo / "native/web/film.c", "-lm", "-o", target], check=True)
+    subprocess.run([target, tmp], check=True, timeout=10)

@@ -155,7 +155,7 @@ def main():
             manifest = subprocess.check_output([sys.executable, "-B", ROOT / "scripts/web-tools-header.py"],
                                                cwd=ROOT)
             (temp / "web-tools.h").write_bytes(manifest)
-            sources = [web / "tool-host.c", web / "keypad.c"]
+            sources = [web / "tool-host.c", web / "keypad.c", web / "film.c"]
         elif args.media:
             clip = base64.b64encode(args.media.read_bytes()).decode("ascii")
             media = (ROOT / "tests/web/media-page.html").read_text(encoding="utf-8").replace("@CLIP@", clip)
@@ -176,7 +176,7 @@ def main():
         if args.link:
             command.extend([*sources, f"-L{build}/lib", f"-L{libs}", f"-Wl,-rpath-link,{build}/lib",
                             f"-Wl,-rpath-link,{libs}", f"-Wl,-rpath-link,{sysroot}/lib",
-                            "-lWPEWebKit-2.0", *pkg("--libs"), "-o", args.link])
+                            "-lWPEWebKit-2.0", *pkg("--libs"), "-lm", "-o", args.link])
             subprocess.run(command, check=True)
         else:
             for unit in sources:

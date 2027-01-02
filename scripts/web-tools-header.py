@@ -119,3 +119,4 @@ if __name__ == "__main__":
     print(compile_registry(tools, icon_names()))
     print(script("focus"))
     print(script("youtube"))
+    print(script("film"))
