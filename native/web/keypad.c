@@ -45,18 +45,17 @@ void web_keypad_tap(WPEView *view, double x, double y, uint32_t now)
 
 bool web_keypad_drag(WPEView *view, double x, double y, double dx, double dy, int step, uint32_t now)
 {
-    // Resting before it lifts keeps a map from gliding on.
-    enum { MOVES = 5, REST = 3 };
+    // All the way at once, as the shell moves the picture itself. Resting before it lifts keeps a map from gliding on.
+    enum { MOVE = 1, REST = 3 };
     if (!active(view)) return false;
-    bool down = !step, up = step > MOVES + REST;
-    double part = MIN(step, MOVES) / (double)MOVES, before = MIN(MAX(step - 1, 0), MOVES) / (double)MOVES;
-    x += dx * part;
-    y += dy * part;
+    bool down = !step, up = step > MOVE + REST;
+    if (!down) x += dx, y += dy;
+    if (step != MOVE) dx = dy = 0;
     WPEEvent *event = down || up
         ? wpe_event_pointer_button_new(up ? WPE_EVENT_POINTER_UP : WPE_EVENT_POINTER_DOWN, view, WPE_INPUT_SOURCE_MOUSE, now,
                                        up ? 0 : WPE_MODIFIER_POINTER_BUTTON1, WPE_BUTTON_PRIMARY, x, y, down)
         : wpe_event_pointer_move_new(WPE_EVENT_POINTER_MOVE, view, WPE_INPUT_SOURCE_MOUSE, now, WPE_MODIFIER_POINTER_BUTTON1,
-                                     x, y, dx * (part - before), dy * (part - before));
+                                     x, y, dx, dy);
     wpe_view_event(view, event);
     wpe_event_unref(event);
     if (!up) return true;

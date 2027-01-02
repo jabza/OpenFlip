@@ -7,7 +7,7 @@
 // highlight until it is closed.
 (() => {
     "use strict";
-    const MARK = "data-keypad", FAR = 0.3, STEP = 0.6, READ = 0.85, TEXT = 200;
+    const MARK = "data-keypad", FAR = 0.3, STEP = 0.6, READ = 0.85, PAN = 0.4, TEXT = 200;
     const NAMED = "a[href],area[href],button,input:not([type=hidden]),select,textarea,summary,label,iframe,video," +
         "[contenteditable=''],[contenteditable=true],[onclick],[data-openflip-code]," +
         ["button", "link", "tab", "option", "checkbox", "radio", "switch", "slider", "combobox", "textbox",
@@ -68,69 +68,19 @@
 
     const whole = (e, r = box(e)) => r.top >= 0 && r.bottom <= innerHeight && !!point(e, r);
 
-    // A key that scrolls takes the page there in a few steps instead of one, so that the eye can follow. The first comes
-    // at once, and the host shows 20 pictures a second. Time decides how far each one goes, so a slow page makes fewer
-    // and is there no later. One that can't keep up goes without for a while.
-    const GLIDE = 250, PACE = 50, REST = 10000;
-    const still = matchMedia("(prefers-reduced-motion: reduce)"), now = () => performance.now();
-    let way = null, starts = new Map(), rest = 0;
-    const note = p => { if (!starts.has(p)) starts.set(p, [p.scrollLeft, p.scrollTop]); };
-    const go = (p, left, top) => p.scrollTo({ left, top, behavior: "instant" });
-    const near = (p, left, top) => Math.abs(p.scrollLeft - left) < 3 && Math.abs(p.scrollTop - top) < 3;
-
-    // To the end of the way at once, as the next key looks at the page and a tap has to hit. The next way starts from
-    // what was on the screen.
-    function arrive() {
-        starts = new Map();
-        for (const { p, left, top } of way?.parts || []) {
-            note(p);
-            go(p, left, top);
-        }
-        way = null;
+    // Enough of it that the eye finds the highlight
+    function seen(e) {
+        const r = box(e);
+        return !!r && Math.min(r.bottom, innerHeight) - Math.max(r.top, 0) >= Math.min(r.height * 0.6, innerHeight / 3) && !!point(e, r);
     }
 
-    function step() {
-        const at = now(), t = Math.min(1, (at - way.since + PACE) / GLIDE), togo = (1 - t) * (1 - t);
-        if (way.last && at - way.last > 3 * PACE) rest = at + REST;
-        for (const part of way.parts) {
-            const { p, left, top, dx, dy, x, y } = part;
-            // The site scrolled meanwhile, or put something in above. Only see to it that the highlight shows.
-            if (way.last && !near(p, x, y)) {
-                way = null;
-                if (current?.isConnected) reveal(current);
-                return;
-            }
-            go(p, left - dx * togo, top - dy * togo);
-            [part.x, part.y] = [p.scrollLeft, p.scrollTop];
-            // A strip that only stops at its pictures can't stand in between.
-            if (!near(p, left - dx * togo, top - dy * togo)) return arrive();
-        }
-        if (t === 1) return way = null;
-        way.last = at;
-        const mine = way;
-        setTimeout(() => requestAnimationFrame(() => way === mine && step()), PACE - 16);
-    }
-
-    // Does what scrolls at once, and then goes back to let it be seen.
-    function glide(act) {
-        arrive();
-        const done = act(), parts = [];
-        for (const [p, [x, y]] of starts) {
-            const left = p.scrollLeft, top = p.scrollTop, dx = left - x, dy = top - y, far = Math.max(Math.abs(dx), Math.abs(dy));
-            if (far > 8 && far < 1.5 * innerHeight) parts.push({ p, left, top, dx, dy });
-        }
-        if (!parts.length || still.matches || now() < rest) return done;
-        way = { parts, since: now(), last: 0 };
-        step();
-        return done;
-    }
+    const now = () => performance.now();
 
     // Brings e into view from behind the edges or under a bar that stays put.
     function reveal(e) {
         const r = box(e);
         if (whole(e, r)) return true;
         const before = [...up(e), document.scrollingElement].map(p => [p, p.scrollTop]);
-        for (const [p] of before) note(p);
         for (const block of r.height > innerHeight ? ["nearest"] : ["center", "end", "start"]) {
             e.scrollIntoView({ block, inline: "nearest", behavior: "instant" });
             if (point(e)) return true;
@@ -240,16 +190,77 @@
         return Math.max(0, gap) + aside * 0.5 + Math.abs(d1 - c1) * 0.02;
     }
 
-    function scroller(e, dy) {
-        const room = (s, height) => dy > 0 ? s.scrollTop + height < s.scrollHeight - 1 : s.scrollTop > 0;
+    // What a key scrolls: the innermost box around e that goes on in this direction, or the page.
+    function scroller(e, dy, dx = 0) {
+        const style = dx ? "overflowX" : "overflowY", ahead = dx + dy > 0;
+        const room = (s, size) => dx ? (ahead ? s.scrollLeft + size < s.scrollWidth - 1 : s.scrollLeft > 0)
+            : ahead ? s.scrollTop + size < s.scrollHeight - 1 : s.scrollTop > 0;
         for (const p of up(e)) {
             if (p === document.body || p === document.documentElement) break;
-            if (/auto|scroll/.test(getComputedStyle(p).overflowY) && room(p, p.clientHeight)) return p;
+            if (/auto|scroll/.test(getComputedStyle(p)[style]) && room(p, dx ? p.clientWidth : p.clientHeight)) return p;
             if (getComputedStyle(p).position === "fixed") return null;
         }
         const page = document.scrollingElement;
-        const fixed = /hidden|clip/.test(getComputedStyle(page).overflowY + getComputedStyle(document.body).overflowY);
-        return !fixed && room(page, innerHeight) ? page : null;
+        const fixed = /hidden|clip/.test(getComputedStyle(page)[style] + getComputedStyle(document.body)[style]);
+        return !fixed && room(page, dx ? innerWidth : innerHeight) ? page : null;
+    }
+
+    const center = () => under(innerWidth / 2, innerHeight / 2) || document.body;
+
+    // How high the bars are that stay on the screen, above and below
+    function bars() {
+        const bar = y => {
+            const e = layer(under(innerWidth / 2, y) || document.body);
+            return e && !e.matches(":popover-open") && e.getBoundingClientRect();
+        };
+        const head = bar(1), foot = bar(innerHeight - 2), low = r => r && r.height < innerHeight / 3;
+        return [low(head) ? Math.max(0, head.bottom) : 0, low(foot) ? Math.max(0, innerHeight - foot.top) : 0];
+    }
+    const open = () => bars().reduce((rest, bar) => rest - bar, innerHeight);
+
+    // The edge of a box where a key in this direction comes in
+    function edge(a, dx, dy) {
+        const at = dy > 0 ? a.top : dy < 0 ? a.bottom : dx > 0 ? a.left : a.right;
+        return dy ? { left: a.left, right: a.right, top: at, bottom: at } : { left: at, right: at, top: a.top, bottom: a.bottom };
+    }
+    const screen = () => ({ left: 0, right: innerWidth, top: 0, bottom: innerHeight });
+
+    // The list moved. The highlight stays where it is as long as that can be seen. Then it goes on to what is
+    // nearest to it, so there is always something for OK to open. A frame would keep the keys for itself.
+    function keep(list, dx, dy) {
+        const large = e => box(e).height > innerHeight / 4;
+        if (current?.isConnected && seen(current) && (large(current) || whole(current))) { last = box(current); return; }
+        const inner = list && list !== document.scrollingElement ? list : null, home = layer(inner || center());
+        const from = edge(inner ? inner.getBoundingClientRect() : screen(), dx, dy);
+        const first = found => {
+            const near = all(found).map(c => ({ ...c, d: distance(from, c.r, dx, dy) })).filter(c => c.d < Infinity).sort((a, b) => a.d - b.d)
+                .filter(({ e }) => e.localName !== "iframe" && layer(e) === home && (!inner || holds(inner, e)));
+            return (near.find(({ e }) => whole(e)) || near.find(({ e }) => seen(e)))?.e;
+        };
+        const found = controls(0), next = first(found) || first(feel(found, 0, innerHeight));
+        if (next) {
+            // The edge runs through it. Something as small as a line is shown as a whole.
+            const r = box(next);
+            if (!large(next)) (list || document.scrollingElement).scrollBy({ top: Math.min(r.top, 0) || Math.max(r.bottom - innerHeight, 0), behavior: "instant" });
+            return choose(next);
+        }
+        mark(null);
+        last = null;
+        area = inner;
+    }
+
+    // What loads above the highlight pushes it away, and a page that draws itself anew takes it off. For some
+    // seconds after a key it comes back.
+    let waits = [];
+    function hold() {
+        for (const w of waits) clearTimeout(w);
+        waits = current && !inside ? [300, 1000, 2500].map(ms => setTimeout(() => {
+            again();
+            const r = current?.isConnected && box(current);
+            if (!r || !last || Math.abs(r.top - last.top) < 8) return;
+            if (!seen(current)) reveal(current);
+            last = box(current);
+        }, ms)) : [];
     }
 
     // Many pages draw their own checkbox over an invisible real one. Mark what shows.
@@ -324,7 +335,6 @@
     function roll(e, by) {
         const r = box(e), list = !whole(e, r) && scroller(e, by), before = list?.scrollTop, room = innerHeight / 5;
         if (list) {
-            note(list);
             list.scrollBy({ top: by > 0 ? Math.max(0, r.bottom + room - innerHeight) : Math.min(0, r.top - room), behavior: "instant" });
         }
         if (reveal(e)) return true;
@@ -340,8 +350,7 @@
         return false;
     }
 
-    // What a finger would drag from the middle of the page, as on a map, or null
-    // where it would scroll.
+    // What a finger would drag, as on a map, or null where it would scroll.
     function surface() {
         for (const e of up(under(innerWidth / 2, innerHeight / 2))) {
             const s = getComputedStyle(e);
@@ -350,7 +359,12 @@
         }
         return null;
     }
-    const drag = () => surface() ? `${innerWidth / 2} ${innerHeight / 2}` : "";
+    // Where that is, in the middle of the page, and how high the line at the foot is that says who made the map
+    function drag() {
+        if (!surface()) return "";
+        const foot = (under(innerWidth / 2, innerHeight - 4) || document.body).getBoundingClientRect();
+        return `${innerWidth / 2} ${innerHeight / 2} ${foot.height < innerHeight / 4 ? Math.max(0, innerHeight - foot.top) : 0}`;
+    }
 
     // True if there is nothing but a map and the buttons on it.
     function filled() {
@@ -379,14 +393,12 @@
         if (!origin || !current.isConnected) mark(null);
         if (!origin) {
             // Come in from the edge of whatever scrolled last, or of the page.
-            const a = area?.isConnected ? area.getBoundingClientRect() : { left: 0, right: innerWidth, top: 0, bottom: innerHeight };
-            const edge = dy > 0 ? a.top : dy < 0 ? a.bottom : dx > 0 ? a.left : a.right;
-            origin = dy ? { left: a.left, right: a.right, top: edge, bottom: edge } : { left: edge, right: edge, top: a.top, bottom: a.bottom };
+            origin = edge(area?.isConnected ? area.getBoundingClientRect() : screen(), dx, dy);
         }
         const text = current && reads(current);
         if (dx && (text || !current) && turn(dx)) return true;
         if (dx && text) return false;
-        const middle = current || under(innerWidth / 2, innerHeight / 2) || document.body;
+        const middle = current || center();
         const list = dy ? scroller(middle, dy) : null, page = document.scrollingElement;
         const home = layer(middle), ahead = dy ? innerHeight * FAR : 0, others = [];
         const ours = e => layer(e) === home && (!list || list === page || holds(list, e));
@@ -402,15 +414,13 @@
             if (!ours(c.e)) { others.push(c); continue; }
             // Scroll past a long text rather than jump over it.
             if (list && c.d > innerHeight * 0.8) break;
+            // Nor go back for what is just leaving the screen.
+            if (list && !current && (dy > 0 ? c.r.top < 0 : c.r.bottom > innerHeight) && !whole(c.e)) continue;
             if (reveal(c.e)) return choose(c.e);
         }
         if (list) {
-            note(list);
-            list.scrollBy({ top: dy * (list === page ? innerHeight : list.clientHeight) * (read ? READ : STEP), behavior: "instant" });
-            // What went out of sight isn't what the next key goes on from, nor what OK opens.
-            if (read || current && !point(current)) mark(null);
-            last = null;
-            area = list === page ? null : list;
+            list.scrollBy({ top: dy * (list === page ? open() : list.clientHeight) * (read ? READ : STEP), behavior: "instant" });
+            keep(list, 0, dy);
             return true;
         }
         // Bars that stay on the screen come after everything that scrolls.
@@ -429,10 +439,27 @@
             left = current;
             return choose(button.e);
         }
-        const middle = current || under(innerWidth / 2, innerHeight / 2) || document.body;
-        for (let list; (list = scroller(middle, -1)); ) list.scrollTo({ top: 0, behavior: "instant" });
-        mark(null);
-        last = area = null;
+        return end(-1) || true;
+    }
+
+    // The top or the end of the page, and of the list in it
+    function end(dy) {
+        const middle = current?.isConnected ? current : center();
+        let moved = false;
+        for (let list, n = 0; n < 9 && (list = scroller(middle, dy)); ++n, moved = true)
+            list.scrollTo({ top: dy < 0 ? 0 : list.scrollHeight, behavior: "instant" });
+        if (moved) keep(null, 0, -dy);
+        return moved;
+    }
+
+    // 2, 4, 6 and 8 pull a map, and scroll anything else by less than the arrows do. A frame takes them itself.
+    function pan(dx, dy) {
+        const at = drag(), middle = center(), list = !at && middle.localName !== "iframe" && scroller(middle, dy, dx);
+        if (!list) return at;
+        const page = list === document.scrollingElement;
+        list.scrollBy({ left: dx * (page ? innerWidth : list.clientWidth) * PAN, top: dy * (page ? innerHeight : list.clientHeight) * PAN, behavior: "instant" });
+        settle();
+        keep(list, dx, dy);
         return true;
     }
 
@@ -506,9 +533,17 @@
         globalThis.openflipCode.show(current);
         return true;
     }
+    // The shell moves the page's picture itself, and wants to know how far.
+    const then = act => (...to) => {
+        const lists = [...up(center()), ...up(current), document.scrollingElement].map(p => [p, p.scrollLeft, p.scrollTop]);
+        const done = act(...to), moved = lists.find(([p, x, y]) => p.scrollLeft !== x || p.scrollTop !== y);
+        if (moved) globalThis.webkit?.messageHandlers?.scroll?.postMessage([moved[0].scrollLeft - moved[1], moved[0].scrollTop - moved[2], ...bars()]);
+        hold();
+        return done;
+    };
     globalThis.openflip = {
-        move: (dx, dy) => code() || film(dx + dy) || glide(() => move(dx, dy)),
-        target: () => arrive() || code() || film(0) || pause() || enlarge() || target(),
-        landed, hear, foot: () => arrive() || foot(), drag, locate, filled: () => !inside && filled()
+        move: then((dx, dy) => code() || film(dx + dy) || move(dx, dy)),
+        target: () => code() || film(0) || pause() || enlarge() || target(),
+        landed, hear, foot: then(foot), pan: then(pan), end: then(dy => !drag() && end(dy)), drag, locate, filled: () => !inside && filled()
     };
 })();

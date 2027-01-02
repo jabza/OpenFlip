@@ -18,8 +18,11 @@ struct web_want { bool open, shown, stays; const struct web_tool *tool; };   // 
 struct web_want web_app_want(void);
 
 // The transport calls these. A true result asks for a full redraw.
-uint16_t *web_app_page(void);                            // room for WEB_PIXELS
-bool web_app_picture(int rows);                          // a new one is in there
+uint16_t *web_app_room(void);                            // for WEB_PIXELS
+bool web_app_picture(int rows, int64_t now);             // a new one is in there
+const uint16_t *web_app_page(void);                      // the last one
+bool web_app_glide(bool shown, int64_t now);             // a page that a key moves is a step further
+int64_t web_app_glide_due(void);
 bool web_app_message(const char *text, size_t size, int64_t now);
 bool web_app_lost(bool expected);                        // the host ended
 // Copy just the page into a frame that is already on the screen. False if
