@@ -146,6 +146,10 @@ const filler = '<p style="height:900px">Text</p>';
   await load(filler);
   assert.equal(await drag(), '');
 
+  // A link far below such a map isn't on it, also for the second key in a row.
+  await load(`<div id=map style="position:fixed;inset:0;touch-action:none"></div>${filler.repeat(3)}${filler.repeat(3)}<a href="#x">link</a>`);
+  assert.deepEqual(await page.evaluate(() => [openflip.filled(), openflip.filled()]), [false, false]);
+
   // The arrows move a map that fills the page, and OK and 5 find the phone on it.
   const map = (inner, rest = '') => `<div id=map style="position:fixed;inset:0;touch-action:none">${inner}</div>${rest}`;
   const move = () => page.evaluate(() => openflip.move(0, 1)), locate = () => page.evaluate(() => openflip.locate());
@@ -220,6 +224,10 @@ const filler = '<p style="height:900px">Text</p>';
   assert.deepEqual(await turn(1), ['b', 1, 2]);
   await page.evaluate(() => scrollTo(0, b.getBoundingClientRect().top + scrollY - 20));
   assert.deepEqual(await turn(-1), ['a', -1, 2]);
+  // If it lies under something and can't be shown, the text stays where it is.
+  await top(`${text('a')}<div style="position:relative">${text('b')}<div style="position:absolute;inset:0"></div></div>${filler}`);
+  assert.equal(await go('r'), 'a');
+  assert.deepEqual(await page.evaluate(() => { const before = scrollY; openflip.move(1, 0); return [scrollY - before, document.querySelector('[data-keypad]').id]; }), [0, 'a']);
 
   // What was scrolled out of its box isn't highlighted any more, and OK doesn't tap it. The box lies in one that
   // would take a tap in its place, as where YouTube asks about cookies.
