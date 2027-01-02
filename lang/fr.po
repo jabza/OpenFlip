@@ -510,7 +510,7 @@ msgstr "Plus d'appels, de messages ni d'alarmes jusqu'au prochain démarrage."
 msgid "Camera"
 msgstr "Appareil photo"
 
-#: os.c wifi-setup.c
+#: networks.c os.c wifi-setup.c
 msgid "Camera unavailable"
 msgstr "Appareil photo indisponible"
 
@@ -518,15 +518,19 @@ msgstr "Appareil photo indisponible"
 msgid "Can't divide by 0"
 msgstr "Pas de division par 0"
 
+#: networks.c
+msgid "Can't join this kind of network"
+msgstr "Ce type de réseau n'est pas pris en charge"
+
 #: web/app.c
 msgid "Can't reach the site"
 msgstr "Site inaccessible"
 
-#: wifi-setup.c
+#: networks.c wifi-setup.c
 msgid "Can't read the network name"
 msgstr "Nom du réseau illisible"
 
-#: wifi-setup.c
+#: networks.c wifi-setup.c
 msgid "Can't read the password"
 msgstr "Mot de passe illisible"
 
@@ -1252,6 +1256,10 @@ msgid "Join hotspot"
 msgstr "Se connecter"
 
 #: networks.c
+msgid "Join this network?"
+msgstr "Rejoindre ce réseau ?"
+
+#: networks.c
 msgid "Joining"
 msgstr "Connexion"
 
@@ -1895,7 +1903,7 @@ msgstr "OpenFlip demande le WPA2"
 msgid "Opening %s"
 msgstr "Ouverture de %s"
 
-#: os.c
+#: networks.c os.c
 msgid "Opening camera"
 msgstr "Ouverture de l'appareil photo"
 
@@ -2080,6 +2088,10 @@ msgstr "Profil"
 msgid "Purple"
 msgstr "Violet"
 
+#: networks.c
+msgid "QR code"
+msgstr "Code QR"
+
 #: web/tools.json
 msgid "Random"
 msgstr "Au hasard"
@@ -2165,7 +2177,7 @@ msgstr "Reprendre"
 msgid "Retake"
 msgstr "Reprendre"
 
-#: os.c web/app.c
+#: networks.c os.c web/app.c
 msgid "Retry"
 msgstr "Réessayer"
 
@@ -2254,13 +2266,21 @@ msgctxt "contact"
 msgid "Save"
 msgstr "Ajouter"
 
-#: os.c
+#: networks.c
+msgid "Scan"
+msgstr "Scanner"
+
+#: networks.c os.c
 msgid "Scan again"
 msgstr "Encore"
 
 #: tools.c
 msgid "Scan code"
 msgstr "Scanner un code"
+
+#: networks.c
+msgid "Scan QR code"
+msgstr "Scanner un code QR"
 
 #: guide.c settings-ui.c
 msgid "Screen lock"
@@ -2702,7 +2722,7 @@ msgstr "C'est définitif. Les contacts et messages restent."
 msgid "This can't be undone. Messages and calls stay."
 msgstr "C'est définitif. Les messages et appels restent."
 
-#: wifi-setup.c
+#: networks.c wifi-setup.c
 msgid "This isn't a Wi-Fi code"
 msgstr "Ce n'est pas un code Wi-Fi"
 

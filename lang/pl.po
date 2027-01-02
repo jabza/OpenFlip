@@ -510,7 +510,7 @@ msgstr "Połączenia, wiadomości i budziki nie będą działać, dopóki go nie
 msgid "Camera"
 msgstr "Aparat"
 
-#: os.c wifi-setup.c
+#: networks.c os.c wifi-setup.c
 msgid "Camera unavailable"
 msgstr "Aparat niedostępny"
 
@@ -518,15 +518,19 @@ msgstr "Aparat niedostępny"
 msgid "Can't divide by 0"
 msgstr "Nie dziel przez 0"
 
+#: networks.c
+msgid "Can't join this kind of network"
+msgstr "Ten rodzaj sieci nie jest obsługiwany"
+
 #: web/app.c
 msgid "Can't reach the site"
 msgstr "Brak połączenia"
 
-#: wifi-setup.c
+#: networks.c wifi-setup.c
 msgid "Can't read the network name"
 msgstr "Nieczytelna nazwa sieci"
 
-#: wifi-setup.c
+#: networks.c wifi-setup.c
 msgid "Can't read the password"
 msgstr "Nieczytelne hasło"
 
@@ -1252,6 +1256,10 @@ msgid "Join hotspot"
 msgstr "Połącz"
 
 #: networks.c
+msgid "Join this network?"
+msgstr "Połączyć z tą siecią?"
+
+#: networks.c
 msgid "Joining"
 msgstr "Łączenie"
 
@@ -1895,7 +1903,7 @@ msgstr "OpenFlip wymaga WPA2"
 msgid "Opening %s"
 msgstr "Otwieranie: %s"
 
-#: os.c
+#: networks.c os.c
 msgid "Opening camera"
 msgstr "Uruchamianie aparatu"
 
@@ -2080,6 +2088,10 @@ msgstr "Profil"
 msgid "Purple"
 msgstr "Fioletowy"
 
+#: networks.c
+msgid "QR code"
+msgstr "Kod QR"
+
 #: web/tools.json
 msgid "Random"
 msgstr "Losowo"
@@ -2165,7 +2177,7 @@ msgstr "Wznów"
 msgid "Retake"
 msgstr "Powtórz"
 
-#: os.c web/app.c
+#: networks.c os.c web/app.c
 msgid "Retry"
 msgstr "Ponów"
 
@@ -2254,13 +2266,21 @@ msgctxt "contact"
 msgid "Save"
 msgstr "Zapisz"
 
-#: os.c
+#: networks.c
+msgid "Scan"
+msgstr "Skanuj"
+
+#: networks.c os.c
 msgid "Scan again"
 msgstr "Ponownie"
 
 #: tools.c
 msgid "Scan code"
 msgstr "Skanuj kod"
+
+#: networks.c
+msgid "Scan QR code"
+msgstr "Skanuj kod QR"
 
 #: guide.c settings-ui.c
 msgid "Screen lock"
@@ -2702,7 +2722,7 @@ msgstr "Nie można tego cofnąć. Kontakty i wiadomości zostaną."
 msgid "This can't be undone. Messages and calls stay."
 msgstr "Nie można tego cofnąć. Wiadomości i połączenia zostaną."
 
-#: wifi-setup.c
+#: networks.c wifi-setup.c
 msgid "This isn't a Wi-Fi code"
 msgstr "To nie jest kod Wi-Fi"
 

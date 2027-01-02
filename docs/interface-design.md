@@ -85,7 +85,9 @@ Labels are one or two plain words. A message says what happened and what to do n
 
 ## Radios
 
-Wi-Fi, Bluetooth and the hotspot have a page each, with the switch in the first row. Wi-Fi and Bluetooth list what is around below it, and the row that the owner is on stays selected while the list changes. The row in Settings, Network says how it is: "Off", the network's name or "Failed". Flight mode dims the other switches and says why.
+Wi-Fi, Bluetooth and the hotspot have a page each, with the switch in the first row. Wi-Fi and Bluetooth list what is around below it, and the row that the owner is on stays selected while the list changes. Wi-Fi also joins with a QR code, such as the one on a router, and asks before it does. The row in Settings, Network says how it is: "Off", the network's name or "Failed". Flight mode dims the other switches and says why.
+
+![Scan QR code in the Wi-Fi list, the viewfinder with a made-up picture, and the question before joining](images/wifi-code.png)
 
 ## Settings take effect at once
 
