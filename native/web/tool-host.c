@@ -1583,9 +1583,9 @@ static WebKitWebContext *new_context(void)
     g_autoptr(WebKitMemoryPressureSettings) memory = webkit_memory_pressure_settings_new();
     // Tidying up costs time, and the page then decodes its pictures again, so it
     // starts late. WebKit shall never end a page for its size: WhatsApp needs more
-    // than most, and the service has the last word. 0 would be 90 % of the phone's
-    // memory and not "never", so name a size that no page here can have. Strict
-    // goes first, or WebKit refuses the other one.
+    // than most, and the service has the last word. For 0 an engine without our change
+    // takes 90 % of the phone's memory, so name a size that no page here can have.
+    // Strict goes first, or WebKit refuses the other one.
     webkit_memory_pressure_settings_set_memory_limit(memory, 280);
     webkit_memory_pressure_settings_set_strict_threshold(memory, 0.75);
     webkit_memory_pressure_settings_set_conservative_threshold(memory, 0.5);
@@ -1597,6 +1597,20 @@ static WebKitWebContext *new_context(void)
     g_signal_connect(places, "start", G_CALLBACK(place_wanted), NULL);
     g_signal_connect(places, "stop", G_CALLBACK(place_unwanted), NULL);
     return context;
+}
+
+// The page's process makes a program for the GPU out of each new effect, which takes this
+// phone's processor many milliseconds. Keep them for the next visit. The sandbox hides
+// every folder but this, and each tool has its own, so one site can't hand another a program.
+static void keep_gpu_programs(WebKitWebContext *context)
+{
+    const char *cache = getenv("CACHE_DIRECTORY");
+    g_autofree char *dir = cache && online() ? profile_dir(cache) : NULL;
+    g_autofree char *path = dir ? g_build_filename(dir, "gpu", NULL) : NULL;
+    if (!path || (mkdir(path, 0700) && errno != EEXIST)) return;
+    g_setenv("MESA_SHADER_CACHE_DIR", path, FALSE);
+    g_setenv("MESA_SHADER_CACHE_MAX_SIZE", "4M", FALSE);
+    webkit_web_context_add_path_to_sandbox(context, path, FALSE);
 }
 
 static WebKitNetworkSession *new_session(void)
@@ -1639,18 +1653,21 @@ static bool service_environment(void)
     return true;
 }
 
-// Each of these starts one more web process beside the page's, and a tool has one
-// page and no windows. Service workers keep copies for offline use and wake for
+// Off: each of these starts one more web process beside the page's, and a tool has
+// one page and no windows. Service workers keep copies for offline use and wake for
 // notifications, which the host refuses. The opener policy parts a page from the
 // window that opened it.
-static void stay_small(WebKitSettings *settings)
+// On: our engine has WebAssembly's SIMD for this processor, but leaves it off until
+// somebody has timed it on a phone. Pages ask for it and take their faster build.
+static void choose_features(WebKitSettings *settings)
 {
-    static const char *const off[] = { "ServiceWorkers", "CrossOriginOpenerPolicy", NULL };
+    static const char *const off[] = { "ServiceWorkers", "CrossOriginOpenerPolicy", NULL }, *const on[] = { "WasmSIMD", NULL };
     WebKitFeatureList *all = webkit_settings_get_all_features();
     for (gsize i = 0; i < webkit_feature_list_get_length(all); i++) {
         WebKitFeature *feature = webkit_feature_list_get(all, i);
-        if (g_strv_contains(off, webkit_feature_get_identifier(feature)))
-            webkit_settings_set_feature_enabled(settings, feature, FALSE);
+        const char *name = webkit_feature_get_identifier(feature);
+        if (g_strv_contains(off, name) || g_strv_contains(on, name))
+            webkit_settings_set_feature_enabled(settings, feature, g_strv_contains(on, name));
     }
     webkit_feature_list_unref(all);
 }
@@ -1715,9 +1732,10 @@ int main(int argc, char **argv)
     if (!web_acceleration(settings, dma)) return 1;
     // Visited pages are fetched again instead of being kept in memory.
     webkit_settings_set_enable_page_cache(settings, FALSE);
-    stay_small(settings);
+    choose_features(settings);
     g_autoptr(WebKitWebContext) context = new_context();
     if (profile == &browser || profile->media) film_start(context);
+    if (dma) keep_gpu_programs(context);
     g_autofree char *data_dir = profile_dir(getenv("STATE_DIRECTORY"));
     blocker_open(context, data_dir);
     g_autoptr(WebKitWebView) view = g_object_new(WEBKIT_TYPE_WEB_VIEW, "display", display,
