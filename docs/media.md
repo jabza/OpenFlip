@@ -45,7 +45,15 @@ if (media_kind(name, mime) == MEDIA_PDF) app_show("pdf", path);
 media_pick(chosen);                                 // Gallery, to choose one
 ```
 
+`struct media_part` with `code` set asks for the code on a page instead of the page. [Tickets](web-tool-host.md#trains-and-tickets) uses it.
+
 The path has to stay readable for the shell while the file is open. Back returns to the tool. The viewer offers Save unless the file is already in one of the folders above. A service that has no access to the shell's folder should be given an open file, not a path.
+
+## Codes
+
+A train ticket has an Aztec code about 4 cm wide, with up to 100 small squares a side. A page as wide as this screen leaves one or two pixels for a square, and no gate reads that. So `openflip-media` looks for the code on the page ([code.c](../native/media/code.c)), draws that part again much larger, and reads which squares are dark. It sends back only these. The shell draws each with the same whole number of pixels, with white around it.
+
+It finds Aztec and QR codes on the first four pages of a file, and then wherever you turn to. It doesn't know what a code says.
 
 ## Why it's a program of its own
 
@@ -75,6 +83,7 @@ make shots MEDIA=1 STATE_DIRECTORY=folder KEYS='tool=gallery =grid ok =picture'
 | --- | --- |
 | Formats, turning, zoom, pages, text and passwords | On a PC, in the confined program and in one with memory checks. The ARM build in an emulator too |
 | Damaged files | 9,400 changed copies of real files, without a memory error |
+| Codes | On a PC: 13 made-up tickets, Aztec and QR. Every code was found, and another program (zxing) read the same out of what the screen shows. No real ticket and no gate yet |
 | Files that ask for gigabytes, or never end | Refused, or stopped by the shell |
 | The filter | On an ARM kernel in QEMU: the program draws, and the kernel reports it as confined |
 | Lists, saving, deleting, a program that dies or hangs | The shell's side of the link, on a PC and on that ARM kernel |

@@ -16,6 +16,7 @@ import mmap
 import os
 from pathlib import Path
 import random
+import re
 import socket
 import struct
 import subprocess
@@ -28,7 +29,7 @@ ROOT = Path(__file__).resolve().parents[1]
 FILES = ROOT / 'tests/fixtures/media'
 # As in native/media/link.h
 ASK, ANSWER, SLOT = struct.Struct('<IBBBBiiiii64s'), struct.Struct('<IBBxxiiiiiiii'), 240 * 320 * 2
-HELLO, LOOK, TEXT, THUMB = range(4)
+HELLO, LOOK, TEXT, THUMB, CODE = range(5)
 OK, LOCKED, BROKEN, TOO_LARGE, STOPPED = range(5)
 CHECKED = ['-O1', '-g', '-fsanitize=address']
 os.environ['ASAN_OPTIONS'] = 'detect_leaks=0:allocator_may_return_null=1'
@@ -86,6 +87,33 @@ class Host:
         return self.process.wait(10)
 
 
+def fields(path):
+    """The code on each page of ticket.pdf, as the rectangles that make.py drew it with."""
+    pages = [re.findall(rb'(\d+) (\d+) 1 1 re', page) for page in path.read_bytes().split(b'endstream')[:3]]
+    return [{(int(x), max(int(y) for _, y in page) - int(y)) for x, y in page} if page else set() for page in pages]
+
+
+def codes(host):
+    """Found on a page full of other things, and drawn alone, each field with the same whole number of pixels."""
+    for page, dark in enumerate(fields(FILES / 'ticket.pdf')):
+        a = host.ask(CODE, None if page else FILES / 'ticket.pdf', page=page, h=260)
+        assert a['result'] == OK and a['pages'] == 3, (page, a)
+        if not dark:
+            assert not a['text'], a
+            continue
+        side = max(x for x, _ in dark) + 1
+        assert a['text'] == side and (a['w'], a['h']) == (240, 260), (page, a)
+        pixels = struct.unpack_from(f'<{a["w"] * a["h"]}H', host.memory)
+        assert set(pixels) == {0, 0xFFFF}
+        black = [(i % a['w'], i // a['w']) for i, colour in enumerate(pixels) if not colour]
+        left, top, right = min(x for x, _ in black), min(y for _, y in black), max(x for x, _ in black) + 1
+        scale = (right - left) // side
+        assert (right - left) == scale * side and scale >= 2, (page, left, right, side)
+        assert {((x - left) // scale, (y - top) // scale) for x, y in black} == dark and len(black) == len(dark) * scale ** 2, page
+    a = host.ask(CODE, FILES / 'pages.pdf')
+    assert a['result'] == OK and not a['text'], a
+
+
 def formats(command):
     host = Host(command)
     for name in ('still.webp', 'still.png', 'still.gif', 'still.bmp', 'still.tif'):
@@ -123,6 +151,7 @@ def formats(command):
         a = host.ask(LOOK, FILES / 'locked.pdf' if not password else None, password=password)
         assert a['result'] == result, (password, a)
     assert 'Page 1' in host.words(host.ask(TEXT, slot=2, password=b'open it'))
+    codes(host)
     for name in ('make.py',):
         assert host.ask(LOOK, FILES / name)['result'] == BROKEN
     assert host.ask(LOOK, photo)['result'] == OK
@@ -202,7 +231,7 @@ def damaged(command, folder, rounds, seed):
             data = data or bytearray(b'?')
         victim.write_bytes(data)
         host = host or Host(command, errors)
-        for what, how in ((LOOK, {}), (LOOK, {'zoom': 4, 'x': 200, 'y': 200, 'turn': i & 3}), (TEXT, {'slot': 2}),
+        for what, how in ((LOOK, {}), (LOOK, {'zoom': 4, 'x': 200, 'y': 200, 'turn': i & 3}), (TEXT, {'slot': 2}), (CODE, {'page': i % 3}),
                           (THUMB, {'slot': 2, 'w': 76, 'h': 76})):
             a = host.ask(what, victim if what == THUMB or not how else None, password=b'open it', **how)
             counts[a['result'] if a else 'ended'] = counts.get(a['result'] if a else 'ended', 0) + 1

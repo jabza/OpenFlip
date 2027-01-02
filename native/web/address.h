@@ -3,6 +3,8 @@
 #pragma once
 #include "link.h"
 #include "../tools/places.h"
+#include "../tools/trains.h"
+#include "../when.h"
 #include <ctype.h>
 #include <stdio.h>
 #include <string.h>
@@ -39,7 +41,7 @@ static inline bool address_query(char *out, size_t size, const char *url, const 
 
 // What an address from tools.json may take. See tool.h. A place that isn't there
 // leaves its marks empty.
-struct address_fill { const char *language, *text; const struct spot *here, *to; };
+struct address_fill { const char *language, *text; const struct spot *here, *to; const struct journey *journey; };
 
 // Adds text as a part of an address.
 static inline void address_add(char *out, size_t size, size_t *n, const char *text)
@@ -77,11 +79,33 @@ static inline void address_place(char *out, size_t size, const struct spot *s)
     snprintf(out, size, "%s%s%s", s->name, *s->name && *s->address ? ", " : "", s->address);
 }
 
+// 2027-01-31T17:05:00, in the time of the place as timetables are
+static inline void address_time(char *out, size_t size, int day, int minute)
+{
+    struct tm t = when_date(day);
+    snprintf(out, size, "%04d-%02d-%02dT%02d:%02d:00", t.tm_year + 1900, t.tm_mon + 1, t.tm_mday, minute / 60 % 24, minute % 60);
+}
+
+// Who travels, in Trainline's words: a day of birth for each, and the railcards. The day only says who pays as a child.
+static inline void address_who(char *out, size_t size, size_t *n, const struct journey *j)
+{
+    int people = j->who.adults + j->who.children;
+    for (int i = 0; i < people + (*j->who.card ? j->who.cards : 0) && *n < size; ++i) {
+        int room = (int)(size - *n), child_born = when_date(j->day).tm_year + 1900 - 10;
+        int used = i < people ? snprintf(out + *n, (size_t)room, "%spassengers%%5B%%5D=%d-01-01", i ? "&" : "", i < j->who.adults ? 1990 : child_born)
+                              : snprintf(out + *n, (size_t)room, "&passengerDiscountCards%%5B%%5D=urn%%3Atrainline%%3Aatoc%%3Acard%%3A%s", j->who.card);
+        *n += (size_t)used;
+    }
+    if (*n > size) *n = size;
+}
+
 // Fills in an address from tools.json. False if it gets too long.
 static inline bool address_fill(char *out, size_t size, const char *pattern, const struct address_fill *with)
 {
     static const struct spot nowhere;
+    static const struct journey none;
     const struct spot *here = with->here ? with->here : &nowhere, *to = with->to ? with->to : &nowhere;
+    const struct journey *journey = with->journey ? with->journey : &none;
     char line[sizeof to->name + sizeof to->address + 2];
     size_t n = 0;
     while (*pattern && n + 1 < size) {
@@ -95,9 +119,14 @@ static inline bool address_fill(char *out, size_t size, const char *pattern, con
         else if (MARK("{tolon}")) snprintf(line, sizeof line, "%.6f", to->longitude);
         else if (MARK("{from}")) address_place(line, sizeof line, here);
         else if (MARK("{to}")) address_place(line, sizeof line, to);
+        else if (MARK("{origin}")) snprintf(line, sizeof line, "%s", journey->from);
+        else if (MARK("{destination}")) snprintf(line, sizeof line, "%s", journey->to);
+        else if (MARK("{when}")) address_time(line, sizeof line, journey->day, journey->minute);
+        else if (MARK("{back}")) address_time(line, sizeof line, journey->back, journey->back_minute);
         address_plain(line);
         if (MARK("{lang}")) address_add(out, size, &n, with->language);
         else if (MARK("{text}")) address_add(out, size, &n, with->text ? with->text : "");
+        else if (MARK("{who}")) address_who(out, size, &n, journey);
         else address_add(out, size, &n, line);
         #undef MARK
         pattern += mark;

@@ -738,7 +738,8 @@ void ui_list_draw_in(struct ui_list *l, int lines, int top, int bottom,
                 w = ui_width(UI_SMALL, r.tag);
             }
             large = was;
-            if (w > limit) w = limit;
+            int spare = edge - x - 8 - ui_width(r.strong || on ? UI_BOLD : UI_BODY, r.text); // Beside a short text
+            if (w > limit) w = w < spare ? w : spare > limit ? spare : limit;
             label(edge - w, ty + (body - font->line_height)/2 + 1, w + 1, font->line_height, UI_RIGHT, font, soft, r.tag,
                   LV_LABEL_LONG_MODE_DOTS);
             edge -= w + 8;

@@ -4,10 +4,12 @@
 #include "../hardware.h"
 #include "../find/find.h"
 #include "../lang.h"
+#include "../mail/mail.h"
 #include "../os.h"
 #include "../platform.h"
 #include "../text.h"
 #include "../tools/lookup.h"
+#include "../tools/trains.h"
 #include "../ui.h"
 #include <math.h>
 #include <stdlib.h>
@@ -25,7 +27,7 @@ enum {
     LAST_SPOTS = 2, LAST_WORDS = 4, FIELD_H = 38
 };
 enum over { NOTHING, ENTRY, MENU, QUESTION, PROBLEM, KEYS, CLEAR };
-enum command { M_FILM, M_SUBTITLES, M_CHANGE, M_FORGET, M_SEARCH, M_FRONT, M_BOOKMARK, M_RELOAD, M_FORWARD, M_SITE, M_ZOOM, M_ADS,
+enum command { M_FILM, M_SUBTITLES, M_CHANGE, M_FORGET, M_SEARCH, M_FRONT, M_BOOKMARK, M_RELOAD, M_FORWARD, M_SITE, M_ZOOM, M_POINTER, M_ADS,
                M_FULL, M_KEYS, M_CLEAR, M_CLOSE, M_COUNT };
 struct bookmark { char url[512], title[64]; };
 struct zoom { char id[24]; int percent; };
@@ -50,6 +52,9 @@ static struct { bool stuck, ended; int64_t back_at; } grip;
 // The site checks the browser before it lets anybody in: since when
 static struct { bool on; int64_t since; } check;
 static struct { bool set; const struct web_tool *tool; char url[WEB_URL_MAX]; } from;
+// For what the highlight can't do, such as a slider. The step grows while an arrow is held.
+enum { POINT_FIRST = 2, POINT_MORE = 2, POINT_MOST = 16, POINT_HELD_MS = 300 };
+static struct { bool on, held; int x, y, step; enum handset_key last; int64_t at; } pointer;
 
 // Lists: the start screen, the menu and the rows of a question.
 static struct ui_list front, menu, choices;
@@ -228,8 +233,11 @@ static void page_ask(void)
     asked = send_text('o', url);
 }
 
+static void pointer_hide(void);
+
 static void page_open(const char *address)
 {
+    pointer_hide();
     snprintf(url, sizeof url, "%s", address);
     *title = 0;
     glance = false;
@@ -254,6 +262,7 @@ void web_app_start(const char *address)
 
 static void page_drop(void)
 {
+    pointer_hide();
     trip.there = false;
     grip.stuck = check.on = false;
     grip.back_at = 0;
@@ -403,7 +412,7 @@ static void words_keep(const char *text)
 
 // The start screen: the field, then the owner's own rows, then the tool's others.
 // Browser lists its bookmarks there and offers the page that is still open.
-enum item_kind { ITEM_ACTION, ITEM_RESUME, ITEM_BOOKMARK, ITEM_SPOT, ITEM_WORDS };
+enum item_kind { ITEM_ACTION, ITEM_RESUME, ITEM_BOOKMARK, ITEM_SPOT, ITEM_WORDS, ITEM_TRAIN };
 struct item { enum item_kind what; const struct web_action *action; int index; };
 static struct item items[BOOKMARKS + 12];
 static int item_count;
@@ -436,6 +445,8 @@ static void items_build(void)
         if (a->ask == WEB_ARTICLE || a->ask == WEB_WORDS)
             for (int i = 0, n = 0; i < COUNT(words) && n < LAST_WORDS; ++i)
                 if (!strcmp(words[i].tool, tool->id)) item_add(ITEM_WORDS, a, i), ++n;
+        if (a->ask == WEB_TRAIN)
+            for (int i = 0; i < JOURNEYS; ++i) if (trains_last(i)) item_add(ITEM_TRAIN, a, i);
     }
     if (direct()) item_add(ITEM_ACTION, tool->actions, 0);
 }
@@ -447,7 +458,7 @@ static int front_start(void)
 {
     items_build();
     for (int i = 0; tool && i < item_count; ++i)
-        if ((items[i].action == &login_action && locked()) || items[i].what == ITEM_WORDS || (items[i].what == ITEM_SPOT && spot_at(items[i].index))) return i;
+        if ((items[i].action == &login_action && locked()) || items[i].what == ITEM_WORDS || items[i].what == ITEM_TRAIN || (items[i].what == ITEM_SPOT && spot_at(items[i].index))) return i;
     return 0;
 }
 
@@ -465,6 +476,7 @@ static void front_row(int i, struct ui_row *out, void *ctx)
         break;
     case ITEM_BOOKMARK: out->text = bookmarks[item.index].title; break;
     case ITEM_WORDS: out->text = words[item.index].text; break;
+    case ITEM_TRAIN: out->text = trains_last(item.index); break;
     case ITEM_SPOT:
         if (item.index >= SPOT_LAST) { out->text = s->name; break; }
         out->text = item.index == SPOT_HOME ? T("Home|place") : T("Work|place");
@@ -516,7 +528,7 @@ static const struct spot *start_here(const struct web_action *a)
 static const char *action_url(const struct web_action *a, const char *text, const struct spot *to, const struct spot *begin)
 {
     static char address[WEB_URL_MAX], login[WEB_URL_MAX];
-    struct address_fill with = { lang_code(), text, begin ? begin : start_here(a), to };
+    struct address_fill with = { lang_code(), text, begin ? begin : start_here(a), to, NULL };
     here.used = with.here && !begin;
     const char *go = a != &login_action && address_fill(address, sizeof address, here.used && a->here ? a->here : a->url, &with) ? address : tool->url;
     return (a == &login_action || (a->account && signed_out())) && address_login(login, sizeof login, tool->login, go) ? login : go;
@@ -616,7 +628,7 @@ static void trip_draw(void)
     if (on) ui_select(UI_PAD - 6, y, UI_W - 2*UI_PAD + 12, GO_H);
     else ui_box(UI_PAD - 6, y, UI_W - 2*UI_PAD + 12, GO_H, UI_LINE);
     ui_text(UI_PAD, y + (GO_H - ui_height(UI_BODY)) / 2, UI_W - 2*UI_PAD, UI_CENTRE, UI_BODY, on ? UI_ON_SELECT : UI_INK, T(trip.action->go));
-    ui_keys("Back", on ? "Open" : "Change", from ? "Swap" : NULL);
+    ui_keys("Back", on ? "Open" : "Change", from ? "Swap|stations" : NULL);
 }
 
 static const struct web_action *ways[6];
@@ -683,6 +695,17 @@ static void words_chosen(const char *these)
     action_go(a, go, NULL, NULL);
 }
 
+static void train_chosen(const struct journey *j)
+{
+    static char address[WEB_URL_MAX];
+    const struct web_action *a = tool->actions;
+    while (a->ask != WEB_TRAIN) ++a;
+    struct address_fill with = { .language = lang_code(), .journey = j };
+    page_open(address_fill(address, sizeof address, j->back ? a->back : a->url, &with) ? address : tool->url);
+    opened = -1;
+    app_go(&web_app);
+}
+
 static void entry_open(const struct web_action *a)
 {
     over = ENTRY;
@@ -699,6 +722,8 @@ static void action_open(const struct web_action *a, enum handset_key first)
     case WEB_ARTICLE: lookup_article(a->label, first, words_chosen); break;
     case WEB_PLACE: lookup_place(a->label, first, spot_chosen); break;
     case WEB_NEAR: lookup_near(spot_chosen); break;
+    case WEB_TRAIN: trains_ask(first, train_chosen); break;
+    case WEB_TICKETS: app_go(&tickets_app); break;
     default:
         over = NOTHING;
         if ((painted || loading) && opened == action_index(a)) on_page = true; // as it was left
@@ -722,6 +747,7 @@ static void choose(struct item item)
         else own_ask(item.index, HS_NONE);
         break;
     }
+    case ITEM_TRAIN: trains_again(item.index, train_chosen); break;
     case ITEM_WORDS: {
         char again[sizeof words->text];
         COPY(again, words[item.index].text);
@@ -853,6 +879,67 @@ static void entry_draw(void)
     ui_keys("Back", entry->once ? "Open" : "Search", UI_ERASE);
 }
 
+static void pointer_send(char what)
+{
+    char line[24];
+    snprintf(line, sizeof line, "%c %d %d", what, pointer.x, pointer.y);
+    send_text('i', line);
+}
+
+static void pointer_hide(void)
+{
+    if (pointer.held) pointer_send('r');
+    if (pointer.on) pointer_send('l');
+    pointer.on = pointer.held = false;
+}
+
+static void pointer_show(int x, int y)
+{
+    if (x < 0 || x >= UI_W || y < 0 || y >= UI_BOTTOM - UI_TOP) return;
+    pointer.on = true;
+    pointer.held = false;
+    pointer.x = x;
+    pointer.y = y;
+    pointer_send('m');
+}
+
+enum { POINT_W = 12, POINT_H = 18 };
+// Draws it over pixels with w to a row. They begin at left and top of the page and end at right and bottom.
+static void pointer_paint(uint16_t *to, int w, int left, int top, int right, int bottom)
+{
+    static const char shape[POINT_H][POINT_W + 1] = {
+        "#", "##", "#.#", "#..#", "#...#", "#....#", "#.....#", "#......#", "#.......#", "#........#", "#.........#", "#......####",
+        "#...#..#", "#..##..#", "#.#  #..#", "##   #..#", "      #..#", "      ###"
+    };
+    uint32_t c = pointer.held ? 0x20C060 : 0xFFFFFF;
+    uint16_t inner = (uint16_t)((c >> 8 & 0xF800) | (c >> 5 & 0x07E0) | (c >> 3 & 0x1F));
+    for (int i = 0; i < POINT_H; ++i)
+        for (int k = 0; k < POINT_W && shape[i][k]; ++k) {
+            int x = pointer.x + k, y = pointer.y + i;
+            if (shape[i][k] != ' ' && x < right && y < bottom) to[(y - top) * w + x - left] = shape[i][k] == '#' ? 0 : inner;
+        }
+}
+
+// The address the owner last gave a web tool. An empty field for one starts with it there, and with the one of their
+// first account in Mail before they gave any. Never in Browser: any page can move on to a field of its own when OK is
+// pressed somewhere else, and would learn who they are.
+struct email { char at[MAIL_ADDRESS]; };
+
+static struct email email_last(void)
+{
+    struct email e = { "" };
+    int n = store_load("email", e.at, sizeof e.at - 1);
+    e.at[n > 0 ? n : 0] = 0;
+    return e;
+}
+
+static void email_keep(void)
+{
+    const char *at = strchr(text, '@');
+    if (!tool || field.kind != 'm' || !at || at == text || !strchr(at, '.') || strpbrk(text, " ,;") || strlen(text) >= MAIL_ADDRESS) return;
+    if (strcmp(text, email_last().at)) store_save("email", text, (int)strlen(text));
+}
+
 // The menu belongs to the page, or to the start screen when that is showing.
 static void menu_build(void)
 {
@@ -871,12 +958,13 @@ static void menu_build(void)
         struct item item = items[selected < item_count ? selected : 0];
         bool own = item.what == ITEM_SPOT && item.index < SPOT_LAST && spot_at(item.index);
         if (own) commands[n++] = M_CHANGE;
-        if (own || item.what == ITEM_BOOKMARK || item.what == ITEM_WORDS || (item.what == ITEM_SPOT && item.index >= SPOT_LAST))
+        if (own || item.what == ITEM_BOOKMARK || item.what == ITEM_WORDS || item.what == ITEM_TRAIN || (item.what == ITEM_SPOT && item.index >= SPOT_LAST))
             commands[n++] = M_FORGET;
         if (behind) commands[n++] = M_RELOAD;
         if (tool && !direct()) commands[n++] = M_SITE;
     }
     commands[n++] = M_ZOOM;
+    if (on_page && painted && !full) commands[n++] = M_POINTER;
     if (on_page && blocking >= 0) commands[n++] = M_ADS;
     if (on_page ? !film && !full : behind) commands[n++] = M_FULL;
     commands[n++] = M_KEYS;
@@ -902,6 +990,7 @@ static void menu_row(int i, struct ui_row *out, void *ctx)
         snprintf(percent, sizeof percent, "- %d%% +", zoom());
         out->text = T("Page size"); out->tag = percent;
         break;
+    case M_POINTER: out->text = T("Pointer"); break;
     case M_FILM: case M_FULL: out->text = T("Full screen"); break;
     case M_SUBTITLES: out->text = T("Subtitles"); out->mark = film > 2 ? UI_ON : UI_OFF; break;
     case M_ADS: out->text = T("Block ads"); out->mark = blocking ? UI_ON : UI_OFF; break;
@@ -911,13 +1000,15 @@ static void menu_row(int i, struct ui_row *out, void *ctx)
     }
 }
 
-// "Sign out and clear" also takes what this tool has on its start screen.
+// "Sign out and clear" also takes what this tool has on its start screen, and the address that fields start with.
 static void tool_forget(void)
 {
+    if (tool) store_save("email", "", 0);
     words_load();
     for (int i = COUNT(words) - 1; tool && i >= 0; --i) if (!strcmp(words[i].tool, tool->id)) words_drop(i);
     for (const struct web_action *a = tool ? tool->actions : NULL; a && a < tool->actions + tool->action_count; ++a)
         if (a->ask == WEB_PLACE) spots_forget();
+        else if (a->ask == WEB_TRAIN) trains_forget();
     account_set(false);
 }
 
@@ -925,6 +1016,7 @@ static void forget(struct item item)
 {
     if (item.what == ITEM_SPOT) spot_drop(item.index);
     else if (item.what == ITEM_WORDS) words_drop(item.index);
+    else if (item.what == ITEM_TRAIN) trains_drop(item.index);
     else bookmark_drop(item.index);
 }
 
@@ -947,6 +1039,7 @@ static bool menu_key(enum handset_key key, bool *leave)
     case M_FORWARD: send_text('d', "forward"); break;
     case M_SITE: opened = -1; page_open(tool->url); break;
     case M_ZOOM: over = MENU; return zoom_step(1);
+    case M_POINTER: pointer_show(UI_W / 2, (UI_BOTTOM - UI_TOP) / 2); break;
     case M_FULL: on_page = true; size_page(WHOLE); break;
     case M_FILM: send_text('d', "film"); break;          // and message f follows
     case M_SUBTITLES: send_text('d', "subtitles"); break;
@@ -1159,13 +1252,22 @@ static void field_take(void)
     memcpy(editor.keys, hand.keys, sizeof editor.keys);
 }
 
-static void field_open(void)
+// Without a time for it nothing is filled in, as the owner is writing already.
+static void field_open(int64_t fill)
 {
     *text = 0;
     ui_editor_open(&editor, text, sizeof text);
     field_mode();
     field.typing = true;
     field_take();
+    if (!fill || !tool || field.kind != 'm' || *text || field.more) return;
+    struct mail_account mine[MAIL_ACCOUNTS];
+    strcpy(text, email_last().at);
+    if (!*text && mail_accounts(mine) > 0) strcpy(text, mine[0].address);
+    if (!*text) return;
+    editor.cursor = (int)strlen(text);
+    mirror("", 0);
+    field.typed_at = fill;
 }
 
 static void field_settle(int64_t now)
@@ -1197,6 +1299,7 @@ static bool field_key(enum handset_key key, int64_t now)
     // With a word in hand these choose another one.
     if (editor.symbol < 0 && (key == HS_UP || key == HS_DOWN) && !*editor.keys) {
         if (ui_editor_tick(&editor, INT64_MAX)) mirror(before, caret);
+        email_keep();
         field.typing = false;
         page_send(key);
         return true;
@@ -1211,6 +1314,7 @@ static bool field_key(enum handset_key key, int64_t now)
     if (edit == UI_EDIT_CANCEL) ui_editor_tick(&editor, INT64_MAX);
     mirror(before, caret);
     field.typed_at = now;
+    if (edit == UI_EDIT_CANCEL || edit == UI_EDIT_DONE) email_keep();
     if (edit == UI_EDIT_CANCEL) field.typing = false;
     if (edit == UI_EDIT_DONE) {
         web_link_send("t\n", 2);
@@ -1226,8 +1330,37 @@ static int bar_top(void)
     return field.bottom > TYPING_H ? UI_TOP : UI_BOTTOM - BAR_H;
 }
 
+// The keys that are the pointer's while it's there.
+static bool pointer_key(enum handset_key key, int64_t now)
+{
+    int dx = (key == HS_RIGHT) - (key == HS_LEFT), dy = (key == HS_DOWN) - (key == HS_UP);
+    if (dx || dy) {
+        bool going = key == pointer.last && now - pointer.at < POINT_HELD_MS;
+        pointer.step = !going ? POINT_FIRST : pointer.step < POINT_MOST ? pointer.step + POINT_MORE : POINT_MOST;
+        int x = pointer.x + dx * pointer.step, y = pointer.y + dy * pointer.step, low = UI_BOTTOM - UI_TOP - 1;
+        // At the edge the page goes on.
+        if ((y < 0 || y > low) && !pointer.held) page_send(y < 0 ? HS_DIGIT_2 : HS_DIGIT_8);
+        pointer.x = x < 0 ? 0 : x >= UI_W ? UI_W - 1 : x;
+        pointer.y = y < 0 ? 0 : y > low ? low : y;
+        pointer_send('m');
+    } else if (key == HS_OK) {
+        if (!pointer.held) pointer_send('p');
+        pointer_send('r');
+        pointer.held = false;
+        field.tapped_at = now;
+    } else if (key == HS_LEFT_SOFT) {
+        pointer.held = !pointer.held;
+        pointer_send(pointer.held ? 'p' : 'r');
+    } else if (key == HS_RIGHT_SOFT || key == HS_BACK) pointer_hide();
+    else return false;
+    pointer.last = key;
+    pointer.at = now;
+    return true;
+}
+
 static bool page_key(enum handset_key key, int64_t now, bool *leave)
 {
+    if (pointer.on && painted && !field.typing && !grip.stuck && pointer_key(key, now)) return true;
     if (key == HS_BACK || (key == HS_LEFT_SOFT && (full || !painted || field.typing || grip.stuck || (bar() && !map)))) {
         if (field.typing) return field_key(key, now);
         *leave = page_back(now);
@@ -1256,13 +1389,13 @@ static bool page_key(enum handset_key key, int64_t now, bool *leave)
         return true;
     }
     if (field.focused && key == HS_OK) {
-        field_open();
+        field_open(now);
         return true;
     }
     bool number = (key >= HS_DIGIT_0 && key <= HS_DIGIT_9) || (key >= HS_HOLD_0 && key <= HS_HOLD_9);
     if (field.focused && number) {
         // A letter key on a field starts writing at once.
-        field_open();
+        field_open(0);
         return field_key(key, now) || true;
     }
     // The left softkey goes to the button at the foot of the page, as Request ride
@@ -1286,7 +1419,7 @@ const char *web_app_heading(char site[static 40])
     bool own = !*address_site(url, site, 40);
     for (int i = 0; tool && i < tool->action_count && !own; ++i) {
         char other[40];
-        own = !strcmp(domain(site), domain(address_site(tool->actions[i].url, other, sizeof other)));
+        own = tool->actions[i].url && !strcmp(domain(site), domain(address_site(tool->actions[i].url, other, sizeof other)));
     }
     return own ? name() : *title && !(field.focused && field.secret) ? title : site;
 }
@@ -1328,6 +1461,20 @@ static void page_draw(int64_t now)
     if (full) return;
     if (loading) ui_fill(0, UI_TOP - 2, UI_W * progress / 100, 2, UI_ACCENT);
     drawn_progress = progress;
+    if (pointer.on && !field.typing) {
+        static uint16_t under[POINT_W * POINT_H];
+        int w = UI_W - pointer.x, h = UI_BOTTOM - UI_TOP - pointer.y;
+        if (w > POINT_W) w = POINT_W;
+        if (h > POINT_H) h = POINT_H;
+        for (int i = 0; i < h; ++i) memcpy(under + i * w, page + (pointer.y + i) * UI_W + pointer.x, (size_t)w * sizeof *page);
+        pointer_paint(under, w, pointer.x, pointer.y, pointer.x + w, pointer.y + h);
+        ui_image(pointer.x, UI_TOP + pointer.y, w, h, under);
+        if (!note_h()) {
+            ui_fill(0, UI_BOTTOM, UI_W, UI_H - UI_BOTTOM, UI_BG);
+            ui_keys(pointer.held ? "Let go" : "Hold", "Press", "Done");
+            return;
+        }
+    }
     if (note_h()) {
         note_draw(now);
         return;
@@ -1548,7 +1695,7 @@ bool web_app_picture(int height)
 }
 
 // True if the page goes down to the end of the screen, where others have their keys.
-bool web_app_tall(void) { return on_page && painted && over == NOTHING && !field.typing && (full || !bar()); }
+bool web_app_tall(void) { return on_page && painted && over == NOTHING && !field.typing && !pointer.on && (full || !bar()); }
 
 bool web_app_blit(uint16_t *frame)
 {
@@ -1563,8 +1710,9 @@ bool web_app_blit(uint16_t *frame)
         int bar = bar_top() - UI_TOP;
         bottom = bar ? bar : UI_BOTTOM - UI_TOP;
         if (!bar) top = BAR_H;
-    }
+    } else if (pointer.on) bottom = UI_BOTTOM - UI_TOP;
     memcpy(frame + (UI_TOP + top)*UI_W, page + top*UI_W, (size_t)(bottom - top) * UI_W * sizeof *page);
+    if (pointer.on && !field.typing) pointer_paint(frame + UI_TOP*UI_W, UI_W, 0, 0, UI_W, bottom);
     return true;
 }
 
@@ -1621,6 +1769,7 @@ bool web_app_message(const char *packet, size_t size, int64_t now)
         progress = atoi(body);
         if (progress < 0 || progress > 100) progress = 100;
         if (loading == (progress < 100) && progress - drawn_progress < 8 && progress >= drawn_progress) return false;
+        if (!loading && progress < 100) pointer_hide();     // another page
         loading = progress < 100;
         return over == NOTHING;
     case 'u': {
@@ -1644,7 +1793,7 @@ bool web_app_message(const char *packet, size_t size, int64_t now)
         // After OK the owner wants to write. A page that moves the focus on, or takes
         // it back for a moment, doesn't end that.
         if (!was && !before && field.focused && ((field.left_at && now - field.left_at < 400) ||
-                                                 (field.tapped_at && now - field.tapped_at < TAPPED_MS))) field_open();
+                                                 (field.tapped_at && now - field.tapped_at < TAPPED_MS))) field_open(now);
         if (field.typing) field_settle(now);
         return over == NOTHING && (draw_again || field.typing);
     }
@@ -1689,9 +1838,16 @@ bool web_app_message(const char *packet, size_t size, int64_t now)
         field_close();
         return true;
     case 'f':
+        if (*body != '0') pointer_hide();       // the arrows belong to the film or the code now
         if (*body != '0' && !full) size_page(*body == '2' ? TURNED : WHOLE);
         else if (*body == '0' && full) size_page(PART);
         return true;
+    case 's': {
+        int x, y;
+        if (over != NOTHING || full || sscanf(body, "%d %d", &x, &y) != 2) return false;
+        pointer_show(x, y);
+        return pointer.on;
+    }
     case 'm': playing = *body == '1'; return false;
     case 'v': {
         // Rows come and go in an open menu. The chosen one stays chosen.
@@ -1739,6 +1895,7 @@ bool web_app_message(const char *packet, size_t size, int64_t now)
 bool web_app_lost(bool expected)
 {
     bool was_ready = ready;
+    pointer.on = pointer.held = false;
     ready = asked = playing = full = can_back = can_forward = painted = grip.stuck = check.on = false;
     blocking = -1;
     film = 0;

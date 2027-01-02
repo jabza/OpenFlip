@@ -90,6 +90,7 @@ test:
 	node tests/web/consent.cjs
 	node tests/web/code.cjs
 	node tests/web/uber.cjs
+	node tests/web/trainline.cjs
 	node tests/web/youtube.cjs
 
 # The same shell for the PC. Needs only a C compiler, CMake and libsystemd.

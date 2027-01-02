@@ -1,6 +1,6 @@
 # Web tools and the browser host
 
-Uber, Maps and the other web tools are two programs that share one screen. The shell draws the title, the start screen, menus, questions and typing with the same kit as every native tool. A page reaches down to the end of the screen. The right softkey is the menu there and the left one goes to the page's main button, so their names are not on it. A map uses them for its zoom, so Maps keeps a bar that says so: `-` and `+` on the softkeys, and Places on OK. 5 moves it to where the phone is. Beside the steps of a way, OK shows one on the map and the right softkey is the menu (`bar` in [tools.json](../native/web/tools.json)). [The host](../native/web/tool-host.c) runs WPE WebKit and only hands over pictures of the page. There is no mouse pointer.
+Uber, Maps and the other web tools are two programs that share one screen. The shell draws the title, the start screen, menus, questions and typing with the same kit as every native tool. A page reaches down to the end of the screen. The right softkey is the menu there and the left one goes to the page's main button, so their names are not on it. A map uses them for its zoom, so Maps keeps a bar that says so: `-` and `+` on the softkeys, and Places on OK. 5 moves it to where the phone is. Beside the steps of a way, OK shows one on the map and the right softkey is the menu (`bar` in [tools.json](../native/web/tools.json)). [The host](../native/web/tool-host.c) runs WPE WebKit and only hands over pictures of the page. Keys move a highlight. [A pointer](#the-pointer) is there for the few things that need one.
 
 The shell starts the host through a [systemd socket](../board/nokia-beatles/units/openflip-web.socket) when a web tool opens, and it ends with the tool. If the host crashes, hangs or runs out of memory, the shell says so and stays where it was.
 
@@ -12,6 +12,7 @@ The shell starts the host through a [systemd socket](../board/nokia-beatles/unit
 | --- | --- | --- |
 | Uber | Where to, Home, Work, the last two places, Your trips. Before all that, Sign in | Rides only, on `m.uber.com/go`. [The phone asks where from and where to](#where-from-and-where-to), and the site opens with both filled in. |
 | Maps | The map around the phone | [OpenStreetMap](https://www.openstreetmap.org/). OK opens its start screen: Find a place, Home, Work, the last two places, Nearby, Map. A place has a page with Show on map, Walk there, Drive there and Uber there. Ways start where the phone is, or where you say if it doesn't know. Nearby can look around another place as well. It knows no traffic, trains or buses. |
+| Trainline | Where to, the last journeys, Tickets, Your bookings | `thetrainline.com`, for trains in Great Britain. [Below](#trains-and-tickets). |
 | Wikipedia | Search articles, the last four, Today, Random | In the phone's language. |
 | YouTube | Search videos, the last four searches, Following, Watch later, History. Sign in in place of those three | Searching and watching need no account. [Its own style](#youtube). |
 | Claude | Ask Claude, Chats, Claude Code, Projects | `claude.ai` with your own account. Everything runs at Anthropic. [What to know](#claude). |
@@ -25,7 +26,21 @@ What a tool needs first is asked on the phone's own screens, so its page opens o
 
 [places.c](../native/tools/places.c) keeps Home, Work and the last six places once for every tool. A row that says Set asks for the place. Options changes or removes one, and **Sign out and clear** also takes the last places or articles. Nothing of this leaves the phone.
 
-An action in tools.json says what it asks for (`ask`): a `place`, what is `near`, an `article`, or `words`. Words come back on the start screen for next time, unless the action says `once`. [tool.h](../native/web/tool.h) lists the marks that its address may hold for the answer, such as `{tolat}`. A `way` is a row on the page of a place. An address with `{lat}`, `{lon}` or `{from}` in it starts somewhere, and the phone asks for that if it can't tell where it is. With `go`, a screen shows both places first. [address.h](../native/web/address.h) fills an address in, and encodes everything that comes from outside.
+An action in tools.json says what it asks for (`ask`): a `place`, what is `near`, an `article`, `words` or a `train`. `tickets` opens the phone's own list. Words come back on the start screen for next time, unless the action says `once`. [tool.h](../native/web/tool.h) lists the marks that its address may hold for the answer, such as `{tolat}`. A `way` is a row on the page of a place. An address with `{lat}`, `{lon}` or `{from}` in it starts somewhere, and the phone asks for that if it can't tell where it is. With `go`, a screen shows both places first. [address.h](../native/web/address.h) fills an address in, and encodes everything that comes from outside.
+
+### Trains and tickets
+
+![Choosing a station, the journey, its travellers, the saved tickets, the code of one, and the pointer holding an example slider](images/trainline.png)
+
+**Where to** asks for everything that Trainline's own form does, and its page opens on the trains. [trains.c](../native/tools/trains.c) has the station, the date and time, the way back, and who travels with which railcard. The first station that you choose stays as the start. Journeys you looked for are on the start screen, and one of them opens with today's date. The railcard and the number of travellers stay until you change them.
+
+The 2,595 stations are [in the phone](../native/stations-gb.h), busiest first, so choosing one needs no network. [stations.py](../scripts/stations.py) makes them from the Office of Rail and Road's table, which comes out once a year. Trainline's address wants a date of birth for everyone. OpenFlip has none and makes them up: 1 January 1990 for an adult, and a year ten before the journey for a child. So check the travellers and the railcard on Trainline's page before you pay.
+
+**Tickets** lists the PDF files on the phone and the card that have a code in them. A ticket that comes by mail gets there with **Save** in [Mail's viewer](media.md#use-it). OK shows the code alone, in sharp squares as wide as the screen and at full light for up to five minutes. Left and Right go to the next ticket in the file, and the left softkey shows its page. It works without a network. How the code is found is in [Pictures and PDF files](media.md#codes).
+
+Trainline may offer a ticket for its own app only, or one to collect at a machine. Those don't appear here.
+
+Nothing of this buys anything. You press the buttons that do, on Trainline's own pages.
 
 ### Looking something up
 
@@ -83,6 +98,9 @@ Nothing here answers the check for you or hides from it.
 | Page | What is different |
 | --- | --- |
 | [Rides](../native/web/sites/m.uber.com.css) | No map, and [no code for it](../native/web/sites/m.uber.com.js). Four rides fit on the screen, where one or two did. The highlight starts on the ride that Uber suggests. Once you choose one, it goes to the button that asks for it. A second OK within 0.8 seconds does nothing there, so nobody orders a ride by pressing twice. |
+| [Trains](../native/web/sites/www.thetrainline.com.css) | Three or four on the screen, where one and a half fitted, each with its times, price, length and changes. [A train is one step](../native/web/sites/www.thetrainline.com.js) for the highlight, where it was two. |
+| Tickets for a train | Classes and tickets below each other, where you swiped sideways. What a ticket allows shows on the chosen one. The highlight then goes to Continue. |
+| Insurance and ways to get the ticket | Both answers of the first on one screen. The second is 620 pixels long, where it was 1,600. |
 | [Signing in](../native/web/sites/auth.uber.com.css) | The form and its button fit on one screen. |
 
 | [YouTube](../native/web/sites/m.youtube.com.css) | See below. |
@@ -150,11 +168,30 @@ An article has a link in every line, and Down went to each of them: 60 presses f
 
 Wikipedia and Browser's search have a style for this screen. An article shows no numbers of footnotes, and the pictures in the box about a city or a person fit. They were cut off at the right edge. A search starts with its first result, without advertising, and each result is one stop instead of three. The search page's own style came from a second server, and the page stayed white until it was there. It is left out now, and so are the small pictures: one request instead of ten. A wide table moves sideways with 4 and 6.
 
+### The pointer
+
+Some things only work by dragging, such as the puzzle with which Trainline's guard, DataDome, asks whether you are a person. **Pointer** in the page's menu is for those. It also comes up by itself when the highlight gets to such a puzzle.
+
+| Key | With the pointer |
+| --- | --- |
+| Arrows | Move it. It goes 2 pixels first and faster while you hold the key |
+| OK | Press |
+| Left softkey | Hold, and later let go |
+| Right softkey, Back | Put it away. Another page does that too |
+
+The pages get real mouse events from it, also inside a frame of another site. Only your keys move it.
+
+### Addresses for email
+
+In a web tool, an empty field for an email address starts with the one you last typed in such a field of any tool. Before the first time it is that of your first account in [Mail](mail.md). The tool's page gets it when a field opens within four seconds after you press OK. Writing there at once replaces it. **Sign out and clear** forgets the last one.
+
+Browser never fills one in and keeps none. A page there could open a field by itself after you press OK on something else, and learn your address.
+
 ## What a site learns about the phone
 
 WebKit calls itself `like Android 4.4` on small screens and a Linux PC elsewhere. Google turns the first away as too old, and YouTube sends its large desktop page to the second. OpenFlip says what it is: `Mozilla/5.0 (Linux; armv7l) AppleWebKit/… Version/60.5 Mobile Safari/605.1.15`. `CHASSIS=handset` in [machine-info](../board/armv7/overlay/etc/machine-info) tells WebKit that it runs on a phone.
 
-The host doesn't work around a site that asks for a captcha or refuses to sign in.
+The host doesn't work around a site that asks for a captcha or refuses to sign in. You solve a captcha yourself, with [the pointer](#the-pointer) if it needs one.
 
 ## What they say to each other
 
@@ -251,7 +288,7 @@ Maps opens at the last place that the phone knew. An action's second address, `h
 ## Tests
 
 ```sh
-make test                          # registry, host messages and rules, ad table, keypad highlight
+make test                          # registry, host messages and rules, ad table, keypad highlight, pages of sites
 python3 -B tests/web/tool-probe.py # the offline form's client
 python3 -B tests/web/keypad.py     # key, tap and text events, with the WPE headers
 ```
@@ -269,3 +306,5 @@ journalctl -f -o cat | grep OPENFLIP_WEB_DIARY
 ```
 
 [The host on a PC](../webkit/README.md#run-the-host-on-a-pc) opens real sites without a phone. In the ARM guest, `bash scripts/web-qemu.sh offline` opens a local form, types 19 and presses its button. The form adds 23 with WebAssembly and turns green for 42. The [saved Wikipedia page](../scripts/portal-snapshot.py) checks a large page without a network.
+
+Trainline's pages were looked at in a desktop browser on 2 January 2027, 320 pixels wide with the style and script above: from the address that the phone makes, through trains, tickets and insurance to the ways of getting a ticket, one way and with a return, with a railcard and with a child. [Its test](../tests/web/trainline.cjs) has the parts of those pages that the two files rely on. Nothing was bought, and nobody looked at the page for paying. The pointer dragged an example slider in a frame of another site in the real host on a PC. On the phone, Trainline's puzzle came up at the first visit in an earlier try. Booking there is **not tested yet**.

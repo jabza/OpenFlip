@@ -128,7 +128,7 @@ static bool same_file(const struct media_part *a, const struct media_part *b) { 
 static bool same(const struct media_part *a, const struct media_part *b)
 {
     return same_file(a, b) && a->page == b->page && a->zoom == b->zoom && a->turn == b->turn && a->x == b->x && a->y == b->y &&
-        a->w == b->w && a->h == b->h && a->words == b->words && !strcmp(a->password, b->password);
+        a->w == b->w && a->h == b->h && a->words == b->words && a->code == b->code && !strcmp(a->password, b->password);
 }
 
 static struct media_part shown_for;       // As it was asked, before x and y were moved
@@ -177,7 +177,7 @@ static void ask_view(int64_t now)
     // Never into the picture that is on the screen
     const uint8_t *seen = (const uint8_t *)view.pixels;
     struct media_ask ask = {
-        .what = want.words ? MEDIA_TEXT : MEDIA_LOOK, .slot = want.words ? THUMB_SLOT : seen == shared, .turn = (uint8_t)(want.turn & 3),
+        .what = want.words ? MEDIA_TEXT : want.code ? MEDIA_CODE : MEDIA_LOOK, .slot = want.words ? THUMB_SLOT : seen == shared, .turn = (uint8_t)(want.turn & 3),
         .zoom = (uint8_t)want.zoom, .page = want.page, .x = want.x, .y = want.y, .w = want.w, .h = want.h
     };
     memcpy(ask.password, want.password, sizeof ask.password);
@@ -258,7 +258,7 @@ static enum media_state state_of(int result)
 static void got_view(const struct media_answer *a)
 {
     enum media_state state = state_of(a->result);
-    bool fits = a->pages > 0 && want.page < a->pages && (want.words ? a->text >= 0 && a->text <= MEDIA_SLOT :
+    bool fits = a->pages > 0 && want.page < a->pages && (want.words ? a->text >= 0 && a->text <= MEDIA_SLOT : want.code && !a->text ? true :
         a->w > 0 && a->h > 0 && a->w <= want.w && a->h <= want.h && a->width >= a->w && a->height >= a->h &&
         a->x >= 0 && a->y >= 0 && a->x <= a->width - a->w && a->y <= a->height - a->h);
     if (state == MEDIA_SHOWN && !fits) state = MEDIA_UNREADABLE;
@@ -278,6 +278,8 @@ static void got_view(const struct media_answer *a)
         view.text = text ? text : "";
         return;
     }
+    view.coded = want.code && a->text > 0;
+    if (want.code && !view.coded) return;
     view.part.x = a->x;
     view.part.y = a->y;
     view.part.w = a->w;
