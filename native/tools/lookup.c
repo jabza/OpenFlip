@@ -189,8 +189,9 @@ static void start_row(int row, struct ui_row *out, void *ctx)
     if (i == SEARCH) out->text = T("Find a place");
     else if (i == HERE) {
         out->text = T("Where you are");
+        out->mark = UI_HERE;
         out->dim = !here(&p);
-        out->tag = !out->dim ? NULL : place_lost() ? "?" : "...";
+        out->tag = out->dim && place_lost() ? "?" : NULL;
     } else if (i < SPOT_LAST) out->text = i == SPOT_HOME ? T("Home|place") : T("Work|place"), out->tag = s->name;
     else {
         spot_distance(far, sizeof far, s->latitude, s->longitude);
@@ -220,7 +221,7 @@ static void draw(int64_t now)
     case WORDS:
         ui_editor_draw(&editor, UI_TOP + 12, 40);
         ui_editor_hint(&editor, UI_TOP + 60);
-        ui_keys("Back", "Search", UI_ERASE);
+        ui_keys("Back", "Search", "Delete");
         break;
     case KINDS:
         ui_list_draw(&kinds, 1, kind_row, NULL);
@@ -231,7 +232,7 @@ static void draw(int64_t now)
         ui_keys("Back", "Choose", NULL);
         break;
     case WAIT:
-        ui_empty(asked ? UI_ICON_SEARCH : UI_ICON_MAP, asked ? N_("Searching") : N_("Looking for where you are"),
+        ui_empty(asked ? UI_ICON_SEARCH : UI_ICON_PIN, asked ? N_("Searching") : N_("Looking for where you are"),
                  ask.what == 'w' ? "Wikipedia" : "\u00a9 OpenStreetMap");
         ui_keys("Back", NULL, NULL);
         break;
@@ -241,7 +242,7 @@ static void draw(int64_t now)
         ui_keys("Back", list.count ? "Choose" : NULL, NULL);
         break;
     case FAILED:
-        if (lost) ui_empty(UI_ICON_MAP, "Can't tell where you are", T("Near a window it's easier."));
+        if (lost) ui_empty(UI_ICON_PIN, "Can't tell where you are", T("Near a window it's easier."));
         else ui_empty(UI_ICON_WIFI, "Can't search now", T("Check Wi-Fi or mobile data."));
         ui_keys("Back", lost ? "Choose" : "Try again", lost ? "Try again|key" : NULL);
     }

@@ -187,6 +187,22 @@ static bool heard(int peer, const char *text)
     return !look(peer) && text_size == strlen(text) && !memcmp(read_text, text, text_size);
 }
 
+// Uber's own pages know this browser by a name without "Android". Its sign-in and all others get WebKit's own.
+static void names(void)
+{
+    const char *phone = "Mozilla/5.0 (Linux; like Android 4.4) AppleWebKit/605.1.15 (KHTML, like Gecko) Version/60.5 Mobile Safari/605.1.15";
+    const struct utsname system = { .sysname = "Linux", .machine = "armv7l" };
+    g_autofree char *name = plain_name(phone, &system);
+    assert(!strcmp(name, "Mozilla/5.0 (X11; Linux armv7l) AppleWebKit/605.1.15 (KHTML, like Gecko) Version/60.5 Mobile Safari/605.1.15"));
+    assert(!plain_name(NULL, &system) && !plain_name("WebKit", &system));
+    profile = lookup((const uint8_t *)"uber", 4);
+    assert(plain_page("https://m.uber.com/go/home") && plain_page("https://m.uber.com/go/product-selection?pickup=x"));
+    assert(!plain_page(NULL) && !plain_page("about:blank") && !plain_page("https://auth.uber.com/v2/"));
+    assert(!plain_page("https://m.uber.com/go/login-redirect/?previousPathname=%2Fgo%2Fhome"));
+    profile = &browser;
+    assert(!plain_page("https://m.uber.com/go/home"));
+}
+
 static void policies(void)
 {
     profile = lookup((const uint8_t *)"browser", 7);
@@ -446,6 +462,7 @@ int main(int argc, char **argv)
     assert(argc == 2 && FRAME_SIZE == 153600);
     addresses();
     policies();
+    names();
     early_pages();
     greetings();
     places_for();

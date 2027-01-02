@@ -357,7 +357,7 @@ static void draw_to(void)
     y += h + 8;
     if (!*to) y = ui_text(UI_PAD, y, UI_W - 2*UI_PAD, UI_LEFT, UI_SMALL, UI_MUTED, T("A number or a name")) + 8;
     ui_list_draw_in(&people, 2, y, UI_BOTTOM, person_row, NULL);
-    ui_keys("Back", !*to ? "Open" : people.count ? "Write" : NULL, *to ? UI_ERASE : NULL);
+    ui_keys("Back", !*to ? "Open" : people.count ? "Write" : NULL, *to ? "Delete" : NULL);
 }
 
 static void draw_thread(int64_t now)
@@ -428,7 +428,7 @@ static void draw_write(int64_t now)
         ui_fill(UI_W/2, y, UI_W/2, ui_height(UI_SMALL), UI_BG);
         ui_text(UI_W/2, y, UI_W/2 - UI_PAD, UI_RIGHT, UI_SMALL, UI_MUTED, line);
     }
-    ui_keys("Back", symbols ? "Insert" : blank() ? NULL : "Send", symbols ? NULL : UI_ERASE);
+    ui_keys("Back", symbols ? "Insert" : blank() ? NULL : "Send", symbols ? NULL : "Delete");
 }
 
 static void draw(int64_t now)

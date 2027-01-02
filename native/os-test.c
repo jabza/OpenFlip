@@ -373,6 +373,10 @@ static void web(void)
     press(&s, "o", 0);
     CHECK(web_intent(&s).shown);
     frame(&s, "web-opening", 0);
+    CHECK(web_app_message("qp", 2, 0));
+    frame(&s, "web-location", 0);   // a site asks where the phone is
+    press(&s, "b", 0);
+    CHECK(web_intent(&s).shown);
     s.closed = true;
     CHECK(web_intent(&s).open && !web_intent(&s).shown);
     s.closed = false;

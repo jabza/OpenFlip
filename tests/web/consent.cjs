@@ -80,9 +80,24 @@ const cases = [
 
   // A site that takes nothing but a real press. The host has one, once the script says where.
   const strict = await open(bar(TEXT + button('Accept all') + '<button id=no onclick="event.isTrusted && pressed(this)">Reject all</button>', 'id=didomi-host'));
-  assert.deepEqual(await strict.evaluate(() => [seen, asked.length]), [[], 1]);
+  assert.deepEqual(await strict.evaluate(() => [seen, asked.length > 0]), [[], true]);
   await strict.mouse.click(...await strict.evaluate(() => asked[0]));
   assert.deepEqual(await strict.evaluate(() => seen), ['Reject all']);
+
+  // YouTube: the button is at the end of a long text in a box of its own, and shows long before the page listens to it.
+  // One press isn't enough then, and a yes is never an answer.
+  const long = (listens, trusted) => `<div class=consent-bump-v2-lightbox style="position:fixed;inset:0"><div id=text style="height:160px;overflow:auto">${TEXT}<p style="height:900px">More</p>
+    ${button('Accept all')}<button id=no>Reject all</button><button onclick="pressed(this)">More options</button></div><button style="position:fixed;bottom:0">Read more</button></div>
+    <script>setTimeout(() => no.addEventListener('click', event => { if (${!trusted} || event.isTrusted) { seen.push('Reject all'); document.querySelector('.consent-bump-v2-lightbox').remove(); } }), ${listens})</script>`;
+  const late = await open(long(25000, false));
+  assert.deepEqual(await late.evaluate(() => seen), []);
+  for (let i = 0; i < 30; i++) await late.clock.runFor(1000);
+  assert.deepEqual(await late.evaluate(() => seen), ['Reject all']);
+  const far = await open(long(0, true));
+  assert.equal(await far.evaluate(([x, y]) => document.elementFromPoint(x, y).id, await far.evaluate(() => asked[0])), 'no');
+  // A banner in the page itself doesn't scroll away what somebody reads.
+  const top = await open(`<div class=cookie-banner>${TEXT}${button('Accept')}<button>Reject</button></div><p style="height:3000px">Long</p><script>scrollTo(0, 1500)</script>`);
+  assert.deepEqual(await top.evaluate(() => [scrollY, asked.length]), [1500, 0]);
 
   // A line that only wants an OK goes, without one.
   const notice = await open(bar('<p>This site uses cookies.</p>' + button('OK')));

@@ -15,9 +15,16 @@ case "$*" in
     *--uim-get-card-status) read -r now < cards; [ "$(wc -l < cards)" = 1 ] || { sed 1d cards > left; mv left cards; }
         [ "$now" != - ] || exit 1
         for state in $now; do printf "Slot [1]:\\n\\tCard state: '$state'\\n"; done ;;
-    *--dms-get-operating-mode) printf "\\tMode: 'low-power'\\n" ;;
+    *--dms-get-operating-mode) printf "\\tMode: '$(tail -n 1 modes 2> /dev/null || echo low-power)'\\n" ;;
     *--nas-get-signal-info) printf "LTE:\\n\\tRSRP: '-95 dBm'\\n" ;;
     *--dms-set-operating-mode=*) echo "${*##*=}" >> modes ;;
+esac""",
+    # The service for calls puts the modem on air.
+    "busctl": """
+case "$*" in
+    "call org.openflip.Phone1 /org/openflip/Phone1 org.openflip.Phone1 Radio b true") echo online >> modes ;;
+    "call org.openflip.Phone1 /org/openflip/Phone1 org.openflip.Phone1 Radio b false") echo low-power >> modes ;;
+    *) exit 1 ;;
 esac""",
     "systemctl": """
 case "$*" in
@@ -25,7 +32,12 @@ case "$*" in
     "stop openflip-modem") echo stopped >> modes ;;
     "is-active -q ModemManager") exit 1 ;;
 esac""",
-    "openflip-device": "echo 'cellular failed'; echo 'location online'",
+    "openflip-device": """
+case "$*" in
+    "set radio flight "*) ;;
+    "set radio cellular "*) echo turned-back >> modes ;;
+    *) echo 'cellular failed'; echo 'location online' ;;
+esac""",
     "mmcli": "", "sleep": ""}
 
 
@@ -50,8 +62,10 @@ class Air(unittest.TestCase):
     def test_without_a_card(self):
         for cards in (["absent"], ["absent absent"], ["-", "-", "-", "absent"]):
             modes, said = self.air(*cards)
-            self.assertEqual(modes, ["online", "low-power"], said)
+            self.assertEqual(modes, ["online", "low-power", "online"], said)
             self.assertIn("PASS masts LTE RSRP -95 dBm", said)
+            for name in ("on-air", "flight-mode", "on-air-again"):
+                self.assertIn(f"PASS {name} ", said)
 
     def test_with_a_card_or_without_an_answer(self):
         for cards in (["present"], ["-"], ["error"], ["absent present"], ["absent error"], ["absent unknown"], ["-", "-", "present"]):

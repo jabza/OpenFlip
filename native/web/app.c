@@ -621,9 +621,11 @@ static void trip_draw(void)
             spot_length(far, sizeof far, metres);
             ui_text(UI_PAD, y + 5, w, UI_RIGHT, UI_SMALL, on ? ink : metres > WIDE_M ? UI_ALERT : UI_MUTED, far);
         }
-        const char *title = !at[i] ? T("Choose a place") : *at[i]->name ? at[i]->name : T("Where you are");
+        bool me = !at[i] || !*at[i]->name;      // the phone's own place, or still looking for it
+        const char *title = !at[i] ? T("Choose a place") : me ? T("Where you are") : at[i]->name;
         const char *more = at[i] ? at[i]->address : place_lost() ? T("Can't tell where you are") : T("Looking for where you are");
-        int below = ui_text(UI_PAD, y + 7 + ui_height(UI_SMALL), w, UI_LEFT, UI_BODY, ink, title);
+        if (me) ui_icon(UI_W - UI_PAD - 22, y + 7 + ui_height(UI_SMALL) + (ui_height(UI_BODY) - 24) / 2, UI_M, UI_ICON_PIN, ink);
+        int below = ui_text(UI_PAD, y + 7 + ui_height(UI_SMALL), me ? w - 28 : w, UI_LEFT, UI_BODY, ink, title);
         ui_text(UI_PAD, below + 3, w, UI_LEFT, UI_SMALL, pale, strcmp(more, title) ? more : "");
     }
     bool on = trip.row == TRIP_GO;
@@ -868,7 +870,7 @@ static void entry_draw(void)
     ui_title(T(entry->label));
     ui_editor_draw(&editor, UI_TOP + 12, 40);
     ui_editor_hint(&editor, UI_TOP + 60);
-    ui_keys("Back", entry->once ? "Open" : "Search", UI_ERASE);
+    ui_keys("Back", entry->once ? "Open" : "Search", "Delete");
 }
 
 // The menu belongs to the page, or to the start screen when that is showing.
@@ -1055,7 +1057,7 @@ static void question_draw(void)
         ui_keys("Back", "Leave", NULL);
     } else if (kind == 'p') {
         snprintf(line, sizeof line, T("%s wants to know where this phone is."), site);
-        ui_confirm(UI_ICON_MAP, "Share your location?", line);
+        ui_confirm(UI_ICON_PIN, "Share your location?", line);
         ui_keys("No", "Share", NULL);
     } else {
         ui_title(site);

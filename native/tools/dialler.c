@@ -146,5 +146,5 @@ void emergency_draw(void)
     draw_number(140, urgent);
     ui_para(2*UI_PAD, 180, UI_W - 4*UI_PAD, UI_CENTRE, UI_SMALL, refused ? UI_ALERT : UI_MUTED,
             refused ? T("This isn't an emergency number.") : T("Type 112, 911 or 999, then press Call."));
-    ui_keys("Back", *urgent ? "Call" : NULL, *urgent ? UI_ERASE : NULL);
+    ui_keys("Back", *urgent ? "Call" : NULL, *urgent ? "Delete" : NULL);
 }

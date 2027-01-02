@@ -402,7 +402,7 @@ static void password_draw(void)
     int y = UI_TOP + 18 + ui_height(UI_BODY);
     ui_editor_draw(&editor, y, 36);
     ui_editor_hint(&editor, y + 44);
-    ui_keys("Cancel", "Open", UI_ERASE);
+    ui_keys("Cancel", "Open", "Delete");
 }
 
 void files_page_draw(int64_t now)

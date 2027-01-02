@@ -139,6 +139,8 @@ Files and photos can't be added, since the host opens no file chooser. Nothing t
 
 [focus.js](../native/web/focus.js) moves a highlight between the things on a page that can be tapped. Up and Down go through the page and scroll when nothing else is near. Left and Right stay in their row. OK taps the highlighted thing, just as a finger would. Only what is visible and not covered counts, so the highlight stays inside a dialog until that closes. Bars that stay on the screen come after everything that scrolls.
 
+A key that scrolls takes the page there within a quarter of a second, in up to five steps, so the eye can follow. The first step comes as fast as the jump did. The next key, or OK, goes on from the end of the way at once, so typing ahead is no slower. Time decides how far each step goes: a slow page shows fewer of them and is there no later. When a step takes longer than 150 ms, the page goes without for the next ten seconds. On a PC a key that scrolls then costs about a third more processor time, 28 ms where it was 22 on Wikipedia and 48 where it was 34 on a news site. Nobody has measured it on the phone yet.
+
 The line at the top is the title of the page, or the tool's name on its own pages. A page writes its own title. So the address shows instead while a password field is in use, and always at the top of the menu.
 
 On a map, 2, 4, 6 and 8 pull it along like a finger, and * and # turn a wheel over it. The script looks at what lies under the middle of the page. Something that takes every touch for itself (`touch-action: none`) counts as a map, unless something in front of it scrolls. 5 presses the map's own button for where the phone is. When the page is only a map, the arrows pull it too, and OK does what 5 does. Otherwise the arrows go to what is beside or on top of the map.
@@ -165,7 +167,9 @@ A script of a page can run for many seconds, and nothing else happens in the pag
 
 ### Reading
 
-An article has a link in every line, and Down went to each of them: 60 presses for seven screens of Wikipedia's article on Linux. So in running text Up and Down turn a page, 85 % of a screen, and Left and Right go through the links, also over the edge of the screen. A paragraph counts as such with 200 letters outside its links, on any site. Only the innermost block counts, so a list of results or comments is still a list. Headings, buttons and short lines still take Up and Down. Seven screens of that article are eight presses now.
+An article has a link in every line, and Down went to each of them: 60 presses for seven screens of Wikipedia's article on Linux. So in running text Up and Down turn a page, 85 % of a screen, and Left and Right go through the links, also over the edge of the screen. A paragraph counts as such with 200 letters outside its links, on any site. Only the innermost block counts, so a list of results or comments is still a list. Headings, buttons and short lines still take Up and Down. Seven screens of that article are eight presses now. Left and Right scroll only as far as the next link needs, with a fifth of the screen after it. What a page scrolls or covers loses its highlight, and the next arrow starts from what is on the screen.
+
+A key looks at every link of a page. With the 3,900 of a long article that took 100 ms on a PC slowed down ten times. So the script remembers for five seconds what was more than three screens away, and a key takes 33 ms there.
 
 Wikipedia and Browser's search have a style for this screen. An article shows no numbers of footnotes, and the pictures in the box about a city or a person fit. They were cut off at the right edge. A search starts with its first result, without advertising, and each result is one stop instead of three. The search page's own style came from a second server, and the page stayed white until it was there. It is left out now, and so are the small pictures: one request instead of ten. A wide table moves sideways with 4 and 6.
 
@@ -175,12 +179,14 @@ A site sees what any WebKit on a Linux phone shows it, and nothing that is only 
 
 | What | What it says |
 | --- | --- |
-| The browser's name | WebKit's own for a phone, unchanged: `Mozilla/5.0 (Linux; like Android 4.4) AppleWebKit/605.1.15 (KHTML, like Gecko) Version/60.5 Mobile Safari/605.1.15`. `CHASSIS=handset` in [machine-info](../board/armv7/overlay/etc/machine-info) tells WebKit that it runs on a phone. WebKit uses another name for a few sites that it knows to turn this one away, as it does everywhere. |
+| The browser's name | WebKit's own for a phone, unchanged: `Mozilla/5.0 (Linux; like Android 4.4) AppleWebKit/605.1.15 (KHTML, like Gecko) Version/60.5 Mobile Safari/605.1.15`. `CHASSIS=handset` in [machine-info](../board/armv7/overlay/etc/machine-info) tells WebKit that it runs on a phone. WebKit uses another name for a few sites that it knows to turn this one away, as it does everywhere. Uber's rides get a name with `X11; Linux armv7l` in the brackets, see below. |
 | The language | The one in Settings, and English after it. English is `en-GB`, or `en-US` if the clock shows an American city. |
 | The time zone | The city of the clock, as `Europe/London`. So times on a page are those of the phone. |
 | The screen | 320 x 427, which is this screen in a page's own pixels. |
 
 For a while the host sent a name of its own with `armv7l` in it, and we know of no other browser that does. With WebKit's name for a PC, YouTube and Bing send their large pages, and Facebook and PayPal an error. That was 50 addresses, each asked once with all three names from a PC in January 2027. Google's search and sign-in page opened with the phone's name. The time zone was always UTC before, the language American English, and the screen 240 x 292 although the page itself is 320 wide.
+
+Uber reads "Android 4.4" in that name and sends the page for browsers of 2013. That is 11 MB of script instead of 7, and on a PC it took 30 MB more at its peak. So the pages under `m.uber.com/go/` get the name that WebKit has on any other Linux, with "Mobile" in it as before. The sign-in at `auth.uber.com` keeps the phone's. Of 24 sites asked with both names in January 2027, only YouTube and Netflix made another difference, and YouTube sent its page for large screens to the other one. So everybody else gets WebKit's own.
 
 The host doesn't work around a site that asks for a captcha or refuses to sign in.
 
@@ -190,7 +196,7 @@ The host doesn't work around a site that asks for a captcha or refuses to sign i
 
 Neither side trusts the other. The host checks each address against the tool again, and ends the session after a message that it doesn't know. The shell ignores pictures of any other size and text that is too long. The shell checks at most one frame that waits, so a busy page can't pile them up.
 
-Each picture costs the processor about as much as a good deal of script, so the host asks WebKit for few. For a second and a half after a key, and while sound plays, there are up to 20 in a second. A page that loads gets four, and one that moves by itself gets five. A picture that is the same as the last one isn't sent. Scrolling goes there in one step instead of gliding.
+Each picture costs the processor about as much as a good deal of script, so the host asks WebKit for few. For a second and a half after a key, and while sound plays, there are up to 20 in a second. A page that loads gets four, and one that moves by itself gets five. A picture that is the same as the last one isn't sent. WebKit's own smooth scrolling is off, and so is its scrollbar, which faded in and out for 20 pictures after each scroll. The [highlight's script](#moving-around-a-page) glides in a few steps instead.
 
 ## Films
 
@@ -220,7 +226,7 @@ The host refuses downloads, file choosers, pop-up windows, HTTP logins and permi
 
 Every web tool and Browser leave out ads, trackers and known malware, by the lists of [uBlock Origin](https://github.com/gorhill/uBlock): EasyList, EasyPrivacy, its own filters and URLhaus. **Block ads** in the page's menu turns that off or on for the site, and the page loads again. The choice is kept with the tool's other data, and goes with **Clear**.
 
-uBlock Origin itself doesn't run in WPE, and its script would cost more than this phone has. So [web-blocklist.py](../scripts/web-blocklist.py) turns the lists into one table of 2.3 MB while the browser is built. [blocker.c](../native/web/blocker.c), a small library in the page's own process, looks up [each request](../native/web/blocklist.h) there before it leaves. A lookup takes about 4 microseconds on a PC. The page itself is never blocked, only what it loads.
+uBlock Origin itself doesn't run in WPE, and its script would cost more than this phone has. So [web-blocklist.py](../scripts/web-blocklist.py) turns the lists into one table of 3 MB while the browser is built. [blocker.c](../native/web/blocker.c), a small library in the page's own process, looks up [each request](../native/web/blocklist.h) there before it leaves. A lookup takes about 4 microseconds on a PC. The page itself is never blocked, only what it loads.
 
 Of 2,653 requests that 15 sites made, the table blocks 966. Brave's [adblock-rust](https://github.com/brave/adblock-rust), with the same lists, decided the same for every one of them. On a PC held to a quarter of one core for 75 seconds:
 
@@ -243,7 +249,11 @@ A site may ask a firm such as DataDome or Sift whether a robot or a thief is at 
 
 Most questions about cookies never appear. The blocker's table also holds two public lists against them, the EasyList Cookie List and uBlock's own. They leave out the script that would ask, or hide its box. For 2,000 sites they also know what the site's own "no" leaves behind, a cookie or an entry in its storage. The host puts that there before the page starts, so the site has its answer already. Only a clear no counts: what says yes, pretends a subscription or can't be read stays out. The lists aren't in Debian's package, so [a shortened copy](../native/web/cookie-notices.txt) is kept here. [cookie-notices.py](../scripts/cookie-notices.py) renews it.
 
-A site that still asks gets a no. [consent.js](../native/web/consent.js) runs beside each page and presses "Reject all", or whatever the site calls it, in the phone's eight languages. It finds the box by its name or by its place over the page. Where the no is only in the settings, it opens them, turns everything off and saves. A line that only wants an OK is hidden. If the button ignores a script, the host presses it once the way OK does. The boxes of the services that most sites use stay out of sight until that is done, for 8 seconds at most.
+A site that sees a phone asks you to use its app, and this phone has no place for one. A third list in the table, AdGuard's against such banners, leaves those out. With it, Reddit's **Open App**, IMDb's **Use app** and the bar on top of Booking.com are gone. [app-banners.py](../scripts/app-banners.py) makes its [shortened copy](../native/web/app-banners.txt) and is strict. The full list would also take YouTube's **Sign in** away. So a line only stays if it names an app, and says nothing of a sign-in, cookies, a price or a warning. Claude and the sign-in pages of Google, Apple and Uber get no such line at all.
+
+A site that still asks gets a no. [consent.js](../native/web/consent.js) runs beside each page and presses "Reject all", or whatever the site calls it, in the phone's eight languages. It finds the box by its name or by its place over the page. If the site puts the box back, the script says no again, a few times at most. Where the no is only in the settings, it opens them, turns everything off and saves. A line that only wants an OK is hidden. If the button ignores a script, the host presses it once the way OK does. The boxes of the services that most sites use stay out of sight until that is done, for 8 seconds at most.
+
+YouTube asks a new visitor on a page of its own, before anything else. A new profile starts with its "no", the cookie that **Reject all** there leaves behind.
 
 It never presses a yes, and nothing that costs money. So "accept or subscribe", as some newspapers ask, stays for the owner. It also leaves alone what only looks alike, such as a call to decline or terms to agree to. [The test](../tests/web/consent.cjs) has an example of each.
 

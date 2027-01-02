@@ -35,6 +35,7 @@ tried it on the phone. Change a row only with the date and commit of the test.
 | Graphics chip | | Phone ⁴: passed its check and drew the browser's pages. YouTube stopped after two seconds for another reason | [Adreno 304](../board/nokia-beatles/gpu/README.md) |
 | Video decoder | Phone: H.264 and VP8 up to 720p, in a test of its own | Switched on, for the browser. Not run in the system yet | [Video decoder](video-decoder.md) |
 | FM radio, second SIM | | No | |
+| Motion sensor | | The phone has none. Nokia's board description names only the two lid switches, and its kernel has no driver for one. So turning the phone can't change the screen | |
 
 ¹ Two RAM tests on 2 January 2027 with commit `5bc282a`, without a browser and with the
 modem off.
@@ -188,13 +189,13 @@ touch /run/openflip-may-transmit
 sh /usr/libexec/openflip/phone-check.sh air
 ```
 
-In about eight minutes ModemManager finds the modem, the modem looks for masts and says how
-well it hears them, the receiver for satellites counts them, flight mode goes on and off, and
-the phone sleeps beside all of it. Without a card a phone may only listen and make emergency
-calls. The check makes no call and sends nothing, and shows neither the networks' names nor
-the place. It goes on air only after the modem said that every slot is empty. With a card, or
-without an answer about it, it stops the modem (`python3 -B tests/phone-check-air.py` proves
-that with a made-up modem).
+The check turns the mobile network on as Settings does, through the service for calls. In about
+eight minutes ModemManager finds the modem, the modem looks for masts and says how well it hears
+them, the receiver for satellites counts them, flight mode goes on and off, and the phone sleeps
+beside all of it. Without a card a phone may only listen and make emergency calls. The check
+makes no call and sends nothing, and shows neither the networks' names nor the place. It goes on
+air only after the modem said that every slot is empty. With a card, or without an answer about
+it, it stops the modem (`python3 -B tests/phone-check-air.py` proves that with a made-up modem).
 
 With a card the phone joins the network, and that has an effect outside: texts that wait for
 the owner arrive in the test and are gone with it. So tell the owner first.
