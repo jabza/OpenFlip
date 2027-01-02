@@ -1,6 +1,6 @@
 # Web tools and the browser host
 
-Uber, WhatsApp, Maps and the other web tools are two programs that share one screen. The shell draws the title, the front screen, menus, questions and typing with the same kit as every native tool. A page reaches down to the end of the screen. The softkeys do what they do everywhere, Back and Menu, so their names are not on it. A map needs more than those, so Maps keeps a bar with up to four keys: `-` and `+` on the softkeys, Menu on OK, and 5 for where the phone is. While a list of places lies over the map, OK opens one and the right softkey is the menu (`bar` in [tools.json](../native/web/tools.json)). [The host](../native/web/tool-host.c) runs WPE WebKit and only hands over pictures of the page. There is no mouse pointer.
+Uber, Maps, Trainline and the other web tools are two programs that share one screen. The shell draws the title, the front screen, menus, questions and typing with the same kit as every native tool. A page reaches down to the end of the screen. The softkeys do what they do everywhere, Back and Menu, so their names are not on it. A map needs more than those, so Maps keeps a bar with up to four keys: `-` and `+` on the softkeys, Menu on OK, and 5 for where the phone is. While a list of places lies over the map, OK opens one and the right softkey is the menu (`bar` in [tools.json](../native/web/tools.json)). [The host](../native/web/tool-host.c) runs WPE WebKit and only hands over pictures of the page. There is no mouse pointer.
 
 The shell starts the host through a [systemd socket](../board/nokia-beatles/units/openflip-web.socket) when a web tool opens, and it ends with the tool. If the host crashes, hangs or runs out of memory, the shell says so and stays where it was.
 
@@ -12,7 +12,6 @@ The shell starts the host through a [systemd socket](../board/nokia-beatles/unit
 
 | Tool | Opens with | Notes |
 | --- | --- | --- |
-| WhatsApp | The chats | Links to a phone that already has WhatsApp. Back closes a chat first. |
 | Uber | Trip, Food, Your trips, Food orders | `m.uber.com` and `ubereats.com`. Knows where the phone is. |
 | Maps | The map around the phone | [OpenStreetMap](https://www.openstreetmap.org/). Its menu has Find a place, Nearby, Walk and Drive. Directions start where the phone is unless you type another place. It knows no traffic, trains or buses. |
 | Trainline | Book, My tickets, Train times | |
@@ -40,7 +39,7 @@ It replaces WebKit's own spatial navigation. That skips everything inside shadow
 | 5 | Where the phone is, on a map | Letters. Hold for the number. |
 | Hold 2 or 8 | Top or end | The number |
 | * and # | Smaller or larger, or zoom a map | Symbols, and small letters or capitals |
-| Back | Close what is open, or the previous page. It ends a page that hangs | Delete |
+| Back | The previous page. It ends a page that hangs | Delete |
 | Left softkey | The same as Back. In Maps, zoom out | Done |
 | Right softkey | In Maps, zoom in. Elsewhere the menu: reload, forward, block ads, bookmark, sign out and clear, close | Delete |
 
@@ -53,8 +52,6 @@ A script of a page can run for many seconds, and nothing else happens in the pag
 ## What a site learns about the phone
 
 WebKit calls itself `like Android 4.4` on small screens and a Linux PC elsewhere. Google turns the first away as too old, and YouTube sends its large desktop page to the second. OpenFlip says what it is: `Mozilla/5.0 (Linux; armv7l) AppleWebKit/… Version/60.5 Mobile Safari/605.1.15`. `CHASSIS=handset` in [machine-info](../board/armv7/overlay/etc/machine-info) tells WebKit that it runs on a phone.
-
-**WhatsApp is the exception.** It refuses any browser it doesn't know, so it gets the identity that WebKit itself has for that site on a PC (`compatible` in tools.json). On a phone WebKit adds `Mobile` to it, and WhatsApp then asks to update Safari. WhatsApp Web also has no layout for phones. A small [style sheet](../native/web/styles/whatsapp.css) shows one column at a time, and only the code or the number while this phone isn't linked. It hides and widens what WhatsApp draws, adds nothing, and works only on that address. This is no unofficial client. While the phone isn't linked, a [few lines of script](../native/web/whatsapp.js) open `/login/` instead of `/`. That page shows the same code. On a PC slowed down to about the phone's speed it was there after 12 seconds instead of 50, and it needs about a third less memory. If WhatsApp changes its page, the style may stop fitting. The page then shows as it is.
 
 The host doesn't work around a site that asks for a captcha or refuses to sign in.
 

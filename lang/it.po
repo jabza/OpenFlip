@@ -578,10 +578,6 @@ msgstr "Carica il telefono"
 msgid "Charger"
 msgstr "Caricat."
 
-#: web/tools.json
-msgid "Chats"
-msgstr "Chat"
-
 #: settings-ui.c
 msgid "Check"
 msgstr "Cerca"
@@ -1343,10 +1339,6 @@ msgstr "Luci"
 msgid "Lima"
 msgstr ""
 
-#: web/tools.json
-msgid "Link this phone"
-msgstr "Collega telefono"
-
 #: zones.h
 msgid "Lisbon"
 msgstr "Lisbona"
@@ -1543,10 +1535,6 @@ msgstr "Nuovo"
 #: tools/alarms.c
 msgid "New alarm"
 msgstr "Nuova sveglia"
-
-#: web/tools.json
-msgid "New chat"
-msgstr "Nuova chat"
 
 #: tools/contacts.c
 msgid "New contact"
@@ -1813,10 +1801,6 @@ msgstr "Sì"
 #: calls.c
 msgid "On hold"
 msgstr "In attesa"
-
-#: web/tools.json
-msgid "On your other phone open WhatsApp, Linked devices, Link a device. Then scan the code that appears here."
-msgstr "Sull'altro telefono apri WhatsApp, Dispositivi collegati, Collega un dispositivo. Poi scansiona il codice che appare qui."
 
 #: tools/alarms.c
 msgid "Once"
@@ -2430,10 +2414,6 @@ msgstr ""
 msgid "Start"
 msgstr "Inizia"
 
-#: web/app.c
-msgid "Start with the country code"
-msgstr "Inizia con il prefisso del paese"
-
 #: bluetooth.c networks.c settings-ui.c
 msgid "Starting"
 msgstr "Avvio"
@@ -2954,10 +2934,6 @@ msgstr "Benvenuto"
 msgid "What you need, such as cafe, pharmacy or atm."
 msgstr "Quello che ti serve, per esempio bar, farmacia o bancomat."
 
-#: web/tools.json, a name
-msgid "WhatsApp"
-msgstr ""
-
 #: web/app.c
 msgid "Where from? Leave this empty to choose on the page."
 msgstr "Da dove? Lascia vuoto per scegliere nella pagina."
@@ -2989,10 +2965,6 @@ msgstr ""
 #: zones.h
 msgid "Winnipeg"
 msgstr ""
-
-#: web/tools.json
-msgid "With the country code, such as 44 7700 900123."
-msgstr "Con il prefisso del Paese, ad esempio 44 7700 900123."
 
 #: settings-ui.c
 msgid "Word prediction"

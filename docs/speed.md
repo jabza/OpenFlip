@@ -27,7 +27,7 @@ Run [openflip-speed](#measure-it) before and after a change.
 
 Checked and left as it was: the kernel has no debugging on, decompresses on both
 cores, checks the system's pages with NEON, and has DMA on the screen's and the
-storage's bus. Of the 300 MiB that WhatsApp's page took on a PC, the script heap
+storage's bus. Of the 300 MiB that WhatsApp's web page, a tool at the time, took on a PC, the script heap
 was 55 to 77 MiB, and a stricter limit for it changed nothing measurable.
 
 ## The screen's bus

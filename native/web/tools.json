@@ -1,32 +1,5 @@
 [
   {
-    "id": "whatsapp",
-    "name": "WhatsApp",
-    "symbol": "whatsapp",
-    "url": "https://web.whatsapp.com/",
-    "origins": ["https://web.whatsapp.com"],
-    "zoom": 75,
-    "media": true,
-    "direct": true,
-    "compatible": true,
-    "escape": true,
-    "slow": true,
-    "lean": true,
-    "actions": [
-      { "shape": "row", "icon": "messages", "label": "Chats", "url": "https://web.whatsapp.com/" },
-      {
-        "shape": "row", "icon": "edit", "label": "New chat",
-        "url": "https://web.whatsapp.com/send", "parameter": "phone", "phone": true,
-        "prompt": "With the country code, such as 44 7700 900123."
-      },
-      {
-        "shape": "row", "icon": "link", "label": "Link this phone",
-        "url": "https://web.whatsapp.com/",
-        "prompt": "On your other phone open WhatsApp, Linked devices, Link a device. Then scan the code that appears here."
-      }
-    ]
-  },
-  {
     "id": "wikipedia",
     "name": "Wikipedia",
     "symbol": "wikipedia",

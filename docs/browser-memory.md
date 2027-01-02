@@ -17,9 +17,7 @@ The [host](../native/web/tool-host.c) handles **one active view** per connection
 | A call, the lock or the closed lid | Hide the page for up to two minutes if memory allows. Keys and both displays stay native. |
 | The page is gone when you return | The tool opens its last address again with its stored data. Unsaved text may be lost. |
 
-A dark screen hides the page too. WhatsApp takes longer to start than the screen
-stays on, and then shows a code for another phone to scan. So its page keeps the
-screen on until three minutes after the last key (`slow` in tools.json).
+A dark screen hides the page too.
 
 The host checks available RAM and its own cgroup charge every three seconds
 while hidden. Without compressed memory it wants at least 128 MiB available on
@@ -27,46 +25,22 @@ the system and less than 160 MiB charged to the service. With 64 MiB of
 compressed memory left the kernel can move the page aside, so its own size
 doesn't count and 64 MiB available is enough. A missing reading releases
 the page. These are provisional limits for the 512 MiB target. The shell has
-deadlines of its own. There is no idle web host at startup and no promise of
-background WhatsApp notifications.
+deadlines of its own. There is no idle web host at startup, and a page
+that isn't open can't notify.
 
 WebKit itself tidies up when a page reaches 140 MiB, and harder at 210 MiB. It
 doesn't end a page for its size. The limits of the service do. The host has to say
 so with a large number: for 0 WebKit 2.54 takes 90 % of the memory that Linux has,
 which is about 360 MiB here, and counts compressed memory too.
 
-While a large page loads, hardly any memory is free (3.8 MB when WhatsApp stopped on
+While a large page loads, hardly any memory is free (3.8 MB in one case on
 the phone). The kernel then refuses what has to be in one piece. So the host sends a
 picture in parts, tries again 40 ms after a refusal, and never ends for it.
 
 Two features of WebKit are off, because each starts one more web process beside
 the page's: service workers and the opener policy (`stay_small` in the host).
 A tool has one page, no windows, no offline use and no web notifications. On a PC
-WhatsApp's linking page went from 391 to 315 MiB with them off, all processes
-together. What then remains is the page's own script and data.
-
-### WhatsApp
-
-WhatsApp is a whole program of about 35 MB of script, and it keeps its chats in the
-page. On the phone its process grew from 140 MiB with the code on the screen to 410 MiB
-with the chats of a real account, and the phone had no more. Three things bring it down:
-
-- **Scripts in WebKit's small mode** (`lean` in tools.json sets `JSC_forceMiniVMMode`).
-  WebKit then collects unused objects much sooner and forgets code that hasn't run
-  lately. On the phone, with the same account, the process had about 290 MiB when the
-  bar was full. On a PC the peak while it starts went from 317 to 264 MiB.
-- **No worker that looks through old messages, and none for statistics.** WhatsApp
-  starts both as copies of its program beside the page.
-  [A few lines of script](../native/web/whatsapp-light.js) put a stand-in there that
-  finds nothing. The cost: the search finds chats by name, but not the text of old
-  messages. On a PC that saves 15 MiB before a number is linked. The index of old
-  messages, which then isn't built, comes on top.
-- **Less history.** WhatsApp asks the browser how much room there is, and the other
-  phone uses the answer when it sends the old messages. WebKit gives none, so the
-  script says 64 MiB. It counts only while a phone is linked. Not yet tried with a
-  real account.
-
-The other worker, which holds the connection and the storage, has to stay.
+one large page went from 391 to 315 MiB with them off, all processes together. What then remains is the page's own script and data.
 
 ### Uber
 
@@ -75,9 +49,6 @@ needed 411 MiB with it and 224 without, all processes together, and less than ha
 processor time. So tools go without WebGL, and a [style](../native/web/styles/uber.css)
 closes the gap that the map leaves. Rides, prices and times come as text. The browser
 still has WebGL.
-
-The small mode would save Uber another 40 MiB for 40 % more processor time. It doesn't
-need that, so only WhatsApp has it.
 
 The RAM test image has its whole system in memory and may have no compressed
 memory. There a page gets 256 MiB and nothing more, so that it ends before the

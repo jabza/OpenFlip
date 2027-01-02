@@ -254,7 +254,7 @@ static void launcher(void)
 static void own_tools(void)
 {
     struct phone s = { .page = HOME };
-    int all = tool_count(), listed[TOOLS_MAX], gone = tool_find("whatsapp");
+    int all = tool_count(), listed[TOOLS_MAX], gone = tool_find("contacts");
     CHECK(tools_listed(listed) == all);
     press(&s, "udddoo", 0);
     frame(&s, "settings-tools", 0);
@@ -262,7 +262,7 @@ static void own_tools(void)
     press(&s, "eo", 1000);
     frame(&s, "tools-fewer", 1000);
     press(&s, "ddo", 1000);
-    CHECK(s.app[0] == &contacts_app);
+    CHECK(s.app[0] == &calendar_app);
     // It still opens when something asks for it. From Home, Tools starts at the top.
     CHECK(os_open(&s, gone, 2000) && s.selection == gone);
     press(&s, "eo", 2000);
@@ -275,7 +275,7 @@ static void own_tools(void)
     CHECK(s.selection == tool_find("notes"));
     CHECK(!os_key(&s, HS_DIGIT_0, 3000));
     char saved[TOOLS_MAX][16];
-    CHECK(store_load("tools", saved, sizeof saved) == (int)sizeof saved && !strcmp(saved[0], "whatsapp"));
+    CHECK(store_load("tools", saved, sizeof saved) == (int)sizeof saved && !strcmp(saved[0], "contacts"));
     for (int i = 0; i < all; ++i) tool_list(i, false);
     CHECK(tools_listed(listed) == 3 && listed[2] == tool_find("settings"));
     for (int i = 0; i < all; ++i) tool_list(i, true);
@@ -287,7 +287,7 @@ static void own_tools(void)
 // they are open.
 static void web(void)
 {
-    static const char *const ids[] = { "whatsapp", "uber", "wikipedia", "youtube", "browser" };
+    static const char *const ids[] = { "maps", "uber", "wikipedia", "youtube", "browser" };
     struct phone s = { .page = TOOLS };
     for (int i = 0; i < (int)(sizeof ids / sizeof *ids); ++i) {
         s.selection = tool_find(ids[i]);
@@ -324,7 +324,7 @@ static void web(void)
     CHECK(web_intent(&s).shown);
     press(&s, "bb", 0);
     CHECK(s.page == TOOLS && !web_intent(&s).open);
-    puts("OPENFLIP_WHATSAPP_ROUTE_OK\nOPENFLIP_WEB_TOOLS_OK");
+    puts("OPENFLIP_WEB_TOOLS_OK");
 }
 
 static void power(void)

@@ -7,7 +7,7 @@ The first release is a usable tool phone on one documented international 2019 No
 **WebKit.** The [offline Wikipedia trial](web-handset-trial.md) confirmed
 visible rendering, physical scrolling and warm return on the TA-1168.
 Next, verify [first run and Wi-Fi](wifi-handset-trial.md) on the handset, exercise the general Browser over
-HTTPS, refine keypad navigation and then test WhatsApp. The
+HTTPS, and refine keypad navigation. The
 [interface review](interface-design.md) uses sample data.
 
 **Power.** The [paired voltage runs](battery-gauge.md#usb-connected-results)
@@ -28,7 +28,7 @@ Use revision `b983661` as the Matrix visual baseline for 1.0.0. The [handset tes
 | 2. Recover and boot one phone | Record the exact TA code, original firmware, boot chain, partition sizes and carrier. Verify private backups, including radio calibration. Demonstrate a route back to stock. Bring up an OpenFlip kernel and board description with read-only storage first. Check USB and serial logs. |
 | 3. Keep the phone reachable | Verify charging, battery reporting, keypad, lid, both panels, SIM registration, LTE data, Wi-Fi and two-way audio. Test native dialling, contacts, SMS, alarms, recents and notifications with WPE stopped. Verify the actual carrier's voice path including LTE-only operation where claimed. |
 | 4. Finish Tools | Native Home, Camera, settings, stopwatch and phone functions work by keypad. Closing the lid stops main-display work. Reopening restores selection. Matrix, One Bit and Minimal retain identical controls. Verify saved photos, messages, contacts, settings and drafts across reboots. |
-| 5. Browse with keys | Run the ARMv7 WPE host on demand. Start with [Wikipedia](web-handset-trial.md). Test search, bookmarks, site profiles, sign-in, scrolling, forms, zoom, back and cancellation. Support one active page. Confirm that incoming calls pre-empt a hung browser. No fake mouse. Use [WhatsApp Web](wpe-platform.md#whatsapp-on-the-ta-1168) for ordinary account linking, reading, keypad chat and session recovery on this handset. |
+| 5. Browse with keys | Run the ARMv7 WPE host on demand. Start with [Wikipedia](web-handset-trial.md). Test search, bookmarks, site profiles, sign-in, scrolling, forms, zoom, back and cancellation. Support one active page. Confirm that incoming calls pre-empt a hung browser. No fake mouse. |
 | 6. Update and recover | [Works in QEMU](updates.md#what-is-tested). On the phone, prove that a complete system fits the measured eMMC space. Reject tampered, wrong-board and older bundles. Interrupt each stage of a kernel and root update. Automatically recover to the confirmed slot with contacts, SMS and settings intact. |
 | 7. Qualify 1.0.0 | Test the same candidate on real hardware, review the evidence below, document known issues and licensing, sign it and verify its installation and rollback. |
 

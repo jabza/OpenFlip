@@ -5,7 +5,6 @@
 #include <string.h>
 #include <unistd.h>
 
-static const char whatsapp[] = "https://web.whatsapp.com/";
 static const char wikipedia[] = "https://www.wikipedia.org/";
 static const char *target;
 enum outcome {
@@ -19,7 +18,6 @@ static enum outcome request(int argc, char **argv)
     if (argc == 1) return OFFLINE;
     if (argc != 2) return USAGE;
     if (!strcmp(argv[1], "--wikipedia")) target = wikipedia;
-    else if (!strcmp(argv[1], "--whatsapp")) target = whatsapp;
     else return USAGE;
     return PENDING;
 }
@@ -41,7 +39,7 @@ static enum outcome response(unsigned status, const char *mime, int supported)
 
 static const char *const notices[] = {
     "unsupported browser", "browser is not supported", "browser is no longer supported",
-    "WhatsApp works with", "WhatsApp Web works with", "please update your browser"
+    "please update your browser"
 };
 
 static enum outcome notice(unsigned queried, unsigned matches)

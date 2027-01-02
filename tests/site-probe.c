@@ -18,39 +18,30 @@ static void status(enum outcome value, int expected, const char *line)
 
 int main(void)
 {
-    char *args[] = {"probe", "--whatsapp", "extra", NULL};
+    char *args[] = {"probe", "--wikipedia", "extra", NULL};
     assert(request(1, args) == OFFLINE);
     assert(!allowed("https://www.wikipedia.org/", "GET"));
-    args[1] = "--wikipedia";
     assert(request(2, args) == PENDING);
     assert(allowed("https://www.wikipedia.org/", "GET"));
     assert(!allowed("https://en.wikipedia.org/", "GET"));
     assert(!allowed("https://www.wikipedia.org.invalid/", "GET"));
-    assert(!allowed("https://web.whatsapp.com/", "GET"));
     assert(!allowed("https://www.wikipedia.org/", "POST"));
     assert(!allowed("http://www.wikipedia.org/", "GET"));
     assert(request(3, args) == USAGE);
     assert(!allowed("https://www.wikipedia.org/", "GET"));
-    args[1] = "--whatsapp";
-    assert(request(2, args) == PENDING);
-    assert(request(3, args) == USAGE);
-    args[1] = "--whatsapp=https://example.invalid";
+    args[1] = "--wikipedia=https://example.invalid";
     assert(request(2, args) == USAGE);
-    args[1] = "https://web.whatsapp.com/";
+    args[1] = "https://www.wikipedia.org/";
     assert(request(2, args) == USAGE);
 
-    args[1] = "--whatsapp";
+    args[1] = "--wikipedia";
     assert(request(2, args) == PENDING);
-    assert(!allowed("https://www.wikipedia.org/", "GET"));
-    assert(!strcmp(target, "https://web.whatsapp.com/"));
+    assert(!strcmp(target, "https://www.wikipedia.org/"));
     assert(allowed(target, "GET"));
-    assert(allowed("https://web.whatsapp.com/?lang=en", "GET"));
-    assert(!allowed(target, "POST"));
+    assert(allowed("https://www.wikipedia.org/?lang=en", "GET"));
     assert(!allowed(NULL, "GET") && !allowed(target, NULL));
-    assert(!allowed("https://web.whatsapp.com.invalid/", "GET"));
-    assert(!allowed("https://web.whatsapp.com@elsewhere.invalid/", "GET"));
-    assert(!allowed("https://web.whatsapp.com:8080/", "GET"));
-    assert(!allowed("http://web.whatsapp.com/", "GET"));
+    assert(!allowed("https://www.wikipedia.org@elsewhere.invalid/", "GET"));
+    assert(!allowed("https://www.wikipedia.org:8080/", "GET"));
     assert(!allowed("file:///etc/hosts", "GET"));
 
     assert(response(200, "text/html", 1) == PENDING);

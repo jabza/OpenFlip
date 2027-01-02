@@ -1,10 +1,7 @@
 """Compile the web tools in native/web/tools.json, and the script and styles they need, into C.
 
 Actions fill the native front screen: fields first, then tiles in pairs, then rows. A direct tool
-opens its first action and keeps the others in its menu. With escape, Back first closes what is open
-inside the page, such as a chat. A compatible one keeps the identity that WebKit itself has for
-that site. The others say that this is a phone with Linux and WebKit. A slow one keeps the screen
-on for longer. One with location may know where the phone is. Its actions can have a second address
+opens its first action and keeps the others in its menu. One with location may know where the phone is. Its actions can have a second address
 in "here", with {lat} and {lon} for that place and {text} for what was typed. Zoom is the
 percentage at which the site's layout for phones fits 240 pixels. Origins are complete, without wildcards, and IDs never change."""
 import json
@@ -15,7 +12,7 @@ ROOT = Path(__file__).parent.parent
 STYLES = ROOT / "native/web/styles"
 ICONS = ROOT / "native/ui/icons.h"
 SHAPES = ["field", "tile", "row"]
-FLAGS = ["media", "direct", "escape", "compatible", "location", "bar", "slow", "lean"]
+FLAGS = ["media", "direct", "location", "bar"]
 KNOWN = {"id", "name", "symbol", "url", "origins", "zoom", "actions", *FLAGS}
 
 
@@ -36,11 +33,11 @@ def target(url, origins):
 
 
 def action(row, origins, icons):
-    known = {"shape", "icon", "label", "url", "parameter", "prompt", "phone", "from", "here"}
-    shape, parameter, phone = row["shape"], row.get("parameter"), row.get("phone", False)
-    if (set(row) - known or shape not in SHAPES or row["icon"] not in icons or not isinstance(phone, bool) or
-            (shape == "field" or phone) and not parameter or
-            "from" in row and (not parameter or phone) or
+    known = {"shape", "icon", "label", "url", "parameter", "prompt", "from", "here"}
+    shape, parameter = row["shape"], row.get("parameter")
+    if (set(row) - known or shape not in SHAPES or row["icon"] not in icons or
+            shape == "field" and not parameter or
+            "from" in row and not parameter or
             "here" in row and ("{lat}" not in row["here"] or "{lon}" not in row["here"] or
                                row["here"].count("{text}") != bool(parameter)) or
             any(not re.fullmatch("[a-z_]+", row[key]) for key in ("parameter", "from") if key in row)):
@@ -51,8 +48,6 @@ def action(row, origins, icons):
     fields = [f".shape = WEB_{shape.upper()}", f".icon = UI_ICON_{row['icon'].upper()}",
               f".label = {literal(row['label'])}", f".url = {literal(row['url'])}"]
     fields += [f".{key} = {literal(row[key])}" for key in ("parameter", "prompt", "from", "here") if key in row]
-    if phone:
-        fields.append(".phone = true")
     return "{ " + ", ".join(fields) + " }"
 
 
@@ -125,6 +120,6 @@ def icon_names(header=ICONS):
 if __name__ == "__main__":
     tools = json.loads((ROOT / "native/web/tools.json").read_text(encoding="utf-8"))
     print(compile_registry(tools, icon_names()))
-    for name in ("focus", "youtube", "youtube-ads", "whatsapp", "whatsapp-light", "film", "consent"):
+    for name in ("focus", "youtube", "youtube-ads", "film", "consent"):
         print(script(name))
     print(f"static const char web_consent_style[] __attribute__((unused)) = {json.dumps(consent_style())};")
