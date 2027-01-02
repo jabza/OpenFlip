@@ -268,6 +268,9 @@ static WebKitWebView *web;
 static char *portal;   // the saved page
 static int height = WEB_HEIGHT;
 static bool committed, painted, hidden;
+static int shown_rows;      // of the last picture that the shell got, 0 to send any
+static gint64 touched;      // when the owner did something last
+static void hurry(void);
 static struct web_keypad keypad;
 static guint slow_timer, input_watch, budget_timer, field_timer;
 static WebKitBackForwardListItem *first; // where the tool opened this page
@@ -491,6 +494,7 @@ static void show(bool visible)
 {
     if (hidden == !visible) return;
     hidden = !visible;
+    shown_rows = 0;
 #ifdef OPENFLIP_PLAYBACK
     webkit_web_view_set_is_muted(web, hidden);
 #endif
@@ -570,6 +574,7 @@ static bool command(const char *text)
     const char *value = text + 1;
     char *end;
     long number = strtol(value, &end, 10);
+    if (strchr("ovzd", *text)) shown_rows = 0;
     switch (*text) {
     case 'o':
         g_clear_object(&first);
@@ -633,7 +638,8 @@ static void tell_key(int key, uint32_t age)
     tell(g_strdup_printf("k%d %u", key, age));
 }
 
-// On a map 2, 4, 6 and 8 pull in what lies there, and * and # zoom.
+// On a map 2, 4, 6 and 8 pull in what lies there, 5 goes to where the phone is,
+// and * and # zoom. If the map fills the page, so do the arrows and OK.
 static struct { double x, y, dx, dy; int step; } drag;
 static gboolean drag_on(gpointer unused)
 {
@@ -747,6 +753,7 @@ static gboolean input(gint fd, GIOCondition condition, gpointer data)
     ssize_t n = receive(fd, (uint8_t *)packet, COMMAND_MAX);
     if (n < 0 && (errno == EAGAIN || errno == EWOULDBLOCK)) return G_SOURCE_CONTINUE;
     bool valid = false;
+    if (n > 0 && *packet != 'g') hurry();
     if (n == 1) {
         uint8_t key = (uint8_t)*packet;
         valid = permitted_key(key);
@@ -793,6 +800,7 @@ static bool blank_page(int rows)
     return true;
 }
 
+static uint16_t shown_frame[WEB_PIXELS];
 static void rendered(WPEView *view, WPEBuffer *buffer, gpointer data)
 {
     (void)view; (void)data;
@@ -804,17 +812,31 @@ static void rendered(WPEView *view, WPEBuffer *buffer, gpointer data)
     }
     if (!painted && online() && (!committed || (webkit_web_view_is_loading(web) && blank_page(h)))) return;
     painted = true;
+    // Many pages draw the same again and again. The phone has that already.
+    size_t size = (size_t)h * WEB_WIDTH * sizeof *frame;
+    if (!frame_rows && shown_rows == h && !memcmp(frame, shown_frame, size)) return;
+    memcpy(shown_frame, frame, size);
+    shown_rows = h;
     publish(STDIN_FILENO, h);
 }
 
-// The panels show about 15 frames a second. Hold the next buffer back, so
-// that an animated page cannot spend the CPU on pictures nobody sees. The
-// first change after a pause is never delayed.
-enum { FRAME_US = 50000 };
+// The panel shows about 20 pictures a second, and each one costs the processor
+// as much as a good deal of script. So WebKit gets the next buffer only when it
+// is time for another picture. That is soon after a key or while sound plays.
+// A page that loads, or moves by itself, has to do with fewer. The first change
+// after a pause is never delayed.
+enum { FRAME_US = 50000, LOADING_US = 250000, ALONE_US = 200000, TOUCHED_US = 1500000 };
 static gboolean (*present)(WPEView *, WPEBuffer *, const WPERectangle *, guint, GError **);
 static WPEBuffer *held;
 static guint pace_timer;
 static gint64 presented;
+
+static gint64 frame_gap(gint64 now)
+{
+    if (now - touched < TOUCHED_US || webkit_web_view_is_playing_audio(web)) return FRAME_US;
+    return webkit_web_view_is_loading(web) ? LOADING_US : ALONE_US;
+}
+
 static gboolean present_held(gpointer view)
 {
     g_autoptr(WPEBuffer) buffer = g_steal_pointer(&held);
@@ -827,14 +849,23 @@ static gboolean present_held(gpointer view)
 static gboolean present_paced(WPEView *view, WPEBuffer *buffer, const WPERectangle *damage,
                               guint count, GError **error)
 {
-    gint64 wait = presented + FRAME_US - g_get_monotonic_time();
+    gint64 now = g_get_monotonic_time(), wait = presented + frame_gap(now) - now;
     if (wait <= 0 && !pace_timer) {
-        presented = g_get_monotonic_time();
+        presented = now;
         return present(view, buffer, damage, count, error);
     }
     g_set_object(&held, buffer);
     if (!pace_timer) pace_timer = g_timeout_add((guint)(wait / 1000) + 1, present_held, view);
     return TRUE;
+}
+
+// Somebody presses a key, so show what comes of it at once.
+static void hurry(void)
+{
+    touched = g_get_monotonic_time();
+    if (!pace_timer) return;
+    g_source_remove(pace_timer);
+    present_held(surface());
 }
 
 // Where a dedicated tool may not go, the shell offers Browser. It has its own
@@ -1122,6 +1153,7 @@ static WebKitWebContext *new_context(void)
     webkit_memory_pressure_settings_set_conservative_threshold(memory, 0.5);
     webkit_memory_pressure_settings_set_strict_threshold(memory, 0.75);
     webkit_memory_pressure_settings_set_kill_threshold(memory, 1.0);
+    webkit_memory_pressure_settings_set_poll_interval(memory, 10);
     WebKitWebContext *context = g_object_new(WEBKIT_TYPE_WEB_CONTEXT, "memory-pressure-settings", memory, NULL);
     webkit_web_context_set_cache_model(context, WEBKIT_CACHE_MODEL_DOCUMENT_BROWSER);
     places = webkit_web_context_get_geolocation_manager(context);
@@ -1153,7 +1185,6 @@ static bool service_environment(void)
     struct __user_cap_header_struct header = { .version = _LINUX_CAPABILITY_VERSION_3 };
     struct __user_cap_data_struct caps[_LINUX_CAPABILITY_U32S_3];
     struct rlimit no_core = { 0, 0 };
-    webkit_memory_pressure_settings_set_poll_interval(memory, 10);
     if (getresuid(&uid, &euid, &suid) || !uid || uid != euid || uid != suid ||
         getresgid(&gid, &egid, &sgid) || !gid || gid != egid || gid != sgid ||
         syscall(SYS_capget, &header, caps) || setrlimit(RLIMIT_CORE, &no_core) ||
@@ -1222,6 +1253,8 @@ int main(int argc, char **argv)
     webkit_settings_set_javascript_can_open_windows_automatically(settings, FALSE);
     webkit_settings_set_javascript_can_access_clipboard(settings, FALSE);
     webkit_settings_set_enable_write_console_messages_to_stdout(settings, FALSE);
+    // One picture for each press instead of five on the way there.
+    webkit_settings_set_enable_smooth_scrolling(settings, FALSE);
     if (!web_acceleration(settings, dma)) return 1;
     // Visited pages are fetched again instead of being kept in memory.
     webkit_settings_set_enable_page_cache(settings, FALSE);
