@@ -311,7 +311,7 @@ static enum web_read_result web_update(struct foreground *w, struct phone *s)
 static bool open_trial(struct phone *s, struct foreground *w, const char *path, int64_t now, bool online)
 {
     if (s->page != HOME || s->closed || s->call || s->power.present == 0 ||
-        s->power.voltage_uv < 3400000 || power_above_design(&s->power)) return false;
+        s->power.voltage_uv < BATTERY_MIN_UV || power_above_design(&s->power)) return false;
     if (online) {
         s->page = TOOLS;
         s->selection = tool_find("browser");

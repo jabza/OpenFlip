@@ -32,6 +32,9 @@ bool qr_camera_color(const struct qr_camera *camera, uint16_t *dest, unsigned wi
 /* Borrowed contiguous grayscale QR bytes, valid until the next step or close.
  * Returns NULL if no QR frame has arrived. */
 const uint8_t *qr_camera_preview(const struct qr_camera *camera, unsigned *width, unsigned *height);
+/* Borrowed RGB565 view, brightened while scanning. Valid as above. Returns
+ * NULL for a camera without one, so fall back to the grayscale bytes. */
+const uint16_t *qr_camera_view(const struct qr_camera *camera, unsigned *width, unsigned *height);
 void qr_camera_close(struct qr_camera *camera);
 
 #endif

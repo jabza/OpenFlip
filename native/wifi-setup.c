@@ -236,8 +236,13 @@ static void choice(int y, bool focused, const char *text)
 
 void scan_content(const struct scanner *s, bool setup)
 {
+    static const char *const refused[] = {
+        [QR_WIFI_OTHER] = "This isn't a Wi-Fi code", [QR_WIFI_TYPE] = "OpenFlip needs WPA2 Wi-Fi",
+        [QR_WIFI_HIDDEN] = "Hidden Wi-Fi isn't supported", [QR_WIFI_NAME] = "Can't read the network name",
+        [QR_WIFI_PASSWORD] = "Can't read the password",
+    };
     const char *title = s->status == SCAN_UNAVAILABLE ? "Camera unavailable" :
-                        s->status == SCAN_INVALID ? (setup ? "Use a WPA2 Wi-Fi code" : "Unsupported QR code") :
+                        s->status == SCAN_INVALID ? (setup || s->reason != QR_WIFI_OTHER ? refused[s->reason] : "Unsupported QR code") :
                         s->status == SCAN_NETWORK ? (setup ? "Join this network?" : "Wi-Fi network") : NULL;
     if (title) label(8, 107, 224, LV_TEXT_ALIGN_CENTER, INK, title);
     if (s->status == SCAN_NETWORK) {

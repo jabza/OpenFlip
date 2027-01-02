@@ -1,0 +1,71 @@
+<!doctype html>
+<meta charset="utf-8">
+<meta http-equiv="Content-Security-Policy"
+      content="default-src 'none'; media-src blob:; script-src 'nonce-b3BlbmZsaXA='; style-src 'nonce-b3BlbmZsaXA='; form-action 'none'; base-uri 'none'">
+<meta name="viewport" content="width=device-width, initial-scale=1">
+<title>OpenFlip media</title>
+<style nonce="b3BlbmZsaXA=">
+  html { background: #101010 }
+  video { position: absolute; top: 0; left: 0; width: 240px; height: 144px }
+</style>
+<script nonce="b3BlbmZsaXA=">
+  // One second of four moving colour bars and Opus noise, made on the build PC.
+  const clip = Uint8Array.from(atob('@CLIP@'), c => c.charCodeAt(0));
+  const type = 'video/webm; codecs="vp8,opus"';
+  const event = (target, name) => new Promise((resolve, reject) => {
+    target.addEventListener(name, resolve, { once: true });
+    target.addEventListener('error', () => reject(new Error(name)), { once: true });
+  });
+  // The host reports the last step when a trial does not finish.
+  const step = name => { document.title = name; };
+  // Resolve only after the clip plays to its end at the rate of its own clock.
+  async function play(sound, source) {
+    const video = document.createElement('video');
+    video.playsInline = true;
+    video.muted = !sound;
+    document.body.replaceChildren(video);
+    const ended = event(video, 'ended');
+    // A video error must end the trial during any step, not only the last one.
+    const until = promise => Promise.race([promise, ended.then(() => promise)]);
+    const url = URL.createObjectURL(source);
+    step('load');
+    video.src = url;
+    try {
+      if (source instanceof MediaSource) {
+        await until(event(source, 'sourceopen'));
+        step('append');
+        const buffer = source.addSourceBuffer(type);
+        const added = event(buffer, 'updateend');
+        buffer.appendBuffer(clip);
+        await until(added);
+        source.endOfStream();
+      }
+      step('play');
+      await until(video.play());
+      step('ended');
+      await ended;
+      const quality = video.getVideoPlaybackQuality();
+      const ok = video.videoWidth === 240 && video.videoHeight === 144 &&
+        Math.abs(video.duration - 1) < 0.1 && video.currentTime > 0.9 && !video.error;
+      return `${ok ? 'ok' : 'bad'} ${quality.totalVideoFrames} ${quality.droppedVideoFrames}`;
+    } catch (error) {
+      const reason = video.error ? `${video.error.code} ${video.error.message}` : error.message;
+      return `bad ${document.title} ${error.name} ${reason}`;
+    } finally {
+      URL.revokeObjectURL(url);
+      video.remove();
+    }
+  }
+  const trials = {
+    formats: async () => {
+      const mp4 = 'video/mp4; codecs="avc1.42E01E,mp4a.40.2"';
+      const probe = document.createElement('video');
+      return [type, mp4].every(t => MediaSource.isTypeSupported(t) && probe.canPlayType(t))
+        ? 'ok' : 'bad types';
+    },
+    file: () => play(false, new Blob([clip], { type: 'video/webm' })),
+    stream: () => play(false, new MediaSource()),
+    sound: () => play(true, new Blob([clip], { type: 'video/webm' })),
+  };
+</script>
+<body></body>
