@@ -1181,7 +1181,9 @@ static void add_focus(WebKitWebView *view)
 {
     // Many sites hide where the focus is. Without a pointer that is all there
     // is to go by, so this outline wins over theirs, also inside frames.
-    static const char css[] = "[data-keypad],:focus-visible:not([role=listbox],[role=dialog],[role=menu],main){outline:3px solid #0a84ff!important;outline-offset:-1px!important}";
+    static const char css[] = "[data-keypad],:focus-visible:not([role=listbox],[role=dialog],[role=menu],main){outline:3px solid #0a84ff!important;outline-offset:-1px!important}"
+        // WebKit's bar beside a page fades out over a second, which took 20 pictures for each key that scrolled.
+        "::-webkit-scrollbar{display:none!important}";
     WebKitUserContentManager *content = webkit_web_view_get_user_content_manager(view);
     WebKitUserStyleSheet *sheet = webkit_user_style_sheet_new(css, WEBKIT_USER_CONTENT_INJECT_ALL_FRAMES,
                                                               WEBKIT_USER_STYLE_LEVEL_USER, NULL, NULL);

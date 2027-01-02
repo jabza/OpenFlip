@@ -177,7 +177,7 @@ The host doesn't work around a site that asks for a captcha or refuses to sign i
 
 Neither side trusts the other. The host checks each address against the tool again, and ends the session after a message that it doesn't know. The shell ignores pictures of any other size and text that is too long. The shell checks at most one frame that waits, so a busy page can't pile them up.
 
-Each picture costs the processor about as much as a good deal of script, so the host asks WebKit for few. For a second and a half after a key, and while sound plays, there are up to 20 in a second. A page that loads gets four, and one that moves by itself gets five. A picture that is the same as the last one isn't sent. WebKit's own smooth scrolling is off. The [highlight's script](#moving-around-a-page) glides in a few steps instead.
+Each picture costs the processor about as much as a good deal of script, so the host asks WebKit for few. For a second and a half after a key, and while sound plays, there are up to 20 in a second. A page that loads gets four, and one that moves by itself gets five. A picture that is the same as the last one isn't sent. WebKit's own smooth scrolling is off, and so is its scrollbar, which faded in and out for 20 pictures after each scroll. The [highlight's script](#moving-around-a-page) glides in a few steps instead.
 
 ## Films
 
