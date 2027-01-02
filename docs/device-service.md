@@ -1,7 +1,8 @@
 # The device service
 
 `openflip-device` is one process that owns the battery, the lights, the
-vibrator, sound routes, sleep, the memory card and the radio switches. The
+vibrator, sound routes, sleep, the memory card, the radio switches, the VPN and
+the location. The
 shell and `openflip-phone` ask it over D-Bus and open no device file of their
 own. If it crashes, systemd starts it again within a second. Clients read
 "unknown" in between.
@@ -13,6 +14,7 @@ own. If it crashes, systemd starts it again within a second. Clients read
 | Calls for C programs | [client.h](../native/device/client.h), with `client.c`, or `client-stub.c` where there is no system bus |
 | Calls inside the service | [module.h](../native/device/module.h). `internal.h` is for the files in the next row |
 | Battery, lights, sleep and off, card and free space | `battery.c`, `lights.c`, `power.c`, `storage.c` in [native/device](../native/device) |
+| Radios, VPN and location | [Connections](connectivity.md) |
 | Who may call what | [org.openflip.Device1.conf](../native/device/org.openflip.Device1.conf) |
 | Unit, memory card | `openflip-device.service`, `media-card.mount` and `60-openflip-device.rules` in the [handset root](../board/nokia-beatles/handset/rootfs/usr/lib) |
 | Build | `make -f scripts/native.mk device` |
@@ -86,23 +88,30 @@ set. It can't start a phone that is off.
 | Caller | May |
 | --- | --- |
 | root: the service and the shell | Everything |
-| group `openflip`, for `openflip-phone` | Read the state, lights, vibration, sound, call audio, wake time, inhibit |
+| user `openflip-phone` | Also switch radios (`Radio`, `SetRadio`) |
+| group `openflip`, for `openflip-phone` | Read the state, lights, vibration, sound, call audio, wake time, location, inhibit |
 | group `audio` | Read the state, volume, output, inhibit |
 | everybody else, such as web content | Nothing, not even the signals |
 
 `/var/lib/openflip/device/settings` has the kept settings, with the hotspot's
-password. Only root can read it. Passwords come over the bus or from standard
+password, which root alone can read back with `HotspotSettings`. VPN
+configurations are in `/var/lib/openflip/vpn`, the last place in
+`/var/lib/openflip/location`. Only root can read any of them. Passwords come over the bus or from standard
 input, never as an argument, and no message repeats them.
 
 ## Tests
 
     python3 -B tests/device-service.py
+    python3.12 -B tests/device-radio.py
+    python3.12 -B tests/device-vpn.py
+    python3.12 -B tests/device-location.py
     python3 -B tests/device-sleep.py --kernel zImage --root DIR
 
 The first builds the service with the address and undefined behaviour checks of
 gcc and runs it on a private bus with a made-up `/sys`. It needs
 `libsystemd-dev` and `dbus-daemon`, and root for the policy and the card. The
-second boots the handset kernel in QEMU and lets it really sleep and wake by
+next three do the same for the radios, the VPN and the location with a made-up
+systemd, ModemManager, kernel netlink and `curl`. The last boots the handset kernel in QEMU and lets it really sleep and wake by
 the alarm. `DIR` is an unpacked ARM root with busybox, D-Bus and libsystemd.
 
 ### On the phone
@@ -121,4 +130,8 @@ Run each line as root. Keep `journalctl -fu openflip-device` open beside it.
 | Call the phone while it sleeps, ten times | It rings every time, `woken by irq N smd-edge` |
 | `openflip-device inhibit` in one terminal, lid closed for a minute | `status` says `held: terminal`, and there is no `slept` line until Ctrl-C |
 | Put in a card, copy a file, pull the card out while it's open | `card 1` with sizes, then `card 0`. `/media/card` is empty and nothing hangs |
+| `openflip-device vpn add test < wg.conf`, `vpn on test`, Wi-Fi on | `vpn online` within 15 seconds, and `curl https://ifconfig.me` shows the server's address |
+| The same with a wrong server address in the file | `vpn failed`, and `curl` gets no answer at all |
+| `openflip-device set radio cellular on`, then `openflip-device location` under the open sky | A place within a few minutes, and `location off` in `status` after Ctrl-C |
+| Close the lid with `location` running | It still sleeps, and there are no wakes by `smd-edge` every second |
 | Leave it closed overnight | Count the `slept` lines and compare the battery. Many short sleeps point to a noisy wake source |

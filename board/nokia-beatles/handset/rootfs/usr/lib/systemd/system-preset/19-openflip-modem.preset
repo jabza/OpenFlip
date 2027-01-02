@@ -1,0 +1,2 @@
+# The modem's processor carries the sound. Its transmitter stays off.
+enable openflip-modem.service

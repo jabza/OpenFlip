@@ -15,7 +15,7 @@ for it, in the same format, so a restart continues with the same number.
 Set the normal measuring mode at boot as well. A restart in the middle of
 sleep could leave the sleep mode behind and no reading would ever come.
 
-Nothing here touches the charger. The health check keeps its 4.4 V limit.
+Nothing here touches the charger. The health check's limit is 4.405 V, as everywhere.
 
 Untested on the phone.
 Source: OpenFlip. Licence: GPL-2.0, as the files it changes.

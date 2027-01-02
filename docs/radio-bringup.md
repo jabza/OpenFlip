@@ -2,7 +2,7 @@
 
 Modem, mobile data, Wi-Fi, hotspot, Bluetooth, location and time on the TA-1168 (MSM8905, 512 MB). [Connectivity](connectivity.md) says what the owner gets and what an app can use.
 
-**State:** built, and tested without the phone. Wi-Fi alone has run on the phone in an [earlier RAM trial](wifi-handset-trial.md), with other programs around it. Everything else on this page has never met the hardware. Nothing here starts by itself.
+**State:** built, and tested without the phone. Wi-Fi alone has run on the phone in an [earlier RAM trial](wifi-handset-trial.md), with other programs around it. Everything else on this page has never met the hardware. Only the modem's processor starts with the phone, with its transmitter off, because it carries the sound.
 
 ## Who starts what
 
@@ -10,7 +10,8 @@ Modem, mobile data, Wi-Fi, hotspot, Bluetooth, location and time on the TA-1168 
 
 | Owner's switch | Unit | Pulls in |
 | --- | --- | --- |
-| Mobile network | `ModemManager.service` | `openflip-modem`, `openflip-rmtfs`, `openflip-firmware` |
+| none, it starts with the phone | `openflip-modem.service` | `openflip-rmtfs`, `openflip-firmware` |
+| Mobile network | `ModemManager.service` | |
 | Wi-Fi | `openflip-wifi.service` | `openflip-wcnss`, `openflip-firmware` |
 | Hotspot | `openflip-hotspot.service` | `openflip-wcnss`, `openflip-firmware` |
 | Bluetooth | `bluetooth.service` | `openflip-wcnss`, `openflip-firmware` |
@@ -28,13 +29,13 @@ The steps that are more than one command are in [radio.sh](../board/nokia-beatle
 4. `openflip-modem`: loads `qcom_q6v5_mss`, starts the processor, waits for QMI over QRTR and turns the transmitter off. If that fails it stops the processor again.
 5. `ModemManager`: before it starts, `radio.sh modem-ready` opens the BAM-DMUX data channel (without `wwan0` ModemManager finds no modem) and, if the firmware left it open, chooses the first SIM card with a phone application. ModemManager then turns the transmitter on.
 
-Stopping runs the other way: transmitter off, processor stopped, then rmtfs, so the modem's last writes arrive.
+Switching the mobile network off stops ModemManager and turns the transmitter off. The processor runs on for the sound. At shutdown it stops before rmtfs, so its last writes arrive. `openflip.modem=0` on the kernel command line leaves all of it off for a test.
 
 No program here sends, repeats or stores a SIM PIN. A locked card stays in the state "on" until the phone service unlocks it with what the owner typed.
 
 If the modem crashes, the kernel starts it again, but without its data channel. `openflip-device` notices that the modem is gone, stops the whole chain and starts it again, at most three times an hour.
 
-**Sound needs this processor too.** The audio DSP is part of the modem. A unit for sound has to require `openflip-modem.service`. It can do that in flight mode: the transmitter stays off until ModemManager turns it on. Between the start of the processor and step 4 the firmware decides by itself whether it transmits. Measure this (test 4 below).
+**Sound needs this processor too.** The audio DSP is part of the modem. So `openflip-modem.service` runs in flight mode too, and the transmitter stays off until ModemManager turns it on. Between the start of the processor and step 4 the firmware decides by itself whether it transmits. Measure this (test 4 below).
 
 ### Wi-Fi and Bluetooth
 

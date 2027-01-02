@@ -107,6 +107,43 @@ int class_each(struct device *d, const char *class, class_visit *visit, void *da
     return rc;
 }
 
+int file_write(const char *path, const void *data, size_t size, unsigned group, bool kept)
+{
+    char fresh[512];
+    if (snprintf(fresh, sizeof fresh, "%s.new", path) >= (int)sizeof fresh) return -ENAMETOOLONG;
+    unlink(fresh);
+    int fd = open(fresh, O_WRONLY | O_CREAT | O_EXCL | O_CLOEXEC | O_NOFOLLOW, 0600);
+    if (fd < 0) return -errno;
+    bool good = write(fd, data, size) == (ssize_t)size;
+    if (good && group) good = !fchown(fd, (uid_t)-1, group) && !fchmod(fd, 0640);
+    if (good && kept) good = !fsync(fd);
+    int error = good ? 0 : errno ? -errno : -EIO;
+    close(fd);
+    if (!error && rename(fresh, path)) error = -errno;
+    if (error) unlink(fresh);
+    return error;
+}
+
+ssize_t file_read(const char *path, char *out, size_t size)
+{
+    *out = 0;
+    int fd = open(path, O_RDONLY | O_CLOEXEC | O_NOFOLLOW);
+    if (fd < 0) return -errno;
+    ssize_t n = read(fd, out, size);
+    close(fd);
+    if (n < 0 || (size_t)n == size) {
+        *out = 0;
+        return n < 0 ? -EIO : -EFBIG;
+    }
+    out[n] = 0;
+    return n;
+}
+
+void kept_path(struct device *d, const char *name, char out[512])
+{
+    if (snprintf(out, 512, "%s/../%s", d->state_dir, name) >= 512) *out = 0;
+}
+
 /* ---- published values ---- */
 
 static int flush(sd_event_source *source, void *data)
@@ -129,6 +166,8 @@ static int flush(sd_event_source *source, void *data)
     if (rc < 0) note("state signal: %s", strerror(-rc));
     /* A call that ended or a cable that went may let the phone sleep now. */
     power_check(d);
+    vpn_check(d);
+    location_check(d);
     return 0;
 }
 

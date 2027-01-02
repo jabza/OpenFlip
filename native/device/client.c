@@ -43,9 +43,15 @@ static const struct { const char *key; size_t at; int min, max; } fields[] = {
     {AT(cellular), 0, DEVICE_FAILED}, {AT(hotspot), 0, DEVICE_FAILED},
     {AT(wifi_signal), 0, 100}, {AT(card), 0, 1}, {AT(card_free_mb), 0, INT_MAX},
     {AT(card_mb), 0, INT_MAX}, {AT(data_free_mb), 0, INT_MAX}, {AT(data_mb), 0, INT_MAX},
-    {AT(wake_reason), 0, INT_MAX},
+    {AT(wake_reason), 0, INT_MAX}, {AT(vpn), 0, DEVICE_FAILED}, {AT(location), 0, DEVICE_FAILED},
 };
 enum { FIELDS = sizeof fields / sizeof *fields };
+
+static const struct { const char *key; size_t at, size; } texts[] = {
+    {AT(wifi_name), sizeof ((struct device_state *)0)->wifi_name},
+    {AT(vpn_name), sizeof ((struct device_state *)0)->vpn_name},
+};
+enum { TEXTS = sizeof texts / sizeof *texts };
 
 /* A list is fetched once somebody has read it, and again after a signal as
  * long as they keep reading it. Nobody pays for a page that is closed. */
@@ -60,9 +66,12 @@ struct device_client {
     unsigned retry_s;
     bool failed, more, lists_changed;
     int64_t wake_at;            /* repeated to a restarted service */
-    struct list wifi, bluetooth;
+    bool locating;              /* as is this */
+    struct list wifi, bluetooth, vpn, place; /* place: a list of one */
     struct device_wifi networks[LIST];
     struct device_bluetooth peers[LIST];
+    struct device_vpn tunnels[LIST];
+    struct device_position position;
 };
 
 static uint64_t now_us(void)
@@ -79,7 +88,9 @@ static int *field(struct device_state *s, unsigned i)
 
 static bool same(struct device_state *a, struct device_state *b)
 {
-    if (a->connected != b->connected || strcmp(a->wifi_name, b->wifi_name)) return false;
+    if (a->connected != b->connected) return false;
+    for (unsigned i = 0; i < TEXTS; ++i)
+        if (strcmp((char *)a + texts[i].at, (char *)b + texts[i].at)) return false;
     for (unsigned i = 0; i < FIELDS; ++i)
         if (*field(a, i) != *field(b, i)) return false;
     return true;
@@ -113,9 +124,10 @@ static int apply(sd_bus_message *m, struct device_state *s)
                 if (!strcmp(key, fields[i].key))
                     *field(s, i) = value < fields[i].min || value > fields[i].max ?
                                    DEVICE_UNKNOWN : value;
-        } else if (!strcmp(type, "s") && !strcmp(key, "wifi_name")) {
+        } else if (!strcmp(type, "s")) {
             if ((rc = sd_bus_message_read(m, "v", "s", &text)) < 0) return rc;
-            copy_text(s->wifi_name, sizeof s->wifi_name, text);
+            for (unsigned i = 0; i < TEXTS; ++i)
+                if (!strcmp(key, texts[i].key)) copy_text((char *)s + texts[i].at, texts[i].size, text);
         } else if ((rc = sd_bus_message_skip(m, "v")) < 0) return rc;
         if ((rc = sd_bus_message_exit_container(m)) < 0) return rc;
     }
@@ -178,6 +190,40 @@ static int peers(sd_bus_message *m, void *data, sd_bus_error *error)
     return 0;
 }
 
+static int tunnels(sd_bus_message *m, void *data, sd_bus_error *error)
+{
+    (void)error;
+    struct device_client *c = data;
+    size_t n = 0;
+    const char *name;
+    int on;
+    c->vpn.pending = sd_bus_slot_unref(c->vpn.pending);
+    if (!from_owner(c, m) || sd_bus_message_is_method_error(m, NULL) > 0 ||
+        sd_bus_message_enter_container(m, 'a', "(sb)") < 0) return 0;
+    while (n < LIST && sd_bus_message_read(m, "(sb)", &name, &on) > 0) {
+        copy_text(c->tunnels[n].name, sizeof c->tunnels[n].name, name);
+        c->tunnels[n++].on = on;
+    }
+    c->vpn.count = n;
+    c->lists_changed = true;
+    return 0;
+}
+
+static int place(sd_bus_message *m, void *data, sd_bus_error *error)
+{
+    (void)error;
+    struct device_client *c = data;
+    struct device_position p = {0};
+    int valid;
+    c->place.pending = sd_bus_slot_unref(c->place.pending);
+    if (!c->locating || !from_owner(c, m) || sd_bus_message_is_method_error(m, NULL) > 0 ||
+        sd_bus_message_read(m, "bdddx", &valid, &p.latitude, &p.longitude, &p.accuracy, &p.time) <= 0) return 0;
+    c->position = p;
+    c->place.count = valid;
+    c->lists_changed = true;
+    return 0;
+}
+
 /* Never request activation: systemd starts the service, a client never does. */
 static int call(struct device_client *c, sd_bus_slot **slot, const char *member,
                 sd_bus_message_handler_t reply)
@@ -212,6 +258,12 @@ static int event(sd_bus_message *m, void *data, sd_bus_error *error)
     } else if (sd_bus_message_is_signal(m, DEVICE, "BluetoothDevicesChanged") > 0) {
         c->bluetooth.stale = true;
         if (c->bluetooth.wanted) fetch(c, &c->bluetooth, "BluetoothDevices", peers);
+    } else if (sd_bus_message_is_signal(m, DEVICE, "VpnChanged") > 0) {
+        c->vpn.stale = true;
+        if (c->vpn.wanted) fetch(c, &c->vpn, "VpnList", tunnels);
+    } else if (c->locating && sd_bus_message_is_signal(m, DEVICE, "PositionChanged") > 0) {
+        c->place.stale = true;
+        if (c->place.wanted) fetch(c, &c->place, "Position", place);
     }
     return 0;
 }
@@ -247,7 +299,8 @@ static int snapshot(sd_bus_message *m, void *data, sd_bus_error *error)
     }
     c->value = s;
     c->retry_s = 0;
-    c->wifi.stale = c->bluetooth.stale = true;
+    c->wifi.stale = c->bluetooth.stale = c->vpn.stale = c->place.stale = true;
+    if (c->locating) request(c, "Location", "b", 1);
     if (c->wake_at) request(c, "WakeAt", "t", (uint64_t)c->wake_at);
     return 0;
 }
@@ -257,8 +310,10 @@ static void forget(struct device_client *c)
     c->pending = sd_bus_slot_unref(c->pending);
     c->wifi.pending = sd_bus_slot_unref(c->wifi.pending);
     c->bluetooth.pending = sd_bus_slot_unref(c->bluetooth.pending);
-    if (c->wifi.count || c->bluetooth.count) c->lists_changed = true;
-    c->wifi = c->bluetooth = (struct list){0};
+    c->vpn.pending = sd_bus_slot_unref(c->vpn.pending);
+    c->place.pending = sd_bus_slot_unref(c->place.pending);
+    if (c->wifi.count || c->bluetooth.count || c->vpn.count || c->place.count) c->lists_changed = true;
+    c->wifi = c->bluetooth = c->vpn = c->place = (struct list){0};
     c->owner[0] = 0;
     c->value = DEVICE_STATE_UNKNOWN;
 }
@@ -489,18 +544,83 @@ bool device_bluetooth_forget(struct device_client *c, const char *address)
     return address && request(c, "BluetoothForget", "s", address);
 }
 
+size_t device_vpn_list(struct device_client *c, struct device_vpn *out, size_t max)
+{
+    if (!c) return 0;
+    c->vpn.wanted = true;
+    if (c->vpn.stale) fetch(c, &c->vpn, "VpnList", tunnels);
+    size_t n = c->vpn.count < max ? c->vpn.count : max;
+    if (n) memcpy(out, c->tunnels, n * sizeof *out);
+    return n;
+}
+
+bool device_vpn_add(struct device_client *c, const char *name, const char *config)
+{
+    return name && config && request(c, "VpnAdd", "ss", name, config);
+}
+
+bool device_vpn_switch(struct device_client *c, const char *name, bool on)
+{
+    return name && request(c, "VpnSwitch", "sb", name, (int)on);
+}
+
+bool device_vpn_forget(struct device_client *c, const char *name)
+{
+    return name && request(c, "VpnForget", "s", name);
+}
+
+bool device_location(struct device_client *c, bool on)
+{
+    if (!c) return false;
+    /* Kept here like the wake time. */
+    c->locating = on;
+    c->place.stale = true;
+    if (!on) c->place.count = 0;
+    return !c->value.connected || request(c, "Location", "b", (int)on);
+}
+
+bool device_position(struct device_client *c, struct device_position *out)
+{
+    if (!c || !c->locating) return false;
+    c->place.wanted = true;
+    if (c->place.stale) fetch(c, &c->place, "Position", place);
+    if (c->place.count) *out = c->position;
+    return c->place.count;
+}
+
+
+/* Both calls that wait for their reply. */
+static sd_bus_message *wait_reply(struct device_client *c, const char *member, const char *text)
+{
+    sd_bus_message *m = NULL, *reply = NULL;
+    if (!c || !c->bus || !c->value.connected) return NULL;
+    if (sd_bus_message_new_method_call(c->bus, &m, c->owner, PATH, DEVICE, member) >= 0 &&
+        sd_bus_message_set_auto_start(m, false) >= 0 &&
+        (!text || sd_bus_message_append(m, "s", text) >= 0)) sd_bus_call(c->bus, m, 200000, NULL, &reply);
+    sd_bus_message_unref(m);
+    return reply;
+}
+
+bool device_hotspot_read(struct device_client *c, char name[33], char password[64])
+{
+    const char *n, *p;
+    name[0] = password[0] = 0;
+    sd_bus_message *reply = wait_reply(c, "HotspotSettings", NULL);
+    bool got = reply && sd_bus_message_sensitive(reply) >= 0 && sd_bus_message_read(reply, "ss", &n, &p) > 0;
+    if (got) {
+        copy_text(name, 33, n);
+        copy_text(password, 64, p);
+    }
+    sd_bus_message_unref(reply);
+    return got;
+}
+
 int device_inhibit(struct device_client *c, const char *why)
 {
-    if (!c || !c->bus || !c->value.connected) return -1;
-    sd_bus_message *m = NULL, *reply = NULL;
+    sd_bus_message *reply = wait_reply(c, "Inhibit", why ? why : "");
     int fd = -1, held = -1;
-    if (sd_bus_message_new_method_call(c->bus, &m, c->owner, PATH, DEVICE, "Inhibit") >= 0 &&
-        sd_bus_message_set_auto_start(m, false) >= 0 &&
-        sd_bus_message_append(m, "s", why ? why : "") >= 0 &&
-        sd_bus_call(c->bus, m, 200000, NULL, &reply) >= 0 &&
-        sd_bus_message_read(reply, "h", &fd) > 0)
+    if (reply && sd_bus_message_read(reply, "h", &fd) > 0)
         held = fcntl(fd, F_DUPFD_CLOEXEC, 3);   /* the message closes its own copy */
     sd_bus_message_unref(reply);
-    sd_bus_message_unref(m);
     return held;
 }

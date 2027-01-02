@@ -64,7 +64,6 @@ struct device_position {
     double latitude, longitude;     /* degrees, WGS 84 */
     double accuracy;                /* metres, 68 percent */
     int64_t time;                   /* when it was measured, Unix seconds */
-    bool satellites;                /* false: from radio masts and Wi-Fi nearby */
 };
 
 struct device_client;
@@ -114,8 +113,9 @@ bool device_vpn_add(struct device_client *, const char *name, const char *config
 bool device_vpn_switch(struct device_client *, const char *name, bool on);         /* kept */
 bool device_vpn_forget(struct device_client *, const char *name);
 
-/* Ask the owner first. Satellites and lookups run only while somebody wants
- * the position, and end when this client switches it off or goes away. */
+/* Ask the owner first. The receiver runs only while somebody wants the
+ * position, and stops when this client switches it off or goes away. It needs
+ * open sky and can take minutes. No online service is asked. */
 bool device_location(struct device_client *, bool on);
 /* The latest position, also the last known one right after switching it on.
  * False when there is none. Look again whenever device_update returns true. */

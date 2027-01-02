@@ -62,5 +62,19 @@ int bluetooth_pair(struct device *, const char *address);
 int bluetooth_connect(struct device *, const char *address, bool connect);
 int bluetooth_forget(struct device *, const char *address);
 
+int vpn_start(struct device *);       /* vpn.c: one WireGuard tunnel */
+void vpn_check(struct device *);      /* the network may have come, gone or changed */
+int vpn_list(struct device *, sd_bus_message *reply); /* appends a(sb): name on */
+int vpn_add(struct device *, const char *name, const char *config, char why[96]); /* -EINVAL explains itself */
+int vpn_switch(struct device *, const char *name, bool on);
+int vpn_forget(struct device *, const char *name);
+
+int location_start(struct device *);  /* location.c */
+void location_check(struct device *); /* the network, the modem or a wish may have changed */
+void location_pause(struct device *, bool); /* before sleep, and after it */
+void location_stop(struct device *);
+int location_want(struct device *, sd_bus_message *caller, bool on);
+int location_position(struct device *, sd_bus_message *caller, sd_bus_message *reply); /* appends bdddx */
+
 /* Modules announce a changed list without putting it in the state. */
-void emit_changed(struct device *, const char *signal); /* WifiNetworksChanged, BluetoothDevicesChanged */
+void emit_changed(struct device *, const char *signal); /* such as WifiNetworksChanged */

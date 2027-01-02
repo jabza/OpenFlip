@@ -1,11 +1,14 @@
-# The modem processor. ModemManager pulls it in for the mobile network, and
-# sound needs it too, because the sound DSP is part of it. It starts with
-# its transmitter off. It goes away when nobody needs it any more.
+# The modem processor. ModemManager needs it for the mobile network and GPS,
+# and sound needs it, because the sound DSP is part of it. It starts with the
+# phone, its transmitter off. openflip.modem=0 on the kernel command line
+# leaves it off for a test boot, and then there is no sound either.
 [Unit]
 Description=Modem processor
 Requires=openflip-firmware.service openflip-rmtfs.service
-After=openflip-firmware.service openflip-rmtfs.service
-StopWhenUnneeded=yes
+ConditionKernelCommandLine=!openflip.modem=0
+# multi-user.target only wants this unit, so a failure stops nothing. With
+# its name here it also doesn't wait for this, up to 90 seconds.
+After=openflip-firmware.service openflip-rmtfs.service multi-user.target
 
 [Service]
 Type=oneshot
@@ -15,3 +18,6 @@ ExecStart=/bin/sh /usr/libexec/openflip/radio.sh modem-start
 ExecStopPost=/bin/sh /usr/libexec/openflip/radio.sh modem-stop
 TimeoutStartSec=90
 TimeoutStopSec=30
+
+[Install]
+WantedBy=multi-user.target
