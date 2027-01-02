@@ -1204,6 +1204,22 @@ static bool service_environment(void)
     return true;
 }
 
+// Each of these starts one more web process beside the page's, and a tool has one
+// page and no windows. Service workers keep copies for offline use and wake for
+// notifications, which the host refuses. The opener policy parts a page from the
+// window that opened it.
+static void stay_small(WebKitSettings *settings)
+{
+    static const char *const off[] = { "ServiceWorkers", "CrossOriginOpenerPolicy", NULL };
+    WebKitFeatureList *all = webkit_settings_get_all_features();
+    for (gsize i = 0; i < webkit_feature_list_get_length(all); i++) {
+        WebKitFeature *feature = webkit_feature_list_get(all, i);
+        if (g_strv_contains(off, webkit_feature_get_identifier(feature)))
+            webkit_settings_set_feature_enabled(settings, feature, FALSE);
+    }
+    webkit_feature_list_unref(all);
+}
+
 static void identify(WebKitSettings *settings)
 {
     struct utsname name;
@@ -1260,6 +1276,7 @@ int main(int argc, char **argv)
     if (!web_acceleration(settings, dma)) return 1;
     // Visited pages are fetched again instead of being kept in memory.
     webkit_settings_set_enable_page_cache(settings, FALSE);
+    stay_small(settings);
     g_autoptr(WebKitWebContext) context = new_context();
     g_autoptr(WebKitWebView) view = g_object_new(WEBKIT_TYPE_WEB_VIEW, "display", display,
         "web-context", context, "network-session", session, "settings", settings, NULL);
