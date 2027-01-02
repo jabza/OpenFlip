@@ -182,17 +182,10 @@ class InstallPhone(unittest.TestCase):
             (backup / 'kaios/etc/firmware/venus.mbn').write_bytes(contents)
             (backup / 'system.bin').unlink(missing_ok=True)
             subprocess.run(['mkfs.ext4', '-q', '-d', backup / 'kaios', backup / 'system.bin', '8M'], check=True, capture_output=True)
-            (backup / 'SHA256SUMS').write_text(f'{"0" * 64}  modem.bin\n'
-                                               f'{sha256((backup / "system.bin").read_bytes()).hexdigest()}  system.bin\n')
 
         empty = data.read_bytes()
         save(b'something else' * 1000)
         with self.assertRaisesRegex(ValueError, 'No /etc/firmware/venus.mbn'):
-            install.video_firmware(backup, data)
-        save(firmware)
-        with (backup / 'system.bin').open('r+b') as f:
-            f.write(b'x')
-        with self.assertRaisesRegex(ValueError, 'damaged'):
             install.video_firmware(backup, data)
         self.assertEqual(data.read_bytes(), empty)
         save(firmware)
@@ -202,6 +195,31 @@ class InstallPhone(unittest.TestCase):
             about = subprocess.run(['debugfs', '-R', f'stat {name}', data], capture_output=True, text=True).stdout
             self.assertRegex(about, kind)
             self.assertRegex(about, r'User: +0 +Group: +0 ')
+
+    def test_backup_is_checked_whole(self):
+        backup = self.out / 'backup'
+        backup.mkdir()
+        parts = (2, 'tunning', 8192), (3, 'modemst1', 4096)
+        contents = {name + '.bin': os.urandom(size) for _, name, size in parts}
+
+        def check():
+            with redirect_stdout(StringIO()) as said:
+                install.check_backup(backup, parts)
+            return said.getvalue()
+
+        for name, data in contents.items():
+            (backup / name).write_bytes(data)
+        (backup / 'SHA256SUMS').write_text(''.join(f'{sha256(data).hexdigest()}  {name}\n' for name, data in contents.items()))
+        self.assertIn('tunning, modemst1', check())
+        (backup / 'tunning.bin').write_bytes(contents['tunning.bin'][:-1] + bytes([contents['tunning.bin'][-1] ^ 1]))
+        with self.assertRaisesRegex(ValueError, 'checksum'):
+            check()
+        (backup / 'tunning.bin').write_bytes(contents['tunning.bin'][:-1])
+        with self.assertRaisesRegex(ValueError, 'size'):
+            check()
+        (backup / 'tunning.bin').unlink()
+        with self.assertRaises(FileNotFoundError):
+            check()
 
     def test_installing_again_can_keep_the_data(self):
         install.main(['write', str(self.out), '--keep-data'])

@@ -16,17 +16,20 @@ tried it on the phone. Change a row only with the date and commit of the test.
 | Battery temperature, and charging by it | | Phone ⁵ ⁶ ⁷, the temperature: 20 to 29 °C in use. Charging by it: computer | [Heat](power.md#heat) |
 | Battery voltage and percent | Phone, voltage | Phone ¹: 98 percent at 4.35 V. Nobody has compared the percentage yet | [Gauge](battery-gauge.md) |
 | Charging | Phone | Computer | [Gauge](battery-gauge.md) |
-| Wi-Fi | Phone, WPA2 | Phone ¹ ², WPA2. Finds networks at the first start ² ³, online again 2 to 5 seconds after off and on ² ⁷. Hotspot ⁷: on after a second with its address and rules, nobody has joined it yet. 0.1 to 1.1 MB a second at -70 dBm ⁷. WPA3: computer | [Connections](connectivity.md) |
+| Wi-Fi | Phone, WPA2 | Phone ¹ ², WPA2. Finds networks at the first start ² ³, online again 2 to 5 seconds after off and on ² ⁷. Hotspot ⁷ ⁸: on after a second with its address and rules, nobody has joined it yet. 0.1 to 1.1 MB a second at -70 dBm ⁷, 2.2 MB another time ⁸. WPA3: computer | [Connections](connectivity.md) |
 | Camera | Phone | Phone ²: 15.7 pictures a second, and ⁴ without the cut that the picture had before | [Speed](speed.md) |
 | QR codes | Phone | Computer | [QR reader](../native/qr/README.md) |
 | Key lights, brightness | | Phone ¹. Off together with the screen ² | [Device service](device-service.md) |
 | Torch, vibrator | | Phone: torch ³ by the side button, also with the phone closed ⁴. Vibrator ⁴ | [Device service](device-service.md) |
-| Sleep, wake by lid, key, alarm, call | | Phone ⁴: slept for three minutes and woke by the lid, and by the side button for cover and torch. ⁵ It slept until the clock's alarm, two minutes later. Call: computer | [Battery life](power.md) |
-| Loudspeaker, earpiece, headphones, microphone | | Computer | [Sound](handset-audio.md) |
-| Modem, calls, texts, mobile data | | Computer | [Radio](radio-bringup.md) |
-| Bluetooth headphones, Hue lights | | Phone ⁶ ⁷: on within a second, and finds devices, with Wi-Fi beside it. Pairing, sound and lights: computer | [Connections](connectivity.md), [Lights](hue.md) |
+| Sleep, wake by lid, key, alarm, call | | Phone ⁴: slept for three minutes and woke by the lid, and by the side button for cover and torch. ⁵ It slept until the clock's alarm, two minutes later. ⁸ It sleeps with a cable in, once its side of USB is off. Call: computer | [Battery life](power.md) |
+| Loudspeaker, microphone | | Phone ⁹: tones, ring tones and volume, heard by people and by its own microphone | [Sound](handset-audio.md) |
+| Earpiece | | Phone ⁹: plays, loud enough and clear at the ear with the loudest call volume | [Sound](handset-audio.md) |
+| Headphones | | Computer | [Sound](handset-audio.md) |
+| Modem | | Phone ¹⁰, without a SIM card and with its transmitter off: starts in 2.7 seconds, lets the phone sleep, and its calibration stayed the same. Five starts and four stops without a crash | [Radio](radio-bringup.md) |
+| Calls, texts, mobile data | | Computer. Phone ⁹: packets for mobile data reach the modem | [Radio](radio-bringup.md) |
+| Bluetooth headphones, Hue lights | | Phone ⁶ ⁷ ⁸: on within a second, and finds devices, with Wi-Fi beside it. Pairing, sound and lights: computer | [Connections](connectivity.md), [Lights](hue.md) |
 | Location by satellites | | Computer | [Connections](connectivity.md) |
-| VPN | | Failed ⁷: no tunnel, and traffic went around it. Mended since, in the emulator | [Connections](connectivity.md) |
+| VPN | | Phone ⁸: makes a tunnel, and nothing goes around one without a server. ⁷ It did nothing before. A real server: emulator | [Connections](connectivity.md) |
 | Memory card | | Computer | [Device service](device-service.md) |
 | Browser | | Phone ³: the search page 2.8 seconds after Go, drawn by the processor | [Browser memory](browser-memory.md) |
 | Graphics chip | | Phone ⁴: passed its check and drew the browser's pages. YouTube stopped after two seconds for another reason | [Adreno 304](../board/nokia-beatles/gpu/README.md) |
@@ -55,6 +58,17 @@ off. Memory was compressed with zstd, up to 512 MB.
 with the graphics chip and the modem off. [The phone tried itself](#the-phone-tries-itself):
 30 parts passed. It also came back by itself from a crash of the shell, the phone service
 and the device service, each within 4 seconds.
+
+⁸ A RAM test on 2 January 2027 with commit `6f481d0`, without a browser and with the modem
+off. The phone tried itself: 34 parts passed and none failed.
+
+⁹ A RAM test on 2 January 2027 with commit `914a4bd`, without a browser, without a SIM card
+and with the modem's transmitter off. 15 parts passed. The four that failed were
+faults of the test.
+
+¹⁰ The same with commit `7240572`. 24 parts passed. One failed: a warning of the kernel about
+the codec's clock at the modem's second start. Sound worked. The emulator shows the same
+warning and that it is mended.
 
 ## The first tests of the image
 
@@ -149,8 +163,41 @@ gone without it, so look at the journal afterwards.
 for exactly this test. On an installed phone the modem's firmware writes to its own
 partitions. In a RAM test it can't: its changes stay in memory and the kernel refuses
 every write to the phone's storage. It needs an image that was built with `--modem`,
-where somebody starts the modem by hand. `phone-check.sh modem` does that three times,
-plays a tone, hears it with the phone's own microphone, and compares the modem's
-partitions with how they were. Then follow the
-[radio tests](radio-bringup.md#tests-on-the-phone) from step 4 and the
+where somebody starts the modem by hand.
+
+**First without a SIM card, and nothing transmits.** Without one a phone only listens
+([3GPP TS 23.122](https://www.etsi.org/deliver/etsi_TS/123100_123199/123122/15.05.00_60/ts_123122v150500p.pdf),
+clause 3.5), and ours switches the transmitter off as soon as the modem answers. What would
+switch it on again, ModemManager, doesn't start in a RAM test before somebody did `touch
+/run/openflip-may-transmit`, the Settings can't either. That needs a yes of its own.
+
+```sh
+sh /usr/libexec/openflip/phone-check.sh modem
+```
+
+In about five minutes it starts the modem three times, and stops it at once if there is a
+SIM card or the transmitter isn't off. It plays tones from the loudspeaker and the earpiece,
+hears them with the phone's own microphone, sends a few packets on the way for mobile data,
+which end in the modem, sleeps for a while with the modem on, and compares the modem's partitions with how they were. For the sleep the cable goes quiet. Put the phone down open, in a quiet room. Nobody has to be there.
+
+**Then on air, still without a SIM card**, if the owner said yes to transmitting. Put the
+phone on a window sill, as it listens for satellites for up to three minutes:
+
+```sh
+touch /run/openflip-may-transmit
+sh /usr/libexec/openflip/phone-check.sh air
+```
+
+In about eight minutes ModemManager finds the modem, the modem looks for masts and says how
+well it hears them, the receiver for satellites counts them, flight mode goes on and off, and
+the phone sleeps beside all of it. Without a card a phone may only listen and make emergency
+calls. The check makes no call and sends nothing, and shows neither the networks' names nor
+the place. It goes on air only after the modem said that every slot is empty. With a card, or
+without an answer about it, it stops the modem (`python3 -B tests/phone-check-air.py` proves
+that with a made-up modem).
+
+With a card the phone joins the network, and that has an effect outside: texts that wait for
+the owner arrive in the test and are gone with it. So tell the owner first.
+
+Then follow the [radio tests](radio-bringup.md#tests-on-the-phone) from step 4 and the
 [sound tests](handset-audio.md).

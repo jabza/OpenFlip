@@ -2,7 +2,7 @@
 #include <stdlib.h>
 #include <string.h>
 
-enum { FILES = 16 };
+enum { FILES = 32 };
 static struct file { char name[FILE_NAME]; void *data; int size; } files[FILES];
 
 bool file_named(const char *name) { return *name && *name != '.' && strlen(name) < FILE_NAME && !strchr(name, '/'); }

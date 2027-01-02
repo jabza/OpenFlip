@@ -12,6 +12,7 @@ import shutil
 import subprocess
 import sys
 import tempfile
+import threading
 import time
 import unittest
 
@@ -59,6 +60,7 @@ case "$*" in
     *--uim-change-provisioning*) sed "s/GW:   session doesn't exist/GW:   slot '2', application '2'/" \
         "$SIDE/card" > "$SIDE/card.new"; mv "$SIDE/card.new" "$SIDE/card" ;;
     *--dpm-open-port*) mkdir -p "$OPENFLIP_SYS/class/net/wwan0" ;;
+    *--dms-get-operating-mode) printf "[qrtr://0] Operating mode retrieved:\\n\\tMode: 'online'\\n\\tHW restricted: 'no'\\n" ;;
     *--dms-set-operating-mode=*) [ ! -e "$SIDE/loud" ] || exit 1 ;;
 esac
 """
@@ -95,7 +97,8 @@ class Script(unittest.TestCase):
                "OPENFLIP_SYS": str(self.sys), "OPENFLIP_FACTORY": str(self.factory),
                "OPENFLIP_FIRMWARE": str(self.top / "fw"), "OPENFLIP_WIFI": str(self.wifi),
                "OPENFLIP_ETC": str(OVERLAY / "etc"), "OPENFLIP_PROC": str(self.top / "proc"),
-               "OPENFLIP_TRIES": "2", "OPENFLIP_WARM": str(self.top / "warm")}
+               "OPENFLIP_TRIES": "2", "OPENFLIP_WARM": str(self.top / "warm"),
+               "OPENFLIP_RMTFS": str(self.top / "rmtfs"), "RUNTIME_DIRECTORY": str(self.top / "run")}
         done = subprocess.run(["sh", SCRIPT, step], env=env, capture_output=True, text=True, timeout=20)
         self.assertEqual(done.returncode == 0, good, done.stderr)
         return done.stdout + done.stderr
@@ -120,10 +123,27 @@ class Script(unittest.TestCase):
         shutil.rmtree(image)
         self.run_step("firmware", good=False)
 
+    def test_the_factorys_copy_stays_as_it_is(self):
+        real, served = self.top / "rmtfs", self.top / "run"
+        real.mkdir()
+        served.mkdir()
+        names = ("modemst1", "modemst2", "fsg", "fsc", "tunning")
+        for name in names:
+            (real / name).write_text(name)
+        for _ in range(2):                                  # again after the service restarted
+            self.run_step("modem-storage")
+            self.assertEqual(sorted(p.name for p in served.iterdir()), sorted(names))
+            self.assertEqual((served / "tunning").read_text(), "tunning")
+            for name in names:
+                (served / name).write_text("the modem's")
+        self.assertEqual([(real / name).read_text() for name in names], ["the modem's"] * 4 + ["tunning"])
+        (real / "tunning").unlink()
+        self.run_step("modem-storage", good=False)
+
     def test_modem_starts_silent_and_stops(self):
         self.run_step("modem-start")
         self.assertEqual((self.rproc / "state").read_text(), "start\n")
-        self.assertEqual(self.lines(), ["modprobe qcom_q6v5_mss", "qmicli --silent -d qrtr://0 --dms-noop",
+        self.assertEqual(self.lines(), ["modprobe qcom_q6v5_mss", "qmicli --silent -d qrtr://0 --dms-get-operating-mode",
                                         "qmicli --silent -d qrtr://0 --dms-set-operating-mode=low-power"])
         (self.rproc / "state").write_text("running\n")
         self.run_step("modem-stop")
@@ -131,6 +151,37 @@ class Script(unittest.TestCase):
         (self.rproc / "state").write_text("crashed\n")
         self.run_step("modem-stop")
         self.assertEqual((self.rproc / "state").read_text(), "crashed\n")
+
+    def test_program_that_holds_the_sound_of_a_stopped_modem(self):
+        """The kernel starts a crashed modem again once the last program let go."""
+        held = subprocess.Popen(["sleep", "60"])
+        other = subprocess.Popen(["sleep", "60"])
+        self.addCleanup(other.wait)
+        self.addCleanup(other.kill)
+        self.addCleanup(held.kill)
+        self.tool("sleep", "#!/bin/sh\nexec /bin/sleep 0.05\n")
+        self.tool("ls", f"""#!/bin/sh
+cat <<END
+/proc/{other.pid}/fd:
+total 0
+crw-rw-rw-    1 root     root        1,   3 Jan  1 23:35 0
+-rw-r--r--    1 root     root          116, Jan  1 23:35 1
+
+/proc/{held.pid}/fd:
+total 0
+crw-rw-rw-    1 root     root        1,   3 Jan  1 23:35 0
+crw-rw----    1 root     audio     116,  16 Jan  1 23:35 7
+crw-rw----    1 root     audio     116,  33 Jan  1 23:35 8
+END
+""")
+        (self.rproc / "state").write_text("crashed\n")
+        kernel = threading.Thread(target=lambda: (held.wait(), (self.rproc / "state").write_text("running\n")))
+        kernel.start()
+        self.assertIn("kept the sound", self.run_step("modem-stop"))
+        kernel.join()
+        self.assertEqual(held.returncode, -9)
+        self.assertIsNone(other.poll())
+        self.assertEqual((self.rproc / "state").read_text(), "stop\n")
 
     def test_modem_that_stays_loud_or_mute_is_an_error(self):
         (self.side / "loud").touch()
@@ -278,10 +329,11 @@ class System(unittest.TestCase):
         self.assertEqual(sorted(re.findall(r"^DeviceAllow=(\S+) rw$", unit, re.M)), [
             "/dev/qcom_rmtfs_mem1", "/dev/rmtfs/fsc", "/dev/rmtfs/fsg", "/dev/rmtfs/modemst1", "/dev/rmtfs/modemst2"])
         self.assertIn("DevicePolicy=closed", unit)
-        self.assertRegex(unit, r"(?m)^ExecStart=/usr/bin/rmtfs -P -o /dev/rmtfs$")
+        self.assertEqual(re.findall(r"^DeviceAllow=(\S+) r$", unit, re.M), ["/dev/rmtfs/tunning"])
+        self.assertRegex(unit, r"(?m)^ExecStart=/usr/bin/rmtfs -P -o /run/openflip-rmtfs$")
         rules = (OVERLAY / "usr/lib/udev/rules.d/61-openflip-radio.rules").read_text()
         named = dict(re.findall(r'ATTRS\{type\}=="MMC", ENV\{ID_PART_ENTRY_NAME\}=="([^"]+)", SYMLINK\+="(\w+)/', rules))
-        self.assertEqual(named, {"modem|persist": "factory", "modemst1|modemst2|fsg|fsc": "rmtfs"})
+        self.assertEqual(named, {"modem|persist": "factory", "modemst1|modemst2|fsg|fsc|tunning": "rmtfs"})
         self.assertEqual(rules.count("SYMLINK"), 2)
         for name, options in (("modem", "ro,nosuid,nodev,noexec"), ("persist", "ro,noload,nosuid,nodev,noexec")):
             self.assertIn(f"\nOptions={options}", (UNITS / f"run-factory-{name}.mount").read_text())

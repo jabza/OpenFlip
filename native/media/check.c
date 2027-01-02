@@ -1,8 +1,10 @@
-// openflip-media --self-test: asks a second, confined one of itself for a page and its
+// openflip-media --self-test [FILE...]: asks a second, confined one of itself for a page and its
 // words. It shows that the kernel lets it do all it needs, which a PC can't tell.
 #define _GNU_SOURCE
 #include "link.h"
 #include "check.h"
+#include "read.h"
+#include <fcntl.h>
 #include <poll.h>
 #include <stdio.h>
 #include <string.h>
@@ -18,6 +20,14 @@ static const char page[] =
     "BT /F 20 Tf 20 280 Td (It works) Tj ET 1 0 0 rg 20 20 200 100 re f 0 0 1 RG 0 0 m 9 9 l S\nendstream endobj\n"
     "trailer<</Size 6/Root 1 0 R>>\n%%EOF\n";
 
+static const char letter[] = "<!doctype html><p style=\"font-family:serif\">Gr\xc3\xb6\xc3\x9f" "e <b>1</b>";
+
+static const struct { double value; const char *format, *seen; bool comma; } numbers[] = {
+    { 2.5, "", "2.5", false }, { 2.5, "General", "2,5", true }, { 1250, "#,##0.00", "1.250,00", true }, { -1250, "#,##0.00;[Red](#,##0.00)", "(1,250.00)", false },
+    { .256, "0%", "26%", false }, { 46024, "yyyy\\-mm\\-dd", "2026-01-02", false }, { 46024.5, "dd/mm/yy hh:mm", "02/01/26 12:00", false },
+    { 1234567, "0.00E+00", "1.23E+06", false }, { 7, "000", "007", false }, { 12.5, "#,##0.00\\ \"kr\"", "12.50 kr", false }, { 0, "0;-0;\"none\"", "none", false }
+};
+
 static long now_us(void)
 {
     struct timespec t;
@@ -25,10 +35,10 @@ static long now_us(void)
     return t.tv_sec * 1000000L + t.tv_nsec / 1000;
 }
 
-static bool ask(int line, enum media_what what, int beside, struct media_answer *a)
+static bool ask(int line, enum media_what what, int beside, enum media_hint hint, struct media_answer *a)
 {
     static uint32_t number;
-    struct media_ask q = { .number = ++number, .what = what, .zoom = 1, .w = 240, .h = 320 };
+    struct media_ask q = { .number = ++number, .what = what, .hint = (uint8_t)hint, .zoom = 1, .w = 240, .h = 320 };
     union { struct cmsghdr head; char room[CMSG_SPACE(sizeof(int))]; } extra = {0};
     struct iovec from = { &q, sizeof q };
     struct msghdr packet = { .msg_iov = &from, .msg_iovlen = 1 };
@@ -57,9 +67,38 @@ static bool confined(pid_t child)
     return filtered;
 }
 
-int media_check(void)
+// How long the first page of each file takes here, and how much memory so far at most
+static bool try_files(int line, pid_t child, char **files)
 {
-    static const char words[] = "It works";
+    static const char *const forms[] = { "picture", "pages", "book", "table", "text", "archive" };
+    bool good = true;
+    for (; *files; ++files) {
+        struct media_answer a = {0};
+        int fd = open(*files, O_RDONLY | O_CLOEXEC);
+        const char *name = strrchr(*files, '/');
+        long began = now_us();
+        bool seen = fd >= 0 && ask(line, MEDIA_LOOK, fd, media_hint(*files), &a);
+        long first = now_us() - began;
+        char path[32], text[128], most[32] = "?";
+        snprintf(path, sizeof path, "/proc/%d/status", (int)child);
+        FILE *status = fopen(path, "re");
+        while (status && fgets(text, sizeof text, status)) sscanf(text, "VmHWM: %31[^\n]", most);
+        if (status) fclose(status);
+        if (fd >= 0) close(fd);
+        good &= seen;
+        printf("%-24s %s, %d pages, %ld ms, at most %s\n", name ? name + 1 : *files, !seen ? "FAILED" : a.form < 6 ? forms[a.form] : "?", a.pages, first / 1000, most);
+    }
+    return good;
+}
+
+int media_check(char **files)
+{
+    static const char words[] = "It works", german[] = "Gr\xc3\xb6\xc3\x9f" "e 1";
+    for (size_t i = 0; i < sizeof numbers / sizeof *numbers; ++i) {
+        char out[64];
+        number_text(out, sizeof out, numbers[i].value, numbers[i].format, false, numbers[i].comma);
+        if (strcmp(out, numbers[i].seen)) return printf("OPENFLIP_MEDIA_FAILED %s instead of %s\n", out, numbers[i].seen), 1;
+    }
     int ends[2], shared = memfd_create("shared", MFD_CLOEXEC), file = memfd_create("page", MFD_CLOEXEC);
     struct media_answer a;
     if (shared < 0 || file < 0 || ftruncate(shared, MEDIA_MEMORY) || write(file, page, sizeof page - 1) != sizeof page - 1 ||
@@ -73,15 +112,19 @@ int media_check(void)
         _exit(127);
     }
     close(ends[1]);
-    if (child < 0 || !ask(ends[0], MEDIA_HELLO, shared, NULL) || !ask(ends[0], MEDIA_LOOK, file, &a)) return puts("OPENFLIP_MEDIA_FAILED no page"), 1;
+    if (child < 0 || !ask(ends[0], MEDIA_HELLO, shared, MEDIA_NO_HINT, NULL) || !ask(ends[0], MEDIA_LOOK, file, MEDIA_NO_HINT, &a)) return puts("OPENFLIP_MEDIA_FAILED no page"), 1;
     long first = now_us() - began, again = now_us();
     const uint16_t *pixels = (const uint16_t *)(const void *)seen;
     bool red = pixels[(a.h - 40) * a.w + a.w / 2] >> 11 > 24 && !(pixels[(a.h - 40) * a.w + a.w / 2] & 31);
-    if (!ask(ends[0], MEDIA_LOOK, -1, &a)) return puts("OPENFLIP_MEDIA_FAILED no second page"), 1;
+    if (!ask(ends[0], MEDIA_LOOK, -1, MEDIA_NO_HINT, &a)) return puts("OPENFLIP_MEDIA_FAILED no second page"), 1;
     again = now_us() - again;
-    if (!ask(ends[0], MEDIA_TEXT, -1, &a) || a.text != (int)sizeof words - 1 || memcmp(seen, words, sizeof words - 1) || !red)
+    if (!ask(ends[0], MEDIA_TEXT, -1, MEDIA_NO_HINT, &a) || a.text != (int)sizeof words - 1 || memcmp(seen, words, sizeof words - 1) || !red)
         return puts("OPENFLIP_MEDIA_FAILED wrong page"), 1;
+    // One that it has to lay out, with letters that it has to put together
+    if (ftruncate(file, 0) || pwrite(file, letter, sizeof letter - 1, 0) != sizeof letter - 1 || !ask(ends[0], MEDIA_TEXT, file, MEDIA_WEB, &a) ||
+        a.form != MEDIA_AS_BOOK || a.text != (int)sizeof german - 1 || memcmp(seen, german, sizeof german - 1)) return puts("OPENFLIP_MEDIA_FAILED no letter"), 1;
     if (!confined(child)) return puts("OPENFLIP_MEDIA_FAILED not confined"), 1;
+    if (!try_files(ends[0], child, files)) return puts("OPENFLIP_MEDIA_FAILED files"), 1;
     printf("OPENFLIP_MEDIA_OK started and drew in %ld ms, drew again in %ld ms\n", first / 1000, again / 1000);
     return 0;
 }

@@ -4,9 +4,14 @@
 #   sh phone-check.sh           everything, about six minutes
 #   sh phone-check.sh quick     without the sleep at the end, about four
 #   sh phone-check.sh sleep     only that
-#   sh phone-check.sh modem     the modem's processor and sound, about two minutes.
+#   sh phone-check.sh modem     the modem's processor, sound, and the sleep beside it, about
+#                               five minutes, without a SIM card, its transmitter off.
 #                               Only with the owner's yes to exactly this, and in an
 #                               image made with --modem. Nothing else starts it
+#   sh phone-check.sh air       the modem on air without a SIM card: masts, satellites, flight
+#                               mode, and the sleep beside it, about eight minutes. Only with
+#                               the owner's yes to transmitting, `touch
+#                               /run/openflip-may-transmit`. It calls and sends nothing
 #
 # One line for each part: PASS, FAIL, or SKIP if there's nothing to try it with.
 # Join a Wi-Fi network first. Lid open, browser closed. Names of networks and
@@ -41,7 +46,7 @@ limit() {
     kill $clock 2> /dev/null
     return $result
 }
-bad='BUG:|Oops|WARNING:|Call [Tt]race|blocked for more|I/O error|hangcheck recover|under-?voltage|watchdog did not stop'
+bad='BUG:|Oops|WARNING:|Call [Tt]race|blocked for more|I/O error|hangcheck recover|under-?voltage|watchdog did not stop|crash detected in'
 
 system_part() {
     until_ok 60 sh -c '[ "$(systemctl is-system-running)" != starting ]'
@@ -166,62 +171,206 @@ crash_part() {
     until_ok 10 sh -c "$D status | grep -q ^awake_for"; judge $? device-answers "after the crash"
 }
 
-# A tone of 1 kHz, 1.5 seconds, 12 dB below full. This awk has no sin(), so each
-# sample comes from the two before it: 1.98.. is twice the cosine of 1/48 turn.
+# This awk has no sine, so each sample of a tone comes from the two before it.
+WAVE='function cosine(x, t, r, i) { t = r = 1; for (i = 1; i < 30; i += 2) { t *= -x * x / i / (i + 1); r += t } return r }
+      function root(x, r, i) { if (x <= 0) return 0; r = x > 1 ? x : 1; for (i = 0; i < 60; i++) r = (r + x / r) / 2; return r }
+      function turn(f) { return 6.283185307179586 * f / 48000 }'
+# tone HERTZ: 1.5 seconds, 12 dB below full
 tone() {
-    awk 'BEGIN { b = -0.130526192220; for (i = 0; i < 72000; i++) { v = int(8000 * a); if (v < 0) v += 65536
-        printf "%02x%02x%02x%02x", v % 256, int(v / 256), v % 256, int(v / 256); n = 1.98288972274762 * a - b; b = a; a = n } }' | xxd -r -p
+    awk -v f="$1" "$WAVE"' BEGIN { k = 2 * cosine(turn(f)); b = -cosine(turn(f) - 1.5707963267948966); for (i = 0; i < 72000; i++) { v = int(8000 * a); if (v < 0) v += 65536
+        printf "%02x%02x%02x%02x", v % 256, int(v / 256), v % 256, int(v / 256); n = k * a - b; b = a; a = n } }' | xxd -r -p
 }
-# How much of 1 kHz is in half a second of what the microphone heard, out of a
-# thousandth of full, and how much there is of everything.
+# heard HERTZ: of half a second that the microphone heard, how much is this tone, twice
+# and three times it (a strained loudspeaker makes those), and everything, in
+# thousandths of full
 heard() {
-    od -An -v -td2 -w2 | awk 'function root(x, r, i) { if (x <= 0) return 0; r = x > 1 ? x : 1; for (i = 0; i < 60; i++) r = (r + x / r) / 2; return r }
-        NR > 38400 && n < 24000 { n++; d = $1 + 1.98288972274762 * b - c; c = b; b = d; q += $1 * $1; m += $1 }
-        END { if (n < 24000) { print "0 0"; exit }
-              printf "%d %d\n", 2 * root(b * b + c * c - 1.98288972274762 * b * c) / n / 32.768, root(q / n - m * m / n / n) / 32.768 }'
+    od -An -v -td2 -w2 | awk -v f="$1" "$WAVE"' BEGIN { for (h = 1; h < 4; h++) k[h] = f * h < 20000 ? 2 * cosine(turn(f * h)) : 0 }
+        NR > 38400 && n < 24000 { n++; for (h = 1; h < 4; h++) { d = $1 + k[h] * b[h] - c[h]; c[h] = b[h]; b[h] = d } q += $1 * $1; m += $1 }
+        END { if (n < 24000) { print "0 0 0 0"; exit }
+              for (h = 1; h < 4; h++) printf "%.2f ", 1.4142 * root(b[h] * b[h] + c[h] * c[h] - k[h] * b[h] * c[h]) / n / 32.768
+              printf "%.1f\n", root(q / n - m * m / n / n) / 32.768 }'
 }
+# listen DEVICE HERTZ: plays it, or nothing for "quiet". Sets h1, h2, h3 and all.
 listen() {
-    arecord -q -D default -t raw -f S16_LE -r 48000 -c 1 -d 2 /run/phone-check.raw 2> /dev/null & job=$!
+    [ "$1" = quiet ] || tone "$2" > /run/phone-check.tone
+    arecord -q -D default -t raw -f S16_LE -r 48000 -c 1 -d 2 /run/phone-check.raw 2> /run/phone-check.alsa & recorder=$!
     sleep 0.3
-    [ "$1" = quiet ] || limit 5 aplay -q -D "$1" -t raw -f S16_LE -r 48000 -c 2 /run/phone-check.tone 2> /dev/null
-    wait $job
-    heard < /run/phone-check.raw; rm -f /run/phone-check.raw
+    if [ "$1" != quiet ]; then limit 5 aplay -q -D "$1" -t raw -f S16_LE -r 48000 -c 2 /run/phone-check.tone 2>> /run/phone-check.alsa; fi
+    wait $recorder
+    read -r h1 h2 h3 all << END
+$(heard "$2" < /run/phone-check.raw)
+END
+    head -3 /run/phone-check.alsa | while read -r line; do say "     $line"; done
+    rm -f /run/phone-check.raw /run/phone-check.tone /run/phone-check.alsa
 }
+more() { awk -v a="$1" -v b="$2" 'BEGIN { exit !(a > b) }'; }
 partitions() {
-    for name in modemst1 modemst2 fsg fsc; do
+    for name in modemst1 modemst2 fsg fsc tunning; do
         for disk in /sys/class/block/mmcblk0p*; do
             grep -qx "PARTNAME=$name" "$disk/uevent" && sha256sum "/dev/${disk##*/}"
         done
     done
 }
-modem_part() {
+# Without a SIM card a phone only listens, and with its transmitter off it doesn't
+# even that. Anything else ends the modem at once.
+Q="qmicli -d qrtr://0"
+cards() { $Q --uim-get-card-status 2> /dev/null | grep "Card state:" | sed "s/.*: '\([a-z-]*\).*/\1/" | sort | uniq -c | tr -s ' \n' ' '; }
+silent() {
+    mode=$($Q --dms-get-operating-mode 2> /dev/null | sed -n "s/.*Mode: '\(.*\)'/\1/p")
+    cards=$(cards)
+    case "$mode/$cards" in low-power/*present*) false ;; low-power/*) true ;; *) false ;; esac
+    result=$?
+    judge $result "$1" "transmitter: ${mode:-no answer}, SIM cards:${cards:- not known}"
+    [ $result = 0 ] || systemctl stop openflip-modem
+    return $result
+}
+why() { { cat /sys/kernel/debug/devices_deferred 2> /dev/null; dmesg | grep -iE 'q6|apr|adsp|msm8916|wcd|sound|mss|remoteproc|qrtr|rmtfs' | tail -25; journalctl -b -u openflip-modem -u openflip-rmtfs --no-pager -o cat | tail -12; } | cut -c1-160 | while read -r line; do say "     $line"; done; }
+locked() {
     sh /usr/libexec/openflip/test-locked.sh > /dev/null 2>&1 && systemctl cat openflip-rmtfs | grep -q '^ExecStart=.*rmtfs .*-r ' ||
-        { fail modem "the phone's storage isn't locked, so it stays off"; return; }
-    grep -qw openflip.modem=0 /proc/cmdline && { skip modem "this image can't start it"; return; }
-    before=$(partitions)
-    [ "$(echo "$before" | grep -c .)" -ge 3 ]; judge $? modem-partitions "$(echo "$before" | grep -c .) found"
+        { fail modem "the phone's storage isn't locked, so it stays off"; return 1; }
+    ! grep -qw openflip.modem=0 /proc/cmdline || { skip modem "this image can't start it"; return 1; }
+}
+modem_part() {
+    locked || return
+    systemctl cat ModemManager | grep -q '^ConditionPathExists=/run/openflip-may-transmit' && [ ! -e /run/openflip-may-transmit ] ||
+        { fail modem "something could switch the transmitter on, so it stays off"; return; }
+    partitions > /run/phone-check.partitions
+    found=$(grep -c . /run/phone-check.partitions); [ "$found" = 5 ]; judge $? modem-partitions "$found found"
     for turn in 1 2 3; do
-        from=$(up); systemctl start openflip-modem; result=$?; took=$(since "$from")
-        mode=$(qmicli -d qrtr://0 --dms-get-operating-mode 2> /dev/null | sed -n "s/.*Mode: '\(.*\)'/\1/p")
-        [ "$mode" = low-power ] || result=1
-        judge $result "modem-start-$turn" "$took, transmitter: ${mode:-no answer}"
-        if [ $result != 0 ]; then systemctl stop openflip-modem; return; fi
+        from=$(up); systemctl start openflip-modem; result=$?
+        judge $result "modem-start-$turn" "$(since "$from"), $(journalctl -b -u openflip-modem --no-pager -o cat | grep -o 'the modem began .*' | tail -1)"
+        [ $result = 0 ] || { why; systemctl stop openflip-modem; return; }
+        silent "modem-silent-$turn" || return
         [ $turn = 3 ] && break
         from=$(up); systemctl stop openflip-modem; judge $? "modem-stop-$turn" "$(since "$from")"
         sleep 2
     done
-    until_ok 30 grep -q msm8916 /proc/asound/cards; judge $? sound-card "$(grep -c '\[' /proc/asound/cards) found"
-    until_ok 10 is route speaker; judge $? route "$(state route), headset $(state headset)"
-    tone > /run/phone-check.tone
-    set -- $(listen quiet); quiet=${1:-0}; say "     the room: $quiet of 1 kHz, ${2:-0} in all, out of 1000"
-    for to in default ring earpiece; do
-        way=$to; [ $to = earpiece ] && { way=default; $D route earpiece > /dev/null; sleep 0.5; }
-        set -- $(listen $way)
-        [ "${1:-0}" -ge $((quiet * 5 + 2)) ]; judge $? "sound-$to" "the microphone heard ${1:-0} of 1 kHz, ${2:-0} in all"
+    until_ok 30 grep -q msm8916 /proc/asound/cards; judge $? sound-card "$(grep -c '\[' /proc/asound/cards) found" || why
+    # Nothing plays, so the codec and its clock in the modem have to rest, also after the restarts.
+    codec=/sys/bus/platform/devices/771c000.audio-codec/power/runtime_status
+    until_ok 15 grep -q suspended $codec; judge $? codec-rests "it is $(cat $codec)"
+    sound_part
+    data_part
+}
+# The way for mobile data up to the modem, which throws it away: it has no network and its
+# transmitter is off. Something goes out every second until the end, also right before sleep.
+channel() { cat /sys/bus/platform/drivers/bam-dmux/*/power/"$1" 2> /dev/null; }
+# The driver counts no packets, but its DMA channel interrupts once for each.
+sent() { awk '/ 61 Level +bam_dma/ { for (i = 2; $i ~ /^[0-9]+$/; i++) n += $i } END { print n + 0 }' /proc/interrupts; }
+data_part() {
+    : > /run/phone-check.data
+    $Q --dpm-open-port=hw-data-ep-type=bam-dmux,hw-data-ep-iface-number=1,hw-data-rx-id=1,hw-data-tx-id=1 > /dev/null 2>&1
+    until_ok 10 test -e /sys/class/net/wwan0; judge $? data-channel "wakes the phone: $(channel wakeup)"
+    [ -e /sys/class/net/wwan0 ] || return
+    ip link set wwan0 up && ip addr add 192.0.2.2/32 dev wwan0 && ip route add 192.0.2.1 dev wwan0
+    before=$(sent); ping -c 3 -W 1 192.0.2.1 > /dev/null 2>&1
+    [ "$(sent)" -ge $((before + 3)) ]; judge $? data-out "$(($(sent) - before)) packets to the modem"
+    until_ok 5 sh -c 'grep -q suspended /sys/bus/platform/drivers/bam-dmux/*/power/runtime_status'; judge $? data-rests "$(channel runtime_status) after the last one"
+    systemd-run -q --collect --unit=phone-check-data ping -q -i 1 192.0.2.1
+}
+data_end() {
+    [ -e /run/phone-check.data ] && [ -e /sys/class/net/wwan0 ] || return
+    rm /run/phone-check.data
+    systemctl stop phone-check-data; sleep 3
+    before=$(sent); ping -c 3 -W 1 192.0.2.1 > /dev/null 2>&1
+    [ "$(sent)" -ge $((before + 3)) ]; judge $? data-after-sleep "$(($(sent) - before)) packets to the modem, $(dmesg | grep -c 'bam-dmux.*\(imed out\|ailed\)') complaints, then $(sleep 2; channel runtime_status)"
+    ip link set wwan0 down
+}
+# Without a card a phone finds the masts and listens. Nobody is called, nothing is sent,
+# and neither the names of networks nor the place are shown.
+air_part() {
+    [ -e /run/openflip-may-transmit ] || { skip air "nobody said yes to transmitting"; return; }
+    locked || return
+    systemctl start openflip-modem || { fail modem-start; why; return; }
+    silent air-silent || return
+    # It answers late after a start. Only its word that every slot is empty will do.
+    empty=1
+    for _ in 1 2 3 4 5 6 7 8 9 10; do
+        cards=$(cards)
+        case $cards in *present* | *error* | *unknown*) break ;; *absent*) empty=0; break ;; esac
+        sleep 2
     done
-    $D route off > /dev/null; rm -f /run/phone-check.tone
-    systemctl stop openflip-modem
-    [ "$(partitions)" = "$before" ]; judge $? calibration "the modem's partitions are as before"
+    judge $empty no-card "SIM cards:${cards:- no answer}"
+    [ $empty = 0 ] || { systemctl stop openflip-modem; return; }
+    partitions > /run/phone-check.partitions
+    from=$(up); $D set radio cellular on > /dev/null
+    until_ok 120 sh -c 'mmcli -m any -K'; judge $? modem-manager "knows the modem after $(since "$from"): $(mmcli -m any -K 2> /dev/null | sed -n 's/^modem.generic.state[a-z-]* *: //p' | tr '\n' ' ')"
+    until_ok 30 sh -c "$D status | grep -q '^cellular [^s]'"; say "     the switch without a SIM card: $(state cellular)"
+    from=$(up); $Q --dms-set-operating-mode=online > /dev/null 2>&1
+    until_ok 90 sh -c "$Q --nas-get-signal-info | grep -q dBm"
+    judge $? masts "$($Q --nas-get-signal-info 2> /dev/null | sed -n "s/^\([A-Z0-9]*\):$/\1/p; s/.*\(RSSI\|RSRP\): '\(.*\)'/\1 \2/p" | tr '\n' ' ') after $(since "$from")"
+    $Q --dms-set-operating-mode=low-power > /dev/null 2>&1
+    satellites_part
+    $D set radio flight on > /dev/null
+    until_ok 30 sh -c '! systemctl is-active -q ModemManager'; silent flight-mode || return
+    from=$(up); $D set radio flight off > /dev/null
+    until_ok 120 sh -c 'mmcli -m any -K'; judge $? after-flight-mode "the modem is back after $(since "$from")"
+}
+# Satellites are only heard. Near a window or outside.
+satellites_part() {
+    $D location > /dev/null 2>&1 & places=$!
+    from=$(up) most=0 best=0
+    while [ $(($(up) - from)) -lt 18000 ] && ! is location online; do
+        sleep 3
+        read -r number loudest << END
+$(mmcli -m any --location-get 2> /dev/null | grep -o 'G.GSV,[^*]*' | awk -F, '{ for (i = 8; i <= NF; i += 4) if ($i > 0) { n++; if ($i > m) m = $i } } END { print n + 0, m + 0 }')
+END
+        [ "$number" -gt "$most" ] && most=$number
+        [ "$loudest" -gt "$best" ] && best=$loudest
+    done
+    took=$(since "$from")
+    [ "$most" -gt 0 ]; judge $? satellites "up to $most heard, the best at $best dB, and the receiver is $(state location) after $took"
+    [ "$most" -gt 0 ] || mmcli -m any --location-status 2>&1 | cut -c1-120 | while read -r line; do say "     $line"; done
+    kill $places; wait $places 2> /dev/null
+}
+air_end() {
+    $D set radio cellular off > /dev/null
+    until_ok 30 sh -c '! systemctl is-active -q ModemManager'; judge $? mobile-network-off "ModemManager has ended"
+}
+modem_end() {
+    [ -e /run/phone-check.air ] && { rm /run/phone-check.air; air_end; }
+    data_end
+    if silent modem-silent-after; then
+        # A program that has paused holds on to the sound, and the modem has to stop all the same.
+        aplay -q -D default -t raw -f S16_LE -r 48000 -c 2 /dev/zero 2> /dev/null & paused=$!
+        sleep 1; kill -STOP $paused; from=$(up)
+        systemctl stop openflip-modem; took=$(since "$from")
+        processor=$(cat /sys/bus/platform/devices/4080000.remoteproc/remoteproc/remoteproc*/state)
+        [ "$processor" = offline ]; judge $? modem-stop-paused "the modem is $processor after $took"
+        kill -9 $paused 2> /dev/null; wait $paused 2> /dev/null
+    fi
+    partitions | cmp -s - /run/phone-check.partitions; judge $? calibration "the modem's partitions are as before"
+    rm -f /run/phone-check.partitions
+}
+sound_part() {
+    grep -q msm8916 /proc/asound/cards || { why; return; }
+    until_ok 10 is route speaker; judge $? route "$(state route), headset $(state headset), media $(state volume_media) %, ring $(state volume_ring) %"
+    listen quiet 1000; quiet=$h1; say "     the room: $h1 of 1 kHz, $all in all, out of 1000"
+    least=$(awk -v q="$quiet" 'BEGIN { print q * 5 + 1 }') heard_any=
+    for to in default ring; do
+        listen $to 1000
+        more "$h1" "$least"; judge $? "sound-$to" "the microphone heard $h1 of 1 kHz, $h2 of 2, $h3 of 3, $all in all"
+        more "$h1" "$least" && heard_any=yes
+    done
+    [ "$heard_any" ] || { amixer -c 0 contents 2> /dev/null | grep -A2 -iE "'(RX|SPK|EAR|MultiMedia|DEC|ADC|PRI_MI2S|TERT)" | grep -vE '^--' | paste - - - | sed 's/numid=[0-9]*,iface=MIXER,//' | cut -c1-150 | while read -r line; do say "     $line"; done; why; return; }
+    for hertz in 300 600 2000 4000 8000; do
+        listen default $hertz; say "     loudspeaker, $hertz Hz: $h1, twice it $h2, three times $h3, $all in all"
+    done
+    old=$(state volume_media)
+    for volume in 30 60 100; do
+        $D set volume media $volume > /dev/null; listen default 1000
+        say "     loudspeaker, media at $volume %: $h1 of 1 kHz, $h2 of 2, $h3 of 3, $all in all"
+        [ $volume = 30 ] && low=$h1
+    done
+    more "$h1" "$low"; judge $? volume "$low at 30 %, $h1 at 100 %"
+    $D set volume media "$old" > /dev/null
+    # The earpiece is made for an ear, and the microphone is at the other end of the phone.
+    # So it plays as loud as the loudest call, at the pitch that such small ones do best.
+    listen quiet 2000; quiet=$h1
+    $D route earpiece > /dev/null; sleep 0.5
+    amixer -q -c 0 cset name='RX1 Digital Volume' 84; listen default 2000
+    more "$h1" "$(awk -v q="$quiet" 'BEGIN { print q * 5 + 0.3 }')"; judge $? sound-earpiece "the microphone heard $h1 of 2 kHz, and $quiet without it"
+    $D route off > /dev/null
 }
 
 sleeps() { journalctl -b -u openflip-device --no-pager -o cat 2> /dev/null | grep '^slept'; }
@@ -255,7 +404,10 @@ log_part() {
 finish() { log_part; say "PHONE_CHECK_DONE $passed passed, $failed failed, $skipped skipped"; }
 
 if [ "$what" != asleep ]; then : > $out; fi
-if [ "$what" = modem ]; then modem_part; finish; exit; fi
+if [ "$what" = modem ] || [ "$what" = air ]; then
+    if [ "$what" = air ]; then air_part; : > /run/phone-check.air; else modem_part; fi
+    systemctl is-active -q openflip-modem || { rm -f /run/phone-check.partitions /run/phone-check.air; finish; exit; }
+fi
 if [ "$what" = all ] || [ "$what" = quick ]; then
     system_part; battery_part; lights_part; camera_part
     if network_part; then hotspot_part; vpn_part; fi
@@ -271,5 +423,6 @@ if [ "$what" != asleep ]; then
 fi
 passed=${PASSED:-0} failed=${FAILED:-0} skipped=${SKIPPED:-0}
 sleep_part
+[ -e /run/phone-check.partitions ] && modem_end
 finish
 echo "$(tail -1 $out)" > /dev/kmsg

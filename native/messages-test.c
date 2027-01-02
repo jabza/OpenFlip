@@ -787,6 +787,7 @@ static void sending(struct phone *s)
     CHECK(newest(FAKE_TALK_JAMIE).type == TALK_VIDEO);
     if (media_test) { // The Gallery's pictures are made up
         keys(s, ">odo");
+        os_draw(s, now); // It looks for them once it's on the screen.
         now = wait_ms(s, now, 100);
         frame(s, "chats-pick", now);
         keys(s, "o");

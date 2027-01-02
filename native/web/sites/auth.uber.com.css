@@ -1,2 +1,5 @@
 /* The name is on the phone's own bar already. Without it the form and its button fit on one screen. */
 [data-testid="header-main"] { display: none !important; }
+/* The highlight goes around the whole field, not through the middle of it */
+[id$="-input-container"]:focus-within { outline: 3px solid #0a84ff !important; outline-offset: -1px !important; }
+[id$="-input-container"] input[id]:focus-visible { outline: none !important; }

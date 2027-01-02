@@ -12,6 +12,7 @@ and regular expressions."""
 from collections import Counter
 import hashlib
 import io
+import json
 import os
 from pathlib import Path
 import re
@@ -29,6 +30,22 @@ LISTS = ["thirdparties/easylist/easylist.txt", "thirdparties/easylist/easyprivac
          "ublock/filters.min.txt", "ublock/privacy.min.txt", "ublock/badware.min.txt",
          "ublock/unbreak.min.txt", "ublock/quick-fixes.min.txt",
          "thirdparties/urlhaus-filter/urlhaus-filter-online.txt"]
+# The lists against cookie notices and "Open in app" aren't in the package. See scripts/cookie-notices.py
+# and scripts/app-banners.py.
+KEPT = [Path(__file__).resolve().parents[1] / "native/web" / name for name in ("cookie-notices.txt", "app-banners.txt")]
+# Uber says in such a box why it can't send a car, and the web tools have a style of their own. Claude's page uses
+# the last one for any distance to the bottom, so its buttons could go with the cookie notice.
+OWN = """
+m.uber.com,auth.uber.com#@#[data-baseweb="toaster"]
+m.uber.com,auth.uber.com#@#.banner--bottom
+claude.ai#@#.bottom-2
+"""
+# A shop or a bank asks one of these firms whether a robot or a thief is there. EasyPrivacy counts them as
+# trackers. But a browser that doesn't answer is what they look for, so the site then refuses a sign-in or a payment.
+CHECKS = ["arkoselabs.com", "captcha-delivery.com", "cdn-scripts.signifyd.com", "datadome.co", "forter.com", "geetest.com",
+          "hcaptcha.com", "iesnare.com", "iovation.com", "m.stripe.com", "m.stripe.network", "online-metrix.net", "perimeterx.net", "px-cdn.net",
+          "px-client.net", "px-cloud.net", "riskified.com", "sift.com", "siftscience.com", "hexagon-analytics.com"]
+OWN += "".join(f"@@||{host}^\n" for host in CHECKS) + "@@/akam/13/*\n"
 
 # As in native/web/blocklist.h
 ALLOW, IMPORTANT, FIRST, THIRD, HOST = 1, 2, 4, 8, 16
@@ -133,8 +150,52 @@ def parse(line):
     return pattern.lower(), flags, types, tuple(sorted(wanted)), tuple(sorted(others)), withdraw
 
 
+# A cookie that the site sets for a no, so that it doesn't ask at all. The lists have some for a yes, too.
+ANSWER = re.compile(r"(?:trusted-)?set-(cookie|local-storage-item)(?:-reload)?")
+NO = re.compile(r"0|f|n|no|none|off|false|closed?|hid(?:e|den)|dismiss(?:ed)?|den(?:y|ied)|reject(?:ed|all)?|refused?|declined?|disabled?|"
+                r"disallow(?:ed)?|forbidden|never|opt-?out|(?:only-?)?(?:necessary|essentials?|required|functional|mandatory|minimal|technical)(?:-?only)?", re.I)
+SEEN = re.compile(r"1|y|yes|ok|on|true|seen|viewed|shown", re.I)
+# Such a name makes it one that only says that the question was there.
+ASKED = re.compile(r"clos|dismiss|hid(?:e|den)|seen|shown|notice|notif|banner|message|popup|viewed|read|declin|reject|refus|necessary|essential", re.I)
+AGREED = re.compile(r"accept|agree|allow|approv|grant|consent|opt.?in|analy|market|track|stat|ads|advert|perform|prefer|social|third|personal", re.I)
+KIND = r"(?:analytic\w*|statisti\w*|market\w*|advert\w*|ads?(?:[_ -]?\w+)?|target\w*|track\w*|performance|C000[2-4])"
+OFF = re.compile(KIND + r"\W{0,4}(?:false|denied|0|no|off)\b", re.I)
+ON = re.compile(KIND + r"\W{0,4}(?:true|granted|1|yes|on|allow\w*|accept\w*)\b|accept|agree|premium|subscri", re.I)
+
+
+def answer(text):
+    """The name and the value that one filter sets, if it clearly is a no: as kind, name, value."""
+    parts = [part.strip() for part in re.split(r"(?<!\\),", text)]
+    found = ANSWER.fullmatch(parts[0])
+    # A value in quotes may have commas.
+    if not found or len(parts) < 3:
+        return None
+    rest = text.split(",", 2)[2].strip()
+    quoted = re.match(r"(['\"`])(.*?)\1\s*(?:,|$)", rest)
+    name, value = parts[1], quoted[2] if quoted else parts[2].replace("\\,", ",")
+    if not re.fullmatch(r"[\w.-]{1,64}", name) or not re.fullmatch(r"[ -~]{1,300}", value) or re.search(r"[\\$]", value):
+        return None
+    if re.search(r"\bdomain\s*,", rest):
+        return None
+    if NO.fullmatch(value):
+        good = not re.search(r"closed|dismiss|hid", value, re.I) or not AGREED.search(name) or ASKED.search(name)
+    elif SEEN.fullmatch(value):
+        good = ASKED.search(name) and not AGREED.search(name)
+    else:
+        good = OFF.search(value) and not ON.search(value)
+    return (found[1][0], name, value) if good else None
+
+
 def hiding(line, styles):
     """Add what one filter hides, by site. A selector with - in front is an exception."""
+    script = re.fullmatch(r"([^#\s/]+)##\+js\((.+)\)", line)
+    found = script and answer(script[2])
+    if found:
+        # As the page's script takes it: native/web/tool-host.c puts it between brackets.
+        for site in script[1].split(","):
+            if re.fullmatch(r"(?:[a-z0-9_-]+\.)+(?:\*|[a-z0-9-]+)", site):
+                styles.setdefault(site, {})["=" + json.dumps(found, separators=(",", ":")), ""] = None
+        return
     found = re.fullmatch(r"([^#\s/]+)(#@?#)([^\s+^].*)", line)
     if not found or not found[3].isascii():
         return
@@ -290,7 +351,7 @@ if __name__ == "__main__":
     try:
         work = Path(os.environ.get("WORK", Path.home() / ".cache/openflip"))
         source = Path(sys.argv[2]) if len(sys.argv) == 3 else work / NAME
-        table, counts = compile_lists(read(package(source)))
+        table, counts = compile_lists([*read(package(source)), *(path.read_text(encoding="ascii") for path in KEPT), OWN])
         Path(sys.argv[1]).write_bytes(table)
         print(f"{counts['hosts']:,} names, {counts['rules']:,} other filters and {counts['styles']:,} things to hide in {len(table):,} bytes, "
               f"{counts['lost']} left out without a whole word")

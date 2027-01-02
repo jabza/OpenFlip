@@ -117,6 +117,8 @@ ICONS = {
     "on_signal": ("=on_signal", "si:0xf4a7"),
     "on_telegram": ("=on_telegram", "si:0xf5aa"),
     "on_sms": ("=on_sms", "=SMS"),
+    "assistant": ("sparkles", "sparkles"),
+    "files": ("folder", "folder"),
 }
 BASE = 0xE000
 # Hand-drawn on the same 12 x 12 cells where the set has no match.

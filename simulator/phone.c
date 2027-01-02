@@ -10,6 +10,7 @@
 #include "os.h"
 #include "platform.h"
 #include "settings.h"
+#include "spotify/fake.h"
 #include "tones.h"
 #include "ui.h"
 #include "brand.h"
@@ -63,6 +64,7 @@ CALL("start") void start(double now)
     fake_phone_start(started);
     fake_talk_start(started);
     fake_mail_start();
+    fake_spotify_start();
 }
 CALL("battery") void battery(int percent, int plugged)
 {
@@ -114,6 +116,7 @@ CALL("draw") double draw(double at)
     hue_update(now);
     talk_update(now);
     mail_update(now);
+    spotify_update(now);
     media_update(now, phone.closed);
     os_tick(&phone, now);
     bool rains = os_rains(&phone);
@@ -137,7 +140,7 @@ CALL("draw") double draw(double at)
     int64_t next = rains ? now + OS_RAIN_MS : os_next(&phone, now);
     if (changes && next > now + 200) next = now + 200;
     struct pollfd none[MEDIA_PEERS];
-    int wait = talk_wait(none, media_wait(none, mail_wait(none, hue_wait(none, phone_wait(none, -1, now), now), now), now), now);
+    int wait = talk_wait(none, media_wait(none, spotify_wait(none, mail_wait(none, hue_wait(none, phone_wait(none, -1, now), now), now), now), now), now);
     if (wait >= 0 && next > now + wait) next = now + wait;
     if (os_due(now) < next) next = os_due(now);
     return next == APP_IDLE ? 1e15 : (double)next;

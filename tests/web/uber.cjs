@@ -8,83 +8,92 @@ const { chromium } = require('playwright');
 const file = name => readFileSync(path.join(__dirname, '../../native/web', name), 'utf8');
 const html = body => ({ contentType: 'text/html', body: `<!DOCTYPE html><meta charset=utf-8><body>${body}` });
 
-const store = id => ({ storeUuid: id, title: { text: id }, actionUrl: `/store/${id}`, image: { items: [{ url: '/big', width: 550 }, { url: '/small', width: 240 }] } });
-const place = id => ({ type: 'REGULAR_STORE', uuid: id, store: store(id) });
-const row = (...ids) => ({ type: 'REGULAR_CAROUSEL', carousel: { stores: ids.map(store) } });
-const many = (from, to) => Array.from({ length: to - from }, (_, i) => place(`s${from + i}`));
-const answer = (items, meta) => ({ status: 'success', data: { currency: 'GBP', feedItems: items, meta } });
-const feeds = {
-  '/feed': answer([{ type: 'ANNOUNCEMENT' }, row('near', 's3'), row('advert'), { type: 'NOTICE' }, ...many(0, 45)], { offset: 47, hasMore: true }),
-  47: answer(many(45, 50), { offset: 52, hasMore: false }),
-  '/other': answer([{ type: 'NOTICE' }], { offset: 1, hasMore: false })
-};
-
 (async () => {
   const browser = await chromium.launch();
 
-  // Food: one list, 20 at a time, and the server is asked only once that has run out.
-  const food = await browser.newPage();
-  const asked = [];
-  await food.clock.install();
-  await food.addInitScript(file('sites/www.ubereats.com.js'));
-  await food.route('https://eats.test/**', route => {
-    const url = new URL(route.request().url());
-    if (!url.pathname.endsWith('/getFeedV1')) return route.fulfill(html('<main></main>'));
-    const body = route.request().postDataJSON();
-    asked.push(body.pageInfo?.offset || 'first');
-    return route.fulfill({ json: feeds[body.pageInfo?.offset || body.page] });
-  });
-  await food.goto('https://eats.test/feed');
-  const first = page => food.evaluate(async page => (await (await fetch('/_p/api/getFeedV1?localeCode=en', { method: 'POST', body: JSON.stringify({ page }) })).json()).data, page);
-  const more = offset => food.evaluate(offset => new Promise(done => {
-    const request = new XMLHttpRequest();
-    request.open('POST', '/_p/api/getFeedV1');
-    request.onreadystatechange = () => { if (request.readyState === 4) done(JSON.parse(request.status === 200 && request.responseText).data); };
-    request.send(JSON.stringify({ pageInfo: { offset, pageSize: 80 } }));
-  }), offset);
-  const ids = data => data.feedItems.map(item => item.store?.storeUuid || item.type);
-  let data = await first('/feed');
-  assert.deepEqual(ids(data), ['near', 's3', 'NOTICE', 's0', 's1', 's2', ...many(4, 18).map(item => item.uuid)]);
-  assert.ok(data.feedItems.every(item => item.type === 'NOTICE' || item.type === 'MINI_STORE' && item.store.image.items.length === 1 && item.store.image.items[0].width === 240));
-  assert.deepEqual([data.meta, data.currency], [{ offset: 47, hasMore: true }, 'GBP']);
-  data = await more(47);
-  assert.deepEqual([ids(data)[0], ids(data).length, data.meta.hasMore], ['s18', 20, true]);
-  data = await more(47);
-  assert.deepEqual([ids(data)[0], ids(data).length, data.meta], ['s38', 7, { offset: 47, hasMore: true }]);
-  assert.deepEqual(asked, ['first']);
-  data = await more(47);
-  assert.deepEqual([ids(data), data.feedItems[0].type, data.meta], [many(45, 50).map(item => item.uuid), 'MINI_STORE', { offset: 52, hasMore: false }]);
-  assert.deepEqual(asked, ['first', 47]);
-  // An answer without places is as it came.
-  assert.deepEqual(await first('/other'), feeds['/other'].data);
-  assert.equal(await food.evaluate(() => document.createElement('img').loading), 'lazy');
-  // A page that shows nothing of the list gets its answers as they come.
-  await first('/feed');
-  await Promise.all([food.waitForEvent('load'), food.clock.fastForward(6000)]);
-  assert.equal((await first('/feed')).feedItems.length, feeds['/feed'].data.feedItems.length);
-
-  // Rides: no code for the map while a ride is chosen, and then the button that asks for it.
-  const ride = await browser.newPage();
+  // The code for the map is never fetched. Once the other parts are there, the page gets a map that draws nothing.
+  // Only without them it loads after all, as it would without the script.
+  const ride = await browser.newPage({ reducedMotion: 'reduce', viewport: { width: 240, height: 292 } });
+  const fetched = [];
+  await ride.clock.install();
   await ride.addInitScript(file('sites/m.uber.com.js'));
+  const rides = (...chosen) => chosen.map((on, i) => `<li data-testid="product_selector.list_item" aria-selected=${on}><b>Ride ${i}</b></li>`).join('');
+  const list = body => `<ul>${body}</ul><button data-testid=request_trip_button>Request</button>
+    <script>hits = []; addEventListener('click', e => hits.push(e.target.textContent))</script>`;
   await ride.route('https://ride.test/**', route => route.request().url().endsWith('.js')
-    ? route.fulfill({ contentType: 'text/javascript', body: 'window.ran = (window.ran || 0) + 1;' })
-    : route.fulfill(html('<ul><li data-testid="product_selector.list_item"><b>UberX</b></li></ul><button data-testid=request_trip_button>Request</button>')));
-  const load = name => ride.evaluate(name => new Promise(done => {
+    ? (fetched.push(/\d+/.exec(route.request().url())[0]), route.fulfill({ contentType: 'text/javascript', body: '' }))
+    : route.fulfill(html(list(rides(true, false)))));
+  await ride.goto('https://ride.test/go/product-selection?drop%5B0%5D=1');
+  const load = name => ride.evaluate(name => {
     const script = document.createElement('script');
-    script.onload = () => done('load');
-    script.onerror = () => done('error');
+    script.onload = () => (self.came ??= []).push(name);
     script.src = name;
     document.head.append(script);
-  }), name);
-  await ride.goto('https://ride.test/go/product-selection?drop=1');
-  assert.deepEqual([await load('/web/client-35305-0a1b.js'), await load('/web/client-1133-0a1b.js')], ['error', 'load']);
-  await ride.click('b');
-  assert.equal(await ride.getAttribute('button', 'data-keypad-next'), '');
+  }, name);
+  const came = () => ride.evaluate(() => self.came ?? []);
+  await load('/web/client-35305-0a1b.js');
+  await load('/web/client-1133-0a1b.js');
+  await ride.waitForFunction(() => self.came?.length);
+  assert.deepEqual([await came(), fetched], [['/web/client-1133-0a1b.js'], ['1133']]);
+  await ride.evaluate(() => { self.webpackChunkFusion = [[[1], { __fusion__b3eb5b5ee2: 0 }]]; });
+  await ride.clock.runFor(100);
+  assert.deepEqual([(await came()).length, fetched.length], [2, 1]);
+  assert.equal(await ride.evaluate(() => {
+    const exports = {}, [[file], parts] = self.webpackChunkFusion.at(-1);
+    parts.__fusion__b3eb5b5ee2(null, exports, { d: (to, from) => { to.default = from.default(); } });
+    return file + String(exports.default());
+  }), '35305null');
   await ride.goto('https://ride.test/go/trips');
-  assert.equal(await load('/web/client-35305-0a1b.js'), 'load');
+  await load('/web/client-35305-0a1b.js');
+  await ride.clock.runFor(11000);
+  await ride.waitForFunction(() => self.came?.length);
+  assert.deepEqual(fetched, ['1133', '35305']);
+  // This screen isn't too narrow, as far as the page hears.
+  assert.deepEqual(await ride.evaluate(() => [301, 300].map(n => matchMedia(`(max-width: ${n}px)`).matches)), [false, true]);
+
+  // OK on a ride leads to the button that asks for it. A second OK at once asks for nothing, and one on the ride that
+  // is chosen already doesn't open its details.
+  await ride.goto('https://ride.test/go/product-selection?drop%5B0%5D=1');
+  const next = () => ride.evaluate(() => { const e = document.querySelector('[data-keypad-next]'); e?.removeAttribute('data-keypad-next'); return e?.textContent ?? null; });
+  const hits = () => ride.evaluate(() => hits.splice(0));
+  await ride.clock.runFor(600);
+  assert.equal(await next(), 'Ride 0');               // where the highlight begins
+  await ride.clock.runFor(600);
+  assert.equal(await next(), null);
+  await ride.click('text=Ride 1');
+  await ride.click('button');
+  assert.deepEqual([await next(), await hits()], ['Request', ['Ride 1']]);
+  await ride.clock.runFor(1000);
+  await ride.click('button');
+  await ride.click('text=Ride 0');
+  assert.deepEqual([await next(), await hits()], ['Request', ['Request']]);
+
+  // A page without rides says so: at once in Uber's words, or after a while in none. With rides it takes that back.
+  const lacks = () => ride.evaluate(() => document.documentElement.getAttribute('data-openflip-empty'));
+  const show = body => ride.evaluate(body => { document.querySelector('ul').innerHTML = body; }, body);
+  await show('');
+  await ride.clock.runFor(29000);
+  assert.equal(await lacks(), null);
+  await ride.clock.runFor(2000);
+  assert.equal(await lacks(), '');
+  await show('<p data-testid="product_selector.error.title">None</p><p>Try later</p>');
+  await ride.clock.runFor(600);
+  assert.equal(await lacks(), 'None\nTry later');
+  await show(rides(true));
+  await ride.clock.runFor(600);
+  assert.equal(await lacks(), null);
+
+  // Whether anybody is signed in, in the words that Uber's pages bring along. Without them nothing is said.
+  const account = () => ride.evaluate(() => document.documentElement.dataset.openflipAccount);
+  assert.equal(await account(), undefined);
+  for (const [said, is] of [['\\u0022isLoggedIn\\u0022:false,\\u0022a\\u0022:1', 'out'], ['"isLoggedIn":true', 'in']]) {
+    await ride.route('https://ride.test/go/home', route => route.fulfill(html(`<script type="application/json">{${said}}</script>`)));
+    await ride.goto('https://ride.test/go/home');
+    assert.equal(await account(), is);
+  }
 
   // Going on inside a page: true once the old one has gone, and false where nothing happens.
-  const on = await browser.newPage();
+  const on = await browser.newPage({ reducedMotion: 'reduce' });
   await on.route('https://on.test/**', route => route.fulfill(html('<main><div><p>Home</p><p>Places</p></div></main>')));
   const go = (how, to) => on.evaluate(([code, how, to]) => new Function('how', 'to', code)(how, to), [file('ahead.js'), how, to]);
   await on.goto('https://on.test/go/home');

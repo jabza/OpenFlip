@@ -45,6 +45,7 @@ void ui_note(const char *text);      // A short remark over the end of the page
 // key always acts on the selection. NULL leaves a place empty. "+" and "-" at the
 // sides are drawn as signs.
 void ui_keys(const char *left, const char *centre, const char *right);
+void ui_keys_around(const char *left, const char *text, const char *right); // The text is no key, and is shown as it is
 #define UI_ERASE "\b"                // The sign for the last letter or digit, unlike Delete
 
 // One line, cut with an ellipsis. Returns the y below it.
@@ -65,8 +66,9 @@ void ui_dots(int y, int filled, int total);               // centred PIN progres
 // Types or deletes a digit of a PIN with room for max of them. True if it changed.
 bool ui_digits_key(char *digits, int max, enum handset_key key);
 void ui_icon(int x, int y, enum ui_size size, enum ui_icon icon, enum ui_tone tone);
-void ui_qr(int x, int y, int size, const char *text);    // black on a white field
-void ui_viewfinder(void);  // Four corners. The camera's view goes on top, with the same ones.
+// A code as wide as the screen, over the status bar, since a small one is hard to
+// read. Returns the y below it, where two lines fit.
+int ui_qr(const char *text);
 // A finished picture, such as a web page. It must stay valid until ui_end().
 // A frame has room for 16 of them.
 void ui_image(int x, int y, int w, int h, const uint16_t *rgb565);
@@ -101,9 +103,15 @@ bool ui_list_key(struct ui_list *list, enum handset_key key);
 bool ui_list_jump(struct ui_list *list, enum handset_key key, const char *(*name)(int i));
 // Seven single or five double rows fill the screen. The callback fills in row i.
 void ui_list_draw(struct ui_list *list, int lines, void (*row)(int i, struct ui_row *out, void *ctx), void *ctx);
+int ui_list_top(int count);          // Where so many single rows begin, if they end at the softkeys
 // The same between two heights, below a heading of the screen's own.
 void ui_list_draw_in(struct ui_list *list, int lines, int top, int bottom,
                      void (*row)(int i, struct ui_row *out, void *ctx), void *ctx);
+// For a list that isn't only rows: how high one is, one alone with a line below it or
+// with room for the bar at the right, and that bar. First and visible are of count.
+int ui_list_step(int lines);
+void ui_list_row(int y, int lines, struct ui_row row, bool selected, bool rule, bool scroll);
+void ui_scroll(int top, int bottom, int first, int visible, int count);
 
 // Text entry. The caller owns the buffer. Hold a key for its digit, # changes
 // between small letters and capitals, * opens the symbols and 0 is a space.

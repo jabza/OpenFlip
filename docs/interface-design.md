@@ -22,7 +22,7 @@ The outside display is 240 × 240 and has no softkeys. It shows the time, one li
 - **The side button**, held for 0.7 seconds, switches the torch. It works on every screen, during a call, and with the phone locked or closed. A short press only lights a dark screen, or the cover of the closed phone. The status bar shows a light while the torch is on.
 - **Right softkey** has at most one extra action, such as New or Delete. New is always here. Where text is typed it takes the last letter away, and shows the sign for that (`UI_ERASE`). The word Delete always means a whole thing, such as a message.
 - **A map** uses both softkeys for its zoom, shown as the signs − and +. Options, Keys lists the others.
-- **End** goes Home from anywhere. It never deletes or sends.
+- **End** goes Home from anywhere. It never deletes or sends. Held for three seconds it asks: Restart or Power off. The left softkey is Cancel there, and Back, End and the lid cancel too. That also works in front of the lock.
 - **The envelope** opens Messages from Home and Tools. Inside a tool it does nothing, so that nothing unsaved is lost.
 - **A letter** appears when its key goes down. Press the key again within half a second for its next letter. Any other key goes on at once, and so does Right.
 - **Hold a digit** in a text field to turn the letter into the number. **#** changes between small letters and capitals, and nothing else.
@@ -35,6 +35,12 @@ Home is the time. One line below it says what is waiting, and the line is absent
 
 Tools is one flat list of names. It always starts at the top, and the order is fixed, so the fingers learn the way: people, time, getting about, reading and listening, what the phone itself can do, and Settings last, one Up away. A digit goes to the next name that starts with one of its letters. Settings, Tools has a switch for each of them but Phone, Messages and Settings, so a phone shows only what its owner uses. One that is off still opens when something else needs it.
 
+## Codes to scan
+
+A QR code is as wide as the screen and covers the status bar, since a small one is hard to read for another phone (`ui_qr`). Two lines fit below it, such as the name and the password of the hotspot. What needs more words goes on the page before.
+
+The camera that reads one fills the page between the bars, as in the Camera tool, without a frame. A code is read anywhere in the picture, so there is no spot to aim at.
+
 ## Lists
 
 - Rows are words. An icon stands before them only where it says something that the words don't, such as which way a call went.
@@ -45,10 +51,10 @@ Tools is one flat list of names. It always starts at the top, and the order is f
 ## Pictures and pages
 
 - What is looked at gets the whole screen. The bars over a picture go after three seconds and come back with any key but Back. A page of a document keeps them, since reading needs the page number more often.
-- The centre key goes closer, and at the closest it goes back to the whole. Back leaves the closer view first and then the picture. The arrows move what is closer than the screen, and otherwise go to the next one.
-- Gallery is the one list of pictures instead of words. A frame shows the chosen one.
+- The centre key goes closer, and at the closest it goes back to the whole. Where the text can be laid out anew, its letters get larger instead. Back leaves the closer view first and then the picture. The arrows move what is closer than the screen, and otherwise go to the next one.
+- In Files, pictures are the one thing in a list that shows itself instead of words. They lie three in a row between the names, and a frame shows the chosen one.
 - While something is opened, the last picture stays. "Opening" only appears when that takes longer.
-- [Other tools](media.md#for-other-tools) show a file in the same two viewers, and there the right softkey is Save instead of Delete.
+- [Other tools](media.md#for-other-tools) show a file in the same way, and there the right softkey is Save instead of Options.
 - A photo in a chat is small, and green in Matrix, so that the chat stays calm. Opened, it has its own colours and the whole screen.
 
 ## Mail
@@ -58,6 +64,21 @@ Tools is one flat list of names. It always starts at the top, and the order is f
 - A file shows how much of it has come, and then opens by itself. It doesn't if the owner has gone on to something else.
 - A new mail asks one thing after the other: to whom, the subject, the text. Then comes one page with all of it, where Send is already chosen. Leaving it in the middle keeps a draft.
 - Events of other calendars look like the phone's own in Calendar. Opened, they show first and change only on request, since others may see it.
+
+## Spotify
+
+- What plays is the first row, with its cover. The rest is a list of words, and a search mixes the best of every kind before it offers more of one.
+- Now playing has the cover, the two names and the time. The arrows are volume and skipping, and the centre key pauses.
+- Home and a closed phone show one line with the song while it plays.
+- The setup shows four steps and which one is next. Long keys are typed on another device, never on the keypad.
+
+## Clock
+
+- One list has the timer first and the alarms below it, in the order of the day. New is always a new alarm.
+- While the timer runs, its row counts down and says when it rings. Centre opens it, and Centre again starts or pauses it.
+- On an alarm, Centre switches it on or off, and Change is the left softkey.
+
+![Clock with no alarms in Matrix, with the timer running above three alarms in One Bit, and the timer in Minimal](images/clock.png)
 
 ## Calls
 
@@ -86,7 +107,7 @@ SOS on the lock screen opens a dialler for emergency numbers only. It never unlo
 
 | Theme | Look |
 | --- | --- |
-| Matrix | Green on black, pixel type and icons. The clock is made of letters in the rain: one that the head of a strip passes stays lit for two seconds, then fades gradually to dark green within two more, and waits like that for the next head. Each has its own brightness, which swells and sinks a little. Nothing else shows the time. Every strip starts at the very top, and all of them fall at the same constant speed, but they are long and short, bright and faint, and come close together or far apart. |
+| Matrix | Green on black, pixel type and icons. The clock is made of letters, and only the rain writes it: a letter of the time lights up when the head of a strip crosses it, glows for about two seconds, stays lit for five and fades as a strip does. So parts of the time come and go, but never so many that it can't be read. A number that is about to change drops off, letter by letter from its foot up, and strips already on their way write the next one. Each letter of the time has its own brightness, which swells and sinks a little. A letter changes only when a head crosses it, and then only one in five. Around the numbers the rain is dimmer. Every strip starts at the very top, and all of them fall at the same constant speed, but they are long and short, bright and faint, and come close together or far apart. |
 | One Bit | Ink on paper, two colours and no grey, pixel type and icons. |
 | Minimal | White on near black, Inter and thin icons. |
 
@@ -94,7 +115,7 @@ Large text in Settings, Display works in all three. Colours are named by their j
 
 ## First start
 
-A new phone asks for its language first. Then it offers the mobile network, Wi-Fi, a city for the clock and a PIN, one page each. Every page but the first can be skipped or changed later in Settings, and Call works all the time. What can go on by itself does: a page that is already answered says so.
+A new phone asks for its language first. Then it offers the mobile network, Wi-Fi, a city for the clock and a PIN, one page each. The right softkey always goes on: it says Next, or Skip or Not now while the page is unanswered, and Start at the end. The centre key does what the page is about, such as Turn on, Choose or Change. Every page but the first can be skipped or changed later in Settings, and Call works all the time. What can go on by itself does: a page that is already answered says so.
 
 ## Languages
 

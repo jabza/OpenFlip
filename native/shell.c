@@ -8,6 +8,7 @@
 #include "find/fake.h"
 #include "hue/hue.h"
 #include "mail/mail.h"
+#include "spotify/spotify.h"
 #include "media.h"
 #include "phone/phone.h"
 #include <fcntl.h>
@@ -30,6 +31,8 @@
 #include "os-test.h"
 #include "platform.h"
 #include "settings.h"
+#include "home.h"
+#include "lang.h"
 #include "tools/places.h"
 #include "tools/messages.h"
 #include "wake.h"
@@ -45,7 +48,7 @@ enum { TEST_SECONDS = 300, QUICK_SECONDS = 45, TRIAL_REMAINING = 999, REPORT_MAX
 static struct scanner qr_tool, wifi_code;
 // The centre key freezes the visible view in RAM only. Release the sensor
 // during review and erase this copy on Back, a lid close or an interruption.
-enum { CAMERA_TOP = 28, CAMERA_HEIGHT = 256 };
+enum { CAMERA_TOP = UI_TOP, CAMERA_HEIGHT = UI_BOTTOM - UI_TOP };
 static struct {
     struct qr_camera *source;
     enum { CAMERA_IDLE, CAMERA_OPENING, CAMERA_LIVE, CAMERA_REVIEW, CAMERA_ERROR } state;
@@ -241,6 +244,7 @@ enum {
 static struct web_link {
     int fd;
     const struct web_tool *tool;
+    char hello[WEB_HELLO_MAX];
     bool ready, hidden, rested;
     int64_t deadline, retry_at, close_at;
     int tries;
@@ -264,10 +268,14 @@ static bool web_update(const struct phone *s, const char *path, bool dark, int64
     bool shown = want.shown && !dark;
     if (!path || power_above_design(&s->power)) want.open = shown = false;
     bool ended = web_app_ended();
-    if (web.fd >= 0 && (ended || (want.open && want.tool != web.tool))) {
+    char hello[WEB_HELLO_MAX];
+    web_hello(hello, want.tool ? want.tool->id : "browser", home_zone_name(setting(SET_time_zone)), lang_code(), setting(SET_web_layouts));
+    if (web.fd >= 0 && (ended || (want.open && strcmp(hello, web.hello)))) {
+        bool changed = !ended && want.tool == web.tool;     // in Settings, so the same page loads again
         // systemd needs a moment to release its only place.
         web_stop();
         web.retry_at = now + 150;
+        if (changed) return web_app_lost(true);
     }
     if (web.fd < 0) {
         // After the last try, only a new request from the owner starts over.
@@ -282,7 +290,8 @@ static bool web_update(const struct phone *s, const char *path, bool dark, int64
         web.tool = want.tool;
         web.hidden = false;
         web.deadline = now + WEB_START_MS;
-        web.fd = web_connect(path, want.tool ? want.tool->id : "browser");
+        strcpy(web.hello, hello);
+        web.fd = web_connect(path, hello);
         if (web.fd >= 0) return false;
         web.retry_at = now + (200 << web.tries++);
         return web.tries == WEB_TRIES && web_app_lost(false);
@@ -509,6 +518,7 @@ static int session(bool trial, bool quick, bool lasting, const char *socket_path
         news |= hue_update(now);
         news |= talk_update(now);
         news |= mail_update(now);
+        news |= spotify_update(now);
         news |= media_update(now, asleep || s.closed);
         if (os_tick(&s, now) || news) {
             cached = false;
@@ -778,8 +788,9 @@ static int session(bool trial, bool quick, bool lasting, const char *socket_path
         wait = hue_wait(&peers[2], wait, monotonic_ms());
         wait = device_poll(os_device, &peers[3], wait);
         wait = mail_wait(&peers[5], wait, monotonic_ms());
-        wait = media_wait(&peers[6], wait, monotonic_ms());
-        wait = talk_wait(&peers[6 + MEDIA_PEERS], wait, monotonic_ms());
+        wait = spotify_wait(&peers[6], wait, monotonic_ms());
+        wait = media_wait(&peers[7], wait, monotonic_ms());
+        wait = talk_wait(&peers[7 + MEDIA_PEERS], wait, monotonic_ms());
         handset_digit_holds(os_typing(&s));
 #ifdef OPENFLIP_WIFI
         peers[4] = (struct pollfd){ .fd = qr_camera_fd(camera_running()), .events = POLLIN };
@@ -804,6 +815,11 @@ static int session(bool trial, bool quick, bool lasting, const char *socket_path
             }
             continue;
         }
+        if (key == HS_MEDIA && !leave_by) {
+            // Somebody walks with the phone in a pocket. The screens stay as they are.
+            if (handle_key(&s, key, monotonic_ms())) cached = false, next_frame = 0;
+            continue;
+        }
         last_key = last_press = monotonic_ms();
         if (leave_by) continue;
         if (asleep) {
@@ -820,10 +836,6 @@ static int session(bool trial, bool quick, bool lasting, const char *socket_path
             s.page = HOME;
             os_wake(&s);
             next_frame = 0;
-            if (trial && (key == HS_END || key == HS_POWER)) {
-                s.end_guard = monotonic_ms() + 400;
-                continue;
-            }
         }
         // Between two letters the time of the press counts, not that of a redraw.
         int64_t at = os_typing(&s) && handset_key_ms() > now ? handset_key_ms() : monotonic_ms();
@@ -897,6 +909,14 @@ static const char *web_got(void)
     return n ? packet : "closed";
 }
 
+// The first packet, for this tool?
+static bool web_met(const char *id)
+{
+    const char *hello = web_got();
+    size_t n = strlen(id);
+    return !strncmp(hello, id, n) && !strcmp(hello + n, setting(SET_web_layouts) ? "\nzEurope/London\nlen" : "\nzEurope/London\nlen\np");
+}
+
 static enum web_change web_say(const char *text, int64_t now)
 {
     CHECK(send(web_peer, text, strlen(text), MSG_DONTWAIT) == (ssize_t)strlen(text));
@@ -935,13 +955,14 @@ static void check_web(void)
         CHECK(web_peer >= 0 && !setsockopt(web_peer, SOL_SOCKET, SO_SNDBUF, &capacity, sizeof capacity)); \
     } while (0)
 
-    // The start screen needs no host, and only the id leaves when one starts.
+    // The start screen needs no host, and only the id leaves when one starts. Somebody is signed in.
+    CHECK(store_save("web-in-uber", &(char){ 1 }, 1));
     struct phone s = { .page = TOOLS, .selection = tool_find("uber") };
     int64_t now = 0;
     CHECK(KEY(HS_OK) && s.page == APP && !web_update(&s, NULL, false, now) && web.fd < 0);
     CHECK(!TICK(1) && web.fd >= 0 && web.tool == tool_at(s.selection)->web);
     ACCEPT();
-    CHECK(!strcmp(web_got(), "uber") && !*web_got());
+    CHECK(web_met("uber") && !*web_got());
     CHECK(web_say("r", now) == WEB_SAME && web.ready && !*web_got());
     CHECK(!TICK(1) && web.hidden && (uint8_t)*web_got() == WEB_HIDE);
     // Your trips, the last row, opens one address, with the size and zoom first.
@@ -1022,8 +1043,18 @@ static void check_web(void)
     close(web_peer);
     CHECK(!TICK(200) && web.fd >= 0);
     ACCEPT();
-    CHECK(!strcmp(web_got(), "browser") && web_say("r", now) == WEB_SAME);
+    CHECK(web_met("browser") && web_say("r", now) == WEB_SAME);
     CHECK(*web_got() == 'v' && *web_got() == 'z' && !strcmp(web_got(), "ohttps://example.com/x"));
+    // Without the styles for sites it's another host, and the same page comes again.
+    for (int on = 0; on <= 1; ++on) {
+        setting_set(SET_web_layouts, on);
+        CHECK(TICK(1) && web.fd < 0);
+        close(web_peer);
+        CHECK(!TICK(200) && web.fd >= 0);
+        ACCEPT();
+        CHECK(web_met("browser") && web_say("r", now) == WEB_SAME);
+        CHECK(*web_got() == 'v' && *web_got() == 'z' && !strcmp(web_got(), "ohttps://example.com/x"));
+    }
     // Back at the start of its history returns to the tool it came from.
     CHECK(KEY(HS_BACK) && !TICK(1) && web.fd < 0);
     close(web_peer);
@@ -1048,7 +1079,7 @@ static void check_web(void)
         s = (struct phone){ .page = TOOLS, .selection = tool_find("maps") };
         CHECK(KEY(HS_OK) && !TICK(1) && web.fd >= 0);
         ACCEPT();
-        CHECK(!strcmp(web_got(), "maps") && web_say("r", now) == WEB_SAME && *web_got() == 'v' && *web_got() == 'z');
+        CHECK(web_met("maps") && web_say("r", now) == WEB_SAME && *web_got() == 'v' && *web_got() == 'z');
         CHECK(!strcmp(web_got(), "ohttps://www.openstreetmap.org/") && os_next(&s, now) && !*web_got());
         fake_device_place(&place);
         CHECK(os_next(&s, now += 30000) && !strcmp(web_got(), "g53.479400 -2.245300 30"));
@@ -1091,34 +1122,101 @@ static void check_web(void)
             close(web_peer);
             CHECK(!TICK(200) && web.fd >= 0);
             ACCEPT();
-            CHECK(!strcmp(web_got(), "uber") && web_say("r", now) == WEB_SAME && *web_got() == 'v' && *web_got() == 'z');
-            const char *to = web_got();
-            CHECK(!strncmp(to, "ohttps://m.uber.com/go/product-selection?", 41) && strstr(to, "drop%5B0%5D=%7B%22addressLine1%22%3A%22Trafalgar%20Square%2C%20London"));
-            CHECK(web_paint(1, WEB_PAGE_H, now) == WEB_SCREEN && KEY(HS_BACK) && web_intent(&s).tool == tool_at(tool_find("maps"))->web);
+            CHECK(web_met("uber") && web_say("r", now) == WEB_SAME && !*web_got());
+            // It shows where from and where to, and has the rides come meanwhile. Here it's the other way round.
+            CHECK(KEY(HS_RIGHT_SOFT) && !web_intent(&s).shown);
+            os_next(&s, now += 30);
+            os_next(&s, now += 600);
+            const char *to;
+            CHECK(*web_got() == 'v' && *web_got() == 'z' && !strncmp(to = web_got(), "whttps://m.uber.com/go/product-selection?pickup=%7B%22addressLine1%22%3A%22Trafalgar%20Square%2C%20London%22", 105));
+            CHECK(KEY(HS_RIGHT_SOFT) && os_next(&s, now) && !*web_got());
+            os_next(&s, now += 600);
+            CHECK(*web_got() == 'v' && *web_got() == 'z' && strstr(to = web_got(), "drop%5B0%5D=%7B%22addressLine1%22%3A%22Trafalgar%20Square%2C%20London"));
+            snprintf(said, sizeof said, "%s", to + 1);
+            CHECK(KEY(HS_OK) && *web_got() == 'v' && *web_got() == 'z' && *(to = web_got()) == 'o' && !strncmp(to + 1, said, strlen(said)) && web_intent(&s).shown);
+            // No rides come. Try again, or Back to change something. What the site says goes before the phone's words.
+            CHECK(web_paint(1, WEB_PAGE_H, now) == WEB_SCREEN && web_say("n1No rides\nTry later", now) == WEB_SCREEN && KEY(HS_OK) && !strcmp(web_got(), "dreload"));
+            CHECK(web_say("n1", now) == WEB_SCREEN && web_say("n0", now) == WEB_SCREEN && web_say("n1", now) == WEB_SCREEN && KEY(HS_BACK) && !web_intent(&s).shown);
+            CHECK(KEY(HS_OK) && *web_got() == 'v' && *web_got() == 'z' && *web_got() == 'o' && web_paint(1, WEB_PAGE_H, now) == WEB_SCREEN);
+            // With rides on it the page is still there after a look at the places.
+            CHECK(KEY(HS_BACK) && KEY(HS_OK) && web_intent(&s).shown && !*web_got());
+            CHECK(web_say("i0", now) == WEB_SAME);      // and isn't any more
+            CHECK(KEY(HS_BACK) && KEY(HS_BACK) && web_intent(&s).tool == tool_at(tool_find("maps"))->web);
             spots_forget();
         }
         web_stop();
         close(web_peer);
 
-        // While somebody chooses in Uber, the page that is probably next opens out of sight: the one
-        // that finds rides, or Food itself. That is then the one that is asked for.
+        // Nobody is signed in to Uber. So that is the first row, its page opens out of sight while
+        // somebody looks, and the site goes on from there to whatever they choose.
+        #define UBER_IN "https://m.uber.com/go/login-redirect/?previousPathname=%2Fgo"
         place.time += 300;
         fake_device_place(&place);
         s = (struct phone){ .page = TOOLS, .selection = tool_find("uber") };
         CHECK(!TICK(200) && KEY(HS_OK) && !TICK(1) && web.fd >= 0);
         ACCEPT();
-        CHECK(!strcmp(web_got(), "uber") && web_say("r", now) == WEB_SAME && os_next(&s, now) && !*web_got());
+        CHECK(web_met("uber") && web_say("r", now) == WEB_SAME && os_next(&s, now) && !*web_got());
+        os_next(&s, now += 600);
+        CHECK(*web_got() == 'v' && *web_got() == 'z' && !strcmp(web_got(), "w" UBER_IN) && !web_intent(&s).shown);
+        CHECK(KEY(HS_DOWN) && os_next(&s, now += 600) && !*web_got() && KEY(HS_UP) && KEY(HS_OK) && web_intent(&s).shown);
+        CHECK(*web_got() == 'v' && *web_got() == 'z' && !strcmp(web_got(), "o" UBER_IN));
+        // The site may check the browser first. A clock shows that it goes on, and Back doesn't end it.
+        CHECK(web_say("c1", now) == WEB_SCREEN && web_paint(1, WEB_PAGE_H, now) == WEB_SCREEN && os_next(&s, now) == now + 1000 && *web_got() == 'g');
+        CHECK(web_say("c1", now) == WEB_SAME);      // each page of a check says so
+        CHECK(web_say("h1", now) == WEB_SCREEN && KEY(HS_BACK) && web_intent(&s).open && !web_intent(&s).shown && KEY(HS_OK) && web_intent(&s).shown && !*web_got());
+        CHECK(web_say("h0", now) == WEB_SCREEN && web_say("c0", now) == WEB_SCREEN && os_next(&s, now) != now + 1000 && web_say("c0", now) == WEB_SAME);
+        // Once somebody is, the row is gone, and the page that finds rides is the early one.
+        CHECK(KEY(HS_BACK) && web_say("i0", now) == WEB_SAME && web_say("i1", now) == WEB_SCREEN && web_say("i1", now) == WEB_SAME);
+        web_stop();
+        close(web_peer);
+        s = (struct phone){ .page = TOOLS, .selection = tool_find("uber") };
+        web_app_choose(NULL);
+        CHECK(!TICK(200) && KEY(HS_OK) && !TICK(1) && web.fd >= 0);
+        ACCEPT();
+        CHECK(web_met("uber") && web_say("r", now) == WEB_SAME && os_next(&s, now) && !*web_got());
         os_next(&s, now += 600);
         CHECK(*web_got() == 'v' && *web_got() == 'z' && !strcmp(web_got(), "whttps://m.uber.com/go/home") && os_next(&s, now += 600) && !*web_got());
-        CHECK(KEY(HS_DOWN) && KEY(HS_DOWN) && KEY(HS_DOWN) && os_next(&s, now) && !*web_got());
-        // The address here is looked up meanwhile, and Food starts with it.
-        for (int i = 0; i < 8; ++i) os_next(&s, now += 200);
-        CHECK(*web_got() == 'v' && *web_got() == 'z');
-        char food[WEB_URL_MAX];
-        snprintf(food, sizeof food, "%s", web_got());
-        CHECK(!strncmp(food, "whttps://www.ubereats.com/feed?diningMode=DELIVERY&pl=", 54) && !web_intent(&s).shown);
-        *food = 'o';
-        CHECK(KEY(HS_OK) && web_intent(&s).shown && *web_got() == 'v' && *web_got() == 'z' && !strcmp(web_got(), food));
+        // The last row opens what it says.
+        CHECK(KEY(HS_UP) && os_next(&s, now) && !*web_got());
+        os_next(&s, now += 600);
+        CHECK(*web_got() == 'v' && *web_got() == 'z' && !strcmp(web_got(), "whttps://m.uber.com/go/trips"));
+        CHECK(KEY(HS_OK) && *web_got() == 'v' && *web_got() == 'z' && !strcmp(web_got(), "ohttps://m.uber.com/go/trips"));
+        CHECK(web_say("i0", now) == WEB_SAME);
+        web_stop();
+        close(web_peer);
+
+        // YouTube finds films for anybody, and what was looked for last comes back. Its own lists need an
+        // account, so there is one row to sign in with in their place.
+        s = (struct phone){ .page = TOOLS, .selection = tool_find("youtube") };
+        CHECK(!TICK(200) && KEY(HS_OK) && !TICK(1) && web.fd >= 0);
+        ACCEPT();
+        CHECK(web_met("youtube") && web_say("r", now) == WEB_SAME && os_next(&s, now) && !*web_got());
+        os_next(&s, now += 600);
+        CHECK(*web_got() == 'v' && *web_got() == 'z' && !strcmp(web_got(), "whttps://m.youtube.com/"));
+        CHECK(KEY(HS_DIGIT_2) && KEY(HS_RIGHT) && KEY(HS_DIGIT_0) && KEY(HS_DIGIT_3) && KEY(HS_OK) && web_intent(&s).shown);
+        CHECK(*web_got() == 'v' && *web_got() == 'z' && !strcmp(web_got(), "ohttps://m.youtube.com/results?search_query=a%20d"));
+        CHECK(web_paint(1, WEB_PAGE_H, now) == WEB_SCREEN && web_say("i0", now) == WEB_SAME && KEY(HS_BACK) && web_intent(&s).open);
+        CHECK(KEY(HS_OK) && *web_got() == 'v' && *web_got() == 'z' && !strcmp(web_got(), "ohttps://m.youtube.com/results?search_query=a%20d"));
+        CHECK(web_paint(1, WEB_PAGE_H, now) == WEB_SCREEN && KEY(HS_BACK) && KEY(HS_UP) && KEY(HS_UP) && KEY(HS_OK));
+        CHECK(*web_got() == 'v' && *web_got() == 'z' && !strncmp(web_got(), "ohttps://accounts.google.com/ServiceLogin?", 42));
+        CHECK(web_paint(1, WEB_PAGE_H, now) == WEB_SCREEN && web_say("i1", now) == WEB_SAME && KEY(HS_BACK) && KEY(HS_OK));
+        CHECK(*web_got() == 'v' && *web_got() == 'z' && !strcmp(web_got(), "ohttps://m.youtube.com/feed/subscriptions"));
+        web_stop();
+        close(web_peer);
+
+        // A question to Claude isn't offered again, and one that an address can't hold stays in the field.
+        s = (struct phone){ .page = TOOLS, .selection = tool_find("claude") };
+        CHECK(!TICK(200) && KEY(HS_OK) && !TICK(1) && web.fd >= 0);
+        ACCEPT();
+        CHECK(web_met("claude") && web_say("r", now) == WEB_SAME && os_next(&s, now) && !*web_got());
+        CHECK(KEY(HS_OK) && KEY(HS_DIGIT_2));
+        for (int i = 0; i < 700; ++i) CHECK(KEY(HS_RIGHT) && KEY(HS_DIGIT_0));
+        CHECK(KEY(HS_DIGIT_3) && KEY(HS_OK) && !*web_got());
+        for (int i = 0; i < 700; ++i) CHECK(KEY(HS_BACK));
+        CHECK(KEY(HS_DIGIT_3) && KEY(HS_OK));
+        CHECK(*web_got() == 'v' && *web_got() == 'z' && !strcmp(web_got(), "ohttps://claude.ai/new?q=a%20d"));
+        CHECK(web_paint(1, WEB_PAGE_H, now) == WEB_SCREEN && KEY(HS_BACK) && KEY(HS_DOWN) && KEY(HS_OK));
+        CHECK(*web_got() == 'v' && *web_got() == 'z' && !strcmp(web_got(), "ohttps://claude.ai/recents"));
         web_stop();
         close(web_peer);
     }
@@ -1134,7 +1232,7 @@ static void check_web(void)
     web_app_start("https://login.example.org/in");
     CHECK(!TICK(1) && web.fd >= 0);
     ACCEPT();
-    CHECK(!strcmp(web_got(), "browser") && web_say("r", now) == WEB_SAME);
+    CHECK(web_met("browser") && web_say("r", now) == WEB_SAME);
     CHECK(*web_got() == 'v' && *web_got() == 'z' && *web_got() == 'o' && !strcmp(web_app_heading(site), "login.example.org"));
     CHECK(web_say("u00\nhttps://login.example.org/in\nYour Bank", now) == WEB_SCREEN);
     CHECK(!strcmp(web_app_heading(site), "Your Bank") && web_paint(1, WEB_PAGE_H, now) == WEB_SCREEN);
@@ -1162,13 +1260,18 @@ static void check_web(void)
     web_app_start("https://example.org/");
     CHECK(!TICK(200) && web.fd >= 0);
     ACCEPT();
-    CHECK(!strcmp(web_got(), "browser") && web_say("r", now) == WEB_SAME && web_say("j1", now) == WEB_SAME &&
+    CHECK(web_met("browser") && web_say("r", now) == WEB_SAME && web_say("j1", now) == WEB_SAME &&
           web_paint(1, WEB_PAGE_H, now) == WEB_SCREEN);
     while (*web_got()) {}
     CHECK(KEY(HS_RIGHT_SOFT) && KEY(HS_UP) && KEY(HS_UP) && KEY(HS_UP) && KEY(HS_UP) && KEY(HS_OK) && !strcmp(web_got(), "j0"));
     // A film on the page adds its rows at the top. One that starts or ends while the
     // menu is open doesn't move what is chosen.
-    CHECK(web_say("v2", now) == WEB_SAME && KEY(HS_RIGHT_SOFT) && KEY(HS_OK) && !strcmp(web_got(), "dfilm"));
+    // The first one says for a moment which key makes it larger.
+    CHECK(web_say("v1", now) == WEB_SCREEN && os_next(&s, now) <= now + 4000);
+    live_frame(&s, now);
+    now += 4000;
+    CHECK(os_next(&s, now) == now && web_say("v2", now) == WEB_SAME);
+    CHECK(KEY(HS_LEFT_SOFT) && !strcmp(web_got(), "dfilm") && KEY(HS_RIGHT_SOFT) && KEY(HS_OK) && !strcmp(web_got(), "dfilm"));
     CHECK(web_say("f1", now) == WEB_SCREEN && !strcmp(web_got(), "v240x320") && web_paint(1, WEB_HEIGHT, now) == WEB_PAGE);
     CHECK(KEY(HS_RIGHT_SOFT) && KEY(HS_OK) && !strcmp(web_got(), "dsubtitles") && web_say("v3", now) == WEB_SAME);
     CHECK(KEY(HS_BACK) && !strcmp(web_got(), "dwindow") && !strcmp(web_got(), "v240x292"));
@@ -1183,7 +1286,7 @@ static void check_web(void)
         web_app_start("https://example.org/");
         CHECK(!TICK(200) && web.fd >= 0);
         ACCEPT();
-        CHECK(!strcmp(web_got(), "browser") && web_say("r", now) == WEB_SAME && web_paint(1, WEB_PAGE_H, now) == WEB_SCREEN);
+        CHECK(web_met("browser") && web_say("r", now) == WEB_SAME && web_paint(1, WEB_PAGE_H, now) == WEB_SCREEN);
         if (menu) CHECK(KEY(HS_RIGHT_SOFT) && KEY(HS_UP) && KEY(HS_OK) && s.page == TOOLS);
         else CHECK(web_say("h1", now) == WEB_SCREEN && KEY(HS_BACK) && s.page == APP);
         CHECK(!TICK(1) && web.fd < 0);
@@ -1209,7 +1312,7 @@ static void check_web(void)
     // Opening the lid loads the same page again.
     CHECK(KEY(HS_OPENED) && !TICK(1) && web.fd >= 0);
     ACCEPT();
-    CHECK(!strcmp(web_got(), "maps") && web_say("r", now) == WEB_SAME && *web_got() == 'v' && *web_got() == 'z');
+    CHECK(web_met("maps") && web_say("r", now) == WEB_SAME && *web_got() == 'v' && *web_got() == 'z');
     CHECK(page_keeps_lit(&s, false) && !strncmp(web_got(), "ohttps://www.openstreetmap.org/", 31));
     CHECK(web_say("p100", now) == WEB_SCREEN && web_paint(1, WEB_SHORT_H, now) == WEB_SCREEN && !page_keeps_lit(&s, false));
     // Back leaves, and the page comes back at once.
@@ -1246,7 +1349,7 @@ static void check_web(void)
     s = (struct phone){ .page = HOME, .power = { .present = 1, .voltage_uv = 4200000 } };
     CHECK(open_trial(&s, path, now) && !TICK(1) && web_app_opening());
     ACCEPT();
-    CHECK(!strcmp(web_got(), "wikipedia"));
+    CHECK(web_met("wikipedia"));
     close(web_peer);
     puts("OPENFLIP_WIKI_LAUNCH_OK");
 #endif
@@ -1263,6 +1366,7 @@ static void check_web(void)
 #ifdef OPENFLIP_PC
 #include "mail/fake.h"
 #include "phone/fake.h"
+#include "spotify/fake.h"
 #include "talk/fake.h"
 static bool pass(struct phone *s, int64_t now)
 {
@@ -1270,13 +1374,14 @@ static bool pass(struct phone *s, int64_t now)
     hue_update(now);
     talk_update(now);
     mail_update(now);
+    bool music = spotify_update(now);
 #ifdef OPENFLIP_MEDIA
     // The clock isn't real here, but the process that draws is.
     struct pollfd peers[MEDIA_PEERS];
     media_wait(peers, -1, now);
     poll(peers, MEDIA_PEERS, 200);
 #endif
-    bool changed = media_update(now, s->closed);
+    bool changed = media_update(now, s->closed) | music;
     fake_device_tick(now);
     changed |= os_tick(s, now);
     os_next(s, now);
@@ -1288,7 +1393,7 @@ static bool pass(struct phone *s, int64_t now)
 //   text=07700900142 are an incoming call and a text. end=1 ends a call at the
 //   other side as busy, route=2 plugs in a headset, radio=0 turns the radio off
 //   and signal=-1 loses the network.
-//   place=53.4794,-2.2453 is where the phone is.
+//   place=53.4794,-2.2453 is where the phone is. in=uber signs somebody in there, as far as the shell knows.
 //   talk=out, human, code, pin, password, name, offline, online, text, ring, video or gone
 //   is about Signal and Telegram: the steps to join, the connection, and what others do.
 //   web=PATH joins a real browser host. From there +n waits in real time.
@@ -1318,13 +1423,14 @@ static int press_keys(char **word)
         [HS_RIGHT_SOFT] = "menu-right", [HS_END] = "end", [HS_CALL] = "call",
         [HS_CLOSED] = "close", [HS_OPENED] = "open", [HS_STAR] = "*", [HS_HASH] = "#",
         [HS_VOLUME_UP] = "vol+", [HS_VOLUME_DOWN] = "vol-", [HS_TORCH] = "torch",
-        [HS_SIDE] = "side", [HS_MESSAGES] = "messages"
+        [HS_SIDE] = "side", [HS_POWER] = "power", [HS_MESSAGES] = "messages", [HS_MEDIA] = "media"
     };
     struct phone s = { .page = HOME };
     int64_t now = 1000;
     fake_phone_start(now);
     fake_talk_start(now);
     fake_mail_start();
+    fake_spotify_start();
     os_device = device_open();
     for (; *word; ++word) {
         pass(&s, now);
@@ -1359,7 +1465,20 @@ static int press_keys(char **word)
             if (sscanf(value + 1, "%lf,%lf", &place.latitude, &place.longitude) == 2) fake_device_place(&place);
         }
         else if (!strncmp(*word, "talk=", 5)) fake_talk_word(value + 1);
+        else if (!strncmp(*word, "in=", 3)) {
+            char name[24];
+            snprintf(name, sizeof name, "web-in-%s", value + 1);
+            store_save(name, &(char){ 1 }, 1);
+        }
         else if (!strncmp(*word, "sim=", 4)) fake_phone_sim(atoi(value + 1));
+        // spotify=-1 is before the setup, 0 to 4 are its steps, 5 is when the sign-in is over and 10 and up are troubles.
+        else if (!strncmp(*word, "spotify=", 8)) {
+            int to = atoi(value + 1);
+            if (to < 0) fake_spotify_empty();
+            else if (to >= 10) fake_spotify_trouble(to - 10);
+            else if (to > SPOTIFY_STEPS) fake_spotify_expire();
+            else fake_spotify_setup(to);
+        }
         else if (!strncmp(*word, "end=", 4)) fake_phone_remote_end(atoi(value + 1));
         else if (!strncmp(*word, "route=", 6)) fake_phone_route(atoi(value + 1));
         else if (!strncmp(*word, "radio=", 6)) phone_radio(atoi(value + 1));

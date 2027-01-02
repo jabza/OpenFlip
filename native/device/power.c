@@ -39,7 +39,7 @@ static struct hold { int fd; char why[40]; sd_event_source *source; } holds[HOLD
 static unsigned hold_count;
 static struct wake { char who[64]; int64_t when; } wakes[WAKES];
 static unsigned wake_count;
-static sd_event_source *sleep_timer, *wake_timer;
+static sd_event_source *sleep_timer, *wake_timer, *look_timer;
 static char count[24];          /* of step 1, empty while the sources were busy */
 static unsigned failures;
 static bool waiting, can_sleep, wake_works, going_down;
@@ -323,6 +323,24 @@ static void keypad_check(struct device *d)
                switches & HANDSET_LID_MASK ? "disabled" : "enabled");
 }
 
+static int look(sd_event_source *source, uint64_t now, void *data)
+{
+    (void)source; (void)now;
+    battery_refresh(data);
+    return 0;
+}
+
+static void look_later(struct device *d)
+{
+    uint64_t seconds = battery_next_look(), at = (clock_ms(CLOCK_BOOTTIME) + seconds * 1000 / hurry) * 1000;
+    if (!seconds) timer_stop(look_timer);
+    else if (!look_timer) {
+        /* Without a right to wake the phone it's due at the next wake. */
+        if (sd_event_add_time(d->event, &look_timer, CLOCK_BOOTTIME_ALARM, at, 1000000, look, d) < 0)
+            sd_event_add_time(d->event, &look_timer, CLOCK_BOOTTIME, at, 1000000, look, d);
+    } else if (sd_event_source_set_time(look_timer, at) >= 0) sd_event_source_set_enabled(look_timer, SD_EVENT_ONESHOT);
+}
+
 static int fall_asleep(sd_event_source *source, uint64_t now, void *data)
 {
     (void)source; (void)now;
@@ -336,6 +354,7 @@ static int fall_asleep(sd_event_source *source, uint64_t now, void *data)
     }
     settings_flush(d);
     keypad_check(d);
+    look_later(d);
     int rc = *count ? attr_write(d, "power/wakeup_count", count) : -EBUSY;
     if (rc < 0) {
         if (++failures == 8) note("sleep: wake events keep coming");

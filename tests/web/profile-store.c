@@ -10,7 +10,7 @@
     return 1; } } while (0)
 
 enum phase { WRITE, REOPEN, SIGN_OUT_OTHERS, CHECK_EMPTY };
-static const char *const profiles[] = { "maps", "wikipedia", "uber", "browser" };
+static const char *const profiles[] = { "maps", "wikipedia", "uber", "youtube", "browser" };
 
 // Every profile uses the same cookie names, origin and path. Only the values
 // differ. Check both cookies are present before relying on a cold restart.

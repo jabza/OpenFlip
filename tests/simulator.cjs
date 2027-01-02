@@ -30,7 +30,7 @@ const { chromium } = require('playwright');
   const hello = await screen();
   assert.notEqual(await press('ArrowDown'), hello);
   assert.equal(await press('ArrowUp'), hello);
-  await press('Enter', 'Enter', 'Enter', 'e', 'Enter');
+  await press('e', 'e', 'e', 'e', 'e'); // The right softkey alone leads through it
   const home = await screen();
   const tools = await press('Enter');
   assert.notEqual(tools, home);
@@ -66,6 +66,18 @@ const { chromium } = require('playwright');
   await press('f');
   assert.equal(await hold(900), false);
   await press('f');
+
+  // End goes Home at once. Held for three seconds it asks about the power, and Back cancels.
+  const rest = await press('Enter', 'Escape');
+  await page.keyboard.down('Escape');
+  await page.waitForTimeout(2500);
+  assert.equal(await screen(), rest);
+  await page.waitForTimeout(700);
+  const ask = await screen();
+  assert.notEqual(ask, rest);
+  await page.keyboard.up('Escape');
+  assert.equal(await screen(), ask);
+  assert.equal(await press('Backspace'), rest);
 
   // A digit shows while its key is still down. Held, a 0 becomes a plus.
   await press('Escape');

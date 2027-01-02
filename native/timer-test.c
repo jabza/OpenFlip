@@ -3,6 +3,8 @@
 #include "notices.h"
 #include "phone/fake.h"
 #include "platform.h"
+#include "talk/fake.h"
+#include "talk/talk.h"
 #include "tools/timer.h"
 
 enum { SECOND = 1000, MINUTE = 60*SECOND };
@@ -21,10 +23,17 @@ static void type(const char *keys)
     for (; *keys; ++keys) press(&s, (char[2]){ *keys }, now);
 }
 
-static void open_timer(void)
+static void open_clock(void)
 {
     os_leave_apps(&s);
-    CHECK(os_open(&s, tool_find("timer"), now));
+    CHECK(os_open(&s, tool_find("clock"), now));
+}
+
+static void open_timer(void)
+{
+    open_clock();
+    type("o");
+    CHECK(s.app[0] == &timer_app);
 }
 
 static void restart(int off)
@@ -43,6 +52,8 @@ void timer_test(void)
     now = 1000;
     fake_wall_offset = 1798844400000;
     fake_phone_start(now);
+    fake_talk_start(now);
+    talk_update(now);
     restart(0);
 
     // Typed from the right, as on a microwave.
@@ -56,9 +67,14 @@ void timer_test(void)
     type("o>90o");
     CHECK(left() == 90 * SECOND);
 
-    // It goes on behind the lid and another tool. Only the page needs each second.
+    // It goes on behind the lid and another tool. Only its page and its row need each second.
+    unsigned row;
     type("b");
-    CHECK(os_next(&s, now) > now + SECOND && timer_next(now) == now + 90 * SECOND);
+    CHECK(s.app[0] == &clock_app && os_next(&s, now) == now + SECOND);
+    row = frame(&s, "clock-timer", now);
+    CHECK(frame(&s, "clock-timer", now + SECOND) != row);
+    type("b");
+    CHECK(s.page != APP && os_next(&s, now) > now + SECOND && timer_next(now) == now + 90 * SECOND);
     open_timer();
     now += 400;
     CHECK(os_next(&s, now) == now + 600);
@@ -74,7 +90,9 @@ void timer_test(void)
     pass(10 * MINUTE);
     CHECK(!fake_wake && os_next(&s, now) == APP_IDLE);
     frame(&s, "timer-paused", now);
-    type("o");
+    type("b");
+    CHECK(frame(&s, "clock-paused", now) != row && os_next(&s, now) == APP_IDLE);
+    type("oo");
     CHECK(left() == 150 * SECOND - 400);
     os_key(&s, HS_CLOSED, now);
     fake_alert = ALERT_NONE;
@@ -105,6 +123,8 @@ void timer_test(void)
     int notices = notice_count();
     restart(10 * MINUTE);
     CHECK(!s.popup && !fake_wake && notice_count() == notices + 1);
+    type(">o"); // Notices opens where it came from.
+    CHECK(s.app[0] == &clock_app);
     notice_clear("timer");
 
     // In standby only the wall clock goes on. Set back, it changes nothing.
@@ -125,10 +145,10 @@ void timer_test(void)
     notice_clear("timer");
 
     // An alarm comes before it. Then the timer has its turn.
-    os_leave_apps(&s);
     fake_wall_offset = 1798844400000 - now - MINUTE; // 22:59
-    CHECK(os_open(&s, tool_find("alarms"), now));
+    open_clock();
     type(">2300o");
+    frame(&s, "clock", now);
     open_timer();
     type("100o");
     pass(MINUTE);

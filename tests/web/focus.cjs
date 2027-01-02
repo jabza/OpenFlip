@@ -12,7 +12,7 @@ const filler = '<p style="height:900px">Text</p>';
 
 (async () => {
   const browser = await chromium.launch();
-  const page = await browser.newPage({ viewport: { width: 320, height: 346 } });
+  const page = await browser.newPage({ reducedMotion: 'reduce', viewport: { width: 320, height: 346 } });
   await page.addInitScript(script);
   const load = html => page.setContent(base + html).then(() => page.evaluate(script));
   // The text of what is highlighted after each arrow. "-" means that nothing moved.
@@ -180,6 +180,168 @@ const filler = '<p style="height:900px">Text</p>';
   await page.evaluate(() => openflip.landed());
   assert.equal(await page.evaluate(() => document.querySelector('[data-keypad]').id), 'buy');
   assert.equal(await foot(), 'a');
+  // Or where the highlight begins. And that a page has come without what it's for, with why, which the shell shows.
+  await load(`<button id=a></button><button id=b></button>`);
+  assert.deepEqual(await page.evaluate(async () => {
+    const said = [], root = document.documentElement, rest = () => new Promise(done => setTimeout(done));
+    window.webkit = { messageHandlers: { site: { postMessage: text => text === said.at(-1) || said.push(text) } } };    // `load` has the script run twice
+    b.setAttribute('data-keypad-next', '');
+    await rest();
+    for (const words of ['', 'None\nLater' + '.'.repeat(300)]) root.setAttribute('data-openflip-empty', words), await rest();
+    root.removeAttribute('data-openflip-empty');
+    await rest();
+    return [document.querySelector('[data-keypad]').id, ...said.map(text => text?.length ?? text)];
+  }), ['b', 0, 200, null]);
+
+  // Running text is read with Up and Down, a screen at a time, and Left and Right go through its links, also over
+  // the edge of the screen. Other things on the way still take Up and Down. Short lines are no such text.
+  const top = html => load(html).then(() => page.evaluate(() => scrollTo(0, 0)));
+  const short = id => `<a id=${id} href="#x" style="display:inline">link</a>`;
+  const text = id => `<p style="height:auto;width:300px">${'Some words to read. '.repeat(15)}<a id=${id} href="#x" style="display:inline">a link</a>${' And so on.'.repeat(40)}</p>`;
+  await top(`${text('a')}${text('b')}<button id=c></button>${filler}`);
+  assert.equal(await go('rrrl'), 'a b - a');
+  await top(`${text('a')}${text('b')}<button id=c></button>${filler}`);
+  assert.equal(await go('dr'), 'scrolled b');
+  assert.equal(await go('dd'), 'c scrolled');
+  await top(`<p>Some ${short("a")}</p><p>More ${short("b")}</p>${filler}`);
+  assert.equal(await go('dd'), 'a b');
+  await top(`<div style="--openflip-keys:read"><p>Some ${short("a")}</p><p>More ${short("b")}</p></div>${filler}${filler}`);
+  assert.equal(await go('rrdl'), 'a b scrolled -');
+  // Such a link comes in at the edge, with a line or two after it, so that what was being read stays in sight.
+  await top(`${text('a')}${text('b')}${text('c')}${filler}`);
+  const turn = by => page.evaluate(by => {
+    const before = scrollY;
+    openflip.move(by, 0);
+    const e = document.querySelector('[data-keypad]'), r = e.getBoundingClientRect();
+    return [e.id, Math.sign(scrollY - before), Math.round(by * (by > 0 ? innerHeight - r.bottom : -r.top) / innerHeight * 10)];
+  }, by);
+  await page.evaluate(() => scrollTo(0, 0));
+  assert.equal(await go('r'), 'a');
+  assert.deepEqual(await turn(1), ['b', 1, 2]);
+  await page.evaluate(() => scrollTo(0, b.getBoundingClientRect().top + scrollY - 20));
+  assert.deepEqual(await turn(-1), ['a', -1, 2]);
+
+  // What was scrolled out of its box isn't highlighted any more, and OK doesn't tap it. The box lies in one that
+  // would take a tap in its place, as where YouTube asks about cookies.
+  await load(`<div style="position:fixed;inset:0"><div style="height:140px"></div><div id=box style="height:150px;overflow:auto"><button id=a></button>${filler}<button id=b></button></div></div>`);
+  assert.equal(await go('dd'), 'a scrolled');
+  assert.deepEqual(await page.evaluate(() => [document.querySelector('[data-keypad]'), openflip.target()]), [null, '']);
+
+  // A long page has a great many links, and each key only asks where the near ones are. One that comes nearer is
+  // found, as in a menu that waits far above the page.
+  await load(`<button id=a onclick="menu.style.top='60px'"></button><div id=menu style="position:absolute;top:-9999px;left:210px"><button id=m style="width:90px"></button></div>${'<a href="#x">link</a>'.repeat(900)}`);
+  const asked = () => page.evaluate(() => {
+    const { getBoundingClientRect: get } = Element.prototype;
+    let count = 0;
+    Element.prototype.getBoundingClientRect = function () { ++count; return get.call(this); };
+    openflip.move(0, 1);
+    Element.prototype.getBoundingClientRect = get;
+    return count;
+  });
+  assert.ok(await asked() > 900);
+  assert.ok(await asked() < 300);
+  assert.equal(await go('u'), 'a');
+  await tap();
+  assert.equal(await go('dr'), 'link m');
+
+  // A list isn't running text because each of its rows holds a long one: what was found, comments, or an old page
+  // that lies in one cell of a table. And many links in one text are counted once.
+  const long = 'Words about it. '.repeat(14);
+  const four = row => [1, 2, 3, 4].map(row).join('');
+  await top(`<ul>${four(i => `<li><h2><a id=r${i} href="#x">Title ${i}</a></h2><p style="height:auto">${long}</p></li>`)}</ul>${filler}`);
+  assert.equal(await go('dddd'), 'r1 r2 r3 r4');
+  await top(`<ul>${four(i => `<li><p style="height:auto">${long}</p><div><a id=r${i} href="#x">Reply</a></div></li>`)}</ul>${filler}`);
+  assert.equal(await go('dddd'), 'r1 r2 r3 r4');
+  await top(`<table><tr><td>${four(i => `<div><a id=r${i} href="#x">Page ${i}</a></div>`)}<p style="height:auto">${long}</p></td></tr></table>${filler}`);
+  assert.equal(await go('dddd'), 'r1 r2 r3 r4');
+  await top(`<p style="height:auto">${'Some words and <a href="#x" style="display:inline">a link</a>. '.repeat(1500)}</p>`);
+  assert.equal(await page.evaluate(() => {
+    const { get } = Object.getOwnPropertyDescriptor(Node.prototype, 'textContent');
+    let whole = 0;
+    Object.defineProperty(Node.prototype, 'textContent', { configurable: true, get() { whole += this.localName === 'p'; return get.call(this); } });
+    openflip.move(0, 1);
+    Object.defineProperty(Node.prototype, 'textContent', { configurable: true, get });
+    return whole;
+  }) < 5, true);
+
+  // What the style for a site leaves out is no stop.
+  await top(`<button id=a></button><button id=b style="--openflip-keys:none"></button><button id=c></button>`);
+  assert.equal(await go('ddd'), 'a c -');
+  await top('');
+
+  // OK on a film stops it or lets it go on: film.js says which one. So it does with nothing highlighted, as long
+  // as the film can be seen. What else is highlighted gets its tap, even on the film.
+  await load(`<div style="position:relative;width:320px;height:180px"><video id=film muted style="width:100%;height:100%"></video>
+    <button id=words style="position:absolute;right:0;bottom:0;width:40px;height:30px"></button></div><button id=a></button>${filler}${filler}`);
+  await page.evaluate(readFileSync(path.join(__dirname, '../../native/web/film.js'), 'utf8').replace('window.webkit.messageHandlers.film.postMessage(now)', '0'));
+  await page.evaluate(async () => {
+    const canvas = document.createElement('canvas'), drawn = canvas.getContext('2d');
+    setInterval(() => drawn.fillRect(0, 0, 9, 9), 40);
+    film.srcObject = canvas.captureStream();
+    await film.play();
+  });
+  const still = async () => [await page.evaluate(() => openflip.target()) === true, await page.evaluate(() => film.paused)];
+  assert.deepEqual([await still(), await still()], [[true, true], [true, false]]);
+  for (const [keys, name, stops] of [['d', 'film', true], ['r', 'words', false], ['d', 'a', false]]) {
+    assert.equal(await go(keys), name);
+    assert.deepEqual(await still(), [stops, true], name);
+  }
+  assert.equal(await go('dd'), 'scrolled scrolled');
+  assert.deepEqual(await still(), [false, true]);
+
+  // A key that scrolls takes the page there in steps, and ends where it would have been at once.
+  const rows = Array.from({ length: 40 }, (_, n) => `<a id=r${n} href="#x">${n}</a>`).join('');
+  const walk = async (motion, keys, body = rows, act = () => {}) => {
+    const p = await browser.newPage({ reducedMotion: motion, viewport: { width: 320, height: 346 } });
+    await p.setContent(base + body);
+    await p.evaluate(script);
+    await p.evaluate(() => {
+      window.list = document.getElementById('list') || document.scrollingElement;
+      window.seen = [];
+      const watch = () => { if (seen.at(-1)?.[1] !== list.scrollTop) seen.push([performance.now(), list.scrollTop]); requestAnimationFrame(watch); };
+      watch();
+    });
+    for (const [key, wait] of keys) {
+      await p.evaluate(key => openflip.move(0, key === 'd' ? 1 : -1), key);
+      if (wait) await p.waitForTimeout(wait);
+    }
+    const extra = await act(p);
+    const result = await p.evaluate(() => ({ seen: seen.map(([, top]) => top), top: list.scrollTop, on: document.querySelector('[data-keypad]')?.id }));
+    await p.close();
+    return { ...result, extra };
+  };
+  const downs = (n, wait, last = 600) => Array.from({ length: n }, (_, i) => ['d', i === n - 1 ? last : wait]);
+  for (const [name, body, keys] of [['a list', rows, downs(8, 0)], ['keys in a hurry', rows, downs(20, 20)], ['and back', rows, [...downs(12, 0), ['u', 30], ['u', 0], ['u', 0], ['u', 0], ['u', 0], ['u', 0], ['u', 600]]],
+    ['a list in a box', `<div id=list style="height:200px;overflow:auto">${rows}</div>`, downs(9, 10)]]) {
+    const atOnce = await walk('reduce', keys, body), glides = await walk('no-preference', keys, body);
+    assert.ok(atOnce.top > 0);
+    assert.deepEqual([glides.top, glides.on], [atOnce.top, atOnce.on], name);
+  }
+  const one = await walk('no-preference', downs(8, 0));
+  assert.ok(one.seen.length >= 5 && one.seen.every((top, i) => !i || top > one.seen[i - 1]), `${one.seen}`);
+  // OK on the way there hits what is highlighted, where it ends up.
+  const early = await walk('no-preference', downs(8, 0, 0), rows, p => p.evaluate(() => {
+    const [x, y] = openflip.target().split(' ').map(Number);
+    return [document.elementFromPoint(x, y).id, document.scrollingElement.scrollTop];
+  }));
+  assert.deepEqual(early.extra, [one.on, one.top]);
+  // A page that can't keep up is there with the next step, and then goes at once.
+  const busy = await walk('no-preference', downs(8, 0, 0), rows, async p => {
+    await p.evaluate(() => { const until = performance.now() + 400; while (performance.now() < until); });
+    await p.waitForTimeout(200);
+    return p.evaluate(() => { const before = document.scrollingElement.scrollTop; openflip.move(0, 1); return [before, document.scrollingElement.scrollTop]; });
+  });
+  assert.equal(busy.extra[0], one.top);
+  assert.equal(busy.extra[1], (await walk('reduce', downs(9, 0))).top);
+  // A strip that only stops at its rows, and a site that scrolls by itself in between
+  const strip = `<style>#list{height:200px;overflow:auto;scroll-snap-type:y mandatory}#list a{scroll-snap-align:start}</style><div id=list>${rows}</div>`;
+  assert.equal((await walk('no-preference', downs(9, 0), strip)).top, (await walk('reduce', downs(9, 0), strip)).top);
+  const moved = await walk('no-preference', downs(8, 0, 60), rows, async p => {
+    await p.evaluate(() => scrollTo(0, 0));
+    await p.waitForTimeout(500);
+    return p.evaluate(() => { const r = document.querySelector('[data-keypad]').getBoundingClientRect(); return r.top >= 0 && r.bottom <= innerHeight; });
+  });
+  assert.ok(moved.extra);
 
   await browser.close();
   console.log('OPENFLIP_WEB_FOCUS_OK');

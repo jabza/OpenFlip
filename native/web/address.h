@@ -57,29 +57,24 @@ static inline void address_plain(char *text)
     for (; *text; ++text) if (*text == '"' || *text == '\\' || (unsigned char)*text < ' ') *text = '-';
 }
 
-// Uber Eats packs the place into one word: JSON with its signs encoded, in Base64.
-static inline void address_feed(char *out, size_t size, size_t *n, const struct spot *at)
+// The address that signs somebody in and then goes on to url, which may have a query. As
+// Uber's own pages ask for it: the path in one word, and the query after it as it is.
+static inline bool address_login(char *out, size_t size, const char *login, const char *url)
 {
-    static const char sign[] = "ABCDEFGHIJKLMNOPQRSTUVWXYZabcdefghijklmnopqrstuvwxyz0123456789+/";
-    char json[900], text[900], word[1300];
-    char plain[sizeof at->address];
-    size_t m = 0, w = 0;
-    strcpy(plain, at->address);
-    address_plain(plain);
-    address_add(text, sizeof text, &m, plain);
-    if (m >= sizeof text) m = 0;
-    text[m] = 0;
-    int length = snprintf(json, sizeof json, "%%7B%%22address%%22%%3A%%22%s%%22%%2C%%22latitude%%22%%3A%.6f%%2C%%22longitude%%22%%3A%.6f%%7D",
-                          text, at->latitude, at->longitude);
-    if (length < 0 || (size_t)length >= sizeof json) { *n = size; return; }
-    for (int i = 0; i < length; i += 3) {
-        unsigned bits = (unsigned)(unsigned char)json[i] << 16;
-        if (i + 1 < length) bits |= (unsigned)(unsigned char)json[i + 1] << 8;
-        if (i + 2 < length) bits |= (unsigned char)json[i + 2];
-        for (int j = 0; j < 4; ++j) word[w++] = i + j > length ? '=' : sign[bits >> (18 - 6*j) & 63];
-    }
-    word[w] = 0;
-    address_add(out, size, n, word);
+    const char *path = strchr(url + strlen("https://"), '/'), *query = strchr(path, '?');
+    char plain[200];
+    snprintf(plain, sizeof plain, "%.*s", (int)(query ? query - path : (long)strlen(path)), path);
+    size_t n = (size_t)snprintf(out, size, "%s", login);
+    if (n + 1 >= size) return false;
+    address_add(out, size, &n, plain);
+    if (n + 1 >= size) return false;
+    out[n] = 0;
+    return !query || (size_t)snprintf(out + n, size - n, "&%s", query + 1) < size - n;
+}
+
+static inline void address_place(char *out, size_t size, const struct spot *s)
+{
+    snprintf(out, size, "%s%s%s", s->name, *s->name && *s->address ? ", " : "", s->address);
 }
 
 // Fills in an address from tools.json. False if it gets too long.
@@ -98,12 +93,11 @@ static inline bool address_fill(char *out, size_t size, const char *pattern, con
         else if (MARK("{lon}")) snprintf(line, sizeof line, "%.6f", here->longitude);
         else if (MARK("{tolat}")) snprintf(line, sizeof line, "%.6f", to->latitude);
         else if (MARK("{tolon}")) snprintf(line, sizeof line, "%.6f", to->longitude);
-        else if (MARK("{from}")) snprintf(line, sizeof line, "%s", here->address);
-        else if (MARK("{to}")) snprintf(line, sizeof line, "%s%s%s", to->name, *to->address ? ", " : "", to->address);
+        else if (MARK("{from}")) address_place(line, sizeof line, here);
+        else if (MARK("{to}")) address_place(line, sizeof line, to);
         address_plain(line);
         if (MARK("{lang}")) address_add(out, size, &n, with->language);
         else if (MARK("{text}")) address_add(out, size, &n, with->text ? with->text : "");
-        else if (MARK("{feed}")) address_feed(out, size, &n, here);
         else address_add(out, size, &n, line);
         #undef MARK
         pattern += mark;

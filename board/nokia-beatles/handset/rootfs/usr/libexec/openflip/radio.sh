@@ -1,12 +1,13 @@
 #!/bin/sh
 # The steps of the radio units that one command cannot do. Each unit names
 # its own. Prints no network, number, SIM or address.
-#   radio.sh firmware | modem-start | modem-stop | modem-ready | modem-quiet |
-#            wcnss-start | wifi-prepare | hotspot-start | hotspot-stop
+#   radio.sh firmware | modem-storage | modem-start | modem-stop | modem-ready |
+#            modem-quiet | wcnss-start | wifi-prepare | hotspot-start | hotspot-stop
 set -eu
 umask 077
 sys=${OPENFLIP_SYS:-/sys}               # the tests use a made up tree
 factory=${OPENFLIP_FACTORY:-/run/factory}
+dev=${OPENFLIP_RMTFS:-/dev/rmtfs}
 links=${OPENFLIP_FIRMWARE:-/run/openflip-firmware}
 wifi=${OPENFLIP_WIFI:-/var/lib/openflip/wifi}
 etc=${OPENFLIP_ETC:-/etc}
@@ -51,12 +52,19 @@ find_port() {
     n=0
     while [ $n -lt "$tries" ]; do
         for port in "-d qrtr://0" "-pd qrtr://0"; do
-            if qmi --dms-noop >/dev/null 2>&1; then return 0; fi
+            if began=$(qmi --dms-get-operating-mode 2>/dev/null); then return 0; fi
         done
         sleep 1
         n=$((n + 1))
     done
     return 1
+}
+
+# The folder that the modem's storage service serves. Four partitions are the
+# real ones. The fifth holds what the factory gave this phone, and is a copy.
+modem_storage() {
+    for name in modemst1 modemst2 fsg fsc; do ln -sfn "$dev/$name" "$RUNTIME_DIRECTORY/$name"; done
+    cat "$dev/tunning" > "$RUNTIME_DIRECTORY/tunning"
 }
 
 modem_start() {
@@ -72,11 +80,43 @@ modem_start() {
     # ModemManager is asked to use the network, and fails if it won't.
     find_port || fail "the modem does not answer"
     qmi --dms-set-operating-mode=low-power >/dev/null || fail "the transmitter does not turn off"
+    # What the firmware does by itself before that. See docs/radio-bringup.md, test 4.
+    echo "radio: the modem began in mode $(echo "$began" | sed -n "s/.*Mode: '\(.*\)'.*/\1/p")" >&2
+}
+
+# The sound card goes with the modem, and the kernel waits until every program
+# has let go of it. One that plays notices that the card is gone. One that has
+# paused, such as a film in the browser, doesn't, and until it ends there would
+# be no modem and no calls. So it ends here. The sound devices have number 116.
+free_sound() {
+    sleep 3
+    while :; do
+        # shellcheck disable=SC2010,SC2012 # only numbers are read, never a name
+        for pid in $(ls -lL "${OPENFLIP_PROC:-/proc}"/[0-9]*/fd 2>/dev/null | awk '
+            /^\/.*\/fd:$/ { split($0, part, "/"); pid = part[length(part) - 1]; next }
+            /^c/ && $5 == "116," && !seen[pid]++ { print pid }'); do
+            echo "radio: a program kept the sound of a stopped modem, ending it" >&2
+            kill -9 "$pid" 2>/dev/null || true
+        done
+        sleep 1
+    done
 }
 
 modem_stop() {
     processor || return 0
-    if [ "$(cat "$state")" = running ]; then echo stop > "$state" || fail "the modem did not stop"; fi
+    case $(cat "$state") in running | crashed) ;; *) return 0 ;; esac
+    free_sound &
+    helper=$!
+    # After a crash the kernel starts it again by itself. Stop it after that.
+    n=0
+    while [ "$(cat "$state")" = crashed ] && [ $n -lt 15 ]; do
+        sleep 1
+        n=$((n + 1))
+    done
+    good=true
+    if [ "$(cat "$state")" = running ]; then echo stop > "$state" || good=false; fi
+    kill $helper 2>/dev/null || true
+    $good || fail "the modem did not stop"
 }
 
 # "ready", or "SLOT ID" of the first card whose application nobody chose yet.
@@ -206,6 +246,7 @@ hotspot_stop() {
 
 case "${1:-}" in
     firmware) firmware ;;
+    modem-storage) modem_storage ;;
     modem-start) modem_start ;;
     modem-stop) modem_stop ;;
     modem-ready) modem_ready ;;

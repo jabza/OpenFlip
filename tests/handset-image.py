@@ -50,6 +50,8 @@ say() { echo "TEST $1=$2"; }
 state() { systemctl is-active "$1"; }
 bus() { busctl --system call org.openflip.Device1 /org/openflip/Device1 org.openflip.Device1 "$@" 2>&1 | tr -d '\n'; }
 sleep 12
+# Now, because the questions below can take longer than the screen stays on.
+lit=$(cat /sys/class/drm/card*-*/dpms)
 say screen ready
 sleep 3
 say system "$(systemctl is-system-running)"
@@ -64,6 +66,9 @@ say journal "$(ls /var/log/journal | tr '\n' ' ')"
 say sockets "$(ss -lntuH 2>/dev/null || netstat -lntu | tail -n +3 | tr '\n' ';')"
 say memory "$(awk '/MemTotal|MemAvailable/ { printf "%s ", $2 }' /proc/meminfo)"
 say ran "$(systemctl list-units --no-legend --plain --state=active | wc -l)"
+# The modem's storage, with made-up memory: it has to get its port and read its partitions.
+systemctl start openflip-rmtfs; sleep 2
+say rmtfs "$(state openflip-rmtfs) $(systemctl show -P NRestarts openflip-rmtfs) $(ls /run/openflip-rmtfs | wc -l) $(wc -c < /run/openflip-rmtfs/tunning)"
 say camera "$(grep -c '^msm8905_cam ' /proc/modules)"
 say media "$(openflip-media --self-test)"
 say media_socket "$(state openflip-media.socket)"
@@ -77,6 +82,22 @@ for call in "Inhibit s mail" GetState; do
         /org/openflip/Device1 org.openflip.Device1 $call 2>&1 | tr -d '\n')"
 done
 say mail_memory "$(systemctl show -P MemoryPeak openflip-mail.service)"
+# Spotify's service is the same kind. Without an account it waits, and then it ends.
+say spotify "$(busctl --system call org.openflip.Spotify1 /org/openflip/Spotify1 org.openflip.Spotify1 Get 2>&1 | tr -d '\n')"
+say spotify_service "$(state openflip-spotify.service) $(ls -ld "/proc/$(systemctl show -P MainPID openflip-spotify.service)" | awk '{ print $3 }')"
+say spotify_folder "$(ls -ld /var/lib/openflip-spotify | awk '{ printf "%s %s:%s ", $1, $3, $4 }')"
+for call in "Inhibit s spotify" GetState; do
+    say "spotify_may_${call%% *}" "$(systemd-run --quiet --wait --pipe --uid=openflip-spotify busctl --system call org.openflip.Device1 \
+        /org/openflip/Device1 org.openflip.Device1 $call 2>&1 | tr -d '\n')"
+done
+say spotify_other "$(systemd-run --quiet --wait --pipe --uid=openflip-find busctl --system call org.openflip.Spotify1 \
+    /org/openflip/Spotify1 org.openflip.Spotify1 Get 2>&1 | tr -d '\n')"
+# Spotify's player comes as this kind of archive, and has to run from there.
+mkdir -p /run/spotify /var/lib/openflip-spotify/test
+printf '#!/bin/sh\necho player\n' > /run/spotify/soloist
+chmod 755 /run/spotify/soloist
+say spotify_archive "$(tar -cf - -C /run/spotify soloist | gzip | gzip -dc | tar -xf - -C /var/lib/openflip-spotify/test soloist 2>&1; /var/lib/openflip-spotify/test/soloist 2>&1)"
+say spotify_memory "$(systemctl show -P MemoryPeak openflip-spotify.service)"
 say kept "$(cat /var/lib/openflip/test-mark /var/lib/openflip-mail/test-mark 2>/dev/null)"
 say timers "$(systemctl list-timers --no-legend --plain --all | awk '{ print $(NF-1) }' | tr '\n' ' ')"
 echo TEST_LIST
@@ -103,7 +124,7 @@ case "$(cat /proc/cmdline)" in
 *test.do=mark*)
     say firmware "$(cat /var/lib/openflip/firmware/x 2>/dev/null)" ;;
 *test.do=dark*)
-    say lit "$(cat /sys/class/drm/card*-*/dpms)"
+    say lit "$lit"
     sleep 30
     say dark "$(cat /sys/class/drm/card*-*/dpms)" ;;
 esac
@@ -122,6 +143,12 @@ class Image:
         run('cp', '-a', '--reflink=auto', handset / 'system', tree)
         (tree / 'usr/libexec/openflip/qemu-check.sh').write_text(CHECK)
         (tree / 'usr/lib/systemd/system/openflip-qemu.service').write_text(UNIT)
+        # QEMU's disk is no eMMC, and no modem asks for its storage here
+        rules = tree / 'usr/lib/udev/rules.d/61-openflip-radio.rules'
+        rules.write_text(rules.read_text().replace('ATTRS{type}=="MMC", ENV{ID_PART_ENTRY_NAME}=="modemst1', 'ENV{ID_PART_ENTRY_NAME}=="modemst1'))
+        alone = tree / 'usr/lib/systemd/system/openflip-rmtfs.service.d'
+        alone.mkdir()
+        (alone / 'qemu.conf').write_text('[Unit]\nConditionKernelCommandLine=\nStopWhenUnneeded=no\n')
         self.web = (tree / 'usr/bin/openflip-web-host').exists()
         if self.web:
             run('arm-linux-gnueabihf-gcc', '-std=gnu11', '-O2', '-Wall', '-Wextra', '-Werror', '-Wno-unused-result', '-static', '-I', ROOT / 'native',
@@ -161,6 +188,15 @@ def start(phone, words='', picture=None):
         run('qemu-system-arm', '-M', f'virt,dumpdtb={build.board}', *machine, stderr=subprocess.DEVNULL)
         run('fdtput', '-c', build.board, '/camera')
         run('fdtput', '-t', 's', build.board, '/camera', 'compatible', 'nokia,beatles-camera')
+        memory = '/reserved-memory/rmtfs@5f000000'
+        run('fdtput', '-cp', build.board, memory)
+        for name, *cells in (('#address-cells', 2), ('#size-cells', 2)):
+            run('fdtput', build.board, '/reserved-memory', name, *cells)
+        for name, *cells in (('ranges',), ('no-map',)):
+            run('fdtput', build.board, '/reserved-memory' if name == 'ranges' else memory, name, *cells)
+        run('fdtput', '-t', 's', build.board, memory, 'compatible', 'qcom,rmtfs-mem')
+        run('fdtput', '-t', 'x', build.board, memory, 'reg', 0, '5f000000', 0, '300000')
+        run('fdtput', build.board, memory, 'qcom,client-id', 1)
     qemu = subprocess.Popen([str(part) for part in (
         'qemu-system-arm', '-M', 'virt', *machine, '-dtb', build.board, '-serial', 'stdio',
         '-monitor', f'unix:{monitor},server,nowait', '-no-reboot', '-kernel', build.kernel / 'zImage',
@@ -209,7 +245,9 @@ def ram(handset, scratch):
     # The phone's own check of its parts. Here it mostly finds that there are none.
     asks = SENDER['Report'].follow.__globals__
     asks['FIRST'] += '(sh /usr/libexec/openflip/phone-check.sh quick > /dev/null 2>&1 &)',
-    asks['LAST'] += 'cat /run/phone-check.txt',
+    # And no RAM test may switch the modem's transmitter on, whoever asks for it.
+    asks['LAST'] += ('systemctl start --job-mode=ignore-dependencies ModemManager; systemctl show -p ConditionResult,ActiveState ModemManager',
+                     'cat /run/phone-check.txt')
 
     def chat(port):
         answers.update(SENDER['Report'](port, said, lambda line: None).follow(end=240))
@@ -222,6 +260,7 @@ def ram(handset, scratch):
     check(len(answers) == len({*asks['FIRST'], *asks['LAST']}) and None not in answers.values(), 'a question has no answer')
     # It let each of the three programs crash once, and an update isn't kept after that.
     check(answers[SENDER['STATE'][3]].split()[-4:] == ['inactive', *['active'] * 3], answers[SENDER['STATE'][3]])
+    check(re.search(r'^ActiveState=inactive\s+ConditionResult=no\b', answers[asks['LAST'][-2]], re.M), answers[asks['LAST'][-2]])
     parts = answers[asks['LAST'][-1]]
     check('PASS health' in parts and re.search(r'PHONE_CHECK_DONE \d+ passed, 0 failed', parts), parts)
     check(re.search(r'OPENFLIP_GUARD time 24\d s', seen['text']) and seen.get('restart'), seen['text'][-3000:])
@@ -265,6 +304,14 @@ def main():
             check(first['mail_folder'].split() == ['drwxr-x---', 'openflip-mail:openflip-mail', '-rw-r-----', 'openflip-mail:openflip-mail'], first['mail_folder'])
             check(first['mail_may_Inhibit'].startswith('h ') and 'denied' in first['mail_may_GetState'].lower(),
                   f"mail's rights: {first['mail_may_Inhibit']}, {first['mail_may_GetState']}")
+            check(not first['spotify'].strip() and first['spotify_service'] == 'active openflip-spotify',
+                  f"Spotify: {first['spotify']}, {first['spotify_service']}")
+            check(first['spotify_folder'].split() == ['drwxr-x---', 'openflip-spotify:openflip-spotify'], first['spotify_folder'])
+            check(first['spotify_may_Inhibit'].startswith('h ') and 'denied' in first['spotify_may_GetState'].lower()
+                  and 'denied' in first['spotify_other'].lower(),
+                  f"Spotify's rights: {first['spotify_may_Inhibit']}, {first['spotify_may_GetState']}, {first['spotify_other']}")
+            check(first['spotify_archive'] == 'player', f"unpacking Spotify's player: {first['spotify_archive']}")
+            check(first['rmtfs'] == f'active 0 5 {6144 * 512}', f"the modem's storage service: {first['rmtfs']}")
             check(first['camera'] == '1', "udev did not load the camera's driver")
             check((first['lit'], first['dark']) == ('On', 'Off'), f"the screen is {first['lit']}, after 30 seconds {first['dark']}")
             check(not first['sockets'].strip(), f"something listens on the network: {first['sockets']}")
@@ -287,7 +334,7 @@ def main():
                 for path in (phone.log, picture):
                     if path.exists():
                         shutil.copy(path, args.keep)
-        print(f"OPENFLIP_IMAGE_OK early start {first['ms']} ms, {first['ran']} units, memory {first['memory']}KiB, mail {int(first['mail_memory']) >> 10} KiB")
+        print(f"OPENFLIP_IMAGE_OK early start {first['ms']} ms, {first['ran']} units, memory {first['memory']}KiB, mail {int(first['mail_memory']) >> 10} KiB, Spotify {int(first['spotify_memory']) >> 10} KiB")
 
 
 if __name__ == '__main__':

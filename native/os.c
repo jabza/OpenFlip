@@ -13,6 +13,7 @@
 #include "platform.h"
 #include "settings.h"
 #include "sim.h"
+#include "spotify/spotify.h"
 #include "text.h"
 #include "tools/alarms.h"
 #include "tools/timer.h"
@@ -32,6 +33,7 @@ void (*os_draw_scanner)(void);
 static const struct app *requested, *popup, *popup_over;
 static struct ui_list tools;
 static int64_t volume_until, closed_at;
+static enum setting volume_of = SET_ring_volume; // Or the music's
 static int64_t rain_from;
 
 enum os_power os_power;
@@ -58,7 +60,7 @@ void os_init(void)
     timer_load();
 }
 
-static char place[MEDIA_PATH]; // A file is the longest
+static char place[MEDIA_PATH + 16]; // "attach:" and a file is the longest
 static bool open_requested(struct phone *s, int64_t now);
 void app_go(const struct app *app) { requested = app; }
 void app_show(const char *tool, const char *arg)
@@ -95,6 +97,7 @@ bool os_tick(struct phone *s, int64_t now)
     for (int i = 0; i < COUNT(background); ++i) if (background[i].tick) background[i].tick(now);
     changed |= notices_due(now) != line; // One of them posted something
     changed |= notices_tick(s, now);
+    spotify_hush(s->call || s->popup || notices_tone(now) != APP_IDLE);
     if (popup_over) {
         if (s->popup == popup_over) s->popup = NULL;
         popup_over = NULL;
@@ -118,7 +121,8 @@ bool os_tick(struct phone *s, int64_t now)
 
 int64_t os_due(int64_t now)
 {
-    int64_t due = notices_due(now);
+    int64_t due = notices_due(now), tone = notices_tone(now);
+    if (tone < due) due = tone;
     for (int i = 0; i < COUNT(background); ++i) {
         int64_t next = background[i].next ? background[i].next(now) : APP_IDLE;
         if (next < due) due = next;
@@ -188,6 +192,13 @@ static bool app_key(struct phone *s, enum handset_key key, int64_t now)
 // The first start stays below whatever it opens.
 static bool guide(const struct phone *s) { return depth(s) && s->app[depth(s) - 1] == &guide_app; }
 
+// Or to the guide, which has to be finished.
+static void go_home(struct phone *s)
+{
+    leave(s, guide(s));
+    if (!guide(s)) s->page = HOME;
+}
+
 bool os_open(struct phone *s, int index, int64_t now)
 {
     const struct tool *t = tool_at(index);
@@ -240,7 +251,7 @@ static bool sim_front(const struct phone *s) { return !s->closed && !s->locked &
 
 bool os_typing(const struct phone *s)
 {
-    if (s->closed || s->locked || os_urgent(s) || sim_front(s)) return false;
+    if (s->closed || s->locked || s->leaving || os_urgent(s) || sim_front(s)) return false;
     // A number can begin with a held 0 on Home too.
     return s->page == HOME || (s->page == APP && s->app[0]->typing && s->app[0]->typing());
 }
@@ -258,7 +269,7 @@ static bool lid(struct phone *s, bool closed, int64_t now)
     s->closed = closed;
     s->emergency = false;
     volume_until = 0;
-    if (s->page == CONFIRM_OFF) s->page = HOME;
+    s->leaving = false;
     return true;
 }
 
@@ -267,12 +278,19 @@ void os_torch(bool on)
     if (device_torch(os_device, on)) ui_status.torch = on;
 }
 
-static bool volume(enum handset_key key, int64_t now)
+static void volume(enum setting which, int way, int64_t now)
 {
     // The first press only shows the level, so a look doesn't change it.
-    if (now < volume_until) setting_set(SET_ring_volume, setting(SET_ring_volume) + (key == HS_VOLUME_UP ? 10 : -10));
+    if (now < volume_until && which == volume_of) setting_set(which, setting(which) + way * 10);
+    volume_of = which;
     volume_until = now + VOLUME_MS;
-    return true;
+}
+void os_media_volume(int way, int64_t now) { volume(SET_media_volume, way, now); }
+
+static bool music(void)
+{
+    const struct spotify_now *p = spotify_now();
+    return !p->elsewhere && (p->state == SPOTIFY_PLAYS || p->state == SPOTIFY_LOADING);
 }
 
 static int listed[TOOLS_MAX]; // What is in Tools, by its place for tool_at()
@@ -319,6 +337,19 @@ static bool home_key(struct phone *s, enum handset_key key, int64_t now)
     return os_open(s, home_key_tool(shortcut), now);
 }
 
+// The end key, held, asks this.
+static const char *const leave_names[] = { N_("Restart"), N_("Power off") };
+static struct ui_list leave_list;
+
+static bool leave_key(struct phone *s, enum handset_key key)
+{
+    if (ui_list_key(&leave_list, key)) return true;
+    if (key == HS_OK) os_power = leave_list.selected ? OS_POWER_OFF : OS_RESTART;
+    else if (key != HS_BACK && key != HS_LEFT_SOFT && key != HS_LEFT && key != HS_END) return false;
+    s->leaving = false;
+    return true;
+}
+
 bool os_key(struct phone *s, enum handset_key key, int64_t now)
 {
     if (key == HS_NONE) return false;
@@ -329,22 +360,42 @@ bool os_key(struct phone *s, enum handset_key key, int64_t now)
         os_torch(!ui_status.torch); // Everywhere, also while the phone is closed or locked
         return true;
     }
+    if (key == HS_MEDIA) {
+        const struct spotify_now *p = spotify_now();
+        if (s->call || s->popup || p->state == SPOTIFY_NOTHING || p->elsewhere) return false;
+        spotify_pause(p->state != SPOTIFY_PAUSED);
+        return true;
+    }
     if (key == HS_SIDE) return false; // Until it is held it only lights a dark screen
     bool noted = calls_note_clear();
-    // Outside there are only the volume keys. They silence a call and answer an alarm.
-    if (s->closed && !(os_urgent(s) && (key == HS_VOLUME_UP || key == HS_VOLUME_DOWN))) return false;
+    bool louder = key == HS_VOLUME_UP, sound = louder || key == HS_VOLUME_DOWN;
+    // Outside there are only the volume keys. They silence a call, answer an alarm
+    // and change the music.
+    if (s->closed && !(sound && (os_urgent(s) || music()))) return false;
     if (s->call) {
         bool changed = calls_key(key, now);
         return os_tick(s, now) || changed;
     }
     if (s->popup) {
         enum app_action action = s->popup->key(key, now);
-        if (action == APP_BACK || key == HS_END || key == HS_POWER) {
+        if (action == APP_BACK || key == HS_END) {
             if (s->popup->close) s->popup->close();
             s->popup = NULL;
             return true;
         }
         return action != APP_IGNORED;
+    }
+    if (key == HS_POWER) {
+        // The press may have ended a call or an alarm, with a web page or the camera still open below.
+        if (!s->locked) go_home(s);
+        s->leaving = true;
+        leave_list = (struct ui_list){ .count = COUNT(leave_names) };
+        return true;
+    }
+    if (s->leaving) return leave_key(s, key);
+    if (sound && (music() || !s->locked)) {
+        volume(music() ? SET_media_volume : SET_ring_volume, louder ? 1 : -1, now);
+        return true;
     }
     if (s->locked && s->emergency) {
         enum app_action action = emergency_key(key, now);
@@ -361,25 +412,10 @@ bool os_key(struct phone *s, enum handset_key key, int64_t now)
         }
         return event != LOCK_IGNORED;
     }
-    if (key == HS_VOLUME_UP || key == HS_VOLUME_DOWN) return volume(key, now);
-    if (sim_front(s) && key != HS_END && key != HS_POWER) return sim_key(key);
-    if (s->trial && s->page == CONFIRM_OFF) {
-        if (key == HS_BACK || key == HS_LEFT_SOFT || key == HS_LEFT) s->page = HOME;
-        else if (key == HS_OK) os_power = OS_POWER_OFF;
-        else return false; // Only the centre key can confirm.
-        return true;
-    }
-    if (key == HS_END || key == HS_POWER) {
-        // A second press by mistake must not go on from Home to the question.
-        if (s->trial && now < s->end_guard) return false;
-        s->end_guard = now + 400;
-        bool skipped = sim_front(s) && sim_key(key), home = s->page == HOME && !skipped;
-        if (guide(s)) {
-            leave(s, 1);
-            return true;
-        }
-        leave(s, 0);
-        s->page = home && s->trial ? CONFIRM_OFF : HOME;
+    if (sim_front(s) && key != HS_END) return sim_key(key);
+    if (key == HS_END) {
+        if (sim_front(s)) sim_key(key);
+        go_home(s);
         return true;
     }
     if (key == HS_MESSAGES && (s->page == HOME || s->page == TOOLS)) return os_open(s, tool_find("messages"), now);
@@ -397,7 +433,7 @@ bool os_key(struct phone *s, enum handset_key key, int64_t now)
 
 bool os_rains(const struct phone *s)
 {
-    return setting(SET_theme) == UI_MATRIX && setting(SET_rain) && !os_urgent(s) && !os_power &&
+    return setting(SET_theme) == UI_MATRIX && setting(SET_rain) && !os_urgent(s) && !os_power && !s->leaving &&
            (s->closed || (s->page == HOME && !s->locked && !sim_front(s)));
 }
 
@@ -409,11 +445,12 @@ void os_rain_start(int64_t now)
 }
 
 // The line of alerts sits on top of the moving streams. Put it back each time.
-static uint16_t strip[UI_W * CALLING_H];
+static uint16_t strip[UI_W * (ALERTS_H + CALLING_H)];
 static int strip_y, strip_h;
 
 void os_rain(const struct phone *s, int64_t now)
 {
+    clock_text(rain_next, sizeof rain_next, now + RAIN_AHEAD_MS);
     rain(ui_frame(), (uint32_t)(now - rain_from), s->closed);
     memcpy(ui_frame() + strip_y*UI_W, strip, sizeof *strip * UI_W * strip_h);
 }
@@ -442,6 +479,15 @@ static void tool_row(int i, struct ui_row *out, void *ctx)
     out->text = tool_name(i);
 }
 
+// A line over the lower end of the screen. What lies under it on Home stays as well.
+static void draw_strip(int y)
+{
+    ui_fill(0, y, UI_W, CALLING_H, UI_BG);
+    ui_fill(0, y, UI_W, 1, UI_LINE);
+    strip_y = y;
+    if (strip_h < CALLING_H) strip_h = CALLING_H;
+}
+
 static void draw_home(const struct phone *s, int64_t now)
 {
     bool matrix = os_rains(s);
@@ -450,14 +496,22 @@ static void draw_home(const struct phone *s, int64_t now)
     int bottom = s->closed ? UI_COVER_H : UI_BOTTOM;
     bool alerts = home_alerts(bottom);
     strip_h = alerts ? ALERTS_H : 0;
-    strip_y = bottom - ALERTS_H;
+    // What plays, above the alerts
+    if (music()) {
+        const struct spotify_item *item = &spotify_now()->item;
+        char line[2*SPOTIFY_NAME + 4];
+        snprintf(line, sizeof line, "%s \u00b7 %s", item->name, item->by);
+        strip_h += CALLING_H;
+        draw_strip(bottom - strip_h);
+        ui_icon(UI_PAD, strip_y + 6, UI_M, UI_ICON_SPOTIFY, UI_ACCENT);
+        ui_text(UI_PAD + 32, strip_y + (CALLING_H - ui_height(UI_SMALL))/2 + 1, UI_W - 2*UI_PAD - 32, UI_LEFT, UI_SMALL, UI_INK, line);
+    }
+    strip_y = bottom - strip_h;
     if (s->closed) return;
-    ui_keys("Tools", NULL, "Notices");
-    if (!matrix) return;
-    // Between the softkeys, but not written as one: it is no key.
-    char date[28];
-    date_text(date, sizeof date, now);
-    ui_text(66, UI_BOTTOM + (UI_H - UI_BOTTOM - ui_height(UI_SMALL))/2, 108, UI_CENTRE, UI_SMALL, UI_INK, date);
+    // The other themes have the date below the clock. One that isn't set shows that itself.
+    char date[28] = "";
+    if (matrix && *rain_time != '-') date_text(date, sizeof date, now);
+    ui_keys_around("Tools", date, "Notices");
 }
 
 bool os_noted(void) { return strip_h > 0; }
@@ -471,21 +525,19 @@ static int note_bottom(const struct phone *s)
 
 static void draw_volume(const struct phone *s)
 {
-    int y = note_bottom(s) - CALLING_H, level = setting(SET_ring_volume);
-    ui_fill(0, y, UI_W, CALLING_H, UI_BG);
-    ui_fill(0, y, UI_W, 1, UI_LINE);
-    ui_icon(UI_PAD, y + 7, UI_M, level ? UI_ICON_VOLUME : UI_ICON_MUTE, UI_ACCENT);
+    int y = note_bottom(s) - CALLING_H, level = setting(volume_of);
+    draw_strip(y);
+    ui_icon(UI_PAD, y + 7, UI_M, !level ? UI_ICON_MUTE : volume_of == SET_media_volume ? UI_ICON_SPOTIFY : UI_ICON_VOLUME, UI_ACCENT);
     ui_bar(UI_PAD + 34, y + 13, UI_W - 2*UI_PAD - 34, 12, level, 100);
-    strip_y = y;
-    strip_h = CALLING_H;
+    strip_y = note_bottom(s) - strip_h;
 }
 
 static void draw_banner(const struct phone *s, int64_t now)
 {
     int y = note_bottom(s) - CALLING_H;
     if (!notices_banner(s, y, CALLING_H, now)) return;
-    strip_y = y;
-    strip_h = CALLING_H;
+    if (strip_h < CALLING_H) strip_h = CALLING_H;
+    strip_y = note_bottom(s) - strip_h;
 }
 
 static void draw_page(const struct phone *s, int64_t now)
@@ -507,13 +559,9 @@ static void draw_page(const struct phone *s, int64_t now)
         break;
     case TOOL:
         ui_keys("Back", s->camera == VIEW_LIVE ? NULL : "Scan again", NULL);
-        if (s->camera == VIEW_LIVE) ui_viewfinder();
+        if (s->camera == VIEW_LIVE) ui_empty(UI_ICON_CAMERA, "Opening camera", NULL);
         else if (os_draw_scanner) os_draw_scanner();
         else ui_empty(t->icon, "Camera unavailable", NULL);
-        break;
-    case CONFIRM_OFF:
-        ui_confirm(UI_ICON_POWER, "Power off?", T("Calls, messages and alarms stop until you turn it on again."));
-        ui_keys("Back", "Power off", NULL);
         break;
     case APP: s->app[0]->draw(now); break;
     case PROBE:
@@ -525,6 +573,20 @@ static void draw_page(const struct phone *s, int64_t now)
         break;
     default: break;
     }
+}
+
+static void leave_row(int i, struct ui_row *out, void *ctx)
+{
+    (void)ctx;
+    out->text = T(leave_names[i]);
+}
+
+static void leave_draw(void)
+{
+    int top = ui_list_top(leave_list.count);
+    ui_icon((UI_W - 36)/2, (UI_TOP + top - 36)/2, UI_L, UI_ICON_POWER, UI_ACCENT);
+    ui_list_draw_in(&leave_list, 1, top, UI_BOTTOM, leave_row, NULL);
+    ui_keys("Cancel", "Choose", NULL);
 }
 
 // Until the phone goes dark.
@@ -545,7 +607,7 @@ void os_draw(const struct phone *s, int64_t now)
     strip_h = 0;
     const char *title = NULL;
     if (!s->closed && s->popup) title = s->popup->name;
-    else if (!s->closed && !s->call && !s->locked)
+    else if (!s->closed && !s->call && !s->locked && !s->leaving)
         title = s->page == TOOLS ? N_("Tools") : s->page == CAMERA ? N_("Camera") :
                 s->page == APP ? s->app[0]->name : s->page == TOOL ? tool_at(s->selection)->name : NULL;
     ui_begin(s->closed, os_power ? NULL : T(title));
@@ -558,6 +620,7 @@ void os_draw(const struct phone *s, int64_t now)
         calls_draw(s->closed, now);
     } else if (hardware_empty()) hardware_empty_draw();
     else if (s->popup) s->popup->draw(now);
+    else if (s->leaving) leave_draw();
     else if (s->closed) draw_home(s, now);
     else if (s->locked && s->emergency) emergency_draw();
     else if (s->locked) lock_draw(now);
@@ -566,7 +629,7 @@ void os_draw(const struct phone *s, int64_t now)
     else draw_page(s, now);
     if (!os_urgent(s) && !(s->page == APP && s->app[0] == &notices_app)) draw_banner(s, now);
     if (!s->closed && !os_urgent(s) && (s->emergency || (s->page == APP && !sim_front(s)))) calls_note(now);
-    if (!s->closed && !os_urgent(s) && now < volume_until) draw_volume(s);
+    if (!os_urgent(s) && now < volume_until) draw_volume(s);
     ui_end();
     if (!os_rains(s)) return;
     memcpy(strip, ui_frame() + strip_y*UI_W, sizeof *strip * UI_W * strip_h);

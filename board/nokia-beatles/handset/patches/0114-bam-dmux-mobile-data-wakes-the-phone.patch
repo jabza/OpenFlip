@@ -1,0 +1,188 @@
+From: OpenFlip <openflip@localhost>
+Subject: [PATCH] net: wwan: bam-dmux: mobile data wakes the phone
+
+A packet over the mobile network didn't end the phone's sleep. Only Wi-Fi, a
+call and a text did. So a message of a messenger waited until something else
+woke the phone, perhaps for hours.
+
+With the data channel off, the modem announces a packet with one bit of its
+shared state (SMSM). With the channel still on, only the DMA controller's
+interrupt says so. Arm both for the time asleep. SMSM passes the wish on to
+the interrupt that announces the bits. /sys/.../power/wakeup of the data
+channel switches it off.
+
+Also take our own vote for the channel back before sleep. It ended a second
+after the last packet, and a phone that fell asleep in that second would have
+kept that part of the modem powered until it woke.
+
+Not tried with a mobile network yet.
+Source: OpenFlip. Licence: GPL-2.0, as the files it changes.
+---
+diff --git a/drivers/soc/qcom/smsm.c b/drivers/soc/qcom/smsm.c
+--- a/drivers/soc/qcom/smsm.c
++++ b/drivers/soc/qcom/smsm.c
+@@ -105,6 +105,7 @@
+  * @remote_state: pointer to this entry's state bits
+  * @subscription: pointer to a row in the subscription matrix representing this
+  *		entry
++ * @irq:	the remote system's own interrupt
+  */
+ struct smsm_entry {
+ 	struct qcom_smsm *smsm;
+@@ -117,6 +118,7 @@
+ 
+ 	u32 *remote_state;
+ 	u32 *subscription;
++	int irq;
+ };
+ 
+ /**
+@@ -333,11 +335,20 @@
+ 	return 0;
+ }
+ 
++/* A bit can wake the system if the interrupt that announces it can. */
++static int smsm_set_irq_wake(struct irq_data *irqd, unsigned int on)
++{
++	struct smsm_entry *entry = irq_data_get_irq_chip_data(irqd);
++
++	return irq_set_irq_wake(entry->irq, on);
++}
++
+ static struct irq_chip smsm_irq_chip = {
+ 	.name           = "smsm",
+ 	.irq_mask       = smsm_mask_irq,
+ 	.irq_unmask     = smsm_unmask_irq,
+ 	.irq_set_type	= smsm_set_irq_type,
++	.irq_set_wake	= smsm_set_irq_wake,
+ 	.irq_get_irqchip_state = smsm_get_irqchip_state,
+ };
+ 
+@@ -455,6 +466,7 @@
+ 		dev_err(smsm->dev, "failed to request interrupt\n");
+ 		return ret;
+ 	}
++	entry->irq = irq;
+ 
+ 	entry->domain = irq_domain_create_linear(of_fwnode_handle(node), 32, &smsm_irq_ops, entry);
+ 	if (!entry->domain) {
+diff --git a/drivers/net/wwan/qcom_bam_dmux.c b/drivers/net/wwan/qcom_bam_dmux.c
+--- a/drivers/net/wwan/qcom_bam_dmux.c
++++ b/drivers/net/wwan/qcom_bam_dmux.c
+@@ -14,6 +14,8 @@
+ #include <linux/mod_devicetable.h>
+ #include <linux/module.h>
+ #include <linux/netdevice.h>
++#include <linux/of.h>
++#include <linux/of_irq.h>
+ #include <linux/platform_device.h>
+ #include <linux/pm_runtime.h>
+ #include <linux/soc/qcom/smem_state.h>
+@@ -30,6 +32,7 @@
+ #define BAM_DMUX_HDR_MAGIC		0x33fc
+ 
+ #define BAM_DMUX_AUTOSUSPEND_DELAY	1000
++#define BAM_DMUX_SUSPEND_TIMEOUT	msecs_to_jiffies(200)
+ #define BAM_DMUX_REMOTE_TIMEOUT		msecs_to_jiffies(2000)
+ 
+ enum {
+@@ -68,7 +71,8 @@
+ struct bam_dmux {
+ 	struct device *dev;
+ 
+-	int pc_irq;
++	int pc_irq, dma_irq;
++	bool pc_wakes, dma_wakes;
+ 	bool pc_state, pc_ack_state;
+ 	struct qcom_smem_state *pc, *pc_ack;
+ 	u32 pc_mask, pc_ack_mask;
+@@ -765,6 +769,62 @@
+ 	return 0;
+ }
+ 
++/*
++ * A packet announces itself with the power control line if the data channel is
++ * off, and otherwise only with the DMA controller's interrupt.
++ */
++static int bam_dmux_suspend(struct device *dev)
++{
++	struct bam_dmux *dmux = dev_get_drvdata(dev);
++	int ret;
++
++	/* A packet is on its way out */
++	if (atomic_read(&dev->power.usage_count) > 1)
++		return -EBUSY;
++
++	/*
++	 * Nothing would take our power vote back asleep, and the modem could
++	 * not rest. Its answers should be here before they count as a wakeup.
++	 */
++	ret = pm_runtime_force_suspend(dev);
++	if (ret)
++		return ret;
++	wait_event_timeout(dmux->pc_wait, !dmux->pc_state,
++			   BAM_DMUX_SUSPEND_TIMEOUT);
++
++	if (device_may_wakeup(dev)) {
++		dmux->pc_wakes = !enable_irq_wake(dmux->pc_irq);
++		dmux->dma_wakes = dmux->dma_irq > 0 && !enable_irq_wake(dmux->dma_irq);
++	}
++
++	return 0;
++}
++
++static int bam_dmux_resume(struct device *dev)
++{
++	struct bam_dmux *dmux = dev_get_drvdata(dev);
++
++	if (dmux->pc_wakes)
++		disable_irq_wake(dmux->pc_irq);
++	if (dmux->dma_wakes)
++		disable_irq_wake(dmux->dma_irq);
++	dmux->pc_wakes = dmux->dma_wakes = false;
++
++	return pm_runtime_force_resume(dev);
++}
++
++static int bam_dmux_dma_irq(struct device *dev)
++{
++	struct of_phandle_args dma;
++	int irq;
++
++	if (of_parse_phandle_with_args(dev->of_node, "dmas", "#dma-cells", 0, &dma))
++		return 0;
++	irq = of_irq_get(dma.np, 0);
++	of_node_put(dma.np);
++	return irq;
++}
++
+ static int bam_dmux_probe(struct platform_device *pdev)
+ {
+ 	struct device *dev = &pdev->dev;
+@@ -843,6 +903,9 @@
+ 			bam_dmux_power_off(dmux);
+ 	}
+ 
++	dmux->dma_irq = bam_dmux_dma_irq(dev);
++	device_init_wakeup(dev, true);
++
+ 	return 0;
+ 
+ err_disable_pm:
+@@ -858,6 +921,8 @@
+ 	LIST_HEAD(list);
+ 	int i;
+ 
++	device_init_wakeup(dev, false);
++
+ 	/* Unregister network interfaces */
+ 	cancel_work_sync(&dmux->register_netdev_work);
+ 	rtnl_lock();
+@@ -886,6 +951,7 @@
+ 
+ static const struct dev_pm_ops bam_dmux_pm_ops = {
+ 	SET_RUNTIME_PM_OPS(bam_dmux_runtime_suspend, bam_dmux_runtime_resume, NULL)
++	SYSTEM_SLEEP_PM_OPS(bam_dmux_suspend, bam_dmux_resume)
+ };
+ 
+ static const struct of_device_id bam_dmux_of_match[] = {

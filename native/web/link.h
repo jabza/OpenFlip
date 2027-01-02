@@ -1,8 +1,13 @@
 // What the shell and the browser host say to each other. Every packet on the
 // socket is one message. Neither side trusts the length or the text it gets.
 //
-// Shell to host. The first packet is the tool's id. After that one byte is a
-// handset key, WEB_HIDE or WEB_SHOW, and anything longer starts with a letter:
+// Shell to host. The first packet is the tool's id, and what the host can't know by
+// itself. Each of that has a line of its own, which starts with a letter:
+//   z ZONE         the phone's time zone, as Europe/London
+//   l CODE         the owner's language, as de
+//   p              plain: leave the sites their own layout
+// After that one byte is a handset key, WEB_HIDE or WEB_SHOW, and anything longer
+// starts with a letter:
 //   o URL          open it, if the tool may go there
 //   w URL          open it out of sight, because it will probably be next. Nothing
 //                  comes back until it is asked for with o
@@ -38,7 +43,7 @@
 //                  that wants to know where the phone is
 //   x CODE\nURL    the page can't be shown
 //   f N, m N       full screen (1, or 2 for a film that is larger across the screen),
-//                  and sound playing
+//                  and sound playing. A QR code of the page also asks for the whole screen
 //   v N            0 without a film on the page, 1 with one, 2 if its subtitles are
 //                  off and 3 if they are on
 //   j N            whether ads are blocked on the page's site. Not sent without a
@@ -46,6 +51,10 @@
 //   b N            1 while a map fills the page, for a tool with a bar
 //   h N            1 if the page doesn't react to keys, 0 if it does again
 //   l ADDRESS      what the page answers to the app that opened it
+//   c N            1 while the site checks the browser before it lets anybody in
+//   n 1TEXT, n 0   the page has come without what it's for, such as rides, and no longer
+//                  so. The site's own words on it are a title and then lines, or nothing
+//   i N            1 if somebody is signed in to the tool's site, 0 if nobody is
 #pragma once
 #include <stdbool.h>
 #include <stddef.h>
@@ -54,7 +63,7 @@
 // No text starts with a zero.
 struct web_part { uint8_t zero, last; uint16_t top; };
 enum { WEB_PART_ROWS = 160 };
-enum { WEB_TEXT_MAX = 16384, WEB_URL_MAX = 2048, WEB_PAGE_H = 292, WEB_SHORT_H = 260 };
+enum { WEB_HELLO_MAX = 96, WEB_TEXT_MAX = 16384, WEB_URL_MAX = 2048, WEB_PAGE_H = 292, WEB_SHORT_H = 260 };
 #define WEB_PAGE_SIZE "240x292"            // below the title, down to the end of the screen
 #define WEB_TURNED_SIZE "320x240"          // for a film across the screen. Its pictures come turned
 #define WEB_SHORT_SIZE "240x260"           // or down to the softkeys, for a tool with a bar

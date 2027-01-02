@@ -7,9 +7,9 @@
 // highlight until it is closed.
 (() => {
     "use strict";
-    const MARK = "data-keypad", FAR = 0.3, STEP = 0.6;
+    const MARK = "data-keypad", FAR = 0.3, STEP = 0.6, READ = 0.85, TEXT = 200;
     const NAMED = "a[href],area[href],button,input:not([type=hidden]),select,textarea,summary,label,iframe,video," +
-        "[contenteditable=''],[contenteditable=true],[onclick]," +
+        "[contenteditable=''],[contenteditable=true],[onclick],[data-openflip-code]," +
         ["button", "link", "tab", "option", "checkbox", "radio", "switch", "slider", "combobox", "textbox",
             "searchbox", "menuitem", "menuitemcheckbox", "menuitemradio", "treeitem", "gridcell"].map(r => `[role=${r}]`).join();
     const CONTROLS = NAMED + ",[tabindex]";
@@ -36,6 +36,17 @@
         return best && best.width >= 4 && best.height >= 4 ? best : null;
     }
 
+    // True if e has been scrolled out of a box that is inside of outer, so that it can't be seen at this point.
+    function cut(e, outer, x, y) {
+        for (const p of up(parent(e))) {
+            if (p === outer) return false;
+            if (getComputedStyle(p).overflow === "visible") continue;
+            const r = p.getBoundingClientRect();
+            if (x < r.left || x > r.right || y < r.top || y > r.bottom) return true;
+        }
+        return false;
+    }
+
     // A point where a tap reaches e, or null if something else is on top of it.
     function point(e, r = box(e)) {
         if (!r) return null;
@@ -50,16 +61,76 @@
             if (holds(e, hit) || hit.control === e || e.control && hit === e.control) return { x, y };
             // The row around it takes the tap, as with a fade drawn over a strip
             // of tabs. Nothing covers it, but it needs a click of its own.
-            if (holds(hit, e)) near = { x, y, click: true };
+            if (holds(hit, e) && !cut(e, hit, x, y)) near = { x, y, click: true };
         }
         return near;
+    }
+
+    const whole = (e, r = box(e)) => r.top >= 0 && r.bottom <= innerHeight && !!point(e, r);
+
+    // A key that scrolls takes the page there in a few steps instead of one, so that the eye can follow. The first comes
+    // at once, and the host shows 20 pictures a second. Time decides how far each one goes, so a slow page makes fewer
+    // and is there no later. One that can't keep up goes without for a while.
+    const GLIDE = 250, PACE = 50, REST = 10000;
+    const still = matchMedia("(prefers-reduced-motion: reduce)"), now = () => performance.now();
+    let way = null, starts = new Map(), rest = 0;
+    const note = p => { if (!starts.has(p)) starts.set(p, [p.scrollLeft, p.scrollTop]); };
+    const go = (p, left, top) => p.scrollTo({ left, top, behavior: "instant" });
+    const near = (p, left, top) => Math.abs(p.scrollLeft - left) < 3 && Math.abs(p.scrollTop - top) < 3;
+
+    // To the end of the way at once, as the next key looks at the page and a tap has to hit. The next way starts from
+    // what was on the screen.
+    function arrive() {
+        starts = new Map();
+        for (const { p, left, top } of way?.parts || []) {
+            note(p);
+            go(p, left, top);
+        }
+        way = null;
+    }
+
+    function step() {
+        const at = now(), t = Math.min(1, (at - way.since + PACE) / GLIDE), togo = (1 - t) * (1 - t);
+        if (way.last && at - way.last > 3 * PACE) rest = at + REST;
+        for (const part of way.parts) {
+            const { p, left, top, dx, dy, x, y } = part;
+            // The site scrolled meanwhile, or put something in above. Only see to it that the highlight shows.
+            if (way.last && !near(p, x, y)) {
+                way = null;
+                if (current?.isConnected) reveal(current);
+                return;
+            }
+            go(p, left - dx * togo, top - dy * togo);
+            [part.x, part.y] = [p.scrollLeft, p.scrollTop];
+            // A strip that only stops at its pictures can't stand in between.
+            if (!near(p, left - dx * togo, top - dy * togo)) return arrive();
+        }
+        if (t === 1) return way = null;
+        way.last = at;
+        const mine = way;
+        setTimeout(() => requestAnimationFrame(() => way === mine && step()), PACE - 16);
+    }
+
+    // Does what scrolls at once, and then goes back to let it be seen.
+    function glide(act) {
+        arrive();
+        const done = act(), parts = [];
+        for (const [p, [x, y]] of starts) {
+            const left = p.scrollLeft, top = p.scrollTop, dx = left - x, dy = top - y, far = Math.max(Math.abs(dx), Math.abs(dy));
+            if (far > 8 && far < 1.5 * innerHeight) parts.push({ p, left, top, dx, dy });
+        }
+        if (!parts.length || still.matches || now() < rest) return done;
+        way = { parts, since: now(), last: 0 };
+        step();
+        return done;
     }
 
     // Brings e into view from behind the edges or under a bar that stays put.
     function reveal(e) {
         const r = box(e);
-        if (r.top >= 0 && r.bottom <= innerHeight && point(e, r)) return true;
+        if (whole(e, r)) return true;
         const before = [...up(e), document.scrollingElement].map(p => [p, p.scrollTop]);
+        for (const [p] of before) note(p);
         for (const block of r.height > innerHeight ? ["nearest"] : ["center", "end", "start"]) {
             e.scrollIntoView({ block, inline: "nearest", behavior: "instant" });
             if (point(e)) return true;
@@ -74,8 +145,12 @@
         return null;
     }
 
+    // What the style for a site has to say: `--openflip-keys: none` for what isn't worth a stop, such as a second link
+    // to the same page, and `read` for running text.
+    const keys = e => getComputedStyle(e).getPropertyValue("--openflip-keys").trim();
+
     function usable(e) {
-        if (e.disabled || e.ariaDisabled === "true" || !e.checkVisibility({ visibilityProperty: true })) return false;
+        if (e.disabled || e.ariaDisabled === "true" || !e.checkVisibility({ visibilityProperty: true }) || keys(e) === "none") return false;
         if (e.localName === "label") return !!e.control && !box(e.control);
         // A container that only takes the focus isn't a thing to tap.
         if (e.hasAttribute("tabindex") && !e.matches(NAMED)) return e.tabIndex >= 0 && !e.querySelector(CONTROLS);
@@ -95,14 +170,29 @@
         return roots;
     }
 
+    // A long article has thousands of links, and to ask each for its place takes most of the time of a key. So what was
+    // three screens away isn't asked again for a while, unless the page moved by more than one of them or changed.
+    let far = new WeakSet(), known = {};
+    addEventListener("scroll", e => { if (e.target !== document) known = {}; }, { capture: true, passive: true });
+    function distant() {
+        const { scrollTop: top, scrollHeight: height } = document.scrollingElement;
+        if (height !== known.height || counted !== known.counted || Math.abs(top - known.top) > innerHeight || now() > known.until) {
+            far = new WeakSet();
+            known = { top, height, counted, until: now() + 5000 };
+        }
+        return far;
+    }
+
     // What can be tapped, each with its box, no further than ahead from the screen.
     // Null for what is there but can't be used.
     function controls(ahead) {
-        const found = new Map();
-        for (const root of trees()) for (const e of root.querySelectorAll(CONTROLS)) {
+        const found = new Map(), roots = trees(), skip = distant(), away = innerHeight * 3;
+        for (const root of roots) for (const e of root.querySelectorAll(CONTROLS)) {
+            if (skip.has(e)) continue;
             // Ask for the place of a thing in a closed section, and WebKit lays all of it out.
             if (!e.checkVisibility()) continue;
             const whole = e.getBoundingClientRect();
+            if (whole.bottom < -away || whole.top > innerHeight + away) skip.add(e);
             if (whole.right <= 0 || whole.left >= innerWidth || whole.bottom <= -ahead || whole.top >= innerHeight + ahead) continue;
             const r = box(e);
             if (r) found.set(e, usable(e) ? r : null);
@@ -186,11 +276,12 @@
         last = box(same);
     }
 
-    // What a tap makes the next step. The script for a site puts the mark there.
+    // What a tap makes the next step, or what comes first on a page. The script for a site puts the mark there.
+    const NEXT = "data-keypad-next", EMPTY = "data-openflip-empty";
     let left = null;
     function follow() {
-        const e = document.querySelector("[data-keypad-next]");
-        e?.removeAttribute("data-keypad-next");
+        const e = document.querySelector(`[${NEXT}]`);
+        e?.removeAttribute(NEXT);
         if (!e || e === current || !point(e)) return;
         left = current;
         choose(e);
@@ -206,6 +297,45 @@
             inside = false;
         } else if (!active?.matches("input,textarea,[contenteditable=''],[contenteditable=true]")) return;
         if (active !== current && active !== document.body && point(active)) mark(active);
+    }
+
+    // A link in running text. Up and Down read on past it, and Left and Right go through such links.
+    let prose = new Map();      // what is such a text, for this one key
+    function reads(e) {
+        if (!e.matches("a[href]") || layer(e)) return false;
+        if (keys(e) === "read") return true;
+        const block = e.closest(BLOCK);
+        if (block && !prose.has(block)) prose.set(block, flows(block));
+        return !!block && prose.get(block);
+    }
+
+    // The innermost block counts. A list of results, or a page in one table cell, isn't a text because all of it
+    // together is long.
+    const HEADS = "h1,h2,h3,h4,h5,h6", TEXTS = "p,li,dd,td,blockquote,figcaption", BLOCK = `${TEXTS},${HEADS},div`;
+    function flows(block) {
+        if (!block.matches(TEXTS) || block.textContent.length < TEXT || block.querySelector(`p,div,li,table,${HEADS}`)) return false;
+        let text = block.textContent.length;
+        for (const a of block.querySelectorAll("a")) text -= a.textContent.length;
+        return text >= TEXT;
+    }
+
+    // Brings in the next such link with a line or two after it. In the middle of the screen the line that was being
+    // read would be gone.
+    function roll(e, by) {
+        const r = box(e), list = !whole(e, r) && scroller(e, by), room = innerHeight / 5;
+        if (list) {
+            note(list);
+            list.scrollBy({ top: by > 0 ? Math.max(0, r.bottom + room - innerHeight) : Math.min(0, r.top - room), behavior: "instant" });
+        }
+        return reveal(e);
+    }
+
+    // The next one of those in the order of the page, up to a screen away. From nowhere, the first or the last in view.
+    function turn(by) {
+        const links = all(controls(innerHeight)).filter(({ e }) => reads(e)).map(({ e }) => e);
+        const at = links.indexOf(current), from = by > 0 ? at + 1 : (at < 0 ? links.length : at) - 1;
+        for (let i = from; i >= 0 && i < links.length; i += by) if (at < 0 ? whole(links[i]) : roll(links[i], by)) return choose(links[i]);
+        return false;
     }
 
     // What a finger would drag from the middle of the page, as on a map, or null
@@ -236,6 +366,7 @@
     // which is how the keys work inside a frame from another site. A point is
     // where the host should drag, because a map fills the page.
     function move(dx, dy) {
+        prose = new Map();
         settle();
         if (inside) return "tab";
         if (!(current?.isConnected && point(current)) && filled()) return drag();
@@ -250,6 +381,9 @@
             const edge = dy > 0 ? a.top : dy < 0 ? a.bottom : dx > 0 ? a.left : a.right;
             origin = dy ? { left: a.left, right: a.right, top: edge, bottom: edge } : { left: edge, right: edge, top: a.top, bottom: a.bottom };
         }
+        const text = current && reads(current);
+        if (dx && (text || !current) && turn(dx)) return true;
+        if (dx && text) return false;
         const middle = current || under(innerWidth / 2, innerHeight / 2) || document.body;
         const list = dy ? scroller(middle, dy) : null, page = document.scrollingElement;
         const home = layer(middle), ahead = dy ? innerHeight * FAR : 0, others = [];
@@ -257,7 +391,10 @@
         const sort = found => all(found).filter(({ e }) => e !== current)
             .map(c => ({ ...c, d: distance(origin, c.r, dx, dy) })).filter(c => c.d < Infinity).sort((a, b) => a.d - b.d);
         // Nothing further away than the nearest of these matters.
-        const found = controls(ahead), reach = dy ? sort(found).find(c => ours(c.e) && point(c.e))?.d ?? innerHeight : 0;
+        const found = controls(ahead);
+        let read = false;
+        if (dy) for (const [e, r] of found) if (r && reads(e)) found.set(e, null), read = true;
+        const reach = dy ? sort(found).find(c => ours(c.e) && point(c.e))?.d ?? innerHeight : 0;
         const near = sort(feel(found, origin.top - (dy < 0 ? reach : 0), origin.bottom + (dy > 0 ? reach : 0)));
         for (const c of near) {
             if (!ours(c.e)) { others.push(c); continue; }
@@ -266,7 +403,10 @@
             if (reveal(c.e)) return choose(c.e);
         }
         if (list) {
-            list.scrollBy({ top: dy * (list === page ? innerHeight : list.clientHeight) * STEP, behavior: "instant" });
+            note(list);
+            list.scrollBy({ top: dy * (list === page ? innerHeight : list.clientHeight) * (read ? READ : STEP), behavior: "instant" });
+            // What went out of sight isn't what the next key goes on from, nor what OK opens.
+            if (read || current && !point(current)) mark(null);
             last = null;
             area = list === page ? null : list;
             return true;
@@ -318,6 +458,7 @@
         settle();
         if (!inside && !current && filled()) return locate();
         if (inside || !current?.isConnected) return "";
+        known = {};
         const p = point(current);
         if (p?.click) current.click();
         else if (p) tapped = new Promise(done => {
@@ -331,11 +472,32 @@
     // has the focus by then.
     const landed = () => tapped?.then(follow);
 
-    // A film that fills the screen has the keys for itself: see film.js.
+    // That script runs in the page and this one out of its sight, so attributes are how the two speak. The other
+    // one is for a page that has come without what it's for. Its words say why, and the host tells the shell.
+    function hear(changes) {
+        if (changes.some(c => c.attributeName === NEXT)) follow();
+        if (changes.some(c => c.attributeName === EMPTY)) globalThis.webkit?.messageHandlers?.site?.postMessage(document.documentElement.getAttribute(EMPTY)?.slice(0, 200) ?? null);
+    }
+    new MutationObserver(changes => globalThis.openflip.hear(changes)).observe(document, { attributes: true, subtree: true, attributeFilter: [NEXT, EMPTY] });
+
+    // A film that fills the screen has the keys for itself: see film.js. On the page, OK stops it or lets it go
+    // on, unless something else is highlighted.
     const film = step => globalThis.openflipFilm?.key(step);
+    function pause() {
+        settle();
+        return !inside && !!globalThis.openflipFilm?.pause(current?.isConnected && point(current) ? current : null);
+    }
+    // A QR code that fills the screen goes with any key, and OK on the page's own one brings it back: see code.js.
+    const code = () => !!globalThis.openflipCode?.close();
+    function enlarge() {
+        settle();
+        if (inside || !current?.isConnected || !current.hasAttribute("data-openflip-code")) return false;
+        globalThis.openflipCode.show(current);
+        return true;
+    }
     globalThis.openflip = {
-        move: (dx, dy) => film(dx + dy) || move(dx, dy),
-        target: () => film(0) || target(),
-        landed, foot, drag, locate, filled: () => !inside && filled()
+        move: (dx, dy) => code() || film(dx + dy) || glide(() => move(dx, dy)),
+        target: () => arrive() || code() || film(0) || pause() || enlarge() || target(),
+        landed, hear, foot: () => arrive() || foot(), drag, locate, filled: () => !inside && filled()
     };
 })();

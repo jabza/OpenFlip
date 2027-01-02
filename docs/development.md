@@ -99,7 +99,7 @@ CMake and the libsystemd headers, and no ARM toolchain.
 `make shots` presses keys on a virtual clock and saves the real screens.
 
 ```sh
-make shots KEYS='ok =tools tool=timer ok +1500 =timer theme=1 =one-bit'
+make shots KEYS='ok =tools tool=clock ok ok +1500 =timer theme=1 =one-bit'
 ```
 
 A word presses a key, `+1500` waits that many milliseconds and `=name` writes
@@ -107,15 +107,16 @@ A word presses a key, `+1500` waits that many milliseconds and `=name` writes
 `ring=07700900142` and `text=07700900142` are a call and a text from that number,
 `end=1` has the other side end the call as busy, `route=2` switches the call's sound,
 `radio=0` turns the mobile network off, `signal=20` sets its strength in percent
-and `sim=1` locks the SIM. The people and the modem are made up in
+and `sim=1` locks the SIM. `spotify=-1` is before its setup, 0 to 4 are the setup's
+steps, 5 is when the sign-in is over, and from 10 on it's a trouble. The people and the modem are made up in
 [fake.c](../native/phone/fake.c). Keys are `ok`, `up`, `down`,
 `left`, `right`, `back`, `menu-left`, `menu-right`, `call`, `end`, `open`,
-`close`, `vol+`, `vol-`, `*`, `#`, a digit, or `hold-5` for a held digit.
+`close`, `vol+`, `vol-`, `media` for a headset's button, `*`, `#`, a digit, or `hold-5` for a held digit.
 
-With `MEDIA=1`, Gallery and PDF show [real files](media.md#build-it) from the folder in
+With `MEDIA=1`, Files shows [real files](media.md#build-it) from the folder in
 `STATE_DIRECTORY`. Otherwise they are made up. So are the [chats](messages.md#build-it):
-`wa=` with `unlinked`, `passkey`, `absent`, `offline`, `connecting`, `online`, `text` or `ring`
-changes them, and `place=51.5,-0.12` is where the phone is.
+`talk=` with `out`, `human`, `code`, `pin`, `password`, `name`, `offline`, `online`, `text`,
+`ring`, `video` or `gone` changes them, and `place=51.5,-0.12` is where the phone is.
 
 Put each new Tool in its own file under `native/tools` and describe it with
 [struct app](../native/app.h). The shell keeps the panel, the lid, calls and End.

@@ -9,7 +9,8 @@ import sys
 import tempfile
 
 ROOT = Path(__file__).resolve().parents[2]
-compile_lists = runpy.run_path(str(ROOT / "scripts/web-blocklist.py"))["compile_lists"]
+script = runpy.run_path(str(ROOT / "scripts/web-blocklist.py"))
+compile_lists, OWN = script["compile_lists"], script["OWN"]
 IMAGE, STYLE, FRAME, OTHER = 1, 2, 4, 8
 
 LIST = r"""
@@ -45,6 +46,15 @@ news.example,~quiet.news.example##div[id^="banner,1"]
 search.*###promoted
 old.news.example#@#.advert
 other.example#@#.nowhere
+news.example##+js(set-cookie, cookie_analytics, false)
+news.example,other.example##+js(trusted-set-cookie, choice, '{"needed":true,"marketing":false}', 1year)
+news.example##+js(set-local-storage-item, cookie_notice_seen, 1)
+news.example##+js(set-cookie, cookies_accepted, true)
+news.example##+js(set-cookie, consent, all)
+news.example##+js(trusted-set-cookie, choice, '{"needed":true,"marketing":true}')
+news.example##+js(trusted-set-cookie, subscription, PREMIUM)
+news.example##+js(trusted-set-cookie, euconsent-v2, CPt3fQAPt3fQACNAFAENDLCgAAAAAAAAACiQ)
+news.example##+js(trusted-click-element, #no)
 news.example##.story:has-text(Advert)
 news.example##+js(set, ads, false)
 news.example##^script:has-text(ads)
@@ -109,18 +119,28 @@ CASES = [
     (0, "a.test", IMAGE, "data:image/png;base64,ads.example"),
     (0, "a.test", OTHER, "https:///"),
 ]
+# What the site's own "no" leaves behind. Nothing that says yes, and nothing that can't be read.
+NO = ['=["c","cookie_analytics","false"]', '=["c","choice","{\\"needed\\":true,\\"marketing\\":false}"]', '=["l","cookie_notice_seen","1"]']
 BANNER, BODY = 'div[id^="banner,1"]', "body\toverflow: auto !important"
 HIDES = {
-    ("www.news.example", 8): [".advert", BANNER, BODY],
-    ("quiet.news.example", 8): ["-" + BANNER, ".advert", BANNER, BODY],
-    ("old.news.example", 8): ["-.advert", ".advert", BANNER, BODY],
+    ("www.news.example", 8): [".advert", BANNER, BODY, *NO],
+    ("quiet.news.example", 8): ["-" + BANNER, ".advert", BANNER, BODY, *NO],
+    ("old.news.example", 8): ["-.advert", ".advert", BANNER, BODY, *NO],
     ("www.search.co.uk", 6): ["#promoted"],
     ("search.com", 4): ["#promoted"],
     ("research.com", 4): [],
-    ("other.example", 8): [],
+    ("other.example", 8): [NO[1]],
     ("plain.example", 8): ["-*"],
 }
 REAL = [
+    (1, "www.premierleague.com", OTHER, "https://geolocation.onetrust.com/cookieconsentpub/v1/geo/location"),
+    (1, "www.example.com", OTHER, "https://consent.cookiebot.com/uc.js"),
+    # What a site asks to keep robots out isn't a tracker to us.
+    (0, "www.example.com", OTHER, "https://js.datadome.co/tags.js"),
+    (0, "www.example.com", OTHER, "https://client.perimeterx.net/PXabc/main.min.js"),
+    (0, "www.example.com", OTHER, "https://cdn.sift.com/s.js"),
+    (0, "www.example.com", OTHER, "https://h.online-metrix.net/fp/tags.js?org_id=x"),
+    (0, "www.thetrainline.com", OTHER, "https://www.thetrainline.com/akam/13/abc"),
     (1, "www.bbc.co.uk", OTHER, "https://securepubads.g.doubleclick.net/tag/js/gpt.js"),
     (1, "www.thetrainline.com", OTHER, "https://www.google-analytics.com/analytics.js"),
     (1, "www.independent.co.uk", OTHER, "https://ib.adnxs.com/ut/v3/prebid"),
@@ -130,6 +150,19 @@ REAL = [
     (0, "en.wikipedia.org", IMAGE, "https://upload.wikimedia.org/wikipedia/commons/a/a9/example.jpg"),
 ]
 
+# What the lists would hide in a web tool, and must not.
+KEPT = {("m.uber.com", 4): '[data-baseweb="toaster"]', ("auth.uber.com", 4): ".banner--bottom", ("claude.ai", 3): ".bottom-2"}
+# The list against "Open in app" may only hide what is about an app, and nothing on the way into an account.
+APP = [
+    (1, "www.site.example##.open-in-app"), (1, 'site.example##a[href^="https://play.google.com/store/"]'), (1, "site.example##.downloadApp"),
+    (1, "site.example##+js(set-cookie, app_banner_seen, 1)"), (1, "||site.example/js/smart-app-banner.js"), (1, "site.example#@#.app-banner"),
+    (0, "site.example##.newsletter"), (0, "site.example##app-offers"), (0, "site.example###app > .box"), (0, "site.example##.happy"),
+    (0, "site.example##.app-cookie-notice"), (0, "site.example##.app-sign-in"), (0, "site.example##.app-price-warning"),
+    (0, "m.youtube.com##.mobile-topbar-header-sign-in-button"), (0, "accounts.google.com##.use-the-app"),
+    (0, 'claude.ai##button[aria-label="Download the Claude app"]'), (0, "site.example##body:style(overflow: auto !important)"),
+]
+# "Open in app" on a phone that has no such app
+GONE = {("www.reddit.com", 3): 'span[data-part="get-app-btn"]', ("m.imdb.com", 3): ".imdb-header__app-button"}
 
 def owner(host):
     parts = host.split(".")
@@ -146,18 +179,35 @@ def ask(program, table, cases):
         assert int(answer) == case[0], case
 
 
+def styles(program, table, sites):
+    questions = "".join(f"{site} 0 {ending} -\n" for site, ending in sites)
+    answers = subprocess.run([program, table], input=questions, text=True, stdout=subprocess.PIPE, check=True).stdout.split("\n")
+    return [list(filter(None, answer.split("\x1f"))) for answer in answers[:len(sites)]]
+
+
 with tempfile.TemporaryDirectory(prefix="openflip-blocklist-") as tmp:
     program, table = Path(tmp, "blocklist-test"), Path(tmp, "blocklist")
     subprocess.run(["cc", "-std=c11", "-O1", "-g", "-Wall", "-Wextra", "-Werror", "-fsanitize=address,undefined",
                     ROOT / "tests/web/blocklist.c", "-o", program], check=True)
     data, counts = compile_lists([LIST])
     table.write_bytes(data)
-    assert counts == {"hosts": 5, "rules": 15, "styles": 7, "lost": 0}, counts
+    assert counts == {"hosts": 5, "rules": 15, "styles": 11, "lost": 0}, counts
     ask(program, table, CASES)
-    questions = "".join(f"{site} 0 {ending} -\n" for site, ending in HIDES)
-    answers = subprocess.run([program, table], input=questions, text=True, stdout=subprocess.PIPE, check=True).stdout
-    for (site, _), wanted, answer in zip(HIDES, HIDES.values(), answers.split("\n"), strict=False):
-        assert sorted(filter(None, answer.split("\x1f"))) == sorted(wanted), (site, answer)
+    for site, wanted, answer in zip(HIDES, HIDES.values(), styles(program, table, HIDES), strict=True):
+        assert sorted(answer) == sorted(wanted), (site, answer)
     for real in sys.argv[1:]:
         ask(program, real, REAL)
+    for real in [table, *sys.argv[1:]]:
+        if real == table:
+            table.write_bytes(compile_lists(["".join(f"{site}##{kept}\n" for (site, _), kept in KEPT.items()), OWN])[0])
+        for site, kept, answer in zip(KEPT, KEPT.values(), styles(program, real, KEPT), strict=True):
+            assert "-" + kept in answer, (site, answer)
+    banners = runpy.run_path(str(ROOT / "scripts/app-banners.py"))["shorten"]
+    for stays, line in APP:
+        assert (line in banners(line)) == stays, line
+    rows = (ROOT / "native/web/app-banners.txt").read_text(encoding="ascii").splitlines()
+    assert len(rows) > 2000 and set(rows[2:]) == set(banners("\n".join(rows[2:]))[1:])
+    for real in sys.argv[1:]:
+        for site, gone, answer in zip(GONE, GONE.values(), styles(program, real, GONE), strict=True):
+            assert gone in answer, (site, answer)
 print("OPENFLIP_BLOCKLIST_OK")

@@ -12,13 +12,13 @@
 #include <stdio.h>
 #include <string.h>
 
-enum { KEPT = 20, ROWS = 64, BANNER_MS = 5000 };
+enum { KEPT = 20, ROWS = 64, BANNER_MS = 5000, TONE_MS = 2500 };
 
 // --- what other tools posted ---
 static struct notice kept[KEPT]; // Oldest first
 static int count = -1;
 static struct notice banner;
-static int64_t banner_until;
+static int64_t banner_until, tone_until;
 static bool news;
 
 static void load(void)
@@ -85,6 +85,13 @@ static void not_sent(struct notice *n, int64_t now)
     keep(n, now);
 }
 
+static void sounds(const struct phone *s, int64_t now)
+{
+    if (s->call) return;
+    alert_play(ALERT_MESSAGE);
+    if (!setting(SET_profile)) tone_until = now + TONE_MS;
+}
+
 static void chat_said(const struct phone *s, const struct talk_event *e, int64_t now)
 {
     struct notice n = { .tool = "messages" };
@@ -111,7 +118,7 @@ static void chat_said(const struct phone *s, const struct talk_event *e, int64_t
         chat_first_name(first, sizeof first, e->who);
         snprintf(line, sizeof line, "%s%s%s", first, *first ? ": " : "", what);
         COPY(n.text, line);
-        if (!s->call) alert_play(ALERT_MESSAGE);
+        sounds(s, now);
     } else if (e->kind == TALK_MISSED) COPY(n.text, T("Missed call"));
     else {
         not_sent(&n, now);
@@ -137,7 +144,7 @@ static void phone_said(const struct phone *s, const struct phone_event *e, int64
     if (e->kind != PHONE_SMS_ARRIVED) not_sent(&n, now);
     else if (!talk_chat(chat, &c) || !c.muted) {
         COPY(n.text, e->text);
-        if (!s->call) alert_play(ALERT_MESSAGE);
+        sounds(s, now);
         show(&n);
     }
 }
@@ -156,6 +163,7 @@ bool notices_tick(const struct phone *s, int64_t now)
 }
 
 int64_t notices_due(int64_t now) { return banner_until > now ? banner_until : APP_IDLE; }
+int64_t notices_tone(int64_t now) { return tone_until > now && tone_until <= now + TONE_MS ? tone_until : APP_IDLE; }
 
 void notices_hide(void) { banner_until = 0; }
 

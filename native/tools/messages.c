@@ -6,13 +6,13 @@
 #include "contacts.h"
 #include "hardware.h"
 #include "lang.h"
+#include "media.h"
 #include "messages.h"
 #include "notices.h"
 #include "os.h"
 #include "platform.h"
 #include "text.h"
 #include "ui.h"
-#include "viewer.h"
 #include "web/app.h"
 #include "when.h"
 #include <stdio.h>
@@ -20,7 +20,7 @@
 
 #define COUNT(a) ((int)(sizeof(a) / sizeof((a)[0])))
 enum { NOTE_MS = 3000, REPEAT_MS = 400, TYPING_MS = 4000, EDIT_MS = 24*60*60*1000, PLACE_NEW = 60000, FOUND = 16, PAN = 25, JUMP_MS = 10000,
-       INVITED = 32, GIF_MS = 70, GIFS = 4, SEEK_MS = 700, NEARLY_FULL = 30 };
+       INVITED = 32, GIF_MS = 70, SAVING_MS = 200, GIFS = 4, SEEK_MS = 700, NEARLY_FULL = 30 };
 
 static enum { LIST, FIND, WAYS, GROUP_NAME, ASKING, CHAT, WRITE, OPTIONS, SEND, SURE, REACT, VOTE, VIEW, SHOOT, GIF, RECORD, PLACE,
               LINKED, STARRED, INFO, CHOICES, PAGES } page;
@@ -216,11 +216,10 @@ static bool has_file(const struct talk_message *m)
     return m->type == TALK_PHOTO || m->type == TALK_VIDEO || m->type == TALK_VOICE || m->type == TALK_SOUND || m->type == TALK_FILE ||
            m->type == TALK_STICKER || m->type == TALK_GIF;
 }
-// Pictures and documents can be opened by the Tools for them, and kept with their files.
-static enum media_kind opens(const struct talk_message *m)
+// Files opens them, of whatever kind they are, and keeps them.
+static bool opens(const struct talk_message *m)
 {
-    if (m->file != TALK_HERE || m->once) return MEDIA_NONE;
-    return m->type == TALK_PHOTO || m->type == TALK_STICKER ? MEDIA_PICTURE : m->type == TALK_FILE ? media_kind(m->text, NULL) : MEDIA_NONE;
+    return m->file == TALK_HERE && !m->once && (m->type == TALK_PHOTO || m->type == TALK_STICKER || m->type == TALK_FILE);
 }
 static bool is_gone(const struct talk_message *m) { return m->type == TALK_DELETED || m->type == TALK_NEWS; }
 static bool can_write(void) { return !now_open.closed; }
@@ -297,10 +296,19 @@ static void find_gif(void)
     page = GIF;
 }
 
+static bool keeping;             // A file is being copied to the phone's own
 static void save(int64_t now)
 {
     char path[TALK_PATH];
-    if (!talk_file(about.id, path) || !viewer_save(path)) say("Couldn't save it", now);
+    keeping = talk_file(about.id, path) && media_keep(path);
+    if (!keeping) say("Couldn't save it", now);
+}
+static void saved(int64_t now)
+{
+    enum media_kept how = media_kept();
+    if (!keeping || how == MEDIA_KEEPING) return;
+    keeping = false;
+    say(how == MEDIA_KEPT ? "Saved on the phone" : how == MEDIA_NO_ROOM ? "No room on the phone" : "Couldn't save it", now);
 }
 
 static void retry(int64_t now)
@@ -749,7 +757,7 @@ static void do_deed(int64_t now)
         else talk_play(about.id);
         break;
     case OPENS:
-        if (talk_file(about.id, path)) app_show(opens(&about) == MEDIA_PDF ? "pdf" : "gallery", path);
+        if (talk_file(about.id, path)) app_show("files", path);
         break;
     case RETRIES: retry(now); break;
     case CALLS: calls_chat(chat, about.video, now); break;
@@ -1549,13 +1557,13 @@ static void draw(int64_t now)
     case INFO: info_draw(now); break;
     default: choices_draw(now);
     }
+    saved(now);
     if (noted(now)) ui_note(note);
-    else viewer_note(now);
 }
 
 static int64_t next(int64_t now)
 {
-    int64_t due = noted(now) ? note_until : viewer_next(now);
+    int64_t due = noted(now) ? note_until : keeping ? now + SAVING_MS : APP_IDLE;
     if (joining) return join_next(now);
     if (page == PLACE) return now + 1000;
     if (page == GIF) {
@@ -1578,7 +1586,7 @@ static void close(void)
     if (page == VIEW) talk_show(&(struct talk_view){0});
     leave_chat();
     chat_close();
-    viewer_forget();
+    keeping = false;
     page = LIST;
 }
 

@@ -31,10 +31,11 @@ PROPS = "org.freedesktop.DBus.Properties"
 OBJECTS = "org.freedesktop.DBus.ObjectManager"
 WIFI, HOTSPOT, BT, CELL = ("openflip-wifi.service", "openflip-hotspot.service", "bluetooth.service",
                            "ModemManager.service")
+MODEM = "openflip-modem.service"
 AUDIO = """
 #include "internal.h"
 int audio_start(struct device *d) { (void)d; return 0; }
-int audio_route(struct device *d, const char *r) { (void)d; (void)r; return 0; }
+int audio_route(struct device *d, const char *r) { (void)d; (void)r; radio_sound_lost(); return 0; }
 int audio_call(struct device *d, const char *r) { (void)d; (void)r; return 0; }
 int audio_mic_mute(struct device *d, bool m) { (void)d; (void)m; return 0; }
 int audio_volume(struct device *d, const char *s, int p) { (void)d; (void)s; (void)p; return 0; }
@@ -95,22 +96,23 @@ class Object(dbus.service.Object):
 class Systemd(Object):
     def __init__(self, bus):
         super().__init__(bus, SYSTEMD_PATH)
-        self.calls, self.jobs, self.result = [], 0, {}
+        self.calls, self.jobs, self.result, self.hold = [], 0, {}, None
         self.units = {name: Object(bus, SYSTEMD_PATH + "/unit/" + re.sub(
-            r"[^A-Za-z0-9]", lambda m: f"_{ord(m[0]):02x}", name)) for name in (WIFI, HOTSPOT, BT, CELL)}
+            r"[^A-Za-z0-9]", lambda m: f"_{ord(m[0]):02x}", name)) for name in (WIFI, HOTSPOT, BT, CELL, MODEM)}
 
     def job(self, call, unit):
         self.calls.append((call, unit))
         self.jobs += 1
         path = f"{SYSTEMD_PATH}/job/{self.jobs}"
-        GLib.timeout_add(5, self.finish, self.jobs, path, call, unit)
+        if unit != self.hold:
+            GLib.timeout_add(5, self.finish, self.jobs, path, call, unit)
         return dbus.ObjectPath(path)
 
     def finish(self, number, path, call, unit):
         result = self.result.get(unit, "done") if call == "start" else "done"
         if result:
             if result == "done" and unit in self.units:
-                self.state(unit, "active" if call == "start" else "inactive")
+                self.state(unit, "inactive" if call == "stop" else "active")
             self.JobRemoved(number, path, unit, result)
         return False
 
@@ -128,6 +130,11 @@ class Systemd(Object):
     @dbus.service.method(SYSTEMD + ".Manager", "ss", "o")
     def StopUnit(self, unit, mode):
         return self.job("stop", str(unit))
+
+    @dbus.service.method(SYSTEMD + ".Manager", "ss", "o")
+    def RestartUnit(self, unit, mode):
+        assert mode == "replace"
+        return self.job("restart", str(unit))
 
     @dbus.service.method(SYSTEMD + ".Manager", "", "")
     def Subscribe(self):
@@ -880,6 +887,34 @@ class Radios(unittest.TestCase):
         self.manager.InterfacesRemoved(dbus.ObjectPath(self.modem._object_path), [MM + ".Modem"])
         until(lambda: self.file() == "", "the address to go")
         until(lambda: self.systemd.calls.count(("stop", CELL)) == 3, "a stop after the crash", 20)
+
+    def test_sound_that_goes_while_the_modem_should_run(self):
+        """The test's own AudioRoute loses the sound card."""
+        lose = lambda: self.call("AudioRoute", "speaker")
+        restarts = lambda: self.asked("restart", MODEM)
+        self.start()
+        lose()                                              # somebody stopped the modem
+        rest(0.3)
+        self.assertEqual(restarts(), 0)
+        self.systemd.state(MODEM, "active")
+        for crash in range(1, 5):
+            lose()
+            rest(0.3)
+            self.assertEqual(restarts(), min(crash, 3))
+        self.end()
+        # Our own restart takes the card away once more, and that is no crash.
+        self.systemd.calls.clear()
+        self.systemd.hold = MODEM
+        self.start()
+        lose()
+        until(restarts)
+        lose()
+        rest(0.3)
+        self.assertEqual(restarts(), 1)
+        self.systemd.hold = None
+        self.systemd.JobRemoved(self.systemd.jobs, f"{SYSTEMD_PATH}/job/{self.systemd.jobs}", MODEM, "done")
+        lose()
+        until(lambda: restarts() == 2)
 
     def test_network_time(self):
         self.cellular(state=8)

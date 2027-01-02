@@ -106,6 +106,8 @@ int setting_get(struct device *d, const char *key, int fallback) { (void)d; retu
 void setting_set(struct device *d, const char *key, int v) { (void)d; *entry(settings, 8, key, v) = v; }
 static int notes;
 void note(const char *format, ...) { va_list a; va_start(a, format); vprintf(format, a); va_end(a); puts(""); notes++; }
+static int losses; /* radio.c would start the modem again */
+void radio_sound_lost(void) { losses++; }
 int timer_arm(struct device *d, sd_event_source **s, unsigned ms, sd_event_time_handler_t f) { (void)d; (void)s; due = f; due_at = now() + ms / 1000.0; return 0; }
 static struct device d = {.dev = "/dev"};
 static int state(const char *key) { return state_get(&d, key); }
@@ -161,6 +163,15 @@ static snd_pcm_t *pcm(const char *name, snd_pcm_stream_t dir, unsigned channels,
     return p;
 }
 /* Left only when right is 0: shows how channels travel. Full scale is 32767. */
+static bool codec_is(const char *wanted)
+{
+    char text[16] = "";
+    FILE *f = fopen("/sys/bus/platform/devices/4f01c000.audio-codec/power/runtime_status", "r");
+    if (f && !fgets(text, sizeof text, f)) text[0] = 0;
+    if (f) fclose(f);
+    return !strncmp(text, wanted, strlen(wanted));
+}
+
 static pid_t play(const char *name, uid_t uid, unsigned channels, unsigned rate, double hz, double left, double right)
 {
     fflush(stdout);
@@ -181,6 +192,27 @@ static pid_t play(const char *name, uid_t uid, unsigned channels, unsigned rate,
         }
         long rc = snd_pcm_writei(p, buf, 1024);
         if (rc < 0) { if (++lost > 20) _exit(1); snd_pcm_recover(p, (int)rc, 1); }
+    }
+}
+/* A ring tone as platform-alert.c feeds it. Ends when it notices that the card went. */
+static pid_t ring_tone(void)
+{
+    fflush(stdout);
+    pid_t child = fork();
+    if (child) return child;
+    become(PHONE, true);
+    snd_pcm_t *p;
+    static const short silence[960];
+    if (snd_pcm_open(&p, "ring", SND_PCM_STREAM_PLAYBACK, SND_PCM_NONBLOCK) ||
+        snd_pcm_set_params(p, SND_PCM_FORMAT_S16_LE, SND_PCM_ACCESS_RW_INTERLEAVED, 1, 48000, 1, 160000)) _exit(1);
+    for (double moved = now(), started = moved;; usleep(20000)) {
+        long room = snd_pcm_avail(p);
+        if (room == -EPIPE && !snd_pcm_prepare(p)) room = snd_pcm_avail(p);
+        if (room > 0) moved = now();
+        if (room < 0 || now() - moved > 1) _exit(now() - started < 0.2 ? 1 : 0);
+        for (long n; room > 0; room -= n)
+            if ((n = snd_pcm_writei(p, silence, room < 960 ? (unsigned long)room : 960)) <= 0) break;
+        if (snd_pcm_state(p) == SND_PCM_STATE_PREPARED) snd_pcm_start(p);
     }
 }
 static void stop(pid_t child) { kill(child, SIGKILL); int s; waitpid(child, &s, 0); CHECK(WIFSIGNALED(s)); }
@@ -488,25 +520,45 @@ int main(void)
     CHECK(!audio_call(&d, "earpiece"));
     snd_ctl_close(other);
     fflush(stdout);
+    pid_t paused = fork(); /* a film that somebody paused */
+    if (!paused) {
+        become(BROWSER, true);
+        sandbox(BROWSER);
+        if (!pcm("default", SND_PCM_STREAM_PLAYBACK, 2, 48000)) _exit(1);
+        for (;;) pause();
+    }
+    pid_t ring_on = ring_tone();
+    turn(300);
+    CHECK(!losses);
     if (!(child = fork())) {
         for (int i = 3; i < 64; i++) close(i);
         write_to(DSP "running", "0");
         _exit(0);
     }
+    turn(3000);
+    CHECK(losses == 1);
+    /* What plays has let go of the card by itself, the shell with a ring tone too. */
+    CHECK(waitpid(media, &status, WNOHANG) == media);
+    CHECK(waitpid(ring_on, &status, WNOHANG) == ring_on && WIFEXITED(status) && !WEXITSTATUS(status));
+    /* The kernel waits for that film, so radio.sh ends it. */
+    CHECK(!waitpid(child, &status, WNOHANG) && !waitpid(paused, &status, WNOHANG));
+    stop(paused);
     for (int i = 0; i < 200 && !(waitpid(child, &status, WNOHANG) > 0); i++) turn(50);
     CHECK(WIFEXITED(status) && !WEXITSTATUS(status));
-    waitpid(media, &status, 0);
     CHECK(state("route") == -1 && state("volume_media") == -1 && state("call_audio") == -1 && !ctl);
     puts("  the DSP is gone");
     write_to(DSP "running", "1");
     for (int i = 0; i < 100 && state("route") == -1; i++) turn(100);
     CHECK(state("route") == DEVICE_SPEAKER && state("volume_ring") == 70 && state("call_audio") == 0 && !notes);
     rights();
+    /* The codec sleeps again, though it was awake when the DSP went. */
+    for (int i = 0; i < 80 && !codec_is("suspended"); i++) turn(100);
+    CHECK(codec_is("suspended"));
     media = play("default", BROWSER, 2, 48000, 400, 0.5, 0.5);
     l = hear();
     CHECK(near(l.db[0][0], -6.02 + soft_db(60)) && pa() == SPEAKER_PA);
-    CHECK(!audio_call(&d, "earpiece") && !audio_call(&d, "off"));
-    CHECK(!kernel("BUG:") && !kernel("Oops") && !kernel("refcount_t"));
+    CHECK(codec_is("active") && !audio_call(&d, "earpiece") && !audio_call(&d, "off"));
+    CHECK(!kernel("WARNING:") && !kernel("BUG:") && !kernel("Oops") && !kernel("refcount_t"));
     puts("OPENFLIP_GUEST_AUDIO_OK");
     sync();
     usleep(200000);

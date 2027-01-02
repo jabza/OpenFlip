@@ -11,6 +11,7 @@
 #include "notices.h"
 #include "platform.h"
 #include "settings.h"
+#include "tools/mail-tool.h"
 #include "ui.h"
 #include "when.h"
 #include <inttypes.h>
@@ -63,6 +64,8 @@ static int64_t accounts(struct phone *s, int64_t now)
     // Google's own ending is added, and the password has to have 16 letters.
     now = go(s, "2o", now);
     frame(s, "mail-app-password", now);
+    now = go(s, "o", now);
+    frame(s, "mail-scan", now);
     now = go(s, "o22o", now);
     frame(s, "mail-password-short", now);
     CHECK(mail_signing().state == MAIL_SIGN_IDLE);
@@ -122,17 +125,25 @@ static int64_t reading(struct phone *s, int64_t now)
     frame(s, "mail-page", now);
     CHECK(mail_unread(0) == 2 && mail_get(photos, &m) && m.files == 3);
 
+    // Large text needs one more line above the files. The same one stays chosen.
+    now = go(s, "d", now);
+    for (int large = 1; large >= 0; --large) {
+        setting_set(SET_large_text, large);
+        now = later(s, now, 200);
+        CHECK(mail_page_chosen() == 1);
+    }
+    now = go(s, "u", now);
     // A file is fetched, and opens by itself once it's here. Back returns to the mail.
     now = go(s, "o", now);
     CHECK(mail_file(photos, 0, &f) && f.is == MAIL_COMING);
     frame(s, "mail-file-coming", now);
     now = later(s, now, 1500);
-    CHECK(in(s, "gallery"));
+    CHECK(in(s, "files") && media_view()->form == MEDIA_AS_PICTURE);
     now = go(s, "b", now);
     CHECK(in(s, "mail"));
     now = go(s, "ddo", now);
     now = later(s, now, 1500);
-    CHECK(in(s, "pdf"));
+    CHECK(in(s, "files"));
     now = go(s, "b", now);
     // It doesn't open any more once the owner has gone on to something else.
     now = go(s, "uo", now);
@@ -197,7 +208,7 @@ static int64_t writing(struct phone *s, int64_t now)
     now = go(s, "b<dddo", now);
     frame(s, "mail-drafts", now);
     now = go(s, "o", now);
-    // With a picture of Gallery
+    // With a picture
     now = go(s, "uo", now);
     CHECK(s->app[2] == tool_at(tool_find("mail"))->app);
     now = go(s, "o", now);
@@ -227,7 +238,7 @@ static int64_t writing(struct phone *s, int64_t now)
     CHECK(!mail_count(0, MAIL_DRAFTS) && in(s, "mail"));
     os_leave_apps(s);
 
-    // Gallery sends a picture with it.
+    // Files sends one with it.
     s->page = HOME;
     CHECK(os_open(s, tool_find("calculator"), now));
     app_show("mail", "attach:/phone/Pictures/Hills.jpg");
