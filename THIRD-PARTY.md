@@ -30,7 +30,9 @@ The browser's ad blocker reads one table made from the filter lists in Debian's 
 | EasyList and EasyPrivacy | © [The EasyList authors](https://easylist.to/) | GPL-3.0-or-later or CC-BY-SA-3.0-or-later |
 | URLhaus filter | [malware-filter](https://gitlab.com/malware-filter/urlhaus-filter), with data of abuse.ch | CC0-1.0 |
 
-OpenFlip contains no Nokia, Qualcomm or KaiOS firmware. The phone uses the radio firmware already on it.
+An image that has the browser also contains `a300_pm4.fw` and `a300_pfp.fw`, the program of the GPU's own small processor. They come from [linux-firmware](https://git.kernel.org/pub/scm/linux/kernel/git/firmware/linux-firmware.git/tree/qcom), © Qualcomm Technologies, whose `LICENSE.qcom` lets everybody pass them on unchanged and lies beside them in the image. [`scripts/gpu-firmware.py`](scripts/gpu-firmware.py) fetches them.
+
+OpenFlip contains no other firmware of Nokia, Qualcomm or KaiOS. The phone uses the radio firmware already on it.
 
 ## When you distribute an image
 

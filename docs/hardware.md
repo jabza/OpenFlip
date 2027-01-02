@@ -23,7 +23,7 @@ tried it on the phone. Change a row only with the date and commit of the test.
 | Location by satellites | | Computer | [Connections](connectivity.md) |
 | VPN | | Computer | [Connections](connectivity.md) |
 | Memory card | | Computer | [Device service](device-service.md) |
-| Graphics chip | | Built, not used | [Adreno 304](../board/nokia-beatles/gpu/README.md) |
+| Graphics chip | | Built, the browser uses it after a check. Not run on a phone yet | [Adreno 304](../board/nokia-beatles/gpu/README.md) |
 | Video decoder | | Built, switched off | [Video decoder](video-decoder.md) |
 | FM radio, second SIM | | No | |
 
