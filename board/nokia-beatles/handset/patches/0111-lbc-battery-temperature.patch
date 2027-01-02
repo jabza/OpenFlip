@@ -1,19 +1,20 @@
 From: OpenFlip <openflip@localhost>
 Subject: [PATCH] pm8916_lbc: watch the battery's temperature
 
-Nothing stopped the charger when the battery got hot or froze. The phone's
-first software has the chip's comparator for the thermistor switched off and
-leaves the temperature to its driver. This driver didn't know of either.
+This driver knew nothing of the battery's temperature. The phone's first
+software switches the chip's comparator for the thermistor off and leaves the
+temperature to its driver. Here only the comparator was left, as the loader had
+set it: nothing outside about 0 to 50 degrees, and full current and voltage up
+to there.
 
 Read the thermistor every 30 seconds while a cable is in, and do what the
 board description says, with the values of the first software: nothing below
 1 and above 55 degrees, 360 mA below 15, 450 mA and 4.1 V above 45. Each
 ends 2 degrees later. Voltage and current never get higher than before.
 
-Switch the comparator on too. It works without Linux. While the phone is
-awake it has its wide limits, about -12 and over 80 degrees. While the phone
-sleeps nobody reads the thermistor, so it has the narrow ones then, about 0 and
-50 degrees. If there is no thermistor it says cold, and nothing is charged.
+Keep the comparator on with those limits, so nothing is charged above 50. It
+works without Linux and in sleep. If there is no thermistor it says cold, and
+nothing is charged.
 
 "Done" doesn't count as full while the voltage is lowered for a warm battery,
 or the percentage would jump to 100. Every change of zone switches the charger
@@ -23,8 +24,8 @@ The battery has temp and a truthful health now. Registers, the way to stop the
 charger and the thermistor's table are from Qualcomm's qpnp-linear-charger.c
 and qpnp-adc-common.c, Copyright (c) 2012-2017, The Linux Foundation.
 
-tests/battery-temp.py runs these functions on made-up registers. Untested on
-the phone.
+tests/battery-temp.py runs these functions on made-up registers. On the phone
+it read 29 degrees. Charging in a cool or warm battery is untested there.
 Source: OpenFlip. Licence: GPL-2.0, as the files it changes.
 ---
 diff --git a/drivers/power/supply/openflip-battery-temp.h b/drivers/power/supply/openflip-battery-temp.h
@@ -137,7 +138,7 @@ index ff3596b..272ba7f 100644
  	.get_property = pm8916_bms_vm_battery_get_property,
  	.external_power_changed = pm8916_bms_vm_external_power_changed,
 diff --git a/drivers/power/supply/pm8916_lbc.c b/drivers/power/supply/pm8916_lbc.c
-index 9c95324..c4d63a9 100644
+index 9c95324..ef87d99 100644
 --- a/drivers/power/supply/pm8916_lbc.c
 +++ b/drivers/power/supply/pm8916_lbc.c
 @@ -13,8 +13,13 @@
@@ -240,7 +241,7 @@ index 9c95324..c4d63a9 100644
  	ret = regmap_write(chg->regmap, chg->reg[LBC_CHGR] + PM8916_LBC_CHGR_CHG_CTRL,
  			   PM8916_LBC_CHGR_CHG_EN | PM8916_LBC_CHGR_PSTG_EN);
  	if (ret)
-@@ -124,6 +168,165 @@ error:
+@@ -124,6 +168,163 @@ error:
  	return ret;
  }
  
@@ -323,18 +324,16 @@ index 9c95324..c4d63a9 100644
 +}
 +
 +/*
-+ * The comparator holds even if Linux doesn't. It knows two limits for each
-+ * side, as shares of the thermistor's supply. Awake it has the wide ones,
-+ * beyond those of this driver. Asleep nobody else looks, so it has the narrow
-+ * ones: about 0 and 50 degrees.
++ * The comparator holds even if Linux doesn't, also in sleep. It knows two limits
++ * for each side, as shares of the thermistor's supply. These are the narrow
++ * ones, about 0 and 50 degrees, as the phone's loader leaves them.
 + */
-+static int pm8916_lbc_charger_comparator(struct pm8916_lbc_charger *chg, bool narrow)
++static int pm8916_lbc_charger_comparator(struct pm8916_lbc_charger *chg)
 +{
 +	return regmap_update_bits(chg->regmap, chg->reg[LBC_BAT_IF] + PM8916_LBC_BAT_IF_BTC_CTRL,
 +				  PM8916_LBC_BAT_IF_BTC_EN | PM8916_LBC_BAT_IF_BTC_COLD_80 |
 +				  PM8916_LBC_BAT_IF_BTC_HOT_35,
-+				  PM8916_LBC_BAT_IF_BTC_EN | (narrow ? PM8916_LBC_BAT_IF_BTC_HOT_35 :
-+				  PM8916_LBC_BAT_IF_BTC_COLD_80));
++				  PM8916_LBC_BAT_IF_BTC_EN | PM8916_LBC_BAT_IF_BTC_HOT_35);
 +}
 +
 +/* Without the thermistor's channels everything stays as the boot firmware left it. */
@@ -382,7 +381,7 @@ index 9c95324..c4d63a9 100644
 +	if (ret)
 +		return ret;
 +	usleep_range(10000, 12000);
-+	ret = pm8916_lbc_charger_comparator(chg, false);
++	ret = pm8916_lbc_charger_comparator(chg);
 +	if (ret)
 +		return ret;
 +	usleep_range(10000, 12000);
@@ -406,7 +405,7 @@ index 9c95324..c4d63a9 100644
  /*
   * The charger reports the end of charge once. It is over when charging starts
   * again or the cable goes. The same rule is in Qualcomm's qpnp-linear-charger.c.
-@@ -140,8 +343,10 @@ static int pm8916_lbc_charger_status(struct pm8916_lbc_charger *chg, bool done)
+@@ -140,8 +341,10 @@ static int pm8916_lbc_charger_status(struct pm8916_lbc_charger *chg, bool done)
  	ret = regmap_read(chg->regmap, chg->reg[LBC_CHGR] + PM8916_INT_RT_STS, &tmp);
  	if (ret)
  		return POWER_SUPPLY_STATUS_UNKNOWN;
@@ -418,7 +417,7 @@ index 9c95324..c4d63a9 100644
  	else if (tmp & PM8916_LBC_CHGR_FAST_CHG_ON)
  		chg->full = false;
  	else if (done)
-@@ -164,6 +369,16 @@ static int pm8916_lbc_charger_get_property(struct power_supply *psy,
+@@ -164,6 +367,16 @@ static int pm8916_lbc_charger_get_property(struct power_supply *psy,
  		val->intval = pm8916_lbc_charger_status(chg, false);
  		return 0;
  
@@ -435,7 +434,7 @@ index 9c95324..c4d63a9 100644
  	case POWER_SUPPLY_PROP_ONLINE:
  		val->intval = chg->online;
  		return 0;
-@@ -186,11 +401,15 @@ static int pm8916_lbc_charger_set_property(struct power_supply *psy,
+@@ -186,11 +399,15 @@ static int pm8916_lbc_charger_set_property(struct power_supply *psy,
  					   const union power_supply_propval *val)
  {
  	struct pm8916_lbc_charger *chg = power_supply_get_drvdata(psy);
@@ -452,7 +451,7 @@ index 9c95324..c4d63a9 100644
  	default:
  		return -EINVAL;
  	}
-@@ -209,6 +428,8 @@ static int pm8916_lbc_charger_property_is_writeable(struct power_supply *psy,
+@@ -209,6 +426,8 @@ static int pm8916_lbc_charger_property_is_writeable(struct power_supply *psy,
  
  static enum power_supply_property pm8916_lbc_charger_properties[] = {
  	POWER_SUPPLY_PROP_STATUS,
@@ -461,7 +460,7 @@ index 9c95324..c4d63a9 100644
  	POWER_SUPPLY_PROP_ONLINE,
  	POWER_SUPPLY_PROP_CONSTANT_CHARGE_VOLTAGE_MAX,
  	POWER_SUPPLY_PROP_CONSTANT_CHARGE_CURRENT,
-@@ -229,6 +450,8 @@ static irqreturn_t pm8916_lbc_charger_state_changed_irq(int irq, void *data)
+@@ -229,6 +448,8 @@ static irqreturn_t pm8916_lbc_charger_state_changed_irq(int irq, void *data)
  
  	/* Plugging in or out counts as a wake event, also while falling asleep. */
  	pm_wakeup_event(chg->dev, 0);
@@ -470,7 +469,7 @@ index 9c95324..c4d63a9 100644
  	power_supply_changed(chg->charger);
  
  	return IRQ_HANDLED;
-@@ -315,6 +538,7 @@ static const struct power_supply_desc pm8916_lbc_charger_psy_desc = {
+@@ -315,6 +536,7 @@ static const struct power_supply_desc pm8916_lbc_charger_psy_desc = {
  	.get_property = pm8916_lbc_charger_get_property,
  	.set_property = pm8916_lbc_charger_set_property,
  	.property_is_writeable = pm8916_lbc_charger_property_is_writeable,
@@ -478,7 +477,7 @@ index 9c95324..c4d63a9 100644
  };
  
  static int pm8916_lbc_charger_probe(struct platform_device *pdev)
-@@ -330,6 +554,10 @@ static int pm8916_lbc_charger_probe(struct platform_device *pdev)
+@@ -330,6 +552,10 @@ static int pm8916_lbc_charger_probe(struct platform_device *pdev)
  		return -ENOMEM;
  
  	chg->dev = dev;
@@ -489,7 +488,7 @@ index 9c95324..c4d63a9 100644
  
  	chg->regmap = dev_get_regmap(pdev->dev.parent, NULL);
  	if (!chg->regmap)
-@@ -379,6 +607,9 @@ static int pm8916_lbc_charger_probe(struct platform_device *pdev)
+@@ -379,6 +605,9 @@ static int pm8916_lbc_charger_probe(struct platform_device *pdev)
  	ret = pm8916_lbc_charger_probe_dt(chg);
  	if (ret)
  		dev_err_probe(dev, ret, "Error while parsing device tree\n");
@@ -499,7 +498,7 @@ index 9c95324..c4d63a9 100644
  
  	psy_cfg.drv_data = chg;
  	psy_cfg.fwnode = dev_fwnode(dev);
-@@ -403,6 +634,10 @@ static int pm8916_lbc_charger_probe(struct platform_device *pdev)
+@@ -403,6 +632,10 @@ static int pm8916_lbc_charger_probe(struct platform_device *pdev)
  	if (ret < 0)
  		return dev_err_probe(dev, ret, "failed to register extcon device\n");
  
@@ -510,7 +509,7 @@ index 9c95324..c4d63a9 100644
  	ret = devm_request_threaded_irq(dev, irq, NULL, pm8916_lbc_charger_state_changed_irq,
  					IRQF_ONESHOT, "pm8916_lbc", chg);
  	if (ret)
-@@ -415,10 +650,14 @@ static int pm8916_lbc_charger_probe(struct platform_device *pdev)
+@@ -415,10 +648,14 @@ static int pm8916_lbc_charger_probe(struct platform_device *pdev)
  	chg->online = !!(tmp & PM8916_LBC_USB_USBIN_VALID);
  	extcon_set_state_sync(chg->edev, EXTCON_USB, chg->online);
  
@@ -525,35 +524,25 @@ index 9c95324..c4d63a9 100644
  
  	for (i = 0; i < ARRAY_SIZE(pm8916_lbc_charger_events); i++) {
  		event = platform_get_irq_byname_optional(pdev, pm8916_lbc_charger_events[i].name);
-@@ -448,6 +687,27 @@ type_error:
+@@ -448,6 +685,17 @@ type_error:
  	return dev_err_probe(dev, -ENODEV, "Device reported wrong type: 0x%X\n", tmp);
  }
  
-+static int pm8916_lbc_charger_suspend(struct device *dev)
-+{
-+	struct pm8916_lbc_charger *chg = dev_get_drvdata(dev);
-+
-+	return chg->adc ? pm8916_lbc_charger_comparator(chg, true) : 0;
-+}
-+
 +static int pm8916_lbc_charger_resume(struct device *dev)
 +{
 +	struct pm8916_lbc_charger *chg = dev_get_drvdata(dev);
 +
-+	if (!chg->adc)
-+		return 0;
-+	if (chg->online)
++	if (chg->online && chg->adc)
 +		mod_delayed_work(system_freezable_power_efficient_wq, &chg->temp_work, 0);
-+	return pm8916_lbc_charger_comparator(chg, false);
++	return 0;
 +}
 +
-+static DEFINE_SIMPLE_DEV_PM_OPS(pm8916_lbc_charger_pm, pm8916_lbc_charger_suspend,
-+				pm8916_lbc_charger_resume);
++static DEFINE_SIMPLE_DEV_PM_OPS(pm8916_lbc_charger_pm, NULL, pm8916_lbc_charger_resume);
 +
  static const struct of_device_id pm8916_lbc_charger_of_match[] = {
  	{ .compatible = "qcom,pm8916-lbc", },
  	{}
-@@ -458,6 +718,7 @@ static struct platform_driver pm8916_lbc_charger_driver = {
+@@ -458,6 +706,7 @@ static struct platform_driver pm8916_lbc_charger_driver = {
  	.driver = {
  		.name = "pm8916-lbc",
  		.of_match_table = pm8916_lbc_charger_of_match,

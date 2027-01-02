@@ -111,17 +111,13 @@ int main(void)
     int level, status;
     chg.dev = dev_of(&device);
     chg.regmap = &map;
-    map.reg[0x1249] = 0x60;
+    map.reg[0x1249] = 0x62;
     adc[0].code = 24576 + 860 * 16384 / 1800; adc[1].code = 24576; adc[2].code = 40960;
     if (pm8916_lbc_charger_temp_init(&chg)) return 1;
     mutex_lock(&chg.lock);
     pm8916_lbc_charger_configure(&chg);
     mutex_unlock(&chg.lock);
-    printf("%#x %#x ", map.reg[0x1249], map.reg[0x124a]);
-    pm8916_lbc_charger_comparator(&chg, true);
-    printf("%#x ", map.reg[0x1249]);
-    pm8916_lbc_charger_comparator(&chg, false);
-    printf("%#x\n", map.reg[0x1249]);
+    printf("%#x %#x\n", map.reg[0x1249], map.reg[0x124a]);
     while (scanf("%d %x", &level, &status) == 2) {
         adc[0].code = level < 0 ? -1 : 24576 + level * 16384 / 1800;
         map.reg[0x1209] = status;
@@ -225,8 +221,8 @@ class Temperature(unittest.TestCase):
                               input="".join(f"{a} {b:x}\n" for a, b, *_ in steps))
         self.assertEqual(done.returncode, 0, done.stderr)
         first, *rest = done.stdout.splitlines()
-        # On with the wide limits, and with the narrow ones for sleep. What else was in the register stays.
-        self.assertEqual(first, "0xe2 0xc0 0xe1 0xe2")
+        # On with the narrow limits. What else was in the register stays.
+        self.assertEqual(first, "0xe1 0xc0")
         for line, (_, _, charger, health, told) in zip(rest, steps, strict=True):
             volts, amps, control, *other = map(int, line.split())
             self.assertEqual(other, [health, 1, told], (line, done.stderr))
