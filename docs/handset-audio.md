@@ -49,7 +49,7 @@ large pieces. With a web page open the phone had none left, so the card failed
 
 ## Kernel
 
-Patches 0200 to 0217 in
+Patches 0200 to 0218 in
 [handset/patches](../board/nokia-beatles/handset/patches). Each names its source.
 
 | Patch | What |
@@ -63,6 +63,7 @@ Patches 0200 to 0217 in
 | 0215 | On this phone no volume goes above 0 dB, whoever asks |
 | 0216 | The Bluetooth ports, for calls only |
 | 0217 | The buffers come from memory of their own, 128 KiB for each stream instead of 512 |
+| 0218 | The codec can sleep again after the modem went while something played |
 
 The GPIO jack patch for the Nokia 800 Tough (`7e7d6b25d8e2`) is not needed.
 
@@ -97,7 +98,8 @@ together don't clip.
 - **Muting** sets the microphone's digital gain to zero. It ends with the call.
 - **Without a card** every value is unknown and every request fails with
   `ENODEV`. If the modem stops, the card goes and a call's sound ends. The
-  card comes back by itself, the call doesn't.
+  card comes back by itself, the call doesn't. A program that holds the card
+  while paused is [ended](radio-bringup.md), as the modem would wait for it.
 
 | Output | Media | Call, 0 to 100 % | Why |
 | --- | --- | --- | --- |
