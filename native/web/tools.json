@@ -10,7 +10,6 @@
       "https://pt.wikipedia.org"
     ],
     "zoom": 75,
-    "alike": true,
     "actions": [
       { "shape": "field", "ask": "article", "label": "Search articles", "url": "https://{lang}.wikipedia.org/wiki/{text}" },
       { "label": "Today", "url": "https://{lang}.wikipedia.org/" },

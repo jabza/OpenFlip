@@ -1,4 +1,4 @@
-"""Compile the web tools in native/web/tools.json, and the script and styles they need, into C.
+"""Compile the web tools in native/web/tools.json, and the scripts and styles they need, into C.
 
 Actions are the rows of a tool's start screen: first the field, if there is one, then rows. What an
 action asks for before it opens comes from the phone's own screens: an article, a place or what
@@ -6,19 +6,22 @@ is near. Its address takes the answer, as native/web/tool.h says. With a second 
 "here", it can start from where the phone is. Ways are for the page of a place. A direct tool opens its
 first action at once and has its start screen behind it. One with location may know where the phone is.
 Zoom is the percentage at which the site's layout for phones fits 240 pixels. Origins are complete,
-without wildcards, and IDs never change."""
+without wildcards, and IDs never change.
+
+What fits a site to the phone is in native/web/sites, in files with its name: m.uber.com.css for that host,
+and wikipedia.org.css for all that end in it. A script runs in the page itself, before its own."""
 import json
 from pathlib import Path
 import re
 
 ROOT = Path(__file__).parent.parent
-STYLES = ROOT / "native/web/styles"
+SITES = ROOT / "native/web/sites"
 ICONS = ROOT / "native/ui/icons.h"
 SHAPES = ["field", "row", "way"]
 # What each of them puts into the address.
 ASKS = {"open": set(), "article": {"text"}, "place": {"tolat", "tolon", "to"}, "near": set()}
 ALWAYS, HERE = {"lang"}, {"lat", "lon", "from", "feed"}
-FLAGS = ["media", "direct", "location", "bar", "alike"]
+FLAGS = ["media", "direct", "location", "bar"]
 LANGUAGES = ["en", *sorted(p.stem for p in (ROOT / "lang").glob("*.po"))]
 KNOWN = {"id", "name", "symbol", "url", "origins", "zoom", "actions", *FLAGS}
 
@@ -58,15 +61,29 @@ def action(row, origins):
     return "{ " + ", ".join(fields) + " }"
 
 
-def style(key):
-    path = STYLES / f"{key}.css"
-    if not path.exists():
-        return "NULL"
+def style(path):
     # Comments explain the file here. The phone needs only the rules.
     text = re.sub(r"/\*.*?\*/", "", path.read_text(encoding="utf-8"), flags=re.S)
     if "@import" in text or "url(" in text:
-        raise ValueError(f"A style may not load anything: {key}")
-    return literal(" ".join(text.split()))
+        raise ValueError(f"A style may not load anything: {path.name}")
+    return " ".join(text.split())
+
+
+def code(path):
+    # Indents and comments help whoever reads the file. The phone needs neither.
+    lines = (line.strip() for line in path.read_text(encoding="ascii").splitlines())
+    return "\n".join(line for line in lines if line and not line.startswith("//"))
+
+
+def fits(origins):
+    """What native/web/sites has for these: {site: (its origins, style, script)}"""
+    result = {}
+    for path in sorted(SITES.iterdir()):
+        its = [o for o in origins if o == "https://" + path.stem or o.endswith("." + path.stem)]
+        if its:
+            row = result.setdefault(path.stem, [its, "NULL", "NULL"])
+            row[1 + [".css", ".js"].index(path.suffix)] = json.dumps({".css": style, ".js": code}[path.suffix](path))
+    return result
 
 
 def compile_registry(tools, icons):
@@ -95,12 +112,15 @@ def compile_registry(tools, icons):
             raise ValueError(f"Invalid web tool: {key}")
         ids.add(key)
         names.add(name)
-        host = target(tool["url"], origins)
+        host, sites = target(tool["url"], origins), fits(origins)
         result += [
             f"    {{ .id = {literal(key)}, .name = {literal(name)}, .icon = UI_ICON_{symbol.upper()},",
             f"      .url = {literal(tool['url'])}, .host = {literal(host)},",
             f"      .zoom = {zoom}, " + "".join(f".{name} = true, " for name, flag in flags.items() if flag),
-            f"      .style = {style(key)},",
+            f"      .site_count = {len(sites)}, .sites = (const struct web_site[]){{",
+            *("        { .pages = (const char *const[]){" + ", ".join(literal(o + "/*") for o in its) + ", NULL},\n"
+              f"          .style = {css},\n          .script = {js} }}," for its, css, js in sites.values()),
+            "      },",
             "      .origins = (const char *const[]){" + ", ".join(map(literal, origins)) + ", NULL},",
             f"      .action_count = {len(actions)}, .actions = (const struct web_action[]){{",
             *(f"        {action(a, origins)}," for a in actions),
@@ -110,17 +130,15 @@ def compile_registry(tools, icons):
 
 
 def script(name):
-    # Indents and comments help whoever reads the file. The phone needs neither.
-    lines = (line.strip() for line in (ROOT / "native/web" / f"{name}.js").read_text(encoding="ascii").splitlines())
-    code = "\n".join(line for line in lines if line and not line.startswith("//"))
-    return f"static const char web_{name.replace('-', '_')}_script[] __attribute__((unused)) = {json.dumps(code)};"
+    text = json.dumps(code(ROOT / "native/web" / f"{name}.js"))
+    return f"static const char web_{name.replace('-', '_')}_script[] __attribute__((unused)) = {text};"
 
 
 def consent_style():
     # The boxes that consent.js knows stay out of sight until it marks the page.
-    code = (ROOT / "native/web/consent.js").read_text(encoding="ascii")
-    boxes = re.findall(r'"([^"]+)"', re.search(r"const BOX = \[(.*?)\]\.join", code, re.S)[1])
-    mark = re.search(r'const MARK = "([a-z-]+)"', code)[1]
+    text = (ROOT / "native/web/consent.js").read_text(encoding="ascii")
+    boxes = re.findall(r'"([^"]+)"', re.search(r"const BOX = \[(.*?)\]\.join", text, re.S)[1])
+    mark = re.search(r'const MARK = "([a-z-]+)"', text)[1]
     return f"html:not([{mark}]) :is({','.join(boxes)}){{opacity:0!important;pointer-events:none!important}}"
 
 

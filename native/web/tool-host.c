@@ -1043,6 +1043,27 @@ static void add_youtube_script(WebKitWebView *view)
     webkit_user_script_unref(script);
 }
 
+// A page can't see or change its style. Its script is part of it, as if the site had sent it.
+static void fit_sites(WebKitWebView *view)
+{
+    WebKitUserContentManager *content = webkit_web_view_get_user_content_manager(view);
+    for (int i = 0; i < profile->site_count; ++i) {
+        const struct web_site *site = profile->sites + i;
+        if (site->style) {
+            WebKitUserStyleSheet *sheet = webkit_user_style_sheet_new(site->style, WEBKIT_USER_CONTENT_INJECT_TOP_FRAME,
+                                                                      WEBKIT_USER_STYLE_LEVEL_USER, site->pages, NULL);
+            webkit_user_content_manager_add_style_sheet(content, sheet);
+            webkit_user_style_sheet_unref(sheet);
+        }
+        if (site->script) {
+            WebKitUserScript *script = webkit_user_script_new(site->script, WEBKIT_USER_CONTENT_INJECT_TOP_FRAME,
+                                                              WEBKIT_USER_SCRIPT_INJECT_AT_DOCUMENT_START, site->pages, NULL);
+            webkit_user_content_manager_add_script(content, script);
+            webkit_user_script_unref(script);
+        }
+    }
+}
+
 static gboolean input(gint fd, GIOCondition condition, gpointer data)
 {
     (void)data;
@@ -1774,17 +1795,7 @@ int main(int argc, char **argv)
     add_youtube_script(view);
     clean_youtube();
     if (film) film_follow(view);
-    if (profile->style && online()) {
-        // The page can't see or change it, and no other site gets it.
-        g_autoptr(GStrvBuilder) pages = g_strv_builder_new();
-        for (int i = 0; profile->origins[i] && (!i || profile->alike); ++i)
-            g_strv_builder_take(pages, g_strconcat(profile->origins[i], "/*", NULL));
-        g_auto(GStrv) only = g_strv_builder_end(pages);
-        WebKitUserStyleSheet *sheet = webkit_user_style_sheet_new(profile->style, WEBKIT_USER_CONTENT_INJECT_TOP_FRAME,
-                                                                  WEBKIT_USER_STYLE_LEVEL_USER, (const char *const *)only, NULL);
-        webkit_user_content_manager_add_style_sheet(webkit_web_view_get_user_content_manager(view), sheet);
-        webkit_user_style_sheet_unref(sheet);
-    }
+    if (online()) fit_sites(view);
     WPEView *surface = webkit_web_view_get_wpe_view(view);
     if (!surface || wpe_view_get_display(surface) != display ||
         !wpe_toplevel_resize(wpe_view_get_toplevel(surface), WEB_WIDTH, height) ||

@@ -1,0 +1,2 @@
+/* The name is on the phone's own bar already. Without it the form and its button fit on one screen. */
+[data-testid="header-main"] { display: none !important; }

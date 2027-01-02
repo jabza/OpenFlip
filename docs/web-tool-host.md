@@ -6,7 +6,7 @@ The shell starts the host through a [systemd socket](../board/nokia-beatles/unit
 
 ## The tools
 
-[tools.json](../native/web/tools.json) lists each tool: its icon, where it may go and what its start screen offers. [web-tools-header.py](../scripts/web-tools-header.py) checks the file and compiles it in. To add a tool, add an entry. It needs no code.
+[tools.json](../native/web/tools.json) lists each tool: its icon, where it may go and what its start screen offers. [web-tools-header.py](../scripts/web-tools-header.py) checks the file and compiles it in. To add a tool, add an entry. It needs no code. What fits a site to this screen has a [file of its own](#a-page-that-fits).
 
 | Tool | Opens with | Notes |
 | --- | --- | --- |
@@ -35,6 +35,19 @@ An action in tools.json says what it asks for (`ask`): a `place`, what is `near`
 | An article | Wikipedia in the phone's language | The words |
 
 Nominatim allows one question a second and none while you are still typing, so a search starts only when you press OK. Its data is © OpenStreetMap contributors, and the page of a place says so. [The test](../tests/find.py) has a curl of its own and checks every kind of question, broken answers and no connection.
+
+## A page that fits
+
+[sites](../native/web/sites) has a style, a script or both for a site, in files with the site's name: `m.uber.com.css` is for that host and `wikipedia.org.css` for every host that ends in it. They go to the tools that list the site, and not to Browser. A script runs in the page itself, before the page's own. It has to leave the page as it was if it doesn't find what it looks for, because sites change.
+
+| Page | What is different |
+| --- | --- |
+| [Rides](../native/web/sites/m.uber.com.css) | No map, and [no code for it](../native/web/sites/m.uber.com.js) while a ride is chosen. Four rides fit on the screen, where one or two did. Once you choose one, the highlight goes to the button that asks for it. |
+| [Food](../native/web/sites/www.ubereats.com.css) | [One list](../native/web/sites/www.ubereats.com.js): each place once, in the short form that the page has too, 20 at a time. The address, the menu and the search take 74 pixels, where they took 115. |
+| A restaurant | No large picture. The name and the search scroll away, and its kinds of food stay. |
+| [Signing in](../native/web/sites/auth.uber.com.css) | The form and its button fit on one screen. |
+
+A script of a site can also say what comes after a tap, with the attribute `data-keypad-next` on that thing.
 
 ## Moving around a page
 

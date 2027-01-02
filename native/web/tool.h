@@ -16,6 +16,12 @@ struct web_action {
     const char *here;           // used instead of url once the phone knows where it is
 };
 
+// What fits some of a tool's sites to the phone, from native/web/sites
+struct web_site {
+    const char *const *pages;   // as WebKit matches them
+    const char *style, *script; // either may be NULL. The script runs in the page, before its own
+};
+
 struct web_tool {
     const char *id, *name, *url, *host;
     enum ui_icon icon;
@@ -24,8 +30,8 @@ struct web_tool {
     int action_count;
     int zoom;                   // starting page zoom in percent
     bool media;                 // may play sound and video
-    const char *style;          // CSS that fits its first origin to the phone, or NULL
-    bool alike;                 // the style fits all its origins
+    const struct web_site *sites;
+    int site_count;
     bool location;              // may know where the phone is
     bool bar;                   // a map: its keys are at the bottom of the screen
     bool direct;                // open the first action at once. The start screen is behind it

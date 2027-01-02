@@ -69,6 +69,12 @@ reject([changed(script="alert(1)")])
 for url in ("http://www.wikipedia.org/", "https://user@www.wikipedia.org/",
             "https://www.wikipedia.org.evil.example/", "https://www.wikipedia.org:443/"):
     reject([dict(wiki, url=url)])
+# What fits a site to the phone goes to the tools that have the site, and no file is for nobody.
+fits = generator["fits"]
+assert list(fits(["https://www.wikipedia.org", "https://en.wikipedia.org"])) == ["wikipedia.org"] and not fits(["https://notwikipedia.org"])
+style, script = fits(uber["origins"])["m.uber.com"][1:]
+assert "{ display: none !important; }" in style and "/*" not in style and "HTMLScriptElement" in script and "//" not in script
+assert {path.stem for path in generator["SITES"].iterdir()} == {site for tool in tools for site in fits(tool["origins"])}
 # One list names the cookie boxes, in the script. The style that hides them comes from it.
 assert re.fullmatch(r"html:not\(\[data-[a-z-]+\]\) :is\(#onetrust-consent-sdk,.+,consent-banner\)\{opacity:0!important;pointer-events:none!important\}", generator["consent_style"]())
 print("OPENFLIP_WEB_REGISTRY_OK")
