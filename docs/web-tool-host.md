@@ -114,7 +114,7 @@ coming 4
 AB12 CDE · Grey Toyota Prius
 ```
 
-The stage is `search`, `coming`, `here`, `riding`, `done` or `cancelled`, then the minutes or -1. The second line is what to show: the car, or where it goes. An empty attribute means that there is no ride, and none at all that the page doesn't know. The host passes it on as message `l`, and [ride.h](../native/web/ride.h) has the phone's words for it. The page that set it last is the one that the phone returns to.
+The stage is `search`, `coming`, `here`, `riding`, `done` or `cancelled`, then the minutes or -1. The second line is what to show: the car, or where it goes. An empty attribute means that there is no ride: if it had not begun yet, the phone says that it was cancelled. None at all means that the page doesn't know. The host passes it on as message `l`, and [ride.h](../native/web/ride.h) has the phone's words for it. The page that set it last is the one that the phone returns to.
 
 ## A page that fits
 

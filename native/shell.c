@@ -1598,6 +1598,7 @@ static int press_keys(char **word)
             int minutes = -1, used = 0;
             sscanf(value + 1, "%11s %d %n", stage, &minutes, &used);
             snprintf(said, sizeof said, "l%s %d\n%s", stage, minutes, value + 1 + used);
+            if (!*stage) said[1] = 0;       // the page says that there is no ride
             if (web_app_message(said, strlen(said), now)) pass(&s, now);
         }
         else if (!strncmp(*word, "in=", 3)) {
