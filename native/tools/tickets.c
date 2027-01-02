@@ -173,10 +173,11 @@ static void row(int i, struct ui_row *out, void *ctx)
         out->tag = day;
         out->dim = k->day < when_today(now);
     }
-    if (k->leave >= 0) {
+    if (k->leave >= 0) { // Without the word if that makes room for the station.
         char time[16];
         when_time(time, sizeof time, when_moment(k->day ? k->day : when_today(now), k->leave));
         snprintf(from, sizeof from, T("%s from %s"), time, start);
+        if (ui_width(UI_SMALL, from) > UI_W - 2*UI_PAD) snprintf(from, sizeof from, "%s %s", time, start);
     } else snprintf(from, sizeof from, T("From %s"), start);
 }
 

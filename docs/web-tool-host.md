@@ -12,7 +12,7 @@ The shell starts the host through a [systemd socket](../board/nokia-beatles/unit
 | --- | --- | --- |
 | Uber | Where to, Home, Work, the last two places, Your trips. Before all that, Sign in | Rides only, on `m.uber.com/go`. [The phone asks where from and where to](#where-from-and-where-to), and the site opens with both filled in. |
 | Maps | The map around the phone | [OpenStreetMap](https://www.openstreetmap.org/). OK opens its start screen: Find a place, Home, Work, the last two places, Nearby, Map. A place has a page with Show on map, Walk there, Drive there and Uber there. Ways start where the phone is, or where you say if it doesn't know. Nearby can look around another place as well. It knows no traffic, trains or buses. |
-| Trainline | Where to, the last journeys, Tickets, Your bookings | `thetrainline.com`, for trains in Great Britain. [Below](#trains-and-tickets). |
+| Trains | Where to, the last journeys, Tickets, Your account | [Southern's ticket site](https://ticket.southernrailway.com/), for trains in all of Great Britain. [Below](#trains-and-tickets). |
 | Wikipedia | Search articles, the last four, Today, Random | In the phone's language. |
 | YouTube | Search videos, the last four searches, Following, Watch later, History. Sign in in place of those three | Searching and watching need no account. [Its own style](#youtube). |
 | Claude | Ask Claude, Chats, Claude Code, Projects | `claude.ai` with your own account. Everything runs at Anthropic. [What to know](#claude). |
@@ -30,17 +30,27 @@ An action in tools.json says what it asks for (`ask`): a `place`, what is `near`
 
 ### Trains and tickets
 
-![Choosing a station, the journey, its travellers, the saved tickets, the code of one, and the pointer holding an example slider](images/trainline.png)
+![Choosing a station, the journey, the saved tickets, a ticket's code and its details, and the pointer holding an example slider](images/trains.png)
 
-**Where to** asks for everything that Trainline's own form does, and its page opens on the trains. [trains.c](../native/tools/trains.c) has the station, the date and time, the way back, and who travels with which railcard. The first station that you choose stays as the start. Journeys you looked for are on the start screen, and one of them opens with today's date. The railcard and the number of travellers stay until you change them.
+Every train company sells the tickets of all the others, at the same price. Trains opens Southern's site for that, because its address can hold the whole journey, it charges no booking fee and it takes PayPal. It also let this browser in without a check. Trainline, which this tool used before, wanted a slider dragged first, and several other companies' sites turned our computer away.
 
-The 2,595 stations are [in the phone](../native/stations-gb.h), busiest first, so choosing one needs no network. [stations.py](../scripts/stations.py) makes them from the Office of Rail and Road's table, which comes out once a year. Trainline's address wants a date of birth for everyone. OpenFlip has none and makes them up: 1 January 1990 for an adult, and a year ten before the journey for a child. So check the travellers and the railcard on Trainline's page before you pay.
+**Where to** asks for everything that Southern's own form does, and its page opens on the trains. [trains.c](../native/tools/trains.c) has the station, the date and time, the way back, and who travels with which railcard. The first station that you choose stays as the start. Journeys you looked for are on the start screen, and one of them opens with today's date. The railcard and the number of travellers stay until you change them.
 
-**Tickets** lists the PDF files on the phone and the card that have a code in them. A ticket that comes by mail gets there with **Save** in [Mail's viewer](media.md#use-it). OK shows the code alone, in sharp squares as wide as the screen and at full light for up to five minutes. Left and Right go to the next ticket in the file, and the left softkey shows its page. It works without a network. How the code is found is in [Pictures and PDF files](media.md#codes).
+The 2,594 stations are [in the phone](../native/stations-gb.h), busiest first, so choosing one needs no network. [stations.py](../scripts/stations.py) makes them from the Office of Rail and Road's table, which comes out once a year. "London (any station)" is there as well.
 
-Trainline may offer a ticket for its own app only, or one to collect at a machine. Those don't appear here.
+OK on a price takes that train. Left of the price is what the journey is like, with platforms and stops, and right of it are the other fares. Then you choose how to get the ticket, and pay. An **eTicket** comes by mail as a PDF file. Southern has none for a journey across London or with a Travelcard. Those you collect at a machine.
 
-Nothing of this buys anything. You press the buttons that do, on Trainline's own pages.
+**PayPal** is chosen when the page for paying opens, because Southern then asks for no email address and no card number. PayPal opens over the page, and the eTicket goes to the address of your PayPal account. OK on the card takes that instead.
+
+Nothing of this buys anything. You press the buttons that do, on Southern's and PayPal's own pages.
+
+#### The ticket
+
+**Tickets** lists the PDF files on the phone and the card that have a code in them, the next journey first. A ticket that comes by mail gets there with **Save** in [Mail's viewer](media.md#use-it).
+
+OK shows one the way a phone's wallet does: from where to where and when, and under that the code, in sharp squares as wide as the screen and at full light for up to five minutes. Down shows the rest: coach and seat, who it is for, the kind of ticket, the route, each train, and the ticket's number. Left and Right go to the next ticket in the file, such as the way back. The left softkey opens the **PDF** itself on that page, for anybody who wants to see the real thing. All of it works without a network.
+
+[openflip-media](media.md#codes) finds the code and the words on the page, and [ticket.c](../native/tools/ticket.c) reads the journey out of those. What it doesn't find isn't shown. A file with a code that isn't such an eTicket shows the code below the file's own name.
 
 ### Looking something up
 
@@ -115,9 +125,8 @@ A script runs in the page itself, before the page's own. It has to leave the pag
 | Page | What is different |
 | --- | --- |
 | [Rides](../native/web/sites/m.uber.com.css) | No map, and [no code for it](../native/web/sites/m.uber.com.js). Four rides fit on the screen, where one or two did. The highlight starts on the ride that Uber suggests. Once you choose one, it goes to the button that asks for it. A second OK within 0.8 seconds does nothing there, so nobody orders a ride by pressing twice. |
-| [Trains](../native/web/sites/www.thetrainline.com.css) | Three or four on the screen, where one and a half fitted, each with its times, price, length and changes. [A train is one step](../native/web/sites/www.thetrainline.com.js) for the highlight, where it was two. [In the tool](../native/web/sites/www.thetrainline.com.tool.css) the stations are left out where they are those of the title. |
-| Tickets for a train | Classes and tickets below each other, where you swiped sideways. What a ticket allows shows on the chosen one. The highlight then goes to Continue. |
-| Insurance and ways to get the ticket | Both answers of the first on one screen. The second is 620 pixels long, where it was 1,600. |
+| [Trains](../native/web/sites/ticket.southernrailway.com.css) | Four on the screen, where one fitted, each with its times, price, length and changes, and the cheapest in yellow. A train is one step for the highlight, which [starts on the first price](../native/web/sites/ticket.southernrailway.com.js). [In the tool](../native/web/sites/ticket.southernrailway.com.tool.css) what the phone has asked for already is left out. |
+| Ways to get the ticket, and paying | All ways on one screen. What you pay for, PayPal, the card and the button to pay fit on the next one. Back leads to the trains, where Southern has its own form in between. |
 | [Signing in](../native/web/sites/auth.uber.com.css) | The form and its button fit on one screen. |
 | [Maps](../native/web/sites/www.openstreetmap.org.css) | The list of places above the map, and a way with its next steps. On the map, buttons to zoom, for the kind of map, for what its colours mean and for where the phone is. [In the tool](../native/web/sites/www.openstreetmap.org.tool.css) the phone has the search and the zoom, so the bar at the top and the other buttons go. |
 | [YouTube](../native/web/sites/m.youtube.com.css) | See below. |
@@ -193,7 +202,7 @@ Wikipedia and Browser's search have a style for this screen. An article shows no
 
 ### The pointer
 
-Some things only work by dragging, such as the puzzle with which Trainline's guard, DataDome, asks whether you are a person. **Pointer** in the page's menu is for those. It also comes up by itself when the highlight gets to such a puzzle.
+Some things only work by dragging, such as the puzzle with which some shops' guard, DataDome, asks whether you are a person. **Pointer** in the page's menu is for those. It also comes up by itself when the highlight gets to such a puzzle.
 
 | Key | With the pointer |
 | --- | --- |
@@ -272,7 +281,7 @@ Of 2,653 requests that 15 sites made, the table blocks 966. Brave's [adblock-rus
 | Requests | 258 | 84 |
 | Memory of the whole browser at its peak | 422 MiB | 199 MiB |
 
-The phone allows a page 320 MiB and some compressed memory beside that. Trainline's site has fewer trackers: 70 requests and 321 MiB became 56 and 290.
+The phone allows a page 320 MiB and some compressed memory beside that. Trainline's site, which the phone's trains came from then, has fewer trackers: 70 requests and 321 MiB became 56 and 290.
 
 Some ads come from the site itself, or leave an empty box behind. The table also holds what the lists hide on single sites, and the host gives the page a style sheet with that when it opens. What they hide on every site stays out: 14,000 rules for each page would cost more than the boxes do. So a box with the word "Advertisement" can remain.
 
@@ -345,4 +354,4 @@ journalctl -f -o cat | grep OPENFLIP_WEB_DIARY
 
 [The host on a PC](../webkit/README.md#run-the-host-on-a-pc) opens real sites without a phone. In the ARM guest, `bash scripts/web-qemu.sh offline` opens a local form, types 19 and presses its button. The form adds 23 with WebAssembly and turns green for 42. The [saved Wikipedia page](../scripts/portal-snapshot.py) checks a large page without a network.
 
-Trainline's pages were looked at in a desktop browser on 2 January 2027, 320 pixels wide with the style and script above: from the address that the phone makes, through trains, tickets and insurance to the ways of getting a ticket, one way and with a return, with a railcard and with a child. [Its test](../tests/web/trainline.cjs) has the parts of those pages that the two files rely on. Nothing was bought, and nobody looked at the page for paying. The pointer dragged an example slider in a frame of another site in the real host on a PC. On the phone, Trainline's puzzle came up at the first visit in an earlier try. Booking there is **not tested yet**.
+The real host opened Southern's site on a PC on 2 January 2027, by keys: from the address that the phone makes, through trains, journeys and ways to get the ticket to the page for paying. Addresses with a return, a railcard and a child opened the right trains too. With [PayPal's window](https://github.com/jabza/openflip/pull/81) it went on to PayPal's page to sign in, twice, and Back led to Southern's again. All processes together took 442 MB at their peak before PayPal and 505 MB with it. **Nobody signed in, paid or had a real ticket sent**, and paying by card wasn't tried. [Its test](../tests/web/trains.cjs) has the parts of those pages that our files rely on. The ticket's reader has only met made-up eTickets, and no gate has read a code from the screen yet. The pointer dragged an example slider in a frame of another site in the real host on a PC. On the phone, booking is **not tested yet**, and neither is whether PayPal fits in its memory beside Southern.

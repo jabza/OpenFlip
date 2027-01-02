@@ -98,7 +98,7 @@ reject([dict(uber, ahead="https://example.org/")])
 # Where somebody signs in, on one of the tool's sites, and what for
 assert '.login = "https://m.uber.com/go/login-redirect/?previousPathname=",' in header and header.count(".account = true") == 5
 reject([dict(uber, login="https://example.org/?next=")])
-assert header.count(".plain = ") == 1
+assert header.count(".plain = ") == 2
 reject([dict(uber, plain="https://example.org/go/")])
 reject([{key: value for key, value in uber.items() if key != "login"}])
 reject([dict(wiki, login="https://www.wikipedia.org/?next=")])
