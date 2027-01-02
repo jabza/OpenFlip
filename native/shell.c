@@ -869,9 +869,16 @@ static void check_web(void)
     CHECK(web_say("k5 0", now) == WEB_SAME && web_say("k15", now) == WEB_SAME && web_say("k15 -1", now) == WEB_SAME);
     CHECK(KEY(HS_RIGHT_SOFT) && KEY(HS_RIGHT_SOFT) && !strcmp(web_got(), "t\b") && KEY(HS_LEFT_SOFT));
     CHECK(web_say("e", now) == WEB_SCREEN);
+    // OK on a thing that turns out to be a field, or opens one, starts writing there.
+    CHECK(!KEY(HS_OK) && *web_got() == HS_OK && web_say("et 40 60 0 0\n", now += 1500) == WEB_SCREEN && !web_app_tall());
+    CHECK(KEY(HS_LEFT_SOFT) && web_say("e", now) == WEB_SCREEN && !KEY(HS_DOWN) && *web_got() == HS_DOWN);
+    CHECK(web_say("et 40 60 0 0\n", now += 1500) == WEB_SCREEN && web_app_tall() && web_say("e", now) == WEB_SCREEN);
     // A number takes every press at once. The symbols hold the point and plus.
     CHECK(web_say("en 40 60 0 0\n", now += 500) == WEB_SCREEN && KEY(HS_OK) && !os_typing(&s));
     CHECK(KEY(HS_DIGIT_2) && !strcmp(web_got(), "t2") && KEY(HS_DIGIT_2) && !strcmp(web_got(), "t2"));
+    // It stays one when the page writes the number in its own way.
+    CHECK(web_say("en 40 60 4 0\n+2 2", now += 2000) == WEB_SCREEN && !*web_got());
+    CHECK(KEY(HS_DIGIT_7) && !strcmp(web_got(), "t7"));
     CHECK(KEY(HS_STAR) && KEY(HS_OK) && !strcmp(web_got(), "t.") && KEY(HS_LEFT_SOFT));
     CHECK(web_say("e", now) == WEB_SCREEN);
 

@@ -113,6 +113,11 @@ const filler = '<p style="height:900px">Text</p>';
   await page.evaluate(() => { box.innerHTML = '<button id=b>Country</button><input id=c style="display:block;height:40px"><p style="height:80px"></p><button id=d>Next</button>'; });
   assert.equal(await go('d'), 'b');
 
+  // Number keys write numbers where a telephone number goes, whatever the page calls it.
+  await load(`<style>input{display:block;height:30px}</style><input id=a value="+1 "><input id=b aria-label="Your phone number"><input id=c placeholder="Phone"><input id=d inputmode=email aria-label="Phone number">`);
+  await go('dddd');
+  assert.deepEqual(await page.evaluate(() => [a, b, c, d].map(e => e.inputMode)), ['tel', 'tel', '', 'email']);
+
   // A field that the page focuses itself is the next starting point.
   await load('<button id=a></button><input id=field style="display:block;height:40px"><button id=b></button>');
   await page.evaluate(() => field.focus());

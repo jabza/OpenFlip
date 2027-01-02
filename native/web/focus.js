@@ -232,7 +232,15 @@
         return false;
     }
 
+    // Some fields for a telephone number look like any other to the keypad.
+    function dial(e) {
+        if (e.localName !== "input" || e.type !== "text" || e.inputMode) return;
+        const label = e.ariaLabel || e.placeholder || e.labels?.[0]?.textContent || "";
+        if (/^\+\d[\d ]*$/.test(e.value) || /\b(tele)?(phone|mobile) (number|no\.?)/i.test(label)) e.inputMode = "tel";
+    }
+
     function choose(e) {
+        dial(e);
         mark(e);
         last = box(e);
         name = words(e);

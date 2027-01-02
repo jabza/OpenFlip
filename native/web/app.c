@@ -36,6 +36,7 @@ static struct { bool sent, moved; uint16_t seen[30*32]; } escape;
 // A page that hangs, by the host's word or because Back got no answer. Giving up
 // ends the host with it.
 enum { BACK_MS = 700, STUCK_H = 32 };
+enum { TAPPED_MS = 4000 };              // from OK until the page shows a field for it
 static struct { bool stuck, ended; int64_t back_at; } grip;
 static struct { bool set; const struct web_tool *tool; char url[WEB_URL_MAX]; } from;
 
@@ -54,7 +55,7 @@ static struct ui_editor editor;
 static char text[FIELD_MAX];
 static const struct web_action *entry;
 static char entry_to[FIELD_MAX];    // where to go, while the editor asks where from
-static struct { bool focused, typing, more, secret, later; char kind; int bottom; int64_t typed_at, left_at, enter_at; } field;
+static struct { bool focused, typing, more, secret, later; char kind; int bottom; int64_t typed_at, left_at, enter_at, tapped_at; } field;
 static char reported[FIELD_MAX];
 static int reported_at;
 
@@ -758,8 +759,8 @@ static void field_take(void)
     strcpy(text, reported);
     ui_editor_open(&editor, text, sizeof text);
     editor.cursor = reported_at;
+    field_mode();
     if (kept && *text) editor.mode = mode;
-    else field_mode();
 }
 
 static void field_open(void)
@@ -858,6 +859,7 @@ static bool page_key(enum handset_key key, int64_t now, bool *leave)
         return field_key(key, now) || true;
     }
     if ((key >= HS_UP && key <= HS_OK) || number || key == HS_STAR || key == HS_HASH) page_send(key);
+    field.tapped_at = key == HS_OK ? now : 0;
     return false;
 }
 
@@ -1198,6 +1200,7 @@ bool web_app_message(const char *packet, size_t size, int64_t now)
         can_forward = body[1] == '1';
         char site[40], before[TITLE_MAX];
         snprintf(before, sizeof before, "%s", web_app_heading(site));
+        if (strcmp(url, line + 1)) field.tapped_at = 0;
         strcpy(url, line + 1);
         copy_line(title, sizeof title, name_line + 1);
         return on_page && over == NOTHING && strcmp(before, web_app_heading(site));
@@ -1206,7 +1209,10 @@ bool web_app_message(const char *packet, size_t size, int64_t now)
         bool was = field.typing, before = field.focused;
         bool draw_again = message_field(body);
         if (was && !field.focused) field.left_at = now;
-        if (!was && !before && field.focused && field.left_at && now - field.left_at < 400) field_open();
+        // After OK the owner wants to write. A page that moves the focus on, or takes
+        // it back for a moment, doesn't end that.
+        if (!was && !before && field.focused && ((field.left_at && now - field.left_at < 400) ||
+                                                 (field.tapped_at && now - field.tapped_at < TAPPED_MS))) field_open();
         if (field.typing) field_settle(now);
         return over == NOTHING && (draw_again || field.typing);
     }
