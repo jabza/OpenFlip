@@ -512,19 +512,25 @@ static int64_t films(struct phone *s, int64_t now)
     press(s, "o", now);
     now = come(s, now);
     frame(s, "files-film", now);
-    CHECK(plays("VID_0042.mp4", PLAY_ON) && play_now()->film && bars());
+    CHECK(plays("VID_0042.mp4", PLAY_ON) && play_now()->film && bars() && play_now()->w > play_now()->h);
     now = wait_ms(s, now, 4000);
-    frame(s, "files-film-whole", now);
-    CHECK(!bars() && play_position() > 3500 && play_position() < 4500);
-    press(s, "<", now);                     // Only shows what the keys do
-    os_draw(s, now);
-    CHECK(bars() && play_now()->w > play_now()->h);
-    press(s, "<", now);
+    CHECK(bars() && play_position() > 3500 && play_position() < 4500);
+    press(s, "<", now);                     // The whole screen, and the time for a moment
     now = come(s, now);
-    frame(s, "files-film-turned", now);
-    CHECK(play_now()->w < play_now()->h);
-    press(s, "<<<r", now);
-    CHECK(play_position() > 18000 && play_position() < 20000);
+    frame(s, "files-film-whole", now);
+    CHECK(!bars() && play_now()->w < play_now()->h);
+    now = wait_ms(s, now, 3000);
+    frame(s, "files-film-whole-alone", now);
+    press(s, "r", now);
+    now = wait_ms(s, now, 100);
+    frame(s, "files-film-whole-jump", now);
+    CHECK(!bars() && play_position() > 16500 && play_position() < 18500);
+    press(s, "b", now);
+    os_draw(s, now);
+    CHECK(files_playing() && bars());
+    press(s, "<<", now);
+    os_draw(s, now);
+    CHECK(bars());
     press(s, "ll", now);
     CHECK(!play_position());
     press(s, "5", now);
@@ -544,9 +550,11 @@ static int64_t films(struct phone *s, int64_t now)
     press(s, "o>", now);
     CHECK(play_now()->state == PLAY_PAUSED); // Behind the options
     press(s, "bo9", now);
-    now = wait_ms(s, now, 6000);
-    frame(s, "files-film-over", now);
-    CHECK(play_now()->state == PLAY_OVER && play_position() == 48000);
+    now = wait_ms(s, now, 100);
+    press(s, "<", now);
+    now = come(s, wait_ms(s, now, 6000));
+    frame(s, "files-film-over", now);       // Back to its page, and ready to begin again
+    CHECK(play_now()->state == PLAY_PAUSED && !play_position() && bars());
     press(s, "o", now);
     now = wait_ms(s, now, 1000);
     CHECK(play_now()->state == PLAY_ON && play_position() < 1500);
@@ -571,7 +579,7 @@ static int64_t sounds(struct phone *s, int64_t now)
     CHECK(plays("Recording 12.m4a", PLAY_ON) && !play_now()->song);
     now = wait_ms(s, now, 3000);
     press(s, "r", now);                     // A long one has no next
-    CHECK(play_position() > 17000);
+    CHECK(play_position() > 12000 && play_position() < 14000);
     press(s, "b", now);
     now = come(s, now);
     frame(s, "files-sounds", now);

@@ -18,8 +18,13 @@
 #include "files.h"
 
 enum { JOBS = 4, FILES_MOST = 4000, ENTRIES_MOST = 20000, DEEP_MOST = 5, NAME_MOST = 120, SPARE_MB = 32 };
-static const char pictures[] = "Pictures", documents[] = "Documents", opened[] = ".opened";
-static const char *folder_of(const char *name) { return media_kind(name, NULL) == MEDIA_PICTURE ? pictures : documents; }
+enum { FOLDERS = 4 };
+static const char *const folders[FOLDERS] = { "Documents", "Pictures", "Videos", "Music" }, opened[] = ".opened";
+static const char *folder_of(const char *name)
+{
+    enum media_kind kind = media_kind(name, NULL);
+    return folders[kind == MEDIA_PICTURE ? 1 : kind == MEDIA_FILM ? 2 : kind == MEDIA_SOUND ? 3 : 0];
+}
 
 struct listing {
     enum media_kind kind;
@@ -62,8 +67,8 @@ static bool inside(const char *path, const char *folder)
 bool media_ours(const char *path)
 {
     char own[300];
-    for (int i = 0; i < 2; ++i) {
-        snprintf(own, sizeof own, "%s/%s", media_home(), i ? documents : pictures);
+    for (int i = 0; i < FOLDERS; ++i) {
+        snprintf(own, sizeof own, "%s/%s", media_home(), folders[i]);
         if (inside(path, own)) return true;
     }
     return inside(path, media_card());
@@ -131,8 +136,8 @@ static struct listing *list(enum media_kind kind)
     int entries = 0;
     if (!l) return NULL;
     l->kind = kind;
-    for (int i = 0; i < 2; ++i) {
-        snprintf(path, sizeof path, "%s/%s", media_home(), i ? documents : pictures);
+    for (int i = 0; i < FOLDERS; ++i) {
+        snprintf(path, sizeof path, "%s/%s", media_home(), folders[i]);
         look(l, path, 0, &entries);
     }
     snprintf(path, sizeof path, "%s", media_card());

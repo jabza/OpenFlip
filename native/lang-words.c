@@ -1,7 +1,7 @@
 // Made by scripts/lang.py from lang/*.po. Don't edit.
 #include "lang-words.h"
 
-const int lang_words = 1015;
+const int lang_words = 1016;
 const char *const lang_keys[] = {
     " %d day",
     " %d days",
@@ -282,6 +282,7 @@ const char *const lang_keys[] = {
     "Emergency number",
     "Empty",
     "Ended",
+    "Enlarge",
     "Enter",
     "Enter PIN",
     "Enter a name",
@@ -1299,6 +1300,7 @@ static const char *const de[] = {
     "Notrufnummer",
     "Leer",
     "Beendet",
+    "Vergrößern",
     "Enter",
     "PIN eingeben",
     "Gib einen Namen ein",
@@ -2316,6 +2318,7 @@ static const char *const es[] = {
     "Número de emergencia",
     "Vacío",
     "Finalizada",
+    "Ampliar",
     "Intro",
     "Introduce el PIN",
     "Escribe un nombre",
@@ -3333,6 +3336,7 @@ static const char *const fr[] = {
     "Numéro d'urgence",
     "Vide",
     "Terminé",
+    "Agrandir",
     "Entrée",
     "Saisissez le PIN",
     "Saisissez un nom",
@@ -4350,6 +4354,7 @@ static const char *const it[] = {
     "Numero di emergenza",
     "Vuoto",
     "Terminata",
+    "Ingrandisci",
     "Invio",
     "Inserisci il PIN",
     "Inserisci un nome",
@@ -5367,6 +5372,7 @@ static const char *const nl[] = {
     "Noodnummer",
     "Leeg",
     "Beëindigd",
+    "Vergroten",
     "Enter",
     "Voer pincode in",
     "Voer een naam in",
@@ -6384,6 +6390,7 @@ static const char *const pl[] = {
     "Numer alarmowy",
     "Pusto",
     "Zakończone",
+    "Powiększ",
     "Enter",
     "Podaj PIN",
     "Podaj nazwę",
@@ -7401,6 +7408,7 @@ static const char *const pt[] = {
     "Número de emergência",
     "Vazio",
     "Terminada",
+    "Ampliar",
     "Enter",
     "Introduza o PIN",
     "Escreva um nome",

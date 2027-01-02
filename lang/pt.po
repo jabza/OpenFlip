@@ -1134,6 +1134,10 @@ msgstr "Vazio"
 msgid "Ended"
 msgstr "Terminada"
 
+#: tools/files-play.c
+msgid "Enlarge"
+msgstr "Ampliar"
+
 #: web/app.c
 msgid "Enter"
 msgstr "Enter"
@@ -3750,7 +3754,7 @@ msgstr "ter"
 msgid "Tuesday"
 msgstr "Terça-feira"
 
-#: tools/files-picture.c tools/files-play.c
+#: tools/files-picture.c
 msgid "Turn"
 msgstr "Rodar"
 

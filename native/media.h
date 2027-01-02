@@ -32,7 +32,7 @@ int media_count(void);
 const struct media_file *media_file(int i);
 void media_delete(const char *path);      // Also takes it from the list
 
-// Copies a file to the phone's Pictures or Documents under a free name. The path may
+// Copies a file to the phone's Pictures, Videos, Music or Documents under a free name. The path may
 // go away once it's done. False if it couldn't begin.
 bool media_keep(const char *path);
 enum media_kept { MEDIA_IDLE, MEDIA_KEEPING, MEDIA_KEPT, MEDIA_NO_ROOM, MEDIA_NOT_KEPT };

@@ -31,7 +31,8 @@ static int64_t deadline, again;
 static struct play_now now_plays = { .path = "", .title = "", .by = "" };
 static char path[MEDIA_PATH], *title, *by;
 static bool opened, halt, hush, others, dark, by_itself;
-static int turn, cover;
+static bool across;
+static int height = 320, cover;
 static char **songs;
 static int song_count, song_at;
 
@@ -140,7 +141,6 @@ void play_open(const char *file, bool with_others, int cover_most)
     others = with_others;
     if (others) find_songs();
     halt = false;
-    turn = 0;
     start(path);
 }
 
@@ -204,10 +204,11 @@ bool play_next(int way)
     return true;
 }
 
-void play_turn(int quarters)
+void play_fit(int most, bool lying)
 {
-    if (turn == (quarters & 3)) return;
-    turn = quarters & 3;
+    if (height == most && across == lying) return;
+    height = most;
+    across = lying;
     // The one that waits lies the old way. While it stands still, this one is drawn again.
     if (now_plays.film) play_go(play_position()), onward = true; // Close to it, not before it
 }
@@ -244,7 +245,7 @@ static void look(int64_t now)
 {
     if (now < again) return;
     int file = media_line_file(path);
-    struct media_ask q = { .what = MEDIA_LOOK, .slot = 0, .turn = (uint8_t)turn, .w = 240, .h = 320, .room = cover };
+    struct media_ask q = { .what = MEDIA_LOOK, .slot = 0, .turn = across ? MEDIA_ACROSS : 0, .w = 240, .h = height, .room = cover };
     if (file >= 0 && media_line_open(&line) && ask(&q, file, LOOKING, now)) again = 0;
     else if (file < 0 || ++tries >= TRIES) fail(file < 0 ? MEDIA_MISSING : MEDIA_UNAVAILABLE);
     else hang_up(), again = now + AGAIN_MS;
@@ -264,6 +265,7 @@ static void looked(const struct media_answer *a)
     now_plays.by = by ? by : "";
     now_plays.sound = a->sound;
     now_plays.film = a->sight;
+    now_plays.wide = a->width > a->height;
     now_plays.length = a->length > 0 ? a->length : 0;
     now_plays.song = others && !now_plays.film && song_count > 1 && now_plays.length < SONG_MS;
     bool fits = a->w > 0 && a->h > 0 && a->w <= 240 && a->h <= 320;
@@ -376,7 +378,7 @@ static int next_question(struct media_ask *q)
     if (!see) return QUIET;
     int64_t at = play_position();
     if (at <= seen_when) at = seen_when + 1;
-    *q = (struct media_ask){ .what = MEDIA_SEE, .slot = (uint8_t)!shown, .turn = (uint8_t)turn, .w = 240, .h = 320, .x = (int32_t)at };
+    *q = (struct media_ask){ .what = MEDIA_SEE, .slot = (uint8_t)!shown, .turn = across ? MEDIA_ACROSS : 0, .w = 240, .h = height, .x = (int32_t)at };
     return SEEING;
 }
 

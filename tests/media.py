@@ -186,6 +186,8 @@ def playing(host):
         while (a := host.ask(SEE, x=a['x'] + 1, slot=1))['w']:
             pass
         a = host.ask(GO, x=0)
+        across = host.ask(LOOK, turn=4)
+        assert (across['w'], across['h']) == ((240, 320) if name != 'film.3gp' else (219, 320)), (name, across)
         assert a['x'] < 150 and host.colour(host.ask(SEE, x=0, turn=2), .5 if not turned else .1, .9 if not turned else .5) == 'blue', (name, a)
         if silent:
             assert host.heard()[1] == 0

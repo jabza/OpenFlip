@@ -183,6 +183,12 @@ static int turned(const AVPacketSideData *data, int count)
     if (!(angle >= -360 && angle <= 360)) return 0;
     return (int)((-angle + 360 + 45) / 90) & 3; // Quarters to the right
 }
+// As wide as it's meant to be seen, since some have oblong dots
+static int wide(int w, AVFrame *f)
+{
+    AVRational shape = av_guess_sample_aspect_ratio(sight.in, sight.stream, f);
+    return shape.num > 0 && shape.den > 0 ? (int)clamped(av_rescale(w, shape.num, shape.den), 1, 1 << 20) : w;
+}
 static int upright(void) { return turned(sight.stream->codecpar->coded_side_data, sight.stream->codecpar->nb_coded_side_data); }
 
 void film_close(void)
@@ -247,9 +253,10 @@ bool film_open(int fd, int64_t size, const volatile int *stop_when, struct film_
     }
     if (facts->sight) {
         const AVCodecParameters *p = sight.stream->codecpar;
+        int w = wide(p->width, NULL);
         bool across = upright() & 1;
-        facts->w = across ? p->height : p->width;
-        facts->h = across ? p->width : p->height;
+        facts->w = across ? p->height : w;
+        facts->h = across ? w : p->height;
     } else way_close(&sight);
     if (!facts->sound && !facts->cover) way_close(&sound);
     return facts->sound || facts->sight;
@@ -418,13 +425,11 @@ bool film_see(uint16_t *out, int *w, int *h, int turn, int64_t at, int64_t *when
         if (*stop) return false;
     }
     waiting = false;
-    AVRational shape = av_guess_sample_aspect_ratio(sight.in, sight.stream, f);
-    double wide = f->width, high = f->height;
-    if (shape.num > 0 && shape.den > 0) wide *= av_q2d(shape);
+    double across = wide(f->width, f), high = f->height;
     turn = (turn + upright()) & 3;
     int room_w = turn & 1 ? *h : *w, room_h = turn & 1 ? *w : *h;
-    double fit = room_w / wide < room_h / high ? room_w / wide : room_h / high;
-    int to_w = (int)clamped((int64_t)(wide * fit + .5), 2, room_w), to_h = (int)clamped((int64_t)(high * fit + .5), 2, room_h);
+    double fit = room_w / across < room_h / high ? room_w / across : room_h / high;
+    int to_w = (int)clamped((int64_t)(across * fit + .5), 2, room_w), to_h = (int)clamped((int64_t)(high * fit + .5), 2, room_h);
     if (turn && !lying && !(lying = av_malloc(320 * 320 * 2))) return false;
     uint16_t *to = turn ? lying : out;
     if (!scale(&smaller, f, AV_PIX_FMT_RGB565, SWS_FAST_BILINEAR, to_w, to_h, (uint8_t *)to, to_w * 2)) return false;

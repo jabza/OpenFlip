@@ -17,8 +17,8 @@ static const struct { const char *name, *title, *by; int length; } made[] = { //
 enum { SONGS = 3 };
 static struct play_now plays = { .path = "", .title = "", .by = "" };
 static char path[MEDIA_PATH];
-static int which, side, turn, drawn = -1;
-static bool halt, hush, others;
+static int which, side, drawn = -1;
+static bool across, halt, hush, others;
 static int64_t clock_now, since, base, ready;
 static uint16_t pixels[240 * 320];
 
@@ -35,9 +35,9 @@ static void draw(void)
     int at = (int)(play_position() / FRAME_MS), w = plays.film ? 240 : side, h = plays.film ? 135 : side;
     if (plays.film ? at == drawn : drawn >= 0) return;
     drawn = at;
-    bool upright = plays.film && turn & 1;
-    if (upright) w = 180, h = 320;
-    fake_media_scene(plays.film ? 3 : which + 7, plays.film ? (float)at / 400 : 0, turn, pixels, w, h);
+    bool lying = plays.film && across;
+    if (lying) w = 180, h = 320;
+    fake_media_scene(plays.film ? 3 : which + 7, plays.film ? (float)at / 400 : 0, lying, pixels, w, h);
     plays.w = w;
     plays.h = h;
     plays.pixels = pixels;
@@ -66,7 +66,6 @@ void play_open(const char *file, bool with_others, int cover)
     others = with_others;
     side = cover;
     halt = false;
-    turn = 0;
     start();
 }
 void play_close(void) { plays = (struct play_now){ .path = "", .title = "", .by = "" }; }
@@ -95,7 +94,7 @@ bool play_next(int way)
     start();
     return true;
 }
-void play_turn(int quarters) { turn = quarters & 3; drawn = -1; }
+void play_fit(int height, bool lying) { (void)height; across = lying; drawn = -1; }
 bool play_busy(void) { return going() || plays.state == PLAY_OPENING; }
 
 bool play_update(int64_t now, bool dark)
@@ -113,7 +112,7 @@ bool play_update(int64_t now, bool dark)
         plays.by = made[which].by;
         plays.length = made[which].length * 1000LL;
         plays.sound = true;
-        plays.film = which == COUNT(made) - 1;
+        plays.film = plays.wide = which == COUNT(made) - 1;
         plays.song = others && which < SONGS;
         plays.place = which;
         plays.count = others && which < SONGS ? SONGS : 1;

@@ -24,10 +24,11 @@ enum media_what {
     MEDIA_HEAR,      // The next sound, room samples at most, and x, when the first one plays. None at the end
     MEDIA_SEE        // The next picture that isn't over at x ms, and x, when it's due. None at the end
 };
+enum { MEDIA_ACROSS = 4 };     // To the right, if it's a film that is wider than tall
 struct media_ask {
     uint32_t number;
     uint8_t what, slot;
-    uint8_t turn;            // Quarter turns to the right
+    uint8_t turn;            // Quarter turns to the right, or MEDIA_ACROSS
     uint8_t zoom;            // 1 fits into w by h, 2 is twice that
     uint8_t hint;            // enum media_hint
     uint8_t comma;           // The phone's language writes 1,5

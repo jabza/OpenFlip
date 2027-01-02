@@ -1134,6 +1134,10 @@ msgstr "Vuoto"
 msgid "Ended"
 msgstr "Terminata"
 
+#: tools/files-play.c
+msgid "Enlarge"
+msgstr "Ingrandisci"
+
 #: web/app.c
 msgid "Enter"
 msgstr "Invio"
@@ -3750,7 +3754,7 @@ msgstr "mar"
 msgid "Tuesday"
 msgstr "Martedì"
 
-#: tools/files-picture.c tools/files-play.c
+#: tools/files-picture.c
 msgid "Turn"
 msgstr "Ruota"
 

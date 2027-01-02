@@ -17,6 +17,7 @@ struct play_now {
     enum playing state;
     const char *path, *title, *by;        // As the file says. Else the title is its name, and the artist empty
     bool sound, film;                     // What it has
+    bool wide;                            // Its picture is wider than tall
     bool song;                            // Short enough that one goes to the next rather than within it
     bool silent;                          // It has sound, but the phone can't play any now
     int place, count;                     // Of the songs in its folder
@@ -34,7 +35,8 @@ void play_open(const char *path, bool others, int cover);
 void play_pause(bool pause);
 void play_go(int64_t ms);
 bool play_next(int way);                  // To another song. False if there's none
-void play_turn(int turn);                 // Quarter turns to the right, for the pictures
+// How high a film may be. Across, one that is wider than tall is turned to the right.
+void play_fit(int height, bool across);
 void play_close(void);
 
 // --- For the shell's loop ---

@@ -1134,6 +1134,10 @@ msgstr "Pusto"
 msgid "Ended"
 msgstr "Zakończone"
 
+#: tools/files-play.c
+msgid "Enlarge"
+msgstr "Powiększ"
+
 #: web/app.c
 msgid "Enter"
 msgstr "Enter"
@@ -3750,7 +3754,7 @@ msgstr "wt"
 msgid "Tuesday"
 msgstr "Wtorek"
 
-#: tools/files-picture.c tools/files-play.c
+#: tools/files-picture.c
 msgid "Turn"
 msgstr "Obróć"
 

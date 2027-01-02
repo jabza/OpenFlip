@@ -1078,7 +1078,7 @@ static void play(const struct media_ask *q, uint8_t *out, struct media_answer *a
     bool any = true;
     if (q->what == MEDIA_GO) when = film_go(q->x, q->y);
     else if (q->what == MEDIA_HEAR) a->text = 4 * film_hear((int16_t *)(void *)out, q->room, &when);
-    else any = film_see((uint16_t *)(void *)out, &w, &h, q->turn, q->x, &when);
+    else any = film_see((uint16_t *)(void *)out, &w, &h, q->turn == MEDIA_ACROSS ? film.w > film.h : q->turn, q->x, &when);
     if (q->what == MEDIA_SEE) a->w = any ? w : 0, a->h = any ? h : 0;
     a->x = (int32_t)when;
 }

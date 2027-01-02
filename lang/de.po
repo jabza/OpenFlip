@@ -1134,6 +1134,10 @@ msgstr "Leer"
 msgid "Ended"
 msgstr "Beendet"
 
+#: tools/files-play.c
+msgid "Enlarge"
+msgstr "Vergrößern"
+
 #: web/app.c
 msgid "Enter"
 msgstr "Enter"
@@ -3750,7 +3754,7 @@ msgstr "Di"
 msgid "Tuesday"
 msgstr "Dienstag"
 
-#: tools/files-picture.c tools/files-play.c
+#: tools/files-picture.c
 msgid "Turn"
 msgstr "Drehen"
 

@@ -126,6 +126,16 @@ static void keeps(void)
     CHECK(media_keep(path) && until(saved, 3000));
     snprintf(expected, sizeof expected, "%s/Documents/pages.pdf", home);
     CHECK(!access(expected, R_OK) && media_ours(expected));
+    static const char *const others[][2] = { { "silent.webm", "Videos" }, { "song.ogg", "Music" } };
+    for (int i = 0; i < 2; ++i) {
+        snprintf(path, sizeof path, "%s/%s", fixtures, others[i][0]);
+        CHECK(media_keep(path) && until(saved, 3000));
+        snprintf(expected, sizeof expected, "%s/%s/%s", home, others[i][1], others[i][0]);
+        CHECK(!access(expected, R_OK) && media_ours(expected));
+        media_list(media_kind(expected, NULL));
+        CHECK(until(listed, 3000) && media_count() && !strcmp(media_file(0)->path, expected));
+    }
+    media_list(MEDIA_NONE);
     // No link, no folder, nothing that isn't there, and no rest of it afterwards
     snprintf(path, sizeof path, "%s/link.jpg", card);
     CHECK(media_keep(path) && until(saved, 3000) && media_kept() == MEDIA_NOT_KEPT);
@@ -311,9 +321,10 @@ static void films(void)
     CHECK(p->state == PLAY_PAUSED && play_position() < 100 && above() == 1 && !play_busy());
     play_go(1500);                        // It shows that place, and stays there
     CHECK(until(green, 2000));
-    play_turn(1);
+    play_fit(320, true);
     until(never, 300);
-    CHECK(p->w == 240 && p->h == 320 && p->pixels[160 * 240 + 230] >> 5 & 32 && play_position() < 1700);
+    CHECK(p->w == 240 && p->h == 320 && p->pixels[160 * 240 + 230] >> 5 & 32 && p->wide && play_position() < 1700);
+    play_fit(320, false);
     play_pause(false);
     play_hush(true);                      // Somebody calls
     until(never, 300);
@@ -334,6 +345,13 @@ static void films(void)
     play_pause(false);
     CHECK(comes(PLAY_ON, 600) && p->silent && comes(PLAY_OVER, p->length));
     sound_fake_missing = false;
+    play_fit(320, true);                  // One that is upright stays so, and has 230 rows
+    open_one(fixtures, "turned.mp4", false);
+    CHECK(comes(PLAY_ON, 100) && !p->wide && p->w == 240 && p->h == 320);
+    play_fit(230, false);
+    until(never, 300);
+    CHECK(p->h == 230 && p->w < 180);
+    play_fit(320, false);
     open_one(fixtures, "silent.webm", false);
     CHECK(comes(PLAY_ON, 1200) && !p->sound && green() && comes(PLAY_OVER, p->length));
     play_close();
@@ -344,7 +362,7 @@ static void songs(void)
 {
     const struct play_now *p = play_now();
     char folder[600], path[640];
-    snprintf(folder, sizeof folder, "%s/Music", home);
+    snprintf(folder, sizeof folder, "%s/Album", home);
     mkdir(folder, 0700);
     copy("song.mp3", folder, "1 First.mp3", 1);
     copy("song.ogg", folder, "2 Second.ogg", 3);

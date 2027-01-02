@@ -8,15 +8,18 @@
 #include "when.h"
 #include <stdio.h>
 
-enum { BARS_MS = 2500, JUMP_MS = 15000, AGAIN_MS = 3000, COVER_MOST = 160, LINE_H = 30 };
+enum { BARS_MS = 2500, JUMP_MS = 10000, AGAIN_MS = 3000, COVER_MOST = 160, LINE_H = 30, ROOM_H = UI_BOTTOM - LINE_H - UI_TOP };
 
 static int64_t bars_until, asked;
-static int turn;
+static bool full;                         // A film on the whole screen
 
 static void bars(int64_t now) { bars_until = now + BARS_MS; }
-static bool barred(const struct play_now *p, int64_t now)
+static bool over(const struct play_now *p, int64_t now) { return p->state != PLAY_ON || now < bars_until; }
+
+static void fill_screen(bool all)
 {
-    return !p->film || !p->w || p->state != PLAY_ON || now < bars_until || files_noting(now);
+    full = all;
+    play_fit(all ? UI_H : ROOM_H, all);
 }
 
 // What's left for the cover above the two names, the bar and the times
@@ -31,10 +34,9 @@ void files_play_open(const char *path, bool others, int64_t now)
     const struct play_now *p = play_now();
     // What plays already goes on.
     bool same = (p->state == PLAY_ON || p->state == PLAY_PAUSED) && !strcmp(p->path, path);
+    fill_screen(false);
     if (!same) play_open(path, others, cover_side());
     asked = now;
-    turn = 0;
-    bars(now);
 }
 
 const char *files_playing(void)
@@ -55,20 +57,20 @@ static void toggle(const struct play_now *p) { play_pause(p->state == PLAY_ON); 
 enum app_action files_play_key(enum handset_key key, int64_t now)
 {
     const struct play_now *p = play_now();
-    bool hidden = !barred(p, now);
     int64_t at = play_position();
-    if (key == HS_BACK || (key == HS_LEFT_SOFT && !p->film)) return APP_BACK;
     bars(now);
-    if (key == HS_UP || key == HS_DOWN) os_media_volume(key == HS_UP ? 1 : -1, now);
+    if (full && (key == HS_BACK || key == HS_LEFT_SOFT)) fill_screen(false);
+    else if (key == HS_LEFT_SOFT && p->film && p->state != PLAY_FAILED) fill_screen(true);
+    else if (key == HS_BACK || key == HS_LEFT_SOFT) return APP_BACK;
+    else if (key == HS_UP || key == HS_DOWN) os_media_volume(key == HS_UP ? 1 : -1, now);
     else if (key == HS_LEFT && p->count > 1 && (p->song || p->state == PLAY_FAILED)) {
         if (at > AGAIN_MS || !play_next(-1)) play_go(0);
     } else if (key == HS_RIGHT && p->count > 1 && (p->song || p->state == PLAY_FAILED)) play_next(1);
     else if (key == HS_LEFT || key == HS_RIGHT) play_go(at + (key == HS_LEFT ? -JUMP_MS : JUMP_MS));
     else if (key == HS_OK) toggle(p);
     else if (key >= HS_DIGIT_0 && key <= HS_DIGIT_9 && p->length) play_go(p->length * (key - HS_DIGIT_0) / 10);
-    else if (key == HS_LEFT_SOFT && !hidden) play_turn(++turn); // A softkey that can't be read only shows itself
-    else if (key == HS_RIGHT_SOFT && !hidden && p->state != PLAY_FAILED) files_right_key(p->path);
-    else if (key != HS_LEFT_SOFT && key != HS_RIGHT_SOFT) return APP_IGNORED;
+    else if (key == HS_RIGHT_SOFT && !full && p->state != PLAY_FAILED) files_right_key(p->path);
+    else if (!full) return APP_IGNORED;
     return APP_DRAW;
 }
 
@@ -106,12 +108,22 @@ static void draw_sound(const struct play_now *p)
     }
 }
 
-static void draw_film(const struct play_now *p, bool barred)
+static void draw_full(const struct play_now *p, int64_t now)
+{
+    char at[16], length[16], text[40];
+    ui_full(p->w, p->h, p->pixels, false);
+    if (!over(p, now)) return;
+    times(p, at, length);
+    snprintf(text, sizeof text, *length ? "%s / %s" : "%s", at, length);
+    ui_over(text, p->state == PLAY_PAUSED, (int)(play_position() / 100), (int)(p->length / 100), p->wide);
+}
+
+static void draw_film(const struct play_now *p)
 {
     char at[16], length[16];
     ui_title(files_name(p->path));
-    ui_full(p->w, p->h, p->pixels, barred);
-    if (!barred) return;
+    // Just after the whole screen it still has that size.
+    if (p->w && p->h <= ROOM_H) ui_image((UI_W - p->w) / 2, UI_TOP + (ROOM_H - p->h) / 2, p->w, p->h, p->pixels);
     int y = UI_BOTTOM - LINE_H, small = ui_height(UI_SMALL), text = y + (LINE_H - small) / 2;
     times(p, at, length);
     ui_fill(0, y, UI_W, LINE_H, UI_BG);
@@ -124,16 +136,19 @@ static void draw_film(const struct play_now *p, bool barred)
 void files_play_draw(int64_t now)
 {
     const struct play_now *p = play_now();
-    bool shown = barred(p, now), failed = p->state == PLAY_FAILED;
+    bool failed = p->state == PLAY_FAILED;
     media_show(NULL);
+    if (full) {
+        draw_full(p, now);
+        return;
+    }
     if (failed || p->state == PLAY_OPENING || p->state == PLAY_NOTHING) {
         ui_title(files_name(p->path));
         if (failed) files_problem(p->trouble, false);
         else if (now >= asked + FILES_PATIENCE) ui_empty(UI_ICON_MUSIC, "Opening", NULL);
-    } else if (p->film && p->w) draw_film(p, shown);
+    } else if (p->film) draw_film(p);
     else draw_sound(p);
-    if (!shown) return;
-    ui_keys(p->film ? "Turn" : "Back", failed || p->state == PLAY_OPENING ? NULL : p->state == PLAY_ON ? "Pause" : "Play",
+    ui_keys(p->film && !failed ? "Enlarge" : "Back", failed || p->state == PLAY_OPENING ? NULL : p->state == PLAY_ON ? "Pause" : "Play",
             failed ? NULL : files_right(p->path));
     files_note(now);
 }
@@ -147,9 +162,20 @@ int64_t files_play_next(int64_t now)
         files_to_page(p->path, now);
         return now;
     }
-    if (now < bars_until && bars_until < due) due = bars_until;
+    // A film that's over is at its beginning again, on its page.
+    if (p->film && p->state == PLAY_OVER) {
+        fill_screen(false);
+        play_pause(true);
+        play_go(0);
+        return now;
+    }
+    if (full && p->state == PLAY_FAILED) {
+        fill_screen(false);
+        return now;
+    }
+    if (full && now < bars_until && bars_until < due) due = bars_until;
     if (p->state == PLAY_OPENING && now < asked + FILES_PATIENCE && asked + FILES_PATIENCE < due) due = asked + FILES_PATIENCE;
-    if (p->state == PLAY_ON && barred(p, now)) {
+    if (p->state == PLAY_ON && (!full || over(p, now))) {
         int64_t second = now + 1000 - play_position() % 1000;
         if (second < due) due = second;
     }
