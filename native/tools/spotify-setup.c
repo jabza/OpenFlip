@@ -23,7 +23,7 @@ void spotify_setup_start(void) { go(spotify_account() == SPOTIFY_READY ? CLOSED 
 void spotify_setup_stop(void) { if (page != CLOSED) go(CLOSED); }
 void spotify_setup_account(void)
 {
-    rows = (struct ui_list){ .count = 2 };
+    rows = (struct ui_list){ .count = 1 };
     page = ACCOUNT;
 }
 
@@ -51,8 +51,7 @@ enum app_action spotify_setup_key(enum handset_key k)
         if (is_back(k)) go(CLOSED);
         else if (ui_list_key(&rows, k)) {}
         else if (k != HS_OK && k != HS_RIGHT) return APP_IGNORED;
-        else if (rows.selected) page = SURE;
-        else go(GOING);
+        else page = SURE;
         return APP_DRAW;
     case SURE:
         if (k == HS_OK) {
@@ -91,7 +90,9 @@ const char *spotify_trouble_detail(enum spotify_trouble trouble)
 static void draw_welcome(void)
 {
     enum spotify_account now = spotify_account();
-    if (now == SPOTIFY_UNKNOWN) ui_empty(UI_ICON_SPOTIFY, "Starting", NULL);
+    enum spotify_trouble trouble = spotify_trouble();
+    if (now == SPOTIFY_UNKNOWN && trouble) ui_empty(UI_ICON_WARNING, spotify_trouble_title(trouble), spotify_trouble_detail(trouble));
+    else if (now == SPOTIFY_UNKNOWN) ui_empty(UI_ICON_SPOTIFY, "Starting", NULL);
     else if (now == SPOTIFY_SIGN_IN) ui_empty(UI_ICON_KEY, "Sign in again", T("Spotify asks for it every six months. You need a computer or another phone on the same Wi-Fi."));
     else ui_empty(UI_ICON_SPOTIFY, "Set up Spotify", T("You need Spotify Premium, and a computer or another phone on the same Wi-Fi. It takes about ten minutes, once."));
     ui_keys("Back", now == SPOTIFY_UNKNOWN ? NULL : "Start", NULL);
@@ -137,8 +138,8 @@ static void draw_steps(struct spotify_setup *s)
 
 static void account_row(int i, struct ui_row *out, void *ctx)
 {
-    (void)ctx;
-    out->text = i ? T("Disconnect") : T("Sign in again");
+    (void)i, (void)ctx;
+    out->text = T("Disconnect");
 }
 
 void spotify_setup_draw(void)
@@ -154,7 +155,7 @@ void spotify_setup_draw(void)
         ui_keys("Back", NULL, NULL);
         break;
     case ACCOUNT: {
-        int step = setting(SET_large_text) ? 43 : 37, y = UI_TOP + 2*step;
+        int step = setting(SET_large_text) ? 43 : 37, y = UI_TOP + step;
         char text[120];
         ui_title(T("Account"));
         ui_list_draw_in(&rows, 1, UI_TOP, y, account_row, NULL);

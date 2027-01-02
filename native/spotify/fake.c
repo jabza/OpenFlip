@@ -262,6 +262,7 @@ void spotify_hush(bool hush)
 
 // --- the account ---
 
+void spotify_open(bool open) { (void)open; }
 enum spotify_account spotify_account(void) { return f.account; }
 enum spotify_trouble spotify_trouble(void) { return f.trouble; }
 struct spotify_setup spotify_setup(void) { return f.setup; }

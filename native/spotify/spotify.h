@@ -34,6 +34,7 @@ enum spotify_trouble {
     SPOTIFY_SILENT,         // The player doesn't start, or ended
     SPOTIFY_FULL            // No room on the phone
 };
+void spotify_open(bool open); // While the tool is, the player stands ready
 enum spotify_account spotify_account(void);
 enum spotify_trouble spotify_trouble(void); // Of the last thing that was asked
 

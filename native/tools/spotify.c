@@ -154,7 +154,7 @@ static int offers;
 
 static bool ours(const struct level *l)
 {
-    return !strcmp(l->list, SPOTIFY_LIKED) || !strcmp(l->list, SPOTIFY_PLAYLISTS) || !strcmp(l->list, SPOTIFY_ALBUMS) || !strcmp(l->list, SPOTIFY_SHOWS);
+    return !strcmp(l->list, SPOTIFY_LIKED) || !strcmp(l->list, SPOTIFY_ALBUMS) || !strcmp(l->list, SPOTIFY_SHOWS);
 }
 
 static void offer(void)
@@ -176,7 +176,8 @@ static void offer(void)
             offered[offers++] = PLAY;
             if (chosen.kind != SPOTIFY_ARTIST) offered[offers++] = SHUFFLE;
         }
-        offered[offers++] = ours(level()) ? UNSAVE : SAVE;
+        // To remove a playlist of one's own would delete it at Spotify.
+        if (chosen.kind == SPOTIFY_ALBUM || chosen.kind == SPOTIFY_SHOW) offered[offers++] = ours(level()) ? UNSAVE : SAVE;
     }
     options.count = offers;
 }
@@ -292,12 +293,14 @@ static void open(int64_t now)
     levels->at = (struct ui_list){0};
     *words = 0;
     note = NULL;
+    spotify_open(true);
     spotify_setup_start();
 }
 
 static void closed(void)
 {
     spotify_setup_stop();
+    spotify_open(false);
     media_close();
 }
 
