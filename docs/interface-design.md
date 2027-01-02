@@ -57,7 +57,7 @@ The camera that reads one fills the page between the bars, as in the Camera tool
 
 ## Pictures and pages
 
-- What is looked at gets the whole screen. The bars over a picture go after three seconds and come back with any key but Back. A page of a document keeps them, since reading needs the page number more often.
+- What is looked at gets the whole screen. The bars over a picture go after three seconds and come back with any key but Back. A page of a document begins without them, since reading needs the room, and its number shows in the corner for a moment when it changes. There only the left and the right softkey bring the bars, and the next press does what they say. The centre key and the arrows act at once.
 - The centre key goes closer, and at the closest it goes back to the whole. Where the text can be laid out anew, its letters get larger instead. Back leaves the closer view first and then the picture. The arrows move what is closer than the screen, and otherwise go to the next one.
 - In Files, pictures and videos are the one thing in a list that shows itself instead of words. They lie three in a row between the names, and a frame shows the chosen one. A small play sign tells a video from a picture.
 - A video begins on its page, with its bars. The top left key enlarges it: a wide one lies across the whole screen on black, as in the browser, and only a line with the time comes over it after a key (`ui_over`).

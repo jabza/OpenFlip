@@ -205,14 +205,25 @@ static int64_t documents(struct phone *s, int64_t now)
     press(s, "dddo", now);
     now = come(s, now);
     frame(s, "files-page", now);
-    CHECK(view()->form == MEDIA_AS_PAGES && view()->pages == 12 && view()->width == 240 && view()->part.h == UI_BOTTOM - UI_TOP);
+    CHECK(view()->form == MEDIA_AS_PAGES && view()->pages == 12 && view()->width == 240 && view()->part.h == UI_H && !bars());
+    // A softkey shows both bars first, and another key takes them away.
+    CHECK(os_key(s, HS_RIGHT_SOFT, now) && !view()->part.words);
+    frame(s, "files-page-keys", now);
+    CHECK(bars() && os_next(s, now) <= now + 2500);
+    now = wait_ms(s, now, 2600);
+    os_draw(s, now);
+    CHECK(!bars() && os_key(s, HS_LEFT_SOFT, now));
+    os_draw(s, now);
+    CHECK(bars());
     press(s, "d", now);
     now = come(s, now);
     int end = view()->part.y;
     CHECK(end == view()->height - view()->part.h && !view()->part.page);
     press(s, "d", now);
     now = come(s, now);
-    CHECK(view()->part.page == 1 && !view()->part.y);
+    CHECK(view()->part.page == 1 && !view()->part.y && !bars());
+    frame(s, "files-page-turned", now);     // Its number, for a moment
+    now = wait_ms(s, now, 1600);
     press(s, "u", now);
     now = come(s, now);
     CHECK(!view()->part.page && view()->part.y == end);
@@ -244,7 +255,7 @@ static int64_t documents(struct phone *s, int64_t now)
     CHECK(view()->part.zoom == 1);
 
     // The words alone, in the phone's letters.
-    press(s, "<", now);
+    press(s, "<<", now);
     now = come(s, now);
     frame(s, "files-words", now);
     CHECK(view()->part.words && strstr(view()->text, "agreement"));
@@ -253,10 +264,10 @@ static int64_t documents(struct phone *s, int64_t now)
     press(s, "l", now);
     now = come(s, now);
     CHECK(view()->part.page == 10);
-    press(s, "<", now);
+    press(s, "<<", now);
     now = come(s, now);
     CHECK(!view()->part.words);
-    press(s, "<", now);
+    press(s, "<<", now);
     now = come(s, now);
     press(s, "b", now);                    // Back from the words is the page they're from
     now = come(s, now);
@@ -461,7 +472,7 @@ static int64_t others(struct phone *s, int64_t now)
     attachment = "/var/lib/openflip-mail/files/12/Timetable.pdf";
     press(s, "o", now);
     now = come(s, now);
-    press(s, ">", now);
+    press(s, ">>", now);
     os_draw(s, now);
     now = wait_ms(s, now, 700);
     frame(s, "files-no-room", now);

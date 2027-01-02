@@ -69,7 +69,7 @@ Use x86-64 Linux or WSL2. The build cache defaults to `~/.cache/openflip` on a L
 On Debian or Ubuntu install standard [Buildroot host tools](https://buildroot.org/downloads/manual/manual.html#requirement-mandatory), CMake, Node.js, a hard-float ARM cross compiler and QEMU. For example, with packaged Node available separately if necessary,
 
 ```sh
-sudo apt install build-essential bash bc bison bzip2 cmake cpio curl device-tree-compiler \
+sudo apt install build-essential bash bc bison bzip2 cmake cpio curl device-tree-compiler kmod \
   file flex g++ gcc-arm-linux-gnueabihf libc6-dev-armhf-cross git gzip libssl-dev \
   lz4 make patch perl python3 qemu-system-arm qemu-user rsync sed tar unzip wget xz-utils
 bash scripts/dev.sh audit

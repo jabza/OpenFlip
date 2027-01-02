@@ -36,6 +36,11 @@ for lib in ssl crypto z; do
 done
 jobs=${JOBS:-$(nproc)}
 
+# A folder that was made from another state of its source can't be used again.
+for made in host phone; do
+    if [[ -f $out/$made/CMakeCache.txt ]] && ! grep -qxF "CMAKE_HOME_DIRECTORY:INTERNAL=$td" "$out/$made/CMakeCache.txt"; then rm -rf "${out:?}/$made"; fi
+done
+
 # What writes the source of its interface. It lands beside the rest.
 if [[ ! -f $td/.written ]]; then
     cmake -S "$td" -B "$out/host" -DCMAKE_BUILD_TYPE=Debug -DCMAKE_CXX_FLAGS_DEBUG=-O0 > "$out/host.log"

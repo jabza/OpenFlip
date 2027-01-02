@@ -255,6 +255,8 @@ def check(root, test):
                 bad += [f'{name} needs {lib}' for lib in re.findall(r'\(NEEDED\).*?\[([^\]]+)\]', dynamic) if lib not in libraries]
     if b'liblzma.so' not in (root / 'usr/lib/libkmod.so.2').read_bytes():
         bad.append('udev cannot read the packed kernel modules: this libkmod knows no xz')
+    if not list((root / 'usr/lib/modules').glob('*/modules.dep.bin')):
+        bad.append('no kernel module can load: depmod (Debian package kmod) was missing when the kernel was built')
     users = {line.split(':')[0] for line in (root / 'etc/passwd').read_text().splitlines()}
     groups = {line.split(':')[0] for line in (root / 'etc/group').read_text().splitlines()}
     for unit in [*(root / UNITS).rglob('*.service'), *(root / UNITS).rglob('*.conf')]:
