@@ -510,7 +510,7 @@ msgstr "No habrá llamadas, mensajes ni alarmas hasta que lo enciendas."
 msgid "Camera"
 msgstr "Cámara"
 
-#: os.c wifi-setup.c
+#: networks.c os.c wifi-setup.c
 msgid "Camera unavailable"
 msgstr "Cámara no disponible"
 
@@ -518,15 +518,19 @@ msgstr "Cámara no disponible"
 msgid "Can't divide by 0"
 msgstr "No se divide por 0"
 
+#: networks.c
+msgid "Can't join this kind of network"
+msgstr "Este tipo de red no es compatible"
+
 #: web/app.c
 msgid "Can't reach the site"
 msgstr "Sitio no disponible"
 
-#: wifi-setup.c
+#: networks.c wifi-setup.c
 msgid "Can't read the network name"
 msgstr "Nombre de red ilegible"
 
-#: wifi-setup.c
+#: networks.c wifi-setup.c
 msgid "Can't read the password"
 msgstr "Contraseña ilegible"
 
@@ -1252,6 +1256,10 @@ msgid "Join hotspot"
 msgstr "Conectarse"
 
 #: networks.c
+msgid "Join this network?"
+msgstr "¿Conectar a esta red?"
+
+#: networks.c
 msgid "Joining"
 msgstr "Conectando"
 
@@ -1895,7 +1903,7 @@ msgstr "OpenFlip necesita wifi WPA2"
 msgid "Opening %s"
 msgstr "Abriendo %s"
 
-#: os.c
+#: networks.c os.c
 msgid "Opening camera"
 msgstr "Abriendo la cámara"
 
@@ -2080,6 +2088,10 @@ msgstr "Perfil"
 msgid "Purple"
 msgstr "Morado"
 
+#: networks.c
+msgid "QR code"
+msgstr "Código QR"
+
 #: web/tools.json
 msgid "Random"
 msgstr "Al azar"
@@ -2165,7 +2177,7 @@ msgstr "Reanudar"
 msgid "Retake"
 msgstr "Repetir"
 
-#: os.c web/app.c
+#: networks.c os.c web/app.c
 msgid "Retry"
 msgstr "Reintentar"
 
@@ -2254,13 +2266,21 @@ msgctxt "contact"
 msgid "Save"
 msgstr "Guardar"
 
-#: os.c
+#: networks.c
+msgid "Scan"
+msgstr "Escanear"
+
+#: networks.c os.c
 msgid "Scan again"
 msgstr "Otra vez"
 
 #: tools.c
 msgid "Scan code"
 msgstr "Leer código"
+
+#: networks.c
+msgid "Scan QR code"
+msgstr "Escanear código QR"
 
 #: guide.c settings-ui.c
 msgid "Screen lock"
@@ -2702,7 +2722,7 @@ msgstr "No se puede deshacer. Los contactos y mensajes se quedan."
 msgid "This can't be undone. Messages and calls stay."
 msgstr "No se puede deshacer. Los mensajes y llamadas se quedan."
 
-#: wifi-setup.c
+#: networks.c wifi-setup.c
 msgid "This isn't a Wi-Fi code"
 msgstr "No es un código de wifi"
 
