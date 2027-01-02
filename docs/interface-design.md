@@ -69,7 +69,7 @@ SOS on the lock screen opens a dialler for emergency numbers only. It never unlo
 
 | Theme | Look |
 | --- | --- |
-| Matrix | Green on black, pixel type and icons. The clock is made of letters in the rain: the head of a strip that passes one of them gives it energy, which fades over three seconds. Nothing else shows the time. Every strip starts at the very top, and all of them fall at the same constant speed. |
+| Matrix | Green on black, pixel type and icons. The clock is made of letters in the rain: one that the head of a strip passes keeps its light for two seconds and then fades like the rest of that strip. Nothing else shows the time. Every strip starts at the very top, and all of them fall at the same constant speed, but they are long and short, bright and faint, and come close together or far apart. |
 | One Bit | Ink on paper, two colours and no grey, pixel type and icons. |
 | Minimal | White on near black, Inter and thin icons. |
 
