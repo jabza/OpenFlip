@@ -27,9 +27,117 @@ does the same from the start, to compare.
 Untested on the phone. tests/camera-driver.py runs this driver on a simulated
 one. Source: OpenFlip. Licence: GPL-2.0-only, as the file.
 ---
+--- a/drivers/media/platform/qcom/msm8905-cam/msm8905-cam-tone.h
++++ b/drivers/media/platform/qcom/msm8905-cam/msm8905-cam-tone.h
+@@ -38,25 +38,32 @@
+ #define CAM_LINES_START		0x0480U /* as in the GC2385's mode table */
+ 
+ /*
+- * Gains are in 1/256 and only used in the tone tables. The sensor's own gain
+- * stays as its mode table sets it.
++ * Gains are in 1/256. CAM_GAIN_MAX is for the one in the tone tables. Before
++ * it comes the sensor's own amplifier, which adds less noise: register 0xb6.
++ * Only its first four steps are used, as 0x20 and 0x22 may stay as they are for
++ * them. Their strength is from the vendors' drivers for this family
++ * (gc2375h.c has the first and the scheme) and doesn't have to be exact: the
++ * next picture shows what came of it.
+  */
+ #define CAM_GAIN_ONE		256U
+-#define CAM_GAIN_MAX		1024U
++#define CAM_GAIN_MAX		1536U
++#define CAM_ANALOG_STEPS	4U
++#define CAM_ANALOG_MAX		732U
++#define CAM_GAIN_TOTAL		(CAM_GAIN_MAX * CAM_ANALOG_MAX / CAM_GAIN_ONE)
+ /* Red and blue against green. Pure white stays white from one upwards. */
+ #define CAM_WB_MAX		640U
+ /* 64 of 1023 is the usual black level of a ten bit sensor */
+ #define CAM_BLACK_MAX		64U
+ 
+-/* Wanted average of the finished picture: 45 percent of 255 */
+-#define CAM_MEAN_TARGET		115U
+-#define CAM_MEAN_SLACK		6U
++/* Wanted average of the finished picture: 51 percent of 255. 45 looked dark. */
++#define CAM_MEAN_TARGET		130U
++#define CAM_MEAN_SLACK		8U
+ /* Anything brighter counts for more, so that white paper doesn't burn out */
+ #define CAM_MEAN_BRIGHT		192U
+ 
+ /* Exposure in 1/16 lines with the gain multiplied in */
+ #define CAM_LIGHT_MIN		(CAM_LINES_MIN * 16U)
+-#define CAM_LIGHT_MAX		(CAM_LINES_MAX * 16U * (CAM_GAIN_MAX / CAM_GAIN_ONE))
++#define CAM_LIGHT_MAX		(CAM_LINES_MAX * 16U * 8U)
+ 
+ /* A sensor takes a new exposure up to two frames late */
+ #define CAM_SETTLE_FRAMES	2U
+@@ -67,6 +74,7 @@
+ 	u32 light;
+ 	u32 lines;	/* exposure for the sensor */
+ 	u32 gain;
++	u32 analog;	/* step of the sensor's amplifier */
+ 	u32 black;
+ 	u32 red, blue;	/* white balance */
+ 	bool balanced;
+@@ -129,6 +137,7 @@
+ 	t->lines = CAM_LINES_START;
+ 	t->light = CAM_LINES_START * 16U;
+ 	t->gain = CAM_GAIN_ONE;
++	t->analog = 0;
+ 	t->black = 0;
+ 	t->red = CAM_GAIN_ONE;
+ 	t->blue = CAM_GAIN_ONE;
+@@ -138,6 +147,25 @@
+ 	cam_tone_frame(t);
+ }
+ 
++/* What the sensor has to be told: both change a picture, so both count as new */
++static inline u32 cam_tone_sensor(const struct cam_tone *t)
++{
++	return t->analog << 16 | t->lines;
++}
++
++/* Share out the light between this exposure, the amplifier and the tables */
++static inline void cam_tone_share(struct cam_tone *t, u32 lines)
++{
++	static const u16 steps[CAM_ANALOG_STEPS] = { 256, 366, 508, CAM_ANALOG_MAX };
++	u32 gain = max(t->light * (CAM_GAIN_ONE / 16U) / lines, CAM_GAIN_ONE);
++
++	t->lines = lines;
++	t->analog = CAM_ANALOG_STEPS - 1U;
++	while (steps[t->analog] > gain)
++		t->analog--;
++	t->gain = min(gain * CAM_GAIN_ONE / steps[t->analog], CAM_GAIN_MAX);
++}
++
+ /* Blanking that leaves room for the exposure */
+ static inline u32 cam_tone_blank(const struct cam_tone *t)
+ {
+@@ -221,7 +249,7 @@
+ /* After a frame: what the next one should be like */
+ static inline void cam_tone_update(struct cam_tone *t)
+ {
+-	u32 mean, ratio, lines, seen = 0, black = 0, floor;
++	u32 mean, ratio, sensor, seen = 0, black = 0, floor;
+ 
+ 	if (!t->samples || !t->weight)
+ 		return;
+@@ -260,11 +288,9 @@
+ 		ratio = clamp((ratio + ratio * ratio / 256U) / 2U, 64U, 1024U);
+ 		t->light = clamp(t->light * ratio / 256U, CAM_LIGHT_MIN, CAM_LIGHT_MAX);
+ 		/* Longer first, which costs pictures per second, then the gain */
+-		lines = min(t->light / 16U, CAM_LINES_MAX);
+-		t->gain = clamp(t->light * (CAM_GAIN_ONE / 16U) / lines,
+-				CAM_GAIN_ONE, CAM_GAIN_MAX);
+-		t->settling = lines != t->lines ? CAM_SETTLE_FRAMES : 0U;
+-		t->lines = lines;
++		sensor = cam_tone_sensor(t);
++		cam_tone_share(t, min(t->light / 16U, CAM_LINES_MAX));
++		t->settling = sensor != cam_tone_sensor(t) ? CAM_SETTLE_FRAMES : 0U;
+ 	}
+ 
+ 	cam_tone_tables(t);
 --- /dev/null
 +++ b/drivers/media/platform/qcom/msm8905-cam/msm8905-cam-view.h
-@@ -0,0 +1,95 @@
+@@ -0,0 +1,93 @@
 +/* SPDX-License-Identifier: GPL-2.0-only */
 +/*
 + * The MSM8905 rear camera's picture in the size a phone's screen shows it, and
@@ -65,14 +173,12 @@ one. Source: OpenFlip. Licence: GPL-2.0-only, as the file.
 +/* After cam_tone_update(): all of the gain before a longer exposure */
 +static inline void cam_tone_quick(struct cam_tone *t)
 +{
-+	u32 lines = clamp(t->light / 16U / (CAM_GAIN_MAX / CAM_GAIN_ONE),
++	u32 lines = clamp(t->light / 16U / (CAM_GAIN_TOTAL / CAM_GAIN_ONE),
 +			  CAM_LINES_QUICK, CAM_LINES_MAX);
 +
 +	if (t->lines <= lines)
 +		return;
-+	t->lines = lines;
-+	t->gain = clamp(t->light * (CAM_GAIN_ONE / 16U) / lines,
-+			CAM_GAIN_ONE, CAM_GAIN_MAX);
++	cam_tone_share(t, lines);
 +	cam_tone_tables(t);
 +}
 +
@@ -209,7 +315,7 @@ one. Source: OpenFlip. Licence: GPL-2.0-only, as the file.
 +struct cam_raw {
 +	u8 *data;
 +	dma_addr_t dma;
-+	u32 lines; /* its exposure, or 0 if that was still changing */
++	u32 set; /* its exposure and gain, or 0 if they were still changing */
 +};
 +
  struct msm8905_cam_dev {
@@ -232,10 +338,12 @@ one. Source: OpenFlip. Licence: GPL-2.0-only, as the file.
  
  	bool has_buf;
  	bool queued;
-@@ -180,6 +214,16 @@
+@@ -179,7 +213,17 @@
+ 	bool hw_initialized;
  
  	struct cam_tone tone;
- 	u32 sensor_lines; /* the exposure it has now */
+-	u32 sensor_lines; /* the exposure it has now */
++	u32 sensor_set; /* the exposure and gain it has now */
 +	u8 grey_table[CAM_GREY_LEVELS];
 +
 +	/* While the sensor keeps running */
@@ -244,28 +352,44 @@ one. Source: OpenFlip. Licence: GPL-2.0-only, as the file.
 +	spinlock_t raw_lock; /* the next two */
 +	int newest; /* whole picture that nobody has looked at, or -1 */
 +	int busy; /* being looked at, or -1 */
-+	u32 lines; /* the exposure that the sensor should get */
++	u32 wanted; /* the exposure and gain that it should get */
 +	int film_err;
  };
  
  static inline u32 cam_r32(void __iomem *base, u32 off)
-@@ -391,11 +435,12 @@
+@@ -391,22 +435,25 @@
  
  /*
   * Exposure 0x03 and 0x04, blanking 0x07 and 0x08, as in gc2145.c and in the
 - * mode tables above. Only while the stream is off.
-+ * mode tables above. Only between two pictures.
++ * mode tables above, and the amplifier. Only between two pictures.
   */
 -static int sensor_expose(struct msm8905_cam_dev *cam)
-+static int sensor_expose(struct msm8905_cam_dev *cam, u32 lines)
++static int sensor_expose(struct msm8905_cam_dev *cam, u32 wanted)
  {
 -	u32 lines = cam->tone.lines, blank = cam_tone_blank(&cam->tone);
++	u32 lines = wanted & 0xffffU;
 +	u32 blank = max(lines + CAM_LINES_MARGIN,
 +			CAM_ACTIVE_LINES + CAM_BLANK_MIN) - CAM_ACTIVE_LINES;
  	int err;
  
- 	if (lines == cam->sensor_lines)
-@@ -488,6 +533,10 @@
+-	if (lines == cam->sensor_lines)
++	if (wanted == cam->sensor_set)
+ 		return 0;
+ 	err = sensor_write(cam, 0xfeU, 0x00U) ?:
+ 	      sensor_write(cam, 0x07U, blank >> 8) ?:
+ 	      sensor_write(cam, 0x08U, blank & 0xffU) ?:
+ 	      sensor_write(cam, 0x03U, lines >> 8) ?:
+-	      sensor_write(cam, 0x04U, lines & 0xffU);
++	      sensor_write(cam, 0x04U, lines & 0xffU) ?:
++	      sensor_write(cam, 0xb6U, wanted >> 16);
+ 	if (!err)
+-		cam->sensor_lines = lines;
++		cam->sensor_set = wanted;
+ 	return err;
+ }
+ 
+@@ -488,6 +535,10 @@
  	if (!cam->hw_initialized)
  		return;
  
@@ -276,7 +400,16 @@ one. Source: OpenFlip. Licence: GPL-2.0-only, as the file.
  	/* 1. Stop ISPIF and sensor MIPI CSI-2 stream */
  	cam_w32(cam->camss_base, ISPIF_BASE + 0x248U, 0xaaaaaaaaU);
  	wmb();
-@@ -662,40 +711,78 @@
+@@ -573,7 +624,7 @@
+ 		}
+ 	}
+ 	cam_tone_reset(&cam->tone);
+-	cam->sensor_lines = 0;
++	cam->sensor_set = 0;
+ 
+ 	/* 5. CSI_CLK_MUX */
+ 	cam_w32(cam->camss_base, 0x0030U, 0x0U);
+@@ -662,40 +713,78 @@
  }
  
  /* The sensor sits upside down, so the frame is read from its end */
@@ -348,11 +481,11 @@ one. Source: OpenFlip. Licence: GPL-2.0-only, as the file.
 +
 +	/* Don't correct an exposure twice because its effect isn't here yet */
 +	if (cam->film)
-+		cam->tone.settling = raw->lines != cam->tone.lines;
++		cam->tone.settling = raw->set != cam_tone_sensor(&cam->tone);
 +	cam_tone_update(&cam->tone);
 +	if (cam->view)
 +		cam_tone_quick(&cam->tone);
-+	WRITE_ONCE(cam->lines, cam->tone.lines);
++	WRITE_ONCE(cam->wanted, cam_tone_sensor(&cam->tone));
 +}
 +
 +/* No data into the VFE from here on */
@@ -373,7 +506,7 @@ one. Source: OpenFlip. Licence: GPL-2.0-only, as the file.
  	cam_w32(cam->camss_base, VFE0_BASE + 0x04cU, 0x00000000U);
  	cam_w32(cam->camss_base, VFE0_BASE + 0x6fcU, 0x00000000U);
  	wmb();
-@@ -717,8 +804,8 @@
+@@ -717,8 +806,8 @@
  	cam_w32(cam->camss_base, ISPIF_BASE + 0x264U, 0x00000001U);
  
  	/* Program WM0 PING & PONG to the raw frame and arm single frame */
@@ -384,7 +517,7 @@ one. Source: OpenFlip. Licence: GPL-2.0-only, as the file.
  	cam_w32(cam->camss_base, VFE0_BASE + 0x058U, 0x00000317U);
  	cam_w32(cam->camss_base, VFE0_BASE + 0x060U, 0x00000033U);
  	cam_w32(cam->camss_base, VFE0_BASE + 0x040U, 0x000000a0U);
-@@ -731,24 +818,53 @@
+@@ -731,24 +820,53 @@
  	cam_w32(cam->camss_base, VFE0_BASE + 0x018U, 0x00000001U);
  	cam_w32(cam->camss_base, VFE0_BASE + 0x260U, 0x00000002U);
  
@@ -436,7 +569,7 @@ one. Source: OpenFlip. Licence: GPL-2.0-only, as the file.
 +
 +	/* Ensure sensor MIPI stream and ISPIF/VFE0 are idle before arming next frame */
 +	msm8905_cam_gate(cam);
-+	if (sensor_stream(cam, false) || sensor_expose(cam, cam->tone.lines)) {
++	if (sensor_stream(cam, false) || sensor_expose(cam, cam_tone_sensor(&cam->tone))) {
 +		msm8905_cam_hw_deinit(cam);
 +		return -EIO;
 +	}
@@ -449,7 +582,7 @@ one. Source: OpenFlip. Licence: GPL-2.0-only, as the file.
  
  	/*
  	 * 1. Gate ISPIF at frame boundary FIRST so VFE0 never receives a partial frame.
-@@ -756,8 +872,7 @@
+@@ -756,8 +874,7 @@
  	 * 3. Wait for VFE0 WM0 / VBIF AXI write bursts to drain completely before
  	 *    clearing WM0_CFG and RDI0_CFG.
  	 */
@@ -459,7 +592,7 @@ one. Source: OpenFlip. Licence: GPL-2.0-only, as the file.
  	if (sensor_stream(cam, false))
  		ret = -EIO;
  	usleep_range(800, 1200);
-@@ -768,12 +883,138 @@
+@@ -768,12 +885,138 @@
  	cam_w32(cam->camss_base, VFE0_BASE + 0x018U, 0x00000001U);
  	wmb();
  
@@ -508,7 +641,7 @@ one. Source: OpenFlip. Licence: GPL-2.0-only, as the file.
 +
 +	msm8905_cam_gate(cam);
 +	err = sensor_stream(cam, false) ?:
-+	      sensor_expose(cam, READ_ONCE(cam->lines));
++	      sensor_expose(cam, READ_ONCE(cam->wanted));
 +	usleep_range(600, 900);
 +	if (!err) {
 +		msm8905_cam_arm(cam, cam->raw[cur].dma);
@@ -516,13 +649,13 @@ one. Source: OpenFlip. Licence: GPL-2.0-only, as the file.
 +	}
 +
 +	while (!err && !kthread_should_stop()) {
-+		u32 lines;
++		u32 wanted;
 +
 +		err = msm8905_cam_wait(cam);
 +		msm8905_cam_gate(cam);
 +		if (err && err != -EAGAIN)
 +			break;
-+		cam->raw[cur].lines = changing ? 0 : cam->sensor_lines;
++		cam->raw[cur].set = changing ? 0 : cam->sensor_set;
 +		if (changing)
 +			changing--;
 +
@@ -530,9 +663,9 @@ one. Source: OpenFlip. Licence: GPL-2.0-only, as the file.
 +		usleep_range(800, 1200);
 +		cur = msm8905_cam_turn(cam, cur, !err);
 +		err = 0;
-+		lines = READ_ONCE(cam->lines);
-+		if (lines != cam->sensor_lines) {
-+			err = sensor_expose(cam, lines);
++		wanted = READ_ONCE(cam->wanted);
++		if (wanted != cam->sensor_set) {
++			err = sensor_expose(cam, wanted);
 +			changing = CAM_SETTLE_FRAMES;
 +		}
 +		msm8905_cam_arm(cam, cam->raw[cur].dma);
@@ -553,7 +686,7 @@ one. Source: OpenFlip. Licence: GPL-2.0-only, as the file.
 +	cam->newest = -1;
 +	cam->busy = -1;
 +	cam->film_err = 0;
-+	cam->lines = cam->tone.lines;
++	cam->wanted = cam_tone_sensor(&cam->tone);
 +	film = kthread_create(msm8905_cam_film, cam, "msm8905-cam");
 +	if (IS_ERR(film))
 +		return;
@@ -601,7 +734,7 @@ one. Source: OpenFlip. Licence: GPL-2.0-only, as the file.
  	cam->sequence++;
  	return 0;
  }
-@@ -791,60 +1032,79 @@
+@@ -791,60 +1034,79 @@
  static int msm8905_cam_enum_fmt_vid_cap(struct file *file, void *priv,
  					struct v4l2_fmtdesc *f)
  {
@@ -697,7 +830,7 @@ one. Source: OpenFlip. Licence: GPL-2.0-only, as the file.
  		return -EINVAL;
  	fival->type = V4L2_FRMIVAL_TYPE_DISCRETE;
  	fival->discrete.numerator = 1;
-@@ -882,22 +1142,35 @@
+@@ -882,22 +1144,35 @@
  static int msm8905_cam_g_parm(struct file *file, void *priv,
  			      struct v4l2_streamparm *sp)
  {
@@ -734,7 +867,7 @@ one. Source: OpenFlip. Licence: GPL-2.0-only, as the file.
  static int msm8905_cam_reqbufs(struct file *file, void *priv,
  			       struct v4l2_requestbuffers *rb)
  {
-@@ -918,14 +1191,16 @@
+@@ -918,14 +1193,16 @@
  				    struct v4l2_buffer *b)
  {
  	b->index = 0;
@@ -753,7 +886,7 @@ one. Source: OpenFlip. Licence: GPL-2.0-only, as the file.
  }
  
  static int msm8905_cam_querybuf(struct file *file, void *priv,
-@@ -978,10 +1253,14 @@
+@@ -978,10 +1255,14 @@
  				enum v4l2_buf_type i)
  {
  	struct msm8905_cam_dev *cam = video_drvdata(file);
@@ -769,7 +902,7 @@ one. Source: OpenFlip. Licence: GPL-2.0-only, as the file.
  }
  
  static int msm8905_cam_streamoff(struct file *file, void *priv,
-@@ -1021,7 +1300,7 @@
+@@ -1021,7 +1302,7 @@
  {
  	struct msm8905_cam_dev *cam = video_drvdata(file);
  
@@ -778,7 +911,7 @@ one. Source: OpenFlip. Licence: GPL-2.0-only, as the file.
  }
  
  static __poll_t msm8905_cam_poll(struct file *file, poll_table *wait)
-@@ -1031,15 +1310,20 @@
+@@ -1031,15 +1312,20 @@
  
  static void msm8905_cam_free(struct msm8905_cam_dev *cam)
  {
@@ -806,7 +939,7 @@ one. Source: OpenFlip. Licence: GPL-2.0-only, as the file.
  static int msm8905_cam_open(struct file *file)
  {
  	struct msm8905_cam_dev *cam = video_drvdata(file);
-@@ -1050,10 +1334,20 @@
+@@ -1050,10 +1336,20 @@
  		ret = -EBUSY;
  		goto out;
  	}
@@ -831,7 +964,7 @@ one. Source: OpenFlip. Licence: GPL-2.0-only, as the file.
  	if (ret)
  		msm8905_cam_free(cam);
  	else
-@@ -1072,6 +1366,8 @@
+@@ -1072,6 +1368,8 @@
  	msm8905_cam_free(cam);
  	cam->has_buf = false;
  	cam->queued = false;
@@ -840,7 +973,7 @@ one. Source: OpenFlip. Licence: GPL-2.0-only, as the file.
  	cam->owned = false;
  	mutex_unlock(&cam->lock);
  	return v4l2_fh_release(file);
-@@ -1103,6 +1399,8 @@
+@@ -1103,6 +1401,8 @@
  	ret = devm_mutex_init(dev, &cam->lock);
  	if (ret)
  		return ret;

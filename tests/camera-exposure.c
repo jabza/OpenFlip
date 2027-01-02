@@ -75,15 +75,28 @@ static void draw(enum kind kind)
         }
 }
 
+#ifdef CAM_ANALOG_STEPS // the handset's driver also uses the sensor's amplifier
+enum { LIGHT_TIMES = 8, LEAST = 90, MOST = 145 };
+static u32 told(const struct cam_tone *t) { return cam_tone_sensor(t); }
+static float amplifier(u32 set) { return (const float[]){ 1, 1.43f, 1.99f, 2.86f }[set >> 16]; }
+static float analog(const struct cam_tone *t) { return amplifier(told(t)); }
+#else
+enum { LIGHT_TIMES = 4, LEAST = 80, MOST = 125 };
+static u32 told(const struct cam_tone *t) { return t->lines; }
+static float amplifier(u32 set) { (void)set; return 1; }
+static float analog(const struct cam_tone *t) { (void)t; return 1; }
+#endif
+
 // `bright` is white paper's value above black at the mode table's 1152 lines.
-static u32 sensor(float light, float colour, float bright, u32 lines, u32 black)
+// What the amplifier adds to the light it adds to its noise, but not to the reader's.
+static u32 sensor(float light, float colour, float bright, u32 set, u32 black)
 {
-    float value = light * colour * bright * (float)lines / 1152;
-    value += noise() * sqrtf(1.5f + value * 0.25f) + (float)black;
+    float value = light * colour * bright * (float)(set & 0xffff) / 1152, times = amplifier(set);
+    value = value * times + noise() * sqrtf(1.5f + value * 0.25f * times * times) + (float)black;
     return value < 0 ? 0 : value > 1023 ? 1023 : (u32)(value + 0.5f);
 }
 
-static void expose_rows(int y, float bright, u32 lines, u32 black)
+static void expose_rows(int y, float bright, u32 set, u32 black)
 {
     static const float colour[2][2] = { { 0.5f, 1 }, { 1, 0.6f } }; // blue, green; green, red
     for (int row = 0; row < 2; row++)
@@ -91,7 +104,7 @@ static void expose_rows(int y, float bright, u32 lines, u32 black)
             u8 *out = raw[row] + group * 5;
             out[4] = 0;
             for (int i = 0; i < 4; i++) {
-                u32 v = sensor(scene[y][group * 2 + i / 2], colour[row][i & 1], bright, lines, black);
+                u32 v = sensor(scene[y][group * 2 + i / 2], colour[row][i & 1], bright, set, black);
                 out[i] = v >> 2;
                 out[4] |= (u8)((v & 3) << (2 * i));
             }
@@ -153,10 +166,10 @@ static u32 run(enum kind kind, float bright, u32 black, int delay, bool report)
     for (int n = 0; n < FRAMES; n++) {
         u32 lines = t.lines, gain = t.gain, blank = cam_tone_blank(&t);
         assert(lines >= 4 && lines <= 4512 && blank >= 512 && blank <= 3328);
-        assert(lines + 16 <= 1200 + blank && gain >= 256 && gain <= 1024);
-        assert(lines == 4512 || gain <= 256 + 256 / lines); // exposure first, gain for parts of a line
+        assert(lines + 16 <= 1200 + blank && gain >= 256 && gain <= CAM_GAIN_MAX);
+        assert(lines == 4512 || (gain <= 256 + 256 / lines && analog(&t) == 1)); // exposure first, gain for parts of a line
         assert(t.red >= 256 && t.red <= 640 && t.blue >= 256 && t.blue <= 640 && t.black <= 64);
-        past[n] = lines;
+        past[n] = told(&t);
         bool last = n == FRAMES - 1;
         for (int y = H; y--;) {
             if (!last && y % 8) continue;
@@ -172,15 +185,15 @@ static u32 run(enum kind kind, float bright, u32 black, int delay, bool report)
         fprintf(stderr, "%s at %g, delay %d: still moving at picture %u\n", names[kind], bright, delay, moved);
         exit(1);
     }
-    bool darkest = t.lines == 4512 && t.gain == 1024, brightest = t.lines == 4 && t.gain == 256;
+    bool darkest = t.lines == 4512 && (float)t.gain * analog(&t) > 256 * LIGHT_TIMES * 0.98f, brightest = t.lines == 4 && t.gain == 256;
     // Bright parts count for more, so a picture with many may end a little lower.
-    if (!darkest && !brightest && (mean < 80 || mean > 125)) {
+    if (!darkest && !brightest && (mean < LEAST || mean > MOST)) {
         fprintf(stderr, "%s at %g, delay %d: ends at %u\n", names[kind], bright, delay, mean);
         exit(1);
     }
     if (report) {
         bool now = kind == ROOM || readable();
-        u32 lines = t.lines, gain = t.gain;
+        u32 lines = t.lines, gain = (u32)((float)t.gain * analog(&t));
         for (int y = H; y--;) { // what the old driver showed: 1152 lines, high bits as they are
             expose_rows(y, bright, 1152, black);
             for (int x = 0; x < W / 2; x++) {
