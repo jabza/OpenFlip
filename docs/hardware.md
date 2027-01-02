@@ -35,8 +35,9 @@ text from the USB port. It names no network and no number, but read it before yo
 share it.
 
 Start with the battery between 40 and 90 percent, the phone open and the cable
-in. The [commands](image.md#a-ram-test) start it. `openflip#` on the USB port is
-a root shell on the phone.
+in. The [commands](image.md#a-ram-test) start it and write the report that the
+tables below speak of. `openflip#` on the USB port is a root shell on the phone,
+for any serial terminal at 115200 baud once the script has ended.
 
 ### 1. It runs
 
@@ -45,10 +46,12 @@ Nobody presses anything for ten minutes.
 | Look at | It passes if |
 | --- | --- |
 | Main screen | The home screen is there within 30 seconds after the transfer |
-| `systemctl is-system-running; systemctl --failed` | `running`, and no unit |
-| `systemctl is-active openflip-health.target` | `active` |
-| `dmesg \| grep -iE 'error\|fail\|timeout\|reset' \| grep -v OPENFLIP` | No line that comes again and again from `mmc`, `spi`, `ci_hdrc` or the regulators |
+| `systemctl is-system-running`, `--failed` in the report | `running`, and no unit |
+| `systemctl is-active` | Four times `active` |
+| `dmesg` | No line that comes again and again from `mmc`, `spi`, `ci_hdrc` or the regulators |
 | `openflip-device status` | A battery percentage, charging, and a card if there is one |
+| `MemAvailable` | Above 250 MB without the browser, and no lower at the end |
+| `ls /sys/class/leds` and the rest | A `kbd_backlight`, the torch, the battery, `wlan0` only after Wi-Fi was on |
 | `OPENFLIP_GUARD` lines every 20 seconds | 3.4 to 4.405 V. They end with `time 600 s`, and the phone is back in its loader |
 
 ### 2. Lights, keys and lid

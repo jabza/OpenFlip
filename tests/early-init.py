@@ -139,21 +139,21 @@ class Phone:
             return f.read(len(MARK)) == MARK
 
     def digest(self):
-        """All allocated bytes of the disk and where they are."""
-        digest, at = sha256(), 0
+        """Every 4 KiB of the disk that isn't zero. Not by what the host has allocated, which changes by itself."""
+        found, at = {}, 0
         with self.disk.open('rb') as f:
             while True:
                 try:
-                    at = os.lseek(f.fileno(), at, os.SEEK_DATA)
+                    at = os.lseek(f.fileno(), at, os.SEEK_DATA) & -4096
                 except OSError:
-                    return digest.hexdigest()
+                    return found
                 end = os.lseek(f.fileno(), at, os.SEEK_HOLE)
                 f.seek(at)
-                while at < end:
-                    block = f.read(min(1 << 20, end - at))
+                for at in range(at, end, 4096):
+                    block = f.read(4096)
                     if block.strip(b'\0'):
-                        digest.update(b'%d ' % at + block)
-                    at += len(block)
+                        found[at] = sha256(block).digest()
+                at += 4096
 
     def sound(self):
         run('e2fsck', '-fn', self.at, capture_output=True)

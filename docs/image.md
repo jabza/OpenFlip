@@ -61,14 +61,23 @@ stays off. Then on Windows:
 ```powershell
 py -B scripts/boot-ram.py --handset             # only checks the files
 py -B scripts/boot-ram.py --handset --boot
-py -B scripts/send-root.py out\nokia-beatles\handset\root.squashfs --send
+py -B -u scripts/send-root.py out\nokia-beatles\handset\root.squashfs --send --report out\run-1.txt
 ```
+
+`--report` asks the phone how it is, shortly after the start and a minute before
+the end, and keeps all it says. Leave the window open. After the cable was out,
+the same line without `--send` and with a new file name connects again.
 
 ## What is tested
 
     python3 -B tests/handset-image.py $WORK/handset
+    python3 -B tests/handset-image.py --ram $WORK/handset     # after make ram-test
 
 starts the complete root with the real kernel and early start in QEMU, on a
 made-up disk with the phone's partitions. It checks that all services run, that
 nothing listens on the network, that the screens come back after a crash while
 the health target doesn't, and that erasing the phone keeps what it has to.
+
+`--ram` sends the test system over Linux's own simulated USB port with the same
+script as on the PC, collects its report, and waits ten minutes for the end. It
+compares the disk before and after: a RAM test may change nothing on it.

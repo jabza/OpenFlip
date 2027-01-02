@@ -181,7 +181,8 @@ def ram(handset, scratch):
     check(len(answers) == len({*SENDER['FIRST'], *SENDER['LAST']}) and None not in answers.values(), 'a question has no answer')
     check(answers[SENDER['STATE'][3]].split()[-4:] == ['active'] * 4, answers[SENDER['STATE'][3]])
     check('OPENFLIP_GUARD time 600 s' in seen['text'] and seen.get('restart'), seen['text'][-3000:])
-    check(phone.digest() == before, 'the disk was changed')
+    changed = sorted(at for at, _ in before.items() ^ phone.digest().items())
+    check(not changed, f'the disk was changed at {changed[:8]}')
     print('OPENFLIP_RAM_IMAGE_OK')
 
 
