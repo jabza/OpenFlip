@@ -215,3 +215,5 @@ release-set: handset-kernel handset-programs
 ram-test: handset-kernel handset-programs
 	$(HANDSET) --test set
 	python3 -B scripts/phone-image.py --handset "$(WORK)/handset/set-test" out/nokia-beatles/handset
+	python3 -B scripts/boot-ram.py --handset
+	python3 -B scripts/send-root.py out/nokia-beatles/handset/root.squashfs

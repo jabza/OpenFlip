@@ -1,6 +1,6 @@
 """Start the phone's real system in QEMU: every program and unit of the image.
 
-usage: python3 tests/handset-image.py HANDSET [--packages DIR] [--keep DIR]
+usage: python3 tests/handset-image.py HANDSET [--ram] [--keep DIR]
 
 HANDSET is the folder of scripts/handset-kernel.py and scripts/handset-root.py
 after `handset-root.py root`. The kernel, early start, dm-verity, systemd, the
@@ -8,6 +8,10 @@ services and the screens are the real ones, on a made-up disk with the phone's
 partition map. Only one unit is added, which looks around and reports. QEMU has
 none of the phone's chips. So this finds programs, units, accounts and rules
 that don't fit together, and nothing about the hardware.
+
+--ram sends the test system of `handset-root.py set --test` over Linux's own
+dummy USB controller instead, collects the report of scripts/send-root.py and
+waits for the end after ten minutes.
 """
 import argparse
 from pathlib import Path
@@ -27,6 +31,7 @@ sys.path[:0] = [str(ROOT / 'scripts')]
 import slot_store as slots
 EARLY = runpy.run_path(str(ROOT / 'tests/early-init.py'), run_name='early')
 INITRAMFS, run, check = EARLY['INITRAMFS'], EARLY['run'], EARLY['check']
+SENDER = EARLY['SENDER']
 RELEASE = 100000099    # 1.0.0
 UNIT = '''[Unit]
 Description=Look around
@@ -85,7 +90,7 @@ systemctl poweroff
 class Image:
     """Names that the Phone class of early-init.py uses."""
 
-    def __init__(self, handset, packages, directory):
+    def __init__(self, handset, directory):
         self.dir, self.kernel = directory, handset
         tree = directory / 'root'
         run('cp', '-a', '--reflink=auto', handset / 'system', tree)
@@ -120,11 +125,11 @@ def start(phone, words='', picture=None):
     monitor.unlink(missing_ok=True)
     qemu = subprocess.Popen([str(part) for part in (
         'qemu-system-arm', '-M', 'virt', '-cpu', 'cortex-a7', '-smp', '2', '-m', '512M', '-display', 'none', '-serial', 'stdio',
-        '-global', 'virtio-mmio.force-legacy=false', '-monitor', f'unix:{monitor},server,nowait', '-no-reboot', '-nic', 'none', '-kernel', build.kernel / 'zImage',
+        '-monitor', f'unix:{monitor},server,nowait', '-no-reboot', '-nic', 'none', '-kernel', build.kernel / 'zImage',
         '-initrd', build.dir / 'initramfs', '-append',
         f'console=ttyAMA0 rdinit=/init ro loglevel=6 openflip.slot=a openflip.release={RELEASE} openflip.modem=0 video=Virtual-1:240x320 {build.words} {words}',
         '-drive', f'file={phone.disk},format=raw,if=none,id=emmc,discard=unmap', '-device', 'virtio-blk-device,drive=emmc',
-        '-device', 'virtio-rng-device', '-device', 'virtio-keyboard-device', '-device', 'virtio-gpu-device,xres=240,yres=320,edid=off')],
+        '-device', 'virtio-rng-device', *SCREEN)],
         stdin=subprocess.DEVNULL, stdout=subprocess.PIPE, stderr=subprocess.STDOUT)
     clock = threading.Timer(300, qemu.kill)
     clock.start()
@@ -156,14 +161,45 @@ def start(phone, words='', picture=None):
     return found
 
 
+def ram(handset, scratch):
+    """The RAM test as on the phone: transfer, shell on the cable, end after ten minutes, nothing written."""
+    build = EARLY['Build'](handset, handset / 'system', ROOT / 'native/boot', scratch)
+    build.squashfs = (handset / 'set-test/root.squashfs').read_bytes()
+    phone = EARLY['Phone'](build, 'image')
+    phone.data(blocks=16384)
+    phone.devices, phone.more, phone.limit = SCREEN, 'video=Virtual-1:240x320 openflip.modem=0', 900
+    answers, said = {}, scratch / 'report.txt'
+
+    def chat(port):
+        answers.update(SENDER['Report'](port, said, lambda line: None).follow())
+
+    before = phone.digest()
+    seen, _, problem = EARLY['over_usb'](phone, chat=chat)
+    for line, answer in answers.items():
+        print(f'--- {line}\n{(answer or "NO ANSWER").strip()}')
+    check(not problem and seen.get('slot') == 'ram', (problem, seen['text'][-3000:]))
+    check(len(answers) == len({*SENDER['FIRST'], *SENDER['LAST']}) and None not in answers.values(), 'a question has no answer')
+    check(answers[SENDER['STATE'][3]].split()[-4:] == ['active'] * 4, answers[SENDER['STATE'][3]])
+    check('OPENFLIP_GUARD time 600 s' in seen['text'] and seen.get('restart'), seen['text'][-3000:])
+    check(phone.digest() == before, 'the disk was changed')
+    print('OPENFLIP_RAM_IMAGE_OK')
+
+
+SCREEN = ('-global', 'virtio-mmio.force-legacy=false', '-device', 'virtio-keyboard-device',
+          '-device', 'virtio-gpu-device,xres=240,yres=320,edid=off')
+
+
 def main():
     parser = argparse.ArgumentParser(description=__doc__, formatter_class=argparse.RawDescriptionHelpFormatter)
     parser.add_argument('handset', type=Path)
-    parser.add_argument('--packages', type=Path)
+    parser.add_argument('--ram', action='store_true', help='the ten-minute test system over USB')
     parser.add_argument('--keep', type=Path, help='folder for the log and a picture of the screen')
     args = parser.parse_args()
     with tempfile.TemporaryDirectory(prefix='openflip-image-') as scratch:
-        build = Image(args.handset.resolve(), args.packages, Path(scratch))
+        if args.ram:
+            ram(args.handset.resolve(), Path(scratch))
+            return
+        build = Image(args.handset.resolve(), Path(scratch))
         phone = EARLY['Phone'](build, 'image')
         phone.data(blocks=16384)
         record(phone)

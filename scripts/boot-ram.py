@@ -130,9 +130,13 @@ def validate_handset(payload, ramdisk, words, root, modem):
     require(len(payload) >= 48 and struct.unpack_from('<I', payload, 36)[0] == 0x016f2818, 'Missing ARM zImage')
     end = struct.unpack_from('<I', payload, 44)[0]
     require(48 < end < len(payload) and sha256(payload[end:]).hexdigest() == HANDSET_DT, 'Expected the pinned handset DTB')
-    start = payload.find(b'\xfd7zXZ\0', 0, end)
-    require(start >= 0, 'Missing compressed kernel')
-    kernel = lzma.LZMADecompressor(memlimit=256 << 20).decompress(payload[start:end], 32 << 20)
+    # The unpacker in front of the compressed kernel holds the same magic.
+    start, kernel = -1, b''
+    while not kernel and (start := payload.find(b'\xfd7zXZ\0', start + 1, end)) >= 0:
+        try:
+            kernel = lzma.LZMADecompressor(memlimit=256 << 20).decompress(payload[start:end], 32 << 20)
+        except lzma.LZMAError:
+            pass
     require(b'Linux version 6.18.71-openflip ' in kernel, 'Expected the 6.18.71 handset kernel')
     files = ram_files(inflate(ramdisk, 16 << 20))
     init = files.pop(b'init', b'')

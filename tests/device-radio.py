@@ -437,7 +437,7 @@ def setUpModule():
     EXE = BUILD / "openflip-device"
     defines = {"CONTROL_DIR": BUILD / "wpa", "NETWORK_DIR": BUILD / "network",
                "PERSIST_DIR": BUILD / "persist"}
-    sources = [p for p in sorted(SOURCE.glob("*.c")) if p.name not in ("audio.c", "client-stub.c")]
+    sources = [p for p in sorted(SOURCE.glob("*.c")) if p.name not in ("audio.c", "client-stub.c", "fake.c")]
     flags = subprocess.run(["pkg-config", "--cflags", "--libs", "libsystemd"], check=True, text=True,
                            capture_output=True).stdout.split()
     subprocess.run(["gcc", "-std=c11", "-Wall", "-Wextra", "-Werror", "-g", "-O1", "-fsanitize=address,undefined",

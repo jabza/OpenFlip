@@ -90,9 +90,15 @@ runtime_end = kernel_addr + symbols['_end'] - symbols['_text']
 require(runtime_end + len(pad(payload)) <= dt_addr, 'Kernel overlaps device tree')
 require(dt_addr + len(pad(tree)) <= ramdisk_addr, 'Device tree overlaps ramdisk')
 reserved = subprocess.check_output(['fdtget', '-l', dtb, '/reserved-memory'], text=True)
-first_reserved = min(int(subprocess.check_output(
-    ['fdtget', '-t', 'x', dtb, '/reserved-memory/' + node, 'reg'],
-    text=True).split()[0], 16) for node in reserved.split())
+# A region without a fixed place starts somewhere in its alloc-ranges.
+def lowest(node):
+    path = '/reserved-memory/' + node
+    names = subprocess.check_output(['fdtget', '-p', dtb, path], text=True).split()
+    return int(subprocess.check_output(['fdtget', '-t', 'x', dtb, path, 'reg' if 'reg' in names else 'alloc-ranges'],
+                                       text=True).split()[0], 16)
+
+
+first_reserved = min(map(lowest, reserved.split()))
 require(ramdisk_addr + len(pad(initrd)) <= first_reserved, 'Ramdisk reaches reserved RAM')
 header = bytearray(page)
 struct.pack_into('<8s10I16s', header, 0, b'ANDROID!', len(payload), kernel_addr,
