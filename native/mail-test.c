@@ -276,7 +276,7 @@ static int64_t news(struct phone *s, int64_t now)
     now = wait_ms(s, now, 200);
     frame(s, "mail-notice", now);
     CHECK(notice_count() == posted + 1 && mail_fresh() == 1);
-    press(s, ">", now);
+    press(s, "n", now);
     frame(s, "notices-mail", now);
     press(s, "o", now);
     now = later(s, now, 800);
@@ -355,7 +355,7 @@ static int64_t calendars(struct phone *s, int64_t now)
     now = wait_ms(s, now, 2*60000);
     CHECK(notice_count() == posted + 1 && fake_alert == ALERT_MESSAGE);
     alert_stop();
-    press(s, ">", now);
+    press(s, "n", now);
     frame(s, "notices-synced", now);
     press(s, "o", now);
     frame(s, "calendar-synced-reminded", now);

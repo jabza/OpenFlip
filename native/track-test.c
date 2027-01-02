@@ -130,7 +130,7 @@ void track_test(void)
     s.closed = true;
     frame(&s, "cover-train", now);
     s.closed = false;
-    press(&s, ">o", now);
+    press(&s, "no", now);
     CHECK(s.app[0] == &journey_app);
     frame(&s, "journey", now);
     press(&s, "b", now);
@@ -142,7 +142,7 @@ void track_test(void)
     clock_to(10*60 + 50);
     go(&s, 1000);
     CHECK(asked("a MAN YRK 10:15 46 120 adgjmptwadgjmptwa") && says("Arrival|York \u00b7 6 min late|11:43") && fake_alert == ALERT_NONE);
-    press(&s, ">o", now);
+    press(&s, "no", now);
     frame(&s, "journey-on-the-way", now);
     press(&s, "e", now);
     clock_to(11*60 + 39);
@@ -180,7 +180,7 @@ void track_test(void)
     fake_alert = ALERT_NONE;
     feed(&s, "T\t14:38\tx\t15:19\tx\t\tx\tNorthern\tLeeds\tThis train has been cancelled because of a fault\n");
     CHECK(says("Train cancelled|To Leeds|") && fake_alert == ALERT_MESSAGE);
-    press(&s, ">o", now);
+    press(&s, "no", now);
     frame(&s, "journey-cancelled", now);
     press(&s, "e", now);
     feed(&s, "T\t14:38\t?\t15:19\t?\t\t\tNorthern\tLeeds\t\n");
@@ -194,7 +194,7 @@ void track_test(void)
     fake_trains(many);
     clock_to(14*60 + 50);
     go(&s, 1000);
-    press(&s, ">o", now);
+    press(&s, "no", now);
     frame(&s, "journey-many", now);
     press(&s, "uuu", now);
     frame(&s, "journey-many-up", now);

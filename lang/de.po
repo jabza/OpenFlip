@@ -670,6 +670,11 @@ msgstr "Kamera"
 msgid "Camera unavailable"
 msgstr "Kamera nicht verfügbar"
 
+#: os.c
+msgctxt "softkey"
+msgid "Camera"
+msgstr "Kamera"
+
 #: web/app.c
 msgid "Can take 3 minutes"
 msgstr "Dauert bis 3 Minuten"
@@ -2076,6 +2081,11 @@ msgstr "MDMDFSS"
 msgid "Mumbai"
 msgstr ""
 
+#: os.c
+msgctxt "softkey"
+msgid "Music"
+msgstr "Musik"
+
 #: calls.c
 msgid "Mute"
 msgstr "Stumm"
@@ -2471,7 +2481,7 @@ msgstr "Nichts Neues"
 msgid "Notice and sound"
 msgstr "Hinweis mit Ton"
 
-#: notices.c os.c
+#: notices.c
 msgid "Notices"
 msgstr "Hinweise"
 
