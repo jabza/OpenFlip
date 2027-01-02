@@ -151,19 +151,18 @@ impl App {
                 Some(note) = notes.recv() => {
                     if matches!(note, Note::Quit) { return self.quit(notes).await; }
                     let note = match note { Note::Media(d) if self.media.light(&d) => { self.media.said(d); self.media.tick(&mut self.shell); self.line(Instant::now()); continue } n => n };
-                    let mut answers = vec![];
+                    let (mut answers, mut next, mut quits) = (vec![], Some(note), false);
                     let ok = self.store.begin().is_ok();
-                    let mut note = Some(note);
                     // All that is there already, in one go. A few hundred chats come at once after joining.
-                    for _ in 0..200 {
-                        match note.take() { Some(n) => self.note(n, &mut answers), None => break }
-                        note = notes.try_recv().ok();
+                    for more in (0..200).rev() {
+                        match next { Some(Note::Quit) => { quits = true; break } Some(n) => self.note(n, &mut answers), None => break }
+                        next = if more > 0 { notes.try_recv().ok() } else { None };
                     }
-                    if let Some(n) = note { let _ = self.notes.send(n); }
                     let ok = ok && self.store.commit().is_ok();
                     if !ok { self.store.give_up(); self.out_of_room(); }
                     for answer in answers { let _ = answer.send(ok); }
                     self.changed();
+                    if quits { return self.quit(notes).await; }
                 }
                 _ = tokio::time::sleep_until(wait) => {}
             }

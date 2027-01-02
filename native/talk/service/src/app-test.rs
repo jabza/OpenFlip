@@ -72,7 +72,7 @@ impl Phone {
     fn out(&mut self, net: Net) -> net::Out { let Ask::Send(o) = self.asked(net, |a| matches!(a, Ask::Send(_))) else { unreachable!() }; *o }
     /// Everything up to the first that starts so
     fn hear_with(&mut self, start: &str) -> (String, Option<OwnedFd>) {
-        let end = std::time::Instant::now() + Duration::from_secs(5);
+        let end = std::time::Instant::now() + Duration::from_secs(15);
         while std::time::Instant::now() < end {
             if let Some((w, f)) = self.screen.hear(100) {
                 let hit = w.starts_with(start);
@@ -164,6 +164,22 @@ fn joining_step_by_step() {
     std::thread::sleep(Duration::from_millis(50));
     assert_eq!(p.ask::<i64>("SELECT count(*) FROM choice"), 0);
     p.joined(Net::Telegram);
+}
+
+#[test]
+fn much_at_once_stays_in_order_and_can_end() {
+    let mut p = Phone::new("much");
+    p.joined(Net::Signal);
+    for i in 1000..1900 { p.say(Net::Signal, Said::Message { chat: ADA.into(), new: Box::new(said(&i.to_string(), ADA, i)), old: false }); }
+    let (done, wait) = oneshot::channel();
+    p.say(Net::Signal, Said::Kept(done));
+    assert!(wait.blocking_recv().unwrap());
+    assert_eq!(p.ask::<i64>("SELECT count(*) FROM message"), 900);
+    for i in 1900..2000 { p.say(Net::Signal, Said::Message { chat: ADA.into(), new: Box::new(said(&i.to_string(), ADA, i)), old: false }); }
+    p.notes.send(Note::Quit).ok().unwrap();
+    p.asked(Net::Signal, |a| matches!(a, Ask::Quit));
+    assert_eq!(p.ask::<i64>("SELECT count(*) FROM message"), 1000);
+    p.say(Net::Signal, Said::Stopped);
 }
 
 #[test]
