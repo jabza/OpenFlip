@@ -353,9 +353,9 @@ static void code_draw(void)
         }
         n += snprintf(code + n, sizeof code - n, part ? ";;" : ";P:");
     }
-    ui_qr(30, 38, 180, code);
-    ui_text(UI_PAD, 224, UI_W - 2*UI_PAD, UI_CENTRE, UI_BOLD, UI_INK, setting_text(TEXT_hotspot_name));
-    ui_text(UI_PAD, 252, UI_W - 2*UI_PAD, UI_CENTRE, UI_BODY, UI_INK, setting_text(TEXT_hotspot_password));
+    int y = ui_qr(code);
+    y = ui_text(UI_PAD, y, UI_W - 2*UI_PAD, UI_CENTRE, UI_BOLD, UI_INK, setting_text(TEXT_hotspot_name));
+    ui_text(UI_PAD, y, UI_W - 2*UI_PAD, UI_CENTRE, UI_BODY, UI_INK, setting_text(TEXT_hotspot_password));
     ui_keys("Back", NULL, NULL);
 }
 
@@ -788,7 +788,7 @@ static void draw(int64_t now)
     switch (p->page) {
     case P_PIN: ui_title(T("Screen lock")); pin_draw(); break;
     case P_CLOCK: ui_title(T("Set clock")); clock_draw(); break;
-    case P_CODE: ui_title(T("Join hotspot")); code_draw(); break;
+    case P_CODE: code_draw(); break;
     case P_ABOUT: ui_title(T("About")); about_draw(); break;
     case P_CONFIRM:
         ui_confirm(question->icon, question->ask, T(question->detail));

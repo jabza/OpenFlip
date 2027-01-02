@@ -29,15 +29,15 @@ static uint32_t red[32], green[64], blue[32], opaque;
 static uint16_t previous[WIDTH * HEIGHT];
 static bool frame_valid, dark;
 
-/* The side button and a digit act at once. Held for some time, they also do this. */
-enum { TORCH_MS = 700 };
+/* These keys act at once. Held for some time, they also give another one. */
+enum { TORCH_MS = 700, POWER_MS = 3000 };
 static struct { int64_t at; unsigned source; enum handset_key key, gives; } hold;
 static bool digit_holds;
 static int64_t pressed;
 
 void handset_digit_holds(bool enabled)
 {
-    if (digit_holds != enabled && hold.gives != HS_TORCH) hold.at = 0;
+    if (digit_holds != enabled && hold.gives >= HS_HOLD_0 && hold.gives <= HS_HOLD_9) hold.at = 0;
     digit_holds = enabled;
 }
 
@@ -82,6 +82,9 @@ static enum handset_key key_event(unsigned source, enum handset_key k, int value
     if (k == HS_SIDE) {
         hold.at = now + TORCH_MS;
         hold.gives = HS_TORCH;
+    } else if (k == HS_END) {
+        hold.at = now + POWER_MS;
+        hold.gives = HS_POWER;
     } else if (digit && digit_holds) {
         hold.at = now + KEY_HOLD_MS;
         hold.gives = HS_HOLD_0 + k - HS_DIGIT_0;
@@ -496,7 +499,11 @@ int handset_self_test(void)
         take_hold(1699) || key_event(0, HS_SIDE, 2, 1690) || take_hold(1700) != HS_TORCH || take_hold(9000) ||
         key_event(0, HS_SIDE, 0, 9001) || key_event(0, HS_SIDE, 1, 9100) != HS_SIDE ||
         key_event(0, HS_SIDE, 0, 9300) || take_hold(9900) || key_wait(5000, 9900) != 5000) return 1;
+    /* End goes Home at once, and only asks about the power after a while, also if Home takes held digits. */
+    if (key_event(0, HS_END, 1, 1000) != HS_END || key_wait(5000, 1000) != POWER_MS || take_hold(3999)) return 1;
     handset_digit_holds(true);
+    if (take_hold(4000) != HS_POWER || take_hold(9000) || key_event(0, HS_END, 0, 9001) ||
+        key_event(0, HS_END, 1, 10000) != HS_END || key_event(0, HS_END, 0, 12900) || take_hold(14000)) return 1;
     for (unsigned i = 0; i < 10; ++i) {
         enum handset_key digit = HS_DIGIT_0 + i;
         /* A tap acts on its press, and the release does nothing. */
