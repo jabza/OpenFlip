@@ -182,7 +182,7 @@ const filler = '<p style="height:900px">Text</p>';
     assert.equal(await go('dd'), answer + ' tab', site);
   }
 
-  // The left softkey goes to the button at the foot and back, or to the top where there is none.
+  // The left softkey goes to the button at the foot and back. Where there is none it's Back, and the page stays as it is.
   const foot = () => page.evaluate(() => openflip.foot() && (document.querySelector('[data-keypad]')?.id || scrollY));
   const bar = '<div style="position:fixed;left:0;right:0;bottom:0;display:flex"><button id=card style="width:90px">Card</button><button id=buy>Buy</button></div>';
   await load(`<button id=a></button><button id=b></button>${filler}${bar}`);
@@ -190,7 +190,9 @@ const filler = '<p style="height:900px">Text</p>';
   assert.deepEqual([await foot(), await foot(), await foot()], ['buy', 'b', 'buy']);
   await load(`<button id=a></button><button id=b></button>${filler}<button id=c></button>`);
   assert.match(await go('ddddd'), /^a b scrolled/);
-  assert.deepEqual([await foot(), await page.evaluate(() => scrollY), await go('d')], ['a', 0, 'b']);
+  const where = await page.evaluate(() => scrollY);
+  assert.deepEqual([await foot(), await page.evaluate(() => scrollY)], [false, where]);
+  assert.deepEqual([await page.evaluate(() => openflip.end(-1) && scrollY), await go('d')], [0, 'b']);
 
   // The script of a site can say what comes after a tap. The way back leads to what was tapped.
   await load(`<button id=a onclick="buy.setAttribute('data-keypad-next', '')"></button><button id=b></button>${filler}${bar}`);
