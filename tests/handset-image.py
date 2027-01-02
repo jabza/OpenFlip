@@ -50,6 +50,8 @@ say() { echo "TEST $1=$2"; }
 state() { systemctl is-active "$1"; }
 bus() { busctl --system call org.openflip.Device1 /org/openflip/Device1 org.openflip.Device1 "$@" 2>&1 | tr -d '\n'; }
 sleep 12
+# Now, because the questions below can take longer than the screen stays on.
+lit=$(cat /sys/class/drm/card*-*/dpms)
 say screen ready
 sleep 3
 say system "$(systemctl is-system-running)"
@@ -122,7 +124,7 @@ case "$(cat /proc/cmdline)" in
 *test.do=mark*)
     say firmware "$(cat /var/lib/openflip/firmware/x 2>/dev/null)" ;;
 *test.do=dark*)
-    say lit "$(cat /sys/class/drm/card*-*/dpms)"
+    say lit "$lit"
     sleep 30
     say dark "$(cat /sys/class/drm/card*-*/dpms)" ;;
 esac
