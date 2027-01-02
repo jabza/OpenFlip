@@ -1,8 +1,8 @@
-// Gallery and Files over the made-up files of media/fake.c, and how another tool
+// Files over the made-up ones of media/fake.c, and how another tool
 // shows, keeps and chooses one.
 #include "test.h"
 #include "media/fake.h"
-#include "tools/viewer.h"
+#include "tools/files-tool.h"
 #include <string.h>
 
 // What a screen asked for while it was drawn comes a moment later.
@@ -16,14 +16,69 @@ static int64_t come(struct phone *s, int64_t now)
 static const struct media_view *view(void) { return media_view(); }
 static bool bars(void) { return ui_page_end() == UI_BOTTOM; }
 
-static int64_t gallery(struct phone *s, int64_t now)
+// Opens Files with one kind of them: 1 pictures, 2 documents, 3 archives.
+static int64_t only(struct phone *s, int which, int64_t now)
+{
+    CHECK(os_open(s, tool_find("files"), now));
+    now = come(s, now);
+    press(s, "<", now);
+    for (int i = 0; i < which; ++i) press(s, "d", now);
+    press(s, "o", now);
+    return come(s, now);
+}
+
+// All of them: the pictures that follow each other lie side by side, the rest is rows.
+static int64_t mixed(struct phone *s, int64_t now)
+{
+    CHECK(os_open(s, tool_find("files"), now));
+    now = come(s, now);
+    now = come(s, now);
+    frame(s, "files", now);
+    CHECK(media_listed() == MEDIA_ALL && media_count() == 20);
+    press(s, "rr", now);
+    frame(s, "files-third", now);
+    CHECK(!os_key(s, HS_RIGHT, now));       // The end of these. Down goes on
+    press(s, "dd", now);                    // Past the ticket, to the last of two pictures
+    press(s, "o", now);
+    now = come(s, now);
+    CHECK(!strcmp(view()->part.path, "/phone/Pictures/Map.png"));
+    press(s, "r", now);                     // The next picture, past all documents
+    now = come(s, now);
+    frame(s, "files-next-picture", now);
+    CHECK(!strcmp(view()->part.path, "/media/card/DCIM/IMG_0214.jpg"));
+    press(s, "b", now);
+    now = come(s, now);
+    now = come(s, now);
+    frame(s, "files-between", now);
+    press(s, "u", now);
+    now = come(s, now);
+    frame(s, "files-archive-chosen", now);
+    press(s, "dddo", now);                  // Four more pictures in two rows, then the book
+    now = come(s, now);
+    CHECK(!strcmp(files_name(view()->part.path), "The lighthouse keeper.epub") && view()->form == MEDIA_AS_BOOK);
+    press(s, "bddd", now);
+    now = come(s, now);
+    now = come(s, now);
+    frame(s, "files-end", now);
+    press(s, "rrd", now);                   // Around to the first row, in the same column
+    press(s, "o", now);
+    now = come(s, now);
+    CHECK(!strcmp(view()->part.path, "/media/card/DCIM/IMG_0231.jpg"));
+    press(s, "b", now);
+    press(s, "ud", now);
+    press(s, "d", now);
+    CHECK(os_key(s, HS_LEFT, now) && s->page != APP && media_listed() == MEDIA_NONE); // Left from a name goes back
+    return now;
+}
+
+static int64_t pictures(struct phone *s, int64_t now)
 {
     char second[MEDIA_PATH];
-    CHECK(os_open(s, tool_find("gallery"), now));
-    now = come(s, now);
+    now = only(s, 1, now);
     int count = media_count();
-    CHECK(count == 13);
-    frame(s, "gallery", now);
+    CHECK(media_listed() == MEDIA_PICTURE && count == 13);
+    now = come(s, now);
+    frame(s, "files-pictures", now);
 
     // Left and Right go through all of them, Up and Down stay in the column. Both ends wrap.
     press(s, "ldo", now);
@@ -33,32 +88,33 @@ static int64_t gallery(struct phone *s, int64_t now)
     press(s, "ruo", now); // From the second one up to the last row, which has only one
     now = come(s, now);
     CHECK(!strcmp(view()->part.path, media_file(count - 1)->path));
-    frame(s, "gallery-last", now);
+    frame(s, "files-last-picture", now);
     press(s, "b", now);
-    frame(s, "gallery-end", now);
+    now = come(s, now);
+    frame(s, "files-pictures-end", now);
     press(s, "rro", now);
     now = come(s, now);
     snprintf(second, sizeof second, "%s", media_file(1)->path);
     CHECK(!strcmp(view()->part.path, second) && view()->width == 240 && view()->height == 320);
 
     // The bars go by themselves, and come back before a softkey does anything.
-    frame(s, "gallery-picture", now);
+    frame(s, "files-picture", now);
     CHECK(bars() && os_next(s, now) < now + 4000);
     now = wait_ms(s, now, 4000);
-    frame(s, "gallery-bare", now);
+    frame(s, "files-picture-bare", now);
     CHECK(!bars());
     press(s, ">", now);
-    frame(s, "gallery-picture-again", now);
+    frame(s, "files-picture-again", now);
     CHECK(bars() && !strcmp(view()->part.path, second));
 
     // Closer, across, and back to the whole picture before Back leaves it.
     press(s, "o", now);
     now = come(s, now);
     CHECK(view()->part.zoom == 2 && view()->part.x == 120 && view()->part.y == 160);
-    frame(s, "gallery-closer", now);
+    frame(s, "files-picture-closer", now);
     press(s, "rrrd", now);
     now = come(s, now);
-    frame(s, "gallery-corner", now);
+    frame(s, "files-picture-corner", now);
     CHECK(!bars() && view()->part.x == 240 && view()->part.y == 266);
     press(s, "oo", now);
     now = come(s, now);
@@ -70,7 +126,7 @@ static int64_t gallery(struct phone *s, int64_t now)
     // Turned, it lies across the screen.
     press(s, "<", now);
     now = come(s, now);
-    frame(s, "gallery-turned", now);
+    frame(s, "files-picture-turned", now);
     CHECK(view()->width == 240 && view()->height == 180);
 
     // The neighbours, without the bars if they were gone.
@@ -85,10 +141,12 @@ static int64_t gallery(struct phone *s, int64_t now)
     now = come(s, now);
     press(s, ">", now);
     press(s, ">", now);
-    frame(s, "gallery-delete", now);
+    frame(s, "files-picture-options", now);
+    press(s, "do", now);
+    frame(s, "files-picture-delete", now);
     press(s, "b", now);
     CHECK(media_count() == count);
-    press(s, ">", now);
+    press(s, ">do", now);
     press(s, "o", now);
     now = come(s, now);
     CHECK(media_count() == count - 1 && !strcmp(view()->part.path, media_file(1)->path) && strcmp(view()->part.path, second));
@@ -99,7 +157,7 @@ static int64_t gallery(struct phone *s, int64_t now)
     now = come(s, now);
     press(s, "o", now);
     now = come(s, now);
-    frame(s, "gallery-damaged", now);
+    frame(s, "files-picture-damaged", now);
     CHECK(view()->state == MEDIA_UNREADABLE);
     fake_media_state = MEDIA_SHOWN;
     press(s, "r", now);
@@ -108,35 +166,28 @@ static int64_t gallery(struct phone *s, int64_t now)
     fake_media_state = MEDIA_UNAVAILABLE;
     press(s, "r", now);
     now = come(s, now);
-    frame(s, "gallery-unavailable", now);
+    frame(s, "files-picture-unavailable", now);
     fake_media_state = MEDIA_SHOWN;
     press(s, "b", now);
 
     // All gone
-    for (now = come(s, now); media_count();) press(s, ">o", now);
-    frame(s, "gallery-empty", now);
+    for (now = come(s, now); media_count();) {
+        press(s, ">do", now);
+        press(s, "o", now);
+    }
+    frame(s, "files-no-pictures", now);
     press(s, "b", now);
     CHECK(s->page != APP && media_listed() == MEDIA_NONE);
     return now;
 }
 
-static int64_t files(struct phone *s, int64_t now)
+static int64_t documents(struct phone *s, int64_t now)
 {
-    CHECK(os_open(s, tool_find("files"), now));
-    now = come(s, now);
-    frame(s, "files", now);
-    CHECK(media_listed() == MEDIA_ALL && media_count() == 7);
-
-    // Only one kind of them, and all again
+    now = only(s, 2, now);
+    frame(s, "files-documents", now);
     press(s, "<", now);
     frame(s, "files-show", now);
-    press(s, "ddo", now);
-    now = come(s, now);
-    CHECK(media_listed() == MEDIA_PICTURE && !media_count());
-    frame(s, "files-none", now);
-    press(s, "<uo", now);
-    now = come(s, now);
-    frame(s, "files-documents", now);
+    press(s, "b", now);
     CHECK(media_listed() == MEDIA_DOCUMENT && media_count() == 6);
 
     // Down reads on, over the end of a page to the next one, and Up goes back to that end.
@@ -202,10 +253,8 @@ static int64_t files(struct phone *s, int64_t now)
 
     // It opens there again, also after the tool was closed.
     press(s, "be", now);
-    CHECK(media_listed() == MEDIA_NONE && os_open(s, tool_find("files"), now));
-    now = come(s, now);
-    press(s, "<do", now);
-    now = come(s, now);
+    CHECK(media_listed() == MEDIA_NONE);
+    now = only(s, 2, now);
     press(s, "dddo", now);
     now = come(s, now);
     CHECK(view()->state == MEDIA_SHOWN && view()->part.page == 10);
@@ -298,10 +347,7 @@ static int64_t files(struct phone *s, int64_t now)
 // What is in an archive opens like everything else, also another archive.
 static int64_t archive(struct phone *s, int64_t now)
 {
-    CHECK(os_open(s, tool_find("files"), now));
-    now = come(s, now);
-    press(s, "<dddo", now);
-    now = come(s, now);
+    now = only(s, 3, now);
     CHECK(media_listed() == MEDIA_ARCHIVE && media_count() == 1);
     press(s, "o", now);
     now = come(s, now);
@@ -320,7 +366,8 @@ static int64_t archive(struct phone *s, int64_t now)
     now = come(s, now);
     now = come(s, now);
     now = come(s, now);
-    CHECK(s->app[1] && !strcmp(s->app[0]->name, "Gallery") && !strcmp(view()->part.path, "/opened/2/Top of the hill.jpg"));
+    CHECK(!s->app[1] && !strcmp(view()->part.path, "/opened/2/Top of the hill.jpg"));
+    frame(s, "files-picture-in-archive", now);
     press(s, "b", now);
     now = come(s, now);
     CHECK(!s->app[1] && view()->form == MEDIA_AS_LIST);
@@ -329,7 +376,7 @@ static int64_t archive(struct phone *s, int64_t now)
     now = come(s, now);
     now = come(s, now);
     frame(s, "files-unknown", now);
-    CHECK(view()->state == MEDIA_UNKNOWN && !strcmp(viewer_save_label(view()->part.path), "Save"));
+    CHECK(view()->state == MEDIA_UNKNOWN && !strcmp(files_right(view()->part.path), "Save"));
     press(s, "b", now);
     now = come(s, now);
     fake_media_state = MEDIA_LARGE;
@@ -355,8 +402,9 @@ static void chosen(const char *path) { snprintf(got, sizeof got, "%s", path); }
 static enum app_action mail_key(enum handset_key key, int64_t now)
 {
     (void)now;
-    if (key == HS_LEFT_SOFT) media_pick(chosen);
-    else app_show(media_tool(attachment, NULL), attachment);
+    if (key == HS_RIGHT_SOFT) media_pick_file(chosen);
+    else if (key == HS_LEFT_SOFT) media_pick(chosen);
+    else app_show("files", attachment);
     return APP_DRAW;
 }
 static void mail_draw(int64_t now) { (void)now; ui_empty(UI_ICON_MESSAGES, "Messages", NULL); }
@@ -373,15 +421,15 @@ static int64_t others(struct phone *s, int64_t now)
     attachment = "/var/lib/openflip-mail/files/12/Beach at the end of summer.jpg";
     press(s, "o", now);
     now = come(s, now);
-    frame(s, "gallery-attachment", now);
+    frame(s, "files-picture-attachment", now);
     CHECK(!strcmp(view()->part.path, attachment));
     press(s, "r", now);
     CHECK(!strcmp(view()->part.path, attachment));
     press(s, ">", now);
-    frame(s, "gallery-saving", now);
-    CHECK(media_kept() == MEDIA_KEEPING && !viewer_save_label(attachment));
+    frame(s, "files-picture-saving", now);
+    CHECK(media_kept() == MEDIA_KEEPING && !files_right(attachment));
     now = wait_ms(s, now, 700);
-    frame(s, "gallery-saved", now);
+    frame(s, "files-picture-saved", now);
     now = wait_ms(s, now, 4000);
     os_draw(s, now);
     CHECK(media_kept() == MEDIA_KEPT && !bars());
@@ -397,7 +445,7 @@ static int64_t others(struct phone *s, int64_t now)
     os_draw(s, now);
     now = wait_ms(s, now, 700);
     frame(s, "files-no-room", now);
-    CHECK(viewer_save_label(attachment) && !strcmp(viewer_save_label(attachment), "Save"));
+    CHECK(files_right(attachment) && !strcmp(files_right(attachment), "Save"));
     fake_media_keeps = MEDIA_KEPT;
     press(s, "b", now);
     CHECK(s->app[0] == &mail);
@@ -419,9 +467,18 @@ static int64_t others(struct phone *s, int64_t now)
     CHECK(s->app[0] == &mail && !*got);
     press(s, "<", now);
     now = come(s, now);
-    frame(s, "gallery-choose", now);
+    frame(s, "files-picture-choose", now);
     press(s, "ro", now);
     CHECK(s->app[0] == &mail && !strcmp(got, "/phone/Pictures/Hills.jpg"));
+
+    // Any file
+    press(s, ">", now);
+    now = come(s, now);
+    now = come(s, now);
+    frame(s, "files-choose", now);
+    press(s, "<b", now);
+    press(s, "do", now);
+    CHECK(s->app[0] == &mail && !strcmp(got, "/phone/Documents/Train ticket.pdf"));
     press(s, "e", now);
     return now;
 }
@@ -431,7 +488,7 @@ static void kinds(void)
     CHECK(media_kind("a.JPG", NULL) == MEDIA_PICTURE && media_kind("b.jpeg", NULL) == MEDIA_PICTURE);
     CHECK(media_kind("c.pdf", NULL) == MEDIA_DOCUMENT && media_kind("attachment", "application/pdf") == MEDIA_DOCUMENT);
     CHECK(media_kind("Plan.DOCX", "application/octet-stream") == MEDIA_DOCUMENT && media_kind("notes.txt", "text/plain; charset=utf-8") == MEDIA_DOCUMENT);
-    CHECK(media_kind("all.zip", NULL) == MEDIA_ARCHIVE && !strcmp(media_tool("a.png", NULL), "gallery") && !strcmp(media_tool("a.exe", NULL), "files"));
+    CHECK(media_kind("all.zip", NULL) == MEDIA_ARCHIVE && media_kind("a.exe", NULL) == MEDIA_NONE);
     CHECK(media_kind("d.pdf.exe", NULL) == MEDIA_NONE && media_kind("jpg", NULL) == MEDIA_NONE && media_kind(NULL, NULL) == MEDIA_NONE);
     CHECK(media_kind("e", "image/webp; name=\"e\"") == MEDIA_PICTURE);
 }
@@ -442,7 +499,8 @@ void media_test(void)
     int64_t now = 90000000;
     kinds();
     now = others(&s, now);
+    now = mixed(&s, now);
     now = archive(&s, now);
-    now = gallery(&s, now);
-    files(&s, now);
+    now = pictures(&s, now);
+    documents(&s, now);
 }

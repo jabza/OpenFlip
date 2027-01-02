@@ -136,7 +136,7 @@ static int64_t reading(struct phone *s, int64_t now)
     CHECK(mail_file(photos, 0, &f) && f.is == MAIL_COMING);
     frame(s, "mail-file-coming", now);
     now = later(s, now, 1500);
-    CHECK(in(s, "gallery"));
+    CHECK(in(s, "files") && media_view()->form == MEDIA_AS_PICTURE);
     now = go(s, "b", now);
     CHECK(in(s, "mail"));
     now = go(s, "ddo", now);
@@ -206,7 +206,7 @@ static int64_t writing(struct phone *s, int64_t now)
     now = go(s, "b<dddo", now);
     frame(s, "mail-drafts", now);
     now = go(s, "o", now);
-    // With a picture of Gallery
+    // With a picture
     now = go(s, "uo", now);
     CHECK(s->app[2] == tool_at(tool_find("mail"))->app);
     now = go(s, "o", now);
@@ -236,7 +236,7 @@ static int64_t writing(struct phone *s, int64_t now)
     CHECK(!mail_count(0, MAIL_DRAFTS) && in(s, "mail"));
     os_leave_apps(s);
 
-    // Gallery sends a picture with it.
+    // Files sends one with it.
     s->page = HOME;
     CHECK(os_open(s, tool_find("calculator"), now));
     app_show("mail", "attach:/phone/Pictures/Hills.jpg");

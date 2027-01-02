@@ -4,7 +4,6 @@
 #include "lang.h"
 #include "mail-news.h"
 #include "mail-tool.h"
-#include "media.h"
 #include "messages.h"
 #include "notices.h"
 #include "os.h"
@@ -420,7 +419,7 @@ static void draw_invite(void)
 static void view(const struct mail_file *f)
 {
     wanted = -1;
-    app_show(media_tool(f->name, f->type), f->path);
+    app_show("files", f->path);
 }
 
 static enum app_action mail_key(enum handset_key k, int64_t now)

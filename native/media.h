@@ -1,7 +1,6 @@
-// Files: what the phone has of them, and how they look. Gallery shows pictures, and
-// Files all others. Other tools open one with app_show(media_tool(name, type), path),
-// keep one with media_keep() and ask for one with media_pick(). No Linux calls in
-// here, so that a tool builds anywhere.
+// Files: what the phone has of them, and how they look. Other tools open any kind of
+// file with app_show("files", path), keep one with media_keep() and ask for one with
+// media_pick(). No Linux calls in here, so that a tool builds anywhere.
 //
 // Nothing here waits. media/view.c asks openflip-media, a process without files or
 // network, to draw. media/files.c looks through folders and copies on a thread of
@@ -15,13 +14,12 @@ enum media_kind { MEDIA_NONE, MEDIA_PICTURE, MEDIA_DOCUMENT, MEDIA_ARCHIVE, MEDI
 // By the name's ending, or by the type that a mail or a message gives. Either may be
 // NULL. What the file really is only shows when it's opened.
 enum media_kind media_kind(const char *name, const char *mime);
-// The tool for it. Files also says that it can't open one, and offers to keep it.
-const char *media_tool(const char *name, const char *mime);
 
 // --- Files ---
 
 struct media_file {
     const char *path, *name;              // The name is the end of the path
+    enum media_kind kind;
     int64_t when, size;                   // Wall clock in ms, and bytes
 };
 // Looks through the phone and the memory card for one kind, or for all files, newest
@@ -40,10 +38,12 @@ enum media_kept { MEDIA_IDLE, MEDIA_KEEPING, MEDIA_KEPT, MEDIA_NO_ROOM, MEDIA_NO
 enum media_kept media_kept(void);         // How the last one went
 bool media_ours(const char *path);        // In those folders or on the card
 
-// Opens Gallery to choose a picture, from key() as with app_go(). It calls `chosen`
+// Opens the list of Files to choose a picture, from key() as with app_go(). It calls `chosen`
 // with the path, which is only valid during the call, and then it's the caller's
 // turn again. Back calls nothing.
 void media_pick(void (*chosen)(const char *path));
+// The same for a file of any kind
+void media_pick_file(void (*chosen)(const char *path));
 
 // --- How they look ---
 

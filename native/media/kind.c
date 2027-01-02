@@ -45,4 +45,3 @@ enum media_hint media_hint(const char *name)
     return i < 0 ? MEDIA_NO_HINT : known[i].hint;
 }
 
-const char *media_tool(const char *name, const char *mime) { return media_kind(name, mime) == MEDIA_PICTURE ? "gallery" : "files"; }

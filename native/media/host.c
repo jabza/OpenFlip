@@ -1,4 +1,4 @@
-// openflip-media: reads and draws files for Gallery, Files and whoever opens an
+// openflip-media: reads and draws files for Files and whoever opens an
 // attachment. A file from a stranger is the easiest way into a phone, so all of that
 // happens here. This program starts when a tool needs it and ends with it.
 // It gets open files over a socket, knows no names, and after its start the kernel

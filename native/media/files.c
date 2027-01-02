@@ -89,7 +89,7 @@ static void add(struct listing *l, const char *path, const struct stat *info)
     }
     char *copy = strdup(path);
     if (!copy) return;
-    l->files[l->count++] = (struct media_file){ .path = copy, .name = strrchr(copy, '/') + 1, .size = info->st_size,
+    l->files[l->count++] = (struct media_file){ .path = copy, .name = strrchr(copy, '/') + 1, .kind = media_kind(copy, NULL), .size = info->st_size,
         .when = (int64_t)info->st_mtim.tv_sec * 1000 + info->st_mtim.tv_nsec / 1000000 };
 }
 

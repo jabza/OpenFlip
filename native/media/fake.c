@@ -22,13 +22,14 @@ const char *fake_media_password;
 
 static const char pictures_at[] = "/phone/Pictures/", documents_at[] = "/phone/Documents/", card_at[] = "/media/card/DCIM/";
 static const struct { const char *folder, *name; int hours, kilobytes; } made[] = {
-    { pictures_at, "Harbour.jpg", 3, 2400 }, { documents_at, "Train ticket.pdf", 5, 84 }, { pictures_at, "Hills.jpg", 20, 3100 },
-    { documents_at, "Household budget.xlsx", 26, 31 }, { card_at, "IMG_0231.jpg", 30, 2900 }, { card_at, "IMG_0230.jpg", 31, 2800 },
-    { documents_at, "Packing list.txt", 50, 1 }, { pictures_at, "Map.png", 75, 480 }, { documents_at, "Rental agreement.docx", 90, 1260 },
-    { documents_at, "Walking club.zip", 120, 5230 }, { card_at, "IMG_0214.jpg", 170, 3300 }, { card_at, "IMG_0213.jpg", 171, 3000 },
-    { card_at, "The lighthouse keeper.epub", 300, 720 }, { card_at, "IMG_0209.jpg", 400, 2600 }, { card_at, "Guitar lesson 4.pdf", 800, 410 },
-    { card_at, "IMG_0198.jpg", 900, 2700 }, { card_at, "IMG_0197.jpg", 901, 2750 }, { card_at, "IMG_0151.jpg", 2000, 3200 },
-    { card_at, "IMG_0150.jpg", 2001, 3150 }, { card_at, "IMG_0149.jpg", 2002, 3050 }
+    { pictures_at, "Harbour.jpg", 3, 2400 }, { pictures_at, "Hills.jpg", 4, 3100 }, { card_at, "IMG_0231.jpg", 5, 2900 },
+    { documents_at, "Train ticket.pdf", 20, 84 }, { card_at, "IMG_0230.jpg", 30, 2800 }, { pictures_at, "Map.png", 31, 480 },
+    { documents_at, "Household budget.xlsx", 50, 31 }, { documents_at, "Packing list.txt", 75, 1 },
+    { documents_at, "Rental agreement.docx", 90, 1260 }, { documents_at, "Walking club.zip", 120, 5230 },
+    { card_at, "IMG_0214.jpg", 170, 3300 }, { card_at, "IMG_0213.jpg", 171, 3000 }, { card_at, "IMG_0209.jpg", 172, 2600 },
+    { card_at, "IMG_0198.jpg", 173, 2700 }, { card_at, "The lighthouse keeper.epub", 300, 720 }, { card_at, "IMG_0197.jpg", 900, 2750 },
+    { card_at, "Guitar lesson 4.pdf", 950, 410 }, { card_at, "IMG_0151.jpg", 2000, 3200 }, { card_at, "IMG_0150.jpg", 2001, 3150 },
+    { card_at, "IMG_0149.jpg", 2002, 3050 }
 };
 static struct { char path[80]; int64_t when, size; } files[COUNT(made)];
 static int count;
@@ -65,7 +66,7 @@ const struct media_file *media_file(int i)
     if (i < 0 || i >= media_count()) return NULL;
     while (!in_list(at) || i--) ++at;
     int64_t wall = wall_clock(clock_now);
-    out = (struct media_file){ .path = files[at].path, .name = strrchr(files[at].path, '/') + 1,
+    out = (struct media_file){ .path = files[at].path, .name = strrchr(files[at].path, '/') + 1, .kind = media_kind(files[at].path, NULL),
                                .when = wall ? wall + files[at].when : 0, .size = files[at].size };
     return &out;
 }
