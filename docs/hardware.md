@@ -35,6 +35,7 @@ tried it on the phone. Change a row only with the date and commit of the test.
 | Graphics chip | | Phone ⁴: passed its check and drew the browser's pages. YouTube stopped after two seconds for another reason | [Adreno 304](../board/nokia-beatles/gpu/README.md) |
 | Video decoder | Phone: H.264 and VP8 up to 720p, in a test of its own | Switched on, for the browser. Not run in the system yet | [Video decoder](video-decoder.md) |
 | FM radio, second SIM | | No | |
+| Motion sensor | | The phone has none. Nokia's board description names only the two lid switches, and its kernel has no driver for one. So turning the phone can't change the screen | |
 
 ¹ Two RAM tests on 2 January 2027 with commit `5bc282a`, without a browser and with the
 modem off.
