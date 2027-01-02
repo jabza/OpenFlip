@@ -38,6 +38,12 @@ assert ".location = true" in compile_registry([near], icons) and "@{lat},{lon},{
 reject([dict(near, location=False)])
 for here in ("https://en.wikipedia.org/wiki/{text}", "https://en.wikipedia.org/wiki/{lat}{tolat}", "https://example.org/{lat}{lon}{text}"):
     reject([dict(near, actions=[dict(near["actions"][0], here=here)])])
+# One that always starts somewhere has the start in its only address, and may show both places first.
+trip = {"shape": "field", "ask": "place", "label": "Where to", "url": "https://en.wikipedia.org/{lat},{lon},{from},{to}", "go": "See rides"}
+assert '.go = "See rides", .start = true }' in compile_registry([dict(near, actions=[trip])], icons)
+for values in ({"here": trip["url"]}, {"url": "https://en.wikipedia.org/{to}"}, {"ask": "near"}, {"ask": "words", "url": "https://en.wikipedia.org/{text}"}, {"go": ""}):
+    reject([dict(near, actions=[dict(trip, **values)])])
+reject([dict(near, location=False, actions=[trip])])
 # What an address takes has to be what its action asks for, and the phone has every language.
 for url in ("{to}", "{lat}", "{words}", "{text"):
     reject([changed(url="https://en.wikipedia.org/wiki/" + url)])
@@ -77,7 +83,7 @@ assert '.ahead = "https://m.uber.com/go/home", .leads = "https://m.uber.com/go/p
 reject([dict(uber, leads="https://auth.uber.com/v2/")])
 reject([dict(uber, ahead="https://example.org/")])
 # Where somebody signs in, on one of the tool's sites, and what for
-assert '.login = "https://m.uber.com/go/login-redirect/?previousPathname=",' in header and header.count(".account = true }") == 5
+assert '.login = "https://m.uber.com/go/login-redirect/?previousPathname=",' in header and header.count(".account = true") == 5
 reject([dict(uber, login="https://example.org/?next=")])
 reject([{key: value for key, value in uber.items() if key != "login"}])
 reject([dict(wiki, login="https://www.wikipedia.org/?next=")])

@@ -812,6 +812,7 @@ static bool page_empty(void)
     return !now || !strcmp(now, "about:blank");
 }
 
+static char *page_lacks;        // the site's words for it, if the page came without what it's for
 static void page_show(void)
 {
     if (!first) g_set_object(&first, webkit_back_forward_list_get_current_item(webkit_web_view_get_back_forward_list(web)));
@@ -823,12 +824,13 @@ static void page_show(void)
     progress(web, NULL, NULL);
     tell_page();
     if (check.on) tell(g_strdup("c1"));
+    if (page_lacks) tell(g_strconcat("n1", page_lacks, NULL));
 }
 
 static bool page_leads(const char *uri)
 {
     const char *from = webkit_web_view_get_uri(web);
-    return profile->leads && committed && from && g_str_has_prefix(uri, profile->leads) &&
+    return profile->leads && committed && !page_lacks && from && g_str_has_prefix(uri, profile->leads) &&
            !strncmp(from, uri, (size_t)(strchr(uri + strlen("https://"), '/') - uri) + 1);
 }
 
@@ -1074,6 +1076,17 @@ static void press(enum handset_key key)
     step_next();
 }
 
+// A site's own script says that the page has come without what it's for, or that this is no longer so
+static void site_says(WebKitUserContentManager *content, JSCValue *value, gpointer unused)
+{
+    (void)content; (void)unused;
+    if (!profile->site_count) return;
+    g_free(page_lacks);
+    page_lacks = jsc_value_is_string(value) ? jsc_value_to_string(value) : NULL;
+    if (!ahead.quiet) tell(page_lacks ? g_strconcat("n1", page_lacks, NULL) : g_strdup("n0"));
+    else if (page_lacks) ahead_useless();
+}
+
 static void add_focus(WebKitWebView *view)
 {
     // Many sites hide where the focus is. Without a pointer that is all there
@@ -1084,6 +1097,8 @@ static void add_focus(WebKitWebView *view)
                                                               WEBKIT_USER_STYLE_LEVEL_USER, NULL, NULL);
     WebKitUserScript *script = webkit_user_script_new_for_world(web_focus_script, WEBKIT_USER_CONTENT_INJECT_TOP_FRAME,
         WEBKIT_USER_SCRIPT_INJECT_AT_DOCUMENT_START, WORLD, NULL, NULL);
+    g_signal_connect(content, "script-message-received::site", G_CALLBACK(site_says), NULL);
+    webkit_user_content_manager_register_script_message_handler(content, "site", WORLD);
     webkit_user_content_manager_add_style_sheet(content, sheet);
     webkit_user_content_manager_add_script(content, script);
     webkit_user_style_sheet_unref(sheet);
@@ -1512,6 +1527,7 @@ static void loaded(WebKitWebView *view, WebKitLoadEvent event, gpointer data)
     if (event == WEBKIT_LOAD_STARTED) {
         keypad = (struct web_keypad){0};
         committed = false;
+        g_clear_pointer(&page_lacks, g_free);
         if (!blank) wait_for_answer();
     } else if (event == WEBKIT_LOAD_COMMITTED) {
         g_clear_handle_id(&slow_timer, g_source_remove);

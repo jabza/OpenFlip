@@ -7,12 +7,14 @@
 //   {lang}            the phone's language
 //   {text}            the words that were typed, or the title of the article that was chosen
 //   {tolat} {tolon} {to}      the place that was chosen, and its name and address
-//   {lat} {lon} {from}        where the phone is, and the address there
+//   {lat} {lon} {from}        where the phone is, and the address there, or another place where a way starts
 struct web_action {
     enum { WEB_ROW, WEB_FIELD, WEB_WAY } shape; // the field is the first row. A way is on the page of a place
     enum { WEB_OPEN, WEB_WORDS, WEB_ARTICLE, WEB_PLACE, WEB_NEAR } ask; // what it needs first
     const char *label, *url;
     const char *here;           // used instead of url once the phone knows where it is
+    bool start;                 // url begins at a place. The phone asks for one if it doesn't know where it is
+    const char *go;             // with a screen in between that shows both places, and a button with this on it
     bool account;               // only for somebody who is signed in
 };
 

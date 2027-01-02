@@ -72,6 +72,11 @@ static inline bool address_login(char *out, size_t size, const char *login, cons
     return !query || (size_t)snprintf(out + n, size - n, "&%s", query + 1) < size - n;
 }
 
+static inline void address_place(char *out, size_t size, const struct spot *s)
+{
+    snprintf(out, size, "%s%s%s", s->name, *s->name && *s->address ? ", " : "", s->address);
+}
+
 // Fills in an address from tools.json. False if it gets too long.
 static inline bool address_fill(char *out, size_t size, const char *pattern, const struct address_fill *with)
 {
@@ -88,8 +93,8 @@ static inline bool address_fill(char *out, size_t size, const char *pattern, con
         else if (MARK("{lon}")) snprintf(line, sizeof line, "%.6f", here->longitude);
         else if (MARK("{tolat}")) snprintf(line, sizeof line, "%.6f", to->latitude);
         else if (MARK("{tolon}")) snprintf(line, sizeof line, "%.6f", to->longitude);
-        else if (MARK("{from}")) snprintf(line, sizeof line, "%s", here->address);
-        else if (MARK("{to}")) snprintf(line, sizeof line, "%s%s%s", to->name, *to->address ? ", " : "", to->address);
+        else if (MARK("{from}")) address_place(line, sizeof line, here);
+        else if (MARK("{to}")) address_place(line, sizeof line, to);
         address_plain(line);
         if (MARK("{lang}")) address_add(out, size, &n, with->language);
         else if (MARK("{text}")) address_add(out, size, &n, with->text ? with->text : "");

@@ -3,7 +3,8 @@
 Actions are the rows of a tool's start screen: first the field, if there is one, then rows. What an
 action asks for before it opens comes from the phone's own screens: words to search for, an article,
 a place or what is near. Its address takes the answer, as native/web/tool.h says. With a second address in
-"here", it can start from where the phone is. Ways are for the page of a place. A direct tool opens its
+"here", it can start from where the phone is. If the only one has the place to start from in it, the phone asks
+for that where it doesn't know it. "go" is a button, on a screen that shows where from and where to before. Ways are for the page of a place. A direct tool opens its
 first action at once and has its start screen behind it. A site that changes its page by
 itself can name one in "ahead", which the phone opens while people still choose on the start screen, and how
 the pages begin that it can go on to from there in "leads". "login" is how the address begins that signs
@@ -48,13 +49,15 @@ def target(url, origins):
 
 def action(row, origins):
     shape, ask = row.get("shape", "row"), row.get("ask", "open")
-    if (set(row) - {"shape", "ask", "label", "url", "here", "account"} or row.get("account", True) is not True or shape not in SHAPES or ask not in ASKS or
+    if (set(row) - {"shape", "ask", "label", "url", "here", "account", "go"} or row.get("account", True) is not True or shape not in SHAPES or ask not in ASKS or
             (shape == "field") != (ask in ("words", "article", "place")) or shape == "way" and ask != "open"):
         raise ValueError(f"Invalid action: {row}")
     fits = ALWAYS | (ASKS["place"] if shape == "way" else ASKS[ask])
     for key in ("url", "here"):
         names = set(re.findall("{(.*?)}", row.get(key, "")))
-        if names - fits - (HERE if key == "here" else set()) or key == "here" in row and not names & HERE:
+        begins = shape == "way" or ask == "place"
+        if (names - fits - (HERE if key == "here" or begins else set()) or key == "here" in row and not names & HERE or
+                key == "url" and names & HERE and "here" in row or key == "url" and "go" in row and not (ask == "place" and names >= HERE)):
             raise ValueError(f"Invalid action: {row}")
         # {lang} is part of a host. Each language has to be among the tool's sites.
         for lang in LANGUAGES if "lang" in names else [""]:
@@ -62,7 +65,9 @@ def action(row, origins):
                 target(re.sub("{.*?}", "0", row[key].replace("{lang}", lang)), origins)
     fields = [f".shape = WEB_{shape.upper()}", f".ask = WEB_{ask.upper()}", f".label = {literal(row['label'])}"]
     fields += [f".{key} = {literal(row[key])}" for key in ("url", "here") if key in row]
-    return "{ " + ", ".join(fields + [".account = true"] * ("account" in row)) + " }"
+    fields += [f".go = {literal(row['go'])}"] if "go" in row else []
+    fields += [f".{flag} = true" for flag, on in (("account", "account" in row), ("start", set(re.findall("{(.*?)}", row["url"])) & HERE)) if on]
+    return "{ " + ", ".join(fields) + " }"
 
 
 def style(path):
@@ -108,7 +113,7 @@ def compile_registry(tools, icons):
                 any(not re.fullmatch(r"https://(?:[a-z0-9-]+\.)+[a-z]+", o) for o in origins) or
                 not isinstance(zoom, int) or not 50 <= zoom <= 200 or symbol not in icons or
                 any(not isinstance(flag, bool) for flag in flags.values()) or set(tool) - KNOWN or
-                any("here" in a for a in actions) and not flags["location"] or
+                any("here" in a or "{lat}" in a["url"] for a in actions) and not flags["location"] or
                 flags["direct"] and (not actions or set(actions[0]) - {"label", "url", "here"}) or
                 not actions or order != sorted(order) or order.count(0) > 1 or
                 # A place that was found has a page with ways, or goes to the action that asks for places.

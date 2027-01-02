@@ -10,8 +10,8 @@ The shell starts the host through a [systemd socket](../board/nokia-beatles/unit
 
 | Tool | Opens with | Notes |
 | --- | --- | --- |
-| Uber | Where to, Home, Work, the last two places, Your trips. Before all that, Sign in | Rides only, on `m.uber.com/go`. A trip opens with its start and its end filled in. |
-| Maps | The map around the phone | [OpenStreetMap](https://www.openstreetmap.org/). OK opens its start screen: Find a place, Home, Work, the last two places, Nearby, Map. A place has a page with Show on map, Walk there, Drive there and Uber there. Ways start where the phone is. It knows no traffic, trains or buses. |
+| Uber | Where to, Home, Work, the last two places, Your trips. Before all that, Sign in | Rides only, on `m.uber.com/go`. [The phone asks where from and where to](#where-from-and-where-to), and the site opens with both filled in. |
+| Maps | The map around the phone | [OpenStreetMap](https://www.openstreetmap.org/). OK opens its start screen: Find a place, Home, Work, the last two places, Nearby, Map. A place has a page with Show on map, Walk there, Drive there and Uber there. Ways start where the phone is, or where you say if it doesn't know. Nearby can look around another place as well. It knows no traffic, trains or buses. |
 | Wikipedia | Search articles, the last four, Today, Random | In the phone's language. |
 | YouTube | Search videos, the last four searches, Following, Watch later, History. Sign in in place of those three | Searching and watching need no account. [Its own style](#youtube). |
 | Browser | Address or search, bookmarks | Any HTTPS site. Searches with DuckDuckGo. |
@@ -24,7 +24,7 @@ What a tool needs first is asked on the phone's own screens, so its page opens o
 
 [places.c](../native/tools/places.c) keeps Home, Work and the last six places once for every tool. A row that says Set asks for the place. Options changes or removes one, and **Sign out and clear** also takes the last places or articles. Nothing of this leaves the phone.
 
-An action in tools.json says what it asks for (`ask`): a `place`, what is `near`, an `article`, or `words`. [tool.h](../native/web/tool.h) lists the marks that its address may hold for the answer, such as `{tolat}`. A `way` is a row on the page of a place. [address.h](../native/web/address.h) fills an address in, and encodes everything that comes from outside.
+An action in tools.json says what it asks for (`ask`): a `place`, what is `near`, an `article`, or `words`. [tool.h](../native/web/tool.h) lists the marks that its address may hold for the answer, such as `{tolat}`. A `way` is a row on the page of a place. An address with `{lat}`, `{lon}` or `{from}` in it starts somewhere, and the phone asks for that if it can't tell where it is. With `go`, a screen shows both places first. [address.h](../native/web/address.h) fills an address in, and encodes everything that comes from outside.
 
 ### Looking something up
 
@@ -51,6 +51,18 @@ If that is the page you choose, it is there at once. If it is another one of the
 
 With only 0.8 seconds on the start screen the rides take 1.8 to 2.3 seconds. Times on the phone are still to be measured. [ahead.h](../native/web/ahead.h) has the rules, and [its test](../tests/web/tool-host.c) plays them without WebKit.
 
+### Where from and where to
+
+Uber needs a start before it looks for rides. Without one its page shows grey lines and "Loading" for ever. So a place that you choose leads to a screen of the phone's own first, with From, To and See rides. From is where the phone is, and its street once OpenStreetMap has told that. If the phone can't tell where it is, it asks: a name, Home, Work or one of the last places. The same list comes with OK on From. The right softkey swaps the two. Next to To stands how far it is, in the colour of a warning above 300 km, because a place of the same name in another country looks right otherwise.
+
+While you look at this screen the rides load behind it. In the PC lab, with made-up prices, they were on the screen 0.3 seconds after See rides. Back on the rides comes here again. OK returns to the same rides, and after a change it gets others.
+
+Names are looked for around you first: where the phone was last, else Home or another place of yours, else the city of the phone's time zone. So "Kings Cross station" is the one in London. Without that the first answer was in Houston. A result that is far away says its country.
+
+### When a page has nothing to show
+
+Some pages come and still lack what they are for, like a list of rides without rides. The script of a site says so with the attribute `data-openflip-empty` on `<html>`. It holds a title and, on a second line, more words, or nothing if the site gives no reason. The host passes it on as message `n`, and the phone shows it with **Try again**. Back leads to the two places. Uber's script does this at once when Uber says what is wrong, and after 30 seconds without a ride or a word.
+
 ### Signing in to Uber
 
 Without an account Uber shows no prices and no rides. So while nobody is signed in, the start screen has **Sign in** as its first choice, and that page is the early one. A place goes there first too: `login` in tools.json is the address that Uber's own pages use for it, and it takes where to go on to. An action marked `account` needs that, and a row with the mark only shows once somebody is signed in. A place that you choose before you sign in is still the ride that you see afterwards. Every page of Uber says whether somebody is signed in. [Its script](../native/web/sites/m.uber.com.js) passes that on, the host sends it to the shell as message `i`, and the row goes or comes back. **Sign out and clear** brings it back as well.
@@ -69,12 +81,12 @@ Nothing here answers the check for you or hides from it.
 
 | Page | What is different |
 | --- | --- |
-| [Rides](../native/web/sites/m.uber.com.css) | No map, and [no code for it](../native/web/sites/m.uber.com.js) while a ride is chosen. Four rides fit on the screen, where one or two did. Once you choose one, the highlight goes to the button that asks for it. |
+| [Rides](../native/web/sites/m.uber.com.css) | No map, and [no code for it](../native/web/sites/m.uber.com.js). Four rides fit on the screen, where one or two did. The highlight starts on the ride that Uber suggests. Once you choose one, it goes to the button that asks for it. A second OK within 0.8 seconds does nothing there, so nobody orders a ride by pressing twice. |
 | [Signing in](../native/web/sites/auth.uber.com.css) | The form and its button fit on one screen. |
 
 | [YouTube](../native/web/sites/m.youtube.com.css) | See below. |
 
-A script of a site can also say what comes after a tap, with the attribute `data-keypad-next` on that thing.
+A script of a site can also say what comes after a tap, or where the highlight starts, with the attribute `data-keypad-next` on that thing.
 
 ### YouTube
 

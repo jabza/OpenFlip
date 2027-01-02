@@ -641,7 +641,7 @@ msgstr "Kan deze pagina niet tonen"
 msgid "Can't show this picture"
 msgstr "Kan deze foto niet tonen"
 
-#: tools/lookup.c
+#: tools/lookup.c web/app.c
 msgid "Can't tell where you are"
 msgstr "Locatie onbekend"
 
@@ -748,6 +748,10 @@ msgstr "Chip"
 #: guide.c settings-ui.c tools/calendar.c tools/contacts.c tools/gallery.c tools/hue.c tools/lookup.c tools/mail-accounts.c tools/mail-write.c tools/mail.c tools/messages.c tools/places.c tools/recents.c web/app.c
 msgid "Choose"
 msgstr "Kiezen"
+
+#: web/app.c
+msgid "Choose a place"
+msgstr "Kies een plaats"
 
 #: settings-ui.c
 msgid "City"
@@ -1129,7 +1133,7 @@ msgstr "feb"
 msgid "Fiji"
 msgstr ""
 
-#: web/tools.json
+#: tools/lookup.c web/tools.json
 msgid "Find a place"
 msgstr "Plaats zoeken"
 
@@ -1208,6 +1212,11 @@ msgstr "Vrijdag"
 
 #: tools/mail-write.c
 msgctxt "mail"
+msgid "From"
+msgstr "Van"
+
+#: web/app.c
+msgctxt "place"
 msgid "From"
 msgstr "Van"
 
@@ -1315,7 +1324,7 @@ msgstr "Houd de zijknop ingedrukt voor de zaklamp. Met Ophangen ga je altijd naa
 msgid "Home network"
 msgstr "Eigen netwerk"
 
-#: web/app.c
+#: tools/lookup.c web/app.c
 msgctxt "place"
 msgid "Home"
 msgstr "Thuis"
@@ -1584,7 +1593,7 @@ msgstr "Zoekt apparaten. Zet het jouwe in de koppelstand."
 msgid "Looking for lights"
 msgstr "Zoekt lampen"
 
-#: tools/lookup.c
+#: tools/lookup.c web/app.c
 msgid "Looking for where you are"
 msgstr "Locatie zoeken"
 
@@ -1781,6 +1790,10 @@ msgstr "Namen buiten"
 #: tools/lookup.c
 msgid "Near a window it's easier."
 msgstr "Bij een raam lukt het beter."
+
+#: tools/lookup.c
+msgid "Near where"
+msgstr "In de buurt van"
 
 #: tools/lookup.c web/tools.json
 msgid "Nearby"
@@ -2083,6 +2096,10 @@ msgstr "Niet ingesteld"
 #: settings-ui.c
 msgid "Nothing"
 msgstr "Niets"
+
+#: web/app.c
+msgid "Nothing came yet"
+msgstr "Nog niets"
 
 #: tools/lookup.c
 msgid "Nothing found"
@@ -2702,6 +2719,10 @@ msgstr "Zoek video's"
 msgid "Searching"
 msgstr "Zoekt"
 
+#: web/tools.json
+msgid "See rides"
+msgstr "Ritten tonen"
+
 #: web/app.c
 msgid "Select"
 msgstr "Kiezen"
@@ -2995,7 +3016,7 @@ msgstr "Zonsopgang"
 msgid "Supermarket"
 msgstr "Supermarkt"
 
-#: calls.c
+#: calls.c web/app.c
 msgid "Swap"
 msgstr "Wisselen"
 
@@ -3197,6 +3218,10 @@ msgid "The site is slow, or the connection dropped."
 msgstr "De site is traag of de verbinding viel weg."
 
 #: web/app.c
+msgid "The site takes long. Try again, or go back to change something."
+msgstr "De site is traag. Probeer het opnieuw, of ga terug om iets te wijzigen."
+
+#: web/app.c
 msgid "The site's certificate has other dates than this phone."
 msgstr "Het certificaat van de site heeft andere datums dan deze telefoon."
 
@@ -3365,6 +3390,11 @@ msgctxt "mail"
 msgid "To"
 msgstr "Aan"
 
+#: web/app.c
+msgctxt "place"
+msgid "To"
+msgstr "Naar"
+
 #: tools/mail.c
 msgid "Trash"
 msgstr "Prullenbak"
@@ -3388,6 +3418,11 @@ msgstr "Probeer het zo nog eens."
 #: tools/mail-accounts.c
 msgid "Try again later."
 msgstr "Probeer het later opnieuw."
+
+#: tools/lookup.c
+msgctxt "key"
+msgid "Try again"
+msgstr "Opnieuw"
 
 #: when.c
 msgid "Tue"
@@ -3597,11 +3632,15 @@ msgstr "Als ik Mail open"
 msgid "When mail comes"
 msgstr "Als er mail komt"
 
+#: tools/lookup.c
+msgid "Where from"
+msgstr "Waarvandaan"
+
 #: web/tools.json
 msgid "Where to"
 msgstr "Waarheen"
 
-#: web/app.c
+#: tools/lookup.c web/app.c
 msgid "Where you are"
 msgstr "Jouw locatie"
 
@@ -3633,7 +3672,7 @@ msgstr "Met IMAP"
 msgid "Word prediction"
 msgstr "Woordsuggesties"
 
-#: web/app.c
+#: tools/lookup.c web/app.c
 msgctxt "place"
 msgid "Work"
 msgstr "Werk"

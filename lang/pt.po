@@ -641,7 +641,7 @@ msgstr "Não é possível mostrar a página"
 msgid "Can't show this picture"
 msgstr "Não é possível mostrar a imagem"
 
-#: tools/lookup.c
+#: tools/lookup.c web/app.c
 msgid "Can't tell where you are"
 msgstr "Localização desconhecida"
 
@@ -748,6 +748,10 @@ msgstr "Chip"
 #: guide.c settings-ui.c tools/calendar.c tools/contacts.c tools/gallery.c tools/hue.c tools/lookup.c tools/mail-accounts.c tools/mail-write.c tools/mail.c tools/messages.c tools/places.c tools/recents.c web/app.c
 msgid "Choose"
 msgstr "Escolher"
+
+#: web/app.c
+msgid "Choose a place"
+msgstr "Escolher um local"
 
 #: settings-ui.c
 msgid "City"
@@ -1129,7 +1133,7 @@ msgstr "fev"
 msgid "Fiji"
 msgstr ""
 
-#: web/tools.json
+#: tools/lookup.c web/tools.json
 msgid "Find a place"
 msgstr "Procurar um local"
 
@@ -1208,6 +1212,11 @@ msgstr "Sexta-feira"
 
 #: tools/mail-write.c
 msgctxt "mail"
+msgid "From"
+msgstr "De"
+
+#: web/app.c
+msgctxt "place"
 msgid "From"
 msgstr "De"
 
@@ -1315,7 +1324,7 @@ msgstr "Mantenha o botão lateral premido para a lanterna. A tecla Desligar volt
 msgid "Home network"
 msgstr "Rede própria"
 
-#: web/app.c
+#: tools/lookup.c web/app.c
 msgctxt "place"
 msgid "Home"
 msgstr "Casa"
@@ -1584,7 +1593,7 @@ msgstr "A procurar. Ponha o seu em emparelhamento."
 msgid "Looking for lights"
 msgstr "A procurar luzes"
 
-#: tools/lookup.c
+#: tools/lookup.c web/app.c
 msgid "Looking for where you are"
 msgstr "A procurar onde está"
 
@@ -1781,6 +1790,10 @@ msgstr "Nomes fora"
 #: tools/lookup.c
 msgid "Near a window it's easier."
 msgstr "Perto de uma janela é mais fácil."
+
+#: tools/lookup.c
+msgid "Near where"
+msgstr "Perto de onde"
 
 #: tools/lookup.c web/tools.json
 msgid "Nearby"
@@ -2083,6 +2096,10 @@ msgstr "Não definido"
 #: settings-ui.c
 msgid "Nothing"
 msgstr "Nada"
+
+#: web/app.c
+msgid "Nothing came yet"
+msgstr "Ainda nada"
 
 #: tools/lookup.c
 msgid "Nothing found"
@@ -2702,6 +2719,10 @@ msgstr "Procurar vídeos"
 msgid "Searching"
 msgstr "A procurar"
 
+#: web/tools.json
+msgid "See rides"
+msgstr "Ver viagens"
+
 #: web/app.c
 msgid "Select"
 msgstr "Escolher"
@@ -2995,7 +3016,7 @@ msgstr "Amanhecer"
 msgid "Supermarket"
 msgstr "Supermercado"
 
-#: calls.c
+#: calls.c web/app.c
 msgid "Swap"
 msgstr "Trocar"
 
@@ -3197,6 +3218,10 @@ msgid "The site is slow, or the connection dropped."
 msgstr "O site está lento ou a ligação caiu."
 
 #: web/app.c
+msgid "The site takes long. Try again, or go back to change something."
+msgstr "O site está a demorar. Tente de novo ou volte atrás para mudar algo."
+
+#: web/app.c
 msgid "The site's certificate has other dates than this phone."
 msgstr "O certificado do site tem datas diferentes deste telemóvel."
 
@@ -3365,6 +3390,11 @@ msgctxt "mail"
 msgid "To"
 msgstr "Para"
 
+#: web/app.c
+msgctxt "place"
+msgid "To"
+msgstr "Para"
+
 #: tools/mail.c
 msgid "Trash"
 msgstr "Lixo"
@@ -3388,6 +3418,11 @@ msgstr "Tente de novo daqui a pouco."
 #: tools/mail-accounts.c
 msgid "Try again later."
 msgstr "Tente mais tarde."
+
+#: tools/lookup.c
+msgctxt "key"
+msgid "Try again"
+msgstr "Repetir"
 
 #: when.c
 msgid "Tue"
@@ -3597,11 +3632,15 @@ msgstr "Quando abro o Correio"
 msgid "When mail comes"
 msgstr "Quando chega correio"
 
+#: tools/lookup.c
+msgid "Where from"
+msgstr "De onde"
+
 #: web/tools.json
 msgid "Where to"
 msgstr "Para onde"
 
-#: web/app.c
+#: tools/lookup.c web/app.c
 msgid "Where you are"
 msgstr "A sua localização"
 
@@ -3633,7 +3672,7 @@ msgstr "Com IMAP"
 msgid "Word prediction"
 msgstr "Texto previsto"
 
-#: web/app.c
+#: tools/lookup.c web/app.c
 msgctxt "place"
 msgid "Work"
 msgstr "Trabalho"

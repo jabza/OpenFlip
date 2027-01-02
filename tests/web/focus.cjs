@@ -180,6 +180,18 @@ const filler = '<p style="height:900px">Text</p>';
   await page.evaluate(() => openflip.landed());
   assert.equal(await page.evaluate(() => document.querySelector('[data-keypad]').id), 'buy');
   assert.equal(await foot(), 'a');
+  // Or where the highlight begins. And that a page has come without what it's for, with why, which the shell shows.
+  await load(`<button id=a></button><button id=b></button>`);
+  assert.deepEqual(await page.evaluate(async () => {
+    const said = [], root = document.documentElement, rest = () => new Promise(done => setTimeout(done));
+    window.webkit = { messageHandlers: { site: { postMessage: text => text === said.at(-1) || said.push(text) } } };    // `load` has the script run twice
+    b.setAttribute('data-keypad-next', '');
+    await rest();
+    for (const words of ['', 'None\nLater' + '.'.repeat(300)]) root.setAttribute('data-openflip-empty', words), await rest();
+    root.removeAttribute('data-openflip-empty');
+    await rest();
+    return [document.querySelector('[data-keypad]').id, ...said.map(text => text?.length ?? text)];
+  }), ['b', 0, 200, null]);
 
   // OK on a film stops it or lets it go on: film.js says which one. So it does with nothing highlighted, as long
   // as the film can be seen. What else is highlighted gets its tap, even on the film.

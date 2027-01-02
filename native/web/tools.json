@@ -33,8 +33,8 @@
     "actions": [
       {
         "shape": "field", "ask": "place", "label": "Where to", "account": true,
-        "url": "https://m.uber.com/go/product-selection?drop%5B0%5D=%7B%22addressLine1%22%3A%22{to}%22%2C%22latitude%22%3A{tolat}%2C%22longitude%22%3A{tolon}%7D",
-        "here": "https://m.uber.com/go/product-selection?pickup=%7B%22addressLine1%22%3A%22{from}%22%2C%22latitude%22%3A{lat}%2C%22longitude%22%3A{lon}%7D&drop%5B0%5D=%7B%22addressLine1%22%3A%22{to}%22%2C%22latitude%22%3A{tolat}%2C%22longitude%22%3A{tolon}%7D"
+        "url": "https://m.uber.com/go/product-selection?pickup=%7B%22addressLine1%22%3A%22{from}%22%2C%22latitude%22%3A{lat}%2C%22longitude%22%3A{lon}%7D&drop%5B0%5D=%7B%22addressLine1%22%3A%22{to}%22%2C%22latitude%22%3A{tolat}%2C%22longitude%22%3A{tolon}%7D",
+        "go": "See rides"
       },
       { "label": "Your trips", "url": "https://m.uber.com/go/trips", "account": true }
     ]
@@ -83,13 +83,11 @@
       },
       {
         "shape": "way", "label": "Walk there",
-        "url": "https://www.openstreetmap.org/directions?engine=fossgis_osrm_foot&route=;{tolat},{tolon}",
-        "here": "https://www.openstreetmap.org/directions?engine=fossgis_osrm_foot&route={lat},{lon};{tolat},{tolon}"
+        "url": "https://www.openstreetmap.org/directions?engine=fossgis_osrm_foot&route={lat},{lon};{tolat},{tolon}"
       },
       {
         "shape": "way", "label": "Drive there",
-        "url": "https://www.openstreetmap.org/directions?engine=fossgis_osrm_car&route=;{tolat},{tolon}",
-        "here": "https://www.openstreetmap.org/directions?engine=fossgis_osrm_car&route={lat},{lon};{tolat},{tolon}"
+        "url": "https://www.openstreetmap.org/directions?engine=fossgis_osrm_car&route={lat},{lon};{tolat},{tolon}"
       }
     ]
   }

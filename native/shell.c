@@ -1060,11 +1060,26 @@ static void check_web(void)
             close(web_peer);
             CHECK(!TICK(200) && web.fd >= 0);
             ACCEPT();
-            CHECK(!strcmp(web_got(), "uber") && web_say("r", now) == WEB_SAME && *web_got() == 'v' && *web_got() == 'z');
-            const char *to = web_got();
-            CHECK(!strncmp(to, "ohttps://m.uber.com/go/product-selection?", 41) && strstr(to, "drop%5B0%5D=%7B%22addressLine1%22%3A%22Trafalgar%20Square%2C%20London"));
+            CHECK(!strcmp(web_got(), "uber") && web_say("r", now) == WEB_SAME && !*web_got());
+            // It shows where from and where to, and has the rides come meanwhile. Here it's the other way round.
+            CHECK(KEY(HS_RIGHT_SOFT) && !web_intent(&s).shown);
+            os_next(&s, now += 30);
+            os_next(&s, now += 600);
+            const char *to;
+            CHECK(*web_got() == 'v' && *web_got() == 'z' && !strncmp(to = web_got(), "whttps://m.uber.com/go/product-selection?pickup=%7B%22addressLine1%22%3A%22Trafalgar%20Square%2C%20London%22", 105));
+            CHECK(KEY(HS_RIGHT_SOFT) && os_next(&s, now) && !*web_got());
+            os_next(&s, now += 600);
+            CHECK(*web_got() == 'v' && *web_got() == 'z' && strstr(to = web_got(), "drop%5B0%5D=%7B%22addressLine1%22%3A%22Trafalgar%20Square%2C%20London"));
+            snprintf(said, sizeof said, "%s", to + 1);
+            CHECK(KEY(HS_OK) && *web_got() == 'v' && *web_got() == 'z' && *(to = web_got()) == 'o' && !strncmp(to + 1, said, strlen(said)) && web_intent(&s).shown);
+            // No rides come. Try again, or Back to change something. What the site says goes before the phone's words.
+            CHECK(web_paint(1, WEB_PAGE_H, now) == WEB_SCREEN && web_say("n1No rides\nTry later", now) == WEB_SCREEN && KEY(HS_OK) && !strcmp(web_got(), "dreload"));
+            CHECK(web_say("n1", now) == WEB_SCREEN && web_say("n0", now) == WEB_SCREEN && web_say("n1", now) == WEB_SCREEN && KEY(HS_BACK) && !web_intent(&s).shown);
+            CHECK(KEY(HS_OK) && *web_got() == 'v' && *web_got() == 'z' && *web_got() == 'o' && web_paint(1, WEB_PAGE_H, now) == WEB_SCREEN);
+            // With rides on it the page is still there after a look at the places.
+            CHECK(KEY(HS_BACK) && KEY(HS_OK) && web_intent(&s).shown && !*web_got());
             CHECK(web_say("i0", now) == WEB_SAME);      // and isn't any more
-            CHECK(web_paint(1, WEB_PAGE_H, now) == WEB_SCREEN && KEY(HS_BACK) && web_intent(&s).tool == tool_at(tool_find("maps"))->web);
+            CHECK(KEY(HS_BACK) && KEY(HS_BACK) && web_intent(&s).tool == tool_at(tool_find("maps"))->web);
             spots_forget();
         }
         web_stop();
@@ -1295,7 +1310,7 @@ static bool pass(struct phone *s, int64_t now)
 //   text=07700900142 are an incoming call and a text. end=1 ends a call at the
 //   other side as busy, route=2 plugs in a headset, radio=0 turns the radio off
 //   and signal=-1 loses the network.
-//   place=53.4794,-2.2453 is where the phone is.
+//   place=53.4794,-2.2453 is where the phone is. in=uber signs somebody in there, as far as the shell knows.
 //   web=PATH joins a real browser host. From there +n waits in real time.
 static const char *web_host;
 static int64_t web_wait(struct phone *s, int ms)
@@ -1360,6 +1375,11 @@ static int press_keys(char **word)
         else if (!strncmp(*word, "place=", 6)) {
             struct device_position place = { .accuracy = 20, .time = wall_clock(now) / 1000 };
             if (sscanf(value + 1, "%lf,%lf", &place.latitude, &place.longitude) == 2) fake_device_place(&place);
+        }
+        else if (!strncmp(*word, "in=", 3)) {
+            char name[24];
+            snprintf(name, sizeof name, "web-in-%s", value + 1);
+            store_save(name, &(char){ 1 }, 1);
         }
         else if (!strncmp(*word, "sim=", 4)) fake_phone_sim(atoi(value + 1));
         else if (!strncmp(*word, "end=", 4)) fake_phone_remote_end(atoi(value + 1));

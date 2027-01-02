@@ -33,7 +33,10 @@ static void addresses(void)
     assert(!strcmp(url, "https://fr.wikipedia.org/wiki/%22Heroes%22%20%28album%29%2F2"));
     strcpy(at.name, "Caf\u00e9 \"A\"");
     strcpy(at.address, "1\\2");
-    assert(address_fill(url, sizeof url, "{to}|{tolat}|{lon}|{from}|{odd}", &with) && !strcmp(url, "Caf%C3%A9%20-A-%2C%201-2|51.508000|-0.127600|1-2|"));
+    assert(address_fill(url, sizeof url, "{to}|{tolat}|{lon}|{odd}", &with) && !strcmp(url, "Caf%C3%A9%20-A-%2C%201-2|51.508000|-0.127600|"));
+    struct spot here = { 1, 2, "", "1 Street" };            // the phone knows no name for where it is
+    with.here = &here;
+    assert(address_fill(url, sizeof url, "{from}|{to}", &with) && !strncmp(url, "1%20Street|Caf", 14));
     with.to = with.here = NULL;
     assert(address_fill(url, sizeof url, "{to}{from}{text}", &with) && !strncmp(url, "%22Heroes", 9));
     // To sign in first and then go on, with the query as it was. Too long is no address.
@@ -90,6 +93,42 @@ static void early_pages(void)
     ahead_late(NULL);
     assert(LOADED("l4") && !ahead.quiet);
     ahead_gone("l4", true);
+
+    // The early page goes on out of sight when the shell knows more. Then it waits to be asked for again, or is
+    // shown on arrival if that came first. One that doesn't go along loads, and nobody sees that either.
+    view.empty = true;
+    view.shown = 0;
+    open_early("a");
+    open_early("l1");
+    open_early("l1");
+    assert(LOADED("a") && WENT("l1 1") && ahead.quiet);
+    open_early("l2");
+    ahead_gone("l1", true);
+    assert(WENT("l2 1"));
+    ahead_gone("l2", true);
+    assert(!view.shown && ahead.quiet && !ahead.timer && WENT(""));
+    open_asked("l2", false);
+    assert(view.shown == 1 && !ahead.quiet && LOADED(""));
+    view.empty = true;
+    open_early("a");
+    open_early("l3");
+    open_asked("l3", false);
+    ahead_gone("l3", true);
+    assert(LOADED("a") && WENT("l3 1") && view.shown == 2 && !ahead.quiet);
+    view.empty = true;
+    open_early("a");
+    open_early("l4");
+    assert(LOADED("a") && WENT("l4 1"));
+    ahead_gone("l4", false);
+    assert(LOADED("l4") && ahead.quiet && !ahead_failed());
+    open_early("b");
+    assert(LOADED("b") && ahead.quiet);
+    // One that came without what it's for stays out of sight, and loads again for who asks for it.
+    ahead_useless();
+    open_asked("b", false);
+    assert(LOADED("b") && !ahead.quiet);
+    ahead_useless();
+    view.empty = true;
 
     // Nobody hears of an early page that fails. If something else was asked for meanwhile, that gets
     // its own try, and its own word if it fails too.
@@ -168,6 +207,7 @@ static void policies(void)
             assert(address_fill(url, sizeof url, a->url, &with) && allowed(url) && !strpbrk(url, "{}\" \\"));
             assert(!a->here || (profile->location && address_fill(url, sizeof url, a->here, &with) && allowed(url) && !strpbrk(url, "{}\" \\")));
             assert(!a->here || !address_fill(url, 60, a->here, &with));
+            assert(!a->go || (a->start && a->ask == WEB_PLACE));
         }
     }
     profile = lookup((const uint8_t *)"maps", 4);

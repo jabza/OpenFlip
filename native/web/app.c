@@ -81,6 +81,17 @@ static struct {
 // What a tool's start screen has opened out of sight, as the choice rested on a row
 static struct { const struct web_action *row; int64_t due; bool placed, told; char url[WEB_URL_MAX]; } ahead;
 
+// Where from and where to, on a screen of their own before a page that needs both. An action that is NULL has none.
+static struct {
+    const struct web_action *action;
+    struct spot from, to;
+    bool chosen;                // the owner said where from. Otherwise it is where the phone is, once it knows
+    bool there;                 // the page of just these two is the one that is open
+    enum { TRIP_FROM, TRIP_TO, TRIP_GO, TRIP_ROWS } row;
+} trip;
+// What the site said when its page came without what it's for
+static char lacks[200];
+
 // The address there, for who comes to fetch something or somebody.
 static struct { char text[120]; double latitude, longitude; bool asked; int tries; } street;
 
@@ -228,7 +239,7 @@ static void page_open(const char *address)
     grip.stuck = check.on = false;
     grip.back_at = 0;
     map = bar();
-    here.touched = false;
+    here.touched = trip.there = false;
     progress = drawn_progress = 0;
     over = NOTHING;
     field_close();
@@ -243,6 +254,7 @@ void web_app_start(const char *address)
 
 static void page_drop(void)
 {
+    trip.there = false;
     grip.stuck = check.on = false;
     grip.back_at = 0;
     on_page = painted = loading = asked = full = playing = can_back = can_forward = glance = false;
@@ -287,6 +299,7 @@ static void switch_tool(const struct web_tool *next)
 {
     if (next != tool) ready = false;
     tool = next;
+    trip.action = NULL;
     page_drop();
     over = NOTHING;
     selected = front.first = 0;
@@ -299,6 +312,7 @@ void web_app_choose(const struct web_tool *next)
     // The same tool may still have its page, if it was left a moment ago.
     if (next != tool) switch_tool(next);
     from.set = false;
+    trip.action = NULL;
     on_page = glance = false;
     over = NOTHING;
     bookmarks_load();
@@ -315,6 +329,16 @@ static void front_show(void)
     if (tool && opened >= 0) return;
     front.first = 0;
     selected = front_start();
+}
+
+// A link opened Browser, or a place on the map another tool. Return to the one that it came from.
+static void page_return(void)
+{
+    char address[WEB_URL_MAX];
+    snprintf(address, sizeof address, "%s", from.url);
+    from.set = false;
+    switch_tool(from.tool);
+    page_open(address);
 }
 
 static void page_end(void)
@@ -338,14 +362,8 @@ static bool page_back(int64_t now)
         field_close();
         if (!grip.back_at) grip.back_at = now;
         send_text('d', "back");
-    } else if (from.set) {
-        // A link opened Browser. Return to the tool that it came from.
-        char address[WEB_URL_MAX];
-        snprintf(address, sizeof address, "%s", from.url);
-        from.set = false;
-        switch_tool(from.tool);
-        page_open(address);
-    } else {
+    } else if (from.set && !trip.action) page_return();
+    else {
         if (direct() && opened >= 0) return true;
         front_show();
         glance = false;
@@ -487,28 +505,29 @@ static double apart(const struct position *a, double latitude, double longitude)
 static const struct spot *start_here(const struct web_action *a)
 {
     static struct spot s;
-    if (!a->here || !place_get(&here.at) || (here.at.age > 10 * PLACE_NEW && !(direct() && a == tool->actions))) return NULL;
+    if ((!a->here && !a->start) || !place_get(&here.at) || (here.at.age > 10 * PLACE_NEW && !(direct() && a == tool->actions))) return NULL;
     s = (struct spot){ .latitude = here.at.latitude, .longitude = here.at.longitude };
     COPY(s.address, *street.text && apart(&here.at, street.latitude, street.longitude) < NEAR_M ? street.text : T("Where you are"));
     return &s;
 }
 
 // The address of an action. One that needs an account goes there first while nobody is signed in, and then on.
-static const char *action_url(const struct web_action *a, const char *text, const struct spot *to)
+// It begins where the phone is, unless the owner chose where from.
+static const char *action_url(const struct web_action *a, const char *text, const struct spot *to, const struct spot *begin)
 {
     static char address[WEB_URL_MAX], login[WEB_URL_MAX];
-    struct address_fill with = { lang_code(), text, start_here(a), to };
-    here.used = with.here != NULL;
-    const char *go = a != &login_action && address_fill(address, sizeof address, here.used ? a->here : a->url, &with) ? address : tool->url;
+    struct address_fill with = { lang_code(), text, begin ? begin : start_here(a), to };
+    here.used = with.here && !begin;
+    const char *go = a != &login_action && address_fill(address, sizeof address, here.used && a->here ? a->here : a->url, &with) ? address : tool->url;
     return (a == &login_action || (a->account && signed_out())) && address_login(login, sizeof login, tool->login, go) ? login : go;
 }
 
 // Its number among the tool's own
 static int action_index(const struct web_action *a) { return a == &login_action ? tool->action_count : (int)(a - tool->actions); }
 
-static void action_go(const struct web_action *a, const char *text, const struct spot *to)
+static void action_go(const struct web_action *a, const char *text, const struct spot *to, const struct spot *begin)
 {
-    page_open(action_url(a, text, to));
+    page_open(action_url(a, text, to, begin));
     opened = -1;
     app_go(&web_app);       // the screen that asked may lie on top
 }
@@ -527,16 +546,102 @@ static const struct web_action *ask_place(void)
     return a;
 }
 
+// Where the trip begins, or NULL. The phone's own place only changes here if the phone moves, or learns the street.
+static const struct spot *trip_from(void)
+{
+    const struct spot *s = trip.chosen ? NULL : start_here(trip.action);
+    if (s && (spot_apart(s, &trip.from) > NEAR_M || (*street.text && strcmp(s->address, trip.from.address)))) {
+        trip.from = *s;
+        trip.there = false;
+    }
+    return *trip.from.address || *trip.from.name ? &trip.from : NULL;
+}
+
+static void trip_begin(const struct spot *s)
+{
+    trip.from = s ? *s : (struct spot){0};
+    trip.chosen = s != NULL;
+    if (s) spot_used(s);
+    trip.there = false;
+    trip.row = TRIP_GO;
+    app_go(&web_app);
+}
+
+static void trip_open(const struct web_action *a, const struct spot *to)
+{
+    if (trip.action != a) memset(&trip, 0, sizeof trip);
+    trip.action = a;
+    trip.to = *to;
+    trip.there = false;
+    trip.row = TRIP_GO;
+    on_page = false;
+    over = NOTHING;
+    if (trip_from()) app_go(&web_app);
+    else lookup_start(&trip.to, trip_begin);
+}
+
+static void trip_go(void)
+{
+    if (!trip_from()) { lookup_start(&trip.to, trip_begin); return; }
+    if (trip.there && painted) { on_page = true; return; }      // as it was left
+    action_go(trip.action, "", &trip.to, &trip.from);
+    trip.there = true;
+}
+
+// What the two lie apart shows a place of the same name in another country.
+static void trip_draw(void)
+{
+    enum { BLOCK_H = 82, GO_H = 40, WIDE_M = 300000 };
+    const struct spot *from = trip_from(), *at[] = { from, &trip.to };
+    for (int i = TRIP_FROM; i <= TRIP_TO; ++i) {
+        bool on = (int)trip.row == i;
+        enum ui_tone ink = on ? UI_ON_SELECT : UI_INK, pale = on ? UI_ON_SELECT : UI_MUTED;
+        int y = UI_TOP + 8 + i * (BLOCK_H + 6), w = UI_W - 2*UI_PAD;
+        if (on) ui_select(UI_PAD - 6, y, w + 12, BLOCK_H);
+        else ui_box(UI_PAD - 6, y, w + 12, BLOCK_H, UI_LINE);
+        ui_text(UI_PAD, y + 5, w, UI_LEFT, UI_SMALL, pale, i == TRIP_FROM ? T("From|place") : T("To|place"));
+        if (i == TRIP_TO && from) {
+            char far[16];
+            double metres = spot_apart(from, &trip.to);
+            spot_length(far, sizeof far, metres);
+            ui_text(UI_PAD, y + 5, w, UI_RIGHT, UI_SMALL, on ? ink : metres > WIDE_M ? UI_ALERT : UI_MUTED, far);
+        }
+        const char *title = !at[i] ? T("Choose a place") : *at[i]->name ? at[i]->name : T("Where you are");
+        const char *more = at[i] ? at[i]->address : place_lost() ? T("Can't tell where you are") : T("Looking for where you are");
+        int below = ui_text(UI_PAD, y + 7 + ui_height(UI_SMALL), w, UI_LEFT, UI_BODY, ink, title);
+        ui_text(UI_PAD, below + 3, w, UI_LEFT, UI_SMALL, pale, strcmp(more, title) ? more : "");
+    }
+    bool on = trip.row == TRIP_GO;
+    int y = UI_BOTTOM - GO_H - 8;
+    if (on) ui_select(UI_PAD - 6, y, UI_W - 2*UI_PAD + 12, GO_H);
+    else ui_box(UI_PAD - 6, y, UI_W - 2*UI_PAD + 12, GO_H, UI_LINE);
+    ui_text(UI_PAD, y + (GO_H - ui_height(UI_BODY)) / 2, UI_W - 2*UI_PAD, UI_CENTRE, UI_BODY, on ? UI_ON_SELECT : UI_INK, T(trip.action->go));
+    ui_keys("Back", on ? "Open" : "Change", from ? "Swap" : NULL);
+}
+
 static const struct web_action *ways[6];
 static int way_count;
+static struct { const struct web_action *action; struct spot to; } way;
+static void way_begin(const struct spot *s)
+{
+    struct spot begin = s ? *s : (struct spot){0};
+    if (s) spot_used(s);
+    action_go(way.action, "", &way.to, s ? &begin : NULL);
+}
 static void way_chosen(const struct spot *s, int row)
 {
-    if (row < way_count) { action_go(ways[row], "", s); return; }
+    if (row < way_count) {
+        way.action = ways[row];
+        way.to = *s;
+        if (way.action->start && !start_here(way.action)) lookup_start(&way.to, way_begin);
+        else way_begin(NULL);
+        return;
+    }
     from.set = true;
     from.tool = tool;
     snprintf(from.url, sizeof from.url, "%s", *url ? url : tool->url);
     switch_tool(other("uber"));
-    action_go(ask_place(), "", s);
+    trip_open(ask_place(), s);
 }
 
 static void spot_chosen(const struct spot *s)
@@ -547,7 +652,8 @@ static void spot_chosen(const struct spot *s)
     way_count = 0;
     for (const struct web_action *a = tool->actions; a < tool->actions + tool->action_count && way_count < COUNT(ways); ++a)
         if (a->shape == WEB_WAY) names[way_count] = a->label, ways[way_count++] = a;
-    if (!way_count) { action_go(ask_place(), "", &at); return; }
+    if (!way_count && ask_place()->go) { trip_open(ask_place(), &at); return; }
+    if (!way_count) { action_go(ask_place(), "", &at, NULL); return; }
     if (other("uber")) names[way_count] = N_("Uber there");
     spot_open(&at, names, way_count + (other("uber") != NULL), way_chosen);
 }
@@ -574,7 +680,7 @@ static void words_chosen(const char *these)
     COPY(go, these);
     words_keep(go);
     for (char *c = go; a->ask == WEB_ARTICLE && *c; ++c) if (*c == ' ') *c = '_';
-    action_go(a, go, NULL);
+    action_go(a, go, NULL, NULL);
 }
 
 static void entry_open(const struct web_action *a)
@@ -597,7 +703,7 @@ static void action_open(const struct web_action *a, enum handset_key first)
         over = NOTHING;
         if ((painted || loading) && opened == action_index(a)) on_page = true; // as it was left
         else {
-            const char *address = action_url(a, "", NULL);
+            const char *address = action_url(a, "", NULL, NULL);
             page_open(*ahead.url && ahead.told && ahead.row == a && ahead.placed == here.used ? ahead.url : address);
             opened = action_index(a);
         }
@@ -621,6 +727,29 @@ static void choose(struct item item)
         COPY(again, words[item.index].text);
         words_chosen(again);
     }
+    }
+}
+
+static bool trip_key(enum handset_key key)
+{
+    switch (key) {
+    case HS_DOWN: trip.row = (trip.row + 1) % TRIP_ROWS; return true;
+    case HS_UP: trip.row = (trip.row + TRIP_ROWS - 1) % TRIP_ROWS; return true;
+    case HS_OK: case HS_RIGHT:
+        if (trip.row == TRIP_FROM) lookup_start(&trip.to, trip_begin);
+        else if (trip.row == TRIP_TO) lookup_place(trip.action->label, HS_NONE, spot_chosen);
+        else trip_go();
+        return true;
+    case HS_RIGHT_SOFT: {
+        if (!trip_from()) return false;
+        struct spot to = trip.to;
+        trip.to = trip.from;
+        trip.from = to;
+        trip.chosen = true;
+        trip.there = false;
+        return true;
+    }
+    default: return false;
     }
 }
 
@@ -651,7 +780,7 @@ static int64_t street_tick(int64_t now)
 {
     bool wanted = false;
     for (int i = 0; tool && i < tool->action_count; ++i)
-        wanted |= tool->actions[i].here && strstr(tool->actions[i].here, "{from}");
+        wanted |= tool->actions[i].start && strstr(tool->actions[i].url, "{from}");
     struct position p;
     if (!wanted || on_page || street.tries > FIND_TRIES) return APP_IDLE;
     if (!place_get(&p) || p.age > PLACE_NEW) return now + PLACE_MS;
@@ -680,10 +809,13 @@ static int64_t street_tick(int64_t now)
 static int64_t ahead_tick(int64_t now)
 {
     if (!tool || !tool->ahead || on_page || *url || !ready || over != NOTHING) return APP_IDLE;
+    if (trip.action && (signed_out() || !trip_from())) return APP_IDLE;
+    // The street comes a moment after the place. Without it the page would begin twice.
+    if (trip.action && !trip.chosen && !*street.text && street.tries <= FIND_TRIES) return now + PLACE_MS;
     struct item item = items[selected];
-    const struct web_action *row = locked() ? &login_action : item.what == ITEM_ACTION && item.action->ask == WEB_OPEN ? item.action : NULL;
-    const char *address = row ? action_url(row, "", NULL) : tool->ahead;
-    if (!*ahead.url || row != ahead.row || (row && here.used != ahead.placed)) {
+    const struct web_action *row = trip.action ? NULL : locked() ? &login_action : item.what == ITEM_ACTION && item.action->ask == WEB_OPEN ? item.action : NULL;
+    const char *address = trip.action ? action_url(trip.action, "", &trip.to, &trip.from) : row ? action_url(row, "", NULL, NULL) : tool->ahead;
+    if (!*ahead.url || row != ahead.row || (trip.action && strcmp(address, ahead.url)) || (row && here.used != ahead.placed)) {
         snprintf(ahead.url, sizeof ahead.url, "%s", address);
         ahead.row = row;
         ahead.placed = here.used;
@@ -806,7 +938,7 @@ static bool menu_key(enum handset_key key, bool *leave)
     case M_CHANGE: own_ask(items[selected].index, HS_NONE); break;
     case M_FORGET: forget(items[selected]); break;
     case M_SEARCH: entry_open(&search_action); break;
-    case M_FRONT: front_show(); break;
+    case M_FRONT: trip.action = NULL; front_show(); break;
     case M_BOOKMARK: bookmark_toggle(); break;
     case M_RELOAD: on_page = true; send_text('d', loading ? "stop" : "reload"); break;
     case M_FORWARD: send_text('d', "forward"); break;
@@ -921,12 +1053,18 @@ static void problem_draw(void)
         { 'c', UI_ICON_CLOCK, N_("Check the clock"), N_("The site's certificate has other dates than this phone.") },
         { 'm', UI_ICON_STORAGE, N_("Out of memory"), N_("This page needs more than the phone has.") },
         { 'k', UI_ICON_INFO, N_("Can't show this"), N_("The phone has nothing that opens this kind of file.") },
+        { 'r', UI_ICON_CLOCK, N_("Nothing came yet"), N_("The site takes long. Try again, or go back to change something.") },
         { 'e', UI_ICON_WARNING, N_("The page stopped"), N_("It may need more memory than is free.") },
         { 0, UI_ICON_WARNING, N_("Browser didn't start"), N_("Try again in a moment.") }
     };
     int i = 0;
     while (all[i].code && all[i].code != problem) ++i;
-    ui_empty(all[i].icon, all[i].title, T(all[i].detail));
+    char said[sizeof lacks], *more;
+    COPY(said, lacks);
+    if (problem == 'r' && *said) {
+        if ((more = strchr(said, '\n'))) *more++ = 0;
+        ui_empty(UI_ICON_INFO, said, more);
+    } else ui_empty(all[i].icon, all[i].title, T(all[i].detail));
     ui_keys("Back", problem == 'k' ? NULL : problem == 't' ? "Wait" : "Try again", problem == 't' ? "Retry" : NULL);
 }
 
@@ -934,7 +1072,8 @@ static bool problem_key(enum handset_key key, int64_t now, bool *leave)
 {
     if (key == HS_BACK || key == HS_LEFT_SOFT) {
         over = NOTHING;
-        if (problem == 'k' && painted) return true;
+        if (problem == 'r' && trip.action) front_show();
+        if ((problem == 'k' || problem == 'r') && painted) return true;
         if (!can_back || !painted) {
             on_page = painted = false;
             *leave = direct();
@@ -942,6 +1081,11 @@ static bool problem_key(enum handset_key key, int64_t now, bool *leave)
         return true;
     }
     if (problem == 't' && key == HS_OK) { over = NOTHING; return true; }
+    if (problem == 'r' && key == HS_OK) {
+        over = NOTHING;
+        loading = send_text('d', "reload");
+        return true;
+    }
     if (problem == 'k' || (key != HS_OK && !(problem == 't' && key == HS_RIGHT_SOFT))) return false;
     char address[WEB_URL_MAX];
     int action = opened;
@@ -1243,6 +1387,7 @@ static void draw(int64_t now)
     default: break;
     }
     if (on_page) page_draw(now);
+    else if (trip.action) trip_draw();
     else front_draw();
 }
 
@@ -1275,6 +1420,13 @@ static enum app_action key(enum handset_key k, int64_t now)
         break;
     default:
         if (on_page) changed = page_key(k, now, &leave);
+        else if (trip.action && (back || k == HS_LEFT)) {
+            trip.action = NULL;
+            if (from.set) page_return();
+            else front_show();
+            glance = false;
+            changed = true;
+        } else if (trip.action) changed = trip_key(k);
         else if (back || k == HS_LEFT) {
             if (!glance || !*url) return APP_BACK;
             glance = false;
@@ -1305,7 +1457,7 @@ static int64_t place_tick(int64_t now)
     // unless somebody is using it already.
     if (opened >= 0 && tool && opened < tool->action_count && tool->actions[opened].here && !here.touched && (!here.used || apart(&p, here.at.latitude, here.at.longitude) > NEAR_M)) {
         int action = opened;
-        page_open(action_url(&tool->actions[opened], "", NULL));
+        page_open(action_url(&tool->actions[opened], "", NULL, NULL));
         opened = action;
         return now;
     }
@@ -1318,6 +1470,8 @@ static int64_t next(int64_t now)
     if (asks < wake) wake = asks;
     if (early < wake) wake = early;
     if (check.on && note_h() && now + 1000 < wake) wake = now + 1000;
+    // Draws what the phone finds out about where it is.
+    if (trip.action && !on_page && !trip.chosen && (!*trip.from.address || !*street.text) && now + PLACE_MS < wake) wake = now + PLACE_MS;
     if (hint.until && now >= hint.until) {
         hint.until = 0;
         return now;
@@ -1458,7 +1612,7 @@ bool web_app_message(const char *packet, size_t size, int64_t now)
         selected = front_start();
         return over == NOTHING;
     }
-    if (!on_page && !strchr("umqvc", *copy)) return false;
+    if (!on_page && !strchr("umqvcn", *copy)) return false;
     switch (*copy) {
     case 'p':
         progress = atoi(body);
@@ -1553,6 +1707,20 @@ bool web_app_message(const char *packet, size_t size, int64_t now)
         menu.selected = i;
         return true;
     }
+    case 'n':
+        copy_line(lacks, sizeof lacks, "");
+        if (*body == '1') {
+            snprintf(lacks, sizeof lacks, "%.*s", (int)sizeof lacks - 1, body + 1);
+            trip.there = false;
+            if (!on_page || over != NOTHING) return false;
+            problem = 'r';
+            over = PROBLEM;
+            field_close();
+            return true;
+        }
+        if (over != PROBLEM || problem != 'r') return false;
+        over = NOTHING;
+        return true;
     case 'j': blocking = *body == '1'; return over == MENU;
     case 'b': map = *body == '1'; return over == NOTHING && bar() && !full;
     case 'h': grip.stuck = *body == '1'; return over == NOTHING;
