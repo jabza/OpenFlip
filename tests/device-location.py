@@ -58,6 +58,8 @@ class Receiver:
         self.socket.setblocking(False)
         self.asked, self.peer, self.orbits = [], None, {}
         self.there, self.refuse, self.old = True, False, False
+        url = b"http://xtra.example/file.bin"
+        self.part, self.servers = 900, bytes([1, len(url)]) + url
         GLib.io_add_watch(self.socket.fileno(), GLib.PRIORITY_DEFAULT, GLib.IO_IN, self.heard)
 
     def send(self, node, port, data):
@@ -99,8 +101,7 @@ class Receiver:
             assert part < parts or len(b"".join(self.orbits.values())) == total
             self.message(4, number, _01=struct.pack("<I", 0))
         if number == SOURCES:
-            url = b"http://xtra.example/file.bin"
-            self.message(4, number, _10=struct.pack("<II", 200000, 900), _11=bytes([1, len(url)]) + url)
+            self.message(4, number, _10=struct.pack("<II", 200000, self.part), _11=self.servers)
         return True
 
     def place(self, latitude, longitude, metres, status=0, how=1, speed=0, percent=68):
@@ -415,6 +416,18 @@ class Places(Location):
         self.want(True)
         until(lambda: b"".join(self.modem.orbits.values()) == b"orbits" * 1000, "the kept one")
         self.assertEqual(len(self.read("calls").splitlines()), 2)
+
+    def test_forecast_with_odd_answers(self):
+        """Parts so small that a long forecast has more than can be counted, and a list of servers that
+        fills the whole message and ends in a length with nothing behind it."""
+        self.modem.part = 3
+        rest = 4096 - 7 - 11 - 3 - len(self.modem.servers) - 1
+        more = [bytes([200]) + b"x" * 200] * (rest // 201) + [bytes([rest % 201 - 1]) + b"x" * (rest % 201 - 1)]
+        self.modem.servers = bytes([255]) + self.modem.servers[1:] + b"".join(more) + bytes([200])
+        self.begin(online=True)
+        self.want(True)
+        until(lambda: b"".join(self.modem.orbits.values()) == b"orbits" * 1000, "the forecast", 20)
+        self.assertEqual(len(self.modem.orbits), 6)     # our own size
 
 
 class Nearby(Location):

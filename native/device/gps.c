@@ -289,7 +289,7 @@ static void forecast_from(const uint8_t *list, size_t size)
         bool good = at + 1 + n <= size;
         at += 1 + n;
         for (size_t i = 0; good && i < n; i++) good = url[i] > ' ' && url[i] <= '~';
-        bool secure = n > 8 && !memcmp(url, "https://", 8);
+        bool secure = good && n > 8 && !memcmp(url, "https://", 8);
         if (!good || !(secure || (!*gps.url && n > 7 && !memcmp(url, "http://", 7)))) continue;
         memcpy(gps.url, url, n);
         gps.url[n] = 0;
@@ -419,7 +419,8 @@ static void from_modem(const uint8_t *bytes, size_t size)
         else if (id == ORBITS || id == OLD_ORBITS) orbits_answer(id, TAKE(0x01, status) && !status, 0);
         else if (id == SOURCES) {
             uint32_t sizes[2];
-            if (TAKE(0x10, sizes) && le32toh(sizes[1]) > 0 && le32toh(sizes[1]) < PART && !gps.orbits)
+            /* The parts are counted in 16 bits. */
+            if (TAKE(0x10, sizes) && le32toh(sizes[1]) > FORECAST_MAX / UINT16_MAX && le32toh(sizes[1]) < PART && !gps.orbits)
                 gps.part_size = le32toh(sizes[1]);
             found = field(bytes, size, 0x11, 0, &n);
             forecast_from(found, found ? n : 0);
