@@ -16,7 +16,7 @@ tried it on the phone. Change a row only with the date and commit of the test.
 | Battery voltage and percent | Phone, voltage | Phone ¹: 98 percent at 4.35 V. Nobody has compared the percentage yet | [Gauge](battery-gauge.md) |
 | Charging | Phone | Computer | [Gauge](battery-gauge.md) |
 | Wi-Fi | Phone, WPA2 | Phone ¹, WPA2. The first start after power-on heard no network ². WPA3 and hotspot: computer | [Connections](connectivity.md) |
-| Camera | Phone | Phone ¹: 3 to 4.5 pictures a second, sheared and dark ² | [Speed](speed.md) |
+| Camera | Phone | Phone ¹: 15.7 pictures a second, with a cut in the upper part that is now mended ² | [Speed](speed.md) |
 | QR codes | Phone | Computer | [QR reader](../native/qr/README.md) |
 | Key lights, brightness | | Phone ¹. They stayed on when the screen went dark ² | [Device service](device-service.md) |
 | Torch, vibrator | | Computer. The torch failed to start in ¹ ² | [Device service](device-service.md) |

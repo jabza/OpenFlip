@@ -54,7 +54,8 @@ struct completion { bool done; };
 #define complete(c) ((c)->done = true)
 #define min_t(t,a,b) ((t)(a) < (t)(b) ? (t)(a) : (t)(b))
 #define MIPI_DCS_SET_DISPLAY_ON 0x29
-#define usleep_range(a,b) ((void)(a))
+#define min(a,b) ((a) < (b) ? (a) : (b))
+#define usleep_range(a,b) (now_us += watching ? (b) : 0 * (a))
 #define MIPI_DCS_SET_COLUMN_ADDRESS 0x2a
 #define MIPI_DCS_SET_PAGE_ADDRESS 0x2b
 #define MIPI_DCS_WRITE_MEMORY_START 0x2c
@@ -88,6 +89,8 @@ static int backlight_enable(struct backlight_device *bl) { *bl->lit = 1; return 
 static ktime_t now_us, edge, begun;
 static bool listening, latched, silent;
 static int warned, rate = 0xef;
+/* From one refresh to the next: 344 rows by the panel's clock of 10 MHz */
+#define EACH ((250 + 16 * (rate & 31)) * 344 / 10)
 static void refresh(void);
 static ktime_t ktime_get(void) { return now_us; }
 static void enable_irq(int irq)
@@ -106,7 +109,7 @@ static int wait_for_completion_timeout(struct completion *c, unsigned long ms)
 
 	while (!c->done && !silent && edge <= end) {
 		now_us = edge;
-		edge += rate == 0xef ? 16700 : 19600;
+		edge += EACH;
 		refresh();
 	}
 	if (!c->done)
@@ -173,17 +176,18 @@ static void refresh(void) { beats_refreshed(7, screen); }
 
 #ifndef COVER_CLIENT_TEST
 /* Does the refresh after `begun` overtake the picture before its last row? The
- * panel reads a row in 1/344 of its time, and the picture needs `long_us`. */
-static bool seam(unsigned int from, unsigned int count)
+ * panel reads a row in 1/344 of its time, and the picture needs `long_us`. `rest`
+ * is how many rows' time the panel waits behind the signal before it starts. */
+static bool seam(unsigned int from, unsigned int count, unsigned int rest)
 {
-	ktime_t each = rate == 0xef ? 16700 : 19600, before = edge - each, long_us = now_us - begun;
+	ktime_t each = EACH, before = edge - each, long_us = now_us - begun;
 
 	while (before > begun) before -= each;
 	for (; before < now_us; before += each) {
 		int behind = 0, ahead = 0;
 
 		for (unsigned int i = 0; i < count; i++) {
-			ktime_t written = begun + long_us * i / count, shown = before + each * (from + i) / 344;
+			ktime_t written = begun + long_us * i / count, shown = before + each * (rest + from + i) / 344;
 
 			if (shown < written) ahead++;
 			else behind++;
@@ -213,11 +217,27 @@ static void sync(void)
 		screen_hz_bright = speeds[i].hz == 33 ? 33333333 : speeds[i].hz * 1000000;
 		for (int k = 0; k < 400; k++) { /* pictures at any moment of a refresh */
 			now_us += 137 + k * 41;
-			while (edge < now_us) edge += rate == 0xef ? 16700 : 19600, latched = true;
-			assert(!beats_send(&c, false));
-			while (edge < now_us) edge += rate == 0xef ? 16700 : 19600;
-			assert(!speeds[i].whole || !seam(0, 320));
+			while (edge < now_us) edge += EACH, latched = true;
+			/* The whole screen, the camera's view, and any other part */
+			unsigned int y1 = k % 3 == 0 ? 0 : k % 3 == 1 ? 28 : k * 7 % 241, y2 = k % 3 == 0 ? 320 : k % 3 == 1 ? 284 : y1 + 80 + k % (241 - y1);
+
+			assert(!beats_part(&c, false, 0, 240, y1, y2));
+			while (edge < now_us) edge += EACH;
+			assert(!speeds[i].whole || !seam(y1, y2 - y1, 0));
+			/* Where there is time it also fits a panel that rests first. */
+			assert(speeds[i].hz < 40 || !seam(y1, y2 - y1, 24));
 		}
+	}
+	/* At the default of 40 MHz a full picture goes out with every second refresh,
+	 * with a few milliseconds left to draw it. */
+	screen_hz_bright = 40000000;
+	assert(!beats_send(&c, false));
+	for (int k = 0; k < 20; k++) {
+		ktime_t last = begun;
+
+		now_us += 2800;
+		while (edge < now_us) edge += EACH, latched = true;
+		assert(!beats_send(&c, false) && begun - last >= 2 * EACH - 10 && begun - last <= 2 * EACH + 10);
 	}
 	/* Without the wait nearly every picture has a seam, also at 40 MHz. */
 	int seams = 0;
@@ -226,10 +246,10 @@ static void sync(void)
 	screen_sync = false;
 	for (int k = 0; k < 400; k++) {
 		now_us += 137 + k * 41;
-		while (edge < now_us) edge += 16700;
+		while (edge < now_us) edge += EACH;
 		assert(!beats_send(&c, false));
-		while (edge < now_us) edge += 16700;
-		seams += seam(0, 320);
+		while (edge < now_us) edge += EACH;
+		seams += seam(0, 320, 0);
 	}
 	assert(seams > 350);
 	screen_sync = true;
