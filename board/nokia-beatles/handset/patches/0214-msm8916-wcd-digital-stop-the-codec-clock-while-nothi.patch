@@ -20,9 +20,10 @@ When the modem restarts, its DSP offers a new clock. The driver kept the old
 one, so the sound card stayed away until the next boot. Take the clock when
 the card is put together and give it back when it is taken apart. Only a clock
 whose DSP is still there can be switched off. On the phone the kernel warned
-(clk.c, clk_nodrv_disable_unprepare) when this tried it with the old one. An
+(clk.c, clk_nodrv_disable_unprepare) when this tried it with the old one, also
+from the half second after a stream that the stopping modem had ended. An
 emulated DSP (tests/audio-guest.py) that goes away in a call and comes back
-showed both, and shows that they are mended.
+showed these, and shows that they are mended.
 
 Source: OpenFlip. Licence: GPL-2.0, as the files it changes.
 ---
@@ -46,10 +47,22 @@ diff --git a/sound/soc/codecs/msm8916-wcd-digital.c b/sound/soc/codecs/msm8916-w
  };
  
  static const unsigned long rx_gain_reg[] = {
-@@ -841,13 +844,72 @@
+@@ -841,13 +844,78 @@
  	return 0;
  }
  
++/* A clock whose DSP has gone can't be switched off any more. */
++static void msm8916_wcd_digital_mclk_off(struct device *dev)
++{
++	struct msm8916_wcd_digital_priv *priv = dev_get_drvdata(dev);
++	struct clk *now = clk_get(dev, "mclk");
++
++	if (IS_ERR(now))
++		return;
++	clk_disable_unprepare(priv->mclk);
++	clk_put(now);
++}
++
 +/*
 + * The codec clock belongs to the DSP. When that stops, its clock goes, and the
 + * card with it. When it comes back, the card is put together again with a new
@@ -102,17 +115,11 @@ diff --git a/sound/soc/codecs/msm8916-wcd-digital.c b/sound/soc/codecs/msm8916-w
 +{
 +	struct msm8916_wcd_digital_priv *priv = dev_get_drvdata(component->dev);
 +	struct device *dev = component->dev;
-+	struct clk *now;
 +
 +	pm_runtime_disable(dev);
 +	priv->mclk_rate = clk_get_rate(priv->mclk);
-+	/* A clock whose DSP has gone can't be switched off any more. */
-+	now = clk_get(dev, "mclk");
-+	if (!IS_ERR(now)) {
-+		if (!pm_runtime_status_suspended(dev))
-+			clk_disable_unprepare(priv->mclk);
-+		clk_put(now);
-+	}
++	if (!pm_runtime_status_suspended(dev))
++		msm8916_wcd_digital_mclk_off(dev);
 +	devm_clk_put(dev, priv->mclk);
 +	priv->mclk = NULL;
 +	pm_runtime_enable(dev);
@@ -120,7 +127,7 @@ diff --git a/sound/soc/codecs/msm8916-wcd-digital.c b/sound/soc/codecs/msm8916-w
  }
  
  static int msm8916_wcd_digital_component_set_sysclk(struct snd_soc_component *component,
-@@ -1145,6 +1207,7 @@
+@@ -1145,6 +1213,7 @@
  
  static const struct snd_soc_component_driver msm8916_wcd_digital = {
  	.probe			= msm8916_wcd_digital_component_probe,
@@ -128,7 +135,7 @@ diff --git a/sound/soc/codecs/msm8916-wcd-digital.c b/sound/soc/codecs/msm8916-w
  	.set_sysclk		= msm8916_wcd_digital_component_set_sysclk,
  	.controls		= msm8916_wcd_digital_snd_controls,
  	.num_controls		= ARRAY_SIZE(msm8916_wcd_digital_snd_controls),
-@@ -1152,25 +1215,83 @@
+@@ -1152,25 +1221,83 @@
  	.num_dapm_widgets	= ARRAY_SIZE(msm8916_wcd_digital_dapm_widgets),
  	.dapm_routes		= msm8916_wcd_digital_audio_map,
  	.num_dapm_routes	= ARRAY_SIZE(msm8916_wcd_digital_audio_map),
@@ -177,7 +184,7 @@ diff --git a/sound/soc/codecs/msm8916-wcd-digital.c b/sound/soc/codecs/msm8916-w
 +	struct msm8916_wcd_digital_priv *priv = dev_get_drvdata(dev);
 +
 +	regcache_cache_only(priv->regmap, true);
-+	clk_disable_unprepare(priv->mclk);
++	msm8916_wcd_digital_mclk_off(dev);
 +	clk_disable_unprepare(priv->ahbclk);
 +	return 0;
 +}
@@ -214,7 +221,7 @@ diff --git a/sound/soc/codecs/msm8916-wcd-digital.c b/sound/soc/codecs/msm8916-w
  	int ret;
  
  	priv = devm_kzalloc(dev, sizeof(*priv), GFP_KERNEL);
-@@ -1181,12 +1302,6 @@
+@@ -1181,12 +1308,6 @@
  	if (IS_ERR(base))
  		return PTR_ERR(base);
  
@@ -227,7 +234,7 @@ diff --git a/sound/soc/codecs/msm8916-wcd-digital.c b/sound/soc/codecs/msm8916-w
  	ret = msm8916_wcd_digital_get_clks(pdev, priv);
  	if (ret < 0)
  		return ret;
-@@ -1203,16 +1318,35 @@
+@@ -1203,16 +1324,35 @@
  		goto err_clk;
  	}
  
@@ -264,7 +271,7 @@ diff --git a/sound/soc/codecs/msm8916-wcd-digital.c b/sound/soc/codecs/msm8916-w
  err_mclk:
  	clk_disable_unprepare(priv->mclk);
  err_clk:
-@@ -1222,10 +1356,8 @@
+@@ -1222,10 +1362,8 @@
  
  static void msm8916_wcd_digital_remove(struct platform_device *pdev)
  {
@@ -277,7 +284,7 @@ diff --git a/sound/soc/codecs/msm8916-wcd-digital.c b/sound/soc/codecs/msm8916-w
  }
  
  static const struct of_device_id msm8916_wcd_digital_match_table[] = {
-@@ -1239,6 +1371,7 @@
+@@ -1239,6 +1377,7 @@
  	.driver = {
  		   .name = "msm8916-wcd-digital-codec",
  		   .of_match_table = msm8916_wcd_digital_match_table,

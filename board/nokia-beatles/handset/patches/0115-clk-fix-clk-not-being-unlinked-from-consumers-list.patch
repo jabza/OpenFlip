@@ -1,0 +1,36 @@
+From: Nuno Sá <nuno.sa@analog.com>
+Date: Wed, 10 Jul 2024 10:40:35 +0200
+Subject: [PATCH] clk: Fix clk not being unlinked from consumers list
+
+When a clk_hw is registered we add a struct clk handle to it's
+consumers list. This handle is created in '__clk_register()' per the
+'alloc_clk()' call.
+
+As such, we need to remove this handle when unregistering the
+clk_hw. This can actually lead to a use after free if a provider gets
+removed before a consumer. When removing the consumer, '__clk_put()' is
+called and that will do 'hlist_del(&clk->clks_node)' which will touch in
+already freed memory.
+
+Fixes: 1df4046a93e0 ("clk: Combine __clk_get() and __clk_create_clk()")
+Signed-off-by: Nuno Sá <nuno.sa@analog.com>
+Signed-off-by: Stephen Boyd <sboyd@kernel.org>
+Source: https://lore.kernel.org/r/20240815005520.1192374-2-sboyd@kernel.org
+Linux 6.18.71 doesn't have it. On the Nokia 2720 Flip every stop of the modem
+takes away the clock that the codec holds. The write then hits a freed piece of
+64 bytes at byte 32, which is where the allocator keeps its pointer to the next
+free piece. Later the kernel handed out memory that was in use: a page dump in
+free_large_kmalloc(), and a panic in refill_obj_stock() some minutes later.
+---
+diff --git a/drivers/clk/clk.c b/drivers/clk/clk.c
+--- a/drivers/clk/clk.c
++++ b/drivers/clk/clk.c
+@@ -4610,6 +4610,8 @@
+ 	if (clk->core->protect_count)
+ 		pr_warn("%s: unregistering protected clock: %s\n",
+ 					__func__, clk->core->name);
++
++	clk_core_unlink_consumer(clk);
+ 	clk_prepare_unlock();
+ 
+ 	kref_put(&clk->core->ref, __clk_release);
