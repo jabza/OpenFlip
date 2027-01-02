@@ -1,0 +1,15 @@
+# Gallery and PDF ask here for a picture or a page. See docs/media.md.
+[Unit]
+Description=OpenFlip pictures and PDF pages socket
+
+[Socket]
+ListenSequentialPacket=/run/openflip-media.sock
+SocketMode=0600
+Accept=yes
+# The last one may still be ending when the next one is asked for.
+MaxConnections=2
+Backlog=2
+RemoveOnStop=yes
+
+[Install]
+WantedBy=sockets.target

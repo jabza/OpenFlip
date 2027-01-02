@@ -5,6 +5,7 @@
 #include "home.h"
 #include "lang.h"
 #include "lock.h"
+#include "media.h"
 #include "networks.h"
 #include "notices.h"
 #include "platform.h"
@@ -54,7 +55,7 @@ void os_init(void)
     timer_load();
 }
 
-static char place[PHONE_NUMBER];
+static char place[MEDIA_PATH]; // A file is the longest
 void app_go(const struct app *app) { requested = app; }
 void app_show(const char *tool, const char *arg)
 {
@@ -445,7 +446,7 @@ bool os_noted(void) { return strip_h > 0; }
 static int note_bottom(const struct phone *s)
 {
     if (s->closed) return UI_COVER_H;
-    return s->page == APP && s->app[0] == &web_app && !s->call && !s->popup && !s->locked && web_app_tall() ? UI_H : UI_BOTTOM;
+    return s->page == APP && s->app[0] == &web_app && !s->call && !s->popup && !s->locked && web_app_tall() ? UI_H : ui_page_end();
 }
 
 static void draw_volume(const struct phone *s)
