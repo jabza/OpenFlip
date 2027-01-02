@@ -65,7 +65,12 @@ void timer_test(void)
     frame(&s, "timer-running", now);
     type(">");
     CHECK(left() == 150 * SECOND - 400);
-    type("o");
+    // The left softkey takes a minute off, but never the last one.
+    type("<");
+    CHECK(left() == 90 * SECOND - 400);
+    type("<");
+    CHECK(left() == 30 * SECOND - 400 && !os_key(&s, HS_LEFT_SOFT, now));
+    type(">>o");
     pass(10 * MINUTE);
     CHECK(!fake_wake && os_next(&s, now) == APP_IDLE);
     frame(&s, "timer-paused", now);

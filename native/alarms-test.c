@@ -69,7 +69,7 @@ static void days(void)
     set_clock(utc(1, 1, 23, 0));
     add("0630");
     CHECK(fake_wake == utc(1, 2, 6, 30) && ui_status.alarm);
-    press(&s, "rdo>bb", now);
+    press(&s, "<do>bb", now);
     CHECK(fake_wake == utc(1, 4, 6, 30));
     press(&s, "o", now);
     CHECK(!fake_wake && !ui_status.alarm);

@@ -119,6 +119,9 @@ bool phone_dialable(const char *number, char clean[PHONE_NUMBER])
     return n > (*clean == '+') && clean[n - 1] != '#';
 }
 
+int phone_letter(const char *text) { return letter(&text); }
+int phone_letter_key(int letter) { return key(letter); }
+
 int phone_name_order(const char *a, const char *b)
 {
     const char *x = a, *y = b;

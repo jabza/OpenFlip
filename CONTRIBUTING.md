@@ -22,7 +22,8 @@ OpenFlip is a [tool phone](README.md#philosophy). A change fits if it:
 1. Fork the repository and create a branch.
 2. Keep the change small, and add a test if behaviour changes.
 3. Run `make test` for the simulator. For native code, also run `make frames`. [Development and testing](docs/development.md) covers the setup.
-4. In the pull request, say what you tested and where: simulator, emulator or phone. For a visual change, add a screenshot.
+4. If you changed a text on a screen, run `python3 scripts/lang.py` and add the [translations](docs/interface-design.md#languages). A correction to one is welcome too. Edit `lang/*.po` and run the script.
+5. In the pull request, say what you tested and where: simulator, emulator or phone. For a visual change, add a screenshot.
 
 Update the docs in the same pull request. Say only what has been tested, and keep emulator results apart from phone results.
 

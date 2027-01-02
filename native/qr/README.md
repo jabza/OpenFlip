@@ -36,7 +36,11 @@ without a key, such as the admin password on some router labels, are skipped
 and never stored. A missing or unfamiliar security label is treated as WPA2.
 A refused code shows its reason, never its contents.
 The RAM client still requires RSN with PSK and CCMP. Hidden, open, enterprise
-and WPA3-only networks are unsupported.
+and WPA3-only networks are unsupported there.
+
+**Scan code** in Tools and **Scan QR code** in Settings, Wi-Fi join through the
+phone's own Wi-Fi service, so they also take open and hidden networks and names in any language
+(`qr_wifi_read_for` with `any`). WEP and company logins stay unsupported.
 
 ## Building and testing
 

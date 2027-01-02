@@ -1,6 +1,7 @@
 // The Bluetooth page: the switch, the owner's devices and what is nearby. It
 // looks for new ones only while it's open.
 #include "hardware.h"
+#include "lang.h"
 #include "networks.h"
 #include "ui.h"
 #include <stdio.h>
@@ -35,7 +36,7 @@ static void follow(int64_t now)
     if (!found && list.selected >= list.count) list.selected = list.count - 1;
     if (asked.until && now >= asked.until) {
         asked.until = 0;
-        note = "It didn't answer. Is it on and close by?";
+        note = N_("It didn't answer. Is it on and close by?");
         note_until = now + NOTE_MS;
     }
 }
@@ -44,12 +45,12 @@ const char *bluetooth_tag(void)
 {
     struct device_bluetooth all[MOST];
     static char name[33];
-    if (!on()) return "Off";
-    if (os_hardware.bluetooth == DEVICE_STARTING) return "Starting";
-    if (os_hardware.bluetooth == DEVICE_FAILED) return "Failed";
+    if (!on()) return T("Off");
+    if (os_hardware.bluetooth == DEVICE_STARTING) return T("Starting");
+    if (os_hardware.bluetooth == DEVICE_FAILED) return T("Failed");
     for (int i = 0, n = (int)device_bluetooth_list(os_device, all, MOST); i < n; ++i)
         if (all[i].connected) return memcpy(name, all[i].name, sizeof name);
-    return "On";
+    return T("On");
 }
 
 static void choose(int64_t now)
@@ -95,7 +96,7 @@ static void row(int i, struct ui_row *out, void *ctx)
     (void)ctx;
     const struct device_bluetooth *p = peer(i);
     if (!p) {
-        out->text = "Bluetooth";
+        out->text = T("Bluetooth");
         out->mark = on() ? UI_ON : UI_OFF;
         out->dim = radio_missing();
         return;
@@ -103,9 +104,9 @@ static void row(int i, struct ui_row *out, void *ctx)
     bool waits = asked.until && !strcmp(asked.address, p->address);
     out->text = *p->name ? p->name : p->address;
     out->strong = p->connected;
-    if (waits) out->tag = !p->paired ? "Pairing" : asked.connect ? "Connecting" : "Leaving";
+    if (waits) out->tag = !p->paired ? T("Pairing") : asked.connect ? T("Connecting") : T("Leaving");
     else if (p->connected) out->mark = UI_CHOSEN;
-    else out->tag = p->paired ? "Paired" : "New";
+    else out->tag = p->paired ? T("Paired") : T("New|device");
 }
 
 static void draw(int64_t now)
@@ -119,7 +120,7 @@ static void draw(int64_t now)
     }
     ui_list_draw(&list, 1, row, NULL);
     if (on() && list.count < 6)
-        ui_para(UI_PAD, UI_BOTTOM - 44, UI_W - 2*UI_PAD, UI_CENTRE, UI_SMALL, UI_MUTED, "Looking for devices. Switch yours to pairing.");
+        ui_para(UI_PAD, UI_BOTTOM - 44, UI_W - 2*UI_PAD, UI_CENTRE, UI_SMALL, UI_MUTED, T("Looking for devices. Switch yours to pairing."));
     ui_keys("Back", !p ? on() ? "Turn off" : "Turn on" : !p->paired ? "Pair" : p->connected ? "Disconnect" : "Connect",
             p && p->paired ? "Forget" : NULL);
     if (note && now < note_until) ui_note(note);
@@ -146,4 +147,4 @@ static void leave(void)
     looking = false;
 }
 
-const struct app bluetooth_app = { .name = "Bluetooth", .open = open, .close = leave, .key = key, .draw = draw, .next = next };
+const struct app bluetooth_app = { .name = N_("Bluetooth"), .open = open, .close = leave, .key = key, .draw = draw, .next = next };

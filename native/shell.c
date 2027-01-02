@@ -33,8 +33,10 @@ enum { TEST_SECONDS = 300, QUICK_SECONDS = 45, TRIAL_REMAINING = 999, REPORT_MAX
 #include "web/client.h"
 #ifdef OPENFLIP_WIFI
 #include "wifi-setup.h"
+#include "guide.h"
+#include "networks.h"
 #include "qr/scan.h"
-static struct scanner qr_tool;
+static struct scanner qr_tool, wifi_code;
 // The centre key freezes the visible view in RAM only. Release the sensor
 // during review and erase this copy on Back, a lid close or an interruption.
 enum { CAMERA_TOP = 28, CAMERA_HEIGHT = 256 };
@@ -77,6 +79,7 @@ static uint16_t *pixels; // ui_frame(), also the target of web frames
 
 #ifdef OPENFLIP_WIFI
 static void draw_scanner(void) { scan_content(&qr_tool, false); }
+static void tool_wifi(void *phone, const void *data, size_t size) { os_wifi_code(phone, data, size, os_now()); }
 #endif
 
 static bool scanner_open(const struct phone *s)
@@ -84,6 +87,25 @@ static bool scanner_open(const struct phone *s)
     const struct tool *t = tool_at(s->selection);
     return s->page == TOOL && !s->locked && t && t->kind == TOOL_QR;
 }
+
+#ifdef OPENFLIP_WIFI
+// Wi-Fi reads a code to join a network, in Settings and in the first start.
+static bool wifi_code_open(const struct phone *s)
+{
+    return s->page == APP && !s->locked && (s->app[0] == &wifi_app || s->app[0] == &guide_app) && wifi_scanning();
+}
+
+static void wifi_code_step(void)
+{
+    struct qr_result result = {0};
+    int found = wifi_code.camera ? qr_camera_step(wifi_code.camera, 0, &result) : -1;
+    if (found) {
+        scan_end(&wifi_code);
+        wifi_scanned(found > 0 ? result.data : NULL, result.length);
+    }
+    scan_clear(&result, sizeof result);
+}
+#endif
 
 // The camera and the scanner own a device, so their keys are handled here.
 static bool handle_key(struct phone *s, enum handset_key key, int64_t now)
@@ -490,6 +512,9 @@ static int session(bool trial, bool quick, bool lasting, const char *socket_path
         // The inner screen goes dark when nobody presses a key. A viewfinder and
         // a page that plays keep it on.
         bool busy = s.closed || os_urgent(&s) || page_keeps_lit(&s, asleep, now - last_press) || s.page == CAMERA || s.page == SPLASH || scanner_open(&s);
+#ifdef OPENFLIP_WIFI
+        busy |= wifi_code_open(&s);
+#endif
         if (busy) last_key = now;
         if (!asleep && now - last_key >= setting(SET_screen_off) * 1000LL) {
             if (handset_draw(NULL)) { result = 1; break; }
@@ -516,6 +541,9 @@ static int session(bool trial, bool quick, bool lasting, const char *socket_path
         bool scanning = visible && !s.closed && !s.call && scanner_open(&s);
         if (!scanning && qr_tool.status != SCAN_IDLE) scan_end(&qr_tool);
         if (scanning && qr_tool.status == SCAN_IDLE) scan_start(&qr_tool);
+        bool joining = visible && !s.closed && !os_urgent(&s) && wifi_code_open(&s);
+        if (!joining && wifi_code.status != SCAN_IDLE) scan_end(&wifi_code);
+        if (joining && wifi_code.status == SCAN_IDLE) scan_start(&wifi_code);
 #endif
         bool matrix = visible && os_rains(&s);
         if (!matrix) rain_start = -1;
@@ -530,7 +558,8 @@ static int session(bool trial, bool quick, bool lasting, const char *socket_path
             int64_t minute = wall_clock(now) / 60000;
 #ifdef OPENFLIP_WIFI
             if (viewfinder) camera_update();
-            if (scanning) scan_step(&qr_tool, false);
+            if (scanning) scan_step(&qr_tool, tool_wifi, &s);
+            if (joining) wifi_code_step();
 #endif
             if (animation && cached && minute == last_minute) os_rain(&s, now);
             else live_frame(&s, now);
@@ -538,6 +567,7 @@ static int session(bool trial, bool quick, bool lasting, const char *socket_path
             if (viewfinder && (camera.state == CAMERA_LIVE || camera.state == CAMERA_REVIEW))
                 memcpy(pixels + CAMERA_TOP * WIDTH, camera.frame, sizeof camera.frame);
             if (scanning) scan_preview(&qr_tool, pixels);
+            if (joining) scan_preview(&wifi_code, pixels);
 #endif
             cached = animation;
             last_minute = minute;
@@ -574,7 +604,7 @@ static int session(bool trial, bool quick, bool lasting, const char *socket_path
             if (animation) next_frame = now + OS_RAIN_MS;
 #ifdef OPENFLIP_WIFI
             else if (viewfinder && camera.source) next_frame = now + 66;
-            else if (scanning && qr_tool.camera) next_frame = now + 80;
+            else if ((scanning && qr_tool.camera) || (joining && wifi_code.camera)) next_frame = now + 80;
 #endif
             else if (s.page == SPLASH) next_frame = start + splash_next;
             else next_frame = os_next(&s, now); // Otherwise input or data changes redraw.
@@ -753,6 +783,7 @@ static int session(bool trial, bool quick, bool lasting, const char *socket_path
 #ifdef OPENFLIP_WIFI
     camera_reset();
     scan_end(&qr_tool);
+    scan_end(&wifi_code);
 #endif
     phone_close();
 #ifndef OPENFLIP_NO_SYSTEM_BUS
@@ -869,9 +900,16 @@ static void check_web(void)
     CHECK(web_say("k5 0", now) == WEB_SAME && web_say("k15", now) == WEB_SAME && web_say("k15 -1", now) == WEB_SAME);
     CHECK(KEY(HS_RIGHT_SOFT) && KEY(HS_RIGHT_SOFT) && !strcmp(web_got(), "t\b") && KEY(HS_LEFT_SOFT));
     CHECK(web_say("e", now) == WEB_SCREEN);
+    // OK on a thing that turns out to be a field, or opens one, starts writing there.
+    CHECK(!KEY(HS_OK) && *web_got() == HS_OK && web_say("et 40 60 0 0\n", now += 1500) == WEB_SCREEN && !web_app_tall());
+    CHECK(KEY(HS_LEFT_SOFT) && web_say("e", now) == WEB_SCREEN && !KEY(HS_DOWN) && *web_got() == HS_DOWN);
+    CHECK(web_say("et 40 60 0 0\n", now += 1500) == WEB_SCREEN && web_app_tall() && web_say("e", now) == WEB_SCREEN);
     // A number takes every press at once. The symbols hold the point and plus.
     CHECK(web_say("en 40 60 0 0\n", now += 500) == WEB_SCREEN && KEY(HS_OK) && !os_typing(&s));
     CHECK(KEY(HS_DIGIT_2) && !strcmp(web_got(), "t2") && KEY(HS_DIGIT_2) && !strcmp(web_got(), "t2"));
+    // It stays one when the page writes the number in its own way.
+    CHECK(web_say("en 40 60 4 0\n+2 2", now += 2000) == WEB_SCREEN && !*web_got());
+    CHECK(KEY(HS_DIGIT_7) && !strcmp(web_got(), "t7"));
     CHECK(KEY(HS_STAR) && KEY(HS_OK) && !strcmp(web_got(), "t.") && KEY(HS_LEFT_SOFT));
     CHECK(web_say("e", now) == WEB_SCREEN);
 

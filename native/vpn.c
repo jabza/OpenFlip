@@ -1,6 +1,7 @@
 // The VPN page: the tunnels, and which one is on. A new one is a WireGuard file
 // that the owner copied to the memory card.
 #include "hardware.h"
+#include "lang.h"
 #include "networks.h"
 #include "platform.h"
 #include "ui.h"
@@ -8,7 +9,6 @@
 #include <string.h>
 
 enum { MOST = 16, NOTE_MS = 3000, PATIENCE = 3000, FILE_SIZE = 4097 };
-#define HELP "Get a WireGuard file from your VPN provider, such as Proton, and copy it to the memory card."
 
 static enum { LIST, ADD, FORGET } page;
 static struct ui_list list, files;
@@ -43,9 +43,9 @@ static const struct device_vpn *chosen(void) { return list.selected < list.count
 
 const char *vpn_tag(void)
 {
-    if (os_hardware.vpn <= DEVICE_OFF) return "Off";
+    if (os_hardware.vpn <= DEVICE_OFF) return T("Off");
     return os_hardware.vpn == DEVICE_ONLINE || os_hardware.vpn == DEVICE_ON ? os_hardware.vpn_name :
-           os_hardware.vpn == DEVICE_FAILED ? "Failed" : "Connecting";
+           os_hardware.vpn == DEVICE_FAILED ? T("Failed") : T("Connecting");
 }
 
 static void find_files(void)
@@ -113,12 +113,12 @@ static void row(int i, struct ui_row *out, void *ctx)
 {
     (void)ctx;
     if (i == list.count - 1) {
-        out->text = "Add from card";
+        out->text = T("Add from card");
         return;
     }
     bool waits = tunnels[i].on && os_hardware.vpn != DEVICE_ONLINE && os_hardware.vpn != DEVICE_ON;
     out->text = tunnels[i].name;
-    if (waits) out->tag = os_hardware.vpn == DEVICE_FAILED ? "Failed" : "Connecting";
+    if (waits) out->tag = os_hardware.vpn == DEVICE_FAILED ? T("Failed") : T("Connecting");
     else out->mark = tunnels[i].on ? UI_ON : UI_OFF;
 }
 
@@ -138,16 +138,19 @@ static void draw(int64_t now)
         ui_confirm(UI_ICON_SHIELD, "Forget this VPN?", name);
         ui_keys("Back", "Forget", NULL);
     } else if (page == ADD && !files.count) {
-        ui_empty(UI_ICON_SHIELD, os_hardware.card == 0 ? "No memory card" : "No VPN file on the card", HELP);
+        ui_empty(UI_ICON_SHIELD, os_hardware.card == 0 ? "No memory card" : "No VPN file on the card",
+                 T("Get a WireGuard file from your VPN provider, such as Proton, and copy it to the memory card."));
         ui_keys("Back", NULL, NULL);
     } else if (page == ADD) {
-        ui_title("Add VPN");
+        ui_title(T("Add VPN"));
         ui_list_draw(&files, 1, file_row, NULL);
         ui_keys("Back", "Add", NULL);
     } else {
         ui_list_draw(&list, 1, row, NULL);
-        int w = UI_W - 2*UI_PAD, h = ui_para_height(w, UI_SMALL, HELP);
-        if (list.count == 1) ui_para(UI_PAD, UI_BOTTOM - h - 12, w, UI_LEFT, UI_SMALL, UI_MUTED, HELP);
+        int w = UI_W - 2*UI_PAD, h = ui_para_height(w, UI_SMALL,
+                 T("Get a WireGuard file from your VPN provider, such as Proton, and copy it to the memory card."));
+        if (list.count == 1) ui_para(UI_PAD, UI_BOTTOM - h - 12, w, UI_LEFT, UI_SMALL, UI_MUTED,
+                 T("Get a WireGuard file from your VPN provider, such as Proton, and copy it to the memory card."));
         if (note && now < note_until) ui_note(note);
         ui_keys("Back", !v ? "Add" : v->on ? "Turn off" : "Turn on", v ? "Forget" : NULL);
     }
@@ -168,4 +171,4 @@ static void open(int64_t now)
     added_until = 0;
 }
 
-const struct app vpn_app = { .name = "VPN", .open = open, .key = key, .draw = draw, .next = next };
+const struct app vpn_app = { .name = N_("VPN"), .open = open, .key = key, .draw = draw, .next = next };
