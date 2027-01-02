@@ -152,7 +152,9 @@ A script of a page can run for many seconds, and nothing else happens in the pag
 
 ### Reading
 
-An article has a link in every line, and Down went to each of them: 60 presses for seven screens of Wikipedia's article on Linux. So in running text Up and Down turn a page, 85 % of a screen, and Left and Right go through the links, also over the edge of the screen. A paragraph counts as such with 200 letters outside its links, on any site. Only the innermost block counts, so a list of results or comments is still a list. Headings, buttons and short lines still take Up and Down. Seven screens of that article are eight presses now.
+An article has a link in every line, and Down went to each of them: 60 presses for seven screens of Wikipedia's article on Linux. So in running text Up and Down turn a page, 85 % of a screen, and Left and Right go through the links, also over the edge of the screen. A paragraph counts as such with 200 letters outside its links, on any site. Only the innermost block counts, so a list of results or comments is still a list. Headings, buttons and short lines still take Up and Down. Seven screens of that article are eight presses now. Left and Right scroll only as far as the next link needs, with a fifth of the screen after it. What a page scrolls or covers loses its highlight, and the next arrow starts from what is on the screen.
+
+A key looks at every link of a page. With the 3,900 of a long article that took 100 ms on a PC slowed down ten times. So the script remembers for five seconds what was more than three screens away, and a key takes 33 ms there.
 
 Wikipedia and Browser's search have a style for this screen. An article shows no numbers of footnotes, and the pictures in the box about a city or a person fit. They were cut off at the right edge. A search starts with its first result, without advertising, and each result is one stop instead of three. The search page's own style came from a second server, and the page stayed white until it was there. It is left out now, and so are the small pictures: one request instead of ten. A wide table moves sideways with 4 and 6.
 

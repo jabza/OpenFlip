@@ -207,6 +207,43 @@ const filler = '<p style="height:900px">Text</p>';
   assert.equal(await go('dd'), 'a b');
   await top(`<div style="--openflip-keys:read"><p>Some ${short("a")}</p><p>More ${short("b")}</p></div>${filler}${filler}`);
   assert.equal(await go('rrdl'), 'a b scrolled -');
+  // Such a link comes in at the edge, with a line or two after it, so that what was being read stays in sight.
+  await top(`${text('a')}${text('b')}${text('c')}${filler}`);
+  const turn = by => page.evaluate(by => {
+    const before = scrollY;
+    openflip.move(by, 0);
+    const e = document.querySelector('[data-keypad]'), r = e.getBoundingClientRect();
+    return [e.id, Math.sign(scrollY - before), Math.round(by * (by > 0 ? innerHeight - r.bottom : -r.top) / innerHeight * 10)];
+  }, by);
+  await page.evaluate(() => scrollTo(0, 0));
+  assert.equal(await go('r'), 'a');
+  assert.deepEqual(await turn(1), ['b', 1, 2]);
+  await page.evaluate(() => scrollTo(0, b.getBoundingClientRect().top + scrollY - 20));
+  assert.deepEqual(await turn(-1), ['a', -1, 2]);
+
+  // What was scrolled out of its box isn't highlighted any more, and OK doesn't tap it. The box lies in one that
+  // would take a tap in its place, as where YouTube asks about cookies.
+  await load(`<div style="position:fixed;inset:0"><div style="height:140px"></div><div id=box style="height:150px;overflow:auto"><button id=a></button>${filler}<button id=b></button></div></div>`);
+  assert.equal(await go('dd'), 'a scrolled');
+  assert.deepEqual(await page.evaluate(() => [document.querySelector('[data-keypad]'), openflip.target()]), [null, '']);
+
+  // A long page has a great many links, and each key only asks where the near ones are. One that comes nearer is
+  // found, as in a menu that waits far above the page.
+  await load(`<button id=a onclick="menu.style.top='60px'"></button><div id=menu style="position:absolute;top:-9999px;left:210px"><button id=m style="width:90px"></button></div>${'<a href="#x">link</a>'.repeat(900)}`);
+  const asked = () => page.evaluate(() => {
+    const { getBoundingClientRect: get } = Element.prototype;
+    let count = 0;
+    Element.prototype.getBoundingClientRect = function () { ++count; return get.call(this); };
+    openflip.move(0, 1);
+    Element.prototype.getBoundingClientRect = get;
+    return count;
+  });
+  assert.ok(await asked() > 900);
+  assert.ok(await asked() < 300);
+  assert.equal(await go('u'), 'a');
+  await tap();
+  assert.equal(await go('dr'), 'link m');
+
   // A list isn't running text because each of its rows holds a long one: what was found, comments, or an old page
   // that lies in one cell of a table. And many links in one text are counted once.
   const long = 'Words about it. '.repeat(14);

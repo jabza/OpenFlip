@@ -36,6 +36,17 @@
         return best && best.width >= 4 && best.height >= 4 ? best : null;
     }
 
+    // True if e has been scrolled out of a box that is inside of outer, so that it can't be seen at this point.
+    function cut(e, outer, x, y) {
+        for (const p of up(parent(e))) {
+            if (p === outer) return false;
+            if (getComputedStyle(p).overflow === "visible") continue;
+            const r = p.getBoundingClientRect();
+            if (x < r.left || x > r.right || y < r.top || y > r.bottom) return true;
+        }
+        return false;
+    }
+
     // A point where a tap reaches e, or null if something else is on top of it.
     function point(e, r = box(e)) {
         if (!r) return null;
@@ -50,7 +61,7 @@
             if (holds(e, hit) || hit.control === e || e.control && hit === e.control) return { x, y };
             // The row around it takes the tap, as with a fade drawn over a strip
             // of tabs. Nothing covers it, but it needs a click of its own.
-            if (holds(hit, e)) near = { x, y, click: true };
+            if (holds(hit, e) && !cut(e, hit, x, y)) near = { x, y, click: true };
         }
         return near;
     }
@@ -159,14 +170,29 @@
         return roots;
     }
 
+    // A long article has thousands of links, and to ask each for its place takes most of the time of a key. So what was
+    // three screens away isn't asked again for a while, unless the page moved by more than one of them or changed.
+    let far = new WeakSet(), known = {};
+    addEventListener("scroll", e => { if (e.target !== document) known = {}; }, { capture: true, passive: true });
+    function distant() {
+        const { scrollTop: top, scrollHeight: height } = document.scrollingElement;
+        if (height !== known.height || counted !== known.counted || Math.abs(top - known.top) > innerHeight || now() > known.until) {
+            far = new WeakSet();
+            known = { top, height, counted, until: now() + 5000 };
+        }
+        return far;
+    }
+
     // What can be tapped, each with its box, no further than ahead from the screen.
     // Null for what is there but can't be used.
     function controls(ahead) {
-        const found = new Map();
-        for (const root of trees()) for (const e of root.querySelectorAll(CONTROLS)) {
+        const found = new Map(), roots = trees(), skip = distant(), away = innerHeight * 3;
+        for (const root of roots) for (const e of root.querySelectorAll(CONTROLS)) {
+            if (skip.has(e)) continue;
             // Ask for the place of a thing in a closed section, and WebKit lays all of it out.
             if (!e.checkVisibility()) continue;
             const whole = e.getBoundingClientRect();
+            if (whole.bottom < -away || whole.top > innerHeight + away) skip.add(e);
             if (whole.right <= 0 || whole.left >= innerWidth || whole.bottom <= -ahead || whole.top >= innerHeight + ahead) continue;
             const r = box(e);
             if (r) found.set(e, usable(e) ? r : null);
@@ -293,11 +319,22 @@
         return text >= TEXT;
     }
 
+    // Brings in the next such link with a line or two after it. In the middle of the screen the line that was being
+    // read would be gone.
+    function roll(e, by) {
+        const r = box(e), list = !whole(e, r) && scroller(e, by), room = innerHeight / 5;
+        if (list) {
+            note(list);
+            list.scrollBy({ top: by > 0 ? Math.max(0, r.bottom + room - innerHeight) : Math.min(0, r.top - room), behavior: "instant" });
+        }
+        return reveal(e);
+    }
+
     // The next one of those in the order of the page, up to a screen away. From nowhere, the first or the last in view.
     function turn(by) {
         const links = all(controls(innerHeight)).filter(({ e }) => reads(e)).map(({ e }) => e);
         const at = links.indexOf(current), from = by > 0 ? at + 1 : (at < 0 ? links.length : at) - 1;
-        for (let i = from; i >= 0 && i < links.length; i += by) if (at < 0 ? whole(links[i]) : reveal(links[i])) return choose(links[i]);
+        for (let i = from; i >= 0 && i < links.length; i += by) if (at < 0 ? whole(links[i]) : roll(links[i], by)) return choose(links[i]);
         return false;
     }
 
@@ -368,7 +405,8 @@
         if (list) {
             note(list);
             list.scrollBy({ top: dy * (list === page ? innerHeight : list.clientHeight) * (read ? READ : STEP), behavior: "instant" });
-            if (read) mark(null);
+            // What went out of sight isn't what the next key goes on from, nor what OK opens.
+            if (read || current && !point(current)) mark(null);
             last = null;
             area = list === page ? null : list;
             return true;
@@ -420,6 +458,7 @@
         settle();
         if (!inside && !current && filled()) return locate();
         if (inside || !current?.isConnected) return "";
+        known = {};
         const p = point(current);
         if (p?.click) current.click();
         else if (p) tapped = new Promise(done => {
