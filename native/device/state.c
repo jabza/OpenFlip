@@ -124,6 +124,13 @@ int file_write(const char *path, const void *data, size_t size, unsigned group, 
     return error;
 }
 
+/* systemd-networkd reads as a user of its own, and this service's umask keeps
+ * others out of what it makes. networkd then goes on without a word. */
+void public_dir(const char *path)
+{
+    if (!mkdir(path, 0755)) chmod(path, 0755);
+}
+
 ssize_t file_read(const char *path, char *out, size_t size)
 {
     *out = 0;

@@ -22,7 +22,6 @@ static const struct tool native[] = {
     APP_TOOL("timer", TIMER, timer_app),
     APP_TOOL("gallery", GALLERY, gallery_app),
     APP_TOOL("pdf", TEXT, pdf_app),
-    APP_TOOL("torch", TORCH, torch_app),
     APP_TOOL("hue", BRIGHTNESS, hue_app),
     APP_TOOL("settings", SETTINGS, settings_app),
     { .id = "browser", .name = N_("Browser"), .icon = UI_ICON_BROWSER, .kind = TOOL_BROWSER },
@@ -36,7 +35,7 @@ static const struct tool native[] = {
 static const char *const order[] = {
     "phone", "messages", "mail", "contacts", "calendar", "alarms", "timer", "calculator",
     "maps", "uber", "browser", "wikipedia", "youtube", "pdf", "spotify",
-    "camera", "gallery", "qr", "torch", "hue"
+    "camera", "gallery", "qr", "hue"
 };
 static struct tool tools[COUNT(native) + COUNT(web_tools)];
 static int count;

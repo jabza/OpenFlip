@@ -119,7 +119,7 @@ enum mail_trouble sync_try(struct sync *s)
     sync_close(s);
     enum mail_trouble why = sign_in(s);
     if (why != MAIL_FINE) return why;
-    switch (smtp_send(s->smtp, s->user, s->secret, s->address, "", NULL, 0)) {
+    switch (smtp_send(s->smtp, s->user, s->secret, NULL)) {
     case SMTP_SENT: return MAIL_FINE;
     case SMTP_SIGN_IN: return MAIL_SIGN_IN;
     default: return MAIL_REFUSED;
@@ -878,7 +878,7 @@ enum mail_trouble sync_send(struct sync *s, int64_t id)
     store_done(db, q);
 
     enum mail_trouble why = MAIL_FINE;
-    struct text text = {0}, out = {0};
+    struct text text = {0};
     struct mime_mail m = { .from_name = s->name, .from = s->address, .to = d->to, .subject = d->subject, .id = message, .reply_to_id = parent,
                            .references = before, .when = (int64_t)time(NULL), .calendar = *calendar ? calendar : NULL, .method = "REPLY" };
     text_put(&text, d->text);
@@ -910,14 +910,11 @@ enum mail_trouble sync_send(struct sync *s, int64_t id)
     m.text = text.data ? text.data : "";
     size_t whole = 0;
     for (int i = 0; i < m.file_count; ++i) whole += m.files[i].size;
-    if (whole > SEND_MOST) missing = true;                // Before it takes the memory for it
+    if (whole > SEND_MOST) missing = true;
     enum smtp_result did = SMTP_LATER;
     if (missing) did = SMTP_NEVER;
     else if (why == MAIL_FINE) {
-        mime_write(&out, &m);
-        unload(&m);
-        m.file_count = 0;
-        did = out.bad || out.size > SEND_MOST * 4 / 3 ? SMTP_NEVER : smtp_send(s->smtp, s->user, s->secret, s->address, d->to, out.data, out.size);
+        did = text.bad ? SMTP_LATER : smtp_send(s->smtp, s->user, s->secret, &m);
     }
     why = did == SMTP_SIGN_IN ? MAIL_SIGN_IN : did == SMTP_LATER ? MAIL_OFFLINE : MAIL_FINE;
     if (did == SMTP_SENT) {
@@ -932,13 +929,12 @@ enum mail_trouble sync_send(struct sync *s, int64_t id)
         char sent[300];
         // Google puts it there by itself.
         if (s->kind != MAIL_GOOGLE && sync_join(s) == MAIL_FINE && remote_folder(s, MAIL_SENT, sent, sizeof sent))
-            result(s, imap_append(&s->imap, sent, out.data, out.size));
+            result(s, imap_append(&s->imap, sent, &m));
     } else {
         // It isn't sent again by itself if it may have arrived.
         store_run(db, "UPDATE drafts SET state=? WHERE id=?", "ii", (int64_t)(did == SMTP_NEVER || did == SMTP_UNSURE ? MAIL_FAILED : MAIL_WAITING), id);
     }
     text_free(&text);
-    text_free(&out);
     unload(&m);
     free(d);
     return why;

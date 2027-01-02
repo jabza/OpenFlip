@@ -1,7 +1,7 @@
 // Made by scripts/lang.py from lang/*.po. Don't edit.
 #include "lang-words.h"
 
-const int lang_words = 933;
+const int lang_words = 932;
 const char *const lang_keys[] = {
     " %d day",
     " %d days",
@@ -836,7 +836,6 @@ const char *const lang_keys[] = {
     "Top left",
     "Top left: full screen",
     "Top, end",
-    "Torch",
     "Toronto",
     "To|mail",
     "To|place",
@@ -1771,7 +1770,6 @@ static const char *const de[] = {
     "Links oben",
     "Links oben: Vollbild",
     "Anfang, Ende",
-    "Taschenlampe",
     NULL,
     "An",
     "Nach",
@@ -2706,7 +2704,6 @@ static const char *const es[] = {
     "Arriba izq.",
     "Arriba izq.: en grande",
     "Inicio, final",
-    "Linterna",
     NULL,
     "Para",
     "Hasta",
@@ -3641,7 +3638,6 @@ static const char *const fr[] = {
     "Haut gauche",
     "Haut gauche : plein écran",
     "Début, fin",
-    "Lampe torche",
     NULL,
     "À",
     "Arrivée",
@@ -4576,7 +4572,6 @@ static const char *const it[] = {
     "Alto sin.",
     "Alto sin.: schermo intero",
     "Inizio, fine",
-    "Torcia",
     NULL,
     "A",
     "A",
@@ -5511,7 +5506,6 @@ static const char *const nl[] = {
     "Linksboven",
     "Linksboven: volledig scherm",
     "Begin, eind",
-    "Zaklamp",
     NULL,
     "Aan",
     "Naar",
@@ -6446,7 +6440,6 @@ static const char *const pl[] = {
     "Lewy górny",
     "Lewy górny: pełny ekran",
     "Początek, koniec",
-    "Latarka",
     NULL,
     "Do",
     "Dokąd",
@@ -7381,7 +7374,6 @@ static const char *const pt[] = {
     "Cima esq.",
     "Cima esq.: ecrã inteiro",
     "Início, fim",
-    "Lanterna",
     NULL,
     "Para",
     "Para",

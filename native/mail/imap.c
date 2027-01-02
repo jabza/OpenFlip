@@ -193,13 +193,16 @@ char *imap_quote(char *out, size_t size, const char *name)
     return out;
 }
 
-enum imap_result imap_append(struct imap *m, const char *folder, const char *mail, size_t size)
+static bool send_on(void *ctx, const char *bytes, size_t size) { return wire_send(ctx, bytes, size); }
+enum imap_result imap_append(struct imap *m, const char *folder, const struct mime_mail *mail)
 {
     char name[300];
+    size_t size = mime_size(mail);
+    if (!size) return IMAP_NO;
     if (!wire_say(&m->wire, "A%d APPEND %s (\\Seen) {%zu}", ++m->tag, imap_quote(name, sizeof name, folder), size)) return IMAP_LOST;
     do if (!receive(m)) return IMAP_LOST; while (*m->line.data == '*');
     if (*m->line.data != '+') return IMAP_NO;
-    return wire_send(&m->wire, mail, size) && wire_send(&m->wire, "\r\n", 2) ? finish(m, NULL, NULL) : IMAP_LOST;
+    return mime_write(mail, send_on, &m->wire) && wire_send(&m->wire, "\r\n", 2) ? finish(m, NULL, NULL) : IMAP_LOST;
 }
 
 static void can(struct imap *m, const struct node *n, void *ctx)

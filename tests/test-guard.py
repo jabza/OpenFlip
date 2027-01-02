@@ -17,14 +17,17 @@ case $uv in -) rm -f gauge ;; *) echo "$uv" > gauge ;; esac
 
 
 class Guard(unittest.TestCase):
-    def run_it(self, plan):
+    def run_it(self, plan, long=False):
         """When it ended the test, by the made-up clock, or None."""
         with tempfile.TemporaryDirectory(prefix="openflip-guard-") as folder:
             folder = Path(folder)
             (folder / "uptime").write_text("20.00 0.00\n")
             (folder / "gauge").write_text("3900000\n")
             (folder / "plan").write_text("".join(f"{up} {uv}\n" for up, uv in plan))
-            for name, text in (("sleep", SLEEP), ("systemctl", "#!/bin/sh\ncp uptime ended\n"),
+            if long:
+                (folder / "long").touch()
+                (folder / "charger").write_text("force-discharge\n")
+            for name, text in (("sleep", SLEEP), ("systemctl", "#!/bin/sh\n! grep -qs force charger || exit\ncp uptime ended\n"),
                                ("reboot", "#!/bin/sh\nexec kill -9 $PPID\n")):
                 (folder / name).write_text(text)
                 (folder / name).chmod(0o755)
@@ -34,14 +37,22 @@ class Guard(unittest.TestCase):
             (folder / "guard").write_text(text.replace("/dev/kmsg", "/dev/null"))
             subprocess.run(["sh", "guard"], cwd=folder, timeout=60, check=False, capture_output=True,
                            env=dict(os.environ, PATH=f"{folder}:{os.environ['PATH']}", OPENFLIP_GAUGE="gauge",
-                                    OPENFLIP_UPTIME="uptime", OPENFLIP_CONSOLE="/dev/null"))
+                                    OPENFLIP_UPTIME="uptime", OPENFLIP_CONSOLE="/dev/null", OPENFLIP_LONG="long",
+                                    OPENFLIP_CHARGER="charger"))
             ended = folder / "ended"
+            if long:
+                self.assertEqual((folder / "charger").read_text(), "auto\n" if ended.exists() else "force-discharge\n")
+            self.assertEqual((folder / "charger").exists(), long)
             return int(ended.read_text().split(".")[0]) if ended.exists() else None
 
     def test_time(self):
         self.assertIsNone(self.run_it([(up, 3900000) for up in range(22, 599, 10)]))
         self.assertEqual(self.run_it([(up, 3900000) for up in range(22, 700, 10)]), 602)
         self.assertEqual(self.run_it([(30, 3900000), (4000, "-"), (4002, "-")]), 4000)
+
+    def test_four_hours_for_the_battery_test(self):
+        self.assertEqual(self.run_it([(up, 3900000) for up in range(600, 15000, 600)], long=True), 14400)
+        self.assertEqual(self.run_it([(up, 3399000) for up in range(600, 15000, 600)], long=True), 1800)
 
     def test_battery(self):
         self.assertEqual(self.run_it([(22, 4406000), (24, 4406000), (26, 4406000), (28, 4406000)]), 26)

@@ -93,7 +93,7 @@ Large text in Settings, Display works in all three. Colours are named by their j
 
 ## First start
 
-A new phone asks for its language first. Then it offers the mobile network, Wi-Fi, a city for the clock and a PIN, one page each. Every page but the first can be skipped or changed later in Settings, and Call works all the time. What can go on by itself does: a page that is already answered says so.
+A new phone asks for its language first. Then it offers the mobile network, Wi-Fi, a city for the clock and a PIN, one page each. The right softkey always goes on: it says Next, or Skip or Not now while the page is unanswered, and Start at the end. The centre key does what the page is about, such as Turn on, Choose or Change. Every page but the first can be skipped or changed later in Settings, and Call works all the time. What can go on by itself does: a page that is already answered says so.
 
 ## Languages
 

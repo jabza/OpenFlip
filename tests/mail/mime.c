@@ -32,6 +32,8 @@ static const char *plain(const char *in)
     mime_plain(&out, in, strlen(in), keep, NULL);
     return out.data;
 }
+static bool take(void *ctx, const char *bytes, size_t size) { text_add(ctx, bytes, size); return true; }
+static bool refuse(void *ctx, const char *bytes, size_t size) { (void)bytes, (void)size; ++*(int *)ctx; return false; }
 static const char *header(const char *in)
 {
     static char out[100];
@@ -141,7 +143,12 @@ int main(int argc, char **argv)
             .text = "Grüße\nzwei\n.\n", .id = "<1@example.com>", .reply_to_id = "<0@example.net>", .references = "<a@example.net>",
             .when = 1798869600, .file_count = 1, .files = { { "Öl 1.jpg", "image/jpeg", "\xff\xd8\x00\x01", 4 } }
         };
-        mime_write(&out, &m);
+        if (!mime_write(&m, take, &out) || mime_size(&m) != out.size) ++failed;
+        // Nothing more is made once nobody takes it.
+        static char large[1 << 20];
+        int asked = 0;
+        m.files[0].data = large, m.files[0].size = sizeof large;
+        if (mime_write(&m, refuse, &asked) || asked != 1) ++failed;
         fwrite(out.data, 1, out.size, stdout);
         text_free(&out);
         return failed != 0;

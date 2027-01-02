@@ -429,7 +429,7 @@ msgstr "Automática"
 msgid "Azores"
 msgstr "Açores"
 
-#: bluetooth.c guide.c networks.c notices.c os.c settings-ui.c tools/alarms.c tools/calculator.c tools/calendar.c tools/contacts.c tools/dialler.c tools/gallery.c tools/hue.c tools/lookup.c tools/mail-accounts.c tools/mail-write.c tools/mail.c tools/messages.c tools/pdf.c tools/places.c tools/recents.c tools/timer.c tools/torch.c vpn.c web/app.c
+#: bluetooth.c guide.c networks.c notices.c os.c settings-ui.c tools/alarms.c tools/calculator.c tools/calendar.c tools/contacts.c tools/dialler.c tools/gallery.c tools/hue.c tools/lookup.c tools/mail-accounts.c tools/mail-write.c tools/mail.c tools/messages.c tools/pdf.c tools/places.c tools/recents.c tools/timer.c vpn.c web/app.c
 msgid "Back"
 msgstr "Voltar"
 
@@ -1868,7 +1868,7 @@ msgctxt "device"
 msgid "New"
 msgstr "Novo"
 
-#: guide.c networks.c settings-ui.c tools/calendar.c tools/contacts.c tools/mail-accounts.c tools/mail-write.c
+#: guide.c networks.c tools/calendar.c tools/contacts.c tools/mail-accounts.c tools/mail-write.c
 msgid "Next"
 msgstr "Seguinte"
 
@@ -2049,7 +2049,7 @@ msgstr "Não permitido"
 msgid "Not available"
 msgstr "Indisponível"
 
-#: hardware.c settings-ui.c tools/torch.c
+#: hardware.c settings-ui.c
 msgid "Not available yet"
 msgstr "Ainda não disponível"
 
@@ -2142,7 +2142,7 @@ msgctxt "account"
 msgid "Off"
 msgstr "Desligada"
 
-#: tools/hue.c tools/torch.c
+#: tools/hue.c
 msgctxt "light"
 msgid "Off"
 msgstr "Desligada"
@@ -2187,7 +2187,7 @@ msgstr "Só letras sem acento"
 msgid "Only this time. The others stay."
 msgstr "Só desta vez. Os outros ficam."
 
-#: tools/hue.c tools/torch.c
+#: tools/hue.c
 msgctxt "light"
 msgid "On"
 msgstr "Ligada"
@@ -3377,10 +3377,6 @@ msgstr "Cima esq.: ecrã inteiro"
 msgid "Top, end"
 msgstr "Início, fim"
 
-#: tools/torch.c
-msgid "Torch"
-msgstr "Lanterna"
-
 #: zones.h
 msgid "Toronto"
 msgstr ""
@@ -3448,11 +3444,11 @@ msgstr "Desligue primeiro o modo de voo"
 msgid "Turn mobile data on first"
 msgstr "Ligue primeiro os dados móveis"
 
-#: bluetooth.c networks.c settings-ui.c tools/alarms.c tools/hue.c tools/torch.c vpn.c
+#: bluetooth.c networks.c settings-ui.c tools/alarms.c tools/hue.c vpn.c
 msgid "Turn off"
 msgstr "Desligar"
 
-#: bluetooth.c guide.c networks.c settings-ui.c tools/alarms.c tools/hue.c tools/torch.c vpn.c
+#: bluetooth.c guide.c networks.c settings-ui.c tools/alarms.c tools/hue.c vpn.c
 msgid "Turn on"
 msgstr "Ligar"
 
