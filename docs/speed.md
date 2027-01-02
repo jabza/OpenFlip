@@ -11,7 +11,7 @@ Run [openflip-speed](#measure-it) before and after a change.
 
 | Part | Setting | Why |
 | --- | --- | --- |
-| Processor | At least 799 MHz while a screen is lit, free while dark ([lights.c](../native/device/lights.c)) | From its idle 100 MHz the kernel needs about 0.1 s, as calculated, to reach that speed after a key. All steps up to 998 MHz run at one voltage, so the slow ones save little |
+| Processor | At least 998 MHz while a screen is lit, free while dark ([lights.c](../native/device/lights.c)) | From its idle 100 MHz the kernel needed 29 ms on the phone to reach full speed after a rest, and 71 at worst. All steps up to 998 MHz run at one voltage, so the slow ones save little. The first version said 799 |
 | Memory | Follows the processor: each speed asks for its own memory bandwidth | 19 MHz at the slowest step and 533 MHz at 998 MHz and above. A processor held at its slowest also has the slowest memory |
 | Kernel's tick | 250 a second instead of 100 | A waiting program gets a busy processor after 4 ms instead of 10 |
 | Screen's bus | 40 MHz instead of 25, `screen_hz` and `screen_hz_bright` ([why](#the-screens-bus)) | At 25 MHz a full picture takes 49 ms, so more than 20 a second can't be shown |
@@ -121,7 +121,7 @@ memory and the later start of a part. `openflip-speed` from the phone's cable co
 | What | Result |
 | --- | --- |
 | Clock | 1,251 MHz |
-| To full speed after a rest | 29 ms, 71 at worst. 42 and 74 without our lower limit |
+| To nine tenths of full speed after a rest | 29 ms, 71 at worst. With our first lower limit of 799 MHz 42 and 74, so that limit only helps with the way there |
 | Memory | 515 MiB/s to copy, 2,825 to fill, 149 ns for one random read |
 | Compressed memory | 107 µs to put 4 KiB away, 36 µs to get them back |
 | Camera's view | 15.7 pictures a second, 71 ms between two at worst |

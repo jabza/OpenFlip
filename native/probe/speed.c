@@ -146,7 +146,7 @@ static void processor(void)
     if (!text(POLICY "cpuinfo_min_freq", low, sizeof low)) return;
     /* The device service's two settings, screen dark and screen lit. */
     if (borrow(POLICY "scaling_min_freq", atol(low))) wake("full speed after a rest", full);
-    if (borrow(POLICY "scaling_min_freq", 790000)) wake("the same, 790000 lowest", full);
+    if (borrow(POLICY "scaling_min_freq", 990000)) wake("the same, 990000 lowest", full);
     give_back();
 }
 

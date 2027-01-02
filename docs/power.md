@@ -61,7 +61,7 @@ the modem did not end the sleep. Both are in `0102`.
 
 * The `schedutil` governor picks between 100 MHz and 1267 MHz. The phone's fuses
   decide how much of that this chip may use.
-* While a screen is lit, [openflip-device](device-service.md) holds it at 799 MHz or
+* While a screen is lit, [openflip-device](device-service.md) holds it at 998 MHz or
   more, so that a key finds the phone awake. [Speed](speed.md) says why.
 * A processor without work switches itself off after about 1.3 ms.
 * Ten seconds after start the buses drop from full speed to what is asked for
