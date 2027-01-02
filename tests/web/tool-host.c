@@ -448,11 +448,13 @@ static void protocol(void)
 static void waiting(void)
 {
     enum { MIB = 1024 };
-    assert(may_wait(150 * MIB * MIB, 128 * MIB, 0) && !may_wait(160 * MIB * MIB, 128 * MIB, 0));
-    assert(!may_wait(150 * MIB * MIB, 127 * MIB, 0) && !may_wait(0, 200 * MIB, 200 * MIB));
+    assert(may_wait(150 * MIB * MIB, 128 * MIB, 0, false) && !may_wait(160 * MIB * MIB, 128 * MIB, 0, false));
+    assert(!may_wait(150 * MIB * MIB, 127 * MIB, 0, false) && !may_wait(0, 200 * MIB, 200 * MIB, false));
     // With compressed memory a large page may stay, until that is full too.
-    assert(may_wait(300 * MIB * MIB, 64 * MIB, 64 * MIB) && !may_wait(300 * MIB * MIB, 63 * MIB, 64 * MIB));
-    assert(!may_wait(300 * MIB * MIB, 200 * MIB, 63 * MIB));
+    assert(may_wait(300 * MIB * MIB, 64 * MIB, 64 * MIB, false) && !may_wait(300 * MIB * MIB, 63 * MIB, 64 * MIB, false));
+    assert(!may_wait(300 * MIB * MIB, 200 * MIB, 63 * MIB, false));
+    // One that follows a ride stays whatever its size, as long as the phone has some memory left.
+    assert(may_wait(300 * MIB * MIB, 64 * MIB, 0, true) && !may_wait(150 * MIB * MIB, 63 * MIB, 0, true));
 }
 
 int main(int argc, char **argv)

@@ -76,6 +76,21 @@ Somebody who comes to the form from the list of rides first gets a check by Clou
 
 Nothing here answers the check for you or hides from it.
 
+### While a ride goes on
+
+Once a ride is booked, its state is a [live notice](interface-design.md#live-notices): in Notices, on Home, on the lock and on the front screen. The phone lights up and sounds when a driver is found, when the car is there, when the ride begins and when it is cancelled.
+
+The page stays open for that, out of sight, also with the phone closed and the tool left. Uber then opens on it, and the start screen has the ride as its first choice. The phone doesn't go to standby meanwhile, which costs battery. Another web tool needs the browser for itself. The ride's page waits until you leave that, and the notice says since when it knows nothing new. If the browser ends out of sight, the page opens again after a minute, at most until the notice is an hour old. **Hide** in Notices ends the page with the notice. The ride itself goes on.
+
+The script of the site sets the attribute `data-openflip-live` on `<html>` each time the site has answered, also if nothing changed:
+
+```
+coming 4
+AB12 CDE · Grey Toyota Prius
+```
+
+The stage is `search`, `coming`, `here`, `riding`, `done` or `cancelled`, then the minutes or -1. The second line is what to show: the car, or where it goes. An empty attribute means that there is no ride, and none at all that the page doesn't know. The host passes it on as message `l`, and [ride.h](../native/web/ride.h) has the phone's words for it. The page that set it last is the one that the phone returns to.
+
 ## A page that fits
 
 [sites](../native/web/sites) has a style, a script or both for a site, in files with the site's name: `m.uber.com.css` is for that host and `wikipedia.org.css` for every host that ends in it. They go to the tools that list the site. Browser takes every style too, so a site looks the same there as in its tool. What only makes sense next to the phone's own screens is in a file of its own, such as `m.youtube.com.tool.css`, and stays with the tool: YouTube's search is left out there, but Browser needs it. Browser gets no script. **Site layouts** in Settings, Display turns all the styles off. An open page then loads again the way the site made it, and the tools keep their scripts.
