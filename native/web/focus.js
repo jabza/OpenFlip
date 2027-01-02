@@ -331,11 +331,16 @@
     // has the focus by then.
     const landed = () => tapped?.then(follow);
 
-    // A film that fills the screen has the keys for itself: see film.js.
+    // A film that fills the screen has the keys for itself: see film.js. On the page, OK stops it or lets it go
+    // on, unless something else is highlighted.
     const film = step => globalThis.openflipFilm?.key(step);
+    function pause() {
+        settle();
+        return !inside && !!globalThis.openflipFilm?.pause(current?.isConnected && point(current) ? current : null);
+    }
     globalThis.openflip = {
         move: (dx, dy) => film(dx + dy) || move(dx, dy),
-        target: () => film(0) || target(),
+        target: () => film(0) || pause() || target(),
         landed, foot, drag, locate, filled: () => !inside && filled()
     };
 })();

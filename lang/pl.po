@@ -994,6 +994,10 @@ msgstr "Tryb samolotowy włączony"
 msgid "Flight mode is on. Turn it off in Settings."
 msgstr "Tryb samolotowy jest włączony. Wyłącz go w Ustawieniach."
 
+#: web/tools.json
+msgid "Following"
+msgstr "Subskrypcje"
+
 #: guide.c
 msgid "For the browser and updates. Calls and texts work without it."
 msgstr "Do przeglądarki i aktualizacji. Rozmowy i SMS-y działają bez niego."
@@ -1093,6 +1097,10 @@ msgstr "Ukryta sieć nie działa"
 #: os.c
 msgid "HIGH VOLTAGE"
 msgstr "ZA DUŻE NAPIĘCIE"
+
+#: web/tools.json
+msgid "History"
+msgstr "Historia"
 
 #: zones.h
 msgid "Hobart"
@@ -2254,6 +2262,10 @@ msgstr "Szukaj haseł"
 msgid "Search or address"
 msgstr "Szukaj lub adres"
 
+#: web/tools.json
+msgid "Search videos"
+msgstr "Szukaj filmów"
+
 #: networks.c settings-ui.c tools/lookup.c
 msgid "Searching"
 msgstr "Szukanie"
@@ -2763,6 +2775,10 @@ msgid "Top left"
 msgstr "Lewy górny"
 
 #: web/app.c
+msgid "Top left: full screen"
+msgstr "Lewy górny: pełny ekran"
+
+#: web/app.c
 msgid "Top, end"
 msgstr "Początek, koniec"
 
@@ -2938,6 +2954,10 @@ msgstr "Ciepło"
 msgid "Warsaw"
 msgstr "Warszawa"
 
+#: web/tools.json
+msgid "Watch later"
+msgstr "Do obejrzenia"
+
 #: networks.c
 msgid "Weak"
 msgstr "Słaba"
@@ -3058,6 +3078,10 @@ msgstr "Twój obecny PIN"
 #: web/tools.json
 msgid "Your trips"
 msgstr "Twoje przejazdy"
+
+#: web/tools.json, a name
+msgid "YouTube"
+msgstr ""
 
 #: zones.h
 msgid "Zurich"

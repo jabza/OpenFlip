@@ -994,6 +994,10 @@ msgstr "Vliegtuigstand staat aan"
 msgid "Flight mode is on. Turn it off in Settings."
 msgstr "De vliegtuigstand staat aan. Zet hem uit in Instellingen."
 
+#: web/tools.json
+msgid "Following"
+msgstr "Gevolgd"
+
 #: guide.c
 msgid "For the browser and updates. Calls and texts work without it."
 msgstr "Voor de browser en updates. Bellen en sms'en kan ook zonder."
@@ -1093,6 +1097,10 @@ msgstr "Verborgen wifi kan niet"
 #: os.c
 msgid "HIGH VOLTAGE"
 msgstr "OVERSPANNING"
+
+#: web/tools.json
+msgid "History"
+msgstr "Geschiedenis"
 
 #: zones.h
 msgid "Hobart"
@@ -2254,6 +2262,10 @@ msgstr "Zoek artikelen"
 msgid "Search or address"
 msgstr "Zoek of adres"
 
+#: web/tools.json
+msgid "Search videos"
+msgstr "Zoek video's"
+
 #: networks.c settings-ui.c tools/lookup.c
 msgid "Searching"
 msgstr "Zoekt"
@@ -2763,6 +2775,10 @@ msgid "Top left"
 msgstr "Linksboven"
 
 #: web/app.c
+msgid "Top left: full screen"
+msgstr "Linksboven: volledig scherm"
+
+#: web/app.c
 msgid "Top, end"
 msgstr "Begin, eind"
 
@@ -2938,6 +2954,10 @@ msgstr "Warmte"
 msgid "Warsaw"
 msgstr "Warschau"
 
+#: web/tools.json
+msgid "Watch later"
+msgstr "Later bekijken"
+
 #: networks.c
 msgid "Weak"
 msgstr "Zwak"
@@ -3058,6 +3078,10 @@ msgstr "Je huidige pincode"
 #: web/tools.json
 msgid "Your trips"
 msgstr "Je ritten"
+
+#: web/tools.json, a name
+msgid "YouTube"
+msgstr ""
 
 #: zones.h
 msgid "Zurich"

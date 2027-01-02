@@ -13,6 +13,7 @@ The shell starts the host through a [systemd socket](../board/nokia-beatles/unit
 | Uber | Where to, Home, Work, the last two places, Your trips. Before all that, Sign in | Rides only, on `m.uber.com/go`. A trip opens with its start and its end filled in. |
 | Maps | The map around the phone | [OpenStreetMap](https://www.openstreetmap.org/). OK opens its start screen: Find a place, Home, Work, the last two places, Nearby, Map. A place has a page with Show on map, Walk there, Drive there and Uber there. Ways start where the phone is. It knows no traffic, trains or buses. |
 | Wikipedia | Search articles, the last four, Today, Random | In the phone's language. |
+| YouTube | Search videos, the last four searches, Following, Watch later, History. Sign in in place of those three | Searching and watching need no account. [Its own style](#youtube). |
 | Browser | Address or search, bookmarks | Any HTTPS site. Searches with DuckDuckGo. |
 
 Every tool has its own cookies and storage. A tool goes only to the sites in its list. For a link to any other site it asks, and then opens it in Browser, which doesn't know the tool's sign-in.
@@ -23,7 +24,7 @@ What a tool needs first is asked on the phone's own screens, so its page opens o
 
 [places.c](../native/tools/places.c) keeps Home, Work and the last six places once for every tool. A row that says Set asks for the place. Options changes or removes one, and **Sign out and clear** also takes the last places or articles. Nothing of this leaves the phone.
 
-An action in tools.json says what it asks for (`ask`): a `place`, what is `near`, or an `article`. [tool.h](../native/web/tool.h) lists the marks that its address may hold for the answer, such as `{tolat}`. A `way` is a row on the page of a place. [address.h](../native/web/address.h) fills an address in, and encodes everything that comes from outside.
+An action in tools.json says what it asks for (`ask`): a `place`, what is `near`, an `article`, or `words`. [tool.h](../native/web/tool.h) lists the marks that its address may hold for the answer, such as `{tolat}`. A `way` is a row on the page of a place. [address.h](../native/web/address.h) fills an address in, and encodes everything that comes from outside.
 
 ### Looking something up
 
@@ -52,7 +53,7 @@ With only 0.8 seconds on the start screen the rides take 1.8 to 2.3 seconds. Tim
 
 ### Signing in to Uber
 
-Without an account Uber shows no prices and no rides. So while nobody is signed in, the start screen has **Sign in** as its first choice, and that page is the early one. Any other row goes there first too: `login` in tools.json is the address that Uber's own pages use for it, and it takes where to go on to. A place that you choose before you sign in is still the ride that you see afterwards. Every page of Uber says whether somebody is signed in. [Its script](../native/web/sites/m.uber.com.js) passes that on, the host sends it to the shell as message `i`, and the row goes or comes back. **Sign out and clear** brings it back as well.
+Without an account Uber shows no prices and no rides. So while nobody is signed in, the start screen has **Sign in** as its first choice, and that page is the early one. A place goes there first too: `login` in tools.json is the address that Uber's own pages use for it, and it takes where to go on to. An action marked `account` needs that, and a row with the mark only shows once somebody is signed in. A place that you choose before you sign in is still the ride that you see afterwards. Every page of Uber says whether somebody is signed in. [Its script](../native/web/sites/m.uber.com.js) passes that on, the host sends it to the shell as message `i`, and the row goes or comes back. **Sign out and clear** brings it back as well.
 
 Somebody who comes to the form from the list of rides first gets a check by Cloudflare, "Performing security verification". It found nothing wrong with the phone. It ended by itself, but took 2.5 minutes there, under a text that looks like a refusal. On a PC the form came without the check each time when it was the first page of Uber to open, and with it each time after another one. That is why signing in comes first. Uber decides this and can change it any day, so the check has a place in the browser too:
 
@@ -71,7 +72,19 @@ Nothing here answers the check for you or hides from it.
 | [Rides](../native/web/sites/m.uber.com.css) | No map, and [no code for it](../native/web/sites/m.uber.com.js) while a ride is chosen. Four rides fit on the screen, where one or two did. Once you choose one, the highlight goes to the button that asks for it. |
 | [Signing in](../native/web/sites/auth.uber.com.css) | The form and its button fit on one screen. |
 
+| [YouTube](../native/web/sites/m.youtube.com.css) | See below. |
+
 A script of a site can also say what comes after a tap, with the attribute `data-keypad-next` on that thing.
+
+### YouTube
+
+YouTube's page for phones shows one result and a bit on this screen, and under a film its buttons and comments. Here five results fit, each with a small picture, its title, whose it is and how old. A film stands at the top, and below it are its title and what to see next. OK on the title shows what the maker wrote, and hides it again. Shorts, comments, chapters, the films that lie over the end of another, and YouTube's own bars are left out. With an account there are also Subscribe and the menu with Save and Like.
+
+YouTube sends each list and each film as one answer, and its own script draws everything in there. So [the script](../native/web/sites/m.youtube.com.js) takes out what isn't shown before YouTube's sees it, rather than hide it afterwards. The pictures of the rows are the smallest that YouTube has. On a PC the browser took 229 MiB at its peak for a search and a film, where Browser took 297 with the same pages.
+
+The start page opens while you still type, and YouTube then goes on to the results without loading again. On a PC they were there 1.5 seconds after OK.
+
+Google shows its form to sign in. Nobody has signed in there with this browser yet, and Google may refuse it. YouTube sometimes answers "Video unavailable" to a computer in a data centre, in Browser as well. That was so for about half of the films in the tests.
 
 ## Moving around a page
 
@@ -117,7 +130,7 @@ Each picture costs the processor about as much as a good deal of script, so the 
 
 ## Films
 
-Only Browser plays films. There is no tool for YouTube. Its mobile site works in Browser, and needs the [playback build](../webkit/README.md). The host tells YouTube's pages that it plays only H.264 up to 240p and 30 pictures a second ([youtube.js](../native/web/youtube.js)), which is what the phone's video decoder and screen can use.
+YouTube and Browser play films. That needs the [playback build](../webkit/README.md). The host tells YouTube's pages that it plays only H.264 up to 240p and 30 pictures a second ([youtube.js](../native/web/youtube.js)), which is what the phone's video decoder and screen can use.
 
 WebKit paints every picture of a film together with the page, on the thread that also runs the page's script. YouTube's page keeps that thread busy for seconds on this phone, and its films stood still just as long. So a film takes [a way of its own](../native/web/film.h). WebKit leaves the video's box clear, a [GStreamer sink](../native/web/film-sink.c) in the web process scales each picture to that box and puts it into a file in memory, and the host lays it behind the page. The site's buttons, shades and subtitles look as they do when WebKit paints the film itself. [film.js](../native/web/film.js) tells where the box is.
 
@@ -131,7 +144,7 @@ One film shows at a time, the one that started last. Other videos on the page st
 
 On a PC with gst-libav 1.28.10, such as Debian's, a jump within a film or a link with a start time often ends in an error ("Failed to send data for decoding"). That version throws away pictures that it has yet to decode. The phone's 1.24.13 doesn't, and came through the same pictures in an emulator. Look at this again before taking a newer one.
 
-A site's own buttons on a film are made for a finger and hide while it runs. So **Full screen** and **Subtitles** are in the page's menu. In full screen OK stops the film or lets it go on, Left and Right jump 10 seconds, and the time shows at the top for a moment. Back leaves. A film that is wider than tall lies across the screen, 320 × 180 instead of 240 × 135, and the phone is turned with its keys to the right. The page is then 320 × 240, and the host turns the finished picture. The film gets the whole screen together with what the site lays over it, such as its own subtitles. The browser shows the subtitles that come with the film, if it has any, in the phone's language first. Full screen and its keys work with a film in a frame of another site too. Subtitles are 17 dots high there, and 13 on the page.
+A site's own buttons on a film are made for a finger and hide while it runs. So the keys work the film. The top left key shows it on the full screen and back, and the first film says so for four seconds. On the page, OK stops a film or lets it go on if the film or nothing is highlighted. **Full screen** and **Subtitles** are in the page's menu too. In full screen OK stops the film or lets it go on, Left and Right jump 10 seconds, and the time shows at the top for a moment. Back leaves. A film that is wider than tall lies across the screen, 320 × 180 instead of 240 × 135, and the phone is turned with its keys to the right. The page is then 320 × 240, and the host turns the finished picture. The film gets the whole screen together with what the site lays over it, such as its own subtitles. The browser shows the subtitles that come with the film, if it has any, in the phone's language first. YouTube draws its own, so its script answers for them. Full screen and its keys work with a film in a frame of another site too. Subtitles are 17 dots high there, and 13 on the page.
 
 On a PC, full screen, the subtitles and the menu work with a large video site, with 20 pictures a second. A jump ended the film there with an error: GStreamer's wrapper of FFmpeg throws away pictures that it still decodes. Our WebKit mends that from `df83bb77` on. The phone's own decoder has another wrapper, without this fault. None of this has been tried on the phone.
 

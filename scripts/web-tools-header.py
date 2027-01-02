@@ -1,14 +1,14 @@
 """Compile the web tools in native/web/tools.json, and the scripts and styles they need, into C.
 
 Actions are the rows of a tool's start screen: first the field, if there is one, then rows. What an
-action asks for before it opens comes from the phone's own screens: an article, a place or what
-is near. Its address takes the answer, as native/web/tool.h says. With a second address in
+action asks for before it opens comes from the phone's own screens: words to search for, an article,
+a place or what is near. Its address takes the answer, as native/web/tool.h says. With a second address in
 "here", it can start from where the phone is. Ways are for the page of a place. A direct tool opens its
 first action at once and has its start screen behind it. A site that changes its page by
 itself can name one in "ahead", which the phone opens while people still choose on the start screen, and how
 the pages begin that it can go on to from there in "leads". "login" is how the address begins that signs
-somebody in, up to the path to go on to. A tool with one offers that first for as long as nobody is, which
-the site's own script tells in data-openflip-account on the page. One with location may know where the phone is.
+somebody in, up to the path to go on to. An action with "account" needs that. A tool with one offers to sign in
+for as long as nobody is, which the site's own script tells in data-openflip-account on the page. One with location may know where the phone is.
 Zoom is the percentage at which the site's layout for phones fits 240 pixels. Origins are complete,
 without wildcards, and IDs never change.
 
@@ -23,7 +23,7 @@ SITES = ROOT / "native/web/sites"
 ICONS = ROOT / "native/ui/icons.h"
 SHAPES = ["field", "row", "way"]
 # What each of them puts into the address.
-ASKS = {"open": set(), "article": {"text"}, "place": {"tolat", "tolon", "to"}, "near": set()}
+ASKS = {"open": set(), "words": {"text"}, "article": {"text"}, "place": {"tolat", "tolon", "to"}, "near": set()}
 ALWAYS, HERE = {"lang"}, {"lat", "lon", "from"}
 FLAGS = ["media", "direct", "location", "bar"]
 LANGUAGES = ["en", *sorted(p.stem for p in (ROOT / "lang").glob("*.po"))]
@@ -48,8 +48,8 @@ def target(url, origins):
 
 def action(row, origins):
     shape, ask = row.get("shape", "row"), row.get("ask", "open")
-    if (set(row) - {"shape", "ask", "label", "url", "here"} or shape not in SHAPES or ask not in ASKS or
-            (shape == "field") != (ask in ("article", "place")) or shape == "way" and ask != "open"):
+    if (set(row) - {"shape", "ask", "label", "url", "here", "account"} or row.get("account", True) is not True or shape not in SHAPES or ask not in ASKS or
+            (shape == "field") != (ask in ("words", "article", "place")) or shape == "way" and ask != "open"):
         raise ValueError(f"Invalid action: {row}")
     fits = ALWAYS | (ASKS["place"] if shape == "way" else ASKS[ask])
     for key in ("url", "here"):
@@ -62,7 +62,7 @@ def action(row, origins):
                 target(re.sub("{.*?}", "0", row[key].replace("{lang}", lang)), origins)
     fields = [f".shape = WEB_{shape.upper()}", f".ask = WEB_{ask.upper()}", f".label = {literal(row['label'])}"]
     fields += [f".{key} = {literal(row[key])}" for key in ("url", "here") if key in row]
-    return "{ " + ", ".join(fields) + " }"
+    return "{ " + ", ".join(fields + [".account = true"] * ("account" in row)) + " }"
 
 
 def style(path):
@@ -119,8 +119,10 @@ def compile_registry(tools, icons):
         host, sites = target(tool["url"], origins), fits(origins)
         if "ahead" in tool and target(tool["ahead"], origins) != target(tool["leads"], origins):
             raise ValueError(f"A site only leads to its own pages: {key}")
-        if "login" in tool and target(tool["login"] + "%2F", origins) != host:
-            raise ValueError(f"Somebody signs in where the tool opens: {key}")
+        if ("login" in tool) != any("account" in a for a in actions):
+            raise ValueError(f"An account is for some of the actions: {key}")
+        if "login" in tool:
+            target(tool["login"] + "%2F", origins)
         result += [
             f"    {{ .id = {literal(key)}, .name = {literal(name)}, .icon = UI_ICON_{symbol.upper()},",
             f"      .url = {literal(tool['url'])}, .host = {literal(host)},",

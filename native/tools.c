@@ -32,7 +32,7 @@ static const struct tool native[] = {
 // what the phone itself can do. Settings is last, so Up goes straight to it.
 static const char *const order[] = {
     "phone", "messages", "contacts", "calendar", "alarms", "timer", "calculator",
-    "maps", "uber", "browser", "wikipedia", "spotify",
+    "maps", "uber", "browser", "wikipedia", "youtube", "spotify",
     "camera", "qr", "torch", "hue"
 };
 static struct tool tools[COUNT(native) + COUNT(web_tools)];

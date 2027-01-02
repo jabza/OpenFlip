@@ -5,7 +5,7 @@
 
 // One row of a web tool's start screen. An address may hold
 //   {lang}            the phone's language
-//   {text}            what was typed, or the title of the article that was chosen
+//   {text}            the words that were typed, or the title of the article that was chosen
 //   {tolat} {tolon} {to}      the place that was chosen, and its name and address
 //   {lat} {lon} {from}        where the phone is, and the address there
 struct web_action {
@@ -13,6 +13,7 @@ struct web_action {
     enum { WEB_OPEN, WEB_WORDS, WEB_ARTICLE, WEB_PLACE, WEB_NEAR } ask; // what it needs first
     const char *label, *url;
     const char *here;           // used instead of url once the phone knows where it is
+    bool account;               // only for somebody who is signed in
 };
 
 // What fits some of a tool's sites to the phone, from native/web/sites

@@ -8,7 +8,7 @@ generator = run_path("scripts/web-tools-header.py")
 compile_registry, icons = generator["compile_registry"], generator["icon_names"]()
 tools = json.loads(Path("native/web/tools.json").read_text(encoding="utf-8"))
 by_id = {tool["id"]: tool for tool in tools}
-wiki, uber, maps = (by_id[key] for key in ("wikipedia", "uber", "maps"))
+wiki, uber, maps, youtube = (by_id[key] for key in ("wikipedia", "uber", "maps", "youtube"))
 assert uber["url"] == "https://m.uber.com/go"
 header = compile_registry(tools, icons)
 assert '.id = "uber", .name = "Uber", .icon = UI_ICON_UBER' in header
@@ -43,6 +43,9 @@ for url in ("{to}", "{lat}", "{words}", "{text"):
     reject([changed(url="https://en.wikipedia.org/wiki/" + url)])
 reject([changed(url="https://{text}.wikipedia.org/")])
 reject([dict(wiki, origins=[o for o in wiki["origins"] if "//pl." not in o])])
+# A field can also just take words.
+reject([dict(youtube, actions=[dict(youtube["actions"][0], shape="row")])])
+reject([dict(youtube, actions=[dict(youtube["actions"][0], url="https://m.youtube.com/results?search_query={to}")])])
 # The field is first, and ways are last. They need somebody to ask for a place.
 field, walk, around = maps["actions"][1], maps["actions"][4], maps["actions"][2]
 assert field["shape"] == "field" and walk["shape"] == "way" and around["ask"] == "near"
@@ -73,9 +76,12 @@ for url in ("http://www.wikipedia.org/", "https://user@www.wikipedia.org/",
 assert '.ahead = "https://m.uber.com/go/home", .leads = "https://m.uber.com/go/product-selection"' in header
 reject([dict(uber, leads="https://auth.uber.com/v2/")])
 reject([dict(uber, ahead="https://example.org/")])
-# Where somebody signs in, on the site that the tool opens
-assert '.login = "https://m.uber.com/go/login-redirect/?previousPathname=",' in header
-reject([dict(uber, login="https://auth.uber.com/?next=")])
+# Where somebody signs in, on one of the tool's sites, and what for
+assert '.login = "https://m.uber.com/go/login-redirect/?previousPathname=",' in header and header.count(".account = true }") == 5
+reject([dict(uber, login="https://example.org/?next=")])
+reject([{key: value for key, value in uber.items() if key != "login"}])
+reject([dict(wiki, login="https://www.wikipedia.org/?next=")])
+reject([dict(uber, actions=[dict(uber["actions"][0], account=False)])])
 # What fits a site to the phone goes to the tools that have the site, and no file is for nobody.
 fits = generator["fits"]
 assert list(fits(["https://www.wikipedia.org", "https://en.wikipedia.org"])) == ["wikipedia.org"] and not fits(["https://notwikipedia.org"])

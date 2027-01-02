@@ -181,6 +181,26 @@ const filler = '<p style="height:900px">Text</p>';
   assert.equal(await page.evaluate(() => document.querySelector('[data-keypad]').id), 'buy');
   assert.equal(await foot(), 'a');
 
+  // OK on a film stops it or lets it go on: film.js says which one. So it does with nothing highlighted, as long
+  // as the film can be seen. What else is highlighted gets its tap, even on the film.
+  await load(`<div style="position:relative;width:320px;height:180px"><video id=film muted style="width:100%;height:100%"></video>
+    <button id=words style="position:absolute;right:0;bottom:0;width:40px;height:30px"></button></div><button id=a></button>${filler}${filler}`);
+  await page.evaluate(readFileSync(path.join(__dirname, '../../native/web/film.js'), 'utf8').replace('window.webkit.messageHandlers.film.postMessage(now)', '0'));
+  await page.evaluate(async () => {
+    const canvas = document.createElement('canvas'), drawn = canvas.getContext('2d');
+    setInterval(() => drawn.fillRect(0, 0, 9, 9), 40);
+    film.srcObject = canvas.captureStream();
+    await film.play();
+  });
+  const still = async () => [await page.evaluate(() => openflip.target()) === true, await page.evaluate(() => film.paused)];
+  assert.deepEqual([await still(), await still()], [[true, true], [true, false]]);
+  for (const [keys, name, stops] of [['d', 'film', true], ['r', 'words', false], ['d', 'a', false]]) {
+    assert.equal(await go(keys), name);
+    assert.deepEqual(await still(), [stops, true], name);
+  }
+  assert.equal(await go('dd'), 'scrolled scrolled');
+  assert.deepEqual(await still(), [false, true]);
+
   await browser.close();
   console.log('OPENFLIP_WEB_FOCUS_OK');
 })().catch(error => { console.error(error); process.exit(1); });

@@ -1099,6 +1099,25 @@ static void check_web(void)
         CHECK(web_say("i0", now) == WEB_SAME);
         web_stop();
         close(web_peer);
+
+        // YouTube finds films for anybody, and what was looked for last comes back. Its own lists need an
+        // account, so there is one row to sign in with in their place.
+        s = (struct phone){ .page = TOOLS, .selection = tool_find("youtube") };
+        CHECK(!TICK(200) && KEY(HS_OK) && !TICK(1) && web.fd >= 0);
+        ACCEPT();
+        CHECK(!strcmp(web_got(), "youtube") && web_say("r", now) == WEB_SAME && os_next(&s, now) && !*web_got());
+        os_next(&s, now += 600);
+        CHECK(*web_got() == 'v' && *web_got() == 'z' && !strcmp(web_got(), "whttps://m.youtube.com/"));
+        CHECK(KEY(HS_DIGIT_2) && KEY(HS_RIGHT) && KEY(HS_DIGIT_0) && KEY(HS_DIGIT_3) && KEY(HS_OK) && web_intent(&s).shown);
+        CHECK(*web_got() == 'v' && *web_got() == 'z' && !strcmp(web_got(), "ohttps://m.youtube.com/results?search_query=a%20d"));
+        CHECK(web_paint(1, WEB_PAGE_H, now) == WEB_SCREEN && web_say("i0", now) == WEB_SAME && KEY(HS_BACK) && web_intent(&s).open);
+        CHECK(KEY(HS_OK) && *web_got() == 'v' && *web_got() == 'z' && !strcmp(web_got(), "ohttps://m.youtube.com/results?search_query=a%20d"));
+        CHECK(web_paint(1, WEB_PAGE_H, now) == WEB_SCREEN && KEY(HS_BACK) && KEY(HS_UP) && KEY(HS_UP) && KEY(HS_OK));
+        CHECK(*web_got() == 'v' && *web_got() == 'z' && !strncmp(web_got(), "ohttps://accounts.google.com/ServiceLogin?", 42));
+        CHECK(web_paint(1, WEB_PAGE_H, now) == WEB_SCREEN && web_say("i1", now) == WEB_SAME && KEY(HS_BACK) && KEY(HS_OK));
+        CHECK(*web_got() == 'v' && *web_got() == 'z' && !strcmp(web_got(), "ohttps://m.youtube.com/feed/subscriptions"));
+        web_stop();
+        close(web_peer);
     }
 
     // In Browser a page says its title, and its address for a password. Only a
@@ -1146,7 +1165,12 @@ static void check_web(void)
     CHECK(KEY(HS_RIGHT_SOFT) && KEY(HS_UP) && KEY(HS_UP) && KEY(HS_UP) && KEY(HS_UP) && KEY(HS_OK) && !strcmp(web_got(), "j0"));
     // A film on the page adds its rows at the top. One that starts or ends while the
     // menu is open doesn't move what is chosen.
-    CHECK(web_say("v2", now) == WEB_SAME && KEY(HS_RIGHT_SOFT) && KEY(HS_OK) && !strcmp(web_got(), "dfilm"));
+    // The first one says for a moment which key makes it larger.
+    CHECK(web_say("v1", now) == WEB_SCREEN && os_next(&s, now) <= now + 4000);
+    live_frame(&s, now);
+    now += 4000;
+    CHECK(os_next(&s, now) == now && web_say("v2", now) == WEB_SAME);
+    CHECK(KEY(HS_LEFT_SOFT) && !strcmp(web_got(), "dfilm") && KEY(HS_RIGHT_SOFT) && KEY(HS_OK) && !strcmp(web_got(), "dfilm"));
     CHECK(web_say("f1", now) == WEB_SCREEN && !strcmp(web_got(), "v240x320") && web_paint(1, WEB_HEIGHT, now) == WEB_PAGE);
     CHECK(KEY(HS_RIGHT_SOFT) && KEY(HS_OK) && !strcmp(web_got(), "dsubtitles") && web_say("v3", now) == WEB_SAME);
     CHECK(KEY(HS_BACK) && !strcmp(web_got(), "dwindow") && !strcmp(web_got(), "v240x292"));

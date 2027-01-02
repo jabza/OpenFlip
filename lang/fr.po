@@ -994,6 +994,10 @@ msgstr "Mode avion activé"
 msgid "Flight mode is on. Turn it off in Settings."
 msgstr "Le mode avion est activé. Désactivez-le dans les Réglages."
 
+#: web/tools.json
+msgid "Following"
+msgstr "Abonnements"
+
 #: guide.c
 msgid "For the browser and updates. Calls and texts work without it."
 msgstr "Pour le navigateur et les mises à jour. Les appels et SMS fonctionnent sans."
@@ -1093,6 +1097,10 @@ msgstr "Wi-Fi masqué non accepté"
 #: os.c
 msgid "HIGH VOLTAGE"
 msgstr "SURTENSION"
+
+#: web/tools.json
+msgid "History"
+msgstr "Historique"
 
 #: zones.h
 msgid "Hobart"
@@ -2254,6 +2262,10 @@ msgstr "Chercher"
 msgid "Search or address"
 msgstr "Mots ou adresse"
 
+#: web/tools.json
+msgid "Search videos"
+msgstr "Chercher"
+
 #: networks.c settings-ui.c tools/lookup.c
 msgid "Searching"
 msgstr "Recherche"
@@ -2763,6 +2775,10 @@ msgid "Top left"
 msgstr "Haut gauche"
 
 #: web/app.c
+msgid "Top left: full screen"
+msgstr "Haut gauche : plein écran"
+
+#: web/app.c
 msgid "Top, end"
 msgstr "Début, fin"
 
@@ -2938,6 +2954,10 @@ msgstr "Chaleur"
 msgid "Warsaw"
 msgstr "Varsovie"
 
+#: web/tools.json
+msgid "Watch later"
+msgstr "À regarder"
+
 #: networks.c
 msgid "Weak"
 msgstr "Faible"
@@ -3058,6 +3078,10 @@ msgstr "Votre PIN actuel"
 #: web/tools.json
 msgid "Your trips"
 msgstr "Vos courses"
+
+#: web/tools.json, a name
+msgid "YouTube"
+msgstr ""
 
 #: zones.h
 msgid "Zurich"
