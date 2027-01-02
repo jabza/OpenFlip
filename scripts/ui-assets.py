@@ -110,6 +110,8 @@ ICONS = {
     "ticket": ("=ticket", "ticket"),
     "card": ("credit-card", "credit-card"),
     "erase": ("delete", "delete"),
+    "mail": ("mail", "mail"),
+    "attachment": ("attachment", "paperclip"),
 }
 BASE = 0xE000
 # Hand-drawn on the same 12 x 12 cells where the set has no match.

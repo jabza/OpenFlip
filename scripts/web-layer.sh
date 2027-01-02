@@ -50,9 +50,7 @@ for name in audit["PLAYBACK_MODULES"]:
     shutil.copyfile(audit["target_file"](sdk, name), layer / name.lstrip("/"))
 PY
 fi
-# This GnuTLS build uses the p11-kit provider to read the PEM bundle.
-install -Dm755 "$sdk/target/usr/lib/pkcs11/p11-kit-trust.so" "$usr/lib/pkcs11/p11-kit-trust.so"
-for entry in lib/gio share/{X11,fontconfig,fonts,glib-2.0,mime,p11-kit}; do
+for entry in lib/gio share/{X11,fontconfig,fonts,glib-2.0,mime}; do
     mkdir -p "$usr/$entry"
     rsync -a "$sdk/target/usr/$entry/" "$usr/$entry/"
 done

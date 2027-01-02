@@ -4,7 +4,10 @@
 #include "guide.h"
 #include "home.h"
 #include "lang.h"
+#include "mail-news.h"
+#include "mail/mail.h"
 #include "lock.h"
+#include "media.h"
 #include "networks.h"
 #include "notices.h"
 #include "platform.h"
@@ -54,7 +57,8 @@ void os_init(void)
     timer_load();
 }
 
-static char place[PHONE_NUMBER];
+static char place[MEDIA_PATH]; // A file is the longest
+static bool open_requested(struct phone *s, int64_t now);
 void app_go(const struct app *app) { requested = app; }
 void app_show(const char *tool, const char *arg)
 {
@@ -69,6 +73,7 @@ static const struct { void (*tick)(int64_t now); int64_t (*next)(int64_t now); }
     { timer_tick, timer_next },
     { events_tick, events_due },
     { words_tick, words_due },
+    { mail_tick, mail_due },
     { alarms_tick, alarms_next }, // Last, so that its popup wins
 };
 
@@ -100,10 +105,13 @@ bool os_tick(struct phone *s, int64_t now)
         if (s->popup->open) s->popup->open(now);
         changed = true;
     }
-    int missed = phone_missed(), unread = phone_unread();
-    changed |= missed != ui_status.missed || unread != ui_status.unread;
+    // An app that waited for something, such as a mail's file, goes on by itself.
+    if (requested && s->page == APP && !s->closed && !s->locked && !os_urgent(s)) changed |= open_requested(s, now);
+    int missed = phone_missed(), unread = phone_unread(), mails = mail_fresh();
+    changed |= missed != ui_status.missed || unread != ui_status.unread || mails != ui_status.mails;
     ui_status.missed = missed;
     ui_status.unread = unread;
+    ui_status.mails = mails;
     return changed;
 }
 
@@ -151,17 +159,29 @@ static void open_app(struct phone *s, const struct app *app, int64_t now)
     if (app->open) app->open(now);
 }
 
+// An app may send on to the next one while it shows what it was asked for.
+static bool open_requested(struct phone *s, int64_t now)
+{
+    bool any = requested;
+    while (requested) {
+        const struct app *app = requested;
+        char arg[sizeof place];
+        COPY(arg, place);
+        requested = NULL;
+        *place = 0;
+        open_app(s, app, now);
+        if (*arg && s->app[0] == app && app->show) app->show(arg);
+    }
+    return any;
+}
+
 static bool app_key(struct phone *s, enum handset_key key, int64_t now)
 {
     requested = NULL;
     *place = 0;
     enum app_action action = s->app[0]->key(key, now);
     if (action == APP_BACK) leave(s, depth(s) - 1);
-    if (requested) {
-        open_app(s, requested, now);
-        if (*place && s->app[0] == requested && requested->show) requested->show(place);
-    }
-    return action != APP_IGNORED || requested;
+    return open_requested(s, now) || action != APP_IGNORED;
 }
 
 // The first start stays below whatever it opens.
@@ -445,7 +465,7 @@ bool os_noted(void) { return strip_h > 0; }
 static int note_bottom(const struct phone *s)
 {
     if (s->closed) return UI_COVER_H;
-    return s->page == APP && s->app[0] == &web_app && !s->call && !s->popup && !s->locked && web_app_tall() ? UI_H : UI_BOTTOM;
+    return s->page == APP && s->app[0] == &web_app && !s->call && !s->popup && !s->locked && web_app_tall() ? UI_H : ui_page_end();
 }
 
 static void draw_volume(const struct phone *s)

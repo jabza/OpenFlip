@@ -65,7 +65,19 @@ say sockets "$(ss -lntuH 2>/dev/null || netstat -lntu | tail -n +3 | tr '\n' ';'
 say memory "$(awk '/MemTotal|MemAvailable/ { printf "%s ", $2 }' /proc/meminfo)"
 say ran "$(systemctl list-units --no-legend --plain --state=active | wc -l)"
 say camera "$(grep -c '^msm8905_cam ' /proc/modules)"
-say kept "$(cat /var/lib/openflip/test-mark 2>/dev/null)"
+say media "$(openflip-media --self-test)"
+say media_socket "$(state openflip-media.socket)"
+# The first question starts the mail service as its own user. Without an account there's nothing to do.
+say mail "$(busctl --system call org.openflip.Mail1 /org/openflip/Mail1 org.openflip.Mail1 Check xiss 0 0 UTC0 UTC 2>&1 | tr -d '\n')"
+say mail_service "$(state openflip-mail.service) $(ls -ld "/proc/$(systemctl show -P MainPID openflip-mail.service)" | awk '{ print $3 }')"
+say mail_folder "$(ls -ld /var/lib/openflip-mail /var/lib/openflip-mail/mail.db | awk '{ printf "%s %s:%s ", $1, $3, $4 }')"
+# It may keep the phone awake and nothing else there.
+for call in "Inhibit s mail" GetState; do
+    say "mail_may_${call%% *}" "$(systemd-run --quiet --wait --pipe --uid=openflip-mail busctl --system call org.openflip.Device1 \
+        /org/openflip/Device1 org.openflip.Device1 $call 2>&1 | tr -d '\n')"
+done
+say mail_memory "$(systemctl show -P MemoryPeak openflip-mail.service)"
+say kept "$(cat /var/lib/openflip/test-mark /var/lib/openflip-mail/test-mark 2>/dev/null)"
 say timers "$(systemctl list-timers --no-legend --plain --all | awk '{ print $(NF-1) }' | tr '\n' ' ')"
 echo TEST_LIST
 systemctl list-units --no-legend --plain --state=active --type=service,mount,socket | cut -c1-90
@@ -79,6 +91,7 @@ case "$(cat /proc/cmdline)" in
     say shell_after "$(state openflip.service)" ;;
 *test.do=erase*)
     echo mine > /var/lib/openflip/test-mark
+    echo mine > /var/lib/openflip-mail/test-mark
     mkdir -p /var/lib/openflip/firmware && echo fw > /var/lib/openflip/firmware/x
     bus FactoryReset; sleep 20 ;;
 *test.do=web*)
@@ -193,6 +206,11 @@ def ram(handset, scratch):
     phone.devices, phone.more, phone.limit = SCREEN, 'video=Virtual-1:240x320 openflip.modem=0 openflip.limit=240', 600
     answers, said = {}, scratch / 'report.txt'
 
+    # The phone's own check of its parts. Here it mostly finds that there are none.
+    asks = SENDER['Report'].follow.__globals__
+    asks['FIRST'] += '(sh /usr/libexec/openflip/phone-check.sh quick > /dev/null 2>&1 &)',
+    asks['LAST'] += 'cat /run/phone-check.txt',
+
     def chat(port):
         answers.update(SENDER['Report'](port, said, lambda line: None).follow(end=240))
 
@@ -201,8 +219,11 @@ def ram(handset, scratch):
     for line, answer in answers.items():
         print(f'--- {line}\n{(answer or "NO ANSWER").strip()}')
     check(not problem and seen.get('slot') == 'ram', (problem, seen['text'][-3000:]))
-    check(len(answers) == len({*SENDER['FIRST'], *SENDER['LAST']}) and None not in answers.values(), 'a question has no answer')
-    check(answers[SENDER['STATE'][3]].split()[-4:] == ['active'] * 4, answers[SENDER['STATE'][3]])
+    check(len(answers) == len({*asks['FIRST'], *asks['LAST']}) and None not in answers.values(), 'a question has no answer')
+    # It let each of the three programs crash once, and an update isn't kept after that.
+    check(answers[SENDER['STATE'][3]].split()[-4:] == ['inactive', *['active'] * 3], answers[SENDER['STATE'][3]])
+    parts = answers[asks['LAST'][-1]]
+    check('PASS health' in parts and re.search(r'PHONE_CHECK_DONE \d+ passed, 0 failed', parts), parts)
     check(re.search(r'OPENFLIP_GUARD time 24\d s', seen['text']) and seen.get('restart'), seen['text'][-3000:])
     changed = sorted(at for at, _ in before.items() ^ phone.digest().items())
     check(not changed, f'the disk was changed at {changed[:8]}')
@@ -238,6 +259,12 @@ def main():
             check(not first['failed'].strip() and first['system'] in ('running', 'starting'), f"{first['system']}: {first['failed']}")
             check(re.fullmatch('[0-9a-f]{32}', first['id']) and first['id'] in first['journal'], first['id'])
             check(first['swap'] == '1 [zstd]' and 'error' not in first['device'].lower(), first['device'])
+            check(first['media'].startswith('OPENFLIP_MEDIA_OK') and first['media_socket'] == 'active',
+                  f"pictures and PDF pages: {first['media']}, {first['media_socket']}")
+            check(not first['mail'].strip() and first['mail_service'] == 'active openflip-mail', f"mail: {first['mail']}, {first['mail_service']}")
+            check(first['mail_folder'].split() == ['drwxr-x---', 'openflip-mail:openflip-mail', '-rw-r-----', 'openflip-mail:openflip-mail'], first['mail_folder'])
+            check(first['mail_may_Inhibit'].startswith('h ') and 'denied' in first['mail_may_GetState'].lower(),
+                  f"mail's rights: {first['mail_may_Inhibit']}, {first['mail_may_GetState']}")
             check(first['camera'] == '1', "udev did not load the camera's driver")
             check((first['lit'], first['dark']) == ('On', 'Off'), f"the screen is {first['lit']}, after 30 seconds {first['dark']}")
             check(not first['sockets'].strip(), f"something listens on the network: {first['sockets']}")
@@ -260,7 +287,7 @@ def main():
                 for path in (phone.log, picture):
                     if path.exists():
                         shutil.copy(path, args.keep)
-        print(f"OPENFLIP_IMAGE_OK early start {first['ms']} ms, {first['ran']} units, memory {first['memory']}KiB")
+        print(f"OPENFLIP_IMAGE_OK early start {first['ms']} ms, {first['ran']} units, memory {first['memory']}KiB, mail {int(first['mail_memory']) >> 10} KiB")
 
 
 if __name__ == '__main__':

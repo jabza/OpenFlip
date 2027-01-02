@@ -43,6 +43,8 @@ New here? Read the [README](../README.md), then the [architecture guide](archite
 - [Calls, tools and lights on the phone](phone-first-run.md): what to try there, and what counts as a pass
 - [Files, clock and sounds of the shell](phone-platform.md): where its files are and how to erase them
 - [Browser platform](wpe-platform.md) and [engine build](../webkit/README.md)
+- [Mail and calendars](mail.md): signing in, what it can do, and how it works
+- [Pictures and PDF files](media.md): Gallery, PDF, and how other tools open a file
 - [Lights](hue.md): Philips Hue over Bluetooth, simulated so far
 - [Web app host](web-tool-host.md)
 - [Browser memory](browser-memory.md)

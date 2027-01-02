@@ -1,0 +1,10 @@
+# After everything that people see at the start.
+[Unit]
+Description=Read the browser's files before it's first used
+
+[Timer]
+OnBootSec=30s
+AccuracySec=5s
+
+[Install]
+WantedBy=timers.target

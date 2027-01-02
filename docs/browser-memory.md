@@ -37,7 +37,7 @@ which is about 360 MiB here, and counts compressed memory too. Our engine takes 
 Memory that the engine has freed used to stay with the process until its next
 allocation, and mostly that never came. `/etc/openflip-web.env` now has
 `MIMALLOC_PURGE_DELAY=0`, which gives it back at once, and `MALLOC_ARENA_MAX=1`. With
-WhatsApp's linking page in an emulated phone the network process went from 33 to 49 MiB
+a large web app's page in an emulated phone the network process went from 33 to 49 MiB
 down to 10 to 13, and the page's process from 114 MiB at most to 98, in the same
 processor time.
 
@@ -98,7 +98,7 @@ have CPU weight 200 each and the web group 75. Weights divide CPU during
 contention and leave idle cores available to WPE.
 
 [Compressed memory](../board/nokia-beatles/handset/rootfs/usr/lib/systemd/system/openflip-swap.service)
-is packed with zstd at level 1. On 95 MiB from the process of WhatsApp's page, 4 KiB at a
+is packed with zstd at level 1. On 95 MiB from the process of a large web app's page, 4 KiB at a
 time:
 
 | | Packed to | Time to pack | Time to unpack |

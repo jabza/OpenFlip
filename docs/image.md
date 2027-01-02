@@ -22,13 +22,16 @@ was built from, so it refuses files that aren't committed.
 | Kernel, modules, board description | [`handset-kernel.py`](../scripts/handset-kernel.py): Linux 6.18.71, the patches in [`handset/patches`](../board/nokia-beatles/handset/patches), the overlays in [`handset/dt`](../board/nokia-beatles/handset/dt) |
 | Early start | [`native/boot/early.c`](../native/boot/early.c) and the setup of both screens |
 | System packages | Buildroot with [`openflip_defconfig`](../configs/openflip_defconfig), [`handset-radio.fragment`](../configs/handset-radio.fragment) and [`handset.fragment`](../configs/handset.fragment) |
-| OpenFlip's programs | `openflip-shell`, `openflip-phone`, `openflip-device` and the updater |
+| OpenFlip's programs | `openflip-shell`, `openflip-phone`, `openflip-device`, [`openflip-mail`](mail.md), [`openflip-media`](media.md) and the updater |
 | Units, rules, settings | [`handset/rootfs`](../board/nokia-beatles/handset/rootfs), [`units`](../board/nokia-beatles/units), [`update`](../board/nokia-beatles/update) |
 | Web engine | A folder from the web build. Without one the phone has no web tools |
 
 [`handset-root.py`](../scripts/handset-root.py) puts them together. It also
 decides what does not go in: logins, consoles, systemd's generators, headers,
-and everything that would write outside `/var` and `/run`.
+and everything that would write outside `/var` and `/run`. Packages also install
+libraries that nothing here uses. [`unused-libraries.py`](../scripts/unused-libraries.py)
+takes out each one whose name stands in no other file that stays: 65 with 11 MB
+in January 2027.
 
 It stops when a library, a program of a unit or an account is missing, when a
 program is setuid, and when something looks like firmware or a key. **No image
@@ -38,8 +41,11 @@ holds the phone's firmware or calibration.** The phone reads its own.
 
 [One preset](../board/nokia-beatles/handset/rootfs/usr/lib/systemd/system-preset/30-openflip.preset)
 lists it: the shell, the device service, compressed swap, the web socket, the
-modem's processor for sound, and the erasing of data after a reset. The phone
-service and the message bus follow from those. Radios and the network start
+socket for [pictures and PDF pages](media.md), the
+modem's processor for sound, and the erasing of data after a reset. Half a minute
+later the browser's files are [read once](speed.md#the-browsers-first-opening). The phone
+service and the message bus follow from those. The [mail service](mail.md) starts
+when the shell asks it something. Radios and the network start
 when the owner turns them on.
 
 `openflip.service` has no time limit on the phone and starts again after a

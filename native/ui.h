@@ -19,7 +19,7 @@ enum ui_size { UI_S, UI_M, UI_L };   // 12 or 16, 24 and 36 pixels
 struct ui_status {
     int battery, signal, wifi;       // percent, 0..4 bars, 0..3 bars
     bool charging, silent, alarm, bluetooth, flight, torch;
-    int missed, unread;              // Home and cover alerts
+    int missed, unread, mails;       // Home and cover alerts
     const char *network;             // "4G", or NULL
     const char *notice;              // Replaces the icons, for warnings and tests
     bool notice_alert;
@@ -54,6 +54,9 @@ int ui_para(int x, int y, int w, enum ui_align align, enum ui_font font, enum ui
 int ui_width(enum ui_font font, const char *text);
 int ui_height(enum ui_font font);
 int ui_para_height(int w, enum ui_font font, const char *text);
+// The bytes of a text that go on its first row, if it's wrapped at w. The space or
+// the line break after them isn't counted.
+int ui_row_bytes(int w, enum ui_font font, const char *text);
 void ui_fill(int x, int y, int w, int h, enum ui_tone tone);
 void ui_select(int x, int y, int w, int h);       // the highlight behind a selection
 void ui_box(int x, int y, int w, int h, enum ui_tone tone);      // outline
@@ -65,7 +68,13 @@ void ui_icon(int x, int y, enum ui_size size, enum ui_icon icon, enum ui_tone to
 void ui_qr(int x, int y, int size, const char *text);    // black on a white field
 void ui_viewfinder(void);  // Four corners. The camera's view goes on top, with the same ones.
 // A finished picture, such as a web page. It must stay valid until ui_end().
+// A frame has room for 16 of them.
 void ui_image(int x, int y, int w, int h, const uint16_t *rgb565);
+void ui_ring(int x, int y, int w, int h);  // Around the chosen one of several pictures
+// One in the middle of the whole screen. With bars, the status bar and the softkeys
+// lie over it. Without them there is only the picture, so don't draw any keys.
+void ui_full(int w, int h, const uint16_t *rgb565, bool bars);
+int ui_page_end(void);               // UI_BOTTOM, or UI_H below a picture without bars
 // An empty, offline or unavailable screen. Detail may be NULL.
 void ui_empty(enum ui_icon icon, const char *title, const char *detail);
 // A question with its consequence. The centre key confirms.

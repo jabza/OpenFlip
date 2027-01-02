@@ -34,6 +34,23 @@ msgctxt "01 Jan"
 msgid "%02d %s"
 msgstr "%02d %s"
 
+#: tools/calendar.c
+msgid "%d days"
+msgstr "%d dagen"
+
+#: tools/calendar.c
+msgid "%d hours"
+msgstr "%d uur"
+
+#: home.c
+msgctxt "new"
+msgid "%d mail"
+msgstr "%d mail"
+
+#: tools/calendar.c
+msgid "%d min"
+msgstr "%d min"
+
 #: home.c
 msgid "%d missed"
 msgstr "%d gemist"
@@ -49,6 +66,14 @@ msgstr "Nog %d"
 #: home.c
 msgid "%d new"
 msgstr "%d nieuw"
+
+#: mail-news.c
+msgid "%d new mails"
+msgstr "%d nieuwe mails"
+
+#: tools/gallery.c tools/pdf.c
+msgid "%d of %d"
+msgstr "%d van %d"
 
 #: tools/hue.c
 msgid "%d of %d on"
@@ -172,6 +197,10 @@ msgstr "5 min."
 msgid "6 seconds"
 msgstr "6 sec."
 
+#: tools/mail-write.c
+msgid "A name or an address"
+msgstr "Een naam of adres"
+
 #: tools/messages.c
 msgid "A number or a name"
 msgstr "Een nummer of naam"
@@ -189,17 +218,37 @@ msgstr "ëéèïóöü"
 msgid "About"
 msgstr "Info"
 
+#: tools/mail.c
+msgid "Accept"
+msgstr "Accepteren"
+
+#: tools/mail-page.c tools/mail.c
+msgid "Accepted"
+msgstr "Geaccepteerd"
+
+#: tools/mail.c
+msgid "Account"
+msgstr "Account"
+
+#: tools/mail-accounts.c tools/mail.c
+msgid "Accounts"
+msgstr "Accounts"
+
 #: zones.h
 msgid "Accra"
 msgstr ""
 
-#: tools/hue.c vpn.c
+#: tools/hue.c tools/mail-accounts.c tools/mail-write.c tools/mail.c vpn.c
 msgid "Add"
 msgstr "Toevoegen"
 
 #: tools/hue.c
 msgid "Add a light"
 msgstr "Lamp toevoegen"
+
+#: tools/mail-accounts.c
+msgid "Add account"
+msgstr "Account toevoegen"
 
 #: vpn.c
 msgid "Add from card"
@@ -208,6 +257,10 @@ msgstr "Van de kaart"
 #: tools/hue.c
 msgid "Add it again"
 msgstr "Voeg hem opnieuw toe"
+
+#: tools/mail-write.c
+msgid "Add person"
+msgstr "Persoon toevoegen"
 
 #: tools/messages.c tools/recents.c
 msgid "Add to contacts"
@@ -265,13 +318,18 @@ msgstr "Wekkervolume"
 msgid "Alarms"
 msgstr "Wekkers"
 
-#: tools/calendar.c
+#: tools/calendar.c tools/mail-page.c
 msgid "All day"
 msgstr "Hele dag"
 
 #: tools/hue.c
 msgid "All lights"
 msgstr "Alle lampen"
+
+#: tools/mail.c
+msgctxt "accounts"
+msgid "All"
+msgstr "Alle"
 
 #: tools/alarms.c
 msgctxt "days"
@@ -282,13 +340,25 @@ msgstr "Alle"
 msgid "Amsterdam"
 msgstr ""
 
+#: tools/mail-write.c
+msgid "An address isn't complete."
+msgstr "Een adres is niet compleet."
+
 #: zones.h
 msgid "Anchorage"
 msgstr ""
 
+#: tools/mail-accounts.c
+msgid "Another provider"
+msgstr "Andere aanbieder"
+
 #: calls.c
 msgid "Answer"
 msgstr "Opnemen"
+
+#: tools/mail-accounts.c
+msgid "App password"
+msgstr "App-wachtwoord"
 
 #: when.c
 msgid "Apr"
@@ -297,6 +367,15 @@ msgstr "apr"
 #: tones.c
 msgid "Arcade"
 msgstr "Arcade"
+
+#: tools/mail.c
+msgid "Archive"
+msgstr "Archief"
+
+#: tools/mail.c
+msgctxt "folder"
+msgid "Archive"
+msgstr "Archief"
 
 #: web/app.c
 msgid "Arrows"
@@ -322,6 +401,10 @@ msgstr "Op tijd"
 msgid "Athens"
 msgstr "Athene"
 
+#: tools/mail-write.c
+msgid "Attach"
+msgstr "Bijlage"
+
 #: zones.h
 msgid "Auckland"
 msgstr ""
@@ -346,7 +429,7 @@ msgstr "Automatisch"
 msgid "Azores"
 msgstr "Azoren"
 
-#: bluetooth.c guide.c networks.c notices.c os.c settings-ui.c tools/alarms.c tools/calculator.c tools/calendar.c tools/contacts.c tools/dialler.c tools/hue.c tools/lookup.c tools/messages.c tools/places.c tools/recents.c tools/timer.c tools/torch.c vpn.c web/app.c
+#: bluetooth.c guide.c networks.c notices.c os.c settings-ui.c tools/alarms.c tools/calculator.c tools/calendar.c tools/contacts.c tools/dialler.c tools/gallery.c tools/hue.c tools/lookup.c tools/mail-accounts.c tools/mail-write.c tools/mail.c tools/messages.c tools/pdf.c tools/places.c tools/recents.c tools/timer.c tools/torch.c vpn.c web/app.c
 msgid "Back"
 msgstr "Terug"
 
@@ -470,9 +553,13 @@ msgstr "Caïro"
 msgid "Calculator"
 msgstr "Rekenmachine"
 
-#: tools/calendar.c
+#: tools/calendar.c tools/mail-accounts.c
 msgid "Calendar"
 msgstr "Agenda"
+
+#: tools/mail-accounts.c
+msgid "Calendars"
+msgstr "Agenda's"
 
 #: tools/contacts.c tools/dialler.c tools/messages.c tools/recents.c
 msgid "Call"
@@ -546,6 +633,14 @@ msgstr "Zoeken lukt niet"
 msgid "Can't show this"
 msgstr "Kan dit niet tonen"
 
+#: tools/viewer.c
+msgid "Can't show this page"
+msgstr "Kan deze pagina niet tonen"
+
+#: tools/viewer.c
+msgid "Can't show this picture"
+msgstr "Kan deze foto niet tonen"
+
 #: tools/lookup.c
 msgid "Can't tell where you are"
 msgstr "Locatie onbekend"
@@ -554,9 +649,13 @@ msgstr "Locatie onbekend"
 msgid "Canary Islands"
 msgstr "Canarische Eil."
 
-#: networks.c settings-ui.c tools/alarms.c tools/calendar.c tools/contacts.c tools/hue.c web/app.c
+#: networks.c settings-ui.c tools/alarms.c tools/calendar.c tools/contacts.c tools/hue.c tools/mail-accounts.c tools/pdf.c web/app.c
 msgid "Cancel"
 msgstr "Annuleren"
+
+#: tools/mail-page.c
+msgid "Cancelled"
+msgstr "Afgezegd"
 
 #: tools/hue.c
 msgid "Candle"
@@ -586,7 +685,7 @@ msgstr "Geldautomaat"
 msgid "Centre"
 msgstr "Midden"
 
-#: guide.c settings-ui.c tools/alarms.c tools/calendar.c web/app.c
+#: guide.c settings-ui.c tools/alarms.c tools/calendar.c tools/mail-accounts.c tools/mail-write.c tools/mail.c web/app.c
 msgid "Change"
 msgstr "Wijzigen"
 
@@ -610,6 +709,14 @@ msgstr "Lader"
 msgid "Check"
 msgstr "Zoeken"
 
+#: tools/mail-accounts.c
+msgid "Check for mail"
+msgstr "Mail ophalen"
+
+#: tools/mail.c
+msgid "Check now"
+msgstr "Nu controleren"
+
 #: tools/hue.c
 msgid "Check that it has power and is near. If it was reset, forget it and add it again."
 msgstr "Kijk of hij stroom heeft en dichtbij is. Is hij gereset, vergeet hem dan en voeg hem opnieuw toe."
@@ -626,7 +733,7 @@ msgstr "Controleer de klok"
 msgid "Check Wi-Fi or mobile data."
 msgstr "Controleer wifi of mobiele data."
 
-#: sim.c update/label.c
+#: sim.c tools/mail.c update/label.c
 msgid "Checking"
 msgstr "Controleren"
 
@@ -638,7 +745,7 @@ msgstr ""
 msgid "Chip"
 msgstr "Chip"
 
-#: guide.c settings-ui.c tools/calendar.c tools/contacts.c tools/hue.c tools/lookup.c tools/messages.c tools/places.c tools/recents.c web/app.c
+#: guide.c settings-ui.c tools/calendar.c tools/contacts.c tools/gallery.c tools/hue.c tools/lookup.c tools/mail-accounts.c tools/mail-write.c tools/mail.c tools/messages.c tools/places.c tools/recents.c web/app.c
 msgid "Choose"
 msgstr "Kiezen"
 
@@ -726,6 +833,10 @@ msgstr "Koel"
 msgid "Copenhagen"
 msgstr "Kopenhagen"
 
+#: tools/mail.c tools/viewer.c
+msgid "Couldn't save it"
+msgstr "Bewaren mislukt"
+
 #: tones.c
 msgid "Cuckoo"
 msgstr "Koekoek"
@@ -750,15 +861,15 @@ msgstr "Daglicht"
 msgid "Dec"
 msgstr "dec"
 
-#: calls.c
+#: calls.c tools/mail.c
 msgid "Decline"
 msgstr "Weigeren"
 
-#: calls.c tools/recents.c
+#: calls.c tools/mail-page.c tools/mail.c tools/recents.c
 msgid "Declined"
 msgstr "Geweigerd"
 
-#: tools/alarms.c tools/calendar.c tools/contacts.c tools/messages.c tools/recents.c web/app.c
+#: tools/alarms.c tools/calendar.c tools/contacts.c tools/gallery.c tools/mail-write.c tools/mail.c tools/messages.c tools/pdf.c tools/recents.c web/app.c
 msgid "Delete"
 msgstr "Wissen"
 
@@ -798,13 +909,33 @@ msgstr "Wekker wissen?"
 msgid "Delete this call?"
 msgstr "Dit gesprek wissen?"
 
+#: tools/mail-write.c
+msgid "Delete this draft?"
+msgstr "Dit concept wissen?"
+
 #: tools/calendar.c
 msgid "Delete this event?"
 msgstr "Afspraak wissen?"
 
+#: tools/pdf.c
+msgid "Delete this file?"
+msgstr "Dit bestand wissen?"
+
+#: tools/mail.c
+msgid "Delete this mail for good?"
+msgstr "Deze mail voorgoed wissen?"
+
 #: tools/messages.c
 msgid "Delete this message?"
 msgstr "Dit bericht wissen?"
+
+#: tools/gallery.c
+msgid "Delete this picture?"
+msgstr "Deze foto wissen?"
+
+#: tools/mail.c
+msgid "Deleted"
+msgstr "Gewist"
 
 #: tools/messages-thread.c
 msgid "Delivered"
@@ -826,7 +957,11 @@ msgstr "Verbreken"
 msgid "Display"
 msgstr "Scherm"
 
-#: settings-ui.c tools/calendar.c web/app.c
+#: tools/mail-accounts.c
+msgid "Don't tell me"
+msgstr "Niet melden"
+
+#: settings-ui.c tools/calendar.c tools/mail-write.c web/app.c
 msgid "Done"
 msgstr "Klaar"
 
@@ -849,6 +984,10 @@ msgstr "Concept"
 #: tools/messages.c
 msgid "Draft: "
 msgstr "Concept: "
+
+#: tools/mail.c
+msgid "Drafts"
+msgstr "Concepten"
 
 #: web/tools.json
 msgid "Drive there"
@@ -938,13 +1077,29 @@ msgstr "Afspraak"
 msgid "Event name"
 msgstr "Naam"
 
+#: tools/mail-accounts.c
+msgid "Every 15 minutes"
+msgstr "Elke 15 minuten"
+
 #: tools/calendar.c
 msgid "Every 2 weeks"
 msgstr "Elke 2 weken"
 
+#: tools/mail-accounts.c
+msgid "Every 3 hours"
+msgstr "Elke 3 uur"
+
+#: tools/mail-accounts.c
+msgid "Every 30 minutes"
+msgstr "Elke 30 minuten"
+
 #: tools/alarms.c tools/calendar.c
 msgid "Every day"
 msgstr "Elke dag"
+
+#: tools/mail-accounts.c
+msgid "Every hour"
+msgstr "Elk uur"
 
 #: tools/calendar.c
 msgid "Every month"
@@ -962,7 +1117,7 @@ msgstr "Elke week"
 msgid "Every year"
 msgstr "Elk jaar"
 
-#: bluetooth.c networks.c settings-ui.c vpn.c
+#: bluetooth.c networks.c settings-ui.c tools/mail-page.c vpn.c
 msgid "Failed"
 msgstr "Mislukt"
 
@@ -993,6 +1148,10 @@ msgstr "Vliegtuigstand staat aan"
 #: calls.c
 msgid "Flight mode is on. Turn it off in Settings."
 msgstr "De vliegtuigstand staat aan. Zet hem uit in Instellingen."
+
+#: tools/mail.c
+msgid "Folders"
+msgstr "Mappen"
 
 #: web/tools.json
 msgid "Following"
@@ -1028,7 +1187,12 @@ msgstr "Vpn vergeten?"
 
 #: web/app.c
 msgid "Forward"
-msgstr "Vooruit"
+msgstr "Doorsturen"
+
+#: tools/mail-write.c tools/mail.c
+msgctxt "mail"
+msgid "Forward"
+msgstr "Doorsturen"
 
 #: tools/hue.c
 msgid "Free a light"
@@ -1042,9 +1206,18 @@ msgstr "vr"
 msgid "Friday"
 msgstr "Vrijdag"
 
+#: tools/mail-write.c
+msgctxt "mail"
+msgid "From"
+msgstr "Van"
+
 #: web/app.c
 msgid "Full screen"
 msgstr "Volledig scherm"
+
+#: tools/gallery.c
+msgid "Gallery"
+msgstr "Galerij"
 
 #: update/label.c
 msgid "Get %.18s"
@@ -1054,6 +1227,14 @@ msgstr "Haal %.18s"
 msgid "Get a WireGuard file from your VPN provider, such as Proton, and copy it to the memory card."
 msgstr "Haal een WireGuard-bestand bij je vpn-provider, zoals Proton, en zet het op de geheugenkaart."
 
+#: tools/mail.c
+msgid "Get them from the server"
+msgstr "Ophalen van de server"
+
+#: tools/mail.c
+msgid "Getting your mail"
+msgstr "Je mail wordt opgehaald"
+
 #: settings-ui.c tools/calendar.c tools/hue.c
 msgid "Give it a name"
 msgstr "Geef het een naam"
@@ -1061,6 +1242,14 @@ msgstr "Geef het een naam"
 #: tones.c
 msgid "Glass"
 msgstr "Glas"
+
+#: tools/mail-accounts.c
+msgid "Gmail and Google Calendar"
+msgstr "Gmail en Google Agenda"
+
+#: tools/mail-accounts.c
+msgid "Google address"
+msgstr "Google-adres"
 
 #: tools/hue.c
 msgid "Green"
@@ -1151,21 +1340,33 @@ msgstr "Hotspot"
 msgid "In the Hue app: Settings, Voice assistants, Google Home, Make discoverable."
 msgstr "In de Hue-app: Instellingen, Spraakassistenten, Google Home, Vindbaar maken."
 
+#: tools/mail.c
+msgid "Inbox"
+msgstr "Postvak IN"
+
 #: tools/recents.c
 msgid "Incoming"
 msgstr "Inkomend"
+
+#: tools/mail-accounts.c
+msgid "Incoming (IMAP)"
+msgstr "Inkomend (IMAP)"
 
 #: calls.c
 msgid "Incoming call"
 msgstr "Inkomende oproep"
 
-#: tools/messages.c
+#: tools/mail-accounts.c tools/mail-write.c tools/messages.c
 msgid "Insert"
 msgstr "Invoegen"
 
 #: update/label.c
 msgid "Installing %d%%"
 msgstr "Installeert %d%%"
+
+#: tools/mail.c
+msgid "Invitation"
+msgstr "Uitnodiging"
 
 #: zones.h
 msgid "Istanbul"
@@ -1178,6 +1379,10 @@ msgstr "Geen antwoord. Staat het aan en is het dichtbij?"
 #: tools/hue.c
 msgid "It doesn't work on this phone yet."
 msgstr "Het werkt nog niet op deze telefoon."
+
+#: tools/mail-accounts.c
+msgid "It has 16 letters"
+msgstr "Het heeft 16 letters"
 
 #: tools/hue.c
 msgid "It may belong to another phone. Help says how to free it."
@@ -1198,6 +1403,18 @@ msgstr "Dit duurt ongeveer een minuut. Start de nieuwe versie niet, dan komt de 
 #: os.c settings-ui.c
 msgid "It takes about half a minute."
 msgstr "Dit duurt ongeveer een halve minuut."
+
+#: tools/viewer.c
+msgid "It's damaged or of a kind that the phone doesn't know."
+msgstr "Het bestand is beschadigd of van een soort die de telefoon niet kent."
+
+#: tools/mail.c
+msgid "It's in your calendar."
+msgstr "Staat in je agenda."
+
+#: tools/mail-accounts.c
+msgid "Its mails and events go from the phone. They stay with the provider."
+msgstr "Mails en afspraken gaan van de telefoon. Bij de aanbieder blijven ze."
 
 #: zones.h
 msgid "Jakarta"
@@ -1331,9 +1548,21 @@ msgstr "Lampen"
 msgid "Lima"
 msgstr ""
 
+#: tools/mail.c
+msgid "Links"
+msgstr "Links"
+
 #: zones.h
 msgid "Lisbon"
 msgstr "Lissabon"
+
+#: tools/mail.c
+msgid "Load"
+msgstr "Laden"
+
+#: tools/mail-page.c tools/mail.c
+msgid "Loading"
+msgstr "Laden"
 
 #: settings-ui.c
 msgid "Lock"
@@ -1367,6 +1596,22 @@ msgstr ""
 msgid "Madrid"
 msgstr ""
 
+#: tools/mail-accounts.c tools/mail.c
+msgid "Mail"
+msgstr "Mail"
+
+#: tools/mail-accounts.c
+msgid "Mail address"
+msgstr "Mailadres"
+
+#: tools/mail-accounts.c
+msgid "Mail and calendar"
+msgstr "Mail en agenda"
+
+#: mail-news.c
+msgid "Mail not sent"
+msgstr "Mail niet verzonden"
+
 #: web/app.c
 msgid "Main button"
 msgstr "Hoofdknop"
@@ -1391,6 +1636,10 @@ msgstr "mrt"
 msgid "Marble"
 msgstr "Knikker"
 
+#: tools/mail.c
+msgid "Mark as unread"
+msgstr "Als ongelezen"
+
 #: settings-ui.c
 msgid "Matrix rain"
 msgstr "Matrix-regen"
@@ -1398,6 +1647,11 @@ msgstr "Matrix-regen"
 #: when.c
 msgid "May"
 msgstr "mei"
+
+#: tools/mail-page.c tools/mail.c
+msgctxt "reply"
+msgid "Maybe"
+msgstr "Misschien"
 
 #: settings-ui.c
 msgid "Media volume"
@@ -1475,6 +1729,26 @@ msgstr "Moskou"
 msgid "Move to links"
 msgstr "Naar links"
 
+#: tools/mail.c
+msgid "Move to the inbox"
+msgstr "Naar Postvak IN"
+
+#: tools/mail.c
+msgid "Moved to Archive"
+msgstr "Gearchiveerd"
+
+#: tools/mail.c
+msgid "Moved to Spam"
+msgstr "Naar Spam verplaatst"
+
+#: tools/mail.c
+msgid "Moved to the inbox"
+msgstr "Naar Postvak IN verplaatst"
+
+#: tools/mail.c
+msgid "Moved to Trash"
+msgstr "Naar de prullenbak verplaatst"
+
 #: tools/calendar.c
 msgctxt "from Monday"
 msgid "MTWTFSS"
@@ -1528,13 +1802,17 @@ msgstr "Neutraal"
 msgid "Never"
 msgstr "Nooit"
 
-#: tools/alarms.c tools/calendar.c tools/contacts.c tools/messages.c
+#: tools/alarms.c tools/calendar.c tools/contacts.c tools/mail.c tools/messages.c
 msgid "New"
 msgstr "Nieuw"
 
 #: tools/alarms.c
 msgid "New alarm"
 msgstr "Nieuwe wekker"
+
+#: tools/mail-accounts.c
+msgid "New code"
+msgstr "Nieuwe code"
 
 #: tools/contacts.c
 msgid "New contact"
@@ -1543,6 +1821,10 @@ msgstr "Nieuw contact"
 #: tools/calendar.c
 msgid "New event"
 msgstr "Nieuwe afspraak"
+
+#: tools/mail-write.c
+msgid "New mail"
+msgstr "Nieuwe mail"
 
 #: notices.c tools/messages.c
 msgid "New message"
@@ -1573,13 +1855,21 @@ msgctxt "device"
 msgid "New"
 msgstr "Nieuw"
 
-#: guide.c networks.c settings-ui.c tools/calendar.c tools/contacts.c
+#: guide.c networks.c settings-ui.c tools/calendar.c tools/contacts.c tools/mail-accounts.c tools/mail-write.c
 msgid "Next"
 msgstr "Volgende"
 
 #: web/app.c
 msgid "No"
 msgstr "Nee"
+
+#: tools/mail-accounts.c
+msgid "No access to the calendar"
+msgstr "Geen toegang tot de agenda"
+
+#: tools/mail.c
+msgid "No account yet"
+msgstr "Nog geen account"
 
 #: networks.c
 msgid "No address"
@@ -1601,6 +1891,14 @@ msgstr "Nog geen bladwijzers"
 msgid "No calls yet"
 msgstr "Nog geen gesprekken"
 
+#: tools/mail-accounts.c tools/mail.c
+msgid "No connection"
+msgstr "Geen verbinding"
+
+#: tools/mail.c
+msgid "No connection. These are the mails on the phone."
+msgstr "Geen verbinding. Dit zijn de mails op de telefoon."
+
 #: tools/contacts.c
 msgid "No contacts yet"
 msgstr "Nog geen contacten"
@@ -1621,6 +1919,10 @@ msgstr "Geen lampen gevonden"
 msgid "No lights yet"
 msgstr "Nog geen lampen"
 
+#: tools/mail.c
+msgid "No mails"
+msgstr "Geen mails"
+
 #: vpn.c
 msgid "No memory card"
 msgstr "Geen geheugenkaart"
@@ -1636,6 +1938,18 @@ msgstr "Geen ruimte meer"
 #: tools/messages.c
 msgid "No network. Try again later."
 msgstr "Geen netwerk. Probeer het later opnieuw."
+
+#: tools/pdf.c
+msgid "No PDF files"
+msgstr "Geen PDF-bestanden"
+
+#: tools/gallery.c
+msgid "No pictures"
+msgstr "Geen foto's"
+
+#: tools/viewer.c
+msgid "No room on the phone"
+msgstr "Geen ruimte op de telefoon"
 
 #: calls.c
 msgid "No service"
@@ -1657,6 +1971,10 @@ msgstr "Geen simkaart"
 msgid "No SIM card. Only emergency calls work."
 msgstr "Geen simkaart. Alleen het noodnummer werkt."
 
+#: tools/mail-page.c tools/mail.c
+msgid "No subject"
+msgstr "Geen onderwerp"
+
 #: tools/calendar.c
 msgid "No such date"
 msgstr "Die datum bestaat niet"
@@ -1664,6 +1982,14 @@ msgstr "Die datum bestaat niet"
 #: tools/calendar.c
 msgid "No such time"
 msgstr "Die tijd bestaat niet"
+
+#: tools/pdf.c
+msgid "No text on this page"
+msgstr "Geen tekst op deze pagina"
+
+#: mail-news.c tools/calendar.c
+msgid "No title"
+msgstr "Geen titel"
 
 #: vpn.c
 msgid "No VPN file on the card"
@@ -1673,8 +1999,17 @@ msgstr "Geen vpn-bestand op de kaart"
 msgid "Nobody found"
 msgstr "Niemand gevonden"
 
+#: tools/mail.c
+msgid "Nobody yet"
+msgstr "Nog niemand"
+
 #: tools/alarms.c
 msgctxt "days"
+msgid "None"
+msgstr "Geen"
+
+#: tools/mail-write.c
+msgctxt "file"
 msgid "None"
 msgstr "Geen"
 
@@ -1692,6 +2027,10 @@ msgstr "Geen"
 msgctxt "reminder"
 msgid "None"
 msgstr "Geen"
+
+#: tools/mail-accounts.c
+msgid "Not allowed"
+msgstr "Niet toegestaan"
 
 #: update/label.c
 msgid "Not available"
@@ -1733,9 +2072,13 @@ msgstr "Niet veilig"
 msgid "Not sent"
 msgstr "Niet verzonden"
 
-#: tools/messages.c
+#: tools/mail.c tools/messages.c
 msgid "Not sent: "
 msgstr "Niet verzonden: "
+
+#: tools/mail-accounts.c
+msgid "Not set"
+msgstr "Niet ingesteld"
 
 #: settings-ui.c
 msgid "Nothing"
@@ -1748,6 +2091,10 @@ msgstr "Niets gevonden"
 #: notices.c
 msgid "Nothing waiting"
 msgstr "Niets nieuws"
+
+#: tools/mail-accounts.c
+msgid "Notice and sound"
+msgstr "Melding en geluid"
 
 #: notices.c os.c
 msgid "Notices"
@@ -1773,6 +2120,11 @@ msgstr "Ode"
 msgid "Off"
 msgstr "Uit"
 
+#: tools/mail-accounts.c
+msgctxt "account"
+msgid "Off"
+msgstr "Uit"
+
 #: tools/hue.c tools/torch.c
 msgctxt "light"
 msgid "Off"
@@ -1781,6 +2133,10 @@ msgstr "Uit"
 #: sim.c web/app.c
 msgid "OK"
 msgstr "OK"
+
+#: tools/mail.c
+msgid "Older mails"
+msgstr "Oudere mails"
 
 #: bluetooth.c networks.c settings-ui.c
 msgid "On"
@@ -1810,14 +2166,18 @@ msgstr "Alleen in het thema Matrix"
 msgid "Only plain letters and signs"
 msgstr "Alleen gewone tekens"
 
+#: tools/calendar.c
+msgid "Only this time. The others stay."
+msgstr "Alleen deze keer. De andere blijven."
+
 #: tools/hue.c tools/torch.c
 msgctxt "light"
 msgid "On"
 msgstr "Aan"
 
-#: notices.c os.c settings-ui.c tools/calendar.c tools/contacts.c tools/messages.c tools/recents.c web/app.c
+#: notices.c os.c settings-ui.c tools/calendar.c tools/contacts.c tools/gallery.c tools/mail-accounts.c tools/mail.c tools/messages.c tools/pdf.c tools/recents.c web/app.c
 msgid "Open"
-msgstr "Openen"
+msgstr "Open"
 
 #: web/app.c
 msgid "Open in Browser?"
@@ -1835,6 +2195,10 @@ msgstr "Website openen"
 msgid "OpenFlip needs WPA2 Wi-Fi"
 msgstr "OpenFlip heeft WPA2 nodig"
 
+#: tools/gallery.c tools/pdf.c
+msgid "Opening"
+msgstr "Openen"
+
 #: web/app.c
 msgid "Opening %s"
 msgstr "%s openen"
@@ -1848,7 +2212,7 @@ msgctxt "network"
 msgid "Open"
 msgstr "Open"
 
-#: tools/messages.c web/app.c
+#: tools/mail.c tools/messages.c web/app.c
 msgid "Options"
 msgstr "Opties"
 
@@ -1876,6 +2240,10 @@ msgstr "Ander gesprek"
 msgid "Other network"
 msgstr "Ander netwerk"
 
+#: tools/mail-accounts.c
+msgid "Others see it on your mails."
+msgstr "Anderen zien die op je mails."
+
 #: web/app.c
 msgid "Out of memory"
 msgstr "Geheugen vol"
@@ -1888,9 +2256,25 @@ msgstr "Buiten bereik"
 msgid "Outgoing"
 msgstr "Uitgaand"
 
+#: tools/mail-accounts.c
+msgid "Outgoing (SMTP)"
+msgstr "Uitgaand (SMTP)"
+
+#: tools/mail-accounts.c
+msgid "Outlook and Microsoft 365"
+msgstr "Outlook en Microsoft 365"
+
+#: tools/mail-accounts.c
+msgid "Outlook isn't ready yet"
+msgstr "Outlook is nog niet klaar"
+
 #: settings-ui.c
 msgid "Outside clock"
 msgstr "Klok buiten"
+
+#: tools/pdf.c
+msgid "Page"
+msgstr "Pagina"
 
 #: web/app.c
 msgid "Page busy. Back ends it."
@@ -1916,7 +2300,7 @@ msgstr "Koppelt"
 msgid "Paris"
 msgstr "Parijs"
 
-#: settings-ui.c
+#: settings-ui.c tools/mail-accounts.c tools/pdf.c
 msgid "Password"
 msgstr "Wachtwoord"
 
@@ -1927,6 +2311,14 @@ msgstr "Pauze"
 #: tools/timer.c
 msgid "Paused"
 msgstr "Gepauzeerd"
+
+#: tools/pdf.c
+msgid "PDF"
+msgstr "PDF"
+
+#: tools/viewer.c
+msgid "PDF unavailable"
+msgstr "PDF niet beschikbaar"
 
 #: tools/calculator.c
 msgid "percent"
@@ -1963,6 +2355,10 @@ msgstr "Bericht met afbeelding"
 #: tools/messages-thread.c
 msgid "Picture message, can't be shown"
 msgstr "Afbeelding, kan niet worden getoond"
+
+#: tools/viewer.c
+msgid "Pictures unavailable"
+msgstr "Foto's niet beschikbaar"
 
 #: settings-ui.c
 msgid "PIN removed"
@@ -2077,9 +2473,13 @@ msgstr "Herladen"
 msgid "Reminder"
 msgstr "Herinnering"
 
-#: web/app.c
+#: tools/mail-accounts.c tools/mail-write.c web/app.c
 msgid "Remove"
 msgstr "Verwijderen"
+
+#: tools/mail-accounts.c
+msgid "Remove account"
+msgstr "Account verwijderen"
 
 #: web/app.c
 msgid "Remove bookmark"
@@ -2089,6 +2489,10 @@ msgstr "Bladwijzer weg"
 msgid "Remove PIN"
 msgstr "Pincode weghalen"
 
+#: tools/mail-accounts.c
+msgid "Remove this account?"
+msgstr "Dit account verwijderen?"
+
 #: tools/hue.c
 msgid "Rename"
 msgstr "Hernoemen"
@@ -2097,9 +2501,17 @@ msgstr "Hernoemen"
 msgid "Repeat"
 msgstr "Herhalen"
 
-#: tools/messages.c
+#: tools/calendar.c
+msgid "Repeats"
+msgstr "Wordt herhaald"
+
+#: tools/mail-write.c tools/mail.c tools/messages.c
 msgid "Reply"
 msgstr "Antwoorden"
+
+#: tools/mail.c
+msgid "Reply to all"
+msgstr "Allen antwoorden"
 
 #: tools/timer.c
 msgid "Reset"
@@ -2108,6 +2520,10 @@ msgstr "Reset"
 #: settings-ui.c
 msgid "Restart"
 msgstr "Herstarten"
+
+#: tools/viewer.c
+msgid "Restart the phone and try again."
+msgstr "Start de telefoon opnieuw en probeer het nog eens."
 
 #: settings-ui.c
 msgid "Restart the phone?"
@@ -2213,7 +2629,7 @@ msgstr "Za-zo"
 msgid "Saturday"
 msgstr "Zaterdag"
 
-#: settings-ui.c tools/alarms.c tools/calendar.c tools/contacts.c tools/hue.c
+#: settings-ui.c tools/alarms.c tools/calendar.c tools/contacts.c tools/hue.c tools/viewer.c
 msgid "Save"
 msgstr "Bewaren"
 
@@ -2221,10 +2637,22 @@ msgstr "Bewaren"
 msgid "Saved"
 msgstr "Bewaard"
 
+#: tools/viewer.c
+msgid "Saved on the phone"
+msgstr "Bewaard op de telefoon"
+
 #: tools/dialler.c
 msgctxt "contact"
 msgid "Save"
 msgstr "Bewaren"
+
+#: tools/viewer.c
+msgid "Saving"
+msgstr "Bewaren"
+
+#: tools/mail-write.c
+msgid "Say who it's for first."
+msgstr "Zeg eerst voor wie het is."
 
 #: networks.c
 msgid "Scan"
@@ -2237,6 +2665,10 @@ msgstr "Opnieuw"
 #: networks.c
 msgid "Scan QR code"
 msgstr "QR-code scannen"
+
+#: tools/mail-accounts.c
+msgid "Scan this with another device, or open the page there, and type the code."
+msgstr "Scan dit met een ander apparaat, of open daar de pagina, en typ de code."
 
 #: guide.c settings-ui.c
 msgid "Screen lock"
@@ -2266,7 +2698,7 @@ msgstr "Zoek of adres"
 msgid "Search videos"
 msgstr "Zoek video's"
 
-#: networks.c settings-ui.c tools/lookup.c
+#: networks.c settings-ui.c tools/gallery.c tools/lookup.c tools/pdf.c
 msgid "Searching"
 msgstr "Zoekt"
 
@@ -2274,15 +2706,24 @@ msgstr "Zoekt"
 msgid "Select"
 msgstr "Kiezen"
 
-#: tools/messages.c
+#: tools/mail-write.c tools/messages.c
 msgid "Send"
 msgstr "Verzenden"
 
-#: tools/messages-thread.c tools/messages.c
+#: tools/mail-write.c tools/messages-thread.c tools/messages.c
 msgid "Sending"
 msgstr "Verzenden"
 
+#: tools/mail.c
+msgid "Sending: "
+msgstr "Verzenden: "
+
 #: tools/messages-thread.c
+msgid "Sent"
+msgstr "Verzonden"
+
+#: tools/mail.c
+msgctxt "folder"
 msgid "Sent"
 msgstr "Verzonden"
 
@@ -2293,6 +2734,14 @@ msgstr ""
 #: when.c
 msgid "Sep"
 msgstr "sep"
+
+#: tools/mail-accounts.c
+msgid "Server"
+msgstr "Server"
+
+#: tools/mail-accounts.c
+msgid "Servers"
+msgstr "Servers"
 
 #: web/app.c
 msgid "Set"
@@ -2338,6 +2787,10 @@ msgstr "Locatie delen?"
 msgid "Short-short-long"
 msgstr "Kort-kort-lang"
 
+#: tools/mail-accounts.c
+msgid "Show a notice"
+msgstr "Melding tonen"
+
 #: settings-ui.c
 msgid "Show alerts"
 msgstr "Meldingen tonen"
@@ -2350,9 +2803,17 @@ msgstr "Code tonen"
 msgid "Show on map"
 msgstr "Op de kaart"
 
-#: web/app.c
+#: tools/mail-accounts.c web/app.c
 msgid "Sign in"
-msgstr "Inloggen"
+msgstr "Aanmelden"
+
+#: tools/mail-accounts.c
+msgid "Sign in again"
+msgstr "Opnieuw aanmelden"
+
+#: tools/mail.c
+msgid "Sign in again. See Accounts."
+msgstr "Meld je opnieuw aan. Zie Accounts."
 
 #: web/app.c
 msgid "Sign out and clear"
@@ -2365,6 +2826,14 @@ msgstr "Uitloggen en wissen?"
 #: tones.c
 msgid "Signal"
 msgstr "Signaal"
+
+#: tools/mail-accounts.c
+msgid "Signed in. Your mail is on its way."
+msgstr "Aangemeld. Je mail komt eraan."
+
+#: tools/mail-accounts.c
+msgid "Signing in"
+msgstr "Aanmelden"
 
 #: calls.c
 msgid "Silenced"
@@ -2426,6 +2895,10 @@ msgstr "Sluimert tot %s"
 msgid "Sofia"
 msgstr ""
 
+#: tools/mail-accounts.c
+msgid "Some providers want an app password here. Look on their site."
+msgstr "Sommige aanbieders willen hier een app-wachtwoord. Kijk op hun site."
+
 #: lock.c
 msgid "SOS"
 msgstr "SOS"
@@ -2433,6 +2906,10 @@ msgstr "SOS"
 #: settings-ui.c tools/alarms.c
 msgid "Sound"
 msgstr "Geluid"
+
+#: tools/mail.c
+msgid "Spam"
+msgstr "Spam"
 
 #: calls.c
 msgid "Speaker"
@@ -2489,6 +2966,10 @@ msgstr "Stop met laden"
 #: update/label.c
 msgid "Storage is full"
 msgstr "Opslag vol"
+
+#: tools/mail-write.c
+msgid "Subject"
+msgstr "Betreft"
 
 #: web/app.c
 msgid "Subtitles"
@@ -2562,13 +3043,30 @@ msgstr "Teheran"
 msgid "Ten lights is the most"
 msgstr "Tien lampen is het maximum"
 
-#: tools/hue.c
+#: tools/pdf.c
+msgid "Text"
+msgstr "Tekst"
+
+#: tools/mail-write.c
+msgctxt "mail"
+msgid "Text"
+msgstr "Tekst"
+
+#: tools/hue.c tools/mail-accounts.c
 msgid "That didn't work"
 msgstr "Dat lukte niet"
 
 #: tools/hue.c
 msgid "That's all"
 msgstr "Dat is alles"
+
+#: tools/mail-accounts.c
+msgid "The 16 letters that Google showed. Spaces don't matter."
+msgstr "De 16 letters die Google liet zien. Spaties maken niet uit."
+
+#: tools/mail-accounts.c tools/mail-write.c
+msgid "The address isn't complete"
+msgstr "Het adres is niet compleet"
 
 #: tools/calendar.c
 msgid "The calendar is full. Delete an old event first."
@@ -2590,9 +3088,25 @@ msgstr "De klok is niet ingesteld, dus ze kunnen nog niet afgaan."
 msgid "The clock isn't set. Do that first in Settings, Time."
 msgstr "De klok is niet ingesteld. Doe dat eerst in Instellingen, Tijd."
 
+#: tools/mail-accounts.c
+msgid "The code is too old"
+msgstr "De code is te oud"
+
+#: tools/mail.c
+msgid "The file didn't come. Try again."
+msgstr "Het bestand kwam niet. Probeer het opnieuw."
+
+#: tools/viewer.c
+msgid "The file is gone"
+msgstr "Het bestand is weg"
+
 #: tools/hue.c
 msgid "The light refused"
 msgstr "De lamp weigert"
+
+#: tools/mail.c
+msgid "The mail server had a problem. Try again later."
+msgstr "De mailserver had een probleem. Probeer het later opnieuw."
 
 #: guide.c
 msgid "The nearest city sets the time zone."
@@ -2602,6 +3116,10 @@ msgstr "De dichtstbijzijnde stad bepaalt de tijdzone."
 msgid "The network refuses this SIM. Ask your provider."
 msgstr "Het netwerk weigert deze sim. Vraag je provider."
 
+#: tools/mail.c
+msgid "The organiser will know."
+msgstr "De organisator hoort het."
+
 #: web/app.c
 msgid "The page stopped"
 msgstr "De pagina is gestopt"
@@ -2610,6 +3128,10 @@ msgstr "De pagina is gestopt"
 msgid "The phone can't read this file"
 msgstr "De telefoon kan dit bestand niet lezen"
 
+#: tools/mail.c
+msgid "The phone can't show this file"
+msgstr "De telefoon kan dit bestand niet tonen"
+
 #: vpn.c
 msgid "The phone can't use this file"
 msgstr "De telefoon kan dit bestand niet gebruiken"
@@ -2617,6 +3139,14 @@ msgstr "De telefoon kan dit bestand niet gebruiken"
 #: web/app.c
 msgid "The phone has nothing that opens this kind of file."
 msgstr "De telefoon kan dit soort bestand niet openen."
+
+#: tools/mail.c
+msgid "The phone is full."
+msgstr "De telefoon is vol."
+
+#: tools/mail-accounts.c
+msgid "The phone needs its own password from Google. Scan this with another device and make one."
+msgstr "De telefoon heeft een eigen wachtwoord van Google nodig. Scan dit met een ander apparaat en maak er een."
 
 #: tools/hue.c
 msgid "The phone reaches the lights with it."
@@ -2637,6 +3167,10 @@ msgstr "De pincode kon niet worden bewaard"
 #: web/app.c
 msgid "The same sideways"
 msgstr "Opzij"
+
+#: tools/mail-accounts.c
+msgid "The sign-in was declined."
+msgstr "De aanmelding is geweigerd."
 
 #: tools/messages.c
 msgid "The SIM card is locked."
@@ -2666,6 +3200,10 @@ msgstr "De site is traag of de verbinding viel weg."
 msgid "The site's certificate has other dates than this phone."
 msgstr "Het certificaat van de site heeft andere datums dan deze telefoon."
 
+#: tools/mail-page.c
+msgid "The text didn't come. Try again later."
+msgstr "De tekst kwam niet. Probeer het later opnieuw."
+
 #: settings-ui.c
 msgid "Theme"
 msgstr "Thema"
@@ -2686,7 +3224,7 @@ msgstr "Dit gesprek kwam zonder nummer."
 msgid "This can't be called. It isn't a phone number."
 msgstr "Dit kun je niet bellen. Het is geen telefoonnummer."
 
-#: tools/recents.c
+#: tools/gallery.c tools/recents.c
 msgid "This can't be undone."
 msgstr "Dit is definitief."
 
@@ -2698,6 +3236,14 @@ msgstr "Dit is definitief. Contacten en berichten blijven."
 msgid "This can't be undone. Messages and calls stay."
 msgstr "Dit is definitief. Berichten en gesprekken blijven."
 
+#: tools/mail.c
+msgid "This event was cancelled."
+msgstr "Deze afspraak is afgezegd."
+
+#: tools/mail.c
+msgid "This is spam"
+msgstr "Dit is spam"
+
 #: networks.c wifi-setup.c
 msgid "This isn't a Wi-Fi code"
 msgstr "Dit is geen wifi-code"
@@ -2706,13 +3252,29 @@ msgstr "Dit is geen wifi-code"
 msgid "This isn't an emergency number."
 msgstr "Dit is geen noodnummer."
 
+#: tools/mail-page.c
+msgid "This mail is gone"
+msgstr "Deze mail is weg"
+
+#: tools/mail-write.c
+msgid "This mail wasn't sent."
+msgstr "Deze mail is niet verzonden."
+
 #: web/app.c
 msgid "This page needs more than the phone has."
 msgstr "Deze pagina heeft meer nodig dan de telefoon heeft."
 
+#: tools/calendar.c
+msgid "This phone"
+msgstr "Deze telefoon"
+
 #: tools/hue.c
 msgid "This phone and the light no longer know each other."
 msgstr "Deze telefoon en de lamp kennen elkaar niet meer."
+
+#: tools/mail-accounts.c
+msgid "This version can't sign in there."
+msgstr "Deze versie kan daar niet aanmelden."
 
 #: settings-ui.c sim.c
 msgid "Those were different. Start again."
@@ -2738,6 +3300,10 @@ msgstr "De tijd is om"
 msgid "Timer"
 msgstr "Timer"
 
+#: tools/mail-page.c
+msgid "To %.120s"
+msgstr "Aan %.120s"
+
 #: tools/hue.c
 msgid "To add it again it has to be freed in the Hue app or reset."
 msgstr "Om hem weer toe te voegen moet je hem vrijgeven in de Hue-app of resetten."
@@ -2761,6 +3327,10 @@ msgstr "Morgen"
 #: tools/calculator.c
 msgid "Too large"
 msgstr "Te groot"
+
+#: tools/viewer.c
+msgid "Too large for the phone"
+msgstr "Te groot voor de telefoon"
 
 #: settings-ui.c
 msgid "Too many tries. Wait a little."
@@ -2790,7 +3360,16 @@ msgstr "Zaklamp"
 msgid "Toronto"
 msgstr ""
 
-#: tools/hue.c tools/lookup.c tools/messages.c web/app.c
+#: tools/mail-write.c
+msgctxt "mail"
+msgid "To"
+msgstr "Aan"
+
+#: tools/mail.c
+msgid "Trash"
+msgstr "Prullenbak"
+
+#: tools/hue.c tools/lookup.c tools/mail-accounts.c tools/messages.c web/app.c
 msgid "Try again"
 msgstr "Opnieuw"
 
@@ -2806,6 +3385,10 @@ msgstr "Opnieuw over %d s"
 msgid "Try again in a moment."
 msgstr "Probeer het zo nog eens."
 
+#: tools/mail-accounts.c
+msgid "Try again later."
+msgstr "Probeer het later opnieuw."
+
 #: when.c
 msgid "Tue"
 msgstr "di"
@@ -2813,6 +3396,10 @@ msgstr "di"
 #: tools/alarms.c
 msgid "Tuesday"
 msgstr "Dinsdag"
+
+#: tools/gallery.c
+msgid "Turn"
+msgstr "Draaien"
 
 #: settings-ui.c
 msgid "Turn automatic time off first"
@@ -2833,6 +3420,10 @@ msgstr "Uitzetten"
 #: bluetooth.c guide.c networks.c settings-ui.c tools/alarms.c tools/hue.c tools/torch.c vpn.c
 msgid "Turn on"
 msgstr "Aanzetten"
+
+#: tools/mail-accounts.c
+msgid "Turn on Wi-Fi or mobile data."
+msgstr "Zet wifi of mobiele data aan."
 
 #: networks.c
 msgid "Turn the hotspot off first"
@@ -2858,6 +3449,10 @@ msgstr "Typ 112, 911 of 999 en druk op Bellen."
 msgid "Type the network's name"
 msgstr "Typ de naam van het netwerk"
 
+#: tools/mail-accounts.c
+msgid "Type the password"
+msgstr "Typ het wachtwoord"
+
 #: web/tools.json, a name
 msgid "Uber"
 msgstr ""
@@ -2882,6 +3477,10 @@ msgstr "USB ERUIT"
 msgid "Unsupported QR code"
 msgstr "QR-code niet ondersteund"
 
+#: tools/calendar.c
+msgid "Until %s"
+msgstr "Tot %s"
+
 #: settings-ui.c
 msgid "Up"
 msgstr "Omhoog"
@@ -2902,9 +3501,17 @@ msgstr "Update klaar"
 msgid "Update was rejected"
 msgstr "Geweigerd"
 
+#: tools/mail-accounts.c
+msgid "Use an app password, not the one of your Google account."
+msgstr "Gebruik een app-wachtwoord, niet dat van je Google-account."
+
 #: web/app.c
 msgid "Use words or a web address"
 msgstr "Typ woorden of een webadres"
+
+#: tools/mail-accounts.c
+msgid "User name"
+msgstr "Gebruikersnaam"
 
 #: zones.h
 msgid "UTC"
@@ -2982,6 +3589,14 @@ msgstr "Weekend"
 msgid "Welcome"
 msgstr "Welkom"
 
+#: tools/mail-accounts.c
+msgid "When I open Mail"
+msgstr "Als ik Mail open"
+
+#: tools/mail-accounts.c
+msgid "When mail comes"
+msgstr "Als er mail komt"
+
 #: web/tools.json
 msgid "Where to"
 msgstr "Waarheen"
@@ -3010,6 +3625,10 @@ msgstr "Wikipedia"
 msgid "Winnipeg"
 msgstr ""
 
+#: tools/mail-accounts.c
+msgid "With IMAP"
+msgstr "Met IMAP"
+
 #: settings-ui.c
 msgid "Word prediction"
 msgstr "Woordsuggesties"
@@ -3023,15 +3642,19 @@ msgstr "Werk"
 msgid "Write"
 msgstr "Schrijven"
 
-#: tools/messages.c
+#: tools/mail-write.c tools/messages.c
 msgid "Write something first."
 msgstr "Schrijf eerst iets."
+
+#: tools/mail-write.c
+msgid "Write to this address"
+msgstr "Naar dit adres schrijven"
 
 #: tools/messages.c
 msgid "Write to this number"
 msgstr "Schrijf naar dit nummer"
 
-#: networks.c
+#: networks.c tools/mail-accounts.c tools/pdf.c
 msgid "Wrong password"
 msgstr "Fout wachtwoord"
 
@@ -3059,6 +3682,10 @@ msgstr "Geel"
 msgid "Yesterday"
 msgstr "Gisteren"
 
+#: tools/mail-accounts.c
+msgid "You can leave out @gmail.com."
+msgstr "Je mag @gmail.com weglaten."
+
 #: tools/messages.c
 msgid "You can't reply to this sender."
 msgstr "Je kunt deze afzender niet antwoorden."
@@ -3071,6 +3698,10 @@ msgstr "Je moet opnieuw inloggen. Er wordt niets uit je account gewist."
 msgid "You: "
 msgstr "Jij: "
 
+#: tools/mail-accounts.c
+msgid "Your name"
+msgstr "Je naam"
+
 #: settings-ui.c
 msgid "Your PIN now"
 msgstr "Je huidige pincode"
@@ -3082,6 +3713,14 @@ msgstr "Je ritten"
 #: web/tools.json, a name
 msgid "YouTube"
 msgstr ""
+
+#: tools/gallery.c
+msgid "Zoom in"
+msgstr "Groter"
+
+#: tools/gallery.c
+msgid "Zoom out"
+msgstr "Kleiner"
 
 #: zones.h
 msgid "Zurich"

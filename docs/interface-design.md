@@ -42,6 +42,22 @@ Tools is one flat list of names. It always starts at the top, and the order is f
 - The page of a person, a call or a light has that name as its title, then what there is to know, then what can be done.
 - An empty list says so in two or three words. It doesn't say what would be there.
 
+## Pictures and pages
+
+- What is looked at gets the whole screen. The bars over a picture go after three seconds and come back with any key but Back. A page of a document keeps them, since reading needs the page number more often.
+- The centre key goes closer, and at the closest it goes back to the whole. Back leaves the closer view first and then the picture. The arrows move what is closer than the screen, and otherwise go to the next one.
+- Gallery is the one list of pictures instead of words. A frame shows the chosen one.
+- While something is opened, the last picture stays. "Opening" only appears when that takes longer.
+- [Other tools](media.md#for-other-tools) show a file in the same two viewers, and there the right softkey is Save instead of Delete.
+
+## Mail
+
+- The inbox is the first page, and everything else is behind Folders. A dot stands before an unread mail, since the chosen row is bold as well.
+- A mail is one page: who, when, its files, then the text. The arrows go through the files first and then scroll. The centre key opens what is chosen, and in the text it answers.
+- A file shows how much of it has come, and then opens by itself. It doesn't if the owner has gone on to something else.
+- A new mail asks one thing after the other: to whom, the subject, the text. Then comes one page with all of it, where Send is already chosen. Leaving it in the middle keeps a draft.
+- Events of other calendars look like the phone's own in Calendar. Opened, they show first and change only on request, since others may see it.
+
 ## Calls
 
 A call covers everything, also with the phone closed or locked. The page below is as it was afterwards.

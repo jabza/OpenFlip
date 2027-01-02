@@ -66,7 +66,7 @@ jobs:
       - id: key
         run: |
           part=$(sed -n '/^WPE_PLAYBACK/,/^web-source:/p' Makefile | sha256sum | cut -c1-12)
-          echo "key=libraries-$part-${{ hashFiles('configs/openflip_defconfig', 'configs/wpe-*', 'scripts/fetch.sh') }}" >> "$GITHUB_OUTPUT"
+          echo "key=libraries-$part-${{ hashFiles('configs/openflip_defconfig', 'configs/wpe-*', 'configs/versions.mk', 'external.mk', 'board/nokia-beatles/wpe-patches/**', 'scripts/fetch.sh') }}" >> "$GITHUB_OUTPUT"
       - id: kept
         uses: actions/cache@55cc8345863c7cc4c66a329aec7e433d2d1c52a9 # v6.1.0
         with:

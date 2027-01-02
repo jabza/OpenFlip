@@ -1,0 +1,134 @@
+From: OpenFlip <noreply@openflip.invalid>
+Subject: [PATCH] gnutls: the database and its connections share one trust list
+
+A GTlsDatabaseGnutls read all trusted certificates twice: once for itself and
+once for the credentials that its connections share. On a Cortex-A7 one reading
+of 121 certificates is about 50 million instructions, and the second one came
+on the thread of the first connection.
+
+Give the list to the credentials when the database starts, and let the database
+use it there. The connections count references on the credentials, so the list
+lives as long as the last of them.
+
+The library's own tests pass, also under valgrind, which finds only what it
+finds without this change (mock-pkcs11.c).
+
+Upstream status: not sent.
+---
+--- a/tls/gnutls/gtlsdatabase-gnutls.c
++++ b/tls/gnutls/gtlsdatabase-gnutls.c
+@@ -46,7 +46,7 @@
+    */
+   GMutex mutex;
+ 
+-  gnutls_x509_trust_list_t trust_list;
++  gnutls_x509_trust_list_t trust_list; /* owned by credentials */
+   GGnutlsCertificateCredentials *credentials;
+ 
+   /*
+@@ -263,7 +263,6 @@
+   g_clear_pointer (&priv->complete, g_hash_table_destroy);
+   g_clear_pointer (&priv->handles, g_hash_table_destroy);
+ 
+-  gnutls_x509_trust_list_deinit (priv->trust_list, 1);
+   g_clear_pointer (&priv->credentials, g_gnutls_certificate_credentials_unref);
+ 
+   g_mutex_clear (&priv->mutex);
+@@ -641,41 +640,8 @@
+                                        GError             **error)
+ {
+   GTlsDatabaseGnutlsPrivate *priv = g_tls_database_gnutls_get_instance_private (self);
+-  GGnutlsCertificateCredentials *credentials;
+-  gnutls_x509_trust_list_t trust_list = NULL;
+-  GError *my_error = NULL;
+-
+-  g_mutex_lock (&priv->mutex);
+-  if (priv->credentials)
+-    goto out;
+-
+-  credentials = g_gnutls_certificate_credentials_new (&my_error);
+-  if (!credentials)
+-    {
+-      g_propagate_error (error, my_error);
+-      goto out;
+-    }
+-
+-  /* The gnutls_certificate_credentials_t takes ownership of the
+-   * gnutls_x509_trust_list_t, so we have to wastefully create a new one here
+-   * rather than reuse priv->trust_list.
+-   *
+-   * Alternatively, we could steal priv->trust_list, unsetting it in the priv
+-   * struct, to avoid duplicating this work. But this would violate the rule
+-   * that our private data is read-only after initialization. Let's not.
+-   */
+-  trust_list = create_trust_list (self, error);
+-  if (!trust_list)
+-    {
+-      g_gnutls_certificate_credentials_unref (credentials);
+-      goto out;
+-    }
+-
+-  gnutls_certificate_set_trust_list (credentials->credentials, trust_list, 0);
+ 
+-  priv->credentials = g_steal_pointer (&credentials);
+-out:
+-  g_mutex_unlock (&priv->mutex);
++  /* Read-only after initialization. */
+   return priv->credentials;
+ }
+ 
+@@ -705,6 +671,7 @@
+   GTlsDatabaseGnutls *self = G_TLS_DATABASE_GNUTLS (initable);
+   GTlsDatabaseGnutlsPrivate *priv = g_tls_database_gnutls_get_instance_private (self);
+   gnutls_x509_trust_list_t trust_list = NULL;
++  GGnutlsCertificateCredentials *credentials = NULL;
+   GHashTable *subjects = NULL;
+   GHashTable *issuers = NULL;
+   GHashTable *complete = NULL;
+@@ -713,9 +680,21 @@
+   if (g_cancellable_set_error_if_cancelled (cancellable, error))
+     return FALSE;
+ 
++  credentials = g_gnutls_certificate_credentials_new (error);
++  if (!credentials)
++    return FALSE;
++
+   trust_list = create_trust_list (self, error);
+   if (!trust_list)
+-    return FALSE;
++    {
++      g_gnutls_certificate_credentials_unref (credentials);
++      return FALSE;
++    }
++
++  /* All connections and this database use one list. It lives as long as the
++   * credentials, which the connections may hold longer than the database.
++   */
++  gnutls_certificate_set_trust_list (credentials->credentials, trust_list, 0);
+ 
+   subjects = bytes_multi_table_new ();
+   issuers = bytes_multi_table_new ();
+@@ -732,10 +711,10 @@
+   if (result)
+     {
+       g_mutex_lock (&priv->mutex);
+-      if (!priv->trust_list)
++      if (!priv->credentials)
+         {
+           priv->trust_list = trust_list;
+-          trust_list = NULL;
++          priv->credentials = g_steal_pointer (&credentials);
+         }
+       if (!priv->subjects)
+         {
+@@ -755,8 +734,8 @@
+       g_mutex_unlock (&priv->mutex);
+     }
+ 
+-  if (trust_list)
+-    gnutls_x509_trust_list_deinit (trust_list, 1);
++  if (credentials)
++    g_gnutls_certificate_credentials_unref (credentials);
+   if (subjects)
+     g_hash_table_unref (subjects);
+   if (issuers)

@@ -1,0 +1,13 @@
+# Started once by openflip-web-early.timer. See web-early.sh.
+[Unit]
+Description=Read the browser's files before it's first used
+ConditionPathExists=/usr/bin/openflip-web-host
+
+[Service]
+Type=oneshot
+ExecStart=/usr/libexec/openflip/web-early.sh
+CPUSchedulingPolicy=idle
+IOSchedulingClass=idle
+User=ofweb
+Group=ofweb
+TimeoutStartSec=2min

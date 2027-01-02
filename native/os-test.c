@@ -10,6 +10,8 @@
 #include "hue/hue.h"
 #include "lang.h"
 #include "lock.h"
+#include "mail/mail.h"
+#include "media.h"
 #include "networks.h"
 #include "os.h"
 #include "phone/fake.h"
@@ -47,7 +49,7 @@ static unsigned hash(const struct phone *s, const char *name)
         lit += abs((pixels[i] >> 5 & 63) - ground) > 12;
         hash = (hash ^ pixels[i]) * 16777619u;
     }
-    CHECK(lit > 200 && lit < count*3/5);
+    CHECK(lit > 200 && (lit < count*3/5 || media_listed() || media_view()->state == MEDIA_SHOWN));
     if (dump) CHECK(save_frame(name, s->closed));
     printf("LVGL %s %08x\n", name, hash);
     return hash;
@@ -103,6 +105,8 @@ int64_t wait_ms(struct phone *s, int64_t now, int ms)
         now += end - now < 100 ? end - now : 100;
         phone_update(now);
         hue_update(now);
+        media_update(now, s->closed);
+        mail_update(now);
         fake_device_tick(now);
         os_tick(s, now);
     }
@@ -259,12 +263,12 @@ static void own_tools(void)
     struct phone s = { .page = HOME };
     int all = tool_count(), listed[TOOLS_MAX], gone = tool_find("contacts");
     CHECK(tools_listed(listed) == all);
-    press(&s, "udddoo", 0);
+    press(&s, "udddodo", 0);
     frame(&s, "settings-tools", 0);
     CHECK(!tool_listed(gone) && tools_listed(listed) == all - 1);
     press(&s, "eo", 1000);
     frame(&s, "tools-fewer", 1000);
-    press(&s, "ddo", 1000);
+    press(&s, "dddo", 1000);
     CHECK(s.app[0] == &calendar_app);
     // It still opens when something asks for it. From Home, Tools starts at the top.
     CHECK(os_open(&s, gone, 2000) && s.selection == gone);
@@ -1122,6 +1126,8 @@ void os_test(bool frames)
     calls_test();
     messages_test();
     hue_test();
+    mail_test();
+    if (media_test) media_test();
     cellular_test();
     zone_hint_test();
     words_test();
