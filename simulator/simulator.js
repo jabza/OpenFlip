@@ -5,10 +5,10 @@
 const $ = id => document.getElementById(id);
 // In the order of enum handset_key in native/keys.h.
 const KEY = Object.fromEntries(('NONE UP DOWN LEFT RIGHT OK BACK LEFT_SOFT RIGHT_SOFT END CALL CLOSED OPENED ' +
-  '0 1 2 3 4 5 6 7 8 9 STAR HASH POWER VOLUME_UP VOLUME_DOWN HOLD_0 HOLD_1 HOLD_2 HOLD_3 HOLD_4 HOLD_5 HOLD_6 HOLD_7 HOLD_8 HOLD_9 TORCH SIDE').split(' ').map((name, i) => [name, i]));
+  '0 1 2 3 4 5 6 7 8 9 STAR HASH POWER VOLUME_UP VOLUME_DOWN HOLD_0 HOLD_1 HOLD_2 HOLD_3 HOLD_4 HOLD_5 HOLD_6 HOLD_7 HOLD_8 HOLD_9 TORCH SIDE MESSAGES').split(' ').map((name, i) => [name, i]));
 const KEYBOARD = { ArrowUp: 'UP', ArrowDown: 'DOWN', ArrowLeft: 'LEFT', ArrowRight: 'RIGHT', Enter: 'OK',
   Backspace: 'BACK', Escape: 'END', q: 'LEFT_SOFT', e: 'RIGHT_SOFT', a: 'CALL', '*': 'STAR', '#': 'HASH',
-  '+': 'VOLUME_UP', '=': 'VOLUME_UP', '-': 'VOLUME_DOWN', t: 'SIDE' };
+  '+': 'VOLUME_UP', '=': 'VOLUME_UP', '-': 'VOLUME_DOWN', t: 'SIDE', s: 'MESSAGES' };
 const HOLD_MS = 450, TORCH_MS = 700, NEVER = 1e14;
 const canvas = $('screen'), context = canvas.getContext('2d');
 let phone, memory, timer, asleep, off, lastKey;

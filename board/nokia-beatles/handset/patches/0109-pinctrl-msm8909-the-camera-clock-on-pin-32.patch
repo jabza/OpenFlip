@@ -10,12 +10,12 @@ moved.
 The clock itself comes out with function 2. This driver listed that one as
 unknown, so give it a name.
 
-The number is a hardware fact from Bananarchy's src/leds-msm8905-torch at
+Nokia's own device tree for this phone sets the pin to function 2 for its LED
+chip (SY7807_pins), and so does Bananarchy's src/leds-msm8905-torch at
 8b7d5d1f86a6fc4574086c0bca4f22b355dee8a5
 (https://code.luxferre.top/luxferre/bananarchy), which calls it cci_timer1 too.
-APQ8084 and MSM8974 offer their GP clocks beside the camera timers as well.
+Written by hand into the pin's register on a TA-1168, it lit the torch.
 
-Untested on the phone.
 Source: OpenFlip. Licence: GPL-2.0, as the file it changes.
 ---
 diff --git a/Documentation/devicetree/bindings/pinctrl/qcom,msm8909-tlmm.yaml b/Documentation/devicetree/bindings/pinctrl/qcom,msm8909-tlmm.yaml

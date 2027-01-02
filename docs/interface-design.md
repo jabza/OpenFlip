@@ -23,6 +23,7 @@ The outside display is 240 × 240 and has no softkeys. It shows the time, one li
 - **Right softkey** has at most one extra action, such as New or Delete. New is always here.
 - **A fourth key** is for the few tools that need one, such as a map (`ui_keys4`). The first three sit above their keys. The fourth shows its own key first, as in "5 Here".
 - **End** goes Home from anywhere. It never deletes or sends.
+- **The envelope** opens Messages from Home and Tools. Inside a tool it does nothing, so that nothing unsaved is lost.
 - **A letter** appears when its key goes down. Press the key again within half a second for its next letter. Any other key goes on at once, and so does Right.
 - **Hold a digit** in a text field to turn the letter into the number. **#** changes between small letters and capitals, and nothing else.
 - **Word prediction** takes one press for each letter in notes and messages. Settings, Keys turns it on. Up and Down choose another word, and any other key keeps the one that is underlined. The last choice is to spell it, and a word that was spelled or chosen once comes first from then on. Names, numbers, passwords and web addresses are always tapped.

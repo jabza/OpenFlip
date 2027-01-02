@@ -171,6 +171,11 @@ static void home(void)
     frame(&s, "torch", 7000);
     CHECK(os_key(&s, HS_OK, 7100) && !fake_device.torch && os_key(&s, HS_END, 8000) && s.page == HOME);
 
+    // The envelope opens Messages from Home and Tools. In a tool it would lose what isn't saved.
+    CHECK(os_key(&s, HS_MESSAGES, 8100) && s.page == APP && !os_key(&s, HS_MESSAGES, 8200));
+    CHECK(os_key(&s, HS_END, 8700) && s.page == HOME && os_key(&s, HS_OK, 8800) && s.page == TOOLS);
+    CHECK(os_key(&s, HS_MESSAGES, 8900) && s.page == APP && os_key(&s, HS_END, 9400) && s.page == HOME);
+
     // Every shortcut, and back to Home.
     press(&s, "o", 0);
     CHECK(s.page == TOOLS);

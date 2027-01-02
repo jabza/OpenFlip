@@ -47,6 +47,12 @@ const { chromium } = require('playwright');
   assert.equal(await press('5'), cover, 'The keypad is inside the closed phone');
   assert.equal(await press('f'), tools);
 
+  // The envelope key opens Messages.
+  await press('Escape');
+  const before = await screen();
+  assert.notEqual(await press('s'), before);
+  assert.equal(await press('Escape'), before);
+
   // Holding the side button switches the torch, also with the phone closed. A short press doesn't.
   const torch = () => page.evaluate(() => document.getElementById('state').textContent === 'The torch is on.');
   const hold = async ms => {

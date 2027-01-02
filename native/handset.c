@@ -89,7 +89,9 @@ static enum handset_key key_event(unsigned source, enum handset_key k, int value
     return k;
 }
 
-/* The board DT assigns KEY_POWER to both the GPIO End key and PMIC power.
+/* The board DT calls two keys KEY_POWER: the red one at the PMIC, which ends a
+ * call and powers the phone, and the side button among the GPIO keys. It calls
+ * the envelope KEY_CAMERA. All three were pressed on a TA-1168 to find out.
  * The matrix uses Compose/Back for the softkeys, plus a separate Backspace. */
 static enum handset_key keycode(unsigned code, bool gpio_keys)
 {
@@ -107,10 +109,10 @@ static enum handset_key keycode(unsigned code, bool gpio_keys)
     case KEY_COMPOSE: return HS_LEFT_SOFT;
     case KEY_BACK: return HS_RIGHT_SOFT;
     case KEY_PICKUP_PHONE: return HS_CALL;
-    case KEY_CAMERA: return HS_SIDE; // The button on the left side
+    case KEY_CAMERA: return HS_MESSAGES;
     case KEY_VOLUMEUP: return HS_VOLUME_UP;
     case KEY_VOLUMEDOWN: return HS_VOLUME_DOWN;
-    case KEY_POWER: return gpio_keys ? HS_END : HS_POWER;
+    case KEY_POWER: return gpio_keys ? HS_SIDE : HS_END;
     default: return HS_NONE;
     }
 }
@@ -483,10 +485,10 @@ int handset_self_test(void)
     e.code = KEY_UP;
     if (event(0, &e) != HS_UP) return 1;
     e.value = 0;
-    if (event(0, &e) != HS_NONE || keycode(KEY_POWER, true) != HS_END ||
-        keycode(KEY_POWER, false) != HS_POWER || keycode(KEY_0, false) != HS_DIGIT_0 ||
+    if (event(0, &e) != HS_NONE || keycode(KEY_POWER, true) != HS_SIDE ||
+        keycode(KEY_POWER, false) != HS_END || keycode(KEY_0, false) != HS_DIGIT_0 ||
         keycode(KEY_9, false) != HS_DIGIT_9 || keycode(KEY_VOLUMEUP, true) != HS_VOLUME_UP ||
-        keycode(KEY_VOLUMEDOWN, false) != HS_VOLUME_DOWN || keycode(KEY_CAMERA, false) != HS_SIDE) return 1;
+        keycode(KEY_VOLUMEDOWN, false) != HS_VOLUME_DOWN || keycode(KEY_CAMERA, false) != HS_MESSAGES) return 1;
     if (key_event(0, HS_VOLUME_UP, 1, 100) != HS_VOLUME_UP || take_hold(9000) || key_event(0, HS_VOLUME_UP, 0, 9001)) return 1;
     if (key_event(0, HS_DIGIT_2, 1, 100) != HS_DIGIT_2 || take_hold(9000) ||
         key_event(0, HS_DIGIT_2, 0, 101) != HS_NONE) return 1;

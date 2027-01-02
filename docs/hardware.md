@@ -37,8 +37,8 @@ modem off.
 ² A RAM test on 2 January 2027 with commit `615ab55`, also without a browser and with the
 modem off.
 
-³ Not seen on the phone yet: the torch gets its clock through another function of its pin
-(patch `0109`), and the side button switches it instead of volume up.
+³ Lit on the phone when the pin's setting of patch `0109` was written by hand. An image
+with the patch, and with the side button as the torch's switch, hasn't run there yet.
 
 ## The first tests of the image
 

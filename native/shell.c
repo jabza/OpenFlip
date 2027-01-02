@@ -1186,7 +1186,7 @@ static int press_keys(char **word)
         [HS_RIGHT_SOFT] = "menu-right", [HS_END] = "end", [HS_CALL] = "call",
         [HS_CLOSED] = "close", [HS_OPENED] = "open", [HS_STAR] = "*", [HS_HASH] = "#",
         [HS_VOLUME_UP] = "vol+", [HS_VOLUME_DOWN] = "vol-", [HS_TORCH] = "torch",
-        [HS_SIDE] = "side"
+        [HS_SIDE] = "side", [HS_MESSAGES] = "messages"
     };
     struct phone s = { .page = HOME };
     int64_t now = 1000;

@@ -10,7 +10,8 @@ enum handset_key {
     HS_HOLD_0, HS_HOLD_1, HS_HOLD_2, HS_HOLD_3, HS_HOLD_4,
     HS_HOLD_5, HS_HOLD_6, HS_HOLD_7, HS_HOLD_8, HS_HOLD_9,
     HS_TORCH,   // HS_SIDE held, with the lid open or closed
-    HS_SIDE     // The button on the left side, Nokia's SOS key
+    HS_SIDE,    // The button on the side, Nokia's SOS key
+    HS_MESSAGES // The key with an envelope
 };
 
 // A digit acts when it's pressed. Held in a text field, HS_HOLD_n follows and

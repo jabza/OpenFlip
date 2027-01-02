@@ -336,7 +336,7 @@ bool os_key(struct phone *s, enum handset_key key, int64_t now)
         return true;
     }
     if (key == HS_END || key == HS_POWER) {
-        // The GPIO End and PMIC power inputs can report the same press.
+        // A second press by mistake must not go on from Home to the question.
         if (s->trial && now < s->end_guard) return false;
         s->end_guard = now + 400;
         bool skipped = sim_front(s) && sim_key(key), home = s->page == HOME && !skipped;
@@ -348,6 +348,7 @@ bool os_key(struct phone *s, enum handset_key key, int64_t now)
         s->page = home && s->trial ? CONFIRM_OFF : HOME;
         return true;
     }
+    if (key == HS_MESSAGES && (s->page == HOME || s->page == TOOLS)) return os_open(s, tool_find("messages"), now);
     switch (s->page) {
     case HOME: return home_key(s, key, now);
     case TOOLS: return tools_key(s, key, now);
