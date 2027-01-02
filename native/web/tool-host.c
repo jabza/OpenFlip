@@ -1147,12 +1147,14 @@ static gboolean deny_notification(WebKitWebView *view, WebKitNotification *notif
 static WebKitWebContext *new_context(void)
 {
     g_autoptr(WebKitMemoryPressureSettings) memory = webkit_memory_pressure_settings_new();
-    // What is in compressed memory doesn't count here. Tidying up costs time, and
-    // the page then decodes its pictures again, so it starts late.
+    // Tidying up costs time, and the page then decodes its pictures again, so it
+    // starts late. WebKit never ends a page for its size: WhatsApp needs more than
+    // most, and the service has the last word. Strict goes first, or WebKit
+    // refuses the other one.
     webkit_memory_pressure_settings_set_memory_limit(memory, 280);
-    webkit_memory_pressure_settings_set_conservative_threshold(memory, 0.5);
     webkit_memory_pressure_settings_set_strict_threshold(memory, 0.75);
-    webkit_memory_pressure_settings_set_kill_threshold(memory, 1.0);
+    webkit_memory_pressure_settings_set_conservative_threshold(memory, 0.5);
+    webkit_memory_pressure_settings_set_kill_threshold(memory, 0);
     webkit_memory_pressure_settings_set_poll_interval(memory, 10);
     WebKitWebContext *context = g_object_new(WEBKIT_TYPE_WEB_CONTEXT, "memory-pressure-settings", memory, NULL);
     webkit_web_context_set_cache_model(context, WEBKIT_CACHE_MODEL_DOCUMENT_BROWSER);
