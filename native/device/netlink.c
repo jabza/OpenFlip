@@ -1,11 +1,12 @@
-/* The three questions for the kernel that systemd-networkd does not answer:
- * take a link away, when a tunnel's server answered last, and where that
- * server is now. Each waits at most 0.2 s for an answer that the kernel
+/* The questions for the kernel that systemd-networkd does not answer: take a
+ * link away, let nothing out beside a tunnel, when the tunnel's server
+ * answered last, and where that server is now. Each waits at most 0.2 s for an answer that the kernel
  * gives at once. */
 #define _GNU_SOURCE
 #include "internal.h"
 #include <arpa/inet.h>
 #include <errno.h>
+#include <linux/fib_rules.h>
 #include <linux/genetlink.h>
 #include <linux/rtnetlink.h>
 #include <linux/wireguard.h>
@@ -83,6 +84,58 @@ int link_delete(const char *interface)
                           .nlmsg_flags = NLM_F_REQUEST | NLM_F_ACK}};
     put(&a, IFLA_IFNAME, interface, strlen(interface) + 1);
     return talk(NETLINK_ROUTE, &a, NULL, NULL);
+}
+
+enum { NEIGHBOURS = 103, BELOW, NOWHERE };  /* our rules by their priority */
+
+static int rule(int family, int kind, uint32_t priority, const char *through)
+{
+    struct ask a = {.h = {.nlmsg_len = NLMSG_LENGTH(sizeof(struct fib_rule_hdr)), .nlmsg_type = (unsigned short)kind,
+                          .nlmsg_flags = NLM_F_REQUEST | NLM_F_ACK}};
+    struct fib_rule_hdr *h = NLMSG_DATA(&a.h);
+    h->family = (unsigned char)family;
+    put(&a, FRA_PRIORITY, &priority, sizeof priority);
+    if (kind == RTM_NEWRULE) {
+        a.h.nlmsg_flags |= NLM_F_CREATE | NLM_F_EXCL;
+        h->action = priority == NOWHERE ? FR_ACT_UNREACHABLE : FR_ACT_TO_TBL;
+        h->table = priority == NOWHERE ? RT_TABLE_UNSPEC : RT_TABLE_MAIN;
+        /* networkd takes away every rule it didn't make, but for the kernel's. */
+        put(&a, FRA_PROTOCOL, &(uint8_t){RTPROT_KERNEL}, 1);
+        if (priority == NEIGHBOURS) put(&a, FRA_SUPPRESS_PREFIXLEN, &(uint32_t){0}, 4);
+        if (priority == BELOW) put(&a, FRA_OIFNAME, through, strlen(through) + 1);
+        if (priority == NOWHERE) {
+            h->flags = FIB_RULE_INVERT;
+            put(&a, FRA_FWMARK, &(uint32_t){TUNNEL_MARK}, 4);
+        }
+    }
+    int rc = talk(NETLINK_ROUTE, &a, NULL, NULL);
+    return rc == -EEXIST ? 0 : rc;
+}
+
+static void drop_rule(int family, uint32_t priority)
+{
+    for (int i = 0; i < 4 && rule(family, RTM_DELRULE, priority, NULL) >= 0; i++) {}
+}
+
+/* Closed: what is not the tunnel's own traffic, and found no way by networkd's
+ * rules for the tunnel, 100 to 102, goes nowhere. It doesn't fall through to
+ * the ordinary routes, whether the tunnel is there or not. Two ways stay open.
+ * The same network: without it the kernel refuses the router's own address and
+ * with that the route of Wi-Fi. And THROUGH, the network below the tunnel, for
+ * who asks for exactly that one, as systemd-resolved does for the server's name. */
+int tunnel_guard(bool closed, const char *through)
+{
+    static const int families[] = {AF_INET, AF_INET6};
+    int first = 0;
+    for (int i = 0; i < 2; i++) {
+        int family = families[i], rc = closed ? rule(family, RTM_NEWRULE, NEIGHBOURS, NULL) : 0;
+        if (closed && rc >= 0) rc = rule(family, RTM_NEWRULE, NOWHERE, NULL);
+        if (rc < 0 && !first) first = rc;
+        drop_rule(family, BELOW);
+        if (closed && through) rule(family, RTM_NEWRULE, BELOW, through);
+        if (!closed) drop_rule(family, NOWHERE), drop_rule(family, NEIGHBOURS);
+    }
+    return first;
 }
 
 static void family_id(const struct nlmsghdr *h, void *out)

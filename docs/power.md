@@ -1,8 +1,8 @@
 # Battery life on the TA-1168
 
-**Nobody has measured any of this on the phone yet.** It describes what the handset
+**Nobody has measured what the phone uses yet.** It describes what the handset
 kernel is built to do and how to check it. Each statement stays a claim until
-somebody writes a measurement next to it.
+somebody writes a measurement next to it. [Awake](#measured-awake) has some.
 
 The kernel parts are the patches `0100` to `0110` in
 [handset/patches](../board/nokia-beatles/handset/patches), the overlay
@@ -22,6 +22,7 @@ firmware, and Linux knows no other way to switch the whole chip off.
 | Processor clock | The slowest step, 100 MHz, set before sleep |
 | Memory and bus clocks | 19.2 MHz, if no driver holds more |
 | Both displays, their light, the torch, the vibrator | Off. The cover shows nothing, and the main display has no power. [Sleeping instead](cover-driver.md#off-and-on-again) would let it wake up in half the time |
+| USB | Its supplies are off without a cable, and its clocks stop ([0113](../board/nokia-beatles/handset/patches/0113-chipidea-msm-stop-the-clocks-asleep.patch)) |
 | Modem, Wi-Fi processor | Run on by themselves and sleep by their own rules |
 | PMIC: clock, charger, keys | Run on |
 | Shared L2 cache, interrupt controller, core voltage, crystal | **Stay on** |
@@ -75,6 +76,21 @@ the modem did not end the sleep. Both are in `0102`.
 * The core voltage falls from its highest level to nominal and no lower. Flash
   storage, the display's SPI and USB need nominal and do not ask for it.
 
+### Measured awake
+
+On the phone with Wi-Fi joined, the modem off and the cable in, on 2 January 2027
+(`power-look.sh`, 20 seconds each):
+
+| | Home screen | Dark, kept awake |
+| --- | --- | --- |
+| Each processor switched off | 94 to 96 % of the time | 97 to 99 % |
+| Clock | 998 MHz, as wanted | 100 MHz for 80 % |
+| Busiest program | The shell, 4.5 % of one processor | 1 % |
+| Supplies on | eMMC, 1.8 V for the pins, USB's two, both of the screen | The first four |
+
+The shell's share is the falling letters of the Matrix home screen, 24 pictures a second.
+**Matrix rain** in Settings switches them off. USB's supplies go off without a cable.
+
 ## Heat
 
 At 85 °C the processor slows down. At 100 °C the phone switches off, and if
@@ -126,19 +142,26 @@ Bananarchy's notes on the same phone with Linux 6.12. It measured 5 % per hour
 |---|---|
 | Processors off, cache and core on, memory at 19.2 MHz | 10 to 15 |
 | Modem waiting for calls | 5 to 15 |
-| USB circuit, which is not switched off without a cable | 5 to 10 |
 | Wi-Fi connected | 10 to 18 |
-| **Sum without Wi-Fi** | **20 to 40, or 1.5 to 3 days** |
+| **Sum without Wi-Fi** | **15 to 30, or 2 to 4 days** |
 
 Left for later, in the order of what it saves:
 
-1. Switch the USB controller and its PHY off while no cable is in.
-2. Let storage, SPI and USB ask for their core voltage, then let it fall in sleep.
-3. Route the modem, Wi-Fi and USB through the MPM, then switch off L2 and crystal.
+1. Let storage, SPI and USB ask for their core voltage, then let it fall in sleep.
+2. Route the modem, Wi-Fi and USB through the MPM, then switch off L2 and crystal.
 
 ## How to measure
 
-No cable, no SIM first, full battery, lid closed.
+In a RAM test `sh /usr/libexec/openflip/battery-test.sh` does it alone in two and a half
+hours: asleep for an hour with Wi-Fi and for 50 minutes without, after 40 minutes in which
+a battery fresh from the charger settles. It reads the resting voltage and turns it into
+percent an hour and mA. The cable can stay in: patch
+[0112](../board/nokia-beatles/handset/patches/0112-lbc-run-from-the-battery.patch) keeps the
+charger off meanwhile (`charge_behaviour`, `force-discharge`), and the phone runs from its
+battery. With `pull` somebody takes the cable out instead. Two hours at 30 mA are about 50 mV
+near a full battery, and the reading is good to a few mV.
+
+On an installed phone: no cable, no SIM first, full battery, lid closed.
 
 1. `cat /sys/power/suspend_stats/success` and `last_failed_dev` before and after.
    Pass: success grows by one per sleep and nothing failed.

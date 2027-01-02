@@ -29,11 +29,14 @@ void settings_flush(struct device *);
 /* Files of their own, complete before they take the old one's name. kept:
  * also on the flash. group: may read it, 0 for root alone. */
 int file_write(const char *path, const void *data, size_t size, unsigned group, bool kept);
+void public_dir(const char *path);               /* one that systemd-networkd can read */
 ssize_t file_read(const char *path, char *out, size_t size); /* ends it with a 0, -EFBIG if it doesn't fit */
 void kept_path(struct device *, const char *name, char out[512]); /* beside the service's own folder */
 
 /* netlink.c: what systemd-networkd does not tell. 0 or -errno. */
 int link_delete(const char *interface);
+int tunnel_guard(bool closed, const char *through); /* nothing beside the tunnel */
+#define TUNNEL_MARK 0xca6c      /* 51820, as wg-quick has it. On the tunnel's own traffic */
 int64_t tunnel_handshake(const char *interface); /* Unix seconds of the last one, 0 for none */
 int tunnel_endpoint(const char *interface, const uint8_t key[32], int family, const void *address, uint16_t port);
 

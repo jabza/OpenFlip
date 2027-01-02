@@ -1,0 +1,62 @@
+From: OpenFlip <openflip@localhost>
+Subject: [PATCH] usb: chipidea: msm: stop the clocks asleep
+
+Without a cable the PHY and its supplies are off, but the controller's two
+clocks ran on, 80 MHz and the peripheral bus's, as long as the driver was
+loaded. Stop them in the last step before sleep, when the controller is
+suspended and its interrupt off, and start them first after it.
+
+USB can't wake the phone: with a computer on the cable it doesn't sleep, and
+putting a cable in or out is an interrupt of the charger's.
+
+Not tried on the phone, and what it saves isn't measured.
+Source: OpenFlip. Licence: GPL-2.0, as the file it changes.
+---
+diff --git a/drivers/usb/chipidea/ci_hdrc_msm.c b/drivers/usb/chipidea/ci_hdrc_msm.c
+--- a/drivers/usb/chipidea/ci_hdrc_msm.c
++++ b/drivers/usb/chipidea/ci_hdrc_msm.c
+@@ -298,6 +298,36 @@
+ 	clk_disable_unprepare(ci->core_clk);
+ }
+ 
++/*
++ * Nothing wakes the phone over USB: a cable is the charger's business. So both
++ * clocks can stop once the controller below is asleep and its interrupt off.
++ */
++static int ci_hdrc_msm_suspend_noirq(struct device *dev)
++{
++	struct ci_hdrc_msm *ci = dev_get_drvdata(dev);
++
++	clk_disable_unprepare(ci->iface_clk);
++	clk_disable_unprepare(ci->core_clk);
++	return 0;
++}
++
++static int ci_hdrc_msm_resume_noirq(struct device *dev)
++{
++	struct ci_hdrc_msm *ci = dev_get_drvdata(dev);
++	int ret;
++
++	ret = clk_prepare_enable(ci->core_clk);
++	if (ret)
++		return ret;
++	ret = clk_prepare_enable(ci->iface_clk);
++	if (ret)
++		clk_disable_unprepare(ci->core_clk);
++	return ret;
++}
++
++static DEFINE_NOIRQ_DEV_PM_OPS(ci_hdrc_msm_pm, ci_hdrc_msm_suspend_noirq,
++			       ci_hdrc_msm_resume_noirq);
++
+ static const struct of_device_id msm_ci_dt_match[] = {
+ 	{ .compatible = "qcom,ci-hdrc", },
+ 	{ }
+@@ -310,6 +340,7 @@
+ 	.driver = {
+ 		.name = "msm_hsusb",
+ 		.of_match_table = msm_ci_dt_match,
++		.pm = pm_sleep_ptr(&ci_hdrc_msm_pm),
+ 	},
+ };
+ 
