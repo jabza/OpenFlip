@@ -152,6 +152,11 @@ msgstr "1 Min."
 msgid "1 song"
 msgstr "1 Song"
 
+#: tools/calculator.c
+msgctxt "a long number"
+msgid "1,234"
+msgstr "1.234"
+
 #: tools/calendar.c
 msgid "10 min"
 msgstr "10 Min."
@@ -970,7 +975,7 @@ msgstr "Ablehnen"
 msgid "Declined"
 msgstr "Abgelehnt"
 
-#: lock.c networks.c settings-ui.c sim.c tools/alarms.c tools/calendar.c tools/contacts.c tools/dialler.c tools/files-page.c tools/files.c tools/hue.c tools/lookup.c tools/mail-accounts.c tools/mail-write.c tools/mail.c tools/messages.c tools/recents.c tools/spotify.c tools/tickets.c tools/timer.c tools/trains.c web/app.c
+#: lock.c networks.c settings-ui.c sim.c tools/alarms.c tools/calculator.c tools/calendar.c tools/contacts.c tools/dialler.c tools/files-page.c tools/files.c tools/hue.c tools/lookup.c tools/mail-accounts.c tools/mail-write.c tools/mail.c tools/messages.c tools/recents.c tools/spotify.c tools/tickets.c tools/timer.c tools/trains.c web/app.c
 msgid "Delete"
 msgstr "Löschen"
 
@@ -1478,7 +1483,7 @@ msgstr "Ausblenden"
 msgid "HIGH VOLTAGE"
 msgstr "ÜBERSPANNUNG"
 
-#: web/tools.json
+#: tools/calculator.c web/tools.json
 msgid "History"
 msgstr "Verlauf"
 
@@ -2477,7 +2482,7 @@ msgctxt "light"
 msgid "On"
 msgstr "An"
 
-#: notices.c os.c settings-ui.c tools/alarms.c tools/calendar.c tools/contacts.c tools/files-page.c tools/mail-accounts.c tools/mail.c tools/messages.c tools/recents.c tools/spotify.c tools/tickets.c web/app.c
+#: notices.c os.c settings-ui.c tools/alarms.c tools/calculator.c tools/calendar.c tools/contacts.c tools/files-page.c tools/mail-accounts.c tools/mail.c tools/messages.c tools/recents.c tools/spotify.c tools/tickets.c web/app.c
 msgid "Open"
 msgstr "Öffnen"
 

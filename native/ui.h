@@ -10,7 +10,8 @@
 // The status bar ends at UI_TOP and the softkeys begin at UI_BOTTOM.
 enum { UI_W = 240, UI_H = 320, UI_COVER_H = 240, UI_TOP = 28, UI_BOTTOM = 288, UI_PAD = 12 };
 enum ui_theme_id { UI_MATRIX, UI_ONE_BIT, UI_MINIMAL, UI_THEMES };
-enum ui_font { UI_SMALL, UI_BODY, UI_BOLD, UI_DIGITS, UI_FONTS };
+// UI_DIGITS has digits , . - / : and a minus. UI_SUM is half as high, and has + × ÷ % too.
+enum ui_font { UI_SMALL, UI_BODY, UI_BOLD, UI_DIGITS, UI_SUM, UI_FONTS };
 enum ui_tone { UI_INK, UI_ACCENT, UI_MUTED, UI_ALERT, UI_LINE, UI_FIELD, UI_BG, UI_SELECT, UI_ON_SELECT, UI_TONES };
 enum ui_align { UI_LEFT, UI_CENTRE, UI_RIGHT };
 enum ui_size { UI_S, UI_M, UI_L };   // 12 or 16, 24 and 36 pixels

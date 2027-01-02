@@ -4,11 +4,11 @@
 #include "tools/calculator.c"
 #include <math.h>
 
-// Types it on the keypad. < is the Back key.
+// Types it on the keypad. < is the Back key. A + on an empty line looks at the earlier sums.
 static const char *comes_to(const char *typed)
 {
     static char text[20];
-    key(HS_RIGHT_SOFT, 0);
+    clear();
     for (; *typed; ++typed)
         key(*typed == '+' ? HS_UP : *typed == '-' ? HS_DOWN : *typed == '*' ? HS_RIGHT : *typed == '/' ? HS_LEFT :
             *typed == '.' ? HS_STAR : *typed == '%' ? HS_HASH : *typed == '=' ? HS_OK : *typed == '<' ? HS_BACK :
@@ -19,6 +19,58 @@ static const char *comes_to(const char *typed)
 
 static double value(struct number v) { return (double)v.digits / pow(10, v.places); }
 static bool close_to(struct number v, double want) { return fabs(value(v) - want) <= 1e-13 * fabs(want) + 1e-15; }
+
+static const char *print_out(const char *sum)
+{
+    static char out[PRINTED];
+    print(out, sum, false);
+    return out;
+}
+
+// Earlier sums come back as they were after their =.
+static void past_test(void)
+{
+    pasts = 0;
+    CHECK(!strcmp(comes_to("1/3="), "0.333333333333") && !strcmp(comes_to("12*5+3/4="), "60.75") && pasts == 2);
+    // Only what was worked out, and not twice in a row
+    comes_to("5=");
+    comes_to("5/0=");
+    comes_to("12+3");
+    CHECK(pasts == 2);
+    comes_to("12*5+3/4=");
+    CHECK(pasts == 2 && done);
+    // The right softkey clears after =, and takes one sign away before. + still adds while there is a sum.
+    CHECK(key(HS_RIGHT_SOFT, 0) == APP_DRAW && !*line && key(HS_RIGHT_SOFT, 0) == APP_IGNORED);
+    comes_to("12+3");
+    CHECK(key(HS_RIGHT_SOFT, 0) == APP_DRAW && !strcmp(line, "12+") && key(HS_UP, 0) == APP_DRAW && !looking);
+    clear();
+    CHECK(key(HS_UP, 0) == APP_DRAW && looking && list.selected == 1 && key(HS_UP, 0) == APP_DRAW && key(HS_OK, 0) == APP_DRAW);
+    CHECK(!looking && done && !strcmp(line, "1/3"));
+    key(HS_RIGHT, 0);
+    key(HS_DIGIT_3, 0);
+    char shown[20];
+    number_text(answer(), shown);
+    CHECK(!strcmp(shown, "1")); // In full, not as it was shown before
+    clear();
+    // Down from the newest, Back and a digit end it.
+    key(HS_UP, 0);
+    CHECK(looking && key(HS_DOWN, 0) == APP_DRAW && !looking && !*line);
+    key(HS_UP, 0);
+    CHECK(looking && key(HS_BACK, 0) == APP_DRAW && !looking);
+    key(HS_UP, 0);
+    CHECK(looking && key(HS_DIGIT_7, 0) == APP_DRAW && !looking && !strcmp(line, "7"));
+    // The oldest goes.
+    char sum[8] = "1+10=";
+    for (int i = 0; i < 40; ++i) {
+        sum[2] = (char)('1' + i / 10);
+        sum[3] = (char)('0' + i % 10);
+        comes_to(sum);
+    }
+    CHECK(pasts == 30 && !strcmp(past[0].answer, "21") && !strcmp(past[29].answer, "50"));
+    pasts = 0;
+    clear();
+    CHECK(key(HS_UP, 0) == APP_IGNORED && !looking);
+}
 
 void calculator_test(void)
 {
@@ -62,16 +114,41 @@ void calculator_test(void)
     char typed[100] = "";
     for (int i = 0; i < 30; ++i) strcat(typed, "1+");
     CHECK(!strcmp(comes_to(typed), "20") && strlen(line) == LINE && key(HS_DIGIT_1, 0) == APP_IGNORED);
-    struct phone s = { .page = HOME };
+    past_test();
+
+    lang_use(0);
+    CHECK(!strcmp(print_out("1234567.1234-100*-1000"), "1,234,567.1234\u2212100\u00d7\u22121,000") && !strcmp(print_out("-123/999999%"), "\u2212123\u00f7999,999%"));
+    lang_use(1);
+    CHECK(!strcmp(print_out("1234.5"), "1.234,5"));
+    lang_use(3);
+    CHECK(!strcmp(print_out("1234.5"), "1 234,5"));
+    lang_use(setting(SET_language));
+
+    struct phone s = { .page = HOME }; // Its calculator is another one than the functions above
     CHECK(os_open(&s, tool_find("calculator"), 0));
     press(&s, "12*5u3r4", 0);
     frame(&s, "calculator", 0);
-    press(&s, "o5l0o", 0);
+    press(&s, "o", 0);
+    unsigned answered = frame(&s, "calculator-answer", 0);
+    press(&s, "5l0o", 0);
     frame(&s, "calculator-zero", 0);
+    press(&s, ">99999u12345u55555", 0);
+    frame(&s, "calculator-rows", 0);
+    // As long as it gets, with each number on a row of its own
+    press(&s, "o>1234567u1234567u1234567u1234567u1234567", 0);
+    frame(&s, "calculator-long", 0);
+    press(&s, "o", 0);
+    frame(&s, "calculator-long-answer", 0);
+    press(&s, ">", 0);
+    frame(&s, "calculator-empty", 0);
+    press(&s, "u", 0);
+    frame(&s, "calculator-history", 0);
+    press(&s, "uuo", 0);
+    CHECK(answered != frame(&s, "calculator-again", 0)); // The later sums are above it now
     // The line stays for the next visit. Back takes away one sign at a time, then leaves.
-    press(&s, "<", 0);
-    CHECK(os_open(&s, tool_find("calculator"), 0));
-    press(&s, "bbb", 0);
+    press(&s, ">5l0u<", 0);
+    CHECK(s.page == HOME && os_open(&s, tool_find("calculator"), 0));
+    press(&s, "bbbb", 0);
     CHECK(s.page == APP);
     press(&s, "b", 0);
     CHECK(s.page == HOME);
