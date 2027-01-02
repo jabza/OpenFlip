@@ -55,11 +55,6 @@ struct call {
 
 struct apn { char name[101], user[65], password[65]; };
 
-struct link {
-    char interface[16], address[46], gateway[46], dns[3][46];
-    unsigned prefix, mtu;
-};
-
 struct service {
     sd_bus *bus;
     struct records records;
@@ -103,7 +98,7 @@ struct service {
     int listed_next;         // Which of its names to use. It stays at one that works.
     int64_t data_wait, data_retry; // How long to wait after a failure, and until when.
     char bearer[64];
-    struct link link;
+    bool linked;             // The bearer has a connection.
     sd_bus_slot *time_asked;
     bool time_tried;
     int64_t network_time, network_at; // At that boot time. 0 if unknown.
@@ -186,7 +181,6 @@ int log_delete(sd_bus_message *m, void *data, sd_bus_error *error);
 // data.c
 int data_set(sd_bus_message *m, void *data, sd_bus_error *error);
 int apn_set(sd_bus_message *m, void *data, sd_bus_error *error);
-int link_get(sd_bus_message *m, void *data, sd_bus_error *error);
 int time_get(sd_bus_message *m, void *data, sd_bus_error *error);
 int link_changed(sd_bus_message *m, void *data, sd_bus_error *error);
 int time_changed(sd_bus_message *m, void *data, sd_bus_error *error);
