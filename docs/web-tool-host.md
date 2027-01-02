@@ -234,7 +234,9 @@ Most questions about cookies never appear. The blocker's table also holds two pu
 
 A site that sees a phone asks you to use its app, and this phone has no place for one. A third list in the table, AdGuard's against such banners, leaves those out. With it, Reddit's **Open App**, IMDb's **Use app** and the bar on top of Booking.com are gone. It would also take YouTube's **Sign in** away, so that one stays. Its [shortened copy](../native/web/app-banners.txt) is renewed the same way.
 
-A site that still asks gets a no. [consent.js](../native/web/consent.js) runs beside each page and presses "Reject all", or whatever the site calls it, in the phone's eight languages. It finds the box by its name or by its place over the page. Where the no is only in the settings, it opens them, turns everything off and saves. A line that only wants an OK is hidden. If the button ignores a script, the host presses it once the way OK does. The boxes of the services that most sites use stay out of sight until that is done, for 8 seconds at most.
+A site that still asks gets a no. [consent.js](../native/web/consent.js) runs beside each page and presses "Reject all", or whatever the site calls it, in the phone's eight languages. It finds the box by its name or by its place over the page. If the site puts the box back, the script says no again, a few times at most. Where the no is only in the settings, it opens them, turns everything off and saves. A line that only wants an OK is hidden. If the button ignores a script, the host presses it once the way OK does. The boxes of the services that most sites use stay out of sight until that is done, for 8 seconds at most.
+
+YouTube asks a new visitor on a page of its own, before anything else. A new profile starts with its "no", the cookie that **Reject all** there leaves behind.
 
 It never presses a yes, and nothing that costs money. So "accept or subscribe", as some newspapers ask, stays for the owner. It also leaves alone what only looks alike, such as a call to decline or terms to agree to. [The test](../tests/web/consent.cjs) has an example of each.
 
