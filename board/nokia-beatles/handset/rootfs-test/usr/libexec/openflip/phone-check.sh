@@ -214,9 +214,10 @@ partitions() {
 # Without a SIM card a phone only listens, and with its transmitter off it doesn't
 # even that. Anything else ends the modem at once.
 Q="qmicli -d qrtr://0"
+cards() { $Q --uim-get-card-status 2> /dev/null | grep "Card state:" | sed "s/.*: '\([a-z-]*\).*/\1/" | sort | uniq -c | tr -s ' \n' ' '; }
 silent() {
     mode=$($Q --dms-get-operating-mode 2> /dev/null | sed -n "s/.*Mode: '\(.*\)'/\1/p")
-    cards=$($Q --uim-get-card-status 2> /dev/null | grep "Card state:" | sed "s/.*: '\([a-z-]*\).*/\1/" | sort | uniq -c | tr -s ' \n' ' ')
+    cards=$(cards)
     case "$mode/$cards" in low-power/*present*) false ;; low-power/*) true ;; *) false ;; esac
     result=$?
     judge $result "$1" "transmitter: ${mode:-no answer}, SIM cards:${cards:- not known}"
@@ -278,7 +279,16 @@ air_part() {
     [ -e /run/openflip-may-transmit ] || { skip air "nobody said yes to transmitting"; return; }
     locked || return
     systemctl start openflip-modem || { fail modem-start; why; return; }
-    silent no-card || return
+    silent air-silent || return
+    # It answers late after a start. Only its word that every slot is empty will do.
+    empty=1
+    for _ in 1 2 3 4 5 6 7 8 9 10; do
+        cards=$(cards)
+        case $cards in *present* | *error* | *unknown*) break ;; *absent*) empty=0; break ;; esac
+        sleep 2
+    done
+    judge $empty no-card "SIM cards:${cards:- no answer}"
+    [ $empty = 0 ] || { systemctl stop openflip-modem; return; }
     partitions > /run/phone-check.partitions
     from=$(up); $D set radio cellular on > /dev/null
     until_ok 120 sh -c 'mmcli -m any -K'; judge $? modem-manager "knows the modem after $(since "$from"): $(mmcli -m any -K 2> /dev/null | sed -n 's/^modem.generic.state[a-z-]* *: //p' | tr '\n' ' ')"
