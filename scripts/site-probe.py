@@ -3,7 +3,7 @@
 
 Default: temporary ARM object against the Ubuntu probe SDK. Pass --sdk for a
 Buildroot host/output tree. --link BINARY requires the matching finished WPE
-build. The executable stays offline unless called with --wikipedia or --whatsapp.
+build. The executable stays offline unless called with --wikipedia.
 """
 import argparse
 import os

@@ -1,22 +1,17 @@
 # Web tools and the browser host
 
-Uber, WhatsApp, Maps and the other web tools are two programs that share one screen. The shell draws the title, the front screen, menus, questions and typing with the same kit as every native tool. A page reaches down to the end of the screen. The softkeys do what they do everywhere, Back and Menu, so their names are not on it. A map needs more than those, so Maps keeps a bar with up to four keys: `-` and `+` on the softkeys, Menu on OK, and 5 for where the phone is. While a list of places lies over the map, OK opens one and the right softkey is the menu (`bar` in [tools.json](../native/web/tools.json)). [The host](../native/web/tool-host.c) runs WPE WebKit and only hands over pictures of the page. There is no mouse pointer.
+Uber, Maps and the other web tools are two programs that share one screen. The shell draws the title, the front screen, menus, questions and typing with the same kit as every native tool. A page reaches down to the end of the screen. The softkeys do what they do everywhere, Back and Menu, so their names are not on it. A map needs more than those, so Maps keeps a bar with up to four keys: `-` and `+` on the softkeys, Menu on OK, and 5 for where the phone is. While a list of places lies over the map, OK opens one and the right softkey is the menu (`bar` in [tools.json](../native/web/tools.json)). [The host](../native/web/tool-host.c) runs WPE WebKit and only hands over pictures of the page. There is no mouse pointer.
 
 The shell starts the host through a [systemd socket](../board/nokia-beatles/units/openflip-web.socket) when a web tool opens, and it ends with the tool. If the host crashes, hangs or runs out of memory, the shell says so and stays where it was.
 
 ## The tools
 
-![The front screens of Uber, Trainline, NatWest, YouTube, Wikipedia and Browser in the Matrix theme](images/web-tools.png)
-
 [tools.json](../native/web/tools.json) lists each tool: its icon, where it may go and what its front screen offers. [web-tools-header.py](../scripts/web-tools-header.py) checks the file and compiles it in. To add a tool, add an entry. It needs no code.
 
 | Tool | Opens with | Notes |
 | --- | --- | --- |
-| WhatsApp | The chats | Links to a phone that already has WhatsApp. Back closes a chat first. |
 | Uber | Trip, Food, Your trips, Food orders | `m.uber.com` and `ubereats.com`. Knows where the phone is. |
 | Maps | The map around the phone | [OpenStreetMap](https://www.openstreetmap.org/). Its menu has Find a place, Nearby, Walk and Drive. Directions start where the phone is unless you type another place. It knows no traffic, trains or buses. |
-| Trainline | Book, My tickets, Train times | |
-| YouTube | Search, Home, Following, History, Library | The mobile site. Video needs the [playback build](../webkit/README.md). The host tells YouTube's pages that it plays only H.264 up to 240p and 30 pictures a second ([youtube.js](../native/web/youtube.js)), which is what the phone's video decoder and screen can use. |
 | Wikipedia | Search, Today, Random, Other languages | |
 | Browser | Address or search, bookmarks | Any HTTPS site. Searches with DuckDuckGo. |
 
@@ -40,7 +35,7 @@ It replaces WebKit's own spatial navigation. That skips everything inside shadow
 | 5 | Where the phone is, on a map | Letters. Hold for the number. |
 | Hold 2 or 8 | Top or end | The number |
 | * and # | Smaller or larger, or zoom a map | Symbols, and small letters or capitals |
-| Back | Close what is open, or the previous page. It ends a page that hangs | Delete |
+| Back | The previous page. It ends a page that hangs | Delete |
 | Left softkey | The same as Back. In Maps, zoom out | Done |
 | Right softkey | In Maps, zoom in. Elsewhere the menu: reload, forward, block ads, bookmark, sign out and clear, close. While a film is on the page, **Full screen** and **Subtitles** come first. | Delete |
 
@@ -54,8 +49,6 @@ A script of a page can run for many seconds, and nothing else happens in the pag
 
 WebKit calls itself `like Android 4.4` on small screens and a Linux PC elsewhere. Google turns the first away as too old, and YouTube sends its large desktop page to the second. OpenFlip says what it is: `Mozilla/5.0 (Linux; armv7l) AppleWebKit/… Version/60.5 Mobile Safari/605.1.15`. `CHASSIS=handset` in [machine-info](../board/armv7/overlay/etc/machine-info) tells WebKit that it runs on a phone.
 
-**WhatsApp is the exception.** It refuses any browser it doesn't know, so it gets the identity that WebKit itself has for that site on a PC (`compatible` in tools.json). On a phone WebKit adds `Mobile` to it, and WhatsApp then asks to update Safari. WhatsApp Web also has no layout for phones. A small [style sheet](../native/web/styles/whatsapp.css) shows one column at a time, and only the code or the number while this phone isn't linked. It hides and widens what WhatsApp draws, adds nothing, and works only on that address. This is no unofficial client. While the phone isn't linked, a [few lines of script](../native/web/whatsapp.js) open `/login/` instead of `/`. That page shows the same code. On a PC slowed down to about the phone's speed it was there after 12 seconds instead of 50, and it needs about a third less memory. If WhatsApp changes its page, the style may stop fitting. The page then shows as it is.
-
 The host doesn't work around a site that asks for a captcha or refuses to sign in.
 
 ## What they say to each other
@@ -67,6 +60,8 @@ Neither side trusts the other. The host checks each address against the tool aga
 Each picture costs the processor about as much as a good deal of script, so the host asks WebKit for few. For a second and a half after a key, and while sound plays, there are up to 20 in a second. A page that loads gets four, and one that moves by itself gets five. A picture that is the same as the last one isn't sent. Scrolling goes there in one step instead of gliding.
 
 ## Films
+
+Only Browser plays films. There is no tool for YouTube. Its mobile site works in Browser, and needs the [playback build](../webkit/README.md). The host tells YouTube's pages that it plays only H.264 up to 240p and 30 pictures a second ([youtube.js](../native/web/youtube.js)), which is what the phone's video decoder and screen can use.
 
 WebKit paints every picture of a film together with the page, on the thread that also runs the page's script. YouTube's page keeps that thread busy for seconds on this phone, and its films stood still just as long. So a film takes [a way of its own](../native/web/film.h). WebKit leaves the video's box clear, a [GStreamer sink](../native/web/film-sink.c) in the web process scales each picture to that box and puts it into a file in memory, and the host lays it behind the page. The site's buttons, shades and subtitles look as they do when WebKit paints the film itself. [film.js](../native/web/film.js) tells where the box is.
 
@@ -101,7 +96,7 @@ Of 2,653 requests that 15 sites made, the table blocks 966. Brave's [adblock-rus
 | Requests | 258 | 84 |
 | Memory of the whole browser at its peak | 422 MiB | 199 MiB |
 
-The phone allows a page 320 MiB and some compressed memory beside that. Trainline has fewer trackers: 70 requests and 321 MiB became 56 and 290.
+The phone allows a page 320 MiB and some compressed memory beside that. Trainline's site has fewer trackers: 70 requests and 321 MiB became 56 and 290.
 
 Some ads come from the site itself, or leave an empty box behind. The table also holds what the lists hide on single sites, and the host gives the page a style sheet with that when it opens. What they hide on every site stays out: 14,000 rules for each page would cost more than the boxes do. So a box with the word "Advertisement" can remain.
 

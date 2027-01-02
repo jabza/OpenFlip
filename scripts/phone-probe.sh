@@ -213,7 +213,7 @@ if [[ ${2:-} == --ui || ${2:-} == --system ]]; then
     # checked in the test program, from the same sources.
     screens="$work/screens.log"
     qemu-arm -cpu cortex-a7 -L "$work/rootfs/staging" "$work/openflip-shell-test" --self-test > "$screens" 2>&1 || { tail -30 "$screens"; exit 1; }
-    for marker in OPENFLIP_HANDSET_UI_OK OPENFLIP_WHATSAPP_ROUTE_OK OPENFLIP_WEB_TOOLS_OK; do
+    for marker in OPENFLIP_HANDSET_UI_OK OPENFLIP_WEB_TOOLS_OK; do
         grep -F "$marker" "$screens" || { tail -30 "$screens"; exit 1; }
     done
 fi

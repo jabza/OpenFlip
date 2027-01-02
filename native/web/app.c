@@ -34,7 +34,6 @@ static int film;                        // on the page: see message v in link.h
 static enum over over;
 static int progress, drawn_progress, selected, opened;
 static char url[WEB_URL_MAX], title[TITLE_MAX];
-static struct { bool sent, moved; char open; uint16_t seen[30*32]; } escape;
 // A page that hangs, by the host's word or because Back got no answer. Giving up
 // ends the host with it.
 enum { BACK_MS = 700, STUCK_H = 32 };
@@ -211,8 +210,7 @@ static void page_open(const char *address)
     on_page = loading = true;
     painted = asked = full = can_back = can_forward = false;
     film = 0;
-    escape.sent = grip.stuck = false;
-    escape.open = 0;
+    grip.stuck = false;
     grip.back_at = 0;
     map = bar();
     here.touched = false;
@@ -264,11 +262,6 @@ void web_app_choose(const struct web_tool *next)
     if (direct()) choose(item_at(0));
 }
 
-static void look_at_page(uint16_t out[static 30*32])
-{
-    for (int i = 0; i < 30*32; ++i) out[i] = page[(i / 30 * 8 + 4)*WEB_WIDTH + i % 30 * 8 + 4];
-}
-
 static void page_end(void)
 {
     from.set = false;
@@ -290,13 +283,6 @@ static bool page_back(int64_t now)
         field_close();
         if (!grip.back_at) grip.back_at = now;
         send_text('d', "back");
-    } else if (tool && tool->escape && painted && escape.open != '0' && (!escape.sent || escape.moved)) {
-        // Close the chat that is open. If there is none or nothing closes, Back leaves.
-        escape.sent = true;
-        escape.moved = false;
-        look_at_page(escape.seen);
-        grip.back_at = now;
-        send_text('d', "escape");
     } else if (from.set) {
         // A link opened Browser. Return to the tool that it came from.
         char address[WEB_URL_MAX];
@@ -412,7 +398,6 @@ static void entry_open(const struct web_action *a)
     *text = *entry_to = 0;
     ui_editor_open(&editor, text, sizeof text);
     editor.mode = UI_LOWER;
-    editor.digits = a->phone;
 }
 
 static void choose(struct item item)
@@ -463,7 +448,7 @@ static bool front_key(enum handset_key key)
 
 static bool entry_done(void)
 {
-    char address[WEB_URL_MAX], number[20];
+    char address[WEB_URL_MAX];
     bool valid;
     if (entry->from && !*entry_to && *text) {
         strcpy(entry_to, text);
@@ -481,8 +466,6 @@ static bool entry_done(void)
         } else strcpy(address, to);
     }
     else if (!entry->url) valid = address_typed(address, sizeof address, text);
-    else if (entry->phone)
-        valid = address_phone(number, text) && address_query(address, sizeof address, entry->url, entry->parameter, number);
     else {
         const char *to = *text ? action_url(entry, text) : entry->url;
         if (here.used) valid = snprintf(address, sizeof address, "%s", to) > 0;
@@ -491,7 +474,7 @@ static bool entry_done(void)
     if (valid) {
         opened = -1;
         page_open(address);
-    } else editor.error = entry->phone ? N_("Start with the country code") : N_("Use words or a web address");
+    } else editor.error = N_("Use words or a web address");
     return true;
 }
 
@@ -506,7 +489,7 @@ static void entry_draw(void)
     ui_editor_hint(&editor, UI_TOP + 60);
     if (editor.symbol < 0 && prompt)
         ui_para(UI_PAD, UI_TOP + 116, UI_W - 2*UI_PAD, UI_LEFT, UI_SMALL, UI_MUTED, T(prompt));
-    ui_keys("Back", entry->phone ? "Open" : entry->from && !*entry_to ? "Next" : "Go", "Delete");
+    ui_keys("Back", entry->from && !*entry_to ? "Next" : "Go", "Delete");
 }
 
 // The menu belongs to the page, or to the front screen when that is showing.
@@ -861,7 +844,6 @@ static bool page_key(enum handset_key key, int64_t now, bool *leave)
         return true;
     }
     if (!painted) return false;
-    escape.sent = false;
     here.touched = true;
     if (field.typing) return field_key(key, now);
     if (map && !full && (key == HS_LEFT_SOFT || key == HS_RIGHT_SOFT)) {
@@ -1119,7 +1101,6 @@ struct web_want web_app_want(void)
 
 uint16_t *web_app_page(void) { return page; }
 bool web_app_awake(void) { return on_page && (playing || (full && painted) || (loading && !painted)); }
-bool web_app_slow(void) { return on_page && tool && tool->slow; }
 
 bool web_app_opening(void) { return on_page && !painted && over != PROBLEM; }
 
@@ -1137,13 +1118,6 @@ bool web_app_picture(int height)
     grip.back_at = 0;
     page_rows = height;
     painted = true;
-    if (escape.sent && !escape.moved) {
-        uint16_t now[30*32];
-        int other = 0;
-        look_at_page(now);
-        for (int i = 0; i < COUNT(now); ++i) other += now[i] != escape.seen[i];
-        escape.moved = other > COUNT(now) / 6;
-    }
     return first || over != NOTHING;
 }
 
@@ -1299,7 +1273,6 @@ bool web_app_message(const char *packet, size_t size, int64_t now)
     }
     case 'j': blocking = *body == '1'; return over == MENU;
     case 'b': map = *body == '1'; return over == NOTHING && bar() && !full;
-    case 'c': escape.open = *body; return false;
     case 'h': grip.stuck = *body == '1'; return over == NOTHING;
     default: return false;
     }

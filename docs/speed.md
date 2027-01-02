@@ -27,7 +27,7 @@ Run [openflip-speed](#measure-it) before and after a change.
 
 Checked and left as it was: the kernel has no debugging on, decompresses on both
 cores, checks the system's pages with NEON, and has DMA on the screen's and the
-storage's bus. Of the 300 MiB that WhatsApp's page took on a PC, the script heap
+storage's bus. Of the 300 MiB that WhatsApp's web page, a tool at the time, took on a PC, the script heap
 was 55 to 77 MiB, and a stricter limit for it changed nothing measurable.
 
 ## The screen's bus
@@ -176,6 +176,8 @@ screen and the network.
 | `openflip-speed camera` | Pictures a second, each for 5 seconds: as the Camera page uses it, as the QR scanner does, and large ones without and with the stops between them. It tells how bright they are, not what is on them |
 | `openflip-speed screen` | A test picture for 5 seconds each: 50 MHz with two pixels in a word, as the phone has it, then with one, then the same at 40 MHz. First at brightness 10, then at 14. The white number is the clock in MHz, the yellow one the brightness. Then the shell's picture comes back |
 | `openflip-web-speed` | The browser with the processor drawing, then with the GPU: how long until the page is there, from a key to its picture, the processor's time for it, pictures a second and memory. Close the browser first. `gpu` or `processor` behind it does only one |
+| `openflip-web-speed look effects.html FOLDER` | [One effect in each field](../tests/web/effects.html), such as blur, a shadow or a mask: how many pixels the GPU draws otherwise than the processor, alone and with settings that go around parts of its driver. The pictures stay in the folder. About three minutes |
+| `openflip-web-speed look simd.html FOLDER processor` | [Four jobs](../tests/web/simd.html) in WebAssembly without and with SIMD, in milliseconds, as a picture in the folder |
 | `openflip-gpu speed` | The same page's worth of layers, a film's picture and the way back to memory, each by the GPU and by the processor. Part of the browser's folder |
 
 Leave the shell running. Stopping it turns a test phone off. Press a key before the

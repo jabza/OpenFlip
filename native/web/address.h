@@ -85,17 +85,3 @@ static inline bool address_typed(char *out, size_t size, const char *text)
     if (strchr(word, '@') || (colon && !spaced)) return false;
     return address_query(out, size, "https://html.duckduckgo.com/html/", "q", word);
 }
-
-// International form without + or 00, as WhatsApp links want it.
-static inline bool address_phone(char out[20], const char *text)
-{
-    int n = 0;
-    if (!strncmp(text, "00", 2)) text += 2;
-    for (; *text; ++text) {
-        if (!isdigit((unsigned char)*text)) continue;
-        if (n >= 15) return false;
-        out[n++] = *text;
-    }
-    out[n] = 0;
-    return n >= 7 && *out != '0';
-}

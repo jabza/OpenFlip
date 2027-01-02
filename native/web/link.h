@@ -14,8 +14,8 @@
 //                  that may know, or after a yes to question p
 //   j N            block ads on this page's site (1) or not (0), and reload it
 //   d WORD         back, forward, reload, stop, clear, window (leave full
-//                  screen), escape (close what is open in the page), film (make
-//                  the page's film full screen), subtitles (on or off)
+//                  screen), film (make the page's film full screen), subtitles (on
+//                  or off)
 //
 // * and # only reach a page that has something to zoom, such as a map.
 //
@@ -42,8 +42,6 @@
 //   j N            whether ads are blocked on the page's site. Not sent without a
 //                  table of them
 //   b N            1 while a map fills the page, for a tool with a bar
-//   c N            1 if something is open in the page that Escape closes, such as a
-//                  chat, for a tool with escape
 //   h N            1 if the page doesn't react to keys, 0 if it does again
 #pragma once
 #include <stdbool.h>

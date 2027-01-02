@@ -1,0 +1,35 @@
+<!DOCTYPE html>
+<meta charset="utf-8">
+<meta name="viewport" content="width=device-width">
+<title>Effects</title>
+<!-- One effect in each of 4 x 5 fields of 60 x 58 pixels, to find the one that a GPU
+     draws wrong. Fields with "up" are layers of their own, so the compositor does the
+     effect and not the painter. openflip-web-speed look compares them. -->
+<style>
+body { margin: 0; width: 240px; height: 292px; overflow: hidden; display: grid; grid: repeat(5, 58px) / repeat(4, 60px); font: bold 13px/16px sans-serif }
+div { position: relative; overflow: hidden; background: linear-gradient(135deg, #3b6, #46c 60%, #c63) }
+b, i, svg { position: absolute; left: 10px; top: 10px; width: 40px; height: 38px; color: #fff; font-style: normal; box-sizing: border-box }
+i { background: linear-gradient(90deg, #fd0 50%, #06c 50%); border: 3px solid #fff; color: #000 }
+svg { fill: #fff }
+.up { will-change: transform }
+</style>
+<div><i style="filter: blur(2px)">ab</i></div>
+<div><b style="filter: drop-shadow(0 0 3px #000)">Like 12K</b></div>
+<div><svg viewBox="0 0 24 24" style="filter: drop-shadow(0 1px 2px #000)"><path d="M3 11h4v10H3zM9 21h9l3-8v-3h-7l1-6-2-2-5 7z"/></svg></div>
+<div><i class=up style="filter: blur(2px)">ab</i></div>
+<div><b class=up style="filter: drop-shadow(0 0 3px #000)">Like 12K</b></div>
+<div><svg class=up viewBox="0 0 24 24" style="filter: drop-shadow(0 1px 2px #000)"><path d="M3 11h4v10H3zM9 21h9l3-8v-3h-7l1-6-2-2-5 7z"/></svg></div>
+<div><b class=up style="filter: drop-shadow(0 0 3px #000); opacity: .6">Like 12K</b></div>
+<div>abcdef ghij klmn<i style="background: #fff4; backdrop-filter: blur(3px)"></i></div>
+<div><i style="box-shadow: 0 0 6px 2px #000; border-radius: 8px">ab</i></div>
+<div><b style="text-shadow: 0 0 3px #000, 1px 1px #000">Like 12K</b></div>
+<div><b style="opacity: .5"><i style="left: 0; top: 0; width: 24px">a</i><i style="top: 8px; width: 28px">b</i></b></div>
+<div><i class=up style="opacity: .5">ab</i></div>
+<div><i class=up style="transform: scale(1.25)">ab</i></div>
+<div><b style="overflow: hidden; border-radius: 16px"><i class=up style="left: 0; top: 0">ab</i></b></div>
+<div><i style="-webkit-mask-image: linear-gradient(#000, #0000)">ab</i></div>
+<div><i class=up style="-webkit-mask-image: linear-gradient(#000, #0000)">ab</i></div>
+<div><i style="clip-path: circle(18px)">ab</i></div>
+<div><i style="filter: grayscale(1) brightness(1.4)">ab</i></div>
+<div><i class=up style="filter: grayscale(1) brightness(1.4)">ab</i></div>
+<div><i style="mix-blend-mode: multiply">ab</i></div>
