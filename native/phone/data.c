@@ -7,6 +7,8 @@
 //
 // Without a name from the owner it takes those in the provider list for the SIM's
 // operator, one after another, and then leaves the choice to the network.
+//
+// openflip-device reads the address from ModemManager and sets up the interface.
 #define _GNU_SOURCE // timegm
 #include "service.h"
 #include <stdio.h>
@@ -18,36 +20,12 @@
 #endif
 enum { LASTED = 60000, FRESH = 12*3600*1000, LONGEST_WAIT = 30*60000 }; // ms
 enum { LISTED = 4 }; // Names from the list that are tried
-enum { IPV4 = 1, STATIC = 2 }; // MMBearerIpFamily and MMBearerIpMethod
+enum { IPV4 = 1 }; // MMBearerIpFamily
 
-static int append_link(sd_bus_message *m, const struct service *s)
+static void forget_bearer(struct service *s)
 {
-    const struct link *l = &s->link;
-    int r = sd_bus_message_append(m, "ssus", l->interface, l->address, l->prefix, l->gateway);
-    if (r >= 0) r = sd_bus_message_open_container(m, 'a', "s");
-    for (int i = 0; r >= 0 && i < 3; ++i) if (*l->dns[i]) r = sd_bus_message_append(m, "s", l->dns[i]);
-    if (r >= 0) r = sd_bus_message_close_container(m);
-    return r < 0 ? r : sd_bus_message_append(m, "u", l->mtu);
-}
-
-int link_get(sd_bus_message *m, void *data, sd_bus_error *error)
-{
-    (void)error;
-    return answer(m, data, append_link);
-}
-
-static void link_set(struct service *s, const struct link *link)
-{
-    if (!memcmp(link, &s->link, sizeof *link)) return;
-    s->link = *link;
-    announce(s, "LinkChanged", append_link);
-}
-
-static void unlink_bearer(struct service *s)
-{
-    static const struct link none;
     *s->bearer = 0;
-    link_set(s, &none);
+    s->linked = false;
 }
 
 // The next attempt is made at once.
@@ -68,36 +46,19 @@ static int bearer_read(sd_bus_message *m, void *data, sd_bus_error *error)
 {
     (void)error;
     struct service *s = data;
-    const char *interface = "", *address = "", *gateway = "", *dns[3] = {"", "", ""};
-    unsigned method = 0, prefix = 0, mtu = 0;
+    const char *interface = "";
     int connected = false;
-    const struct field ip[] = {
-        {"method", "u", &method}, {"address", "s", &address}, {"prefix", "u", &prefix},
-        {"gateway", "s", &gateway}, {"dns1", "s", &dns[0]}, {"dns2", "s", &dns[1]}, {"dns3", "s", &dns[2]},
-        {"mtu", "u", &mtu}, {0}
-    };
-    const struct field fields[] = {
-        {"Interface", "s", &interface}, {"Connected", "b", &connected}, {"Ip4Config", "a{sv}", (void *)ip}, {0}
-    };
+    const struct field fields[] = {{"Interface", "s", &interface}, {"Connected", "b", &connected}, {0}};
     s->data_asked = sd_bus_slot_unref(s->data_asked);
     if (failed(m) || read_fields(m, fields) < 0 || !connected || !*interface) {
         bool lasted = s->data_since && now_ms() - s->data_since >= LASTED;
         s->data_since = 0;
-        unlink_bearer(s);
+        forget_bearer(s);
         if (lasted) fresh_start(s);
         else try_later(s);
     } else {
-        struct link l = {0};
-        snprintf(l.interface, sizeof l.interface, "%s", interface);
-        if (method == STATIC) {
-            snprintf(l.address, sizeof l.address, "%s", address);
-            snprintf(l.gateway, sizeof l.gateway, "%s", gateway);
-            l.prefix = prefix;
-        }
-        for (int i = 0; i < 3; ++i) snprintf(l.dns[i], sizeof l.dns[i], "%s", dns[i]);
-        l.mtu = mtu;
         if (!s->data_since) s->data_since = now_ms();
-        link_set(s, &l);
+        s->linked = true;
     }
     data_update(s);
     return 0;
@@ -105,7 +66,7 @@ static int bearer_read(sd_bus_message *m, void *data, sd_bus_error *error)
 
 static void read_bearer(struct service *s)
 {
-    if (GET_ALL(s, &s->data_asked, s->bearer, BEARER, bearer_read, s) < 0) unlink_bearer(s);
+    if (GET_ALL(s, &s->data_asked, s->bearer, BEARER, bearer_read, s) < 0) forget_bearer(s);
 }
 
 int link_changed(sd_bus_message *m, void *data, sd_bus_error *error)
@@ -204,7 +165,7 @@ void data_update(struct service *s)
         s->data_tried = true;
         connect_data(s);
     }
-    int state = !s->data ? PHONE_DATA_OFF : *s->link.interface ? PHONE_DATA_ON :
+    int state = !s->data ? PHONE_DATA_OFF : s->linked ? PHONE_DATA_ON :
                 (s->data_tried && !s->data_asked) || barred ? PHONE_DATA_FAILED : PHONE_DATA_CONNECTING;
     if (state == s->data_state) return;
     s->data_state = state;
@@ -227,7 +188,7 @@ void data_again(struct service *s)
     fresh_start(s);
     s->listed_next = 0;
     s->data_since = 0;
-    unlink_bearer(s);
+    forget_bearer(s);
     // This also stops one that's still being made.
     if (open) ask(s, &s->data_asked, s->modem, SIMPLE, "Disconnect", disconnected, s, 60, "o", "/");
     data_update(s);
@@ -239,7 +200,7 @@ void data_lost(struct service *s)
     fresh_start(s);
     s->time_tried = false;
     s->data_since = 0;
-    unlink_bearer(s);
+    forget_bearer(s);
     s->time_asked = sd_bus_slot_unref(s->time_asked);
 }
 
