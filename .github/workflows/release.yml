@@ -46,8 +46,6 @@ jobs:
             fi
           done < /tmp/tags
       - uses: ./.github/actions/builder
-        with:
-          downloads: test
       - run: |
           npm install --no-save --no-audit --no-fund playwright@1.63.0
           npx playwright install --only-shell chromium
