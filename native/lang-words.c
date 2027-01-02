@@ -4597,7 +4597,7 @@ static const char *const fr[] = {
     "Plus de place sur le téléphone",
     "Pas de réseau",
     "Pas de réseau ici. Seuls les appels d'urgence peuvent passer.",
-    "Pas de son pour l'instant",
+    "Aucun son en cours",
     "Sans objet",
     "Cette date n'existe pas",
     "Cette heure n'existe pas",

@@ -1208,7 +1208,7 @@ static void question_draw(void)
         ui_title(site);
         int h = ui_para_height(UI_W - 2*UI_PAD, UI_BODY, question), room = UI_BOTTOM - UI_TOP - 16;
         ui_para(UI_PAD, UI_TOP + 8 + (h < room ? (room - h)/2 : 0), UI_W - 2*UI_PAD, UI_CENTRE, UI_BODY, UI_INK, question);
-        ui_keys(kind == 'c' ? "Cancel" : NULL, "OK", NULL);
+        ui_keys(kind == 'c' ? "Cancel" : "Back", "OK", NULL);
     }
 }
 
@@ -1506,7 +1506,7 @@ static bool page_key(enum handset_key key, int64_t now, bool *leave)
         field_open(0);
         return field_key(key, now) || true;
     }
-    // The left softkey goes to the button at the foot of the page, as Request ride
+    // The left softkey goes to the button at the foot of the page, as Request ride. Without one it comes back as Back.
     if ((key >= HS_UP && key <= HS_OK) || key == HS_LEFT_SOFT || number || key == HS_STAR || key == HS_HASH) page_send(key);
     field.tapped_at = key == HS_OK ? now : 0;
     return false;
@@ -2024,6 +2024,7 @@ bool web_app_message(const char *packet, size_t size, int64_t now)
         int key, age;
         if (sscanf(body, "%d %d", &key, &age) != 2 || age < 0 || over != NOTHING) return false;
         if (key == HS_STAR || key == HS_HASH) { zoom_step(key == HS_HASH ? 1 : -1); return false; }
+        if (key == HS_LEFT_SOFT && !direct()) { page_back(now); return true; }
         if (!field.focused) return false;
         if (!(key >= HS_DIGIT_0 && key <= HS_DIGIT_9) && !(key >= HS_HOLD_0 && key <= HS_HOLD_9)) return false;
         // The time it was pressed tells a second letter from a second try.

@@ -2723,7 +2723,7 @@ msgstr "Geen simkaart"
 msgid "No SIM card. Only emergency calls work."
 msgstr "Geen simkaart. Alleen het noodnummer werkt."
 
-#: tools/files-play.c
+#: os.c tools/files-play.c
 msgid "No sound right now"
 msgstr "Nu geen geluid"
 

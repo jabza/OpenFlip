@@ -33,12 +33,18 @@ void hardware_bright(bool on)
     device_brightness(os_device, on ? 14 : setting(SET_brightness));
 }
 
+static void tell_volumes(void)
+{
+    hardware_setting(SET_media_volume, setting(SET_media_volume));
+    device_volume(os_device, DEVICE_RING, 100); // The player scales each tone itself
+}
+
 static void tell_all(void)
 {
-    static const enum setting ours[] = { SET_brightness, SET_keypad_light, SET_media_volume, SET_time_auto };
+    static const enum setting ours[] = { SET_brightness, SET_keypad_light, SET_time_auto };
     for (size_t i = 0; i < sizeof ours / sizeof *ours; ++i) hardware_setting(ours[i], setting(ours[i]));
     bright = false;
-    device_volume(os_device, DEVICE_RING, 100); // The player scales each tone itself
+    tell_volumes();
 }
 
 // Once at 15 percent and once more at 5. It goes when the charger is in.
@@ -78,9 +84,11 @@ bool hardware_tick(int64_t now)
         device_location(os_device, false);
         place_until = 0;
     }
-    bool was = os_hardware.connected;
+    bool was = os_hardware.connected, silent = os_hardware.volume[DEVICE_MEDIA] < 0;
     if (!device_update(os_device, &os_hardware)) return false;
     if (os_hardware.connected && !was) tell_all();
+    // The sound comes some seconds after the service, and takes no volume before.
+    else if (silent && os_hardware.volume[DEVICE_MEDIA] >= 0) tell_volumes();
     warn_of_battery(now);
     const struct device_state *h = &os_hardware;
     ui_status.torch = h->torch == 1;

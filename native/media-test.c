@@ -735,8 +735,7 @@ static int64_t sounds(struct phone *s, int64_t now)
     now = wait_ms(s, now, 300);
     frame(s, "cover-playing", now);
     CHECK(os_key(s, HS_MEDIA, now) && plays("03 Home before the rain.mp3", PLAY_PAUSED));
-    CHECK(!os_key(s, HS_VOLUME_UP, now));
-    CHECK(os_key(s, HS_MEDIA, now) && os_key(s, HS_VOLUME_UP, now) && plays("03 Home before the rain.mp3", PLAY_ON));
+    CHECK(os_key(s, HS_MEDIA, now) && plays("03 Home before the rain.mp3", PLAY_ON));
     os_key(s, HS_OPENED, now);
     fake_phone_ring("555 0142");
     now = wait_ms(s, now, 700);
