@@ -3,7 +3,7 @@
 #include <stdint.h>
 #include <time.h>
 
-// "14:05" today, "Yesterday", "Mon" within a week, then "28 Dec", and with the
+// "14:05" today, "Mon" within a week, then "28 Dec", and with the
 // year once it's over. "" if either time is unknown.
 void when_short(char *out, int size, int64_t when, int64_t today);
 // "Today", "Yesterday", "Tomorrow", "Fri 01 Jan", or with the year if it's another one.

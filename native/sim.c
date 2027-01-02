@@ -128,5 +128,5 @@ void sim_draw(void)
     else if (!checking) ui_dots(140, n, n > PIN_MIN ? n : PIN_MIN);
     explain(text, sizeof text);
     ui_para(2*UI_PAD, 176, UI_W - 4*UI_PAD, UI_CENTRE, UI_SMALL, wrong || tries == 1 ? UI_ALERT : UI_MUTED, text);
-    ui_keys("Skip", n >= shortest() ? "OK" : NULL, n ? "Delete" : NULL);
+    ui_keys("Skip", n >= shortest() ? "OK" : NULL, n ? UI_ERASE : NULL);
 }

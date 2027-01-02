@@ -79,7 +79,7 @@ const { chromium } = require('playwright');
   // A message, then a PIN that survives a reload and opens with the right digits only.
   await press('Escape');
   assert.notEqual(await press('m'), home);
-  await press('ArrowUp', ...Array(4).fill('ArrowDown'), 'Enter', 'Enter', ...'2580', 'Enter', ...'2580', 'Enter', 'Escape');
+  await press('ArrowUp', ...Array(5).fill('ArrowDown'), 'Enter', 'Enter', ...'2580', 'Enter', ...'2580', 'Enter', 'Escape');
   await page.reload();
   await page.waitForTimeout(2200);
   const locked = await screen();

@@ -43,6 +43,13 @@ struct tool {
 const struct tool *tool_at(int index);
 int tool_count(void);
 int tool_find(const char *id);  // -1 if this build doesn't have it
+// Settings, Tools says which ones are in the list. The others still open when
+// something else asks for them.
+int tools_listed(int *out);     // Their places for tool_at(). out has room for TOOLS_MAX.
+bool tool_listed(int index);
+bool tool_stays(int index);     // Phone, Messages and Settings can't be left out.
+void tool_list(int index, bool on);
+enum { TOOLS_MAX = 32 };
 // Opens it as if it were chosen in Tools. Back returns to where it came from.
 bool os_open(struct phone *s, int index, int64_t now);
 

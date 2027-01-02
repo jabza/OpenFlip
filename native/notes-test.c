@@ -58,12 +58,30 @@ void notes_test(void)
     // The left softkey writes on at an item, too.
     press(&s, "<", now += 5000);
     CHECK(os_typing(&s));
-    press(&s, "o", now += 5000);
+    press(&s, "oo", now += 5000);
     // Behind the last item is "Edit note". End keeps the text as well.
     press(&s, "do", now += 5000);
     CHECK(os_typing(&s));
     press(&s, "4e", now += 5000);
     CHECK(s.page == HOME && !strcmp(saved(0), "x a\n- dg"));
+
+    // The left softkey makes a list. The centre key goes to the next item, and
+    // it's done when there is none.
+    open_notes(&s, now += 5000);
+    press(&s, "<", now);
+    frame(&s, "notes-new-list", now);
+    press(&s, "b", now += 1000);
+    press(&s, "bb", now); // Nothing in it, nothing kept
+    CHECK(!strcmp(saved(0), "x a\n- dg") && !saved(1));
+    if (s.page == HOME) open_notes(&s, now += 1000);
+    press(&s, "<", now);
+    press(&s, "6o", now += 1000);
+    press(&s, "3", now += 1000);
+    frame(&s, "notes-next-item", now);
+    press(&s, "o", now += 1000);
+    press(&s, "o", now += 1000);
+    CHECK(!strcmp(saved(0), "- M\n- D") && !os_typing(&s));
+    press(&s, "e", now);
 
     // Looking at one doesn't move it. A changed one comes first.
     int at = add(0, "Gate code 4417\n\nRing twice.");
