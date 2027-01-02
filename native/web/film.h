@@ -47,8 +47,9 @@ struct film_box { int x, y, width, height; enum film_fit fit; };
 // "X Y WIDTH HEIGHT FIT" from film.js, in the page's own units. False for none.
 bool film_box_parse(const char *text, double zoom, struct film_box *box);
 
-// The size to ask the sink for. It never has to make more than a screen.
-uint32_t film_size(const struct film_box *box);
+// The size to ask the sink for, on a page of that many rows. It never has to make more
+// than a screen.
+uint32_t film_size(const struct film_box *box, int rows);
 
 // WebKit on other machines leaves the box black and not clear. Until a page has had
 // something clear, take what is black in it for that. Letters and shades then look

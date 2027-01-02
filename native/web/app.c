@@ -187,10 +187,11 @@ static void field_close(void)
 
 static bool bar(void) { return tool && tool->bar; }
 
-static void size_page(bool whole)
+enum { PART, WHOLE, TURNED };
+static void size_page(int whole)
 {
     full = whole;
-    send_text('v', whole ? "240x320" : bar() ? WEB_SHORT_SIZE : WEB_PAGE_SIZE);
+    send_text('v', whole == TURNED ? WEB_TURNED_SIZE : whole ? "240x320" : bar() ? WEB_SHORT_SIZE : WEB_PAGE_SIZE);
 }
 
 static int page_height(void) { return full ? WEB_HEIGHT : bar() ? WEB_SHORT_H : WEB_PAGE_H; }
@@ -198,7 +199,7 @@ static int page_height(void) { return full ? WEB_HEIGHT : bar() ? WEB_SHORT_H : 
 static void page_ask(void)
 {
     if (!ready || !on_page || asked) return;
-    size_page(false);
+    size_page(PART);
     send_number('z', zoom());
     asked = send_text('o', url);
 }
@@ -284,7 +285,7 @@ static bool page_back(int64_t now)
     }
     if (full) {
         send_text('d', "window");
-        size_page(false);
+        size_page(PART);
     } else if (can_back) {
         field_close();
         if (!grip.back_at) grip.back_at = now;
@@ -583,7 +584,7 @@ static bool menu_key(enum handset_key key, bool *leave)
     case M_RELOAD: send_text('d', loading ? "stop" : "reload"); break;
     case M_FORWARD: send_text('d', "forward"); break;
     case M_ZOOM: over = MENU; return zoom_step(1);
-    case M_FULL: size_page(true); break;
+    case M_FULL: size_page(WHOLE); break;
     case M_FILM: send_text('d', "film"); break;          // and message f follows
     case M_SUBTITLES: send_text('d', "subtitles"); break;
     case M_ADS: send_number('j', blocking = !blocking); break;     // and the page loads again
@@ -1281,8 +1282,8 @@ bool web_app_message(const char *packet, size_t size, int64_t now)
         field_close();
         return true;
     case 'f':
-        if (*body == '1' && !full) size_page(true);
-        else if (*body == '0' && full) size_page(false);
+        if (*body != '0' && !full) size_page(*body == '2' ? TURNED : WHOLE);
+        else if (*body == '0' && full) size_page(PART);
         return true;
     case 'm': playing = *body == '1'; return false;
     case 'v': {

@@ -42,6 +42,16 @@ int main(void)
     assert(dst[SKIP - 1] == 0x5a5a && dst[SKIP] == 0xf800 && dst[WEB_PIXELS] == 0x5a5a);
     assert(!clear[2] && clear[3] == 255 && !clear[4] && clear[5] == 127 && clear[ROWS * WEB_WIDTH - 1] == 255 - colors[(ROWS + 238) % 6][3]);
     assert(!clear[ROWS * WEB_WIDTH]);
+    // A page across the screen, and turned for it: its left end on top, its top on the right.
+    enum { WIDE = WEB_HEIGHT * 4 };
+    static uint16_t turned[WEB_PIXELS];
+    for (int i = 0; i < WEB_PIXELS; ++i) memcpy(src + i * 4, (uint8_t[]){ 0, i % 64 << 2, i / 64 % 32 << 3, 255 }, 4);
+    assert(!web_copy_rows(dst, NULL, WEB_PIXELS, src, BYTES, 240, 240, WIDE, 240));
+    assert(!web_copy_rows(dst, NULL, WEB_PIXELS, src, WIDE * 240 - 1, 320, 240, WIDE, 240));
+    assert(web_copy_rows(dst, clear, WEB_PIXELS, src, WIDE * 240, 320, 240, WIDE, 240));
+    for (int i = 0; i < WEB_PIXELS; ++i) assert(dst[i] == (i / 64 % 32 << 11 | i % 64 << 5));
+    web_turn(turned, dst);
+    assert(turned[239] == dst[0] && turned[0] == dst[239 * 320] && turned[319 * 240 + 239] == dst[319] && turned[240 * 7 + 238] == dst[327]);
     puts("OPENFLIP_WEB_RGB565_OK");
     return 0;
 }

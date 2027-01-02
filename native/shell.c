@@ -1081,6 +1081,8 @@ static void check_web(void)
     CHECK(web_say("f1", now) == WEB_SCREEN && !strcmp(web_got(), "v240x320") && web_paint(1, WEB_HEIGHT, now) == WEB_PAGE);
     CHECK(KEY(HS_RIGHT_SOFT) && KEY(HS_OK) && !strcmp(web_got(), "dsubtitles") && web_say("v3", now) == WEB_SAME);
     CHECK(KEY(HS_BACK) && !strcmp(web_got(), "dwindow") && !strcmp(web_got(), "v240x292"));
+    CHECK(web_say("f0", now) == WEB_SCREEN && web_say("f2", now) == WEB_SCREEN && !strcmp(web_got(), "v" WEB_TURNED_SIZE));
+    CHECK(KEY(HS_BACK) && !strcmp(web_got(), "dwindow") && !strcmp(web_got(), "v240x292"));
     CHECK(web_say("v0", now) == WEB_SAME && web_paint(2, WEB_PAGE_H, now) == WEB_PAGE);
     CHECK(KEY(HS_RIGHT_SOFT) && KEY(HS_UP) && KEY(HS_UP) && KEY(HS_UP) && KEY(HS_UP));
     CHECK(web_say("v1", now) == WEB_SCREEN && KEY(HS_OK) && !strcmp(web_got(), "j1") && !*web_got());

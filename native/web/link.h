@@ -4,7 +4,8 @@
 // Shell to host. The first packet is the tool's id. After that one byte is a
 // handset key, WEB_HIDE or WEB_SHOW, and anything longer starts with a letter:
 //   o URL          open it, if the tool may go there
-//   v WxH          size of the page on the screen
+//   v WxH          size of the page on the screen. Across it, 320x240, the host turns
+//                  the picture and sends 240 x 320 as ever
 //   z PERCENT      page zoom
 //   t TEXT         type into the focused field. \b deletes, \n is Return,
 //                  \x1c and \x1d move the caret left and right
@@ -31,7 +32,8 @@
 //   q KIND ...     a question, and q alone withdraws it. Kind p is for a site
 //                  that wants to know where the phone is
 //   x CODE\nURL    the page can't be shown
-//   f N, m N       full screen, and sound playing
+//   f N, m N       full screen (1, or 2 for a film that is larger across the screen),
+//                  and sound playing
 //   v N            0 without a film on the page, 1 with one, 2 if its subtitles are
 //                  off and 3 if they are on
 //   j N            whether ads are blocked on the page's site. Not sent without a
@@ -46,6 +48,7 @@
 
 enum { WEB_TEXT_MAX = 16384, WEB_URL_MAX = 2048, WEB_PAGE_H = 292, WEB_SHORT_H = 260 };
 #define WEB_PAGE_SIZE "240x292"            // below the title, down to the end of the screen
+#define WEB_TURNED_SIZE "320x240"          // for a film across the screen. Its pictures come turned
 #define WEB_SHORT_SIZE "240x260"           // or down to the softkeys, for a tool with a bar
 
 // Sends to the host that belongs to the open tool. False if there is none.

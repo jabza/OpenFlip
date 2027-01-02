@@ -57,7 +57,7 @@ def main(tool, url, steps):
                 texts.append((now, text))
                 if text == "r":
                     a.send(b"v240x292"); a.send(("o" + url).encode()); ready = True; due = now + steps[0][0]
-                if text[0] == "f": a.send(b"v240x320" if text[1] == "1" else b"v240x292")
+                if text[0] == "f": a.send({"0": b"v240x292", "1": b"v240x320", "2": b"v320x240"}[text[1]])
         except TimeoutError: pass
         except ConnectionError: break
         if ready and time.monotonic() - start >= due:

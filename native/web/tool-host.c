@@ -172,6 +172,8 @@ static char *profile_dir(const char *base)
 static GMainLoop *loop;
 static bool stopped, failed;
 static uint16_t frame[WEB_PIXELS];
+static uint16_t turned[WEB_PIXELS];     // the frame, if it lies across the screen
+static const uint16_t *ready = frame;
 static int frame_rows;          // waiting to be sent, 0 if none
 static GQueue texts = G_QUEUE_INIT;
 static guint output_watch;
@@ -207,7 +209,7 @@ static gboolean send_waiting(gint fd, GIOCondition condition, gpointer unused)
         if (sent > 0) g_free(g_queue_pop_head(&texts));
     }
     if (!stopped && sent > 0 && frame_rows) {
-        sent = transmit(fd, frame, (size_t)frame_rows * WEB_WIDTH * sizeof *frame);
+        sent = transmit(fd, ready, (size_t)frame_rows * WEB_WIDTH * sizeof *frame);
         if (sent > 0) frame_rows = 0;
     }
     if (!stopped && !sent) return G_SOURCE_CONTINUE;
@@ -225,7 +227,9 @@ static void flush(int fd)
 
 static void publish(int fd, int rows)
 {
-    frame_rows = rows;
+    ready = rows == WEB_WIDTH ? turned : frame;
+    frame_rows = rows == WEB_WIDTH ? WEB_HEIGHT : rows;
+    if (ready == turned) web_turn(turned, frame);
     flush(fd);
 }
 
@@ -279,7 +283,7 @@ static const char form[] =
 
 static WebKitWebView *web;
 static char *portal;   // the saved page
-static int height = WEB_HEIGHT;
+static int height = WEB_HEIGHT;        // and 240 of a page that is 320 wide: see web_width
 static bool committed, painted, hidden;
 static int shown_rows;      // of the last picture that the shell got, 0 to send any
 static gint64 touched;      // when the owner did something last
@@ -789,10 +793,11 @@ static bool command(const char *text)
         webkit_web_view_load_uri(web, value);
         return true;
     case 'v':
-        if (strcmp(value, WEB_PAGE_SIZE) && strcmp(value, WEB_SHORT_SIZE) && strcmp(value, "240x320")) return false;
+        if (strcmp(value, WEB_PAGE_SIZE) && strcmp(value, WEB_SHORT_SIZE) && strcmp(value, WEB_TURNED_SIZE) &&
+            strcmp(value, "240x320")) return false;
         height = atoi(strchr(value, 'x') + 1);
         // False if it has this size already, as for each page after the first.
-        wpe_toplevel_resize(wpe_view_get_toplevel(surface()), WEB_WIDTH, height);
+        wpe_toplevel_resize(wpe_view_get_toplevel(surface()), web_width(height), height);
         return true;
     case 'z':
         if (*end || number < 50 || number > 200) return false;
@@ -1077,7 +1082,7 @@ static void changed(WebKitWebView *view, GParamSpec *property, gpointer data)
 // has drawn something, or has finished with nothing to draw.
 static bool blank_page(int rows)
 {
-    for (int i = 1; i < rows * WEB_WIDTH; ++i)
+    for (int i = 1; i < rows * web_width(rows); ++i)
         if (frame[i] != frame[0]) return false;
     return true;
 }
@@ -1090,6 +1095,7 @@ enum { FRAME_US = 50000 };
 // none of them waiting.
 static struct film *film;
 static struct film_box film_box;
+static bool film_wide;      // it's larger across the screen
 static guint film_watch, film_timer;
 static int film_page;       // rows of the page in shown_frame
 static uint8_t film_shows[WEB_PIXELS];     // and how clear it is in each pixel
@@ -1101,7 +1107,7 @@ static gboolean film_send(gpointer unused)
     film_timer = 0;
     if (hidden || !painted || film_page != height) return G_SOURCE_REMOVE;
     film_sent = g_get_monotonic_time();
-    memcpy(frame, shown_frame, (size_t)height * WEB_WIDTH * sizeof *frame);
+    memcpy(frame, shown_frame, (size_t)(height * web_width(height)) * sizeof *frame);
     film_lay(film, &film_box, frame, film_shows, height);
     publish(STDIN_FILENO, height);
     return G_SOURCE_REMOVE;
@@ -1127,8 +1133,9 @@ static void rendered(WPEView *view, WPEBuffer *buffer, gpointer data)
 {
     (void)view; (void)data;
     int w = wpe_buffer_get_width(buffer), h = wpe_buffer_get_height(buffer);
-    if (w != WEB_WIDTH || h != height || hidden) return;
+    if (w != web_width(height) || h != height || hidden) return;
     static uint8_t clear[WEB_PIXELS];
+    if (h != film_page) frame_rows = 0;         // the last one of another size is no use now
     if (!web_read_frame(buffer, dma, frame, film ? clear : NULL, WEB_PIXELS, h)) {
         if (dma) webkit_web_view_terminate_web_process(web);
         else stop(true);
@@ -1137,7 +1144,7 @@ static void rendered(WPEView *view, WPEBuffer *buffer, gpointer data)
     if (!painted && online() && (!committed || (webkit_web_view_is_loading(web) && blank_page(h)))) return;
     painted = true;
     // Many pages draw the same again and again. The phone has that already.
-    size_t count = (size_t)h * WEB_WIDTH, size = count * sizeof *frame;
+    size_t count = (size_t)(h * w), size = count * sizeof *frame;
     if (film) film_clear(frame, clear, count);
     if (!frame_rows && shown_rows == h && !memcmp(frame, shown_frame, size) && !memcmp(clear, film_shows, count)) return;
     memcpy(shown_frame, frame, size);
@@ -1175,7 +1182,7 @@ static void film_tell(int words)
 
 static void film_want(void)
 {
-    if (film) atomic_store(&film->wanted, film_box.fit && !hidden ? film_size(&film_box) : 0);
+    if (film) atomic_store(&film->wanted, film_box.fit && !hidden ? film_size(&film_box, height) : 0);
 }
 
 static void film_placed(WebKitUserContentManager *content, JSCValue *value, gpointer unused)
@@ -1183,9 +1190,10 @@ static void film_placed(WebKitUserContentManager *content, JSCValue *value, gpoi
     (void)content; (void)unused;
     g_autofree char *place = jsc_value_to_string(value);
     // An empty one ends the film, and the page is whole again.
-    int words = 0;
+    int words = 0, wide = 0;
     if (!film_box_parse(place, webkit_web_view_get_zoom_level(web), &film_box)) film_box.fit = 0;
-    else if (sscanf(place, "%*s %*s %*s %*s %*s %d", &words) != 1 || words < 1 || words > 3) words = 1;
+    else if (sscanf(place, "%*s %*s %*s %*s %*s %d %d", &words, &wide) < 1 || words < 1 || words > 3) words = 1;
+    film_wide = wide == 1;
     film_tell(words);
     film_want();
     // The page mostly draws itself anew when its film moves. Let it go first.
@@ -1196,6 +1204,7 @@ static void film_end(void)
 {
     if (!film) return;
     film_box.fit = 0;
+    film_wide = false;
     film_tell(0);
     atomic_store(&film->owner, 0);
     atomic_store(&film->count, 0);
@@ -1429,7 +1438,7 @@ static void terminated(WebKitWebView *view, WebKitWebProcessTerminationReason re
 static gboolean full_screen(WebKitWebView *view, gpointer entering)
 {
     (void)view;
-    tell(g_strdup(GPOINTER_TO_INT(entering) ? "f1" : "f0"));
+    tell(g_strdup(!GPOINTER_TO_INT(entering) ? "f0" : film_wide ? "f2" : "f1"));
     return FALSE;
 }
 

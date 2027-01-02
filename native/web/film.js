@@ -31,7 +31,8 @@
         if (style.visibility === "hidden" || !r.width || !r.height) return "";
         if (source.localName === "video") {
             if (Date.now() - looked > LOOK) words = subtitles();
-            return [r.x, r.y, r.width, r.height, style.objectFit, words].join(" ");
+            const across = source.videoWidth || r.width, down = source.videoHeight || r.height;
+            return [r.x, r.y, r.width, r.height, style.objectFit, words, across > down * 1.2 ? 1 : 0].join(" ");
         }
         const [x, y, ...rest] = inner.split(" ");
         return rest.length ? [r.x + source.clientLeft + +x, r.y + source.clientTop + +y, ...rest].join(" ") : "";
