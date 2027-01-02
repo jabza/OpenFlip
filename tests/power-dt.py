@@ -86,6 +86,17 @@ class PowerDescription(unittest.TestCase):
         bus = [words(by_phandle(number), "compatible", "s") for number in words("/soc@0/usb@78d9000", "interconnects")[::2]]
         self.assertEqual(bus, ["qcom,msm8909-pcnoc", "qcom,msm8909-bimc"])
 
+    def test_buses(self):
+        """Everything that reads memory over the peripheral bus says so."""
+        pcnoc, bimc = words("/soc@0/usb@78d9000", "interconnects")[::2]
+        for node, master in (("usb@78d9000", 5), ("spi@78b9000", 4), ("sdhci@7824000", 7), ("sdhci@7864000", 8)):
+            self.assertEqual(words("/soc@0/" + node, "interconnects"), [pcnoc, master, bimc, 6], node)
+        for node in ("sdhci@7824000", "sdhci@7864000"):
+            speeds = by_phandle(words("/soc@0/" + node, "operating-points-v2")[0])
+            steps = sorted((words(f"{speeds}/{name}", "opp-hz")[1], *words(f"{speeds}/{name}", "opp-peak-kBps")) for name in children(speeds))
+            self.assertEqual(steps[-1], (200000000, 800000))    # the card's clock goes no higher: gcc-msm8909.c
+            self.assertTrue(all(peak == 4 * hz // 1000 for hz, peak in steps), steps)
+
     def test_torch(self):
         self.assertEqual(words("/torch", "clocks"), [0x14, 102])
         self.assertEqual(words("/torch", "color"), [0])

@@ -138,6 +138,11 @@
 		__overlay__ {
 			opp-suspend;
 			required-opps = <0x12>;
+			/* A change asks the RPM for a memory speed and waits for the
+			 * answers. The tree's 0.1 ms is the clock alone, and made the
+			 * governor change it as often as every 0.15 ms. The longest
+			 * of all steps counts, and half of it again is the pause. */
+			clock-latency-ns = <2000000>;
 		};
 	};
 

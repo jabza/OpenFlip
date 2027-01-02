@@ -4,7 +4,7 @@
 kernel is built to do and how to check it. Each statement stays a claim until
 somebody writes a measurement next to it.
 
-The kernel parts are the patches `0100` to `0107` in
+The kernel parts are the patches `0100` to `0109` in
 [handset/patches](../board/nokia-beatles/handset/patches), the overlay
 [10-power.dtso](../board/nokia-beatles/handset/dt/10-power.dtso) and the power
 block of [kernel.config](../board/nokia-beatles/handset/kernel.config). The
@@ -61,13 +61,16 @@ the modem did not end the sleep. Both are in `0102`.
 
 * The `schedutil` governor picks between 100 MHz and 1267 MHz. The phone's fuses
   decide how much of that this chip may use.
+* Two changes of its speed are at least 3 ms apart, as each waits for the power
+  manager. `0109` leaves out what that one was told before.
 * While a screen is lit, [openflip-device](device-service.md) holds it at 998 MHz or
   more, so that a key finds the phone awake. [Speed](speed.md) says why.
 * A processor without work switches itself off after about 1.3 ms.
 * Ten seconds after start the buses drop from full speed to what is asked for
   (`CONFIG_FW_DEVLINK_SYNC_STATE_TIMEOUT`). `0104` keeps them from dropping to zero.
   This is the biggest single saving, and the change most likely to bring out a
-  driver that never said what it needs.
+  driver that never said what it needs. USB, the screen's bus and the storage do
+  now (`0107` and [50-bus-speeds.dtso](../board/nokia-beatles/handset/dt/50-bus-speeds.dtso)).
 * The core voltage falls from its highest level to nominal and no lower. Flash
   storage, the display's SPI and USB need nominal and do not ask for it.
 

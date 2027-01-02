@@ -1,0 +1,65 @@
+// SPDX-License-Identifier: GPL-2.0
+/dts-v1/;
+/plugin/;
+
+/*
+ * What the screen's bus and the storage need from the buses inside the chip. Ten
+ * seconds after the start these drop to what is asked for, and nobody asked for
+ * the peripheral bus: it went down to 19.2 MHz while no cable was in.
+ *
+ * 0xa0 is the memory bus with SLV_EBI 6, 0xa1 the peripheral one with MAS_BLSP_1 4,
+ * MAS_SDCC_1 7 and MAS_SDCC_2 8. tests/power-dt.py checks these.
+ */
+/ {
+	/* spi-qup asks for 8 bytes a clock while it sends, 100 MHz at 50 MHz. */
+	fragment@0 {
+		target-path = "/soc@0/spi@78b9000";
+		__overlay__ {
+			interconnects = <0xa1 4>, <0xa0 6>;
+		};
+	};
+
+	/* The peaks that Qualcomm's kernel asks for. They fall to nothing when a
+	 * card has been idle for 50 ms. */
+	fragment@1 {
+		target-path = "/soc@0/sdhci@7824000";
+		__overlay__ {
+			interconnects = <0xa1 7>, <0xa0 6>;
+			operating-points-v2 = <&flash_speeds>;
+		};
+	};
+
+	fragment@2 {
+		target-path = "/soc@0/sdhci@7864000";
+		__overlay__ {
+			interconnects = <0xa1 8>, <0xa0 6>;
+			operating-points-v2 = <&flash_speeds>;
+		};
+	};
+
+	fragment@3 {
+		target-path = "/";
+		__overlay__ {
+			flash_speeds: opp-table-flash {
+				compatible = "operating-points-v2";
+
+				opp-25000000 {
+					opp-hz = /bits/ 64 <25000000>;
+					opp-peak-kBps = <100000>;
+				};
+				opp-50000000 {
+					opp-hz = /bits/ 64 <50000000>;
+					opp-peak-kBps = <200000>;
+				};
+				opp-100000000 {
+					opp-hz = /bits/ 64 <100000000>;
+					opp-peak-kBps = <400000>;
+				};
+				opp-200000000 {
+					opp-hz = /bits/ 64 <200000000>;
+					opp-peak-kBps = <800000>;
+				};
+			};
+		};
+	};
+};
