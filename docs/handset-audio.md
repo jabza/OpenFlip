@@ -70,8 +70,8 @@ The GPIO jack patch for the Nokia 800 Tough (`7e7d6b25d8e2`) is not needed.
 ## Mixing
 
 [/etc/asound.conf](../board/nokia-beatles/handset/rootfs/etc/asound.conf) has
-two devices. `default` plays media and records, `ring` plays ring tones and
-alarms. Both mix in `dmix`, 48 kHz stereo S16, 20 ms periods, 160 ms in all.
+three devices. `default` plays media and records, `ring` plays ring tones and
+alarms, and `call` plays the other side of a [call on Signal or Telegram](messages.md#calls). All mix in `dmix`, 48 kHz stereo S16, 20 ms periods, 160 ms in all.
 Each has its own volume control, which ends at -6 dB so that two loud sounds
 together don't clip.
 
@@ -95,6 +95,10 @@ together don't clip.
   Plugging in or out moves it. Media is silent meanwhile. A ring stays
   audible, -20 dB from the loudspeaker and -30 dB at the ear. The last 0.2
   seconds of a ring tone are let go before the earpiece opens.
+- **A call on Signal or Telegram** comes from a program and not from the modem.
+  `ChatAudio` opens `call` for it at the earpiece, the loudspeaker or the headset,
+  with the volume of calls, and is silent otherwise. Media is silent meanwhile. A call of the phone
+  network takes the output away from it. Its echo is taken out by WebRTC.
 - **Muting** sets the microphone's digital gain to zero. It ends with the call.
 - **Without a card** every value is unknown and every request fails with
   `ENODEV`. If the modem stops, the card goes and a call's sound ends. The
@@ -147,7 +151,8 @@ away from the ear until step 4 was heard from a distance.
 1. `cat /proc/asound/cards` shows `msm8916`. `dmesg | grep ADSP` gives the
    firmware version.
 2. `openflip-device status` says `route speaker`. `aplay -D default` of a quiet
-   48 kHz file plays from the loudspeaker, `aplay -D ring` at the same time.
+   48 kHz file plays from the loudspeaker, `aplay -D ring` at the same time. After
+   `openflip-device chat-audio earpiece`, `aplay -D call` plays at the ear, and after `off` nowhere.
 3. Plugging headphones in moves the sound and `headset` becomes 1.
 4. `openflip-device call-audio earpiece` in a real call: both sides hear each other. Then
    `speaker`, `headset`, mute, `off`.

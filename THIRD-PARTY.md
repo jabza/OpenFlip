@@ -42,17 +42,29 @@ Linux, [Buildroot](https://buildroot.org) and its packages, [LVGL](https://githu
 | Character tables | © Adobe | BSD-3-Clause |
 | libwebp 1.6.0 | © [Google](https://chromium.googlesource.com/webm/libwebp) | BSD-3-Clause |
 
-[`openflip-talk`](docs/messages.md) is a program of ours around [whatsapp-rust](https://github.com/oxidezap/whatsapp-rust) 0.9.0, © João Lucas de Oliveira Lopes, MIT, with its parts `wacore`, `waproto` and `wacore-libsignal` (MIT, Apache-2.0 and BSD-3-Clause). About 200 smaller Rust libraries come with it. [`Cargo.lock`](native/talk/service/Cargo.lock) names each one with its digest. Nearly all are MIT or Apache-2.0. The others:
+[Messages](docs/messages.md) has three programs of ours around the libraries of Signal and Telegram. The two with Signal's libraries are under the AGPL-3.0-only as a whole, as section 13 of the GPL-3.0 allows. The shell only talks to them over a socket.
+
+| Part | From | License |
+|---|---|---|
+| In `openflip-talk`: [libsignal](https://github.com/signalapp/libsignal) 0.108.2 and its [ratchet](https://github.com/signalapp/SparsePostQuantumRatchet) | © Signal Messenger, LLC | AGPL-3.0-only |
+| [libsignal-service-rs](https://github.com/whisperfish/libsignal-service-rs), with [our patches](native/talk/service/patches) | © Its authors, of [Whisperfish](https://gitlab.com/whisperfish/whisperfish) | AGPL-3.0-only |
+| In `openflip-telegram`: [TDLib](https://github.com/tdlib/td) 1.8.73, with [our patch](native/talk/telegram/tdlib.patch) | © Aliaksei Levin and Arseny Smirnov | BSL-1.0 |
+| In `openflip-calls`: [RingRTC](https://github.com/signalapp/ringrtc) 2.79.0, with [our patch](native/talk/calls/patches) | © Signal Messenger, LLC | AGPL-3.0-only |
+| [tgcalls](https://github.com/TelegramMessenger/tgcalls) | © Its authors, of Telegram | LGPL-3.0 |
+| [WebRTC](https://github.com/signalapp/webrtc), Signal's version, with [our patch](native/talk/calls/telegram/webrtc.patch) | © The WebRTC project authors | BSD-3-Clause, and [those of its parts](https://github.com/signalapp/webrtc/blob/main/LICENSE): Abseil, BoringSSL, dav1d, libsrtp, libvpx, libyuv, Opus and others |
+
+About 400 smaller Rust libraries come with them. [Two](native/talk/service/Cargo.lock) [files](native/talk/calls/Cargo.lock) name each one with its digest. Nearly all are under MIT, Apache-2.0 or both. The others:
 
 | Libraries | License |
 |---|---|
-| Symphonia, which reads sounds and films | MPL-2.0 |
+| Symphonia, which reads sounds and films, and hpke-rs | MPL-2.0 |
 | ring, rustls-webpki, untrusted | ISC and Apache-2.0 |
-| ogg, sha1_smol, subtle | BSD-3-Clause |
+| asn1, curve25519-dalek, ed25519-dalek, x25519-dalek, ogg, subtle | BSD-3-Clause |
 | jpeg-encoder | MIT or Apache-2.0, and [IJG](https://spdx.org/licenses/IJG.html) |
-| yoke, zerofrom, unicode-ident | Unicode-3.0 |
+| ICU4X, yoke, zerofrom, unicode-ident and the like | Unicode-3.0 |
 | foldhash, zlib-rs | Zlib |
-| webpki-roots, Mozilla's list of certificate authorities | CDLA-Permissive-2.0 |
+
+Films are written with x264 (GPL-2.0-or-later) and vo-aacenc (Apache-2.0), which are packages of Buildroot.
 
 Signal and Telegram are marks of their owners, who have nothing to do with this program.
 
@@ -74,4 +86,4 @@ OpenFlip contains no other firmware of Nokia, Qualcomm or KaiOS. The phone uses 
 
 ## When you distribute an image
 
-An image combines all of the above. Whoever publishes one must also offer the exact source it was built from, including WebKit and its changes, and include the license texts. `make legal-info` in Buildroot's output directory collects most of this. LVGL, quirc, the kernel, WebKit and the libraries of `openflip-talk` are built separately and have to be added.
+An image combines all of the above. Whoever publishes one must also offer the exact source it was built from, including WebKit and its changes, and include the license texts. `make legal-info` in Buildroot's output directory collects most of this. LVGL, quirc, the kernel, WebKit and the libraries of Messages are built separately and have to be added.

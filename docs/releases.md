@@ -29,7 +29,9 @@ Start the workflow [Release](../.github/workflows/release.yml) on `main` with a 
 
 Without the tick it does everything but publish, and keeps the signed files with the run for a week. Use a version such as `1.1.0-rc.1` for that. Started on another branch than `main`, it builds everything and signs nothing.
 
-Reckon with three hours. Over two of them go into the browser and its libraries. GitHub keeps both for the next run until they change, but drops them after a week without a run.
+Reckon with three hours. Over two of them go into the browser and its libraries. GitHub keeps both for the next run until they change, but drops them after a week without a run. The same goes for the engine of [Signal and Telegram calls](messages.md#build-it), which is built at the same time.
+
+The repository's secrets `TELEGRAM_API_ID` and `TELEGRAM_API_HASH` say to Telegram whose program this is. Without them an image has no Telegram.
 
 A published `1.1.0-rc.1` becomes a pre-release, which phones don't look at. Numbers only go up. A release that failed on a phone isn't tried again, so publish the fix under the next number.
 

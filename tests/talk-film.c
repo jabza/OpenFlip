@@ -1,4 +1,4 @@
-// FlipChat's film decoder against a made-up chip that behaves as the kernel's
+// The film decoder of Messages against a made-up chip that behaves as the kernel's
 // stateful decoder interface says: it tells the size after the first coded picture,
 // holds pictures back, changes size in the middle and marks the last one.
 //   cc -std=c11 -g -fsanitize=address,undefined tests/talk-film.c -o film && ./film
@@ -260,5 +260,5 @@ int main(void)
     assert(p.index == -1 && !film_room(f) && !film_jump(f));
     film_close(f);
     assert(!opened);
-    puts("FlipChat film: OK");
+    puts("Messages film: OK");
 }
