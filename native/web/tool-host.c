@@ -32,6 +32,7 @@ static const struct web_tool offline = { .id = "offline" };
 // A copy of one page for test images without a network. It has no address.
 static const struct web_tool saved = { .id = "saved", .url = "about:blank" };
 static const struct web_tool *profile;
+static int filled = -1;                 // what the shell was told last: a map fills the page
 
 static const struct web_tool *lookup(const uint8_t *packet, size_t length)
 {
@@ -579,6 +580,7 @@ static bool command(const char *text)
     case 'o':
         g_clear_object(&first);
         painted = false;
+        filled = -1;
         if (profile == &saved) {
             webkit_web_view_load_html(web, portal, NULL);
             return true;
@@ -587,7 +589,7 @@ static bool command(const char *text)
         webkit_web_view_load_uri(web, value);
         return true;
     case 'v':
-        if (strcmp(value, WEB_PAGE_SIZE) && strcmp(value, "240x320")) return false;
+        if (strcmp(value, WEB_PAGE_SIZE) && strcmp(value, WEB_SHORT_SIZE) && strcmp(value, "240x320")) return false;
         height = atoi(strchr(value, 'x') + 1);
         // False if it has this size already, as for each page after the first.
         wpe_toplevel_resize(wpe_view_get_toplevel(surface()), WEB_WIDTH, height);
@@ -674,8 +676,37 @@ static void responsive(GObject *view, GParamSpec *property, gpointer data)
     tell_hung(!webkit_web_view_get_is_web_process_responsive(WEBKIT_WEB_VIEW(view)));
 }
 
+// A tool with a bar says what its keys do, and that depends on what the page
+// shows. Results come a while after the address changes, so look a few times.
+static guint look_timer;
+static int looks;
+static void looked(GObject *view, GAsyncResult *result, gpointer data)
+{
+    (void)data;
+    g_autoptr(JSCValue) value = webkit_web_view_evaluate_javascript_finish(WEBKIT_WEB_VIEW(view), result, NULL);
+    if (!value || !jsc_value_is_boolean(value) || filled == jsc_value_to_boolean(value)) return;
+    tell(g_strdup_printf("b%d", filled = jsc_value_to_boolean(value)));
+}
+
+static gboolean look(gpointer unused)
+{
+    (void)unused;
+    if (!hidden) webkit_web_view_evaluate_javascript(web, "openflip.filled()", -1, WORLD, NULL, NULL, looked, NULL);
+    if (--looks > 0) return G_SOURCE_CONTINUE;
+    look_timer = 0;
+    return G_SOURCE_REMOVE;
+}
+
+static void look_soon(int times)
+{
+    if (!profile->bar) return;
+    looks = MAX(looks, times);
+    if (!look_timer) look_timer = g_timeout_add(600, look, NULL);
+}
+
 static void stepped(GObject *view, GAsyncResult *result, gpointer data)
 {
+    look_soon(2);
     g_clear_handle_id(&hung_timer, g_source_remove);
     tell_hung(false);
     enum handset_key key = GPOINTER_TO_INT(data);
@@ -834,6 +865,7 @@ static void playing(WebKitWebView *view, GParamSpec *property, gpointer data)
 static void changed(WebKitWebView *view, GParamSpec *property, gpointer data)
 {
     (void)view; (void)property; (void)data;
+    look_soon(6);
     tell_page();
 }
 
@@ -1004,6 +1036,7 @@ static void loaded(WebKitWebView *view, WebKitLoadEvent event, gpointer data)
         if (!first) g_set_object(&first, webkit_back_forward_list_get_current_item(webkit_web_view_get_back_forward_list(view)));
         tell_page();
     } else if (event == WEBKIT_LOAD_FINISHED) {
+        look_soon(6);
         g_clear_handle_id(&slow_timer, g_source_remove);
         tell_page();
     }
@@ -1385,6 +1418,7 @@ int main(int argc, char **argv)
     g_clear_handle_id(&output_watch, g_source_remove);
     g_clear_handle_id(&slow_timer, g_source_remove);
     g_clear_handle_id(&hung_timer, g_source_remove);
+    g_clear_handle_id(&look_timer, g_source_remove);
     g_clear_handle_id(&pace_timer, g_source_remove);
     g_clear_object(&held);
     answer(-1);

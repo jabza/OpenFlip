@@ -27,6 +27,7 @@ static uint16_t page[WEB_PIXELS];
 static int page_rows;
 static const struct web_tool *tool;     // NULL is Browser
 static bool on_page, painted, loading, ready, asked, full, playing, can_back, can_forward;
+static bool map;                        // the page is one, so the bar belongs to it
 static enum over over;
 static int progress, drawn_progress, selected, opened;
 static char url[WEB_URL_MAX], title[TITLE_MAX];
@@ -181,11 +182,15 @@ static void field_close(void)
     field.bottom = -1;
 }
 
+static bool bar(void) { return tool && tool->bar; }
+
 static void size_page(bool whole)
 {
     full = whole;
-    send_text('v', whole ? "240x320" : WEB_PAGE_SIZE);
+    send_text('v', whole ? "240x320" : bar() ? WEB_SHORT_SIZE : WEB_PAGE_SIZE);
 }
+
+static int page_height(void) { return full ? WEB_HEIGHT : bar() ? WEB_SHORT_H : WEB_PAGE_H; }
 
 static void page_ask(void)
 {
@@ -203,6 +208,7 @@ static void page_open(const char *address)
     painted = asked = full = can_back = can_forward = false;
     escape.sent = grip.stuck = false;
     grip.back_at = 0;
+    map = bar();
     here.touched = false;
     progress = drawn_progress = 0;
     over = NOTHING;
@@ -819,7 +825,7 @@ static int bar_top(void)
 
 static bool page_key(enum handset_key key, int64_t now, bool *leave)
 {
-    if (key == HS_BACK || key == HS_LEFT_SOFT) {
+    if (key == HS_BACK || (key == HS_LEFT_SOFT && (!map || full || !painted || field.typing || grip.stuck))) {
         if (field.typing) return field_key(key, now);
         *leave = page_back(now);
         return true;
@@ -828,7 +834,11 @@ static bool page_key(enum handset_key key, int64_t now, bool *leave)
     escape.sent = false;
     here.touched = true;
     if (field.typing) return field_key(key, now);
-    if (key == HS_RIGHT_SOFT) {
+    if (map && !full && (key == HS_LEFT_SOFT || key == HS_RIGHT_SOFT)) {
+        page_send(key == HS_RIGHT_SOFT ? HS_HASH : HS_STAR);
+        return false;
+    }
+    if (key == HS_RIGHT_SOFT || (map && !full && key == HS_OK)) {
         over = MENU;
         menu.selected = menu.first = 0;
         return true;
@@ -888,8 +898,13 @@ static void page_draw(void)
         ui_text(UI_PAD, UI_H - STUCK_H + 7, UI_W - 2*UI_PAD, UI_CENTRE, UI_SMALL, UI_INK, "Page busy. Back ends it.");
         return;
     }
-    // Back, Select and Menu do what they do everywhere, so the page gets their row.
-    if (!field.typing) return;
+    // Back, Select and Menu do what they do everywhere, so the page gets their
+    // row. A map needs more keys than that, and shows which.
+    if (!field.typing) {
+        if (bar() && map) ui_keys_four("-", "Menu", "+", "5 Here");
+        else if (bar()) ui_keys(NULL, "Open", "Menu");
+        return;
+    }
     int y = bar_top();
     ui_fill(0, y, UI_W, BAR_H, UI_BG);
     ui_fill(0, UI_BOTTOM, UI_W, UI_H - UI_BOTTOM, UI_BG);
@@ -1101,17 +1116,17 @@ bool web_app_picture(int height)
 }
 
 // True if the page goes down to the end of the screen, where others have their keys.
-bool web_app_tall(void) { return on_page && painted && over == NOTHING && !field.typing; }
+bool web_app_tall(void) { return on_page && painted && over == NOTHING && !field.typing && (full || !bar()); }
 
 bool web_app_blit(uint16_t *frame)
 {
-    if (!on_page || !painted || over != NOTHING || page_rows != (full ? WEB_HEIGHT : WEB_PAGE_H)) return false;
+    if (!on_page || !painted || over != NOTHING || page_rows != page_height()) return false;
     if (full) {
         memcpy(frame, page, sizeof page);
         return true;
     }
-    int top = 0, bottom = WEB_PAGE_H;
-    if (grip.stuck && !field.typing) bottom -= STUCK_H;
+    int top = 0, bottom = page_height();
+    if (grip.stuck && !field.typing && bottom > UI_H - STUCK_H - UI_TOP) bottom = UI_H - STUCK_H - UI_TOP;
     if (field.typing) {
         int bar = bar_top() - UI_TOP;
         bottom = bar ? bar : UI_BOTTOM - UI_TOP;
@@ -1235,6 +1250,7 @@ bool web_app_message(const char *packet, size_t size, int64_t now)
         else if (*body == '0' && full) size_page(false);
         return true;
     case 'm': playing = *body == '1'; return false;
+    case 'b': map = *body == '1'; return over == NOTHING && bar() && !full;
     case 'h': grip.stuck = *body == '1'; return over == NOTHING;
     default: return false;
     }

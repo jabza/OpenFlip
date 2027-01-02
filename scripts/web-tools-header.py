@@ -15,7 +15,7 @@ ROOT = Path(__file__).parent.parent
 STYLES = ROOT / "native/web/styles"
 ICONS = ROOT / "native/ui/icons.h"
 SHAPES = ["field", "tile", "row"]
-FLAGS = ["media", "direct", "escape", "private", "compatible", "location"]
+FLAGS = ["media", "direct", "escape", "private", "compatible", "location", "bar"]
 KNOWN = {"id", "name", "symbol", "url", "origins", "zoom", "actions", *FLAGS}
 
 

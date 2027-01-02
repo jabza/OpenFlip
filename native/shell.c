@@ -911,7 +911,7 @@ static void check_web(void)
         CHECK(os_next(&s, now += 30000) && !strcmp(web_got(), "g53.479400 -2.245300 30"));
         CHECK(*web_got() == 'v' && *web_got() == 'z');
         CHECK(!strcmp(web_got(), "ohttps://www.openstreetmap.org/?mlat=53.479400&mlon=-2.245300#map=16/53.479400/-2.245300") && !*web_got());
-        CHECK(web_paint(1, WEB_PAGE_H, now) == WEB_SCREEN);
+        CHECK(web_paint(1, WEB_SHORT_H, now) == WEB_SCREEN);
         // A few steps are no news. A street further is, and never moves the map.
         place.latitude += 0.00005;
         fake_device_place(&place);
@@ -928,8 +928,13 @@ static void check_web(void)
         CHECK(!KEY(HS_HASH) && *web_got() == HS_HASH);
         snprintf(said, sizeof said, "k%d 0", HS_HASH);
         CHECK(web_say(said, now) == WEB_SAME && !strcmp(web_got(), "z85"));
+        // The bar: both softkeys zoom, and OK is the menu. Over a list of places
+        // OK opens one, and the right softkey is the menu.
+        CHECK(!KEY(HS_LEFT_SOFT) && *web_got() == HS_STAR && !KEY(HS_RIGHT_SOFT) && *web_got() == HS_HASH);
+        CHECK(web_say("b0", now) == WEB_SCREEN && !KEY(HS_OK) && *web_got() == HS_OK);
+        CHECK(KEY(HS_RIGHT_SOFT) && KEY(HS_BACK) && !*web_got() && web_say("b1", now) == WEB_SCREEN);
         // Walk, to "w", and with no other start from here.
-        CHECK(KEY(HS_RIGHT_SOFT) && KEY(HS_DOWN) && KEY(HS_DOWN) && KEY(HS_OK) && KEY(HS_DIGIT_9) && KEY(HS_OK) && KEY(HS_OK));
+        CHECK(KEY(HS_OK) && KEY(HS_DOWN) && KEY(HS_DOWN) && KEY(HS_OK) && KEY(HS_DIGIT_9) && KEY(HS_OK) && KEY(HS_OK));
         snprintf(said, sizeof said, "ohttps://www.openstreetmap.org/directions?engine=fossgis_osrm_foot&from=%.6f,%.6f&to=w",
                  place.latitude, place.longitude);
         CHECK(*web_got() == 'v' && *web_got() == 'z' && !strcmp(web_got(), said));
