@@ -104,7 +104,8 @@ set. It can't start a phone that is off.
 | group `audio` | Read the state, volume, output, inhibit |
 | everybody else, such as web content | Nothing, not even the signals |
 
-`/var/lib/openflip/device/settings` has the kept settings, with the hotspot's
+`/var/lib/openflip/device/clock-by-hand` is there while the owner sets the clock
+([Time](connectivity.md#time)). `/var/lib/openflip/device/settings` has the kept settings, with the hotspot's
 password, which root alone can read back with `HotspotSettings`. VPN
 configurations are in `/var/lib/openflip/vpn`, the last place in
 `/var/lib/openflip/location`, and the routers and masts that it learned in `nearby` beside it. Only root can read any of them. Passwords come over the bus or from standard
@@ -136,6 +137,7 @@ Run each line as root. Keep `journalctl -fu openflip-device` open beside it.
 | Pull and plug the cable with `openflip-device watch` running | `cable` and `charging` change within a second or two |
 | `openflip-device set brightness 1`, then `14` | The screen follows. After a restart it's still 14 |
 | `openflip-device set torch on`, then `systemctl restart openflip-device` | The torch goes out |
+| Wi-Fi on, `openflip-device set clock by-hand`, then `date -s 12:00` | It stays at 12:00, also after Wi-Fi off and on and after a restart. `set clock networks` puts it right within a minute |
 | `openflip-device vibrate 200 200 3` | Three short pulses |
 | No cable to a computer, lid closed | `slept N s, woken by irq N gpio_keys` after opening it |
 | `openflip-device wake-at +120`, close the lid | It wakes after two minutes, `woken by irq N pm8xxx_rtc_alarm` |

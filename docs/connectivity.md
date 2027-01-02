@@ -137,6 +137,8 @@ The times for Wi-Fi are from a PC, with the real GeoClue and a made-up Wi-Fi tha
 
 systemd-timesyncd sets the clock once there is a network, and asks again after ten seconds if the first question fails. Until then the operator's time (NITZ) is used. The phone's own counter cannot be set, so `openflip-device` keeps the difference between counter and time and applies it at the next start. The time zone that an operator sends is not applied.
 
+With Automatic off, `SetTime` makes the owner's time stay. The service then ignores the operator's time, stops timesyncd and leaves the file `/var/lib/openflip/device/clock-by-hand`. While that is there, systemd doesn't start timesyncd with a network. An answer that timesyncd got just before it stopped is put right again. Turning Automatic on deletes the file, and starts timesyncd if Wi-Fi or the mobile network is on. Tested on a PC against a made-up systemd and ModemManager, not on the phone.
+
 ## Packages
 
 [handset-radio.fragment](../configs/handset-radio.fragment) holds the Buildroot options. Merge it over `openflip_defconfig`:

@@ -120,6 +120,15 @@ static int set_radio(sd_bus_message *m, void *data, sd_bus_error *error)
     return done(m, radio_set(data, radio, on));
 }
 
+static int set_time(sd_bus_message *m, void *data, sd_bus_error *error)
+{
+    int64_t now;
+    int rc = sd_bus_message_read(m, "x", &now);
+    if (rc < 0) return rc;
+    if (now < 0) return refused(error, "time in seconds since 1970, or 0 to follow the networks");
+    return done(m, time_by_hand(data, now));
+}
+
 static int wake_at(sd_bus_message *m, void *data, sd_bus_error *error)
 {
     uint64_t when;
@@ -276,6 +285,7 @@ static const sd_bus_vtable table[] = {
     METHOD("MicMute", "b", "", mic_mute),
     METHOD("SetRadio", "sb", "", set_radio),
     METHOD("Radio", "sb", "", set_radio),     /* what openflip-phone calls it */
+    METHOD("SetTime", "x", "", set_time),
     METHOD("WakeAt", "t", "", wake_at),
     METHOD("Inhibit", "s", "h", inhibit),
     METHOD("PowerOff", "", "", turn_off),

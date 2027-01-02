@@ -121,6 +121,7 @@ int radio_set(struct device *d, const char *radio, bool on)
     return 0;
 }
 
+int time_by_hand(struct device *d, int64_t now) { state_int(d, "test_by_hand", now > 0); return 0; }
 const char *radio_network(struct device *d) { return state_get(d, "wifi") == DEVICE_ONLINE ? "wlan0" : NULL; }
 bool radio_clock_right(void) { return false; }
 

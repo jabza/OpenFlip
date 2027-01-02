@@ -101,7 +101,7 @@ CMake and the libsystemd headers, and no ARM toolchain.
 `make shots` presses keys on a virtual clock and saves the real screens.
 
 ```sh
-make shots KEYS='ok =tools tool=clock ok ok +1500 =timer theme=1 =one-bit'
+make shots KEYS='ok =tools tool=clock down ok ok +1500 =timer theme=1 =one-bit'
 ```
 
 A word presses a key, `+1500` waits that many milliseconds and `=name` writes

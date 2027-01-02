@@ -2,6 +2,9 @@
 #pragma once
 #include <stdint.h>
 
+struct ui_row;
+void alarms_row(struct ui_row *out, int64_t now); // For Clock: when the next one rings
+
 void alarms_load(void);
 void alarms_tick(int64_t now);
 int64_t alarms_next(int64_t now);
