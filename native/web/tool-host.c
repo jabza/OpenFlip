@@ -286,6 +286,7 @@ static void hurry(void);
 static struct web_keypad keypad;
 static guint slow_timer, input_watch, budget_timer, field_timer;
 static int filled = -1;                 // what the shell was told last: a map fills the page
+static int opened = -1;                 // or something is open that Escape closes
 static WebKitBackForwardListItem *first; // where the tool opened this page
 
 // Only the GLib thread that owns the shell socket can signal liveness.
@@ -766,7 +767,7 @@ static bool command(const char *text)
     case 'o':
         g_clear_object(&first);
         painted = false;
-        filled = -1;
+        filled = opened = -1;
         if (profile == &saved) {
             webkit_web_view_load_html(web, portal, NULL);
             return true;
@@ -865,22 +866,23 @@ static void responsive(GObject *view, GParamSpec *property, gpointer data)
     tell_hung(!webkit_web_view_get_is_web_process_responsive(WEBKIT_WEB_VIEW(view)));
 }
 
-// A tool with a bar says what its keys do, and that depends on what the page
-// shows. Results come a while after the address changes, so look a few times.
+// A tool with a bar says what its keys do, and one with chats where Back goes.
+// Both depend on what the page shows. Results come a while after the address changes, so look a few times.
 static guint look_timer;
 static int looks;
 static void looked(GObject *view, GAsyncResult *result, gpointer data)
 {
     (void)data;
     g_autoptr(JSCValue) value = webkit_web_view_evaluate_javascript_finish(WEBKIT_WEB_VIEW(view), result, NULL);
-    if (!value || !jsc_value_is_boolean(value) || filled == jsc_value_to_boolean(value)) return;
-    tell(g_strdup_printf("b%d", filled = jsc_value_to_boolean(value)));
+    int *told = profile->bar ? &filled : &opened;
+    if (!value || !jsc_value_is_boolean(value) || *told == jsc_value_to_boolean(value)) return;
+    tell(g_strdup_printf("%c%d", profile->bar ? 'b' : 'c', *told = jsc_value_to_boolean(value)));
 }
 
 static gboolean look(gpointer unused)
 {
     (void)unused;
-    if (!hidden) webkit_web_view_evaluate_javascript(web, "openflip.filled()", -1, WORLD, NULL, NULL, looked, NULL);
+    if (!hidden) webkit_web_view_evaluate_javascript(web, profile->bar ? "openflip.filled()" : "openflip.opened?.()", -1, WORLD, NULL, NULL, looked, NULL);
     if (--looks > 0) return G_SOURCE_CONTINUE;
     look_timer = 0;
     return G_SOURCE_REMOVE;
@@ -888,14 +890,14 @@ static gboolean look(gpointer unused)
 
 static void look_soon(int times)
 {
-    if (!profile->bar) return;
+    if (!profile->bar && !profile->escape) return;
     looks = MAX(looks, times);
     if (!look_timer) look_timer = g_timeout_add(600, look, NULL);
 }
 
 static void stepped(GObject *view, GAsyncResult *result, gpointer data)
 {
-    look_soon(2);
+    look_soon(profile->escape ? 10 : 2);        // a chat takes its time to open
     g_clear_handle_id(&hung_timer, g_source_remove);
     tell_hung(false);
     enum handset_key key = GPOINTER_TO_INT(data);

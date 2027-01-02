@@ -34,6 +34,8 @@
 //   j N            whether ads are blocked on the page's site. Not sent without a
 //                  table of them
 //   b N            1 while a map fills the page, for a tool with a bar
+//   c N            1 if something is open in the page that Escape closes, such as a
+//                  chat, for a tool with escape
 //   h N            1 if the page doesn't react to keys, 0 if it does again
 #pragma once
 #include <stdbool.h>
