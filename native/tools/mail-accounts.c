@@ -392,7 +392,7 @@ static void draw_field(const char *title, const char *centre, const char *more)
     ui_editor_draw(&editor, y, h);
     ui_editor_hint(&editor, y += h + 6);
     if (more && !symbols && !editor.error) ui_para(UI_PAD, y + ui_height(UI_SMALL) + 10, UI_W - 2*UI_PAD, UI_LEFT, UI_SMALL, UI_MUTED, more);
-    ui_keys("Back", symbols ? "Insert" : centre, symbols ? NULL : UI_ERASE);
+    ui_keys("Back", symbols ? "Insert" : centre, symbols ? NULL : "Delete");
 }
 
 static void draw_help(void)

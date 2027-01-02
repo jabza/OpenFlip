@@ -215,8 +215,10 @@ partitions() {
 # even that. Anything else ends the modem at once.
 Q="qmicli -d qrtr://0"
 cards() { $Q --uim-get-card-status 2> /dev/null | grep "Card state:" | sed "s/.*: '\([a-z-]*\).*/\1/" | sort | uniq -c | tr -s ' \n' ' '; }
+mode() { $Q --dms-get-operating-mode 2> /dev/null | sed -n "s/.*Mode: '\(.*\)'/\1/p"; }
+on_air() { [ "$(mode)" = online ]; }
 silent() {
-    mode=$($Q --dms-get-operating-mode 2> /dev/null | sed -n "s/.*Mode: '\(.*\)'/\1/p")
+    mode=$(mode)
     cards=$(cards)
     case "$mode/$cards" in low-power/*present*) false ;; low-power/*) true ;; *) false ;; esac
     result=$?
@@ -276,6 +278,9 @@ data_end() {
     [ "$(sent)" -ge $((before + 3)) ]; judge $? data-after-sleep "$(($(sent) - before)) packets to the modem, $(dmesg | grep -c 'bam-dmux.*\(imed out\|ailed\)') complaints, then $(sleep 2; channel runtime_status)"
     ip link set wwan0 down
 }
+# As Settings does it. The service for calls keeps this choice, and turns back what
+# openflip-device is told about the mobile network by anybody else.
+mobile() { busctl call org.openflip.Phone1 /org/openflip/Phone1 org.openflip.Phone1 Radio b "$1" > /dev/null 2>&1; }
 # Without a card a phone finds the masts and listens. Nobody is called, nothing is sent,
 # and neither the names of networks nor the place are shown.
 air_part() {
@@ -293,18 +298,19 @@ air_part() {
     judge $empty no-card "SIM cards:${cards:- no answer}"
     [ $empty = 0 ] || { systemctl stop openflip-modem; return; }
     partitions > /run/phone-check.partitions
-    from=$(up); $D set radio cellular on > /dev/null
+    from=$(up); mobile true || { fail mobile-network "the service for calls doesn't take it"; return; }
     until_ok 120 sh -c 'mmcli -m any -K'; judge $? modem-manager "knows the modem after $(since "$from"): $(mmcli -m any -K 2> /dev/null | sed -n 's/^modem.generic.state[a-z-]* *: //p' | tr '\n' ' ')"
     until_ok 30 sh -c "$D status | grep -q '^cellular [^s]'"; say "     the switch without a SIM card: $(state cellular)"
-    from=$(up); $Q --dms-set-operating-mode=online > /dev/null 2>&1
+    until_ok 30 on_air; judge $? on-air "the transmitter is $(mode) after $(since "$from")"
     until_ok 90 sh -c "$Q --nas-get-signal-info | grep -q dBm"
     judge $? masts "$($Q --nas-get-signal-info 2> /dev/null | sed -n "s/^\([A-Z0-9]*\):$/\1/p; s/.*\(RSSI\|RSRP\): '\(.*\)'/\1 \2/p" | tr '\n' ' ') after $(since "$from")"
-    $Q --dms-set-operating-mode=low-power > /dev/null 2>&1
     satellites_part
-    $D set radio flight on > /dev/null
+    # Settings tells both services.
+    $D set radio flight on > /dev/null; mobile false
     until_ok 30 sh -c '! systemctl is-active -q ModemManager'; silent flight-mode || return
-    from=$(up); $D set radio flight off > /dev/null
+    from=$(up); $D set radio flight off > /dev/null; mobile true
     until_ok 120 sh -c 'mmcli -m any -K'; judge $? after-flight-mode "the modem is back after $(since "$from")"
+    until_ok 30 on_air; judge $? on-air-again "the transmitter is $(mode) after $(since "$from")"
 }
 # Satellites are only heard. Near a window or outside.
 satellites_part() {
@@ -324,7 +330,7 @@ END
     kill $places; wait $places 2> /dev/null
 }
 air_end() {
-    $D set radio cellular off > /dev/null
+    mobile false
     until_ok 30 sh -c '! systemctl is-active -q ModemManager'; judge $? mobile-network-off "ModemManager has ended"
 }
 modem_end() {

@@ -24,6 +24,7 @@
     "ahead": "https://m.uber.com/go/home",
     "leads": "https://m.uber.com/go/product-selection",
     "login": "https://m.uber.com/go/login-redirect/?previousPathname=",
+    "plain": "https://m.uber.com/go/",
     "origins": [
       "https://m.uber.com", "https://auth.uber.com", "https://riders.uber.com", "https://www.uber.com",
       "https://accounts.google.com", "https://appleid.apple.com"
@@ -66,6 +67,7 @@
     "symbol": "train",
     "url": "https://ticket.southernrailway.com/search",
     "origins": ["https://ticket.southernrailway.com", "https://checkout.paypal.com", "https://www.paypal.com"],
+    "plain": "https://ticket.southernrailway.com/",
     "zoom": 75,
     "actions": [
       {

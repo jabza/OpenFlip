@@ -446,7 +446,7 @@ static void draw(int64_t now)
         ui_title(T("Rename"));
         ui_editor_draw(&editor, UI_TOP + 12, 120);
         ui_editor_hint(&editor, UI_TOP + 140);
-        ui_keys("Cancel", "Save", UI_ERASE);
+        ui_keys("Cancel", "Save", "Delete");
         break;
     case FORGET: {
         char question[HUE_NAME + 10];

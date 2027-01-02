@@ -522,7 +522,7 @@ static void draw(int64_t now)
         ui_title(T("Search"));
         ui_editor_draw(&editor, UI_TOP + 12, 40);
         ui_editor_hint(&editor, UI_TOP + 60);
-        ui_keys("Back", "Search", UI_ERASE);
+        ui_keys("Back", "Search", "Delete");
         break;
     case PLAYER: draw_player(now); break;
     case MORE:

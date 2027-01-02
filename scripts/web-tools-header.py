@@ -9,7 +9,8 @@ first action at once and has its start screen behind it. A site that changes its
 itself can name one in "ahead", which the phone opens while people still choose on the start screen, and how
 the pages begin that it can go on to from there in "leads". "login" is how the address begins that signs
 somebody in, up to the path to go on to. An action with "account" needs that. A tool with one offers to sign in
-for as long as nobody is, which the site's own script tells in data-openflip-account on the page. One with location may know where the phone is.
+for as long as nobody is, which the site's own script tells in data-openflip-account on the page. "plain" is how the
+pages begin that take the "Android" in the browser's name for an old phone, and get a name without it. One with location may know where the phone is.
 Zoom is the percentage at which the site's layout for phones fits 240 pixels. Origins are complete,
 without wildcards, and IDs never change.
 
@@ -31,7 +32,7 @@ ASKS = {"open": set(), "words": {"text"}, "article": {"text"}, "place": {"tolat"
 ALWAYS, HERE, BACK = {"lang"}, {"lat", "lon", "from"}, {"back"}
 FLAGS = ["media", "direct", "location", "bar"]
 LANGUAGES = ["en", *sorted(p.stem for p in (ROOT / "lang").glob("*.po"))]
-KNOWN = {"id", "name", "symbol", "url", "origins", "zoom", "actions", "ahead", "leads", "login", *FLAGS}
+KNOWN = {"id", "name", "symbol", "url", "origins", "zoom", "actions", "ahead", "leads", "login", "plain", *FLAGS}
 
 
 def literal(text):
@@ -156,11 +157,14 @@ def compile_registry(tools, icons):
             raise ValueError(f"An account is for some of the actions: {key}")
         if "login" in tool:
             target(tool["login"] + "%2F", origins)
+        if "plain" in tool:
+            target(tool["plain"], origins)
         result += [
             f"    {{ .id = {literal(key)}, .name = {literal(name)}, .icon = UI_ICON_{symbol.upper()},",
             f"      .url = {literal(tool['url'])}, .host = {literal(host)},",
             *([f"      .ahead = {literal(tool['ahead'])}, .leads = {literal(tool['leads'])},"] if "ahead" in tool else []),
             *([f"      .login = {literal(tool['login'])},"] if "login" in tool else []),
+            *([f"      .plain = {literal(tool['plain'])},"] if "plain" in tool else []),
             f"      .zoom = {zoom}, " + "".join(f".{name} = true, " for name, flag in flags.items() if flag),
             f"      .site_count = {len(sites)}, .sites = (const struct web_site[]){{",
             *("        { .pages = (const char *const[]){" + ", ".join(literal(o + "/*") for o in its) + ", NULL},\n"

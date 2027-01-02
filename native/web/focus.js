@@ -188,7 +188,7 @@
     function controls(ahead) {
         const found = new Map(), roots = trees(), skip = distant(), away = innerHeight * 3;
         for (const root of roots) for (const e of root.querySelectorAll(CONTROLS)) {
-            if (skip.has(e)) continue;
+            if (ahead < Infinity && skip.has(e)) continue;
             // Ask for the place of a thing in a closed section, and WebKit lays all of it out.
             if (!e.checkVisibility()) continue;
             const whole = e.getBoundingClientRect();
@@ -322,12 +322,14 @@
     // Brings in the next such link with a line or two after it. In the middle of the screen the line that was being
     // read would be gone.
     function roll(e, by) {
-        const r = box(e), list = !whole(e, r) && scroller(e, by), room = innerHeight / 5;
+        const r = box(e), list = !whole(e, r) && scroller(e, by), before = list?.scrollTop, room = innerHeight / 5;
         if (list) {
             note(list);
             list.scrollBy({ top: by > 0 ? Math.max(0, r.bottom + room - innerHeight) : Math.min(0, r.top - room), behavior: "instant" });
         }
-        return reveal(e);
+        if (reveal(e)) return true;
+        if (list) list.scrollTop = before;
+        return false;
     }
 
     // The next one of those in the order of the page, up to a screen away. From nowhere, the first or the last in view.

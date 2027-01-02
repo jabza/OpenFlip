@@ -118,7 +118,7 @@ msgstr "%s antes"
 
 #: tools/tickets.c
 msgid "%s from %s"
-msgstr ""
+msgstr "%s de %s"
 
 #: web/app.c
 msgid "%s isn't part of %s."
@@ -970,7 +970,7 @@ msgstr "Rejeitar"
 msgid "Declined"
 msgstr "Rejeitada"
 
-#: tools/alarms.c tools/calendar.c tools/contacts.c tools/files.c tools/mail-write.c tools/mail.c tools/messages.c tools/recents.c tools/tickets.c web/app.c
+#: lock.c networks.c settings-ui.c sim.c tools/alarms.c tools/calendar.c tools/contacts.c tools/dialler.c tools/files-page.c tools/files.c tools/hue.c tools/lookup.c tools/mail-accounts.c tools/mail-write.c tools/mail.c tools/messages.c tools/recents.c tools/spotify.c tools/tickets.c tools/timer.c web/app.c
 msgid "Delete"
 msgstr "Apagar"
 
@@ -1044,7 +1044,7 @@ msgstr ""
 
 #: tools/tickets.c
 msgid "Details"
-msgstr ""
+msgstr "Detalhes"
 
 #: zones.h
 msgid "Dhaka"
@@ -1345,7 +1345,7 @@ msgstr "Sexta-feira"
 
 #: tools/tickets.c
 msgid "From %s"
-msgstr ""
+msgstr "De %s"
 
 #: tools/mail-write.c
 msgctxt "mail"
@@ -2547,7 +2547,7 @@ msgstr ""
 
 #: tools/tickets.c
 msgid "Passenger"
-msgstr ""
+msgstr "Passageiro"
 
 #: settings-ui.c tools/files-page.c tools/mail-accounts.c
 msgid "Password"
@@ -2563,7 +2563,7 @@ msgstr "Em pausa"
 
 #: tools/tickets.c
 msgid "PDF"
-msgstr ""
+msgstr "PDF"
 
 #: tools/tickets.c
 msgid "PDF tickets that are saved on the phone appear here."
@@ -2944,7 +2944,7 @@ msgstr "Terraço"
 
 #: tools/tickets.c
 msgid "Route"
-msgstr ""
+msgstr "Percurso"
 
 #: zones.h
 msgid "Santiago"
@@ -3037,7 +3037,7 @@ msgstr "A procurar"
 
 #: tools/tickets.c
 msgid "Seat"
-msgstr ""
+msgstr "Lugar"
 
 #: web/tools.json
 msgid "See rides"
@@ -3724,11 +3724,11 @@ msgstr "Quinta-feira"
 
 #: tools/tickets.c
 msgid "Ticket"
-msgstr ""
+msgstr "Bilhete"
 
 #: tools/tickets.c
 msgid "Ticket number"
-msgstr ""
+msgstr "Número do bilhete"
 
 #: tools/tickets.c web/tools.json
 msgid "Tickets"
