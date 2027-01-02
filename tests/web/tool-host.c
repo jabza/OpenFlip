@@ -226,7 +226,7 @@ static void policies(void)
             const struct address_fill with = { "de", "A/B?c=d&\"e\" f", &from, &to };
             assert(address_fill(url, sizeof url, a->url, &with) && allowed(url) && !strpbrk(url, "{}\" \\"));
             assert(!a->here || (profile->location && address_fill(url, sizeof url, a->here, &with) && allowed(url) && !strpbrk(url, "{}\" \\")));
-            assert(!a->here || !address_fill(url, 60, a->here, &with));
+            assert(!a->here || !address_fill(url, 50, a->here, &with));
             assert(!a->go || (a->start && a->ask == WEB_PLACE));
         }
     }

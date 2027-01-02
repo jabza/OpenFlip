@@ -1,3 +1,5 @@
 /* The phone has the title, the search and the zoom keys. Who made the map, and the button that shows where the
    phone is, stay. */
 .map-layout > header, .map-layout .leaflet-right > :not(.control-locate, .leaflet-control-attribution) { display: none !important; }
+/* 5 presses that button, and its name would stay on the map. */
+.tooltip { display: none !important; }
