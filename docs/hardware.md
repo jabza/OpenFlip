@@ -63,6 +63,26 @@ in. The [commands](image.md#a-ram-test) start it and write the report that the
 tables below speak of. `openflip#` on the USB port is a root shell on the phone,
 for any serial terminal at 115200 baud once the script has ended.
 
+### The phone tries itself
+
+Most parts need nobody. With the lid open and a Wi-Fi network joined, this takes about
+six minutes in the shell on the cable, and it can start as soon as the phone is up:
+
+```sh
+sh /usr/libexec/openflip/phone-check.sh        # quick: without the sleep. sleep: only that
+```
+
+It writes one line for each part, `PASS`, `FAIL` or `SKIP`, and no name or number. It goes
+through the memory, the warmth, the battery, the lights, the vibrator, the camera, Wi-Fi off
+and on, the speed of the network, the hotspot, a VPN whose server doesn't exist, Bluetooth's
+search, and programs that crash. For the sleep it takes itself off the cable, lets three
+alarms wake the phone, and comes back after up to four minutes. Then `cat
+/run/phone-check.txt` has all of it. An older test image can run
+[the file](../board/nokia-beatles/handset/rootfs-test/usr/libexec/openflip/phone-check.sh) from `/run`.
+
+It can't see or hear. Whether a picture is upright, a light is bright or a buzz is strong
+still needs a person, once after each change to that part, with the steps below.
+
 ### 1. It runs
 
 Nobody presses anything until the script says that the first report is done, about
@@ -120,6 +140,8 @@ gone without it, so look at the journal afterwards.
 for exactly this test. On an installed phone the modem's firmware writes to its own
 partitions. In a RAM test it can't: its changes stay in memory and the kernel refuses
 every write to the phone's storage. It needs an image that was built with `--modem`,
-where somebody starts the modem by hand. Then follow the
+where somebody starts the modem by hand. `phone-check.sh modem` does that three times,
+plays a tone, hears it with the phone's own microphone, and compares the modem's
+partitions with how they were. Then follow the
 [radio tests](radio-bringup.md#tests-on-the-phone) from step 4 and the
 [sound tests](handset-audio.md).
