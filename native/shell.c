@@ -900,6 +900,15 @@ static void check_web(void)
     CHECK(web_say("k5 0", now) == WEB_SAME && web_say("k15", now) == WEB_SAME && web_say("k15 -1", now) == WEB_SAME);
     CHECK(KEY(HS_RIGHT_SOFT) && KEY(HS_RIGHT_SOFT) && !strcmp(web_got(), "t\b") && KEY(HS_LEFT_SOFT));
     CHECK(web_say("e", now) == WEB_SCREEN);
+    // One press for each letter. The page gets the word once it is settled.
+    setting_set(SET_predict, 1);
+    CHECK(web_say("eT 40 60 0 0\n", now += 500) == WEB_SCREEN && KEY(HS_OK) && KEY(HS_DIGIT_4) && KEY(HS_DIGIT_6) && KEY(HS_DIGIT_6) && KEY(HS_DIGIT_3));
+    web_say("eT 40 60 0 0\n", now += 5000);
+    CHECK(!*web_got() && KEY(HS_DOWN) && KEY(HS_UP) && !*web_got() && KEY(HS_DIGIT_0) && !strcmp(web_got(), "tGood "));
+    CHECK(KEY(HS_DIGIT_4) && KEY(HS_DIGIT_6) && KEY(HS_LEFT_SOFT) && !strcmp(web_got(), "tin") && web_say("e", now) == WEB_SCREEN);
+    CHECK(web_say("et 40 60 0 0\n", now += 500) == WEB_SCREEN && KEY(HS_OK) && KEY(HS_DIGIT_4) && KEY(HS_DOWN) && !strcmp(web_got(), "tg") && *web_got() == HS_DOWN);
+    web_say("e", now);
+    setting_set(SET_predict, 0);
     // OK on a thing that turns out to be a field, or opens one, starts writing there.
     CHECK(!KEY(HS_OK) && *web_got() == HS_OK && web_say("et 40 60 0 0\n", now += 1500) == WEB_SCREEN && !web_app_tall());
     CHECK(KEY(HS_LEFT_SOFT) && web_say("e", now) == WEB_SCREEN && !KEY(HS_DOWN) && *web_got() == HS_DOWN);
