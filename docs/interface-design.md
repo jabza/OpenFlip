@@ -36,7 +36,7 @@ Home is the time. Small signs at the left of the status bar say what is waiting,
 
 ### Live notices
 
-Something that goes on and ends by itself, such as a ride, is a live notice. It has a title, a line below it and a short figure at the right: "Driver coming", the number plate and "4 min". It changes by itself. Notices has all of them at the top, where OK opens the tool and the right softkey hides it. Clear all leaves them. Home, the lock and the front screen show one in two lines at the end: the one that told something last. On the front screen it takes the place of the newest notice, and the number stays. Settings, Lock turns it off there, together with the other notices. With **Names outside** off the front screen keeps the title and the figure, and leaves out the line with the plate or the destination.
+Something that goes on and ends by itself, such as a ride or a [train journey](web-tool-host.md#the-journey), is a live notice. It has a title, a line below it and a short figure at the right: "Driver coming", the number plate and "4 min". It changes by itself. Notices has all of them at the top, where OK opens the tool and the right softkey hides it. Clear all leaves them. Home, the lock and the front screen show one in two lines at the end: the one that told something last. On the front screen it takes the place of the newest notice, and the number stays. Settings, Lock turns it off there, together with the other notices. With **Names outside** off the front screen keeps the title and the figure, and leaves out the line with the plate or the destination.
 
 Each tool has one at most. A tool calls `live_show` in [notices.h](../native/notices.h) with every word it gets, also if nothing changed, and `live_end` when it is over. With `tell` the phone lights up, sounds like a message and names it for five seconds on other screens. That is for news, such as a driver who has arrived, and not for another minute. After three minutes without a word the line says "Last known at 14:32" and the figure goes, and after an hour the notice goes too.
 
@@ -82,11 +82,13 @@ The camera that reads one fills the page between the bars, as in the Camera tool
 
 ## Clock
 
-- One list has the timer first and the alarms below it, in the order of the day. New is always a new alarm.
-- While the timer runs, its row counts down and says when it rings. Centre opens it, and Centre again starts or pauses it.
-- On an alarm, Centre switches it on or off, and Change is the left softkey.
+- The time and date are at the top, as on Home. Below them are Alarms, Timer and the cities. A row says what matters now: the next alarm, the time left, the time there, with the day if that isn't today.
+- Alarms and Timer each have a page of their own. On an alarm, Centre switches it on or off, and Change is the left softkey.
+- Add city is the right softkey, and the list shows each city's time before it's chosen. Opened, a city shows the large time, its date and how far ahead or behind it is. It's deleted there. There is room for 12.
+- Set time is the left softkey. It opens the page Time of Settings, so there is one place for the clock, the phone's own city and 12 hours.
+- Setting the clock by hand turns Automatic off and says so. A page that refuses until another switch is off would be a dead end.
 
-![Clock with no alarms in Matrix, with the timer running above three alarms in One Bit, and the timer in Minimal](images/clock.png)
+![Clock with an alarm, a running timer, New York and Tokyo in Matrix, the list of cities in One Bit, and setting the clock in Minimal](images/clock.png)
 
 ## Calculator
 

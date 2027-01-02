@@ -1046,6 +1046,9 @@ static void check_web(void)
     CHECK(web_paint(0x1234, WEB_PAGE_H, now) == WEB_PAGE);
     // The left softkey goes to the button at the foot of the page.
     CHECK(!KEY(HS_LEFT_SOFT) && *web_got() == HS_LEFT_SOFT && s.page == APP);
+    // A page without one sends the key back, and then it's Back.
+    CHECK(web_say("k7 40", now) == WEB_SCREEN && s.page == APP && !TICK(1) && (uint8_t)*web_got() == WEB_HIDE);
+    CHECK(web_say("k7 40", now) == WEB_SAME && KEY(HS_OK) && !TICK(1) && (uint8_t)*web_got() == WEB_SHOW && !*web_got());
     // Back shows the start screen. The page waits behind its row without a reload.
     CHECK(KEY(HS_BACK) && s.page == APP && !TICK(1) && (uint8_t)*web_got() == WEB_HIDE);
     CHECK(web_paint(0x4321, WEB_PAGE_H, now) == WEB_SAME && pixels[UI_TOP*UI_W] == 0x1234);
@@ -1619,6 +1622,9 @@ static int64_t web_wait(struct phone *s, int ms)
     return now;
 }
 
+static int64_t script_now = 1000;
+static int64_t script_clock(void) { return script_now; }
+
 static int press_keys(char **word)
 {
     static const char *const names[] = {
@@ -1630,7 +1636,8 @@ static int press_keys(char **word)
         [HS_SIDE] = "side", [HS_TAP] = "tap", [HS_POWER] = "power", [HS_MESSAGES] = "messages", [HS_MEDIA] = "media"
     };
     struct phone s = { .page = HOME };
-    int64_t now = 1000;
+    int64_t now = script_now;
+    fake_now = script_clock;
     fake_phone_start(now);
     fake_mail_start();
     fake_spotify_start();
@@ -1714,6 +1721,7 @@ static int press_keys(char **word)
             }
         }
         if (key == HS_NONE) continue;
+        script_now = now;
         handle_key(&s, key, now);
         now = web_host ? web_wait(&s, 30) : now + 100;
     }

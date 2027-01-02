@@ -17,6 +17,7 @@ static const char usage[] =
     "  set brightness 1..14 | set keypad-light on|off | set torch on|off\n"
     "  set volume media|ring|call 0..100 | set mic-mute on|off\n"
     "  set radio wifi|bluetooth|cellular|flight|hotspot on|off\n"
+    "  set clock networks|by-hand              who sets it. By hand, it stays as it is now\n"
     "  vibrate ON_MS [OFF_MS TIMES]            0 stops\n"
     "  route speaker|earpiece|headset|bluetooth|off        media and ring\n"
     "  call-audio speaker|earpiece|headset|bluetooth|off   the voice path\n"
@@ -279,6 +280,8 @@ static int run(int n, char **a)
         if (n == 3 && SUB("mic-mute") && onoff(a[2], &on)) return DO("MicMute", "b", on);
         if (n == 4 && SUB("volume") && number(a[3], 1000, &x)) return DO("SetVolume", "su", a[2], (unsigned)x);
         if (n == 4 && SUB("radio") && onoff(a[3], &on)) return DO("SetRadio", "sb", a[2], on);
+        if (n == 3 && SUB("clock") && !strcmp(a[2], "networks")) return DO("SetTime", "x", (int64_t)0);
+        if (n == 3 && SUB("clock") && !strcmp(a[2], "by-hand")) return DO("SetTime", "x", (int64_t)time(NULL));
     }
     if (IS(2, "wifi") && SUB("scan")) return DO("WifiScan", "");
     if (IS(2, "wifi") && SUB("list")) return print_list(true);

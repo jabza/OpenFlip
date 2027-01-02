@@ -7,7 +7,7 @@ struct device_client { bool news; };
 static struct device_client only;
 struct device_state fake_device;
 int fake_power;
-int64_t fake_wake;
+int64_t fake_wake, fake_by_hand;
 
 static const struct device_wifi around[] = {
     { "Home", 80, true, true, false }, { "Upstairs", 60, true, false, false }, { "Library guest", 55, false, false, false },
@@ -195,6 +195,11 @@ bool device_radio(struct device_client *c, enum device_radio radio, bool on)
 bool device_vibrate(struct device_client *c, unsigned on_ms, unsigned off_ms, unsigned repeats)
 {
     (void)on_ms, (void)off_ms, (void)repeats;
+    return c;
+}
+bool device_time(struct device_client *c, int64_t by_hand)
+{
+    if (c) fake_by_hand = by_hand;
     return c;
 }
 bool device_wake_at(struct device_client *c, int64_t unix_seconds)

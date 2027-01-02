@@ -338,6 +338,10 @@ class System(unittest.TestCase):
         # The sound DSP is in the modem. So this one starts with the phone, its transmitter off.
         self.assertEqual(enabled & {*ours, "rmtfs.service", "wpa_supplicant.service"}, {"openflip-modem.service"})
         self.assertFalse([name for name in enabled if re.match("systemd-(networkd|resolved|timesyncd)", name)])
+        # A network must not start it while the owner sets the clock.
+        self.assertIn("\nConditionPathExists=!/var/lib/openflip/device/clock-by-hand\n",
+                      (UNITS / "systemd-timesyncd.service.d/openflip.conf").read_text())
+        self.assertIn('"%s/clock-by-hand"', (ROOT / "native/device/radio.c").read_text())
         for name in ("rmtfs", "wpa_supplicant"):             # empty means masked
             self.assertEqual((OVERLAY / f"etc/systemd/system/{name}.service").stat().st_size, 0)
 

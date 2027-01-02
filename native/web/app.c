@@ -12,6 +12,7 @@
 #include "../platform.h"
 #include "../text.h"
 #include "../tools/lookup.h"
+#include "../tools/track.h"
 #include "../tools/trains.h"
 #include "../ui.h"
 #include <limits.h>
@@ -445,7 +446,7 @@ static void words_keep(const char *text)
 
 // The start screen: the field, then the owner's own rows, then the tool's others.
 // Browser lists its bookmarks there and offers the page that is still open.
-enum item_kind { ITEM_ACTION, ITEM_RESUME, ITEM_BOOKMARK, ITEM_SPOT, ITEM_WORDS, ITEM_TRAIN };
+enum item_kind { ITEM_ACTION, ITEM_RESUME, ITEM_BOOKMARK, ITEM_SPOT, ITEM_WORDS, ITEM_TRAIN, ITEM_JOURNEY };
 struct item { enum item_kind what; const struct web_action *action; int index; };
 static struct item items[BOOKMARKS + 12];
 static int item_count;
@@ -468,6 +469,7 @@ static void items_build(void)
     bool out = signed_out(), login = false;      // where others need an account, one row offers to sign in
     for (const struct web_action *a = tool->actions + direct(); a < tool->actions + tool->action_count; ++a) {
         if (a->shape == WEB_WAY) continue;
+        if (a->ask == WEB_TRAIN && track_trip()) item_add(ITEM_JOURNEY, NULL, 0);
         if (!out || !a->account || a->shape == WEB_FIELD) item_add(ITEM_ACTION, a, 0);
         if (a == tool->actions && riding(tool)) item_add(ITEM_RESUME, NULL, 0);
         if (out && a->account && !login) {
@@ -492,7 +494,7 @@ static int front_start(void)
 {
     items_build();
     for (int i = 0; tool && i < item_count; ++i)
-        if (items[i].what == ITEM_RESUME || (items[i].action == &login_action && locked()) || items[i].what == ITEM_WORDS || items[i].what == ITEM_TRAIN || (items[i].what == ITEM_SPOT && spot_at(items[i].index))) return i;
+        if (items[i].what == ITEM_RESUME || items[i].what == ITEM_JOURNEY || (items[i].action == &login_action && locked()) || items[i].what == ITEM_WORDS || items[i].what == ITEM_TRAIN || (items[i].what == ITEM_SPOT && spot_at(items[i].index))) return i;
     return 0;
 }
 
@@ -511,6 +513,11 @@ static void front_row(int i, struct ui_row *out, void *ctx)
     case ITEM_BOOKMARK: out->text = bookmarks[item.index].title; break;
     case ITEM_WORDS: out->text = words[item.index].text; break;
     case ITEM_TRAIN: out->text = trains_last(item.index); break;
+    case ITEM_JOURNEY:
+        out->text = live_now(tool->id) ? live_now(tool->id)->title : T("Journey");
+        out->tag = live_now(tool->id) && *live_now(tool->id)->tag ? live_now(tool->id)->tag : T("Open");
+        out->strong = true;
+        break;
     case ITEM_SPOT:
         if (item.index >= SPOT_LAST) { out->text = s->name; break; }
         out->text = item.index == SPOT_HOME ? T("Home|place") : T("Work|place");
@@ -787,6 +794,7 @@ static void choose(struct item item)
         break;
     }
     case ITEM_TRAIN: trains_again(item.index, train_chosen); break;
+    case ITEM_JOURNEY: track_open(track_trip()); break;
     case ITEM_WORDS: {
         char again[sizeof words->text];
         COPY(again, words[item.index].text);
@@ -1047,7 +1055,7 @@ static void tool_forget(void)
     for (int i = COUNT(words) - 1; tool && i >= 0; --i) if (!strcmp(words[i].tool, tool->id)) words_drop(i);
     for (const struct web_action *a = tool ? tool->actions : NULL; a && a < tool->actions + tool->action_count; ++a)
         if (a->ask == WEB_PLACE) spots_forget();
-        else if (a->ask == WEB_TRAIN) trains_forget();
+        else if (a->ask == WEB_TRAIN) trains_forget(), track_forget();
     account_set(false);
     if (tool) live_end(tool->id);
 }
@@ -1188,7 +1196,7 @@ static void question_draw(void)
         ui_title(site);
         int h = ui_para_height(UI_W - 2*UI_PAD, UI_BODY, question), room = UI_BOTTOM - UI_TOP - 16;
         ui_para(UI_PAD, UI_TOP + 8 + (h < room ? (room - h)/2 : 0), UI_W - 2*UI_PAD, UI_CENTRE, UI_BODY, UI_INK, question);
-        ui_keys(kind == 'c' ? "Cancel" : NULL, "OK", NULL);
+        ui_keys(kind == 'c' ? "Cancel" : "Back", "OK", NULL);
     }
 }
 
@@ -1486,7 +1494,7 @@ static bool page_key(enum handset_key key, int64_t now, bool *leave)
         field_open(0);
         return field_key(key, now) || true;
     }
-    // The left softkey goes to the button at the foot of the page, as Request ride
+    // The left softkey goes to the button at the foot of the page, as Request ride. Without one it comes back as Back.
     if ((key >= HS_UP && key <= HS_OK) || key == HS_LEFT_SOFT || number || key == HS_STAR || key == HS_HASH) page_send(key);
     field.tapped_at = key == HS_OK ? now : 0;
     return false;
@@ -1776,7 +1784,13 @@ static void closed(void)
     on_page = false;
 }
 
-const struct app web_app = { .name = "Web", .key = key, .draw = draw, .next = next, .typing = typing, .close = closed };
+// From a notice: the journey that goes on
+static void show(const char *arg)
+{
+    if (!strcmp(arg, TRACK_ARG)) app_go(&journey_app);
+}
+
+const struct app web_app = { .name = "Web", .key = key, .draw = draw, .next = next, .typing = typing, .close = closed, .show = show };
 
 // The host's side.
 struct web_want web_app_want(void)
@@ -1998,6 +2012,7 @@ bool web_app_message(const char *packet, size_t size, int64_t now)
         int key, age;
         if (sscanf(body, "%d %d", &key, &age) != 2 || age < 0 || over != NOTHING) return false;
         if (key == HS_STAR || key == HS_HASH) { zoom_step(key == HS_HASH ? 1 : -1); return false; }
+        if (key == HS_LEFT_SOFT && !direct()) { page_back(now); return true; }
         if (!field.focused) return false;
         if (!(key >= HS_DIGIT_0 && key <= HS_DIGIT_9) && !(key >= HS_HOLD_0 && key <= HS_HOLD_9)) return false;
         // The time it was pressed tells a second letter from a second try.
