@@ -1,15 +1,45 @@
-/* Uber's map is a 3D drawing, which took more memory than the rest of the page, so
-   the host leaves it out. Without this its empty grey box would stay, and the arrow
-   keys would stop at its zoom buttons first. The phone has a key for Back. */
-main map, header button[aria-label*="back" i] { display: none !important; }
+/* The map stays at the top and the sheet with the rides moves over it, as Uber has it. The map shows what matters by
+   itself, so it needs no buttons, and the phone has a key for Back. */
+header button[aria-label*="back" i], [name^="maps-sdk-map-controls"] { display: none !important; }
 main { padding-top: 0 !important; }
-main > div > section { top: 0 !important; margin-top: 0 !important; width: 100% !important; border-radius: 0 !important; }
+main map { height: 140px !important; }
+main > div > section { top: 128px !important; margin-top: 0 !important; width: 100% !important; }
+.openflip-source { position: absolute; left: 0; top: 0; padding: 0 3px; font: 9px/12px sans-serif; color: #333; background: #fffc; }
+/* Names of places on the map, in one line of small letters */
+[data-baseweb="floating-map-marker"] > div:first-child > div > div { padding: 0 4px !important; }
+[data-baseweb="floating-map-marker"] > div:first-child > div > div > div { height: auto !important; min-height: 0 !important; max-width: 120px !important; padding: 1px 0 !important; }
+[data-baseweb="floating-map-marker"] > div:first-child div { font-size: 13px !important; line-height: 15px !important; -webkit-line-clamp: 1 !important; }
+[data-baseweb="floating-map-marker"] { --openflip-keys: none; }
+/* You have just said where from and where to, so while you choose a ride only the time at the start stays */
+html:not([data-openflip-ride]) [data-baseweb="floating-map-marker"] > div:first-child:not(:has(> div > div > div:nth-child(3))),
+html:not([data-openflip-ride]) [data-baseweb="floating-map-marker"] > div:first-child > div > div > div:nth-child(n+2):nth-last-child(-n+2) { display: none !important; }
+html:not([data-openflip-ride]) [data-baseweb="floating-map-marker"] > div:first-child > div > div { display: block !important; padding: 0 !important; }
+html:not([data-openflip-ride]) [data-baseweb="floating-map-marker"] > div:first-child > div > div > div:first-child > div { display: flex !important; flex-direction: row !important; gap: 3px; width: auto !important; height: auto !important; padding: 2px 5px !important; white-space: nowrap; }
+/* Waves around the place while Uber looks for a driver. The line below the title moves as well. */
+.openflip-map [style="position: relative;"] { display: none !important; }
+/* A ride on its way: the map, when the car comes, its number and the driver are all on one screen */
+[data-openflip-ride] :is(header, #draggable-bounds + div) { display: none !important; }
+[data-openflip-ride] main map { height: 202px !important; }
+[data-openflip-ride] main > div > section { top: 200px !important; width: auto !important; left: 0; right: 0; }
+[data-openflip-ride] [data-testid="bottom-sheet-heading"] > div:first-child { padding: 8px 0 4px !important; }
+[data-openflip-ride] [data-testid="bottom-sheet-heading"] > div:nth-child(2) { padding: 0 8px 6px !important; }
+[data-openflip-ride] [data-testid="bottom-sheet-heading"] + div { display: flex; flex-direction: column; margin: 0 8px !important; }
+[data-openflip-ride] section:has([data-testid="license-plate"])[data-baseweb="card"] { order: -1; flex: none; margin-bottom: 10px; }
+[data-openflip-ride] section[data-baseweb="card"]:has([data-testid="license-plate"]) > div { margin: 6px 10px !important; }
+[data-openflip-ride] section[data-baseweb="card"]:has([data-testid="license-plate"]) > div > div { margin: 0 !important; }
+[data-openflip-ride] main [data-baseweb="avatar"], [data-openflip-ride] main [data-baseweb="avatar"] > * { width: 46px !important; height: 46px !important; }
+[data-openflip-ride] main [data-baseweb="avatar"] + img { width: auto !important; height: 46px !important; padding-left: 28px !important; vertical-align: top; }
+[data-openflip-ride] section[data-baseweb="card"]:has([data-testid="license-plate"]) > div > div > div:first-child { margin: 0 0 6px !important; }
+[data-openflip-ride] section[data-baseweb="card"]:has([data-testid="license-plate"]) > div > div > div:first-child > div:nth-child(2) { padding: 2px 0 0 !important; }
+[data-openflip-ride] main button:is([data-buttonkey="sendMessage"], [data-buttonkey="call-driver"]) { height: 40px !important; }
+[data-openflip-ride] [data-testid="license-plate"] { font-size: 22px !important; line-height: 26px !important; white-space: nowrap; }
 main section [data-testid="heading-overlay-and-padding"] { overflow: hidden; }
-/* The rides, four on a screen in place of one and a half: lower rows, with a smaller car */
+/* The rides, four on a screen in place of one and a half: lower rows, with a smaller car and without the line about it */
 main section:has([data-testid="product_selector.list_item"]) [data-testid="bottom-sheet-heading"] { display: none !important; }
 main section:has([data-testid="product_selector.list_item"]) [data-testid="heading-overlay-and-padding"],
 main section:has([data-testid="product_selector.list_item"]) [data-testid="heading-overlay-and-padding"] > div { top: 0 !important; height: 52px !important; }
 li[data-testid="product_selector.list_item"] { height: auto !important; min-height: 64px !important; }
+li[data-testid="product_selector.list_item"] [data-baseweb="block"]:has(> [data-testid="product_selector.list_item.eta_string"]) + [data-baseweb="block"] { display: none !important; }
 li[data-testid="product_selector.list_item"] img { width: 56px !important; height: 56px !important; }
 li[data-testid="product_selector.list_item"] > div:first-child { width: 64px !important; height: 56px !important; min-width: 0 !important; }
 /* How you pay and the button that asks for the ride share one row at the foot */

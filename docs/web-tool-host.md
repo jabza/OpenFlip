@@ -124,7 +124,8 @@ A script runs in the page itself, before the page's own. It has to leave the pag
 
 | Page | What is different |
 | --- | --- |
-| [Rides](../native/web/sites/m.uber.com.css) | No map, and [no code for it](../native/web/sites/m.uber.com.js). Four rides fit on the screen, where one or two did. The highlight starts on the ride that Uber suggests. Once you choose one, it goes to the button that asks for it. A second OK within 0.8 seconds does nothing there, so nobody orders a ride by pressing twice. |
+| [Rides](../native/web/sites/m.uber.com.css) | [A lighter map](#ubers-map) with two rides below it, and five on the screen once you go down. The highlight starts on the ride that Uber suggests. Once you choose one, it goes to the button that asks for it. A second OK within 0.8 seconds does nothing there, so nobody orders a ride by pressing twice. |
+| [A ride on its way](../native/web/sites/m.uber.com.css) | The map with the car, when it comes, its number, the driver, and the buttons to write and to call are all on one screen. The way, the price and Cancel trip come below. |
 | [Trains](../native/web/sites/ticket.southernrailway.com.css) | Four on the screen, where one fitted, each with its times, price, length and changes, and the cheapest in yellow. A train is one step for the highlight, which [starts on the first price](../native/web/sites/ticket.southernrailway.com.js). [In the tool](../native/web/sites/ticket.southernrailway.com.tool.css) what the phone has asked for already is left out. |
 | Ways to get the ticket, and paying | All ways on one screen. What you pay for, PayPal, the card and the button to pay fit on the next one. Back leads to the trains, where Southern has its own form in between. |
 | [Signing in](../native/web/sites/auth.uber.com.css) | The form and its button fit on one screen. |
@@ -135,6 +136,18 @@ A script runs in the page itself, before the page's own. It has to leave the pag
 A style can also say how the keys treat a part of the page, with the property `--openflip-keys`. `none` is for what isn't worth a stop, such as a second link to the same page. `read` is for [running text](#reading).
 
 A script of a site can also say what comes after a tap, or where the highlight starts, with the attribute `data-keypad-next` on that thing.
+
+### Uber's map
+
+Uber draws the ground of its map in 3D, with 1.4 MB of code for it. [The page for rides took twice the memory](browser-memory.md#uber) with it. So that one file is never fetched. The site's script gives the page small parts with the same numbers instead: the ground is pictures from OpenStreetMap, and the way is a line on them. Where the cars are, which way they face, the places and what of the map to show are still Uber's own code.
+
+While you choose a ride the map has the way, the cars near you and how soon one can be there. The names of the two places are left out, because you have just said them and they covered half of it. Once a ride is booked the map has your car, how far it is, and where it goes next.
+
+The script also turns on Uber's newer way to show a ride, which some people already get: the map follows the car and comes closer as it does. And it asks for reduced motion, so the car moves with each answer and doesn't glide. On a PC half a minute of a ride took 1.2 seconds of processor time that way and 5.6 with the gliding car.
+
+OpenStreetMap learns which part of the map the phone shows, as it does in Maps. Should Uber number its files anew, the script finds nothing to replace, and the code loads as Uber made it. If Uber's page wants something from the map that the small parts don't have, it loads once more with Uber's own code, for that file and that day. The map then has no ground, because tools have no WebGL. The list, the prices and the state of the ride don't need it.
+
+[The test](../tests/web/uber.cjs) draws the parts with a stand-in for Uber's page. No real ride was ordered for this, so how the car moves on a real one is still to be seen.
 
 ### YouTube
 
