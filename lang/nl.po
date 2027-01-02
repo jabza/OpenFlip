@@ -678,6 +678,11 @@ msgstr "Camera"
 msgid "Camera unavailable"
 msgstr "Camera niet beschikbaar"
 
+#: os.c
+msgctxt "softkey"
+msgid "Camera"
+msgstr "Camera"
+
 #: web/app.c
 msgid "Can take 3 minutes"
 msgstr "Tot 3 minuten"
@@ -1030,6 +1035,10 @@ msgstr "Bericht wissen"
 msgid "Delete one first. There is room for 12."
 msgstr "Wis er eerst een. Er is plaats voor 12."
 
+#: web/app.c
+msgid "Delete something in Files first."
+msgstr "Wis eerst iets in Bestanden."
+
 #: tools/alarms.c
 msgid "Delete this alarm?"
 msgstr "Wekker wissen?"
@@ -1102,13 +1111,17 @@ msgstr "Niet melden"
 msgid "Done"
 msgstr "Klaar"
 
-#: settings-ui.c
+#: settings-ui.c web/app.c
 msgid "Download"
 msgstr "Downloaden"
 
-#: update/label.c
+#: update/label.c web/app.c
 msgid "Download failed"
 msgstr "Mislukt"
+
+#: web/app.c
+msgid "Download this file?"
+msgstr "Dit bestand downloaden?"
 
 #: update/label.c
 msgid "Downloading %d%%"
@@ -2025,6 +2038,11 @@ msgstr "MDWDVZZ"
 msgid "Mumbai"
 msgstr ""
 
+#: os.c
+msgctxt "softkey"
+msgid "Music"
+msgstr "Muziek"
+
 #: calls.c
 msgid "Mute"
 msgstr "Dempen"
@@ -2218,7 +2236,7 @@ msgstr "Geen netwerk. Probeer het later opnieuw."
 msgid "No pictures"
 msgstr "Geen foto's"
 
-#: tools/files.c
+#: tools/files.c web/app.c
 msgid "No room on the phone"
 msgstr "Geen ruimte op de telefoon"
 
@@ -2392,7 +2410,7 @@ msgstr "Niets nieuws"
 msgid "Notice and sound"
 msgstr "Melding en geluid"
 
-#: notices.c os.c
+#: notices.c
 msgid "Notices"
 msgstr "Meldingen"
 
@@ -3574,6 +3592,10 @@ msgstr "De klok is niet ingesteld, dus ze kunnen nog niet afgaan."
 #: tools/mail-accounts.c
 msgid "The code is too old"
 msgstr "De code is te oud"
+
+#: web/app.c
+msgid "The connection dropped, or the site ended it."
+msgstr "De verbinding viel weg, of de site verbrak ze."
 
 #: tools/mail.c
 msgid "The file didn't come. Try again."

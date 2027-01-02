@@ -678,6 +678,11 @@ msgstr "Fotocamera"
 msgid "Camera unavailable"
 msgstr "Fotocamera non disponibile"
 
+#: os.c
+msgctxt "softkey"
+msgid "Camera"
+msgstr "Foto"
+
 #: web/app.c
 msgid "Can take 3 minutes"
 msgstr "Anche 3 minuti"
@@ -1030,6 +1035,10 @@ msgstr "Elimina"
 msgid "Delete one first. There is room for 12."
 msgstr "Eliminane prima una. C'è posto per 12."
 
+#: web/app.c
+msgid "Delete something in Files first."
+msgstr "Elimina prima qualcosa in File."
+
 #: tools/alarms.c
 msgid "Delete this alarm?"
 msgstr "Eliminare questa sveglia?"
@@ -1102,13 +1111,17 @@ msgstr "Non avvisare"
 msgid "Done"
 msgstr "Fatto"
 
-#: settings-ui.c
+#: settings-ui.c web/app.c
 msgid "Download"
 msgstr "Scarica"
 
-#: update/label.c
+#: update/label.c web/app.c
 msgid "Download failed"
 msgstr "Non riuscito"
+
+#: web/app.c
+msgid "Download this file?"
+msgstr "Scaricare questo file?"
 
 #: update/label.c
 msgid "Downloading %d%%"
@@ -2025,6 +2038,11 @@ msgstr "LMMGVSD"
 msgid "Mumbai"
 msgstr ""
 
+#: os.c
+msgctxt "softkey"
+msgid "Music"
+msgstr "Musica"
+
 #: calls.c
 msgid "Mute"
 msgstr "Muto"
@@ -2218,7 +2236,7 @@ msgstr "Nessuna rete. Riprova più tardi."
 msgid "No pictures"
 msgstr "Nessuna immagine"
 
-#: tools/files.c
+#: tools/files.c web/app.c
 msgid "No room on the phone"
 msgstr "Non c'è spazio sul telefono"
 
@@ -2392,7 +2410,7 @@ msgstr "Niente di nuovo"
 msgid "Notice and sound"
 msgstr "Avviso e suono"
 
-#: notices.c os.c
+#: notices.c
 msgid "Notices"
 msgstr "Avvisi"
 
@@ -3574,6 +3592,10 @@ msgstr "L'ora non è impostata, quindi non possono ancora suonare."
 #: tools/mail-accounts.c
 msgid "The code is too old"
 msgstr "Il codice è scaduto"
+
+#: web/app.c
+msgid "The connection dropped, or the site ended it."
+msgstr "La connessione è caduta o il sito l'ha chiusa."
 
 #: tools/mail.c
 msgid "The file didn't come. Try again."

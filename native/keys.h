@@ -13,6 +13,7 @@ enum handset_key {
     HS_HOLD_5, HS_HOLD_6, HS_HOLD_7, HS_HOLD_8, HS_HOLD_9,
     HS_TORCH,   // HS_SIDE held, with the lid open or closed
     HS_SIDE,    // The button on the side, Nokia's SOS key
+    HS_TAP,     // HS_SIDE let go before that, with no other key in between
     HS_MESSAGES, // The key with an envelope
     HS_MEDIA    // The button on a headset's cable
 };

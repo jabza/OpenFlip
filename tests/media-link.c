@@ -10,6 +10,7 @@
 #include <stdio.h>
 #include <stdlib.h>
 #include <string.h>
+#include <sys/mman.h>
 #include <sys/stat.h>
 #include <time.h>
 #include <unistd.h>
@@ -202,6 +203,37 @@ static void takes(void)
     CHECK(!access(path, R_OK));
 }
 
+// What another program downloaded comes as an open file. It may still hold that one.
+static bool there(void) { const char *path; return media_adopted(&path) != MEDIA_WAITING; }
+static void adopts(void)
+{
+    char path[600];
+    const char *out;
+    struct stat info, had;
+    snprintf(path, sizeof path, "%s/budget.xlsx", fixtures);
+    int file = open(path, O_RDONLY), folder = open(fixtures, O_RDONLY | O_DIRECTORY), many[2];
+    CHECK(file >= 0 && !fstat(file, &had) && lseek(file, 100, SEEK_SET) == 100 && !pipe(many));
+    media_adopt(file, "../Budget.xlsx");
+    close(file);
+    CHECK(until(there, 5000) && media_adopted(&out) == MEDIA_SHOWN && !stat(out, &info) && info.st_size == had.st_size);
+    CHECK((info.st_mode & 0777) == 0600 && info.st_ino != had.st_ino && strstr(out, "/Budget.xlsx") && !strstr(out, "..") && !media_ours(out));
+    snprintf(path, sizeof path, "%s", out);
+    CHECK(look((struct media_part){ .zoom = 1, .w = 240, .h = 264 }, "", path)->form == MEDIA_AS_TABLE);
+    // Only a file, and not one that is larger than the room
+    media_adopt(folder, "a");
+    CHECK(until(there, 5000) && media_adopted(&out) == MEDIA_UNREADABLE);
+    media_adopt(many[0], "a");
+    CHECK(until(there, 5000) && media_adopted(&out) == MEDIA_UNREADABLE);
+    file = memfd_create("huge", 0);
+    CHECK(file >= 0 && !ftruncate(file, (off_t)1 << 50));
+    media_adopt(file, "a");
+    CHECK(until(there, 5000) && media_adopted(&out) == MEDIA_LARGE);
+    close(file), close(folder), close(many[0]), close(many[1]);
+    media_untake();
+    for (int i = 0; i < 100 && !access(path, F_OK); ++i) usleep(20000);
+    CHECK(access(path, F_OK));
+}
+
 static void looks(void)
 {
     const struct media_view *v = look((struct media_part){0}, fixtures, "photo.jpg");
@@ -249,6 +281,7 @@ static void looks(void)
         CHECK(v->state == MEDIA_SHOWN && v->form == others[i].form);
     }
     takes();
+    adopts();
     CHECK(look((struct media_part){0}, fixtures, "nothing.jpg")->state == MEDIA_MISSING);
     CHECK(look((struct media_part){0}, card, "link.jpg")->state == MEDIA_MISSING);
     CHECK(look((struct media_part){0}, "", "dev/null")->state == MEDIA_MISSING);

@@ -678,6 +678,11 @@ msgstr "Aparat"
 msgid "Camera unavailable"
 msgstr "Aparat niedostępny"
 
+#: os.c
+msgctxt "softkey"
+msgid "Camera"
+msgstr "Aparat"
+
 #: web/app.c
 msgid "Can take 3 minutes"
 msgstr "To nawet 3 minuty"
@@ -1030,6 +1035,10 @@ msgstr "Usuń wiadomość"
 msgid "Delete one first. There is room for 12."
 msgstr "Najpierw usuń jeden. Mieści się 12."
 
+#: web/app.c
+msgid "Delete something in Files first."
+msgstr "Najpierw usuń coś w Plikach."
+
 #: tools/alarms.c
 msgid "Delete this alarm?"
 msgstr "Usunąć ten budzik?"
@@ -1102,13 +1111,17 @@ msgstr "Nie informuj"
 msgid "Done"
 msgstr "Gotowe"
 
-#: settings-ui.c
+#: settings-ui.c web/app.c
 msgid "Download"
 msgstr "Pobierz"
 
-#: update/label.c
+#: update/label.c web/app.c
 msgid "Download failed"
 msgstr "Błąd"
+
+#: web/app.c
+msgid "Download this file?"
+msgstr "Pobrać ten plik?"
 
 #: update/label.c
 msgid "Downloading %d%%"
@@ -2025,6 +2038,11 @@ msgstr "PWŚCPSN"
 msgid "Mumbai"
 msgstr "Mumbaj"
 
+#: os.c
+msgctxt "softkey"
+msgid "Music"
+msgstr "Muzyka"
+
 #: calls.c
 msgid "Mute"
 msgstr "Wycisz"
@@ -2218,7 +2236,7 @@ msgstr "Brak sieci. Spróbuj później."
 msgid "No pictures"
 msgstr "Brak obrazów"
 
-#: tools/files.c
+#: tools/files.c web/app.c
 msgid "No room on the phone"
 msgstr "Brak miejsca w telefonie"
 
@@ -2392,7 +2410,7 @@ msgstr "Nic nowego"
 msgid "Notice and sound"
 msgstr "Alert i dźwięk"
 
-#: notices.c os.c
+#: notices.c
 msgid "Notices"
 msgstr "Alerty"
 
@@ -3574,6 +3592,10 @@ msgstr "Zegar nie jest ustawiony, więc jeszcze nie zadzwonią."
 #: tools/mail-accounts.c
 msgid "The code is too old"
 msgstr "Kod wygasł"
+
+#: web/app.c
+msgid "The connection dropped, or the site ended it."
+msgstr "Połączenie się zerwało lub zamknęła je strona."
 
 #: tools/mail.c
 msgid "The file didn't come. Try again."

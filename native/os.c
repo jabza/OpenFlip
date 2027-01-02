@@ -81,13 +81,19 @@ static bool spotify_plays(void)
 static bool music(void) { return play_busy() || spotify_plays(); }
 
 // What began last is heard, and the button on a headset's cable is for that one.
-static bool spotify_last;
+// So is the one on the side, while it plays and for some minutes afterwards. Later
+// somebody who taps it wants to see the time, and no music.
+enum { MUSIC_TAP_MS = 5 * 60000 };
+static bool spotify_last, music_was;
+static int64_t music_at = -MUSIC_TAP_MS;
 static void music_turns(void)
 {
     static bool files_before, spotify_before;
     bool files = play_busy(), spotify = spotify_plays(), file_new = files && !files_before, spotify_new = spotify && !spotify_before;
     files_before = files;
     spotify_before = spotify;
+    if (files || spotify || music_was) music_at = last_now;
+    music_was = files || spotify;
     if (file_new || spotify_new) spotify_last = spotify_new;
     if (!files || !spotify) return;
     if (spotify_new) play_pause(true);
@@ -358,7 +364,6 @@ static void volume(enum setting which, int way, int64_t now)
     volume_of = which;
     volume_until = now + VOLUME_MS;
 }
-void os_media_volume(int way, int64_t now) { volume(SET_media_volume, way, now); }
 
 static int listed[TOOLS_MAX]; // What is in Tools, by its place for tool_at()
 
@@ -384,6 +389,9 @@ static bool tools_key(struct phone *s, enum handset_key key, int64_t now)
     return true;
 }
 
+// The right softkey on Home is for the music while it plays, and for the camera otherwise.
+static const char *home_extra(void) { return spotify_plays() ? "spotify" : play_busy() ? "files" : "camera"; }
+
 static bool home_key(struct phone *s, enum handset_key key, int64_t now)
 {
     if (key >= HS_DIGIT_0 && key <= HS_HASH)
@@ -398,7 +406,7 @@ static bool home_key(struct phone *s, enum handset_key key, int64_t now)
     case HS_UP: shortcut = HOME_UP; break;
     case HS_LEFT: shortcut = HOME_LEFT; break;
     case HS_RIGHT: shortcut = HOME_RIGHT; break;
-    case HS_RIGHT_SOFT: open_app(s, &notices_app, now); return true;
+    case HS_RIGHT_SOFT: return os_open(s, tool_find(home_extra()), now);
     default: return false;
     }
     return os_open(s, home_key_tool(shortcut), now);
@@ -427,8 +435,9 @@ bool os_key(struct phone *s, enum handset_key key, int64_t now)
         os_torch(!ui_status.torch); // Everywhere, also while the phone is closed or locked
         return true;
     }
-    if (key == HS_MEDIA) return !s->call && !s->popup && music_button();
-    if (key == HS_SIDE) return false; // Until it is held it only lights a dark screen
+    if (key == HS_TAP && !music() && now - music_at >= MUSIC_TAP_MS) return false;
+    if (key == HS_MEDIA || key == HS_TAP) return !s->call && !s->popup && music_button();
+    if (key == HS_SIDE) return false; // It lights a dark screen. Held or let go it's another key
     bool noted = calls_note_clear();
     bool louder = key == HS_VOLUME_UP, sound = louder || key == HS_VOLUME_DOWN;
     // Outside there are only the volume keys. They silence a call, answer an alarm
@@ -480,7 +489,10 @@ bool os_key(struct phone *s, enum handset_key key, int64_t now)
         go_home(s);
         return true;
     }
-    if (key == HS_MESSAGES && (s->page == HOME || s->page == TOOLS)) return os_open(s, tool_find("messages"), now);
+    if (key == HS_MESSAGES && (s->page == HOME || s->page == TOOLS)) {
+        open_app(s, &notices_app, now);
+        return true;
+    }
     switch (s->page) {
     case HOME: return home_key(s, key, now);
     case TOOLS: return tools_key(s, key, now);
@@ -573,7 +585,7 @@ static void draw_home(const struct phone *s, int64_t now)
     // The other themes have the date below the clock. One that isn't set shows that itself.
     char date[28] = "";
     if (matrix && *rain_time != '-') date_text(date, sizeof date, now);
-    ui_keys_around("Tools", date, "Notices");
+    ui_keys_around("Tools", date, music() ? N_("Music|softkey") : N_("Camera|softkey"));
 }
 
 bool os_noted(void) { return strip_h > 0; }

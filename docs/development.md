@@ -54,6 +54,7 @@ The screens, keys, settings, tones and the lock are the phone's own code. The pa
 | Follow a ride | R books one with a pretend Uber, and each further R is its next step. |
 | Lock with a PIN | Settings, Lock, Set a PIN. Then F twice. |
 | Switch the torch | Hold T, the side button. The page says that it is on. |
+| Pause the music | Tap T while Spotify or Files plays, also with the phone closed. |
 | Hear the ringtones | Settings, Sound, Ringtone, then arrows. |
 
 Q and E are the softkeys, 0 to 9, * and # the keypad. In a text field, press a digit again for the next letter or hold it for the number. # changes between small letters and capitals. **Erase** forgets every setting and the PIN.
@@ -112,7 +113,7 @@ and `sim=1` locks the SIM. `spotify=-1` is before its setup, 0 to 4 are the setu
 steps, 5 is when the sign-in is over, and from 10 on it's a trouble. The people and the modem are made up in
 [fake.c](../native/phone/fake.c). Keys are `ok`, `up`, `down`,
 `left`, `right`, `back`, `menu-left`, `menu-right`, `call`, `end`, `open`,
-`close`, `vol+`, `vol-`, `media` for a headset's button, `*`, `#`, a digit, or `hold-5` for a held digit.
+`close`, `vol+`, `vol-`, `media` for a headset's button, `tap` for the side button, `*`, `#`, a digit, or `hold-5` for a held digit.
 
 With `MEDIA=1`, Files shows [real files](media.md#build-it) from the folder in
 `STATE_DIRECTORY`. Otherwise they are made up.

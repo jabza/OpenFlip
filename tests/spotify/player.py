@@ -43,7 +43,7 @@ client, buffer = None, b""
 songs, at, context = [], 0, None
 status, position, since = "idle", 0, time.time()
 shuffle, repeat, active = False, {"context": False, "track": False}, False
-logged_in = (home / "user").exists()
+logged_in, slow = (home / "user").exists(), False
 
 
 def entity(uri):
@@ -92,7 +92,7 @@ def login():
 
 
 def command(c):
-    global songs, context, shuffle, active, status, logged_in
+    global songs, context, shuffle, active, status, logged_in, slow
     name = c["command"]
     (home / "log").open("a").write(json.dumps(c) + "\n")
     if name == "play":
@@ -104,14 +104,24 @@ def command(c):
             send({"type": "playback_changed", "status": "buffering"})
             move(0)
         else:
+            if slow:
+                time.sleep(0.2)
+                send({"type": "playback_changed", "status": "buffering"})
+                time.sleep(0.2)
             move(at, ms=where()["position_ms"])
     elif name == "pause":
+        if slow:                    # It says something else first
+            send({"type": "position_sync", "position": where()})
+            time.sleep(0.25)
         move(at, "paused", where()["position_ms"])
     elif name == "skip_next":
         move(at + 1)
     elif name == "skip_prev":
         move(max(at - 1, 0))
     elif name == "seek":
+        if slow:
+            send({"type": "position_sync", "position": where()})
+            time.sleep(0.25)
         move(at, status, c["position_ms"])
     elif name == "set_shuffle":
         shuffle = c["enabled"]
@@ -127,6 +137,8 @@ def command(c):
     elif name == "get_state":
         tell()
     # What only Spotify does
+    elif name == "slow":
+        slow = c["on"]
     elif name == "login":
         (home / "user").touch()
         login()

@@ -288,7 +288,7 @@ static void interruptions(void)
     set_clock(utc(2, 3, 12, 0));
     pass(0);
     CHECK(!s.popup && notice_count() == notices + 1 && fake_wake == utc(2, 3, 23, 0));
-    press(&s, ">o", now); // Notices opens where it came from.
+    press(&s, "no", now); // Notices opens where it came from.
     CHECK(s.app[0] == &alarms_app && s.app[1] == &clock_app);
     notice_clear("alarm2300");
 
