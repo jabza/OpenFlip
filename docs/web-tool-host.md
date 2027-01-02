@@ -114,7 +114,7 @@ coming 4
 AB12 CDE · Grey Toyota Prius
 ```
 
-The stage is `search`, `coming`, `here`, `riding`, `done` or `cancelled`, then the minutes or -1. The second line is what to show: the car, or where it goes. An empty attribute means that there is no ride, and none at all that the page doesn't know. The host passes it on as message `l`, and [ride.h](../native/web/ride.h) has the phone's words for it. The page that set it last is the one that the phone returns to.
+The stage is `search`, `coming`, `here`, `riding`, `done` or `cancelled`, then the minutes or -1. The second line is what to show: the car, or where it goes. An empty attribute means that there is no ride: if it had not begun yet, the phone says that it was cancelled. None at all means that the page doesn't know. The host passes it on as message `l`, and [ride.h](../native/web/ride.h) has the phone's words for it. The page that set it last is the one that the phone returns to.
 
 Uber's own code asks for the state every four seconds, and only while somebody sees the page. [The script](../native/web/sites/m.uber.com.js) reads those answers. While a ride goes on and the page is out of sight, it says for a moment every 15 seconds that the page is seen, so Uber's code asks once. In the PC lab, with a made-up ride, an answer came every 16 seconds that way, and no picture was drawn. Without a ride the page sleeps as before.
 
