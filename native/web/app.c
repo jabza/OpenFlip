@@ -31,7 +31,7 @@ enum {
     LAST_SPOTS = 2, LAST_WORDS = 4, FIELD_H = 38
 };
 enum over { NOTHING, ENTRY, MENU, QUESTION, PROBLEM, KEYS, CLEAR };
-enum command { M_FILM, M_SUBTITLES, M_CHANGE, M_FORGET, M_SEARCH, M_FRONT, M_BOOKMARK, M_RELOAD, M_FORWARD, M_SITE, M_ZOOM, M_ADS,
+enum command { M_FILM, M_SUBTITLES, M_CHANGE, M_FORGET, M_SEARCH, M_FRONT, M_BOOKMARK, M_RELOAD, M_FORWARD, M_SITE, M_ZOOM, M_POINTER, M_ADS,
                M_FULL, M_KEYS, M_CLEAR, M_CLOSE, M_COUNT };
 struct bookmark { char url[512], title[64]; };
 struct zoom { char id[24]; int percent; };
@@ -59,6 +59,10 @@ static struct { bool stuck, ended; int64_t back_at; } grip;
 // The site checks the browser before it lets anybody in: since when
 static struct { bool on; int64_t since; } check;
 static struct { bool set; const struct web_tool *tool; char url[WEB_URL_MAX]; } from;
+// For what wants to be dragged and isn't a map, such as a slider: the finger that pulls a map, and the owner moves it.
+// The step grows while an arrow is held.
+enum { POINT_FIRST = 2, POINT_MORE = 2, POINT_MOST = 16, POINT_HELD_MS = 300 };
+static struct { bool on, held; int x, y, step; enum handset_key last; int64_t at; } pointer;
 
 // Lists: the start screen, the menu and the rows of a question.
 static struct ui_list front, menu, choices;
@@ -241,8 +245,11 @@ static void page_ask(void)
     asked = send_text('o', url);
 }
 
+static void pointer_hide(void);
+
 static void page_open(const char *address)
 {
+    pointer_hide();
     snprintf(url, sizeof url, "%s", address);
     *title = 0;
     glance = false;
@@ -267,6 +274,7 @@ void web_app_start(const char *address)
 
 static void page_drop(void)
 {
+    pointer_hide();
     trip.there = false;
     grip.stuck = check.on = false;
     grip.back_at = 0;
@@ -898,6 +906,47 @@ static void entry_draw(void)
     ui_keys("Back", entry->once ? "Open" : "Search", "Delete");
 }
 
+static void pointer_send(char what)
+{
+    char line[24];
+    snprintf(line, sizeof line, "%c %d %d", what, pointer.x, pointer.y);
+    send_text('i', line);
+}
+
+static void pointer_hide(void)
+{
+    if (pointer.held) pointer_send('r');
+    if (pointer.on) pointer_send('l');
+    pointer.on = pointer.held = false;
+}
+
+static void pointer_show(int x, int y)
+{
+    if (x < 0 || x >= UI_W || y < 0 || y >= UI_BOTTOM - UI_TOP) return;
+    pointer.on = true;
+    pointer.held = false;
+    pointer.x = x;
+    pointer.y = y;
+    pointer_send('m');
+}
+
+enum { POINT_W = 12, POINT_H = 18 };
+// Draws it over pixels with w to a row. They begin at left and top of the page and end at right and bottom.
+static void pointer_paint(uint16_t *to, int w, int left, int top, int right, int bottom)
+{
+    static const char shape[POINT_H][POINT_W + 1] = {
+        "#", "##", "#.#", "#..#", "#...#", "#....#", "#.....#", "#......#", "#.......#", "#........#", "#.........#", "#......####",
+        "#...#..#", "#..##..#", "#.#  #..#", "##   #..#", "      #..#", "      ###"
+    };
+    uint32_t c = pointer.held ? 0x20C060 : 0xFFFFFF;
+    uint16_t inner = (uint16_t)((c >> 8 & 0xF800) | (c >> 5 & 0x07E0) | (c >> 3 & 0x1F));
+    for (int i = 0; i < POINT_H; ++i)
+        for (int k = 0; k < POINT_W && shape[i][k]; ++k) {
+            int x = pointer.x + k, y = pointer.y + i;
+            if (shape[i][k] != ' ' && x < right && y < bottom) to[(y - top) * w + x - left] = shape[i][k] == '#' ? 0 : inner;
+        }
+}
+
 // The address the owner last gave a web tool. An empty field for one starts with it there, and with the one of their
 // first account in Mail before they gave any. Never in Browser: any page can move on to a field of its own when OK is
 // pressed somewhere else, and would learn who they are.
@@ -942,6 +991,7 @@ static void menu_build(void)
         if (tool && !direct()) commands[n++] = M_SITE;
     }
     commands[n++] = M_ZOOM;
+    if (on_page && painted && !full) commands[n++] = M_POINTER;
     if (on_page && blocking >= 0) commands[n++] = M_ADS;
     if (on_page ? !film && !full : behind) commands[n++] = M_FULL;
     commands[n++] = M_KEYS;
@@ -967,6 +1017,7 @@ static void menu_row(int i, struct ui_row *out, void *ctx)
         snprintf(percent, sizeof percent, "- %d%% +", zoom());
         out->text = T("Page size"); out->tag = percent;
         break;
+    case M_POINTER: out->text = T("Pointer"); break;
     case M_FILM: case M_FULL: out->text = T("Full screen"); break;
     case M_SUBTITLES: out->text = T("Subtitles"); out->mark = film > 2 ? UI_ON : UI_OFF; break;
     case M_ADS: out->text = T("Block ads"); out->mark = blocking ? UI_ON : UI_OFF; break;
@@ -1016,6 +1067,7 @@ static bool menu_key(enum handset_key key, bool *leave)
     case M_FORWARD: send_text('d', "forward"); break;
     case M_SITE: opened = -1; page_open(tool->url); break;
     case M_ZOOM: over = MENU; return zoom_step(1);
+    case M_POINTER: pointer_show(UI_W / 2, (UI_BOTTOM - UI_TOP) / 2); break;
     case M_FULL: on_page = true; size_page(WHOLE); break;
     case M_FILM: send_text('d', "film"); break;          // and message f follows
     case M_SUBTITLES: send_text('d', "subtitles"); break;
@@ -1308,8 +1360,37 @@ static int bar_top(void)
     return field.bottom > TYPING_H ? UI_TOP : UI_BOTTOM - BAR_H;
 }
 
+// The keys that are the pointer's while it's there.
+static bool pointer_key(enum handset_key key, int64_t now)
+{
+    int dx = (key == HS_RIGHT) - (key == HS_LEFT), dy = (key == HS_DOWN) - (key == HS_UP);
+    if (dx || dy) {
+        bool going = key == pointer.last && now - pointer.at < POINT_HELD_MS;
+        pointer.step = !going ? POINT_FIRST : pointer.step < POINT_MOST ? pointer.step + POINT_MORE : POINT_MOST;
+        int x = pointer.x + dx * pointer.step, y = pointer.y + dy * pointer.step, low = UI_BOTTOM - UI_TOP - 1;
+        // At the edge the page goes on.
+        if ((y < 0 || y > low) && !pointer.held) page_send(y < 0 ? HS_DIGIT_2 : HS_DIGIT_8);
+        pointer.x = x < 0 ? 0 : x >= UI_W ? UI_W - 1 : x;
+        pointer.y = y < 0 ? 0 : y > low ? low : y;
+        pointer_send('m');
+    } else if (key == HS_OK) {
+        if (!pointer.held) pointer_send('p');
+        pointer_send('r');
+        pointer.held = false;
+        field.tapped_at = now;
+    } else if (key == HS_LEFT_SOFT) {
+        pointer.held = !pointer.held;
+        pointer_send(pointer.held ? 'p' : 'r');
+    } else if (key == HS_RIGHT_SOFT || key == HS_BACK) pointer_hide();
+    else return false;
+    pointer.last = key;
+    pointer.at = now;
+    return true;
+}
+
 static bool page_key(enum handset_key key, int64_t now, bool *leave)
 {
+    if (pointer.on && painted && !field.typing && !grip.stuck && pointer_key(key, now)) return true;
     if (key == HS_BACK || (key == HS_LEFT_SOFT && (full || !painted || field.typing || grip.stuck || (bar() && !map)))) {
         if (field.typing) return field_key(key, now);
         *leave = page_back(now);
@@ -1412,6 +1493,20 @@ static void page_draw(int64_t now)
     if (full) return;
     if (loading) ui_fill(0, UI_TOP - 2, UI_W * progress / 100, 2, UI_ACCENT);
     drawn_progress = progress;
+    if (pointer.on && !field.typing) {
+        static uint16_t under[POINT_W * POINT_H];
+        int w = UI_W - pointer.x, h = UI_BOTTOM - UI_TOP - pointer.y;
+        if (w > POINT_W) w = POINT_W;
+        if (h > POINT_H) h = POINT_H;
+        for (int i = 0; i < h; ++i) memcpy(under + i * w, page + (pointer.y + i) * UI_W + pointer.x, (size_t)w * sizeof *page);
+        pointer_paint(under, w, pointer.x, pointer.y, pointer.x + w, pointer.y + h);
+        ui_image(pointer.x, UI_TOP + pointer.y, w, h, under);
+        if (!note_h()) {
+            ui_fill(0, UI_BOTTOM, UI_W, UI_H - UI_BOTTOM, UI_BG);
+            ui_keys(pointer.held ? "Let go" : "Hold", "Press", "Done");
+            return;
+        }
+    }
     if (note_h()) {
         note_draw(now);
         return;
@@ -1654,7 +1749,7 @@ bool web_app_glide(bool shown, int64_t now)
 int64_t web_app_glide_due(void) { return glide.on ? glide.due : INT64_MAX; }
 
 // True if the page goes down to the end of the screen, where others have their keys.
-bool web_app_tall(void) { return on_page && painted && over == NOTHING && !field.typing && (full || !bar()); }
+bool web_app_tall(void) { return on_page && painted && over == NOTHING && !field.typing && !pointer.on && (full || !bar()); }
 
 bool web_app_blit(uint16_t *frame)
 {
@@ -1669,8 +1764,9 @@ bool web_app_blit(uint16_t *frame)
         int bar = bar_top() - UI_TOP;
         bottom = bar ? bar : UI_BOTTOM - UI_TOP;
         if (!bar) top = BAR_H;
-    }
+    } else if (pointer.on) bottom = UI_BOTTOM - UI_TOP;
     for (int y = top; y < bottom; ++y) glide_row(&glide, page, y, frame + (UI_TOP + y)*UI_W);
+    if (pointer.on && !field.typing) pointer_paint(frame + UI_TOP*UI_W, UI_W, 0, 0, UI_W, bottom);
     return true;
 }
 
@@ -1769,6 +1865,7 @@ bool web_app_message(const char *packet, size_t size, int64_t now)
         progress = atoi(body);
         if (progress < 0 || progress > 100) progress = 100;
         if (loading == (progress < 100) && progress - drawn_progress < 8 && progress >= drawn_progress) return false;
+        if (!loading && progress < 100) pointer_hide();     // another page
         loading = progress < 100;
         return over == NOTHING;
     case 'u': {
@@ -1837,9 +1934,16 @@ bool web_app_message(const char *packet, size_t size, int64_t now)
         field_close();
         return true;
     case 'f':
+        if (*body != '0') pointer_hide();       // the arrows belong to the film or the code now
         if (*body != '0' && !full) size_page(*body == '2' ? TURNED : WHOLE);
         else if (*body == '0' && full) size_page(PART);
         return true;
+    case 'd': {
+        int x, y;
+        if (over != NOTHING || full || sscanf(body, "%d %d", &x, &y) != 2) return false;
+        pointer_show(x, y);
+        return pointer.on;
+    }
     case 'm': playing = *body == '1'; return false;
     case 'v': {
         // Rows come and go in an open menu. The chosen one stays chosen.
@@ -1887,6 +1991,7 @@ bool web_app_message(const char *packet, size_t size, int64_t now)
 bool web_app_lost(bool expected)
 {
     bool was_ready = ready;
+    pointer.on = pointer.held = false;
     ready = asked = playing = full = can_back = can_forward = painted = grip.stuck = check.on = false;
     blocking = -1;
     film = 0;

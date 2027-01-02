@@ -1487,6 +1487,10 @@ msgid "Hobart"
 msgstr ""
 
 #: web/app.c
+msgid "Hold"
+msgstr "Tieni"
+
+#: web/app.c
 msgid "Hold 2  8"
 msgstr "2 8 lungo"
 
@@ -1754,6 +1758,10 @@ msgstr "Disconnessione"
 #: settings-ui.c
 msgid "Left"
 msgstr "Sinistra"
+
+#: web/app.c
+msgid "Let go"
+msgstr "Lascia"
 
 #: tools/hue.c
 msgid "Lights"
@@ -2721,6 +2729,10 @@ msgstr "Podcast"
 msgid "point"
 msgstr "virgola"
 
+#: web/app.c
+msgid "Pointer"
+msgstr "Puntatore"
+
 #: tools/lookup.c
 msgid "Post office"
 msgstr "Ufficio postale"
@@ -2744,6 +2756,10 @@ msgstr "Si spegne dopo 2 minuti"
 #: zones.h
 msgid "Prague"
 msgstr "Praga"
+
+#: web/app.c
+msgid "Press"
+msgstr "Premi"
 
 #: os.c
 msgid "Press a key, then close and reopen the lid. Watch the bar above."

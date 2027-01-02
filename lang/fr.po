@@ -1487,6 +1487,10 @@ msgid "Hobart"
 msgstr ""
 
 #: web/app.c
+msgid "Hold"
+msgstr "Tenir"
+
+#: web/app.c
 msgid "Hold 2  8"
 msgstr "2 8 long"
 
@@ -1754,6 +1758,10 @@ msgstr "Déconnexion"
 #: settings-ui.c
 msgid "Left"
 msgstr "Gauche"
+
+#: web/app.c
+msgid "Let go"
+msgstr "Lâcher"
 
 #: tools/hue.c
 msgid "Lights"
@@ -2721,6 +2729,10 @@ msgstr "Podcasts"
 msgid "point"
 msgstr "virgule"
 
+#: web/app.c
+msgid "Pointer"
+msgstr "Pointeur"
+
 #: tools/lookup.c
 msgid "Post office"
 msgstr "Bureau de poste"
@@ -2744,6 +2756,10 @@ msgstr "S'éteint après 2 minutes"
 #: zones.h
 msgid "Prague"
 msgstr ""
+
+#: web/app.c
+msgid "Press"
+msgstr "Cliquer"
 
 #: os.c
 msgid "Press a key, then close and reopen the lid. Watch the bar above."
