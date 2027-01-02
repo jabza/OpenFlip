@@ -102,6 +102,11 @@ int ui_list_top(int count);          // Where so many single rows begin, if they
 // The same between two heights, below a heading of the screen's own.
 void ui_list_draw_in(struct ui_list *list, int lines, int top, int bottom,
                      void (*row)(int i, struct ui_row *out, void *ctx), void *ctx);
+// For a list that isn't only rows: how high one is, one alone with a line below it or
+// with room for the bar at the right, and that bar. First and visible are of count.
+int ui_list_step(int lines);
+void ui_list_row(int y, int lines, struct ui_row row, bool selected, bool rule, bool scroll);
+void ui_scroll(int top, int bottom, int first, int visible, int count);
 
 // Text entry. The caller owns the buffer. Hold a key for its digit, # changes
 // between small letters and capitals, * opens the symbols and 0 is a space.

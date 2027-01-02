@@ -10,6 +10,7 @@ SYSTEMD := $(WORK)/rootfs/staging/usr/lib/libsystemd.so
 SQLITE := $(WORK)/rootfs/staging/usr/lib/libsqlite3.so
 ALSA := $(WORK)/rootfs/staging/usr/lib/libasound.so
 CURL := $(WORK)/rootfs/staging/usr/lib/libcurl.so
+CRYPTO := $(WORK)/rootfs/staging/usr/lib/libcrypto.so
 ICAL := $(WORK)/rootfs/staging/usr/lib/libical.so
 EXPAT := $(WORK)/rootfs/staging/usr/lib/libexpat.so
 PHONE := $(WORK)/openflip-phone
@@ -17,8 +18,8 @@ FIND := $(WORK)/openflip-find
 # The same screens make two programs. The one for the phone talks to its services.
 # The test program simulates them, so it also runs in the emulator.
 TEST := $(OPENFLIP_NATIVE_BINARY)-test
-REAL := native/platform.c native/platform-alert.c native/phone/link.c native/phone/records.c native/hue/bluez.c native/device/client.c native/find/client.c native/media/view.c native/media/files.c native/mail/link.c native/mail/store.c
-FAKE := $(wildcard native/*-test.c) native/platform-fake.c native/phone/fake.c native/hue/fake.c native/device/fake.c native/find/fake.c native/media/fake.c native/mail/fake.c
+REAL := native/platform.c native/platform-alert.c native/phone/link.c native/phone/records.c native/hue/bluez.c native/device/client.c native/find/client.c native/media/view.c native/media/files.c native/mail/link.c native/mail/store.c native/spotify/link.c
+FAKE := $(wildcard native/*-test.c) native/platform-fake.c native/phone/fake.c native/hue/fake.c native/device/fake.c native/find/fake.c native/media/fake.c native/mail/fake.c native/spotify/fake.c
 SRC := $(filter-out native/wifi-%.c native/platform%.c native/%-test.c,$(wildcard native/*.c)) \
        $(wildcard native/tools/*.c native/ui/*.c) native/phone/match.c native/find/lines.c native/web/app.c native/media/kind.c \
        native/update/client.c native/update/fake.c native/update/label.c
@@ -77,18 +78,31 @@ mail: $(MAIL)
 $(MAIL): $(MAIL_OBJS) $(SYSTEMD) $(SQLITE) $(CURL) $(ICAL) $(EXPAT)
 	$(CC) -s $(MAIL_OBJS) -pthread -lsystemd -lsqlite3 -lcurl -lical -lexpat -o $@
 
+# Spotify's service, and the small libpulse that its player finds on the phone.
+SPOTIFY := $(WORK)/openflip-spotify
+PULSE := $(WORK)/libpulse.so.0
+SPOTIFY_OBJS := $(addprefix $(OBJ)/spotify/,build.o json.o library.o net.o player.o service.o setup.o web.o)
+.PHONY: spotify
+spotify: $(SPOTIFY) $(PULSE)
+$(SPOTIFY): $(SPOTIFY_OBJS) $(SYSTEMD) $(CURL) $(CRYPTO)
+	$(CC) -s $(SPOTIFY_OBJS) -lsystemd -lcurl -lcrypto -o $@
+# The player counts time in 64 bits, and so does all it shares with this.
+$(PULSE): native/spotify/pulse.c native/spotify/resample.c native/spotify/pulse-abi.h native/spotify/resample.h scripts/native.mk $(ALSA)
+	$(CC) -s -std=gnu11 -O2 -Wall -Wextra -Werror -D_TIME_BITS=64 -D_FILE_OFFSET_BITS=64 -shared -fPIC -fvisibility=hidden \
+	    -Wl,-soname,libpulse.so.0 $(filter %.c,$^) -lasound -lm -pthread -o $@
+
 # A fresh Buildroot toolchain alone does not install their headers or libraries.
 # One recipe for all, since two Buildroot runs at a time would collide.
 $(SYSTEMD) $(SQLITE) $(ALSA) &:
 	$(MAKE) -C "$(WORK)/rootfs" systemd sqlite alsa-lib staging-finalize
-# Only the mail service needs these, and they wait for the ones above.
-$(CURL) $(ICAL) $(EXPAT) &: | $(SYSTEMD) $(SQLITE) $(ALSA)
-	$(MAKE) -C "$(WORK)/rootfs" libcurl libical expat staging-finalize
+# Only the services for mail and Spotify need these, and they wait for the ones above.
+$(CURL) $(CRYPTO) $(ICAL) $(EXPAT) &: | $(SYSTEMD) $(SQLITE) $(ALSA)
+	$(MAKE) -C "$(WORK)/rootfs" libcurl openssl libical expat staging-finalize
 
 $(WORK)/web-tools.h: scripts/web-tools-header.py native/web/tools.json
 	python3 $< > $@.tmp && mv $@.tmp $@
 
-$(OBJ) $(OBJ)/find $(OBJ)/hue $(OBJ)/mail $(OBJ)/media $(OBJ)/phone $(OBJ)/probe $(OBJ)/qr $(OBJ)/tools $(OBJ)/ui $(OBJ)/update $(OBJ)/web:
+$(OBJ) $(OBJ)/find $(OBJ)/hue $(OBJ)/mail $(OBJ)/media $(OBJ)/phone $(OBJ)/probe $(OBJ)/qr $(OBJ)/spotify $(OBJ)/tools $(OBJ)/ui $(OBJ)/update $(OBJ)/web:
 	mkdir -p "$@"
 
 $(OBJ)/web/app.o: | $(OBJ)/web
@@ -97,6 +111,8 @@ $(patsubst native/%.c,$(OBJ)/%.o,$(wildcard native/ui/*.c)): | $(OBJ)/ui
 $(patsubst native/%.c,$(OBJ)/%.o,$(wildcard native/phone/*.c)): $(SYSTEMD) $(SQLITE) | $(OBJ)/phone
 $(patsubst native/%.c,$(OBJ)/%.o,$(wildcard native/mail/*.c)): $(SYSTEMD) $(SQLITE) | $(OBJ)/mail
 $(filter-out %/store.o,$(MAIL_OBJS)): $(CURL) $(ICAL) $(EXPAT)
+$(patsubst native/%.c,$(OBJ)/%.o,$(wildcard native/spotify/*.c)): $(SYSTEMD) | $(OBJ)/spotify
+$(SPOTIFY_OBJS): $(CURL) $(CRYPTO)
 $(patsubst native/%.c,$(OBJ)/%.o,$(wildcard native/find/*.c)): | $(OBJ)/find
 $(OBJ)/hue/bluez.o $(OBJ)/hue/fake.o: $(SYSTEMD) | $(OBJ)/hue
 $(patsubst native/%.c,$(OBJ)/%.o,$(wildcard native/media/*.c)): | $(OBJ)/media
@@ -105,7 +121,7 @@ $(patsubst native/%.c,$(OBJ)/%.o,$(wildcard native/tools/*.c)): | $(OBJ)/tools
 $(OBJ)/%.o: native/%.c scripts/native.mk $(CC) $(WORK)/rootfs/host/share/buildroot/toolchainfile.cmake | $(OBJ)
 	$(CC) $(FLAGS) -MMD -MP -c $< -o $@
 
--include $(OBJ)/find/service.d $(OBJS:.o=.d) $(REAL_OBJS:.o=.d) $(FAKE_OBJS:.o=.d) $(PHONE_OBJS:.o=.d) $(MAIL_OBJS:.o=.d)
+-include $(OBJ)/find/service.d $(OBJS:.o=.d) $(REAL_OBJS:.o=.d) $(FAKE_OBJS:.o=.d) $(PHONE_OBJS:.o=.d) $(MAIL_OBJS:.o=.d) $(SPOTIFY_OBJS:.o=.d)
 
 # ---- openflip-device: the service and its command, one binary ----
 # make -f scripts/native.mk device WORK=... builds $(WORK)/openflip-device.

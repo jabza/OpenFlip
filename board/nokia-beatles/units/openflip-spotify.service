@@ -1,0 +1,44 @@
+# Spotify. Opening the tool starts it. It ends half a minute after the music has
+# stopped and nobody looks at it. See docs/spotify.md.
+[Unit]
+Description=OpenFlip's Spotify
+Requires=dbus.socket
+After=dbus.socket
+
+[Service]
+Type=dbus
+BusName=org.openflip.Spotify1
+ExecStart=/usr/bin/openflip-spotify
+User=openflip-spotify
+Group=openflip-spotify
+# Spotify's player makes the sound, through ALSA's dmix. That shares memory with the
+# other programs that make one, so this has neither devices nor an IPC of its own.
+SupplementaryGroups=audio
+DevicePolicy=closed
+DeviceAllow=char-alsa rw
+# The player, the keys and the covers. The group may read the covers, and only the
+# shell is in it.
+StateDirectory=openflip-spotify
+StateDirectoryMode=0750
+UMask=0027
+StandardOutput=null
+StandardError=null
+NoNewPrivileges=yes
+CapabilityBoundingSet=
+ProtectSystem=strict
+ProtectHome=yes
+ProtectProc=invisible
+ProtectKernelTunables=yes
+ProtectControlGroups=yes
+PrivateTmp=yes
+# The player looks for the apps around it on every network it finds.
+RestrictAddressFamilies=AF_UNIX AF_INET AF_INET6 AF_NETLINK
+RestrictNamespaces=yes
+LockPersonality=yes
+LimitCORE=0
+LimitNOFILE=512
+TasksMax=96
+# The player alone takes about 25 MB before it plays.
+MemoryMax=128M
+OOMPolicy=stop
+TimeoutStopSec=5s

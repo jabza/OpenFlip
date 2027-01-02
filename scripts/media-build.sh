@@ -1,6 +1,5 @@
 #!/usr/bin/env bash
-# Build openflip-media, which draws pictures and PDF pages, with MuPDF and libwebp
-# inside. Only their sources are used, and none of their programs are built.
+# Build openflip-media, which reads and draws files, with MuPDF and libwebp inside. Only their sources are used, and none of their programs are built.
 # Fetching is an explicit setup step. Everything else runs offline.
 set -euo pipefail
 if [[ $# == 0 || $# == 1 || ($2 == --fetch && $# != 2) ]]; then
@@ -31,23 +30,25 @@ if [[ $2 == --fetch ]]; then echo "OPENFLIP_MEDIA_SOURCE_OK"; exit 0; fi
 mkdir -p "$2"
 out=$(realpath -e "$2")
 cc=${3:-$work/rootfs/host/bin/arm-linux-gcc}
+if [[ $cc == cc ]]; then cxx=c++; else cxx=${cc%gcc}g++; fi
 flags=("${@:4}")
 if [[ $# -lt 4 ]]; then flags=(-O2 -mcpu=cortex-a7 -mfpu=neon-vfpv4); fi
 ar=$("$cc" -print-prog-name=ar)
 # The libraries are only built again if something about them changed.
-key=$({ "$cc" --version; echo "$cc" "${flags[@]}"; cat "$0"; } | sha256sum | cut -c 1-64)
+key=$({ "$cc" --version; echo "$cc" "${flags[@]}"; cat "$0" "$here/scripts/media-build.patch"; } | sha256sum | cut -c 1-64)
 if [[ ! -f $out/libraries.key || $(< "$out/libraries.key") != "$key" ]]; then
     rm -f "$out/libraries.key"
     for pin in "${pins[@]}"; do
         read -r _ name _ <<< "$pin"
         tar -xzf "$work/$name" -C "$scratch" --no-same-owner
     done
-    # Pictures and PDF, without scripts, other documents, colour profiles for print,
-    # and the letters of most languages that a PDF forgot to bring.
-    # The only C++ file is an empty one without text recognition.
-    off=(-DFZ_{ENABLE_{ICC,CBZ,SPOT_RENDERING,OCR_OUTPUT,ODT_OUTPUT},PLOTTERS_CMYK}=0)
-    make -C "$scratch/$mupdf" -j"$(nproc)" -s build=release OUT="$scratch/mupdf" CC="$cc" CXX="$cc -x c" AR="$ar" LD=false \
-        html=no xps=no svg=no extract=no mujs=no brotli=no barcode=no tofu=yes tofu_cjk=yes \
+    patch --directory="$scratch/$mupdf" --strip=1 --fuzz=0 --silent < "$here/scripts/media-build.patch"
+    # Without scripts, colour profiles for print, ways to write files, hyphens for other
+    # languages than English, and the letters of most languages that a file forgot to
+    # bring. HarfBuzz is C++, but needs nothing of its library.
+    off=(-DFZ_{ENABLE_{ICC,SPOT_RENDERING,OCR_OUTPUT,ODT_OUTPUT,DOCX_OUTPUT,OFFICE,TXT,HYPHEN_ALL},PLOTTERS_CMYK}=0)
+    make -C "$scratch/$mupdf" -j"$(nproc)" -s build=release OUT="$scratch/mupdf" CC="$cc" CXX="$cxx" AR="$ar" LD=false \
+        extract=no mujs=no brotli=no barcode=no tofu=yes tofu_cjk=yes \
         USE_SYSTEM_LIBS=no HAVE_X11=no HAVE_GLUT=no HAVE_CURL=no HAVE_OBJCOPY=no \
         XCFLAGS="-w ${flags[*]} ${off[*]} -DTOFU_HISTORIC -DTOFU_EMOJI" libs > /dev/null
     (
@@ -69,7 +70,7 @@ if [[ ! -f $out/libraries.key || $(< "$out/libraries.key") != "$key" ]]; then
     echo "$key" > "$out/libraries.key"
 fi
 "$cc" -std=c11 -D_FILE_OFFSET_BITS=64 -Wall -Wextra -Werror "${flags[@]}" -I"$out/include" -I"$here/native" \
-    "$here/native/media/"{host,check}.c "$out/libmupdf.a" "$out/libmupdf-third.a" "$out/libwebp.a" -Wl,--gc-sections -lm -o "$out/openflip-media.new"
+    "$here/native/media/"{host,check,kind,page,office,odf,rich,old,sheet,book,cells,letters,tar}.c "$out/libmupdf.a" "$out/libmupdf-third.a" "$out/libwebp.a" -Wl,--gc-sections -lm -o "$out/openflip-media.new"
 if [[ " ${flags[*]} " != *" -g "* ]]; then "$("$cc" -print-prog-name=strip)" "$out/openflip-media.new"; fi
 mv "$out/openflip-media.new" "$out/openflip-media"
 echo "OPENFLIP_MEDIA_BUILD_OK $(stat -c %s "$out/openflip-media")"

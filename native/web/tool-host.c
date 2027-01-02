@@ -1181,7 +1181,9 @@ static void add_focus(WebKitWebView *view)
 {
     // Many sites hide where the focus is. Without a pointer that is all there
     // is to go by, so this outline wins over theirs, also inside frames.
-    static const char css[] = "[data-keypad],:focus-visible:not([role=listbox],[role=dialog],[role=menu],main){outline:3px solid #0a84ff!important;outline-offset:-1px!important}";
+    static const char css[] = "[data-keypad],:focus-visible:not([role=listbox],[role=dialog],[role=menu],main){outline:3px solid #0a84ff!important;outline-offset:-1px!important}"
+        // WebKit's bar beside a page fades out over a second, which took 20 pictures for each key that scrolled.
+        "::-webkit-scrollbar{display:none!important}";
     WebKitUserContentManager *content = webkit_web_view_get_user_content_manager(view);
     WebKitUserStyleSheet *sheet = webkit_user_style_sheet_new(css, WEBKIT_USER_CONTENT_INJECT_ALL_FRAMES,
                                                               WEBKIT_USER_STYLE_LEVEL_USER, NULL, NULL);
@@ -1911,6 +1913,19 @@ static void keep_gpu_programs(WebKitWebContext *context)
     webkit_web_context_add_path_to_sandbox(context, path, FALSE);
 }
 
+// What YouTube's own "Reject all" leaves behind. Its question comes with the page, so answer_ahead() would be too late,
+// and covers all of it. Only for a new set of cookies: what is there already stays as it is. This is the cookie as
+// YouTube set it on 2 January 2027. The first number in it is 1 for a no and 2 for a yes.
+#define YOUTUBE_NO "CAESFwgDEgoxMDUwNTA2NDEzGgVlbi1HQiABGgYIgPzg2QY"
+static void decline_youtube(WebKitCookieManager *cookies)
+{
+    if (!allowed("https://m.youtube.com/")) return;
+    SoupCookie *no = soup_cookie_new("SOCS", YOUTUBE_NO, ".youtube.com", "/", 395 * 24 * 3600);
+    soup_cookie_set_secure(no, TRUE);
+    webkit_cookie_manager_add_cookie(cookies, no, NULL, NULL, NULL);
+    soup_cookie_free(no);
+}
+
 static WebKitNetworkSession *new_session(void)
 {
     const char *state = getenv("STATE_DIRECTORY"), *cache = getenv("CACHE_DIRECTORY");
@@ -1922,8 +1937,10 @@ static WebKitNetworkSession *new_session(void)
     WebKitNetworkSession *session = webkit_network_session_new(data_dir, cache_dir);
     if (!session) return NULL;
     g_autofree char *cookies = web_cookie_path(data_dir);
-    webkit_cookie_manager_set_persistent_storage(webkit_network_session_get_cookie_manager(session),
-                                                cookies, WEBKIT_COOKIE_PERSISTENT_STORAGE_SQLITE);
+    WebKitCookieManager *manager = webkit_network_session_get_cookie_manager(session);
+    bool first = !g_file_test(cookies, G_FILE_TEST_EXISTS);
+    webkit_cookie_manager_set_persistent_storage(manager, cookies, WEBKIT_COOKIE_PERSISTENT_STORAGE_SQLITE);
+    if (first) decline_youtube(manager);
     return session;
 }
 
