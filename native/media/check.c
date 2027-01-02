@@ -97,7 +97,8 @@ static void try_playing(int line, const struct media_answer *look)
     if (look->sight) {
         for (q = (struct media_ask){ .what = MEDIA_SEE, .w = 240, .h = 320 }; pictures < PICTURES && now_us() - began < TRY_US; ++pictures, q.x = a.x + 1)
             if (!ask_this(line, &q, -1, &a) || !a.w) break;
-        printf(", %d x %d, %ld pictures a second", (int)look->width, (int)look->height, pictures * 1000000L / (now_us() - began + 1));
+        printf(", %d x %d, %ld pictures a second by the %s", (int)look->width, (int)look->height, pictures * 1000000L / (now_us() - began + 1),
+            a.chip ? "phone's decoder" : "processor");
         q = (struct media_ask){ .what = MEDIA_GO };
         ask_this(line, &q, -1, &a);
     }
@@ -146,7 +147,7 @@ int media_check(char **files)
     pid_t child = seen == MAP_FAILED ? -1 : fork();
     if (!child) {
         dup2(ends[1], STDIN_FILENO);
-        execl("/proc/self/exe", "openflip-media", NULL);
+        execl("/proc/self/exe", "openflip-media", "--film", NULL);
         _exit(127);
     }
     close(ends[1]);

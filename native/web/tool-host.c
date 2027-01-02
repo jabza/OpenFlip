@@ -97,12 +97,11 @@ static bool allowed(const char *uri)
 }
 
 // Uber looks for "Android 4.4" in WebKit's name for a phone, and sends the page for browsers of 2013: 11 MB of script
-// instead of 7. So the pages that a tool names get the name that WebKit has on any other Linux, with "Mobile" in it.
-// The way to sign in keeps the one that every other site gets.
+// instead of 7. Its sign-in then also leaves out the code to scan with another phone. So the pages that a tool names,
+// and where they lead, get the name that WebKit has on any other Linux, with "Mobile" in it.
 static bool plain_page(const char *uri)
 {
-    return uri && profile->plain && g_str_has_prefix(uri, profile->plain) &&
-           !(profile->login && !strncmp(uri, profile->login, strcspn(profile->login, "?")));
+    return uri && profile->plain && g_str_has_prefix(uri, profile->plain);
 }
 
 // NULL if it isn't a name as WebKit's
@@ -1799,7 +1798,7 @@ static gboolean decide(WebKitWebView *view, WebKitPolicyDecision *decision,
         else if (top && !allowed(uri)) offer(uri);
         else if (top && !readable) problem('k', NULL);
         else if (top && !plain && plain_page(uri)) {
-            // From the sign-in back to the tool's own page
+            // From a site with the other name back to the tool's own page
             use = false;
             page_load(uri);
         }
@@ -1823,8 +1822,7 @@ static gboolean decide(WebKitWebView *view, WebKitPolicyDecision *decision,
             if (front && !below.view && !g_strcmp0(webkit_uri_request_get_http_method(webkit_navigation_action_get_request(action)), "POST"))
                 use = gesture && allowed(uri);
             else if (front && online() && gesture) follow(uri);
-        } else if (front && plain && !plain_page(uri) && g_str_has_prefix(uri, profile->plain)) page_load(uri);      // to the sign-in
-        else if (allowed(uri)) use = true;
+        } else if (allowed(uri)) use = true;
         else if (!online()) use = false;
         else if (local_frame(uri)) use = true;
         else if (webkit_navigation_action_get_navigation_type(action) == WEBKIT_NAVIGATION_TYPE_LINK_CLICKED ||

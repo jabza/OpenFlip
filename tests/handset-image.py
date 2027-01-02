@@ -71,7 +71,7 @@ systemctl start openflip-rmtfs; sleep 2
 say rmtfs "$(state openflip-rmtfs) $(systemctl show -P NRestarts openflip-rmtfs) $(ls /run/openflip-rmtfs | wc -l) $(wc -c < /run/openflip-rmtfs/tunning)"
 say camera "$(grep -c '^msm8905_cam ' /proc/modules)"
 say media "$(openflip-media --self-test)"
-say media_socket "$(state openflip-media.socket)"
+say media_socket "$(state openflip-media.socket) $(state openflip-film.socket)"
 # The first question starts the mail service as its own user. Without an account there's nothing to do.
 say mail "$(busctl --system call org.openflip.Mail1 /org/openflip/Mail1 org.openflip.Mail1 Check xiss 0 0 UTC0 UTC 2>&1 | tr -d '\n')"
 say mail_service "$(state openflip-mail.service) $(ls -ld "/proc/$(systemctl show -P MainPID openflip-mail.service)" | awk '{ print $3 }')"
@@ -309,7 +309,7 @@ def main():
             check(not first['failed'].strip() and first['system'] in ('running', 'starting'), f"{first['system']}: {first['failed']}")
             check(re.fullmatch('[0-9a-f]{32}', first['id']) and first['id'] in first['journal'], first['id'])
             check(first['swap'] == '1 [zstd]' and 'error' not in first['device'].lower(), first['device'])
-            check(first['media'].startswith('OPENFLIP_MEDIA_OK') and first['media_socket'] == 'active',
+            check(first['media'].startswith('OPENFLIP_MEDIA_OK') and first['media_socket'] == 'active active',
                   f"pictures and PDF pages: {first['media']}, {first['media_socket']}")
             check(not first['mail'].strip() and first['mail_service'] == 'active openflip-mail', f"mail: {first['mail']}, {first['mail_service']}")
             check(first['mail_folder'].split() == ['drwxr-x---', 'openflip-mail:openflip-mail', '-rw-r-----', 'openflip-mail:openflip-mail'], first['mail_folder'])

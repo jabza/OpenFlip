@@ -51,7 +51,7 @@ static bool connected(int64_t now)
 {
     if (line.to.fd >= 0) return true;
     if (now < line.again) return false;
-    if (media_line_open(&line.to)) return true;
+    if (media_line_open(&line.to, false)) return true;
     hang_up();
     line.again = now + AGAIN_MS;
     ++line.tries;

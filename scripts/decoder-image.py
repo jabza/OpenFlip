@@ -30,7 +30,7 @@ ROOT = Path(__file__).resolve().parents[1]
 INITRAMFS = runpy.run_path(str(ROOT / 'scripts/handset-initramfs.py'))
 IMAGE = 'OpenFlip-nokia-beatles-decoder.img'
 CMDLINE = 'quiet splash rdinit=/init ro loglevel=3 vt.global_cursor_default=0 panic=10'
-PROGRAM = ('native/probe/decoder.c', 'native/probe/v4l2-decode.c', 'native/web/film-scale.c', 'native/boot/slot-root.c', 'native/power.c')
+PROGRAM = ('native/probe/decoder.c', 'native/probe/v4l2-decode.c', 'native/media/chip.c', 'native/web/film-scale.c', 'native/boot/slot-root.c', 'native/power.c')
 MODULES = ('venus_core', 'venus_dec')
 PANELS = ('nokia,beatles-gc9305-panel.bin', 'nokia,beatles-gc9305-ext-panel.bin')
 AUD = b'\0\0\0\1\x09'

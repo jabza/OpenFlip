@@ -582,9 +582,18 @@ static void zone_row(int i, struct ui_row *out, void *ctx)
 static int optional[TOOLS_MAX];
 static int optional_tools(void)
 {
-    int n = 0;
-    for (int i = 0; i < tool_count(); ++i) if (!tool_stays(i)) optional[n++] = i;
+    int n = 0, all = tools_by_name(optional);
+    for (int i = 0; i < all; ++i) if (!tool_stays(optional[i])) optional[n++] = optional[i];
     return n;
+}
+
+// What a key on Home can open. Nothing is the last choice.
+static int for_key[TOOLS_MAX + 1];
+static int key_tools(void)
+{
+    int all = tools_by_name(for_key);
+    for_key[all] = -1;
+    return all + 1;
 }
 
 static void optional_row(int i, struct ui_row *out, void *ctx)
@@ -597,9 +606,9 @@ static void optional_row(int i, struct ui_row *out, void *ctx)
 static void tool_row(int i, struct ui_row *out, void *ctx)
 {
     (void)ctx;
-    const struct tool *t = tool_at(i);
+    const struct tool *t = tool_at(for_key[i]);
     out->text = T(t ? t->name : N_("Nothing"));
-    out->mark = home_key_tool(here()->before) == (t ? i : -1) ? UI_CHOSEN : UI_NOT_CHOSEN;
+    out->mark = home_key_tool(here()->before) == for_key[i] ? UI_CHOSEN : UI_NOT_CHOSEN;
 }
 
 static void zone_begin(const struct item *item)
@@ -663,8 +672,7 @@ static void open_item(const struct item *item, int64_t now)
         go(item->id, item);
         if (item->id == P_TOOL) {
             here()->before = index;
-            int tool = home_key_tool(index);
-            here()->list.selected = tool < 0 ? tool_count() : tool;
+            for (int i = key_tools(); i--;) if (for_key[i] == home_key_tool(index)) here()->list.selected = i;
         }
         break;
     default: break;
@@ -736,7 +744,7 @@ static bool page_key(enum handset_key key, int64_t now)
     }
     case P_ZONE:
         list->count = COUNT(zones);
-        if (ui_list_key(list, key) || ui_list_jump(list, key, city_name)) return true;
+        if (ui_list_key(list, key) || ui_list_jump(list, key, true, city_name)) return true;
         if (open) setting_set(SET_time_zone, zone_at(list->selected)->id);
         break;
     case P_TOOLS:
@@ -746,9 +754,9 @@ static bool page_key(enum handset_key key, int64_t now)
         if (open) return true;
         break;
     case P_TOOL:
-        list->count = tool_count() + 1;
+        list->count = key_tools();
         if (ui_list_key(list, key)) return true;
-        if (open) home_key_set(p->before, list->selected < tool_count() ? tool_at(list->selected)->id : "");
+        if (open) home_key_set(p->before, for_key[list->selected] < 0 ? "" : tool_at(for_key[list->selected])->id);
         break;
     case P_CONFIRM:
         if (key == HS_OK && question->run) question->run();
@@ -841,7 +849,7 @@ static void draw(int64_t now)
         break;
     case P_TOOL:
         ui_title(T(item->text));
-        p->list.count = tool_count() + 1;
+        p->list.count = key_tools();
         ui_list_draw(&p->list, 1, tool_row, NULL);
         ui_keys("Back", "Choose", NULL);
         break;

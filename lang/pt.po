@@ -42,18 +42,9 @@ msgstr "%d dias"
 msgid "%d hours"
 msgstr "%d horas"
 
-#: home.c
-msgctxt "new"
-msgid "%d mail"
-msgstr "%d correio"
-
 #: tools/calendar.c web/ride.h
 msgid "%d min"
 msgstr "%d min"
-
-#: home.c
-msgid "%d missed"
-msgstr "%d perdidas"
 
 #: notices.c
 msgid "%d missed calls"
@@ -62,10 +53,6 @@ msgstr "%d chamadas perdidas"
 #: tools/calendar.c
 msgid "%d more"
 msgstr "Mais %d"
-
-#: home.c
-msgid "%d new"
-msgstr "%d novas"
 
 #: mail-news.c
 msgid "%d new mails"
@@ -4084,7 +4071,7 @@ msgstr "Atualizado"
 msgid "Update"
 msgstr "Versão"
 
-#: home.c settings-ui.c
+#: settings-ui.c
 msgid "Update ready"
 msgstr "Atualização pronta"
 
