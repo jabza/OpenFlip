@@ -65,6 +65,9 @@ struct media_part {
     int page, zoom, turn;                 // From 0. 1, 2, 4, 8 or 16. Quarter turns to the right
     int x, y, w, h;                       // In pixels at that zoom. At most 240 x 320
     bool words;                           // Only the text of a page as on paper
+    bool lines;                           // Each line of it instead, with its place: x, y and height in thousandths of
+                                          // the page's width, a tab after each, and the words
+    bool code;                            // The square code on it instead, as of a ticket, alone on white
     char password[64];
 };
 enum media_state {
@@ -85,6 +88,7 @@ struct media_view {
     int pages, width, height;             // Of the file, and of the page at this zoom
     const char *title;                    // Of a table, or empty
     bool closer;                          // More zoom shows more
+    bool coded;                           // The code was asked for, and there is one. Else no pixels are new
     const uint16_t *pixels;               // part.w x part.h. Stays until the next draw
     const char *text;
 };

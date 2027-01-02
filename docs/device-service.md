@@ -38,7 +38,8 @@ true. `openflip-device status` shows the first thing in the way as `awake_for`.
 Then the service reads `wakeup_count`, waits three seconds and writes the same
 number back. The kernel refuses it if a key, the modem or anything else woke
 the phone in the meantime, and the three seconds start again. A program that
-was woken by a call has that long to take an inhibitor. After every wake the
+was woken by a call has that long to take an inhibitor. After a packet from Wi-Fi it's one
+second, as the program that gets it has nobody else to tell. After every wake the
 journal has one line: how long it slept and which interrupt ended it.
 
 The kernel doesn't announce a dark screen. So the shell holds an inhibitor

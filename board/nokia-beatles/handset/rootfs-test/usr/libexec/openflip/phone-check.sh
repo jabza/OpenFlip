@@ -265,12 +265,18 @@ modem_part() {
 channel() { cat /sys/bus/platform/drivers/bam-dmux/*/power/"$1" 2> /dev/null; }
 # The driver counts no packets, but its DMA channel interrupts once for each.
 sent() { awk '/ 61 Level +bam_dma/ { for (i = 2; $i ~ /^[0-9]+$/; i++) n += $i } END { print n + 0 }' /proc/interrupts; }
+data_net=/run/systemd/network/50-openflip-mobile.network
 data_part() {
     : > /run/phone-check.data
     $Q --dpm-open-port=hw-data-ep-type=bam-dmux,hw-data-ep-iface-number=1,hw-data-rx-id=1,hw-data-tx-id=1 > /dev/null 2>&1
     until_ok 10 test -e /sys/class/net/wwan0; judge $? data-channel "wakes the phone: $(channel wakeup)"
     [ -e /sys/class/net/wwan0 ] || return
-    ip link set wwan0 up && ip addr add 192.0.2.2/32 dev wwan0 && ip route add 192.0.2.1 dev wwan0
+    # As openflip-device does it with the operator's address. networkd takes away any other.
+    mkdir -p /run/systemd/network
+    printf '%s\n' '[Match]' Name=wwan0 '[Link]' ActivationPolicy=manual RequiredForOnline=no '[Network]' LinkLocalAddressing=no \
+        IPv6AcceptRA=no Address=192.0.2.2/32 '[Route]' Destination=192.0.2.1/32 Scope=link > $data_net
+    systemctl start systemd-networkd; networkctl reload; ip link set wwan0 up
+    until_ok 10 sh -c 'ip route get 192.0.2.1 2> /dev/null | grep -q wwan0'; judge $? data-address "$(ip route | grep -c wwan0) route"
     before=$(sent); ping -c 3 -W 1 192.0.2.1 > /dev/null 2>&1
     [ "$(sent)" -ge $((before + 3)) ]; judge $? data-out "$(($(sent) - before)) packets to the modem"
     until_ok 5 sh -c 'grep -q suspended /sys/bus/platform/drivers/bam-dmux/*/power/runtime_status'; judge $? data-rests "$(channel runtime_status) after the last one"
@@ -282,7 +288,7 @@ data_end() {
     systemctl stop phone-check-data; sleep 3
     before=$(sent); ping -c 3 -W 1 192.0.2.1 > /dev/null 2>&1
     [ "$(sent)" -ge $((before + 3)) ]; judge $? data-after-sleep "$(($(sent) - before)) packets to the modem, $(dmesg | grep -c 'bam-dmux.*\(imed out\|ailed\)') complaints, then $(sleep 2; channel runtime_status)"
-    ip link set wwan0 down
+    ip link set wwan0 down; rm -f $data_net; networkctl reload
 }
 # As Settings does it. The service for calls keeps this choice, and turns back what
 # openflip-device is told about the mobile network by anybody else.
@@ -358,7 +364,7 @@ modem_end() {
         sleep 1; kill -STOP $paused; from=$(up)
         systemctl stop openflip-modem; took=$(since "$from")
         processor=$(cat /sys/bus/platform/devices/4080000.remoteproc/remoteproc/remoteproc*/state)
-        [ "$processor" = offline ]; judge $? modem-stop-paused "the modem is $processor after $took"
+        [ "$processor" = offline ] && [ "${took%.*}" -lt 10 ]; judge $? modem-stop-paused "the modem is $processor after $took"
         kill -9 $paused 2> /dev/null; wait $paused 2> /dev/null
     fi
     partitions | cmp -s - /run/phone-check.partitions; judge $? calibration "the modem's partitions are as before"
@@ -396,6 +402,14 @@ sound_part() {
 }
 
 sleeps() { journalctl -b -u openflip-device --no-pager -o cat 2> /dev/null | grep '^slept'; }
+# When Wi-Fi joined, in time since the start. Leaving and coming back would change it.
+joined() { iw dev wlan0 station dump 2> /dev/null | sed -n 's/.*associated at \[boottime\]:[[:space:]]*//p'; }
+# What came in, by kind. Numbers only, no addresses.
+packets() {
+    awk '/^(Ip|Icmp|IcmpMsg|Tcp|Udp|IpExt):/ { if ($1 == kind) for (i = 2; i <= NF; i++) print $1 name[i], $i
+         else { kind = $1; split($0, name) } }' /proc/net/snmp /proc/net/netstat
+    cat /proc/net/snmp6 2> /dev/null
+}
 # Three alarms, each from a program of its own, and the phone has to sleep up to each.
 sleep_part() {
     usb=/sys/kernel/config/usb_gadget/openflip/UDC udc=$(cat /sys/kernel/config/usb_gadget/openflip/UDC 2> /dev/null)
@@ -403,7 +417,8 @@ sleep_part() {
     until_ok 90 sh -c "! $D status | grep -qE '^awake_for (held: screen|screen)\$'" || { fail sleep "the screen stays on: $(state awake_for)"; return; }
     [ -n "$udc" ] && echo '' > $usb
     until_ok 125 sh -c "$D status | grep -q '^awake_for -\$'" || { [ -n "$udc" ] && echo "$udc" > $usb; fail sleep "awake for: $(state awake_for)"; return; }
-    before=$(sleeps | wc -l); from=$(date +%s)
+    before=$(sleeps | wc -l); from=$(date +%s); joined=$(joined)
+    packets > /run/phone-check.packets
     for after in 25 50 75 110; do $D wake-at +$after > /dev/null; done
     while [ $(($(date +%s) - from)) -lt 78 ]; do sleep 0.5; done
     $D inhibit phone-check > /dev/null 2>&1 & hold=$!
@@ -413,8 +428,11 @@ sleep_part() {
     total=$(awk '{s += $2} END {print s + 0}' /run/phone-check.sleeps) times=$(wc -l < /run/phone-check.sleeps)
     others=$(grep -ciE 'keypad|gpio-keys|pwrkey|unknown' /run/phone-check.sleeps)
     while read -r line; do say "     $line"; done < /run/phone-check.sleeps
+    say "     received:$(packets | awk 'NR == FNR { was[$1] = $2; next } $1 ~ /In/ && $1 !~ /Octets|InDelivers|NoECT/ && $2 > was[$1] { printf " %s %d", $1, $2 - was[$1] }' /run/phone-check.packets -)"
     [ "$total" -ge 50 ]; judge $? sleep "$total of 75 seconds, in $times times"
     [ "$others" = 0 ]; judge $? woken-by-alarm "$others times by a key or something unknown"
+    if [ -z "$joined" ]; then skip wifi-in-sleep "not on a network"
+    else [ "$(joined)" = "$joined" ]; judge $? wifi-in-sleep "woken by packets $(grep -c wcn36xx_rx /run/phone-check.sleeps) times, and it $([ "$(joined)" = "$joined" ] && echo "never left the network" || echo "left the network")"; fi
     kill $hold 2> /dev/null
 }
 

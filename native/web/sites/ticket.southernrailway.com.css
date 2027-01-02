@@ -1,0 +1,123 @@
+/* Trains: five to a screen, where less than one fitted. Notices, extras and toggles come after them. */
+.brand-southern { display: flex !important; flex-direction: column; min-height: 100vh; }
+.brand-southern > .banner--message { order: 1; margin: 12px 0 0 !important; padding: 8px 12px !important; }
+.brand-southern > :not(.fixed-container, .banner--message) { order: 2; }
+.header__container, .nav-list__item--login, .usp-no-booking-fees--banner, .service-list-view, .skip-to-content-link { display: none !important; }
+/* What is in the basket gets paid for too, also after Back. So it shows in words, and stays at the foot of the trains,
+   where the left softkey goes. */
+.fixed-container > .header { height: auto !important; min-height: 0 !important; padding: 0 !important; border: 0 !important; }
+.fixed-container > .header:has([aria-label^="Basket is empty"]) { display: none !important; }
+.brand-southern:has(.service-list__body) .fixed-container > .header { position: fixed !important; left: 0; right: 0; top: auto !important; bottom: 0; z-index: 9; width: auto !important; }
+.brand-southern:has(.service-list__body):not(:has([aria-label^="Basket is empty"])) { padding-bottom: 28px; }
+.header__nav, .header .nav-list, .nav-list__item--basket { float: none !important; display: block !important; width: 100% !important; height: auto !important; margin: 0 !important; padding: 0 !important; border: 0 !important; }
+.nav-list__item--basket > span { display: none !important; }
+.navlink__basket { display: block !important; width: 100% !important; height: auto !important; min-height: 0 !important; margin: 0 !important; padding: 5px 12px !important; border: 0 !important;
+  border-radius: 0 !important; appearance: none !important; background: #f8c62c !important; color: #002d26 !important; text-align: left !important; white-space: normal !important; }
+.navlink__basket::before { content: attr(aria-label) !important; position: static !important; font-size: 12px !important; font-weight: 700 !important; line-height: 16px !important; letter-spacing: -.2px; }
+.navlink__basket > * { display: none !important; }
+
+.journey-header__body { padding: 6px 12px !important; }
+.journey-header__title-wrapper .sr-only > span { margin-right: 6px; }
+.journey-header__title { margin: 0 !important; overflow: hidden; font-size: 15px !important; line-height: 19px !important; letter-spacing: -.3px; text-overflow: ellipsis; white-space: nowrap; }
+.journey-header__info { min-height: 0 !important; margin: 2px 0 0 !important; padding: 0 !important; font-size: 13px !important; line-height: 17px !important; }
+.journey-header__title-wrapper .sr-only { position: static !important; background: none !important; color: inherit !important; width: auto !important; height: auto !important; margin: 0 !important; clip: auto !important; font-size: 13px !important; line-height: 17px !important; }
+/* The alert is a button to get mail about a journey that you make often. It tells of no disruption. Each train does. */
+.journey-header__disruption-alert, .service-list__heading1, .service-list__nav > .service-list__heading { display: none !important; }
+.journey-header__info__amend { min-height: 0 !important; height: 22px !important; padding: 0 8px !important; }
+.service-list__body { margin: 0 !important; padding: 4px 8px 12px !important; }
+#route__content, .service-list-v2, .service-list__results, .service-list__results-children { margin: 0 !important; padding: 0 !important; }
+.service-list__results-children:has(> .service-list-v2__services) { display: flex !important; flex-direction: column; }
+.service-list__results-children > :is(.service-list__nav:has(.service-list__add-return), .service-list__addons, .alert) { order: 1; margin: 4px 0 0 !important; }
+.service-list__results-children > .service-list__nav:has(.service-pager) { min-height: 0 !important; margin: 0 !important; padding: 0 !important; text-align: right; }
+.service-pager { display: inline-block !important; padding: 2px 8px !important; font-size: 13px !important; line-height: 18px !important; }
+.service-list-v2__services { margin: 0 !important; }
+
+/* One train: its times and stations, how long and how often to change, and its cheapest ticket with the price. Left
+   of the price is where it stops and changes, and right of it the other tickets. */
+.service-list-v2__services .service-list__card { display: block !important; position: relative; min-height: 0 !important; margin: 0 0 4px !important; padding: 5px 6px 21px 10px !important; }
+.service-list-v2__services .service-list__card--primary { width: auto !important; padding: 0 !important; }
+.service-list-v2__services .service-list__card :is(.service-list__card--secondary, .sr-container) { position: static !important; width: auto !important; margin: 0 !important; padding: 0 !important; }
+.service-summary__header, .service-summary__stations, .service-summary__journey { display: flex !important; margin: 0 !important; padding: 0 !important; }
+.service-summary__station { display: flex !important; align-items: baseline; gap: 2px; width: auto !important; margin: 0 !important; padding: 0 !important; }
+.service-summary__station > time { font-size: 17px !important; line-height: 20px !important; }
+.service-summary__station > div { font-size: 11px !important; line-height: 20px !important; }
+.service-summary__fixed-arrow { margin: 5px 2px 0 !important; }
+.service-summary__station::after { display: none !important; }
+.service-summary__journey, .service-summary__journey * { font-size: 13px !important; line-height: 16px !important; }
+.service-summary__journey { gap: 6px; }
+.service-summary__journey > *, .journey-support-icons { margin: 0 !important; }
+.service-summary__journey-changes { text-decoration: underline; }
+.service-summary__warning { margin: 0 !important; overflow: hidden; width: 170px; text-overflow: ellipsis; white-space: nowrap; font-size: 11px !important; line-height: 14px !important; }
+.service-list-v2__services :is(.info-tag, .service-fare__fare-pre, .fare-discount, .fare-item__more-info, .btn-continue .otrl, .otrl-fast, h5) { display: none !important; }
+.service-list-v2__services .service-fare__journey-more-info { position: absolute; inset: 4px 126px 4px 4px; margin: 0 !important; z-index: 1; }
+.service-list-v2__services .service-fare__journey-more-info > button { display: block; width: 100% !important; height: 100% !important; margin: 0 !important; padding: 0 !important; overflow: hidden; background: none !important; color: transparent !important; text-decoration: none !important; }
+.service-list-v2__services .service-fare__fare-details, .service-list-v2__services .service-fare__fare, .service-list-v2__services .service-fare__fare-post { position: static !important; background: none !important; margin: 0 !important; padding: 0 !important; }
+.service-list-v2__services .service-fare__fare-meta { position: absolute; left: 10px; bottom: 5px; width: 170px; padding: 0 !important; background: none !important; overflow: hidden; white-space: nowrap; }
+.service-list-v2__services .service-fare__fare-name { font-size: 12px !important; line-height: 15px !important; text-transform: none !important; }
+.service-list-v2__services :is(.btn-continue, .service-fare__other-fares) { position: absolute !important; top: 4px; bottom: 4px; height: auto !important; min-height: 0 !important; margin: 0 !important; padding: 0 !important; z-index: 1; }
+.service-list-v2__services .btn-continue { right: 48px; width: 74px !important; min-width: 0 !important; }
+.service-list-v2__services .btn-continue * { font-size: 16px !important; }
+.service-list-v2__services .service-list__card:has(.info-tag--cheapest) .btn-continue { background: #f8c62c !important; color: #002d26 !important; }
+.service-list-v2__services .service-list__card:has(.info-tag--cheapest) .btn-continue::after { content: "cheapest"; display: block; position: static; font-size: 11px; line-height: 12px; }
+.service-list-v2__services .service-fare__other-fares { right: 4px; width: 40px !important; white-space: normal !important; font-size: 0 !important; }
+.service-list-v2__services .service-fare__other-fares::after { content: "Other fares"; font-size: 12px; line-height: 14px; }
+
+/* The tickets of one train */
+.fare-list { margin: 4px 0 0 !important; }
+.service-list__results-children > .service-list__heading { margin: 2px 4px !important; }
+.service-list__heading2 { margin: 0 !important; font-size: 14px !important; line-height: 18px !important; }
+.fare-list .fare-item { display: block !important; position: relative; margin: 0 0 4px !important; padding: 6px 90px 24px 10px !important; }
+.fare-list :is(.service-list__card--primary, .service-list__card--secondary, .service-fare__fare, .service-fare__fare-details, .service-fare__fare-meta) { position: static !important; width: auto !important; min-width: 0 !important; margin: 0 !important; padding: 0 !important; background: none !important; border: 0 !important; }
+.fare-list .fare-item__category { margin: 0 !important; font-size: 14px !important; line-height: 18px !important; text-transform: none !important; }
+.fare-list .fare-item__description { margin: 0 !important; font-size: 12px !important; line-height: 15px !important; }
+.fare-list .fare-item__more-info { position: absolute !important; left: 6px; bottom: 4px; height: 20px !important; min-height: 0 !important; margin: 0 !important; padding: 0 4px !important; font-size: 12px !important; line-height: 20px !important; }
+.fare-list .service-fare__fare-class { position: absolute; left: 92px; bottom: 4px; margin: 0 !important; font-size: 12px !important; line-height: 20px !important; }
+.fare-list :is(.fare-availability, .btn-continue .otrl) { display: none !important; }
+.fare-list .btn-continue { position: absolute !important; right: 6px; top: 50%; width: 78px !important; min-width: 0 !important; height: 40px !important; min-height: 0 !important; margin: -20px 0 0 !important; padding: 0 !important; }
+.fare-list .btn-continue * { font-size: 16px !important; }
+
+/* Ways to get the ticket, both on one screen with the button for the next step. The highlight is a link to a page of help. */
+.delivery-back-btn, .delivery-eticket-icon, .fulfilment-option .otrl-collect-delivery, .delivery-container .info-highlight__container { display: none !important; }
+#delivery-container, .delivery-options-container, .delivery-service-grid, .delivery-container .main-column { min-height: 0 !important; height: auto !important; margin: 0 !important; padding: 0 !important; }
+.delivery-container fieldset { padding: 0 8px 64px !important; }
+.delivery-service__header { margin: 0 !important; padding: 6px 0 4px !important; }
+.delivery-service__header h1 { margin: 0 !important; font-size: 16px !important; line-height: 20px !important; }
+.fulfilment-option { min-height: 0 !important; margin: 0 0 6px !important; padding: 0 8px !important; }
+.fulfilment-option .delivery-radio, .fulfilment-option label { min-height: 0 !important; margin: 0 !important; }
+.fulfilment-option .radio-with-icon { min-height: 0 !important; height: auto !important; margin: 0 !important; padding: 24px 6px 4px 30px !important; }
+.mobile-fixed-bottom .action-btn-fixed-bottom > div { padding: 6px 8px !important; }
+.mobile-fixed-bottom .action-btn { height: 36px !important; min-height: 0 !important; padding: 0 !important; }
+.fulfilment-option :is(.delivery-message, .delivery-option-message-main) { width: auto !important; margin: 0 !important; padding: 0 !important; font-size: 14px !important; line-height: 18px !important; }
+
+/* Paying: first what it is that you pay for, which the site only shows on a larger screen. Then three fields and the
+   button. PayPal asks for none of them. No offer to pay with Google. */
+#otrl-payment { padding-top: 0 !important; padding-bottom: 12px !important; }
+.payment-wrapper .or-bar, .payment-method-email-message, .payment__content + * .usp-no-booking-fees { display: none !important; }
+.payment-wrapper .charity__wrapper--mobile { margin: 0 !important; padding: 4px 12px 0 !important; }
+.payment-wrapper .order-summary-narrow__totals__payment-header { display: none !important; }
+.payment-wrapper .order-summary-narrow__totals :is(.row, .row > *) { margin: 0 !important; padding: 0 !important; }
+.payment-wrapper .main-column > :has(> .top-order-summary:only-child) { display: none !important; } /* The total once more */
+.payment-wrapper .payment-order__controls--mobile { position: fixed !important; left: 0; right: 0; bottom: 0; z-index: 9; padding: 6px 8px !important; background: #fff; }
+.payment-wrapper .payment-order__controls--mobile .action-btn { width: 100% !important; height: 36px !important; min-height: 0 !important; margin: 0 !important; padding: 0 !important; }
+.brand-southern:has(.payment-wrapper) { padding-bottom: 52px; }
+.payment-wrapper .order-summary-narrow__totals > .row * { font-size: 14px !important; line-height: 18px !important; }
+.payment-wrapper .order-summary-narrow__totals { margin: 0 !important; padding: 0 !important; }
+.payment-wrapper .payment-terms { margin: 4px 0 !important; padding: 0 !important; font-size: 12px !important; line-height: 16px !important; }
+.payment-container__main-row { display: flex !important; flex-direction: column; margin: 0 !important; }
+.payment-container .main-column { padding: 0 !important; }
+.payment-container .side-column { display: block !important; order: -1; width: auto !important; padding: 0 !important; }
+.side-column .scroll-follow { position: static !important; width: auto !important; max-height: none !important; }
+.side-column :is(.order-summary-narrow__totals, .order-summary-narrow__delete, .seat-availability-status, .seat-availability-status__text, .order-summary-narrow__advance-tickets, .journey-info, .order-summary-narrow__fare__badge) { display: none !important; }
+.payment__google-pay-button, .payment-buttons-container, .top-order-summary, .payment-registration-form :is(p, ul, .password-hints), .payment-container .usp-no-booking-fees { display: none !important; }
+.payment__header { margin: 0 !important; padding: 2px 0 6px !important; border: 0 !important; font-size: 16px !important; line-height: 20px !important; }
+.payment__selector--paypal { min-height: 0 !important; height: auto !important; padding: 0 12px !important; }
+.payment__selector__paypal-wrapper { position: relative !important; display: block !important; height: auto !important; min-height: 38px !important; margin: 0 !important; padding: 0 !important; }
+.payment__selector--paypal .payment__selector__radio-icon { position: absolute !important; top: 8px !important; left: 0 !important; margin: 0 !important; transform: none !important; }
+.payment__selector--paypal :is(.payment__selector__logo, .paypal__image-container) { position: static !important; display: block !important; height: auto !important; min-height: 36px !important; margin: 0 !important; padding: 0 0 0 20px !important; text-align: left !important; }
+.payment__selector__paypal-description { position: static !important; margin: 0 !important; padding: 0 0 6px !important; font-size: 13px !important; line-height: 17px !important; text-align: left !important; }
+.or-bar { margin: 2px 0 !important; font-size: 13px !important; line-height: 18px !important; }
+.card-details { padding: 8px 12px !important; }
+.card-details :is(.card-selector, .contact-details, .validated-form-field, .form-group, h3, fieldset) { min-height: 0 !important; margin: 0 0 4px !important; padding-top: 0 !important; padding-bottom: 0 !important; }
+.card-details .card-selector__title { margin: 0 !important; font-size: 15px !important; line-height: 22px !important; }
+.card-details .outside-label { margin: 0 !important; font-size: 13px !important; line-height: 17px !important; }
+.card-details input.form-control { height: 34px !important; }

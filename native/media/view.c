@@ -64,7 +64,7 @@ static bool same_file(const struct media_part *a, const struct media_part *b) { 
 static bool same(const struct media_part *a, const struct media_part *b)
 {
     return same_file(a, b) && a->page == b->page && a->zoom == b->zoom && a->turn == b->turn && a->x == b->x && a->y == b->y &&
-        a->w == b->w && a->h == b->h && a->words == b->words && !strcmp(a->password, b->password);
+        a->w == b->w && a->h == b->h && a->words == b->words && a->lines == b->lines && a->code == b->code && !strcmp(a->password, b->password);
 }
 
 static struct media_part shown_for;       // As it was asked, before x and y were moved
@@ -104,7 +104,7 @@ static void ask_view(int64_t now)
     // Never into the picture that is on the screen
     const uint8_t *seen = (const uint8_t *)view.pixels;
     struct media_ask ask = {
-        .what = want.words ? MEDIA_TEXT : MEDIA_LOOK, .slot = want.words ? THUMB_SLOT : seen == line.to.shared, .turn = (uint8_t)(want.turn & 3),
+        .what = want.words ? MEDIA_TEXT : want.lines ? MEDIA_LINES_OF : want.code ? MEDIA_CODE : MEDIA_LOOK, .slot = want.words || want.lines ? THUMB_SLOT : seen == line.to.shared, .turn = (uint8_t)(want.turn & 3),
         .zoom = (uint8_t)want.zoom, .hint = (uint8_t)media_hint(want.path), .comma = *T(".|decimal point") == ',',
         .page = want.page, .x = want.x, .y = want.y, .w = want.w, .h = want.h
     };
@@ -204,8 +204,8 @@ static void keep_title(const struct media_answer *a)
 static void got_view(const struct media_answer *a)
 {
     enum media_state state = media_line_state(a->result);
-    bool words = want.words || a->form == MEDIA_AS_TEXT || a->form == MEDIA_AS_LIST;
-    bool fits = a->pages > 0 && a->page >= 0 && a->page < a->pages && a->form <= MEDIA_AS_FILM && (a->form >= MEDIA_AS_SOUND || words ? a->text >= 0 && a->text <= MEDIA_SLOT :
+    bool words = want.words || want.lines || a->form == MEDIA_AS_TEXT || a->form == MEDIA_AS_LIST;
+    bool fits = a->pages > 0 && a->page >= 0 && a->page < a->pages && a->form <= MEDIA_AS_FILM && (a->form >= MEDIA_AS_SOUND || words ? a->text >= 0 && a->text <= MEDIA_SLOT : want.code && !a->text ? true :
         a->w > 0 && a->h > 0 && a->w <= want.w && a->h <= want.h && a->width >= a->w && a->height >= a->h &&
         a->x >= 0 && a->y >= 0 && a->x <= a->width - a->w && a->y <= a->height - a->h);
     if (state == MEDIA_SHOWN && !fits) state = MEDIA_UNREADABLE;
@@ -224,13 +224,15 @@ static void got_view(const struct media_answer *a)
     view = (struct media_view){ .state = MEDIA_SHOWN, .form = (enum media_form)a->form, .part = want, .asked = page, .pages = a->pages,
                                 .width = a->width, .height = a->height, .title = title, .closer = a->closer != 0, .pixels = last };
     if (a->form >= MEDIA_AS_SOUND) return;   // Somebody else plays it
-    int slot = want.words ? THUMB_SLOT : (const uint8_t *)last == line.to.shared;
+    int slot = want.words || want.lines ? THUMB_SLOT : (const uint8_t *)last == line.to.shared;
     if (words) {
         free(text);
         text = media_line_text(line.to.shared + slot * MEDIA_SLOT, a->text);
         view.text = text ? text : "";
         return;
     }
+    view.coded = want.code && a->text > 0;
+    if (want.code && !view.coded) return;
     view.part.x = a->x;
     view.part.y = a->y;
     view.part.w = a->w;

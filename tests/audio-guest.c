@@ -532,7 +532,10 @@ int main(void)
     CHECK(!losses);
     if (!(child = fork())) {
         for (int i = 3; i < 64; i++) close(i);
+        /* The modem shuts itself down first. So nobody answers any more when its services are taken away. */
+        write_to(DSP "mute", "1");
         write_to(DSP "running", "0");
+        write_to(DSP "mute", "0");
         _exit(0);
     }
     turn(3000);
@@ -543,10 +546,15 @@ int main(void)
     /* The kernel waits for that film, so radio.sh ends it. */
     CHECK(!waitpid(child, &status, WNOHANG) && !waitpid(paused, &status, WNOHANG));
     stop(paused);
+    began = now();
     for (int i = 0; i < 200 && !(waitpid(child, &status, WNOHANG) > 0); i++) turn(50);
-    CHECK(WIFEXITED(status) && !WEXITSTATUS(status));
+    CHECK(WIFEXITED(status) && !WEXITSTATUS(status) && now() - began < 2);
     CHECK(state("route") == -1 && state("volume_media") == -1 && state("call_audio") == -1 && !ctl);
     puts("  the DSP is gone");
+    write_to(DSP "irq", "7"); /* the codec's interrupt for a plug may come late, when the jack has gone with the card */
+    turn(300);
+    write_to(DSP "irq", "7");
+    turn(300);
     write_to(DSP "running", "1");
     for (int i = 0; i < 100 && state("route") == -1; i++) turn(100);
     CHECK(state("route") == DEVICE_SPEAKER && state("volume_ring") == 70 && state("call_audio") == 0 && !notes);
@@ -558,6 +566,12 @@ int main(void)
     l = hear();
     CHECK(near(l.db[0][0], -6.02 + soft_db(60)) && pa() == SPEAKER_PA);
     CHECK(codec_is("active") && !audio_call(&d, "earpiece") && !audio_call(&d, "off"));
+    write_to(DSP "irq", "7"); /* the new card has a jack of its own */
+    turn(1000);
+    CHECK(state("headset") == 1 && state("route") == DEVICE_HEADSET);
+    write_to(DSP "irq", "7");
+    turn(1000);
+    CHECK(state("headset") == 0 && state("route") == DEVICE_SPEAKER);
     CHECK(!kernel("WARNING:") && !kernel("BUG:") && !kernel("Oops") && !kernel("refcount_t"));
     puts("OPENFLIP_GUEST_AUDIO_OK");
     sync();

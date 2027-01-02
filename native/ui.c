@@ -223,6 +223,12 @@ void ui_select(int x, int y, int w, int h)
     lv_obj_set_style_radius(fill(x, y, w, h, look->tones[UI_SELECT]), look->radius, 0);
 }
 
+void ui_notches(int y)
+{
+    enum { R = 7 };
+    for (int i = 0; i < 2; ++i) lv_obj_set_style_radius(fill(i * UI_W - R, y - R, 2*R, 2*R, look->tones[UI_BG]), LV_RADIUS_CIRCLE, 0);
+}
+
 static lv_obj_t *outline(int x, int y, int w, int h, enum ui_tone tone)
 {
     lv_obj_t *obj = box(x, y, w, h);
@@ -756,7 +762,8 @@ void ui_list_row(int y, int lines, struct ui_row r, bool on, bool rule, bool scr
             w = ui_width(UI_SMALL, r.tag);
         }
         large = was;
-        if (w > limit) w = limit;
+        int spare = edge - x - 8 - ui_width(r.strong || on ? UI_BOLD : UI_BODY, r.text); // Beside a short text
+        if (w > limit) w = w < spare ? w : spare > limit ? spare : limit;
         label(edge - w, ty + (body - font->line_height)/2 + 1, w + 1, font->line_height, UI_RIGHT, font, soft, r.tag,
               LV_LABEL_LONG_MODE_DOTS);
         edge -= w + 8;

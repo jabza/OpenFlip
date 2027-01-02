@@ -82,6 +82,8 @@ class Script(unittest.TestCase):
             path.mkdir(parents=True)
         (self.rproc / "state").write_text("offline\n")
         (self.sys / "class/net/wlan0/address").write_text("00:00:00:00:00:00\n")
+        (self.sys / "class/net/wlan0/phy80211").mkdir()
+        (self.sys / "class/net/wlan0/phy80211/name").write_text("phy3\n")
         (self.side / "card").write_text(CARD % "session doesn't exist")
         (self.side / "mode").write_text("online")
         self.log.write_text("")
@@ -262,6 +264,7 @@ END
         out = self.run_step("wifi-prepare")
         self.assertEqual(self.lines("ip"), ["ip link set dev wlan0 address 00:11:AA:bb:22:CC"])
         self.assertEqual(out, "")
+        self.assertEqual(self.lines("iw"), ["iw phy phy3 wowlan enable any"])   # or each sleep leaves the network
         config = self.wifi / "networks.conf"
         self.assertEqual(config.stat().st_mode & 0o777, 0o600)
         self.assertIn("update_config=1", config.read_text())

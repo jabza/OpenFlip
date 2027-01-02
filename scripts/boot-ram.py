@@ -23,7 +23,8 @@ CAPTURE_DT = '6cd92f86d8c6b3f092d8278956d1af889eeddeb5a4cefc656215c3fff8ff6255'
 # the overlays in board/nokia-beatles/handset/dt needs a review and a new pin.
 HANDSET_DT = 'c897238100d5bd7213e902f611ee8c97e8a84e053c0c08ebc0e619c5e07ad823'
 HANDSET_WORDS = re.compile(
-    r'quiet rdinit=/init ro loglevel=3 vt\.global_cursor_default=0 panic=5 openflip\.ram=([0-9a-f]{64}),(\d+)( openflip\.modem=0)?')
+    r'quiet rdinit=/init ro loglevel=3 vt\.global_cursor_default=0 panic=5 openflip\.ram=([0-9a-f]{64}),(\d+)( openflip\.modem=0)?'
+    r'(?: slub_debug=FZPU)?')  # the kernel then notices who writes into freed memory
 LZ4 = b'\x02\x21\x4c\x18'
 COVER_FIRMWARE = {
     b'lib/firmware/nokia,beatles-gc9305-panel.bin':
