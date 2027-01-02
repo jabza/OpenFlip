@@ -695,6 +695,7 @@ static void describe(WebKitInputMethodContext *context)
     struct field *own = field_of(context);
     switch (webkit_input_method_context_get_input_purpose(context)) {
     case WEBKIT_INPUT_PURPOSE_PASSWORD: own->kind = 's'; break;
+    case WEBKIT_INPUT_PURPOSE_EMAIL: own->kind = 'm'; break;
     case WEBKIT_INPUT_PURPOSE_NUMBER: case WEBKIT_INPUT_PURPOSE_DIGITS: case WEBKIT_INPUT_PURPOSE_PHONE:
         own->kind = 'n'; break;
     case WEBKIT_INPUT_PURPOSE_FREE_FORM:

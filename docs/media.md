@@ -82,7 +82,17 @@ media_pick(chosen);                                 // Choose a picture in Files
 media_pick_file(chosen);                            // Or any file
 ```
 
+`struct media_part` with `code` set asks for the code on a page instead of the page, and with `lines` for its words, each line with its place. [Tickets](web-tool-host.md#the-ticket) uses both. `app_show("files", "PATH\nPAGE")` opens a file on a page.
+
 The path has to stay readable for the shell while the file is open. Back returns to the tool. Files offers Save unless the file is already in one of the folders above. If it doesn't know the kind it says so and still can save it. Sound and video play in the same way, and [play.h](../native/media/play.h) tells what does. A service that has no access to the shell's folder should be given an open file, not a path. The other way round, `media_adopt(file, name)` takes a copy of a file that another program opened, as Browser does with [what it downloads](web-tool-host.md#files-from-a-website).
+
+## Codes
+
+A train ticket has an Aztec code about 4 cm wide, with up to 100 small squares a side. A page as wide as this screen leaves one or two pixels for a square, and no gate reads that. So `openflip-media` looks for the code on the page ([code.c](../native/media/code.c)), draws that part again much larger, and reads which squares are dark. It sends back only these. The shell draws each with the same whole number of pixels, with white around it.
+
+It finds Aztec and QR codes on the first four pages of a file, and then wherever you turn to. It doesn't know what a code says.
+
+What a ticket says comes from the words on the same page. The program sends each line with where it is and how high its letters are, in thousandths of the page's width. [ticket.c](../native/tools/ticket.c) in the shell knows an eTicket's layout and picks out the stations, times, seat and the rest. It takes them as plain text with a limit for each.
 
 ## Why it's a program of its own
 
@@ -113,6 +123,7 @@ make shots MEDIA=1 STATE_DIRECTORY=folder KEYS='tool=files =list ok =picture'
 | --- | --- |
 | Every kind of file, turning, zoom, pages, text and passwords | On a PC, in the confined program and in one with memory checks. The ARM build in an emulator too |
 | Damaged files | 16,000 changed copies of files of every kind, without a memory error. Earlier rounds had found two mistakes, both mended |
+| Codes | On a PC: 13 made-up tickets, Aztec and QR. Every code was found, and another program (zxing) read the same out of what the screen shows. No real ticket and no gate yet |
 | Files that ask for gigabytes, or never end | Refused, or stopped by the shell. The program never took more than 99 MB |
 | The filter | On an ARM kernel in QEMU: the program opens one file of every kind, and the kernel reports it as confined |
 | Lists, saving, deleting, a program that dies or hangs | The shell's side of the link, on a PC and on that ARM kernel |

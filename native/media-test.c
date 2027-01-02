@@ -1,12 +1,14 @@
 // Files over the made-up ones of media/fake.c, and how another tool
 // shows, keeps and chooses one.
 #include "test.h"
+#include "app.h"
 #include "media/fake.h"
 #include "media/play.h"
 #include "phone/fake.h"
 #include "settings.h"
 #include "spotify/fake.h"
 #include "spotify/spotify.h"
+#include "text.h"
 #include "tools/files-tool.h"
 #include <string.h>
 
@@ -366,6 +368,69 @@ static int64_t documents(struct phone *s, int64_t now)
     return now;
 }
 
+// The list in Trains has the documents with a code for a gate, and opens one as a pass: its code at full light, and
+// then what else it says.
+static int64_t tickets(struct phone *s, int64_t now)
+{
+    CHECK(os_open(s, tool_find("trains"), now));
+    press(s, "do", now);
+    CHECK(s->app[0] == &tickets_app);
+    frame(s, "tickets-searching", now += 1000);
+    for (int i = 0; i < 20; ++i) now = come(s, now);    // each page that it looks at is one more wait
+    frame(s, "tickets", now);
+    CHECK(!os_bright(s, now));
+    press(s, "o", now);
+    now = come(s, now);                     // what it says, and then its code
+    now = come(s, now);
+    frame(s, "ticket", now);
+    CHECK(view()->coded && view()->part.code && !strcmp(view()->part.path, "/phone/Documents/Train ticket.pdf"));
+    CHECK(os_bright(s, now) && !os_bright(s, now + 600000) && !os_key(s, HS_RIGHT, now) && !os_key(s, HS_LEFT, now));
+    press(s, "d", now);
+    frame(s, "ticket-details", now);
+    CHECK(!os_bright(s, now));
+    press(s, "ddddddd", now);
+    frame(s, "ticket-details-end", now);
+    CHECK(!os_key(s, HS_DOWN, now));
+    press(s, "b", now);
+    frame(s, "ticket-again", now);
+    CHECK(s->app[0] == &tickets_app && os_bright(s, now));
+    press(s, "<", now);                     // the PDF itself, and Back is the code again
+    now = come(s, now);
+    CHECK(s->app[1] == &tickets_app && !view()->part.code && !os_bright(s, now));
+    press(s, "b", now);
+    now = come(s, now);
+    CHECK(s->app[0] == &tickets_app && view()->coded && os_bright(s, now));
+    press(s, "b", now);
+    now = come(s, now);
+    press(s, ">", now);
+    frame(s, "ticket-delete", now);
+    press(s, "b", now);
+    now = come(s, now);
+    CHECK(media_listed() == MEDIA_DOCUMENT && !strcmp(media_file(0)->name, "Train ticket.pdf"));
+    press(s, "e", now);
+
+    // With more PDF files than it remembers it looks through the newest ones, and then it's done.
+    fake_media_letters = 90;
+    CHECK(os_open(s, tool_find("trains"), now));
+    press(s, "do", now);
+    char last[MEDIA_PATH] = "";
+    int waits = 0, after = 0;
+    for (; waits < 600 && after < 20; ++waits, now = come(s, now)) {
+        os_draw(s, now);
+        after = strcmp(last, view()->part.path) ? 0 : after + 1;
+        COPY(last, view()->part.path);
+    }
+    CHECK(waits < 600);
+    frame(s, "tickets-many", now);
+    press(s, "o", now);
+    now = come(s, come(s, now));
+    frame(s, "ticket-of-many", now);
+    CHECK(view()->coded && !strcmp(view()->part.path, "/phone/Documents/Train ticket.pdf"));
+    press(s, "e", now);
+    fake_media_letters = 0;
+    return now;
+}
+
 // What is in an archive opens like everything else, also another archive.
 static int64_t archive(struct phone *s, int64_t now)
 {
@@ -719,5 +784,6 @@ void media_test(void)
     now = pictures(&s, now);
     now = films(&s, now);
     now = sounds(&s, now);
-    documents(&s, now);
+    now = documents(&s, now);
+    tickets(&s, now);
 }

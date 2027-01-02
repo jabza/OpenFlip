@@ -1,6 +1,6 @@
 # Web tools and the browser host
 
-Uber, Maps and the other web tools are two programs that share one screen. The shell draws the title, the start screen, menus, questions and typing with the same kit as every native tool. A page reaches down to the end of the screen. The right softkey is the menu there and the left one goes to the page's main button, so their names are not on it. A map uses them for its zoom, so Maps keeps a bar that says so: `-` and `+` on the softkeys, and Places on OK. 5 moves it to where the phone is. Beside the steps of a way, OK shows one on the map and the right softkey is the menu (`bar` in [tools.json](../native/web/tools.json)). [The host](../native/web/tool-host.c) runs WPE WebKit and only hands over pictures of the page. There is no mouse pointer.
+Uber, Maps and the other web tools are two programs that share one screen. The shell draws the title, the start screen, menus, questions and typing with the same kit as every native tool. A page reaches down to the end of the screen. The right softkey is the menu there and the left one goes to the page's main button, so their names are not on it. A map uses them for its zoom, so Maps keeps a bar that says so: `-` and `+` on the softkeys, and Places on OK. 5 moves it to where the phone is. Beside the steps of a way, OK shows one on the map and the right softkey is the menu (`bar` in [tools.json](../native/web/tools.json)). [The host](../native/web/tool-host.c) runs WPE WebKit and only hands over pictures of the page. Keys move a highlight. There is no mouse pointer.
 
 The shell starts the host through a [systemd socket](../board/nokia-beatles/units/openflip-web.socket) when a web tool opens, and it ends with the tool. If the host crashes, hangs or runs out of memory, the shell says so and stays where it was.
 
@@ -12,6 +12,7 @@ The shell starts the host through a [systemd socket](../board/nokia-beatles/unit
 | --- | --- | --- |
 | Uber | Where to, Home, Work, the last two places, Your trips. Before all that, Sign in | Rides only, on `m.uber.com/go`. [The phone asks where from and where to](#where-from-and-where-to), and the site opens with both filled in. |
 | Maps | The map around the phone | [OpenStreetMap](https://www.openstreetmap.org/). OK opens its start screen: Find a place, Home, Work, the last two places, Nearby, Map. A place has a page with Show on map, Walk there, Drive there and Uber there. Ways start where the phone is, or where you say if it doesn't know. Nearby can look around another place as well. It knows no traffic, trains or buses. |
+| Trains | Where to, the last journeys, Tickets, Your account | [Southern's ticket site](https://ticket.southernrailway.com/), for trains in all of Great Britain. [Below](#trains-and-tickets). |
 | Wikipedia | Search articles, the last four, Today, Random | In the phone's language. |
 | YouTube | Search videos, the last four searches, Following, Watch later, History. Sign in in place of those three | Searching and watching need no account. [Its own style](#youtube). |
 | Claude | Ask Claude, Chats, Claude Code, Projects | `claude.ai` with your own account. Everything runs at Anthropic. [What to know](#claude). |
@@ -25,7 +26,31 @@ What a tool needs first is asked on the phone's own screens, so its page opens o
 
 [places.c](../native/tools/places.c) keeps Home, Work and the last six places once for every tool. A row that says Set asks for the place. Options changes or removes one, and **Sign out and clear** also takes the last places or articles. Nothing of this leaves the phone.
 
-An action in tools.json says what it asks for (`ask`): a `place`, what is `near`, an `article`, or `words`. Words come back on the start screen for next time, unless the action says `once`. [tool.h](../native/web/tool.h) lists the marks that its address may hold for the answer, such as `{tolat}`. A `way` is a row on the page of a place. An address with `{lat}`, `{lon}` or `{from}` in it starts somewhere, and the phone asks for that if it can't tell where it is. With `go`, a screen shows both places first. [address.h](../native/web/address.h) fills an address in, and encodes everything that comes from outside.
+An action in tools.json says what it asks for (`ask`): a `place`, what is `near`, an `article`, `words` or a `train`. `tickets` opens the phone's own list. Words come back on the start screen for next time, unless the action says `once`. [tool.h](../native/web/tool.h) lists the marks that its address may hold for the answer, such as `{tolat}`. A `way` is a row on the page of a place. An address with `{lat}`, `{lon}` or `{from}` in it starts somewhere, and the phone asks for that if it can't tell where it is. With `go`, a screen shows both places first. [address.h](../native/web/address.h) fills an address in, and encodes everything that comes from outside.
+
+### Trains and tickets
+
+![Choosing a station, the journey, its travellers, the saved tickets, a ticket's code and its details](images/trains.png)
+
+Every train company sells the tickets of all the others, at the same price. Trains opens Southern's site for that, because its address can hold the whole journey, it charges no booking fee and it takes PayPal. It also let this browser in without a check. Trainline, which this tool used before, wanted a slider dragged first, and several other companies' sites turned our computer away.
+
+**Where to** asks for everything that Southern's own form does, and its page opens on the trains. [trains.c](../native/tools/trains.c) has the station, the date and time, the way back, and who travels with which railcard. The first station that you choose stays as the start. Journeys you looked for are on the start screen, and one of them opens with today's date. The railcard and the number of travellers stay until you change them.
+
+The 2,594 stations are [in the phone](../native/stations-gb.h), busiest first, so choosing one needs no network. [stations.py](../scripts/stations.py) makes them from the Office of Rail and Road's table, which comes out once a year. "London (any station)" is there as well.
+
+OK on a price takes that train. Left of the price is what the journey is like, with platforms and stops, and right of it are the other fares. Then you choose how to get the ticket, and pay. An **eTicket** comes by mail as a PDF file. Southern has none for a journey across London or with a Travelcard. Those you collect at a machine.
+
+**PayPal** is chosen when the page for paying opens, because Southern then asks for no email address and no card number. PayPal opens [over the page](#a-window-over-the-page), and the eTicket goes to the address of your PayPal account. OK on the card takes that instead.
+
+Nothing of this buys anything. You press the buttons that do, on Southern's and PayPal's own pages.
+
+#### The ticket
+
+**Tickets** lists the PDF files on the phone and the card that have a code in them, the next journey first. A ticket that comes by mail gets there with **Save** in [Mail's viewer](media.md#use-it).
+
+OK shows one the way a phone's wallet does: from where to where and when, and under that the code, in sharp squares as wide as the screen and at full light for up to five minutes. Down shows the rest: coach and seat, who it is for, the kind of ticket, the route, each train, and the ticket's number. Left and Right go to the next ticket in the file, such as the way back. The left softkey opens the **PDF** itself on that page, for anybody who wants to see the real thing. All of it works without a network.
+
+[openflip-media](media.md#codes) finds the code and the words on the page, and [ticket.c](../native/tools/ticket.c) reads the journey out of those. What it doesn't find isn't shown. A file with a code that isn't such an eTicket shows the code below the file's own name.
 
 ### Looking something up
 
@@ -100,6 +125,8 @@ A script runs in the page itself, before the page's own. It has to leave the pag
 | Page | What is different |
 | --- | --- |
 | [Rides](../native/web/sites/m.uber.com.css) | No map, and [no code for it](../native/web/sites/m.uber.com.js). Four rides fit on the screen, where one or two did. The highlight starts on the ride that Uber suggests. Once you choose one, it goes to the button that asks for it. A second OK within 0.8 seconds does nothing there, so nobody orders a ride by pressing twice. |
+| [Trains](../native/web/sites/ticket.southernrailway.com.css) | Four on the screen, where one fitted, each with its times, price, length and changes, and the cheapest in yellow. A train is one step for the highlight, which [starts on the first price](../native/web/sites/ticket.southernrailway.com.js). [In the tool](../native/web/sites/ticket.southernrailway.com.tool.css) what the phone has asked for already is left out. |
+| Ways to get the ticket, and paying | All ways on one screen. What you pay for, PayPal, the card and the button to pay fit on the next one. Back leads to the trains, where Southern has its own form in between. |
 | [Signing in](../native/web/sites/auth.uber.com.css) | The form and its button fit on one screen. |
 | [Maps](../native/web/sites/www.openstreetmap.org.css) | The list of places above the map, and a way with its next steps. On the map, buttons to zoom, for the kind of map, for what its colours mean and for where the phone is. [In the tool](../native/web/sites/www.openstreetmap.org.tool.css) the phone has the search and the zoom, so the bar at the top and the other buttons go. |
 | [YouTube](../native/web/sites/m.youtube.com.css) | See below. |
@@ -176,6 +203,12 @@ An article has a link in every line, and Down went to each of them: 60 presses f
 A key looks at every link of a page. With the 3,900 of a long article that took 100 ms on a PC slowed down ten times. So the script remembers for five seconds what was more than three screens away, and a key takes 33 ms there.
 
 Wikipedia and Browser's search have a style for this screen. An article shows no numbers of footnotes, and the pictures in the box about a city or a person fit. They were cut off at the right edge. A search starts with its first result, without advertising, and each result is one stop instead of three. The search page's own style came from a second server, and the page stayed white until it was there. It is left out now, and so are the small pictures: one request instead of ten. A wide table moves sideways with 4 and 6.
+
+### Addresses for email
+
+In a web tool, an empty field for an email address starts with the one you last typed in such a field of any tool. Before the first time it is that of your first account in [Mail](mail.md). The tool's page gets it when a field opens within four seconds after you press OK. Writing there at once replaces it. **Sign out and clear** forgets the last one.
+
+Browser never fills one in and keeps none. A page there could open a field by itself after you press OK on something else, and learn your address.
 
 ### A window over the page
 
@@ -269,7 +302,7 @@ Of 2,653 requests that 15 sites made, the table blocks 966. Brave's [adblock-rus
 | Requests | 258 | 84 |
 | Memory of the whole browser at its peak | 422 MiB | 199 MiB |
 
-The phone allows a page 320 MiB and some compressed memory beside that. Trainline's site has fewer trackers: 70 requests and 321 MiB became 56 and 290.
+The phone allows a page 320 MiB and some compressed memory beside that. Trainline's site, which the phone's trains came from then, has fewer trackers: 70 requests and 321 MiB became 56 and 290.
 
 Some ads come from the site itself, or leave an empty box behind. The table also holds what the lists hide on single sites, and the host gives the page a style sheet with that when it opens. What they hide on every site stays out: 14,000 rules for each page would cost more than the boxes do. So a box with the word "Advertisement" can remain.
 
@@ -340,7 +373,7 @@ Shared workers, a site's own speed measurements and a layer for each scrolling b
 ## Tests
 
 ```sh
-make test                          # registry, host messages and rules, ad table, keypad highlight
+make test                          # registry, host messages and rules, ad table, keypad highlight, pages of sites
 python3 -B tests/web/tool-probe.py # the offline form's client
 python3 -B tests/web/keypad.py     # key, tap and text events, with the WPE headers
 ```
@@ -358,3 +391,5 @@ journalctl -f -o cat | grep OPENFLIP_WEB_DIARY
 ```
 
 [The host on a PC](../webkit/README.md#run-the-host-on-a-pc) opens real sites without a phone. In the ARM guest, `bash scripts/web-qemu.sh offline` opens a local form, types 19 and presses its button. The form adds 23 with WebAssembly and turns green for 42. The [saved Wikipedia page](../scripts/portal-snapshot.py) checks a large page without a network.
+
+The real host opened Southern's site on a PC on 2 January 2027, by keys: from the address that the phone makes, through trains, journeys and ways to get the ticket to the page for paying. Addresses with a return, a railcard and a child opened the right trains too. Pay with PayPal led to its page to sign in four times out of five, and Back to Southern's again. Once PayPal first wanted a slider dragged to show that a person is there. The phone has no way to do that, so then only the card or another try is left. This PC is in a data centre, which such checks trust less than a home or a phone. All processes together took 442 MB at their peak before PayPal and 505 MB with it. **Nobody signed in, paid or had a real ticket sent**, and paying by card wasn't tried. [Its test](../tests/web/trains.cjs) has the parts of those pages that our files rely on. The ticket's reader has only met made-up eTickets, and no gate has read a code from the screen yet. On the phone, booking is **not tested yet**, and neither is whether PayPal fits in its memory beside Southern.

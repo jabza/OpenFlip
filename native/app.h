@@ -24,6 +24,7 @@ struct app {
     int64_t (*next)(int64_t now); // Next redraw without a key, or APP_IDLE.
     bool (*typing)(void);       // While true a held digit arrives as HS_HOLD_n.
     void (*show)(const char *arg); // Where to start, from app_show(). After open.
+    bool (*bright)(int64_t now);   // While true the screen stays on, at full light.
 };
 
 // Open another app from key() or next(). Back returns to the caller as it was left.
@@ -35,4 +36,4 @@ void app_show(const char *tool, const char *arg);
 extern const struct app notices_app, settings_app, hue_app;
 extern const struct app phone_app, messages_app, contacts_app, mail_app;
 extern const struct app clock_app, timer_app, calendar_app, calculator_app;
-extern const struct app files_app, spotify_app;
+extern const struct app files_app, spotify_app, tickets_app;

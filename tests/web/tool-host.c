@@ -23,12 +23,19 @@ static ssize_t try_send(int fd, const struct msghdr *packet, int flags)
 #include <assert.h>
 #include <stdio.h>
 
+// native/when.c has the phone's languages as well. native/trains-test.c looks at the dates.
+struct tm when_date(int number)
+{
+    (void)number;
+    return (struct tm){ .tm_year = 127, .tm_mday = 2 };
+}
+
 // A place becomes text in an address, and can't add anything else to it.
 static void addresses(void)
 {
     char url[WEB_URL_MAX];
     struct spot at = { 51.508, -0.1276, "", "" };
-    struct address_fill with = { "fr", "\"Heroes\" (album)/2", &at, &at };
+    struct address_fill with = { .language = "fr", .text = "\"Heroes\" (album)/2", .here = &at, .to = &at };
     assert(address_fill(url, sizeof url, "https://{lang}.wikipedia.org/wiki/{text}", &with));
     assert(!strcmp(url, "https://fr.wikipedia.org/wiki/%22Heroes%22%20%28album%29%2F2"));
     strcpy(at.name, "Caf\u00e9 \"A\"");
@@ -224,8 +231,12 @@ static void policies(void)
             const struct web_action *a = &profile->actions[j];
             char url[WEB_URL_MAX];
             static const struct spot from = { 51.5, -0.1, "", "2 \"High\" Street\\" }, to = { -33.9, 151.2, "Caf\u00e9 & #1", "?" };
-            const struct address_fill with = { "de", "A/B?c=d&\"e\" f", &from, &to };
+            static const struct journey there = { .from = "YRK", .to = "LDS", .who = { .adults = 4, .children = 5, .cards = 9, .card = "NEW" } };
+            const struct address_fill with = { "de", "A/B?c=d&\"e\" f", &from, &to, &there };
+            assert(!a->url == (a->ask == WEB_TICKETS) && !a->back == (a->ask != WEB_TRAIN));
+            if (!a->url) continue;
             assert(address_fill(url, sizeof url, a->url, &with) && allowed(url) && !strpbrk(url, "{}\" \\"));
+            assert(!a->back || (address_fill(url, sizeof url, a->back, &with) && allowed(url) && !strpbrk(url, "{}\" \\")));
             assert(!a->here || (profile->location && address_fill(url, sizeof url, a->here, &with) && allowed(url) && !strpbrk(url, "{}\" \\")));
             assert(!a->here || !address_fill(url, 60, a->here, &with));
             assert(!a->go || (a->start && a->ask == WEB_PLACE));
