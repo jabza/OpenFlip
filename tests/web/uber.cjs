@@ -200,7 +200,8 @@ const html = body => ({ contentType: 'text/html', body: `<!DOCTYPE html><meta ch
   assert.equal(await says('WaitingForPickup', { ...ends, driver, vehicle, eta: 4 }), 'coming 4\nAB12 CDE · Grey Toyota Prius');
   assert.equal(await says('WaitingForPickup', { ...ends, driver, vehicle: { ...vehicle, description: 'grey Toyota' }, eta: null }), 'coming -1\nAB12 CDE · grey Toyota');
   assert.equal(await says('WaitingForPickup', { ...ends, driver: { ...driver, status: 'Arrived' }, vehicle, eta: 1 }), 'here -1\nAB12 CDE · Grey Toyota Prius');
-  assert.equal(await says('ArrivingAtPickup', { ...ends, driver, vehicle, eta: 1 }), 'here -1\nAB12 CDE · Grey Toyota Prius');
+  assert.equal(await says('ArrivingAtPickup', { ...ends, driver, vehicle, eta: 1 }), 'coming 1\nAB12 CDE · Grey Toyota Prius');
+  assert.equal(await says('ArrivingAtPickup', { ...ends, driver: { ...driver, status: 'Arrived' }, vehicle, eta: 1 }), 'here -1\nAB12 CDE · Grey Toyota Prius');
   assert.equal(await says('OnTrip', { ...ends, driver: { ...driver, status: 'Arrived' }, vehicle, etaToDestination: 1490 }), 'riding 25\nManchester Airport');
   assert.equal(await says('OnTrip', { waypoints: [{ type: 'Dropoff', title: 'é'.repeat(60) }] }), 'riding -1\n' + 'é'.repeat(39));
 

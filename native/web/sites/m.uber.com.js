@@ -179,7 +179,8 @@
   switches.observe(document, { childList: true, subtree: true });
   addEventListener("DOMContentLoaded", () => switches.disconnect());
   // What the phone says about a ride while it goes on: see "While a ride goes on" in docs/web-tool-host.md.
-  const STAGES = { Dispatching: "search", WaitingForPickup: "coming", ArrivingAtPickup: "here", OnTrip: "riding" }, LIVE = "data-openflip-live";
+  // A car is here once Uber's own title says so, which goes by the driver. ArrivingAtPickup can still have minutes to go.
+  const STAGES = { Dispatching: "search", WaitingForPickup: "coming", ArrivingAtPickup: "coming", OnTrip: "riding" }, LIVE = "data-openflip-live";
   let riding = false, answered = 0;
   const report = status => {
     if (!status?.clientStatus) return;
