@@ -16,6 +16,11 @@ void spots_forget(void);                     // the last ones. Home and Work sta
 double spot_metres(double latitude, double longitude);
 // "350 m" or "1.2 km". Empty if the phone doesn't know.
 void spot_distance(char *out, int size, double latitude, double longitude);
+double spot_apart(const struct spot *a, const struct spot *b);  // in metres, straight
+void spot_length(char *out, int size, double metres);           // as spot_distance writes it
+// Roughly where the owner is, to look for a name there first: where the phone was last, one of their places, or
+// the city of the clock. False if nothing tells.
+bool spot_region(double *latitude, double *longitude);
 
 // The page of a place. Go gets the row that was chosen, and opens something.
 void spot_open(const struct spot *s, const char *const *rows, int count, void (*go)(const struct spot *s, int row));

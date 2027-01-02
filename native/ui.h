@@ -45,6 +45,7 @@ void ui_note(const char *text);      // A short remark over the end of the page
 // key always acts on the selection. NULL leaves a place empty. "+" and "-" at the
 // sides are drawn as signs.
 void ui_keys(const char *left, const char *centre, const char *right);
+void ui_keys_around(const char *left, const char *text, const char *right); // The text is no key, and is shown as it is
 #define UI_ERASE "\b"                // The sign for the last letter or digit, unlike Delete
 
 // One line, cut with an ellipsis. Returns the y below it.

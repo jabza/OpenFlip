@@ -48,6 +48,12 @@ static const struct zone *zone_of(int id)
     return first;
 }
 void home_zone(int id) { zone_set(zone_of(id)->rule, zone_of(id)->name); }
+bool home_zone_place(int id, double *latitude, double *longitude)
+{
+    *latitude = zone_of(id)->north / 100.0;
+    *longitude = zone_of(id)->east / 100.0;
+    return zone_of(id)->north || zone_of(id)->east;
+}
 const char *home_zone_city(int id) { return T(zone_of(id)->city); }
 const char *home_zone_rule(int id) { return zone_of(id)->rule; }
 const char *home_zone_name(int id) { return zone_of(id)->name; }

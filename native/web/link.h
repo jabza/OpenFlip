@@ -45,6 +45,10 @@
 //                  table of them
 //   b N            1 while a map fills the page, for a tool with a bar
 //   h N            1 if the page doesn't react to keys, 0 if it does again
+//   c N            1 while the site checks the browser before it lets anybody in
+//   n 1TEXT, n 0   the page has come without what it's for, such as rides, and no longer
+//                  so. The site's own words on it are a title and then lines, or nothing
+//   i N            1 if somebody is signed in to the tool's site, 0 if nobody is
 #pragma once
 #include <stdbool.h>
 #include <stddef.h>

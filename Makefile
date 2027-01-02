@@ -89,6 +89,7 @@ test:
 	node tests/web/sites.cjs
 	node tests/web/consent.cjs
 	node tests/web/uber.cjs
+	node tests/web/youtube.cjs
 
 # The same shell for the PC. Needs only a C compiler, CMake and libsystemd.
 .PHONY: pc shots
