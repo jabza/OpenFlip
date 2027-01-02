@@ -20,6 +20,9 @@ with tempfile.TemporaryDirectory(prefix="openflip-tool-host-") as tmp:
     subprocess.run(["cc", "-std=c11", "-O1", "-g", "-Wall", "-Wextra", "-Werror", "-fsanitize=address,undefined",
                     repo / "tests/web/film.c", repo / "native/web/film.c", "-lm", "-o", target], check=True)
     subprocess.run([target, tmp], check=True, timeout=10)
+    subprocess.run(["cc", "-std=c11", "-O1", "-g", "-Wall", "-Wextra", "-Werror", "-fsanitize=address,undefined",
+                    repo / "tests/web/glide.c", "-lm", "-o", target], check=True)
+    subprocess.run([target], check=True, timeout=30)
     if shutil.which("arm-linux-gnueabihf-gcc") and shutil.which("qemu-arm"):
         subprocess.run(["arm-linux-gnueabihf-gcc", "-std=c11", "-Os", "-static", "-mcpu=cortex-a7", "-mfpu=neon-vfpv4", "-mfloat-abi=hard",
                         "-mthumb", "-Wall", "-Wextra", "-Werror", repo / "tests/web/film.c", repo / "native/web/film.c", "-lm",
