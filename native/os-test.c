@@ -174,9 +174,7 @@ static void home(void)
     s.closed = true;
     CHECK(os_key(&s, HS_TORCH, 6000) && !fake_device.torch && s.closed);
     s.closed = false;
-    CHECK(os_open(&s, tool_find("torch"), 7000) && fake_device.torch == 1);
-    frame(&s, "torch", 7000);
-    CHECK(os_key(&s, HS_OK, 7100) && !fake_device.torch && os_key(&s, HS_END, 8000) && s.page == HOME);
+    CHECK(tool_find("torch") < 0); // So it needs no tool
 
     // The envelope opens Messages from Home and Tools. In a tool it would lose what isn't saved.
     CHECK(os_key(&s, HS_MESSAGES, 8100) && s.page == APP && !os_key(&s, HS_MESSAGES, 8200));
@@ -742,7 +740,7 @@ static void first_start(void)
     press(&s, "d", now);
     frame(&s, "guide-german", now);
     CHECK(!strcmp(T("Back"), "Zur\u00fcck"));
-    press(&s, "uo", now);
+    press(&s, "u>", now);
     frame(&s, "guide-mobile", now);
     press(&s, "c1", now); // A call is possible all the time. It comes back here.
     os_key(&s, HS_END, now);
@@ -753,23 +751,36 @@ static void first_start(void)
     press(&s, "o12345678o", now);
     now = wait_ms(&s, now + 5000, 2000); // Joined, it goes back by itself
     frame(&s, "guide-wifi-on", now);
-    press(&s, "o", now);
-    frame(&s, "guide-city", now);
     press(&s, ">", now);
-    frame(&s, "guide-cities", now);
-    press(&s, "dobo", now);
-    frame(&s, "guide-city-chosen", now);
+    frame(&s, "guide-city", now);
     press(&s, "o", now);
+    frame(&s, "guide-cities", now);
+    press(&s, "dob>", now);
+    frame(&s, "guide-city-chosen", now);
+    press(&s, ">", now);
     frame(&s, "guide-pin", now);
     press(&s, "o", now);
     frame(&s, "guide-new-pin", now);
-    press(&s, "1234o1234o", now);
+    press(&s, "1234", now);
+    frame(&s, "guide-pin-typed", now);
+    press(&s, "o1234o", now);
     frame(&s, "guide-ready", now);
     os_key(&s, HS_END, now); // Not over yet
     CHECK(lock_enabled() && !setting(SET_guided));
-    press(&s, "o", now);
+    press(&s, ">", now);
     CHECK(setting(SET_guided) && s.page == HOME);
     lock_clear();
+    settings_reset();
+    // The right softkey alone leads through it, and changes nothing.
+    phone_radio(false);
+    os_wake(&s);
+    press(&s, ">>>>>", now);
+    CHECK(!setting(SET_guided) && s.page != HOME);
+    press(&s, ">", now);
+    struct phone_status line;
+    phone_status(&line);
+    CHECK(setting(SET_guided) && s.page == HOME && !line.radio && !lock_enabled());
+    phone_radio(true);
     settings_reset();
     puts("OPENFLIP_GUIDE_OK");
 }
