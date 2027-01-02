@@ -351,6 +351,14 @@ static struct web_keypad keypad;
 static guint slow_timer, input_watch, budget_timer, field_timer;
 static int filled = -1;                 // what the shell was told last: a map fills the page
 static WebKitBackForwardListItem *first; // where the tool opened this page
+// A page may open a window, which is `web` then. The page goes on below it, out of sight.
+static struct {
+    WebKitWebView *view;
+    WebKitBackForwardListItem *first;
+    gint64 opened;
+    uint16_t *picture;      // the last one that it drew, in rows. It only draws again when something changes
+    int rows;
+} below;
 
 // Only the GLib thread that owns the shell socket can signal liveness.
 // A network wait or an idle screen should not require a fresh frame.
@@ -380,6 +388,12 @@ static struct {
     char *site;                 // the page's, as it is hidden now
     WebKitUserStyleSheet *sheet;
 } blocker = { .told = -1 };
+
+static char *site_of(const char *uri)
+{
+    g_autoptr(GUri) parsed = g_uri_parse(uri, SOUP_HTTP_URI_FLAGS, NULL);
+    return g_strdup(parsed ? g_uri_get_host(parsed) : NULL);
+}
 
 static char *owned_site(const char *uri)
 {
@@ -585,8 +599,9 @@ static void tell_page(void)
         int now_on = site && blocks(site);
         if (now_on != blocker.told) tell(g_strdup_printf("j%d", blocker.told = now_on));
     }
-    g_autofree char *cut = title ? g_utf8_substring(title, 0, MIN(g_utf8_strlen(title, -1), 120)) : NULL;
-    tell(g_strdup_printf("u%d%d\n%s\n%s", now != first && webkit_web_view_can_go_back(web),
+    // In a window somebody may type a password or pay, so it's headed by its real address. Back closes it.
+    g_autofree char *cut = below.view ? site_of(uri) : title ? g_utf8_substring(title, 0, MIN(g_utf8_strlen(title, -1), 120)) : NULL;
+    tell(g_strdup_printf("u%d%d\n%s\n%s", below.view || (now != first && webkit_web_view_can_go_back(web)),
                          webkit_web_view_can_go_forward(web), uri, cut ? cut : ""));
 }
 
@@ -786,7 +801,7 @@ static gboolean check_budget(gpointer unused)
     return G_SOURCE_REMOVE;
 }
 
-static void film_want(void);
+static void film_want(void), picture_back(void);
 static void show(bool visible)
 {
     if (hidden == !visible) return;
@@ -796,6 +811,7 @@ static void show(bool visible)
     webkit_web_view_set_is_muted(web, hidden);
 #endif
     wpe_view_set_visible(surface(), visible);
+    picture_back();
     film_want();
     g_clear_handle_id(&budget_timer, g_source_remove);
     if (hidden) budget_timer = g_timeout_add_seconds(3, check_budget, NULL);
@@ -863,9 +879,14 @@ static void code_gone(void)
     code_open = false;
 }
 
+static void close_window(void);
 static bool perform(const char *word)
 {
-    if (!strcmp(word, "back")) webkit_web_view_go_back(web);
+    if (!strcmp(word, "back")) {
+        WebKitBackForwardListItem *now = webkit_back_forward_list_get_current_item(webkit_web_view_get_back_forward_list(web));
+        if (below.view && (now == first || !webkit_web_view_can_go_back(web))) close_window();
+        else webkit_web_view_go_back(web);
+    }
     else if (!strcmp(word, "forward")) webkit_web_view_go_forward(web);
     else if (!strcmp(word, "reload")) webkit_web_view_reload(web);
     else if (!strcmp(word, "stop")) webkit_web_view_stop_loading(web);
@@ -877,6 +898,7 @@ static bool perform(const char *word)
     else if (!strcmp(word, "subtitles"))
         webkit_web_view_evaluate_javascript(web, "openflipFilm.subtitles()", -1, WORLD, NULL, NULL, NULL, NULL);
     else if (!strcmp(word, "clear")) {
+        close_window();
         committed = painted = false;
         webkit_web_view_load_html(web, "", NULL);
         webkit_website_data_manager_clear(
@@ -963,6 +985,7 @@ static bool command(const char *text)
     if (strchr("ovzd", *text)) shown_rows = 0;
     switch (*text) {
     case 'o':
+        close_window();
         g_clear_object(&first);
         painted = false;
         filled = -1;
@@ -1066,7 +1089,7 @@ static gboolean step_late(gpointer unused)
 static void responsive(GObject *view, GParamSpec *property, gpointer data)
 {
     (void)property; (void)data;
-    tell_hung(!webkit_web_view_get_is_web_process_responsive(WEBKIT_WEB_VIEW(view)));
+    if (view == G_OBJECT(web)) tell_hung(!webkit_web_view_get_is_web_process_responsive(WEBKIT_WEB_VIEW(view)));
 }
 
 // A tool with a bar says what its keys do, which depends on what the page shows.
@@ -1324,6 +1347,7 @@ static void progress(WebKitWebView *view, GParamSpec *property, gpointer data)
 {
     (void)property; (void)data;
     static int told = -1;
+    if (view != web) return;
     if (ahead.quiet) { told = -1; return; }
     int percent = webkit_web_view_is_loading(view) ? MIN((int)(webkit_web_view_get_estimated_load_progress(view) * 100), 99) : 100;
     if (percent == told || (percent < 100 && percent > told && percent - told < 5)) return;
@@ -1334,12 +1358,13 @@ static void progress(WebKitWebView *view, GParamSpec *property, gpointer data)
 static void playing(WebKitWebView *view, GParamSpec *property, gpointer data)
 {
     (void)property; (void)data;
-    tell(g_strdup_printf("m%d", webkit_web_view_is_playing_audio(view)));
+    if (view == web) tell(g_strdup_printf("m%d", webkit_web_view_is_playing_audio(view)));
 }
 
 static void changed(WebKitWebView *view, GParamSpec *property, gpointer data)
 {
-    (void)view; (void)property; (void)data;
+    (void)property; (void)data;
+    if (view != web) return;
     look_soon(6);
     tell_page();
 }
@@ -1397,7 +1422,8 @@ static void leave_gpu(void)
 
 static void rendered(WPEView *view, WPEBuffer *buffer, gpointer data)
 {
-    (void)view; (void)data;
+    (void)view;
+    if (data != web) return;
     int w = wpe_buffer_get_width(buffer), h = wpe_buffer_get_height(buffer);
     if (w != web_width(height) || h != height || hidden || ahead.quiet) return;
     static uint8_t clear[WEB_PIXELS];
@@ -1553,6 +1579,8 @@ static gboolean present_held(gpointer view)
 static gboolean present_paced(WPEView *view, WPEBuffer *buffer, const WPERectangle *damage,
                               guint count, GError **error)
 {
+    // One from the page below a window, which drew it before it was hidden
+    if (view != surface()) return present(view, buffer, damage, count, error);
     gint64 now = g_get_monotonic_time(), wait = presented + frame_gap(now) - now;
     if (wait <= 0 && !pace_timer) {
         presented = now;
@@ -1630,15 +1658,16 @@ static void account(GObject *view, GAsyncResult *result, gpointer data)
 static gboolean decide(WebKitWebView *view, WebKitPolicyDecision *decision,
                        WebKitPolicyDecisionType type, gpointer data)
 {
-    (void)view; (void)data;
-    bool use = false;
+    (void)data;
+    bool use = false, front = view == web;
     if (type == WEBKIT_POLICY_DECISION_TYPE_RESPONSE) {
         WebKitResponsePolicyDecision *response = WEBKIT_RESPONSE_POLICY_DECISION(decision);
         const char *uri = webkit_uri_request_get_uri(webkit_response_policy_decision_get_request(response));
         bool top = webkit_response_policy_decision_is_main_frame_main_resource(response);
         bool readable = webkit_response_policy_decision_is_mime_type_supported(response);
         use = readable && (!top || allowed(uri));
-        if (top && !allowed(uri)) offer(uri);
+        if (!front) ;                   // the page below a window only goes where it may
+        else if (top && !allowed(uri)) offer(uri);
         else if (top && !readable) problem('k', NULL);
         else if (top && !plain && plain_page(uri)) {
             // From the sign-in back to the tool's own page
@@ -1656,15 +1685,17 @@ static gboolean decide(WebKitWebView *view, WebKitPolicyDecision *decision,
         const char *uri = webkit_uri_request_get_uri(webkit_navigation_action_get_request(action));
         bool gesture = webkit_navigation_action_is_user_gesture(action);
         if (type == WEBKIT_POLICY_DECISION_TYPE_NEW_WINDOW_ACTION) {
-            // There is one view. Follow a link here rather than dropping it.
-            if (online() && gesture) follow(uri);
-        } else if (plain && !plain_page(uri) && g_str_has_prefix(uri, profile->plain)) page_load(uri);      // to the sign-in
+            // Links go on here. A form that wants a window gets one, or what it sends would be lost.
+            if (front && !below.view && !g_strcmp0(webkit_uri_request_get_http_method(webkit_navigation_action_get_request(action)), "POST"))
+                use = gesture && allowed(uri);
+            else if (front && online() && gesture) follow(uri);
+        } else if (front && plain && !plain_page(uri) && g_str_has_prefix(uri, profile->plain)) page_load(uri);      // to the sign-in
         else if (allowed(uri)) use = true;
         else if (!online()) use = false;
         else if (local_frame(uri)) use = true;
         else if (webkit_navigation_action_get_navigation_type(action) == WEBKIT_NAVIGATION_TYPE_LINK_CLICKED ||
                  g_str_has_prefix(uri, "http://")) {
-            if (gesture || profile == &browser) follow(uri);
+            if (front && (gesture || profile == &browser)) follow(uri);
         } else
             // Sign-in checks and payment forms live in frames from other
             // sites. The response tells a frame from the page itself.
@@ -1693,6 +1724,7 @@ static void loaded(WebKitWebView *view, WebKitLoadEvent event, gpointer data)
     (void)data;
     const char *uri = webkit_web_view_get_uri(view);
     bool blank = !g_strcmp0(uri, "about:blank");
+    if (view != web) return;        // the page below a window
     if (event == WEBKIT_LOAD_STARTED) {
         keypad = (struct web_keypad){0};
         committed = false;
@@ -1711,7 +1743,8 @@ static void loaded(WebKitWebView *view, WebKitLoadEvent event, gpointer data)
         hide_ads(uri);
         film_end();
         code_gone();
-        if (!first) g_set_object(&first, webkit_back_forward_list_get_current_item(webkit_web_view_get_back_forward_list(view)));
+        // Where a window goes by itself, before its owner does anything, is where it begins.
+        if (!first || (below.view && touched < below.opened)) g_set_object(&first, webkit_back_forward_list_get_current_item(webkit_web_view_get_back_forward_list(view)));
         tell_page();
     } else if (event == WEBKIT_LOAD_FINISHED) {
         look_soon(6);
@@ -1724,34 +1757,109 @@ static void loaded(WebKitWebView *view, WebKitLoadEvent event, gpointer data)
     }
 }
 
+static void picture_back(void)
+{
+    if (!below.picture || below.view || hidden) return;
+    if (below.rows == height && !painted) {
+        memcpy(frame, below.picture, sizeof frame);
+        memcpy(shown_frame, frame, sizeof frame);
+        painted = true;
+        shown_rows = film_page = height;
+        publish(STDIN_FILENO, height);
+    }
+    g_clear_pointer(&below.picture, g_free);
+}
+
+// Puts the other view in front, without anything that was only about the one before.
+static void bring(WebKitWebView *view)
+{
+    double zoom = webkit_web_view_get_zoom_level(web);
+    answer(-1);
+    film_end();
+    code_gone();
+    g_clear_handle_id(&slow_timer, g_source_remove);
+    // WebKit draws no more in a view until its last picture was taken.
+    if (pace_timer) {
+        g_source_remove(pace_timer);
+        present_held(surface());
+    }
+    if (keypad.field) unfocused(NULL);
+    keypad = (struct web_keypad){0};
+    wpe_view_set_visible(surface(), FALSE);
+    web = view;
+    painted = false;
+    shown_rows = 0;
+    filled = -1;
+    webkit_web_view_set_zoom_level(web, zoom);
+    wpe_toplevel_resize(wpe_view_get_toplevel(surface()), web_width(height), height);
+    wpe_view_set_visible(surface(), !hidden);
+}
+
+static void close_window(void)
+{
+    if (!below.view) return;
+    WebKitWebView *window = web;
+    g_signal_handlers_disconnect_by_data(surface(), window);
+    g_signal_handlers_disconnect_by_data(window, &profile);
+    bring(g_steal_pointer(&below.view));
+    g_clear_object(&first);
+    first = g_steal_pointer(&below.first);
+    committed = !page_empty();
+    hide_ads(webkit_web_view_get_uri(web));
+    progress(web, NULL, NULL);
+    tell_page();
+    picture_back();
+    // It may be one of its own signals that ends it. The page below then hears that its window is closed.
+    g_idle_add_once(g_object_unref, window);
+}
+
+static void window_closed(WebKitWebView *view, gpointer data)
+{
+    (void)data;
+    if (below.view && view == web) close_window();
+}
+
+// So that the shell shows the page below with what went wrong, which is where another try begins.
+static bool window_failed(void)
+{
+    bool window = below.view;
+    close_window();
+    return window;
+}
+
 static gboolean load_failed(WebKitWebView *view, WebKitLoadEvent event, const char *uri,
                             GError *error, gpointer data)
 {
-    (void)view; (void)data;
+    (void)data;
     // What is on the screen already stays. A film with an address of its own gets here while it plays, when
     // its player takes over from the page that loads it.
-    if (event == WEBKIT_LOAD_COMMITTED) return TRUE;
+    if (event == WEBKIT_LOAD_COMMITTED || view != web) return TRUE;
     if (g_error_matches(error, WEBKIT_NETWORK_ERROR, WEBKIT_NETWORK_ERROR_CANCELLED) ||
         g_error_matches(error, WEBKIT_POLICY_ERROR, WEBKIT_POLICY_ERROR_FRAME_LOAD_INTERRUPTED_BY_POLICY_CHANGE)) {
         g_clear_handle_id(&slow_timer, g_source_remove);
         return TRUE;
     }
     if (!online()) stop(true);
-    else problem(error->domain == G_RESOLVER_ERROR ? 'd' : 'n', uri);
+    else problem(error->domain == G_RESOLVER_ERROR ? 'd' : 'n', window_failed() ? NULL : uri);
     return TRUE;
 }
 
 static gboolean tls_failed(WebKitWebView *view, const char *uri, GTlsCertificate *certificate,
                            GTlsCertificateFlags errors, gpointer data)
 {
-    (void)view; (void)certificate; (void)data;
-    problem(errors & (G_TLS_CERTIFICATE_EXPIRED | G_TLS_CERTIFICATE_NOT_ACTIVATED) ? 'c' : 's', uri);
+    (void)certificate; (void)data;
+    if (view != web) return TRUE;
+    problem(errors & (G_TLS_CERTIFICATE_EXPIRED | G_TLS_CERTIFICATE_NOT_ACTIVATED) ? 'c' : 's', window_failed() ? NULL : uri);
     return TRUE;
 }
 
 static void terminated(WebKitWebView *view, WebKitWebProcessTerminationReason reason, gpointer data)
 {
-    (void)view; (void)data;
+    (void)data;
+    // A window shares the page's process as a rule, and then the page reports it too.
+    bool window = below.view && view == web;
+    close_window();
+    if (window) return;
     keypad = (struct web_keypad){0};
     film_end();
     answer(-1);
@@ -1760,17 +1868,47 @@ static void terminated(WebKitWebView *view, WebKitWebProcessTerminationReason re
     else problem(reason == WEBKIT_WEB_PROCESS_EXCEEDED_MEMORY_LIMIT ? 'm' : 'e', NULL);
 }
 
-static gboolean full_screen(WebKitWebView *view, gpointer entering)
+static gboolean full_screen(WebKitWebView *view, gpointer data)
 {
-    (void)view;
-    tell(g_strdup(!GPOINTER_TO_INT(entering) ? "f0" : film_wide ? "f2" : "f1"));
+    (void)data;
+    if (view == web) tell(g_strdup(film_wide ? "f2" : "f1"));
     return FALSE;
 }
 
-static WebKitWebView *deny_window(WebKitWebView *view, WebKitNavigationAction *action, gpointer data)
+static gboolean small_screen(WebKitWebView *view, gpointer data)
 {
-    (void)view; (void)action; (void)data;
-    return NULL;
+    (void)data;
+    if (view == web) tell(g_strdup("f0"));
+    return FALSE;
+}
+
+static void follow_view(WebKitWebView *view);
+
+// Shops open PayPal in a window of its own and talk with it until somebody has paid. Only a press of the owner's
+// opens one, there is one at a time, and it may go where the page may.
+static WebKitWebView *open_window(WebKitWebView *view, WebKitNavigationAction *action, gpointer data)
+{
+    (void)data;
+    const char *uri = webkit_uri_request_get_uri(webkit_navigation_action_get_request(action));
+    bool blank = !uri || !*uri || !strcmp(uri, "about:blank");
+    if (!online() || hidden || view != web || !webkit_navigation_action_is_user_gesture(action)) return NULL;
+    if (below.view || !(blank || allowed(uri))) {
+        if (!blank) follow(uri);
+        return NULL;
+    }
+    WebKitWebView *window = g_object_new(WEBKIT_TYPE_WEB_VIEW, "related-view", view, "settings", webkit_web_view_get_settings(view),
+                                         "user-content-manager", webkit_web_view_get_user_content_manager(view), NULL);
+    follow_view(window);
+    below.first = g_steal_pointer(&first);
+    below.opened = g_get_monotonic_time();
+    below.view = view;
+    g_free(below.picture);
+    below.picture = g_memdup2(shown_frame, sizeof shown_frame);
+    below.rows = shown_rows;
+    bring(window);
+    committed = false;
+    wait_for_answer();
+    return window;
 }
 
 static WebKitPermissionRequest *locating;
@@ -1906,6 +2044,36 @@ static gboolean deny_notification(WebKitWebView *view, WebKitNotification *notif
 {
     (void)view; (void)notification; (void)data;
     return TRUE;
+}
+
+// What both the page and a window that it opens need
+static void follow_view(WebKitWebView *view)
+{
+    g_autoptr(WebKitInputMethodContext) im = g_object_new(keypad_input_get_type(), NULL);
+    webkit_web_view_set_input_method_context(view, im);
+    g_signal_connect(webkit_web_view_get_wpe_view(view), "buffer-rendered", G_CALLBACK(rendered), view);
+    g_signal_connect(view, "decide-policy", G_CALLBACK(decide), &profile);
+    g_signal_connect(view, "load-changed", G_CALLBACK(loaded), &profile);
+    g_signal_connect(view, "notify::estimated-load-progress", G_CALLBACK(progress), &profile);
+    g_signal_connect(view, "notify::is-loading", G_CALLBACK(progress), &profile);
+    g_signal_connect(view, "notify::is-playing-audio", G_CALLBACK(playing), &profile);
+    g_signal_connect(view, "notify::is-web-process-responsive", G_CALLBACK(responsive), &profile);
+    g_signal_connect(view, "notify::uri", G_CALLBACK(changed), &profile);
+    g_signal_connect(view, "notify::title", G_CALLBACK(changed), &profile);
+    g_signal_connect(view, "enter-fullscreen", G_CALLBACK(full_screen), &profile);
+    g_signal_connect(view, "leave-fullscreen", G_CALLBACK(small_screen), &profile);
+    g_signal_connect(view, "close", G_CALLBACK(window_closed), &profile);
+    g_signal_connect(view, "load-failed", G_CALLBACK(load_failed), &profile);
+    g_signal_connect(view, "load-failed-with-tls-errors", G_CALLBACK(tls_failed), &profile);
+    g_signal_connect(view, "web-process-terminated", G_CALLBACK(terminated), &profile);
+    g_signal_connect(view, "create", G_CALLBACK(open_window), &profile);
+    g_signal_connect(view, "permission-request", G_CALLBACK(permission), &profile);
+    g_signal_connect(view, "query-permission-state", G_CALLBACK(permission_query), &profile);
+    g_signal_connect(view, "authenticate", G_CALLBACK(deny_auth), &profile);
+    g_signal_connect(view, "run-file-chooser", G_CALLBACK(deny_file), &profile);
+    g_signal_connect(view, "script-dialog", G_CALLBACK(script_dialog), &profile);
+    g_signal_connect(view, "show-option-menu", G_CALLBACK(show_options), &profile);
+    g_signal_connect(view, "show-notification", G_CALLBACK(deny_notification), &profile);
 }
 
 // One web service owns about 250 MB. Let each page tidy up well before that,
@@ -2097,33 +2265,10 @@ int main(int argc, char **argv)
     WPEViewClass *view_class = WPE_VIEW_GET_CLASS(surface);
     present = view_class->render_buffer;
     view_class->render_buffer = present_paced;
-    g_autoptr(WebKitInputMethodContext) im = g_object_new(keypad_input_get_type(), NULL);
-    webkit_web_view_set_input_method_context(view, im);
 
     loop = g_main_loop_new(NULL, FALSE);
     guint guard = guarded ? g_timeout_add((guint)CLAMP(interval / 3000, 1, G_MAXUINT), heartbeat, NULL) : 0;
-    g_signal_connect(surface, "buffer-rendered", G_CALLBACK(rendered), view);
-    g_signal_connect(view, "decide-policy", G_CALLBACK(decide), &profile);
-    g_signal_connect(view, "load-changed", G_CALLBACK(loaded), &profile);
-    g_signal_connect(view, "notify::estimated-load-progress", G_CALLBACK(progress), &profile);
-    g_signal_connect(view, "notify::is-loading", G_CALLBACK(progress), &profile);
-    g_signal_connect(view, "notify::is-playing-audio", G_CALLBACK(playing), &profile);
-    g_signal_connect(view, "notify::is-web-process-responsive", G_CALLBACK(responsive), NULL);
-    g_signal_connect(view, "notify::uri", G_CALLBACK(changed), &profile);
-    g_signal_connect(view, "notify::title", G_CALLBACK(changed), &profile);
-    g_signal_connect(view, "enter-fullscreen", G_CALLBACK(full_screen), GINT_TO_POINTER(1));
-    g_signal_connect(view, "leave-fullscreen", G_CALLBACK(full_screen), GINT_TO_POINTER(0));
-    g_signal_connect(view, "load-failed", G_CALLBACK(load_failed), &profile);
-    g_signal_connect(view, "load-failed-with-tls-errors", G_CALLBACK(tls_failed), &profile);
-    g_signal_connect(view, "web-process-terminated", G_CALLBACK(terminated), &profile);
-    g_signal_connect(view, "create", G_CALLBACK(deny_window), &profile);
-    g_signal_connect(view, "permission-request", G_CALLBACK(permission), &profile);
-    g_signal_connect(view, "query-permission-state", G_CALLBACK(permission_query), &profile);
-    g_signal_connect(view, "authenticate", G_CALLBACK(deny_auth), &profile);
-    g_signal_connect(view, "run-file-chooser", G_CALLBACK(deny_file), &profile);
-    g_signal_connect(view, "script-dialog", G_CALLBACK(script_dialog), &profile);
-    g_signal_connect(view, "show-option-menu", G_CALLBACK(show_options), &profile);
-    g_signal_connect(view, "show-notification", G_CALLBACK(deny_notification), &profile);
+    follow_view(view);
     input_watch = g_unix_fd_add(STDIN_FILENO, G_IO_IN | DISCONNECTED, input, view);
     if (profile == &offline) webkit_web_view_load_html(view, form, NULL);
     else tell(g_strdup("r")); // The shell sends the address when there is one.
@@ -2133,6 +2278,7 @@ int main(int argc, char **argv)
     if (online()) webkit_web_view_evaluate_javascript(view, "0", -1, NULL, NULL, NULL, NULL, NULL);
     if (!stopped) g_main_loop_run(loop);
 
+    close_window();
     g_clear_handle_id(&guard, g_source_remove);
     g_clear_handle_id(&budget_timer, g_source_remove);
     g_clear_handle_id(&field_timer, g_source_remove);

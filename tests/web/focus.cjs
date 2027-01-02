@@ -166,6 +166,11 @@ const filler = '<p style="height:900px">Text</p>';
   await load('<button id=a></button><iframe id=frame srcdoc="<button>x</button>" style="height:100px"></iframe><button id=b></button>');
   assert.equal(await go('ddd'), 'a frame tab');
   assert.equal(await tap(), '');
+  // One as low as a button is pressed as a whole, unless Tab has gone into it.
+  await load('<iframe id=frame srcdoc="<button onclick=\'parent.frame.title=1\' style=position:fixed;inset:0;width:100%>Pay</button>" style="height:50px;width:200px"></iframe>');
+  assert.equal(await go('d'), 'frame');
+  assert.match(await tap(), /^\d+ \d+$/);
+  await page.waitForFunction(() => frame.title === '1');
 
   // The left softkey goes to the button at the foot and back, or to the top where there is none.
   const foot = () => page.evaluate(() => openflip.foot() && (document.querySelector('[data-keypad]')?.id || scrollY));

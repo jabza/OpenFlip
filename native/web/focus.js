@@ -13,7 +13,7 @@
         ["button", "link", "tab", "option", "checkbox", "radio", "switch", "slider", "combobox", "textbox",
             "searchbox", "menuitem", "menuitemcheckbox", "menuitemradio", "treeitem", "gridcell"].map(r => `[role=${r}]`).join();
     const CONTROLS = NAMED + ",[tabindex]";
-    let current = null, marked = null, last = null, name = "", area = null, inside = false, tapped = null;
+    let current = null, marked = null, last = null, name = "", area = null, inside = false, entered = false, tapped = null;
 
     const parent = e => e.assignedSlot || e.parentElement || e.getRootNode().host || null;
     const holds = (a, b) => { for (; b; b = parent(b)) if (a === b) return true; return false; };
@@ -370,7 +370,7 @@
     function move(dx, dy) {
         prose = new Map();
         settle();
-        if (inside) return "tab";
+        if (inside) { entered = true; return "tab"; }
         if (!(current?.isConnected && point(current)) && filled()) return drag();
         // Go on from where a thing was, if there is another one now. Otherwise it is another page.
         const there = last && { x: last.left + last.width / 2, y: last.top + last.height / 2 };
@@ -450,6 +450,7 @@
         name = words(e);
         area = null;
         inside = e.localName === "iframe";
+        entered = false;
         if (inside) e.focus();
         else if (document.activeElement !== e) document.activeElement?.blur?.();
         return true;
@@ -459,7 +460,12 @@
     function target() {
         settle();
         if (!inside && !current && filled()) return locate();
-        if (inside || !current?.isConnected) return "";
+        if (!current?.isConnected) return "";
+        if (inside) {
+            // One as low as a button holds just that, such as PayPal's, or the field for a card's number.
+            const p = !entered && box(current)?.height < 100 && point(current);
+            return p ? `${p.x} ${p.y}` : "";
+        }
         known = {};
         const p = point(current);
         if (p?.click) current.click();
