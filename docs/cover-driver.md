@@ -99,11 +99,14 @@ Without power or after a reset both panels are white, and a new picture needs on
 refresh and some time for the glass to follow. So the light waits 40 ms behind the
 first picture. Without that wait the main screen flashed white each time it woke up.
 
-While it's off the main panel sleeps by its own command and keeps its power. From
-there it needs about 0.2 seconds to its light by the waits in the code, and 0.35 from
-nothing. What the sleeping panel takes from the battery isn't measured. To compare,
-`echo N > /sys/module/panel_mipi_dbi/parameters/screen_nap` cuts its power as before,
-from the next time it goes off.
+While it's off the main panel has no power. From there it needs about 0.35 seconds to
+its light by the waits in the code. It can also sleep by its own command and keep its
+power, which needs about 0.2. That's off until somebody saw it work on a phone: with
+commit `9bfef0f` every picture after the first sleep lay on its side, over what was left
+of the old one. The settings were sent while the panel still slept. Now they follow once
+it's awake. To try it, `echo Y > /sys/module/panel_mipi_dbi/parameters/screen_nap`, and
+let the screen go dark and wake it a few times. What the sleeping panel takes from the
+battery isn't measured either.
 
 The gate requires the Beatles root and GC9305 panel as first compatibles,
 the exact SPI node, 25 MHz, CS0, the 240 × 320 RGB565 layout, existing

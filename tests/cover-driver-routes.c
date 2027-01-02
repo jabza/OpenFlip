@@ -62,12 +62,14 @@ struct completion { bool done; };
 #define MIPI_DCS_WRITE_MEMORY_START 0x2c
 #define MIPI_DCS_SET_DISPLAY_OFF 0x28
 #define MIPI_DCS_ENTER_SLEEP_MODE 0x10
+#define MIPI_DCS_EXIT_SLEEP_MODE 0x11
 #define mipi_dbi_command(dbi, ...) fake_cmd(dbi, (unsigned int[]){__VA_ARGS__})
 
 static struct gpio_desc mux, reset, lid, slide;
 static struct device keys;
 static int stuck, fail_transfer, light, drop_at;
-static enum { ON, SILENT, ASLEEP } inner = ON; /* the main panel */
+static enum { ON, SILENT, ASLEEP, FRESH } inner = ON; /* the main panel. Fresh is asleep after a reset */
+static bool sideways; /* as on a phone that got its settings while it slept */
 static unsigned long jiffies, next;
 static bool schedule_delayed_work(struct delayed_work *work, unsigned long delay)
 {
@@ -138,6 +140,7 @@ static int fake_cmd(struct mipi_dbi *dbi, const unsigned int *op)
 	case 0x10:
 		if (!mux.level) { assert(inner == SILENT); inner = ASLEEP; break; }
 		assert(sleep_seq == 1); sleep_seq = 2; break;
+	case 0x11: assert(!mux.level && inner == ASLEEP); inner = SILENT; break;
 	default: assert(0);
 	}
 	return 0;
@@ -145,7 +148,15 @@ static int fake_cmd(struct mipi_dbi *dbi, const unsigned int *op)
 
 static int mipi_dbi_command_stackbuf(struct mipi_dbi *dbi, u8 op, const u8 *p, size_t n)
 {
-	assert(mux.level && !reset.level && dbi->sends);
+	if (!mux.level) {
+		assert(!light);
+		if (op == 0x36) assert(n == 1 && !*p), sideways = inner == ASLEEP;
+		else if (op == 0x11) assert(inner == FRESH), inner = SILENT;
+		else if (op == 0x29) assert(inner == SILENT), inner = ON;
+		else assert(0);
+		return 0;
+	}
+	assert(!reset.level && dbi->sends);
 	assert(op == 0x3a && n == 1 && *p == 5);
 	return 0;
 }
@@ -215,7 +226,7 @@ static void sync(void)
 	struct mipi_dbi_dev panel = {.dbi.spi = &spi, .backlight = &bl, .tx_buf = pixels};
 	struct beatles_cover c = {.panel = &panel, .mux = &mux, .reset = &reset, .sync_irq = 7, .frame_us = PANEL_FRAME_US};
 
-	assert(screen_nap);
+	assert(!screen_nap);
 	screen = &c;
 	watching = true;
 	mux.level = 0;
