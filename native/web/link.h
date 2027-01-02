@@ -30,6 +30,7 @@
 //                  that wants to know where the phone is
 //   x CODE\nURL    the page can't be shown
 //   f N, m N       full screen, and sound playing
+//   h N            1 if the page doesn't react to keys, 0 if it does again
 #pragma once
 #include <stdbool.h>
 #include <stddef.h>
