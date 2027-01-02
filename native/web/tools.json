@@ -20,6 +20,21 @@
     ]
   },
   {
+    "id": "gmail",
+    "name": "Gmail",
+    "symbol": "mail",
+    "url": "https://mail.google.com/mail/mu/mp/",
+    "origins": [
+      "https://mail.google.com", "https://accounts.google.com", "https://accounts.youtube.com",
+      "https://accounts.google.co.uk", "https://gds.google.com"
+    ],
+    "zoom": 75,
+    "direct": true,
+    "actions": [
+      { "shape": "row", "icon": "mail", "label": "Inbox", "url": "https://mail.google.com/mail/mu/mp/" }
+    ]
+  },
+  {
     "id": "uber",
     "name": "Uber",
     "symbol": "uber",

@@ -9,6 +9,9 @@ compile_registry, icons = generator["compile_registry"], generator["icon_names"]
 tools = json.loads(Path("native/web/tools.json").read_text(encoding="utf-8"))
 by_id = {tool["id"]: tool for tool in tools}
 wiki, uber = (by_id[key] for key in ("wikipedia", "uber"))
+# Google signs in on its own address, and sets its cookies on two more before it goes back to the mail.
+assert by_id["gmail"]["direct"] and {"https://mail.google.com", "https://accounts.google.com", "https://accounts.youtube.com",
+                                     "https://accounts.google.co.uk"} <= set(by_id["gmail"]["origins"])
 assert uber["url"] == "https://m.uber.com/"
 header = compile_registry(tools, icons)
 assert '.id = "uber", .name = "Uber", .icon = UI_ICON_UBER' in header

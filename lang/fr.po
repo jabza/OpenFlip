@@ -1055,6 +1055,10 @@ msgstr "Donnez-lui un nom"
 msgid "Glass"
 msgstr "Verre"
 
+#: web/tools.json, a name
+msgid "Gmail"
+msgstr ""
+
 #: web/app.c
 msgid "Go"
 msgstr "Aller"
@@ -1138,6 +1142,10 @@ msgstr "Point d'accès"
 #: tools/hue.c
 msgid "In the Hue app: Settings, Voice assistants, Google Home, Make discoverable."
 msgstr "Dans l'app Hue : Réglages, Assistants vocaux, Google Home, Rendre détectable."
+
+#: web/tools.json
+msgid "Inbox"
+msgstr "Boîte de réception"
 
 #: tools/recents.c
 msgid "Incoming"
