@@ -27,7 +27,7 @@ static size_t length, start, stride;
 static unsigned bytes;
 static uint32_t red[32], green[64], blue[32], opaque;
 static uint16_t previous[WIDTH * HEIGHT];
-static bool frame_valid;
+static bool frame_valid, dark;
 
 /* Volume up and a digit act at once. Held for some time, they also do this. */
 enum { TORCH_MS = 700 };
@@ -380,13 +380,30 @@ static bool transfer(size_t offset, size_t end)
     return true;
 }
 
+// Only after the picture, so that the light never shows the one before.
+static int light(void)
+{
+    if (!dark) return 0;
+    if (ioctl(fb, FBIOBLANK, FB_BLANK_UNBLANK)) return -1;
+    dark = false;
+    return 0;
+}
+
+int handset_off(void)
+{
+    if (!ready || dark) return 0;
+    if (handset_draw(NULL) || ioctl(fb, FBIOBLANK, FB_BLANK_POWERDOWN)) return -1;
+    dark = true;
+    return 0;
+}
+
 int handset_draw(const uint16_t *pixels)
 {
     if (!ready) return -1;
     int first, limit;
     if (!damage(pixels, &first, &limit)) {
         if (!pixels) frame_valid = false;
-        return 0;
+        return light();
     }
     size_t offset = first * WIDTH, count = (limit - first) * WIDTH * sizeof(*pixels);
     if (pixels) memcpy(previous + offset, pixels + offset, count);
@@ -402,7 +419,7 @@ int handset_draw(const uint16_t *pixels)
     // A blank hands fb0 to the cover driver. After the panel switches
     // back, even the black edge rows can contain stale console pixels.
     frame_valid = pixels != NULL;
-    return 0;
+    return light();
 }
 
 int handset_open(void)
@@ -420,8 +437,8 @@ int handset_open(void)
         !configure(&f, &v)) goto fail;
     // Without a text console nothing has set the screen's mode yet: it stays
     // dark until somebody asks for a picture.
-    if (ioctl(fb, FBIOBLANK, FB_BLANK_UNBLANK)) goto fail;
-    if (prepare_buffer()) goto fail;
+    dark = true;
+    if (light() || prepare_buffer()) goto fail;
     ready = true;
     return 0;
 fail:
