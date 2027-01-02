@@ -440,6 +440,16 @@ void ui_title(const char *title)
     if (ui_watch) ui_watch(title, too_long(font, title, w, LV_LABEL_LONG_MODE_DOTS));
 }
 
+void ui_title_site(const char *site)
+{
+    char text[64], capitals[64];
+    int from = 0, length = (int)strlen(site);
+    do snprintf(text, sizeof text, "%s%s", from ? "..." : "", site + from + (from ? strspn(site + from, ".") : 0));
+    while (title_label && ++from < length &&
+           too_long(look->fonts[0][UI_BOLD], cased(capitals, sizeof capitals, text), beside.edge[0] - UI_PAD, LV_LABEL_LONG_MODE_DOTS));
+    ui_title(text);
+}
+
 static void status_bar(const char *title)
 {
     title_label = NULL;

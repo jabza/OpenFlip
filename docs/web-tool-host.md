@@ -177,7 +177,8 @@ Wikipedia and Browser's search have a style for this screen. An article shows no
 
 A shop opens PayPal in a window and talks with it until you have paid. So a page may open one, with a key that you pressed. It fills the screen, and the page goes on below it, out of sight.
 
-- Its title is the site's real address, such as `www.paypal.com`, and not what the page calls itself. That's where you type a password.
+- Its title is the site's real address, such as `paypal.com`, and not what the page calls itself. That's where you type a password. A long address loses its beginning, as its end says who owns it. The same goes for the address over a password field on any page.
+- The page below can't reach into it. What the host's own scripts find down there, such as a cookie box to press or a film to lay over the page, is thrown away. So are its questions and its fields. WebKit doesn't say which page a script's message is from, so each message carries a name that the host compares with the page in front. Only a [ride](#while-a-ride-goes-on) still tells its state from below.
 - It goes where the page may go: anywhere with HTTPS in Browser, and to the tool's own sites in a tool. So a tool whose site takes PayPal lists PayPal's addresses too.
 - Back goes back in the window once you have moved on in it. Else it closes it, which a shop takes as "cancelled". The shop closes it too when it's done, and then its page is back where it was. So does a new address, or a window that can't load.
 - There is one at a time. A link or a window that comes from inside goes on in the same one. Other links for a new window still open in the page itself.
