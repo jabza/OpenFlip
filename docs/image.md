@@ -1,0 +1,74 @@
+# The phone's image
+
+[OpenFlip](../README.md) · [Start](boot.md) · [Releases](releases.md) · [Device service](device-service.md)
+
+One command builds everything that runs on the phone, from source:
+
+```bash
+make release-set VERSION=1.0.0-rc.1 WEB=$WORK/web-layer
+```
+
+The result in `$WORK/handset/set` is what
+[`release-bundle.py`](../scripts/release-bundle.py) signs. It names the commit it
+was built from, so it refuses files that aren't committed.
+
+**Starts in QEMU, not on the phone yet.** See [what is tested](#what-is-tested).
+
+## What goes in
+
+| Part | From |
+| --- | --- |
+| Kernel, modules, board description | [`handset-kernel.py`](../scripts/handset-kernel.py): Linux 6.18.71, the patches in [`handset/patches`](../board/nokia-beatles/handset/patches), the overlays in [`handset/dt`](../board/nokia-beatles/handset/dt) |
+| Early start | [`native/boot/early.c`](../native/boot/early.c) and the setup of both screens |
+| System packages | Buildroot with [`openflip_defconfig`](../configs/openflip_defconfig), [`handset-radio.fragment`](../configs/handset-radio.fragment) and [`handset.fragment`](../configs/handset.fragment) |
+| OpenFlip's programs | `openflip-shell`, `openflip-phone`, `openflip-device` and the updater |
+| Units, rules, settings | [`handset/rootfs`](../board/nokia-beatles/handset/rootfs), [`units`](../board/nokia-beatles/units), [`update`](../board/nokia-beatles/update) |
+| Web engine | A folder from the web build. Without one the phone has no web tools |
+
+[`handset-root.py`](../scripts/handset-root.py) puts them together. It also
+decides what does not go in: logins, consoles, systemd's generators, headers,
+and everything that would write outside `/var` and `/run`.
+
+It stops when a library, a program of a unit or an account is missing, when a
+program is setuid, and when something looks like firmware or a key. **No image
+holds the phone's firmware or calibration.** The phone reads its own.
+
+## What starts
+
+[One preset](../board/nokia-beatles/handset/rootfs/usr/lib/systemd/system-preset/30-openflip.preset)
+lists it: the shell, the device service, compressed swap, the web socket, the
+modem's processor for sound, and the erasing of data after a reset. The phone
+service and the message bus follow from those. Radios and the network start
+when the owner turns them on.
+
+`openflip.service` has no time limit on the phone and starts again after a
+crash. `openflip-health.target` holds while the shell, the device service and the
+phone service run. The [updater](updates.md) keeps a new release only if it does.
+
+Numbers of accounts are fixed in `handset-root.py` and must never change, since
+files in `/var` belong to numbers.
+
+## A RAM test
+
+```bash
+make ram-test WEB=$WORK/web-layer      # without WEB: no web tools, and a quicker transfer
+```
+
+It makes the same system with a root shell on the USB cable and a
+[time and battery limit](boot.md#a-test-system-in-ram), at most 120 MiB. The modem
+stays off. Then on Windows:
+
+```powershell
+py -B scripts/boot-ram.py --handset             # only checks the files
+py -B scripts/boot-ram.py --handset --boot
+py -B scripts/send-root.py out\nokia-beatles\handset\root.squashfs --send
+```
+
+## What is tested
+
+    python3 -B tests/handset-image.py $WORK/handset
+
+starts the complete root with the real kernel and early start in QEMU, on a
+made-up disk with the phone's partitions. It checks that all services run, that
+nothing listens on the network, that the screens come back after a crash while
+the health target doesn't, and that erasing the phone keeps what it has to.

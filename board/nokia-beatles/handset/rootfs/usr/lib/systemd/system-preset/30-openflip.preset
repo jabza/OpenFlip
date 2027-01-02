@@ -1,0 +1,10 @@
+# Only these start by themselves. 19 and 20 before this file are for the radios.
+enable openflip.service
+enable openflip-device.service
+enable openflip-health.target
+enable openflip-erase.service
+enable openflip-swap.service
+enable openflip-web.socket
+enable systemd-pstore.service
+enable openflip-test-*
+disable *

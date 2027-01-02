@@ -375,7 +375,7 @@ def over_usb(phone, flip=None, chat=True):
 
     thread = threading.Thread(target=peer, daemon=True)
     thread.start()
-    words = f'{SENDER["command_line"](payload)} test.port={server.getsockname()[1]} test.do=usb'
+    words = f'{SENDER["command_line"](payload)} openflip.gauge=none test.port={server.getsockname()[1]} test.do=usb'
     seen = phone.start(words, usb=True)
     thread.join(10)
     server.close()

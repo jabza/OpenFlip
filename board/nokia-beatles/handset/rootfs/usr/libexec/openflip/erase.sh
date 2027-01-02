@@ -22,7 +22,8 @@ empty() {
 # Which system starts, and a release that was fetched, aren't the owner's.
 empty "$var/lib" openflip rauc openflip-update
 for folder in cache log spool tmp; do empty "$var/$folder"; done
-empty "$var/lib/openflip" factory-reset
+# The video chip's firmware came from the phone itself and exists only once.
+empty "$var/lib/openflip" factory-reset firmware
 sync
 # What was there can no longer be read from the chip, if the kernel and the
 # chip can do that.

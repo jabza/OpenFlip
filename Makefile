@@ -198,3 +198,20 @@ stock-kit: shell
 	bash scripts/stock-kit.sh "$(WORK)"
 stock-kit-jsc: shell jsc-test
 	bash scripts/stock-kit.sh "$(WORK)" --jsc
+
+# The phone's own system, docs/image.md. WEB is the folder of scripts/web-layer.sh.
+#   make release-set VERSION=1.0.0 WEB=...     what scripts/release-bundle.py signs
+#   make ram-test WEB=...                      the same system for a RAM test over USB
+.PHONY: handset-kernel handset-programs release-set ram-test
+HANDSET = python3 -B scripts/handset-root.py --work "$(WORK)" --jobs $(JOBS) $(if $(WEB),--web "$(WEB)")
+handset-kernel:
+	python3 -B scripts/handset-kernel.py --work "$(WORK)" --jobs $(JOBS)
+handset-programs:
+	$(HANDSET) packages
+	$(HANDSET) programs
+release-set: handset-kernel handset-programs
+	@test -n "$(VERSION)" || { echo 'Give the version, such as VERSION=1.0.0-rc.1'; exit 2; }
+	$(HANDSET) --version "$(VERSION)" set
+ram-test: handset-kernel handset-programs
+	$(HANDSET) --test set
+	python3 -B scripts/phone-image.py --handset "$(WORK)/handset/set-test" out/nokia-beatles/handset

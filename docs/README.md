@@ -15,6 +15,8 @@ New here? Read the [README](../README.md), then the [architecture guide](archite
 
 - [RAM-boot quick start](ram-boot.md): run a build on a prepared TA-1168 without touching its storage
 - [First boot](handset-boot.md): identifying, backing up and booting the phone
+- [The phone's image](image.md): what goes in, and how to build and test it
+- [The start of the phone](boot.md): the system, the owner's data and a factory reset
 - [Preservation](preservation.md): what must stay on the phone, and the private backup
 - [Wi-Fi and first run](wifi-handset-trial.md)
 - [Web apps on the phone](web-handset-trial.md)

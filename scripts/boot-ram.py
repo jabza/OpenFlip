@@ -5,6 +5,8 @@ TA-1168 board and the inner panel before accepting the Android v0 payload.
 """
 import argparse
 from hashlib import sha256
+import lzma
+import re
 import struct
 import zlib
 
@@ -18,6 +20,11 @@ COVER_DT = '35344fc2059ad86f8ff79e1634f1e6ba547c7b5bac6dbc98c4095c1fc5339bc8'
 VADC_DT = '82121016605fa47a6b08912b0b5603e6099e019e9d212d48cb02a13e4c7c9d4c'
 # Wi-Fi RAM monitor also connects the VM-BMS consumer to the three ADC inputs.
 CAPTURE_DT = '6cd92f86d8c6b3f092d8278956d1af889eeddeb5a4cefc656215c3fff8ff6255'
+# The handset kernel's tree, scripts/handset-kernel.py --dtb-only. A change of
+# the overlays in board/nokia-beatles/handset/dt needs a review and a new pin.
+HANDSET_DT = 'd4cbd1a50e227406eddd06aedfc35228511113fea19a7474e27eea300e3bbd56'
+HANDSET_WORDS = re.compile(
+    r'quiet rdinit=/init ro loglevel=3 vt\.global_cursor_default=0 panic=5 openflip\.ram=([0-9a-f]{64}),(\d+)( openflip\.modem=0)?')
 COVER_FIRMWARE = {
     b'lib/firmware/nokia,beatles-gc9305-panel.bin':
         '8e546da152d43234e80affcfe9f99c6f16a52e4d8fa7d8a5b3408cc7beb13fcb',
@@ -113,7 +120,29 @@ def validate_cover(payload, ramdisk, variant):
              if name.startswith(b'lib/firmware/')} == firmware, 'Wrong panel or regulatory firmware')
 
 
-def validate(data, manifest, variant=None):
+def validate_handset(payload, ramdisk, words, root, modem):
+    """The installed phone's own kernel and programs, started from RAM."""
+    found = HANDSET_WORDS.fullmatch(words)
+    require(found, 'Wrong command line for a RAM test')
+    require(modem or found[3], 'This image starts the modem. That needs a checked backup and --modem')
+    require(root.startswith(b'hsqs') and len(root) % 4096 == 0 and len(root) <= 120 << 20 and
+            found[1] == sha256(root).hexdigest() and int(found[2]) == len(root), 'root.squashfs and image disagree')
+    require(len(payload) >= 48 and struct.unpack_from('<I', payload, 36)[0] == 0x016f2818, 'Missing ARM zImage')
+    end = struct.unpack_from('<I', payload, 44)[0]
+    require(48 < end < len(payload) and sha256(payload[end:]).hexdigest() == HANDSET_DT, 'Expected the pinned handset DTB')
+    start = payload.find(b'\xfd7zXZ\0', 0, end)
+    require(start >= 0, 'Missing compressed kernel')
+    kernel = lzma.LZMADecompressor(memlimit=256 << 20).decompress(payload[start:end], 32 << 20)
+    require(b'Linux version 6.18.71-openflip ' in kernel, 'Expected the 6.18.71 handset kernel')
+    files = ram_files(inflate(ramdisk, 16 << 20))
+    init = files.pop(b'init', b'')
+    require(b'OPENFLIP_WEB_READY ' in init and b'pm8916-bms-vm/voltage_now' in init and b'openflip.gauge=' in init,
+            'Expected the early start with its battery limit')
+    setup = {name: sha256(blob).hexdigest() for name, blob in files.items() if name.startswith(b'lib/firmware/nokia')}
+    require(setup == COVER_FIRMWARE, 'Wrong screen setup')
+
+
+def validate(data, manifest, variant=None, *, root=None, modem=False):
     require(manifest.strip() == f'{sha256(data).hexdigest()}  {IMAGE}', 'Image checksum mismatch')
     require(2048 < len(data) <= BOOT_SIZE, 'Image length out of range')
     magic, kernel, addr, ram, rd, second, _, dt, page, version = struct.unpack_from('<8s9I', data)
@@ -126,6 +155,9 @@ def validate(data, manifest, variant=None):
     require(kernel > 0 and ram > 0 and offset + ram + (-ram % page) == len(data),
             'Truncated payload')
     require(data[offset:offset+2] == b'\x1f\x8b', 'Missing compressed initramfs')
+    if variant == 'handset':
+        validate_handset(data[page:page+kernel], data[offset:offset+ram], data[64:576].split(b'\0')[0].decode('ascii'),
+                         root, modem)
     if variant in ('cover-driver', 'web', 'wifi', 'vadc', 'vadc-screen'):
         require(data[64:576].split(b'\0')[0] ==
                 b'quiet splash rdinit=/init ro loglevel=3 vt.global_cursor_default=0 panic=10',
@@ -150,10 +182,14 @@ def main(argv=None):
         ('vadc', 'short RAM-only dual-channel voltage diagnostic'),
         ('web', 'timed RAM browser with verified USB runtime'),
         ('wifi', 'isolated Wi-Fi RAM trial with handset-local read-only firmware access'),
+        ('handset', "the installed phone's kernel and system, ten minutes, storage untouched"),
         ('cover-driver', 'five-minute 6.18.71 kernel-managed cover session without debugfs'),
     ):
         choice.add_argument('--' + option, action='store_const', const=option, dest='variant', help=help_text)
+    parser.add_argument('--modem', action='store_true', help='allow a handset image that starts the modem')
     args = parser.parse_args(argv)
+    if args.modem and args.variant != 'handset':
+        parser.error('--modem belongs to --handset')
     if args.check_loader:
         if args.variant:
             parser.error('--check-loader takes no image options')
@@ -162,7 +198,8 @@ def main(argv=None):
         return
     directory = OUT / 'nokia-beatles' / (args.variant or 'system')
     payload = (directory / IMAGE).read_bytes()
-    validate(payload, (directory / 'SHA256SUMS').read_text(), args.variant)
+    root = (directory / 'root.squashfs').read_bytes() if args.variant == 'handset' else None
+    validate(payload, (directory / 'SHA256SUMS').read_text(), args.variant, root=root, modem=args.modem)
     if args.variant in ('web', 'wifi'):
         runtime = (directory / 'usr.squashfs').read_bytes()
         sha = sha256(runtime).hexdigest()
@@ -188,6 +225,8 @@ def main(argv=None):
             print('RAM boot acknowledged. Disconnect USB now. Check the inner display.')
         elif args.variant == 'vadc':
             print('Voltage test RAM boot acknowledged. Check the watch-vadc listener.')
+        elif args.variant == 'handset':
+            print(f'RAM boot acknowledged. Start send-root.py {directory / "root.squashfs"} --send now.')
         elif args.variant in ('web', 'wifi'):
             profile = '--wifi ' if args.variant == 'wifi' else ''
             print(f'Web RAM boot acknowledged. Start send-web-runtime.py {profile}--send --watch now.')
