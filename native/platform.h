@@ -25,6 +25,12 @@ void zone_set(const char *rule, const char *name);
 int store_load(const char *name, void *data, int size);
 bool store_save(const char *name, const void *data, int size);
 
+// Files right on the memory card whose names end in this, in order. Returns how
+// many it found, at most max. It reads the card, so don't ask while drawing.
+enum { CARD_NAME = 96 };
+int card_find(const char *ending, char names[][CARD_NAME], int max);
+int card_load(const char *name, char *text, int size); // The size, or -1. Ends the text with a zero.
+
 // Sound and vibration, in order of priority. One plays at a time. Ring, alarm
 // and timer repeat until they are stopped. A message plays once. Waiting is a
 // second call: it only vibrates, since the phone is at the ear. Settings say how
@@ -40,6 +46,7 @@ void random_bytes(void *out, int size);
 // Only in platform-fake.c, for the simulator and the tests.
 extern enum alert fake_alert;
 extern int fake_plays;
+extern bool fake_card;              // With some VPN files
 extern int64_t fake_wall_offset;
 extern enum clock_state fake_clock;
 extern void (*fake_saved)(const char *name, const void *data, int size);

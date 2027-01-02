@@ -23,11 +23,12 @@ The outside display is 240 × 240 and has no softkeys. It shows the time, one li
 - **End** goes Home from anywhere. It never deletes or sends.
 - **A letter** appears when its key goes down. Press the key again within half a second for its next letter. Any other key goes on at once, and so does Right.
 - **Hold a digit** in a text field to turn the letter into the number. **#** changes between small letters and capitals, and nothing else.
+- **Word prediction** takes one press for each letter in notes and messages. Settings, Keys turns it on. Up and Down choose another word, and any other key keeps the one that is underlined. The last choice is to spell it, and a word that was spelled or chosen once comes first from then on. Names, numbers, passwords and web addresses are always tapped.
 - Nothing needs a double press or a hidden gesture.
 
 ## Home and Tools
 
-Home is the time. One line below it says what is waiting, and the line is absent when nothing is. Four keys open what the owner picks in Settings, Home keys. Tools is one flat list of names, in a fixed order.
+Home is the time. One line below it says what is waiting, and the line is absent when nothing is. Four keys open what the owner picks in Settings, Keys. Tools is one flat list of names, in a fixed order.
 
 ## Calls
 
