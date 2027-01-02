@@ -12,6 +12,7 @@ import shutil
 import subprocess
 import sys
 import tempfile
+import threading
 import time
 import unittest
 
@@ -150,6 +151,37 @@ class Script(unittest.TestCase):
         (self.rproc / "state").write_text("crashed\n")
         self.run_step("modem-stop")
         self.assertEqual((self.rproc / "state").read_text(), "crashed\n")
+
+    def test_program_that_holds_the_sound_of_a_stopped_modem(self):
+        """The kernel starts a crashed modem again once the last program let go."""
+        held = subprocess.Popen(["sleep", "60"])
+        other = subprocess.Popen(["sleep", "60"])
+        self.addCleanup(other.wait)
+        self.addCleanup(other.kill)
+        self.addCleanup(held.kill)
+        self.tool("sleep", "#!/bin/sh\nexec /bin/sleep 0.05\n")
+        self.tool("ls", f"""#!/bin/sh
+cat <<END
+/proc/{other.pid}/fd:
+total 0
+crw-rw-rw-    1 root     root        1,   3 Jan  1 23:35 0
+-rw-r--r--    1 root     root          116, Jan  1 23:35 1
+
+/proc/{held.pid}/fd:
+total 0
+crw-rw-rw-    1 root     root        1,   3 Jan  1 23:35 0
+crw-rw----    1 root     audio     116,  16 Jan  1 23:35 7
+crw-rw----    1 root     audio     116,  33 Jan  1 23:35 8
+END
+""")
+        (self.rproc / "state").write_text("crashed\n")
+        kernel = threading.Thread(target=lambda: (held.wait(), (self.rproc / "state").write_text("running\n")))
+        kernel.start()
+        self.assertIn("kept the sound", self.run_step("modem-stop"))
+        kernel.join()
+        self.assertEqual(held.returncode, -9)
+        self.assertIsNone(other.poll())
+        self.assertEqual((self.rproc / "state").read_text(), "stop\n")
 
     def test_modem_that_stays_loud_or_mute_is_an_error(self):
         (self.side / "loud").touch()

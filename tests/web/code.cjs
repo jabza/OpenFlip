@@ -47,7 +47,7 @@ const cases = [
 (async () => {
   const browser = await chromium.launch({ args: ['--no-sandbox'] });
   const open = async html => {
-    const page = await browser.newPage({ viewport: { width: 320, height: 390 } });
+    const page = await browser.newPage({ reducedMotion: 'reduce', viewport: { width: 320, height: 390 } });
     await page.addInitScript(() => {
       window.said = [];
       window.webkit = { messageHandlers: { code: { postMessage: open => said.push(open) } } };

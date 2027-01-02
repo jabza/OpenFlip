@@ -1,24 +1,47 @@
-#include "media.h"
+#include "kind.h"
 #include <stddef.h>
 #include <string.h>
 #include <strings.h>
 
-static const struct { const char *ending, *mime; enum media_kind kind; } types[] = {
-    { "jpg", "image/jpeg", MEDIA_PICTURE }, { "jpeg", "image/jpg", MEDIA_PICTURE }, { "png", "image/png", MEDIA_PICTURE },
-    { "gif", "image/gif", MEDIA_PICTURE }, { "webp", "image/webp", MEDIA_PICTURE }, { "bmp", "image/bmp", MEDIA_PICTURE },
-    { "tif", "image/tiff", MEDIA_PICTURE }, { "tiff", "image/tiff", MEDIA_PICTURE },
-    { "pdf", "application/pdf", MEDIA_PDF }, { "pdf", "application/x-pdf", MEDIA_PDF },
+#define COUNT(a) ((int)(sizeof(a) / sizeof((a)[0])))
+static const struct { const char *endings; enum media_kind kind; enum media_hint hint; } known[] = {
+    { "jpg jpeg jpe jfif png gif webp bmp tif tiff jp2 psd ppm pgm pbm", MEDIA_PICTURE, MEDIA_NO_HINT },
+    { "pdf ai doc docx docm dot dotx rtf odt ott xls xlsx xlsm xlt xltx ods ots ppt pptx pptm pps ppsx pot potx odp otp"
+      " epub mobi prc fb2 xps oxps svg", MEDIA_DOCUMENT, MEDIA_NO_HINT },
+    { "csv tsv tab", MEDIA_DOCUMENT, MEDIA_LINES },
+    { "md markdown", MEDIA_DOCUMENT, MEDIA_MARKDOWN },
+    { "html htm xhtml xht", MEDIA_DOCUMENT, MEDIA_WEB },
+    { "vcf ics", MEDIA_DOCUMENT, MEDIA_CARD },
+    { "cbz", MEDIA_DOCUMENT, MEDIA_COMIC },
+    { "txt text log nfo asc eml srt json xml yaml yml ini conf cfg tex sh py js css c h", MEDIA_DOCUMENT, MEDIA_PLAIN },
+    { "zip tar tgz gz", MEDIA_ARCHIVE, MEDIA_NO_HINT },
 };
+static const struct { const char *begins; enum media_kind kind; } types[] = {
+    { "image/jp", MEDIA_PICTURE }, { "image/png", MEDIA_PICTURE }, { "image/gif", MEDIA_PICTURE }, { "image/webp", MEDIA_PICTURE },
+    { "image/bmp", MEDIA_PICTURE }, { "image/tiff", MEDIA_PICTURE }, { "application/pdf", MEDIA_DOCUMENT }, { "application/x-pdf", MEDIA_DOCUMENT },
+};
+
+static int find(const char *name)
+{
+    const char *dot = name ? strrchr(name, '.') : NULL;
+    size_t n = dot ? strlen(dot + 1) : 0;
+    for (int i = 0; n && i < COUNT(known); ++i)
+        for (const char *e = known[i].endings; *e; e += strcspn(e, " "), e += *e == ' ')
+            if (!strncasecmp(e, dot + 1, n) && (!e[n] || e[n] == ' ')) return i;
+    return -1;
+}
 
 enum media_kind media_kind(const char *name, const char *mime)
 {
-    enum { COUNT = sizeof types / sizeof *types };
-    size_t n = mime ? strcspn(mime, "; ") : 0; // A type may go on with a name or letters
-    for (int i = 0; i < COUNT && n; ++i)
-        if (!strncasecmp(mime, types[i].mime, n) && !types[i].mime[n]) return types[i].kind;
+    for (int i = 0; mime && i < COUNT(types); ++i) if (!strncasecmp(mime, types[i].begins, strlen(types[i].begins))) return types[i].kind;
     // Many mails call everything a stream of bytes, and then only the name tells.
-    const char *dot = name ? strrchr(name, '.') : NULL;
-    for (int i = 0; i < COUNT && dot; ++i)
-        if (!strcasecmp(dot + 1, types[i].ending)) return types[i].kind;
-    return MEDIA_NONE;
+    int i = find(name);
+    return i < 0 ? MEDIA_NONE : known[i].kind;
 }
+
+enum media_hint media_hint(const char *name)
+{
+    int i = find(name);
+    return i < 0 ? MEDIA_NO_HINT : known[i].hint;
+}
+

@@ -50,6 +50,8 @@ say() { echo "TEST $1=$2"; }
 state() { systemctl is-active "$1"; }
 bus() { busctl --system call org.openflip.Device1 /org/openflip/Device1 org.openflip.Device1 "$@" 2>&1 | tr -d '\n'; }
 sleep 12
+# Now, because the questions below can take longer than the screen stays on.
+lit=$(cat /sys/class/drm/card*-*/dpms)
 say screen ready
 sleep 3
 say system "$(systemctl is-system-running)"
@@ -80,6 +82,22 @@ for call in "Inhibit s mail" GetState; do
         /org/openflip/Device1 org.openflip.Device1 $call 2>&1 | tr -d '\n')"
 done
 say mail_memory "$(systemctl show -P MemoryPeak openflip-mail.service)"
+# Spotify's service is the same kind. Without an account it waits, and then it ends.
+say spotify "$(busctl --system call org.openflip.Spotify1 /org/openflip/Spotify1 org.openflip.Spotify1 Get 2>&1 | tr -d '\n')"
+say spotify_service "$(state openflip-spotify.service) $(ls -ld "/proc/$(systemctl show -P MainPID openflip-spotify.service)" | awk '{ print $3 }')"
+say spotify_folder "$(ls -ld /var/lib/openflip-spotify | awk '{ printf "%s %s:%s ", $1, $3, $4 }')"
+for call in "Inhibit s spotify" GetState; do
+    say "spotify_may_${call%% *}" "$(systemd-run --quiet --wait --pipe --uid=openflip-spotify busctl --system call org.openflip.Device1 \
+        /org/openflip/Device1 org.openflip.Device1 $call 2>&1 | tr -d '\n')"
+done
+say spotify_other "$(systemd-run --quiet --wait --pipe --uid=openflip-find busctl --system call org.openflip.Spotify1 \
+    /org/openflip/Spotify1 org.openflip.Spotify1 Get 2>&1 | tr -d '\n')"
+# Spotify's player comes as this kind of archive, and has to run from there.
+mkdir -p /run/spotify /var/lib/openflip-spotify/test
+printf '#!/bin/sh\necho player\n' > /run/spotify/soloist
+chmod 755 /run/spotify/soloist
+say spotify_archive "$(tar -cf - -C /run/spotify soloist | gzip | gzip -dc | tar -xf - -C /var/lib/openflip-spotify/test soloist 2>&1; /var/lib/openflip-spotify/test/soloist 2>&1)"
+say spotify_memory "$(systemctl show -P MemoryPeak openflip-spotify.service)"
 say kept "$(cat /var/lib/openflip/test-mark /var/lib/openflip-mail/test-mark 2>/dev/null)"
 say timers "$(systemctl list-timers --no-legend --plain --all | awk '{ print $(NF-1) }' | tr '\n' ' ')"
 echo TEST_LIST
@@ -106,7 +124,7 @@ case "$(cat /proc/cmdline)" in
 *test.do=mark*)
     say firmware "$(cat /var/lib/openflip/firmware/x 2>/dev/null)" ;;
 *test.do=dark*)
-    say lit "$(cat /sys/class/drm/card*-*/dpms)"
+    say lit "$lit"
     sleep 30
     say dark "$(cat /sys/class/drm/card*-*/dpms)" ;;
 esac
@@ -286,6 +304,13 @@ def main():
             check(first['mail_folder'].split() == ['drwxr-x---', 'openflip-mail:openflip-mail', '-rw-r-----', 'openflip-mail:openflip-mail'], first['mail_folder'])
             check(first['mail_may_Inhibit'].startswith('h ') and 'denied' in first['mail_may_GetState'].lower(),
                   f"mail's rights: {first['mail_may_Inhibit']}, {first['mail_may_GetState']}")
+            check(not first['spotify'].strip() and first['spotify_service'] == 'active openflip-spotify',
+                  f"Spotify: {first['spotify']}, {first['spotify_service']}")
+            check(first['spotify_folder'].split() == ['drwxr-x---', 'openflip-spotify:openflip-spotify'], first['spotify_folder'])
+            check(first['spotify_may_Inhibit'].startswith('h ') and 'denied' in first['spotify_may_GetState'].lower()
+                  and 'denied' in first['spotify_other'].lower(),
+                  f"Spotify's rights: {first['spotify_may_Inhibit']}, {first['spotify_may_GetState']}, {first['spotify_other']}")
+            check(first['spotify_archive'] == 'player', f"unpacking Spotify's player: {first['spotify_archive']}")
             check(first['rmtfs'] == f'active 0 5 {6144 * 512}', f"the modem's storage service: {first['rmtfs']}")
             check(first['camera'] == '1', "udev did not load the camera's driver")
             check((first['lit'], first['dark']) == ('On', 'Off'), f"the screen is {first['lit']}, after 30 seconds {first['dark']}")
@@ -309,7 +334,7 @@ def main():
                 for path in (phone.log, picture):
                     if path.exists():
                         shutil.copy(path, args.keep)
-        print(f"OPENFLIP_IMAGE_OK early start {first['ms']} ms, {first['ran']} units, memory {first['memory']}KiB, mail {int(first['mail_memory']) >> 10} KiB")
+        print(f"OPENFLIP_IMAGE_OK early start {first['ms']} ms, {first['ran']} units, memory {first['memory']}KiB, mail {int(first['mail_memory']) >> 10} KiB, Spotify {int(first['spotify_memory']) >> 10} KiB")
 
 
 if __name__ == '__main__':

@@ -53,7 +53,7 @@ lvgl: config $(LVGL)/CMakeLists.txt
 	cmake --build $(LVOUT) --target lvgl -j$(JOBS)
 shell: lvgl
 	$(MAKE) -f scripts/native.mk WORK="$(WORK)" -j$(JOBS)
-# Draws pictures and PDF pages for Gallery and PDF. See docs/media.md.
+# Reads and draws pictures and documents for Files. See docs/media.md.
 .PHONY: media
 media: lvgl
 	bash scripts/media-build.sh "$(WORK)" --fetch
@@ -96,7 +96,7 @@ test:
 # The same shell for the PC. Needs only a C compiler, CMake and libsystemd.
 .PHONY: pc shots
 PC := $(WORK)/pc
-PC_SRC := $(wildcard native/*.c native/tools/*.c native/ui/*.c native/update/*.c) native/phone/fake.c native/phone/match.c native/hue/fake.c native/mail/fake.c native/device/fake.c \
+PC_SRC := $(wildcard native/*.c native/tools/*.c native/ui/*.c native/update/*.c) native/phone/fake.c native/phone/match.c native/hue/fake.c native/mail/fake.c native/spotify/fake.c native/device/fake.c \
           native/find/fake.c native/find/lines.c native/web/app.c native/media/kind.c
 PC_SRC := $(filter-out native/wifi-%.c native/platform.c native/platform-alert.c native/update/service.c,$(PC_SRC))
 $(PC)/lvgl/lib/liblvgl.a: native/lv_conf.h | $(LVGL)/CMakeLists.txt
@@ -115,7 +115,7 @@ PC_FLAGS := -DOPENFLIP_MEDIA
 PC_SRC := $(filter-out native/media-test.c,$(PC_SRC)) native/media/view.c native/media/files.c
 export OPENFLIP_MEDIA := $(PC)/media/openflip-media
 $(PC_BIN): | $(OPENFLIP_MEDIA)
-$(OPENFLIP_MEDIA): $(wildcard native/media/*.[ch]) scripts/media-build.sh
+$(OPENFLIP_MEDIA): $(wildcard native/media/*.[ch]) $(wildcard scripts/media-build.*)
 	bash scripts/media-build.sh "$(WORK)" --fetch
 	bash scripts/media-build.sh "$(WORK)" "$(@D)" cc -O1 -g -fsanitize=address
 else
@@ -137,6 +137,11 @@ pc: $(PC_BIN)
 .PHONY: mail-test
 mail-test:
 	python3 -B tests/mail/mail.py
+# The Spotify service against a made-up Spotify, and the sound of its player. docs/spotify.md says what it needs.
+.PHONY: spotify-test
+spotify-test:
+	python3 -B tests/spotify/spotify.py
+	sh tests/spotify/pulse.sh
 # make shots KEYS='ok =tools' writes out/shots/tools.png
 shots: $(PC_BIN)
 	mkdir -p out/shots

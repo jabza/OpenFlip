@@ -1,0 +1,5 @@
+[D-BUS Service]
+Name=org.openflip.Spotify1
+Exec=/bin/false
+User=openflip-spotify
+SystemdService=openflip-spotify.service

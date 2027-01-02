@@ -13,7 +13,7 @@ const html = body => ({ contentType: 'text/html', body: `<!DOCTYPE html><meta ch
 
   // The code for the map is never fetched. Once the other parts are there, the page gets a map that draws nothing.
   // Only without them it loads after all, as it would without the script.
-  const ride = await browser.newPage({ viewport: { width: 240, height: 292 } });
+  const ride = await browser.newPage({ reducedMotion: 'reduce', viewport: { width: 240, height: 292 } });
   const fetched = [];
   await ride.clock.install();
   await ride.addInitScript(file('sites/m.uber.com.js'));
@@ -93,7 +93,7 @@ const html = body => ({ contentType: 'text/html', body: `<!DOCTYPE html><meta ch
   }
 
   // Going on inside a page: true once the old one has gone, and false where nothing happens.
-  const on = await browser.newPage();
+  const on = await browser.newPage({ reducedMotion: 'reduce' });
   await on.route('https://on.test/**', route => route.fulfill(html('<main><div><p>Home</p><p>Places</p></div></main>')));
   const go = (how, to) => on.evaluate(([code, how, to]) => new Function('how', 'to', code)(how, to), [file('ahead.js'), how, to]);
   await on.goto('https://on.test/go/home');

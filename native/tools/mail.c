@@ -10,7 +10,6 @@
 #include "platform.h"
 #include "text.h"
 #include "ui.h"
-#include "viewer.h"
 #include "web/app.h"
 #include "when.h"
 #include <ctype.h>
@@ -21,7 +20,7 @@
 
 enum { NOTE_MS = 3000 };
 
-static enum { LIST, FOLDERS, MAIL, OPTIONS, SURE, LINKS, INVITE, KEEP } page;
+static enum { LIST, FOLDERS, MAIL, OPTIONS, SURE, LINKS, INVITE } page;
 static bool fresh, direct;          // Direct: another Tool opened this mail and gets it back
 static int64_t account;             // 0 shows all of them together
 static enum mail_folder folder;
@@ -419,11 +418,8 @@ static void draw_invite(void)
 
 static void view(const struct mail_file *f)
 {
-    enum media_kind kind = media_kind(f->name, f->type);
     wanted = -1;
-    if (kind == MEDIA_PICTURE) app_show("gallery", f->path);
-    else if (kind == MEDIA_PDF) app_show("pdf", f->path);
-    else page = KEEP;
+    app_show("files", f->path);
 }
 
 static enum app_action mail_key(enum handset_key k, int64_t now)
@@ -453,25 +449,13 @@ static enum app_action mail_key(enum handset_key k, int64_t now)
     return APP_DRAW;
 }
 
-static enum app_action keep_key(enum handset_key k, int64_t now)
-{
-    struct mail_file f;
-    if (is_back(k)) page = MAIL;
-    else if (k != HS_OK || !mail_file(current, mail_page_chosen(), &f)) return APP_IGNORED;
-    else {
-        if (!viewer_save(f.path)) say("Couldn't save it", now);
-        page = MAIL;
-    }
-    return APP_DRAW;
-}
-
 // --- the app ---
 
 static enum app_action key(enum handset_key k, int64_t now)
 {
     static enum app_action (*const keys[])(enum handset_key, int64_t) = {
         [LIST] = list_key, [FOLDERS] = folders_key, [MAIL] = mail_key, [OPTIONS] = options_key, [SURE] = sure_key,
-        [LINKS] = links_key, [INVITE] = invite_key, [KEEP] = keep_key
+        [LINKS] = links_key, [INVITE] = invite_key
     };
     struct mail_account all[MAIL_ACCOUNTS];
     bool said = note != NULL;
@@ -528,14 +512,8 @@ static void draw(int64_t now)
         ui_keys("Back", "Open", NULL);
         break;
     case INVITE: draw_invite(); break;
-    case KEEP: {
-        static struct mail_file f;
-        if (!mail_file(current, mail_page_chosen(), &f)) *f.name = *f.path = 0;
-        ui_empty(UI_ICON_ATTACHMENT, "The phone can't show this file", f.name);
-        ui_keys("Back", *f.path ? viewer_save_label(f.path) : NULL, NULL);
-    } }
+    }
     if (noted(now)) ui_note(note);
-    else viewer_note(now);
 }
 
 static int64_t next(int64_t now)
@@ -550,7 +528,7 @@ static int64_t next(int64_t now)
         }
         if (wanted < 0) return now;
     }
-    return noted(now) ? note_until : viewer_next(now);
+    return noted(now) ? note_until : APP_IDLE;
 }
 
 static void open(int64_t now)
@@ -582,4 +560,4 @@ static void show(const char *arg)
     app_go(&mail_write_app);
 }
 
-const struct app mail_app = { .name = N_("Mail"), .open = open, .close = viewer_forget, .key = key, .draw = draw, .next = next, .show = show };
+const struct app mail_app = { .name = N_("Mail"), .open = open, .key = key, .draw = draw, .next = next, .show = show };

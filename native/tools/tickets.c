@@ -1,16 +1,14 @@
 // Tickets: the PDF files on the phone with a code in them, and that code alone, as large as the screen is wide.
 // A page drawn that wide leaves a ticket's code too small for a gate.
-#include "app.h"
+#include "files-tool.h"
 #include "lang.h"
-#include "media.h"
 #include "os.h"
 #include "platform.h"
 #include "text.h"
-#include "ui.h"
-#include "viewer.h"
 #include "when.h"
 #include <stdio.h>
 #include <string.h>
+#include <strings.h>
 
 enum { FILES = 64, PAGES_TRIED = 4, LIT_MS = 5*60000, NO_CODE = -1, FAILED = -2 };
 
@@ -50,11 +48,13 @@ static void learn(uint32_t file, int has)
 
 static void follow(void)
 {
-    if (media_listed() != MEDIA_PDF) media_list(MEDIA_PDF);
+    if (media_listed() != MEDIA_DOCUMENT) media_list(MEDIA_DOCUMENT);
     list.count = 0;
     unknown = -1;
-    for (int i = 0; i < media_count() && i < FILES; ++i) {
+    for (int i = 0; i < media_count() && list.count < FILES; ++i) {
         const struct media_file *f = media_file(i);
+        const char *dot = strrchr(f->name, '.');
+        if (!dot || strcasecmp(dot, ".pdf")) continue;
         const struct known *k = known_of(mark(f));
         if (!k && unknown < 0) unknown = i;
         if (!k || k->page < 0) continue;
@@ -113,9 +113,9 @@ static void list_draw(int64_t now)
     int64_t today = wall_clock(now);
     do follow(); while (look());
     if (list.count) ui_list_draw(&list, 2, row, &today);
-    else if (media_view()->state == MEDIA_UNAVAILABLE) viewer_problem(MEDIA_UNAVAILABLE, MEDIA_PDF);
+    else if (media_view()->state == MEDIA_UNAVAILABLE) files_problem(MEDIA_UNAVAILABLE, false);
     else if (!media_listing() && unknown < 0) ui_empty(UI_ICON_TICKET, "No tickets", T("PDF tickets that are saved on the phone appear here."));
-    else if (now >= since + VIEWER_PATIENCE) ui_empty(UI_ICON_TICKET, "Searching", NULL);
+    else if (now >= since + FILES_PATIENCE) ui_empty(UI_ICON_TICKET, "Searching", NULL);
     ui_keys("Back", list.count ? "Open" : NULL, list.count ? "Delete" : NULL);
 }
 
@@ -145,10 +145,10 @@ static void code_draw(int64_t now)
     if (there && v->pages > 1) {
         snprintf(title, sizeof title, T("%d of %d"), v->part.page + 1, v->pages);
         ui_title(title);
-    } else ui_title(viewer_name(part.path));
+    } else ui_title(files_name(part.path));
     if (there) ui_image(0, UI_TOP, v->part.w, v->part.h, v->pixels);
-    else if (v->state > MEDIA_SHOWN) viewer_problem(v->state, MEDIA_PDF);
-    else if (now >= since + VIEWER_PATIENCE) ui_empty(UI_ICON_TICKET, "Opening", NULL);
+    else if (v->state > MEDIA_SHOWN) files_problem(v->state, false);
+    else if (now >= since + FILES_PATIENCE) ui_empty(UI_ICON_TICKET, "Opening", NULL);
     ui_keys("Page", NULL, NULL);
 }
 
@@ -158,7 +158,7 @@ static enum app_action code_key(enum handset_key k)
     bool fine = v && v->coded;
     switch (k) {
     case HS_BACK: page = LIST; return APP_DRAW;
-    case HS_LEFT_SOFT: app_show("pdf", part.path); return APP_DRAW;
+    case HS_LEFT_SOFT: app_show("files", part.path); return APP_DRAW;
     case HS_LEFT: case HS_UP:
         if (!fine || part.page <= first) return APP_IGNORED;
         go(-1);
@@ -181,7 +181,7 @@ static void open(int64_t now)
     *chosen = *part.path = 0;
     page = LIST;
     since = now;
-    media_list(MEDIA_PDF);
+    media_list(MEDIA_DOCUMENT);
 }
 
 static void close(void)
@@ -221,14 +221,14 @@ static void draw(int64_t now)
 {
     if (page == CODE) code_draw(now);
     else if (page == REMOVE) {
-        ui_confirm(UI_ICON_DELETE, "Delete this file?", viewer_name(chosen));
+        ui_confirm(UI_ICON_DELETE, "Delete this file?", files_name(chosen));
         ui_keys("Back", "Delete", NULL);
     } else list_draw(now);
 }
 
 static int64_t next(int64_t now)
 {
-    return media_view()->state != MEDIA_SHOWN && now < since + VIEWER_PATIENCE ? since + VIEWER_PATIENCE : APP_IDLE;
+    return media_view()->state != MEDIA_SHOWN && now < since + FILES_PATIENCE ? since + FILES_PATIENCE : APP_IDLE;
 }
 
 // A gate reads it best at full light, and the owner may stand in a queue.

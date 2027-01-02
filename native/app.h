@@ -36,4 +36,4 @@ void app_show(const char *tool, const char *arg);
 extern const struct app notices_app, settings_app, hue_app;
 extern const struct app phone_app, messages_app, contacts_app, mail_app;
 extern const struct app clock_app, timer_app, calendar_app, calculator_app;
-extern const struct app gallery_app, pdf_app, tickets_app;
+extern const struct app files_app, spotify_app, tickets_app;

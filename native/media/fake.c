@@ -21,60 +21,63 @@ enum media_kept fake_media_keeps = MEDIA_KEPT;
 const char *fake_media_password;
 
 static const char pictures_at[] = "/phone/Pictures/", documents_at[] = "/phone/Documents/", card_at[] = "/media/card/DCIM/";
-static const struct { const char *folder, *name; int hours, kilobytes; } made[2][13] = {
-    {
-        { pictures_at, "Harbour.jpg", 3, 2400 }, { pictures_at, "Hills.jpg", 20, 3100 }, { card_at, "IMG_0231.jpg", 30, 2900 },
-        { card_at, "IMG_0230.jpg", 31, 2800 }, { pictures_at, "Map.png", 75, 480 }, { card_at, "IMG_0214.jpg", 170, 3300 },
-        { card_at, "IMG_0213.jpg", 171, 3000 }, { card_at, "IMG_0209.jpg", 400, 2600 }, { card_at, "IMG_0198.jpg", 900, 2700 },
-        { card_at, "IMG_0197.jpg", 901, 2750 }, { card_at, "IMG_0151.jpg", 2000, 3200 }, { card_at, "IMG_0150.jpg", 2001, 3150 },
-        { card_at, "IMG_0149.jpg", 2002, 3050 }
-    },
-    {
-        { documents_at, "Train ticket.pdf", 5, 84 }, { documents_at, "Rental agreement.pdf", 90, 1260 }, { card_at, "Guitar lesson 4.pdf", 800, 410 }
-    }
+static const struct { const char *folder, *name; int hours, kilobytes; } made[] = {
+    { pictures_at, "Harbour.jpg", 3, 2400 }, { pictures_at, "Hills.jpg", 4, 3100 }, { card_at, "IMG_0231.jpg", 5, 2900 },
+    { documents_at, "Train ticket.pdf", 20, 84 }, { card_at, "IMG_0230.jpg", 30, 2800 }, { pictures_at, "Map.png", 31, 480 },
+    { documents_at, "Household budget.xlsx", 50, 31 }, { documents_at, "Packing list.txt", 75, 1 },
+    { documents_at, "Rental agreement.docx", 90, 1260 }, { documents_at, "Walking club.zip", 120, 5230 },
+    { card_at, "IMG_0214.jpg", 170, 3300 }, { card_at, "IMG_0213.jpg", 171, 3000 }, { card_at, "IMG_0209.jpg", 172, 2600 },
+    { card_at, "IMG_0198.jpg", 173, 2700 }, { card_at, "The lighthouse keeper.epub", 300, 720 }, { card_at, "IMG_0197.jpg", 900, 2750 },
+    { card_at, "Guitar lesson 4.pdf", 950, 410 }, { card_at, "IMG_0151.jpg", 2000, 3200 }, { card_at, "IMG_0150.jpg", 2001, 3150 },
+    { card_at, "IMG_0149.jpg", 2002, 3050 }
 };
-static struct { char path[80]; int64_t when, size; } files[2][COUNT(made[0])];
-static int counts[2];
+static struct { char path[80]; int64_t when, size; } files[COUNT(made)];
+static int count;
 static enum media_kind listed;
 static bool listing, filled;
 
-static void fill_lists(void)
+static void fill_list(void)
 {
     if (filled) return;
     filled = true;
-    for (int kind = 0; kind < 2; ++kind)
-        for (int i = 0; i < COUNT(made[0]) && made[kind][i].name; ++i) {
-            snprintf(files[kind][i].path, sizeof files[kind][i].path, "%s%s", made[kind][i].folder, made[kind][i].name);
-            files[kind][i].when = -made[kind][i].hours * 3600000LL;
-            files[kind][i].size = made[kind][i].kilobytes * 1000LL;
-            counts[kind] = i + 1;
-        }
+    for (count = 0; count < COUNT(made); ++count) {
+        snprintf(files[count].path, sizeof files[count].path, "%s%s", made[count].folder, made[count].name);
+        files[count].when = -made[count].hours * 3600000LL;
+        files[count].size = made[count].kilobytes * 1000LL;
+    }
 }
 
+static bool in_list(int i) { return listed == MEDIA_ALL || media_kind(files[i].path, NULL) == listed; }
+
 static int64_t clock_now;
-void media_list(enum media_kind kind) { fill_lists(); listed = kind; listing = true; }
+void media_list(enum media_kind kind) { fill_list(); listed = kind; listing = kind != MEDIA_NONE; }
 enum media_kind media_listed(void) { return listed; }
 bool media_listing(void) { return listing; }
-int media_count(void) { return listing || listed == MEDIA_NONE ? 0 : counts[listed == MEDIA_PDF]; }
+int media_count(void)
+{
+    int n = 0;
+    for (int i = 0; i < count && !listing && listed != MEDIA_NONE; ++i) n += in_list(i);
+    return n;
+}
 const struct media_file *media_file(int i)
 {
     static struct media_file out;
+    int at = 0;
     if (i < 0 || i >= media_count()) return NULL;
-    int kind = listed == MEDIA_PDF;
+    while (!in_list(at) || i--) ++at;
     int64_t wall = wall_clock(clock_now);
-    out = (struct media_file){ .path = files[kind][i].path, .name = strrchr(files[kind][i].path, '/') + 1,
-                               .when = wall ? wall + files[kind][i].when : 0, .size = files[kind][i].size };
+    out = (struct media_file){ .path = files[at].path, .name = strrchr(files[at].path, '/') + 1, .kind = media_kind(files[at].path, NULL),
+                               .when = wall ? wall + files[at].when : 0, .size = files[at].size };
     return &out;
 }
 
 void media_delete(const char *path)
 {
-    for (int kind = 0; kind < 2; ++kind)
-        for (int i = 0; i < counts[kind]; ++i) {
-            if (strcmp(files[kind][i].path, path)) continue;
-            memmove(&files[kind][i], &files[kind][i + 1], sizeof files[kind][i] * (size_t)(--counts[kind] - i));
-            return;
-        }
+    for (int i = 0; i < count; ++i) {
+        if (strcmp(files[i].path, path)) continue;
+        memmove(&files[i], &files[i + 1], sizeof files[i] * (size_t)(--count - i));
+        return;
+    }
 }
 
 static enum media_kept kept;
@@ -124,14 +127,19 @@ static uint16_t scene(int n, float u, float v, float shape)
 
 static int number_of(const char *path)
 {
-    for (int i = 0; i < COUNT(made[0]) && made[0][i].name; ++i) if (!strcmp(strrchr(path, '/') + 1, made[0][i].name)) return i;
     int n = 0;
+    for (int i = 0; i < COUNT(made); ++i) {
+        if (!strcmp(strrchr(path, '/') + 1, made[i].name)) return n;
+        n += media_kind(made[i].name, NULL) == MEDIA_PICTURE;
+    }
+    n = 0;
     for (; *path; ++path) n = (n * 31 + *path) & 0xFFFF;
     return n;
 }
 
 // Every third one was taken with the phone upright.
 static void shape(int n, int *w, int *h) { *w = n % 3 == 1 ? 2448 : 3264; *h = n % 3 == 1 ? 3264 : 2448; }
+static bool is_cover(const char *path) { return !strncmp(path, "/spotify/", 9); } // Those are square.
 
 // --- documents ---
 
@@ -151,26 +159,56 @@ static const struct line ticket[] = {
     { 106, false, "Then change from G to C and" }, { 126, false, "back, four beats for each." }, { 160, false, "Play along with the recording" },
     { 180, false, "once you can do it without" }, { 200, false, "looking at your hand." }
 };
-static const struct document { const struct line *lines; int count, pages; } documents[] = {
-    { ticket, COUNT(ticket), 1 }, { agreement, COUNT(agreement), 12 }, { lesson, COUNT(lesson), 3 }
+static const struct document { const char *name; enum media_form form; const struct line *lines; int count, pages; const char *text; } documents[] = {
+    { "Train ticket.pdf", MEDIA_AS_PAGES, ticket, COUNT(ticket), 1, NULL },
+    { "Rental agreement.docx", MEDIA_AS_PAGES, agreement, COUNT(agreement), 12, NULL },
+    { "Guitar lesson 4.pdf", MEDIA_AS_PAGES, lesson, COUNT(lesson), 3, NULL },
+    { "The lighthouse keeper.epub", MEDIA_AS_BOOK, NULL, 0, 6,
+      "The boat came on Tuesdays, when the weather let it. Anna heard the engine long before she saw it, and put the kettle on.\n\n"
+      "There was always a bag of letters, a sack of potatoes and something that nobody had asked for. This time it was a goat." },
+    { "Packing list.txt", MEDIA_AS_TEXT, NULL, 0, 1,
+      "Packing list\n\nTent and pegs\nSleeping bags (2)\nStove, and gas for three days\nWaterproof jackets\nFirst aid kit\n"
+      "Torch\nMap and compass\nTin opener!\n\nAsk Sam to water the plants." },
+    { "Walking club.zip", MEDIA_AS_LIST, NULL, 0, 1,
+      "0\tPacking list.txt\n1\tRoute/Train ticket.pdf\n2\tPhotos/Top of the hill.jpg\n3\tPhotos/Lunch.jpg\n4\tTrack.gpx\n" },
+    { "Household budget.xlsx", MEDIA_AS_TABLE, NULL, 0, 2,
+      "Item\tJanuary\tFebruary\tMarch\nRent\t850.00\t850.00\t850.00\nFood\t312.40\t287.15\t330.90\nPower\t94.20\t101.75\t88.10\n"
+      "Water\t31.00\t31.00\t31.00\nBus and train\t76.50\t64.00\t82.30\nPhone\t12.00\t12.00\t12.00\nClothes\t45.99\t\t120.00\n"
+      "Presents\t\t25.00\t18.50\nGarden\t8.75\t\t61.20\nTotal\t1430.84\t1370.90\t1594.00\n" }
 };
-enum { PAGE_H = 340 };
+enum { PAGE_H = 340, FIRST_COLUMN = 104, COLUMN = 76, ROW = 20 };
 
 static const struct document *document_of(const char *path)
 {
-    const char *name = strrchr(path, '/') + 1;
-    for (int i = 0; i < COUNT(documents); ++i) if (!strcmp(name, made[1][i].name)) return &documents[i];
-    return &documents[strlen(name) % COUNT(documents)];
+    const char *name = strrchr(path, '/') + 1, *ending = strrchr(name, '.');
+    for (int i = 0; i < COUNT(documents); ++i) if (!strcmp(name, documents[i].name)) return &documents[i];
+    for (int i = 0; i < COUNT(documents) && ending; ++i) if (!strcmp(ending, strrchr(documents[i].name, '.'))) return &documents[i];
+    return NULL;
 }
 
 static uint16_t screens[2][240 * 320];
 static int front;
 
+static void put(lv_layer_t *layer, const char *text, size_t n, bool large, int x, int y, int w, bool right)
+{
+    char part[400];
+    lv_draw_label_dsc_t label;
+    lv_draw_label_dsc_init(&label);
+    text_copy(part, n + 1 < sizeof part ? n + 1 : sizeof part, text);
+    label.font = large ? &ui_sans_21 : &ui_sans_14;
+    label.color = lv_color_hex(0x202020);
+    label.text = part;
+    label.text_local = true;
+    label.align = right ? LV_TEXT_ALIGN_RIGHT : LV_TEXT_ALIGN_LEFT;
+    lv_area_t area = { x, y, x + w - 1, y + 400 };
+    lv_draw_label(layer, &label, &area);
+}
+
 // The letters come in two sizes. Closer than that they are only made larger.
 static void draw_document(const struct document *d, struct media_part *at, uint16_t *out)
 {
     static uint8_t drawn[240 * 320 * 2] __attribute__((aligned(64)));
-    int zoom = at->zoom > 1 ? 2 : 1, bigger = at->zoom / zoom;
+    int zoom = at->zoom > 1 ? 2 : 1, bigger = d->form == MEDIA_AS_BOOK ? 1 : at->zoom / zoom, left = -at->x / bigger, top = -at->y / bigger;
     lv_obj_t *canvas = lv_canvas_create(NULL);
     lv_layer_t layer;
     lv_canvas_set_buffer(canvas, drawn, at->w, at->h, LV_COLOR_FORMAT_RGB565);
@@ -178,17 +216,22 @@ static void draw_document(const struct document *d, struct media_part *at, uint1
     lv_canvas_init_layer(canvas, &layer);
     char number[16];
     snprintf(number, sizeof number, "%d", at->page + 1);
-    for (int i = 0; i <= d->count; ++i) {
-        bool last = i == d->count;
-        lv_draw_label_dsc_t label;
-        lv_draw_label_dsc_init(&label);
-        label.font = zoom > 1 || (!last && d->lines[i].large) ? &ui_sans_21 : &ui_sans_14;
-        label.color = lv_color_hex(0x202020);
-        label.text = last ? number : d->lines[i].text;
-        label.text_local = true;
-        int y = (last ? PAGE_H - 24 : d->lines[i].y) * zoom - at->y / bigger, x = (last ? 116 : 12) * zoom - at->x / bigger;
-        lv_area_t area = { x, y, x + 600, y + 30 };
-        lv_draw_label(&layer, &label, &area);
+    if (d->form == MEDIA_AS_BOOK) put(&layer, d->text, strlen(d->text), zoom > 1, 12, 8, 216, false);
+    else if (d->form == MEDIA_AS_TABLE) {
+        int y = top, x = left, column = 0;
+        for (const char *s = d->text; *s;) {
+            size_t n = strcspn(s, "\t\n");
+            int w = (column ? COLUMN : FIRST_COLUMN) * zoom;
+            put(&layer, s, n, zoom > 1, x + 4, y + 2, w - 8, column > 0);
+            x += w;
+            ++column;
+            if (s[n] == '\n') y += ROW * zoom, x = left, column = 0;
+            s += n + 1;
+        }
+    } else {
+        for (int i = 0; i < d->count; ++i)
+            put(&layer, d->lines[i].text, strlen(d->lines[i].text), zoom > 1 || d->lines[i].large, 12 * zoom + left, d->lines[i].y * zoom + top, 600, false);
+        put(&layer, number, strlen(number), zoom > 1, 116 * zoom + left, (PAGE_H - 24) * zoom + top, 60, false);
     }
     lv_canvas_finish_layer(canvas, &layer);
     const uint16_t *from = (const uint16_t *)(const void *)drawn;
@@ -225,15 +268,29 @@ static int clamp(int v, int low, int high) { return v > high ? high : v < low ? 
 static void look(void)
 {
     enum media_state state = fake_media_state;
-    bool pdf = media_kind(want.path, NULL) == MEDIA_PDF;
-    if (pdf && fake_media_password && strcmp(want.password, fake_media_password)) state = MEDIA_PASSWORD_NEEDED;
-    view = (struct media_view){ .state = state, .part = want };
+    bool picture = media_kind(want.path, NULL) == MEDIA_PICTURE;
+    const struct document *d = picture ? NULL : document_of(want.path);
+    if (!picture && fake_media_password && strcmp(want.password, fake_media_password)) state = MEDIA_PASSWORD_NEEDED;
+    if (!picture && !d && state == MEDIA_SHOWN) state = MEDIA_UNKNOWN;
+    bool larger = d && d->form == MEDIA_AS_BOOK && view.state == MEDIA_SHOWN && !strcmp(view.part.path, want.path) && view.part.zoom != want.zoom;
+    int last = view.part.zoom;
+    view = (struct media_view){ .state = state, .part = want, .asked = want.page, .title = "" };
     if (state != MEDIA_SHOWN) return;
-    const struct document *d = pdf ? document_of(want.path) : NULL;
+    view.form = d ? d->form : MEDIA_AS_PICTURE;
     view.pages = d ? d->pages : 1;
-    if (want.words) {
+    if (view.form == MEDIA_AS_TABLE) view.title = want.page ? "Last year" : "This year";
+    if (view.form == MEDIA_AS_BOOK) {
+        view.pages *= want.zoom;
+        if (larger) view.part.page = want.page * want.zoom / last;
+    }
+    view.part.page = clamp(view.part.page, 0, view.pages - 1);
+    if (d && d->text && view.form >= MEDIA_AS_TEXT) {
+        view.text = d->text;
+        return;
+    }
+    if (want.words && view.form == MEDIA_AS_PAGES) {
         *words = 0;
-        for (int i = 0; d && i < d->count; ++i) {
+        for (int i = 0; i < d->count; ++i) {
             bool new = i && d->lines[i].y - d->lines[i - 1].y > 24;
             size_t n = strlen(words);
             snprintf(words + n, sizeof words - n, "%s%s", new ? "\n\n" : i ? " " : "", d->lines[i].text);
@@ -253,17 +310,25 @@ static void look(void)
     }
     int n = number_of(want.path), w = 240, h = PAGE_H;
     bool turned = want.turn & 1;
+    if (view.form == MEDIA_AS_BOOK) h = want.h;
+    if (view.form == MEDIA_AS_TABLE) {
+        w = FIRST_COLUMN + 3 * COLUMN;
+        h = 0;
+        for (const char *s = d->text; *s; ++s) h += *s == '\n' ? ROW : 0;
+    }
     if (!d) {
         shape(n, &w, &h);
+        if (is_cover(want.path)) w = h;
         if (turned) { int swap = w; w = h; h = swap; }
         float fit = (float)want.w / (float)w;
         if ((float)want.h / (float)h < fit) fit = (float)want.h / (float)h;
         w = (int)((float)w * fit + 0.5f);
         h = (int)((float)h * fit + 0.5f);
     }
-    view.width = w * want.zoom;
-    view.height = h * want.zoom;
-    view.closer = want.zoom < (d ? 4 : 8);
+    bool grows = view.form != MEDIA_AS_BOOK;
+    view.width = grows ? w * want.zoom : w;
+    view.height = grows ? h * want.zoom : h;
+    view.closer = want.zoom < (!d ? 8 : view.form == MEDIA_AS_PAGES ? 4 : 2);
     struct media_part *at = &view.part;
     if (at->w > view.width) at->w = view.width;
     if (at->h > view.height) at->h = view.height;
@@ -301,7 +366,25 @@ void media_show(const struct media_part *part)
     due = clock_now + fake_media_delay;
 }
 
-const struct media_view *media_view(void) { return &view; }
+const struct media_view *media_view(void)
+{
+    if (!view.title) view.title = "";
+    return &view;
+}
+
+static char taken[MEDIA_PATH];
+static int64_t out_at;
+void media_take(int number, const char *name)
+{
+    snprintf(taken, sizeof taken, "/opened/%d/%s", number, name);
+    out_at = clock_now + fake_media_delay;
+}
+void media_untake(void) { *taken = 0; }
+enum media_state media_taken(const char **path)
+{
+    *path = taken;
+    return out_at ? MEDIA_WAITING : fake_media_state;
+}
 
 const uint16_t *media_thumb(const char *path, bool *bad)
 {
@@ -327,7 +410,6 @@ void media_close(void)
 {
     media_show(NULL);
     memset(&want, 0, sizeof want);
-    listed = MEDIA_NONE;
 }
 
 bool media_update(int64_t now, bool dark)
@@ -342,6 +424,10 @@ bool media_update(int64_t now, bool dark)
         kept = fake_media_keeps;
         changed = true;
     }
+    if (out_at && now >= out_at) {
+        out_at = 0;
+        changed = true;
+    }
     if (!dark && wanted && view.busy && now >= due) {
         look();
         changed = true;
@@ -352,6 +438,6 @@ bool media_update(int64_t now, bool dark)
 int media_wait(struct pollfd *peers, int timeout, int64_t now)
 {
     for (int i = 0; i < MEDIA_PEERS; ++i) peers[i] = (struct pollfd){ .fd = -1 };
-    int wait = listing ? 0 : kept == MEDIA_KEEPING ? 100 : wanted && view.busy ? due > now ? (int)(due - now) : 0 : -1;
+    int wait = listing ? 0 : kept == MEDIA_KEEPING || out_at ? 20 : wanted && view.busy ? due > now ? (int)(due - now) : 0 : -1;
     return wait < 0 || (timeout >= 0 && timeout < wait) ? timeout : wait;
 }

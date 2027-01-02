@@ -1,6 +1,6 @@
-"""Pictures and PDF pages with the real programs.
+"""Files of every kind with the real programs.
 
-usage: python3 tests/media.py WORK [--rounds N] [--seed N] [--host COMMAND]
+usage: python3 tests/media.py WORK [--rounds N] [--seed N] [--files FOLDER] [--host COMMAND]
 
 Builds openflip-media twice, once as on the phone, which confines itself, and once
 with the address checker. Both read the files in tests/fixtures/media. Then come
@@ -8,10 +8,14 @@ thousands of damaged ones, files that want too much memory and a page that takes
 ever. tests/media-link.c does the same from the shell's side: it lists, shows, keeps
 and deletes real files, and goes on when a file ends the process.
 
+--files adds the files in a folder to those that get damaged. Large ones from real
+programs reach more than the small ones here.
+
 --host runs another build instead, such as the one for the phone in an emulator:
     --host "qemu-arm -L SYSROOT OUT/openflip-media --unconfined"
 """
 import argparse
+import io
 import mmap
 import os
 from pathlib import Path
@@ -21,16 +25,22 @@ import socket
 import struct
 import subprocess
 import sys
+import tarfile
 import tempfile
 import time
+import zipfile
 import zlib
 
 ROOT = Path(__file__).resolve().parents[1]
 FILES = ROOT / 'tests/fixtures/media'
 # As in native/media/link.h
-ASK, ANSWER, SLOT = struct.Struct('<IBBBBiiiii64s'), struct.Struct('<IBBxxiiiiiiii'), 240 * 320 * 2
-HELLO, LOOK, TEXT, THUMB, CODE = range(5)
-OK, LOCKED, BROKEN, TOO_LARGE, STOPPED = range(5)
+ASK, ANSWER, SLOT = struct.Struct('<IBBBBBB6siiiiii64s'), struct.Struct('<IBBBxiiiiiiiii48s'), 240 * 320 * 2
+HELLO, LOOK, TEXT, THUMB, TAKE, CODE = range(6)
+OK, LOCKED, BROKEN, TOO_LARGE, STOPPED, STRANGE = range(6)
+PICTURE, PAGES, BOOK, TABLE, WORDS, LIST = range(6)
+# What native/media/kind.c says about these endings
+HINTS = {'.csv': 1, '.md': 2, '.html': 3, '.vcf': 4, '.ics': 4, '.cbz': 5, '.py': 6}
+SAID = 'Zażółć gęślą jaźń, Größe, façade'
 CHECKED = ['-O1', '-g', '-fsanitize=address']
 os.environ['ASAN_OPTIONS'] = 'detect_leaks=0:allocator_may_return_null=1'
 
@@ -47,9 +57,10 @@ class Host:
         self.send(HELLO, memory)
         os.close(memory)
 
-    def send(self, what, file=None, slot=0, turn=0, zoom=1, page=0, x=0, y=0, w=240, h=320, password=b''):
+    def send(self, what, file=None, slot=0, turn=0, zoom=1, hint=0, page=0, x=0, y=0, w=240, h=320, room=0, password=b'',
+             language=b'en', comma=0):
         self.number += 1
-        packet = ASK.pack(self.number, what, slot, turn, zoom, page, x, y, w, h, password)
+        packet = ASK.pack(self.number, what, slot, turn, zoom, hint, comma, language, page, x, y, w, h, room, password)
         socket.send_fds(self.line, [packet], [] if file is None else [file])
 
     def ask(self, what, path=None, wait=20, **how):
@@ -59,16 +70,17 @@ class Host:
                 self.send(what, **how)
             else:
                 with open(path, 'rb') as file:
-                    self.send(what, file.fileno(), **how)
+                    self.send(what, file.fileno(), **{'hint': HINTS.get(Path(path).suffix, 0), **how})
             self.line.settimeout(wait)
             packet = self.line.recv(200)
         except (BrokenPipeError, ConnectionResetError):
             return None
         if not packet:
             return None
-        names = 'number result closer pages width height x y w h text'.split()
+        names = 'number result closer form page pages width height x y w h text title'.split()
         answer = dict(zip(names, ANSWER.unpack(packet)))
         assert answer['number'] == self.number, 'An answer to another question'
+        answer['title'] = answer['title'].split(b'\0')[0].decode()
         return answer
 
     def colour(self, answer, x, y, slot=0):
@@ -78,6 +90,16 @@ class Host:
         r, g, b = (value >> 11) * 8, (value >> 5 & 63) * 4, (value & 31) * 8
         return 'white' if min(r, g, b) > 200 else 'black' if max(r, g, b) < 60 else \
             max((r, 'red'), (g, 'green'), (b, 'blue'))[1]
+
+    def page_words(self, path, **how):
+        """All that the pages of a document say"""
+        said, page, pages = [], 0, 1
+        while page < pages:
+            a = self.ask(TEXT, path if not page else None, slot=2, page=page, h=260, **how)
+            assert a and a['result'] == OK, (path, page, a)
+            said.append(self.words(a))
+            page, pages = page + 1, a['pages']
+        return said
 
     def words(self, answer, slot=2):
         return self.memory[slot * SLOT:slot * SLOT + answer['text']].decode()
@@ -114,7 +136,7 @@ def codes(host):
     assert a['result'] == OK and not a['text'], a
 
 
-def formats(command):
+def formats(command, folder):
     host = Host(command)
     for name in ('still.webp', 'still.png', 'still.gif', 'still.bmp', 'still.tif'):
         a = host.ask(LOOK, FILES / name)
@@ -152,14 +174,109 @@ def formats(command):
         assert a['result'] == result, (password, a)
     assert 'Page 1' in host.words(host.ask(TEXT, slot=2, password=b'open it'))
     codes(host)
-    for name in ('make.py',):
-        assert host.ask(LOOK, FILES / name)['result'] == BROKEN
+    assert host.ask(LOOK, FILES / 'pages.pdf')['form'] == PAGES and host.ask(LOOK, photo)['form'] == PICTURE
+    documents(host)
+    tables(host)
+    texts(host, folder)
+    archives(host, folder)
     assert host.ask(LOOK, photo)['result'] == OK
     status = Path(f'/proc/{host.process.pid}/status').read_text()
     if '--unconfined' not in command:
         assert 'Seccomp:\t2' in status and 'NoNewPrivs:\t1' in status
     assert host.end() == 0
     print('OPENFLIP_MEDIA_FORMATS_OK')
+
+
+def documents(host):
+    for name in ('report.docx', 'report.odt', 'report.doc', 'report.rtf'):
+        said = '\n'.join(host.page_words(FILES / name))
+        for part in ('Repair report', 'replaced', SAID.split(',')[0], 'façade', 'Open the back', 'Lift the hinge', 'Hinge', '12,50', 'The end.'):
+            assert part in said.replace('\n', ' ').replace('  ', ' ') or part in said, (name, part, said)
+        a = host.ask(LOOK, h=260)
+        assert (a['form'], a['width'], a['w'], a['h']) == (BOOK, 240, 240, 260), (name, a)
+        # The picture is on one of the pages.
+        assert any(host.ask(LOOK, page=i, h=260)['result'] == OK and 'blue' in [host.colour(a, .5, y / 20) for y in range(20)]
+                   for i in range(a['pages'])), name
+    for name in ('talk.pptx', 'talk.odp', 'talk.ppt.gz'):
+        said = host.page_words(FILES / name)
+        assert len(said) == 2 and 'A flip phone' in said[0] and 'What it does' in said[1], (name, said)
+    for name, parts in (('story.fb2', ('The lighthouse', 'jaźń')), ('page.html', ('Your order', 'façade', 'Shoes')), ('notes.md', ('Shopping', 'milk', 'eggs'))):
+        said = host.page_words(FILES / name)
+        assert len(said) == 1 and all(p in said[0] for p in parts) and '#' not in said[0] and 'no"' not in said[0], (name, said)
+    # Larger letters make more pages, and what was read stays in view.
+    book = FILES / 'story.epub'
+    small = host.ask(LOOK, book, h=260)
+    words = host.words(host.ask(TEXT, slot=2, page=5, h=260)).split('\n')[0]
+    a = host.ask(LOOK, page=5, zoom=2, h=260)
+    assert a['form'] == BOOK and a['pages'] > small['pages'] and a['page'] > 5 and a['closer'], a
+    assert words.split('.')[0] in host.words(host.ask(TEXT, slot=2, page=a['page'], zoom=2, h=260)), (words, a)
+    assert not host.ask(LOOK, page=a['page'], zoom=4, h=260)['closer']
+
+
+def tables(host):
+    for name in ('budget.xlsx', 'budget.ods', 'budget.xls'):
+        a = host.ask(LOOK, FILES / name, h=260)
+        assert (a['form'], a['pages'], a['title'], a['w']) == (TABLE, 2, 'Budget', 240) and a['width'] > 240, (name, a)
+        b = host.ask(LOOK, page=1, h=260)
+        assert b['title'] == 'Hours' and b['width'] < 240, (name, b)
+        b = host.ask(LOOK, zoom=2, x=9999, h=260)
+        assert abs(b['width'] - 2 * a['width']) < 3 and b['x'] == b['width'] - 240 and not b['closer'], (name, b)
+    a = host.ask(LOOK, FILES / 'data.csv')
+    assert (a['form'], a['pages'], a['title'], a['height']) == (TABLE, 1, '', 60) and a['width'] < 240, a
+
+
+def texts(host, folder):
+    def said(path, **how):
+        a = host.ask(LOOK, path, **how)
+        assert a['result'] == OK and a['form'] == WORDS, (path, a)
+        return host.words(a, 0)
+    assert said(FILES / 'polish.txt', language=b'pl').startswith('Zażółć gęślą jaźń. Proszę')
+    assert said(FILES / 'utf16.txt') == SAID + '\n'
+    assert said(FILES / 'ann.vcf') == 'Ann Example\n+15550100\nann@example.com\n\n'
+    assert said(FILES / 'meeting.ics') == 'Meeting about the phone\n2026-01-02 10:00 UTC\n2026-01-02 11:00 UTC\nRoom 4, upstairs\n\n'
+    assert said(FILES / 'note.txt.gz') == 'A packed note\n'
+    assert said(FILES / 'make.py').startswith('"""Makes the files')
+    # A long one comes in pages that end with a line, and nothing is lost between them.
+    long, whole = folder / 'long.txt', ''.join(f'Line {i + 1} of a long text, größer.\n' for i in range(900))
+    long.write_text(whole, encoding='utf-8')
+    parts = [said(long)]
+    for page in range(1, host.ask(LOOK)['pages']):
+        parts.append(host.words(host.ask(LOOK, page=page), 0))
+    assert ''.join(parts) == whole and len(parts) == 3 and all(p.endswith('\n') for p in parts)
+    for body in (b'', bytes(range(256)) * 40, b'\x7fELF\2\1\1' + bytes(500)):
+        long.write_bytes(body)
+        a = host.ask(LOOK, long)
+        assert a['result'] == (OK if not body else STRANGE), (body[:10], a)
+
+
+def archives(host, folder):
+    club, out = FILES / 'club.zip', folder / 'out'
+    a = host.ask(LOOK, club)
+    assert a['form'] == LIST, a
+    names = [line.split('\t') for line in host.words(a, 0).splitlines()]
+    assert [n[1] for n in names] == ['Packing list.txt', 'Photos/Hill.png', 'Größe/../../evil.txt', 'report.docx'], names
+    def take(number, room=1000):
+        with open(out, 'wb') as file:
+            host.send(TAKE, file.fileno(), page=number, w=1, h=1, room=room)
+        return ANSWER.unpack(host.line.recv(200))[1]
+    assert take(int(names[1][0])) == OK and out.read_bytes() == (FILES / 'still.png').read_bytes()
+    assert take(int(names[3][0])) == OK and out.read_bytes() == (FILES / 'report.docx').read_bytes()
+    assert take(int(names[3][0]), room=1) == TOO_LARGE
+    assert take(99) != OK and take(int(names[0][0])) == OK and out.read_bytes() == b'Tent\nTorch\n'
+    assert take(int(names[2][0])) == OK and out.read_bytes() == b'up\n'    # Where it goes is for the shell to say
+    # The archive is still open.
+    assert host.ask(LOOK)['form'] == LIST
+    packed = folder / 'some.tar.gz'
+    long = 'a long name/' * 20 + 'b.md'
+    for kind in (tarfile.PAX_FORMAT, tarfile.GNU_FORMAT, tarfile.USTAR_FORMAT):
+        name = long if kind != tarfile.USTAR_FORMAT else long[72:]
+        with tarfile.open(packed, 'w:gz', format=kind) as tar:
+            tar.add(FILES / 'story.epub', name)
+            tar.add(FILES, './Pictures', filter=lambda t: t if t.isdir() or t.name.endswith('still.png') else None)
+        a = host.ask(LOOK, packed)
+        assert a['form'] == LIST and host.words(a, 0) == f'0\t{name}\n1\tPictures/still.png\n', (kind, host.words(a, 0))
+        assert take(1) == OK and out.read_bytes() == (FILES / 'still.png').read_bytes()
+        assert take(0) == OK and out.read_bytes() == (FILES / 'story.epub').read_bytes()
 
 
 def chunk(kind, body):
@@ -181,6 +298,46 @@ def greedy(command, folder):
     start, end = slow.index(b'5 0 obj'), slow.index(b'6 0 obj')
     slow = slow[:start] + b'5 0 obj<</Length %d/Filter/FlateDecode>>stream\n' % len(lines) + lines + b'\nendstream endobj\n' + slow[end:]
     (folder / 'slow.pdf').write_bytes(slow)    # Its table of contents is wrong now, so that is mended too
+
+    def packed(name, members, main=None):
+        if main:
+            kind = 'http://schemas.openxmlformats.org/officeDocument/2006/relationships/officeDocument'
+            members = [('[Content_Types].xml', '<Types/>'), ('_rels/.rels', f'<Relationships><Relationship Id="a" Type="{kind}" Target="{main}"/></Relationships>')] + members
+        with zipfile.ZipFile(folder / name, 'w', zipfile.ZIP_DEFLATED) as out:
+            for path, body in members:
+                out.writestr(path, body)
+    # Documents that are small, but not what they unpack to or what they ask for
+    w = '<w:document xmlns:w="http://schemas.openxmlformats.org/wordprocessingml/2006/main"><w:body>'
+    packed('large.docx', [('word/document.xml', w + '<w:p><w:r><w:t>' + 'word ' * 20_000_000)], 'word/document.xml')
+    packed('deep.docx', [('word/document.xml', w + '<w:tbl><w:tr><w:tc>' * 50_000 + '<w:p/>')], 'word/document.xml')
+    packed('many.docx', [('word/document.xml', w + '<w:p><w:r><w:t>a</w:t></w:r></w:p>' * 400_000 + '</w:body></w:document>')], 'word/document.xml')
+    x = 'xmlns="http://schemas.openxmlformats.org/spreadsheetml/2006/main"'
+    def sheet(rows):
+        return [('xl/workbook.xml', f'<workbook {x} xmlns:r="http://schemas.openxmlformats.org/officeDocument/2006/relationships"><sheets><sheet name="a" r:id="a"/></sheets></workbook>'),
+                ('xl/_rels/workbook.xml.rels', '<Relationships><Relationship Id="a" Type="x/worksheet" Target="worksheets/a.xml"/></Relationships>'),
+                ('xl/worksheets/a.xml', f'<worksheet {x}><sheetData>{rows}</sheetData></worksheet>')]
+    packed('far.xlsx', sheet('<row r="1"><c r="A1"><v>1</v></c></row><row r="1048576"><c r="XFD1048576"><v>2</v></c></row>'), 'xl/workbook.xml')
+    packed('full.xlsx', sheet(''.join(f'<row r="{i}">' + f'<c><v>{i}</v></c>' * 50 + '</row>' for i in range(1, 30_000))), 'xl/workbook.xml')
+    (folder / 'cells.html').write_text('<table>' + '<tr><td colspan=9999 rowspan=9999>a' * 3000)
+    (folder / 'nested.html').write_text('<div>' * 200_000 + 'a')
+    (folder / 'nested.rtf').write_text('{\\rtf1 ' + '{\\b ' * 300_000 + 'a')
+    (folder / 'name.vcf').write_text('BEGIN:VCARD\nTEL:1\nFN:' + 'a' * 3_000_000 + '\nEND:VCARD\n')
+    (folder / 'wide.csv').write_text(';'.join('a' * 30 for _ in range(200_000)) + '\n')
+    (folder / 'quotes.csv').write_text('"' * 2_000_001)
+    (folder / 'quotes.md').write_text('>' * 50_000 + 'a\n' + '[' * 50_000 + '\n' + '|a' * 20_000 + '\n' + '|-' * 20_000 + '\n')
+    packed('names.zip', [(f'{"folder/" * 20}{i}.txt', 'a') for i in range(30_000)])
+    for name in ('large.docx', 'deep.docx', 'many.docx', 'far.xlsx', 'full.xlsx', 'cells.html', 'nested.html', 'nested.rtf', 'name.vcf', 'wide.csv', 'quotes.csv',
+                 'quotes.md', 'names.zip'):
+        host, began, a = Host(command), time.monotonic(), 'late'
+        try:
+            a = host.ask(LOOK, folder / name, h=260, wait=12)
+        except TimeoutError:                  # The shell waits for 30 s. Then it hangs up, as the owner may at any time
+            pass
+        took, high = time.monotonic() - began, int(Path(f'/proc/{host.process.pid}/status').read_text().split('VmHWM:')[1].split()[0]) >> 10
+        print(f'  {name:12} {a["result"] if isinstance(a, dict) else a} after {took:.1f} s with {high} MB')
+        assert a and high < 150, name
+        began = time.monotonic()
+        assert host.end() == 0 and time.monotonic() - began < 3, name
 
     host = Host(command)
     a = host.ask(LOOK, folder / 'wide.png')
@@ -207,42 +364,78 @@ def greedy(command, folder):
     print(f'OPENFLIP_MEDIA_GREEDY_OK stopped in {took:.2f} s')
 
 
-def damaged(command, folder, rounds, seed):
+def packed_again(data, dice, change):
+    """A ZIP archive with one of its files changed. Otherwise the damage would only show that it can't be unpacked."""
+    try:
+        with zipfile.ZipFile(io.BytesIO(data)) as old:
+            members = [(info, old.read(info)) for info in old.infolist()]
+    except Exception:
+        return data
+    at, out = dice.randrange(len(members)), io.BytesIO()
+    with zipfile.ZipFile(out, 'w') as new:
+        for i, (info, body) in enumerate(members):
+            new.writestr(info.filename, bytes(change(bytearray(body)) if i == at and body else body))
+    return bytearray(out.getvalue())
+
+
+def damaged(command, folder, rounds, seed, more):
     """Ends are allowed, since that is what the process is for. A finding of the address checker isn't."""
     dice = random.Random(seed)
-    sources = [f.read_bytes() for f in sorted(FILES.iterdir()) if f.suffix != '.py']
+    sources = [(f, f.read_bytes()) for f in sorted(FILES.iterdir()) + sorted(more.iterdir() if more else []) if f.is_file() and f.suffix != '.py']
     log, victim = folder / 'errors', folder / f'damaged-{seed}'
     counts, host, errors = {}, None, log.open('w')
     for i in range(rounds):
-        data = bytearray(dice.choice(sources))
-        for _ in range(dice.choice((1, 2, 4, 16))):
-            at = dice.randrange(len(data))
-            how = dice.randrange(5)
-            if how == 0:
-                data[at] ^= 1 << dice.randrange(8)
-            elif how == 1:
-                data[at] = dice.choice((0, 1, 0x7F, 0x80, 0xFF))
-            elif how == 2:
-                data[at:at + 4] = dice.choice((b'\xff\xff\xff\xff', b'\0\0\0\0', b'\x7f\xff\xff\xff', b'9999'))
-            elif how == 3:
-                del data[at:at + dice.randrange(1, 40)]
-            else:
-                data[at:at] = data[dice.randrange(len(data)):][:dice.randrange(1, 40)]
-            data = data or bytearray(b'?')
+        source, whole = dice.choice(sources)
+        data, pieces = bytearray(whole), re.findall(rb'<[^<>]{1,200}>|\\\\[a-z]+-?[0-9]*', whole[:200_000])
+
+        def change(data, pieces=pieces):
+            pieces = pieces or re.findall(rb'<[^<>]{1,200}>', data[:200_000])
+            for _ in range(dice.choice((1, 2, 4, 16))):
+                data = data or bytearray(b'?')
+                at = dice.randrange(len(data))
+                how = dice.randrange(7)
+                if how == 0:
+                    data[at] ^= 1 << dice.randrange(8)
+                elif how == 1:
+                    data[at] = dice.choice((0, 1, 0x7F, 0x80, 0xFF))
+                elif how == 2:
+                    data[at:at + 4] = dice.choice((b'\xff\xff\xff\xff', b'\0\0\0\0', b'\x7f\xff\xff\xff', b'9999', b'-1'))
+                elif how == 3:
+                    del data[at:at + dice.randrange(1, 40)]
+                elif how == 4:
+                    data[at:at] = data[dice.randrange(len(data)):][:dice.randrange(1, 40)]
+                elif pieces:                  # A tag in another place, or a number that is another
+                    found = re.compile(rb'<|\\\\' if how == 5 else rb'[0-9]+').search(data, at)
+                    if found and how == 5:
+                        data[found.start():found.start()] = dice.choice(pieces)
+                    elif found:
+                        data[found.start():found.end()] = dice.choice((b'0', b'-1', b'1', b'65536', b'2147483647', b'99999999999999999999', b'1e99'))
+            return data
+
+        data = packed_again(whole, dice, change) if whole[:2] == b'PK' and dice.random() < .85 else change(data)
         victim.write_bytes(data)
         host = host or Host(command, errors)
-        for what, how in ((LOOK, {}), (LOOK, {'zoom': 4, 'x': 200, 'y': 200, 'turn': i & 3}), (TEXT, {'slot': 2}), (CODE, {'page': i % 3}),
-                          (THUMB, {'slot': 2, 'w': 76, 'h': 76})):
-            a = host.ask(what, victim if what == THUMB or not how else None, password=b'open it', **how)
+        # Mostly its own hint, and sometimes another
+        hint = dice.randrange(7) if dice.random() < .1 else HINTS.get(source.suffix, 0)
+        for what, how in ((LOOK, {}), (LOOK, {'zoom': 4, 'x': 200, 'y': 200, 'turn': i & 3}), (TEXT, {'slot': 2}), (LOOK, {'zoom': 2, 'page': 1, 'h': 260}),
+                          (CODE, {'page': i % 3}), (TAKE, {}), (THUMB, {'slot': 2, 'w': 76, 'h': 76})):
+            if what == TAKE:
+                if data[:2] != b'PK':
+                    continue
+                with open(folder / f'taken-{seed}', 'wb') as out:
+                    how = {'file': out.fileno(), 'page': dice.randrange(6), 'room': 500}
+                    a = host.ask(TAKE, **how)
+            else:
+                a = host.ask(what, victim if what == THUMB or not how else None, password=b'open it', hint=hint, **how)
             counts[a['result'] if a else 'ended'] = counts.get(a['result'] if a else 'ended', 0) + 1
             if a:
                 continue
             code = host.process.wait(10)
             if 'Sanitizer' in log.read_text(errors='replace') or code:
-                kept = folder / f'finding-{seed}-{i}'
+                kept = Path(tempfile.gettempdir()) / f'finding-{seed}-{i}{source.suffix}'
                 kept.write_bytes(data)
                 raise SystemExit(f'{log.read_text(errors="replace")[:3000]}\nExit {code}, round {i}, seed {seed}. '
-                                 f'Run it with this seed again to get the file')
+                                 f'From {source.name}. Run it with this seed again to get the file')
             host = None
             break
     if host:
@@ -267,12 +460,13 @@ def main():
     parser.add_argument('work', type=Path)
     parser.add_argument('--rounds', type=int, default=3000)
     parser.add_argument('--seed', type=int, default=1)
+    parser.add_argument('--files', type=Path)
     parser.add_argument('--host')
     args = parser.parse_args()
     with tempfile.TemporaryDirectory() as folder:
         folder = Path(folder)
         if args.host:
-            formats(args.host.split())
+            formats(args.host.split(), folder)
             return greedy(args.host.split(), folder)
         build = ['bash', ROOT / 'scripts/media-build.sh', args.work]
         subprocess.run([*build, '--fetch'], check=True)
@@ -281,11 +475,11 @@ def main():
         subprocess.run([*build, checked, 'cc', *CHECKED], check=True)
         plain, checked = [str(plain / 'openflip-media')], [str(checked / 'openflip-media'), '--unconfined']
         subprocess.run([*plain, '--self-test'], check=True)
-        formats(plain)
-        formats(checked)
+        formats(plain, folder)
+        formats(checked, folder)
         greedy(plain, folder)
         shell_side(args.work, checked[0], folder)
-        damaged(checked, folder, args.rounds, args.seed)
+        damaged(checked, folder, args.rounds, args.seed, args.files)
 
 
 if __name__ == '__main__':

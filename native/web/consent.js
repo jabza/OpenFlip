@@ -75,8 +75,8 @@
     // The host hides the known boxes until the page carries this mark. So most of
     // them are never seen, and one that needs its owner shows up a moment later.
     const MARK = "data-keypad-asked";
-    const CHECKS = 30, PRESSES = 6;
-    let checks = 0, presses = 0, opened = false, refused = false, timer = 0, patience = 0, notices = 0, last = null, pressed = null, met = false;
+    const CHECKS = 30, PRESSES = 6, TRIES = 10;
+    let checks = 0, presses = 0, tries = 0, opened = false, refused = false, timer = 0, patience = 0, notices = 0, last = null, pressed = null, met = false;
 
     const box = e => { const r = e.getBoundingClientRect(); return r.width > 4 && r.height > 4; };
     const shown = e => box(e) && e.checkVisibility() && !e.disabled;
@@ -120,10 +120,18 @@
     // Presses the same button once more, as the OK key would. Only if nothing lies over it, and in no frame,
     // because that doesn't know its place on the screen.
     function finger(e) {
-        if (self !== top || e === pressed || !REFUSE.test(words(e))) return false;
-        pressed = e;
+        if (self !== top) return false;
         document.documentElement.setAttribute(MARK, "");    // behind it the box takes no presses
-        const r = e.getBoundingClientRect(), x = r.x + r.width / 2, y = r.y + r.height / 2, at = e.getRootNode().elementFromPoint(x, y);
+        let r = e.getBoundingClientRect();
+        // At the end of a long text in a box of its own. A box that is part of the page stays where its reader has it.
+        if (r.top < 0 || r.bottom > innerHeight) {
+            let up = e;
+            while (up && getComputedStyle(up).position !== "fixed") up = up.parentElement || up.getRootNode().host;
+            if (!up || up === document.body) return false;
+            e.scrollIntoView({ block: "center", behavior: "instant" });
+            r = e.getBoundingClientRect();
+        }
+        const x = r.x + r.width / 2, y = r.y + r.height / 2, at = e.getRootNode().elementFromPoint(x, y);
         if (!at || !e.contains(at) || x < 0 || y < 0 || x > innerWidth || y > innerHeight) return false;
         globalThis.webkit?.messageHandlers?.press?.postMessage([x, y]);
         return true;
@@ -189,15 +197,23 @@
         if (!document.body) return later();
         if (!met && document.querySelector(BOX)) { met = true; show(8000); }
         // The page gets a moment to take the box away before anything else is tried.
-        if (last?.isConnected && shown(last) && patience++ < 2) return later();
-        // And some take nothing but a real press. The host has one.
-        if (patience > 2 && finger(last)) { patience = 1; return later(); }
+        if (last?.isConnected && shown(last)) {
+            if (patience++ < 2) return later();
+            patience = 0;
+            // YouTube shows its button seconds before it listens, and some take nothing but a real press. The host has
+            // one. So a no comes again both ways, and ever more rarely, until the box is gone.
+            if (REFUSE.test(words(last)) && tries < TRIES) {
+                if (tries++ % 2 || !finger(last)) last.click();
+                return later();
+            }
+            pressed = last;
+        }
         patience = 0;
         if (look() && presses < PRESSES) { if (refused) show(1500); return later(); }
         if (++checks >= CHECKS || presses >= PRESSES) { watch.disconnect(); show(0); } else if (notices && !refused) later();
     }
-    // A slow page asks late. So the longer it takes, the rarer this looks.
-    function later() { if (!timer && checks < CHECKS && presses < PRESSES) timer = setTimeout(check, 500 + 100 * checks); }
+    // A slow page asks late. So the longer it takes, the rarer this looks. All tries together take a minute.
+    function later() { if (!timer && checks < CHECKS && presses < PRESSES) timer = setTimeout(check, 500 + 100 * checks + 300 * tries); }
 
     const watch = new MutationObserver(later);
     watch.observe(document, { childList: true, subtree: true });

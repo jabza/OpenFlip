@@ -51,10 +51,10 @@ The camera that reads one fills the page between the bars, as in the Camera tool
 ## Pictures and pages
 
 - What is looked at gets the whole screen. The bars over a picture go after three seconds and come back with any key but Back. A page of a document keeps them, since reading needs the page number more often.
-- The centre key goes closer, and at the closest it goes back to the whole. Back leaves the closer view first and then the picture. The arrows move what is closer than the screen, and otherwise go to the next one.
-- Gallery is the one list of pictures instead of words. A frame shows the chosen one.
+- The centre key goes closer, and at the closest it goes back to the whole. Where the text can be laid out anew, its letters get larger instead. Back leaves the closer view first and then the picture. The arrows move what is closer than the screen, and otherwise go to the next one.
+- In Files, pictures are the one thing in a list that shows itself instead of words. They lie three in a row between the names, and a frame shows the chosen one.
 - While something is opened, the last picture stays. "Opening" only appears when that takes longer.
-- [Other tools](media.md#for-other-tools) show a file in the same two viewers, and there the right softkey is Save instead of Delete.
+- [Other tools](media.md#for-other-tools) show a file in the same way, and there the right softkey is Save instead of Options.
 
 ## Mail
 
@@ -63,6 +63,13 @@ The camera that reads one fills the page between the bars, as in the Camera tool
 - A file shows how much of it has come, and then opens by itself. It doesn't if the owner has gone on to something else.
 - A new mail asks one thing after the other: to whom, the subject, the text. Then comes one page with all of it, where Send is already chosen. Leaving it in the middle keeps a draft.
 - Events of other calendars look like the phone's own in Calendar. Opened, they show first and change only on request, since others may see it.
+
+## Spotify
+
+- What plays is the first row, with its cover. The rest is a list of words, and a search mixes the best of every kind before it offers more of one.
+- Now playing has the cover, the two names and the time. The arrows are volume and skipping, and the centre key pauses.
+- Home and a closed phone show one line with the song while it plays.
+- The setup shows four steps and which one is next. Long keys are typed on another device, never on the keypad.
 
 ## Clock
 

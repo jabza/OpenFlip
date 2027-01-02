@@ -364,10 +364,12 @@ static const char *reminder_text(void)
 static int view_line(int y, const char *name, const char *value)
 {
     if (!value || !*value) return y;
-    int left = ui_width(UI_SMALL, name) + 10;
+    int left = ui_width(UI_SMALL, name) + 10, h = ui_height(UI_SMALL);
     ui_text(UI_PAD, y, left, UI_LEFT, UI_SMALL, UI_MUTED, name);
+    // A long one goes below its name, as long as the other lines still have room.
+    if (ui_width(UI_SMALL, value) > UI_W - 2*UI_PAD - left && y + 3*(h + 6) <= UI_BOTTOM) left = 0, y += h;
     ui_text(UI_PAD + left, y, UI_W - 2*UI_PAD - left, UI_RIGHT, UI_SMALL, UI_INK, value);
-    return y + ui_height(UI_SMALL) + 6;
+    return y + h + 6;
 }
 
 static void draw_view(void)
