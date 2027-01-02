@@ -206,9 +206,11 @@ stock-kit-jsc: shell jsc-test
 #   make release-set VERSION=1.0.0 WEB=...     what scripts/release-bundle.py signs
 #   make ram-test WEB=...                      the same system for a RAM test over USB
 .PHONY: handset-kernel handset-programs release-set ram-test
-HANDSET = python3 -B scripts/handset-root.py --work "$(WORK)" --jobs $(JOBS) $(if $(WEB),--web "$(WEB)")
+# make hands VERSION=1.0.0 on to every make below. The kernel has a VERSION of its own.
+ALONE := env -u MAKEFLAGS -u VERSION
+HANDSET = $(ALONE) python3 -B scripts/handset-root.py --work "$(WORK)" --jobs $(JOBS) $(if $(WEB),--web "$(WEB)")
 handset-kernel:
-	python3 -B scripts/handset-kernel.py --work "$(WORK)" --jobs $(JOBS)
+	$(ALONE) python3 -B scripts/handset-kernel.py --work "$(WORK)" --jobs $(JOBS)
 handset-programs:
 	$(HANDSET) packages
 	$(HANDSET) programs
