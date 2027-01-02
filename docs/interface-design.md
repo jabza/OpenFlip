@@ -22,7 +22,7 @@ The outside display is 240 × 240 and has no softkeys. It shows the time, one li
 - **The side button**, held for 0.7 seconds, switches the torch. It works on every screen, during a call, and with the phone locked or closed. A short press only lights a dark screen, or the cover of the closed phone. The status bar shows a light while the torch is on.
 - **Right softkey** has at most one extra action, such as New or Delete. New is always here. Where text is typed it takes the last letter away, and shows the sign for that (`UI_ERASE`). The word Delete always means a whole thing, such as a message.
 - **A map** uses both softkeys for its zoom, shown as the signs − and +. Options, Keys lists the others.
-- **End** goes Home from anywhere. It never deletes or sends.
+- **End** goes Home from anywhere. It never deletes or sends. Held for three seconds it asks: Restart, Power off or Cancel. That also works in front of the lock. Back, End and the lid cancel too.
 - **The envelope** opens Messages from Home and Tools. Inside a tool it does nothing, so that nothing unsaved is lost.
 - **A letter** appears when its key goes down. Press the key again within half a second for its next letter. Any other key goes on at once, and so does Right.
 - **Hold a digit** in a text field to turn the letter into the number. **#** changes between small letters and capitals, and nothing else.
@@ -34,6 +34,10 @@ The outside display is 240 × 240 and has no softkeys. It shows the time, one li
 Home is the time. One line below it says what is waiting, and the line is absent when nothing is. Up, Left and Right open what the owner picks in Settings, Keys. The right softkey always opens Notices, which isn't in Tools.
 
 Tools is one flat list of names. It always starts at the top, and the order is fixed, so the fingers learn the way: people, time, getting about, reading and listening, what the phone itself can do, and Settings last, one Up away. A digit goes to the next name that starts with one of its letters. Settings, Tools has a switch for each of them but Phone, Messages and Settings, so a phone shows only what its owner uses. One that is off still opens when something else needs it.
+
+## Codes to scan
+
+A QR code is as wide as the screen and covers the status bar, since a small one is hard to read for another phone (`ui_qr`). Two lines fit below it, such as the name and the password of the hotspot. What needs more words goes on the page before.
 
 ## Lists
 
