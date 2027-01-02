@@ -26,15 +26,10 @@ int qr_camera_step(struct qr_camera *c, int ms, struct qr_result *result)
     return 1;
 }
 void qr_camera_close(struct qr_camera *c) { assert(c == &camera); }
-const uint8_t *qr_camera_preview(const struct qr_camera *c, unsigned *w, unsigned *h)
+bool qr_camera_color(const struct qr_camera *c, uint16_t *to, unsigned w, unsigned h)
 {
-    (void)c; (void)w; (void)h;
-    return NULL;
-}
-const uint16_t *qr_camera_view(const struct qr_camera *c, unsigned *w, unsigned *h)
-{
-    (void)c; (void)w; (void)h;
-    return NULL;
+    (void)c; (void)to; (void)w; (void)h;
+    return false;
 }
 int qr_camera_fd(const struct qr_camera *c) { (void)c; return -1; }
 void handset_digit_holds(bool enabled) { holds = enabled; }

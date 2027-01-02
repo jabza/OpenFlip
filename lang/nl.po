@@ -2232,7 +2232,7 @@ msgstr "Openen"
 msgid "Opening %s"
 msgstr "%s openen"
 
-#: os.c ui.c
+#: networks.c os.c
 msgid "Opening camera"
 msgstr "Camera wordt geopend"
 

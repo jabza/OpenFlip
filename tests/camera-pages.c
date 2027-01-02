@@ -51,17 +51,9 @@ int qr_camera_step(struct qr_camera *c, int timeout_ms, struct qr_result *out)
     out->length = 6;
     return 1;
 }
-const uint8_t *qr_camera_preview(const struct qr_camera *c, unsigned *w, unsigned *h) { (void)c, (void)w, (void)h; return NULL; }
-const uint16_t *qr_camera_view(const struct qr_camera *c, unsigned *w, unsigned *h)
-{
-    if (!c->seen) return NULL;
-    *w = 240;
-    *h = 320;
-    return view;
-}
 bool qr_camera_color(const struct qr_camera *c, uint16_t *to, unsigned w, unsigned h)
 {
-    if (!c->seen) return false;
+    if (!c || !c->seen) return false;
     memcpy(to, view, w * h * 2);
     return true;
 }
@@ -71,7 +63,7 @@ int wifi_join(const char *name, const char *password) { (void)name, (void)passwo
 
 // The screen: what it showed, and when something changed on it.
 static uint16_t shown[320 * 240];
-static int draws, whole, waits;
+static int draws, whole, filled, waits;
 int handset_open(void) { return 0; }
 void handset_close(void) {}
 int handset_self_test(void) { return 0; }
@@ -82,6 +74,8 @@ int handset_draw(const uint16_t *frame)
     if (!frame) return 0;
     ++draws;
     if (memcmp(frame, shown, 28 * 480) || memcmp(frame + 290 * 240, shown + 290 * 240, 30 * 480)) ++whole;
+    const uint16_t *body = frame + 28 * 240; // all one colour where the picture is, edge to edge
+    if (*body && !memcmp(body, body + 1, 260 * 480 - 2)) ++filled;
     memcpy(shown, frame, sizeof shown);
     return 0;
 }
@@ -107,14 +101,14 @@ static const struct step { enum page page; const char *tool; enum handset_key ke
 };
 static unsigned at;
 static int64_t until;
-static struct { int draws, whole, waits; } after[sizeof steps / sizeof *steps];
+static struct { int draws, whole, filled, waits; } after[sizeof steps / sizeof *steps];
 
 static void check(void)
 {
     for (unsigned i = 0; i < at; ++i)
-        printf("%s %u ms: %d drawn, %d with the page around it, %d waits\n", i[(const char *[]){
+        printf("%s %u ms: %d drawn, %d with the page around it, %d filled by the picture, %d waits\n", i[(const char *[]){
             "Home", "camera", "kept picture", "camera again", "scanner", "Home again" }], steps[i].ms,
-            after[i].draws, after[i].whole, after[i].waits);
+            after[i].draws, after[i].whole, after[i].filled, after[i].waits);
     // Each new picture once, and the page around it only when it comes up
     int films[] = { 1, 3 };
     for (int i = 0; i < 2; ++i) {
@@ -122,6 +116,8 @@ static void check(void)
         assert(after[films[i]].draws >= pictures * 3 / 4 && after[films[i]].draws <= pictures + 3);
         assert(after[films[i]].whole <= 2);
     }
+    // The scanner's view is as wide as the camera's, with nothing around or on it
+    for (int i = 1; i < 5; i += 3) assert(after[i].filled >= after[i].draws - 2 && after[i].filled > 10);
     // A kept picture costs nothing, and a code ends the scan
     assert(after[2].draws <= 2 && after[2].waits <= 4);
     assert(after[4].draws <= code_after + 3 && qr_tool.status == SCAN_IDLE && !qr_tool.camera);
@@ -142,11 +138,12 @@ enum handset_key handset_poll_with_peers(int ms, int web, const struct pollfd *s
         if (until) {
             after[at].draws = draws;
             after[at].whole = whole;
+            after[at].filled = filled;
             after[at].waits = waits;
             ++at;
         }
         if (at == sizeof steps / sizeof *steps) check();
-        draws = whole = waits = 0;
+        draws = whole = filled = waits = 0;
         until = now + steps[at].ms;
         if (steps[at].key != HS_NONE) return steps[at].key;
         phone->page = steps[at].page;
