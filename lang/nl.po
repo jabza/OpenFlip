@@ -370,7 +370,7 @@ msgstr "Arcade"
 
 #: tools/mail.c
 msgid "Archive"
-msgstr "Archief"
+msgstr "Archiveren"
 
 #: tools/mail.c
 msgctxt "folder"
@@ -1187,7 +1187,7 @@ msgstr "Vpn vergeten?"
 
 #: web/app.c
 msgid "Forward"
-msgstr "Doorsturen"
+msgstr "Vooruit"
 
 #: tools/mail-write.c tools/mail.c
 msgctxt "mail"
@@ -2177,7 +2177,7 @@ msgstr "Aan"
 
 #: notices.c os.c settings-ui.c tools/calendar.c tools/contacts.c tools/gallery.c tools/mail-accounts.c tools/mail.c tools/messages.c tools/pdf.c tools/recents.c web/app.c
 msgid "Open"
-msgstr "Open"
+msgstr "Openen"
 
 #: web/app.c
 msgid "Open in Browser?"

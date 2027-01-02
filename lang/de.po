@@ -1187,7 +1187,7 @@ msgstr "VPN entfernen?"
 
 #: web/app.c
 msgid "Forward"
-msgstr "Weiterleiten"
+msgstr "Vorwärts"
 
 #: tools/mail-write.c tools/mail.c
 msgctxt "mail"
@@ -2011,17 +2011,17 @@ msgstr "Keine"
 #: tools/mail-write.c
 msgctxt "file"
 msgid "None"
-msgstr "Keine"
+msgstr "Keiner"
 
 #: tools/alarms.c
 msgctxt "label"
 msgid "None"
-msgstr "Keine"
+msgstr "Keiner"
 
 #: settings-ui.c
 msgctxt "password"
 msgid "None"
-msgstr "Keine"
+msgstr "Keins"
 
 #: tools/calendar.c
 msgctxt "reminder"
@@ -2177,7 +2177,7 @@ msgstr "An"
 
 #: notices.c os.c settings-ui.c tools/calendar.c tools/contacts.c tools/gallery.c tools/mail-accounts.c tools/mail.c tools/messages.c tools/pdf.c tools/recents.c web/app.c
 msgid "Open"
-msgstr "Offen"
+msgstr "Öffnen"
 
 #: web/app.c
 msgid "Open in Browser?"
@@ -2450,7 +2450,7 @@ msgstr "Zufall"
 
 #: guide.c
 msgid "Ready"
-msgstr "Bereit"
+msgstr "Fertig"
 
 #: settings-ui.c
 msgctxt "SIM"

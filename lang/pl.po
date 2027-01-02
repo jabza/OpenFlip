@@ -370,7 +370,7 @@ msgstr "Arcade"
 
 #: tools/mail.c
 msgid "Archive"
-msgstr "Archiwum"
+msgstr "Archiwizuj"
 
 #: tools/mail.c
 msgctxt "folder"
@@ -1187,7 +1187,7 @@ msgstr "Zapomnieć ten VPN?"
 
 #: web/app.c
 msgid "Forward"
-msgstr "Przekaż"
+msgstr "Do przodu"
 
 #: tools/mail-write.c tools/mail.c
 msgctxt "mail"
@@ -1804,7 +1804,7 @@ msgstr "Nigdy"
 
 #: tools/alarms.c tools/calendar.c tools/contacts.c tools/mail.c tools/messages.c
 msgid "New"
-msgstr "Nowe"
+msgstr "Dodaj"
 
 #: tools/alarms.c
 msgid "New alarm"
@@ -2006,7 +2006,7 @@ msgstr "Jeszcze nikt"
 #: tools/alarms.c
 msgctxt "days"
 msgid "None"
-msgstr "Brak"
+msgstr "Żaden"
 
 #: tools/mail-write.c
 msgctxt "file"
@@ -2118,7 +2118,7 @@ msgstr "Oda"
 
 #: bluetooth.c networks.c settings-ui.c vpn.c
 msgid "Off"
-msgstr "Wyłączone"
+msgstr "Wył."
 
 #: tools/mail-accounts.c
 msgctxt "account"
@@ -2140,7 +2140,7 @@ msgstr "Starsze maile"
 
 #: bluetooth.c networks.c settings-ui.c
 msgid "On"
-msgstr "Włączone"
+msgstr "Wł."
 
 #: calls.c
 msgid "On hold"
@@ -2177,7 +2177,7 @@ msgstr "Włączone"
 
 #: notices.c os.c settings-ui.c tools/calendar.c tools/contacts.c tools/gallery.c tools/mail-accounts.c tools/mail.c tools/messages.c tools/pdf.c tools/recents.c web/app.c
 msgid "Open"
-msgstr "Otwarta"
+msgstr "Otwórz"
 
 #: web/app.c
 msgid "Open in Browser?"
@@ -2450,7 +2450,7 @@ msgstr "Losowo"
 
 #: guide.c
 msgid "Ready"
-msgstr "Gotowa"
+msgstr "Gotowe"
 
 #: settings-ui.c
 msgctxt "SIM"
@@ -2720,7 +2720,7 @@ msgstr "Wysyłanie: "
 
 #: tools/messages-thread.c
 msgid "Sent"
-msgstr "Wysłane"
+msgstr "Wysłano"
 
 #: tools/mail.c
 msgctxt "folder"
@@ -3045,7 +3045,7 @@ msgstr "Najwyżej dziesięć świateł"
 
 #: tools/pdf.c
 msgid "Text"
-msgstr "Treść"
+msgstr "Tekst"
 
 #: tools/mail-write.c
 msgctxt "mail"
