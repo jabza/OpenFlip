@@ -1,9 +1,13 @@
 /* SPDX-License-Identifier: GPL-2.0 */
 /* Included only in the isolated 6.18.71 panel-mipi-dbi.c prototype. */
 #include <crypto/sha2.h>
+#include <linux/completion.h>
+#include <linux/interrupt.h>
+#include <linux/ktime.h>
 #include <linux/miscdevice.h>
 #include <linux/uaccess.h>
 #include <linux/workqueue.h>
+#include <drm/drm_damage_helper.h>
 #include <drm/drm_framebuffer.h>
 #include "openflip-cover.h"
 
@@ -28,6 +32,24 @@ module_param(screen_hz_bright, uint, 0644);
 MODULE_PARM_DESC(screen_hz, "SPI clock of the main panel up to brightness 10");
 MODULE_PARM_DESC(screen_hz_bright, "SPI clock of the main panel above brightness 10");
 
+/* The panel shows its memory 60 times a second whatever is being written, so a
+ * picture that arrives meanwhile showed half old and half new, two or three
+ * times over: what moves looked sheared. Now a picture starts right behind the
+ * panel's sync signal. The refresh runs ahead of the first rows, and the next
+ * one can't catch up if the picture is over within two refreshes. 40 and
+ * 50 MHz are quick enough. At 33 MHz the panel makes 51 a second instead. At
+ * 25 MHz a picture takes too long, and the lower half can still show the seam. */
+static bool screen_sync = true;
+module_param(screen_sync, bool, 0644);
+MODULE_PARM_DESC(screen_sync, "Send pictures right behind the main panel's sync signal");
+
+#define SYNC_ROWS 80		/* fewer take a few milliseconds and don't wait */
+#define SYNC_STALE_US 100	/* an edge from before the wait comes at once */
+#define SYNC_MISSES 5
+#define PANEL_RATE 0xc6		/* FRCTRL2, 0xef as in the panel's own commands */
+#define PANEL_60_HZ 0xef
+#define PANEL_51_HZ 0xf4
+
 struct beatles_cover {
 	struct mipi_dbi_dev *panel;
 	struct panel_mipi_dbi_commands *inner, *outer;
@@ -37,6 +59,11 @@ struct beatles_cover {
 	struct mutex route_lock, frame_lock;
 	u64 hall_token;
 	unsigned long deadline;
+	struct completion refresh;
+	ktime_t sync_from;
+	int sync_irq;
+	unsigned int sync_missed;
+	u8 rate;
 	enum { INNER, OUTER, DARK, FAULT } route;
 	bool opened, sleeping, registered, gone, powered, repaint;
 };
@@ -90,25 +117,77 @@ static void beats_speed(struct beatles_cover *c, bool outer)
 	c->panel->dbi.spi->max_speed_hz = outer ? 25000000 : clamp(hz, 16000000U, 50000000U);
 }
 
-static int beats_send(struct beatles_cover *c, bool outer)
+static irqreturn_t beats_refreshed(int irq, void *data)
+{
+	struct beatles_cover *c = data;
+
+	if (ktime_us_delta(ktime_get(), c->sync_from) >= SYNC_STALE_US)
+		complete(&c->refresh);
+	return IRQ_HANDLED;
+}
+
+/* Sleep until the main panel starts its next refresh, 17 ms at most. */
+static void beats_sync(struct beatles_cover *c, unsigned int rows)
+{
+	if (!c->sync_irq || rows < SYNC_ROWS || !READ_ONCE(screen_sync))
+		return;
+	reinit_completion(&c->refresh);
+	c->sync_from = ktime_get();
+	enable_irq(c->sync_irq);
+	if (wait_for_completion_timeout(&c->refresh, msecs_to_jiffies(45))) {
+		c->sync_missed = 0;
+	} else if (++c->sync_missed == SYNC_MISSES) {
+		dev_warn(c->panel->drm.dev, "no sync signal from the panel, going on without\n");
+		disable_irq(c->sync_irq);
+		c->sync_irq = 0;
+		return;
+	}
+	disable_irq(c->sync_irq);
+}
+
+/* A picture has to fit into two refreshes of the main panel. */
+static int beats_rate(struct beatles_cover *c)
 {
 	struct mipi_dbi *dbi = &c->panel->dbi;
-	unsigned int last = outer ? 239 : 319;
+	u32 hz = dbi->spi->max_speed_hz;
+	u8 rate = hz > 30000000 && hz < 38000000 && READ_ONCE(screen_sync) ? PANEL_51_HZ : PANEL_60_HZ;
+	int ret = rate == c->rate ? 0 : mipi_dbi_command(dbi, PANEL_RATE, rate);
+
+	if (!ret)
+		c->rate = rate;
+	return ret;
+}
+
+/* Columns and rows are the first ones and the ones behind the last. */
+static int beats_part(struct beatles_cover *c, bool outer, unsigned int x1,
+		      unsigned int x2, unsigned int y1, unsigned int y2)
+{
+	struct mipi_dbi *dbi = &c->panel->dbi;
 	int ret;
 
 	if ((outer && !beats_closed(c)) || gpiod_get_value_cansleep(c->mux) != outer)
 		return -EIO;
 	beats_speed(c, outer);
-	ret = mipi_dbi_command(dbi, MIPI_DCS_SET_COLUMN_ADDRESS, 0, 0, 0, 239);
+	if (!outer) {
+		ret = beats_rate(c);
+		if (ret)
+			return ret;
+		beats_sync(c, y2 - y1);
+	}
+	ret = mipi_dbi_command(dbi, MIPI_DCS_SET_COLUMN_ADDRESS, 0, x1, 0, x2 - 1);
 	if (ret)
 		return ret;
 	ret = mipi_dbi_command(dbi, MIPI_DCS_SET_PAGE_ADDRESS,
-			       0, 0, last >> 8, last & 255);
+			       y1 >> 8, y1 & 255, (y2 - 1) >> 8, (y2 - 1) & 255);
 	if (ret)
 		return ret;
 	return mipi_dbi_command_buf(dbi, MIPI_DCS_WRITE_MEMORY_START,
-				    (u8 *)c->panel->tx_buf,
-				    outer ? OPENFLIP_COVER_BYTES : MAIN_BYTES);
+				    (u8 *)c->panel->tx_buf, (x2 - x1) * (y2 - y1) * 2);
+}
+
+static int beats_send(struct beatles_cover *c, bool outer)
+{
+	return beats_part(c, outer, 0, 240, 0, outer ? 240 : 320);
 }
 
 static int beats_park(struct beatles_cover *c)
@@ -372,6 +451,27 @@ static void beats_restore(struct beatles_cover *c, struct drm_plane_state *state
 	c->repaint = false;
 }
 
+/* What mipi_dbi_pipe_update() does, but always from a copy. That one sent a full
+ * picture straight from the program's memory, and the next one was drawn into
+ * it on the way. */
+static void beats_changed(struct beatles_cover *c, struct drm_plane_state *old,
+			  struct drm_plane_state *state)
+{
+	struct drm_shadow_plane_state *shadow = to_drm_shadow_plane_state(state);
+	struct mipi_dbi_dev *p = c->panel;
+	struct drm_rect r;
+	int idx;
+
+	if (!state->fb || !drm_atomic_helper_damage_merged(old, state, &r) ||
+	    !drm_dev_enter(&p->drm, &idx))
+		return;
+	if (mipi_dbi_buf_copy(p->tx_buf, &shadow->data[0], state->fb, &r,
+			      p->dbi.swap_bytes, &shadow->fmtcnv_state) ||
+	    beats_part(c, false, r.x1, r.x2, r.y1, r.y2))
+		drm_err_once(&p->drm, "Failed to update display\n");
+	drm_dev_exit(idx);
+}
+
 static void beats_enable(struct drm_simple_display_pipe *pipe,
 			 struct drm_crtc_state *crtc, struct drm_plane_state *state)
 {
@@ -394,6 +494,7 @@ static void beats_enable(struct drm_simple_display_pipe *pipe,
 	}
 	c->powered = true;
 	c->repaint = true;
+	c->rate = PANEL_60_HZ;
 	if (c->route == INNER)
 		beats_restore(c, state);
 out:
@@ -412,8 +513,7 @@ static void beats_update(struct drm_simple_display_pipe *pipe, struct drm_plane_
 		if (c->repaint) {
 			beats_restore(c, pipe->plane.state);
 		} else {
-			beats_speed(c, false);
-			mipi_dbi_pipe_update(pipe, old);
+			beats_changed(c, old, pipe->plane.state);
 		}
 	}
 	mutex_unlock(&c->route_lock);
@@ -461,6 +561,26 @@ static bool beats_pin(struct device_node *np, const char *name, u32 line, u32 fl
 	of_node_put(tlmm);
 	of_node_put(a.np);
 	return match;
+}
+
+/* Optional. The board's pin setting for the main panel has GPIO24 next to its
+ * reset and D/C, like 21 for the cover's sync signal next to the cover's. */
+static void beats_sync_line(struct beatles_cover *c, struct device *dev)
+{
+	struct gpio_desc *line;
+	int irq;
+
+	init_completion(&c->refresh);
+	if (!beats_pin(dev->of_node, "nokia,screen-sync-gpios", 24, 0))
+		return;
+	line = devm_gpiod_get(dev, "nokia,screen-sync", GPIOD_IN);
+	irq = IS_ERR(line) ? PTR_ERR(line) : gpiod_to_irq(line);
+	/* High between two refreshes, so the falling edge is the start of one. */
+	if (irq > 0 && !devm_request_irq(dev, irq, beats_refreshed,
+					 IRQF_TRIGGER_FALLING | IRQF_NO_AUTOEN, "screen-sync", c))
+		c->sync_irq = irq;
+	else
+		dev_warn(dev, "no screen sync (%d)\n", irq);
 }
 
 static struct panel_mipi_dbi_commands *beats_firmware(struct device *dev)
@@ -533,6 +653,7 @@ static struct beatles_cover *beats_prepare(struct mipi_dbi_dev *p,
 	mutex_init(&c->route_lock);
 	mutex_init(&c->frame_lock);
 	INIT_DELAYED_WORK(&c->expiry, beats_expire);
+	beats_sync_line(c, dev);
 	return c;
 }
 
