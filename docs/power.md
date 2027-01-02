@@ -46,7 +46,7 @@ path through the MPM.
 | Wi-Fi packets | the Wi-Fi driver arms its own interrupt | on while connected |
 | Bluetooth | a message from the Wi-Fi processor | off |
 | Mobile data packets | **do not wake the phone.** The data driver has no wake interrupt | |
-| Battery getting empty | **does not wake the phone.** The gauge counts again at the next wake | |
+| Battery getting empty | the phone looks by itself, every three hours to ten minutes ([how often](device-service.md#battery)) | on |
 | Overheating | the temperature sensor | on |
 
 Each switch is a `power/wakeup` file. Before each sleep the [device service](device-service.md)

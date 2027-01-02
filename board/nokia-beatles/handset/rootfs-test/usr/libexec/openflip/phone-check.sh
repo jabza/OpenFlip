@@ -304,7 +304,7 @@ finish() { log_part; say "PHONE_CHECK_DONE $passed passed, $failed failed, $skip
 if [ "$what" != asleep ]; then : > $out; fi
 if [ "$what" = modem ]; then
     modem_part
-    systemctl is-active -q openflip-modem || { finish; exit; }
+    systemctl is-active -q openflip-modem || { rm -f /run/phone-check.partitions; finish; exit; }
 fi
 if [ "$what" = all ] || [ "$what" = quick ]; then
     system_part; battery_part; lights_part; camera_part

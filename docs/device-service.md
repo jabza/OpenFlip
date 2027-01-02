@@ -65,6 +65,10 @@ set. It can't start a phone that is off.
 * At 2 percent, or below 3.3 V, for a minute and not charging, `battery_empty`
   becomes 1. The shell should say so. 30 seconds later the phone turns itself
   off, unless it is charging by then. During a call only the voltage counts.
+* A phone asleep wakes for a look at its battery: every three hours at most, every half
+  hour from 20 percent, every ten minutes from 5, and two minutes after a reading that
+  says empty. Each look takes three seconds. Without it a battery that runs out overnight
+  would end in a hard power cut, with no warning before.
 * `charge_stop` is 1 or 2 when a cable is in and the charger refuses a battery
   that's too cold or too hot. Settings shows it beside the percentage.
 * The service reads the battery when the kernel reports a change and every
