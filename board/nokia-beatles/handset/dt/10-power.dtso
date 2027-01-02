@@ -1,0 +1,165 @@
+// SPDX-License-Identifier: GPL-2.0
+/dts-v1/;
+/plugin/;
+
+/*
+ * Battery percentage, sleep, wake keys, torch and crash log of the TA-1168.
+ *
+ * The pinned tree has no symbol table, so existing nodes are named by path
+ * and by phandle: 0x12 rpmpd_opp_nom, 0x14 clock controller, 0x27
+ * TLMM. tests/power-dt.py checks these in the merged tree.
+ */
+/ {
+	/* The gauge calibrates each reading with the PMIC's own references.
+	 * The same channels as in scripts/vadc-dt.py, seen working on the phone. */
+	fragment@0 {
+		target-path = "/soc@0/spmi@200f000/pmic@0";
+		__overlay__ {
+			vadc: adc@3100 {
+				compatible = "qcom,spmi-vadc";
+				reg = <0x3100>;
+				#address-cells = <1>;
+				#size-cells = <0>;
+				#io-channel-cells = <1>;
+
+				channel@6 {		/* VBAT_SNS */
+					reg = <0x6>;
+					qcom,pre-scaling = <1 3>;
+				};
+				channel@9 {		/* REF_625MV */
+					reg = <0x9>;
+				};
+				channel@a {		/* REF_1250MV */
+					reg = <0xa>;
+				};
+				channel@e {		/* GND_REF */
+					reg = <0xe>;
+				};
+				channel@f {		/* VDD_VADC */
+					reg = <0xf>;
+				};
+			};
+		};
+	};
+
+	fragment@1 {
+		target-path = "/soc@0/spmi@200f000/pmic@0/vm-bms@4000";
+		__overlay__ {
+			io-channels = <&vadc 9>, <&vadc 6>, <&vadc 10>;
+		};
+	};
+
+	/* Any key of the pad wakes the phone. With the lid closed none is in reach. */
+	fragment@2 {
+		target-path = "/keypad";
+		__overlay__ {
+			wakeup-source;
+		};
+	};
+
+	/* Calls and messages reach Linux as messages from the modem. */
+	fragment@3 {
+		target-path = "/soc@0/remoteproc@4080000/smd-edge";
+		__overlay__ {
+			wakeup-source;
+		};
+	};
+
+	fragment@4 {
+		target-path = "/soc@0/pinctrl@1000000";
+		__overlay__ {
+			torch_off: torch-off-state {
+				pins = "gpio32";
+				function = "gpio";
+				drive-strength = <2>;
+				bias-pull-down;
+				output-low;
+			};
+
+			torch_on: torch-on-state {
+				pins = "gpio32";
+				function = "cci_timer1";
+				drive-strength = <2>;
+				bias-disable;
+			};
+		};
+	};
+
+	fragment@5 {
+		target-path = "/";
+		__overlay__ {
+			torch {
+				compatible = "openflip,sy7807-torch";
+				clocks = <0x14 102>;	/* GCC_CAMSS_GP1_CLK */
+				pinctrl-0 = <&torch_off>;
+				pinctrl-1 = <&torch_on>;
+				pinctrl-names = "default", "on";
+				color = <0>;		/* LED_COLOR_ID_WHITE */
+				function = "torch";
+			};
+		};
+	};
+
+	/*
+	 * Kernel messages that survive a warm restart. Place and layout are the
+	 * loader's (lk2nd/ramoops), so "fastboot oem ramoops console" reads them
+	 * too. Above every firmware region, which end at 0x9fa00000 with the
+	 * shared memory of the modem's file service, and above what the loader
+	 * fills while it loads a kernel.
+	 */
+	fragment@6 {
+		target-path = "/reserved-memory";
+		__overlay__ {
+			#address-cells = <1>;
+			#size-cells = <1>;
+
+			ramoops@9fa80000 {
+				compatible = "ramoops";
+				reg = <0x9fa80000 0x80000>;
+				no-map;
+				record-size = <0x2000>;
+				console-size = <0x40000>;
+			};
+		};
+	};
+
+	/*
+	 * Once the buses stop running at full speed, these set their floor.
+	 * Sleep uses the slowest step. Otherwise the CPU would sleep with the
+	 * frequency and memory speed it happened to have.
+	 *
+	 * No step asks for less than the nominal core voltage (VDD_CX). Flash
+	 * storage at 200 MHz, the display's SPI at 50 MHz and USB need nominal
+	 * (fmax tables in Qualcomm's clock-gcc-8909.c) and don't ask for it here.
+	 */
+	fragment@7 {
+		target-path = "/cpu-opp-table/opp-99999975";
+		__overlay__ {
+			opp-suspend;
+			required-opps = <0x12>;
+		};
+	};
+
+	fragment@8 {
+		target-path = "/cpu-opp-table/opp-199999951";
+		__overlay__ {
+			/* 100 MHz memory clock. At 19.2 MHz the GPU starved. */
+			opp-peak-kBps = <800000>;
+			required-opps = <0x12>;
+		};
+	};
+
+	fragment@9 {
+		target-path = "/cpu-opp-table/opp-399999902";
+		__overlay__ {
+			required-opps = <0x12>;
+		};
+	};
+
+	fragment@10 {
+		target-path = "/cpu-opp-table/opp-533333202";
+		__overlay__ {
+			required-opps = <0x12>;
+		};
+	};
+};

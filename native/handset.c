@@ -16,7 +16,7 @@
 #include <unistd.h>
 
 enum { WIDTH = 240, HEIGHT = 320, INPUTS = 32 };
-static struct pollfd inputs[INPUTS + 2];
+static struct pollfd inputs[INPUTS + 1 + HANDSET_SERVICES];
 static bool gpio[INPUTS], dropped[INPUTS], closed, ready;
 static bool monotonic[INPUTS];
 static int64_t next_scan;
@@ -29,71 +29,64 @@ static uint32_t red[32], green[64], blue[32], opaque;
 static uint16_t previous[WIDTH * HEIGHT];
 static bool frame_valid;
 
-/* Preserve press order even when the second key is released first. A
- * nonzero deadline belongs to a digit still waiting for classification. */
-enum { DIGIT_MS = 500, KEY_CAPACITY = 32 };
-static struct pending_key {
-    enum handset_key key;
-    unsigned source;
-    int64_t deadline;
-} key_queue[KEY_CAPACITY];
-static unsigned queued;
+/* Volume up and a digit act at once. Held for some time, they also do this. */
+enum { TORCH_MS = 700 };
+static struct { int64_t at; unsigned source; enum handset_key key, gives; } hold;
 static bool digit_holds;
+static int64_t pressed;
 
 void handset_digit_holds(bool enabled)
 {
-    if (digit_holds != enabled) queued = 0;
+    if (digit_holds != enabled && hold.gives != HS_TORCH) hold.at = 0;
     digit_holds = enabled;
 }
 
+int64_t handset_key_ms(void) { return pressed; }
+
 static void cancel_source(unsigned source)
 {
-    unsigned kept = 0;
-    for (unsigned j = 0; j < queued; ++j)
-        if (key_queue[j].source != source) key_queue[kept++] = key_queue[j];
-    queued = kept;
+    if (hold.source == source) hold.at = 0;
 }
 
 static int key_wait(int wait, int64_t now)
 {
-    if (!queued) return wait;
-    int64_t remaining = key_queue[0].deadline - now;
+    if (!hold.at) return wait;
+    int64_t remaining = hold.at - now;
     if (remaining <= 0) return 0;
-    return remaining < wait ? (int)remaining : wait;
+    return wait < 0 || remaining < wait ? (int)remaining : wait;
 }
 
-static enum handset_key take_key(int64_t now)
+static enum handset_key take_hold(int64_t now)
 {
-    if (!queued || key_queue[0].deadline > now) return HS_NONE;
-    enum handset_key k = key_queue[0].key;
-    if (key_queue[0].deadline) k += HS_HOLD_0 - HS_DIGIT_0;
-    --queued;
-    memmove(key_queue, key_queue + 1, queued * sizeof *key_queue);
-    return k;
+    if (!hold.at || now < hold.at) return HS_NONE;
+    pressed = hold.at;
+    hold.at = 0;
+    return hold.gives;
 }
 
 static enum handset_key key_event(unsigned source, enum handset_key k, int value, int64_t now)
 {
     bool digit = k >= HS_DIGIT_0 && k <= HS_DIGIT_9;
     if (k == HS_NONE || (digit && digit_holds && closed)) return HS_NONE;
-    if (digit_holds && digit && (value == 0 || value == 1)) {
-        for (unsigned j = 0; j < queued; ++j) {
-            struct pending_key *p = key_queue + j;
-            if (p->source != source || p->key != k || !p->deadline) continue;
-            if (value == 1) return HS_NONE;
-            if (now >= p->deadline) p->key += HS_HOLD_0 - HS_DIGIT_0;
-            p->deadline = 0;
-            return take_key(0);
-        }
+    if (!value && hold.source == source && hold.key == k) {
+        // The times of both events count, however late they are read.
+        enum handset_key held = take_hold(now);
+        hold.at = 0;
+        return held;
     }
     if (value != 1 && !(value == 2 && k >= HS_UP && k <= HS_RIGHT)) return HS_NONE;
-    if (!digit_holds || (!digit && !queued)) return k;
-    if (queued == KEY_CAPACITY) {
-        queued = 0; // Lost ordering. Discard the chord as on SYN_DROPPED.
-        return HS_NONE;
+    pressed = now;
+    hold.at = 0; // Another key went down before this one was up
+    hold.source = source;
+    hold.key = k;
+    if (k == HS_VOLUME_UP) {
+        hold.at = now + TORCH_MS;
+        hold.gives = HS_TORCH;
+    } else if (digit && digit_holds) {
+        hold.at = now + KEY_HOLD_MS;
+        hold.gives = HS_HOLD_0 + k - HS_DIGIT_0;
     }
-    key_queue[queued++] = (struct pending_key){ k, source, digit ? now + DIGIT_MS : 0 };
-    return HS_NONE;
+    return k;
 }
 
 /* The board DT assigns KEY_POWER to both the GPIO End key and PMIC power.
@@ -132,7 +125,7 @@ static bool lid_closed(int fd)
 static enum handset_key lid(bool value)
 {
     if (closed == value) return HS_NONE;
-    queued = 0;
+    hold.at = 0;
     closed = value;
     return value ? HS_CLOSED : HS_OPENED;
 }
@@ -203,10 +196,10 @@ enum handset_key handset_poll(int timeout_ms)
 
 enum handset_key handset_poll_with_fd(int timeout_ms, int peer)
 {
-    return handset_poll_with_peers(timeout_ms, peer, (struct pollfd){ .fd = -1 });
+    return handset_poll_with_peers(timeout_ms, peer, NULL, 0);
 }
 
-enum handset_key handset_poll_with_peers(int timeout_ms, int web, struct pollfd phone)
+enum handset_key handset_poll_with_peers(int timeout_ms, int web, const struct pollfd *services, int services_count)
 {
     if (!ready) return HS_NONE;
     int64_t now = now_ms(), until = now + timeout_ms;
@@ -217,14 +210,13 @@ enum handset_key handset_poll_with_peers(int timeout_ms, int web, struct pollfd 
             enum handset_key k = discover();
             if (k != HS_NONE) return k;
         }
-        enum handset_key committed = take_key(0);
-        if (committed != HS_NONE) return committed;
         int wait = (int)(next_scan - now);
         if (timeout_ms >= 0 && until - now < wait)
             wait = now < until ? (int)(until - now) : 0;
         inputs[INPUTS] = (struct pollfd){ .fd = web, .events = POLLIN };
-        inputs[INPUTS + 1] = phone;
-        int count = poll(inputs, INPUTS + 2, key_wait(wait, now));
+        int others = services_count < HANDSET_SERVICES ? services_count : HANDSET_SERVICES;
+        for (int i = 0; i < others; ++i) inputs[INPUTS + 1 + i] = services[i];
+        int count = poll(inputs, (nfds_t)(INPUTS + 1 + others), key_wait(wait, now));
         if (count < 0 && errno != EINTR) return HS_NONE;
         bool idle = !count;
         bool draining = false;
@@ -240,7 +232,7 @@ enum handset_key handset_poll_with_peers(int timeout_ms, int web, struct pollfd 
                     if (k != HS_NONE) return k;
                     /* A release timestamped before the deadline may still
                      * be behind MSC_SCAN or SYN_REPORT on this device. */
-                    if (queued && key_queue[0].source == i) draining = true;
+                    if (hold.at && hold.source == i) draining = true;
                     continue;
                 }
                 if (got < 0 && (errno == EAGAIN || errno == EINTR)) continue;
@@ -251,7 +243,7 @@ enum handset_key handset_poll_with_peers(int timeout_ms, int web, struct pollfd 
         }
         now = now_ms();
         if (!draining) {
-            enum handset_key k = take_key(now);
+            enum handset_key k = take_hold(now);
             if (k != HS_NONE) return k;
         }
         /* If a peer is ready, drain only already-buffered key events
@@ -475,33 +467,40 @@ int handset_self_test(void)
         keycode(KEY_POWER, false) != HS_POWER || keycode(KEY_0, false) != HS_DIGIT_0 ||
         keycode(KEY_9, false) != HS_DIGIT_9 || keycode(KEY_VOLUMEUP, true) != HS_VOLUME_UP ||
         keycode(KEY_VOLUMEDOWN, false) != HS_VOLUME_DOWN) return 1;
-    if (key_event(0, HS_DIGIT_2, 1, 100) != HS_DIGIT_2 ||
+    if (key_event(0, HS_DIGIT_2, 1, 100) != HS_DIGIT_2 || take_hold(9000) ||
         key_event(0, HS_DIGIT_2, 0, 101) != HS_NONE) return 1;
+    if (key_event(0, HS_VOLUME_UP, 1, 1000) != HS_VOLUME_UP || key_wait(5000, 1000) != TORCH_MS ||
+        take_hold(1699) || key_event(0, HS_VOLUME_UP, 2, 1690) || take_hold(1700) != HS_TORCH || take_hold(9000) ||
+        key_event(0, HS_VOLUME_UP, 0, 9001) || key_event(0, HS_VOLUME_UP, 1, 9100) != HS_VOLUME_UP ||
+        key_event(0, HS_VOLUME_UP, 0, 9300) || take_hold(9900) || key_wait(5000, 9900) != 5000) return 1;
     handset_digit_holds(true);
     for (unsigned i = 0; i < 10; ++i) {
         enum handset_key digit = HS_DIGIT_0 + i;
-        if (key_event(0, digit, 1, 1000) || key_wait(50, 1000) != 50 ||
-            key_wait(1000, 1001) != 499 || take_key(1499) ||
-            key_event(0, digit, 0, 1499) != digit || take_key(1500)) return 1;
-        if (key_event(0, digit, 1, 2000) || key_event(0, digit, 2, 2300) ||
-            key_wait(100, 2500) != 0 || take_key(2500) != HS_HOLD_0 + i ||
-            key_event(0, digit, 2, 2600) || key_event(0, digit, 0, 2700) ||
-            take_key(3000)) return 1;
+        /* A tap acts on its press, and the release does nothing. */
+        if (key_event(0, digit, 1, 1000) != digit || handset_key_ms() != 1000 || key_wait(50, 1000) != 50 ||
+            key_wait(1000, 1001) != KEY_HOLD_MS - 1 || take_hold(999 + KEY_HOLD_MS) ||
+            key_event(0, digit, 0, 999 + KEY_HOLD_MS) || take_hold(9000)) return 1;
+        if (key_event(0, digit, 1, 2000) != digit || key_event(0, digit, 2, 2300) ||
+            key_wait(100, 2000 + KEY_HOLD_MS) != 0 || take_hold(2000 + KEY_HOLD_MS) != HS_HOLD_0 + i ||
+            key_event(0, digit, 2, 2600) || key_event(0, digit, 0, 2700) || take_hold(3000)) return 1;
+        /* The same while a slow redraw kept both events waiting. */
+        if (key_event(0, digit, 1, 4000) != digit || key_event(0, digit, 0, 4600) != HS_HOLD_0 + i ||
+            take_hold(5000)) return 1;
     }
-    /* Rolling taps, reversed release order, then a command behind a hold. */
-    if (key_event(0, HS_DIGIT_2, 1, 100) || key_event(0, HS_DIGIT_3, 1, 120) ||
-        key_event(0, HS_DIGIT_3, 0, 130) || key_event(0, HS_DIGIT_2, 0, 140) != HS_DIGIT_2 ||
-        take_key(140) != HS_DIGIT_3 || key_event(0, HS_DIGIT_0, 1, 150) ||
-        key_event(1, HS_HASH, 1, 200) || key_event(0, HS_DIGIT_0, 0, 650) != HS_HOLD_0 ||
-        take_key(650) != HS_HASH || take_key(651)) return 1;
-    if (key_event(0, HS_DIGIT_1, 1, 1000) || lid(true) != HS_CLOSED ||
-        lid(false) != HS_OPENED || take_key(1500)) return 1;
+    /* Rolling taps, released in either order. Only the last key can be held. */
+    if (key_event(0, HS_DIGIT_2, 1, 100) != HS_DIGIT_2 || key_event(0, HS_DIGIT_3, 1, 120) != HS_DIGIT_3 ||
+        key_event(0, HS_DIGIT_2, 0, 140) || take_hold(119 + KEY_HOLD_MS) ||
+        take_hold(120 + KEY_HOLD_MS) != HS_HOLD_3 || key_event(0, HS_DIGIT_3, 0, 900) ||
+        key_event(0, HS_DIGIT_0, 1, 1000) != HS_DIGIT_0 || key_event(1, HS_HASH, 1, 1200) != HS_HASH ||
+        key_event(0, HS_DIGIT_0, 0, 1900) || take_hold(2000)) return 1;
+    if (key_event(0, HS_DIGIT_1, 1, 1000) != HS_DIGIT_1 || lid(true) != HS_CLOSED ||
+        lid(false) != HS_OPENED || take_hold(1500)) return 1;
     e = (struct input_event){.type = EV_SYN, .code = SYN_DROPPED};
-    if (key_event(0, HS_DIGIT_1, 1, 2000) || event(0, &e) || take_key(2500)) return 1;
+    if (key_event(0, HS_DIGIT_1, 1, 2000) != HS_DIGIT_1 || event(0, &e) || take_hold(2500)) return 1;
     e.code = SYN_REPORT;
-    if (event(0, &e) || key_event(0, HS_DIGIT_1, 1, 3000)) return 1;
+    if (event(0, &e) || key_event(0, HS_DIGIT_1, 1, 3000) != HS_DIGIT_1) return 1;
     handset_digit_holds(false);
-    if (take_key(3500) || key_event(0, HS_DIGIT_1, 0, 3600)) return 1;
+    if (take_hold(3500) || key_event(0, HS_DIGIT_1, 0, 3600)) return 1;
     struct fb_fix_screeninfo f = {.type = FB_TYPE_PACKED_PIXELS, .visual = FB_VISUAL_TRUECOLOR,
         .line_length = 4 * WIDTH, .smem_len = 4 * WIDTH * HEIGHT};
     struct fb_var_screeninfo v = {.xres = WIDTH, .yres = HEIGHT, .xres_virtual = WIDTH,

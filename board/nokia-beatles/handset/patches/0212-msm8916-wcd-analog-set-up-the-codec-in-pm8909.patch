@@ -1,0 +1,103 @@
+From: OpenFlip <openflip@localhost>
+Subject: [PATCH] ASoC: msm8916-wcd-analog: set up the codec in PM8909
+
+PM8909 holds the codec of PM8916 without the boost converter for the speaker.
+It reports digital subtype 2. The driver writes the PM8916 set-up into it and
+then starts the speaker amplifier in boost mode, for which PM8909 has no part.
+
+Use the register values that Qualcomm's msm8x16-wcd driver writes for MSM8909
+and start the amplifier the way it does without a boost.
+
+Register values: msm8x16-wcd.c, LA.BR.1.2.9.1_rb1.5, GPL-2.0,
+https://github.com/msm8916-mainline/linux-downstream
+Untested on the phone.
+Source: OpenFlip. Licence: GPL-2.0, as the files it changes.
+---
+ sound/soc/codecs/msm8916-wcd-analog.c | 43 ++++++++++++++++++++++++---
+ 1 file changed, 39 insertions(+), 4 deletions(-)
+
+diff --git a/sound/soc/codecs/msm8916-wcd-analog.c b/sound/soc/codecs/msm8916-wcd-analog.c
+index 9ca381812..db4771da9 100644
+--- a/sound/soc/codecs/msm8916-wcd-analog.c
++++ b/sound/soc/codecs/msm8916-wcd-analog.c
+@@ -18,6 +18,7 @@
+ 
+ #define CDC_D_REVISION1			(0xf000)
+ #define CDC_D_PERPH_SUBTYPE		(0xf005)
++#define CODEC_PM8909			2
+ #define CDC_D_INT_EN_SET		(0xf015)
+ #define CDC_D_INT_EN_CLR		(0xf016)
+ #define MBHC_SWITCH_INT			BIT(7)
+@@ -626,6 +627,12 @@ static int pm8916_wcd_analog_enable_spk_pa(struct snd_soc_dapm_widget *w,
+ 					    int event)
+ {
+ 	struct snd_soc_component *component = snd_soc_dapm_to_component(w->dapm);
++	struct pm8916_wcd_analog_priv *wcd = snd_soc_component_get_drvdata(component);
++	unsigned int drv_ctl = SPKR_DRV_CTL_DEF_VAL;
++
++	/* PM8909 has no boost converter, its amplifier runs from the battery. */
++	if (wcd->codec_version == CODEC_PM8909)
++		drv_ctl &= ~(SPKR_DRV_BOOST_SET | SPKR_DRV_CMFB_SET);
+ 
+ 	switch (event) {
+ 	case SND_SOC_DAPM_PRE_PMU:
+@@ -646,7 +653,7 @@ static int pm8916_wcd_analog_enable_spk_pa(struct snd_soc_dapm_widget *w,
+ 	case SND_SOC_DAPM_POST_PMU:
+ 		snd_soc_component_update_bits(component, CDC_A_SPKR_DRV_CTL,
+ 				    SPKR_DRV_CTL_DEF_MASK,
+-				    SPKR_DRV_CTL_DEF_VAL);
++				    drv_ctl);
+ 		snd_soc_component_update_bits(component, w->reg,
+ 				    SPKR_DRV_CLASSD_PA_EN_MASK,
+ 				    SPKR_DRV_CLASSD_PA_EN_ENABLE);
+@@ -715,9 +722,32 @@ static const struct reg_default wcd_reg_defaults_2_0[] = {
+ 	{CDC_A_MASTER_BIAS_CTL, 0x30},
+ };
+ 
++/*
++ * The same codec in PM8909, without the registers of the speaker boost.
++ * Values from msm8909_wcd_reg_defaults and msm8x16_wcd_codec_reg_init_val in
++ * Qualcomm's msm8x16-wcd driver.
++ */
++static const struct reg_default wcd_reg_defaults_pm8909[] = {
++	{CDC_A_RX_COM_OCP_CTL, 0x12},
++	{CDC_A_RX_COM_OCP_COUNT, 0xFF},
++	{CDC_D_SEC_ACCESS, 0xA5},
++	{CDC_D_PERPH_RESET_CTL3, 0x0F},
++	{CDC_A_TX_1_2_OPAMP_BIAS, 0x4C},
++	{CDC_A_NCP_FBCTRL, 0x28},
++	{CDC_A_SPKR_DRV_CTL, 0x69},
++	{CDC_A_SPKR_DRV_DBG, 0x01},
++	{CDC_A_SEC_ACCESS, 0xA5},
++	{CDC_A_PERPH_RESET_CTL3, 0x0F},
++	{CDC_A_SPKR_DAC_CTL, 0x03},
++	{CDC_A_SPKR_OCP_CTL, 0xE1},
++	{CDC_A_MASTER_BIAS_CTL, 0x30},
++};
++
+ static int pm8916_wcd_analog_probe(struct snd_soc_component *component)
+ {
+ 	struct pm8916_wcd_analog_priv *priv = dev_get_drvdata(component->dev);
++	const struct reg_default *defaults = wcd_reg_defaults_2_0;
++	int num_defaults = ARRAY_SIZE(wcd_reg_defaults_2_0);
+ 	int err, reg;
+ 
+ 	err = regulator_bulk_enable(ARRAY_SIZE(priv->supplies), priv->supplies);
+@@ -738,9 +768,14 @@ static int pm8916_wcd_analog_probe(struct snd_soc_component *component)
+ 	snd_soc_component_write(component, CDC_D_PERPH_RESET_CTL4, 0x01);
+ 	snd_soc_component_write(component, CDC_A_PERPH_RESET_CTL4, 0x01);
+ 
+-	for (reg = 0; reg < ARRAY_SIZE(wcd_reg_defaults_2_0); reg++)
+-		snd_soc_component_write(component, wcd_reg_defaults_2_0[reg].reg,
+-			      wcd_reg_defaults_2_0[reg].def);
++	if (priv->codec_version == CODEC_PM8909) {
++		defaults = wcd_reg_defaults_pm8909;
++		num_defaults = ARRAY_SIZE(wcd_reg_defaults_pm8909);
++	}
++
++	for (reg = 0; reg < num_defaults; reg++)
++		snd_soc_component_write(component, defaults[reg].reg,
++					defaults[reg].def);
+ 
+ 	priv->component = component;
+ 

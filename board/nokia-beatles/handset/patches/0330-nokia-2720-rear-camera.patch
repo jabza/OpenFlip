@@ -1,0 +1,1592 @@
+From 0000000000000000000000000000000000000000 Mon Sep 17 00:00:00 2001
+From: OpenFlip <openflip@localhost>
+Date: Fri, 1 Jan 2027 22:08:11 +0000
+Subject: [PATCH] media: qcom: Add the Nokia 2720 Flip's rear camera
+
+The Bananarchy project's V4L2 driver for the rear camera of its MSM8905
+phones, with OpenFlip's changes from board/nokia-beatles/camera/beatles.patch,
+as part of the kernel instead of a module of its own.
+
+The module couldn't share a kernel with an IOMMU driver. It set and cleared
+the IOMMU's vote clocks (GCC register 0x4500c) by itself, and the GPU and
+the video decoder need the same clocks: the first to finish would have
+turned them off under the other, and a register access without a clock
+hangs the whole phone.
+
+- Those clocks, GPLL0, the VFE's power switch, the core rail's level and the
+  bus now go through the kernel's frameworks, which count their users.
+- The device tree describes the camera, so the module loads by itself and
+  only on this phone.
+- The 4 MB for a frame are taken while the camera is open, not from boot.
+- The LEO phone's VGA sensors, and the code for a picture that isn't turned,
+  are gone.
+- The picture is made for a screen. The original showed the sensor's linear
+  values as they came, at one fixed exposure, which looks far too dark. Now
+  the black level goes off, red and blue are balanced, the sRGB curve is
+  applied, and the exposure follows the picture (msm8905-cam-tone.h).
+  tests/camera-exposure.py runs that part on a computer.
+
+Every other register write is unchanged.
+
+Userspace sees the same device as before.
+
+Untested on a phone in this form.
+
+Source: https://code.luxferre.top/luxferre/bananarchy/src/commit/8b7d5d1f86a6fc4574086c0bca4f22b355dee8a5/src/msm8905-cam/msm8905-cam.c
+---
+ drivers/media/platform/qcom/Kconfig           |    1 +
+ drivers/media/platform/qcom/Makefile          |    1 +
+ .../media/platform/qcom/msm8905-cam/Kconfig   |   14 +
+ .../media/platform/qcom/msm8905-cam/Makefile  |    2 +
+ .../qcom/msm8905-cam/msm8905-cam-tone.h       |  274 ++++
+ .../platform/qcom/msm8905-cam/msm8905-cam.c   | 1210 +++++++++++++++++
+ 6 files changed, 1502 insertions(+)
+ create mode 100644 drivers/media/platform/qcom/msm8905-cam/Kconfig
+ create mode 100644 drivers/media/platform/qcom/msm8905-cam/Makefile
+ create mode 100644 drivers/media/platform/qcom/msm8905-cam/msm8905-cam-tone.h
+ create mode 100644 drivers/media/platform/qcom/msm8905-cam/msm8905-cam.c
+
+diff --git a/drivers/media/platform/qcom/Kconfig b/drivers/media/platform/qcom/Kconfig
+index 4f4d3a68e..d8b86ca9c 100644
+--- a/drivers/media/platform/qcom/Kconfig
++++ b/drivers/media/platform/qcom/Kconfig
+@@ -4,4 +4,5 @@ comment "Qualcomm media platform drivers"
+ 
+ source "drivers/media/platform/qcom/camss/Kconfig"
+ source "drivers/media/platform/qcom/iris/Kconfig"
++source "drivers/media/platform/qcom/msm8905-cam/Kconfig"
+ source "drivers/media/platform/qcom/venus/Kconfig"
+diff --git a/drivers/media/platform/qcom/Makefile b/drivers/media/platform/qcom/Makefile
+index ea2221a20..c2c2a9cf7 100644
+--- a/drivers/media/platform/qcom/Makefile
++++ b/drivers/media/platform/qcom/Makefile
+@@ -1,4 +1,5 @@
+ # SPDX-License-Identifier: GPL-2.0-only
+ obj-y += camss/
+ obj-y += iris/
++obj-y += msm8905-cam/
+ obj-y += venus/
+diff --git a/drivers/media/platform/qcom/msm8905-cam/Kconfig b/drivers/media/platform/qcom/msm8905-cam/Kconfig
+new file mode 100644
+index 000000000..2a0497b4e
+--- /dev/null
++++ b/drivers/media/platform/qcom/msm8905-cam/Kconfig
+@@ -0,0 +1,14 @@
++# SPDX-License-Identifier: GPL-2.0-only
++config VIDEO_MSM8905_CAM
++	tristate "Nokia 2720 Flip rear camera"
++	depends on V4L_PLATFORM_DRIVERS
++	depends on VIDEO_DEV && ARCH_QCOM && COMMON_CLK && REGULATOR && PM
++	depends on VIDEO_QCOM_CAMSS=n
++	help
++	  The rear camera of the Nokia 2720 Flip (MSM8905) as a V4L2 capture
++	  device with 800x600 RGB24 pictures. It drives the camera hardware
++	  itself, so it can't be built together with the general driver for
++	  Qualcomm's camera subsystem.
++
++	  To compile this driver as a module, choose M here: the module will
++	  be called msm8905-cam.
+diff --git a/drivers/media/platform/qcom/msm8905-cam/Makefile b/drivers/media/platform/qcom/msm8905-cam/Makefile
+new file mode 100644
+index 000000000..55fa2c73f
+--- /dev/null
++++ b/drivers/media/platform/qcom/msm8905-cam/Makefile
+@@ -0,0 +1,2 @@
++# SPDX-License-Identifier: GPL-2.0-only
++obj-$(CONFIG_VIDEO_MSM8905_CAM) += msm8905-cam.o
+diff --git a/drivers/media/platform/qcom/msm8905-cam/msm8905-cam-tone.h b/drivers/media/platform/qcom/msm8905-cam/msm8905-cam-tone.h
+new file mode 100644
+index 000000000..7f06fc870
+--- /dev/null
++++ b/drivers/media/platform/qcom/msm8905-cam/msm8905-cam-tone.h
+@@ -0,0 +1,274 @@
++/* SPDX-License-Identifier: GPL-2.0-only */
++/*
++ * Brightness of the MSM8905 rear camera: exposure, white balance and tone.
++ *
++ * The sensor delivers linear 10 bit light values on top of a small black
++ * level, and nothing in the phone adjusts them. Here they become a picture
++ * for a screen, and a few thousand of them decide on the next exposure.
++ *
++ * Whole numbers only and no kernel calls, so that OpenFlip's
++ * tests/camera-exposure.py can run the same code on a computer.
++ */
++#ifndef MSM8905_CAM_TONE_H
++#define MSM8905_CAM_TONE_H
++
++#ifdef __KERNEL__
++#include <linux/minmax.h>
++#include <linux/string.h>
++#include <linux/types.h>
++#endif
++
++#define CAM_TONE_LEVELS		1024U
++#define CAM_TONE_MAX		(CAM_TONE_LEVELS - 1U)
++
++/*
++ * Exposure and blanking in sensor lines of about 27 us (the 512 lines that
++ * both mode tables blank are 14 ms).
++ * Least exposure, and its distance to the frame's end: EXP_MIN and
++ * EXP_MARGIN in gc08a3.c and gc05a2.c.
++ * Blanking: at least what the mode tables have. gc2145.c allows 0x1fff. 3328
++ * makes a frame of about 8 per second.
++ */
++#define CAM_ACTIVE_LINES	1200U
++#define CAM_BLANK_MIN		512U
++#define CAM_BLANK_MAX		3328U
++#define CAM_LINES_MIN		4U
++#define CAM_LINES_MARGIN	16U
++#define CAM_LINES_MAX		(CAM_ACTIVE_LINES + CAM_BLANK_MAX - CAM_LINES_MARGIN)
++#define CAM_LINES_START		0x0480U /* as in the GC2385's mode table */
++
++/*
++ * Gains are in 1/256 and only used in the tone tables. The sensor's own gain
++ * stays as its mode table sets it.
++ */
++#define CAM_GAIN_ONE		256U
++#define CAM_GAIN_MAX		1024U
++/* Red and blue against green. Pure white stays white from one upwards. */
++#define CAM_WB_MAX		640U
++/* 64 of 1023 is the usual black level of a ten bit sensor */
++#define CAM_BLACK_MAX		64U
++
++/* Wanted average of the finished picture: 45 percent of 255 */
++#define CAM_MEAN_TARGET		115U
++#define CAM_MEAN_SLACK		6U
++/* Anything brighter counts for more, so that white paper doesn't burn out */
++#define CAM_MEAN_BRIGHT		192U
++
++/* Exposure in 1/16 lines with the gain multiplied in */
++#define CAM_LIGHT_MIN		(CAM_LINES_MIN * 16U)
++#define CAM_LIGHT_MAX		(CAM_LINES_MAX * 16U * (CAM_GAIN_MAX / CAM_GAIN_ONE))
++
++/* A sensor takes a new exposure up to two frames late */
++#define CAM_SETTLE_FRAMES	2U
++
++#define CAM_METER_STEP		8U /* rows of the picture */
++
++struct cam_tone {
++	u32 light;
++	u32 lines;	/* exposure for the sensor */
++	u32 gain;
++	u32 black;
++	u32 red, blue;	/* white balance */
++	bool balanced;
++	u32 settling;	/* frames that may still have the old exposure */
++	u8 curve[CAM_TONE_LEVELS];
++	u8 table[3][CAM_TONE_LEVELS];
++
++	/* Sums over one frame */
++	u32 sum, weight;
++	u32 sum_r, sum_g, sum_b, colors;
++	u32 samples;
++	u32 dark[CAM_BLACK_MAX];
++};
++
++/* Tables for the next frame. They take 3072 steps, a picture takes 480000. */
++static inline void cam_tone_tables(struct cam_tone *t)
++{
++	const u32 gains[3] = { t->red, CAM_GAIN_ONE, t->blue };
++	u32 c, v;
++
++	for (c = 0; c < 3; c++) {
++		u32 gain = gains[c] * t->gain / CAM_GAIN_ONE * CAM_TONE_MAX /
++			   (CAM_TONE_MAX - t->black);
++
++		for (v = 0; v < CAM_TONE_LEVELS; v++) {
++			u32 light = v > t->black ? (v - t->black) * gain / 256U : 0U;
++
++			t->table[c][v] = t->curve[min(light, CAM_TONE_MAX)];
++		}
++	}
++}
++
++static inline void cam_tone_frame(struct cam_tone *t)
++{
++	t->sum = 0;
++	t->weight = 0;
++	t->sum_r = 0;
++	t->sum_g = 0;
++	t->sum_b = 0;
++	t->colors = 0;
++	t->samples = 0;
++	memset(t->dark, 0, sizeof(t->dark));
++}
++
++static inline void cam_tone_reset(struct cam_tone *t)
++{
++	/* The sRGB curve at a few points, with straight lines in between */
++	static const u16 in[] = { 0, 4, 8, 16, 32, 64, 96, 128, 192, 256, 384,
++				  512, 768, 1023 };
++	static const u8 out[] = { 0, 13, 22, 34, 49, 71, 86, 99, 120, 137, 165,
++				  188, 225, 255 };
++	u32 i = 0, v;
++
++	for (v = 0; v < CAM_TONE_LEVELS; v++) {
++		if (v > in[i + 1])
++			i++;
++		t->curve[v] = out[i] + (out[i + 1] - out[i]) * (v - in[i]) /
++				       (in[i + 1] - in[i]);
++	}
++	t->lines = CAM_LINES_START;
++	t->light = CAM_LINES_START * 16U;
++	t->gain = CAM_GAIN_ONE;
++	t->black = 0;
++	t->red = CAM_GAIN_ONE;
++	t->blue = CAM_GAIN_ONE;
++	t->balanced = false;
++	t->settling = 0;
++	cam_tone_tables(t);
++	cam_tone_frame(t);
++}
++
++/* Blanking that leaves room for the exposure */
++static inline u32 cam_tone_blank(const struct cam_tone *t)
++{
++	return max(t->lines + CAM_LINES_MARGIN, CAM_ACTIVE_LINES + CAM_BLANK_MIN) -
++	       CAM_ACTIVE_LINES;
++}
++
++/* RAW10: five bytes hold four pixels, the fifth their low bits */
++static inline u32 cam_raw10(const u8 *group, u32 i)
++{
++	return (u32)group[i] << 2 | (group[4] >> (2U * i) & 3U);
++}
++
++/*
++ * Two rows of the sensor's BGGR pattern become one row of the picture, each
++ * 2x2 group a pixel. The sensor sits upside down, so they're read backwards.
++ */
++static inline void cam_tone_row(const struct cam_tone *t, const u8 *r0,
++				const u8 *r1, u8 *rgb, u32 width)
++{
++	u32 x;
++
++	for (x = width / 2U; x--;) {
++		const u8 *a = r0 + x * 5U, *b = r1 + x * 5U;
++
++		*rgb++ = t->table[0][cam_raw10(b, 3)];
++		*rgb++ = t->table[1][(cam_raw10(a, 3) + cam_raw10(b, 2)) >> 1];
++		*rgb++ = t->table[2][cam_raw10(a, 2)];
++		*rgb++ = t->table[0][cam_raw10(b, 1)];
++		*rgb++ = t->table[1][(cam_raw10(a, 1) + cam_raw10(b, 0)) >> 1];
++		*rgb++ = t->table[2][cam_raw10(a, 0)];
++	}
++}
++
++/* Measure every eighth pixel of a row, the middle of the picture fourfold */
++static inline void cam_tone_meter(struct cam_tone *t, const u8 *r0,
++				  const u8 *r1, u32 y, u32 width, u32 height)
++{
++	bool middle = y >= height / 4U && y < height - height / 4U;
++	u32 x;
++
++	for (x = 0; x < width; x += 8U) {
++		const u8 *a = r0 + x / 2U * 5U, *b = r1 + x / 2U * 5U;
++		u32 red = cam_raw10(b, 1), blue = cam_raw10(a, 0);
++		u32 green = (cam_raw10(a, 1) + cam_raw10(b, 0)) >> 1;
++		u32 least = min(min(red, blue), green);
++		u32 most = max(max(red, blue), green);
++		u32 weight = middle && x >= width / 4U && x < width - width / 4U ? 4U : 1U;
++		u32 seen = (t->table[0][red] + 2U * t->table[1][green] +
++			    t->table[2][blue]) / 4U;
++
++		if (seen > CAM_MEAN_BRIGHT)
++			seen += seen - CAM_MEAN_BRIGHT;
++		t->sum += seen * weight;
++		t->weight += weight;
++		t->samples++;
++		if (least < CAM_BLACK_MAX)
++			t->dark[least]++;
++		/* What is burnt out has lost its colour */
++		if (most < CAM_TONE_MAX - CAM_BLACK_MAX) {
++			t->sum_r += red;
++			t->sum_g += green;
++			t->sum_b += blue;
++			t->colors++;
++		}
++	}
++}
++
++/* A quarter of the way at a time, except for the first picture */
++static inline u32 cam_tone_ease(const struct cam_tone *t, u32 now, u32 want)
++{
++	return t->balanced ? (now * 3U + want + 2U) / 4U : want;
++}
++
++/* The gain that makes a colour's sum as large as green's */
++static inline u32 cam_tone_balance(u32 green, u32 other)
++{
++	return clamp(green / max(other / CAM_GAIN_ONE, 1U), CAM_GAIN_ONE, CAM_WB_MAX);
++}
++
++/* After a frame: what the next one should be like */
++static inline void cam_tone_update(struct cam_tone *t)
++{
++	u32 mean, ratio, lines, seen = 0, black = 0, floor;
++
++	if (!t->samples || !t->weight)
++		return;
++
++	/* The darkest hundredth or so of the picture is black, within limits */
++	while (black < CAM_BLACK_MAX) {
++		seen += t->dark[black];
++		if (seen > t->samples / 128U)
++			break;
++		black++;
++	}
++	t->black = cam_tone_ease(t, t->black, black);
++
++	/* On average the world is grey. Not in the dark, or in too few pixels. */
++	floor = t->black * t->colors;
++	if (t->colors > t->samples / 16U && t->sum_g > floor + 8U * t->colors) {
++		u32 green = t->sum_g - floor;
++
++		t->red = cam_tone_ease(t, t->red,
++				       cam_tone_balance(green, t->sum_r - min(t->sum_r, floor)));
++		t->blue = cam_tone_ease(t, t->blue,
++					cam_tone_balance(green, t->sum_b - min(t->sum_b, floor)));
++		t->balanced = true;
++	}
++
++	/*
++	 * The curve is close to a power of 1/2.2, so an error takes about its
++	 * square to make good. Go two thirds of the way when it's small.
++	 */
++	mean = max(t->sum / t->weight, 1U);
++	if (t->settling) {
++		t->settling--;
++	} else if (mean + CAM_MEAN_SLACK < CAM_MEAN_TARGET ||
++		   mean > CAM_MEAN_TARGET + CAM_MEAN_SLACK) {
++		ratio = CAM_MEAN_TARGET * 256U / mean;
++		ratio = clamp((ratio + ratio * ratio / 256U) / 2U, 64U, 1024U);
++		t->light = clamp(t->light * ratio / 256U, CAM_LIGHT_MIN, CAM_LIGHT_MAX);
++		/* Longer first, which costs pictures per second, then the gain */
++		lines = min(t->light / 16U, CAM_LINES_MAX);
++		t->gain = clamp(t->light * (CAM_GAIN_ONE / 16U) / lines,
++				CAM_GAIN_ONE, CAM_GAIN_MAX);
++		t->settling = lines != t->lines ? CAM_SETTLE_FRAMES : 0U;
++		t->lines = lines;
++	}
++
++	cam_tone_tables(t);
++	cam_tone_frame(t);
++}
++
++#endif
+diff --git a/drivers/media/platform/qcom/msm8905-cam/msm8905-cam.c b/drivers/media/platform/qcom/msm8905-cam/msm8905-cam.c
+new file mode 100644
+index 000000000..ee47834c5
+--- /dev/null
++++ b/drivers/media/platform/qcom/msm8905-cam/msm8905-cam.c
+@@ -0,0 +1,1210 @@
++// SPDX-License-Identifier: GPL-2.0-only
++/*
++ * Rear camera of the Nokia 2720 Flip (MSM8905) as a V4L2 capture device.
++ *
++ * A GalaxyCore GC2395, GC2385 or GC2365 two megapixel sensor on one MIPI
++ * CSI-2 lane, through CSIPHY0, CSID0, ISPIF RDI0 and VFE0 into memory. The
++ * picture is scaled to 800x600 RGB24 by the processor, which also looks after
++ * the exposure (msm8905-cam-tone.h). One user at a time.
++ *
++ * Adapted from the Bananarchy project's driver for its Nokia phones:
++ * https://code.luxferre.top/luxferre/bananarchy/src/commit/8b7d5d1f86a6fc4574086c0bca4f22b355dee8a5/src/msm8905-cam/msm8905-cam.c
++ *
++ * Clocks and power switches that other drivers use as well are asked for
++ * through the kernel's own frameworks. Only what belongs to the camera alone
++ * is written directly.
++ */
++
++#include <linux/clk.h>
++#include <linux/delay.h>
++#include <linux/dma-mapping.h>
++#include <linux/fs.h>
++#include <linux/interconnect.h>
++#include <linux/io.h>
++#include <linux/kernel.h>
++#include <linux/mm.h>
++#include <linux/module.h>
++#include <linux/mutex.h>
++#include <linux/of.h>
++#include <linux/platform_device.h>
++#include <linux/pm_domain.h>
++#include <linux/pm_runtime.h>
++#include <linux/poll.h>
++#include <linux/regulator/consumer.h>
++#include <linux/slab.h>
++#include <linux/videodev2.h>
++#include <linux/vmalloc.h>
++#include <media/v4l2-common.h>
++#include <media/v4l2-device.h>
++#include <media/v4l2-fh.h>
++#include <media/v4l2-ioctl.h>
++
++#include "msm8905-cam-tone.h"
++
++#define MSM8905_GCC_PHYS	0x01800000UL
++#define MSM8905_GCC_SIZE	0x00080000UL
++#define MSM8905_TLMM_PHYS	0x01000000UL
++#define MSM8905_TLMM_SIZE	0x00070000UL
++
++#define CAM_RAW_STRIDE		2000U
++/* A frame is 2.4 MB. Nothing tells the VFE where the buffer ends. */
++#define CAM_RAW_BUF_BYTES	0x00280000U
++
++#define CAM_OUT_WIDTH		800U
++#define CAM_OUT_HEIGHT		600U
++#define CAM_OUT_BPP		3U
++#define CAM_OUT_STRIDE		(CAM_OUT_WIDTH * CAM_OUT_BPP)
++#define CAM_OUT_FRAME_BYTES	(CAM_OUT_STRIDE * CAM_OUT_HEIGHT)
++
++/* One 1600x1200 RAW10 frame written within 1/30 s, in kBps, and some room */
++#define CAM_BW_AVG		72000
++#define CAM_BW_PEAK		200000
++
++#define GPIO_CAM_MCLK0		26U
++#define GPIO_CAM_I2C_SDA	29U
++#define GPIO_CAM_I2C_SCL	30U
++#define GPIO_CAM_STANDBY	34U
++#define GPIO_CAM_RESET		35U
++#define GPIO_CAM_VDIG		58U
++
++#define CSIPHY0_BASE		0x0ac00U
++#define CSID0_BASE		0x08000U
++#define ISPIF_BASE		0x0a000U
++#define VFE0_BASE		0x10000U
++
++#define CAM_I2C_ADDR		0x6eU /* as written on the wire */
++#define GC2395_CHIP_ID		0x2395U
++#define GC2385_CHIP_ID		0x2385U
++#define GC2365_CHIP_ID		0x2365U
++
++struct cam_reg {
++	u8 reg;
++	u8 val;
++};
++
++/* Shared 1600x1200 RAW10 MIPI CSI-2 init table for GC2395 (TA-1048) and GC2385 (TA-1059) */
++static const struct cam_reg gc2395_init_regs[] = {
++	{ 0xfe, 0x00 }, { 0xfe, 0x00 }, { 0xfe, 0x00 }, { 0xf2, 0x02 },
++	{ 0xf4, 0x03 }, { 0xf7, 0x01 }, { 0xf8, 0x28 }, { 0xf9, 0x02 },
++	{ 0xfa, 0x08 }, { 0xfc, 0x8e }, { 0xe7, 0xcc }, { 0x88, 0x03 },
++	{ 0x03, 0x04 }, { 0x04, 0x80 }, { 0x05, 0x02 }, { 0x06, 0x86 },
++	{ 0x07, 0x02 }, { 0x08, 0x00 }, { 0x09, 0x00 }, { 0x0a, 0x04 },
++	{ 0x0b, 0x00 }, { 0x0c, 0x02 }, { 0x17, 0xd7 }, { 0x18, 0x02 },
++	{ 0x19, 0x17 }, { 0x1c, 0x18 }, { 0x20, 0x73 }, { 0x22, 0xa2 },
++	{ 0x21, 0x38 }, { 0x29, 0x20 }, { 0x2f, 0x14 }, { 0x3f, 0x40 },
++	{ 0xcd, 0x94 }, { 0xce, 0x45 }, { 0xd1, 0x0c }, { 0xd7, 0x9b },
++	{ 0xd8, 0x99 }, { 0xda, 0x3b }, { 0xd9, 0xb5 }, { 0xdb, 0x75 },
++	{ 0xe3, 0x1b }, { 0xe4, 0xf8 }, { 0x40, 0x22 }, { 0x43, 0x07 },
++	{ 0x4e, 0x00 }, { 0x4f, 0x3c }, { 0x68, 0x00 }, { 0xb0, 0x60 },
++	{ 0xb1, 0x02 }, { 0xb2, 0x80 }, { 0xb6, 0x00 }, { 0x90, 0x01 },
++	{ 0x92, 0x02 }, { 0x94, 0x06 }, { 0x95, 0x04 }, { 0x96, 0xb0 },
++	{ 0x97, 0x06 }, { 0x98, 0x40 }, { 0xfe, 0x00 }, { 0xed, 0x00 },
++	{ 0xfe, 0x03 }, { 0x01, 0x03 }, { 0x02, 0x82 }, { 0x03, 0xd0 },
++	{ 0x04, 0x04 }, { 0x05, 0x00 }, { 0x15, 0x02 }, { 0x06, 0x80 },
++	{ 0x11, 0x2b }, { 0x12, 0xd0 }, { 0x13, 0x07 }, { 0x15, 0x00 },
++	{ 0x1b, 0x10 }, { 0x1c, 0x10 }, { 0x21, 0x08 }, { 0x22, 0x05 },
++	{ 0x23, 0x13 }, { 0x24, 0x02 }, { 0x25, 0x13 }, { 0x26, 0x06 },
++	{ 0x29, 0x06 }, { 0x2a, 0x08 }, { 0x2b, 0x06 }, { 0xfe, 0x00 },
++};
++
++/* 1600x1200 RAW10 MIPI CSI-2 init table for GC2365 */
++static const struct cam_reg gc2365_init_regs[] = {
++	{ 0xfe, 0x00 }, { 0xfe, 0x00 }, { 0xfe, 0x00 }, { 0xf7, 0x01 },
++	{ 0xf8, 0x0d }, { 0xf9, 0x4a }, { 0xfa, 0x80 }, { 0xfc, 0x8e },
++	{ 0xfe, 0x00 }, { 0xfe, 0x00 }, { 0xfe, 0x00 }, { 0x88, 0x03 },
++	{ 0xfe, 0x00 }, { 0x03, 0x04 }, { 0x04, 0x62 }, { 0x05, 0x02 },
++	{ 0x06, 0xbc }, { 0x07, 0x02 }, { 0x08, 0x00 }, { 0x0a, 0x0a },
++	{ 0x0c, 0x12 }, { 0x0d, 0x04 }, { 0x0e, 0xb8 }, { 0x0f, 0x06 },
++	{ 0x10, 0x50 }, { 0x17, 0xc0 }, { 0x1b, 0x11 }, { 0x1d, 0x0f },
++	{ 0x1f, 0x16 }, { 0x22, 0x50 }, { 0x27, 0x76 }, { 0x2b, 0x28 },
++	{ 0x2c, 0x40 }, { 0x2e, 0x8f }, { 0x2f, 0xd5 }, { 0x32, 0x05 },
++	{ 0x33, 0x50 }, { 0x37, 0x28 }, { 0x38, 0x50 }, { 0x39, 0x80 },
++	{ 0x3d, 0x18 }, { 0x3e, 0x1d }, { 0x3f, 0x50 }, { 0x75, 0x8e },
++	{ 0x76, 0x08 }, { 0x77, 0x5d }, { 0x78, 0x09 }, { 0x79, 0xb3 },
++	{ 0x7a, 0x24 }, { 0x8a, 0x3f }, { 0xc0, 0xb0 }, { 0xc1, 0x13 },
++	{ 0xc2, 0x00 }, { 0xc3, 0x2c }, { 0xc4, 0x4b }, { 0xe0, 0x02 },
++	{ 0xe1, 0x02 }, { 0xe2, 0x02 }, { 0xe3, 0x02 }, { 0xe4, 0x02 },
++	{ 0xe5, 0x02 }, { 0xe6, 0x02 }, { 0xe7, 0x02 }, { 0xe8, 0x07 },
++	{ 0x28, 0xf0 }, { 0x90, 0x01 }, { 0x92, 0x03 }, { 0x94, 0x02 },
++	{ 0x95, 0x04 }, { 0x96, 0xb0 }, { 0x97, 0x06 }, { 0x98, 0x40 },
++	{ 0x18, 0x02 }, { 0x40, 0x22 }, { 0x41, 0x01 }, { 0x43, 0x07 },
++	{ 0x4c, 0x00 }, { 0x4d, 0x03 }, { 0x4e, 0x3c }, { 0x4f, 0x3c },
++	{ 0x60, 0x00 }, { 0x61, 0x80 }, { 0x84, 0x00 }, { 0x85, 0x20 },
++	{ 0x87, 0x30 }, { 0xa0, 0x01 }, { 0xa1, 0x02 }, { 0xbd, 0x01 },
++	{ 0xbe, 0x02 }, { 0xb0, 0x60 }, { 0xb1, 0x02 }, { 0xb2, 0x80 },
++	{ 0xb3, 0x40 }, { 0xb4, 0x40 }, { 0xb5, 0x40 }, { 0xb6, 0x00 },
++	{ 0x66, 0xc7 }, { 0x72, 0xff }, { 0x74, 0xff }, { 0xfe, 0x03 },
++	{ 0x10, 0x00 }, { 0x01, 0x03 }, { 0x02, 0x32 }, { 0x03, 0x90 },
++	{ 0x04, 0x04 }, { 0x05, 0x00 }, { 0x06, 0x80 }, { 0x11, 0x2b },
++	{ 0x12, 0xd0 }, { 0x13, 0x07 }, { 0x15, 0x00 }, { 0x21, 0x08 },
++	{ 0x22, 0x05 }, { 0x23, 0x13 }, { 0x24, 0x02 }, { 0x25, 0x13 },
++	{ 0x26, 0x08 }, { 0x29, 0x04 }, { 0x2a, 0x08 }, { 0x2b, 0x08 },
++	{ 0xfe, 0x00 },
++};
++
++static const u32 camss_cbcr_offsets[] = {
++	0x56004U, 0x5a014U, 0x50004U, 0x58038U, 0x58044U, 0x58048U, 0x58050U,
++	0x4e040U, 0x4e03cU, 0x4e048U, 0x4e050U, 0x4e058U, 0x4f040U, 0x4f03cU,
++	0x4f048U, 0x4f050U, 0x4f058U, 0x4e01cU, 0x52018U, 0x53018U,
++};
++
++struct msm8905_cam_dev {
++	struct device *dev; /* described in the device tree */
++	struct platform_device *pdev; /* what userspace sees as the camera */
++	struct v4l2_device v4l2_dev;
++	struct video_device vdev;
++	struct mutex lock; /* ioctls, open and release */
++
++	void __iomem *gcc_base;
++	void __iomem *tlmm_base;
++	void __iomem *camss_base;
++	void __iomem *vbif_base;
++	struct regulator_bulk_data supplies[2];
++	struct dev_pm_domain_list *pds;
++	struct clk_bulk_data *clks;
++	int num_clks;
++	struct icc_path *icc_path;
++
++	/* From open to release */
++	u8 *raw_buf;
++	dma_addr_t raw_dma;
++	u8 *rgb_buf;
++	u8 row_buf[2][CAM_RAW_STRIDE] __aligned(8);
++	bool owned;
++
++	bool has_buf;
++	bool queued;
++	u32 sequence;
++	u16 chip_id;
++	bool hw_initialized;
++
++	struct cam_tone tone;
++	u32 sensor_lines; /* the exposure it has now */
++};
++
++static inline u32 cam_r32(void __iomem *base, u32 off)
++{
++	return readl_relaxed(base + off);
++}
++
++static inline void cam_w32(void __iomem *base, u32 off, u32 val)
++{
++	writel_relaxed(val, base + off);
++}
++
++static void cam_set_rcg(struct msm8905_cam_dev *cam, u32 cmd_off, u32 cfg_val,
++			u32 m, u32 n, u32 d)
++{
++	int i;
++
++	cam_w32(cam->gcc_base, cmd_off + 4U, cfg_val);
++	if (m) {
++		cam_w32(cam->gcc_base, cmd_off + 8U, m);
++		cam_w32(cam->gcc_base, cmd_off + 12U, n);
++		cam_w32(cam->gcc_base, cmd_off + 16U, d);
++	}
++	cam_w32(cam->gcc_base, cmd_off, cam_r32(cam->gcc_base, cmd_off) | 1U);
++	wmb();
++	for (i = 0; i < 1000; i++) {
++		if ((cam_r32(cam->gcc_base, cmd_off) & 1U) == 0U)
++			break;
++		udelay(1);
++	}
++}
++
++static void cam_enable_cbcr(struct msm8905_cam_dev *cam, u32 off)
++{
++	int i;
++
++	cam_w32(cam->gcc_base, off, cam_r32(cam->gcc_base, off) | 1U);
++	wmb();
++	for (i = 0; i < 1000; i++) {
++		if ((cam_r32(cam->gcc_base, off) & 0x80000000U) == 0U)
++			break;
++		udelay(1);
++	}
++}
++
++static void cam_gpio_cfg(struct msm8905_cam_dev *cam, u32 gpio, u32 val)
++{
++	cam_w32(cam->tlmm_base, gpio * 0x1000U, val);
++}
++
++static void cam_gpio_out(struct msm8905_cam_dev *cam, u32 gpio, bool high)
++{
++	cam_w32(cam->tlmm_base, gpio * 0x1000U + 4U, high ? 2U : 0U);
++}
++
++static bool cam_gpio_in(struct msm8905_cam_dev *cam, u32 gpio)
++{
++	return (cam_r32(cam->tlmm_base, gpio * 0x1000U + 4U) & 1U) != 0U;
++}
++
++static void cam_i2c_sda_hi(struct msm8905_cam_dev *cam)
++{
++	cam_gpio_cfg(cam, GPIO_CAM_I2C_SDA, 0x003U);
++}
++
++static void cam_i2c_sda_lo(struct msm8905_cam_dev *cam)
++{
++	cam_gpio_out(cam, GPIO_CAM_I2C_SDA, false);
++	cam_gpio_cfg(cam, GPIO_CAM_I2C_SDA, 0x203U);
++}
++
++static void cam_i2c_scl_hi(struct msm8905_cam_dev *cam)
++{
++	cam_gpio_cfg(cam, GPIO_CAM_I2C_SCL, 0x003U);
++}
++
++static void cam_i2c_scl_lo(struct msm8905_cam_dev *cam)
++{
++	cam_gpio_out(cam, GPIO_CAM_I2C_SCL, false);
++	cam_gpio_cfg(cam, GPIO_CAM_I2C_SCL, 0x203U);
++}
++
++static void cam_i2c_delay(struct msm8905_cam_dev *cam)
++{
++	udelay(2);
++}
++
++static void cam_i2c_start(struct msm8905_cam_dev *cam)
++{
++	cam_i2c_sda_hi(cam);
++	cam_i2c_scl_hi(cam);
++	cam_i2c_delay(cam);
++	cam_i2c_sda_lo(cam);
++	cam_i2c_delay(cam);
++	cam_i2c_scl_lo(cam);
++	cam_i2c_delay(cam);
++}
++
++static void cam_i2c_stop(struct msm8905_cam_dev *cam)
++{
++	cam_i2c_sda_lo(cam);
++	cam_i2c_delay(cam);
++	cam_i2c_scl_hi(cam);
++	cam_i2c_delay(cam);
++	cam_i2c_sda_hi(cam);
++	cam_i2c_delay(cam);
++}
++
++static bool cam_i2c_tx(struct msm8905_cam_dev *cam, u8 byte)
++{
++	int i;
++	bool ack;
++
++	for (i = 7; i >= 0; i--) {
++		if ((byte >> i) & 1U)
++			cam_i2c_sda_hi(cam);
++		else
++			cam_i2c_sda_lo(cam);
++		cam_i2c_delay(cam);
++		cam_i2c_scl_hi(cam);
++		cam_i2c_delay(cam);
++		cam_i2c_scl_lo(cam);
++	}
++	cam_i2c_sda_hi(cam);
++	cam_i2c_delay(cam);
++	cam_i2c_scl_hi(cam);
++	cam_i2c_delay(cam);
++	ack = !cam_gpio_in(cam, GPIO_CAM_I2C_SDA);
++	cam_i2c_scl_lo(cam);
++	cam_i2c_delay(cam);
++	return ack;
++}
++
++static u8 cam_i2c_rx(struct msm8905_cam_dev *cam, bool ack)
++{
++	int i;
++	u8 val = 0;
++
++	cam_i2c_sda_hi(cam);
++	for (i = 7; i >= 0; i--) {
++		cam_i2c_delay(cam);
++		cam_i2c_scl_hi(cam);
++		cam_i2c_delay(cam);
++		if (cam_gpio_in(cam, GPIO_CAM_I2C_SDA))
++			val |= (u8)(1U << i);
++		cam_i2c_scl_lo(cam);
++	}
++	if (ack)
++		cam_i2c_sda_lo(cam);
++	else
++		cam_i2c_sda_hi(cam);
++	cam_i2c_delay(cam);
++	cam_i2c_scl_hi(cam);
++	cam_i2c_delay(cam);
++	cam_i2c_scl_lo(cam);
++	cam_i2c_delay(cam);
++	cam_i2c_sda_hi(cam);
++	return val;
++}
++
++static int sensor_read(struct msm8905_cam_dev *cam, u8 reg)
++{
++	int val = -EIO;
++
++	cam_i2c_start(cam);
++	if (cam_i2c_tx(cam, CAM_I2C_ADDR) && cam_i2c_tx(cam, reg)) {
++		cam_i2c_start(cam);
++		if (cam_i2c_tx(cam, CAM_I2C_ADDR | 1U))
++			val = cam_i2c_rx(cam, false);
++	}
++	cam_i2c_stop(cam);
++	return val;
++}
++
++static int sensor_write(struct msm8905_cam_dev *cam, u8 reg, u8 val)
++{
++	bool ok;
++
++	cam_i2c_start(cam);
++	ok = cam_i2c_tx(cam, CAM_I2C_ADDR) && cam_i2c_tx(cam, reg) &&
++	     cam_i2c_tx(cam, val);
++	cam_i2c_stop(cam);
++	return ok ? 0 : -EIO;
++}
++
++static int sensor_id(struct msm8905_cam_dev *cam)
++{
++	int hi, lo;
++
++	hi = sensor_read(cam, 0xf0U);
++	if (hi < 0)
++		return hi;
++	lo = sensor_read(cam, 0xf1U);
++	return lo < 0 ? lo : (hi << 8) | lo;
++}
++
++static int sensor_stream(struct msm8905_cam_dev *cam, bool on)
++{
++	int err;
++
++	if (cam->chip_id == GC2365_CHIP_ID)
++		err = sensor_write(cam, 0xfeU, 0x03U) ?:
++		      sensor_write(cam, 0x10U, on ? 0x90U : 0x00U);
++	else
++		err = sensor_write(cam, 0xfeU, 0x00U) ?:
++		      sensor_write(cam, 0xedU, on ? 0x90U : 0x00U);
++	return sensor_write(cam, 0xfeU, 0x00U) ?: err;
++}
++
++/*
++ * Exposure 0x03 and 0x04, blanking 0x07 and 0x08, as in gc2145.c and in the
++ * mode tables above. Only while the stream is off.
++ */
++static int sensor_expose(struct msm8905_cam_dev *cam)
++{
++	u32 lines = cam->tone.lines, blank = cam_tone_blank(&cam->tone);
++	int err;
++
++	if (lines == cam->sensor_lines)
++		return 0;
++	err = sensor_write(cam, 0xfeU, 0x00U) ?:
++	      sensor_write(cam, 0x07U, blank >> 8) ?:
++	      sensor_write(cam, 0x08U, blank & 0xffU) ?:
++	      sensor_write(cam, 0x03U, lines >> 8) ?:
++	      sensor_write(cam, 0x04U, lines & 0xffU);
++	if (!err)
++		cam->sensor_lines = lines;
++	return err;
++}
++
++static void msm8905_cam_power_off(struct msm8905_cam_dev *cam)
++{
++	int i;
++
++	icc_set_bw(cam->icc_path, 0, 0);
++	clk_bulk_disable_unprepare(cam->num_clks, cam->clks);
++	for (i = cam->pds->num_pds; i--;)
++		pm_runtime_put_sync(cam->pds->pd_devs[i]);
++}
++
++/*
++ * The core rail, the VFE's power switch, GPLL0, the bus, and the clocks of the
++ * IOMMU between the VFE and memory. The GPU and the video decoder use the
++ * same IOMMU clocks, so they have to be counted, not just set.
++ */
++static int msm8905_cam_power_on(struct msm8905_cam_dev *cam)
++{
++	int i, ret;
++
++	for (i = 0; i < cam->pds->num_pds; i++) {
++		ret = pm_runtime_resume_and_get(cam->pds->pd_devs[i]);
++		if (ret)
++			goto err_pds;
++	}
++	ret = clk_bulk_prepare_enable(cam->num_clks, cam->clks);
++	if (ret)
++		goto err_pds;
++	ret = icc_set_bw(cam->icc_path, CAM_BW_AVG, CAM_BW_PEAK);
++	if (ret)
++		goto err_clks;
++	return 0;
++
++err_clks:
++	clk_bulk_disable_unprepare(cam->num_clks, cam->clks);
++err_pds:
++	while (i--)
++		pm_runtime_put_sync(cam->pds->pd_devs[i]);
++	return ret;
++}
++
++/* Shared power-down path for both hw_deinit and early hw_init failure */
++static void msm8905_cam_hw_teardown_common(struct msm8905_cam_dev *cam)
++{
++	ssize_t i;
++
++	/* Place sensor in hardware power-down and disable MCLK0 output */
++	cam_gpio_out(cam, GPIO_CAM_RESET, false);
++	cam_gpio_out(cam, GPIO_CAM_STANDBY, false);
++	cam_gpio_out(cam, GPIO_CAM_VDIG, false);
++	cam_gpio_cfg(cam, GPIO_CAM_MCLK0, 0x0001U);
++
++	/* Gate CAMSS branch clocks in reverse order */
++	for (i = (ssize_t)ARRAY_SIZE(camss_cbcr_offsets) - 1; i >= 0; i--) {
++		u32 off = camss_cbcr_offsets[i];
++
++		cam_w32(cam->gcc_base, off, cam_r32(cam->gcc_base, off) & ~1U);
++	}
++	wmb();
++
++	/* Gate CAMSS RCG roots (MCLK0 and CSI/VFE RCGs) */
++	cam_w32(cam->gcc_base, 0x52000U, 0x0U);
++	cam_w32(cam->gcc_base, 0x4e000U, 0x0U);
++	cam_w32(cam->gcc_base, 0x4f020U, 0x0U);
++	cam_w32(cam->gcc_base, 0x4e020U, 0x0U);
++	cam_w32(cam->gcc_base, 0x58000U, 0x0U);
++	cam_w32(cam->gcc_base, 0x5a000U, 0x0U);
++
++	msm8905_cam_power_off(cam);
++	regulator_bulk_disable(ARRAY_SIZE(cam->supplies), cam->supplies);
++
++	cam->hw_initialized = false;
++}
++
++static void msm8905_cam_hw_deinit(struct msm8905_cam_dev *cam)
++{
++	if (!cam->hw_initialized)
++		return;
++
++	/* 1. Stop ISPIF and sensor MIPI CSI-2 stream */
++	cam_w32(cam->camss_base, ISPIF_BASE + 0x248U, 0xaaaaaaaaU);
++	wmb();
++	(void)sensor_stream(cam, false);
++	usleep_range(600, 900);
++
++	/* 2. Power down GPIOs, clocks, VFE and regulators */
++	msm8905_cam_hw_teardown_common(cam);
++}
++
++static int msm8905_cam_hw_init(struct msm8905_cam_dev *cam)
++{
++	size_t i;
++	const struct cam_reg *regs;
++	size_t nregs;
++	int id;
++	u32 r;
++	int ret;
++
++	if (cam->hw_initialized)
++		return 0;
++
++	/* 1. Sensor supplies: LDO6 (1.8 V) and LDO17 (2.85 V) */
++	ret = regulator_bulk_enable(ARRAY_SIZE(cam->supplies), cam->supplies);
++	if (ret)
++		return ret;
++
++	usleep_range(2000, 3000);
++
++	/* 2. Core rail, VFE, IOMMU clocks and bus */
++	ret = msm8905_cam_power_on(cam);
++	if (ret) {
++		regulator_bulk_disable(ARRAY_SIZE(cam->supplies),
++				       cam->supplies);
++		return ret;
++	}
++	usleep_range(1000, 2000);
++
++	/* 3. Configure CAMSS root clock generators */
++	cam_set_rcg(cam, 0x5a000U, 0x0113U, 0, 0, 0);
++	cam_set_rcg(cam, 0x58000U, 0x0105U, 0, 0, 0);
++	cam_set_rcg(cam, 0x4e020U, 0x0107U, 0, 0, 0);
++	cam_set_rcg(cam, 0x4f020U, 0x0107U, 0, 0, 0);
++	cam_set_rcg(cam, 0x4e000U, 0x0107U, 0, 0, 0);
++	cam_set_rcg(cam, 0x52000U, 0x2101U, 1U, 0xffdfU, 0xffdeU);
++
++	for (i = 0; i < ARRAY_SIZE(camss_cbcr_offsets); i++)
++		cam_enable_cbcr(cam, camss_cbcr_offsets[i]);
++
++	/* 4. Power on GalaxyCore GC2395 / GC2385 / GC2365 sensor */
++	cam_gpio_cfg(cam, GPIO_CAM_STANDBY, 0x200U);
++	cam_gpio_cfg(cam, GPIO_CAM_RESET, 0x200U);
++	cam_gpio_cfg(cam, GPIO_CAM_VDIG, 0x200U);
++	cam_gpio_out(cam, GPIO_CAM_STANDBY, false);
++	cam_gpio_out(cam, GPIO_CAM_RESET, false);
++	cam_gpio_out(cam, GPIO_CAM_VDIG, true);
++	cam_gpio_cfg(cam, GPIO_CAM_MCLK0, 0x00c4U);
++	usleep_range(10000, 12000);
++	cam_gpio_out(cam, GPIO_CAM_STANDBY, true);
++	cam_gpio_out(cam, GPIO_CAM_RESET, true);
++	usleep_range(15000, 18000);
++
++	id = sensor_id(cam);
++	if (id == GC2365_CHIP_ID) {
++		regs = gc2365_init_regs;
++		nregs = ARRAY_SIZE(gc2365_init_regs);
++	} else if (id == GC2395_CHIP_ID || id == GC2385_CHIP_ID) {
++		regs = gc2395_init_regs;
++		nregs = ARRAY_SIZE(gc2395_init_regs);
++	} else {
++		dev_err(cam->dev, "no known sensor, chip ID %d\n", id);
++		msm8905_cam_hw_teardown_common(cam);
++		return -ENODEV;
++	}
++	cam->chip_id = (u16)id;
++	dev_dbg(cam->dev, "sensor GC%04x\n", id);
++	for (i = 0; i < nregs; i++) {
++		if (sensor_write(cam, regs[i].reg, regs[i].val)) {
++			dev_err(cam->dev, "sensor NACK at register 0x%02x\n",
++				regs[i].reg);
++			msm8905_cam_hw_teardown_common(cam);
++			return -EIO;
++		}
++	}
++	cam_tone_reset(&cam->tone);
++	cam->sensor_lines = 0;
++
++	/* 5. CSI_CLK_MUX */
++	cam_w32(cam->camss_base, 0x0030U, 0x0U);
++	cam_w32(cam->camss_base, 0x0020U, 0x0U);
++	cam_w32(cam->camss_base, 0x0024U, 0x0U);
++	cam_w32(cam->camss_base, 0x0028U, 0x0U);
++
++	/* 6. CSIPHY0 (qcom,csiphy-v3.1) */
++	cam_w32(cam->camss_base, CSIPHY0_BASE + 0x140U, 0x1U);
++	usleep_range(5000, 6000);
++	cam_w32(cam->camss_base, CSIPHY0_BASE + 0x140U, 0x0U);
++	cam_w32(cam->camss_base, CSIPHY0_BASE + 0x1ecU, 0x1U);
++	cam_w32(cam->camss_base, CSIPHY0_BASE + 0x1f4U, 0x1U);
++	cam_w32(cam->camss_base, CSIPHY0_BASE + 0x144U, 0x7U);
++	cam_w32(cam->camss_base, CSIPHY0_BASE + 0x004U, 0x10U);
++	cam_w32(cam->camss_base, CSIPHY0_BASE + 0x008U, 0x14U);
++	cam_w32(cam->camss_base, CSIPHY0_BASE + 0x1acU, 0x3fU);
++	cam_w32(cam->camss_base, CSIPHY0_BASE + 0x1ccU, 0x3fU);
++	cam_w32(cam->camss_base, CSIPHY0_BASE + 0x044U, 0x10U);
++	cam_w32(cam->camss_base, CSIPHY0_BASE + 0x048U, 0x14U);
++	cam_w32(cam->camss_base, CSIPHY0_BASE + 0x1b0U, 0x3fU);
++	cam_w32(cam->camss_base, CSIPHY0_BASE + 0x1d0U, 0x3fU);
++	for (i = 0; i < 4; i++)
++		cam_w32(cam->camss_base, CSIPHY0_BASE + 0x1ccU + 4U * i, 0xffU);
++	cam_w32(cam->camss_base, CSIPHY0_BASE + 0x164U, 0x1U);
++	cam_w32(cam->camss_base, CSIPHY0_BASE + 0x164U, 0x0U);
++	for (i = 0; i < 4; i++)
++		cam_w32(cam->camss_base, CSIPHY0_BASE + 0x1ccU + 4U * i, 0x0U);
++
++	/* 7. CSID0 (qcom,csid-v3.1) */
++	cam_w32(cam->camss_base, CSID0_BASE + 0x64U, 0xffffffffU);
++	cam_w32(cam->camss_base, CSID0_BASE + 0x0cU, 0x7fffU);
++	usleep_range(5000, 6000);
++	cam_w32(cam->camss_base, CSID0_BASE + 0x60U, 0xffffffffU);
++	cam_w32(cam->camss_base, CSID0_BASE + 0x64U, 0xffffffffU);
++	cam_w32(cam->camss_base, CSID0_BASE + 0x04U, 0x00043200U);
++	cam_w32(cam->camss_base, CSID0_BASE + 0x08U, 0x0000000fU);
++	cam_w32(cam->camss_base, CSID0_BASE + 0x10U, 0x0000002bU);
++	cam_w32(cam->camss_base, CSID0_BASE + 0x20U, (2U << 4) | 0x3U);
++
++	/* 8. VFE0 (qcom,vfe32 v3.6.0) + VBIF */
++	cam_w32(cam->camss_base, VFE0_BASE + 0x01cU, 0x00000000U);
++	cam_w32(cam->camss_base, VFE0_BASE + 0x020U, 0x00800000U);
++	cam_w32(cam->camss_base, VFE0_BASE + 0x024U, 0xffffffffU);
++	cam_w32(cam->camss_base, VFE0_BASE + 0x028U, 0xffffffffU);
++	cam_w32(cam->camss_base, VFE0_BASE + 0x018U, 0x00000001U);
++	cam_w32(cam->camss_base, VFE0_BASE + 0x004U, 0x000003ffU);
++	usleep_range(5000, 6000);
++
++	for (r = 0x7bcU; r <= 0x7d4U; r += 4U)
++		cam_w32(cam->camss_base, VFE0_BASE + r, 0xaaa5aaa5U);
++	cam_w32(cam->camss_base, VFE0_BASE + 0x798U, 0x00010000U);
++	for (r = 0x7d8U; r < 0x810U; r += 4U)
++		cam_w32(cam->camss_base, VFE0_BASE + r, 0xcccc1111U);
++	cam_w32(cam->camss_base, VFE0_BASE + 0x810U, 0x00000103U);
++	cam_w32(cam->vbif_base, 0x004U, 0x00000001U);
++
++	cam_w32(cam->camss_base, VFE0_BASE + 0x00cU, 0x07ffffffU);
++	cam_w32(cam->camss_base, VFE0_BASE + 0x03cU, 0x00000009U);
++	cam_w32(cam->camss_base, VFE0_BASE + 0x024U, 0xffffffffU);
++	cam_w32(cam->camss_base, VFE0_BASE + 0x028U, 0xffffffffU);
++	cam_w32(cam->camss_base, VFE0_BASE + 0x018U, 0x00000001U);
++	cam_w32(cam->camss_base, VFE0_BASE + 0x01cU, 0xffffffffU);
++	cam_w32(cam->camss_base, VFE0_BASE + 0x020U, 0xffffffffU);
++
++	/* 9. ISPIF */
++	cam_w32(cam->camss_base, ISPIF_BASE + 0x008U, 0x00001ff9U);
++	usleep_range(5000, 6000);
++	cam_w32(cam->camss_base, ISPIF_BASE + 0x008U, 0x00000000U);
++	usleep_range(5000, 6000);
++	cam_w32(cam->camss_base, ISPIF_BASE + 0x200U, 0x00000040U);
++	cam_w32(cam->camss_base, ISPIF_BASE + 0x230U, 0xffffffffU);
++	cam_w32(cam->camss_base, ISPIF_BASE + 0x234U, 0xffffffffU);
++	cam_w32(cam->camss_base, ISPIF_BASE + 0x238U, 0xffffffffU);
++	cam_w32(cam->camss_base, ISPIF_BASE + 0x01cU, 0x00000001U);
++	cam_w32(cam->camss_base, ISPIF_BASE + 0x208U, 0xffffffffU);
++	cam_w32(cam->camss_base, ISPIF_BASE + 0x20cU, 0xffffffffU);
++	cam_w32(cam->camss_base, ISPIF_BASE + 0x210U, 0xffffffffU);
++	cam_w32(cam->camss_base, ISPIF_BASE + 0x244U, 0x00000000U);
++	cam_w32(cam->camss_base, ISPIF_BASE + 0x264U, 0x00000001U);
++	cam_w32(cam->camss_base, ISPIF_BASE + 0x248U, 0xaaaaaaaaU);
++	wmb();
++
++	cam->hw_initialized = true;
++	return 0;
++}
++
++/* The sensor sits upside down, so the frame is read from its end */
++static void msm8905_cam_develop(struct msm8905_cam_dev *cam)
++{
++	u8 *r0 = cam->row_buf[0], *r1 = cam->row_buf[1];
++	u8 *rgb = cam->rgb_buf;
++	u32 y;
++
++	for (y = CAM_OUT_HEIGHT; y--; rgb += CAM_OUT_STRIDE) {
++		const u8 *raw = cam->raw_buf + 2U * y * CAM_RAW_STRIDE;
++
++		/* The frame is uncached, so fetch whole lines at once */
++		memcpy(r0, raw, CAM_RAW_STRIDE);
++		memcpy(r1, raw + CAM_RAW_STRIDE, CAM_RAW_STRIDE);
++		cam_tone_row(&cam->tone, r0, r1, rgb, CAM_OUT_WIDTH);
++		if (y % CAM_METER_STEP == 0)
++			cam_tone_meter(&cam->tone, r0, r1, y, CAM_OUT_WIDTH,
++				       CAM_OUT_HEIGHT);
++	}
++	cam_tone_update(&cam->tone);
++}
++
++static int msm8905_cam_capture(struct msm8905_cam_dev *cam)
++{
++	int ret;
++	int poll_cnt;
++	u32 irq0;
++
++	/* Ensure sensor MIPI stream and ISPIF/VFE0 are idle before arming next frame */
++	cam_w32(cam->camss_base, ISPIF_BASE + 0x248U, 0xaaaaaaaaU);
++	wmb();
++	if (sensor_stream(cam, false) || sensor_expose(cam)) {
++		msm8905_cam_hw_deinit(cam);
++		return -EIO;
++	}
++	usleep_range(600, 900);
++	cam_w32(cam->camss_base, VFE0_BASE + 0x04cU, 0x00000000U);
++	cam_w32(cam->camss_base, VFE0_BASE + 0x6fcU, 0x00000000U);
++	wmb();
++
++	/* Reset ISPIF cleanly for this frame */
++	cam_w32(cam->camss_base, ISPIF_BASE + 0x008U, 0x00001ff9U);
++	usleep_range(1000, 1500);
++	cam_w32(cam->camss_base, ISPIF_BASE + 0x008U, 0x00000000U);
++	usleep_range(1000, 1500);
++	cam_w32(cam->camss_base, ISPIF_BASE + 0x200U, 0x00000040U);
++	cam_w32(cam->camss_base, ISPIF_BASE + 0x230U, 0xffffffffU);
++	cam_w32(cam->camss_base, ISPIF_BASE + 0x234U, 0xffffffffU);
++	cam_w32(cam->camss_base, ISPIF_BASE + 0x238U, 0xffffffffU);
++	cam_w32(cam->camss_base, ISPIF_BASE + 0x01cU, 0x00000001U);
++	cam_w32(cam->camss_base, ISPIF_BASE + 0x208U, 0xffffffffU);
++	cam_w32(cam->camss_base, ISPIF_BASE + 0x20cU, 0xffffffffU);
++	cam_w32(cam->camss_base, ISPIF_BASE + 0x210U, 0xffffffffU);
++	cam_w32(cam->camss_base, ISPIF_BASE + 0x244U, 0x00000000U);
++	cam_w32(cam->camss_base, ISPIF_BASE + 0x264U, 0x00000001U);
++
++	/* Program WM0 PING & PONG to the raw frame and arm single frame */
++	cam_w32(cam->camss_base, VFE0_BASE + 0x050U, cam->raw_dma);
++	cam_w32(cam->camss_base, VFE0_BASE + 0x054U, cam->raw_dma);
++	cam_w32(cam->camss_base, VFE0_BASE + 0x058U, 0x00000317U);
++	cam_w32(cam->camss_base, VFE0_BASE + 0x060U, 0x00000033U);
++	cam_w32(cam->camss_base, VFE0_BASE + 0x040U, 0x000000a0U);
++	cam_w32(cam->camss_base, VFE0_BASE + 0x034U, 0x00000001U);
++	cam_w32(cam->camss_base, VFE0_BASE + 0x04cU, 0x00000003U);
++	cam_w32(cam->camss_base, VFE0_BASE + 0x038U, 0x00000001U);
++	cam_w32(cam->camss_base, VFE0_BASE + 0x6fcU, 0x00010004U);
++	cam_w32(cam->camss_base, VFE0_BASE + 0x024U, 0xffffffffU);
++	cam_w32(cam->camss_base, VFE0_BASE + 0x028U, 0xffffffffU);
++	cam_w32(cam->camss_base, VFE0_BASE + 0x018U, 0x00000001U);
++	cam_w32(cam->camss_base, VFE0_BASE + 0x260U, 0x00000002U);
++
++	/* Enable ISPIF RDI0 on frame boundary and start sensor MIPI stream */
++	cam_w32(cam->camss_base, ISPIF_BASE + 0x248U, 0xfffffdffU);
++	wmb();
++
++	ret = sensor_stream(cam, true);
++
++	/*
++	 * Poll for WM0 PING_PONG_IRQ (bit 6 = 0x40) with sub-millisecond sleep so we
++	 * catch EOF right inside the vertical blanking window before Frame 2. In the
++	 * dark a frame takes 125 ms, and it may have just begun.
++	 */
++	irq0 = 0;
++	for (poll_cnt = 0; !ret && poll_cnt < 800; poll_cnt++) {
++		irq0 = cam_r32(cam->camss_base, VFE0_BASE + 0x02cU);
++		if (irq0 & 0x00000040U)
++			break;
++		usleep_range(400, 600);
++	}
++
++	/*
++	 * 1. Gate ISPIF at frame boundary FIRST so VFE0 never receives a partial frame.
++	 * 2. Stop sensor MIPI stream during VBLANK (LP-11 state).
++	 * 3. Wait for VFE0 WM0 / VBIF AXI write bursts to drain completely before
++	 *    clearing WM0_CFG and RDI0_CFG.
++	 */
++	cam_w32(cam->camss_base, ISPIF_BASE + 0x248U, 0xaaaaaaaaU);
++	wmb();
++	if (sensor_stream(cam, false))
++		ret = -EIO;
++	usleep_range(800, 1200);
++	cam_w32(cam->camss_base, VFE0_BASE + 0x04cU, 0x00000000U);
++	cam_w32(cam->camss_base, VFE0_BASE + 0x6fcU, 0x00000000U);
++	cam_w32(cam->camss_base, VFE0_BASE + 0x024U, 0xffffffffU);
++	cam_w32(cam->camss_base, VFE0_BASE + 0x028U, 0xffffffffU);
++	cam_w32(cam->camss_base, VFE0_BASE + 0x018U, 0x00000001U);
++	wmb();
++
++	if (ret || !(irq0 & 0x00000040U)) {
++		msm8905_cam_hw_deinit(cam);
++		return ret ?: -ETIMEDOUT;
++	}
++
++	msm8905_cam_develop(cam);
++	cam->sequence++;
++	return 0;
++}
++
++/* V4L2 ioctl operations */
++static int msm8905_cam_querycap(struct file *file, void *priv,
++				struct v4l2_capability *cap)
++{
++	strscpy(cap->driver, "msm8905-cam", sizeof(cap->driver));
++	strscpy(cap->card, "Nokia Rear Camera", sizeof(cap->card));
++	strscpy(cap->bus_info, "platform:msm8905-cam", sizeof(cap->bus_info));
++	return 0;
++}
++
++static int msm8905_cam_enum_fmt_vid_cap(struct file *file, void *priv,
++					struct v4l2_fmtdesc *f)
++{
++	if (f->index > 0)
++		return -EINVAL;
++	f->pixelformat = V4L2_PIX_FMT_RGB24;
++	return 0;
++}
++
++static void msm8905_cam_fill_pix_format(struct v4l2_pix_format *pix)
++{
++	pix->width = CAM_OUT_WIDTH;
++	pix->height = CAM_OUT_HEIGHT;
++	pix->pixelformat = V4L2_PIX_FMT_RGB24;
++	pix->field = V4L2_FIELD_NONE;
++	pix->bytesperline = CAM_OUT_STRIDE;
++	pix->sizeimage = CAM_OUT_FRAME_BYTES;
++	pix->colorspace = V4L2_COLORSPACE_SRGB;
++}
++
++static int msm8905_cam_g_fmt_vid_cap(struct file *file, void *priv,
++				     struct v4l2_format *f)
++{
++	msm8905_cam_fill_pix_format(&f->fmt.pix);
++	return 0;
++}
++
++static int msm8905_cam_try_fmt_vid_cap(struct file *file, void *priv,
++				       struct v4l2_format *f)
++{
++	msm8905_cam_fill_pix_format(&f->fmt.pix);
++	return 0;
++}
++
++static int msm8905_cam_s_fmt_vid_cap(struct file *file, void *priv,
++				     struct v4l2_format *f)
++{
++	msm8905_cam_fill_pix_format(&f->fmt.pix);
++	return 0;
++}
++
++static int msm8905_cam_enum_framesizes(struct file *file, void *priv,
++				       struct v4l2_frmsizeenum *fsize)
++{
++	if (fsize->index > 0 || fsize->pixel_format != V4L2_PIX_FMT_RGB24)
++		return -EINVAL;
++	fsize->type = V4L2_FRMSIZE_TYPE_DISCRETE;
++	fsize->discrete.width = CAM_OUT_WIDTH;
++	fsize->discrete.height = CAM_OUT_HEIGHT;
++	return 0;
++}
++
++static int msm8905_cam_enum_frameintervals(struct file *file, void *priv,
++					   struct v4l2_frmivalenum *fival)
++{
++	if (fival->index > 0 || fival->pixel_format != V4L2_PIX_FMT_RGB24 ||
++	    fival->width != CAM_OUT_WIDTH || fival->height != CAM_OUT_HEIGHT)
++		return -EINVAL;
++	fival->type = V4L2_FRMIVAL_TYPE_DISCRETE;
++	fival->discrete.numerator = 1;
++	fival->discrete.denominator = 15;
++	return 0;
++}
++
++static int msm8905_cam_enum_input(struct file *file, void *priv,
++				  struct v4l2_input *inp)
++{
++	struct msm8905_cam_dev *cam = video_drvdata(file);
++
++	if (inp->index > 0)
++		return -EINVAL;
++	if (cam->chip_id)
++		snprintf(inp->name, sizeof(inp->name), "GC%04x Rear Camera",
++			 cam->chip_id);
++	else
++		strscpy(inp->name, "Nokia Rear Camera", sizeof(inp->name));
++	inp->type = V4L2_INPUT_TYPE_CAMERA;
++	return 0;
++}
++
++static int msm8905_cam_g_input(struct file *file, void *priv, unsigned int *i)
++{
++	*i = 0;
++	return 0;
++}
++
++static int msm8905_cam_s_input(struct file *file, void *priv, unsigned int i)
++{
++	return (i == 0) ? 0 : -EINVAL;
++}
++
++static int msm8905_cam_g_parm(struct file *file, void *priv,
++			      struct v4l2_streamparm *sp)
++{
++	if (sp->type != V4L2_BUF_TYPE_VIDEO_CAPTURE)
++		return -EINVAL;
++	sp->parm.capture.capability = V4L2_CAP_TIMEPERFRAME;
++	sp->parm.capture.readbuffers = 1;
++	sp->parm.capture.timeperframe.numerator = 1;
++	sp->parm.capture.timeperframe.denominator = 15;
++	return 0;
++}
++
++static int msm8905_cam_s_parm(struct file *file, void *priv,
++			      struct v4l2_streamparm *sp)
++{
++	return msm8905_cam_g_parm(file, priv, sp);
++}
++
++/* One buffer, filled while VIDIOC_DQBUF waits */
++static int msm8905_cam_reqbufs(struct file *file, void *priv,
++			       struct v4l2_requestbuffers *rb)
++{
++	struct msm8905_cam_dev *cam = video_drvdata(file);
++
++	if (rb->type != V4L2_BUF_TYPE_VIDEO_CAPTURE ||
++	    rb->memory != V4L2_MEMORY_MMAP)
++		return -EINVAL;
++
++	if (rb->count)
++		rb->count = 1;
++	cam->has_buf = rb->count;
++	cam->queued = false;
++	return 0;
++}
++
++static void msm8905_cam_fill_buffer(struct msm8905_cam_dev *cam,
++				    struct v4l2_buffer *b)
++{
++	b->index = 0;
++	b->bytesused = CAM_OUT_FRAME_BYTES;
++	b->flags = V4L2_BUF_FLAG_MAPPED | V4L2_BUF_FLAG_TIMESTAMP_MONOTONIC;
++	if (cam->queued)
++		b->flags |= V4L2_BUF_FLAG_QUEUED;
++	b->field = V4L2_FIELD_NONE;
++	b->memory = V4L2_MEMORY_MMAP;
++	b->m.offset = 0;
++	b->length = CAM_OUT_FRAME_BYTES;
++}
++
++static int msm8905_cam_querybuf(struct file *file, void *priv,
++				struct v4l2_buffer *b)
++{
++	struct msm8905_cam_dev *cam = video_drvdata(file);
++
++	if (b->type != V4L2_BUF_TYPE_VIDEO_CAPTURE || !cam->has_buf || b->index)
++		return -EINVAL;
++	msm8905_cam_fill_buffer(cam, b);
++	return 0;
++}
++
++static int msm8905_cam_qbuf(struct file *file, void *priv,
++			    struct v4l2_buffer *b)
++{
++	struct msm8905_cam_dev *cam = video_drvdata(file);
++
++	if (b->type != V4L2_BUF_TYPE_VIDEO_CAPTURE ||
++	    b->memory != V4L2_MEMORY_MMAP || !cam->has_buf || b->index)
++		return -EINVAL;
++	cam->queued = true;
++	msm8905_cam_fill_buffer(cam, b);
++	return 0;
++}
++
++static int msm8905_cam_dqbuf(struct file *file, void *priv,
++			     struct v4l2_buffer *b)
++{
++	struct msm8905_cam_dev *cam = video_drvdata(file);
++	int ret;
++
++	if (!cam->hw_initialized || !cam->queued ||
++	    b->type != V4L2_BUF_TYPE_VIDEO_CAPTURE ||
++	    b->memory != V4L2_MEMORY_MMAP)
++		return -EINVAL;
++
++	ret = msm8905_cam_capture(cam);
++	if (ret)
++		return ret;
++
++	cam->queued = false;
++	msm8905_cam_fill_buffer(cam, b);
++	b->sequence = cam->sequence;
++	v4l2_buffer_set_timestamp(b, ktime_get_ns());
++	return 0;
++}
++
++static int msm8905_cam_streamon(struct file *file, void *priv,
++				enum v4l2_buf_type i)
++{
++	struct msm8905_cam_dev *cam = video_drvdata(file);
++
++	if (i != V4L2_BUF_TYPE_VIDEO_CAPTURE)
++		return -EINVAL;
++	return msm8905_cam_hw_init(cam);
++}
++
++static int msm8905_cam_streamoff(struct file *file, void *priv,
++				 enum v4l2_buf_type i)
++{
++	struct msm8905_cam_dev *cam = video_drvdata(file);
++
++	if (i != V4L2_BUF_TYPE_VIDEO_CAPTURE)
++		return -EINVAL;
++	cam->queued = false;
++	msm8905_cam_hw_deinit(cam);
++	return 0;
++}
++
++static const struct v4l2_ioctl_ops msm8905_cam_ioctl_ops = {
++	.vidioc_querycap = msm8905_cam_querycap,
++	.vidioc_enum_fmt_vid_cap = msm8905_cam_enum_fmt_vid_cap,
++	.vidioc_g_fmt_vid_cap = msm8905_cam_g_fmt_vid_cap,
++	.vidioc_try_fmt_vid_cap = msm8905_cam_try_fmt_vid_cap,
++	.vidioc_s_fmt_vid_cap = msm8905_cam_s_fmt_vid_cap,
++	.vidioc_enum_framesizes = msm8905_cam_enum_framesizes,
++	.vidioc_enum_frameintervals = msm8905_cam_enum_frameintervals,
++	.vidioc_enum_input = msm8905_cam_enum_input,
++	.vidioc_g_input = msm8905_cam_g_input,
++	.vidioc_s_input = msm8905_cam_s_input,
++	.vidioc_g_parm = msm8905_cam_g_parm,
++	.vidioc_s_parm = msm8905_cam_s_parm,
++	.vidioc_reqbufs = msm8905_cam_reqbufs,
++	.vidioc_querybuf = msm8905_cam_querybuf,
++	.vidioc_qbuf = msm8905_cam_qbuf,
++	.vidioc_dqbuf = msm8905_cam_dqbuf,
++	.vidioc_streamon = msm8905_cam_streamon,
++	.vidioc_streamoff = msm8905_cam_streamoff,
++};
++
++static int msm8905_cam_mmap(struct file *file, struct vm_area_struct *vma)
++{
++	struct msm8905_cam_dev *cam = video_drvdata(file);
++
++	return remap_vmalloc_range(vma, cam->rgb_buf, vma->vm_pgoff);
++}
++
++static __poll_t msm8905_cam_poll(struct file *file, poll_table *wait)
++{
++	return EPOLLIN | EPOLLRDNORM;
++}
++
++static void msm8905_cam_free(struct msm8905_cam_dev *cam)
++{
++	vfree(cam->rgb_buf);
++	cam->rgb_buf = NULL;
++	if (cam->raw_buf)
++		dma_free_coherent(cam->dev, CAM_RAW_BUF_BYTES, cam->raw_buf,
++				  cam->raw_dma);
++	cam->raw_buf = NULL;
++}
++
++/* One user at a time. The 4 MB for the frame are only taken while it's open. */
++static int msm8905_cam_open(struct file *file)
++{
++	struct msm8905_cam_dev *cam = video_drvdata(file);
++	int ret;
++
++	mutex_lock(&cam->lock);
++	if (cam->owned) {
++		ret = -EBUSY;
++		goto out;
++	}
++	cam->raw_buf = dma_alloc_coherent(cam->dev, CAM_RAW_BUF_BYTES,
++					  &cam->raw_dma, GFP_KERNEL);
++	cam->rgb_buf = vmalloc_user(PAGE_ALIGN(CAM_OUT_FRAME_BYTES));
++	ret = cam->raw_buf && cam->rgb_buf ? v4l2_fh_open(file) : -ENOMEM;
++	if (ret)
++		msm8905_cam_free(cam);
++	else
++		cam->owned = true;
++out:
++	mutex_unlock(&cam->lock);
++	return ret;
++}
++
++static int msm8905_cam_release(struct file *file)
++{
++	struct msm8905_cam_dev *cam = video_drvdata(file);
++
++	mutex_lock(&cam->lock);
++	msm8905_cam_hw_deinit(cam);
++	msm8905_cam_free(cam);
++	cam->has_buf = false;
++	cam->queued = false;
++	cam->owned = false;
++	mutex_unlock(&cam->lock);
++	return v4l2_fh_release(file);
++}
++
++static const struct v4l2_file_operations msm8905_cam_fops = {
++	.owner = THIS_MODULE,
++	.open = msm8905_cam_open,
++	.release = msm8905_cam_release,
++	.mmap = msm8905_cam_mmap,
++	.poll = msm8905_cam_poll,
++	.unlocked_ioctl = video_ioctl2,
++};
++
++static int msm8905_cam_probe(struct platform_device *pdev)
++{
++	const struct dev_pm_domain_attach_data pd_data = {
++		.pd_flags = PD_FLAG_NO_DEV_LINK,
++	};
++	struct device *dev = &pdev->dev;
++	struct msm8905_cam_dev *cam;
++	int ret;
++
++	cam = devm_kzalloc(dev, sizeof(*cam), GFP_KERNEL);
++	if (!cam)
++		return -ENOMEM;
++	cam->dev = dev;
++	platform_set_drvdata(pdev, cam);
++	ret = devm_mutex_init(dev, &cam->lock);
++	if (ret)
++		return ret;
++
++	cam->camss_base = devm_platform_ioremap_resource(pdev, 0);
++	if (IS_ERR(cam->camss_base))
++		return PTR_ERR(cam->camss_base);
++	cam->vbif_base = devm_platform_ioremap_resource(pdev, 1);
++	if (IS_ERR(cam->vbif_base))
++		return PTR_ERR(cam->vbif_base);
++	/* These two have drivers of their own, which already claimed them */
++	cam->gcc_base = devm_ioremap(dev, MSM8905_GCC_PHYS, MSM8905_GCC_SIZE);
++	cam->tlmm_base =
++		devm_ioremap(dev, MSM8905_TLMM_PHYS, MSM8905_TLMM_SIZE);
++	if (!cam->gcc_base || !cam->tlmm_base)
++		return -ENOMEM;
++
++	cam->supplies[0].supply = "vddio";
++	cam->supplies[1].supply = "vdda";
++	ret = devm_regulator_bulk_get(dev, ARRAY_SIZE(cam->supplies),
++				      cam->supplies);
++	if (ret)
++		return dev_err_probe(dev, ret, "supplies\n");
++	cam->num_clks = devm_clk_bulk_get_all(dev, &cam->clks);
++	if (cam->num_clks < 0)
++		return dev_err_probe(dev, cam->num_clks, "clocks\n");
++	cam->icc_path = devm_of_icc_get(dev, NULL);
++	if (IS_ERR(cam->icc_path))
++		return dev_err_probe(dev, PTR_ERR(cam->icc_path),
++				     "interconnect\n");
++	ret = devm_pm_domain_attach_list(dev, &pd_data, &cam->pds);
++	if (ret < 0)
++		return dev_err_probe(dev, ret, "power domains\n");
++	if (!ret)
++		return dev_err_probe(dev, -EINVAL, "no power domains\n");
++
++	/* An attached domain keeps its vote until it has been off once */
++	ret = msm8905_cam_power_on(cam);
++	if (ret)
++		return dev_err_probe(dev, ret, "power\n");
++	msm8905_cam_power_off(cam);
++
++	ret = dma_set_mask_and_coherent(dev, DMA_BIT_MASK(32));
++	if (ret)
++		return ret;
++
++	/* OpenFlip looks for the camera at /sys/devices/platform/msm8905-cam */
++	cam->pdev = platform_device_register_simple("msm8905-cam", -1, NULL, 0);
++	if (IS_ERR(cam->pdev))
++		return PTR_ERR(cam->pdev);
++
++	strscpy(cam->v4l2_dev.name, "msm8905-cam", sizeof(cam->v4l2_dev.name));
++	ret = v4l2_device_register(&cam->pdev->dev, &cam->v4l2_dev);
++	if (ret)
++		goto err_pdev;
++
++	strscpy(cam->vdev.name, "msm8905-cam", sizeof(cam->vdev.name));
++	cam->vdev.v4l2_dev = &cam->v4l2_dev;
++	cam->vdev.fops = &msm8905_cam_fops;
++	cam->vdev.ioctl_ops = &msm8905_cam_ioctl_ops;
++	cam->vdev.release = video_device_release_empty;
++	cam->vdev.lock = &cam->lock;
++	cam->vdev.device_caps = V4L2_CAP_VIDEO_CAPTURE | V4L2_CAP_STREAMING;
++	video_set_drvdata(&cam->vdev, cam);
++
++	ret = video_register_device(&cam->vdev, VFL_TYPE_VIDEO, -1);
++	if (ret)
++		goto err_v4l2;
++	return 0;
++
++err_v4l2:
++	v4l2_device_unregister(&cam->v4l2_dev);
++err_pdev:
++	platform_device_unregister(cam->pdev);
++	return ret;
++}
++
++static void msm8905_cam_remove(struct platform_device *pdev)
++{
++	struct msm8905_cam_dev *cam = platform_get_drvdata(pdev);
++
++	video_unregister_device(&cam->vdev);
++	v4l2_device_unregister(&cam->v4l2_dev);
++	platform_device_unregister(cam->pdev);
++}
++
++static const struct of_device_id msm8905_cam_of_match[] = {
++	{ .compatible = "nokia,beatles-camera" },
++	{}
++};
++MODULE_DEVICE_TABLE(of, msm8905_cam_of_match);
++
++static struct platform_driver msm8905_cam_driver = {
++	.probe = msm8905_cam_probe,
++	.remove = msm8905_cam_remove,
++	.driver = {
++		/* Not "msm8905-cam", or it would bind to the device it makes */
++		.name = "beatles-camera",
++		.of_match_table = msm8905_cam_of_match,
++		/* An open camera holds the module, but wouldn't survive an unbind */
++		.suppress_bind_attrs = true,
++	},
++};
++module_platform_driver(msm8905_cam_driver);
++
++MODULE_DESCRIPTION("Nokia 2720 Flip rear camera");
++MODULE_AUTHOR("Bananarchy Project");
++MODULE_LICENSE("GPL");

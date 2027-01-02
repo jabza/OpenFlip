@@ -1,0 +1,131 @@
+// Names and numbers as a keypad sees them. No Linux or bus calls, so the phone
+// service, the shell, the PC build and the browser all use this file.
+#include "phone.h"
+#include <string.h>
+
+// Next character as a small letter without its accent, or a digit. Everything
+// that parts words is a space. Other scripts keep their code point. 0 ends.
+static int letter(const char **text)
+{
+    static const char latin[] = // U+00C0 to U+017F
+        "aaaaaaaceeeeiiiidnooooo ouuuuyts" "aaaaaaaceeeeiiiidnooooo ouuuuyty"
+        "aaaaaaccccccccddddeeeeeeeeeegggg" "gggghhhhiiiiiiiiiiiijjkkklllllll"
+        "lllnnnnnnnnnoooooooorrrrrrssssss" "ssttttttuuuuuuuuuuuuwwyyyzzzzzzs";
+    _Static_assert(sizeof latin == 0x180 - 0xc0 + 1, "one letter for each code");
+    const unsigned char *s = (const unsigned char *)*text;
+    int c;
+    do {
+        c = *s;
+        if (!c) break;
+        ++s;
+        if (c < 0x80) continue;
+        int more = c >= 0xf0 ? 3 : c >= 0xe0 ? 2 : 1;
+        c &= 0x3f >> more;
+        for (; more && (*s & 0xc0) == 0x80; --more) c = c << 6 | (*s++ & 0x3f);
+        if (more) c = ' '; // Damaged.
+    } while (c >= 0x300 && c < 0x370); // An accent of its own. Skip it.
+    *text = (const char *)s;
+    if (c >= 0xc0 && c < 0x180) return latin[c - 0xc0];
+    if (c >= 0x218 && c < 0x21c) return c < 0x21a ? 's' : 't'; // Romanian
+    if (c >= 'A' && c <= 'Z') return c + 'a' - 'A';
+    return !c || (c >= 'a' && c <= 'z') || (c >= '0' && c <= '9') || c > 0xff ? c : ' ';
+}
+
+static int key(int c)
+{
+    return c >= 'a' && c <= 'z' ? "22233344455566677778889999"[c - 'a'] : c;
+}
+
+// Spaces and punctuation need no key, so 627 finds O'Brien.
+static bool begins(const char *digits, const char *name)
+{
+    while (*digits) {
+        int c = letter(&name);
+        if (c != ' ' && key(c) != *digits++) return false;
+    }
+    return true;
+}
+
+static bool dialled(char c) { return (c >= '0' && c <= '9') || (c && strchr("+*#", c)); }
+
+bool phone_matches(const char *digits, const char *name, const char *number)
+{
+    if (!digits || !*digits) return true;
+    int previous = ' ', c;
+    for (const char *word = name, *next = name; (c = letter(&next)); word = next) {
+        if (previous == ' ' && c != ' ' && begins(digits, word)) return true;
+        previous = c;
+    }
+    for (; *number; ++number) {
+        const char *d = digits, *n = number;
+        for (; *d && *n && (*n == *d || !dialled(*n)); ++n) d += *n == *d;
+        if (!*d) return true;
+    }
+    return false;
+}
+
+// Strips punctuation and the "+" or "00" of an international number.
+struct number { char digits[PHONE_NUMBER]; int length; bool international, name; };
+static struct number reduce(const char *text)
+{
+    struct number n = {0};
+    for (; *text && n.length < PHONE_NUMBER - 1; ++text) {
+        if (strchr(" -./()", *text)) continue;
+        if (*text == '+' && !n.length) { n.international = true; continue; }
+        if (*text < '0' || *text > '9') n.name = true; // A sender such as O2, or *100#.
+        n.digits[n.length++] = *text;
+        if (n.length == 2 && !strcmp(n.digits, "00") && !n.international) {
+            n.international = true;
+            memset(n.digits, 0, 2);
+            n.length = 0;
+        }
+    }
+    return n;
+}
+
+static bool ends(const struct number *full, const char *local)
+{
+    int length = strlen(local), extra = full->length - length;
+    // Networks leave out the plus at times. Ask for more digits in that case,
+    // or two short local numbers would pass for the same one.
+    return extra >= 1 && extra <= 3 && length >= (full->international ? 6 : 8) &&
+           !strcmp(full->digits + extra, local);
+}
+
+bool phone_same_number(const char *a, const char *b)
+{
+    struct number x = reduce(a), y = reduce(b);
+    if (!x.length || !y.length) return false;
+    if (!strcmp(x.digits, y.digits)) return true;
+    if (x.name || y.name) return false;
+    if (x.international && y.international) return false;
+    bool first = x.international || (!y.international && x.length > y.length);
+    const struct number *full = first ? &x : &y, *local = first ? &y : &x;
+    if (*full->digits == '0' && !full->international) return false;
+    return ends(full, local->digits) || (*local->digits == '0' && ends(full, local->digits + 1));
+}
+
+bool phone_dialable(const char *number, char clean[PHONE_NUMBER])
+{
+    int n = 0;
+    for (; *number && n < PHONE_NUMBER; ++number) {
+        if (strchr(" -./()", *number)) continue;
+        if (!dialled(*number) || (*number == '+' && n)) return false;
+        clean[n++] = *number;
+    }
+    if (n == PHONE_NUMBER) return false;
+    clean[n] = 0;
+    // A closing # makes it a request to the network instead of a call.
+    return n > (*clean == '+') && clean[n - 1] != '#';
+}
+
+int phone_name_order(const char *a, const char *b)
+{
+    const char *x = a, *y = b;
+    int c, d;
+    do {
+        c = letter(&x);
+        d = letter(&y);
+    } while (c == d && c);
+    return c != d ? c - d : strcmp(a, b);
+}

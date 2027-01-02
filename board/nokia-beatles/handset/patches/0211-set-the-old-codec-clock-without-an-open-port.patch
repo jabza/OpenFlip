@@ -1,0 +1,195 @@
+From: OpenFlip <openflip@localhost>
+Subject: [PATCH] ASoC: qdsp6: set the old codec clock without an open port
+
+The clock fallback for ADSP 2.6 looks for an open primary MI2S port. On
+MSM8909 the digital codec asks for its clock in its probe, which the sound
+card waits for, so no port can be open and the codec fails with -ENODEV.
+
+Send the parameter for AFE port 0x1000 without a port object. That is what
+Qualcomm's msm8x16 driver does with afe_set_digital_codec_core_clock().
+
+Also ask for the clock again when that port stops. Testing on the 2720 Flip by
+the Bananarchy project found that the DSP drops the clock then, which ends a
+recording that is still running.
+
+Ask for the service versions too when the firmware leaves the framework
+version question unanswered, and log the answer.
+
+Hardware fact: https://code.luxferre.top/luxferre/bananarchy, kernel patch 0015
+Untested on the phone.
+Source: OpenFlip. Licence: GPL-2.0, as the files it changes.
+---
+ sound/soc/qcom/qdsp6/q6afe.c  | 56 +++++++++++++++++++++++++----------
+ sound/soc/qcom/qdsp6/q6core.c | 29 +++++++++++-------
+ 2 files changed, 59 insertions(+), 26 deletions(-)
+
+diff --git a/sound/soc/qcom/qdsp6/q6afe.c b/sound/soc/qcom/qdsp6/q6afe.c
+index df7c454b3..cc039d797 100644
+--- a/sound/soc/qcom/qdsp6/q6afe.c
++++ b/sound/soc/qcom/qdsp6/q6afe.c
+@@ -381,6 +381,7 @@ struct q6afe {
+ 	wait_queue_head_t wait;
+ 	struct list_head port_list;
+ 	spinlock_t port_list_lock;
++	unsigned int codec_clk_freq;	/* ADSP 2.6 only */
+ };
+ 
+ struct afe_port_cmd_device_start {
+@@ -1127,14 +1128,13 @@ static int q6afe_port_set_param(struct q6afe_port *port, void *data,
+ 			       psize, port->token);
+ }
+ 
+-static int q6afe_port_set_param_v2(struct q6afe_port *port, void *data,
+-				   int param_id, int module_id, int psize)
++static int q6afe_set_param_v2(struct q6afe *afe, struct q6afe_port *port,
++			      u16 port_id, void *data, int param_id,
++			      int module_id, int psize, int token)
+ {
+ 	struct afe_port_cmd_set_param_v2 *param;
+ 	struct afe_port_param_data_v2 *pdata;
+-	struct q6afe *afe = port->afe;
+ 	struct apr_pkt *pkt;
+-	u16 port_id = port->id;
+ 	int ret, pkt_size;
+ 	void *p, *pl;
+ 
+@@ -1155,7 +1155,7 @@ static int q6afe_port_set_param_v2(struct q6afe_port *port, void *data,
+ 	pkt->hdr.pkt_size = pkt_size;
+ 	pkt->hdr.src_port = 0;
+ 	pkt->hdr.dest_port = 0;
+-	pkt->hdr.token = port->token;
++	pkt->hdr.token = token;
+ 	pkt->hdr.opcode = AFE_PORT_CMD_SET_PARAM_V2;
+ 
+ 	param->port_id = port_id;
+@@ -1176,6 +1176,13 @@ static int q6afe_port_set_param_v2(struct q6afe_port *port, void *data,
+ 	return ret;
+ }
+ 
++static int q6afe_port_set_param_v2(struct q6afe_port *port, void *data,
++				   int param_id, int module_id, int psize)
++{
++	return q6afe_set_param_v2(port->afe, port, port->id, data, param_id,
++				  module_id, psize, port->token);
++}
++
+ static int q6afe_port_set_lpass_clock(struct q6afe_port *port,
+ 				 struct afe_clk_cfg *cfg)
+ {
+@@ -1201,6 +1208,24 @@ static int q6afe_set_digital_codec_core_clock(struct q6afe_port *port,
+ 				       sizeof(*cfg));
+ }
+ 
++/*
++ * ADSP 2.6 has the codec clock as a parameter of a port. Qualcomm's driver
++ * always names the primary MI2S port for it, whether that port runs or not.
++ */
++static int q6afe_set_codec_clock_2_6(struct q6afe *afe, unsigned int freq)
++{
++	struct afe_digital_clk_cfg dcfg = {
++		.i2s_cfg_minor_version = AFE_API_VERSION_I2S_CONFIG,
++		.clk_val = freq,
++		.clk_root = 5,
++	};
++
++	return q6afe_set_param_v2(afe, NULL, AFE_PORT_ID_PRIMARY_MI2S_RX, &dcfg,
++				  AFE_PARAM_ID_INT_DIGITAL_CDC_CLK_CONFIG,
++				  AFE_MODULE_AUDIO_DEV_INTERFACE, sizeof(dcfg),
++				  AFE_CLK_TOKEN);
++}
++
+ int q6afe_set_lpass_clock(struct device *dev, int clk_id, int attri,
+ 			  int clk_root, unsigned int freq)
+ {
+@@ -1213,20 +1238,11 @@ int q6afe_set_lpass_clock(struct device *dev, int clk_id, int attri,
+ 	 * old method for setting it.
+ 	 */
+ 	if (q6core_get_adsp_version() == Q6_ADSP_VERSION_2_6) {
+-		struct q6afe_port *port;
+-		struct afe_digital_clk_cfg dcfg = {0,};
+-
+ 		if (clk_id != Q6AFE_LPASS_CLK_ID_INTERNAL_DIGITAL_CODEC_CORE)
+ 			return -EINVAL;
+ 
+-		port = q6afe_find_port(afe, PRIMARY_MI2S_RX);
+-		if (!port)
+-			return -ENODEV;
+-
+-		dcfg.i2s_cfg_minor_version = AFE_API_VERSION_I2S_CONFIG;
+-		dcfg.clk_val = freq;
+-		dcfg.clk_root = 5;
+-		return q6afe_set_digital_codec_core_clock(port, &dcfg);
++		afe->codec_clk_freq = freq;
++		return q6afe_set_codec_clock_2_6(afe, freq);
+ 	}
+ 
+ 	cset.clk_set_minor_version = AFE_API_VERSION_CLOCK_SET;
+@@ -1398,6 +1414,14 @@ int q6afe_port_stop(struct q6afe_port *port)
+ 		dev_err(afe->dev, "AFE close failed %d\n", ret);
+ 
+ 	kfree(pkt);
++
++	/*
++	 * Stopping this port takes the codec clock away on ADSP 2.6, also from
++	 * a microphone that is still running. Ask for it again.
++	 */
++	if (!ret && port_id == AFE_PORT_ID_PRIMARY_MI2S_RX && afe->codec_clk_freq)
++		q6afe_set_codec_clock_2_6(afe, afe->codec_clk_freq);
++
+ 	return ret;
+ }
+ EXPORT_SYMBOL_GPL(q6afe_port_stop);
+diff --git a/sound/soc/qcom/qdsp6/q6core.c b/sound/soc/qcom/qdsp6/q6core.c
+index dafe3e13a..3006d388e 100644
+--- a/sound/soc/qcom/qdsp6/q6core.c
++++ b/sound/soc/qcom/qdsp6/q6core.c
+@@ -230,6 +230,23 @@ static int q6core_get_svc_versions(struct q6core *core)
+ 	return rc;
+ }
+ 
++static void q6core_query_versions(struct q6core *core)
++{
++	static const char *const names[] = { "2.6", "2.7", "2.8" };
++
++	if (core->is_version_requested)
++		return;
++
++	/* Old firmware may refuse the first question or leave it unanswered. */
++	q6core_get_fwk_versions(core);
++	if (!core->fwk_version_supported)
++		q6core_get_svc_versions(core);
++	core->is_version_requested = true;
++
++	dev_info(&core->adev->dev, "ADSP firmware %s\n",
++		 core->adsp_version < 0 ? "unknown" : names[core->adsp_version]);
++}
++
+ static bool __q6core_is_adsp_ready(struct q6core *core)
+ {
+ 	struct apr_device *adev = core->adev;
+@@ -280,11 +297,7 @@ int q6core_get_svc_api_info(int svc_id, struct q6core_svc_api_info *ainfo)
+ 		return 0;
+ 
+ 	mutex_lock(&g_core->lock);
+-	if (!g_core->is_version_requested) {
+-		if (q6core_get_fwk_versions(g_core) == -ENOTSUPP)
+-			q6core_get_svc_versions(g_core);
+-		g_core->is_version_requested = true;
+-	}
++	q6core_query_versions(g_core);
+ 
+ 	if (g_core->fwk_version_supported) {
+ 		for (i = 0; i < g_core->fwk_version->num_services; i++) {
+@@ -333,11 +346,7 @@ int q6core_get_adsp_version(void)
+ 		return -ENODEV;
+ 
+ 	mutex_lock(&g_core->lock);
+-	if (!g_core->is_version_requested) {
+-		if (q6core_get_fwk_versions(g_core) == -ENOTSUPP)
+-			q6core_get_svc_versions(g_core);
+-		g_core->is_version_requested = true;
+-	}
++	q6core_query_versions(g_core);
+ 	ret = g_core->adsp_version;
+ 	mutex_unlock(&g_core->lock);
+ 

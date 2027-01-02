@@ -1,6 +1,72 @@
 # TA-1168 battery gauge
 
-**Keep capacity unknown on the 6.18.71 handset build.** The PM8916 voltage monitor supplies readings, but the percentage in the old 6.12.1-msm8916 build came from a downstream software model. The 6.18 driver omits that model. The reported combination of `Charging`, a voltage and no percentage is expected. No Kconfig or device-tree switch restores the old result.
+The [handset kernel](#the-percentage-in-the-handset-kernel) computes a percentage
+from voltage. It has not run on the phone yet. The RAM test kernels further down
+show none: the PM8916 driver of Linux 6.18 supplies voltage only, and the percentage
+of the old 6.12.1-msm8916 build came from a downstream software model.
+
+## The percentage in the handset kernel
+
+The PM8909 cannot measure current. It averages the battery's voltage for about 53
+seconds and hands that over. Patch
+[0101](../board/nokia-beatles/handset/patches/0101-vm-bms-battery-percentage.patch)
+turns it into `capacity`, patch
+[0100](../board/nokia-beatles/handset/patches/0100-lbc-charge-status-and-cable-wake.patch)
+adds the charge phase to `status`. The rules are one file without any kernel calls,
+`openflip-gauge.h` in patch 0101.
+
+**Voltage at rest is known, voltage in use is not.** The table in the board
+description maps resting voltage to percent. A phone that is awake reads lower: 4.0655
+V right after a resting 4.1345 V in [this trial](#usb-off-refresh-trial). On the
+charger it reads higher. So the gauge adds 60 mV on battery power, a little less than
+was seen, and takes 60 mV off on the charger. Both fade to nothing where they could do
+harm: the first towards 3.4 V, the second towards the charger's limit of 4.375 V. The
+60 mV rest on one pair of readings. They are the first thing to check on the phone.
+
+| Situation | What the percentage does |
+|---|---|
+| Battery power | Only falls. The highest of the last four readings counts, so a burst of load changes nothing. At most 1 % in 100 s, or in 50 s when it is far behind or near the end. That is 540 mA or 1080 mA |
+| Charging | Only rises, at most 1 % in two minutes and half that near the charger's voltage limit. Stops at 99 %. It falls only if the voltage leaves no other explanation |
+| Charger says done | 100 %. If the cell runs down while the charger still says done, it falls again and `status` reads `Not charging` |
+| Cable in, no current (heat, cold, time limit) | As on battery power, because the battery feeds the phone. `status` reads `Not charging` |
+| After sleep | The PMIC measures the resting voltage in sleep. The percentage falls to it, as far as the time asleep allows |
+| 0 % | Two readings in a row at or below 3.4 V, the cell's design minimum. Never from the table. `capacity_level` is `Critical` then |
+| Start after a restart | Goes on with the number kept in the PMIC |
+| Start after power-off | The resting voltage from before the start. The kept number if it differs by 5 % or less. The first reading can correct it once |
+| No good reading for ten minutes | `ENODATA`, which the screen shows as unknown |
+
+A reading counts when both references are right and the ADC agrees within 150 mV. That
+is looser than the 25 mV for `voltage_now`, which drops a reading whenever the load
+changes at the wrong moment.
+
+None of this writes to the charger. The 4.375 V setting, the 540 mA limit, the safety
+timer and the 4.400 V check are as before.
+
+### What was tested
+
+`python3 -B tests/battery-model.py` takes the real file out of the patch, compiles it
+on the PC and runs it against a simulated cell with this phone's table. It covers
+whole discharges, load steps, long and short sleeps, charging, a charger that never
+restarts, a loose cable, an empty cell, wrong starting values and a stale resting
+voltage. On whole discharges with 0.05 to 0.35 ohm and 60 to 600 mA, the percentage
+stayed between 9 below and 15 above the truth. At 0 % the cell still gave at least
+3.23 V under 450 mA. The simulation shows that the rules hold. It says nothing about
+this battery.
+
+### What to check on the phone
+
+1. Read `capacity`, `voltage_now`, `voltage_ocv` and `status` right after start, and
+   the kernel line `gauge: open-circuit`. Pass: the open-circuit voltage is a few
+   hundredths of a volt above `voltage_now`.
+2. Let it run from full to empty with the screen on, noting time and percentage every
+   ten minutes. Pass: no step above 1 %, no rise, and the last 10 % last at least a
+   quarter of an hour. Note the voltage at the end.
+3. Charge it from nearly empty, switched on. Pass: `Charging`, then
+   `Full` and 100 %. Note how long it stays at 99 %. Much over an hour means that the
+   two minutes per percent are too fast.
+4. Restart it, and switch it off for ten minutes. Pass: the percentage differs by 5 %
+   at most.
+5. Read it, let it sleep for eight hours, read it again. Pass: one plausible fall.
 
 ## Earlier USB voltage warning
 
@@ -400,6 +466,8 @@ The [msm8916 kernel tag](https://github.com/msm8916-mainline/linux/blob/v6.12.1-
 4. Pass that estimate and a fixed 20 °C to the [kernel conversion helper](https://github.com/msm8916-mainline/linux/blob/v6.12.1-msm8916/drivers/power/supply/power_supply_core.c). It selects the closest temperature table, here the only 25 °C curve, interpolates between adjacent points and returns the endpoint outside the table. The reported `voltage_ocv` is the separate cached hardware reading. Reading it would not reproduce the filtered estimate.
 
 ## Display decision and validation
+
+This section was written for the RAM test kernels and led to the [model above](#the-percentage-in-the-handset-kernel).
 
 [OpenFlip's reader](../native/power.c) keeps these fields independent. Preserve `POWER_UNKNOWN` for missing capacity and the [shell's unknown indication](../native/shell.c). Show supported status and voltage separately. A direct voltage-to-percent conversion would conflate loaded voltage with OCV. Even the raw scales differ. For example, a synthetic raw code of 12,800 gives 3,840,000 µV upstream and 3,750,003 µV downstream. That difference alone is larger than several adjacent table intervals. It does not establish which conversion is accurate for this battery.
 

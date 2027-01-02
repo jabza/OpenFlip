@@ -4,7 +4,7 @@
 
 OpenFlip is an open-source Linux operating system for the 2019 Nokia 2720 Flip. It replaces KaiOS with a fast native interface, a current kernel and a real browser engine, so a good piece of old hardware can be a good phone again.
 
-![Four OpenFlip screens: the Matrix home screen, the Tools menu in One Bit, the Minimal home screen with two missed calls, and the cover display](docs/images/screens.png)
+![Four OpenFlip screens: the Matrix home screen, the Tools list in One Bit, the Minimal home screen with a missed call and two new messages, and the cover display](docs/images/screens.png)
 
 > [!WARNING]
 > OpenFlip is in development and there is no release to install yet. It can't make calls. Don't flash test builds, and keep another phone for anything that matters.
@@ -30,15 +30,16 @@ The goal is [version 1.0.0](docs/roadmap.md): one release, good enough to be a d
 
 ## Try it
 
-The simulator runs in any desktop browser. You don't need a phone.
+The simulator runs the phone's own screens in a desktop browser. You don't need a phone.
 
 ```sh
 git clone https://github.com/jabza/OpenFlip
 cd OpenFlip
-make simulator
+pip install ziglang
+python scripts/simulator.py
 ```
 
-Open [localhost:2720](http://127.0.0.1:2720), or open `simulator/index.html` directly. Use the arrow keys and Enter to move around, F to close the flip and I for an incoming call.
+Open [localhost:2720](http://127.0.0.1:2720). Use the arrow keys and Enter to move around, F to close the flip and I for an incoming call.
 
 To build the system and boot it in an emulator, follow [Development and testing](docs/development.md). To run it on a prepared TA-1168, follow the [RAM-boot quick start](docs/ram-boot.md).
 

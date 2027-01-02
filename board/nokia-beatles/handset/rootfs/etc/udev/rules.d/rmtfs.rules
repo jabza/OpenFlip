@@ -1,0 +1,2 @@
+# Replaces the package's rule, which starts rmtfs.service with every
+# partition in reach as soon as the modem's memory appears.

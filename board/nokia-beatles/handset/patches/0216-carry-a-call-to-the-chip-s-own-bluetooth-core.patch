@@ -1,0 +1,394 @@
+From: OpenFlip <openflip@localhost>
+Subject: [PATCH] ASoC: qdsp6: carry a call to the chip's own Bluetooth core
+
+The Bluetooth core of MSM8909 hands a call to the audio DSP inside the chip
+over AFE ports 0x3000 and 0x3001, 8 kHz mono. Add both ports and let the
+VoiceMMode1 path use them. Media is not offered there: music goes to a
+Bluetooth headset as A2DP through the processor.
+
+The phone's pinned device tree numbers the two ports 136 and 137. Linux gives
+those numbers to USB_RX and LPI_MI2S_RX_0, so a card made from that tree would
+not register. These take the next free ones, 149 and 150, and the overlay
+20-audio.dtso changes the tree.
+
+Port numbers and message: apr_audio-v2.h in LA.BR.1.2.9.1_rb1.5, GPL-2.0,
+https://github.com/msm8916-mainline/linux-downstream
+First done for this phone in kernel patch 0005 of
+https://code.luxferre.top/luxferre/bananarchy, which ran calls over it.
+Untested on the phone.
+Source: OpenFlip. Licence: GPL-2.0, as the files it changes.
+---
+ .../sound/qcom,q6dsp-lpass-ports.h            |  2 +
+ sound/soc/qcom/apq8016_sbc.c                  | 19 ++++++++-
+ sound/soc/qcom/common.c                       |  6 +++
+ sound/soc/qcom/common.h                       |  2 +-
+ sound/soc/qcom/qdsp6/q6afe-dai.c              | 22 +++++++++++
+ sound/soc/qcom/qdsp6/q6afe.c                  | 39 +++++++++++++++++++
+ sound/soc/qcom/qdsp6/q6afe.h                  |  1 +
+ sound/soc/qcom/qdsp6/q6dsp-lpass-ports.c      | 30 ++++++++++++++
+ sound/soc/qcom/qdsp6/q6dsp-lpass-ports.h      |  1 +
+ sound/soc/qcom/qdsp6/q6voice-dai.c            | 13 +++++++
+ 10 files changed, 133 insertions(+), 2 deletions(-)
+
+diff --git a/include/dt-bindings/sound/qcom,q6dsp-lpass-ports.h b/include/dt-bindings/sound/qcom,q6dsp-lpass-ports.h
+index 45850f2d4..becfca217 100644
+--- a/include/dt-bindings/sound/qcom,q6dsp-lpass-ports.h
++++ b/include/dt-bindings/sound/qcom,q6dsp-lpass-ports.h
+@@ -152,6 +152,8 @@
+ #define LPI_MI2S_TX_4		146
+ #define SENARY_MI2S_RX		147
+ #define SENARY_MI2S_TX		148
++#define INTERNAL_BT_SCO_RX	149
++#define INTERNAL_BT_SCO_TX	150
+ 
+ #define LPASS_CLK_ID_PRI_MI2S_IBIT	1
+ #define LPASS_CLK_ID_PRI_MI2S_EBIT	2
+diff --git a/sound/soc/qcom/apq8016_sbc.c b/sound/soc/qcom/apq8016_sbc.c
+index 99b54e47d..213cea6f5 100644
+--- a/sound/soc/qcom/apq8016_sbc.c
++++ b/sound/soc/qcom/apq8016_sbc.c
+@@ -267,6 +267,20 @@ static int msm8916_qdsp6_be_hw_params_fixup(struct snd_soc_pcm_runtime *rtd,
+ 	return 0;
+ }
+ 
++static int msm8916_qdsp6_sco_hw_params_fixup(struct snd_soc_pcm_runtime *rtd,
++					     struct snd_pcm_hw_params *params)
++{
++	struct snd_interval *rate = hw_param_interval(params,
++					SNDRV_PCM_HW_PARAM_RATE);
++	struct snd_interval *channels = hw_param_interval(params,
++					SNDRV_PCM_HW_PARAM_CHANNELS);
++
++	rate->min = rate->max = 8000;
++	channels->min = channels->max = 1;
++
++	return 0;
++}
++
+ static void msm8916_qdsp6_add_ops(struct snd_soc_card *card)
+ {
+ 	struct snd_soc_dai_link *link;
+@@ -276,7 +290,10 @@ static void msm8916_qdsp6_add_ops(struct snd_soc_card *card)
+ 	card->components = "qdsp6";
+ 
+ 	for_each_card_prelinks(card, i, link) {
+-		if (link->no_pcm) {
++		if (link->id == INTERNAL_BT_SCO_RX || link->id == INTERNAL_BT_SCO_TX) {
++			/* No I2S clock and no codec. */
++			link->be_hw_params_fixup = msm8916_qdsp6_sco_hw_params_fixup;
++		} else if (link->no_pcm) {
+ 			link->init = msm8916_qdsp6_dai_init;
+ 			link->ops = &msm8916_qdsp6_be_ops;
+ 			link->be_hw_params_fixup = msm8916_qdsp6_be_hw_params_fixup;
+diff --git a/sound/soc/qcom/common.c b/sound/soc/qcom/common.c
+index 71cbdd1a4..94a107785 100644
+--- a/sound/soc/qcom/common.c
++++ b/sound/soc/qcom/common.c
+@@ -307,6 +307,12 @@ int qcom_snd_parse_of(struct snd_soc_card *card)
+ 				link->no_pcm = 1;
+ 				link->ignore_pmdown_time = 1;
+ 			}
++		} else if (platform) {
++			/* DPCM backend that ends in the SoC, such as internal Bluetooth */
++			link->codecs	 = &snd_soc_dummy_dlc;
++			link->num_codecs = 1;
++			link->no_pcm = 1;
++			link->ignore_pmdown_time = 1;
+ 		} else {
+ 			/* DPCM frontend */
+ 			link->codecs	 = &snd_soc_dummy_dlc;
+diff --git a/sound/soc/qcom/common.h b/sound/soc/qcom/common.h
+index 6705e135c..c30fbb9ac 100644
+--- a/sound/soc/qcom/common.h
++++ b/sound/soc/qcom/common.h
+@@ -7,7 +7,7 @@
+ #include <dt-bindings/sound/qcom,q6afe.h>
+ #include <sound/soc.h>
+ 
+-#define LPASS_MAX_PORT			(SENARY_MI2S_TX + 1)
++#define LPASS_MAX_PORT			(INTERNAL_BT_SCO_TX + 1)
+ 
+ struct qcom_snd_tdm_slot_cfg {
+ 	unsigned int tx_mask;
+diff --git a/sound/soc/qcom/qdsp6/q6afe-dai.c b/sound/soc/qcom/qdsp6/q6afe-dai.c
+index 0f47aadaa..54b268cd3 100644
+--- a/sound/soc/qcom/qdsp6/q6afe-dai.c
++++ b/sound/soc/qcom/qdsp6/q6afe-dai.c
+@@ -431,6 +431,10 @@ static int q6afe_dai_prepare(struct snd_pcm_substream *substream,
+ 		q6afe_usb_port_prepare(dai_data->port[dai->id],
+ 				       &dai_data->port_config[dai->id].usb_audio);
+ 		break;
++	case INTERNAL_BT_SCO_RX:
++	case INTERNAL_BT_SCO_TX:
++		q6afe_bt_sco_port_prepare(dai_data->port[dai->id]);
++		break;
+ 	default:
+ 		return -EINVAL;
+ 	}
+@@ -662,6 +666,11 @@ static const struct snd_soc_dapm_route q6afe_dapm_routes[] = {
+ 
+ 	/* USB playback AFE port receives data for playback, hence use the RX port */
+ 	{"USB Playback", NULL, "USB_RX"},
++
++	{"BT SCO Playback", NULL, "INT_BT_SCO_RX"},
++	{"BT_SCO_OUT", NULL, "BT SCO Playback"},
++	{"BT SCO Capture", NULL, "BT_SCO_IN"},
++	{"INT_BT_SCO_TX", NULL, "BT SCO Capture"},
+ };
+ 
+ static int msm_dai_q6_dai_probe(struct snd_soc_dai *dai)
+@@ -744,6 +753,13 @@ static const struct snd_soc_dai_ops q6tdm_ops = {
+ 	.hw_params		= q6tdm_hw_params,
+ };
+ 
++static const struct snd_soc_dai_ops q6btsco_ops = {
++	.probe			= msm_dai_q6_dai_probe,
++	.remove			= msm_dai_q6_dai_remove,
++	.prepare		= q6afe_dai_prepare,
++	.shutdown		= q6afe_dai_shutdown,
++};
++
+ static const struct snd_soc_dai_ops q6dma_ops = {
+ 	.probe			= msm_dai_q6_dai_probe,
+ 	.remove			= msm_dai_q6_dai_remove,
+@@ -1006,6 +1022,11 @@ static const struct snd_soc_dapm_widget q6afe_dai_widgets[] = {
+ 		0, SND_SOC_NOPM, 0, 0),
+ 
+ 	SND_SOC_DAPM_AIF_IN("USB_RX", NULL, 0, SND_SOC_NOPM, 0, 0),
++
++	SND_SOC_DAPM_AIF_IN("INT_BT_SCO_RX", NULL, 0, SND_SOC_NOPM, 0, 0),
++	SND_SOC_DAPM_AIF_OUT("INT_BT_SCO_TX", NULL, 0, SND_SOC_NOPM, 0, 0),
++	SND_SOC_DAPM_OUTPUT("BT_SCO_OUT"),
++	SND_SOC_DAPM_INPUT("BT_SCO_IN"),
+ };
+ 
+ static const struct snd_soc_component_driver q6afe_dai_component = {
+@@ -1121,6 +1142,7 @@ static int q6afe_dai_dev_probe(struct platform_device *pdev)
+ 	cfg.q6tdm_ops = &q6tdm_ops;
+ 	cfg.q6dma_ops = &q6dma_ops;
+ 	cfg.q6usb_ops = &q6afe_usb_ops;
++	cfg.q6btsco_ops = &q6btsco_ops;
+ 	dais = q6dsp_audio_ports_set_config(dev, &cfg, &num_dais);
+ 
+ 	return devm_snd_soc_register_component(dev, &q6afe_dai_component, dais, num_dais);
+diff --git a/sound/soc/qcom/qdsp6/q6afe.c b/sound/soc/qcom/qdsp6/q6afe.c
+index cc039d797..719c83976 100644
+--- a/sound/soc/qcom/qdsp6/q6afe.c
++++ b/sound/soc/qcom/qdsp6/q6afe.c
+@@ -46,6 +46,8 @@
+ #define AFE_PARAM_ID_TDM_CONFIG	0x0001029D
+ #define AFE_PARAM_ID_PORT_SLOT_MAPPING_CONFIG	0x00010297
+ #define AFE_PARAM_ID_CODEC_DMA_CONFIG	0x000102B8
++#define AFE_PARAM_ID_INTERNAL_BT_FM_CONFIG	0x00010211
++#define AFE_API_VERSION_INTERNAL_BT_FM_CONFIG	1
+ #define AFE_PARAM_ID_USB_AUDIO_CONFIG    0x000102A4
+ #define AFE_CMD_REMOTE_LPASS_CORE_HW_VOTE_REQUEST	0x000100f4
+ #define AFE_CMD_RSP_REMOTE_LPASS_CORE_HW_VOTE_REQUEST   0x000100f5
+@@ -80,6 +82,8 @@
+ /* Port IDs */
+ #define AFE_API_VERSION_HDMI_CONFIG	0x1
+ #define AFE_PORT_ID_MULTICHAN_HDMI_RX	0x100E
++#define AFE_PORT_ID_INTERNAL_BT_SCO_RX	0x3000
++#define AFE_PORT_ID_INTERNAL_BT_SCO_TX	0x3001
+ #define AFE_PORT_ID_HDMI_OVER_DP_RX	0x6020
+ 
+ /* USB AFE port */
+@@ -605,12 +609,20 @@ struct afe_param_id_usb_audio_svc_interval {
+ 	u32	svc_interval;
+ } __packed;
+ 
++struct afe_param_id_internal_bt_fm_cfg {
++	u32	bt_fm_cfg_minor_version;
++	u16	num_channels;
++	u16	bit_width;
++	u32	sample_rate;
++} __packed;
++
+ union afe_port_config {
+ 	struct afe_param_id_hdmi_multi_chan_audio_cfg hdmi_multi_ch;
+ 	struct afe_param_id_slimbus_cfg           slim_cfg;
+ 	struct afe_param_id_i2s_cfg	i2s_cfg;
+ 	struct afe_param_id_tdm_cfg	tdm_cfg;
+ 	struct afe_param_id_cdc_dma_cfg	dma_cfg;
++	struct afe_param_id_internal_bt_fm_cfg bt_fm_cfg;
+ 	struct afe_param_id_usb_cfg usb_cfg;
+ } __packed;
+ 
+@@ -927,6 +939,10 @@ static struct afe_port_map port_maps[AFE_PORT_MAX] = {
+ 	[RX_CODEC_DMA_RX_7] = { AFE_PORT_ID_RX_CODEC_DMA_RX_7,
+ 				RX_CODEC_DMA_RX_7, 1, 1},
+ 	[USB_RX] = { AFE_PORT_ID_USB_RX, USB_RX, 1, 1},
++	[INTERNAL_BT_SCO_RX] = { AFE_PORT_ID_INTERNAL_BT_SCO_RX,
++				INTERNAL_BT_SCO_RX, 1, 1},
++	[INTERNAL_BT_SCO_TX] = { AFE_PORT_ID_INTERNAL_BT_SCO_TX,
++				INTERNAL_BT_SCO_TX, 0, 1},
+ };
+ 
+ static void q6afe_port_free(struct kref *ref)
+@@ -1766,6 +1782,25 @@ void q6afe_cdc_dma_port_prepare(struct q6afe_port *port,
+ 		dma_cfg->active_channels_mask = (1 << cfg->num_channels) - 1;
+ }
+ EXPORT_SYMBOL_GPL(q6afe_cdc_dma_port_prepare);
++
++/**
++ * q6afe_bt_sco_port_prepare() - Prepare an internal Bluetooth call port.
++ *
++ * @port: Instance of afe port
++ *
++ * The Bluetooth core in the chip has one way of sending a call: 8 kHz mono.
++ */
++void q6afe_bt_sco_port_prepare(struct q6afe_port *port)
++{
++	struct afe_param_id_internal_bt_fm_cfg *cfg = &port->port_cfg.bt_fm_cfg;
++
++	cfg->bt_fm_cfg_minor_version = AFE_API_VERSION_INTERNAL_BT_FM_CONFIG;
++	cfg->num_channels = 1;
++	cfg->bit_width = 16;
++	cfg->sample_rate = 8000;
++}
++EXPORT_SYMBOL_GPL(q6afe_bt_sco_port_prepare);
++
+ /**
+  * q6afe_port_start() - Start a afe port
+  *
+@@ -1906,6 +1941,10 @@ struct q6afe_port *q6afe_port_get_from_id(struct device *dev, int id)
+ 	case AFE_PORT_ID_USB_RX:
+ 		cfg_type = AFE_PARAM_ID_USB_AUDIO_CONFIG;
+ 		break;
++	case AFE_PORT_ID_INTERNAL_BT_SCO_RX:
++	case AFE_PORT_ID_INTERNAL_BT_SCO_TX:
++		cfg_type = AFE_PARAM_ID_INTERNAL_BT_FM_CONFIG;
++		break;
+ 	default:
+ 		dev_err(dev, "Invalid port id 0x%x\n", port_id);
+ 		return ERR_PTR(-EINVAL);
+diff --git a/sound/soc/qcom/qdsp6/q6afe.h b/sound/soc/qcom/qdsp6/q6afe.h
+index 0b8c3ec13..77a8c0306 100644
+--- a/sound/soc/qcom/qdsp6/q6afe.h
++++ b/sound/soc/qcom/qdsp6/q6afe.h
+@@ -261,6 +261,7 @@ int q6afe_i2s_port_prepare(struct q6afe_port *port, struct q6afe_i2s_cfg *cfg);
+ void q6afe_tdm_port_prepare(struct q6afe_port *port, struct q6afe_tdm_cfg *cfg);
+ void q6afe_cdc_dma_port_prepare(struct q6afe_port *port,
+ 				struct q6afe_cdc_dma_cfg *cfg);
++void q6afe_bt_sco_port_prepare(struct q6afe_port *port);
+ 
+ int afe_port_send_usb_dev_param(struct q6afe_port *port, int cardidx, int pcmidx);
+ int q6afe_port_set_sysclk(struct q6afe_port *port, int clk_id,
+diff --git a/sound/soc/qcom/qdsp6/q6dsp-lpass-ports.c b/sound/soc/qcom/qdsp6/q6dsp-lpass-ports.c
+index 4eed54b07..c52255669 100644
+--- a/sound/soc/qcom/qdsp6/q6dsp-lpass-ports.c
++++ b/sound/soc/qcom/qdsp6/q6dsp-lpass-ports.c
+@@ -594,6 +594,32 @@ static struct snd_soc_dai_driver q6dsp_audio_fe_dais[] = {
+ 	Q6AFE_CDC_DMA_TX_DAI(TX_CODEC_DMA_TX_5),
+ 	Q6AFE_CDC_DMA_RX_DAI(RX_CODEC_DMA_RX_6),
+ 	Q6AFE_CDC_DMA_RX_DAI(RX_CODEC_DMA_RX_7),
++	{
++		.playback = {
++			.stream_name = "BT SCO Playback",
++			.rates = SNDRV_PCM_RATE_8000,
++			.formats = SNDRV_PCM_FMTBIT_S16_LE,
++			.channels_min = 1,
++			.channels_max = 1,
++			.rate_min = 8000,
++			.rate_max = 8000,
++		},
++		.name = "INT_BT_SCO_RX",
++		.id = INTERNAL_BT_SCO_RX,
++	},
++	{
++		.capture = {
++			.stream_name = "BT SCO Capture",
++			.rates = SNDRV_PCM_RATE_8000,
++			.formats = SNDRV_PCM_FMTBIT_S16_LE,
++			.channels_min = 1,
++			.channels_max = 1,
++			.rate_min = 8000,
++			.rate_max = 8000,
++		},
++		.name = "INT_BT_SCO_TX",
++		.id = INTERNAL_BT_SCO_TX,
++	},
+ };
+ 
+ int q6dsp_audio_ports_of_xlate_dai_name(struct snd_soc_component *component,
+@@ -647,6 +673,10 @@ struct snd_soc_dai_driver *q6dsp_audio_ports_set_config(struct device *dev,
+ 		case USB_RX:
+ 			q6dsp_audio_fe_dais[i].ops = cfg->q6usb_ops;
+ 			break;
++		case INTERNAL_BT_SCO_RX:
++		case INTERNAL_BT_SCO_TX:
++			q6dsp_audio_fe_dais[i].ops = cfg->q6btsco_ops;
++			break;
+ 		default:
+ 			break;
+ 		}
+diff --git a/sound/soc/qcom/qdsp6/q6dsp-lpass-ports.h b/sound/soc/qcom/qdsp6/q6dsp-lpass-ports.h
+index d8dde6dd0..0cd7581ec 100644
+--- a/sound/soc/qcom/qdsp6/q6dsp-lpass-ports.h
++++ b/sound/soc/qcom/qdsp6/q6dsp-lpass-ports.h
+@@ -12,6 +12,7 @@ struct q6dsp_audio_port_dai_driver_config {
+ 	const struct snd_soc_dai_ops *q6tdm_ops;
+ 	const struct snd_soc_dai_ops *q6dma_ops;
+ 	const struct snd_soc_dai_ops *q6usb_ops;
++	const struct snd_soc_dai_ops *q6btsco_ops;
+ };
+ 
+ struct snd_soc_dai_driver *q6dsp_audio_ports_set_config(struct device *dev,
+diff --git a/sound/soc/qcom/qdsp6/q6voice-dai.c b/sound/soc/qcom/qdsp6/q6voice-dai.c
+index 356d9ca5b..a826be77f 100644
+--- a/sound/soc/qcom/qdsp6/q6voice-dai.c
++++ b/sound/soc/qcom/qdsp6/q6voice-dai.c
+@@ -212,6 +212,8 @@ static const struct snd_kcontrol_new voicemmode1_tx_mixer_controls[] = {
+ 		       q6voice_get_mixer_capture, q6voice_put_mixer_capture),
+ 	SOC_SINGLE_EXT("QUIN_MI2S_TX", QUINARY_MI2S_TX, VOICEMMODE1, 1, 0,
+ 		       q6voice_get_mixer_capture, q6voice_put_mixer_capture),
++	SOC_SINGLE_EXT("INT_BT_SCO_TX", INTERNAL_BT_SCO_TX, VOICEMMODE1, 1, 0,
++		       q6voice_get_mixer_capture, q6voice_put_mixer_capture),
+ };
+ 
+ static const struct snd_kcontrol_new primary_mi2s_rx_mixer_controls[] = {
+@@ -249,6 +251,11 @@ static const struct snd_kcontrol_new quinary_mi2s_rx_mixer_controls[] = {
+ 		       q6voice_get_mixer_playback, q6voice_put_mixer_playback),
+ };
+ 
++static const struct snd_kcontrol_new int_bt_sco_rx_mixer_controls[] = {
++	SOC_SINGLE_EXT("VoiceMMode1", INTERNAL_BT_SCO_RX, VOICEMMODE1, 1, 0,
++		       q6voice_get_mixer_playback, q6voice_put_mixer_playback),
++};
++
+ static const struct snd_soc_dapm_widget q6voice_dapm_widgets[] = {
+ 	SND_SOC_DAPM_AIF_IN("CS-VOICE_DL1", "CS-VOICE Playback", 0, SND_SOC_NOPM, 0, 0),
+ 	SND_SOC_DAPM_AIF_OUT("CS-VOICE_UL1", "CS-VOICE Capture", 0, SND_SOC_NOPM, 0, 0),
+@@ -275,6 +282,9 @@ static const struct snd_soc_dapm_widget q6voice_dapm_widgets[] = {
+ 	SND_SOC_DAPM_MIXER("QUIN_MI2S_RX Voice Mixer", SND_SOC_NOPM, 0, 0,
+ 			   quinary_mi2s_rx_mixer_controls,
+ 			   ARRAY_SIZE(quinary_mi2s_rx_mixer_controls)),
++	SND_SOC_DAPM_MIXER("INT_BT_SCO_RX Voice Mixer", SND_SOC_NOPM, 0, 0,
++			   int_bt_sco_rx_mixer_controls,
++			   ARRAY_SIZE(int_bt_sco_rx_mixer_controls)),
+ };
+ 
+ static const struct snd_soc_dapm_route q6voice_dapm_routes[] = {
+@@ -289,6 +299,7 @@ static const struct snd_soc_dapm_route q6voice_dapm_routes[] = {
+ 	{ "VoiceMMode1 Capture Mixer",	"TERT_MI2S_TX",	"TERT_MI2S_TX" },
+ 	{ "VoiceMMode1 Capture Mixer",	"QUAT_MI2S_TX",	"QUAT_MI2S_TX" },
+ 	{ "VoiceMMode1 Capture Mixer",	"QUIN_MI2S_TX",	"QUIN_MI2S_TX" },
++	{ "VoiceMMode1 Capture Mixer",	"INT_BT_SCO_TX", "INT_BT_SCO_TX" },
+ 	{ "VOICEMMODE1_UL1",		NULL,		"VoiceMMode1 Capture Mixer" },
+ 
+ 	{ "PRI_MI2S_RX Voice Mixer",	"CS-Voice",	"CS-VOICE_DL1" },
+@@ -301,12 +312,14 @@ static const struct snd_soc_dapm_route q6voice_dapm_routes[] = {
+ 	{ "TERT_MI2S_RX Voice Mixer",	"VoiceMMode1",	"VOICEMMODE1_DL1" },
+ 	{ "QUAT_MI2S_RX Voice Mixer",	"VoiceMMode1",	"VOICEMMODE1_DL1" },
+ 	{ "QUIN_MI2S_RX Voice Mixer",	"VoiceMMode1",	"VOICEMMODE1_DL1" },
++	{ "INT_BT_SCO_RX Voice Mixer",	"VoiceMMode1",	"VOICEMMODE1_DL1" },
+ 
+ 	{ "PRI_MI2S_RX",		NULL,		"PRI_MI2S_RX Voice Mixer" },
+ 	{ "SEC_MI2S_RX",		NULL,		"SEC_MI2S_RX Voice Mixer" },
+ 	{ "TERT_MI2S_RX",		NULL,		"TERT_MI2S_RX Voice Mixer" },
+ 	{ "QUAT_MI2S_RX",		NULL,		"QUAT_MI2S_RX Voice Mixer" },
+ 	{ "QUIN_MI2S_RX",		NULL,		"QUIN_MI2S_RX Voice Mixer" },
++	{ "INT_BT_SCO_RX",		NULL,		"INT_BT_SCO_RX Voice Mixer" },
+ };
+ 
+ static unsigned int q6voice_reg_read(struct snd_soc_component *component,

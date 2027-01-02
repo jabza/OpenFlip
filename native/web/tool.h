@@ -1,6 +1,7 @@
 #pragma once
 
-#include "../handset.h"
+#include "../keys.h"
+#include <stdint.h>
 
 struct web_tool {
     const char *id, *name, *url, *host;

@@ -87,8 +87,7 @@ if [[ ${2:-} == --system ]]; then
     python3 scripts/phone-system.py "$work/rootfs/target" "$root"
     if [[ $mode != parity ]]; then cp "$src/nokia,beatles-gc9305-ext-panel.bin" "$root/lib/firmware/"; fi
     install -m 755 "$work/openflip-shell" "$root/bin/openflip-shell"
-    "$work/rootfs/host/bin/arm-linux-gcc" -std=c11 -Wall -Wextra -Werror -Os -s \
-        native/phone/status.c -lsystemd -o "$root/bin/openflip-phone"
+    install -m 755 "$work/openflip-phone" "$root/bin/openflip-phone"
     qemu-arm -cpu cortex-a7 -L "$work/rootfs/staging" "$root/bin/openflip-phone" --self-test
     unit="$root/usr/lib/systemd/system/openflip"
     sed -e 's/--handset/--self-test/' -e 's/Output=null/Output=tty/' -e 's/Error=null/Error=tty/' \
@@ -128,7 +127,7 @@ elif [[ ${2:-} == --ui ]]; then
     # Static initramfs diagnostic without systemd or a system bus.
     "$work/rootfs/host/bin/arm-linux-gcc" -std=c11 -Wall -Wextra -Werror -Os -static -s \
         -I"$work/lvgl-9.4.0" -I"$work" -Inative -DLV_CONF_INCLUDE_SIMPLE -DOPENFLIP_NO_SYSTEM_BUS \
-        -DLV_LVGL_H_INCLUDE_SIMPLE native/shell.c native/handset.c native/cover.c native/power.c native/vt323_*.c native/ink_*.c \
+        -DLV_LVGL_H_INCLUDE_SIMPLE $(ls native/*.c native/{tools,ui}/*.c native/phone/{fake,match}.c native/{hue,device}/fake.c native/update/{fake,label}.c | grep -v '/wifi-\|/platform\(-alert\)\?\.c') \
         "$work/lvgl-arm/lib/liblvgl.a" -lm -o "$root/bin/openflip-shell"
 fi
 cp "$src/nokia,beatles-gc9305-panel.bin" "$root/lib/firmware/"
@@ -138,7 +137,7 @@ while read -r sha name; do
     if [[ $name == *.ko ]]; then cp "$src/$name" "$root/modules/"; fi
 done < board/nokia-beatles/inputs.sha256
 mkdir -p "$root/usr/share/licenses/openflip"
-cp simulator/{GPL-3.0.txt,fonts/INK-OFL.txt,fonts/OFL.txt} "$work/lvgl-9.4.0/LICENCE.txt" "$root/usr/share/licenses/openflip/"
+cp simulator/{GPL-3.0.txt,fonts/OFL.txt} native/ui/LICENSES.md "$work/lvgl-9.4.0/LICENCE.txt" "$root/usr/share/licenses/openflip/"
 if [[ ${3:-} == --squashfs ]]; then
     [[ $2 == --system ]]
     mv "$root/bin/openflip-shell" "$root/usr/bin/openflip-shell"

@@ -6,7 +6,7 @@
 #include "../handset.h"
 
 enum web_keypad_mode { WEB_KEYPAD_BROWSE, WEB_KEYPAD_NUMBER, WEB_KEYPAD_TEXT };
-enum { WEB_KEYPAD_TAP_MS = 750 };
+enum { WEB_KEYPAD_TAP_MS = KEY_TAP_MS };
 
 // One zero-initialised state per view, used only on the WPE main thread.
 // Browse: D-pad moves spatial focus. Tap 2/8/4/6 to scroll up/down/left/right.
