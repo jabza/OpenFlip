@@ -91,7 +91,7 @@ Microsoft doesn't take passwords from mail programs any more. The phone has to s
 | Calendars: reading, adding, changing, deleting, reminders, invitations | On a PC against Radicale, with memory checks. With libical 3.0 and 4.0 |
 | The service with the shell's side, over a private message bus | On a PC |
 | Damaged mails and events | 20,000 and 6,000 changed copies, without a memory error |
-| Memory of the service | On a PC: 14 to 21 MB, and about 46 MB while it prepares a file of 23 MB. `SANITIZE= tests/mail/mail.py mails` shows it |
+| Memory of the service | On a PC: 14 to 21 MB. Sending a file of 24 MB adds only the file's own pages, which can leave the memory at any time, since the mail is made in pieces while it's sent. `SANITIZE= tests/mail/mail.py mails` shows both together |
 | Screens | In all languages, and pressed through in the self-test of `make pc` |
 | Built for the phone's processor, with the image's own libraries | The mail, calendar and service tests pass in `qemu-arm` |
 | The phone's image, started in QEMU | The first question starts the service as its own user, with the right folder. 4 MB without an account. A factory reset erases its folder |
