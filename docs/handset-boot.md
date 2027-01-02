@@ -66,7 +66,7 @@ The next hardware run used RAM image SHA-256 `9111691992ab35cab44e71a2ef694c5c14
 
 The 1.0.0 visual baseline at `b983661` produced RAM image SHA-256 `610a7b8271f717015a10bb0e72dd089c7091f983c4a890780dd245a4b6e5975c`. On the TA-1168, Fastboot acknowledged the upload after 0.77 s and systemd reported a synchronised clock and the first Home frame at 6.45 s. The main display reached 14.8 draws/s by frame 90 with a longest reported interval of 71 ms in that sample. This run verifies a USB RAM boot only. Both screen layouts passed the separate ARM frame comparison.
 
-The Matrix cover uses all 40 × 30 character cells for rain and the time. The simulator compiles the same code. This checks on a PC how the time comes and goes, and that enough of each number is always lit:
+The Matrix cover uses all 40 × 30 character cells for rain and the time. The simulator compiles the same code. This checks on a PC how the rain writes the time, that enough of each number is always lit, and that a number is gone before it changes:
 
 ```sh
 cc -std=c11 -fsanitize=address,undefined tests/rain.c -o /tmp/rain && /tmp/rain

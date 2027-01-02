@@ -36,4 +36,28 @@
 			sound-dai = <0x3e 150>;
 		};
 	};
+
+	/* Sound in and out of the DSP, for patch 0217. The card comes and goes with
+	 * the modem's processor, and a busy phone has no large pieces of memory
+	 * left. This is the gap between the modem's storage and the kernel's log. */
+	fragment@4 {
+		target-path = "/reserved-memory";
+		__overlay__ {
+			#address-cells = <1>;
+			#size-cells = <1>;
+
+			sound_mem: sound@9fa00000 {
+				compatible = "shared-dma-pool";
+				reg = <0x9fa00000 0x80000>;
+				no-map;
+			};
+		};
+	};
+
+	fragment@5 {
+		target-path = "/soc@0/remoteproc@4080000/smd-edge/apr/apr-service@7/dais";
+		__overlay__ {
+			memory-region = <&sound_mem>;
+		};
+	};
 };

@@ -178,6 +178,16 @@ static void home_dates(void)
     ui_theme((enum ui_theme_id)theme, setting(SET_large_text));
 }
 
+// The lit pixels of a number on Home, from 0 for the first one
+static int number_lit(int n)
+{
+    static const int column[] = {2, 10, 22, 30};
+    int lit = 0;
+    for (int y = 94; y < 222; ++y)
+        for (int x = column[n] * 6; x < column[n] * 6 + 42; ++x) lit += (ui_frame()[y * UI_W + x] >> 5 & 63) > 30;
+    return lit;
+}
+
 static void home(void)
 {
     struct phone s = { .page = HOME };
@@ -197,6 +207,18 @@ static void home(void)
     ui_status.missed = ui_status.unread = 0;
     CHECK(frame(&s, "cover-home", 3442) != cover);
     s.closed = false;
+    // The last number drops off just before the minute changes, and the rain writes the next one.
+    const int64_t offset = fake_wall_offset, minute = 60000, at_once = minute - 4*OS_RAIN_MS;
+    fake_wall_offset = 1798842600000;
+    os_rain_start(minute - 4000);
+    os_draw(&s, minute - 4000);
+    int there = number_lit(3);
+    for (int64_t now = minute - 4000; now < at_once; now += OS_RAIN_MS) os_rain(&s, now);
+    CHECK(there > 150 && number_lit(3) < there/4 && number_lit(0) > 100);
+    os_draw(&s, minute);
+    for (int64_t now = minute; now < minute + 2000; now += OS_RAIN_MS) os_rain(&s, now);
+    CHECK(number_lit(3) > 150);
+    fake_wall_offset = offset;
     if (!getenv("OPENFLIP_LANGUAGE")) home_dates();
     setting_set(SET_rain, 0);
     CHECK(!os_rains(&s) && frame(&s, "home-still", 3442) != rain);

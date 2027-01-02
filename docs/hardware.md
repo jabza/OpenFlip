@@ -23,8 +23,9 @@ tried it on the phone. Change a row only with the date and commit of the test.
 | Torch, vibrator | | Phone: torch ³ by the side button, also with the phone closed ⁴. Vibrator ⁴ | [Device service](device-service.md) |
 | Sleep, wake by lid, key, alarm, call | | Phone ⁴: slept for three minutes and woke by the lid, and by the side button for cover and torch. ⁵ It slept until the clock's alarm, two minutes later. ⁸ It sleeps with a cable in, once its side of USB is off. Call: computer | [Battery life](power.md) |
 | Loudspeaker, microphone | | Phone ⁹: tones, ring tones and volume, heard by people and by its own microphone | [Sound](handset-audio.md) |
-| Earpiece, headphones | | Computer. Nobody has listened to the earpiece yet, and it is too faint for the phone's own microphone ⁹ | [Sound](handset-audio.md) |
-| Modem | | Phone ⁹, without a SIM card and with its transmitter off: starts in 2.7 seconds, lets the phone sleep, and its calibration stayed the same. It needed two changes by hand that are in the system since. Stopping it made the kernel panic, which is mended in the emulator | [Radio](radio-bringup.md) |
+| Earpiece | | Phone ⁹: plays, loud enough and clear at the ear with the loudest call volume | [Sound](handset-audio.md) |
+| Headphones | | Computer | [Sound](handset-audio.md) |
+| Modem | | Phone ⁹, without a SIM card and with its transmitter off: starts in 2.7 seconds, lets the phone sleep, and its calibration stayed the same. It needed two changes by hand that are in the system since, and starts without them. Stopping it made the kernel panic. A later image (`7240572`) stopped it after five minutes without that | [Radio](radio-bringup.md) |
 | Calls, texts, mobile data | | Computer. Phone ⁹: packets for mobile data reach the modem | [Radio](radio-bringup.md) |
 | Bluetooth headphones, Hue lights | | Phone ⁶ ⁷ ⁸: on within a second, and finds devices, with Wi-Fi beside it. Pairing, sound and lights: computer | [Connections](connectivity.md), [Lights](hue.md) |
 | Location by satellites | | Computer | [Connections](connectivity.md) |
@@ -62,8 +63,8 @@ and the device service, each within 4 seconds.
 off. The phone tried itself: 34 parts passed and none failed.
 
 ⁹ A RAM test on 2 January 2027 with commit `914a4bd`, without a browser, without a SIM card
-and with the modem's transmitter off. 15 parts passed. Of the four that failed, three were
-faults of the test, and the fourth is the earpiece.
+and with the modem's transmitter off. 15 parts passed. The four that failed were
+faults of the test.
 
 ## The first tests of the image
 
@@ -174,6 +175,25 @@ In about five minutes it starts the modem three times, and stops it at once if t
 SIM card or the transmitter isn't off. It plays tones from the loudspeaker and the earpiece,
 hears them with the phone's own microphone, sends a few packets on the way for mobile data,
 which end in the modem, sleeps for a while with the modem on, and compares the modem's partitions with how they were. For the sleep the cable goes quiet. Put the phone down open, in a quiet room. Nobody has to be there.
+
+**Then on air, still without a SIM card**, if the owner said yes to transmitting. Put the
+phone on a window sill, as it listens for satellites for up to three minutes:
+
+```sh
+touch /run/openflip-may-transmit
+sh /usr/libexec/openflip/phone-check.sh air
+```
+
+In about eight minutes ModemManager finds the modem, the modem looks for masts and says how
+well it hears them, the receiver for satellites counts them, flight mode goes on and off, and
+the phone sleeps beside all of it. Without a card a phone may only listen and make emergency
+calls. The check makes no call and sends nothing, and shows neither the networks' names nor
+the place. It goes on air only after the modem said that every slot is empty. With a card, or
+without an answer about it, it stops the modem (`python3 -B tests/phone-check-air.py` proves
+that with a made-up modem).
+
+With a card the phone joins the network, and that has an effect outside: texts that wait for
+the owner arrive in the test and are gone with it. So tell the owner first.
 
 Then follow the [radio tests](radio-bringup.md#tests-on-the-phone) from step 4 and the
 [sound tests](handset-audio.md).

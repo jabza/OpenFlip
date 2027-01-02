@@ -449,6 +449,7 @@ static int strip_y, strip_h;
 
 void os_rain(const struct phone *s, int64_t now)
 {
+    clock_text(rain_next, sizeof rain_next, now + RAIN_AHEAD_MS);
     rain(ui_frame(), (uint32_t)(now - rain_from), s->closed);
     memcpy(ui_frame() + strip_y*UI_W, strip, sizeof *strip * UI_W * strip_h);
 }

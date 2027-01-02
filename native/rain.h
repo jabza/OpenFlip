@@ -37,30 +37,34 @@ static const uint8_t rain_digits[][12] = {
 // faint, and come close together or far apart.
 // Every strip starts at the very top and falls one row per step, so all of them
 // have the same speed and none of them stutters.
-// Inside the numbers of the time light runs down too, but quicker and brighter,
-// and close together. A letter that it passes stays lit for a moment. Where no
-// light comes for a while the letters go out one by one, and that part of the
-// number is gone until the next one lights it again.
+// The time is not drawn. A letter of it lights up when a head crosses it, stays
+// so for five seconds and fades as a strip does. So the rain writes the numbers
+// again and again, and a part that it misses for a while is gone. Just before a
+// number changes, its letters drop off, from its foot up.
+// A letter changes only when a head crosses it, and then only now and then.
 enum { RAIN_MS = 66, COLS = 40, ROWS = 32, CELL_W = 6, CELL_H = 8, SIGNS = COUNT(rain_marks) };
 enum { STRIPS = 4, LIGHTS = 512, DIGIT_W = 7, DIGIT_H = 16, COLON_W = 2 };
 enum { FULL = 256, HEAD = 333, BLOOM = 154, DIM = 205, LIT = 240 }; // Light. FULL is a bright letter.
-enum { BODY = 112, TAIL = 8 };
-// A letter of the time falls to its own light, between these, stays so for some steps and goes out.
-enum { DIMMEST = 138, BRIGHTEST = 196, SWELL = 16, STAY = 6, STAY_MORE = 12, OUT = 9, OUT_OLD = 32 };
-// Light inside the numbers: in 256ths of a row per step, and the steps between two. One in LULL waits long,
-// at least until WAITED steps are left.
-enum { STREAMS = 4, SLOWEST = 215, QUICKEST = 410, SOON = 3, SOON_MORE = 8, LULL = 3, APART = 2, LONGEST = 72, WAITED = 40 };
+enum { BODY = 112, TAIL = 8, CHANGES = 5 }; // One letter in CHANGES is another one behind the head.
+// A letter of the time flashes, cools down within about two seconds to its own light, between these, and goes
+// out after STAY steps.
+enum { FLASH = 290, DIMMEST = 138, BRIGHTEST = 196, SWELL = 16, STAY = 5000 / RAIN_MS, COOLS = 12, OUT = 9 };
+// The steps from one strip to the next in a column of the time: OFTEN at most, but after one in LULL up to LONGEST.
+enum { OFTEN = 48, LONGEST = 120, LULL = 3, APART = 2 };
+// The letters of a number drop off within AHEAD steps before it changes. Speeds are in 256ths of a row per step.
+enum { AHEAD = 28, PULL = 34, DROPS_OUT = 17, RAIN_AHEAD_MS = AHEAD * RAIN_MS };
 enum { FREE, BESIDE, INSIDE }; // Rain steps back beside and under the time.
 
-static struct cell { int light, charge, stay; uint8_t sign, place; } cells[COLS][ROWS];
+static struct cell { int light, charge, stay, drop; uint8_t sign, place, drop_sign; } cells[COLS][ROWS];
 static struct strip { int head, length, peak; } strips[COLS][STRIPS];
-static struct stream { int at, speed, peak; } streams[COLS][STREAMS];
-static int next_strip[COLS], next_stream[COLS]; // In steps
+static struct drop { int wait, at, speed, light; uint8_t sign; } drops[COLS][DIGIT_H];
+static int next_strip[COLS]; // In steps
+static bool timed[COLS];     // The time has letters in this column
 static unsigned rain_step;
 static uint16_t rain_light[LIGHTS];
 static uint32_t seed = 0x2545F491, rain_at;
 static int shown_top;
-static char rain_time[6], rain_shown[6];
+static char rain_time[6], rain_next[6], rain_shown[6]; // Now, in AHEAD steps, and what is on the screen
 static bool raining;
 
 static int random_below(int n)
@@ -85,13 +89,13 @@ static void mix_light(void)
     }
 }
 
-static bool in_clock(int col, int y)
+static bool in_clock(const char *time, int col, int y)
 {
     if (y < 0 || y >= DIGIT_H) return false;
     int x = COLS + 1;
-    for (const char *c = rain_time; *c; ++c) x -= (*c == ':' ? COLON_W + 1 : DIGIT_W) + 1;
+    for (const char *c = time; *c; ++c) x -= (*c == ':' ? COLON_W + 1 : DIGIT_W) + 1;
     x /= 2;
-    for (const char *c = rain_time; *c; ++c) {
+    for (const char *c = time; *c; ++c) {
         int at = col - x;
         if (*c == ':') {
             if (at >= 0 && at < COLON_W) return y == 4 || y == 5 || y == 10 || y == 11;
@@ -121,83 +125,100 @@ static void start_strip(int col)
         // Mostly short ones, close together, but every so often a long one or a long wait.
         *s = (struct strip){ .head = -1, .length = 6 + random_below(8) + random_below(6) * random_below(6), .peak = 84 + random_below(173) };
         next_strip[col] = s->length + 2 + random_below(9) * random_below(9);
+        if (!timed[col]) return;
+        // Now and then a long wait, so that a part of a number goes out, but never two near each other.
+        bool near = false;
+        for (int k = col - APART; k <= col + APART; ++k)
+            near |= k != col && k >= 0 && k < COLS && timed[k] && next_strip[k] > OFTEN;
+        if (!near && !random_below(LULL)) next_strip[col] = LONGEST - random_below(LONGEST - OFTEN);
+        else if (next_strip[col] > OFTEN) next_strip[col] = OFTEN;
         return;
     }
 }
 
-// Where the time is now. Light runs down at once where that is new.
-static void place_time(int top)
+// Writes the time in the places where it is now. What was there and isn't any more drops off.
+static void place_time(const char *time, int top)
 {
-    strcpy(rain_shown, rain_time);
+    strcpy(rain_shown, time);
     shown_top = top;
     for (int col = 0; col < COLS; ++col) {
         bool new = false;
+        timed[col] = false;
         for (int row = 0; row < ROWS; ++row) {
-            uint8_t was = cells[col][row].place, *place = &cells[col][row].place;
-            *place = in_clock(col, row - top) ? INSIDE : FREE;
-            for (int i = 0; i < 9 && !*place; ++i) if (in_clock(col + i%3 - 1, row - top + i/3 - 1)) *place = BESIDE;
-            new |= (was == INSIDE) != (*place == INSIDE);
+            struct cell *c = &cells[col][row];
+            bool was = c->place == INSIDE;
+            c->place = in_clock(time, col, row - top) ? INSIDE : FREE;
+            for (int i = 0; i < 9 && !c->place; ++i) if (in_clock(time, col + i%3 - 1, row - top + i/3 - 1)) c->place = BESIDE;
+            timed[col] |= c->place == INSIDE;
+            new |= c->place == INSIDE && !was;
+            if (!was || c->place == INSIDE) continue;
+            if (c->charge && row >= top && row < top + DIGIT_H)
+                drops[col][row - top] = (struct drop){ .wait = (top + DIGIT_H - 1 - row) / 2 + random_below(4), .at = row << 8,
+                    .light = c->charge < BRIGHTEST ? c->charge : BRIGHTEST, .sign = c->sign };
+            c->charge = 0;
         }
-        if (new) next_stream[col] = random_below(6);
+        for (int i = 0; i < STRIPS; ++i) new &= !strips[col][i].length || strips[col][i].head >= top; // One is on its way
+        if (new && next_strip[col] > AHEAD/2) next_strip[col] = random_below(AHEAD/2);
     }
+}
+
+// The time without the numbers that are about to change, and strips on their way to write the next ones.
+static void clear_numbers(int top)
+{
+    char left[6];
+    strcpy(left, rain_time);
+    bool other = strlen(rain_next) != strlen(rain_time);
+    for (char *c = left; *c; ++c) if (other || *c != rain_next[c - left]) *c = ' ';
+    if (!strcmp(left, rain_shown)) return;
+    place_time(left, top);
+    for (int col = 0; col < COLS; ++col)
+        for (int y = 0; y < DIGIT_H; ++y)
+            if (in_clock(rain_next, col, y) && !in_clock(left, col, y)) {
+                next_strip[col] = AHEAD - top + random_below(AHEAD/2);
+                break;
+            }
 }
 
 static int own_light(const struct cell *c) { return DIMMEST + c->sign * 37 % (BRIGHTEST - DIMMEST + 1); }
 
-static void run_stream(int col, int top)
+static void run_drops(int col)
 {
-    struct cell *c = cells[col];
-    bool any = false;
-    for (int row = 0; row < ROWS; ++row) {
-        int own = own_light(&c[row]);
-        any |= c[row].place == INSIDE;
-        if (!c[row].charge) continue;
-        if (c[row].place != INSIDE) c[row].charge -= OUT_OLD;
-        else if (c[row].charge > own) c[row].charge -= (c[row].charge - own) * 3/8 + 1;
-        else if (--c[row].stay < 0) c[row].charge -= OUT;
-        if (c[row].charge < 0) c[row].charge = 0;
+    for (int row = 0; row < ROWS; ++row) cells[col][row].drop = 0;
+    for (int i = 0; i < DIGIT_H; ++i) {
+        struct drop *d = &drops[col][i];
+        if (d->light <= 0) continue;
+        if (d->wait > 0) --d->wait;
+        else {
+            if (!d->speed) d->light = d->light * 3/2; // It lights up once more as it comes off
+            d->speed += PULL;
+            d->at += d->speed;
+            d->light -= DROPS_OUT;
+        }
+        int row = d->at >> 8;
+        if (row >= ROWS) d->light = 0;
+        else if (d->light > cells[col][row].drop) cells[col][row].drop = d->light, cells[col][row].drop_sign = d->sign;
     }
-    for (int i = 0; i < STREAMS; ++i) {
-        struct stream *s = &streams[col][i];
-        if (!s->speed) continue;
-        int row = s->at >> 8;
-        s->at += s->speed;
-        while (++row <= s->at >> 8 && row < ROWS)
-            if (c[row].place == INSIDE) {
-                c[row].charge = s->peak;
-                c[row].stay = STAY + random_below(STAY_MORE);
-                c[row].sign = (uint8_t)random_below(SIGNS);
-            }
-        if (row >= top + DIGIT_H) s->speed = 0;
-    }
-    if (!any) return;
-    // After a while without light the next strip of the rain brings it back.
-    --next_stream[col];
-    for (int i = 0; i < STRIPS; ++i)
-        if (next_stream[col] < WAITED && strips[col][i].length && strips[col][i].head == top - 1) next_stream[col] = 0;
-    if (next_stream[col] > 0) return;
-    for (int i = 0; i < STREAMS; ++i) {
-        if (streams[col][i].speed) continue;
-        streams[col][i] = (struct stream){ .at = (top - 1) * 256, .speed = SLOWEST + random_below(QUICKEST - SLOWEST), .peak = 270 + random_below(HEAD - 270) };
-        break;
-    }
-    next_stream[col] = SOON + random_below(SOON_MORE);
-    // Never two near each other, so that a number has gaps but can be read.
-    bool near = false;
-    for (int i = -APART; i <= APART; ++i)
-        near |= i && col + i >= 0 && col + i < COLS && next_stream[col+i] > SOON + SOON_MORE;
-    if (!near && !random_below(LULL)) next_stream[col] = LONGEST - random_below(LONGEST - WAITED);
 }
 
 static void run_down(int col)
 {
     struct cell *c = cells[col];
-    for (int row = 0; row < ROWS; ++row) c[row].light = 0;
+    for (int row = 0; row < ROWS; ++row) {
+        int own = own_light(&c[row]);
+        c[row].light = 0;
+        --c[row].stay;
+        if (c[row].charge > own) c[row].charge -= (c[row].charge - own) / COOLS + 1;
+        else if (c[row].charge && c[row].stay < 0) c[row].charge = c[row].charge > OUT ? c[row].charge - OUT : 0;
+    }
     for (int i = 0; i < STRIPS; ++i) {
         struct strip *s = &strips[col][i];
         if (s->length && ++s->head - s->length >= ROWS) s->length = 0;
         if (!s->length) continue;
-        if (s->head >= 0 && s->head < ROWS && !c[s->head].charge) c[s->head].sign = (uint8_t)random_below(SIGNS);
+        if (s->head >= 0 && s->head < ROWS) {
+            struct cell *at = &c[s->head];
+            if (!random_below(CHANGES)) at->sign = (uint8_t)random_below(SIGNS);
+            if (at->place == INSIDE) at->charge = FLASH, at->stay = STAY;
+        }
         for (int behind = 0; behind < s->length; ++behind) {
             int row = s->head - behind;
             if (row < 0 || row >= ROWS) continue;
@@ -206,8 +227,7 @@ static void run_down(int col)
         }
     }
     if (--next_strip[col] <= 0) start_strip(col);
-    int other = random_below(ROWS * 8);
-    if (other < ROWS) c[other].sign = (uint8_t)random_below(SIGNS);
+    run_drops(col);
 }
 
 static void begin_rain(int top)
@@ -215,14 +235,14 @@ static void begin_rain(int top)
     mix_light();
     memset(cells, 0, sizeof cells);
     memset(strips, 0, sizeof strips);
-    memset(streams, 0, sizeof streams);
+    memset(drops, 0, sizeof drops);
     for (int col = 0; col < COLS; ++col) {
         next_strip[col] = random_below(40);
         for (int row = 0; row < ROWS; ++row) cells[col][row].sign = (uint8_t)random_below(SIGNS);
     }
-    for (int i = 0; i < 120; ++i) // It has rained for a while
+    place_time(rain_time, top);
+    for (int i = 0; i < 120; ++i) // It has rained for a while, so the time is there
         for (int col = 0; col < COLS; ++col) run_down(col);
-    place_time(top);
     raining = true;
 }
 
@@ -236,6 +256,7 @@ static int shine(int col, int row, int *glow)
     const struct cell *c = &cells[col][row];
     int light = c->light * (c->light >= FULL ? LIT : DIM) / 256 * seen[c->place] / 256, own = c->charge;
     if (own > SWELL * 2) own += wave(rain_step * 6 + (unsigned)(col * 23 + row * 31)) * SWELL / 256;
+    if (c->drop > own) own = c->drop;
     if (own > light) light = own;
     *glow = own == light || light >= LIT ? light : 0;
     return light;
@@ -249,7 +270,7 @@ static void draw_rain(uint16_t *frame, int y0, int rows)
         for (int row = 0; row < rows; ++row) {
             int g;
             light[col][row] = (int16_t)shine(col, row, &g);
-            sign[col][row] = cells[col][row].sign;
+            sign[col][row] = cells[col][row].drop > cells[col][row].charge ? cells[col][row].drop_sign : cells[col][row].sign;
             lamp[col+1][row+1] = (int16_t)(g > BLOOM ? g - BLOOM : 0);
         }
     for (int row = rows; row <= ROWS; ++row)
@@ -288,18 +309,16 @@ static void draw_rain(uint16_t *frame, int y0, int rows)
 static void rain(uint16_t *frame, uint32_t now, bool cover)
 {
     int rows = cover ? 30 : ROWS, top = (rows - DIGIT_H) / 2;
-    if (!raining) {
+    if (!raining || top != shown_top) {
         seed = (seed ^ now) | 1;
         begin_rain(top);
         rain_at = now;
     }
-    if (strcmp(rain_time, rain_shown) || top != shown_top) place_time(top);
+    if (*rain_next && strcmp(rain_next, rain_time)) clear_numbers(top);
+    else if (strcmp(rain_time, rain_shown)) place_time(rain_time, top);
     int steps = (int)(now - rain_at + RAIN_MS/2) / RAIN_MS;
     rain_at += (uint32_t)steps * RAIN_MS;
     for (int i = steps < 64 ? steps : 64; i > 0; --i, ++rain_step)
-        for (int col = 0; col < COLS; ++col) {
-            run_down(col);
-            run_stream(col, top);
-        }
+        for (int col = 0; col < COLS; ++col) run_down(col);
     draw_rain(frame, cover ? 0 : 30, rows);
 }

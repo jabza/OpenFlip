@@ -3118,6 +3118,10 @@ msgstr "SIM-PIN"
 msgid "Singapore"
 msgstr "Singapur"
 
+#: settings-ui.c
+msgid "Site layouts"
+msgstr "Web-Layouts"
+
 #: web/app.c
 msgid "Site not found"
 msgstr "Seite nicht gefunden"
