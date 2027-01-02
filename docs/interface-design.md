@@ -47,7 +47,7 @@ A call covers everything, also with the phone closed or locked. The page below i
 | Digits, * and # | | Send the tone and show it |
 | Volume | Stop the ringing, without declining | Louder or quieter, also with the phone closed |
 
-- There is no softkey for ending a call. The phone has a red key for it, and one beside Speaker would be pressed by mistake.
+- There is no softkey for ending a call. The phone has a key for it, and one beside Speaker would be pressed by mistake.
 - Keys do nothing in the first half second of a new call. They were meant for the page before.
 - Closing the lid ends the call, unless the sound goes to the speaker, a headset or Bluetooth. Opening it doesn't answer.
 - **Only a key that says so makes a call**: Call, or the centre key on a number, a match or a Call row. Right never does. If a call can't be made the screen says why.

@@ -89,7 +89,7 @@ static enum handset_key key_event(unsigned source, enum handset_key k, int value
     return k;
 }
 
-/* The board DT calls two keys KEY_POWER: the red one at the PMIC, which ends a
+/* The board DT calls two keys KEY_POWER: the End key at the PMIC, which ends a
  * call and powers the phone, and the side button among the GPIO keys. It calls
  * the envelope KEY_CAMERA. All three were pressed on a TA-1168 to find out.
  * The matrix uses Compose/Back for the softkeys, plus a separate Backspace. */
