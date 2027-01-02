@@ -116,6 +116,8 @@ AB12 CDE · Grey Toyota Prius
 
 The stage is `search`, `coming`, `here`, `riding`, `done` or `cancelled`, then the minutes or -1. The second line is what to show: the car, or where it goes. An empty attribute means that there is no ride, and none at all that the page doesn't know. The host passes it on as message `l`, and [ride.h](../native/web/ride.h) has the phone's words for it. The page that set it last is the one that the phone returns to.
 
+Uber's own code asks for the state every four seconds, and only while somebody sees the page. [The script](../native/web/sites/m.uber.com.js) reads those answers. While a ride goes on and the page is out of sight, it says for a moment every 15 seconds that the page is seen, so Uber's code asks once. In the PC lab, with a made-up ride, an answer came every 16 seconds that way, and no picture was drawn. Without a ride the page sleeps as before.
+
 ## A page that fits
 
 [sites](../native/web/sites) has a style, a script or both for a site, in files with the site's name: `m.uber.com.css` is for that host and `wikipedia.org.css` for every host that ends in it. They go to the tools that list the site. Browser takes every style too, so a site looks the same there as in its tool. What only makes sense next to the phone's own screens is in a file of its own, such as `m.youtube.com.tool.css`, and stays with the tool: YouTube's search is left out there, but Browser needs it. Browser gets no script. **Site layouts** in Settings, Display turns all the styles off. An open page then loads again the way the site made it, and the tools keep their scripts.

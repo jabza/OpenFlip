@@ -172,6 +172,61 @@ const html = body => ({ contentType: 'text/html', body: `<!DOCTYPE html><meta ch
     assert.equal(await account(), is);
   }
 
+  // What the phone says about a ride comes from Uber's answers. Until the first one the page says nothing.
+  let status = null, asked = 0;
+  await ride.route('https://ride.test/go/graphql', route => (++asked, route.fulfill({ contentType: 'application/json', body: typeof status === 'string' ? status : JSON.stringify({ data: { status } }) })));
+  await ride.goto('https://ride.test/go/on-trip');
+  const said = () => ride.evaluate(() => document.documentElement.getAttribute('data-openflip-live'));
+  const answer = (name = 'GetStatus') => ride.evaluate(name => new Promise(done => {
+    const call = new XMLHttpRequest();
+    call.onload = done;
+    call.open('POST', '/go/graphql');
+    call.send(JSON.stringify({ operationName: name, query: `query ${name}($a: Float!) { x }` }));
+  }).then(() => {}), name);
+  const says = async (clientStatus, trip) => { status = { clientStatus, trip: trip && { clientStatus, ...trip } }; await answer(); return said(); };
+  const vehicle = { licensePlate: 'AB12 CDE', description: 'Toyota Prius', colorTranslatedName: 'Grey' };
+  const ends = { waypoints: [{ type: 'Pickup', title: 'Piccadilly Gardens' }, { type: 'Dropoff', title: 'Shop' }, { type: 'Dropoff', title: 'Manchester\n Airport' }] };
+  const driver = { name: 'Sam', status: 'Accepted' };
+  status = { clientStatus: 'OnTrip', trip: { clientStatus: 'OnTrip' } };
+  await answer('GetOther');
+  status = { clientStatus: null };
+  await answer();
+  status = 'Too many requests';
+  await answer();
+  assert.equal(await said(), null);
+  assert.equal(await says('Dispatching', { ...ends, driver: null, vehicle: null, eta: 3 }), 'search -1\nManchester Airport');
+  assert.equal(await says('WaitingForPickup', { ...ends, driver, vehicle, eta: 4 }), 'coming 4\nAB12 CDE · Grey Toyota Prius');
+  assert.equal(await says('WaitingForPickup', { ...ends, driver, vehicle: { ...vehicle, description: 'grey Toyota' }, eta: null }), 'coming -1\nAB12 CDE · grey Toyota');
+  assert.equal(await says('WaitingForPickup', { ...ends, driver: { ...driver, status: 'Arrived' }, vehicle, eta: 1 }), 'here -1\nAB12 CDE · Grey Toyota Prius');
+  assert.equal(await says('ArrivingAtPickup', { ...ends, driver, vehicle, eta: 1 }), 'here -1\nAB12 CDE · Grey Toyota Prius');
+  assert.equal(await says('OnTrip', { ...ends, driver: { ...driver, status: 'Arrived' }, vehicle, etaToDestination: 1490 }), 'riding 25\nManchester Airport');
+  assert.equal(await says('OnTrip', { waypoints: [{ type: 'Dropoff', title: 'é'.repeat(60) }] }), 'riding -1\n' + 'é'.repeat(39));
+
+  // Out of sight Uber asks no more by itself. During a ride it may look for a moment after 15 seconds.
+  await ride.evaluate(() => {
+    self.seen = [];
+    addEventListener('visibilitychange', () => seen.push([document.hidden, document.visibilityState]));
+    self.away = true;
+  });
+  const looks = () => ride.evaluate(() => seen.splice(0).map(([hidden]) => !hidden));
+  await ride.clock.runFor(14000);
+  assert.deepEqual(await looks(), []);
+  await ride.clock.runFor(3000);
+  assert.deepEqual(await looks(), [true]);
+  assert.equal(await ride.evaluate(() => document.visibilityState), 'visible');
+  await answer();
+  await ride.clock.runFor(1000);
+  assert.deepEqual(await looks(), [false]);
+  await ride.clock.runFor(12000);
+  await ride.evaluate(() => { self.away = false; });
+  await ride.clock.runFor(30000);
+  assert.deepEqual(await looks(), []);
+  // Once the ride is over the page says so, and sleeps.
+  assert.equal(await says('Looking', null), '');
+  await ride.evaluate(() => { self.away = true; });
+  await ride.clock.runFor(60000);
+  assert.deepEqual(await looks(), []);
+
   // A ride's page has a layout of its own, the others don't.
   const layout = () => ride.evaluate(() => document.documentElement.hasAttribute('data-openflip-ride'));
   for (const [where, is] of [['on-trip', true], ['dispatching', true], ['trips', false]]) {

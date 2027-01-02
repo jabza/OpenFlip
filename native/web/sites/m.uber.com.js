@@ -177,6 +177,42 @@
   });
   switches.observe(document, { childList: true, subtree: true });
   addEventListener("DOMContentLoaded", () => switches.disconnect());
+  // What the phone says about a ride while it goes on: see "While a ride goes on" in docs/web-tool-host.md.
+  const STAGES = { Dispatching: "search", WaitingForPickup: "coming", ArrivingAtPickup: "here", OnTrip: "riding" }, LIVE = "data-openflip-live";
+  let riding = false, answered = 0;
+  const report = status => {
+    if (!status?.clientStatus) return;
+    const ride = status.trip, stage = ride && (ride.driver?.status === "Arrived" && ride.clientStatus !== "OnTrip" ? "here" : STAGES[ride.clientStatus]);
+    const number = stage === "coming" ? ride.eta : stage === "riding" ? ride.etaToDestination / 60 : NaN, { licensePlate, description, colorTranslatedName } = ride?.vehicle ?? {};
+    const colour = description?.toLowerCase().includes(colorTranslatedName?.toLowerCase()) ? "" : colorTranslatedName;
+    const car = [licensePlate, [colour, description].filter(Boolean).join(" ")].filter(Boolean).join(" \u00b7 ");
+    const goal = ride?.waypoints?.findLast(({ type }) => type === "Dropoff")?.title ?? "";
+    let words = (stage === "coming" || stage === "here" ? car : goal).replace(/\s+/g, " ");
+    while (new TextEncoder().encode(words).length > 79) words = words.slice(0, -1);
+    [riding, answered] = [!!stage, performance.now()];
+    document.documentElement.setAttribute(LIVE, stage ? `${stage} ${number > 0 ? Math.round(number) : -1}\n${words}` : "");
+  };
+  const { send } = XMLHttpRequest.prototype;
+  XMLHttpRequest.prototype.send = function (body) {
+    if (typeof body === "string" && body.includes("query GetStatus(")) this.addEventListener("load", () => {
+      try { report(JSON.parse(this.responseText).data.status); } catch {}
+    });
+    return send.call(this, body);
+  };
+  // Uber asks only while somebody sees the page. During a ride it may also look every 15 seconds while the phone shows
+  // something else.
+  let peeking = false;
+  const hidden = Object.getOwnPropertyDescriptor(Document.prototype, "hidden").get;
+  for (const [name, seen] of [["hidden", false], ["visibilityState", "visible"]]) {
+    const { get, ...rest } = Object.getOwnPropertyDescriptor(Document.prototype, name);
+    Object.defineProperty(Document.prototype, name, { ...rest, get() { return peeking ? seen : get.call(this); } });
+  }
+  setInterval(() => {
+    const look = riding && hidden.call(document) && performance.now() - answered > 15000;
+    if (look === peeking) return;
+    peeking = look;
+    document.dispatchEvent(new Event("visibilitychange", { bubbles: true }));
+  }, 1000);
   // OK on a ride chooses it, and then the next step is the button that asks for it. It lies below all the other
   // rides. OK on the chosen one would open its details instead. Nobody gets a ride by pressing OK twice in a hurry.
   const RIDE = '[data-testid="product_selector.list_item"]', ASK = '[data-testid^="request_trip_button"]', HURRY = 800;
