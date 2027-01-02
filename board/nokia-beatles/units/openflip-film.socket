@@ -1,0 +1,15 @@
+# The same as openflip-media.socket for a video that plays. See docs/media.md.
+[Unit]
+Description=OpenFlip video socket
+
+[Socket]
+ListenSequentialPacket=/run/openflip-film.sock
+SocketMode=0600
+Accept=yes
+# The last one may still be ending.
+MaxConnections=2
+Backlog=2
+RemoveOnStop=yes
+
+[Install]
+WantedBy=sockets.target

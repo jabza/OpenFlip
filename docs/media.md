@@ -103,8 +103,11 @@ Files from strangers go through code that reads many formats, and mistakes there
 3. The shell sends open files, and shared memory for three screens. It gets pixels back in that memory, or text, and checks their size. What comes out of an archive is written to an empty file that the shell opened for it, up to the room that is left. It shows nothing else of what the program says.
 4. It ends when the viewer closes, and after five seconds in the dark. A question that takes more than 30 seconds, or 10 for a small picture, ends it too. The shell starts another and says that the file can't be shown.
 5. What plays has a second process of its own, so that other files can be looked at meanwhile. The shell asks it for sound and pictures a little ahead, and [lets them be heard](../native/media/sound.c) and seen itself. The sound heard is the clock, and pictures that come too late are left out. After ten minutes of pause the process ends, and it goes on from there.
+6. A video's process comes from a socket of its own, `/run/openflip-film.sock`, and may use [the phone's video decoder](video-decoder.md). It opens that one before it gives up the rest, and then the filter lets it ask this device for the 14 things that [chip.c](../native/media/chip.c) needs. Pictures, documents and songs never get near it.
 
-So a damaged or hostile file costs one page that says so, and calls, alarms and keys go on. [openflip-media@.service](../board/nokia-beatles/units/openflip-media@.service) limits each to 160 MB and runs it as `ofmedia`, which owns nothing.
+The decoder takes videos with H.264 in the usual colours, and VP8, up to 1080p. FFmpeg still reads the file and makes the pictures small. Everything else is the processor's work, and so is the rest of a video if the decoder refuses it, fails or gives nothing for three seconds. It goes on at the same picture then.
+
+So a damaged or hostile file costs one page that says so, and calls, alarms and keys go on. [openflip-media@.service](../board/nokia-beatles/units/openflip-media@.service) limits each to 160 MB and runs it as `ofmedia`, which owns nothing. [openflip-film@.service](../board/nokia-beatles/units/openflip-film@.service) does the same for a video, and adds the group of the decoder.
 
 WebKit could show some of it, PDF files with its PDF.js. Our build leaves that out. A page there [needs around 100 MB or more](browser-memory.md), and an image without web tools has no WebKit at all. A 12-megapixel photo took this program 43 MB on a PC.
 
@@ -125,7 +128,7 @@ make shots MEDIA=1 STATE_DIRECTORY=folder KEYS='tool=files =list ok =picture'
 | Damaged files | 16,000 changed copies of files of every kind, without a memory error. Earlier rounds had found two mistakes, both mended |
 | Codes | On a PC: 13 made-up tickets, Aztec and QR. Every code was found, and another program (zxing) read the same out of what the screen shows. No real ticket and no gate yet |
 | Files that ask for gigabytes, or never end | Refused, or stopped by the shell. The program never took more than 99 MB |
-| The filter | On an ARM kernel in QEMU: the program opens one file of every kind, and the kernel reports it as confined |
+| The filter | On an ARM kernel in QEMU: the program opens one file of every kind, and the kernel reports it as confined. It can ask the video decoder for what it needs, and not for anything else |
 | Lists, saving, deleting, a program that dies or hangs | The shell's side of the link, on a PC and on that ARM kernel |
 | Started through its socket | On a PC with systemd's own test tool. `systemd-analyze` finds no fault in the units |
 | Screens | In all themes and languages, also with large text. The phone's build draws them in an emulator |
@@ -135,7 +138,9 @@ make shots MEDIA=1 STATE_DIRECTORY=folder KEYS='tool=files =list ok =picture'
 | Every kind of sound and video, HEIC, places in them, turning, the order of songs, a pause, a call, a missing loudspeaker | On a PC like the other files. The ARM build in an emulator |
 | Damaged sound, video and HEIC files | 51,000 changed copies on a PC with memory checks in all of the code, FFmpeg's too, without a memory error |
 | Memory for sound and video | On a PC, in the confined program: 7 MB for an MP3 file, 27 MB for a 720p video with H.264, 52 MB for a large HEIC photo |
-| Sound, video and HEIC on the phone, and how large a video it can keep up with | **Not yet** |
+| The phone's video decoder | `chip.c` in QEMU with the phone's kernel, against Linux's own test decoder: every picture right at 360p and 720p, through 12 jumps and two changes of size. On a PC [another decoder in its place](../tests/chip-fake.c) gives the same pictures as the processor, and the processor takes over after a failure at the start, in between and at a jump, and when nothing comes. The filter lets the program ask that device for these things, and nothing else |
+| The same with the phone's decoder itself, and how large a video it can keep up with | **Not yet** |
+| Sound, video and HEIC on the phone | **Not yet** |
 | A memory card on the phone | **Not yet** |
 
 On the phone, from pictures of the screen about every 0.45 s:
@@ -154,4 +159,4 @@ python3 -B tests/media.py $WORK                     # --rounds 9000 for many dam
 openflip-media --self-test [FILE...]                # on the phone
 ```
 
-The self-check starts a confined copy, has it draw a small page and read its text, and says how long that took. With files it also says for each what it became, how long its first page took and how much memory the program has used at most, and of sound and video how many pictures a second it gets and how much faster than it plays the sound is read. A video plays evenly if that is above its own pictures a second.
+The self-check starts a confined copy, has it draw a small page and read its text, and says how long that took. With files it also says for each what it became, how long its first page took and how much memory the program has used at most, and of sound and video how many pictures a second it gets, whether the phone's decoder or the processor made them, and how much faster than it plays the sound is read. A video plays evenly if that is above its own pictures a second. The phone's decoder only takes part once its driver is there, which the first video in Files or `systemctl start openflip-web-video` sees to.
