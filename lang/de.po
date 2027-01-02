@@ -12,11 +12,11 @@ msgstr " %d Tag"
 msgid " %d days"
 msgstr " %d Tagen"
 
-#: tools/alarms.c
+#: tools/alarms.c tools/clock.c
 msgid " %d h"
 msgstr " %d Std."
 
-#: tools/alarms.c
+#: tools/alarms.c tools/clock.c
 msgid " %d min"
 msgstr " %d Min."
 
@@ -103,9 +103,17 @@ msgctxt "Fri 01 Jan"
 msgid "%s %02d %s"
 msgstr "%s %02d. %s"
 
+#: tools/clock.c
+msgid "%s ahead"
+msgstr "%s voraus"
+
 #: tools/calendar.c
 msgid "%s before"
 msgstr "%s vorher"
+
+#: tools/clock.c
+msgid "%s behind"
+msgstr "%s zurück"
 
 #: tools/tickets.c
 msgid "%s from %s"
@@ -257,6 +265,10 @@ msgstr "Lampe hinzufügen"
 msgid "Add account"
 msgstr "Konto hinzufügen"
 
+#: tools/clock.c
+msgid "Add city"
+msgstr "Neue Stadt"
+
 #: vpn.c
 msgid "Add from card"
 msgstr "Von der Karte"
@@ -335,6 +347,10 @@ msgstr "Weckton"
 
 #: settings-ui.c
 msgid "Alarm volume"
+msgstr "Wecker"
+
+#: tools/alarms.c
+msgid "Alarms"
 msgstr "Wecker"
 
 #: tools/spotify.c
@@ -485,7 +501,7 @@ msgstr "Automatisch"
 msgid "Azores"
 msgstr "Azoren"
 
-#: bluetooth.c guide.c networks.c notices.c os.c settings-ui.c tools/alarms.c tools/calculator.c tools/calendar.c tools/contacts.c tools/dialler.c tools/files-list.c tools/files-page.c tools/files-play.c tools/files.c tools/hue.c tools/lookup.c tools/mail-accounts.c tools/mail-write.c tools/mail.c tools/messages.c tools/places.c tools/recents.c tools/spotify-setup.c tools/spotify.c tools/tickets.c tools/timer.c tools/track.c tools/trains.c vpn.c web/app.c
+#: bluetooth.c guide.c networks.c notices.c os.c settings-ui.c tools/alarms.c tools/calculator.c tools/calendar.c tools/clock.c tools/contacts.c tools/dialler.c tools/files-list.c tools/files-page.c tools/files-play.c tools/files.c tools/hue.c tools/lookup.c tools/mail-accounts.c tools/mail-write.c tools/mail.c tools/messages.c tools/places.c tools/recents.c tools/spotify-setup.c tools/spotify.c tools/tickets.c tools/timer.c tools/track.c tools/trains.c vpn.c web/app.c
 msgid "Back"
 msgstr "Zurück"
 
@@ -819,7 +835,7 @@ msgstr "Kinder, 5 bis 15"
 msgid "Chip"
 msgstr "Chip"
 
-#: guide.c os.c settings-ui.c tools/calendar.c tools/contacts.c tools/files-list.c tools/files.c tools/hue.c tools/lookup.c tools/mail-accounts.c tools/mail-write.c tools/mail.c tools/messages.c tools/places.c tools/recents.c tools/spotify-setup.c tools/spotify.c tools/track.c tools/trains.c web/app.c
+#: guide.c os.c settings-ui.c tools/calendar.c tools/clock.c tools/contacts.c tools/files-list.c tools/files.c tools/hue.c tools/lookup.c tools/mail-accounts.c tools/mail-write.c tools/mail.c tools/messages.c tools/places.c tools/recents.c tools/spotify-setup.c tools/spotify.c tools/track.c tools/trains.c web/app.c
 msgid "Choose"
 msgstr "Wählen"
 
@@ -875,7 +891,7 @@ msgstr "Browserdaten löschen?"
 msgid "Client ID"
 msgstr "Client ID"
 
-#: tools/alarms.c
+#: tools/clock.c
 msgid "Clock"
 msgstr "Uhr"
 
@@ -886,6 +902,10 @@ msgstr "Uhr nicht gestellt"
 #: settings-ui.c
 msgid "Clock set"
 msgstr "Uhr gestellt"
+
+#: settings-ui.c
+msgid "Clock set. Automatic is off now."
+msgstr "Uhr gestellt. Automatisch ist jetzt aus."
 
 #: web/app.c
 msgid "Close"
@@ -991,7 +1011,7 @@ msgstr "Ablehnen"
 msgid "Declined"
 msgstr "Abgelehnt"
 
-#: lock.c networks.c settings-ui.c sim.c tools/alarms.c tools/calendar.c tools/contacts.c tools/dialler.c tools/files-page.c tools/files.c tools/hue.c tools/lookup.c tools/mail-accounts.c tools/mail-write.c tools/mail.c tools/messages.c tools/recents.c tools/spotify.c tools/tickets.c tools/timer.c tools/track.c tools/trains.c web/app.c
+#: lock.c networks.c settings-ui.c sim.c tools/alarms.c tools/calendar.c tools/clock.c tools/contacts.c tools/dialler.c tools/files-page.c tools/files.c tools/hue.c tools/lookup.c tools/mail-accounts.c tools/mail-write.c tools/mail.c tools/messages.c tools/recents.c tools/spotify.c tools/tickets.c tools/timer.c tools/track.c tools/trains.c web/app.c
 msgid "Delete"
 msgstr "Löschen"
 
@@ -1019,7 +1039,7 @@ msgstr "Alle Nachrichten löschen?"
 msgid "Delete message"
 msgstr "Löschen"
 
-#: tools/alarms.c
+#: tools/alarms.c tools/clock.c
 msgid "Delete one first. There is room for 12."
 msgstr "Lösch erst einen. Platz ist für 12."
 
@@ -2500,7 +2520,7 @@ msgstr "Okt"
 msgid "Ode"
 msgstr "Ode"
 
-#: bluetooth.c networks.c settings-ui.c vpn.c
+#: bluetooth.c networks.c settings-ui.c tools/alarms.c vpn.c
 msgid "Off"
 msgstr "Aus"
 
@@ -2572,7 +2592,7 @@ msgctxt "light"
 msgid "On"
 msgstr "An"
 
-#: notices.c os.c settings-ui.c tools/alarms.c tools/calendar.c tools/contacts.c tools/files-page.c tools/mail-accounts.c tools/mail.c tools/messages.c tools/recents.c tools/spotify.c tools/tickets.c web/app.c
+#: notices.c os.c settings-ui.c tools/calendar.c tools/clock.c tools/contacts.c tools/files-page.c tools/mail-accounts.c tools/mail.c tools/messages.c tools/recents.c tools/spotify.c tools/tickets.c web/app.c
 msgid "Open"
 msgstr "Öffnen"
 
@@ -3280,6 +3300,11 @@ msgstr "PIN setzen"
 msgid "Set time"
 msgstr "Uhrzeit"
 
+#: tools/clock.c
+msgctxt "clock"
+msgid "Set time"
+msgstr "Stellen"
+
 #: tools/spotify-setup.c
 msgid "Set up"
 msgstr "Einrichten"
@@ -3658,10 +3683,6 @@ msgstr "Die Uhr ließ sich nicht stellen"
 msgid "The clock isn't set, so they can't ring yet."
 msgstr "Die Uhr ist nicht gestellt. Noch kann nichts klingeln."
 
-#: tools/alarms.c
-msgid "The clock isn't set. Do that first in Settings, Time."
-msgstr "Die Uhr ist nicht gestellt. Mach das erst in Einstellungen, Uhrzeit."
-
 #: tools/mail-accounts.c
 msgid "The code is too old"
 msgstr "Der Code ist zu alt"
@@ -3761,6 +3782,10 @@ msgstr "Der Player ist zu alt"
 #: web/app.c
 msgid "The same sideways"
 msgstr "Seitwärts"
+
+#: tools/clock.c
+msgid "The same time as here"
+msgstr "Gleiche Zeit wie hier"
 
 #: tools/mail-accounts.c
 msgid "The sign-in was declined."
@@ -4069,10 +4094,6 @@ msgstr "Dienstag"
 #: tools/files-picture.c
 msgid "Turn"
 msgstr "Drehen"
-
-#: settings-ui.c
-msgid "Turn automatic time off first"
-msgstr "Schalte erst die automatische Zeit aus"
 
 #: hardware.c settings-ui.c
 msgid "Turn flight mode off first"

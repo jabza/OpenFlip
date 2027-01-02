@@ -54,6 +54,7 @@ bool device_radio(struct device_client *c, enum device_radio radio, bool on)
     (void)c; (void)radio; (void)on;
     return false;
 }
+bool device_time(struct device_client *c, int64_t by_hand) { (void)c; (void)by_hand; return false; }
 bool device_wake_at(struct device_client *c, int64_t when) { (void)c; (void)when; return false; }
 bool device_power_off(struct device_client *c) { (void)c; return false; }
 bool device_restart(struct device_client *c) { (void)c; return false; }
