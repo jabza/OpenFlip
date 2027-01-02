@@ -30,16 +30,15 @@ LISTS = ["thirdparties/easylist/easylist.txt", "thirdparties/easylist/easyprivac
          "ublock/filters.min.txt", "ublock/privacy.min.txt", "ublock/badware.min.txt",
          "ublock/unbreak.min.txt", "ublock/quick-fixes.min.txt",
          "thirdparties/urlhaus-filter/urlhaus-filter-online.txt"]
-# The lists against cookie notices and "Open in app" aren't in the package. See scripts/cookie-notices.py.
+# The lists against cookie notices and "Open in app" aren't in the package. See scripts/cookie-notices.py
+# and scripts/app-banners.py.
 KEPT = [Path(__file__).resolve().parents[1] / "native/web" / name for name in ("cookie-notices.txt", "app-banners.txt")]
 # Uber says in such a box why it can't send a car, and the web tools have a style of their own. Claude's page uses
-# the last one for any distance to the bottom, so its buttons could go with the cookie notice. YouTube's way to
-# sign in goes with the list against "Open in app".
+# the last one for any distance to the bottom, so its buttons could go with the cookie notice.
 OWN = """
 m.uber.com,auth.uber.com#@#[data-baseweb="toaster"]
 m.uber.com,auth.uber.com#@#.banner--bottom
 claude.ai#@#.bottom-2
-m.youtube.com#@#.mobile-topbar-header-sign-in-button
 """
 # A shop or a bank asks one of these firms whether a robot or a thief is there. EasyPrivacy counts them as
 # trackers. But a browser that doesn't answer is what they look for, so the site then refuses a sign-in or a payment.
