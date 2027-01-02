@@ -9,6 +9,7 @@
 #include "hue/hue.h"
 #include "lang.h"
 #include "lock.h"
+#include "media.h"
 #include "networks.h"
 #include "os.h"
 #include "phone/fake.h"
@@ -44,7 +45,7 @@ static unsigned hash(const struct phone *s, const char *name)
         lit += abs((pixels[i] >> 5 & 63) - ground) > 12;
         hash = (hash ^ pixels[i]) * 16777619u;
     }
-    CHECK(lit > 200 && lit < count*3/5);
+    CHECK(lit > 200 && (lit < count*3/5 || media_listed() || media_view()->state == MEDIA_SHOWN));
     if (dump) CHECK(save_frame(name, s->closed));
     printf("LVGL %s %08x\n", name, hash);
     return hash;
@@ -100,6 +101,7 @@ int64_t wait_ms(struct phone *s, int64_t now, int ms)
         now += end - now < 100 ? end - now : 100;
         phone_update(now);
         hue_update(now);
+        media_update(now, s->closed);
         fake_device_tick(now);
         os_tick(s, now);
     }
@@ -1017,6 +1019,7 @@ void os_test(bool frames)
     calls_test();
     messages_test();
     hue_test();
+    media_test();
     cellular_test();
     zone_hint_test();
     words_test();

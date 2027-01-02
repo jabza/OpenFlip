@@ -29,9 +29,10 @@ struct app {
 // Open another app from key(). Back returns to the caller as it was left.
 void app_go(const struct app *app);
 // Open a Tool by its id from key() and hand it a place to start, such as a
-// phone number. Nothing happens if this build doesn't have it.
+// phone number or a file. Nothing happens if this build doesn't have it.
 void app_show(const char *tool, const char *arg);
 
 extern const struct app notices_app, settings_app, hue_app;
 extern const struct app phone_app, messages_app, contacts_app;
 extern const struct app alarms_app, timer_app, calendar_app, calculator_app, torch_app;
+extern const struct app gallery_app, pdf_app;
