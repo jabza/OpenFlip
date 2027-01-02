@@ -2,7 +2,8 @@
  *
  * wpa_supplicant keeps the saved networks and joins them by itself. This
  * file adds and removes them, tells a wrong password from a missing
- * address, and looks for networks only while the display is lit.
+ * address, and looks for networks only while the display is lit or something
+ * keeps the phone awake.
  * systemd-networkd owns the addresses. Names and passwords never reach a
  * log: errors here are numbers only. */
 #define _GNU_SOURCE
@@ -766,14 +767,14 @@ int wifi_networks(struct device *d, sd_bus_message *reply)
     return r < 0 ? r : sd_bus_message_close_container(reply);
 }
 
-/* ---- every ten seconds, while the display is lit ---- */
+/* ---- every ten seconds, while the display is lit or the phone is kept awake ---- */
 
 static int tick(sd_event_source *s, uint64_t now, void *data)
 {
     (void)s; (void)now; (void)data;
     after(&sta.tick, CLOCK_MONOTONIC, TICK * SECOND, tick);
     bool was = sta.lit;
-    sta.lit = !lights_dark(self);
+    sta.lit = !lights_dark(self) || power_held();
     if (!sta.lit || !ctl.open) return 0;
     if (sta.associated) {
         publish_joined(); /* a refused request was shown long enough */

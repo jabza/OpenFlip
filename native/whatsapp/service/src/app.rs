@@ -8,6 +8,7 @@ use crate::read::{self, What, news};
 use crate::shell::{Heard, Shell};
 use crate::store::{Chat, Field, File, Kind, Message, New, State, Store, TextField, is_group, is_lid};
 use crate::number;
+use crate::pace::{self, Pace};
 use media::Media;
 use std::collections::{HashMap, HashSet};
 use std::path::{Path, PathBuf};
@@ -61,10 +62,8 @@ pub const RECEIPTS: i64 = 1;
 pub const LOAD: i64 = 2;
 pub const GROUPS: i64 = 3;
 const LINKED: i64 = 100;
-pub const DEFAULTS: [i64; 4] = [0, 1, 1, 1];
+pub const DEFAULTS: [i64; 4] = [pace::SOMETIMES, 1, 1, 1];
 
-const LOOK_EVERY: Duration = Duration::from_secs(15 * 60);
-const LOOK_FOR: Duration = Duration::from_secs(45);
 const HISTORY: Duration = Duration::from_secs(120); // without another part of it
 const TYPING: Duration = Duration::from_secs(25);
 
@@ -84,6 +83,7 @@ pub struct App {
     me: Me,
     open: i64,        // The chat in front
     visible: bool,    // The tool is on the screen
+    lit: bool,        // So is the screen
     wifi: bool,
     typing: HashMap<i64, (String, Instant)>,
     told: Option<Instant>,     // that the owner writes
@@ -93,7 +93,8 @@ pub struct App {
     uploading: HashSet<i64>,
     groups: HashSet<String>,   // asked for
     paused: bool,
-    look: Instant,             // when to go online for a moment, or off again
+    pace: Pace,
+    rest: (bool, bool),        // What the shell knows of it
     again: Instant,            // when to go on with what waits to be sent
     history: Option<Instant>,  // when the older messages are over at the latest
     seen: i64,
@@ -162,8 +163,8 @@ impl App {
         Ok(App {
             dir: dir.into(), store, shell, notes, past, engine: None, link: if linked { Link::Linked } else { Link::Unlinked }, online: Online::Offline,
             trouble: Trouble::Fine, code: String::new(), typed: String::new(), number: String::new(), loading: -1, me: Me::default(), open: 0, visible: false,
-            wifi: true, typing: HashMap::new(), told: None, doing: None, sending: None, unacknowledged: HashMap::new(), uploading: HashSet::new(),
-            groups: HashSet::new(), paused: false, look: Instant::now(), again: Instant::now(), history: None, seen: 0, emptied: false, media,
+            lit: false, wifi: true, typing: HashMap::new(), told: None, doing: None, sending: None, unacknowledged: HashMap::new(), uploading: HashSet::new(),
+            groups: HashSet::new(), paused: false, pace: Pace::new(Instant::now()), rest: (false, false), again: Instant::now(), history: None, seen: 0, emptied: false, media,
         })
     }
 
@@ -180,7 +181,7 @@ impl App {
                 },
                 Some(note) = notes.recv() => {
                     if matches!(note, Note::Quit) { return self.quit(notes).await; }
-                    let note = match note { Note::Media(d) if self.media.light(&d) => { self.media.said(d); self.media.tick(&mut self.shell); continue } n => n };
+                    let note = match note { Note::Media(d) if self.media.light(&d) => { self.media.said(d); self.media.tick(&mut self.shell); self.line(Instant::now()); continue } n => n };
                     let mut answers = vec![];
                     let ok = self.store.begin().is_ok();
                     let mut note = Some(note);
@@ -220,6 +221,7 @@ impl App {
     fn hello(&mut self) {
         self.status();
         self.media.say_audio(&mut self.shell);
+        self.rest = (false, false);
         for (chat, (who, _)) in &self.typing { self.shell.say(&format!("typing\n{chat}\n{who}")); }
         self.shell.say("changed");
     }
@@ -241,7 +243,7 @@ impl App {
         let (dir, notes) = (self.dir.clone(), self.notes.clone());
         self.online = Online::Connecting;
         self.paused = false;
-        self.look = Instant::now() + LOOK_FOR;
+        self.pace.look(Instant::now());
         tokio::spawn(async move { let b = build(dir, notes.clone(), number).await; let _ = notes.send(Note::Built(b)); });
     }
 
@@ -436,6 +438,7 @@ impl App {
         if (c.muted != 0 && !(c.muted > 0 && c.muted < now())) && !n.mentions { return; }
         if c.group && !n.mentions && self.choice(GROUPS) == 0 { return; }
         self.shell.say(&format!("event\n0\n{}\n{id}", c.id));
+        if !c.group || n.mentions { self.pace.talks(Instant::now()); }
     }
 
     fn event(&mut self, event: &Arc<Event>) -> Db<()> {
@@ -544,7 +547,7 @@ impl App {
                 let (event, past) = (event.clone(), self.past.clone());
                 tokio::task::spawn_blocking(move || if let Event::HistorySync(h) = &*event && let Err(e) = unpack(h, &past) { log::warn!("History: {e}"); });
             }
-            Event::OfflineSyncCompleted(_) => { if self.loading >= 0 && self.loading < 1 { self.loading = 1; self.status(); } }
+            Event::OfflineSyncCompleted(_) => { self.pace.caught_up(Instant::now()); if self.loading >= 0 && self.loading < 1 { self.loading = 1; self.status(); } }
             _ => {}
         }
         Ok(())
@@ -743,7 +746,8 @@ impl App {
         let s = |i: usize| rest.split('\n').nth(i).unwrap_or("");
         let tail = |i: usize| rest.splitn(i + 1, '\n').nth(i).unwrap_or("").to_string();
         match word {
-            "visible" => { self.visible = n(0) != 0; self.wifi = n(1) != 0; if !self.visible { self.open = 0; } self.presence(); self.media.visible(self.visible); if self.visible { self.status(); } }
+            "look" => self.look_now(),
+            "visible" => { self.visible = n(0) != 0; self.wifi = n(1) != 0; self.lit = n(2) != 0; if !self.visible { self.open = 0; } self.presence(); self.media.visible(self.visible); if self.visible { self.status(); } }
             "link" => if self.engine.is_none() && self.link != Link::Linked {
                 let number = number::whole(s(0), n(1) as u16);
                 if !s(0).is_empty() && number.is_none() { self.set(Link::Unlinked, Trouble::NoLink); return Ok(()); }
@@ -791,7 +795,7 @@ impl App {
                 if target.sender.is_empty() { target.sender = self.me.pn.clone(); }
                 self.todo(Job::Vote { target, options, secret: vec![] })?;
             },
-            "choose" => { self.store.choose(n(0), n(1))?; self.look = Instant::now(); self.again = Instant::now(); }
+            "choose" => { self.store.choose(n(0), n(1))?; self.again = Instant::now(); }
             "tidy" => { let unsent = self.store.unsent()?; self.media.tidy(&unsent); self.store.files_gone()?; self.status(); }
             _ => self.media_command(word, rest)?,
         }
@@ -986,6 +990,7 @@ impl App {
             }
             let Some(c) = self.store.about(m.chat)? else { continue };
             self.sending = Some(m.id);
+            self.pace.talks(Instant::now());
             self.unacknowledged.insert(m.wid.clone(), m.id);
             let (client, notes, id, wid) = (client.clone(), self.notes.clone(), m.id, m.wid.clone());
             tokio::spawn(async move { let r = net::send(&client, &c.jid, &wid, body, c.vanish as u32).await; let _ = notes.send(Note::Sent(id, r.map_err(|e| e.to_string()))); });
@@ -1044,7 +1049,7 @@ impl App {
         let far = Instant::now() + Duration::from_secs(3600);
         let mut t = far;
         if self.link == Link::Linked {
-            if self.choice(STAY) != 0 { t = t.min(self.look); }
+            if let Some(n) = self.pace.next(Instant::now()) { t = t.min(n); }
             if self.again > Instant::now() { t = t.min(self.again); }
         }
         if let Some(first) = self.typing.values().map(|t| t.1).min() { t = t.min(first); }
@@ -1052,24 +1057,29 @@ impl App {
         t.max(Instant::now() + Duration::from_millis(5))
     }
 
-    /// Hangs up between two looks, if the owner chose that.
+    /// The phone was woken for it.
+    fn look_now(&mut self) {
+        self.pace.look(Instant::now());
+        // What was open before it slept is dead by now, and the next try may be far away.
+        if self.online == Online::Connecting && !self.paused && let Some(e) = &self.engine { let c = e.client.clone(); tokio::spawn(async move { c.reconnect_immediately().await }); }
+    }
+
+    /// Goes online and off again, and tells the shell whether the phone may sleep.
     fn line(&mut self, now: Instant) {
-        let Some(e) = &self.engine else { return };
-        if self.link != Link::Linked { return; }
-        let stay = self.choice(STAY);
         let busy = self.visible || self.loading >= 0 || self.sending.is_some() || self.doing.is_some() || !self.uploading.is_empty() || self.media.busy();
-        if stay == 0 || busy {
-            if self.paused { e.client.resume(); self.paused = false; self.online = Online::Connecting; self.status(); }
-            self.look = now + LOOK_FOR;
-        } else if now >= self.look {
-            if self.paused && stay == 1 { e.client.resume(); self.paused = false; self.online = Online::Connecting; self.look = now + LOOK_FOR; }
-            else if !self.paused {
-                let client = e.client.clone();
-                self.paused = true;
-                self.online = Online::Offline;
-                tokio::spawn(async move { client.pause().await; });
-                self.look = now + if stay == 1 { LOOK_EVERY } else { Duration::from_secs(365 * 86400) };
-            } else { self.look = now + LOOK_EVERY; }
+        let facts = pace::Now { stay: self.choice(STAY), busy, sounds: self.media.sounds(), lit: self.lit, online: self.online == Online::Online };
+        let mut plan = self.pace.plan(now, facts);
+        // While it's being linked the other phone is in the hand, and this one goes dark.
+        if self.link != Link::Linked { plan = pace::Plan { on: true, awake: facts.sounds || self.link == Link::Linking, wakes: false }; }
+        if let Some(e) = &self.engine && plan.on == self.paused {
+            self.paused = !plan.on;
+            self.online = if plan.on { Online::Connecting } else { Online::Offline };
+            if plan.on { e.client.resume(); } else { let client = e.client.clone(); tokio::spawn(async move { client.pause().await; }); }
+            self.status();
+        }
+        if self.rest != (plan.awake, plan.wakes) {
+            self.rest = (plan.awake, plan.wakes);
+            self.shell.say(&format!("awake\n{}\n{}", plan.awake as u8, if plan.wakes { pace::EVERY.as_secs() } else { 0 }));
         }
     }
 }

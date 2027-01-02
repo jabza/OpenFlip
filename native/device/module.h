@@ -36,6 +36,7 @@ int lights_start(struct device *);    /* lights.c: brightness, keypad light, tor
 void lights_vibrate(struct device *, unsigned on_ms, unsigned off_ms, unsigned repeats);
 int lights_set(struct device *, const char *what, int value); /* brightness, keypad_light, torch */
 int power_start(struct device *);     /* power.c: suspend, inhibitors, wake time, power off */
+bool power_held(void);               /* somebody holds off sleep */
 int power_inhibit(struct device *, const char *why); /* returns a descriptor to pass on, or -errno */
 int power_wake_at(struct device *, int64_t unix_seconds);
 int power_down(struct device *, const char *how); /* poweroff, reboot, factory-reset */

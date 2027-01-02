@@ -848,7 +848,9 @@ static void draw_chat(int64_t now)
     struct wa_message m;
     chat_title();
     chat_draw(now, UI_BOTTOM, false);
-    notices_read(now_open.number);
+    char this[24];
+    snprintf(this, sizeof this, "#%lld", (long long)chat);
+    notices_read(this);
     bool message = chat_chosen(&m);
     ui_keys(message ? is_gone(&m) || m.type == WA_CALL ? NULL : "React" : can_write() ? "Voice" : NULL,
             message ? deeds[deed(&m)] : can_write() ? "Write" : NULL, message && m.type == WA_NEWS ? NULL : "Options");
@@ -1104,6 +1106,13 @@ static void close(void)
 static bool typing(void)
 {
     return linking ? link_typing() : page == FIND || page == LIST || page == CHAT || (page == WRITE && ui_editor_holds(&editor));
+}
+
+bool whatsapp_film(void)
+{
+    struct wa_audio a;
+    wa_audio(&a);
+    return page == VIEW && film() && a.message && !a.paused;
 }
 
 const struct app whatsapp_app = {

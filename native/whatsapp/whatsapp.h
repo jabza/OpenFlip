@@ -197,7 +197,7 @@ void wa_record_send(int64_t chat);
 // --- Choices, kept by the service ---
 
 enum wa_choice {
-    WA_STAY,      // 0 connected all the time, 1 looks every quarter of an hour, 2 only while open
+    WA_STAY,      // 0 connected all the time, which keeps the phone awake, 1 looks every quarter of an hour, 2 only while open
     WA_RECEIPTS,  // Others see what the owner has read
     WA_LOAD,      // Pictures come by themselves: 0 always, 1 on Wi-Fi, 2 never
     WA_GROUPS,    // Groups make a sound
@@ -221,6 +221,9 @@ bool wa_event(struct wa_event *out);
 struct pollfd;
 void wa_start(void);
 void wa_close(void);
-void wa_front(bool shown, bool wifi); // The owner looks at the tool, and how the phone is online
+void wa_front(bool shown, bool lit, bool wifi); // The tool is in front, a screen is on, and how the phone is online
+// Whether the phone has to stay awake for it, and when to wake up for a look, in wall
+// clock ms or 0. Nothing arrives while the phone sleeps.
+bool wa_awake(int64_t *look_at);
 bool wa_update(int64_t now);
 int wa_wait(struct pollfd *peer, int timeout, int64_t now);

@@ -28,7 +28,8 @@
 #include "os-test.h"
 #include "platform.h"
 #include "settings.h"
-#include "whatsapp/whatsapp.h"
+#include "tools/whatsapp.h"
+#include "wake.h"
 
 enum { TEST_SECONDS = 300, QUICK_SECONDS = 45, TRIAL_REMAINING = 999, REPORT_MAX = 999999 };
 #include "web/app.h"
@@ -309,9 +310,33 @@ static bool web_update(const struct phone *s, const char *path, bool dark, int64
 
 // A page that loads or plays keeps the screen on. It never turns it on: the one
 // that was dropped in the dark loads again when the owner comes back.
+static bool in_front(const struct phone *s, const struct app *app)
+{
+    return s->page == APP && s->app[0] == app && !s->closed && !s->locked && !s->call && !s->popup;
+}
+
 static bool page_keeps_lit(const struct phone *s, bool asleep)
 {
-    return !asleep && web_intent(s).shown && web_app_awake();
+    return !asleep && ((web_intent(s).shown && web_app_awake()) || (in_front(s, &whatsapp_app) && whatsapp_film()));
+}
+
+// Nothing arrives from WhatsApp while the phone sleeps. So its service says when the
+// phone has to stay awake, and when it should wake up to look.
+static void whatsapp_rest(const struct phone *s, bool asleep, int64_t now)
+{
+    static int hold = -1;
+    static int64_t next;
+    int64_t look_at;
+    wa_front(!asleep && in_front(s, &whatsapp_app), !asleep && !s->closed, ui_status.wifi >= 0);
+    bool awake = wa_awake(&look_at);
+    wake_want(WAKE_WHATSAPP, look_at);
+    if (!awake && hold >= 0) {
+        close(hold);
+        hold = -1;
+    } else if (awake && hold < 0 && os_hardware.connected && now >= next) {
+        hold = device_inhibit(os_device, "whatsapp");
+        next = now + 5000;
+    }
 }
 
 static int64_t web_wake(int64_t wake)
@@ -558,6 +583,7 @@ static int session(bool trial, bool quick, bool lasting, const char *socket_path
             cached = false;
             next_frame = 0;
         }
+        whatsapp_rest(&s, asleep, now);
         // Both screens went dark above, before the phone may sleep.
         bool lit = s.closed ? cover_ready && cover_until : !asleep;
         if (!lit && awake >= 0) {

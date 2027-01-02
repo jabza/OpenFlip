@@ -154,6 +154,8 @@ impl Media {
     pub fn size(&self) -> i64 { self.size }
     pub fn busy(&self) -> bool { !self.coming.is_empty() || !self.queue.is_empty() }
 
+    pub fn sounds(&self) -> bool { self.audio.recording || (self.player.is_some() && !self.audio.paused) }
+
     fn stop_player(&mut self) {
         self.player = None;
         if self.audio.message != 0 || self.audio.ms != 0 { self.audio.message = 0; self.audio.ms = 0; self.audio.length = self.voice.as_ref().map_or(0, |v| v.0); self.audio.paused = false; self.told = false; }
@@ -542,29 +544,8 @@ impl App {
             }
             "record-stop" => if let Some((_, r)) = &self.media.recorder { r.stop(); },
             "record-drop" => { self.media.stop_player(); self.media.drop_voice(); }
-            // The shell passes it on to whoever may write to the memory card.
-            "keep" => if let Some(m) = self.store.message(n(0))?.filter(|m| m.file == File::Here as i64) && let Ok(file) = fs::File::open(self.media.file(m.id)) {
-                self.shell.give(&format!("file\n{}\n{}", m.id, file_name(&m)), Some(std::os::fd::AsRawFd::as_raw_fd(&file)));
-            },
             _ => log::warn!("The screens said {word:?}"),
         }
         Ok(())
     }
-}
-
-/// What a file is called on the memory card. A sender's own name for it can't lead out of the folder.
-fn file_name(m: &Message) -> String {
-    let clean: String = m.name.chars().map(|c| if c.is_control() || "/\\:*?\"<>|".contains(c) { '_' } else { c }).take(80).collect();
-    let clean = clean.trim_start_matches('.').trim();
-    if m.kind == Kind::File && !clean.is_empty() { return clean.into(); }
-    let sort = codec::message_decode(&m.proto).ok().and_then(|m| {
-        [m.image_message.as_option().and_then(|p| p.mimetype.clone()), m.video_message.as_option().and_then(|p| p.mimetype.clone()),
-         m.audio_message.as_option().and_then(|p| p.mimetype.clone()), m.document_message.as_option().and_then(|p| p.mimetype.clone()),
-         m.sticker_message.as_option().and_then(|p| p.mimetype.clone())].into_iter().flatten().next()
-    }).unwrap_or_default();
-    let end = match sort.split(';').next().unwrap_or("").trim() {
-        "image/jpeg" => "jpg", "image/png" => "png", "image/webp" => "webp", "video/mp4" => "mp4", "video/3gpp" => "3gp", "audio/ogg" => "ogg", "audio/mpeg" => "mp3",
-        "audio/mp4" | "audio/aac" | "audio/x-m4a" => "m4a", "application/pdf" => "pdf", _ => match m.kind { Kind::Photo => "jpg", Kind::Video => "mp4", Kind::Voice | Kind::Sound => "ogg", _ => "bin" },
-    };
-    format!("WhatsApp {} {}.{end}", m.at, m.id)
 }

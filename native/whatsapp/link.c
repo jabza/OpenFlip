@@ -34,7 +34,9 @@ enum {
 
 static struct {
     int fd;
-    bool shown, wifi;                          // The tool is on the screen
+    bool shown, lit, wifi;                     // The tool is on the screen, and the screen is on
+    bool awake;                                // The service needs the phone
+    int64_t look_at;                           // By the wall clock, which goes on while the phone sleeps
     bool missing;                              // There's no service at all
     int64_t now, retry_at, looked_at;
     bool changed, stale, later;                // later: something changed, but not long after the last time
@@ -65,7 +67,14 @@ static struct {
     int64_t asked[ASKED];
     int asked_next;
     unsigned small_turn;
-} l = { .fd = -1, .status = { .loading = -1 }, .choices = { 0, 1, 1, 1 } };
+} l = { .fd = -1, .status = { .loading = -1 }, .choices = { 1, 1, 1, 1 } };
+
+static int64_t wall(void)
+{
+    struct timespec t;
+    clock_gettime(CLOCK_REALTIME, &t);
+    return t.tv_sec * 1000LL + t.tv_nsec / 1000000;
+}
 
 static void copy(char *out, int size, const char *in) { records_copy(out, size, in); }
 
@@ -308,7 +317,7 @@ static void read_chats(void)
 static void look(void)
 {
     memset(l.names, 0, sizeof l.names);
-    static const int standard[WA_CHOICES] = { 0, 1, 1, 1 };
+    static const int standard[WA_CHOICES] = { 1, 1, 1, 1 };
     memcpy(l.choices, standard, sizeof standard);
     l.linked = false;
     sqlite3_stmt *q = ask("SELECT name, value FROM choice", "");
@@ -770,6 +779,9 @@ static void hear(const char *w, int file)
             l.shown_slot = (int)slot;
         }
         l.changed = true;
+    } else if (IS("awake")) {
+        l.awake = num(rest, 0);
+        l.look_at = num(rest, 1) > 0 ? wall() + num(rest, 1)*1000 : 0;
     } else if (IS("picked")) { l.picked = num(rest, 0) ? WA_PICKED : WA_NO_PHOTO; l.changed = true; }
 #undef IS
 }
@@ -779,6 +791,8 @@ static void hang_up(void)
     if (l.fd >= 0) close(l.fd);
     l.fd = -1;
     l.retry_at = l.now + RETRY;
+    l.awake = false;
+    l.look_at = 0;
     l.audio = (struct wa_audio){0};
     l.status.online = WA_OFFLINE;
     if (l.status.link == WA_LINKING) l.status.link = WA_UNLINKED;
@@ -789,7 +803,7 @@ static void hang_up(void)
     l.changed = true;
 }
 
-static void front(void) { TELL("visible\n%d\n%d", l.shown, l.wifi); }
+static void front(void) { TELL("visible\n%d\n%d\n%d", l.shown, l.wifi, l.lit); }
 
 static void call(void)
 {
@@ -831,12 +845,19 @@ static void listen_to_it(void)
 // tool. So it's called then, and left alone otherwise.
 static bool wanted(void) { return l.linked || l.shown || l.waiting_count || (l.fd >= 0 && l.status.link == WA_LINKED); }
 
-void wa_front(bool shown, bool wifi)
+void wa_front(bool shown, bool lit, bool wifi)
 {
-    if (l.shown == shown && l.wifi == wifi) return;
+    if (l.shown == shown && l.lit == lit && l.wifi == wifi) return;
     l.shown = shown;
+    l.lit = lit;
     l.wifi = wifi;
     front();
+}
+
+bool wa_awake(int64_t *look_at)
+{
+    *look_at = l.look_at;
+    return l.awake;
 }
 
 void wa_start(void) { look(); }
@@ -854,6 +875,11 @@ bool wa_update(int64_t now)
     listen_to_it();
     if (l.fd >= 0 && !wanted() && l.status.link == WA_UNLINKED) { hang_up(); l.retry_at = 0; }
     if (l.fd >= 0) pass_waiting();
+    if (l.look_at && wall() >= l.look_at) {
+        l.look_at = 0;
+        l.awake = l.fd >= 0;                   // Until the service says how long it takes
+        TELL("look");
+    }
     // Hundreds of chats arrive one after the other when the phone was just linked.
     if (l.later && now - l.looked_at >= CALM) look();
     bool changed = l.changed;
@@ -864,6 +890,7 @@ int wa_wait(struct pollfd *peer, int timeout, int64_t now)
 {
     *peer = (struct pollfd){ .fd = l.fd, .events = POLLIN };
     int64_t due = l.fd < 0 && wanted() ? l.retry_at : l.later ? l.looked_at + CALM : l.waiting_count ? now + CALM : INT64_MAX;
+    if (l.look_at && l.look_at - wall() < due - now) due = now + l.look_at - wall();
     if (due == INT64_MAX) return timeout;
     int64_t left = due > now ? due - now : 0;
     return timeout < 0 || left < timeout ? (int)left : timeout;

@@ -2,7 +2,6 @@
 // from the web, and a shell on the socket.
 use super::*;
 use crate::shell::tests::Screen;
-use std::io::Read;
 use std::os::fd::{AsRawFd, OwnedFd};
 use wacore::types::events::*;
 use wacore::types::message::MessageInfo;
@@ -183,14 +182,6 @@ fn pictures_and_sounds() {
     let map = unsafe { libc::mmap(std::ptr::null_mut(), crate::screen::BYTES, libc::PROT_READ, libc::MAP_SHARED, memory.unwrap().as_raw_fd(), 0) };
     let pixel = unsafe { *map.cast::<u16>().add(slot * crate::screen::PIXELS + 240 * 140 + 120) };
     assert_eq!(pixel >> 11 & 31, 9, "{pixel:04x}"); // 120 of 420 from the left, at twice the size
-
-    // To the memory card
-    p.screen.say("keep\n1");
-    let (said, file) = p.hear_with("file");
-    assert_eq!(said, "file\n1\nWhatsApp 1000 1.jpg");
-    let mut copy = vec![];
-    std::fs::File::from(file.unwrap()).read_to_end(&mut copy).unwrap();
-    assert_eq!(copy.len(), jpeg(1200, 1600).len());
 
     // One from the memory card, to look at and then to send
     let card = p.dir.join("card.jpg");

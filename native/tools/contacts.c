@@ -8,6 +8,7 @@
 #include "settings.h"
 #include "text.h"
 #include "ui.h"
+#include "whatsapp/whatsapp.h"
 #include <stdio.h>
 #include <string.h>
 
@@ -110,15 +111,20 @@ void contacts_add(const char *number) { app_show("contacts", number); }
 static enum { LIST, PERSON, EDIT, REMOVE } page, first; // Back leaves from the first one
 static struct contact who;
 static struct ui_list actions;
-enum { CALL, MESSAGE, CHANGE, DELETE };
+enum { CALL, MESSAGE, WHATSAPP, CHANGE, DELETE };
 static const char *const action[] = {
-    [CALL] = N_("Call"), [MESSAGE] = N_("Message"), [CHANGE] = N_("Edit"), [DELETE] = N_("Delete")
+    [CALL] = N_("Call"), [MESSAGE] = N_("Message"), [WHATSAPP] = "WhatsApp", [CHANGE] = N_("Edit"), [DELETE] = N_("Delete")
 };
+static int offered[COUNT(action)];        // WhatsApp only for those who use it
 
 static void meet(const struct contact *c)
 {
+    struct wa_status w;
+    int n = 0;
+    wa_status(&w);
+    for (int i = 0; i < COUNT(action); ++i) if (i != WHATSAPP || w.link == WA_LINKED) offered[n++] = i;
     who = *c;
-    actions = (struct ui_list){ .count = COUNT(action) };
+    actions = (struct ui_list){ .count = n };
     page = PERSON;
 }
 
@@ -272,9 +278,10 @@ static enum app_action person_key(enum handset_key k, int64_t now)
     if (k == HS_BACK || k == HS_LEFT || k == HS_LEFT_SOFT) return leave_person();
     if (ui_list_key(&actions, k)) return APP_DRAW;
     // Not with Right: pressing it twice in the list would make a call.
-    int chosen = k == HS_CALL ? CALL : k == HS_OK ? actions.selected : -1;
+    int chosen = k == HS_CALL ? CALL : k == HS_OK ? offered[actions.selected] : -1;
     if (chosen == CALL) calls_dial(who.number, now);
     else if (chosen == MESSAGE) app_show("messages", who.number);
+    else if (chosen == WHATSAPP) app_show("whatsapp", who.number);
     else if (chosen == CHANGE) edit(&who);
     else if (chosen == DELETE) page = REMOVE;
     else return APP_IGNORED;
@@ -300,12 +307,12 @@ static enum app_action key(enum handset_key k, int64_t now)
 static void action_row(int i, struct ui_row *out, void *ctx)
 {
     (void)ctx;
-    out->text = T(action[i]);
+    out->text = T(action[offered[i]]);
 }
 
 static void person_draw(void)
 {
-    int step = setting(SET_large_text) ? 43 : 37, top = UI_BOTTOM - COUNT(action)*step;
+    int step = setting(SET_large_text) ? 43 : 37, top = UI_BOTTOM - actions.count*step;
     phone_contact(who.id, &who); // Somebody else may have changed it
     ui_title(who.name);
     ui_text(UI_PAD, UI_TOP + (top - UI_TOP - ui_height(UI_BOLD))/2, UI_W - 2*UI_PAD, UI_LEFT, UI_BOLD, UI_INK, calls_number(who.number));

@@ -720,7 +720,8 @@ int wa_wait(struct pollfd *peer, int timeout, int64_t now)
     return lively && f.status.online == WA_ONLINE && (timeout < 0 || timeout > 200) ? 200 : timeout;
 }
 void wa_start(void) {}
-void wa_front(bool shown, bool wifi) { (void)shown, (void)wifi; }
+void wa_front(bool shown, bool lit, bool wifi) { (void)shown, (void)lit, (void)wifi; }
+bool wa_awake(int64_t *look_at) { *look_at = 0; return false; }
 void wa_close(void) {}
 
 void fake_wa_word(const char *word)
@@ -758,7 +759,7 @@ void fake_wa_start(int64_t now)
     f.status.loading = -1;
     copy(f.status.name, WA_NAME, "Robin");
     copy(f.status.number, WA_NUMBER, "07700 900811");
-    f.choices[WA_STAY] = 0; f.choices[WA_RECEIPTS] = f.choices[WA_LOAD] = f.choices[WA_GROUPS] = 1;
+    f.choices[WA_STAY] = f.choices[WA_RECEIPTS] = f.choices[WA_LOAD] = f.choices[WA_GROUPS] = 1;
     static const char *const names[][2] = { { "Mum", "020 7946 0112" }, { "Sunday football", NULL }, { "Alex Morgan", "07700 900142" },
         { "Flat 4B", NULL }, { "Jamie Chen", "07700 900317" }, { "Riley Park", "07700 900468" }, { "Sam Okafor", "07700 900555" },
         { "Élodie Martin", "07700 900623" }, { "Book club", NULL } };

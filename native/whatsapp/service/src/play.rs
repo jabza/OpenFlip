@@ -40,7 +40,6 @@ struct Scale { width: c_int, height: c_int, left: f64, top: f64, across: f64, do
 enum Film {}
 enum Scaler {}
 unsafe extern "C" {
-    fn film_there() -> bool;
     fn film_open(width: c_int, height: c_int) -> *mut Film;
     fn film_close(f: *mut Film);
     fn film_room(f: *mut Film) -> bool;
@@ -136,7 +135,6 @@ struct Sight { film: Index, next: usize, chip: Box<dyn Chip> }
 pub struct Player { ask: Sender<Ask>, pub film: bool }
 type OpenChip = fn(i32, i32) -> Option<Box<dyn Chip>>;
 pub fn venus(w: i32, h: i32) -> Option<Box<dyn Chip>> { Venus::open(w, h).map(|v| Box::new(v) as Box<dyn Chip>) }
-pub fn has_chip() -> bool { unsafe { film_there() } }
 
 fn ms(base: TimeBase, t: symphonia::core::units::Timestamp) -> i64 { base.calc_time_saturating(t).as_millis() as i64 }
 

@@ -5,6 +5,8 @@
 #include "ui.h"
 #include "whatsapp/whatsapp.h"
 
+bool whatsapp_film(void);                      // One plays, so the screen stays on
+
 // whatsapp-chat.c draws one chat. Its last row is the field for a new message.
 // The chosen row moves with Up and Down and keeps its place while others come and go.
 void chat_open(int64_t chat, int64_t message); // At this message, or 0 for what is new

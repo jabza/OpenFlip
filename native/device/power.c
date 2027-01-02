@@ -78,6 +78,8 @@ static int adopt(struct device *d, int fd, const char *why)
     return rc;
 }
 
+bool power_held(void) { return hold_count > 0; }
+
 int power_inhibit(struct device *d, const char *why)
 {
     int ends[2];

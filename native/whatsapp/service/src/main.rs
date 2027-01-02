@@ -7,6 +7,7 @@ mod app;
 mod film;
 mod net;
 mod number;
+mod pace;
 mod picture;
 mod play;
 mod read;

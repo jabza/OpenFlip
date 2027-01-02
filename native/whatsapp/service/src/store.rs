@@ -56,15 +56,15 @@ pub struct New {
 
 pub struct Message {
     pub id: i64, pub chat: i64, pub jid: String, pub wid: String, pub sender: String, pub at: i64,
-    pub kind: Kind, pub state: State, pub text: String, pub file: i64, pub proto: Vec<u8>, pub starred: bool,
+    pub kind: Kind, pub state: State, pub text: String, pub file: i64, pub proto: Vec<u8>,
     pub address: String, pub quote: Option<String>, pub name: String, pub seconds: i64,
     pub width: i64, pub height: i64,
 }
 
 #[derive(Default, Clone, Debug)]
 pub struct Chat {
-    pub id: i64, pub jid: String, pub group: bool, pub archived: bool, pub pinned: bool, pub muted: i64,
-    pub unread: i64, pub vanish: i64, pub number: String, pub title: String, pub blocked: bool, pub address: String,
+    pub id: i64, pub jid: String, pub group: bool, pub archived: bool, pub muted: i64,
+    pub unread: i64, pub vanish: i64, pub title: String, pub blocked: bool, pub address: String,
 }
 
 pub struct Store { db: Connection }
@@ -104,17 +104,17 @@ CREATE TRIGGER message_gone AFTER DELETE ON message BEGIN
 END;
 ";
 
-const CHAT: &str = "SELECT c.id, c.jid, c.grp, c.archived, c.pinned, c.muted, c.unread, c.vanish, coalesce(p.number, ''), c.blocked,
+const CHAT: &str = "SELECT c.id, c.jid, c.grp, c.archived, c.muted, c.unread, c.vanish, c.blocked,
   CASE WHEN c.grp THEN c.name WHEN p.name <> '' THEN p.name WHEN p.push <> '' THEN p.push ELSE coalesce(p.number, c.name) END,
   CASE WHEN c.address <> '' THEN c.address ELSE c.jid END
   FROM chat c LEFT JOIN person p ON p.jid = c.jid ";
 
 fn chat_of(r: &Row) -> Result<Chat> {
-    Ok(Chat { id: r.get(0)?, jid: r.get(1)?, group: r.get(2)?, archived: r.get(3)?, pinned: r.get::<_, i64>(4)? != 0, muted: r.get(5)?,
-              unread: r.get(6)?, vanish: r.get(7)?, number: r.get(8)?, blocked: r.get(9)?, title: r.get(10)?, address: r.get(11)? })
+    Ok(Chat { id: r.get(0)?, jid: r.get(1)?, group: r.get(2)?, archived: r.get(3)?, muted: r.get(4)?,
+              unread: r.get(5)?, vanish: r.get(6)?, blocked: r.get(7)?, title: r.get(8)?, address: r.get(9)? })
 }
 
-const MESSAGE: &str = "SELECT m.id, m.chat, c.jid, m.wid, m.sender, m.at, m.kind, m.state, m.text, m.file, m.proto, m.starred,
+const MESSAGE: &str = "SELECT m.id, m.chat, c.jid, m.wid, m.sender, m.at, m.kind, m.state, m.text, m.file, m.proto,
   m.address, m.quote, m.name, m.seconds, m.width, m.height
   FROM message m JOIN chat c ON c.id = m.chat ";
 
@@ -122,8 +122,8 @@ fn message_of(r: &Row) -> Result<Message> {
     let state = [State::Received, State::Sending, State::Sent, State::Delivered, State::Read, State::Failed];
     Ok(Message { id: r.get(0)?, chat: r.get(1)?, jid: r.get(2)?, wid: r.get(3)?, sender: r.get(4)?, at: r.get(5)?,
                  kind: Kind::of(r.get(6)?), state: state.get(r.get::<_, i64>(7)? as usize).copied().unwrap_or_default(),
-                 text: r.get(8)?, file: r.get(9)?, proto: r.get::<_, Option<Vec<u8>>>(10)?.unwrap_or_default(), starred: r.get(11)?,
-                 address: r.get(12)?, quote: r.get(13)?, name: r.get(14)?, seconds: r.get(15)?, width: r.get(16)?, height: r.get(17)? })
+                 text: r.get(8)?, file: r.get(9)?, proto: r.get::<_, Option<Vec<u8>>>(10)?.unwrap_or_default(),
+                 address: r.get(11)?, quote: r.get(12)?, name: r.get(13)?, seconds: r.get(14)?, width: r.get(15)?, height: r.get(16)? })
 }
 
 pub fn is_group(jid: &str) -> bool { jid.ends_with("@g.us") }

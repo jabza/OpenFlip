@@ -149,7 +149,7 @@ bool choices_key(enum handset_key k, int64_t now)
 static void choice_row(int i, struct ui_row *out, void *ctx)
 {
     const struct wa_status *s = ctx;
-    static const char *const stays[] = { N_("Always"), N_("Every 15 minutes"), N_("Only while it's open") };
+    static const char *const stays[] = { N_("Always. Uses more battery"), N_("Every 15 minutes"), N_("Only while it's open") };
     static const char *const loads[] = { N_("Always"), N_("On Wi-Fi"), N_("When I ask") };
     static char size[16];
     switch (i) {
