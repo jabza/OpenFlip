@@ -1100,6 +1100,7 @@ static void check_web(void)
         CHECK(*web_got() == 'v' && *web_got() == 'z' && !strcmp(web_got(), "o" UBER_IN));
         // The site may check the browser first. A clock shows that it goes on, and Back doesn't end it.
         CHECK(web_say("c1", now) == WEB_SCREEN && web_paint(1, WEB_PAGE_H, now) == WEB_SCREEN && os_next(&s, now) == now + 1000 && *web_got() == 'g');
+        CHECK(web_say("c1", now) == WEB_SAME);      // each page of a check says so
         CHECK(web_say("h1", now) == WEB_SCREEN && KEY(HS_BACK) && web_intent(&s).open && !web_intent(&s).shown && KEY(HS_OK) && web_intent(&s).shown && !*web_got());
         CHECK(web_say("h0", now) == WEB_SCREEN && web_say("c0", now) == WEB_SCREEN && os_next(&s, now) != now + 1000 && web_say("c0", now) == WEB_SAME);
         // Once somebody is, the row is gone, and the page that finds rides is the early one.
