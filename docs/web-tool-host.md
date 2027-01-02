@@ -164,12 +164,14 @@ A site sees what any WebKit on a Linux phone shows it, and nothing that is only 
 
 | What | What it says |
 | --- | --- |
-| The browser's name | WebKit's own for a phone, unchanged: `Mozilla/5.0 (Linux; like Android 4.4) AppleWebKit/605.1.15 (KHTML, like Gecko) Version/60.5 Mobile Safari/605.1.15`. `CHASSIS=handset` in [machine-info](../board/armv7/overlay/etc/machine-info) tells WebKit that it runs on a phone. WebKit uses another name for a few sites that it knows to turn this one away, as it does everywhere. |
+| The browser's name | WebKit's own for a phone, unchanged: `Mozilla/5.0 (Linux; like Android 4.4) AppleWebKit/605.1.15 (KHTML, like Gecko) Version/60.5 Mobile Safari/605.1.15`. `CHASSIS=handset` in [machine-info](../board/armv7/overlay/etc/machine-info) tells WebKit that it runs on a phone. WebKit uses another name for a few sites that it knows to turn this one away, as it does everywhere. Uber's rides get a name with `X11; Linux armv7l` in the brackets, see below. |
 | The language | The one in Settings, and English after it. English is `en-GB`, or `en-US` if the clock shows an American city. |
 | The time zone | The city of the clock, as `Europe/London`. So times on a page are those of the phone. |
 | The screen | 320 x 427, which is this screen in a page's own pixels. |
 
 For a while the host sent a name of its own with `armv7l` in it, and we know of no other browser that does. With WebKit's name for a PC, YouTube and Bing send their large pages, and Facebook and PayPal an error. That was 50 addresses, each asked once with all three names from a PC in January 2027. Google's search and sign-in page opened with the phone's name. The time zone was always UTC before, the language American English, and the screen 240 x 292 although the page itself is 320 wide.
+
+Uber reads "Android 4.4" in that name and sends the page for browsers of 2013. That is 11 MB of script instead of 7, and on a PC it took 30 MB more at its peak. So the pages under `m.uber.com/go/` get the name that WebKit has on any other Linux, with "Mobile" in it as before. The sign-in at `auth.uber.com` keeps the phone's. Of 24 sites asked with both names in January 2027, only YouTube and Netflix made another difference, and YouTube sent its page for large screens to the other one. So everybody else gets WebKit's own.
 
 The host doesn't work around a site that asks for a captcha or refuses to sign in.
 
