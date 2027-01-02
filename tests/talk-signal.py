@@ -337,6 +337,26 @@ def by_number(t):
     assert m['kind'] == 'ACI' and m['sealed'], m
 
 
+def puzzle(t):
+    """Signal wants to know whether a person writes, before the phone may write to somebody new. What was written waits for that."""
+    di = t.do('person', name='Di')
+    t.do('meet', who=4)
+    t.do('text', who=4, text='Who is this?', at=t.now(), key=False)
+    chat = t.chat('s:' + di['aci'])
+    t.do('limit', who=4)
+    t.say('send', chat, 0, 'I am no robot')
+    t.account('The puzzle', link=IN, step=1)
+    t.said.first(lambda w: w[:2] == ['event', '4'], 'The owner hears of it')
+    t.say('send', chat, 0, 'Nor was I ever')
+    t.say('answer', SIGNAL, 1, 'signalcaptcha://signal-hcaptcha.x.challenge.wrong')
+    t.account('A wrong answer', link=IN, step=1, trouble=4)
+    assert [r[0] for r in t.rows("SELECT state FROM message WHERE text IN ('I am no robot', 'Nor was I ever')")] == [1, 1]
+    t.say('answer', SIGNAL, 1, 'signalcaptcha://signal-hcaptcha.x.challenge.right')
+    for text in 'I am no robot', 'Nor was I ever': t.hears('message', 4, text, body=text)
+    t.until("SELECT count(*) FROM message WHERE text IN ('I am no robot', 'Nor was I ever') AND state = 2", want=[(2,)])
+    assert t.said.all[-1][0] != 'account' or t.said.all[-1][5] == '0'
+
+
 def leave(t):
     t.say('sign-out', SIGNAL)
     t.account('Out', link=1)
@@ -347,7 +367,7 @@ def leave(t):
     assert not os.path.exists(t.dir + '/talk/signal')
 
 
-PARTS = [join, meet, words, doings, files, groups, trouble, stranger, by_number, leave]
+PARTS = [join, meet, words, doings, files, groups, trouble, stranger, by_number, puzzle, leave]
 
 
 def main():

@@ -49,7 +49,8 @@ enum talk_trouble {
 // What is needed from the owner next, while joining
 enum talk_step {
     TALK_BUSY,       // Nothing
-    TALK_HUMAN,      // The page at TALK_PUZZLE, solved in the Browser. What it opens then is the answer
+    TALK_HUMAN,      // The page at TALK_PUZZLE, solved in the Browser. What it opens then is the answer.
+                     // In an account that's in use, messages to somebody new wait for it, and it's at TALK_PUZZLE_AGAIN.
     TALK_CODE,       // hint says where it went, if that's an address
     TALK_LOCK_PIN,   // That guards a Signal number
     TALK_PASSWORD,   // Of a Telegram account. hint may say what it is
@@ -58,6 +59,7 @@ enum talk_step {
 };
 enum talk_way { TALK_NO_WAY, TALK_BY_TEXT, TALK_BY_CALL, TALK_BY_APP, TALK_BY_EMAIL }; // How a code comes
 #define TALK_PUZZLE "https://signalcaptchas.org/registration/generate.html"
+#define TALK_PUZZLE_AGAIN "https://signalcaptchas.org/challenge/generate.html"
 struct talk_account {
     enum talk_link link;
     enum talk_online online;
@@ -312,7 +314,7 @@ void talk_tidy(void); // Deletes pictures and sounds from this phone. They can b
 
 // Something that deserves a sound and a notice. False when there is nothing new.
 struct talk_event {
-    enum { TALK_ARRIVED, TALK_NOT_SENT, TALK_MISSED, TALK_SIGNED_OUT } kind;
+    enum { TALK_ARRIVED, TALK_NOT_SENT, TALK_MISSED, TALK_SIGNED_OUT, TALK_ASKS } kind; // The last one: TALK_HUMAN is the step
     int64_t chat;
     enum talk_net net;
     char name[TALK_NAME], who[TALK_NAME]; // The chat's, and in a group who wrote

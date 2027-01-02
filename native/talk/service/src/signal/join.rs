@@ -21,6 +21,9 @@ pub enum Typed { Answer(Step, String), OtherWay }
 
 const PATIENCE: Duration = Duration::from_secs(40);
 
+/// The part of an answer that Signal's puzzle gives which the server wants
+pub fn bare(solved: &str) -> &str { solved.strip_prefix("signalcaptcha://").unwrap_or(solved) }
+
 /// What to tell the owner when something doesn't work
 pub fn trouble(e: &ServiceError) -> Trouble {
     use ServiceError::*;
@@ -77,7 +80,7 @@ async fn go(s: &Rc<Signal>, number: &str, typed: &mut UnboundedReceiver<Typed>) 
         if session.requested_information.is_empty() { return Err(Trouble::TooOften); }
         step(Joining { step: Step::Human, trouble: wrong, ..Joining::default() });
         let solved = answer(typed, Step::Human).await?.unwrap_or_default();
-        let token = solved.strip_prefix("signalcaptcha://").unwrap_or(&solved);
+        let token = bare(&solved);
         let id = session.id.clone();
         wrong = match soon(net.ws().await.map_err(fail)?.patch_verification_session(&id, None, None, None, Some(token), None)).await {
             Ok(next) => { session = next; Trouble::Wrong }

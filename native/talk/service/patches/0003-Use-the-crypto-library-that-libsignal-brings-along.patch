@@ -1,0 +1,47 @@
+From 0000000000000000000000000000000000000000 Mon Sep 17 00:00:00 2001
+From: Claude <noreply@anthropic.com>
+Date: Sat, 2 Jan 2027 15:17:59 +0000
+Subject: [PATCH] Use the crypto library that libsignal brings along
+
+libsignal-net already has rustls with ring, so aws-lc came as a second one. It
+needs CMake, and takes room on a phone.
+---
+ Cargo.toml              | 4 ++--
+ src/push_service/mod.rs | 4 ++--
+ 2 files changed, 4 insertions(+), 4 deletions(-)
+
+diff --git a/Cargo.toml b/Cargo.toml
+index 76f5459..46f0a02 100644
+--- a/Cargo.toml
++++ b/Cargo.toml
+@@ -54,11 +54,11 @@ reqwest = { version = "0.13", default-features = false, features = [
+   "rustls-no-provider",
+   "stream",
+ ] }
+-rustls = { version = "0.23", default-features = false, features = ["aws-lc-rs"] }
++rustls = { version = "0.23", default-features = false, features = ["ring"] }
+ reqwest-websocket = { version = "0.6.0", features = ["json"] }
+ tonic = { version = "0.14", default-features = false, features = [
+   "transport",
+-  "tls-aws-lc",
++  "tls-ring",
+ ] }
+ 
+ tracing = { version = "0.1", features = ["log"] }
+diff --git a/src/push_service/mod.rs b/src/push_service/mod.rs
+index d147d5d..c7b3013 100644
+--- a/src/push_service/mod.rs
++++ b/src/push_service/mod.rs
+@@ -86,10 +86,10 @@ impl PushService {
+     ) -> Self {
+         let cfg: ServiceConfiguration = env.into();
+ 
+-        // Use the aws-lc-rs provider except if the application already installed one.
++        // Use the ring provider except if the application already installed one.
+         if rustls::crypto::CryptoProvider::get_default().is_none() {
+             let _ =
+-                rustls::crypto::aws_lc_rs::default_provider().install_default();
++                rustls::crypto::ring::default_provider().install_default();
+         }
+ 
+         let client = reqwest::ClientBuilder::new()

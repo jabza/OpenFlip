@@ -1,7 +1,7 @@
 From 0000000000000000000000000000000000000000 Mon Sep 17 00:00:00 2001
 From: Claude <noreply@anthropic.com>
 Date: Sat, 2 Jan 2027 15:12:16 +0000
-Subject: [PATCH 2/2] Let a test name its own server
+Subject: [PATCH] Let a test name its own server
 
 ---
  src/configuration.rs | 15 +++++++++++----

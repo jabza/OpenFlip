@@ -508,6 +508,23 @@ static void joining(struct phone *s)
     CHECK(account(TALK_SIGNAL).link == TALK_IN);
     frame(s, "chats", now);
 
+    // Later Signal asks again, before a message goes to somebody new. It can wait, and comes when Messages is opened again.
+    keys(s, "e");
+    fake_talk_word("asks");
+    now = wait_ms(s, now, 100);
+    CHECK(notice_count());
+    start(s);
+    frame(s, "chats-asks", now);
+    keys(s, "b");
+    frame(s, "chats", now);
+    start(s);
+    keys(s, "o");
+    CHECK(s->app[0] == &web_app && account(TALK_SIGNAL).link == TALK_IN);
+    web_app_message(answer, sizeof answer - 1, now);
+    now = wait_ms(s, now, 100);
+    CHECK(s->app[0] == &messages_app && account(TALK_SIGNAL).link == TALK_IN && !notice_count());
+    frame(s, "chats", now);
+
     // Telegram from the settings: a code that may be wrong, another way, and a password
     fake_talk_link(TALK_TELEGRAM, TALK_OUT, TALK_FINE);
     start(s);

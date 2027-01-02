@@ -13,7 +13,7 @@ mod line;
 mod people;
 mod tell;
 
-use crate::net::{Ask, Online, Said, Trouble, Voice};
+use crate::net::{Ask, Online, Said, Step, Trouble, Voice};
 use futures::FutureExt;
 use keys::Keys;
 use libsignal_service::configuration::{ServiceCredentials, SignalServers};
@@ -56,6 +56,8 @@ struct Signal {
     receipts: RefCell<HashMap<String, Vec<u64>>>,
     met: RefCell<HashSet<String>>,
     resets: RefCell<VecDeque<i64>>,
+    puzzle: RefCell<Option<(String, String)>>,           // To whom a message only goes once it is solved, and what Signal calls it
+    solved_at: Cell<Option<std::time::Instant>>,
     files: tokio::sync::Semaphore,                       // One at a time is in memory
 }
 
@@ -120,7 +122,11 @@ async fn run(dir: PathBuf, voice: Voice, mut asked: mpsc::UnboundedReceiver<Ask>
                 let (to, typed) = mpsc::unbounded_channel();
                 if let Some((_, old)) = joining.replace((to, spawn_local(join::join(s, number, typed)))) { old.abort(); }
             }
-            Ask::Answer(step, words) => if let Some((to, _)) = &joining { let _ = to.send(join::Typed::Answer(step, words)); },
+            Ask::Answer(step, words) => match &joining {
+                Some((to, _)) => { let _ = to.send(join::Typed::Answer(step, words)); }
+                None if step == Step::Human => { spawn_local(async move { s.solved(&words).await }); }
+                None => {}
+            },
             Ask::OtherWay => if let Some((to, _)) = &joining { let _ = to.send(join::Typed::OtherWay); },
             Ask::Leave => {
                 if let Some((_, task)) = joining.take() { task.abort(); }
@@ -151,7 +157,7 @@ impl Signal {
         Ok(Signal {
             numbers: keys.of_number(), keys, voice, lock: SessionLock::default(), me: RefCell::new(me), line: RefCell::new(None), want: Cell::new(false), nudge: Notify::new(), last: Cell::new(0),
             room: std::sync::Arc::new(tokio::sync::Semaphore::new(line::AT_ONCE)), order: RefCell::default(), reached: RefCell::default(), asked: RefCell::default(), ask: Notify::new(), receipts: RefCell::default(),
-            met: RefCell::default(), resets: RefCell::default(), files: tokio::sync::Semaphore::new(1),
+            met: RefCell::default(), resets: RefCell::default(), puzzle: RefCell::default(), solved_at: Cell::default(), files: tokio::sync::Semaphore::new(1),
         })
     }
     fn me(&self) -> Option<Rc<Me>> { self.me.borrow().clone() }

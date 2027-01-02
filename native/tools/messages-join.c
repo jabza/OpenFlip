@@ -4,6 +4,7 @@
 #include "calls.h"
 #include "lang.h"
 #include "messages.h"
+#include "notices.h"
 #include "text.h"
 #include "ui.h"
 #include "web/app.h"
@@ -11,7 +12,7 @@
 #include <string.h>
 
 enum { ROW_MS = 1000 };
-static enum { WHICH, NUMBER, STEPS } page;
+static enum { WHICH, NUMBER, STEPS, PUZZLE } page; // PUZZLE: in an account that's in use
 static enum talk_net net;
 static bool alone;               // Only this network is asked about, and Back leaves
 static enum talk_step step;        // The one that the field is for
@@ -60,10 +61,20 @@ void join_one(enum talk_net which)
     if (page != STEPS) ask_number(which);
 }
 
+bool join_asks(void)
+{
+    struct talk_account a;
+    talk_account(TALK_SIGNAL, &a);
+    return a.link == TALK_IN && a.step == TALK_HUMAN;
+}
+void join_puzzle(void) { page = PUZZLE; net = TALK_SIGNAL; }
+bool join_puzzling(void) { return page == PUZZLE; }
+
 // The Browser has the answer to the puzzle.
 static void solved(const char *answer)
 {
     talk_answer(TALK_SIGNAL, TALK_HUMAN, answer);
+    notice_clear("asks");
     net = TALK_SIGNAL;
     page = STEPS;
     step = TALK_BUSY;
@@ -74,7 +85,7 @@ bool join_done(void)
 {
     struct talk_account a;
     talk_account(net, &a);
-    return page == STEPS && a.link == TALK_IN;
+    return page == PUZZLE ? !join_asks() : page == STEPS && a.link == TALK_IN;
 }
 
 static bool numeric(enum talk_step s) { return s == TALK_CODE || s == TALK_LOCK_PIN; }
@@ -107,7 +118,7 @@ static bool typed(void)
 
 static enum join_did back(void)
 {
-    if (page == WHICH || (alone && page == NUMBER)) return JOIN_LEAVES;
+    if (page == WHICH || page == PUZZLE || (alone && page == NUMBER)) return JOIN_LEAVES;
     if (page == STEPS) {
         talk_join_stop(net);
         ask_number(net);
@@ -155,8 +166,8 @@ enum join_did join_key(enum handset_key k, int64_t now)
         ask_number(nets.selected);
         return JOIN_STAYS;
     }
-    if (k != HS_OK || step != TALK_HUMAN) return JOIN_IGNORES;
-    web_app_visit(TALK_PUZZLE, solved);
+    if (k != HS_OK || (page == STEPS && step != TALK_HUMAN)) return JOIN_IGNORES;
+    web_app_visit(page == PUZZLE ? TALK_PUZZLE_AGAIN : TALK_PUZZLE, solved);
     return JOIN_STAYS;
 }
 
@@ -237,6 +248,14 @@ static void draw_code(const struct talk_account *a)
     field(UI_TOP + 12, T("The code"), a, help, *again ? again : NULL);
 }
 
+static void draw_puzzle(const struct talk_account *a)
+{
+    ui_empty(UI_ICON_PERSON, "Are you a person?", trouble(a) ? trouble(a) : page == PUZZLE ?
+             T("Signal wants to be sure before your message goes out. A puzzle opens in the Browser. Solve it, and it leads back here.") :
+             T("Signal wants to be sure. A puzzle opens in the Browser. Solve it, and it leads back here."));
+    ui_keys(NULL, "Open", NULL);
+}
+
 static void draw_step(const struct talk_account *a)
 {
     char help[TALK_HINT + 64];
@@ -245,10 +264,7 @@ static void draw_step(const struct talk_account *a)
         ui_empty(chat_net_icon(net), "One moment", NULL);
         ui_keys(NULL, NULL, NULL);
         break;
-    case TALK_HUMAN:
-        ui_empty(UI_ICON_PERSON, "Are you a person?", trouble(a) ? trouble(a) : T("Signal wants to be sure. A puzzle opens in the Browser. Solve it, and it leads back here."));
-        ui_keys(NULL, "Open", NULL);
-        break;
+    case TALK_HUMAN: draw_puzzle(a); break;
     case TALK_CODE: draw_code(a); break;
     case TALK_LOCK_PIN: field(UI_TOP + 12, T("Your Signal PIN"), a, T("It guards this number. You chose it when you joined Signal."), NULL); break;
     case TALK_PASSWORD:
@@ -272,6 +288,7 @@ void join_draw(int64_t now)
         ui_keys(NULL, NULL, NULL);
     } else if (page == WHICH) draw_which();
     else if (page == NUMBER) draw_number(&a);
+    else if (page == PUZZLE) draw_puzzle(&a);
     else draw_step(&a);
 }
 

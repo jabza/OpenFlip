@@ -44,6 +44,9 @@ void join_open(void);                          // To choose one, or where it was
 void join_one(enum talk_net net);
 enum join_did { JOIN_STAYS, JOIN_LEAVES, JOIN_IGNORES };
 bool join_done(void);                          // It worked
+bool join_asks(void);                          // Signal wants a puzzle solved before messages go on
+void join_puzzle(void);                        // Shows that
+bool join_puzzling(void);
 enum join_did join_key(enum handset_key key, int64_t now);
 void join_draw(int64_t now);
 int64_t join_next(int64_t now);

@@ -1,8 +1,8 @@
 From 0000000000000000000000000000000000000000 Mon Sep 17 00:00:00 2001
 From: Claude <noreply@anthropic.com>
 Date: Sat, 2 Jan 2027 15:12:16 +0000
-Subject: [PATCH 1/2] Send and read the address in a PNI signature as Signal's
- apps do
+Subject: [PATCH] Send and read the address in a PNI signature as Signal's apps
+ do
 
 They put the bare UUID there. With the byte for its kind in front, nobody can read it,
 and nothing that they send is ever verified.

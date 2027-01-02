@@ -130,6 +130,8 @@ pub enum Said {
     Out(Trouble),
     Online(Online),
     Trouble(Trouble),
+    /// Whether it waits for the owner to solve its puzzle, and sends nothing until then
+    Asks(bool),
     /// All that was missed is there.
     CaughtUp,
     Loading(i64),

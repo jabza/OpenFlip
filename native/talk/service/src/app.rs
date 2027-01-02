@@ -38,6 +38,7 @@ pub const DEFAULTS: [i64; 4] = [pace::SOMETIMES, 1, 1, 1];
 
 const TYPING: Duration = Duration::from_secs(15);
 const TRIES: i64 = 4;
+const ASKED: Duration = Duration::from_secs(3600); // The puzzle may no longer be needed then.
 const READ_AT_ONCE: usize = 100;
 
 // enum talk_search
@@ -55,15 +56,23 @@ struct Account {
     paused: bool, caught_up: bool,
     sending: HashSet<i64>,
     doing: Option<i64>,
-    again: Instant,            // when to go on with what waits
+    again: Instant, misses: u32, // when to go on with what waits, and how often that went wrong
+    asks: bool,                // for a puzzle to be solved
 }
 impl Account {
     fn new(net: Net, signed_in: bool) -> Account {
         let now = Instant::now();
         Account { net, line: None, turn: 0, stopping: false, next: None, link: if signed_in { Link::In } else { Link::Out }, online: Online::Offline, trouble: Trouble::Fine,
                   joining: Joining::default(), until: now, loading: -1, key: String::new(), name: String::new(), number: String::new(), paused: false, caught_up: false,
-                  sending: HashSet::new(), doing: None, again: now }
+                  sending: HashSet::new(), doing: None, again: now, misses: 0, asks: false }
     }
+    /// Something didn't get through. It's tried again soon, and then ever less often.
+    fn later(&mut self) {
+        let wait = if self.asks { ASKED } else { Duration::from_secs(5 << self.misses.min(6)) };
+        self.again = Instant::now() + wait;
+        self.misses += 1;
+    }
+    fn now(&mut self) { (self.again, self.misses) = (Instant::now(), 0); }
     fn ask(&self, ask: Ask) -> bool { self.line.as_ref().is_some_and(|l| l.send(ask).is_ok()) }
     fn ready(&self) -> bool { self.link == Link::In && self.online == Online::Online && self.line.is_some() && !self.stopping }
 }
@@ -333,10 +342,19 @@ impl App {
                 let a = self.account_mut(net);
                 if a.online == online { return Ok(()); }
                 a.online = online;
-                if online == Online::Online { (a.trouble, a.again) = (Trouble::Fine, Instant::now()); } else { a.caught_up = false; }
+                if online == Online::Online { a.trouble = Trouble::Fine; a.now(); } else { a.caught_up = false; }
                 self.say_account(net);
             }
             Said::Trouble(t) => { self.account_mut(net).trouble = t; self.say_account(net); }
+            Said::Asks(asks) => {
+                let a = self.account_mut(net);
+                if a.link != Link::In { return Ok(()); }
+                let new = asks && !a.asks;
+                (a.asks, a.joining.step) = (asks, if asks { Step::Human } else { Step::Busy });
+                if asks { a.later(); } else { a.trouble = Trouble::Fine; a.now(); }
+                self.say_account(net);
+                if new { self.shell.say(&format!("event\n4\n0\n0\n{}", net as u8)); }
+            }
             Said::CaughtUp => {
                 self.account_mut(net).caught_up = true;
                 if self.accounts.iter().all(|a| a.link != Link::In || a.caught_up) { self.pace.caught_up(Instant::now()); }
@@ -351,13 +369,15 @@ impl App {
                 if self.open == id { self.come(id)?; }
             },
             Said::Sent { chat, was, wid, order, at, source } => if let Some(m) = self.target(net, &chat, &was, Some(""))? {
-                self.account_mut(net).sending.remove(&m.id);
+                let a = self.account_mut(net);
+                a.sending.remove(&m.id);
+                a.misses = 0;
                 self.store.sent(m.id, &wid, order, at, &source)?;
             },
             Said::NotSent { chat, wid, again } => if let Some(m) = self.target(net, &chat, &wid, Some(""))? {
                 let a = self.account_mut(net);
                 a.sending.remove(&m.id);
-                a.again = Instant::now() + Duration::from_secs(5);
+                a.later();
                 if !again { self.failed(m.id)?; }
             },
             Said::Took { id, wid } => self.store.called(id, &wid)?,
@@ -473,7 +493,7 @@ impl App {
                 Some(number) => self.join(net(), &format!("+{number}")),
                 None => if self.account(net()).link != Link::In { self.account_mut(net()).trouble = Trouble::Wrong; self.say_account(net()); },
             },
-            "answer" => if self.account(net()).link == Link::Joining {
+            "answer" => if self.account(net()).link == Link::Joining || self.account(net()).asks {
                 let a = self.account_mut(net());
                 (a.joining.step, a.trouble) = (Step::Busy, Trouble::Fine);
                 a.ask(Ask::Answer(Step::from(n(1)), tail(2)));
@@ -509,7 +529,7 @@ impl App {
                 // Under a new name, since the network may know the old one.
                 let wid = self.new_wid(Net::of(&m.key));
                 self.store.called(m.id, &wid)?;
-                self.account_mut(Net::of(&m.key)).again = Instant::now();
+                self.account_mut(Net::of(&m.key)).now();
             },
             "edit" => if let Some(m) = self.store.message(n(0))?.filter(|m| m.sender.is_empty()) {
                 let net = Net::of(&m.key);
@@ -534,7 +554,7 @@ impl App {
                 self.store.vote(m.id, "", n(1), now_ms())?;
                 self.todo(Job::Vote { target: self.at(&m), options: (0..12).filter(|i| n(1) >> i & 1 != 0).collect() })?;
             },
-            "choose" => { self.store.choose(n(0), n(1))?; for a in &mut self.accounts { a.again = Instant::now(); } }
+            "choose" => { self.store.choose(n(0), n(1))?; for a in &mut self.accounts { a.now(); } }
             "tidy" => { let unsent = self.store.unsent()?; self.media.tidy(&unsent); self.store.files_gone()?; self.full = false; self.status(); }
             _ => self.media_command(word, rest, file)?,
         }
@@ -544,7 +564,7 @@ impl App {
     fn at(&self, m: &Message) -> Ref { Ref { chat: m.key.clone(), wid: m.wid.clone(), sender: m.sender.clone(), at: m.at } }
     fn todo(&mut self, job: Job) -> Db<()> {
         let net = Net::of(job.chat());
-        self.account_mut(net).again = Instant::now();
+        self.account_mut(net).now();
         match serde_json::to_string(&job) { Ok(words) => self.store.todo(net, &words), Err(e) => { log::error!("{e}"); Ok(()) } }
     }
 
@@ -655,7 +675,7 @@ impl App {
         }
         self.told = None;
         let id = self.store.add(chat, &n)?;
-        self.account_mut(net).again = Instant::now();
+        self.account_mut(net).now();
         // Writing to an archived chat brings it back.
         if c.archived { self.mark(chat, "archive", false)?; }
         Ok(id)
@@ -730,11 +750,11 @@ impl App {
         Ok(())
     }
     fn did(&mut self, net: Net, id: i64, done: bool) -> Db<()> {
-        let online = self.account(net).ready();
         let a = self.account_mut(net);
+        let online = a.ready() && !a.asks;
         if a.doing == Some(id) { a.doing = None; }
-        if done { return self.store.done(id); }
-        a.again = Instant::now() + Duration::from_secs(5);
+        if done { a.misses = 0; return self.store.done(id); }
+        a.later();
         if online { self.store.tried(id) } else { Ok(()) }
     }
 

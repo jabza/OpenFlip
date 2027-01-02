@@ -1,8 +1,9 @@
 //! What the owner sends, and how it gets to everybody that it's for
-use super::{Signal, files, hear::LONG, key, time, whom};
-use crate::net::{Job, Mark, Out, Ref, Said};
+use super::{Signal, files, hear::LONG, join, key, time, whom};
+use crate::net::{Job, Mark, Out, Ref, Said, Trouble};
 use crate::store::{Kind, Quote};
 use futures::StreamExt;
+use libsignal_service::AccountManager;
 use libsignal_service::content::ContentBody;
 use libsignal_service::proto::data_message::{self, Contact, Delete, Flags, PollVote, Reaction, contact, quote};
 use libsignal_service::proto::{DataMessage, EditMessage, receipt_message};
@@ -14,7 +15,7 @@ use prost::Message;
 use rusqlite::params;
 use std::collections::HashSet;
 use std::rc::Rc;
-use std::time::Duration;
+use std::time::{Duration, Instant};
 use tokio::time::timeout;
 
 const BODY: usize = 2000;      // Longer words go along as a file
@@ -93,9 +94,21 @@ impl Signal {
         // Whoever wrote to the number is told that this is who has it.
         let asked: bool = self.keys.db().query_row("SELECT asked FROM person WHERE key = ?", [&name], |r| r.get(0)).unwrap_or(false);
         let mut sender = self.sender(&line).await.map_err(later)?;
+        let began = Instant::now();
         match timeout(PATIENCE, sender.send_message(who, access.as_ref(), body, at, asked, online)).await {
-            Ok(Ok(_)) => Ok(()),
-            Ok(Err(e)) => { let f = sent(&e); if let MessageSenderError::ProofRequired { .. } = e { log::warn!("Signal wants to know whether a person writes"); } else { log::info!("sending: {f:?}"); } Err(f) }
+            Ok(Ok(_)) => {
+                if self.puzzle.borrow().as_ref().is_some_and(|p| p.0 == name) { self.puzzle.take(); self.voice.say(Said::Asks(false)); }
+                Ok(())
+            }
+            Ok(Err(e)) => {
+                let f = sent(&e);
+                if let MessageSenderError::ProofRequired { token, options } = e {
+                    log::warn!("Signal wants to know whether a person writes");
+                    // One that was on its way when the puzzle was solved doesn't ask for another.
+                    if options.iter().any(|o| o == "captcha") && self.solved_at.get().is_none_or(|t| t < began) { *self.puzzle.borrow_mut() = Some((name, token)); self.voice.say(Said::Asks(true)); }
+                } else { log::info!("sending: {f:?}"); }
+                Err(f)
+            }
             Err(_) => Err(Fate::Later),
         }
     }
@@ -114,6 +127,18 @@ impl Signal {
         self.reached.borrow_mut().remove(&name);
         // In a group, somebody who left Signal isn't the owner's trouble.
         if later { Err(Fate::Later) } else if chat.starts_with("g:") || results.iter().all(|r| r.1.is_ok()) { Ok(()) } else { Err(Fate::Never) }
+    }
+
+    /// The owner has solved the puzzle.
+    pub async fn solved(&self, words: &str) {
+        let Some((_, token)) = self.puzzle.borrow().clone() else { return self.voice.say(Said::Asks(false)) };
+        let done = match self.line() {
+            Some(line) => timeout(PATIENCE, AccountManager::new(line.push.clone(), line.id(), None).submit_recaptcha_challenge(&token, join::bare(words))).await.map_or(Err(Trouble::NoNetwork), |r| r.map_err(|e| join::trouble(&e))),
+            None => Err(Trouble::NoNetwork),
+        };
+        if done.is_ok() { self.puzzle.take(); self.solved_at.set(Some(Instant::now())); }
+        if let Err(t) = done { self.voice.say(Said::Trouble(t)); }
+        self.voice.say(Said::Asks(done.is_err()));
     }
 
     /// Where it goes, and how long it stays there

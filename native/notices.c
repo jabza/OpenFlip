@@ -96,6 +96,13 @@ static void chat_said(const struct phone *s, const struct talk_event *e, int64_t
         keep(&n, now);
         return;
     }
+    if (e->kind == TALK_ASKS) {
+        COPY(n.key, "asks");
+        COPY(n.title, "Signal");
+        COPY(n.text, T("Are you a person?"));
+        keep(&n, now);
+        return;
+    }
     talk_key(e->chat, n.arg, sizeof n.arg);
     if (e->kind == TALK_ARRIVED) {
         COPY(text, e->text);

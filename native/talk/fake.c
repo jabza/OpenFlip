@@ -138,8 +138,9 @@ void talk_answer(enum talk_net net, enum talk_step what, const char *said)
     struct talk_account *a = &f.account[net];
     did("answer %d %d %.40s", net, what, said);
     if (what == TALK_CODE && !strcmp(said, "00000")) { a->trouble = TALK_WRONG; return; }
-    if (what == TALK_HUMAN) copy(a->hint, TALK_HINT, "solved");
+    if (what == TALK_HUMAN && a->link == TALK_JOINING) copy(a->hint, TALK_HINT, "solved");
     busy(net);
+    if (a->link == TALK_IN) f.step_at[net] = 0;
 }
 void talk_other_way(enum talk_net net) { f.account[net].trouble = TALK_FINE; f.account[net].way = f.account[net].other; f.account[net].other = TALK_NO_WAY; did("other %d", net); }
 void talk_join_stop(enum talk_net net) { fake_talk_link(net, TALK_OUT, TALK_FINE); did("stop"); }
@@ -395,16 +396,21 @@ static struct post *store(int64_t chat, const char *from, enum talk_type type, c
     f.changed = true;
     return p;
 }
-static void tell(int kind, int64_t chat, const char *who, const char *text)
+static struct talk_event *happened(int kind, int64_t chat)
 {
     if (f.event_count == EVENTS) memmove(f.events, f.events + 1, --f.event_count * sizeof *f.events);
     struct talk_event *e = &f.events[f.event_count++];
     *e = (struct talk_event){ .kind = kind, .chat = chat };
+    f.changed = true;
+    return e;
+}
+static void tell(int kind, int64_t chat, const char *who, const char *text)
+{
+    struct talk_event *e = happened(kind, chat);
     fill(room(chat));
     copy(e->name, TALK_NAME, room(chat)->c.name);
     copy(e->who, TALK_NAME, who);
     copy(e->text, TALK_START, text);
-    f.changed = true;
 }
 void fake_talk_text(int chat, const char *from, const char *text)
 {
@@ -934,7 +940,10 @@ void fake_talk_word(const char *word)
         f.wait_from[net] = f.now;
         copy(f.account[net].number, TALK_NUMBER, "07700 900811");
     }
-    if (!strcmp(word, "out")) fake_talk_all(TALK_OUT, TALK_FINE);
+    if (!strcmp(word, "asks")) {
+        f.account[TALK_SIGNAL].step = TALK_HUMAN;
+        happened(TALK_ASKS, 0);
+    } else if (!strcmp(word, "out")) fake_talk_all(TALK_OUT, TALK_FINE);
     else if (!strcmp(word, "absent")) fake_talk_all(TALK_ABSENT, TALK_FINE);
     else if (!strcmp(word, "offline")) fake_talk_online(TALK_OFFLINE);
     else if (!strcmp(word, "connecting")) fake_talk_online(TALK_CONNECTING);

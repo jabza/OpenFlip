@@ -26,6 +26,7 @@ static enum { LIST, FIND, WAYS, GROUP_NAME, ASKING, CHAT, WRITE, OPTIONS, SEND, 
               LINKED, STARRED, INFO, CHOICES, PAGES } page;
 static bool fresh, direct;       // Direct: another Tool opened the chat and gets it back
 static bool archived, joining;    // joining: an account, in messages-join.c
+static bool put_off;              // Signal's puzzle, by going back
 static bool sends_photo;         // What is written goes below one, or below a film
 static int64_t chat;             // The one that is open, or chosen in the list
 static struct talk_chat now_open;
@@ -1148,8 +1149,15 @@ static enum app_action choices_key_(enum handset_key k, int64_t now)
 // Joined while the steps were on the screen
 static void finish(void)
 {
+    if (!join_asks()) put_off = false;
+    else if (!joining && !put_off && (page == LIST || page == CHAT)) {
+        // It comes once, and again when this Tool is opened again.
+        joining = put_off = true;
+        join_puzzle();
+    }
     if (!joining || !join_done()) return;
     joining = false;
+    if (join_puzzling()) return;
     page = LIST;
     list = (struct ui_list){0};
     chat = 0;
@@ -1576,7 +1584,7 @@ static void open(int64_t now)
     chat = 0;
     note = NULL;
     fresh = true;
-    direct = archived = joining = false;
+    direct = archived = joining = put_off = false;
 }
 
 // After open() if this Tool wasn't open yet. Back then returns to the other one.

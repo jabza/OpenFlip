@@ -365,7 +365,7 @@ static int country(void)
 static struct talk_account *busy(enum talk_net net)
 {
     struct talk_account *a = &l.account[net];
-    a->link = TALK_JOINING;
+    if (a->link != TALK_IN) a->link = TALK_JOINING;
     a->step = TALK_BUSY;
     a->trouble = TALK_FINE;
     l.changed = true;
@@ -805,7 +805,7 @@ static void part(char *out, int size, const char *w, int i)
 static void on_event(const char *w)
 {
     int kind = (int)num(w, 0);
-    if (kind < 0 || kind > TALK_SIGNED_OUT) return;
+    if (kind < 0 || kind > TALK_ASKS) return;
     if (l.event_count == EVENTS) memmove(l.events, l.events + 1, (size_t)--l.event_count * sizeof *l.events);
     struct talk_event *e = &l.events[l.event_count++];
     *e = (struct talk_event){ .kind = kind, .chat = num(w, 1), .net = (enum talk_net)(num(w, 3) & 1) };

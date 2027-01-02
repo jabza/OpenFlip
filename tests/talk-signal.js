@@ -24,7 +24,7 @@ const server = new Server({ cdn3Path: process.env.CDN });
 const people = [];
 let sealed;   // Whether the last one came without its sender's name on it
 const groups = [];
-let phone;
+let phone, limited;
 
 function listen(n, p) {
     const hear = async (what, next) => { for (;;) { const m = await next(); say({ heard: what, by: n, from: m.source.aci, number: m.source.number, sealed, kind: m.serviceIdKind, ...(m.dataMessage ?? m.receiptMessage ?? m.editMessage ?? { at: m.timestamp }), pni: m.content.pniSignatureMessage }); } };
@@ -82,7 +82,7 @@ async spoiled(o) {
         return { bytes: Buffer.concat([aes.update(sealed.subarray(16, -32)), aes.final()]).subarray(0, p.size) };
     },
     async lock({ aci, token }) { server.setRegistrationLockToken(aci, token); return {}; },
-    async limit({ who }) { server.rateLimit({ source: phone.device.aci, target: people[who].device.aci }); return {}; },
+    async limit({ who }) { limited = { source: phone.device.aci, target: people[who].device.aci }; server.rateLimit(limited); return {}; },
     async drop() { for (const c of sockets) c.terminate(); return {}; },
 };
 
@@ -114,6 +114,12 @@ const sockets = new Set();
     server.https.removeAllListeners('request');
     server.https.on('request', async (req, res) => {
         const url = new URL(req.url, 'https://localhost');
+        if (url.pathname === '/v1/challenge') {
+            let body = ''; for await (const part of req) body += part;
+            const { type, token, captcha } = JSON.parse(body), right = type === 'captcha' && token === 'token' && captcha === 'signal-hcaptcha.x.challenge.right';
+            if (right) server.stopRateLimiting(limited);
+            return res.writeHead(right ? 200 : 428).end();
+        }
         if (url.pathname === '/org.signal.chat.keys.Keys/GetPreKeys') {
             // The same as without a name, only wrapped once less
             const all = []; for await (const part of req) all.push(part);
