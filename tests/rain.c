@@ -29,12 +29,6 @@ static void middle(const char *time, int wide)
     assert(at[2] >= 0 && at[3] < DIGIT_H);
 }
 
-static void step(void)
-{
-    for (int col = 0; col < COLS; ++col) run_down(col);
-    ++rain_step;
-}
-
 static bool head_at(int col, int row)
 {
     for (int k = 0; k < STRIPS; ++k) if (strips[col][k].length && strips[col][k].head == row) return true;
@@ -56,6 +50,11 @@ static int lit_part(const char *time, int first, int top)
 
 static const int first[] = {2, 10, 22, 30}; // Columns of the numbers
 
+static bool gone(struct cell in[COLS][ROWS], int col, int row)
+{
+    return col >= 0 && col < COLS && in[col][row].place == INSIDE && in[col][row].charge < own_light(&in[col][row]);
+}
+
 // Shortly before `next` the numbers that change drop off. Then the rain writes the new ones.
 static void change(const char *next, int top)
 {
@@ -67,7 +66,7 @@ static void change(const char *next, int top)
     int falling = 0;
     for (int i = 0; i < AHEAD; ++i) {
         clear_numbers(top); // Once is enough
-        step();
+        run_rain();
         for (int col = 0; col < COLS; ++col) for (int y = 0; y < DIGIT_H; ++y) falling += drops[col][y].light > 0 && drops[col][y].speed > 0;
     }
     assert(falling > 200);
@@ -88,7 +87,7 @@ static void change(const char *next, int top)
     static bool wrote[COLS][ROWS];
     memset(wrote, 0, sizeof wrote);
     for (int i = 0; i < 2000 / RAIN_MS; ++i) {
-        step();
+        run_rain();
         for (int col = 0; col < COLS; ++col)
             for (int row = 0; row < ROWS; ++row) wrote[col][row] |= cells[col][row].charge > 0;
     }
@@ -105,15 +104,16 @@ int main(void)
 
     strcpy(rain_time, "04:58");
     begin_rain(TOP);
-    for (int n = 0; n < COUNT(first); ++n) assert(lit_part("04:58", first[n], TOP) >= 50); // There at once
+    for (int n = 0; n < COUNT(first); ++n) assert(!lit_part("04:58", first[n], TOP)); // It begins dark
     static int dark[COLS][ROWS], went[COLS][ROWS], waited[COLS], passed[COLS][ROWS];
     int lit = 0, all = 0, longest = 0, fewest = 100, shortest_wait = ROWS, longest_wait = 0, crossed = 0, changed = 0;
+    enum { WRITTEN = 2800 / RAIN_MS }; // and is soon there
     for (int i = 0; i < 9000; ++i) {
         static struct strip before[COLS][STRIPS];
         static struct cell was[COLS][ROWS];
         memcpy(before, strips, sizeof before);
         memcpy(was, cells, sizeof was);
-        step();
+        run_rain();
         for (int col = 0; col < COLS; ++col) {
             ++waited[col];
             for (int k = 0; k < STRIPS; ++k) {
@@ -141,12 +141,15 @@ int main(void)
                     continue;
                 }
                 assert(c->place == INSIDE);
-                // Only a head lights it. It stays so for five seconds and goes out little by little.
+                // Only a head lights it. It stays so for five seconds and decays little by little, but not
+                // beside a letter that did already.
                 int fall = old->charge - c->charge, own = own_light(c);
                 passed[col][row] = head ? 0 : passed[col][row] + 1;
                 if (head) assert(c->charge == FLASH);
-                else if (passed[col][row] <= STAY && i > STAY) assert(c->charge >= own && fall >= 0);
-                else if (i > STAY) assert(fall == (old->charge < OUT ? old->charge : OUT));
+                else if (!old->charge) assert(!c->charge && i < WRITTEN);
+                else if (passed[col][row] <= STAY) assert(c->charge >= own && fall >= 0);
+                else if (c->charge >= own) assert(!fall && (gone(cells, col - 1, row) || gone(was, col + 1, row)));
+                else assert(fall == (old->charge < EMBER + OUT ? old->charge - EMBER : OUT) && !gone(cells, col - 1, row) && !gone(cells, col + 1, row));
                 bool bright = c->charge > BRIGHTEST / 2;
                 if (bright && i > 30) went[col][row] += dark[col][row] > 0;
                 dark[col][row] = bright ? 0 : dark[col][row] + 1;
@@ -155,7 +158,7 @@ int main(void)
                 ++all;
             }
         }
-        for (int n = 0; n < COUNT(first); ++n) {
+        for (int n = 0; n < COUNT(first) && i >= WRITTEN; ++n) {
             int part = lit_part("04:58", first[n], TOP);
             if (part < fewest) fewest = part;
         }
@@ -169,8 +172,8 @@ int main(void)
     printf("%d%% of the letters change behind a head\n", changed * 100 / crossed);
     assert(changed * CHANGES < crossed * 11 / 10 && changed * CHANGES > crossed * 8 / 10);
     fflush(stdout);
-    assert(lit * 100 / all >= 85 && lit * 100 / all <= 97 && fewest >= 50); // Parts are gone, but it can be read.
-    assert(longest * RAIN_MS < 6000 && comes >= 10);
+    assert(lit * 100 / all >= 80 && lit * 100 / all <= 95 && fewest >= 50); // Parts are gone, but it can be read.
+    assert(longest * RAIN_MS < 15000 && comes >= 5);
     assert(longest_wait > 6 * shortest_wait); // It never falls evenly
 
     change("04:59", TOP);
