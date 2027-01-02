@@ -67,7 +67,12 @@ say ran "$(systemctl list-units --no-legend --plain --state=active | wc -l)"
 say camera "$(grep -c '^msm8905_cam ' /proc/modules)"
 say media "$(openflip-media --self-test)"
 say media_socket "$(state openflip-media.socket)"
-say kept "$(cat /var/lib/openflip/test-mark 2>/dev/null)"
+# The first question starts the mail service as its own user. Without an account there's nothing to do.
+say mail "$(busctl --system call org.openflip.Mail1 /org/openflip/Mail1 org.openflip.Mail1 Check xiss 0 0 UTC0 UTC 2>&1 | tr -d '\n')"
+say mail_service "$(state openflip-mail.service) $(ls -ld "/proc/$(systemctl show -P MainPID openflip-mail.service)" | awk '{ print $3 }')"
+say mail_folder "$(ls -ld /var/lib/openflip-mail /var/lib/openflip-mail/mail.db | awk '{ printf "%s %s:%s ", $1, $3, $4 }')"
+say mail_memory "$(systemctl show -P MemoryPeak openflip-mail.service)"
+say kept "$(cat /var/lib/openflip/test-mark /var/lib/openflip-mail/test-mark 2>/dev/null)"
 say timers "$(systemctl list-timers --no-legend --plain --all | awk '{ print $(NF-1) }' | tr '\n' ' ')"
 echo TEST_LIST
 systemctl list-units --no-legend --plain --state=active --type=service,mount,socket | cut -c1-90
@@ -81,6 +86,7 @@ case "$(cat /proc/cmdline)" in
     say shell_after "$(state openflip.service)" ;;
 *test.do=erase*)
     echo mine > /var/lib/openflip/test-mark
+    echo mine > /var/lib/openflip-mail/test-mark
     mkdir -p /var/lib/openflip/firmware && echo fw > /var/lib/openflip/firmware/x
     bus FactoryReset; sleep 20 ;;
 *test.do=web*)
@@ -242,6 +248,8 @@ def main():
             check(first['swap'] == '1 [zstd]' and 'error' not in first['device'].lower(), first['device'])
             check(first['media'].startswith('OPENFLIP_MEDIA_OK') and first['media_socket'] == 'active',
                   f"pictures and PDF pages: {first['media']}, {first['media_socket']}")
+            check(not first['mail'].strip() and first['mail_service'] == 'active openflip-mail', f"mail: {first['mail']}, {first['mail_service']}")
+            check(first['mail_folder'].split() == ['drwxr-x---', 'openflip-mail:openflip-mail', '-rw-r-----', 'openflip-mail:openflip-mail'], first['mail_folder'])
             check(first['camera'] == '1', "udev did not load the camera's driver")
             check((first['lit'], first['dark']) == ('On', 'Off'), f"the screen is {first['lit']}, after 30 seconds {first['dark']}")
             check(not first['sockets'].strip(), f"something listens on the network: {first['sockets']}")
@@ -264,7 +272,7 @@ def main():
                 for path in (phone.log, picture):
                     if path.exists():
                         shutil.copy(path, args.keep)
-        print(f"OPENFLIP_IMAGE_OK early start {first['ms']} ms, {first['ran']} units, memory {first['memory']}KiB")
+        print(f"OPENFLIP_IMAGE_OK early start {first['ms']} ms, {first['ran']} units, memory {first['memory']}KiB, mail {int(first['mail_memory']) >> 10} KiB")
 
 
 if __name__ == '__main__':
