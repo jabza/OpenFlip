@@ -6,11 +6,13 @@
 #include "../hardware.h"
 #include "../find/find.h"
 #include "../lang.h"
+#include "../media.h"
 #include "../os.h"
 #include "../platform.h"
 #include "../text.h"
 #include "../tools/lookup.h"
 #include "../ui.h"
+#include <limits.h>
 #include <math.h>
 #include <stdlib.h>
 
@@ -28,7 +30,7 @@ enum {
     FIND_MS = 200, FIND_TRIES = 2,
     LAST_SPOTS = 2, LAST_WORDS = 4, FIELD_H = 38
 };
-enum over { NOTHING, ENTRY, MENU, QUESTION, PROBLEM, KEYS, CLEAR };
+enum over { NOTHING, ENTRY, MENU, QUESTION, PROBLEM, KEYS, CLEAR, FETCH };
 enum command { M_FILM, M_SUBTITLES, M_CHANGE, M_FORGET, M_SEARCH, M_FRONT, M_BOOKMARK, M_RELOAD, M_FORWARD, M_SITE, M_ZOOM, M_ADS,
                M_FULL, M_KEYS, M_CLEAR, M_CLOSE, M_COUNT };
 struct bookmark { char url[512], title[64]; };
@@ -64,6 +66,8 @@ static enum command commands[M_COUNT];
 static char question[WEB_TEXT_MAX + 1], kind;
 static const char *rows[ROWS];
 static char problem;
+// A file that the page gives. It comes to the host first, then Files gets a copy.
+static struct { enum { FETCH_NONE, FETCH_COMES, FETCH_COPIES } at; int got, all; char name[96]; } fetch;
 
 static struct bookmark bookmarks[BOOKMARKS];
 static int bookmark_count = -1;
@@ -239,8 +243,16 @@ static void page_ask(void)
     asked = send_text('o', url);
 }
 
+static void fetch_drop(void)
+{
+    if (fetch.at == FETCH_COMES) send_text('d', "nofile");
+    if (fetch.at == FETCH_COPIES) media_untake();
+    fetch.at = FETCH_NONE;
+}
+
 static void page_open(const char *address)
 {
+    fetch_drop();
     snprintf(url, sizeof url, "%s", address);
     *title = 0;
     glance = false;
@@ -989,7 +1001,15 @@ static bool menu_key(enum handset_key key, bool *leave)
 static void answer(int n)
 {
     send_number('a', n);
-    over = NOTHING;
+    over = fetch.at ? FETCH : NOTHING;
+}
+
+// An address that was a file all along leaves no page behind it.
+static void page_or_front(bool *leave)
+{
+    if (painted) return;
+    on_page = false;
+    *leave = direct();
 }
 
 static bool row_enabled(int i) { return rows[i][0] == ' '; }
@@ -1002,15 +1022,17 @@ static void choice_row(int i, struct ui_row *out, void *ctx)
     out->mark = i == atoi(question) ? UI_CHOSEN : UI_NO_MARK;
 }
 
-static bool question_key(enum handset_key key)
+static bool question_key(enum handset_key key, bool *leave)
 {
     static const char *const letters[] = { "abc", "def", "ghi", "jkl", "mno", "pqrs", "tuv", "wxyz" };
     if (key == HS_BACK || key == HS_LEFT_SOFT) {
         answer(-1);
+        if (kind == 'd') page_or_front(leave);
         return true;
     }
     if (kind != 'o') {
         if (key != HS_OK) return false;
+        if (kind == 'd') fetch.at = FETCH_COMES;
         if (kind == 'p') address_site(url, here.site, sizeof here.site);
         if (kind != 'l') { answer(0); return true; }
         // Another site gets Browser's own storage, never this tool's session.
@@ -1065,6 +1087,9 @@ static void question_draw(void)
         snprintf(line, sizeof line, T("%s wants to know where this phone is."), site);
         ui_confirm(UI_ICON_PIN, "Share your location?", line);
         ui_keys("No", "Share", NULL);
+    } else if (kind == 'd') {
+        ui_confirm(UI_ICON_FILES, "Download this file?", question);
+        ui_keys("Back", "Download", NULL);
     } else {
         ui_title(site);
         int h = ui_para_height(UI_W - 2*UI_PAD, UI_BODY, question), room = UI_BOTTOM - UI_TOP - 16;
@@ -1072,6 +1097,37 @@ static void question_draw(void)
         ui_keys(kind == 'c' ? "Cancel" : NULL, "OK", NULL);
     }
 }
+
+static void fetch_draw(void)
+{
+    char got[24], all[24], line[64];
+    media_size(got, sizeof got, (int64_t)fetch.got * 1000);
+    media_size(all, sizeof all, (int64_t)fetch.all * 1000);
+    snprintf(line, sizeof line, fetch.all ? "%s / %s" : "%s", got, all);
+    ui_empty(UI_ICON_FILES, fetch.name, line);
+    if (fetch.all) ui_bar(UI_PAD*3, UI_BOTTOM - 36, UI_W - 6*UI_PAD, 12, fetch.got, fetch.all);
+    ui_keys("Cancel", NULL, NULL);
+}
+
+static bool fetch_key(enum handset_key key, bool *leave)
+{
+    if (key != HS_BACK && key != HS_LEFT_SOFT) return false;
+    fetch_drop();
+    over = NOTHING;
+    page_or_front(leave);
+    return true;
+}
+
+static bool fetch_failed(char why)
+{
+    fetch.at = FETCH_NONE;
+    problem = why;
+    over = PROBLEM;
+    return true;
+}
+
+// Trying again wouldn't help, and the page is still there.
+static bool final(void) { return problem == 'k' || problem == 'f' || problem == 'x'; }
 
 static void problem_draw(void)
 {
@@ -1083,6 +1139,8 @@ static void problem_draw(void)
         { 'c', UI_ICON_CLOCK, N_("Check the clock"), N_("The site's certificate has other dates than this phone.") },
         { 'm', UI_ICON_STORAGE, N_("Out of memory"), N_("This page needs more than the phone has.") },
         { 'k', UI_ICON_INFO, N_("Can't show this"), N_("The phone has nothing that opens this kind of file.") },
+        { 'f', UI_ICON_STORAGE, N_("No room on the phone"), N_("Delete something in Files first.") },
+        { 'x', UI_ICON_WARNING, N_("Download failed"), N_("The connection dropped, or the site ended it.") },
         { 'r', UI_ICON_CLOCK, N_("Nothing came yet"), N_("The site takes long. Try again, or go back to change something.") },
         { 'e', UI_ICON_WARNING, N_("The page stopped"), N_("It may need more memory than is free.") },
         { 0, UI_ICON_WARNING, N_("Browser didn't start"), N_("Try again in a moment.") }
@@ -1095,15 +1153,15 @@ static void problem_draw(void)
         if ((more = strchr(said, '\n'))) *more++ = 0;
         ui_empty(UI_ICON_INFO, said, more);
     } else ui_empty(all[i].icon, all[i].title, T(all[i].detail));
-    ui_keys("Back", problem == 'k' ? NULL : problem == 't' ? "Wait" : "Try again", problem == 't' ? "Retry" : NULL);
+    ui_keys("Back", final() ? NULL : problem == 't' ? "Wait" : "Try again", problem == 't' ? "Retry" : NULL);
 }
 
 static bool problem_key(enum handset_key key, int64_t now, bool *leave)
 {
     if (key == HS_BACK || key == HS_LEFT_SOFT) {
-        over = NOTHING;
+        over = fetch.at ? FETCH : NOTHING;
         if (problem == 'r' && trip.action) front_show();
-        if ((problem == 'k' || problem == 'r') && painted) return true;
+        if ((final() || problem == 'r') && painted) return true;
         if (!can_back || !painted) {
             on_page = painted = false;
             *leave = direct();
@@ -1116,7 +1174,7 @@ static bool problem_key(enum handset_key key, int64_t now, bool *leave)
         loading = send_text('d', "reload");
         return true;
     }
-    if (problem == 'k' || (key != HS_OK && !(problem == 't' && key == HS_RIGHT_SOFT))) return false;
+    if (final() || (key != HS_OK && !(problem == 't' && key == HS_RIGHT_SOFT))) return false;
     char address[WEB_URL_MAX];
     int action = opened;
     snprintf(address, sizeof address, "%s", url);
@@ -1413,6 +1471,7 @@ static void draw(int64_t now)
     case QUESTION: question_draw(); return;
     case PROBLEM: problem_draw(); return;
     case KEYS: keys_draw(); return;
+    case FETCH: fetch_draw(); return;
     case CLEAR:
         ui_confirm(UI_ICON_DELETE, tool ? "Sign out and clear?" : "Clear browsing data?",
                    tool ? T("You'll have to sign in again. Nothing is deleted from your account.") :
@@ -1438,8 +1497,9 @@ static enum app_action key(enum handset_key k, int64_t now)
         break;
     }
     case MENU: changed = menu_key(k, &leave); break;
-    case QUESTION: changed = question_key(k); break;
+    case QUESTION: changed = question_key(k, &leave); break;
     case PROBLEM: changed = problem_key(k, now, &leave); break;
+    case FETCH: changed = fetch_key(k, &leave); break;
     case KEYS: case CLEAR:
         if (!back && (k != HS_OK || over == KEYS)) break;
         changed = true;
@@ -1499,8 +1559,25 @@ static int64_t place_tick(int64_t now)
     return here.next;
 }
 
+// Files opens what came, over the page.
+static bool fetch_next(void)
+{
+    const char *path;
+    enum media_state how = fetch.at == FETCH_COPIES ? media_adopted(&path) : MEDIA_WAITING;
+    if (how == MEDIA_WAITING) return false;
+    if (how != MEDIA_SHOWN) return fetch_failed(how == MEDIA_LARGE ? 'f' : 'x');
+    fetch.at = FETCH_NONE;
+    if (over == FETCH) over = NOTHING;
+    bool leave = false;
+    page_or_front(&leave);
+    if (leave) action_open(tool->actions, HS_NONE);
+    app_show("files", path);
+    return true;
+}
+
 static int64_t next(int64_t now)
 {
+    if (fetch_next()) return now;
     int64_t wake = place_tick(now), asks = street_tick(now), early = ahead_tick(now);
     if (asks < wake) wake = asks;
     if (early < wake) wake = early;
@@ -1539,6 +1616,7 @@ static void closed(void)
 {
     // The host may stay for a moment with its page. The view starts over.
     field_close();
+    fetch_drop();
     if (over == QUESTION) answer(-1);
     if (street.asked) find_ask(0, false, 0, 0, "", "");
     street.asked = false;
@@ -1557,7 +1635,7 @@ struct web_want web_app_want(void)
 {
     // A page that took the browser down may do so again, so the owner decides.
     bool open = over != PROBLEM || ready;
-    return (struct web_want){ .open = open, .shown = on_page && over != PROBLEM, .stays = riding(tool), .tool = tool };
+    return (struct web_want){ .open = open, .shown = on_page && over != PROBLEM, .stays = riding(tool) || fetch.at == FETCH_COMES, .tool = tool };
 }
 
 uint16_t *web_app_room(void) { return coming; }
@@ -1588,7 +1666,7 @@ bool web_app_picture(int height, int64_t now)
     }
     page_rows = height;
     painted = true;
-    return first || over != NOTHING;
+    return first || (over != NOTHING && over != FETCH);
 }
 
 // Where a page that moves is now. True if that is to be drawn.
@@ -1677,6 +1755,29 @@ static bool ride_news(const char *said)
     return true;
 }
 
+// "BYTES TYPE\nNAME\nADDRESS" becomes what the owner reads. False if the phone can't
+// open such a file, and then it says that.
+static bool fetch_ask(void)
+{
+    char site[40], size[24], *type = strchr(question, ' '), *called = type ? strchr(type, '\n') : NULL, *from_url = called ? strchr(called + 1, '\n') : NULL;
+    long long bytes = atoll(question);
+    loading = false;
+    if (!from_url || bytes < 0) return false;
+    *type++ = *called++ = *from_url++ = 0;
+    media_name(fetch.name, sizeof fetch.name, called, type);
+    fetch.got = 0;
+    fetch.all = bytes / 1000 < INT_MAX ? (int)(bytes / 1000) : INT_MAX;
+    if (media_kind(fetch.name, NULL) == MEDIA_NONE && fetch.name[media_stem(fetch.name)]) {
+        problem = 'k';
+        over = PROBLEM;
+        return false;
+    }
+    address_site(from_url, site, sizeof site);
+    media_size(size, sizeof size, bytes);
+    snprintf(question, sizeof question, "%s\n%s%s%s", fetch.name, bytes ? size : "", bytes ? ", " : "", site);
+    return true;
+}
+
 bool web_app_message(const char *packet, size_t size, int64_t now)
 {
     static char copy[WEB_TEXT_MAX + 1];
@@ -1754,7 +1855,7 @@ bool web_app_message(const char *packet, size_t size, int64_t now)
     }
     case 'q':
         if (!*body) {
-            if (over == QUESTION) over = NOTHING;
+            if (over == QUESTION) over = fetch.at ? FETCH : NOTHING;
             return true;
         }
         if (!on_page || over == QUESTION) { send_number('a', -1); return false; }
@@ -1772,9 +1873,18 @@ bool web_app_message(const char *packet, size_t size, int64_t now)
             if (!choices.count) { send_number('a', -1); return false; }
             if (choices.selected < 0 || choices.selected >= choices.count) choices.selected = 0;
         }
+        if (kind == 'd' && !fetch_ask()) { send_number('a', -1); return true; }
         full = full && kind == 'o';
         over = QUESTION;
         return true;
+    case 'd': {
+        int got = 0, all = 0;
+        if (*body == '-') return fetch_failed(body[1] == '1' ? 'f' : 'x');
+        if (fetch.at != FETCH_COMES || sscanf(body, "%d %d", &got, &all) != 2 || got < 0 || all < 0) return false;
+        fetch.got = got;
+        fetch.all = all > got ? all : all ? got : 0;
+        return over == FETCH;
+    }
     case 'x':
         problem = *body;
         loading = false;
@@ -1831,8 +1941,18 @@ bool web_app_message(const char *packet, size_t size, int64_t now)
     }
 }
 
+bool web_app_file(int file)
+{
+    if (fetch.at != FETCH_COMES) return false;
+    fetch.at = FETCH_COPIES;
+    if (fetch.all) fetch.got = fetch.all;
+    media_adopt(file, fetch.name);
+    return true;
+}
+
 bool web_app_lost(bool expected)
 {
+    if (fetch.at == FETCH_COMES) fetch.at = FETCH_NONE;
     bool was_ready = ready;
     ready = asked = playing = full = can_back = can_forward = painted = grip.stuck = check.on = false;
     blocking = -1;
@@ -1846,7 +1966,7 @@ bool web_app_lost(bool expected)
     // its page was showing needs a reason first.
     loading = true;
     progress = 0;
-    if (over == MENU || over == QUESTION) over = NOTHING;
+    if (over == MENU || over == QUESTION || (over == FETCH && !fetch.at)) over = NOTHING;
     if (!expected) {
         problem = was_ready ? 'e' : 0;
         over = PROBLEM;

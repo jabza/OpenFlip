@@ -2,7 +2,7 @@
 
 [OpenFlip](../README.md) · [Files of the shell](phone-platform.md) · [Image](image.md) · [Interface](interface-design.md)
 
-Files in Tools shows what is on the phone and on the memory card, newest first, and plays its sound and video. Pictures and videos lie three in a row, and everything else has a line with its name. Mail opens attachments with it, and any other tool can do the same.
+Files in Tools shows what is on the phone and on the memory card, newest first, and plays its sound and video. Pictures and videos lie three in a row, and everything else has a line with its name. Mail opens attachments with it, Browser opens what it downloads, and any other tool can do the same.
 
 What was tested, and where, is [below](#what-is-tested).
 
@@ -82,7 +82,7 @@ media_pick(chosen);                                 // Choose a picture in Files
 media_pick_file(chosen);                            // Or any file
 ```
 
-The path has to stay readable for the shell while the file is open. Back returns to the tool. Files offers Save unless the file is already in one of the folders above. If it doesn't know the kind it says so and still can save it. Sound and video play in the same way, and [play.h](../native/media/play.h) tells what does. A service that has no access to the shell's folder should be given an open file, not a path.
+The path has to stay readable for the shell while the file is open. Back returns to the tool. Files offers Save unless the file is already in one of the folders above. If it doesn't know the kind it says so and still can save it. Sound and video play in the same way, and [play.h](../native/media/play.h) tells what does. A service that has no access to the shell's folder should be given an open file, not a path. The other way round, `media_adopt(file, name)` takes a copy of a file that another program opened, as Browser does with [what it downloads](web-tool-host.md#files-from-a-website).
 
 ## Why it's a program of its own
 
