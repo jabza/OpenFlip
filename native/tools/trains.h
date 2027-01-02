@@ -2,6 +2,7 @@
 // are on the phone, so nothing of this needs a network. Others borrow it and open something with the answer.
 #pragma once
 #include "../keys.h"
+#include <stdbool.h>
 #include <stdint.h>
 
 enum { STATION_CODE = 5, JOURNEYS = 3, PEOPLE = 9 };
@@ -16,6 +17,8 @@ struct journey {
 void trains_ask(enum handset_key first, void (*then)(const struct journey *j));
 // What a station is called, by its three letters, or NULL
 const char *station_name(const char *code);
+// And back: its three letters by the name, however that writes "King's Cross (London)". False if there's no such station.
+bool station_code(const char *name, char code[STATION_CODE]);
 // The last journeys, newest first: the name of where it went, or NULL.
 const char *trains_last(int i);
 void trains_again(int i, void (*then)(const struct journey *j));

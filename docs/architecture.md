@@ -71,7 +71,7 @@ where they matter. The current handset has a much smaller RAM test image.
 | Spotify | While its tool is open or music plays | `openflip-spotify.service`, started over D-Bus, talks to Spotify and runs Spotify's own player, which it fetched from there. It pauses for calls and alarms. [Tested on a PC, in QEMU, and on a phone up to the sign-in](spotify.md#what-is-tested). |
 | Files of every kind | While one is open or plays | `openflip-media.socket` activates an `openflip-media@.service`, and a second one for a song. A video has `openflip-film@.service`, which may use the video decoder. It gets open files from the shell, has no access to others or the network, and returns pixels, text and sound. [Works on the phone](media.md#what-is-tested). |
 | Web host | On demand | `openflip-web.socket` activates one `openflip-web@.service` with sandboxed WPE helpers, isolated storage per tool and one bounded memory budget. [Trial status](browser-memory.md). |
-| Search | One question at a time | `openflip-find.socket` activates `openflip-find@.service`, which looks up a place or an article and ends. [Looking something up](web-tool-host.md#looking-something-up). |
+| Search | One question at a time | `openflip-find.socket` activates `openflip-find@.service`, which looks up a place, an article or a train and ends. [Looking something up](web-tool-host.md#looking-something-up). |
 | Updates and boot health | On request, scheduled check and trial boot | Verify signed device bundles, install inactive slot, confirm after health checks and roll back on failure. [Works in QEMU](updates.md#what-is-tested), not tried on the phone. |
 | USB diagnostics | Development only | Bounded status and recovery transport. Keep debug access out of ordinary boots. |
 
