@@ -1,7 +1,0 @@
-# FlipChat wants to show a film, and the chip that decodes it isn't on yet.
-[Unit]
-Description=Films in FlipChat
-
-[Path]
-PathExists=/run/openflip-flipchat/film
-Unit=openflip-web-video.service

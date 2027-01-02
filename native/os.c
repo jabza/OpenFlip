@@ -18,7 +18,7 @@
 #include "tools/timer.h"
 #include "tools/dialler.h"
 #include "web/app.h"
-#include "flipchat/flipchat.h"
+#include "talk/talk.h"
 #include "words.h"
 #include <stdio.h>
 #include <string.h>
@@ -108,7 +108,7 @@ bool os_tick(struct phone *s, int64_t now)
     }
     // An app that waited for something, such as a mail's file, goes on by itself.
     if (requested && s->page == APP && !s->closed && !s->locked && !os_urgent(s)) changed |= open_requested(s, now);
-    int missed = phone_missed(), unread = phone_unread() + fc_unread(), mails = mail_fresh();
+    int missed = phone_missed(), unread = talk_unread(), mails = mail_fresh();
     changed |= missed != ui_status.missed || unread != ui_status.unread || mails != ui_status.mails;
     ui_status.missed = missed;
     ui_status.unread = unread;

@@ -12,6 +12,8 @@ extern const struct app web_app;
 void web_app_choose(const struct web_tool *tool);
 // Skip the start screen. For shortcuts and the boot trials.
 void web_app_start(const char *url);
+// Opens a page for the app in front. Back at its start returns there.
+void web_app_visit(const char *url);
 
 // What the tool needs from the host. Derived each time and never queued.
 struct web_want { bool open, shown; const struct web_tool *tool; };

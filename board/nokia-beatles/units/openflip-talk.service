@@ -1,0 +1,40 @@
+# The owner's Signal and Telegram accounts, for Messages. It ends by itself while there
+# is none. See docs/messages.md.
+[Unit]
+Description=OpenFlip Signal and Telegram
+Requires=openflip-talk.socket
+Wants=openflip-talk-film.path
+After=openflip-talk.socket openflip-talk-film.path
+
+[Service]
+Type=exec
+ExecStart=/usr/bin/openflip-talk
+StandardOutput=null
+# No names, numbers or texts go in there.
+StandardError=journal
+User=openflip-talk
+Group=openflip-talk
+# To play, to record, and to show films with the chip for them.
+SupplementaryGroups=audio render
+# Chats, pictures and the keys to the account. The group may read them, apart from
+# the keys. Only the shell is in it.
+StateDirectory=openflip-talk
+StateDirectoryMode=0750
+RuntimeDirectory=openflip-talk
+RuntimeDirectoryMode=0700
+UMask=0027
+CPUWeight=50
+PrivateTmp=yes
+NoNewPrivileges=yes
+CapabilityBoundingSet=
+LimitCORE=0
+LimitNOFILE=256
+TasksMax=48
+# It waits with a few MB. A large photo and the chats of the other phone, which come
+# once after linking, need more for a moment. Not measured on a phone yet.
+MemoryMax=128M
+MemorySwapMax=96M
+OOMPolicy=kill
+Restart=on-failure
+RestartSec=10s
+TimeoutStopSec=5s

@@ -23,7 +23,7 @@ BR2_PACKAGE_ALSA_LIB_HWDEP=y
 BR2_PACKAGE_ALSA_UTILS=y
 BR2_PACKAGE_ALSA_UTILS_APLAY=y
 BR2_PACKAGE_ALSA_UTILS_AMIXER=y
-# Voice messages in FlipChat.
+# Voice messages over Signal and Telegram.
 BR2_PACKAGE_OPUS=y
 # Music on Bluetooth headphones.
 BR2_PACKAGE_BLUEZ_ALSA=y

@@ -3,7 +3,7 @@
 #include "big.h"
 #include "hardware.h"
 #include "lang.h"
-#include "flipchat/flipchat.h"
+#include "talk/talk.h"
 #include "phone/phone.h"
 #include "platform.h"
 #include "settings.h"
@@ -16,7 +16,7 @@
 
 #define COUNT(a) ((int)(sizeof(a) / sizeof((a)[0])))
 enum { GRACE_MS = 500, SAME_PRESS_MS = 400, NOTE_MS = 4000, VOLUME_MS = 2000, OTHER_H = 37, SIGNS_H = 24, CALLS = PHONE_CALLS + 1 };
-#define OVER_FLIPCHAT (1U << 31)    // Marks the ids of its calls
+#define OVER_TALK (1U << 31)    // Marks the ids of its calls
 
 static unsigned asking;         // The call that waits for an answer
 static int64_t asked_at, ended_at;
@@ -31,24 +31,24 @@ static bool up(const struct phone_call *c) { return !asks(c) && c->state != CALL
 // Somebody rings while another call goes on.
 static bool second(const struct phone_call *c, int n) { return n > 1 && asks(c) && up(c + 1); }
 
-static bool chats(const struct phone_call *c) { return c->id & OVER_FLIPCHAT; }
+static bool chats(const struct phone_call *c) { return c->id & OVER_TALK; }
 
-// Calls of the phone network and the one over FlipChat, as one list in the order of
+// Calls of the phone network and the one over Signal or Telegram, as one list in the order of
 // phone_calls(). Only one of both kinds can be talked on.
 static int all_calls(struct phone_call c[CALLS])
 {
     static const enum call_state states[] = {
-        [FC_CALLING] = CALL_DIALLING, [FC_RINGS_THERE] = CALL_ALERTING, [FC_RINGS] = CALL_INCOMING, [FC_JOINS] = CALL_ACTIVE,
-        [FC_TALKS] = CALL_ACTIVE, [FC_LOST_TOUCH] = CALL_ACTIVE, [FC_OVER] = CALL_ENDED
+        [TALK_CALLING] = CALL_DIALLING, [TALK_RINGS_THERE] = CALL_ALERTING, [TALK_RINGS] = CALL_INCOMING, [TALK_JOINS] = CALL_ACTIVE,
+        [TALK_TALKS] = CALL_ACTIVE, [TALK_LOST_TOUCH] = CALL_ACTIVE, [TALK_OVER] = CALL_ENDED
     };
     static const enum call_end ends[] = {
-        [FC_HUNG_UP] = CALL_END_NORMAL, [FC_WAS_BUSY] = CALL_END_BUSY, [FC_DECLINED] = CALL_END_REFUSED, [FC_UNANSWERED] = CALL_END_NORMAL,
-        [FC_NOT_ALLOWED] = CALL_END_REFUSED, [FC_CALL_FAILED] = CALL_END_ERROR
+        [TALK_HUNG_UP] = CALL_END_NORMAL, [TALK_WAS_BUSY] = CALL_END_BUSY, [TALK_DECLINED] = CALL_END_REFUSED, [TALK_UNANSWERED] = CALL_END_NORMAL,
+        [TALK_NOT_ALLOWED] = CALL_END_REFUSED, [TALK_CALL_FAILED] = CALL_END_ERROR
     };
-    struct fc_call f;
+    struct talk_call f;
     int n = phone_calls(c);
-    if (!fc_call(&f)) return n;
-    struct phone_call own = { .id = f.id | OVER_FLIPCHAT, .state = states[f.state], .end = ends[f.end], .since = f.since };
+    if (!talk_call(&f)) return n;
+    struct phone_call own = { .id = f.id | OVER_TALK, .state = states[f.state], .end = ends[f.end], .since = f.since };
     COPY(own.name, f.name);
     COPY(own.number, f.number);
     if (own.state == CALL_INCOMING && n && c->state != CALL_ENDED) own.state = CALL_WAITING;
@@ -59,24 +59,24 @@ static int all_calls(struct phone_call c[CALLS])
     return n + 1;
 }
 
-static struct fc_call chat_call_now(void)
+static struct talk_call chat_call_now(void)
 {
-    struct fc_call f = {0};
-    fc_call(&f);
+    struct talk_call f = {0};
+    talk_call(&f);
     return f;
 }
 static struct phone_audio audio_of(const struct phone_call *c)
 {
     if (!chats(c)) return phone_audio();
-    struct fc_call f = chat_call_now();
+    struct talk_call f = chat_call_now();
     return (struct phone_audio){ f.route, f.muted };
 }
-static void hang_up(const struct phone_call *c) { if (chats(c)) fc_hang_up(); else phone_hang_up(c->id); }
-// The phone network can hold a call for another one of its own, but not for FlipChat.
+static void hang_up(const struct phone_call *c) { if (chats(c)) talk_hang_up(); else phone_hang_up(c->id); }
+// The phone network can hold a call for another one of its own, but not for those.
 static void answer(const struct phone_call *c, int n)
 {
     for (int i = 1; i < n; ++i) if (up(&c[i]) && chats(&c[i]) != chats(c)) hang_up(&c[i]);
-    if (chats(c)) fc_pick_up();
+    if (chats(c)) talk_pick_up();
     else phone_answer(c->id);
 }
 
@@ -175,10 +175,10 @@ bool calls_key(enum handset_key key, int64_t now)
     else if (c->state == CALL_HELD && (key == HS_OK || key == HS_CALL)) phone_swap();
     else if (c->state == CALL_HELD) return false;
     else if (chats(c)) {
-        struct fc_call f = chat_call_now();
-        if (key == HS_OK) fc_speaker(f.route != ROUTE_SPEAKER);
-        else if (key == HS_LEFT_SOFT) fc_mute(!f.muted);
-        else if (key == HS_RIGHT_SOFT) fc_call_camera(!f.camera);
+        struct talk_call f = chat_call_now();
+        if (key == HS_OK) talk_speaker(f.route != ROUTE_SPEAKER);
+        else if (key == HS_LEFT_SOFT) talk_mute(!f.muted);
+        else if (key == HS_RIGHT_SOFT) talk_call_camera(!f.camera);
         else return false;
     } else if (key == HS_OK) phone_speaker(phone_audio().route != ROUTE_SPEAKER);
     else if (!talking) return false;
@@ -214,12 +214,12 @@ static const char *state(const struct phone_call *c, int64_t now)
         return chat_call_now().video ? T("Incoming video call") : T("Incoming call");
     case CALL_HELD: return T("On hold");
     case CALL_ACTIVE:
-        if (chats(c) && chat_call_now().state != FC_TALKS) return chat_call_now().state == FC_JOINS ? T("Connecting") : T("Connecting again");
+        if (chats(c) && chat_call_now().state != TALK_TALKS) return chat_call_now().state == TALK_JOINS ? T("Connecting") : T("Connecting again");
         when_length(out, sizeof out, (int)((now - c->since) / 1000)); return out;
     case CALL_ENDED: break;
     }
-    if (chats(c) && chat_call_now().end == FC_UNANSWERED) return T("No answer");
-    if (chats(c) && chat_call_now().end == FC_NOT_ALLOWED) return T("Takes calls from contacts only");
+    if (chats(c) && chat_call_now().end == TALK_UNANSWERED) return T("No answer");
+    if (chats(c) && chat_call_now().end == TALK_NOT_ALLOWED) return T("Takes calls from contacts only");
     if (c->end != CALL_END_NORMAL) return T(ends[c->end]);
     int n = snprintf(out, sizeof out, "%s", T("Call ended"));
     if (c->since && over.call == c->id) {
@@ -272,12 +272,12 @@ static void draw_volume(int y)
 static void draw_keys(const struct phone_call *c, int n)
 {
     bool talking = c->state == CALL_ACTIVE, other = n > 1 && c[1].state == CALL_HELD;
-    bool flipchat = chats(c);
-    struct fc_call f = chat_call_now();
+    bool over_talk = chats(c);
+    struct talk_call f = chat_call_now();
     const char *ear = audio_of(c).route == ROUTE_SPEAKER ? "Earpiece" : "Speaker";
     if (c->state == CALL_ENDED) ui_keys(NULL, NULL, NULL);
     else if (asks(c)) ui_keys("Decline", "Answer", NULL);
-    else if (flipchat) ui_keys(f.muted ? "Unmute" : "Mute", ear, f.camera ? "Hide me" : "Camera");
+    else if (over_talk) ui_keys(f.muted ? "Unmute" : "Mute", ear, f.camera ? "Hide me" : "Camera");
     else if (c->state == CALL_HELD) ui_keys(NULL, "Resume", NULL);
     else ui_keys(!talking ? NULL : phone_audio().muted ? "Unmute" : "Mute",
                  ear, talking && other ? "Swap" : NULL);
@@ -286,9 +286,9 @@ static void draw_keys(const struct phone_call *c, int n)
 // Their picture fills the screen, and the own one lies small in its corner.
 static bool draw_video(const struct phone_call *c, int n, int64_t now)
 {
-    char title[FC_NAME + 16], first[FC_NAME];
+    char title[TALK_NAME + 16], first[TALK_NAME];
     int w, h, own_w, own_h;
-    const uint16_t *them = fc_call_view(false, &w, &h), *me = fc_call_view(true, &own_w, &own_h);
+    const uint16_t *them = talk_call_view(false, &w, &h), *me = talk_call_view(true, &own_w, &own_h);
     if (!them) return false;
     COPY(first, who(c));
     char *space = strchr(first, ' ');
@@ -317,7 +317,7 @@ void calls_draw(bool closed, int64_t now)
     bool named = !closed || setting(SET_cover_names), failed = c->state == CALL_ENDED && c->end != CALL_END_NORMAL;
     if (!closed && chats(c) && c->state == CALL_ACTIVE && draw_video(c, n, now)) return;
     int own_w, own_h;
-    const uint16_t *me = !closed && chats(c) && up(c) ? fc_call_view(true, &own_w, &own_h) : NULL;
+    const uint16_t *me = !closed && chats(c) && up(c) ? talk_call_view(true, &own_w, &own_h) : NULL;
     if (n > 1) draw_other(&c[1], named, now);
     else if (me) ui_image((UI_W - own_w)/2, 40, own_w, own_h, me);
     else ui_icon((UI_W - 36)/2, closed ? 36 : 52, UI_L, chats(c) && chat_call_now().video ? UI_ICON_VIDEO : UI_ICON_PHONE, failed ? UI_ALERT : UI_ACCENT);
@@ -327,7 +327,7 @@ void calls_draw(bool closed, int64_t now)
         y = big_para(y + 8, UI_INK, who(c));
         // The keys that were sent matter more than the number, once there are any.
         if (!closed && c->state == CALL_ACTIVE && tones.call == c->id) big_para(y + 8, UI_ACCENT, tones.keys);
-        else if (chats(c)) ui_text(UI_PAD, y + 8, UI_W - 2*UI_PAD, UI_CENTRE, UI_SMALL, UI_MUTED, chat_call_now().net == FC_SIGNAL ? "Signal" : "Telegram");
+        else if (chats(c)) ui_text(UI_PAD, y + 8, UI_W - 2*UI_PAD, UI_CENTRE, UI_SMALL, UI_MUTED, chat_call_now().net == TALK_SIGNAL ? "Signal" : "Telegram");
         else if (*c->name) ui_text(UI_PAD, y + 8, UI_W - 2*UI_PAD, UI_CENTRE, UI_SMALL, UI_MUTED, calls_number(c->number));
     }
     if (second(c, n) && chats(c) != chats(c + 1) && !closed)
@@ -405,6 +405,14 @@ bool calls_dial(const char *number, int64_t now)
     note = obstacle(number);
     note_until = note ? now + NOTE_MS : 0;
     return !note;
+}
+
+void calls_chat(int64_t chat, bool video, int64_t now)
+{
+    struct talk_chat c;
+    if (!talk_chat(chat, &c) || !c.callable) return;
+    if (c.net == TALK_SMS) calls_dial(c.number, now);
+    else talk_dial(chat, video);
 }
 
 bool calls_note_clear(void)

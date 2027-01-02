@@ -8,7 +8,7 @@
 #include "settings.h"
 #include "text.h"
 #include "ui.h"
-#include "flipchat/flipchat.h"
+#include "talk/talk.h"
 #include <stdio.h>
 #include <string.h>
 
@@ -111,20 +111,15 @@ void contacts_add(const char *number) { app_show("contacts", number); }
 static enum { LIST, PERSON, EDIT, REMOVE } page, first; // Back leaves from the first one
 static struct contact who;
 static struct ui_list actions;
-enum { CALL, MESSAGE, FLIPCHAT, CHANGE, DELETE };
+enum { CALL, MESSAGE, CHANGE, DELETE };
 static const char *const action[] = {
-    [CALL] = N_("Call"), [MESSAGE] = N_("Message"), [FLIPCHAT] = "FlipChat", [CHANGE] = N_("Edit"), [DELETE] = N_("Delete")
+    [CALL] = N_("Call"), [MESSAGE] = N_("Message"), [CHANGE] = N_("Edit"), [DELETE] = N_("Delete")
 };
-static int offered[COUNT(action)];        // FlipChat only for those who use it
 
 static void meet(const struct contact *c)
 {
-    struct fc_status w;
-    int n = 0;
-    fc_status(&w);
-    for (int i = 0; i < COUNT(action); ++i) if (i != FLIPCHAT || w.accounts) offered[n++] = i;
     who = *c;
-    actions = (struct ui_list){ .count = n };
+    actions = (struct ui_list){ .count = COUNT(action) };
     page = PERSON;
 }
 
@@ -278,10 +273,9 @@ static enum app_action person_key(enum handset_key k, int64_t now)
     if (k == HS_BACK || k == HS_LEFT || k == HS_LEFT_SOFT) return leave_person();
     if (ui_list_key(&actions, k)) return APP_DRAW;
     // Not with Right: pressing it twice in the list would make a call.
-    int chosen = k == HS_CALL ? CALL : k == HS_OK ? offered[actions.selected] : -1;
+    int chosen = k == HS_CALL ? CALL : k == HS_OK ? actions.selected : -1;
     if (chosen == CALL) calls_dial(who.number, now);
     else if (chosen == MESSAGE) app_show("messages", who.number);
-    else if (chosen == FLIPCHAT) app_show("flipchat", who.number);
     else if (chosen == CHANGE) edit(&who);
     else if (chosen == DELETE) page = REMOVE;
     else return APP_IGNORED;
@@ -307,7 +301,7 @@ static enum app_action key(enum handset_key k, int64_t now)
 static void action_row(int i, struct ui_row *out, void *ctx)
 {
     (void)ctx;
-    out->text = T(action[offered[i]]);
+    out->text = T(action[i]);
 }
 
 static void person_draw(void)

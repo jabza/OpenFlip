@@ -41,7 +41,7 @@ USERS = {
     'systemd-timesync': (974, 974, '/', '/bin/false'), 'openflip-phone': (989, 989, '/', '/bin/false'),
     'ofweb': (988, 988, '/run/openflip-web', '/bin/false'), 'ofmedia': (984, 984, '/', '/bin/false'),
     'openflip-find': (985, 985, '/', '/bin/false'), 'openflip-mail': (983, 983, '/', '/bin/false'),
-    'offlipchat': (982, 982, '/', '/bin/false'),
+    'openflip-talk': (982, 982, '/', '/bin/false'),
     'nobody': (65534, 65534, '/', '/bin/false'),
 }
 GROUPS = {
@@ -50,7 +50,7 @@ GROUPS = {
     'openflip': 986,
 }
 # Who may ask openflip-device for light and sound, and who may play sound.
-MEMBERS = {'openflip': ['openflip-phone'], 'audio': ['ofweb', 'offlipchat']}
+MEMBERS = {'openflip': ['openflip-phone'], 'audio': ['ofweb', 'openflip-talk']}
 
 # What the packages bring and the phone has no use for. Generators turn words
 # on the kernel's command line, disks and consoles into units: a phone has
@@ -163,7 +163,7 @@ def programs(args):
         run('bash', ROOT / 'scripts/fetch.sh', 'lvgl', args.work)
     run('bash', ROOT / 'scripts/qr-build.sh', args.work, '--fetch')
     run('bash', ROOT / 'scripts/media-build.sh', args.work, '--fetch')
-    run('bash', ROOT / 'scripts/flipchat-build.sh', args.work, '--fetch')
+    run('bash', ROOT / 'scripts/talk-build.sh', args.work, '--fetch')
     links = {'rootfs': args.packages, 'lvgl-9.4.0': args.work / 'lvgl-9.4.0'}
     for source in args.work.glob('quirc-*.tar.gz'):    # native.mk looks for it beside Buildroot's output
         if source.parent != args.packages.parent:
@@ -181,7 +181,7 @@ def programs(args):
     env = dict(os.environ, OPENFLIP_NATIVE_BINARY=str(build / 'openflip-shell'))
     run('make', '-f', 'scripts/native.mk', f'WORK={build}', 'WIFI_SETUP=1', 'COVER_DRIVER=1', f'-j{args.jobs}', 'shell', 'device', 'mail', cwd=ROOT, env=env)
     run('bash', ROOT / 'scripts/media-build.sh', args.work, build / 'media', args.packages / 'host/bin/arm-linux-gcc')
-    run('bash', ROOT / 'scripts/flipchat-build.sh', args.work, build / 'flipchat', args.packages / 'host/bin/arm-linux-gcc')
+    run('bash', ROOT / 'scripts/talk-build.sh', args.work, build / 'talk', args.packages / 'host/bin/arm-linux-gcc')
     print('OPENFLIP_PROGRAMS_OK', flush=True)
 
 
@@ -303,7 +303,7 @@ def stage(args, version, build):
     for name in ('openflip-shell', 'openflip-phone', 'openflip-find', 'openflip-device', 'openflip-mail'):
         shutil.copyfile(native / name, root / 'usr/bin' / name)
         (root / 'usr/bin' / name).chmod(0o755)
-    for name in ('media', 'flipchat'):
+    for name in ('media', 'talk'):
         shutil.copyfile(native / name / f'openflip-{name}', root / f'usr/bin/openflip-{name}')
         (root / f'usr/bin/openflip-{name}').chmod(0o755)
     require(b'/dev/openflip-cover\0' in (root / 'usr/bin/openflip-shell').read_bytes(),

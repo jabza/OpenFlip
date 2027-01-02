@@ -58,11 +58,11 @@ shell: lvgl
 media: lvgl
 	bash scripts/media-build.sh "$(WORK)" --fetch
 	bash scripts/media-build.sh "$(WORK)" "$(WORK)/media"
-# Talks to FlipChat, for the tool of that name. See docs/flipchat.md.
-.PHONY: flipchat
-flipchat: lvgl
-	bash scripts/flipchat-build.sh "$(WORK)" --fetch
-	bash scripts/flipchat-build.sh "$(WORK)" "$(WORK)/flipchat"
+# Talks to Signal and Telegram, for Messages. See docs/messages.md.
+.PHONY: talk
+talk: lvgl
+	bash scripts/talk-build.sh "$(WORK)" --fetch
+	bash scripts/talk-build.sh "$(WORK)" "$(WORK)/talk"
 rootfs: shell
 	test -x board/armv7/post-build.sh || chmod +x board/armv7/post-build.sh
 	$(BRMAKE)
@@ -98,7 +98,7 @@ test:
 # The same shell for the PC. Needs only a C compiler, CMake and libsystemd.
 .PHONY: pc shots
 PC := $(WORK)/pc
-PC_SRC := $(wildcard native/*.c native/tools/*.c native/ui/*.c native/update/*.c) native/phone/fake.c native/phone/match.c native/flipchat/fake.c native/hue/fake.c native/mail/fake.c native/device/fake.c \
+PC_SRC := $(wildcard native/*.c native/tools/*.c native/ui/*.c native/update/*.c) native/phone/fake.c native/phone/match.c native/talk/talk.c native/talk/fake.c native/hue/fake.c native/mail/fake.c native/device/fake.c \
           native/find/fake.c native/find/lines.c native/web/app.c native/media/kind.c
 PC_SRC := $(filter-out native/wifi-%.c native/platform.c native/platform-alert.c native/update/service.c,$(PC_SRC))
 $(PC)/lvgl/lib/liblvgl.a: native/lv_conf.h | $(LVGL)/CMakeLists.txt

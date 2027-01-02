@@ -2,16 +2,14 @@
 #include "app.h"
 #include "calls.h"
 #include "lang.h"
-#include "tools/messages.h"
 #include "os.h"
 #include "phone/phone.h"
 #include "platform.h"
 #include "settings.h"
 #include "text.h"
-#include "tools/flipchat.h"
+#include "tools/messages.h"
 #include "when.h"
 #include <stdio.h>
-#include <stdlib.h>
 #include <string.h>
 
 enum { KEPT = 20, ROWS = 64, BANNER_MS = 5000 };
@@ -64,25 +62,42 @@ void notice_clear(const char *key) { if (drop(key)) save(); }
 int notice_count(void) { load(); return count; }
 
 // --- what the phone reports ---
-static bool with(const struct notice *n, const char *who)
-{
-    return !strcmp(n->tool, "messages") ? phone_same_number(n->arg, who) : !strcmp(n->tool, "flipchat") && !strcmp(n->arg, who);
-}
+static bool with(const struct notice *n, const char *chat) { return !strcmp(n->tool, "messages") && *n->arg && !strcmp(n->arg, chat); }
 
-void notices_read(const char *who)
+void notices_read(const char *chat)
 {
     load();
-    for (int i = count; i--;) if (with(&kept[i], who)) notice_clear(kept[i].key);
-    if (with(&banner, who)) banner_until = 0;
+    for (int i = count; i--;) if (with(&kept[i], chat)) notice_clear(kept[i].key);
+    if (with(&banner, chat)) banner_until = 0;
 }
 
-static void chat_said(const struct phone *s, const struct fc_event *e, int64_t now)
+// These wait until somebody has seen them.
+static void keep(struct notice *n, int64_t now)
 {
-    struct notice n = { .tool = "flipchat" };
-    char text[FC_START], what[FC_START + 24], first[FC_NAME], line[sizeof what + sizeof first + 2];
-    COPY(n.title, *e->name ? e->name : "FlipChat");
-    snprintf(n.arg, sizeof n.arg, "#%lld", (long long)e->chat);
-    if (e->kind == FC_ARRIVED) {
+    n->when = wall_clock(now);
+    notice_post(n);
+}
+
+static void not_sent(struct notice *n, int64_t now)
+{
+    snprintf(n->key, sizeof n->key, "unsent%.17s", n->arg);
+    COPY(n->text, T("Message not sent"));
+    keep(n, now);
+}
+
+static void chat_said(const struct phone *s, const struct talk_event *e, int64_t now)
+{
+    struct notice n = { .tool = "messages" };
+    char text[TALK_START], what[TALK_START + 24], first[TALK_NAME], line[sizeof what + sizeof first + 2];
+    COPY(n.title, *e->name ? e->name : T("Messages"));
+    if (e->kind == TALK_SIGNED_OUT) {
+        COPY(n.key, "signed-out");
+        snprintf(n.text, sizeof n.text, T("Signed out of %s"), e->net == TALK_SIGNAL ? "Signal" : "Telegram");
+        keep(&n, now);
+        return;
+    }
+    talk_key(e->chat, n.arg, sizeof n.arg);
+    if (e->kind == TALK_ARRIVED) {
         COPY(text, e->text);
         readable(text);
         chat_about(what, sizeof what, e->type, text);
@@ -90,48 +105,42 @@ static void chat_said(const struct phone *s, const struct fc_event *e, int64_t n
         snprintf(line, sizeof line, "%s%s%s", first, *first ? ": " : "", what);
         COPY(n.text, line);
         if (!s->call) alert_play(ALERT_MESSAGE);
-    } else if (e->kind == FC_MISSED) COPY(n.text, T("Missed call"));
+    } else if (e->kind == TALK_MISSED) COPY(n.text, T("Missed call"));
     else {
-        // These wait until somebody has seen them.
-        bool lost = e->kind == FC_SIGNED_OUT;
-        if (lost) *n.arg = 0;
-        snprintf(n.key, sizeof n.key, lost ? "flipchat" : "unsent%.17s", n.arg);
-        if (lost) snprintf(n.text, sizeof n.text, T("Signed out of %s"), e->net == FC_SIGNAL ? "Signal" : "Telegram");
-        else COPY(n.text, T("Message not sent"));
-        n.when = wall_clock(now);
-        notice_post(&n);
+        not_sent(&n, now);
         return;
     }
     show(&n);
+}
+
+static void phone_said(const struct phone *s, const struct phone_event *e, int64_t now)
+{
+    struct notice n = { .tool = "messages" };
+    COPY(n.title, *e->name ? e->name : *e->number ? calls_number(e->number) : T("Private number"));
+    if (e->kind == PHONE_CALL_MISSED) {
+        COPY(n.tool, "phone");
+        COPY(n.arg, e->number);
+        COPY(n.text, T("Missed call"));
+        show(&n);
+        return;
+    }
+    struct talk_chat c;
+    int64_t chat = talk_text_chat(e->number);
+    talk_key(chat, n.arg, sizeof n.arg);
+    if (e->kind != PHONE_SMS_ARRIVED) not_sent(&n, now);
+    else if (!talk_chat(chat, &c) || !c.muted) {
+        COPY(n.text, e->text);
+        if (!s->call) alert_play(ALERT_MESSAGE);
+        show(&n);
+    }
 }
 
 bool notices_tick(const struct phone *s, int64_t now)
 {
     bool changed = false;
     struct phone_event e;
-    while (phone_event(&e)) {
-        struct notice n = {0};
-        COPY(n.title, *e.name ? e.name : *e.number ? calls_number(e.number) : T("Private number"));
-        COPY(n.arg, e.number);
-        if (e.kind == PHONE_SMS_ARRIVED) {
-            COPY(n.tool, "messages");
-            COPY(n.text, e.text);
-            if (!s->call) alert_play(ALERT_MESSAGE);
-            show(&n);
-        } else if (e.kind == PHONE_CALL_MISSED) {
-            COPY(n.tool, "phone");
-            COPY(n.text, T("Missed call"));
-            show(&n);
-        } else {
-            COPY(n.tool, "messages");
-            snprintf(n.key, sizeof n.key, "unsent%.17s", e.number);
-            COPY(n.text, T("Message not sent"));
-            n.when = wall_clock(now);
-            notice_post(&n);
-        }
-        changed = true;
-    }
-    for (struct fc_event w; fc_event(&w); changed = true) chat_said(s, &w, now);
+    for (; phone_event(&e); changed = true) phone_said(s, &e, now);
+    for (struct talk_event w; talk_event(&w); changed = true) chat_said(s, &w, now);
     if (banner_until && now >= banner_until) {
         banner_until = 0;
         changed = true;
@@ -155,7 +164,7 @@ static enum ui_icon sign(const struct notice *n)
     if (!strcmp(n->tool, "phone")) return UI_ICON_CALL_MISSED;
     if (!strcmp(n->key, "battery")) return UI_ICON_BATTERY;
     const struct tool *t = *n->tool ? tool_at(tool_find(n->tool)) : NULL;
-    return !strcmp(n->tool, "messages") ? UI_ICON_MESSAGES : t ? t->icon : UI_ICON_BELL;
+    return t ? t->icon : UI_ICON_BELL;
 }
 
 bool notices_banner(const struct phone *s, int y, int h, int64_t now)
@@ -164,7 +173,7 @@ bool notices_banner(const struct phone *s, int y, int h, int64_t now)
     // A locked or closed phone may lie on a table, so it doesn't show the text.
     bool open = !s->closed && !s->locked;
     bool named = open || setting(s->closed ? SET_cover_names : SET_lock_notices);
-    bool person = !strcmp(banner.tool, "messages") || !strcmp(banner.tool, "phone") || *banner.arg == '#';
+    bool person = !strcmp(banner.tool, "phone") || (!strcmp(banner.tool, "messages") && *banner.arg);
     char line[sizeof banner.title + sizeof banner.text + 2];
     if (person && !named) COPY(line, !strcmp(banner.tool, "phone") ? T("Missed call") : T("New message"));
     else if (open && *banner.text) snprintf(line, sizeof line, "%s: %s", banner.title, banner.text);
@@ -178,7 +187,7 @@ bool notices_banner(const struct phone *s, int y, int h, int64_t now)
 
 // --- the list ---
 static struct item {
-    enum { CALL, TEXT, CHAT, POSTED, ALL } kind;
+    enum { CALL, CHAT, POSTED, ALL } kind;
     int64_t id;               // The newest missed call from this number
     int times;
     struct notice n;
@@ -201,7 +210,7 @@ static struct item *add(int kind, int64_t when)
 
 static void collect(void)
 {
-    char line[FC_START + 24];
+    char line[TALK_START + 24];
     rows = 0;
     struct call_record calls[20];
     int waiting = phone_missed();
@@ -219,24 +228,9 @@ static void collect(void)
             COPY(same->n.arg, calls[i].number);
             COPY(same->n.tool, "phone");
         }
-    struct conversation talks[10];
-    waiting = phone_unread();
-    for (int first = 0, n; waiting > 0 && (n = phone_conversations(first, talks, 10)) > 0; first += n)
-        for (int i = 0; i < n; ++i) {
-            if (!talks[i].unread) continue;
-            waiting -= talks[i].unread;
-            struct item *t = add(TEXT, talks[i].when);
-            if (!t) break;
-            t->times = talks[i].unread;
-            COPY(t->n.title, *talks[i].name ? talks[i].name : calls_number(talks[i].number));
-            // A draft hides the text that it answers.
-            COPY(t->n.text, talks[i].draft || !*talks[i].text ? T("New message") : talks[i].text);
-            COPY(t->n.arg, talks[i].number);
-            COPY(t->n.tool, "messages");
-        }
-    struct fc_chat c;
-    waiting = fc_unread();
-    for (int i = 0; waiting > 0 && fc_chats(false, NULL, i, &c); ++i) {
+    struct talk_chat c;
+    waiting = talk_unread();
+    for (int i = 0; waiting > 0 && talk_chats(false, NULL, i, &c); ++i) {
         if (!c.unread || c.muted) continue;
         --waiting;
         struct item *t = add(CHAT, c.when);
@@ -245,9 +239,10 @@ static void collect(void)
         COPY(t->n.title, c.name);
         readable(c.last);
         chat_about(line, sizeof line, c.type, c.last);
+        // A draft hides what it answers.
         COPY(t->n.text, c.draft || !*line ? T("New message") : line);
-        snprintf(t->n.arg, sizeof t->n.arg, "#%lld", (long long)c.id);
-        COPY(t->n.tool, "flipchat");
+        talk_key(c.id, t->n.arg, sizeof t->n.arg);
+        COPY(t->n.tool, "messages");
     }
     load();
     for (int i = 0; i < count; ++i) {
@@ -277,8 +272,7 @@ static void choose(void)
 static void clear(const struct item *i)
 {
     if (i->kind == CALL) phone_records_seen(i->id);
-    else if (i->kind == TEXT) phone_conversation_read(i->n.arg);
-    else if (i->kind == CHAT) fc_mark(strtoll(i->n.arg + 1, NULL, 10), FC_UNREAD, false);
+    else if (i->kind == CHAT) talk_mark(talk_by_key(i->n.arg), TALK_UNREAD, false);
     else if (i->kind == POSTED) notice_clear(i->n.key);
 }
 
@@ -306,10 +300,11 @@ static enum app_action key(enum handset_key k, int64_t now)
         phone_records_seen(0);
         *chosen = 0;
         list.selected = 0;
-    } else if (k == HS_CALL && *i.n.arg && i.kind < CHAT) calls_dial(i.n.arg, now);
+    } else if (k == HS_CALL && i.kind == CALL && *i.n.arg) calls_dial(i.n.arg, now);
+    else if (k == HS_CALL && i.kind == CHAT) calls_chat(talk_by_key(i.n.arg), false, now);
     else if (k == HS_OK || k == HS_RIGHT) {
         if (!*i.n.tool) return APP_IGNORED;
-        if (i.kind != TEXT && i.kind != CHAT) clear(&i); // A text counts as read once it's on screen.
+        if (i.kind != CHAT) clear(&i); // A message counts as read once it's on screen.
         app_show(i.n.tool, i.n.arg);
     } else return APP_IGNORED;
     return APP_DRAW;

@@ -14,7 +14,6 @@
 static const struct tool native[] = {
     APP_TOOL("phone", PHONE, phone_app),
     APP_TOOL("messages", MESSAGES, messages_app),
-    APP_TOOL("flipchat", MESSAGES, flipchat_app),
     APP_TOOL("mail", MAIL, mail_app),
     APP_TOOL("contacts", CONTACTS, contacts_app),
     APP_TOOL("alarms", ALARM, alarms_app),
@@ -35,7 +34,7 @@ static const struct tool native[] = {
 // People first, then time, getting about, reading and listening, and
 // what the phone itself can do. Settings is last, so Up goes straight to it.
 static const char *const order[] = {
-    "phone", "messages", "flipchat", "mail", "contacts", "calendar", "alarms", "timer", "calculator",
+    "phone", "messages", "mail", "contacts", "calendar", "alarms", "timer", "calculator",
     "maps", "uber", "browser", "wikipedia", "pdf", "spotify",
     "camera", "gallery", "qr", "torch", "hue"
 };

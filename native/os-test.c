@@ -20,7 +20,7 @@
 #include "tools/places.h"
 #include "update/fake.h"
 #include "web/app.h"
-#include "flipchat/flipchat.h"
+#include "talk/talk.h"
 #include <lvgl.h>
 #include <stdio.h>
 #include <stdlib.h>
@@ -51,7 +51,7 @@ static unsigned hash(const struct phone *s, const char *name)
         hash = (hash ^ pixels[i]) * 16777619u;
     }
     int w, h;
-    bool picture = media_listed() || media_view()->state == MEDIA_SHOWN || fc_shown(&w, &h) || fc_call_view(false, &w, &h);
+    bool picture = media_listed() || media_view()->state == MEDIA_SHOWN || talk_shown(&w, &h) || talk_call_view(false, &w, &h);
     CHECK(lit > 200 && (lit < count*3/5 || picture));
     if (dump) CHECK(save_frame(name, s->closed));
     printf("LVGL %s %08x\n", name, hash);
@@ -108,7 +108,7 @@ int64_t wait_ms(struct phone *s, int64_t now, int ms)
         now += end - now < 100 ? end - now : 100;
         phone_update(now);
         hue_update(now);
-        fc_update(now);
+        talk_update(now);
         media_update(now, s->closed);
         mail_update(now);
         fake_device_tick(now);
@@ -265,7 +265,7 @@ static void launcher(void)
 static void own_tools(void)
 {
     struct phone s = { .page = HOME };
-    int all = tool_count(), listed[TOOLS_MAX], gone = tool_find("flipchat");
+    int all = tool_count(), listed[TOOLS_MAX], gone = tool_find("contacts");
     CHECK(tools_listed(listed) == all);
     press(&s, "udddodo", 0);
     frame(&s, "settings-tools", 0);
@@ -286,7 +286,7 @@ static void own_tools(void)
     CHECK(s.selection == tool_find("maps"));
     CHECK(!os_key(&s, HS_DIGIT_0, 3000));
     char saved[TOOLS_MAX][16];
-    CHECK(store_load("tools", saved, sizeof saved) == (int)sizeof saved && !strcmp(saved[0], "flipchat"));
+    CHECK(store_load("tools", saved, sizeof saved) == (int)sizeof saved && !strcmp(saved[0], "contacts"));
     for (int i = 0; i < all; ++i) tool_list(i, false);
     CHECK(tools_listed(listed) == 3 && listed[2] == tool_find("settings"));
     for (int i = 0; i < all; ++i) tool_list(i, true);
@@ -724,8 +724,8 @@ static void predict(void)
     press(&s, "9999r22r444", now);
     frame(&s, "predict-spelling", now);
     press(&s, "<", now);
-    char saved[PHONE_TEXT];
-    phone_draft("07700900555", saved);
+    char saved[TALK_TEXT];
+    talk_draft(talk_latest("07700900555"), saved);
     CHECK(!strncmp(saved, "Meet at the bar zbi", 19) && words_match("924", 0, saved, sizeof saved) && !strcmp(saved, "zbi"));
     press(&s, "e", now);
     setting_set(SET_predict, 0);
@@ -1120,9 +1120,8 @@ void os_test(bool frames)
     calculator_test();
     calendar_test();
     calls_test();
-    messages_test();
     hue_test();
-    flipchat_test();
+    messages_test();
     mail_test();
     if (media_test) media_test();
     cellular_test();

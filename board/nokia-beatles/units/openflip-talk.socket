@@ -1,0 +1,11 @@
+# The shell calls here once there is an account, and while somebody looks at Messages.
+[Unit]
+Description=OpenFlip Signal and Telegram socket
+
+[Socket]
+ListenSequentialPacket=/run/openflip-talk.sock
+SocketMode=0600
+RemoveOnStop=yes
+
+[Install]
+WantedBy=sockets.target

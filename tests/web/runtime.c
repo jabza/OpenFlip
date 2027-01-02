@@ -40,7 +40,7 @@ int main(void)
     FcResult result;
     FcPattern *match = FcFontMatch(NULL, pattern, &result);
     FcChar8 *family = NULL;
-    CHECK(match && FcPatternGetString(match, FC_FAMILY, 0, &family) == FcResultMatch);
+    CHECK(match && FcPatternGetString(match, TALK_FAMILY, 0, &family) == FcResultMatch);
     CHECK(!strcmp((const char *)family, "DejaVu Sans"));
     FcPatternDestroy(match);
     FcPatternDestroy(pattern);

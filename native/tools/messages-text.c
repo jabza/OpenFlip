@@ -1,6 +1,10 @@
-// What a text costs to send, how it reads in our fonts, and where its lines end.
+// What a text costs to send, how it reads in our fonts, where its lines end, and which
+// web pages it names.
 #include "messages.h"
+#include <ctype.h>
+#include <stdio.h>
 #include <string.h>
+#include <strings.h>
 
 enum { JOINER = 0x200d, DAMAGED = 0xfffd, EMOJI = 0x2600 };
 
@@ -92,5 +96,79 @@ bool take_line(const char **text, char *line, int size, int room, enum ui_font f
     while (n && s[n - 1] == ' ') --n;
     memcpy(line, s, (size_t)n);
     line[n] = 0;
+    return true;
+}
+
+// --- links ---
+
+static bool starts(const char *s, int n, const char *with) { return n >= (int)strlen(with) && !strncasecmp(s, with, strlen(with)); }
+
+// Whether a name without https:// means a web page. People often leave out the space after
+// a full stop, so an ending that could be a word needs a page behind it, as in t.me/news.
+static bool is_site(const char *s, int n, bool page)
+{
+    static const char *const ends[] = {
+        "com", "org", "net", "info", "app", "dev", "edu", "gov", "tv", "io", "eu", "uk", "de", "fr", "nl", "pl", "pt", "ch", "us", "ca", "au", "ie"
+    };
+    int dots = 0, last = 0;
+    for (int i = 0; i < n; ++i) {
+        if (s[i] == '.') {
+            if (i == last) return false;
+            ++dots;
+            last = i + 1;
+        } else if (!isalnum((unsigned char)s[i]) && s[i] != '-') return false;
+    }
+    int end = n - last;
+    if (!dots || end < 2) return false;
+    for (int i = last; i < n; ++i) if (!isalpha((unsigned char)s[i])) return false;
+    if (page && end <= 4) return true;
+    for (size_t i = 0; i < sizeof ends / sizeof *ends; ++i) if (end == (int)strlen(ends[i]) && !strncasecmp(s + last, ends[i], (size_t)end)) return true;
+    return false;
+}
+
+static bool is_link(const char *s, int n)
+{
+    bool named = starts(s, n, "https://") || starts(s, n, "http://");
+    if (named) {
+        const char *host = strchr(s, ':') + 3;
+        n -= (int)(host - s);
+        s = host;
+    }
+    int host = 0;
+    while (host < n && !strchr("/?#:", s[host])) {
+        if (!isalnum((unsigned char)s[host]) && s[host] != '.' && s[host] != '-') return false; // An email address too
+        ++host;
+    }
+    if (named) return host > 2 && memchr(s, '.', (size_t)host);
+    return (host == n || s[host] != ':') && (is_site(s, host, host + 1 < n) || (starts(s, host, "www.") && is_site(s + 4, host - 4, true)));
+}
+
+int find_links(const char *text, struct link out[LINKS_MOST])
+{
+    int n = 0;
+    for (const char *s = text; *s && n < LINKS_MOST;) {
+        int size = (int)strcspn(s, " \n\t<>\"|"), from = 0, to = size;
+        while (from < to && strchr("([{'*_", s[from])) ++from;
+        // What closes a sentence isn't part of it. A bracket is, if it was opened in there.
+        int open = 0;
+        for (int i = from; i < to; ++i) open += s[i] == '(' ? 1 : s[i] == ')' ? -1 : 0;
+        while (to > from && (strchr(".,;:!?'*_]}", s[to-1]) || (s[to-1] == ')' && open < 0))) open += s[--to] == ')';
+        if (to > from && is_link(s + from, to - from)) out[n++] = (struct link){ (int)(s - text) + from, (int)(s - text) + to };
+        s += size;
+        if (*s) ++s;
+    }
+    return n;
+}
+
+// The Browser only opens pages that arrive unchanged and unread, so all begin with https.
+bool link_address(const char *text, const struct link *link, char out[LINK_SIZE])
+{
+    const char *s = text + link->from;
+    int size = link->to - link->from, skip = starts(s, size, "https://") ? 8 : starts(s, size, "http://") ? 7 : 0;
+    int n = snprintf(out, LINK_SIZE, "https://");
+    for (int i = skip; i < size; ++i) {
+        if (n + 4 > LINK_SIZE) return false;
+        n += snprintf(out + n, LINK_SIZE - (size_t)n, s[i] & 0x80 ? "%%%02X" : "%c", (unsigned char)s[i]);
+    }
     return true;
 }

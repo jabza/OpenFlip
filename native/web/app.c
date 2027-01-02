@@ -236,6 +236,8 @@ void web_app_start(const char *address)
     page_open(address);
 }
 
+static bool visit;              // Another app sent the owner here with a link
+
 static void page_drop(void)
 {
     grip.stuck = false;
@@ -265,13 +267,21 @@ void web_app_choose(const struct web_tool *next)
 {
     // The same tool may still have its page, if it was left a moment ago.
     if (next != tool) switch_tool(next);
-    from.set = false;
+    from.set = visit = false;
     on_page = glance = false;
     over = NOTHING;
     bookmarks_load();
     front.first = 0;
     selected = front_start();
     if (direct()) action_open(tool->actions, HS_NONE);
+}
+
+void web_app_visit(const char *address)
+{
+    web_app_choose(NULL);
+    app_go(&web_app);
+    web_app_start(address);
+    visit = true;
 }
 
 static void front_show(void)
@@ -296,7 +306,7 @@ static bool page_back(int64_t now)
 {
     if (grip.stuck || (grip.back_at && now - grip.back_at >= BACK_MS)) {
         page_end();
-        return direct();
+        return direct() || visit;
     }
     if (full) {
         send_text('d', "window");
@@ -313,7 +323,7 @@ static bool page_back(int64_t now)
         switch_tool(from.tool);
         page_open(address);
     } else {
-        if (direct() && opened >= 0) return true;
+        if (visit || (direct() && opened >= 0)) return true;
         front_show();
         glance = false;
     }
@@ -887,7 +897,7 @@ static bool problem_key(enum handset_key key, int64_t now, bool *leave)
         if (problem == 'k' && painted) return true;
         if (!can_back || !painted) {
             on_page = painted = false;
-            *leave = direct();
+            *leave = direct() || visit;
         } else page_back(now);
         return true;
     }
@@ -1273,7 +1283,7 @@ static void closed(void)
     if (street.asked) find_ask(0, false, 0, 0, "", "");
     street.asked = false;
     over = NOTHING;
-    from.set = false;
+    from.set = visit = false;
     *here.site = 0;
 }
 

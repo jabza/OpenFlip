@@ -1,0 +1,7 @@
+# Messages wants to show a film, and the chip that decodes it isn't on yet.
+[Unit]
+Description=Films in Messages
+
+[Path]
+PathExists=/run/openflip-talk/film
+Unit=openflip-web-video.service

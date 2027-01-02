@@ -113,7 +113,7 @@ and `sim=1` locks the SIM. The people and the modem are made up in
 `close`, `vol+`, `vol-`, `*`, `#`, a digit, or `hold-5` for a held digit.
 
 With `MEDIA=1`, Gallery and PDF show [real files](media.md#build-it) from the folder in
-`STATE_DIRECTORY`. Otherwise they are made up. So are FlipChat's [chats](flipchat.md#build-it):
+`STATE_DIRECTORY`. Otherwise they are made up. So are the [chats](messages.md#build-it):
 `wa=` with `unlinked`, `passkey`, `absent`, `offline`, `connecting`, `online`, `text` or `ring`
 changes them, and `place=51.5,-0.12` is where the phone is.
 
