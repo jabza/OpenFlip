@@ -244,7 +244,7 @@ fn both_networks_side_by_side() {
     p.hear("event\n0\n1\n1\n1");
     assert_eq!(p.ask::<i64>("SELECT unread FROM chat"), 3);
     let page = |list: &[(&str, i64)]| list.iter().map(|(w, at)| said(w, T_ADA, *at)).collect::<Vec<_>>();
-    p.say(Net::Telegram, Said::Page { chat: T_ADA.into(), list: page(&[("800", 800), ("700", 700), ("600", 600)]), newest: true, start: false });
+    p.say(Net::Telegram, Said::Page { chat: T_ADA.into(), list: page(&[("800", 800), ("700", 700), ("600", 600)]), newest: true, before: 0, start: false });
     p.until("SELECT count(*) FROM message WHERE chat = 1 AND (SELECT older FROM chat WHERE id = 1)", 3);
     p.screen.say("older\n1");
     p.asked(Net::Telegram, |a| matches!(a, Ask::Older { chat, before: 600 } if chat == T_ADA));

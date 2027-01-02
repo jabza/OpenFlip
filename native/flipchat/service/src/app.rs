@@ -348,8 +348,9 @@ impl App {
             Said::Person { key, name, number, also } => { self.store.learn(&also, &key)?; self.store.person(&key, &name, &number)?; }
             Said::Chat(facts) => { self.facts(*facts)?; }
             Said::Gone(key) => self.store.gone(&key)?,
-            Said::Page { chat, list, newest, start } => if let Some(id) = self.chat(net, &chat)? {
-                for gone in self.store.page(id, &list, newest, start)? { self.media.drop(gone); }
+            Said::Quoted { chat, wid, quote } => if let Some(m) = self.target(net, &chat, &wid, None)? { self.store.quoted(m.id, &quote)?; },
+            Said::Page { chat, list, newest, before, start } => if let Some(id) = self.chat(net, &chat)? {
+                for gone in self.store.page(id, &list, newest, before, start)? { self.media.drop(gone); }
                 if self.open == id { self.come(id)?; }
             },
             Said::Sent { chat, was, wid, order, at, source } => if let Some(m) = self.target(net, &chat, &was, Some(""))? {

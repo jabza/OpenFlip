@@ -107,7 +107,7 @@ pub enum Ask {
 }
 
 /// Parts of a chat that changed. What is None stays.
-#[derive(Clone, Default, Debug)]
+#[derive(Clone, Default, Debug, PartialEq)]
 pub struct Facts {
     pub key: String, pub group: bool, pub listed: bool, pub at: i64,
     pub name: Option<String>, pub about: Option<String>, pub safety: Option<String>,
@@ -139,7 +139,9 @@ pub enum Said {
     /// Answered once it's in the records. Old ones come from before and make no sound.
     Message { chat: String, new: Box<New>, old: bool, done: Option<oneshot::Sender<bool>> },
     /// A piece of a chat's past. Nothing is missing between its ends.
-    Page { chat: String, list: Vec<New>, newest: bool, start: bool },
+    Page { chat: String, list: Vec<New>, newest: bool, before: i64, start: bool },
+    /// The words that a message answers, which come a little later than itself
+    Quoted { chat: String, wid: String, quote: Quote },
     Sent { chat: String, was: String, wid: String, order: i64, at: i64, source: Vec<u8> },
     NotSent { chat: String, wid: String, again: bool },
     /// The network has it now and keeps it until it's sent.

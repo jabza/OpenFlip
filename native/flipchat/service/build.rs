@@ -1,4 +1,5 @@
 fn main() {
+    for key in ["TELEGRAM_API_ID", "TELEGRAM_API_HASH"] { println!("cargo:rerun-if-env-changed={key}"); }
     let films = "../../web";
     println!("cargo:rerun-if-changed=film.c");
     println!("cargo:rerun-if-changed=film.h");

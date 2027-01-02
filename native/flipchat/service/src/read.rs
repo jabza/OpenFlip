@@ -56,6 +56,10 @@ pub mod news {
     /// Somebody has a new phone, so the safety number is another one.
     pub const SAFETY: &str = "safety";
 
+    /// In words of the network's own
+    pub const SAYS: &str = "says";
+    pub const OTHER: &str = "other";
+
     pub fn of(what: &str, whom: &[String]) -> String { std::iter::once(what).chain(whom.iter().map(String::as_str)).collect::<Vec<_>>().join("\n") }
 }
 

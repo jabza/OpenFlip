@@ -323,6 +323,9 @@ impl Store {
             let sender = s.same(&m.sender)?;
             if !sender.is_empty() { s.person(&sender, "", "")?; }
             let q = m.quote.as_ref();
+            // Telegram only says which one it answers. Often it's here.
+            let known = match q { Some(q) if q.text.is_empty() && q.sender.is_empty() => s.quote_of(chat, &q.wid)?, _ => None };
+            let q = known.as_ref().or(q);
             let quote_sender = q.map(|q| s.same(&q.sender)).transpose()?;
             let n = s.db.prepare_cached("INSERT OR IGNORE INTO message(chat, wid, sender, rank, at, kind, state, text, forwarded, edited, heard, once, video, quote, quote_sender,
                 quote_kind, quote_text, seconds, bytes, width, height, name, latitude, longitude, many, source, preview, small, vanish)
@@ -339,12 +342,23 @@ impl Store {
         })
     }
 
+    fn quote_of(&self, chat: i64, wid: &str) -> Result<Option<Quote>> {
+        let Some(id) = self.by_wid(chat, wid, None)? else { return Ok(None) };
+        Ok(self.message(id)?.map(|m| Quote { wid: wid.into(), sender: m.sender, kind: m.kind, text: if m.kind == Kind::File { m.name } else { crate::read::quote(&m.text) } }))
+    }
+    pub fn quoted(&self, id: i64, q: &Quote) -> Result<()> {
+        self.db.execute("UPDATE message SET quote_sender = ?2, quote_kind = ?3, quote_text = ?4 WHERE id = ?1 AND (quote_text IS NOT ?4 OR quote_sender IS NOT ?2)", params![id, self.same(&q.sender)?, q.kind as i64, q.text]).map(|_| ())
+    }
+
     /// A piece of the past that Telegram keeps. Nothing is missing in it, so what it doesn't
     /// have was deleted, and the chat is shown from there on. Says which messages went.
-    pub fn page(&self, chat: i64, list: &[New], newest: bool, start: bool) -> Result<Vec<i64>> {
+    pub fn page(&self, chat: i64, list: &[New], newest: bool, before: i64, start: bool) -> Result<Vec<i64>> {
         self.all(|s| {
             let mut went = vec![];
+            // The one in the list of chats, which is nothing new
+            if let ([m], true) = (list, newest) && s.by_wid(chat, &m.wid, None)?.is_some() { s.renew(chat, m)?; return Ok(went); }
             if let (Some(from), Some(to)) = (list.iter().map(|m| m.order).min(), list.iter().map(|m| m.order).max()) {
+                let to = if before > 0 { before - 1 } else { to };
                 let window: i64 = s.db.query_row("SELECT window FROM chat WHERE id = ?", [chat], |r| r.get(0))?;
                 let known = s.db.prepare_cached("SELECT id, wid FROM message WHERE chat = ? AND rank BETWEEN ? AND ? AND state NOT IN (1, 5)")?
                     .query_map([chat, from, to], |r| Ok((r.get::<_, i64>(0)?, r.get::<_, String>(1)?)))?.collect::<Result<Vec<_>>>()?;
@@ -352,6 +366,13 @@ impl Store {
                 let (at, gone): (i64, bool) = s.db.query_row("SELECT at, gone FROM chat WHERE id = ?", [chat], |r| Ok((r.get(0)?, r.get(1)?)))?;
                 for m in list { if s.add(chat, &New { counts: false, mentions: false, ..m.clone() })?.is_none() { s.renew(chat, m)?; } }
                 s.db.execute("UPDATE chat SET window = ?2, at = max(?3, ?4), gone = ?5 WHERE id = ?1", params![chat, if newest { from } else { from.min(window) }, at, if newest { list.iter().map(|m| m.at).max().unwrap_or(0) } else { 0 }, gone])?;
+            }
+            // Nothing at all comes before the one that it was asked about.
+            if start && before > 0 {
+                let rest = s.ids("SELECT id FROM message WHERE chat = ? AND rank < ? AND state NOT IN (1, 5)", [chat, before])?;
+                s.db.execute("DELETE FROM message WHERE chat = ? AND rank < ? AND state NOT IN (1, 5)", [chat, before])?;
+                s.db.execute("UPDATE chat SET window = min(window, ?2) WHERE id = ?1", [chat, before])?;
+                went.extend(rest);
             }
             s.db.execute("UPDATE chat SET older = ?2 WHERE id = ?1 AND older <> ?2", params![chat, !start])?;
             Ok(went)
@@ -616,13 +637,20 @@ mod tests {
         let chat = s.chat("t:5", false).unwrap();
         for (id, at) in [("1", 10), ("2", 20), ("3", 30), ("9", 90)] { s.add(chat, &said(id, "t:5", at)).unwrap(); }
         let page: Vec<New> = [("3", 30), ("8", 80), ("10", 100)].iter().map(|(id, at)| New { text: "new".into(), ..said(id, "t:5", *at) }).collect();
-        assert_eq!(s.page(chat, &page, true, false).unwrap().len(), 1); // 9 was deleted meanwhile
+        assert_eq!(s.page(chat, &page, true, 0, false).unwrap().len(), 1); // 9 was deleted meanwhile
         let c = s.about(chat).unwrap().unwrap();
         assert_eq!((c.window, c.unread), (30, 4));
         assert_eq!(s.lowest(chat).unwrap().unwrap().text, "new");
-        s.page(chat, &[said("2", "t:5", 20)], false, true).unwrap();
+        s.page(chat, &[said("2", "t:5", 20)], false, 30, false).unwrap();
         assert_eq!(s.about(chat).unwrap().unwrap().window, 20);
         assert_eq!(count(&s, "message"), 5);
+        // Nothing comes before it, so what was there is gone.
+        assert_eq!(s.page(chat, &[], false, 20, true).unwrap().len(), 1);
+        // The newest one alone, as the list of chats has it: known, or after a gap
+        s.page(chat, &[said("10", "t:5", 100)], true, 0, false).unwrap();
+        assert_eq!(s.about(chat).unwrap().unwrap().window, 20);
+        s.page(chat, &[said("50", "t:5", 500)], true, 0, false).unwrap();
+        assert_eq!(s.about(chat).unwrap().unwrap().window, 500);
     }
 
     #[test]
