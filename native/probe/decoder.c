@@ -378,7 +378,13 @@ static _Noreturn void work(void)
     const struct decode_options check = {.verify = true, .alive = alive}, fast = {.alive = alive},
                                 jump = {.verify = true, .restart_at = 20, .alive = alive};
     run_clip(fd, "240p", "check", &check);
-    if (failures) stop("240p", "the first clip is wrong");    /* the rest wouldn't say more */
+    if (failures) {             /* the rest wouldn't say more, but this tells them apart */
+        const struct decode_options more = {.verify = true, .buffers = 24, .alive = alive};
+        run_clip(fd, "240p", "buffers", &more);
+        run_clip(fd, "360p", "check", &check);
+        run_clip(fd, "vp8", "check", &check);
+        stop("240p", "the first clip is wrong");
+    }
     run_clip(fd, "240p", "fast", &fast);
 
     /* Most failures of such a core are in the sleep between two films. */
@@ -410,7 +416,7 @@ static _Noreturn void work(void)
 /* ---- PID 1: the log, the watchdog and the end ---- */
 
 static int port = -1;
-static char record[24576];
+static char record[200000];
 static size_t recorded;
 
 /* The gadget's queue only empties while a program on the computer reads. */
@@ -447,7 +453,8 @@ static void line_out(const char *kind, const char *text)
 }
 
 /* What the kernel says. Before the test only what belongs to it, and then all.
- * Nothing of that names this phone. */
+ * Nothing of that names this phone. The computer drops lines that it has already,
+ * so each gets a number. */
 static void kernel_lines(int kmsg, bool all)
 {
     char text[1024];
@@ -459,9 +466,11 @@ static void kernel_lines(int kmsg, bool all)
         char *message = strchr(text, ';');
         /* ext4 names the file system, which is different on every phone */
         if (!message || strstr(message, "EXT4-fs") ||
-            (!all && !strstr(message, "venus") && !strstr(message, "iommu")) || ++count > 300) continue;
+            (!all && !strstr(message, "venus") && !strstr(message, "iommu")) || ++count > 4000) continue;
         message[1 + strcspn(message + 1, "\n")] = 0;
-        line_out("kernel ", message + 1);
+        char kind[24];
+        snprintf(kind, sizeof kind, "kernel %u ", count);
+        line_out(kind, message + 1);
     }
 }
 

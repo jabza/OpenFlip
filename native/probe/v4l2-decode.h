@@ -28,6 +28,7 @@ struct picture {
 struct decode_options {
     bool verify;                /* compare every picture */
     unsigned restart_at;        /* like a jump in the player: stop after so many pictures, start again */
+    unsigned buffers;           /* at least so many for pictures */
     void (*show)(void *, const struct picture *);
     void *context;
     void (*alive)(void);        /* called while it works */

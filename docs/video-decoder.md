@@ -13,7 +13,13 @@ image made with `--trace` says what each of the driver's steps answered. With it
 the third run showed that TrustZone accepts Nokia's firmware, and that it starts
 and answers. It lists H.264, VP8 and HEVC to decode and H.264 to encode. Then it
 refused a session for one of them, and the driver gave up. Patch `0326` leaves a
-refused codec out instead. The fourth run will show which one it is.
+refused codec out instead.
+
+In the fourth run the decoder appeared, with H.264 and VP8. HEVC was the one that
+the firmware refuses (`unsupported codec`). The first clip's size was read
+correctly, and then the session ended with an error. The reason is not known yet,
+because the log stopped after 300 lines. The firmware calls itself
+`VIDEO.VE.3.0-00056`, and its own messages name this chip `8x09`.
 
 | | |
 |---|---|

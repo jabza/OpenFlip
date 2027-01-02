@@ -27,6 +27,7 @@ struct decoder {
     struct queue coded, raw;
     unsigned stride, rows;          /* of the buffer */
     unsigned left, top, width, height;
+    unsigned buffers;               /* at least so many for pictures */
     struct decode_result result;
 };
 
@@ -178,7 +179,9 @@ static bool setup_pictures(struct decoder *d)
     d->height = visible.r.height;
     struct v4l2_control least = {.id = V4L2_CID_MIN_BUFFERS_FOR_CAPTURE};
     if (ioctl(d->fd, VIDIOC_G_CTRL, &least) || least.value < 1) least.value = 4;
-    if (!allocate(d, &d->raw, least.value + 2 > MAX_BUFFERS ? MAX_BUFFERS : least.value + 2)) return false;
+    unsigned count = least.value + 2;
+    if (count < d->buffers) count = d->buffers;
+    if (!allocate(d, &d->raw, count > MAX_BUFFERS ? MAX_BUFFERS : count)) return false;
     d->result.buffers = d->raw.count;
     unsigned need = d->stride * d->rows * 3 / 2;
     if (d->raw.buffer[0].bytes < need || d->left + d->width > d->stride || d->top + d->height > d->rows ||
@@ -262,7 +265,7 @@ static int dequeue(struct decoder *d, struct queue *q, struct v4l2_buffer *b, st
 
 struct decode_result decode_clip(int fd, const void *clip, uint64_t bytes, const struct decode_options *o)
 {
-    struct decoder d = {.fd = fd, .coded.type = CODED, .raw.type = RAW};
+    struct decoder d = {.fd = fd, .coded.type = CODED, .raw.type = RAW, .buffers = o->buffers};
     const struct clip_head *head = clip;
     const struct clip_unit *unit = (const void *)(head + 1);
     uint64_t need = sizeof *head;
