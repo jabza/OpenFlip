@@ -633,6 +633,7 @@ void ui_empty(enum ui_icon id, const char *title, const char *detail)
     int bottom = on_cover ? UI_COVER_H : UI_BOTTOM, w = UI_W - 4*UI_PAD;
     int text = ui_para_height(w, UI_BODY, title), more = detail ? ui_para_height(w, UI_SMALL, detail) + 8 : 0;
     int y = UI_TOP + (bottom - UI_TOP - 36 - 14 - text - more) / 2;
+    if (!on_cover && y < UI_TOP + 6) y = UI_TOP + 6; // A detail that is too long gets smaller letters below.
     ui_icon((UI_W - 36) / 2, y, UI_L, id, UI_ACCENT);
     y = ui_para(2*UI_PAD, y + 50, w, UI_CENTRE, UI_BODY, UI_INK, title);
     if (detail) ui_para(2*UI_PAD, y + 8, w, UI_CENTRE, UI_SMALL, UI_MUTED, detail);
