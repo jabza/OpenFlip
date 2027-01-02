@@ -3,15 +3,23 @@
 #include <stdbool.h>
 #include "../ui/icons.h"
 
-// One choice on the front screen of a web tool. A field asks for text first
-// and appends it to the address. Two tiles share a row.
+// One row of a web tool's start screen. An address may hold
+//   {lang}            the phone's language
+//   {text}            what was typed, or the title of the article that was chosen
+//   {tolat} {tolon} {to}      the place that was chosen, and its name and address
+//   {lat} {lon} {from}        where the phone is, and the address there
+//   {feed}            the same for Uber Eats, which packs it into one word
 struct web_action {
-    enum { WEB_ROW, WEB_TILE, WEB_FIELD } shape;
-    enum ui_icon icon;
-    const char *label, *url, *parameter;
-    const char *prompt;         // asked before text, or said before it opens
-    const char *from;           // parameter for a second, optional text: where to start
+    enum { WEB_ROW, WEB_FIELD, WEB_WAY } shape; // the field is the first row. A way is on the page of a place
+    enum { WEB_OPEN, WEB_WORDS, WEB_ARTICLE, WEB_PLACE, WEB_NEAR } ask; // what it needs first
+    const char *label, *url;
     const char *here;           // used instead of url once the phone knows where it is
+};
+
+// What fits some of a tool's sites to the phone, from native/web/sites
+struct web_site {
+    const char *const *pages;   // as WebKit matches them
+    const char *style, *script; // either may be NULL. The script runs in the page, before its own
 };
 
 struct web_tool {
@@ -22,8 +30,11 @@ struct web_tool {
     int action_count;
     int zoom;                   // starting page zoom in percent
     bool media;                 // may play sound and video
-    const char *style;          // CSS that fits its first origin to the phone, or NULL
+    const char *ahead;          // a page to open while the owner still chooses, or NULL
+    const char *leads;          // how those pages begin that it can then go to without loading everything again
+    const struct web_site *sites;
+    int site_count;
     bool location;              // may know where the phone is
-    bool bar;                   // a map: keep zoom, the menu and the place at the bottom of the screen
-    bool direct;                // open the first action at once. The rest is in the menu
+    bool bar;                   // a map: its keys are at the bottom of the screen
+    bool direct;                // open the first action at once. The start screen is behind it
 };

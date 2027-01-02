@@ -4,3 +4,5 @@
 .skin-minerva #p-associated-pages, .skin-minerva .page-actions-menu, .skin-minerva .mw-editsection,
 .skin-minerva .last-modified-bar, .skin-minerva .minerva-footer-logo { display: none !important; }
 .skin-minerva .page-heading { padding: 10px 0 6px !important; }
+/* Today starts with today's article. */
+.skin-minerva #mp-topbanner { display: none !important; }

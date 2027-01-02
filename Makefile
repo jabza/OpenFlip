@@ -69,16 +69,19 @@ frames: shell
 	node tests/frames.cjs
 test:
 	python3 -B tests/web-tools.py
+	python3 -B tests/find.py
 	python3 -B tests/web/tool-host.py
 	python3 -B tests/web/blocklist.py
 	node tests/web/focus.cjs
 	node tests/web/sites.cjs
 	node tests/web/consent.cjs
+	node tests/web/uber.cjs
 
 # The same shell for the PC. Needs only a C compiler, CMake and libsystemd.
 .PHONY: pc shots
 PC := $(WORK)/pc
-PC_SRC := $(wildcard native/*.c native/tools/*.c native/ui/*.c native/update/*.c) native/phone/fake.c native/phone/match.c native/hue/fake.c native/device/fake.c native/web/app.c
+PC_SRC := $(wildcard native/*.c native/tools/*.c native/ui/*.c native/update/*.c) native/phone/fake.c native/phone/match.c native/hue/fake.c native/device/fake.c \
+          native/find/fake.c native/find/lines.c native/web/app.c
 PC_SRC := $(filter-out native/wifi-%.c native/platform.c native/platform-alert.c native/update/service.c,$(PC_SRC))
 $(PC)/lvgl/lib/liblvgl.a: native/lv_conf.h | $(LVGL)/CMakeLists.txt
 	cmake -S $(LVGL) -B $(PC)/lvgl -DCMAKE_BUILD_TYPE=RelWithDebInfo -DBUILD_SHARED_LIBS=OFF \

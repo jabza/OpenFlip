@@ -487,34 +487,39 @@ static const lv_font_t *centre_font(void)
 }
 
 // Signs in place of a word. The fonts' own plus and minus are too thin and small.
-enum { SIGN_W = 15, ERASE_W = 24 };
-static bool is_erase(const char *text) { return *text == *UI_ERASE; }
-static bool is_sign(const char *text) { return (*text == '+' || *text == '-') && !text[1]; }
-
-static void draw_sign(int x, char sign)
+static int sign_width(const char *text)
 {
-    int y = (UI_BOTTOM + UI_H) / 2;
-    if (sign == *UI_ERASE) {
-        ui_icon(x, y - 11, UI_M, UI_ICON_ERASE, UI_ACCENT);
-        return;
+    return *text == *UI_ERASE ? 24 : (*text == '+' || *text == '-') && !text[1] ? 15 : 0;
+}
+
+static int key_width(const char *text)
+{
+    return sign_width(text) ? sign_width(text) : ui_width(UI_SMALL, text);
+}
+
+static void side_key(int x, int w, enum ui_align align, const char *text)
+{
+    int y = (UI_BOTTOM + UI_H) / 2, sign = sign_width(text);
+    if (!sign) ui_text(x, UI_BOTTOM + (UI_H - UI_BOTTOM - ui_height(UI_SMALL)) / 2, w, align, UI_SMALL, UI_ACCENT, text);
+    else if (*text == *UI_ERASE) ui_icon(x, y - 11, UI_M, UI_ICON_ERASE, UI_ACCENT);
+    else {
+        ui_fill(x, y - 1, sign, 3, UI_ACCENT);
+        if (*text == '+') ui_fill(x + sign/2 - 1, y - sign/2, 3, sign, UI_ACCENT);
     }
-    ui_fill(x, y - 1, SIGN_W, 3, UI_ACCENT);
-    if (sign == '+') ui_fill(x + 6, y - 7, 3, SIGN_W, UI_ACCENT);
 }
 
 void ui_keys(const char *left, const char *centre, const char *right)
 {
     enum { EDGE = 8, GAP = 6, SIDE = 76, ROOM = UI_W - 2*EDGE };
-    bool was = large, erase = right && is_erase(right);
+    bool was = large;
     char text[3][48];
-    left = left ? cased(text[0], sizeof *text, T(left)) : "";
+    left = !left ? "" : sign_width(left) ? left : cased(text[0], sizeof *text, T(left));
     centre = centre ? cased(text[1], sizeof *text, T(centre)) : "";
-    right = right && !erase ? cased(text[2], sizeof *text, T(right)) : "";
-    int sign = erase ? ERASE_W : 0;
+    right = !right ? "" : sign_width(right) ? right : cased(text[2], sizeof *text, T(right));
     // All three in the plain size if the large one has no room for them
-    if (ui_width(UI_SMALL, left) + ui_width(UI_SMALL, centre) + ui_width(UI_SMALL, right) + sign + 2*GAP > ROOM) large = false;
+    if (key_width(left) + ui_width(UI_SMALL, centre) + key_width(right) + 2*GAP > ROOM) large = false;
     int y = UI_BOTTOM + (UI_H - UI_BOTTOM - ui_height(UI_SMALL)) / 2;
-    int l = ui_width(UI_SMALL, left), r = ui_width(UI_SMALL, right) + sign, c = ui_width(UI_SMALL, centre);
+    int l = key_width(left), r = key_width(right), c = ui_width(UI_SMALL, centre);
     // Those at the sides give way first, but each keeps its third.
     if (l + c + r + 2*GAP > ROOM) {
         if (l > SIDE) l = SIDE;
@@ -522,9 +527,8 @@ void ui_keys(const char *left, const char *centre, const char *right)
         if (l + c + r + 2*GAP > ROOM) c = ROOM - l - r - 2*GAP;
     }
     if (look->rules) fill(0, UI_BOTTOM + 1, UI_W, 1, look->tones[UI_LINE]);
-    ui_text(EDGE, y, l, UI_LEFT, UI_SMALL, UI_ACCENT, left);
-    if (erase) draw_sign(UI_W - EDGE - r, *UI_ERASE);
-    else ui_text(UI_W - EDGE - r, y, r, UI_RIGHT, UI_SMALL, UI_ACCENT, right);
+    side_key(EDGE, l, UI_LEFT, left);
+    side_key(UI_W - EDGE - r, r, UI_RIGHT, right);
     const lv_font_t *font = centre_font();
     large = was;
     if (!*centre) return;
@@ -532,37 +536,6 @@ void ui_keys(const char *left, const char *centre, const char *right)
     int x = (UI_W - c) / 2, first = l ? EDGE + l + GAP : EDGE, last = UI_W - EDGE - (r ? r + GAP : 0) - c;
     label(x > last ? last : x < first ? first : x, y, c, font->line_height, UI_CENTRE, font, look->tones[UI_INK], centre,
           LV_LABEL_LONG_MODE_DOTS);
-}
-
-// Four keys, with the same room between them. The extra one shows its own key.
-void ui_keys4(const char *left, const char *centre, const char *key, const char *extra, const char *right)
-{
-    enum { EDGE = 8, GAP = 6, KEY = 2 };
-    const char *words[] = { left, centre, extra ? key : NULL, extra, right };
-    const lv_font_t *fonts[COUNT(words)];
-    char text[COUNT(words)][48];
-    int w[COUNT(words)], x = EDGE, room = UI_W - 2*EDGE - GAP, shown = 0;
-    bool was = large;
-    large = false;
-    for (int i = 0; i < COUNT(words); ++i) {
-        words[i] = !words[i] ? "" : i == KEY || is_erase(words[i]) ? words[i] : cased(text[i], sizeof *text, T(words[i]));
-        fonts[i] = i == 1 ? centre_font() : font_of(UI_SMALL);
-        lv_point_t size;
-        lv_text_get_size(&size, words[i], fonts[i], 0, 0, LV_COORD_MAX, LV_TEXT_FLAG_NONE);
-        w[i] = is_erase(words[i]) ? ERASE_W : is_sign(words[i]) ? SIGN_W : *words[i] ? size.x : 0;
-        room -= w[i];
-        shown += i != KEY && *words[i];
-    }
-    if (look->rules) fill(0, UI_BOTTOM + 1, UI_W, 1, look->tones[UI_LINE]);
-    int gap = shown > 1 ? room / (shown - 1) : room;
-    for (int i = 0; i < COUNT(words); ++i) {
-        if (!*words[i]) continue;
-        if (is_sign(words[i]) || is_erase(words[i])) draw_sign(x, *words[i]);
-        else label(x, UI_BOTTOM + (UI_H - UI_BOTTOM - fonts[i]->line_height) / 2, w[i] + 1, fonts[i]->line_height, UI_LEFT,
-              fonts[i], look->tones[i == 1 || i == KEY ? UI_INK : UI_ACCENT], words[i], LV_LABEL_LONG_MODE_CLIP);
-        x += w[i] + (i == KEY ? GAP : gap);
-    }
-    large = was;
 }
 
 void ui_note(const char *text)

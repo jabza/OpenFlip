@@ -4,6 +4,8 @@
 // Shell to host. The first packet is the tool's id. After that one byte is a
 // handset key, WEB_HIDE or WEB_SHOW, and anything longer starts with a letter:
 //   o URL          open it, if the tool may go there
+//   w URL          open it out of sight, because it will probably be next. Nothing
+//                  comes back until it is asked for with o
 //   v WxH          size of the page on the screen. Across it, 320x240, the host turns
 //                  the picture and sends 240 x 320 as ever
 //   z PERCENT      page zoom
