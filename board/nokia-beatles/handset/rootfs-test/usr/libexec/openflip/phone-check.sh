@@ -338,7 +338,7 @@ satellites_part() {
     until_ok 180 sh -c "! kill -0 $places || [ \"\$(journalctl -b -u openflip-device --no-pager -o cat | grep -c ' from satellites')\" -gt $before ]"
     kill $places; wait $places 2> /dev/null
     until_ok 5 sh -c "$D status | grep -q '^location off'"; heard=$(sky | tail -n +$((before + 1)) | head -1)
-    case $heard in '' | *' 0 heard'*) false ;; esac; judge $? satellites "${heard:-the receiver did not answer}"
+    case $heard in '' | nothing* | *' 0 heard'*) false ;; esac; judge $? satellites "${heard:-the service said nothing}"
     rm -f /run/phone-check.places
     [ "$heard" ] || journalctl -b -u openflip-device --no-pager -o cat | grep '^location' | tail -3 | while read -r line; do say "     $line"; done
 }

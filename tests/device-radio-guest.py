@@ -2,8 +2,9 @@
 """Wi-Fi, hotspot and mobile data of the handset system in an emulated ARM
 computer with two simulated radios, and with --location how GeoClue finds it. Real: the handset kernel with mac80211,
 openflip-device, our units, rules and network files, systemd, networkd,
-resolved, nftables, WireGuard, GeoClue and wpa_supplicant on both ends. Not
-real: the radio chip, the modem and their firmware, and what BeaconDB says.
+resolved, nftables, WireGuard, GeoClue, wpa_supplicant on both ends and the
+sockets to the modem. Not real: the radio chip, the modem and their firmware,
+and what BeaconDB says.
 About ten minutes, or three with --vpn for the tunnel alone or --location for
 GeoClue alone.
 
@@ -278,13 +279,24 @@ check "its settings are for it alone" not setpriv --reuid 65534 --regid 65534 --
 check "it reaches this phone" inside 127.0.0.1
 check "and no other address" not inside 10.9.0.1
 check "which the phone itself does" ping -c 1 -W 3 10.9.0.1
+modprobe qrtr-tun; qrtr-modem & modem=$!
+reach "the modem's satellites are more sure" 60 grep -q "^-10.25000 20.50000 within [34] m" /tmp/places
+kill $modem; wait $modem 2> /dev/null
+back() { sed '1,/^-10.25/d' /tmp/places | grep -q "^51.50330"; }
+reach "without the modem it goes by the hubs again" 120 back
 $D location lookup off
 asked=$(wc -l < /tmp/questions); sleep 15
 check "switched off, nobody asks BeaconDB" [ "$(wc -l < /tmp/questions)" = "$asked" ]
 kill $places
 reach "it all ends with the last one who asks" 20 is location off
 reach "GeoClue too" 120 inactive geoclue
-check "no place in the journal" not sh -c "journalctl -b -q | grep -F 51.50"
+touch /tmp/deaf; qrtr-modem & modem=$!
+sleep 1
+for i in 1 2 3 4 5; do timeout 3 $D location > /dev/null; done
+check "a modem that hangs holds nothing up" timeout 5 $D status
+check "and the journal names it" sh -c "journalctl -b -q -u openflip-device | grep -q 'nothing from satellites .* it did not answer'"
+kill $modem
+check "no place in the journal" not sh -c "journalctl -b -q | grep -E '51[.]50|10[.]25'"
 journalctl -b -q --no-pager -o cat -u geoclue -u openflip-device | grep -v "^Start\|^Stop" | tail -n 8
 check "nothing failed" [ -z "$(systemctl --failed --no-legend)" ]
 echo "GUEST_DONE $FAILED"; sync; systemctl poweroff -ff; sleep 60
@@ -362,15 +374,18 @@ def assemble(top, files, kernel, supplicant, alone):
     run("arm-linux-gnueabihf-gcc", "-std=c11", "-O2", "-Wall", "-Wextra", "-I", ROOT / "native/device",
         "-isystem", files / "usr/include", *sources, top / "audio.c", "-o", guest / "usr/bin/openflip-device",
         "-L", files / LIB, f"-Wl,-rpath-link,{files / LIB}", "-lsystemd", "-lm")
+    run("arm-linux-gnueabihf-gcc", "-std=gnu11", "-O2", "-Wall", "-Wextra", "-static", ROOT / "tests/qrtr-modem.c",
+        "-o", guest / "usr/bin/qrtr-modem")
     if supplicant:
         shutil.copy(supplicant, guest / "usr/sbin/wpa_supplicant")
 
-    # Two modules that the phone has no use for, built for its kernel.
+    # Three modules that the phone has no use for, built for its kernel.
     extra = top / "modules"
     extra.mkdir(exist_ok=True)
-    for source in ("net/wireless/virtual/mac80211_hwsim.c", "net/wireless/virtual/mac80211_hwsim.h", "net/veth.c"):
+    for source in ("net/wireless/virtual/mac80211_hwsim.c", "net/wireless/virtual/mac80211_hwsim.h", "net/veth.c",
+                   "../net/qrtr/tun.c", "../net/qrtr/qrtr.h"):
         shutil.copy(kernel / "linux/drivers" / source, extra)
-    (extra / "Kbuild").write_text("obj-m := mac80211_hwsim.o veth.o\n")
+    (extra / "Kbuild").write_text("obj-m := mac80211_hwsim.o veth.o qrtr-tun.o\nqrtr-tun-y := tun.o\n")
     run("make", "-s", "-C", kernel / "kernel", f"M={extra}", "ARCH=arm", "CROSS_COMPILE=" + os.environ.get(
         "CROSS_COMPILE", "arm-linux-gnueabihf-"), "modules")
     shutil.copytree(kernel / "modules/lib/modules", guest / "usr/lib/modules", symlinks=True, dirs_exist_ok=True)

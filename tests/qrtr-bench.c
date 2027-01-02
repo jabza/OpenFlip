@@ -32,6 +32,7 @@ int __wrap_socket(int family, int type, int protocol)
 ssize_t __wrap_sendto(int fd, const void *data, size_t size, int flags, const struct sockaddr *to, socklen_t length)
 {
     if (!to || to->sa_family != 42) return __real_sendto(fd, data, size, flags, to, length);
+    if (flags & ~MSG_DONTWAIT) return errno = EINVAL, -1;       /* as the kernel does */
     struct iovec parts[] = {{(void *)to, sizeof(struct sockaddr_qrtr)}, {(void *)data, size}};
     ssize_t n = sendmsg(fd, &(struct msghdr){.msg_iov = parts, .msg_iovlen = 2}, flags);
     return n < 0 ? n : n - (ssize_t)sizeof(struct sockaddr_qrtr);

@@ -131,7 +131,7 @@ The times for Wi-Fi are from a PC, with the real GeoClue and a made-up Wi-Fi tha
 * **Standby ends it.** With a dark screen and nothing that keeps the phone awake, the search ends until the phone is in use again. Navigation with a dark screen needs an inhibitor.
 * **GeoClue sees no network** but this phone: its unit allows only local addresses. It asks [nearby.c](../native/device/nearby.c), which listens inside the phone only while somebody looks for the place, at an address with a password that changes each time the phone starts.
 
-`location` is `starting` while it looks, `online` with a place from the last minute, and `failed` if there's nothing it could find a place with: no receiver, and no Wi-Fi or mobile network. Each search leaves one line in the journal: how long it took, how many satellites it heard, and how well.
+`location` is `starting` while it looks, `online` with a place from the last minute, and `failed` if there's nothing it could find a place with: no receiver, and no Wi-Fi or mobile network. Each search leaves one line in the journal: how long it took, how many satellites it heard, and how well. If it heard nothing because the receiver was not there, did not answer or refused, the line says which.
 
 ## Time
 

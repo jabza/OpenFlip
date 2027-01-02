@@ -28,7 +28,7 @@ tried it on the phone. Change a row only with the date and commit of the test.
 | Modem | | Phone ¹⁰, without a SIM card and with its transmitter off: starts in 2.7 seconds, lets the phone sleep, and its calibration stayed the same. Stopping it damaged the kernel's memory, and the phone restarted minutes later. Mended: ¹¹ three starts and stops without a complaint from a kernel that checks its memory | [Radio](radio-bringup.md) |
 | Calls, texts, mobile data | | Computer. Phone ⁹: packets for mobile data reach the modem | [Radio](radio-bringup.md) |
 | Bluetooth headphones, Hue lights | | Phone ⁶ ⁷ ⁸: on within a second, and finds devices, with Wi-Fi beside it. Pairing, sound and lights: computer | [Connections](connectivity.md), [Lights](hue.md) |
-| Location by satellites, Wi-Fi and masts | | Computer | [Connections](connectivity.md#location) |
+| Location by satellites, Wi-Fi and masts | | Phone ¹²: by Wi-Fi within 4 and 9 seconds, good to 51 metres. Satellites: no request reached the receiver. Mended, on the computer | [Connections](connectivity.md#location) |
 | VPN | | Phone ⁸: makes a tunnel, and nothing goes around one without a server. ⁷ It did nothing before. A real server: emulator | [Connections](connectivity.md) |
 | Memory card | | Computer | [Device service](device-service.md) |
 | Browser | | Phone ³: the search page 2.8 seconds after Go, drawn by the processor. WhatsApp signs in and then needs more memory than there is | [Browser memory](browser-memory.md) |
@@ -74,6 +74,9 @@ warning and that it is mended.
 ¹¹ The same with the system of commit `395f6ba` and a browser, and with the kernel, its modules, the
 device service and the radio scripts of `df1b976`. The kernel checked its memory (`slub_debug=FZPU`). Every part of the modem's
 check passed, and the kernel had nothing to report after seven minutes.
+
+¹² Two RAM tests on 2 January 2027 by a window, without a SIM card, with pull requests 82 and 91
+before they were joined: once with the modem's transmitter off, once with it on.
 
 ## The first tests of the image
 

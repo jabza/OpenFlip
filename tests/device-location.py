@@ -57,7 +57,7 @@ class Receiver:
         self.socket.bind(str(path))
         self.socket.setblocking(False)
         self.asked, self.peer, self.orbits = [], None, {}
-        self.there, self.refuse, self.old = True, False, False
+        self.there, self.refuse, self.old, self.mute = True, False, False, False
         url = b"http://xtra.example/file.bin"
         self.part, self.servers = 900, bytes([1, len(url)]) + url
         GLib.io_add_watch(self.socket.fileno(), GLib.PRIORITY_DEFAULT, GLib.IO_IN, self.heard)
@@ -92,6 +92,8 @@ class Receiver:
             fields[name] = data[at + 3:at + 3 + size]
             at += 3 + size
         self.asked.append((number, fields))
+        if self.mute:
+            return True
         bad = self.refuse and number == START or self.old and number == ORBITS
         self.message(2, number, _02=struct.pack("<HH", bad, 71 if bad else 0))
         if number in (ORBITS, OLD_ORBITS) and not bad:
@@ -318,6 +320,22 @@ class Places(Location):
         self.assertRegex(self.said(), r" a place from satellites after \d+ s, 3 heard, the best at 42 dB\n")
         self.assertEqual(self.said().count("from satellites"), 2)
         self.assertNotRegex(self.said(), r"10\.1|20\.5")
+
+    def test_journal_says_why_it_hears_nothing(self):
+        self.begin()
+        for trouble in "there is no receiver", "it did not answer", "it refused, error 71", "no place .* status 6":
+            self.modem.there = trouble != "there is no receiver"
+            self.modem.mute, self.modem.refuse = "answer" in trouble, "refused" in trouble
+            self.modem.asked.clear()
+            self.want(True)
+            if self.modem.there:
+                until(self.modem.runs)
+            if "status" in trouble:
+                self.modem.place(0, 0, 0, status=6)     # the phone is offline
+            rest(0.3)
+            self.want(False)
+            until(lambda: re.search(f"location: (nothing from satellites after \\d+ s, )?{trouble}\n", self.said()), trouble)
+        self.assertEqual(self.said().count("from satellites"), 4)
 
     def test_out_of_date_place_gives_way(self):
         """GeoClue would hold on to the sharp place from before the front door."""

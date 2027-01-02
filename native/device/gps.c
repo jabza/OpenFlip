@@ -21,6 +21,7 @@
 #include <sys/epoll.h>
 #include <sys/socket.h>
 #include <sys/stat.h>
+#include <sys/time.h>
 #include <sys/un.h>
 #include <time.h>
 #include <unistd.h>
@@ -47,6 +48,9 @@ static struct {
     bool want, ready;                   /* ready: the receiver took the last request */
     int64_t since, failed, heard;
     struct gps_fix fix;
+    const char *trouble;                /* why the receiver didn't take the last request */
+    char refused[32];
+    uint32_t status;                    /* with which it last said that it ended or failed */
     int most;                           /* satellites heard at once, and the best of them in dB */
     double loudest;
     struct device_position hint;
@@ -151,13 +155,19 @@ static void add(struct message *m, uint8_t type, const void *value, size_t size)
 }
 #define ADD(message, type, kind, value) add(message, type, &(kind){value}, sizeof(kind))
 
+/* The kernel takes no other flag here, and with this one it still waits for a
+ * modem that reads nothing. The signal ends that, as in power.c. */
 static bool ask(struct message *m)
 {
+    struct itimerval limit = {{0, 500000}, {0, 500000}}, off = {0};
     uint16_t head[3] = {htole16(++gps.number), htole16(m->id), htole16((uint16_t)m->size)};
     m->bytes[0] = REQUEST;
     memcpy(m->bytes + 1, head, sizeof head);
-    return sendto(gps.fd, m->bytes, HEADER + m->size, MSG_DONTWAIT | MSG_NOSIGNAL,
-                  (struct sockaddr *)&gps.modem, sizeof gps.modem) >= 0;
+    setitimer(ITIMER_REAL, &limit, NULL);
+    bool sent = sendto(gps.fd, m->bytes, HEADER + m->size, MSG_DONTWAIT, (struct sockaddr *)&gps.modem, sizeof gps.modem) >= 0;
+    if (!sent && errno != EINTR) gps.trouble = strerror(errno);
+    setitimer(ITIMER_REAL, &off, NULL);
+    return sent;
 }
 
 /* One field of a message. NULL if it isn't there or has another size. */
@@ -323,6 +333,7 @@ static void begin(void)
     gps.ready = false;
     gps.failed = 0;
     gps.heard = uptime();
+    gps.trouble = "it did not answer";
     ADD(&events, 0x01, uint64_t, 0x01 | 0x02 | 0x10 | 0x20 | 0x40); /* places, satellites, and what it asks for */
     ADD(&mode, 0x01, uint32_t, 4);                           /* alone: nothing over the mobile network */
     ADD(&start, 0x01, uint8_t, SESSION);
@@ -331,15 +342,18 @@ static void begin(void)
     ADD(&start, 0x12, uint32_t, 1);                          /* also rough ones on the way there */
     ADD(&start, 0x13, uint32_t, 1000);                       /* ms */
     bool sent = ask(&events) && ask(&mode);
-    give_time();
-    give_place();
+    if (sent) give_time(), give_place();
     if (!sent || !ask(&start)) gps.failed = uptime();
 }
 
 /* Once each time it runs. This is all that tells a bad spot from a receiver that doesn't work. */
 static void report(const char *what)
 {
-    note("location: %s from satellites after %d s, %d heard, the best at %.0f dB", what, (int)(uptime() - gps.since), gps.most, gps.loudest);
+    int seconds = (int)(uptime() - gps.since);
+    char status[32] = "";
+    if (gps.status) snprintf(status, sizeof status, ", status %u", gps.status);
+    if (what) note("location: %s from satellites after %d s, %d heard, the best at %.0f dB%s", what, seconds, gps.most, gps.loudest, status);
+    else note("location: nothing from satellites after %d s, %s", seconds, gps.trouble);
 }
 
 static void sky(const uint8_t *bytes, size_t size)
@@ -368,7 +382,8 @@ static void place(const uint8_t *bytes, size_t size)
     uint8_t percent = 0;
     float metres = 0, speed = 0;
     gps.heard = uptime();
-    if (!TAKE(0x01, status) || le32toh(status) > 1 || !TAKE(0x10, f.at.latitude) || !TAKE(0x11, f.at.longitude) ||
+    if (TAKE(0x01, status) && le32toh(status) > 1) gps.status = le32toh(status);
+    if (!found || le32toh(status) > 1 || !TAKE(0x10, f.at.latitude) || !TAKE(0x11, f.at.longitude) ||
         !TAKE(0x12, metres)) return;
     /* On its way there it also repeats what it was told. That is no news. */
     if (TAKE(0x23, how) && !(le32toh(how) & SATELLITES)) return;
@@ -405,7 +420,8 @@ static void from_modem(const uint8_t *bytes, size_t size)
         gps.ready = good && !gps.failed;
         if (!good) {
             gps.failed = uptime();
-            note("location: the satellite receiver did not start: %u", error);
+            snprintf(gps.refused, sizeof gps.refused, "it refused, error %u", error);
+            gps.trouble = gps.refused;
         } else if (gps.ready) {
             give_orbits(ORBITS);
             gps_check();
@@ -452,6 +468,7 @@ static int heard(sd_event_source *s, int fd, uint32_t events, void *data)
     ssize_t n = recvfrom(fd, bytes, sizeof bytes, MSG_DONTWAIT, (struct sockaddr *)&from, &size);
     if (n < 0) {
         if (errno == EAGAIN || errno == EINTR) return 0;
+        gps.trouble = strerror(errno);
         hang_up();
         gps.failed = uptime();
         return 0;
@@ -465,7 +482,10 @@ static int heard(sd_event_source *s, int fd, uint32_t events, void *data)
         if (what == QRTR_TYPE_NEW_SERVER && !gps.modem.sq_port) {
             gps.modem = (struct sockaddr_qrtr){.sq_family = AF_QIPCRTR, .sq_node = node, .sq_port = port};
             begin();
-        } else if (what == QRTR_TYPE_DEL_SERVER && gps.modem.sq_node == node && gps.modem.sq_port == port) lost();
+        } else if (what == QRTR_TYPE_DEL_SERVER && gps.modem.sq_node == node && gps.modem.sq_port == port) {
+            lost();
+            gps.trouble = "it went away";
+        }
     } else if (gps.modem.sq_port && from.sq_node == gps.modem.sq_node && from.sq_port == gps.modem.sq_port)
         from_modem(bytes, (size_t)n);
     return 0;
@@ -484,6 +504,7 @@ static void dial(void)
     good = good && sd_event_add_io(gps.d->event, &gps.io, gps.fd, EPOLLIN, heard, NULL) >= 0 &&
            sendto(gps.fd, &p, sizeof p, MSG_DONTWAIT, (struct sockaddr *)&at, sizeof at) == (ssize_t)sizeof p;
     gps.failed = good ? 0 : uptime();
+    gps.trouble = good ? "there is no receiver" : strerror(errno);
     if (!good) hang_up();
 }
 
@@ -494,7 +515,7 @@ static int tick(sd_event_source *s, uint64_t now, void *data)
     if (gps.failed && t - gps.failed >= RETRY_S) {
         if (gps.fd < 0) dial();
         else if (gps.modem.sq_port) begin();
-    } else if (gps.ready && t - gps.heard >= SILENT_S) begin(); /* it speaks every second, also without a place */
+    } else if (gps.modem.sq_port && t - gps.heard >= (gps.ready ? SILENT_S : RETRY_S)) begin(); /* it speaks every second, also without a place */
     timer_arm(data, &gps.timer, TICK_MS, tick);
     return 0;
 }
@@ -502,11 +523,12 @@ static int tick(sd_event_source *s, uint64_t now, void *data)
 void gps_run(bool on)
 {
     if (gps.want == on) return;
-    if (!on && gps.ready && !gps.fix.when) report("no place");
+    if (!on && !gps.fix.when) report(gps.ready ? "no place" : NULL);
     gps.want = on;
     gps.fix = (struct gps_fix){0};
     gps.most = 0;
     gps.loudest = 0;
+    gps.status = 0;
     if (on) {
         gps.since = uptime();
         dial();
@@ -515,7 +537,7 @@ void gps_run(bool on)
     }
     struct message stop = {.id = STOP};
     ADD(&stop, 0x01, uint8_t, SESSION);
-    if (gps.modem.sq_port) ask(&stop);
+    if (gps.ready) ask(&stop);
     hang_up();
     load_cancel(&gps.load);
     gps.timer = sd_event_source_disable_unref(gps.timer);
