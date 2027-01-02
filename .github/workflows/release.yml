@@ -20,8 +20,8 @@ env:
   WORK: /home/runner/openflip
   WPE_PLAYBACK: 1
 
-# The browser takes hours and seldom changes. So its libraries and what its compiler
-# made are kept for the next run. GitHub drops them after a week without one.
+# The browser and its libraries take over two hours and seldom change. So both are kept
+# for the next run. GitHub drops them after a week without one.
 jobs:
   test:
     runs-on: ubuntu-24.04
@@ -104,29 +104,19 @@ jobs:
           path: ~/openflip/wpe-sdk-playback
           key: ${{ needs.browser-libraries.outputs.key }}
           fail-on-cache-miss: true
-      # Saved also when the time runs out, so that the next run gets further.
-      - uses: actions/cache/restore@55cc8345863c7cc4c66a329aec7e433d2d1c52a9 # v6.1.0
+      - id: kept
+        uses: actions/cache@55cc8345863c7cc4c66a329aec7e433d2d1c52a9 # v6.1.0
         with:
-          path: ~/openflip/ccache
-          key: browser-${{ github.run_id }}-${{ github.run_attempt }}
-          restore-keys: browser-
-      - name: Build the browser
-        timeout-minutes: 310
-        env:
-          CCACHE_DIR: /home/runner/openflip/ccache
-          CCACHE_MAXSIZE: 4G
-          CMAKE_C_COMPILER_LAUNCHER: ccache
-          CMAKE_CXX_COMPILER_LAUNCHER: ccache
+          path: ~/openflip/build
+          key: browser-${{ needs.browser-libraries.outputs.key }}-${{ hashFiles('webkit/*', 'scripts/engine.sh', 'scripts/web-paths.sh') }}
+      - if: ${{ !steps.kept.outputs.cache-hit }}
+        name: Build the browser
         run: |
           WPE_TOOLCHAIN="$WORK/wpe-sdk-playback/host/share/buildroot/toolchainfile.cmake" make wpe WORK="$WORK"
-          ccache -s
-      - if: always()
-        uses: actions/cache/save@55cc8345863c7cc4c66a329aec7e433d2d1c52a9 # v6.1.0
-        with:
-          path: ~/openflip/ccache
-          key: browser-${{ github.run_id }}-${{ github.run_attempt }}
+          find "$WORK/build" -name '*.[oa]' -delete
       - name: Put it into one folder
         run: |
+          make web-source WORK="$WORK"
           bash scripts/web-layer.sh "$WORK" "$WORK/web-layer"
           tar -C "$WORK" -cf web-layer.tar web-layer
       - uses: actions/upload-artifact@043fb46d1a93c77aae656e7c1c64a875d1fc6a0a # v7.0.1
