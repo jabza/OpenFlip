@@ -51,10 +51,10 @@ The camera that reads one fills the page between the bars, as in the Camera tool
 ## Pictures and pages
 
 - What is looked at gets the whole screen. The bars over a picture go after three seconds and come back with any key but Back. A page of a document keeps them, since reading needs the page number more often.
-- The centre key goes closer, and at the closest it goes back to the whole. Back leaves the closer view first and then the picture. The arrows move what is closer than the screen, and otherwise go to the next one.
-- Gallery is the one list of pictures instead of words. A frame shows the chosen one.
+- The centre key goes closer, and at the closest it goes back to the whole. Where the text can be laid out anew, its letters get larger instead. Back leaves the closer view first and then the picture. The arrows move what is closer than the screen, and otherwise go to the next one.
+- In Files, pictures are the one thing in a list that shows itself instead of words. They lie three in a row between the names, and a frame shows the chosen one.
 - While something is opened, the last picture stays. "Opening" only appears when that takes longer.
-- [Other tools](media.md#for-other-tools) show a file in the same two viewers, and there the right softkey is Save instead of Delete.
+- [Other tools](media.md#for-other-tools) show a file in the same way, and there the right softkey is Save instead of Options.
 
 ## Mail
 

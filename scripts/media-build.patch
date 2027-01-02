@@ -1,0 +1,26 @@
+Two faults in how MuPDF 1.28.7 lays out a page of HTML.
+
+A column that is exactly as wide as its longest text broke that text, since the sum of
+its words and the sum of its width are rounded differently. And what is to begin on a
+new page didn't, because the place for it was moved but not used.
+
+--- a/source/html/html-layout.c
++++ b/source/html/html-layout.c
+@@ -2132,7 +2132,7 @@
+ 	{
+ 		// TODO: nested TABLE
+ 	}
+-	return r_max;
++	return r_max + 0.01f;
+ }
+ 
+ static void squish_block(fz_context *ctx, fz_html_box *box)
+@@ -2827,6 +2827,8 @@
+ 
+ 	/* TODO: remove 'vertical' margin adjustments across automatic page breaks */
+ 	eop = layout_block_page_break(ctx, ld, &ld->used[B], style->page_break_before);
++	if (eop)
++		ld->bounds[T] = ld->used[B];
+ 
+ 
+ 	/* Cope with positioned blocks. */

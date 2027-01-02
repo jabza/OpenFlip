@@ -19,8 +19,7 @@ static const struct tool native[] = {
     APP_TOOL("clock", CLOCK, clock_app),
     APP_TOOL("calendar", CALENDAR, calendar_app),
     APP_TOOL("calculator", CALCULATOR, calculator_app),
-    APP_TOOL("gallery", GALLERY, gallery_app),
-    APP_TOOL("pdf", TEXT, pdf_app),
+    APP_TOOL("files", FILES, files_app),
     APP_TOOL("hue", BRIGHTNESS, hue_app),
     APP_TOOL("spotify", SPOTIFY, spotify_app),
     APP_TOOL("settings", SETTINGS, settings_app),
@@ -34,8 +33,8 @@ static const struct tool native[] = {
 // what the phone itself can do. Settings is last, so Up goes straight to it.
 static const char *const order[] = {
     "phone", "messages", "mail", "contacts", "calendar", "clock", "calculator",
-    "maps", "uber", "browser", "claude", "wikipedia", "youtube", "pdf", "spotify",
-    "camera", "gallery", "qr", "hue"
+    "maps", "uber", "browser", "claude", "wikipedia", "youtube", "spotify",
+    "camera", "files", "qr", "hue"
 };
 static struct tool tools[COUNT(native) + COUNT(web_tools)];
 static int count;

@@ -113,7 +113,7 @@ steps, 5 is when the sign-in is over, and from 10 on it's a trouble. The people 
 `left`, `right`, `back`, `menu-left`, `menu-right`, `call`, `end`, `open`,
 `close`, `vol+`, `vol-`, `media` for a headset's button, `*`, `#`, a digit, or `hold-5` for a held digit.
 
-With `MEDIA=1`, Gallery and PDF show [real files](media.md#build-it) from the folder in
+With `MEDIA=1`, Files shows [real files](media.md#build-it) from the folder in
 `STATE_DIRECTORY`. Otherwise they are made up.
 
 Put each new Tool in its own file under `native/tools` and describe it with

@@ -59,7 +59,7 @@ void os_init(void)
     timer_load();
 }
 
-static char place[MEDIA_PATH]; // A file is the longest
+static char place[MEDIA_PATH + 16]; // "attach:" and a file is the longest
 static bool open_requested(struct phone *s, int64_t now);
 void app_go(const struct app *app) { requested = app; }
 void app_show(const char *tool, const char *arg)
