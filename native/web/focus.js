@@ -13,7 +13,7 @@
         ["button", "link", "tab", "option", "checkbox", "radio", "switch", "slider", "combobox", "textbox",
             "searchbox", "menuitem", "menuitemcheckbox", "menuitemradio", "treeitem", "gridcell"].map(r => `[role=${r}]`).join();
     const CONTROLS = NAMED + ",[tabindex]";
-    let current = null, marked = null, last = null, area = null, inside = false, tapped = null;
+    let current = null, marked = null, last = null, name = "", area = null, inside = false, tapped = null;
 
     const parent = e => e.assignedSlot || e.parentElement || e.getRootNode().host || null;
     const holds = (a, b) => { for (; b; b = parent(b)) if (a === b) return true; return false; };
@@ -142,7 +142,19 @@
         marked?.setAttribute(MARK, "");
     }
 
+    // A page that redraws itself puts a new element in the place of the old one.
+    const words = e => `${e.localName} ${e.ariaLabel || e.textContent.slice(0, 200)}`;
+    function again() {
+        if (!current || current.isConnected) return;
+        const same = things().filter(e => words(e) === name && point(e))
+            .sort((a, b) => Math.abs(box(a).top - last?.top) - Math.abs(box(b).top - last?.top))[0];
+        if (!same) return;
+        mark(same);
+        last = box(same);
+    }
+
     function settle() {
+        again();
         let active = document.activeElement;
         while (active?.shadowRoot?.activeElement) active = active.shadowRoot.activeElement;
         if (inside) {
@@ -183,8 +195,12 @@
         settle();
         if (inside) return "tab";
         if (!(current?.isConnected && point(current)) && filled()) return drag();
-        // A page that redraws itself may have put another element in its place.
-        let origin = current && !current.isConnected ? last : current && point(current) ? box(current) : null;
+        // Go on from where a thing was, if there is another one now. Otherwise it is another page.
+        const there = last && { x: last.left + last.width / 2, y: last.top + last.height / 2 };
+        let origin = current && point(current) ? box(current) : current && !current.isConnected && there && things().some(e => {
+            const r = box(e);
+            return r && r.left <= there.x && r.right >= there.x && r.top <= there.y && r.bottom >= there.y;
+        }) ? last : null;
         if (!origin || !current.isConnected) mark(null);
         if (!origin) {
             // Come in from the edge of whatever scrolled last, or of the page.
@@ -216,9 +232,18 @@
         return false;
     }
 
+    // Some fields for a telephone number look like any other to the keypad.
+    function dial(e) {
+        if (e.localName !== "input" || e.type !== "text" || e.inputMode) return;
+        const label = e.ariaLabel || e.placeholder || e.labels?.[0]?.textContent || "";
+        if (/^\+\d[\d ]*$/.test(e.value) || /\b(tele)?(phone|mobile) (number|no\.?)/i.test(label)) e.inputMode = "tel";
+    }
+
     function choose(e) {
+        dial(e);
         mark(e);
         last = box(e);
+        name = words(e);
         area = null;
         inside = e.localName === "iframe";
         if (inside) e.focus();

@@ -51,7 +51,7 @@ static void rendered(WPEView *surface, WPEBuffer *buffer, gpointer data)
 {
     (void)surface; (void)data;
     if (wpe_buffer_get_width(buffer) != WEB_WIDTH || wpe_buffer_get_height(buffer) != WEB_HEIGHT) return;
-    if (!web_read_frame(buffer, false, frame, WEB_PIXELS, WEB_HEIGHT)) {
+    if (!web_read_frame(buffer, false, frame, NULL, WEB_PIXELS, WEB_HEIGHT)) {
         fail("buffer-layout");
         return;
     }

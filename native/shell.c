@@ -291,11 +291,14 @@ static bool web_update(const struct phone *s, const char *path, bool dark, int64
     return false;
 }
 
-// A page that loads or plays keeps the screen on. It never turns it on: the one
+// A page that loads or plays keeps the screen on. WhatsApp takes longer to start
+// than the screen stays on, and then shows a code for another phone to scan, so it
+// gets a few minutes after the last key. A page never turns the screen on: the one
 // that was dropped in the dark loads again when the owner comes back.
-static bool page_keeps_lit(const struct phone *s, bool asleep)
+enum { WEB_SLOW_MS = 180000 };
+static bool page_keeps_lit(const struct phone *s, bool asleep, int64_t idle)
 {
-    return !asleep && web_intent(s).shown && web_app_awake();
+    return !asleep && web_intent(s).shown && (web_app_awake() || (web_app_slow() && idle < WEB_SLOW_MS));
 }
 
 static int64_t web_wake(int64_t wake)
@@ -360,7 +363,9 @@ static struct update_client *updates;
 static void ask_update(enum update_request request) { update_client_send(updates, request); }
 #endif
 
-static int session(bool trial, bool quick, const char *socket_path)
+// A lasting session is the installed phone: no time limit, no test marks on the
+// screens, and USB is left alone. A trial is a test that Home can end.
+static int session(bool trial, bool quick, bool lasting, const char *socket_path)
 {
     // Only the RAM init on the verified Nokia board produces this summary.
     char storage[64] = {0};
@@ -397,7 +402,7 @@ static int session(bool trial, bool quick, const char *socket_path)
 #endif
     unsigned duration = quick ? QUICK_SECONDS : TEST_SECONDS;
 #ifdef OPENFLIP_WEB_RAM
-    const bool wiki_trial = socket_path && !trial;
+    const bool wiki_trial = socket_path && !trial && !lasting;
 #ifdef OPENFLIP_WIFI
     const bool online = wiki_trial && !access("/openflip-online", F_OK);
 #else
@@ -418,7 +423,7 @@ static int session(bool trial, bool quick, const char *socket_path)
         s.page = HOME;
     }
 #endif
-    const int64_t deadline = trial ? INT64_MAX : start + duration * 1000;
+    const int64_t deadline = trial || lasting ? INT64_MAX : start + duration * 1000;
     int64_t next_frame = 0, next_report = 0, next_clock_poll = 0, rain_start = -1;
     int64_t next_power = 0;
     char power[POWER_REPORT_SIZE] = {0};
@@ -428,7 +433,7 @@ static int session(bool trial, bool quick, const char *socket_path)
     unsigned missed_reports = 0, max_gap_ms = 0;
     int64_t previous_start = 0;
     bool cached = false, cover_ready = false;
-    int64_t cover_until = 0, last_key = monotonic_ms();
+    int64_t cover_until = 0, last_key = monotonic_ms(), last_press = last_key;
     bool asleep = false;
     int awake = -1; // While a screen is lit, the phone must not suspend
     int64_t next_hold = 0, leave_by = 0;
@@ -506,7 +511,7 @@ static int session(bool trial, bool quick, const char *socket_path)
         }
         // The inner screen goes dark when nobody presses a key. A viewfinder and
         // a page that plays keep it on.
-        bool busy = s.closed || os_urgent(&s) || page_keeps_lit(&s, asleep) || s.page == CAMERA || s.page == SPLASH || scanner_open(&s);
+        bool busy = s.closed || os_urgent(&s) || page_keeps_lit(&s, asleep, now - last_press) || s.page == CAMERA || s.page == SPLASH || scanner_open(&s);
 #ifdef OPENFLIP_WIFI
         busy |= wifi_code_open(&s);
 #endif
@@ -605,7 +610,7 @@ static int session(bool trial, bool quick, const char *socket_path)
             else next_frame = os_next(&s, now); // Otherwise input or data changes redraw.
         }
         if (now >= next_report) {
-            if (serial < 0) serial = open_monitor();
+            if (serial < 0 && !lasting) serial = open_monitor();
             unsigned fps10 = rate_tenths(frames, last_frame - first_frame);
             char diagnostics[288] = {0}, memory[128] = {0};
             if (now >= next_power) {
@@ -676,7 +681,7 @@ static int session(bool trial, bool quick, const char *socket_path)
                 max_gap_ms, missed_reports, cover_state, managed, clock_synced, frames, fps10,
                 draw_max_ms, compressed_usr, release,
                 radio, power, diagnostics, memory, storage[0] ? "OPENFLIP_STORAGE " : "", storage,
-                keys, switches, trial ? TRIAL_REMAINING : duration - (unsigned)(age / 1000));
+                keys, switches, trial || lasting ? TRIAL_REMAINING : duration - (unsigned)(age / 1000));
             if (serial >= 0 && size > 0 && size < (int)sizeof sample && !try_report(serial, sample, size) &&
                 missed_reports < REPORT_MAX)
                 missed_reports++;
@@ -716,7 +721,7 @@ static int session(bool trial, bool quick, const char *socket_path)
             }
             continue;
         }
-        last_key = monotonic_ms();
+        last_key = last_press = monotonic_ms();
         if (leave_by) continue;
         if (asleep) {
             // This press only lights the screen. End would otherwise leave an
@@ -895,9 +900,16 @@ static void check_web(void)
     CHECK(web_say("k5 0", now) == WEB_SAME && web_say("k15", now) == WEB_SAME && web_say("k15 -1", now) == WEB_SAME);
     CHECK(KEY(HS_RIGHT_SOFT) && KEY(HS_RIGHT_SOFT) && !strcmp(web_got(), "t\b") && KEY(HS_LEFT_SOFT));
     CHECK(web_say("e", now) == WEB_SCREEN);
+    // OK on a thing that turns out to be a field, or opens one, starts writing there.
+    CHECK(!KEY(HS_OK) && *web_got() == HS_OK && web_say("et 40 60 0 0\n", now += 1500) == WEB_SCREEN && !web_app_tall());
+    CHECK(KEY(HS_LEFT_SOFT) && web_say("e", now) == WEB_SCREEN && !KEY(HS_DOWN) && *web_got() == HS_DOWN);
+    CHECK(web_say("et 40 60 0 0\n", now += 1500) == WEB_SCREEN && web_app_tall() && web_say("e", now) == WEB_SCREEN);
     // A number takes every press at once. The symbols hold the point and plus.
     CHECK(web_say("en 40 60 0 0\n", now += 500) == WEB_SCREEN && KEY(HS_OK) && !os_typing(&s));
     CHECK(KEY(HS_DIGIT_2) && !strcmp(web_got(), "t2") && KEY(HS_DIGIT_2) && !strcmp(web_got(), "t2"));
+    // It stays one when the page writes the number in its own way.
+    CHECK(web_say("en 40 60 4 0\n+2 2", now += 2000) == WEB_SCREEN && !*web_got());
+    CHECK(KEY(HS_DIGIT_7) && !strcmp(web_got(), "t7"));
     CHECK(KEY(HS_STAR) && KEY(HS_OK) && !strcmp(web_got(), "t.") && KEY(HS_LEFT_SOFT));
     CHECK(web_say("e", now) == WEB_SCREEN);
 
@@ -1008,6 +1020,16 @@ static void check_web(void)
     now += 800;
     CHECK(KEY(HS_BACK) && s.page == APP && !TICK(1) && web.fd < 0);
     close(web_peer);
+    // A host that can block ads adds a row for this site to the page's menu.
+    web_app_start("https://example.org/");
+    CHECK(!TICK(200) && web.fd >= 0);
+    ACCEPT();
+    CHECK(!strcmp(web_got(), "browser") && web_say("r", now) == WEB_SAME && web_say("j1", now) == WEB_SAME &&
+          web_paint(1, WEB_PAGE_H, now) == WEB_SCREEN);
+    while (*web_got()) {}
+    CHECK(KEY(HS_RIGHT_SOFT) && KEY(HS_UP) && KEY(HS_UP) && KEY(HS_UP) && KEY(HS_UP) && KEY(HS_OK) && !strcmp(web_got(), "j0"));
+    web_stop();
+    close(web_peer);
     for (int menu = 0; menu < 2; ++menu) {
         web_app_start("https://example.org/");
         CHECK(!TICK(200) && web.fd >= 0);
@@ -1034,14 +1056,14 @@ static void check_web(void)
     CHECK(TICK(1) && web.fd < 0 && !TICK(1000) && web.fd < 0);
     close(web_peer);
     // It waits for the owner, and doesn't light the screen to load again.
-    CHECK(web_app_awake() && !page_keeps_lit(&s, true));
+    CHECK(web_app_awake() && !page_keeps_lit(&s, true, 0));
     // Opening the lid loads the same page again.
     CHECK(KEY(HS_OPENED) && !TICK(1) && web.fd >= 0);
     ACCEPT();
     CHECK(!strcmp(web_got(), "whatsapp") && web_say("r", now) == WEB_SAME && *web_got() == 'v' && *web_got() == 'z');
-    CHECK(page_keeps_lit(&s, false));
+    CHECK(page_keeps_lit(&s, false, WEB_SLOW_MS));
     CHECK(!strcmp(web_got(), "ohttps://web.whatsapp.com/") && web_paint(1, WEB_PAGE_H, now) == WEB_SCREEN);
-    CHECK(!page_keeps_lit(&s, false));
+    CHECK(page_keeps_lit(&s, false, WEB_SLOW_MS - 1) && !page_keeps_lit(&s, false, WEB_SLOW_MS));
     // End goes Home. The page is there for a moment, in case it was a mistake.
     CHECK(KEY(HS_END) && s.page == HOME && !TICK(1) && web.hidden && !TICK(WEB_WARM_MS - 1) && web.fd >= 0);
     CHECK(TICK(1) && web.fd < 0);
@@ -1198,10 +1220,11 @@ int main(int argc, char **argv)
     bool dump = argc == 2 && !strcmp(argv[1], "--frames");
     bool web_handset = argc == 2 && !strcmp(argv[1], "--web-handset");
     bool web_trial = argc == 2 && !strcmp(argv[1], "--web-trial");
-    bool with_web = web_handset || web_trial;
+    bool lasting = argc == 2 && !strcmp(argv[1], "--phone");
+    bool with_web = web_handset || web_trial || lasting;
     bool trial = web_trial || (argc == 2 && !strcmp(argv[1], "--trial"));
     bool quick = argc == 2 && !strcmp(argv[1], "--quick");
-    bool live = trial || quick || web_handset || (argc == 2 && !strcmp(argv[1], "--handset"));
+    bool live = trial || quick || web_handset || lasting || (argc == 2 && !strcmp(argv[1], "--handset"));
     bool setup = false;
 #ifdef OPENFLIP_WIFI
     bool first_run = argc == 2 && !strcmp(argv[1], "--first-run");
@@ -1212,7 +1235,7 @@ int main(int argc, char **argv)
     keys = argc > 2 && !strcmp(argv[1], "--keys");
 #endif
     if (!live && !setup && !dump && !keys && !(argc == 2 && !strcmp(argv[1], "--self-test"))) {
-        fprintf(stderr, "Usage: openflip-shell --self-test | --frames | --handset | --quick | --trial | --web-trial | --web-handset\n");
+        fprintf(stderr, "Usage: openflip-shell --self-test | --frames | --phone | --handset | --quick | --trial | --web-trial | --web-handset\n");
         return 2;
     }
     ui_init();
@@ -1227,7 +1250,7 @@ int main(int argc, char **argv)
 #ifdef OPENFLIP_WIFI
     os_draw_scanner = draw_scanner;
 #endif
-    if (live) return session(trial, quick, with_web ? WEB_SOCKET_PATH : NULL);
+    if (live) return session(trial, quick, lasting, with_web ? WEB_SOCKET_PATH : NULL);
     if (getppid() == 1 && !access("/run/systemd/system", F_OK)) puts("OPENFLIP_SYSTEMD_OK");
     CHECK(handset_self_test() == 0);
     check_web();

@@ -70,6 +70,20 @@ const types = {
   assert.equal(await visit(false, false), '/ /login/');
   assert.equal(await visit(true, false), '/');
   assert.equal(await visit(false, true), '/ /login/ /');
+  // The ads that come in the same answer as the film, by each way that it arrives.
+  const ads = readFileSync(path.join(__dirname, '../../native/web/youtube-ads.js'), 'utf8');
+  const tube = await browser.newPage();
+  await tube.addInitScript(ads);
+  const answer = { videoDetails: { title: 'A film' }, adPlacements: [1], adSlots: [2], playerAds: [3] };
+  await tube.route('https://m.youtube.test/**', route => route.request().url().endsWith('/player')
+    ? route.fulfill({ json: { ...answer, playerResponse: answer } })
+    : route.fulfill({ contentType: 'text/html', body: `<script>var ytInitialPlayerResponse = ${JSON.stringify(answer)};</script>` }));
+  await tube.goto('https://m.youtube.test/watch');
+  const kept = { videoDetails: { title: 'A film' } };
+  assert.deepEqual(await tube.evaluate(() => window.ytInitialPlayerResponse), kept);
+  assert.deepEqual(await tube.evaluate(async () => (await fetch('/player')).json()), { ...kept, playerResponse: kept });
+  assert.deepEqual(await tube.evaluate(async () => JSON.parse(await (await fetch('/player')).text())), { ...kept, playerResponse: kept });
+  assert.deepEqual(await tube.evaluate(() => [JSON.parse('null'), JSON.parse('"adSlots"'), JSON.parse('[1]', (key, value) => value)]), [null, 'adSlots', [1]]);
   await browser.close();
   console.log('OPENFLIP_WEB_SITES_OK');
 })().catch(error => { console.error(error); process.exit(1); });

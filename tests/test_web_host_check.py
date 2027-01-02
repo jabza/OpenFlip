@@ -57,6 +57,9 @@ class WebHostCheck(unittest.TestCase):
             return subprocess.check_output(command, **kwargs)
 
         def compile_unit(command, **kwargs):
+            if ROOT / "scripts/web-blocklist.py" in command:
+                commands.append(command)
+                return
             scratch = Path(next(flag[2:] for flag in map(str, command) if flag.startswith("-I")))
             self.assertTrue((scratch / "host-form.h").is_file())
             manifest = scratch / "web-tools.h"
@@ -84,7 +87,7 @@ class WebHostCheck(unittest.TestCase):
             self.receipt.write_text('{"source": "old"}')
 
     def test_compile_units_and_scratch_files(self):
-        for options, expected in (((), ["host-smoke"]), (("--tool",), ["tool-host", "keypad"])):
+        for options, expected in (((), ["host-smoke"]), (("--tool",), ["tool-host", "keypad", "film"])):
             commands = self.invoke(*options)
             self.assertEqual([cmd[cmd.index("-c") - 1].stem for cmd in commands], expected)
             for cmd, unit in zip(commands, expected):
@@ -96,12 +99,21 @@ class WebHostCheck(unittest.TestCase):
         self.library.touch()
         binary = self.work / "output"
         for options, expected in ((("--link",), ["host-smoke.c"]),
-                                  (("--tool", "--output"), ["tool-host.c", "keypad.c"])):
+                                  (("--tool", "--output"), ["tool-host.c", "keypad.c", "film.c"])):
             command, = self.invoke(*options, binary)
             self.assertEqual([p.name for p in command if str(p).endswith(".c")], expected)
             self.assertIn("-lWPEWebKit-2.0", command)
             self.assertIn("-lgio-2.0", command)
             self.assertEqual(command[-2:], ["-o", binary])
+
+    def test_blocker_is_a_library_beside_its_table(self):
+        self.library.touch()
+        folder = self.work / "blocker"
+        _, command, table = self.invoke("--tool", "--link", self.work / "output", "--blocker", folder)
+        self.assertEqual([p.name for p in command if str(p).endswith(".c")], ["blocker.c"])
+        self.assertTrue({"-shared", "-fPIC", "-lWPEWebKit-2.0"} <= set(map(str, command)))
+        self.assertEqual(command[-2:], ["-o", folder / "blocker.so"])
+        self.assertEqual(table[-1], folder / "blocklist")
 
     def test_tool_rejects_missing_engine_or_wrong_sdk(self):
         for reason in ("not built yet", "not configured with this SDK"):

@@ -32,7 +32,7 @@ static inline bool web_acceleration(WebKitSettings *settings, gboolean enable)
 
 // The trial requires a real DMA-BUF on both paints. Never count WebKit's
 // silent SHM fallback as accelerated. No borrowed mapping outlives the callback.
-static inline bool web_read_frame(WPEBuffer *buffer, bool dma, uint16_t *dst, size_t pixels, int rows)
+static inline bool web_read_frame(WPEBuffer *buffer, bool dma, uint16_t *dst, uint8_t *clear, size_t pixels, int rows)
 {
     int width = wpe_buffer_get_width(buffer), height = wpe_buffer_get_height(buffer);
     if (width != WEB_WIDTH || height != rows || rows < 2 || rows > WEB_HEIGHT) return false;
@@ -61,5 +61,5 @@ static inline bool web_read_frame(WPEBuffer *buffer, bool dma, uint16_t *dst, si
     }
     gsize size;
     const uint8_t *src = g_bytes_get_data(bytes, &size);
-    return web_copy_rows(dst, pixels, src, size, width, height, stride, rows);
+    return web_copy_rows(dst, clear, pixels, src, size, width, height, stride, rows);
 }

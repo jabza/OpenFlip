@@ -49,7 +49,10 @@ for entry in lib/gio share/{X11,fontconfig,fonts,glib-2.0,mime,p11-kit}; do
 done
 cp -a "$sdk/target/etc/fonts" "$layer/etc/"
 DESTDIR="$layer" cmake --install "$WPE_OUT" --strip > "$layer.log"
-python3 -B scripts/web-host-check.py --sdk "$sdk" --tool --link "$usr/bin/openflip-web-host"
+film=()
+if [[ $playback == 1 ]]; then film=(--film "$usr/lib/gstreamer-1.0/libgstopenflipfilm.so"); fi
+python3 -B scripts/web-host-check.py --sdk "$sdk" --tool --link "$usr/bin/openflip-web-host" \
+    --blocker "$usr/lib/openflip-web" "${film[@]}"
 cat "$profile" > "$layer/etc/openflip-web.env"
 if [[ $playback == 1 ]]; then
     # This Buildroot profile uses in-process registration. Keep its cache in

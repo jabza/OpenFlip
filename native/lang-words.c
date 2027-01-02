@@ -1,7 +1,7 @@
 // Made by scripts/lang.py from lang/*.po. Don't edit.
 #include "lang-words.h"
 
-const int lang_words = 784;
+const int lang_words = 785;
 const char *const lang_keys[] = {
     " %d day",
     " %d days",
@@ -98,6 +98,7 @@ const char *const lang_keys[] = {
     "Beirut",
     "Belgrade",
     "Berlin",
+    "Block ads",
     "Blocked",
     "Blue",
     "Bluetooth",
@@ -884,6 +885,7 @@ static const char *const de[] = {
     NULL,
     "Belgrad",
     NULL,
+    "Werbung blockieren",
     "Blockiert",
     "Blau",
     "Bluetooth",
@@ -1670,6 +1672,7 @@ static const char *const es[] = {
     NULL,
     "Belgrado",
     "Berlín",
+    "Bloquear anuncios",
     "Bloqueada",
     "Azul",
     "Bluetooth",
@@ -2456,6 +2459,7 @@ static const char *const fr[] = {
     "Beyrouth",
     NULL,
     NULL,
+    "Bloquer les pubs",
     "Bloquée",
     "Bleu",
     "Bluetooth",
@@ -3242,6 +3246,7 @@ static const char *const it[] = {
     NULL,
     "Belgrado",
     "Berlino",
+    "Blocca pubblicità",
     "Bloccata",
     "Blu",
     "Bluetooth",
@@ -4028,6 +4033,7 @@ static const char *const nl[] = {
     "Beiroet",
     "Belgrado",
     "Berlijn",
+    "Advertenties blokkeren",
     "Geblokkeerd",
     "Blauw",
     "Bluetooth",
@@ -4814,6 +4820,7 @@ static const char *const pl[] = {
     "Bejrut",
     "Belgrad",
     NULL,
+    "Blokuj reklamy",
     "Zablokowana",
     "Niebieski",
     "Bluetooth",
@@ -5600,6 +5607,7 @@ static const char *const pt[] = {
     "Beirute",
     "Belgrado",
     "Berlim",
+    "Bloquear anúncios",
     "Bloqueado",
     "Azul",
     "Bluetooth",

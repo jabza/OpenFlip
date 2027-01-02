@@ -394,6 +394,10 @@ msgstr "Belgrado"
 msgid "Berlin"
 msgstr "Berlim"
 
+#: web/app.c
+msgid "Block ads"
+msgstr "Bloquear anúncios"
+
 #: settings-ui.c
 msgid "Blocked"
 msgstr "Bloqueado"
