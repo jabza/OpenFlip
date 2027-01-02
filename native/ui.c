@@ -563,18 +563,31 @@ static void side_key(int x, int w, enum ui_align align, const char *text)
     }
 }
 
-void ui_keys(const char *left, const char *centre, const char *right)
+// The centre is a key, or a text that stands between the two others.
+static void keys(const char *left, const char *centre, const char *right, bool is_key)
 {
     enum { EDGE = 8, GAP = 6, SIDE = 76, ROOM = UI_W - 2*EDGE };
-    bool was = large;
+    bool was = large, small = false;
     char text[3][48];
     left = !left ? "" : sign_width(left) ? left : cased(text[0], sizeof *text, T(left));
-    centre = centre ? cased(text[1], sizeof *text, T(centre)) : "";
+    centre = !centre ? "" : is_key ? cased(text[1], sizeof *text, T(centre)) : centre;
     right = !right ? "" : sign_width(right) ? right : cased(text[2], sizeof *text, T(right));
-    // All three in the plain size if the large one has no room for them
-    if (key_width(left) + ui_width(UI_SMALL, centre) + key_width(right) + 2*GAP > ROOM) large = false;
-    int y = UI_BOTTOM + (UI_H - UI_BOTTOM - ui_height(UI_SMALL)) / 2;
     int l = key_width(left), r = key_width(right), c = ui_width(UI_SMALL, centre);
+    // Without room for the large size a text takes the plain one first, and then all three do.
+    if (large && !is_key && l + c + r + 2*GAP > ROOM) {
+        small = true;
+        large = false;
+        c = ui_width(UI_SMALL, centre);
+        large = true;
+    }
+    if (large && l + c + r + 2*GAP > ROOM) {
+        large = false;
+        l = key_width(left);
+        r = key_width(right);
+        c = ui_width(UI_SMALL, centre);
+    }
+    const lv_font_t *beside = font_of(UI_SMALL);
+    int y = UI_BOTTOM + (UI_H - UI_BOTTOM - beside->line_height) / 2;
     // Those at the sides give way first, but each keeps its third.
     if (l + c + r + 2*GAP > ROOM) {
         if (l > SIDE) l = SIDE;
@@ -584,14 +597,20 @@ void ui_keys(const char *left, const char *centre, const char *right)
     if (look->rules) fill(0, UI_BOTTOM + 1, UI_W, 1, look->tones[UI_LINE]);
     side_key(EDGE, l, UI_LEFT, left);
     side_key(UI_W - EDGE - r, r, UI_RIGHT, right);
-    const lv_font_t *font = centre_font();
+    if (small) large = false;
+    const lv_font_t *font = is_key ? centre_font() : font_of(UI_SMALL);
     large = was;
     if (!*centre) return;
+    // A text stands on the same line as the keys, also in another size.
+    if (!is_key) y += beside->line_height - beside->base_line - font->line_height + font->base_line;
     // In the middle, unless a neighbour needs the room
     int x = (UI_W - c) / 2, first = l ? EDGE + l + GAP : EDGE, last = UI_W - EDGE - (r ? r + GAP : 0) - c;
     label(x > last ? last : x < first ? first : x, y, c, font->line_height, UI_CENTRE, font, look->tones[UI_INK], centre,
           LV_LABEL_LONG_MODE_DOTS);
 }
+
+void ui_keys(const char *left, const char *centre, const char *right) { keys(left, centre, right, true); }
+void ui_keys_around(const char *left, const char *text, const char *right) { keys(left, text, right, false); }
 
 void ui_note(const char *text)
 {
