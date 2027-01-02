@@ -15,6 +15,8 @@ an emulator and aren't seconds. Run [openflip-speed](#measure-it) before and aft
 | Kernel's tick | 250 a second instead of 100 | A waiting program gets a busy processor after 4 ms instead of 10 |
 | Screen's bus | `screen_hz` and `screen_hz_bright`, both 25 MHz until somebody has looked at the faster ones | At 25 MHz a full picture takes 49 ms, so more than 20 a second can't be shown |
 | Browser | Compiled with clang for speed ([why](../webkit/README.md#the-compiler)) | 1.3 to 5.3 times fewer instructions to draw the same picture |
+| Camera | Runs without stops, and the kernel makes the 240 x 320 view itself ([below](#the-camera)) | It was stopped and started for every picture |
+| QR reader | On the second core, a quarter of the pixels first | The view goes on meanwhile |
 | Compressed memory | 256 MiB of LZ4 | A large page has more room before anything must go |
 
 Checked and left as it was: the kernel has no debugging on, decompresses on both
@@ -50,6 +52,29 @@ echo 40000000 > screen_hz; echo 33333333 > screen_hz_bright
 To keep it, change the two defaults in
 [beatles-cover.inc](../board/nokia-beatles/cover-driver/beatles-cover.inc).
 
+## The camera
+
+The chip has a unit that makes finished pictures from a sensor's raw data, but
+no driver we know of uses it on this phone, and the sensor's raw data is what
+reaches memory. The processor does the rest. So the gains come from giving it
+less to do, and from letting the camera work on while it does that. Drawing with
+the GPU would add work: it can't read the raw data, and the picture still
+has to go through the processor to the screen's serial bus.
+
+| For each picture | Before | Now |
+| --- | --- | --- |
+| Camera | Stop, start, expose, read out, and only then the next step | Runs on, next picture meanwhile |
+| View, in million instructions | 25.5, from 800 x 600 in uncached memory | 4.5, straight from the sensor's rows |
+| View while looking for a code | 33, then waiting for the reader | 9, on its own core |
+| Reading a code of 33 modules | 46 | 6 if the small picture is enough, else 37 |
+| Screen | Redrawn by the clock, every 66 or 80 ms | Redrawn when there's a new picture |
+
+On a [simulated camera](../tests/camera-driver.py) with the sensor's timing the
+driver brings 21.6 pictures a second instead of 8.9, and 15 in a dim room. That
+is what the sensor's own table gives. The small picture alone is
+enough for about 9 of 10 made-up codes of 29 modules from 7 pixels a module on,
+and for half of the ones with 45 modules. A full look follows when it isn't.
+
 ## Measure it
 
 ```sh
@@ -63,6 +88,7 @@ and it puts back every setting it changed.
 | Run | Shows |
 | --- | --- |
 | `openflip-speed` | Clock as measured, time to full speed after a rest with and without our lower limit, memory, compressed memory and storage. About 15 seconds |
+| `openflip-speed camera` | Pictures a second, each for 5 seconds: as the Camera page uses it, as the QR scanner does, and large ones without and with the stops between them. It tells how bright they are, not what is on them |
 | `openflip-speed screen` | A test picture for 5 seconds at each clock, first at brightness 10, then at 14. The white number is the clock in MHz, the yellow one the brightness. Then the shell's picture comes back |
 
 Leave the shell running. Stopping it turns a test phone off. Press a key before the
@@ -73,7 +99,7 @@ no line jumps and no speck shows in the fine checks, the four colour ramps and
 the plain grey. Use the fastest that passes, and take one step less if in doubt:
 a cold battery and another phone need some room.
 
-`python3 -B tests/speed.py` tries both on a PC, the second with a made-up screen.
+`python3 -B tests/speed.py` tries all three on a PC, with a made-up screen and camera.
 
 Without a cable, the kernel keeps the time at each processor speed in
 `/sys/devices/system/cpu/cpufreq/policy0/stats/time_in_state`.

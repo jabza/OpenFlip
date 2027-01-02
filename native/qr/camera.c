@@ -9,6 +9,7 @@
 #include <stdio.h>
 #include <stdlib.h>
 #include <string.h>
+#include <sys/eventfd.h>
 #include <sys/ioctl.h>
 #include <sys/mman.h>
 #include <sys/stat.h>
@@ -28,12 +29,12 @@
 #endif
 
 enum { BUFFERS = 4, MAX_NODE = 64, MAX_BUFFER = 4 * 1024 * 1024,
-       RAW_W = 800, RAW_H = 600, RGB_BYTES = RAW_W * RAW_H * 3,
+       RAW_W = 800, RAW_H = 600, GREY_BYTES = RAW_W * RAW_H, RGB_BYTES = GREY_BYTES * 3,
        VIEW_W = 240, VIEW_H = 320, VIEW_BYTES = VIEW_W * VIEW_H * 2 };
 struct qr_camera {
     int fd;
     enum v4l2_buf_type type;
-    bool streaming, preview, nokia;
+    bool streaming, preview, nokia, quick;
     unsigned width, height, stride, step, offset, count;
     struct { void *base; size_t size; } maps[BUFFERS];
     uint8_t *luma;
@@ -158,6 +159,23 @@ static bool set_format(struct qr_camera *c, unsigned fourcc)
     return c->stride >= c->width * c->step && c->stride <= MAX_BUFFER / c->height;
 }
 
+// The handset's driver makes the upright view itself, with room behind it for
+// a grey picture. The one for the RAM tests answers with its RGB24.
+static bool quick_format(struct qr_camera *c)
+{
+    struct v4l2_format fmt = { .type = c->type };
+    struct v4l2_pix_format *pix = &fmt.fmt.pix;
+    pix->width = VIEW_W;
+    pix->height = VIEW_H;
+    pix->pixelformat = V4L2_PIX_FMT_RGB565;
+    if (ioctl(c->fd, VIDIOC_S_FMT, &fmt) || pix->pixelformat != V4L2_PIX_FMT_RGB565 || pix->width != VIEW_W ||
+        pix->height != VIEW_H || pix->bytesperline != VIEW_W * 2 || pix->sizeimage != VIEW_BYTES + GREY_BYTES) return false;
+    c->width = VIEW_W;
+    c->height = VIEW_H;
+    c->stride = VIEW_W * 2;
+    return true;
+}
+
 static struct v4l2_buffer buffer(const struct qr_camera *c, struct v4l2_plane *plane)
 {
     struct v4l2_buffer b = { .type = c->type, .memory = V4L2_MEMORY_MMAP };
@@ -168,44 +186,53 @@ static struct v4l2_buffer buffer(const struct qr_camera *c, struct v4l2_plane *p
     return b;
 }
 
-static bool reader_ready(struct qr_camera *c, unsigned w, unsigned h)
+static struct quirc *reader_new(unsigned w, unsigned h)
 {
-    if (c->reader) return true;
-    c->reader = quirc_new();
-    if (!c->reader) return false;
-    if (quirc_resize(c->reader, w, h) == 0) return true;
-    quirc_destroy(c->reader);
-    c->reader = NULL;
-    return false;
+    struct quirc *reader = quirc_new();
+    if (!reader || !quirc_resize(reader, w, h)) return reader;
+    quirc_destroy(reader);
+    return NULL;
 }
 
-// Nokia's poll always reports ready. Both STREAMON and DQBUF sleep, even
-// with O_NONBLOCK. A single worker owns sensor I/O and the back buffers.
-// Only request another capture when the UI consumes the previous one.
+// Nokia's poll always reports ready. Both STREAMON and DQBUF sleep, even with
+// O_NONBLOCK. So one thread owns the camera, and takes the next picture when
+// the UI has taken the last. Another one looks for a code in the newest
+// picture, on the other processor, while the view goes on.
 struct nokia_worker {
-    pthread_t thread;
+    pthread_t camera, reader;
     pthread_mutex_t lock;
     pthread_cond_t changed;
-    bool stop, requested, done, decode, show_color;
-    uint8_t *back_luma;
+    int event; // readable when there's something for the UI
+    bool stop, requested, fresh, failed, decode, grey;
+    // The camera thread fills `full` while IDLE, the reader has it after that.
+    enum { READER_IDLE, READER_GIVEN, READER_FOUND } state;
+    struct quirc *full, *half;
     uint16_t *back_color, *color;
     unsigned gain;
     uint8_t tone[256];
-    int status;
     struct qr_result result;
 };
 
-// The kernel already applies the board's sensor-mount correction. Rotate the
-// 800x600 RGB24 frame clockwise once to bring it into portrait orientation.
-static void portrait_luma(const uint8_t *rgb, uint8_t *gray)
+// A quarter of the pixels is enough for most codes, and takes a fifth of the
+// time. What can't be read in there gets a second look at full size.
+static int nokia_read(struct nokia_worker *n, struct qr_result *out)
 {
-    for (unsigned y = 0; y < RAW_W; ++y) {
-        const uint8_t *row = rgb + ((RAW_H - 1) * RAW_W + y) * 3;
-        for (unsigned x = 0; x < RAW_H; ++x) {
-            const uint8_t *p = row - x * RAW_W * 3;
-            *gray++ = (uint8_t)((77u * p[0] + 150u * p[1] + 29u * p[2] + 128u) >> 8);
-        }
-    }
+    const uint8_t *from = quirc_begin(n->full, NULL, NULL);
+    uint8_t *to = quirc_begin(n->half, NULL, NULL);
+    for (unsigned y = 0; y < RAW_H; y += 2, from += RAW_W)
+        for (unsigned x = 0; x < RAW_W; x += 2, from += 2)
+            *to++ = (uint8_t)((from[0] + from[1] + from[RAW_W] + from[RAW_W + 1] + 2) >> 2);
+    int found = qr_read(n->half, out);
+    if (!found) return qr_read(n->full, out);
+    qr_erase(quirc_begin(n->full, NULL, NULL), GREY_BYTES);
+    return found;
+}
+
+// In the order of the camera's rows. A code may stand any way up.
+static void grey_from_rgb(const uint8_t *rgb, uint8_t *grey)
+{
+    for (unsigned i = GREY_BYTES; i--; rgb += 3)
+        *grey++ = (uint8_t)((77u * rgb[0] + 150u * rgb[1] + 29u * rgb[2] + 128u) >> 8);
 }
 
 // Lift a dim scanner view towards a fairly dark average, over a few frames so
@@ -242,36 +269,51 @@ static void portrait_color(const uint8_t *rgb, uint16_t *view, const uint8_t *to
     }
 }
 
-static int nokia_frame(struct qr_camera *c)
+// One picture as a view, and with `scan` also as the reader's.
+static bool nokia_frame(struct qr_camera *c, bool decode, bool scan)
 {
     struct nokia_worker *n = c->worker;
-    if (n->decode) {
-        if (!n->back_luma) n->back_luma = malloc(RAW_W * RAW_H);
-        if (!n->back_luma || !reader_ready(c, RAW_H, RAW_W)) return -1;
-    }
+    if (scan && !n->full) n->full = reader_new(RAW_W, RAW_H);
+    if (scan && !n->half) n->half = reader_new(RAW_W / 2, RAW_H / 2);
     if (!n->back_color) n->back_color = malloc(VIEW_BYTES);
-    if (!n->back_color) return -1;
+    if (!n->back_color || (scan && (!n->full || !n->half))) return false;
+    if (c->quick && scan != n->grey) {
+        struct v4l2_streamparm parm = { .type = c->type };
+        parm.parm.capture.capturemode = scan ? V4L2_MODE_HIGHQUALITY : 0;
+        if (ioctl(c->fd, VIDIOC_S_PARM, &parm)) return false;
+        n->grey = scan;
+    }
     if (!c->streaming) {
-        if (ioctl(c->fd, VIDIOC_STREAMON, &c->type)) return -1;
+        if (ioctl(c->fd, VIDIOC_STREAMON, &c->type)) return false;
         c->streaming = true;
     }
     struct v4l2_buffer b = { .type = c->type, .memory = V4L2_MEMORY_MMAP };
-    if (ioctl(c->fd, VIDIOC_DQBUF, &b)) return -1;
-    bool valid = !b.index && !(b.flags & V4L2_BUF_FLAG_ERROR) && b.bytesused == RGB_BYTES;
+    if (ioctl(c->fd, VIDIOC_DQBUF, &b)) return false;
+    uint8_t *from = c->maps[0].base;
+    bool valid = !b.index && !(b.flags & V4L2_BUF_FLAG_ERROR) &&
+        b.bytesused == (!c->quick ? RGB_BYTES : scan ? VIEW_BYTES + GREY_BYTES : VIEW_BYTES);
     if (valid) {
-        if (n->decode) {
-            portrait_luma(c->maps[0].base, n->back_luma);
-            scanner_tone(n, c->maps[0].base);
+        uint8_t *grey = scan ? quirc_begin(n->full, NULL, NULL) : NULL;
+        if (c->quick) {
+            memcpy(n->back_color, from, VIEW_BYTES);
+            if (scan) memcpy(grey, from + VIEW_BYTES, GREY_BYTES);
+        } else {
+            if (scan) grey_from_rgb(from, grey);
+            if (decode) scanner_tone(n, from);
+            portrait_color(from, n->back_color, decode ? n->tone : NULL);
         }
-        portrait_color(c->maps[0].base, n->back_color, n->decode ? n->tone : NULL);
     }
-    // The driver's shared vmalloc buffer survives close. Wipe while owned.
-    qr_erase(c->maps[0].base, RGB_BYTES);
-    if (b.index || ioctl(c->fd, VIDIOC_QBUF, &b) || !valid) return -1;
-    return n->decode ? qr_process(c->reader, n->back_luma, RAW_H, &n->result) : 0;
+    // An older driver's buffer survives close. Wipe while owned.
+    qr_erase(from, c->quick ? VIEW_BYTES + GREY_BYTES : RGB_BYTES);
+    return !b.index && !ioctl(c->fd, VIDIOC_QBUF, &b) && valid;
 }
 
-static void *nokia_run(void *arg)
+static void nokia_tell(struct nokia_worker *n)
+{
+    if (n->event >= 0) eventfd_write(n->event, 1);
+}
+
+static void *nokia_camera(void *arg)
 {
     struct qr_camera *c = arg;
     struct nokia_worker *n = c->worker;
@@ -279,16 +321,71 @@ static void *nokia_run(void *arg)
     for (;;) {
         while (!n->stop && !n->requested) pthread_cond_wait(&n->changed, &n->lock);
         if (n->stop) break;
+        bool decode = n->decode, scan = decode && n->state == READER_IDLE;
         pthread_mutex_unlock(&n->lock);
-        int status = nokia_frame(c);
+        bool ok = nokia_frame(c, decode, scan);
         pthread_mutex_lock(&n->lock);
-        n->status = status;
         n->requested = false;
-        n->done = true;
-        pthread_cond_signal(&n->changed);
+        n->fresh = ok;
+        n->failed = !ok;
+        if (ok && scan) n->state = READER_GIVEN;
+        pthread_cond_broadcast(&n->changed);
+        nokia_tell(n);
     }
     pthread_mutex_unlock(&n->lock);
     return NULL;
+}
+
+static void *nokia_reader(void *arg)
+{
+    struct nokia_worker *n = arg;
+    struct qr_result result = {0};
+    pthread_mutex_lock(&n->lock);
+    for (;;) {
+        while (!n->stop && n->state != READER_GIVEN) pthread_cond_wait(&n->changed, &n->lock);
+        if (n->stop) break;
+        pthread_mutex_unlock(&n->lock);
+        int found = nokia_read(n, &result);
+        pthread_mutex_lock(&n->lock);
+        n->state = found > 0 && n->decode ? READER_FOUND : READER_IDLE;
+        if (n->state == READER_FOUND) {
+            n->result = result;
+            pthread_cond_broadcast(&n->changed);
+            nokia_tell(n);
+        }
+        qr_erase(&result, sizeof result);
+    }
+    pthread_mutex_unlock(&n->lock);
+    return NULL;
+}
+
+static void nokia_free(struct nokia_worker *n)
+{
+    if (n->event >= 0) close(n->event);
+    pthread_cond_destroy(&n->changed);
+    pthread_mutex_destroy(&n->lock);
+    if (n->color) qr_erase(n->color, VIEW_BYTES);
+    if (n->back_color) qr_erase(n->back_color, VIEW_BYTES);
+    free(n->color);
+    free(n->back_color);
+    if (n->full) {
+        qr_erase(quirc_begin(n->full, NULL, NULL), GREY_BYTES);
+        quirc_destroy(n->full);
+    }
+    if (n->half) quirc_destroy(n->half);
+    qr_erase(&n->result, sizeof n->result);
+    free(n);
+}
+
+static void nokia_stop(struct nokia_worker *n)
+{
+    pthread_mutex_lock(&n->lock);
+    n->stop = true;
+    pthread_cond_broadcast(&n->changed);
+    pthread_mutex_unlock(&n->lock);
+    pthread_join(n->camera, NULL);
+    pthread_join(n->reader, NULL);
+    nokia_free(n);
 }
 
 static bool nokia_start(struct qr_camera *c)
@@ -296,54 +393,50 @@ static bool nokia_start(struct qr_camera *c)
     struct nokia_worker *n = calloc(1, sizeof *n);
     pthread_attr_t attr;
     if (!n) return false;
-    if (pthread_mutex_init(&n->lock, NULL)) goto fail;
-    if (pthread_cond_init(&n->changed, NULL)) goto mutex;
-    if (pthread_attr_init(&attr)) goto cond;
+    if (pthread_mutex_init(&n->lock, NULL)) {
+        free(n);
+        return false;
+    }
+    if (pthread_cond_init(&n->changed, NULL)) {
+        pthread_mutex_destroy(&n->lock);
+        free(n);
+        return false;
+    }
+    n->event = eventfd(0, EFD_CLOEXEC | EFD_NONBLOCK); // without one the UI asks by the clock
+    if (pthread_attr_init(&attr)) {
+        nokia_free(n);
+        return false;
+    }
     c->worker = n;
     bool ok = !pthread_attr_setstacksize(&attr, 128 * 1024) &&
-              !pthread_create(&n->thread, &attr, nokia_run, c);
+              !pthread_create(&n->reader, &attr, nokia_reader, n);
+    if (ok && pthread_create(&n->camera, &attr, nokia_camera, c)) {
+        pthread_mutex_lock(&n->lock);
+        n->stop = true;
+        pthread_cond_broadcast(&n->changed);
+        pthread_mutex_unlock(&n->lock);
+        pthread_join(n->reader, NULL);
+        ok = false;
+    }
     pthread_attr_destroy(&attr);
     if (ok) return true;
     c->worker = NULL;
-cond:
-    pthread_cond_destroy(&n->changed);
-mutex:
-    pthread_mutex_destroy(&n->lock);
-fail:
-    free(n);
+    nokia_free(n);
     return false;
-}
-
-static void nokia_stop(struct nokia_worker *n)
-{
-    pthread_mutex_lock(&n->lock);
-    n->stop = true;
-    pthread_cond_signal(&n->changed);
-    pthread_mutex_unlock(&n->lock);
-    pthread_join(n->thread, NULL);
-    pthread_cond_destroy(&n->changed);
-    pthread_mutex_destroy(&n->lock);
-    if (n->color) qr_erase(n->color, VIEW_BYTES);
-    if (n->back_color) qr_erase(n->back_color, VIEW_BYTES);
-    if (n->back_luma) qr_erase(n->back_luma, RAW_W * RAW_H);
-    free(n->color);
-    free(n->back_color);
-    free(n->back_luma);
-    qr_erase(&n->result, sizeof n->result);
-    free(n);
 }
 
 static int nokia_step(struct qr_camera *c, int timeout_ms, struct qr_result *out)
 {
     struct nokia_worker *n = c->worker;
     int status = 0;
+    eventfd_t count;
     pthread_mutex_lock(&n->lock);
-    if (!n->requested && !n->done) {
-        n->decode = out != NULL;
+    n->decode = out != NULL;
+    if (!n->requested && !n->fresh && !n->failed) {
         n->requested = true;
-        pthread_cond_signal(&n->changed);
+        pthread_cond_broadcast(&n->changed);
     }
-    if (!n->done && timeout_ms) {
+    if (!n->fresh && !n->failed && n->state != READER_FOUND && timeout_ms) {
         struct timespec until;
         if (!clock_gettime(CLOCK_REALTIME, &until)) {
             until.tv_nsec += timeout_ms * 1000000L;
@@ -351,31 +444,30 @@ static int nokia_step(struct qr_camera *c, int timeout_ms, struct qr_result *out
                 until.tv_nsec -= 1000000000L;
                 ++until.tv_sec;
             }
-            while (!n->done && !pthread_cond_timedwait(&n->changed, &n->lock, &until)) {}
+            while (!n->fresh && !n->failed && n->state != READER_FOUND &&
+                   !pthread_cond_timedwait(&n->changed, &n->lock, &until)) {}
         }
     }
-    if (n->done) {
-        status = n->status;
-        if (status >= 0 && n->decode == (out != NULL)) {
-            if (out) {
-                uint8_t *old = c->luma;
-                c->luma = n->back_luma;
-                n->back_luma = old;
-                if (status) *out = n->result;
-            }
-            uint16_t *old = n->color;
-            n->color = n->back_color;
-            n->back_color = old;
-            n->show_color = !out;
-            c->preview = true;
-        } else if (status > 0) status = 0;
-        qr_erase(&n->result, sizeof n->result);
-        n->done = false;
-        if (!status) {
-            n->decode = out != NULL;
-            n->requested = true;
-            pthread_cond_signal(&n->changed);
+    if (n->event >= 0) eventfd_read(n->event, &count);
+    if (n->failed) {
+        n->failed = false;
+        status = -1;
+    } else if (n->fresh) {
+        uint16_t *old = n->color;
+        n->color = n->back_color;
+        n->back_color = old;
+        n->fresh = false;
+        c->preview = true;
+        n->requested = true;
+        pthread_cond_broadcast(&n->changed);
+    }
+    if (n->state == READER_FOUND) {
+        if (out && !status) {
+            *out = n->result;
+            status = 1;
         }
+        qr_erase(&n->result, sizeof n->result);
+        n->state = READER_IDLE;
     }
     pthread_mutex_unlock(&n->lock);
     return status;
@@ -384,7 +476,8 @@ static int nokia_step(struct qr_camera *c, int timeout_ms, struct qr_result *out
 static bool start(struct qr_camera *c)
 {
     // Preserve an already configured media graph where possible.
-    if (!set_format(c, 0) && (c->nokia || (!set_format(c, V4L2_PIX_FMT_YUYV) &&
+    c->quick = c->nokia && quick_format(c);
+    if (!c->quick && !set_format(c, 0) && (c->nokia || (!set_format(c, V4L2_PIX_FMT_YUYV) &&
         !set_format(c, V4L2_PIX_FMT_NV12) && !set_format(c, V4L2_PIX_FMT_GREY)))) return false;
     if (!c->nokia) {
         c->luma = malloc(c->width * c->height);
@@ -473,16 +566,15 @@ int qr_camera_step(struct qr_camera *c, int timeout_ms, struct qr_result *out)
         copy_frame(c, b.index, multi ? p.data_offset : 0, multi ? p.bytesused : b.bytesused);
     if (ioctl(c->fd, VIDIOC_QBUF, &b)) return -1;
     if (!usable || !out) return 0;
-    if (!reader_ready(c, c->width, c->height)) return -1;
+    if (!c->reader && !(c->reader = reader_new(c->width, c->height))) return -1;
     return qr_process(c->reader, c->luma, c->width, out);
 }
 
 const uint8_t *qr_camera_preview(const struct qr_camera *c, unsigned *width, unsigned *height)
 {
-    if (!c || !c->preview || !width || !height) return NULL;
-    if (c->worker && c->worker->show_color) return NULL;
-    *width = c->nokia ? RAW_H : c->width;
-    *height = c->nokia ? RAW_W : c->height;
+    if (!c || !c->preview || c->worker || !width || !height) return NULL;
+    *width = c->width;
+    *height = c->height;
     return c->luma;
 }
 
@@ -498,7 +590,7 @@ bool qr_camera_color(const struct qr_camera *c, uint16_t *dest, unsigned width, 
 {
     if (!c || !c->preview || !dest || !width || !height || width > 1280 || height > 1280)
         return false;
-    const uint16_t *color = c->worker && c->worker->show_color ? c->worker->color : NULL;
+    const uint16_t *color = c->worker ? c->worker->color : NULL;
     if (color && width == VIEW_W && height == VIEW_H) {
         memcpy(dest, color, VIEW_BYTES);
         return true;
@@ -522,4 +614,9 @@ bool qr_camera_color(const struct qr_camera *c, uint16_t *dest, unsigned width, 
         }
     }
     return true;
+}
+
+int qr_camera_fd(const struct qr_camera *c)
+{
+    return !c ? -1 : c->worker ? c->worker->event : c->fd;
 }

@@ -44,6 +44,21 @@ static struct {
     uint16_t frame[CAMERA_HEIGHT * WIDTH];
 } camera;
 
+// The camera or the scanner has a new picture, a code or an error.
+static struct qr_camera *camera_running(void) { return camera.source ? camera.source : qr_tool.camera; }
+
+static bool camera_news(void)
+{
+    struct pollfd p = { .fd = qr_camera_fd(camera_running()), .events = POLLIN };
+    return p.fd >= 0 && poll(&p, 1, 0) > 0;
+}
+
+// What a page with a picture shows around it
+static int camera_page(bool viewfinder, bool scanning)
+{
+    return viewfinder ? 1 + camera.state : scanning ? 16 + qr_tool.status : 0;
+}
+
 static void camera_reset(void)
 {
     if (camera.source) qr_camera_close(camera.source);
@@ -393,6 +408,7 @@ static int session(bool trial, bool quick, const char *socket_path)
     int64_t next_frame = 0, next_report = 0, next_clock_poll = 0, rain_start = -1;
     int64_t next_power = 0;
     char power[POWER_REPORT_SIZE] = {0};
+    int around = 0; // camera_page() of what is in the frame
     int64_t last_minute = -1, first_frame = 0, last_frame = 0;
     int serial = -1, result = 0;
     unsigned keys = 0, switches = 0, frames = 0, draw_max_ms = 0;
@@ -519,15 +535,20 @@ static int session(bool trial, bool quick, const char *socket_path)
 #ifdef OPENFLIP_WIFI
             if (viewfinder) camera_update();
             if (scanning) scan_step(&qr_tool, false);
+            int page = camera_page(viewfinder, scanning);
+#else
+            const int page = 0;
 #endif
-            if (animation && cached && minute == last_minute) os_rain(&s, now);
-            else live_frame(&s, now);
+            bool same = cached && minute == last_minute;
+            if (animation && same) os_rain(&s, now);
+            else if (!page || page != around || !same) live_frame(&s, now); // else only the picture is new
+            around = page;
 #ifdef OPENFLIP_WIFI
             if (viewfinder && (camera.state == CAMERA_LIVE || camera.state == CAMERA_REVIEW))
                 memcpy(pixels + CAMERA_TOP * WIDTH, camera.frame, sizeof camera.frame);
             if (scanning) scan_preview(&qr_tool, pixels);
 #endif
-            cached = animation;
+            cached = animation || page;
             last_minute = minute;
             if (s.closed) {
                 if (cover_draw(pixels)) {
@@ -561,8 +582,8 @@ static int session(bool trial, bool quick, const char *socket_path)
             // end of a blocking SPI write. Poll input even when a frame is late.
             if (animation) next_frame = now + OS_RAIN_MS;
 #ifdef OPENFLIP_WIFI
-            else if (viewfinder && camera.source) next_frame = now + 66;
-            else if (scanning && qr_tool.camera) next_frame = now + 80;
+            // The camera says when there's a new picture. Else look by the clock.
+            else if (page && camera_running()) next_frame = now + (qr_camera_fd(camera_running()) < 0 ? 66 : 1000);
 #endif
             else if (s.page == SPLASH) next_frame = start + splash_next;
             else next_frame = os_next(&s, now); // Otherwise input or data changes redraw.
@@ -654,7 +675,7 @@ static int session(bool trial, bool quick, const char *socket_path)
         if (wake > deadline) wake = deadline;
         wake = web_wake(wake);
         int wait;
-        struct pollfd peers[4] = { { .fd = -1 }, { .fd = -1 }, { .fd = -1 }, { .fd = -1 } };
+        struct pollfd peers[5] = { { .fd = -1 }, { .fd = -1 }, { .fd = -1 }, { .fd = -1 }, { .fd = -1 } };
         wait = phone_wait(&peers[0], poll_delay(os_due(now) < wake ? os_due(now) : wake, monotonic_ms()), monotonic_ms());
 #ifndef OPENFLIP_NO_SYSTEM_BUS
         wait = update_client_poll(updates, &peers[1], wait);
@@ -662,7 +683,13 @@ static int session(bool trial, bool quick, const char *socket_path)
         wait = hue_wait(&peers[2], wait, monotonic_ms());
         wait = device_poll(os_device, &peers[3], wait);
         handset_digit_holds(os_typing(&s));
-        enum handset_key key = handset_poll_with_peers(wait, web.fd, peers, 4);
+#ifdef OPENFLIP_WIFI
+        peers[4] = (struct pollfd){ .fd = qr_camera_fd(camera_running()), .events = POLLIN };
+#endif
+        enum handset_key key = handset_poll_with_peers(wait, web.fd, peers, 5);
+#ifdef OPENFLIP_WIFI
+        if (camera_news()) next_frame = 0;
+#endif
         if (key == HS_NONE) {
             if (web.fd < 0) continue;
             enum web_change change = web_read(monotonic_ms());

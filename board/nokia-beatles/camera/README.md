@@ -12,6 +12,35 @@ builds of the same driver, both from the
 
 The handset one is untested on the phone. So is the brightness below, in both.
 
+## Without stops
+
+[Patch 0501](../handset/patches/0501-nokia-2720-camera-without-stops.patch) is
+for the handset only. The first driver stopped the sensor for every picture, as
+there was one buffer and a running sensor would have written over it. Now there
+are three. At the end of a picture a thread closes the ISPIF, waits a moment for
+the last writes, and points the VFE to another buffer. The registers and their
+order are those of a single picture. That takes 5 ms of the 14 ms before the
+sensor sends the next one.
+
+| Program asks for | Gets |
+|---|---|
+| RGB24, or nothing | 800 × 600, as before |
+| RGB565 | 240 × 320, upright. In less light the gain goes up before a picture takes longer than 1/15 s |
+| RGB565 and `V4L2_MODE_HIGHQUALITY` in `VIDIOC_S_PARM` | The same, and after it 800 × 600 bytes of grey for a QR reader, as the sensor has them: upside down. `bytesused` counts both |
+
+An exposure is written between two pictures and may count two pictures later. The
+brightness of those in between is not used.
+
+If no picture arrives within a second, the kernel's log says `no picture from a
+running sensor`, and the driver goes back to stopping for each one. So does
+`echo 1 > /sys/module/msm8905_cam/parameters/single` for whoever opens the
+camera next. If the picture looks wrong, try that first: it tells a wrong
+register from a wrong idea.
+
+`python3 tests/camera-driver.py` runs the driver from the patches on a simulated
+phone, with the sensor, the two blocks behind it and time made up. No picture
+that it hands out was written by two, also when the phone is busy.
+
 ## Brightness
 
 On the phone the picture was too dark. The original driver showed the sensor's
@@ -80,7 +109,10 @@ another phone model are gone.
 3. Close it, open it again five times, then suspend and wake the phone.
 4. With the GPU loaded (`modprobe msm`), run both at once for a minute. The
    phone must not hang when either one stops.
-5. Brightness, with either kernel. Each time give it two seconds to settle.
+5. `openflip-speed camera` ([docs](../../../docs/speed.md#measure-it)). About 21 a
+   second for the view is a pass. Then move the phone quickly in front of
+   print: no picture may be torn, half old and half new.
+6. Brightness, with either kernel. Each time give it two seconds to settle.
    - White paper with black print by a window, in a lit room in the evening,
      and under a dim lamp. Paper should look light grey to white and print
      black, and the picture should stop changing. A picture that keeps

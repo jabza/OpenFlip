@@ -4,15 +4,17 @@
  *   openflip-speed [FILE]   about 15 seconds. FILE is a large one to read
  *   openflip-speed screen   a test picture at every bus speed. The shell may go on
  *                           running: its picture comes back at the end
+ *   openflip-speed camera   pictures per second from the rear camera
  *
- * It changes the processor's lowest speed, the light and the bus speed for a
- * moment and puts them back, also after Ctrl-C. It writes no file. */
+ * It changes the processor's lowest speed, the light, the bus speed and how the
+ * camera works for a moment and puts them back, also after Ctrl-C. It writes no file. */
 #define _GNU_SOURCE
 #include <drm/drm.h>
 #include <drm/drm_mode.h>
 #include <errno.h>
 #include <fcntl.h>
 #include <glob.h>
+#include <linux/videodev2.h>
 #include <signal.h>
 #include <stdbool.h>
 #include <stdint.h>
@@ -31,6 +33,10 @@
 #define POLICY "/sys/devices/system/cpu/cpufreq/policy0/"
 #define SCREEN_HZ "/sys/module/panel_mipi_dbi/parameters/screen_hz"
 #define MIB (1024u * 1024)
+#ifndef VIDEO_CLASS
+#define VIDEO_CLASS "/sys/class/video4linux/"
+#endif
+#define CAMERA_SINGLE "/sys/module/msm8905_cam/parameters/single"
 
 static volatile sig_atomic_t stop;
 
@@ -397,6 +403,92 @@ static int screen_test(double each)
     return 0;
 }
 
+/* ---- camera ---- */
+
+static int camera_open(void)
+{
+    glob_t nodes = {0};
+    int fd = -1;
+    if (glob(VIDEO_CLASS "video*", 0, NULL, &nodes)) return -1;
+    for (size_t i = 0; fd < 0 && i < nodes.gl_pathc; ++i) {
+        char path[300], name[64];
+        snprintf(path, sizeof path, "%s/name", nodes.gl_pathv[i]);
+        if (!text(path, name, sizeof name) || strcmp(name, "msm8905-cam")) continue;
+        snprintf(path, sizeof path, "/dev/%s", strrchr(nodes.gl_pathv[i], '/') + 1);
+        fd = open(path, O_RDWR | O_CLOEXEC);
+        if (fd < 0) printf("%s: %s\n", path, strerror(errno));
+    }
+    globfree(&nodes);
+    return fd;
+}
+
+/* One way to use it, for a while. Shows how bright the pictures are, never what
+ * is on them. */
+static bool camera_run(const char *what, unsigned format, bool grey, double each)
+{
+    enum v4l2_buf_type type = V4L2_BUF_TYPE_VIDEO_CAPTURE;
+    struct v4l2_format f = {.type = type};
+    struct v4l2_streamparm parm = {.type = type};
+    struct v4l2_requestbuffers want = {.count = 1, .type = type, .memory = V4L2_MEMORY_MMAP};
+    struct v4l2_buffer b = {.type = type, .memory = V4L2_MEMORY_MMAP};
+    int fd = camera_open();
+    bool good = false;
+    uint8_t *map = MAP_FAILED;
+    if (fd < 0) {
+        printf("no camera\n");
+        return false;
+    }
+    f.fmt.pix.pixelformat = format;
+    parm.parm.capture.capturemode = grey ? V4L2_MODE_HIGHQUALITY : 0;
+    if (ioctl(fd, VIDIOC_S_FMT, &f) || f.fmt.pix.pixelformat != format) {
+        printf("%-34s not in this driver\n", what);
+        close(fd);
+        return true;
+    }
+    double began = now(), first = 0, last = 0, longest = 0;
+    unsigned pictures = 0;
+    uint64_t sum = 0, count = 1;
+    if (ioctl(fd, VIDIOC_S_PARM, &parm) || ioctl(fd, VIDIOC_REQBUFS, &want) || ioctl(fd, VIDIOC_QUERYBUF, &b)) goto out;
+    map = mmap(NULL, b.length, PROT_READ, MAP_SHARED, fd, b.m.offset);
+    if (map == MAP_FAILED || ioctl(fd, VIDIOC_QBUF, &b) || ioctl(fd, VIDIOC_STREAMON, &type)) goto out;
+    while (!stop && (!first || last - first < each)) {
+        if (ioctl(fd, VIDIOC_DQBUF, &b) || ioctl(fd, VIDIOC_QBUF, &b)) goto out;
+        double t = now();
+        if (!first) {
+            first = t;
+            busy();
+        } else {
+            ++pictures;
+            if (t - last > longest) longest = t - last;
+        }
+        last = t;
+    }
+    int load = (int)(busy() * 100 / (last - first));
+    sum = count = 0;
+    for (size_t i = 0; i < b.bytesused; i += 97, ++count)
+        sum += format == V4L2_PIX_FMT_RGB24 || i >= 240 * 320 * 2 ? map[i] : (((uint16_t *)(void *)map)[i / 2] >> 5 & 63) * 4;
+    printf("%-34s %.1f a second, longest wait %.0f ms, first after %.0f ms, brightness %u, its program %d%% of a core\n",
+           what, pictures * 1e3 / (last - first), longest, first - began, (unsigned)(sum / count), load);
+    good = true;
+out:
+    if (!good) printf("%-34s failed after %u pictures: %s\n", what, pictures, strerror(errno));
+    ioctl(fd, VIDIOC_STREAMOFF, &type);
+    if (map != MAP_FAILED) munmap(map, b.length);
+    close(fd);
+    return good;
+}
+
+static int camera_test(double each)
+{
+    bool good = camera_run("view", V4L2_PIX_FMT_RGB565, false, each) &&
+                camera_run("view and grey for codes", V4L2_PIX_FMT_RGB565, true, each) &&
+                camera_run("800 x 600", V4L2_PIX_FMT_RGB24, false, each);
+    if (good && borrow(CAMERA_SINGLE, 1))
+        good = camera_run("800 x 600, stopping in between", V4L2_PIX_FMT_RGB24, false, each);
+    give_back();
+    return !good;
+}
+
 int main(int argc, char **argv)
 {
     struct sigaction act = {.sa_handler = halt};
@@ -405,6 +497,7 @@ int main(int argc, char **argv)
     sigaction(SIGHUP, &act, NULL);
     setvbuf(stdout, NULL, _IOLBF, 0);
     if (argc > 1 && !strcmp(argv[1], "screen")) return screen_test(argc > 2 ? atof(argv[2]) * 1e3 : 5000);
+    if (argc > 1 && !strcmp(argv[1], "camera")) return camera_test(argc > 2 ? atof(argv[2]) * 1e3 : 5000);
     processor();
     if (!stop) memory();
     if (!stop) compressed();
