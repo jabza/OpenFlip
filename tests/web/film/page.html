@@ -1,0 +1,9 @@
+<!doctype html><meta name=viewport content="width=device-width"><title>Film</title>
+<style>body{margin:0;background:#fff;font:14px sans-serif}video{width:100%;display:block}button{width:200px;height:30px}
+.wrap{position:relative}.cap{position:absolute;bottom:4px;left:60px;color:#fff;background:#222;padding:2px}</style>
+<div class=wrap><video id=v src=clip.mp4 playsinline></video><div class=cap>A subtitle</div></div>
+<button id=b onclick="v.play();busy()">Play</button><p id=t>Text</p><div style="height:900px"></div>
+<script>
+const HOG = +new URLSearchParams(location.search).get('hog') || 0;
+function busy(){ if (HOG) setInterval(() => { const s = performance.now(); while (performance.now() - s < HOG); t.textContent = 'Turn ' + (busy.n = (busy.n||0)+1); }, HOG + 20); }
+</script>

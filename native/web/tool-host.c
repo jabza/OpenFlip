@@ -20,6 +20,7 @@
 #include <unistd.h>
 
 #include "browser.h"
+#include "film.h"
 #include "../keys.h"
 #include "frame.h"
 #include "link.h"
@@ -491,6 +492,7 @@ static gboolean check_budget(gpointer unused)
     return G_SOURCE_REMOVE;
 }
 
+static void film_want(void);
 static void show(bool visible)
 {
     if (hidden == !visible) return;
@@ -500,6 +502,7 @@ static void show(bool visible)
     webkit_web_view_set_is_muted(web, hidden);
 #endif
     wpe_view_set_visible(surface(), visible);
+    film_want();
     g_clear_handle_id(&budget_timer, g_source_remove);
     if (hidden) budget_timer = g_timeout_add_seconds(3, check_budget, NULL);
 }
@@ -879,6 +882,36 @@ static bool blank_page(int rows)
 }
 
 static uint16_t shown_frame[WEB_PIXELS];
+enum { FRAME_US = 50000 };
+
+// The film of the page: see film.h. Its pictures and the page's own share the
+// screen, so they also share its pace. A page that is busy for seconds keeps
+// none of them waiting.
+static struct film *film;
+static struct film_box film_box;
+static guint film_watch, film_timer;
+static int film_page;       // rows of the page in shown_frame
+static gint64 film_sent, film_asked;
+
+static gboolean film_send(gpointer unused)
+{
+    (void)unused;
+    film_timer = 0;
+    if (hidden || !painted || film_page != height) return G_SOURCE_REMOVE;
+    film_sent = g_get_monotonic_time();
+    memcpy(frame, shown_frame, (size_t)height * WEB_WIDTH * sizeof *frame);
+    film_lay(film, &film_box, frame, height);
+    publish(STDIN_FILENO, height);
+    return G_SOURCE_REMOVE;
+}
+
+static void film_next(gint64 wait)
+{
+    if (film_timer) return;
+    if (wait <= 0) film_send(NULL);
+    else film_timer = g_timeout_add((guint)(wait / 1000) + 1, film_send, NULL);
+}
+
 static void rendered(WPEView *view, WPEBuffer *buffer, gpointer data)
 {
     (void)view; (void)data;
@@ -894,8 +927,88 @@ static void rendered(WPEView *view, WPEBuffer *buffer, gpointer data)
     size_t size = (size_t)h * WEB_WIDTH * sizeof *frame;
     if (!frame_rows && shown_rows == h && !memcmp(frame, shown_frame, size)) return;
     memcpy(shown_frame, frame, size);
-    shown_rows = h;
-    publish(STDIN_FILENO, h);
+    shown_rows = film_page = h;
+    if (!film_box.fit) {
+        publish(STDIN_FILENO, h);
+        return;
+    }
+    // The shell may still have to fetch this one.
+    if (frame_rows) film_lay(film, &film_box, frame, h);
+    film_next(film_sent + FRAME_US - g_get_monotonic_time());
+}
+
+static gboolean film_arrived(gint pipe, GIOCondition condition, gpointer unused)
+{
+    (void)condition; (void)unused;
+    char many[64];
+    while (read(pipe, many, sizeof many) == (ssize_t)sizeof many);
+    gint64 now = g_get_monotonic_time();
+    if (film_box.fit) film_next(film_sent + FRAME_US - now);
+    else if (!hidden && now - film_asked > G_USEC_PER_SEC) {
+        film_asked = now;
+        webkit_web_view_evaluate_javascript(web, "openflipFilm()", -1, WORLD, NULL, NULL, NULL, NULL);
+    }
+    return G_SOURCE_CONTINUE;
+}
+
+static void film_want(void)
+{
+    if (film) atomic_store(&film->wanted, film_box.fit && !hidden ? film_size(&film_box) : 0);
+}
+
+static void film_placed(WebKitUserContentManager *content, JSCValue *value, gpointer unused)
+{
+    (void)content; (void)unused;
+    g_autofree char *place = jsc_value_to_string(value);
+    // An empty one ends the film, and the page is whole again.
+    if (!film_box_parse(place, webkit_web_view_get_zoom_level(web), &film_box)) film_box.fit = 0;
+    film_want();
+    // The page mostly draws itself anew when its film moves. Let it go first.
+    film_next(FRAME_US);
+}
+
+static void film_end(void)
+{
+    if (!film) return;
+    film_box.fit = 0;
+    atomic_store(&film->owner, 0);
+    atomic_store(&film->count, 0);
+    film_want();
+}
+
+// Only with the plugin. Without it WebKit paints films itself.
+static void film_start(WebKitWebContext *context)
+{
+    static const char *const folders[] = { "GST_PLUGIN_PATH_1_0", "GST_PLUGIN_SYSTEM_PATH_1_0" };
+    bool there = false;
+    for (size_t i = 0; i < G_N_ELEMENTS(folders) && !there; i++) {
+        g_autofree char *plugin = g_build_filename(g_getenv(folders[i]) ? g_getenv(folders[i]) : "/", FILM_PLUGIN, NULL);
+        there = !access(plugin, R_OK);
+    }
+    g_autofree char *path = g_build_filename(g_get_user_runtime_dir(), "film", NULL), *pipe = g_strconcat(path, FILM_PIPE, NULL);
+    int wake;
+    if (!there || !(film = film_open(path, &wake))) return;
+    g_setenv(FILM_ENV, path, TRUE);
+    g_setenv("WEBKIT_GST_HOLE_PUNCH_QUIRK", "westeros", TRUE);
+    webkit_web_context_add_path_to_sandbox(context, path, FALSE);
+    webkit_web_context_add_path_to_sandbox(context, pipe, FALSE);
+    film_watch = g_unix_fd_add(wake, G_IO_IN, film_arrived, NULL);
+}
+
+static void film_follow(WebKitWebView *view)
+{
+    WebKitUserContentManager *content = webkit_web_view_get_user_content_manager(view);
+    // WebKit leaves a background out where it expects the film, but not a shadow.
+    WebKitUserStyleSheet *sheet = webkit_user_style_sheet_new("video{box-shadow:inset 0 0 0 9999px #000!important}",
+        WEBKIT_USER_CONTENT_INJECT_ALL_FRAMES, WEBKIT_USER_STYLE_LEVEL_USER, NULL, NULL);
+    WebKitUserScript *script = webkit_user_script_new_for_world(web_film_script, WEBKIT_USER_CONTENT_INJECT_ALL_FRAMES,
+        WEBKIT_USER_SCRIPT_INJECT_AT_DOCUMENT_START, WORLD, NULL, NULL);
+    g_signal_connect(content, "script-message-received::film", G_CALLBACK(film_placed), NULL);
+    webkit_user_content_manager_register_script_message_handler(content, "film", WORLD);
+    webkit_user_content_manager_add_style_sheet(content, sheet);
+    webkit_user_content_manager_add_script(content, script);
+    webkit_user_style_sheet_unref(sheet);
+    webkit_user_script_unref(script);
 }
 
 // The panel shows about 20 pictures a second, and each one costs the processor
@@ -903,7 +1016,7 @@ static void rendered(WPEView *view, WPEBuffer *buffer, gpointer data)
 // is time for another picture. That is soon after a key or while sound plays.
 // A page that loads, or moves by itself, has to do with fewer. The first change
 // after a pause is never delayed.
-enum { FRAME_US = 50000, LOADING_US = 250000, ALONE_US = 200000, TOUCHED_US = 1500000 };
+enum { LOADING_US = 250000, ALONE_US = 200000, TOUCHED_US = 1500000 };
 static gboolean (*present)(WPEView *, WPEBuffer *, const WPERectangle *, guint, GError **);
 static WPEBuffer *held;
 static guint pace_timer;
@@ -1033,6 +1146,7 @@ static void loaded(WebKitWebView *view, WebKitLoadEvent event, gpointer data)
             return;
         }
         committed = true;
+        film_end();
         if (!first) g_set_object(&first, webkit_back_forward_list_get_current_item(webkit_web_view_get_back_forward_list(view)));
         tell_page();
     } else if (event == WEBKIT_LOAD_FINISHED) {
@@ -1068,6 +1182,7 @@ static void terminated(WebKitWebView *view, WebKitWebProcessTerminationReason re
 {
     (void)view; (void)data;
     keypad = (struct web_keypad){0};
+    film_end();
     answer(-1);
     if (!online()) stop(true);
     else problem(reason == WEBKIT_WEB_PROCESS_EXCEEDED_MEMORY_LIMIT ? 'm' : 'e', NULL);
@@ -1357,11 +1472,13 @@ int main(int argc, char **argv)
     webkit_settings_set_enable_page_cache(settings, FALSE);
     stay_small(settings);
     g_autoptr(WebKitWebContext) context = new_context();
+    if (profile == &browser || profile->media) film_start(context);
     g_autoptr(WebKitWebView) view = g_object_new(WEBKIT_TYPE_WEB_VIEW, "display", display,
         "web-context", context, "network-session", session, "settings", settings, NULL);
     web = view;
     add_focus(view);
     add_site_scripts(view);
+    if (film) film_follow(view);
     if (profile->style && online()) {
         // The page can't see or change it, and no other site gets it.
         g_autofree char *pages = g_strconcat(profile->origins[0], "/*", NULL);
@@ -1420,6 +1537,8 @@ int main(int argc, char **argv)
     g_clear_handle_id(&hung_timer, g_source_remove);
     g_clear_handle_id(&look_timer, g_source_remove);
     g_clear_handle_id(&pace_timer, g_source_remove);
+    g_clear_handle_id(&film_timer, g_source_remove);
+    g_clear_handle_id(&film_watch, g_source_remove);
     g_clear_object(&held);
     answer(-1);
     g_signal_handlers_disconnect_by_data(surface, view);

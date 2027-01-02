@@ -4,7 +4,8 @@
 
 The loader starts the kernel, and the kernel starts one small program:
 [`native/boot/early.c`](../native/boot/early.c), `/init` in the initramfs. It
-mounts the system and the owner's data and becomes systemd.
+mounts the system and the owner's data and becomes systemd. The initramfs also
+has the setup of both screens, 149 bytes, which their driver needs before that.
 
 **Tested in QEMU, not on the phone yet.** See [what is tested](#what-is-tested).
 
@@ -14,7 +15,8 @@ mounts the system and the owner's data and becomes systemd.
 2. Map the slot that the loader chose, with dm-verity, and mount it read-only as `/`.
 3. Find `userdata` by its name and its exact place. Nothing is mounted from a phone with another layout.
 4. Check and mount the owner's data as `/var`, see below.
-5. Write one line to the kernel log and start systemd: `OPENFLIP_BOOT <ms since the kernel started> <a, b or ram> <state of the data>`.
+5. Put the phone's own random number over the empty `/etc/machine-id`. It's kept in `/var/lib/openflip/machine-id`, and erasing the phone makes a new one.
+6. Write one line to the kernel log and start systemd: `OPENFLIP_BOOT <ms since the kernel started> <a, b or ram> <state of the data>`.
 
 If the system can't be mounted, the log gets `OPENFLIP_BOOT_FAIL <step> <error>`
 and the phone restarts. The loader has counted the try and falls back to the
@@ -53,12 +55,8 @@ With the last three, and when a reset fails, the phone starts with an empty
 `/run/openflip/data-failed`, and the shell should say that nothing will be kept.
 **Nothing is ever formatted by itself.** Foreign data stay byte for byte as they are.
 
-The installation over USB writes a small one, made with
-
-    mke2fs -t ext4 -T default -b 4096 -m 1 -J size=16 -L openflip-data data.img 64M
-
-Without `-T default` it would keep four times the inodes that a partition of
-this size needs. Growing uses the kernel's own resize of a mounted ext4. It is journaled, so a
+The installation over USB writes a small one of 64 MiB, made by `empty_data()` in
+[`install-phone.py`](../scripts/install-phone.py). Growing uses the kernel's own resize of a mounted ext4. It is journaled, so a
 power cut is harmless, and `resize2fs` isn't needed.
 
 ## Factory reset
@@ -87,6 +85,14 @@ opens its storage. It shows up on USB as a serial port, offers exactly this
 checksum and size, and waits three minutes for
 [`send-root.py`](../scripts/send-root.py). The system goes into memory, at most
 120 MiB, and is mounted only if the checksum is right. `/var` is in memory too.
+
+A RAM test ends by itself: after ten minutes, and when the battery leaves
+3.400 to 4.405 V three times in a row or can't be measured for 90 seconds. The
+phone then restarts into its loader. The early start watches the battery during
+the transfer, afterwards
+[`openflip-test-guard.service`](../board/nokia-beatles/handset/rootfs-test/usr/lib/systemd/system/openflip-test-guard.service)
+does. `openflip.gauge=none` turns only this check off, for QEMU. The RAM loader
+script refuses an image with it.
 
 ```powershell
 py -B scripts/send-root.py out\nokia-beatles\handset\root.squashfs          # checks, and prints the word for the command line
