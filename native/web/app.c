@@ -283,14 +283,15 @@ static bool page_back(int64_t now)
         page_end();
         return direct();
     }
+    bool closes = tool && tool->escape && painted && escape.open != '0' && (!escape.sent || escape.moved);
     if (full) {
         send_text('d', "window");
         size_page(PART);
-    } else if (can_back) {
+    } else if (can_back && !(closes && escape.open == '1')) {
         field_close();
         if (!grip.back_at) grip.back_at = now;
         send_text('d', "back");
-    } else if (tool && tool->escape && painted && escape.open != '0' && (!escape.sent || escape.moved)) {
+    } else if (closes) {
         // Close the chat that is open. If there is none or nothing closes, Back leaves.
         escape.sent = true;
         escape.moved = false;

@@ -184,7 +184,13 @@ const filler = '<p style="height:900px">Text</p>';
   await go('r');
   assert.match(await page.evaluate(() => openflip.target()), /^\d+ \d+$/);
   await page.evaluate(() => document.body.insertAdjacentHTML('beforeend', '<div style="position:fixed;inset:100px 0 0;background:#fff"><button id=no>No</button><button id=yes>Yes</button></div>'));
-  assert.equal(await go('dd'), 'no yes');
+  assert.equal(await go('ddd'), 'no yes ?');         // and not to the next Short
+  // Back closes what has a shade behind it.
+  const opened = () => page.evaluate(() => openflip.opened()), shut = () => page.evaluate(() => openflip.shut());
+  assert.deepEqual([await opened(), await shut()], [false, false]);
+  await page.evaluate(() => document.body.insertAdjacentHTML('beforeend',
+    '<ytw-scrim style="position:fixed;inset:0" onclick="this.remove()"><button style="opacity:0"></button></ytw-scrim>'));
+  assert.deepEqual([await opened(), await shut(), await opened()], [true, true, false]);
   await page.goto('about:blank');
 
   await browser.close();

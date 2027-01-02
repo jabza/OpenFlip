@@ -1127,7 +1127,13 @@ static void check_web(void)
     // Back closes a chat. With none open it leaves, and the page comes back at once.
     while (*web_got()) {}
     CHECK(web_say("c1", now) == WEB_SAME && KEY(HS_BACK) && !strcmp(web_got(), "descape") && s.page == APP);
-    CHECK(web_say("c0", now) == WEB_SAME && KEY(HS_BACK) && s.page == TOOLS && !TICK(1) && web.hidden);
+    // Also before it goes to the page before.
+    (void)KEY(HS_DOWN);
+    while (*web_got()) {}
+    CHECK(web_say("u10\nhttps://web.whatsapp.com/\nChats", now) == WEB_SAME && web_say("c1", now) == WEB_SAME && KEY(HS_BACK) && !strcmp(web_got(), "descape"));
+    CHECK(web_say("c0", now) == WEB_SAME && KEY(HS_BACK) && !strcmp(web_got(), "dback"));
+    web_say("u00\nhttps://web.whatsapp.com/\nChats", now);
+    CHECK(KEY(HS_BACK) && s.page == TOOLS && !TICK(1) && web.hidden);
     while (*web_got()) {}
     CHECK(KEY(HS_OK) && !TICK(1) && !web.hidden && (uint8_t)*web_got() == WEB_SHOW);
     // End goes Home. The page is there for a moment, in case it was a mistake.

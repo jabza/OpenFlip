@@ -272,8 +272,9 @@
     const BESIDE = "reel-action-bar-view-model", BELOW = "yt-reel-metapanel-view-model";
     const within = (e, name) => [...up(e)].some(p => p.localName === name);
     const side = e => within(e, BESIDE) ? 1 : within(e, BELOW) ? -1 : 0;        // 0 is the bar at the top
-    const reel = () => /(^|\.)youtube\.com$/.test(location.hostname) && location.pathname.startsWith("/shorts/") &&
-        [0.5, 0.75].every(y => within(under(innerWidth / 2, innerHeight * y), "shorts-carousel"));
+    const youtube = /(^|\.)youtube\.com$/.test(location.hostname);
+    const shorts = () => youtube && location.pathname.startsWith("/shorts/");
+    const reel = () => shorts() && [0.5, 0.75].every(y => within(under(innerWidth / 2, innerHeight * y), "shorts-carousel"));
     const here = () => current?.isConnected && point(current) ? current : null;
     function pick(dx, dy) {
         settle();
@@ -288,6 +289,10 @@
         mark(null);
         return !dy;
     }
+
+    // The shade behind YouTube's comments, menus and questions has a hidden button that closes
+    // them. Neither Escape nor Back does.
+    const shade = () => youtube && [...document.querySelectorAll("ytw-scrim")].findLast(e => box(e) && e.checkVisibility())?.querySelector("button");
 
     // Some fields for a telephone number look like any other to the keypad.
     function dial(e) {
@@ -331,8 +336,11 @@
     globalThis.openflip = {
         move(dx, dy) {
             const short = reel();
-            return !(short && dy) && film(dx + dy) || (short ? pick : move)(dx, dy);
+            // With something open over a Short, a real arrow key would still go to the next one.
+            return !(short && dy) && film(dx + dy) || (short ? pick : move)(dx, dy) || !short && shorts();
         },
+        opened: () => !!shade(),
+        shut() { const e = shade(); e?.click(); return !!e; },
         target: () => film(0) || reel() && !here() && globalThis.openflipFilm?.pause() || target(),
         landed, drag, locate, filled: () => !inside && filled()
     };

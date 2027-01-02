@@ -9,7 +9,7 @@
 A step is [seconds after the last one, what the shell sends]: [2] is the key Down, [5] is OK, text is a
 command as in link.h, and null ends it. Needs what web-pc.py needs, film.test in /etc/hosts for this computer, and
 the certificate among the trusted ones. WebKit's sandbox doesn't start in a chroot, so give a Debian in a folder a
-root of its own (pivot_root). FILM=off shows films as WebKit does it alone. cases.html?case= has plain, cover, fill,
+root of its own (pivot_root). ZOOM=75 draws the page as small as the tool youtube does on the phone. FILM=off shows films as WebKit does it alone. cases.html?case= has plain, cover, fill,
 letter, controls, poster, frame, shadow, two, gone, black, over, which has buttons and shades over the film, words with
 subtitles, player, which has a line of its own over the film, caption, with subtitles as YouTube's, and mse, which feeds it in pieces as YouTube does. jump.html also jumps. The
 commands dfilm, dsubtitles and dwindow make the film full screen, turn subtitles on or off, and leave again.
@@ -60,7 +60,7 @@ def main(tool, url, steps):
                 text = data.decode("utf-8", "replace")
                 texts.append((now, text))
                 if text == "r":
-                    a.send(b"v240x292"); a.send(("o" + url).encode()); ready = True; due = now + steps[0][0]
+                    a.send(b"v240x292"); a.send(b"z" + os.environ.get("ZOOM", "100").encode()); a.send(("o" + url).encode()); ready = True; due = now + steps[0][0]
                 if text[0] == "f": a.send({"0": b"v240x292", "1": b"v240x320", "2": b"v320x240"}[text[1]])
         except TimeoutError: pass
         except ConnectionError: break

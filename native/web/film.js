@@ -14,6 +14,9 @@
     // has a way of its own, so youtube.js answers for it.
     function subtitles(turn) {
         looked = Date.now();
+        // One dot of the screen, for the size of the letters in film_follow(). WebKit forgets
+        // a page's zoom for letters that are measured in vmin. A frame can be narrower.
+        document.documentElement.style.setProperty("--openflip-dot", Math.max(1, Math.min(innerWidth, innerHeight) / 240) + "px");
         source.dispatchEvent(new Event(turn ? WORDS + "-turn" : WORDS, { bubbles: true }));
         if (source.hasAttribute(WORDS)) return +source.getAttribute(WORDS);
         const all = [...source.textTracks].filter(t => t.kind === "subtitles" || t.kind === "captions");
@@ -40,6 +43,7 @@
 
     function tell() {
         const now = document.visibilityState === "hidden" ? "" : place();
+        if (!now && open()) sheet.hidePopover();
         if (now === sent) return;
         sent = now;
         if (window === window.top) window.webkit.messageHandlers.film.postMessage(now);
@@ -92,8 +96,8 @@
         if (found) follow(found);
     }
 
-    // For a moment after each key, and as long as the film stands still: the time,
-    // above everything else on the page. At the top, as subtitles are further down.
+    // For a moment after each key, and in full screen as long as the film stands still: the
+    // time, above everything else on the page. At the top, as subtitles are further down.
     let sheet = null, time = null, part = null, hide = 0;
     const clock = s => [s / 3600, s / 60 % 60, s % 60].map(n => String(Math.floor(n)).padStart(2, "0")).join(":").replace(/^00:0?/, "");
     const open = () => sheet?.matches(":popover-open");
@@ -124,7 +128,7 @@
         if (!sheet.isConnected) document.documentElement.append(sheet);
         if (!open()) sheet.showPopover();
         clearTimeout(hide);
-        if (!source.paused) hide = setTimeout(() => open() && sheet.hidePopover(), SHOWN);
+        if (!source.paused || !document.fullscreenElement) hide = setTimeout(() => open() && sheet.hidePopover(), SHOWN);
     }
     listen("timeupdate", e => e.target === source && open() && draw());
     listen("playing", e => e.target === source && open() && show());
