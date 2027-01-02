@@ -31,11 +31,13 @@ struct listing {
     int count, room;
     struct media_file *files;
 };
-static struct job { enum { LIST, KEEP, DELETE, CLEAN } what; enum media_kind kind; int until; char path[MEDIA_PATH]; } jobs[JOBS];
+static struct job { enum { LIST, KEEP, DELETE, CLEAN, ADOPT } what; enum media_kind kind; int until, in, out; char path[MEDIA_PATH]; } jobs[JOBS];
 static int waiting;                       // The first one is being done
 static pthread_mutex_t lock = PTHREAD_MUTEX_INITIALIZER;
 static struct listing *ready;             // From the thread, until the shell takes it
 static enum media_kept kept;
+static enum media_state adopted = MEDIA_UNREADABLE;
+static char adopting[MEDIA_PATH];
 static int event = -1;
 static struct listing *shown;             // Only the shell's
 static enum media_kind listed;
@@ -159,10 +161,31 @@ static void free_name(char *out, size_t size, const char *name, int number)
     snprintf(out, size, "%s%s%s", *stem ? stem : "file", count, ending);
 }
 
+// All that `in` has now. False with errno if that didn't work.
+static bool pour(int in, int out, int64_t size)
+{
+    char buffer[65536];
+    for (ssize_t n; size > 0;) {
+        if ((n = read(in, buffer, size < (int64_t)sizeof buffer ? (size_t)size : sizeof buffer)) < 0) {
+            if (errno == EINTR) continue;
+            return false;
+        }
+        if (!n) errno = EIO;                  // It got shorter
+        if (!n) return false;
+        size -= n;
+        for (ssize_t done = 0, w; done < n; done += w)
+            if ((w = write(out, buffer + done, (size_t)(n - done))) < 0) {
+                if (errno != EINTR) return false;
+                w = 0;
+            }
+    }
+    return true;
+}
+
 static enum media_kept copy(const char *path)
 {
     static const char part[] = ".part";
-    char buffer[65536], name[NAME_MOST + 32];
+    char name[NAME_MOST + 32];
     const char *folder = folder_of(path);
     struct stat info;
     struct statvfs disk;
@@ -175,16 +198,8 @@ static enum media_kept copy(const char *path)
     if (to >= 0 && !fstatvfs(to, &disk) && (int64_t)disk.f_bavail * (int64_t)disk.f_frsize < info.st_size + ((int64_t)SPARE_MB << 20))
         how = MEDIA_NO_ROOM;
     else if (to >= 0) out = openat(to, part, O_WRONLY | O_CREAT | O_TRUNC | O_CLOEXEC | O_NOFOLLOW, 0600);
-    bool whole = out >= 0;
-    for (ssize_t n; whole && (n = read(in, buffer, sizeof buffer)) != 0;) {
-        if (n < 0) whole = errno == EINTR;
-        for (ssize_t done = 0, w; whole && n > 0 && done < n; done += w)
-            if ((w = write(out, buffer + done, (size_t)(n - done))) < 0) {
-                if (errno == EINTR) { w = 0; continue; }
-                if (errno == ENOSPC) how = MEDIA_NO_ROOM;
-                whole = false;
-            }
-    }
+    bool whole = out >= 0 && pour(in, out, info.st_size);
+    if (out >= 0 && !whole && errno == ENOSPC) how = MEDIA_NO_ROOM;
     if (out >= 0) whole &= !fsync(out);
     if (out >= 0) whole &= !close(out);
     // A link never takes the place of another file.
@@ -200,7 +215,17 @@ static enum media_kept copy(const char *path)
     return how;
 }
 
-// Each file from an archive is alone in a folder with a number.
+// It may be another program's, so nobody else can change this one while it's read.
+static enum media_state adopt(int in, int out)
+{
+    struct stat info;
+    bool whole = !fstat(in, &info) && S_ISREG(info.st_mode) && !lseek(in, 0, SEEK_SET) && pour(in, out, info.st_size);
+    enum media_state how = whole ? MEDIA_SHOWN : errno == ENOSPC ? MEDIA_LARGE : MEDIA_UNREADABLE;
+    close(in);
+    return close(out) ? MEDIA_UNREADABLE : how;
+}
+
+// Each file from an archive or from the browser is alone in a folder with a number.
 static void clean(int until)
 {
     int at = open(media_home(), O_RDONLY | O_DIRECTORY | O_CLOEXEC), in = at < 0 ? -1 : openat(at, opened, O_RDONLY | O_DIRECTORY | O_CLOEXEC | O_NOFOLLOW);
@@ -229,12 +254,14 @@ static void *work(void *unused)
         enum media_kept how = job.what == KEEP ? copy(job.path) : MEDIA_IDLE;
         if (job.what == DELETE) unlink(job.path);
         if (job.what == CLEAN) clean(job.until);
+        enum media_state taken = job.what == ADOPT ? adopt(job.in, job.out) : MEDIA_WAITING;
         pthread_mutex_lock(&lock);
         if (fresh) {
             drop(ready);
             ready = fresh;
         }
         if (job.what == KEEP) kept = how;
+        if (job.what == ADOPT) adopted = taken;
         memmove(jobs, jobs + 1, sizeof jobs - sizeof *jobs);
         --waiting;
         eventfd_write(event, 1);
@@ -335,6 +362,32 @@ int media_place(const char *name, char *path, size_t size, int64_t *room)
     if (*room <= 0 || n + (int)strlen(own) + 2 > (int)size || mkdir(path, 0700)) return -1;
     snprintf(path + n, size - (size_t)n, "/%s", own);
     return open(path, O_WRONLY | O_CREAT | O_EXCL | O_CLOEXEC | O_NOFOLLOW, 0600);
+}
+
+void media_adopt(int file, const char *name)
+{
+    struct job job = { .what = ADOPT };
+    struct stat info;
+    int64_t room;
+    if (pending(ADOPT)) return;
+    job.out = media_place(name, job.path, sizeof job.path, &room);
+    job.in = job.out < 0 ? -1 : fcntl(file, F_DUPFD_CLOEXEC, 0);
+    bool fits = job.in >= 0 && !fstat(job.in, &info) && info.st_size <= room;
+    adopted = MEDIA_WAITING;
+    snprintf(adopting, sizeof adopting, "%s", job.path);
+    if (fits && give(&job)) return;
+    adopted = job.in >= 0 || (job.out < 0 && room <= 0) ? MEDIA_LARGE : MEDIA_UNREADABLE;
+    if (job.out >= 0) close(job.out);
+    if (job.in >= 0) close(job.in);
+}
+
+enum media_state media_adopted(const char **path)
+{
+    pthread_mutex_lock(&lock);
+    enum media_state state = adopted;
+    pthread_mutex_unlock(&lock);
+    *path = adopting;
+    return state;
 }
 
 void media_untake(void)

@@ -29,8 +29,8 @@ static enum web_read_result next_packet(int fd)
 {
     static char text[WEB_TEXT_MAX];
     size_t size;
-    int rows;
-    return web_receive(fd, frame, &rows, text, &size);
+    int rows, file;
+    return web_receive(fd, frame, &rows, text, &size, &file);
 }
 
 static bool private_dir(const char *name)
