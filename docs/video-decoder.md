@@ -52,8 +52,13 @@ the copy takes 4.3 ms together.
 Then a film that went from 426 × 240 to 256 × 144 while it played crashed the
 firmware. The driver asked it to go on by itself at a new size, which it does when
 its buffers are large enough, and freed those buffers at the same moment. Patch
-`0327` lets the firmware wait instead, as Qualcomm's own driver does. The eighth
-run tries this, and whether the driver starts the firmware again after a crash.
+`0327` lets the firmware wait instead, as Qualcomm's own driver does.
+
+With it the eighth run got all 90 pictures right through both changes of size. Then
+a jump in a film crashed the firmware, one picture after the jump. A picture that
+the firmware still needs as a reference waits in the driver. At a jump the driver
+gave all pictures back but kept those in its list, so the firmware got them twice.
+Patch `0328` empties the list. The ninth run tries this.
 
 | | |
 |---|---|
@@ -77,6 +82,8 @@ run tries this, and whether the driver starts the firmware again after a crash.
 - `0326` leaves out a codec that the firmware lists but refuses.
 - `0327` lets the firmware wait when a film changes its size, and doesn't repeat a
   setting in a running session, which H.264 refuses.
+- `0328` forgets the pictures that waited for the firmware when a film jumps. Without
+  it the firmware got them twice and crashed.
 - `handset/dt/30-video.dtso` has three nodes with `status = "disabled"`: the
   decoder, its IOMMU and its memory.
 
@@ -118,7 +125,7 @@ bit counts as wrong.
 
 | Line | What it means |
 |---|---|
-| `pass` | Firmware, memory, every picture, sleep, a change of size and a jump all work |
+| `pass` | Firmware, memory, every picture, sleep, a change of size and many jumps all work |
 | `fail file` | No `venus.mbn`. The phone's `system` isn't that of KaiOS any more |
 | `fail iommu` with a reason | Linux, and not TrustZone: the IOMMU's driver didn't take it, or waits for a clock |
 | silence after `step iommu`, or `secure init failed` | TrustZone wants something else for this IOMMU. Stop here. |
@@ -133,6 +140,8 @@ bit counts as wrong.
 | `scale` | How long the browser's way of making a picture small takes, in microseconds: straight from the decoder's memory, the copy alone, and from that copy |
 | `crash` | The kernel's last words from the run before, if it crashed. So after a silence, start the same image again. |
 | `bad change`, `ok recovery` | The firmware crashed at a new size, and plays again after so many milliseconds. With `--trace` the test makes it crash on purpose if it didn't by itself, as `change crash`. |
+| `bad ... jump` | The film didn't go on after a jump. `jumps` jumps twelve times at different pictures. `jumps-gst` does so in GStreamer's order, which starts the queue of the pictures first. |
+| a warning at `videobuf2-core.h` with VP8 | Harmless. The firmware counts 128 bytes more than the picture has, and the kernel cuts them off. |
 | `other_size` | The pictures are right, but the driver reports a wrong size |
 | `bad sleep` | The core stays awake after a film and would empty the battery |
 

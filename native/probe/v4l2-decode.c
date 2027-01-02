@@ -216,10 +216,10 @@ static bool changed(struct decoder *d)
 
 /* After a jump some decoders announce the size once more, and then their old
  * format is void. Venus doesn't. */
-static bool resume_pictures(struct decoder *d)
+static bool resume_pictures(struct decoder *d, bool first)
 {
     struct pollfd p = {.fd = d->fd, .events = POLLPRI};
-    poll(&p, 1, 100);
+    if (!first) poll(&p, 1, 100);
     if (changed(d)) return setup_pictures(d);
     for (unsigned i = 0; i < d->raw.count; ++i)
         if (!enqueue(d, &d->raw, i, 0)) return false;
@@ -283,7 +283,8 @@ struct decode_result decode_clip(int fd, const void *clip, uint64_t bytes, const
     }
     const uint8_t *data = (const void *)(unit + head->units);
     struct position at = {.data = data};
-    bool resize = false, last = false, done = false, restarted = false;
+    bool resize = false, last = false, done = false;
+    unsigned restarted = 0, restarts = !o->restart_at ? 0 : o->restarts ? o->restarts : 1;
     int64_t start = now_us(), quiet = start + QUIET_MS * 1000LL;
 
     struct v4l2_event_subscription changes = {.type = V4L2_EVENT_SOURCE_CHANGE};
@@ -344,9 +345,9 @@ struct decode_result decode_clip(int fd, const void *clip, uint64_t bytes, const
                 ++at.shown;
                 ++d.result.pictures;
             }
-            if (o->restart_at && !restarted && at.shown >= o->restart_at) {
+            if (restarted < restarts && at.shown + restarted >= o->restart_at) {
                 /* A jump in the player: throw everything away and begin with a key picture. */
-                restarted = true;
+                ++restarted;
                 last = resize = d.raw.streaming = false;
                 if (ioctl(fd, VIDIOC_STREAMOFF, &d.coded.type) || ioctl(fd, VIDIOC_STREAMOFF, &d.raw.type)) {
                     fail(&d, "jump");
@@ -354,7 +355,9 @@ struct decode_result decode_clip(int fd, const void *clip, uint64_t bytes, const
                 }
                 for (unsigned i = 0; i < d.coded.count; ++i) d.coded.buffer[i].queued = false;
                 at = (struct position){.data = data};
-                if (!feed(&d, head, unit, &at) || !stream(&d, &d.coded) || !resume_pictures(&d)) break;
+                if (o->pictures_first && !resume_pictures(&d, true)) break;
+                if (!feed(&d, head, unit, &at) || !stream(&d, &d.coded)) break;
+                if (!o->pictures_first && !resume_pictures(&d, false)) break;
                 continue;
             }
             if (!last && !enqueue(&d, &d.raw, b.index, 0)) break;

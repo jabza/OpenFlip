@@ -437,7 +437,9 @@ static _Noreturn void work(void)
     say("step iommu");
     int fd = start_decoder();
     const struct decode_options check = {.verify = true, .alive = alive}, fast = {.alive = alive},
-                                jump = {.verify = true, .restart_at = 20, .alive = alive};
+                                jump = {.verify = true, .restart_at = 20, .alive = alive},
+                                jumps = {.verify = true, .restart_at = 20, .restarts = 12, .alive = alive},
+                                first = {.verify = true, .restart_at = 20, .restarts = 12, .pictures_first = true, .alive = alive};
     run_clip(fd, "240p", "check", &check);
     put(LOUD, "N");
     if (failures) {             /* the rest wouldn't say more, but this tells them apart */
@@ -472,11 +474,20 @@ static _Noreturn void work(void)
     run_clip(fd, "720p", "fast", &fast);
     run_clip(fd, "vp8", "check", &check);
     unsigned before = failures;
-    put(LOUD, "Y");
     run_clip(fd, "change", "check", &check);
-    put(LOUD, "N");
     if (failures != before) recover(&fd);
+    unsigned changed = failures;
+    put(LOUD, "Y");
     run_clip(fd, "240p", "jump", &jump);
+    put(LOUD, "N");
+    if (failures != changed) recover(&fd);
+    changed = failures;
+    run_clip(fd, "240p", "jumps", &jumps);
+    if (failures != changed) recover(&fd);
+    /* VP8 has a decoder of its own in there. */
+    run_clip(fd, "vp8", "jumps", &jumps);
+    /* GStreamer's order. vicodec announces its size again then, and starts over. */
+    if (board == boards) run_clip(fd, "240p", "jumps-gst", &first);
     /* With --trace the driver has a switch for what crashed the firmware until patch 0327. */
     if (failures == before && put("/sys/module/venus_dec/parameters/go_on", "Y")) {
         run_clip(fd, "change", "crash", &check);
