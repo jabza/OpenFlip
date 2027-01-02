@@ -1,10 +1,12 @@
 Test only: the decoder's driver says what each of its first steps answered. If
 TrustZone refuses the firmware, it tries two other places in memory, which are
-free in the RAM test, and prints TrustZone's own log. For decoder-image.py --trace.
+free in the RAM test, and prints TrustZone's own log. Then it shows the first
+packets of each kind that go to the firmware and come back, and what the
+firmware says by itself. For decoder-image.py --trace.
 
 --- core.c
 +++ core.c
-@@ -474,10 +474,12 @@
+@@ -485,10 +485,12 @@
  
  	ret = venus_reserve_iova_region(dev, &core->iova_state, VENUS_NP_RESERVE_IOVA_START,
  					VENUS_NP_RESERVE_IOVA_SIZE);
@@ -17,7 +19,7 @@ free in the RAM test, and prints TrustZone's own log. For decoder-image.py --tra
  	if (ret)
  		goto err_unresv_iova_region;
  
-@@ -489,6 +491,7 @@
+@@ -500,6 +502,7 @@
  	init_waitqueue_head(&core->sys_err_done);
  
  	ret = hfi_create(core, &venus_core_ops);
@@ -25,7 +27,7 @@ free in the RAM test, and prints TrustZone's own log. For decoder-image.py --tra
  	if (ret)
  		goto err_unresv_iova_region;
  
-@@ -501,6 +504,7 @@
+@@ -512,6 +515,7 @@
  	venus_assign_register_offsets(core);
  
  	ret = v4l2_device_register(dev, &core->v4l2_dev);
@@ -33,7 +35,7 @@ free in the RAM test, and prints TrustZone's own log. For decoder-image.py --tra
  	if (ret)
  		goto err_hfi_destroy;
  
-@@ -509,30 +513,37 @@
+@@ -520,30 +524,37 @@
  	pm_runtime_enable(dev);
  
  	ret = pm_runtime_get_sync(dev);
@@ -71,7 +73,7 @@ free in the RAM test, and prints TrustZone's own log. For decoder-image.py --tra
  	if (ret)
  		goto err_core_deinit;
  
-@@ -547,10 +558,12 @@
+@@ -558,10 +569,12 @@
  		goto err_remove_dynamic_nodes;
  
  	ret = venus_enumerate_codecs(core, VIDC_SESSION_TYPE_DEC);
@@ -84,6 +86,29 @@ free in the RAM test, and prints TrustZone's own log. For decoder-image.py --tra
  	if (ret)
  		goto err_of_depopulate;
  
+@@ -654,7 +667,11 @@
+ 	const struct venus_pm_ops *pm_ops = core->pm_ops;
+ 	int ret;
+ 
++	static unsigned int sleeps;
++
+ 	ret = hfi_core_suspend(core);
++	if (ret || sleeps++ < 6)
++		dev_info(dev, "asleep: %d\n", ret);
+ 	if (ret)
+ 		return ret;
+ 
+@@ -723,7 +740,9 @@
+ 			return ret;
+ 	}
+ 
+-	return hfi_core_resume(core, false);
++	ret = hfi_core_resume(core, false);
++	dev_info(dev, "awake: %d\n", ret);
++	return ret;
+ }
+ 
+ static const struct dev_pm_ops venus_pm_ops = {
 --- firmware.c
 +++ firmware.c
 @@ -3,7 +3,10 @@
@@ -227,16 +252,15 @@ free in the RAM test, and prints TrustZone's own log. For decoder-image.py --tra
  
 --- hfi_msgs.c
 +++ hfi_msgs.c
-@@ -261,6 +261,8 @@
+@@ -261,6 +261,7 @@
  	u32 error;
  
  	error = pkt->error_type;
 +	dev_info(core->dev, "init done: error %#x, %u properties, %u bytes\n", error, pkt->num_properties, pkt->hdr.size);
-+	print_hex_dump(KERN_INFO, "venus init ", DUMP_PREFIX_OFFSET, 32, 4, packet, min_t(u32, pkt->hdr.size, 1024), false);
  	if (error != HFI_ERR_NONE)
  		goto done;
  
-@@ -277,6 +279,7 @@
+@@ -277,6 +278,7 @@
  	}
  
  	error = hfi_parser(core, inst, pkt->data, rem_bytes);
@@ -244,9 +268,69 @@ free in the RAM test, and prints TrustZone's own log. For decoder-image.py --tra
  
  done:
  	core->error = error;
+@@ -510,6 +512,7 @@
+ 	}
+ 
+ 	error = hfi_parser(core, inst, pkt->data, rem_bytes);
++	dev_info(core->dev, "parsed: %#x\n", error);
+ done:
+ 	inst->error = error;
+ 	complete(&inst->done);
+@@ -807,6 +810,25 @@
+ 	return NULL;
+ }
+ 
++/* Test only: both ways of the talk with the firmware, the first twelve packets of each kind. */
++void venus_trace_packet(struct device *dev, const char *way, const void *packet);
++void venus_trace_packet(struct device *dev, const char *way, const void *packet)
++{
++	static struct { u32 type, count; } seen[64];
++	const struct hfi_pkt_hdr *hdr = packet;
++	u32 size = min_t(u32, hdr->size, hdr->pkt_type == HFI_MSG_SYS_SESSION_INIT ? 1024 : 64);
++	unsigned int i = 0;
++
++	while (i < ARRAY_SIZE(seen) - 1 && seen[i].count && seen[i].type != hdr->pkt_type)
++		i++;
++	seen[i].type = hdr->pkt_type;
++	if (seen[i].count++ >= 12)
++		return;
++	dev_info(dev, "%s %#x, %u bytes\n", way, hdr->pkt_type, hdr->size);
++	if (size > 8)
++		print_hex_dump(KERN_INFO, "venus  ", DUMP_PREFIX_OFFSET, 32, 4, packet + 8, size - 8, false);
++}
++
+ u32 hfi_process_msg_packet(struct venus_core *core, struct hfi_pkt_hdr *hdr)
+ {
+ 	const struct hfi_done_handler *handler;
+@@ -815,6 +837,7 @@
+ 	bool found = false;
+ 	unsigned int i;
+ 
++	venus_trace_packet(dev, "answer", hdr);
+ 	for (i = 0; i < ARRAY_SIZE(handlers); i++) {
+ 		handler = &handlers[i];
+ 		if (handler->pkt != hdr->pkt_type)
 --- hfi_venus.c
 +++ hfi_venus.c
-@@ -500,6 +500,7 @@
+@@ -130,7 +130,8 @@
+ };
+ 
+ static bool venus_pkt_debug;
+-int venus_fw_debug = HFI_DEBUG_MSG_ERROR | HFI_DEBUG_MSG_FATAL;
++int venus_fw_debug = HFI_DEBUG_MSG_HIGH | HFI_DEBUG_MSG_ERROR | HFI_DEBUG_MSG_FATAL;
++void venus_trace_packet(struct device *dev, const char *way, const void *packet);
+ static bool venus_fw_low_power_mode = true;
+ static int venus_hw_rsp_timeout = 1000;
+ static bool venus_fw_coverage;
+@@ -401,6 +402,7 @@
+ 		return -EINVAL;
+ 
+ 	cmd_packet = (struct hfi_pkt_hdr *)pkt;
++	venus_trace_packet(dev, "ask", pkt);
+ 	hdev->last_packet_type = cmd_packet->pkt_type;
+ 
+ 	queue = &hdev->queues[IFACEQ_CMD_IDX];
+@@ -500,6 +502,7 @@
  
  	if (count >= max_tries)
  		ret = -ETIMEDOUT;
@@ -254,3 +338,17 @@ free in the RAM test, and prints TrustZone's own log. For decoder-image.py --tra
  
  	if (IS_IRIS2(hdev->core) || IS_IRIS2_1(hdev->core) || IS_AR50_LITE(hdev->core)) {
  		writel(0x1, cpu_cs_base + CPU_CS_H2XSOFTINTEN_V6);
+@@ -995,8 +998,12 @@
+ 
+ 		if (pkt->hdr.pkt_type != HFI_MSG_SYS_COV) {
+ 			struct hfi_msg_sys_debug_pkt *pkt = packet;
++			static unsigned int lines;
+ 
+-			dev_dbg(dev, VDBGFW "%s", pkt->msg_data);
++			if (lines++ < 150)
++				dev_info(dev, "firmware: %.200s\n", pkt->msg_data);
++			else
++				venus_fw_debug = HFI_DEBUG_MSG_ERROR | HFI_DEBUG_MSG_FATAL;
+ 		}
+ 	}
+ }

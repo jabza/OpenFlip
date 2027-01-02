@@ -9,7 +9,11 @@ The first run, on 2 January 2027, got as far as the IOMMU. Nokia's firmware was
 there, and TrustZone told the size of its page table without an error. Then the
 test looked for the device under a wrong name and gave up. In the second run the
 IOMMU was ready, and the decoder's driver ended with error -5 and no reason. An
-image made with `--trace` says what each of the driver's steps answered.
+image made with `--trace` says what each of the driver's steps answered. With it
+the third run showed that TrustZone accepts Nokia's firmware, and that it starts
+and answers. It lists H.264, VP8 and HEVC to decode and H.264 to encode. Then it
+refused a session for one of them, and the driver gave up. Patch `0326` leaves a
+refused codec out instead. The fourth run will show which one it is.
 
 | | |
 |---|---|
@@ -30,6 +34,7 @@ image made with `--trace` says what each of the driver's steps answered.
 - `0324` lets the driver turn on the video core's clock before it hands the
   core's power switch to the firmware.
 - `0325` adds the chip: clocks, load and memory bandwidth.
+- `0326` leaves out a codec that the firmware lists but refuses.
 - `handset/dt/30-video.dtso` has three nodes with `status = "disabled"`: the
   decoder, its IOMMU and its memory.
 
@@ -76,6 +81,7 @@ bit counts as wrong.
 | silence after `step iommu`, or `secure init failed` | TrustZone wants something else for this IOMMU. Stop here. |
 | `initializing firmware` or `fail decoder its driver gave up`, error -22 | TrustZone refused the firmware |
 | `fail decoder its driver gave up`, error -5 | Either TrustZone accepted the description of the firmware but then not the firmware itself, or the firmware started and answered with an error. Use `--trace`. |
+| `no decoder for codec` with two numbers | The firmware lists this codec and refuses it with the second number (`HFI_ERR_...` in `hfi_helper.h`). 0x2 is H.264, 0x1000 VP8 and 0x2000 HEVC. |
 | `failed to reset venus core`, or a timeout after the firmware has loaded | The core doesn't get a clock or can't reach memory. Add `GCC_VENUS_TBU_CLK` (70) to the IOMMU as a third clock, `tbu`, and try once more. |
 | `status stuck at 'off'` | The core's power switch: patch `0324` isn't enough |
 | silence after `step decoder` | Something was touched without its clock. Keep the nodes off. |
