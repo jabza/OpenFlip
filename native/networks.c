@@ -1,5 +1,6 @@
 #include "networks.h"
 #include "hardware.h"
+#include "lang.h"
 #include "ui.h"
 #include <stdio.h>
 #include <string.h>
@@ -47,13 +48,13 @@ static void stay(void)
 
 const char *wifi_tag(void)
 {
-    if (!on()) return "Off";
+    if (!on()) return T("Off");
     switch (os_hardware.wifi) {
     case DEVICE_ONLINE: return os_hardware.wifi_name;
-    case DEVICE_STARTING: return "Starting";
-    case DEVICE_JOINING: return "Joining";
-    case DEVICE_FAILED: return *os_hardware.wifi_name ? "On" : "Failed";
-    default: return "On";
+    case DEVICE_STARTING: return T("Starting");
+    case DEVICE_JOINING: return T("Joining");
+    case DEVICE_FAILED: return *os_hardware.wifi_name ? T("On") : T("Failed");
+    default: return T("On");
     }
 }
 
@@ -103,11 +104,11 @@ static enum app_action edit(enum handset_key k, int64_t now)
     size_t n = strlen(password);
     if (did == UI_EDIT_CANCEL) page = LIST;
     if (did == UI_EDIT_DONE && page == NAME) {
-        if (!*name) editor.error = "Type the network's name";
+        if (!*name) editor.error = N_("Type the network's name");
         else { forget_password(); type(PASSWORD); }
     } else if (did == UI_EDIT_DONE) {
         // A hidden network may have none.
-        if (n < 8 && (n || find(name))) editor.error = "At least 8 letters or digits";
+        if (n < 8 && (n || find(name))) editor.error = N_("At least 8 letters or digits");
         else {
             device_wifi_join(os_device, name, n ? password : NULL);
             page = LIST;
@@ -141,27 +142,27 @@ static void row(int i, struct ui_row *out, void *ctx)
     (void)ctx;
     const struct device_wifi *n = network(i);
     if (!i) {
-        out->text = "Wi-Fi";
+        out->text = T("Wi-Fi");
         out->mark = on() ? UI_ON : UI_OFF;
         out->dim = radio_missing();
     } else if (!n) {
-        out->text = "Other network";
-        out->tag = !count ? "Searching" : NULL;
+        out->text = T("Other network");
+        out->tag = !count ? T("Searching") : NULL;
     } else {
         out->text = n->name;
         out->strong = n->joined;
         if (n->joined) out->mark = UI_CHOSEN;
-        else out->tag = tried(n) && os_hardware.wifi == DEVICE_JOINING ? "Joining" :
-                        tried(n) && failed() ? os_hardware.wifi == DEVICE_WRONG_PASSWORD ? "Wrong password" :
-                                               os_hardware.wifi == DEVICE_NO_ADDRESS ? "No address" : "Failed" :
-                        n->signal < 25 ? "Weak" : n->saved ? "Saved" : !n->secured ? "Open" : NULL;
+        else out->tag = tried(n) && os_hardware.wifi == DEVICE_JOINING ? T("Joining") :
+                        tried(n) && failed() ? os_hardware.wifi == DEVICE_WRONG_PASSWORD ? T("Wrong password") :
+                                               os_hardware.wifi == DEVICE_NO_ADDRESS ? T("No address") : T("Failed") :
+                        n->signal < 25 ? T("Weak") : n->saved ? T("Saved") : !n->secured ? T("Open|network") : NULL;
     }
 }
 
 static void draw(int64_t now)
 {
     if (page == NAME || page == PASSWORD) {
-        ui_title(page == NAME ? "Network name" : name);
+        ui_title(page == NAME ? T("Network name") : name);
         ui_editor_draw(&editor, UI_TOP + 12, 120);
         ui_editor_hint(&editor, UI_TOP + 140);
         ui_keys("Cancel", page == NAME ? "Next" : "Join", "Delete");
@@ -210,5 +211,5 @@ static void open(int64_t now)
 static bool typing(void) { return (page == NAME || page == PASSWORD) && ui_editor_holds(&editor); }
 
 const struct app wifi_app = {
-    .name = "Wi-Fi", .open = open, .close = forget_password, .key = key, .draw = draw, .next = next, .typing = typing
+    .name = N_("Wi-Fi"), .open = open, .close = forget_password, .key = key, .draw = draw, .next = next, .typing = typing
 };

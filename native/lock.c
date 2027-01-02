@@ -1,6 +1,7 @@
 #include "lock.h"
 #include "app.h"
 #include "home.h"
+#include "lang.h"
 #include "platform.h"
 #include "settings.h"
 #include "ui.h"
@@ -158,18 +159,18 @@ enum lock_event lock_key(enum handset_key key, int64_t now)
 
 void lock_draw(int64_t now)
 {
-    char text[40];
+    char text[64];
     int wait = lock_wait(now);
     home_clock(44, now);
     if (wait) {
         ui_icon((UI_W - 24)/2, 164, UI_M, UI_ICON_LOCK, UI_ALERT);
-        if (wait >= 60) snprintf(text, sizeof text, "Try again in %d min", (wait + 59) / 60);
-        else snprintf(text, sizeof text, "Try again in %d s", wait);
+        if (wait >= 60) snprintf(text, sizeof text, T("Try again in %d min"), (wait + 59) / 60);
+        else snprintf(text, sizeof text, T("Try again in %d s"), wait);
         ui_text(0, 200, UI_W, UI_CENTRE, UI_SMALL, UI_INK, text);
     } else {
         ui_icon((UI_W - 24)/2, 156, UI_M, UI_ICON_LOCK, refused ? UI_ALERT : UI_ACCENT);
         ui_dots(192, (int)strlen(entry), saved.size);
-        ui_text(0, 220, UI_W, UI_CENTRE, UI_SMALL, refused ? UI_ALERT : UI_INK, refused ? "Wrong PIN" : "Enter PIN");
+        ui_text(0, 220, UI_W, UI_CENTRE, UI_SMALL, refused ? UI_ALERT : UI_INK, refused ? T("Wrong PIN") : T("Enter PIN"));
     }
     if (setting(SET_lock_notices)) home_alerts(UI_BOTTOM);
     ui_keys("SOS", NULL, *entry ? "Delete" : NULL);

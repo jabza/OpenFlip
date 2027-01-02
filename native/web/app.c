@@ -2,6 +2,7 @@
 #include "app.h"
 #include "address.h"
 #include "../hardware.h"
+#include "../lang.h"
 #include "../platform.h"
 #include "../ui.h"
 #include <math.h>
@@ -36,6 +37,7 @@ static struct { bool sent, moved; uint16_t seen[30*32]; } escape;
 // A page that hangs, by the host's word or because Back got no answer. Giving up
 // ends the host with it.
 enum { BACK_MS = 700, STUCK_H = 32 };
+enum { TAPPED_MS = 4000 };              // from OK until the page shows a field for it
 static struct { bool stuck, ended; int64_t back_at; } grip;
 static struct { bool set; const struct web_tool *tool; char url[WEB_URL_MAX]; } from;
 
@@ -54,7 +56,7 @@ static struct ui_editor editor;
 static char text[FIELD_MAX];
 static const struct web_action *entry;
 static char entry_to[FIELD_MAX];    // where to go, while the editor asks where from
-static struct { bool focused, typing, more, secret, later; char kind; int bottom; int64_t typed_at, left_at, enter_at; } field;
+static struct { bool focused, typing, more, secret, later; char kind; int bottom; int64_t typed_at, left_at, enter_at, tapped_at; } field;
 static char reported[FIELD_MAX];
 static int reported_at;
 
@@ -68,11 +70,11 @@ static struct {
 } here;
 
 static const struct web_action search_action = {
-    .shape = WEB_FIELD, .icon = UI_ICON_SEARCH, .label = "Search or address",
-    .prompt = "Words search DuckDuckGo. An address such as bbc.co.uk opens the site."
+    .shape = WEB_FIELD, .icon = UI_ICON_SEARCH, .label = N_("Search or address"),
+    .prompt = N_("Words search DuckDuckGo. An address such as bbc.co.uk opens the site.")
 };
 
-static const char *name(void) { return tool ? tool->name : "Browser"; }
+static const char *name(void) { return tool ? T(tool->name) : T("Browser"); }
 static bool direct(void) { return tool && tool->direct; }
 static bool editing(void) { return over == ENTRY || (field.typing && over == NOTHING && on_page); }
 
@@ -336,11 +338,11 @@ static void front_row(int i, struct ui_row *out, void *ctx)
     struct item item = item_at(top_items() + i);
     if (item.what == ITEM_ACTION) {
         out->icon = item.action->icon;
-        out->text = item.action->label;
+        out->text = T(item.action->label);
     } else if (item.what == ITEM_RESUME) {
         out->icon = UI_ICON_WEB;
         out->text = *title ? title : address_site(url, site, sizeof site);
-        out->tag = "Open";
+        out->tag = T("Open");
     } else {
         out->icon = UI_ICON_BOOKMARK;
         out->text = bookmarks[item.index].title;
@@ -362,7 +364,9 @@ static void front_tile(int x, int y, const struct web_action *a, bool on)
     if (on) ui_select(x, y, TILE_W, TILE_H);
     else ui_box(x, y, TILE_W, TILE_H, UI_LINE);
     ui_icon(x + (TILE_W - 36)/2, y + 12, UI_L, a->icon, on ? UI_ON_SELECT : UI_ACCENT);
-    ui_text(x + 4, y + 54, TILE_W - 8, UI_CENTRE, UI_BOLD, on ? UI_ON_SELECT : UI_INK, a->label);
+    const char *label = T(a->label);
+    ui_text(x + 4, y + 54, TILE_W - 8, UI_CENTRE, ui_width(UI_BOLD, label) > TILE_W - 8 ? UI_SMALL : UI_BOLD,
+            on ? UI_ON_SELECT : UI_INK, label);
 }
 
 static void front_draw(void)
@@ -371,7 +375,7 @@ static void front_draw(void)
     for (int i = 0; i < above; ++i) {
         const struct web_action *a = item_at(i).action;
         if (a->shape == WEB_FIELD) {
-            front_field(y, a->label, i == selected);
+            front_field(y, T(a->label), i == selected);
             y += 44;
         } else {
             front_tile(tiles % 2 ? 124 : 8, y, a, i == selected);
@@ -384,7 +388,7 @@ static void front_draw(void)
     if (selected < above) front.selected = -1;
     if (front.count > 0) ui_list_draw_in(&front, 1, y, UI_BOTTOM, front_row, NULL);
     else if (!tool) ui_para(UI_PAD, y + 20, UI_W - 2*UI_PAD, UI_CENTRE, UI_BODY, UI_MUTED,
-                            "Pages you bookmark appear here.");
+                            T("Pages you bookmark appear here."));
     ui_keys("Back", "Open", "Options");
 }
 
@@ -483,7 +487,7 @@ static bool entry_done(void)
     if (valid) {
         opened = -1;
         page_open(address);
-    } else editor.error = entry->phone ? "Start with the country code" : "Use words or a web address";
+    } else editor.error = entry->phone ? N_("Start with the country code") : N_("Use words or a web address");
     return true;
 }
 
@@ -491,13 +495,13 @@ static void entry_draw(void)
 {
     struct position p;
     bool found = place_get(&p) && p.age <= PLACE_NEW;
-    const char *prompt = !*entry_to ? entry->prompt : found ? "Where from? Leave this empty to start where you are."
-                                                            : "Where from? Leave this empty to choose on the page.";
-    ui_title(!entry->url ? "Browser" : *entry_to ? "From" : entry->label);
+    const char *prompt = !*entry_to ? entry->prompt : found ? N_("Where from? Leave this empty to start where you are.")
+                                                            : N_("Where from? Leave this empty to choose on the page.");
+    ui_title(!entry->url ? T("Browser") : *entry_to ? T("From|place") : T(entry->label));
     ui_editor_draw(&editor, UI_TOP + 12, 40);
     ui_editor_hint(&editor, UI_TOP + 60);
     if (editor.symbol < 0 && prompt)
-        ui_para(UI_PAD, UI_TOP + 116, UI_W - 2*UI_PAD, UI_LEFT, UI_SMALL, UI_MUTED, prompt);
+        ui_para(UI_PAD, UI_TOP + 116, UI_W - 2*UI_PAD, UI_LEFT, UI_SMALL, UI_MUTED, T(prompt));
     ui_keys("Back", entry->phone ? "Open" : entry->from && !*entry_to ? "Next" : "Go", "Delete");
 }
 
@@ -530,30 +534,30 @@ static void menu_row(int i, struct ui_row *out, void *ctx)
     (void)ctx;
     static char percent[12];
     switch (commands[i]) {
-    case M_SEARCH: out->icon = UI_ICON_SEARCH; out->text = "Search or address"; break;
+    case M_SEARCH: out->icon = UI_ICON_SEARCH; out->text = T("Search or address"); break;
     case M_FRONT:
         out->icon = tool ? UI_ICON_GRID : UI_ICON_BOOKMARK;
-        out->text = tool ? "Front screen" : "Bookmarks";
+        out->text = tool ? T("Front screen") : T("Bookmarks");
         break;
     case M_BOOKMARK:
         out->icon = UI_ICON_BOOKMARK;
-        out->text = bookmark_find(url) >= 0 ? "Remove bookmark" : "Bookmark page";
+        out->text = bookmark_find(url) >= 0 ? T("Remove bookmark") : T("Bookmark page");
         break;
-    case M_RELOAD: out->icon = UI_ICON_RESTART; out->text = loading ? "Stop loading" : "Reload"; break;
-    case M_FORWARD: out->icon = UI_ICON_SHORTCUT; out->text = "Forward"; break;
+    case M_RELOAD: out->icon = UI_ICON_RESTART; out->text = loading ? T("Stop loading") : T("Reload"); break;
+    case M_FORWARD: out->icon = UI_ICON_SHORTCUT; out->text = T("Forward"); break;
     case M_ZOOM:
         snprintf(percent, sizeof percent, "- %d%% +", zoom());
-        out->icon = UI_ICON_ZOOM; out->text = "Page size"; out->tag = percent;
+        out->icon = UI_ICON_ZOOM; out->text = T("Page size"); out->tag = percent;
         break;
-    case M_FULL: out->icon = UI_ICON_BRIGHTNESS; out->text = "Full screen"; break;
-    case M_ADS: out->icon = UI_ICON_SHIELD; out->text = "Block ads"; out->mark = blocking ? UI_ON : UI_OFF; break;
-    case M_KEYS: out->icon = UI_ICON_KEYBOARD; out->text = "Keys"; break;
-    case M_CLEAR: out->icon = UI_ICON_DELETE; out->text = tool ? "Sign out and clear" : "Clear browsing data"; break;
-    case M_FORGET: out->icon = UI_ICON_CLOSE; out->text = "Remove bookmark"; break;
-    case M_CLOSE: out->icon = UI_ICON_CLOSE; out->text = "Close"; break;
+    case M_FULL: out->icon = UI_ICON_BRIGHTNESS; out->text = T("Full screen"); break;
+    case M_ADS: out->icon = UI_ICON_SHIELD; out->text = T("Block ads"); out->mark = blocking ? UI_ON : UI_OFF; break;
+    case M_KEYS: out->icon = UI_ICON_KEYBOARD; out->text = T("Keys"); break;
+    case M_CLEAR: out->icon = UI_ICON_DELETE; out->text = tool ? T("Sign out and clear") : T("Clear browsing data"); break;
+    case M_FORGET: out->icon = UI_ICON_CLOSE; out->text = T("Remove bookmark"); break;
+    case M_CLOSE: out->icon = UI_ICON_CLOSE; out->text = T("Close"); break;
     default:
         out->icon = tool->actions[commands[i] - M_ACTION].icon;
-        out->text = tool->actions[commands[i] - M_ACTION].label;
+        out->text = T(tool->actions[commands[i] - M_ACTION].label);
     }
 }
 
@@ -647,21 +651,21 @@ static void question_draw(void)
 {
     char site[40], line[120];
     if (kind == 'o') {
-        ui_title("Choose");
+        ui_title(T("Choose"));
         ui_list_draw(&choices, 1, choice_row, NULL);
         ui_keys("Back", "Choose", NULL);
         return;
     }
     address_site(kind == 'l' ? question : url, site, sizeof site);
     if (kind == 'l') {
-        snprintf(line, sizeof line, "%s isn't part of %s.", site, name());
+        snprintf(line, sizeof line, T("%s isn't part of %s."), site, name());
         ui_confirm(UI_ICON_BROWSER, "Open in Browser?", line);
         ui_keys("Back", "Open", NULL);
     } else if (kind == 'u') {
-        ui_confirm(UI_ICON_WARNING, "Leave this page?", "Changes that you made may be lost.");
+        ui_confirm(UI_ICON_WARNING, "Leave this page?", T("Changes that you made may be lost."));
         ui_keys("Back", "Leave", NULL);
     } else if (kind == 'p') {
-        snprintf(line, sizeof line, "%s wants to know where this phone is.", site);
+        snprintf(line, sizeof line, T("%s wants to know where this phone is."), site);
         ui_confirm(UI_ICON_MAP, "Share your location?", line);
         ui_keys("No", "Share", NULL);
     } else {
@@ -675,19 +679,19 @@ static void question_draw(void)
 static void problem_draw(void)
 {
     static const struct { char code; enum ui_icon icon; const char *title, *detail; } all[] = {
-        { 'n', UI_ICON_WIFI, "Can't reach the site", "Check Wi-Fi or mobile data." },
-        { 'd', UI_ICON_WIFI, "Site not found", "Check the address and the connection." },
-        { 't', UI_ICON_CLOCK, "Still waiting", "The site is slow, or the connection dropped." },
-        { 's', UI_ICON_LOCK, "Not secure", "The site couldn't prove who it is, so nothing was sent." },
-        { 'c', UI_ICON_CLOCK, "Check the clock", "The site's certificate has other dates than this phone." },
-        { 'm', UI_ICON_STORAGE, "Out of memory", "This page needs more than the phone has." },
-        { 'k', UI_ICON_INFO, "Can't show this", "The phone has nothing that opens this kind of file." },
-        { 'e', UI_ICON_WARNING, "The page stopped", "It may need more memory than is free." },
-        { 0, UI_ICON_WARNING, "Browser didn't start", "Try again in a moment." }
+        { 'n', UI_ICON_WIFI, N_("Can't reach the site"), N_("Check Wi-Fi or mobile data.") },
+        { 'd', UI_ICON_WIFI, N_("Site not found"), N_("Check the address and the connection.") },
+        { 't', UI_ICON_CLOCK, N_("Still waiting"), N_("The site is slow, or the connection dropped.") },
+        { 's', UI_ICON_LOCK, N_("Not secure"), N_("The site couldn't prove who it is, so nothing was sent.") },
+        { 'c', UI_ICON_CLOCK, N_("Check the clock"), N_("The site's certificate has other dates than this phone.") },
+        { 'm', UI_ICON_STORAGE, N_("Out of memory"), N_("This page needs more than the phone has.") },
+        { 'k', UI_ICON_INFO, N_("Can't show this"), N_("The phone has nothing that opens this kind of file.") },
+        { 'e', UI_ICON_WARNING, N_("The page stopped"), N_("It may need more memory than is free.") },
+        { 0, UI_ICON_WARNING, N_("Browser didn't start"), N_("Try again in a moment.") }
     };
     int i = 0;
     while (all[i].code && all[i].code != problem) ++i;
-    ui_empty(all[i].icon, all[i].title, all[i].detail);
+    ui_empty(all[i].icon, all[i].title, T(all[i].detail));
     ui_keys("Back", problem == 'k' ? NULL : problem == 't' ? "Wait" : "Try again", problem == 't' ? "Retry" : NULL);
 }
 
@@ -758,8 +762,8 @@ static void field_take(void)
     strcpy(text, reported);
     ui_editor_open(&editor, text, sizeof text);
     editor.cursor = reported_at;
+    field_mode();
     if (kept && *text) editor.mode = mode;
-    else field_mode();
 }
 
 static void field_open(void)
@@ -858,6 +862,7 @@ static bool page_key(enum handset_key key, int64_t now, bool *leave)
         return field_key(key, now) || true;
     }
     if ((key >= HS_UP && key <= HS_OK) || number || key == HS_STAR || key == HS_HASH) page_send(key);
+    field.tapped_at = key == HS_OK ? now : 0;
     return false;
 }
 
@@ -886,7 +891,7 @@ static void page_draw(void)
     char site[40], line[80];
     ui_title(web_app_heading(site));
     if (!painted) {
-        snprintf(line, sizeof line, "Opening %s", name());
+        snprintf(line, sizeof line, T("Opening %s"), name());
         ui_empty(tool ? tool->icon : UI_ICON_BROWSER, line, site);
         ui_bar(UI_PAD*3, UI_BOTTOM - 36, UI_W - 6*UI_PAD, 12, progress, 100);
         ui_keys("Back", NULL, NULL);
@@ -899,14 +904,14 @@ static void page_draw(void)
     if (grip.stuck && !field.typing) {
         ui_fill(0, UI_H - STUCK_H, UI_W, STUCK_H, UI_BG);
         ui_fill(0, UI_H - STUCK_H, UI_W, 1, UI_LINE);
-        ui_text(UI_PAD, UI_H - STUCK_H + 7, UI_W - 2*UI_PAD, UI_CENTRE, UI_SMALL, UI_INK, "Page busy. Back ends it.");
+        ui_text(UI_PAD, UI_H - STUCK_H + 7, UI_W - 2*UI_PAD, UI_CENTRE, UI_SMALL, UI_INK, T("Page busy. Back ends it."));
         return;
     }
     // Back, Select and Menu do what they do everywhere, so the page gets their
     // row. A map needs more keys than that, and shows which.
     if (!field.typing) {
-        if (bar() && map) ui_keys_four("-", "Menu", "+", "5 Here");
-        else if (bar()) ui_keys(NULL, "Open", "Menu");
+        if (bar() && map) ui_keys4("-", "Menu", "5", "Here", "+");
+        else if (bar()) ui_keys("Back", "Open", "Menu");
         return;
     }
     int y = bar_top();
@@ -921,14 +926,14 @@ static void page_draw(void)
 static void keys_draw(void)
 {
     static const char *const help[][2] = {
-        { "Arrows", "Move to links" }, { "Centre", "Open or write" }, { "2  8", "Scroll, move a map" },
-        { "4  6", "The same sideways" }, { "5", "Where you are, on a map" }, { "Hold 2  8", "Top, end" },
-        { "*  #", "Smaller, larger" }, { "Back", "Previous page" }
+        { N_("Arrows"), N_("Move to links") }, { N_("Centre"), N_("Open or write") }, { "2  8", N_("Scroll, move a map") },
+        { "4  6", N_("The same sideways") }, { "5", N_("Where you are, on a map") }, { N_("Hold 2  8"), N_("Top, end") },
+        { "*  #", N_("Smaller, larger") }, { N_("Back"), N_("Previous page") }
     };
-    ui_title("Keys");
+    ui_title(T("Keys"));
     for (int i = 0, y = UI_TOP + 10; i < COUNT(help); ++i, y += 29) {
-        ui_text(UI_PAD, y, 84, UI_LEFT, UI_BOLD, UI_ACCENT, help[i][0]);
-        ui_text(UI_PAD + 88, y, UI_W - 2*UI_PAD - 88, UI_LEFT, UI_BODY, UI_INK, help[i][1]);
+        ui_text(UI_PAD, y, 84, UI_LEFT, UI_BOLD, UI_ACCENT, T(help[i][0]));
+        ui_text(UI_PAD + 88, y, UI_W - 2*UI_PAD - 88, UI_LEFT, UI_BODY, UI_INK, T(help[i][1]));
     }
     ui_keys("Back", NULL, NULL);
 }
@@ -949,14 +954,14 @@ static void draw(int64_t now)
     case QUESTION: question_draw(); return;
     case PROBLEM: problem_draw(); return;
     case NOTE:
-        ui_empty(entry->icon, entry->label, entry->prompt);
+        ui_empty(entry->icon, entry->label, T(entry->prompt));
         ui_keys("Back", "Continue", NULL);
         return;
     case KEYS: keys_draw(); return;
     case CLEAR:
         ui_confirm(UI_ICON_DELETE, tool ? "Sign out and clear?" : "Clear browsing data?",
-                   tool ? "You'll have to sign in again. Nothing is deleted from your account." :
-                   "Sites forget you on this phone. Your bookmarks stay.");
+                   tool ? T("You'll have to sign in again. Nothing is deleted from your account.") :
+                   T("Sites forget you on this phone. Your bookmarks stay."));
         ui_keys("Back", "Clear", NULL);
         return;
     default: break;
@@ -1092,6 +1097,7 @@ struct web_want web_app_want(void)
 
 uint16_t *web_app_page(void) { return page; }
 bool web_app_awake(void) { return on_page && (playing || (full && painted) || (loading && !painted)); }
+bool web_app_slow(void) { return on_page && tool && tool->slow; }
 
 bool web_app_opening(void) { return on_page && !painted && over != PROBLEM; }
 
@@ -1197,6 +1203,7 @@ bool web_app_message(const char *packet, size_t size, int64_t now)
         can_forward = body[1] == '1';
         char site[40], before[TITLE_MAX];
         snprintf(before, sizeof before, "%s", web_app_heading(site));
+        if (strcmp(url, line + 1)) field.tapped_at = 0;
         strcpy(url, line + 1);
         copy_line(title, sizeof title, name_line + 1);
         return on_page && over == NOTHING && strcmp(before, web_app_heading(site));
@@ -1205,7 +1212,10 @@ bool web_app_message(const char *packet, size_t size, int64_t now)
         bool was = field.typing, before = field.focused;
         bool draw_again = message_field(body);
         if (was && !field.focused) field.left_at = now;
-        if (!was && !before && field.focused && field.left_at && now - field.left_at < 400) field_open();
+        // After OK the owner wants to write. A page that moves the focus on, or takes
+        // it back for a moment, doesn't end that.
+        if (!was && !before && field.focused && ((field.left_at && now - field.left_at < 400) ||
+                                                 (field.tapped_at && now - field.tapped_at < TAPPED_MS))) field_open();
         if (field.typing) field_settle(now);
         return over == NOTHING && (draw_again || field.typing);
     }

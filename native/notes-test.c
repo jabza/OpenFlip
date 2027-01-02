@@ -55,6 +55,10 @@ void notes_test(void)
     frame(&s, "notes-ticked", now);
     press(&s, "o", now += 5000);
     CHECK(!strcmp(saved(0), "x a\n- d"));
+    // The left softkey writes on at an item, too.
+    press(&s, "<", now += 5000);
+    CHECK(os_typing(&s));
+    press(&s, "o", now += 5000);
     // Behind the last item is "Edit note". End keeps the text as well.
     press(&s, "do", now += 5000);
     CHECK(os_typing(&s));

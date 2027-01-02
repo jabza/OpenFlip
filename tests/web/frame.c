@@ -35,10 +35,13 @@ int main(void)
     assert(dst[WEB_PIXELS] == 0x5a5a);
     enum { SKIP = 16 * WEB_WIDTH, ROWS = WEB_HEIGHT - 16 };
     memset(dst, 0x5a, sizeof(dst));
-    assert(!web_copy_rows(dst + SKIP, WEB_PIXELS - SKIP, src, BYTES, 240, 320, STRIDE, ROWS));
-    assert(!web_copy_rows(dst + SKIP, WEB_PIXELS - SKIP - 1, src, BYTES, 240, ROWS, STRIDE, ROWS));
-    assert(web_copy_rows(dst + SKIP, WEB_PIXELS - SKIP, src, BYTES, 240, ROWS, STRIDE, ROWS));
+    assert(!web_copy_rows(dst + SKIP, NULL, WEB_PIXELS - SKIP, src, BYTES, 240, 320, STRIDE, ROWS));
+    assert(!web_copy_rows(dst + SKIP, NULL, WEB_PIXELS - SKIP - 1, src, BYTES, 240, ROWS, STRIDE, ROWS));
+    static uint8_t clear[WEB_PIXELS];
+    assert(web_copy_rows(dst + SKIP, clear, WEB_PIXELS - SKIP, src, BYTES, 240, ROWS, STRIDE, ROWS));
     assert(dst[SKIP - 1] == 0x5a5a && dst[SKIP] == 0xf800 && dst[WEB_PIXELS] == 0x5a5a);
+    assert(!clear[2] && clear[3] == 255 && !clear[4] && clear[5] == 127 && clear[ROWS * WEB_WIDTH - 1] == 255 - colors[(ROWS + 238) % 6][3]);
+    assert(!clear[ROWS * WEB_WIDTH]);
     puts("OPENFLIP_WEB_RGB565_OK");
     return 0;
 }

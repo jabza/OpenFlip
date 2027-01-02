@@ -1,4 +1,5 @@
 #include "tones.h"
+#include "lang.h"
 #include <math.h>
 #include <string.h>
 
@@ -12,28 +13,28 @@ struct tone {
     const char *notes;      // "C5" or "F#6", then ":n" for n steps. "-" rests.
 };
 static const struct tone rings[RING_TONES] = {
-    { "Classic", PHONE, 400, 1900, "A5:1 -:1 A5:1" },
-    { "Arcade", CHIP, 90, 900, "E6 G6 E7 C7 D7 G7:3 -:2 E6 G6 E7 C7 D7 C7:3" },
-    { "Morning", BELL, 190, 1100, "G5 C6 E6 G6:2 E6 G6:3 A6 G6 E6 C6:2 D6:3" },
-    { "Marble", WOOD, 125, 900, "C6 E6 G6 B6 G6 E6 C6 E6 A5 C6 E6 A6 E6 C6 A5:2 F5 A5 C6 F6 C6 A5 G5 B5 D6 G6 D6 B5 C6:3" },
-    { "Ode", CHIP, 170, 1100, "E6 E6 F6 G6 G6 F6 E6 D6 C6 C6 D6 E6 E6:2 D6 D6:3" },
-    { "Orbit", BELL, 150, 1000, "D6 A6 F#6 A6 D7:2 A6:2 D6 B6 G6 B6 E7:2 B6:3" },
-    { "Signal", CHIP, 110, 1300, "B6 -:1 B6 -:1 B6:3 -:2 B6 -:1 B6 -:1 B6:3" },
-    { "Rooftop", WOOD, 140, 1000, "E6:2 B5 E6 F#6:2 G6 F#6 E6:2 D6 B5 A5:2 B5:3 -:1 E6:2 B5 E6 F#6:2 A6 G6 F#6 E6:4" },
+    { N_("Classic"), PHONE, 400, 1900, "A5:1 -:1 A5:1" },
+    { N_("Arcade"), CHIP, 90, 900, "E6 G6 E7 C7 D7 G7:3 -:2 E6 G6 E7 C7 D7 C7:3" },
+    { N_("Morning"), BELL, 190, 1100, "G5 C6 E6 G6:2 E6 G6:3 A6 G6 E6 C6:2 D6:3" },
+    { N_("Marble"), WOOD, 125, 900, "C6 E6 G6 B6 G6 E6 C6 E6 A5 C6 E6 A6 E6 C6 A5:2 F5 A5 C6 F6 C6 A5 G5 B5 D6 G6 D6 B5 C6:3" },
+    { N_("Ode"), CHIP, 170, 1100, "E6 E6 F6 G6 G6 F6 E6 D6 C6 C6 D6 E6 E6:2 D6 D6:3" },
+    { N_("Orbit"), BELL, 150, 1000, "D6 A6 F#6 A6 D7:2 A6:2 D6 B6 G6 B6 E7:2 B6:3" },
+    { N_("Signal"), CHIP, 110, 1300, "B6 -:1 B6 -:1 B6:3 -:2 B6 -:1 B6 -:1 B6:3" },
+    { N_("Rooftop"), WOOD, 140, 1000, "E6:2 B5 E6 F#6:2 G6 F#6 E6:2 D6 B5 A5:2 B5:3 -:1 E6:2 B5 E6 F#6:2 A6 G6 F#6 E6:4" },
 };
 static const struct tone messages[MESSAGE_TONES] = {
-    { "Two notes", BELL, 130, 500, "G6 C7:3" },
-    { "Drop", WOOD, 90, 400, "C7 G6 E6:3" },
-    { "Chip", CHIP, 70, 200, "C7 E7 G7:2" },
-    { "Knock", WOOD, 110, 300, "A5 A5 -:1 D6:2" },
-    { "Glass", BELL, 200, 700, "E7:3" },
-    { "Short-short-long", CHIP, 80, 250, "B6 -:1 B6 -:1 B6:3" },
+    { N_("Two notes"), BELL, 130, 500, "G6 C7:3" },
+    { N_("Drop"), WOOD, 90, 400, "C7 G6 E6:3" },
+    { N_("Chip"), CHIP, 70, 200, "C7 E7 G7:2" },
+    { N_("Knock"), WOOD, 110, 300, "A5 A5 -:1 D6:2" },
+    { N_("Glass"), BELL, 200, 700, "E7:3" },
+    { N_("Short-short-long"), CHIP, 80, 250, "B6 -:1 B6 -:1 B6:3" },
 };
 static const struct tone alarms[ALARM_TONES] = {
-    { "Beacon", BEEP, 120, 700, "B6 -:1 B6 -:1 B6 -:1 B6" },
-    { "Sunrise", BELL, 320, 900, "C6 E6 G6 C7:2 G6 E7:4" },
-    { "Cuckoo", WOOD, 260, 800, "E6 C6:2 -:1 E6 C6:2" },
-    { "Reveille", CHIP, 110, 600, "G5 C6 E6 C6 G5 C6 E6:2 G5 C6 E6 C6 G6:3 E6 C6:3" },
+    { N_("Beacon"), BEEP, 120, 700, "B6 -:1 B6 -:1 B6 -:1 B6" },
+    { N_("Sunrise"), BELL, 320, 900, "C6 E6 G6 C7:2 G6 E7:4" },
+    { N_("Cuckoo"), WOOD, 260, 800, "E6 C6:2 -:1 E6 C6:2" },
+    { N_("Reveille"), CHIP, 110, 600, "G5 C6 E6 C6 G5 C6 E6:2 G5 C6 E6 C6 G6:3 E6 C6:3" },
 };
 static const struct tone click = { "Key", WOOD, 30, 30, "C7" };
 

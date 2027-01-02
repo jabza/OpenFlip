@@ -1,6 +1,7 @@
 // A calculator for the keypad. What was typed stays on one line, and the large
 // number below is what it comes to so far.
 #include "app.h"
+#include "lang.h"
 #include "ui.h"
 #include <ctype.h>
 #include <stdio.h>
@@ -31,7 +32,7 @@ static struct number fit(struct number v, int digits, int places)
     int long_by = length(v.digits) - digits, fine_by = v.places - places;
     v = shorter(v, long_by > fine_by ? long_by : fine_by);
     for (; v.places > 0 && v.digits % 10 == 0; --v.places) v.digits /= 10;
-    if (v.digits && (v.places < 0 || length(v.digits) - v.places > SHOWN)) wrong = "Too large";
+    if (v.digits && (v.places < 0 || length(v.digits) - v.places > SHOWN)) wrong = N_("Too large");
     return v;
 }
 
@@ -65,7 +66,7 @@ static struct number multiply(struct number a, struct number b)
 static struct number divide(struct number a, struct number b)
 {
     if (!b.digits) {
-        wrong = "Can't divide by 0";
+        wrong = N_("Can't divide by 0");
         return a;
     }
     int64_t x = llabs(a.digits), y = llabs(b.digits), digits = x / y, rest = x % y;
@@ -264,14 +265,17 @@ static enum app_action key(enum handset_key k, int64_t now)
     return changed ? APP_DRAW : APP_IGNORED;
 }
 
-static const char *printed(char c) { return c == '*' ? "\u00d7" : c == '/' ? "\u00f7" : c == '-' ? "\u2013" : "+"; }
+static const char *printed(char c)
+{
+    return c == '*' ? "\u00d7" : c == '/' ? "\u00f7" : c == '-' ? "\u2013" : c == '+' ? "+" : c == '.' ? T(".|decimal point") : NULL;
+}
 
 // Too long a line loses its start, since the typing goes on at the end.
 static void draw_line(int y)
 {
     char all[3*LINE + 4] = "", shown[sizeof all + 3];
     int n = 0, w = UI_W - 2*UI_PAD;
-    for (const char *c = line; *c; ++c) n += snprintf(all + n, sizeof all - n, sign(*c) ? "%s" : "%.1s", sign(*c) ? printed(*c) : c);
+    for (const char *c = line; *c; ++c) n += snprintf(all + n, sizeof all - n, printed(*c) ? "%s" : "%.1s", printed(*c) ? printed(*c) : c);
     if (done) snprintf(all + n, sizeof all - n, " =");
     strcpy(shown, all);
     for (const char *from = all; ui_width(UI_BOLD, shown) > w;) {
@@ -297,9 +301,9 @@ static void draw_cross(int y)
     // Beside its lower arm, where the keypad has them too.
     int w = left + CELL/2, words = y + 3*CELL - ui_height(UI_SMALL), signs = words - ui_height(UI_BOLD);
     ui_text(0, signs, w, UI_CENTRE, UI_BOLD, UI_ACCENT, "*");
-    ui_text(0, words, w, UI_CENTRE, UI_SMALL, UI_MUTED, "point");
+    ui_text(0, words, w, UI_CENTRE, UI_SMALL, UI_MUTED, T("point"));
     ui_text(UI_W - w, signs, w, UI_CENTRE, UI_BOLD, UI_ACCENT, "#");
-    ui_text(UI_W - w, words, w, UI_CENTRE, UI_SMALL, UI_MUTED, "percent");
+    ui_text(UI_W - w, words, w, UI_CENTRE, UI_SMALL, UI_MUTED, T("percent"));
 }
 
 static void draw(int64_t now)
@@ -307,14 +311,15 @@ static void draw(int64_t now)
     (void)now;
     char text[20];
     number_text(answer(), text);
+    for (char *c = text; *c; ++c) if (*c == '.') *c = *T(".|decimal point");
     draw_line(UI_TOP + 12);
     int y = UI_TOP + 50, h = ui_height(UI_DIGITS), w = UI_W - 2*UI_PAD;
     enum ui_font font = ui_width(UI_DIGITS, text) <= w ? UI_DIGITS : UI_BOLD;
     if (!wrong) ui_text(UI_PAD, y + h - ui_height(font), w, UI_RIGHT, font, UI_INK, text);
-    else if (done) ui_text(UI_PAD, y + h - ui_height(UI_BOLD), w, UI_RIGHT, UI_BOLD, UI_ALERT, wrong);
+    else if (done) ui_text(UI_PAD, y + h - ui_height(UI_BOLD), w, UI_RIGHT, UI_BOLD, UI_ALERT, T(wrong));
     draw_cross(UI_BOTTOM - 104);
     ui_keys("Back", "=", *line ? "Clear" : NULL);
 }
 
 // The line and its answer stay for the next visit.
-const struct app calculator_app = { .name = "Calculator", .key = key, .draw = draw };
+const struct app calculator_app = { .name = N_("Calculator"), .key = key, .draw = draw };
