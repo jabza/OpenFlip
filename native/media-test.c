@@ -675,7 +675,9 @@ static int64_t sounds(struct phone *s, int64_t now)
     now = wait_ms(s, now, 20000);
     CHECK(plays("03 Home before the rain.mp3", PLAY_ON));
     setting_set(SET_media_volume, 50);
-    press(s, "uu", now);
+    os_key(s, HS_UP, now);
+    CHECK(setting(SET_media_volume) == 50);
+    CHECK(os_key(s, HS_VOLUME_UP, now) && os_key(s, HS_VOLUME_UP, now));
     frame(s, "files-song-volume", now);
     CHECK(setting(SET_media_volume) == 60 && setting(SET_ring_volume) == rings);
     now = wait_ms(s, now, 3000);
@@ -715,6 +717,7 @@ static int64_t sounds(struct phone *s, int64_t now)
     press(s, "o", now);
     now = wait_ms(s, now, 1500);
     CHECK(spotify_now()->state == SPOTIFY_PAUSED && play_now()->state == PLAY_ON);
+    CHECK(os_key(s, HS_TAP, now) && play_now()->state == PLAY_PAUSED && os_key(s, HS_TAP, now) && play_now()->state == PLAY_ON);
     CHECK(os_key(s, HS_MEDIA, now) && play_now()->state == PLAY_PAUSED && spotify_now()->state == SPOTIFY_PAUSED);
     fake_spotify_empty();
 

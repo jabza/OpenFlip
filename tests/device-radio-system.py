@@ -351,6 +351,8 @@ class System(unittest.TestCase):
         # It carries the sound and stays, but multi-user.target doesn't wait for it.
         self.assertNotIn("StopWhenUnneeded", text["modem"])
         self.assertRegex(text["modem"], r"(?m)^After=.*multi-user\.target$")
+        # Nobody else would start it again after a start that failed.
+        self.assertIn("Restart=on-failure\n", text["modem"])
         self.assertIn("Conflicts=openflip-hotspot.service", text["wifi"])
         self.assertIn("Conflicts=openflip-wifi.service", text["hotspot"])
         self.assertEqual([name for name in text if "[Install]" in text[name]], ["modem"])
