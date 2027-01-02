@@ -288,7 +288,9 @@ static enum web_change web_read(int64_t now)
     case WEB_WAIT: return WEB_SAME;
     case WEB_PICTURE:
         if (web_app_picture(rows)) return WEB_SCREEN;
-        return !web.hidden && web_app_blit(pixels) ? WEB_PAGE : WEB_SAME;
+        if (web.hidden) return WEB_SAME;
+        if (os_noted() && web_app_tall()) return WEB_SCREEN; // The page would cover it
+        return web_app_blit(pixels) ? WEB_PAGE : WEB_SAME;
     case WEB_TEXT:
         if (!web.ready) {
             web.ready = true;
@@ -794,7 +796,7 @@ static void check_web(void)
     snprintf(addr.sun_path, sizeof addr.sun_path, "%s/s", dir);
     CHECK(listener >= 0 && !bind(listener, (struct sockaddr *)&addr, sizeof addr) && !listen(listener, 1));
     const char *path = addr.sun_path;
-    char said[16];
+    char said[128];
 #define KEY(k) handle_key(&s, k, now)
 #define TICK(ms) web_update(&s, path, false, now += (ms))
 #define ACCEPT() do { \
@@ -812,18 +814,24 @@ static void check_web(void)
     CHECK(web_say("r", now) == WEB_SAME && web.ready && !*web_got());
     CHECK(!TICK(1) && web.hidden && (uint8_t)*web_got() == WEB_HIDE);
     // Trip opens one address, with the size and zoom first.
-    CHECK(KEY(HS_OK) && !strcmp(web_got(), "v240x260") && !strcmp(web_got(), "z75"));
+    CHECK(KEY(HS_OK) && !strcmp(web_got(), "v" WEB_PAGE_SIZE) && !strcmp(web_got(), "z75"));
     CHECK(!strcmp(web_got(), "ohttps://m.uber.com/go/home") && !*web_got());
     CHECK(!TICK(1) && (uint8_t)*web_got() == WEB_SHOW);
     CHECK(!KEY(HS_DOWN) && !*web_got());               // nothing to steer yet
     CHECK(web_paint(0x5a5a, WEB_PAGE_H, now) == WEB_SCREEN);
     live_frame(&s, now);
-    CHECK(pixels[UI_TOP*UI_W] == 0x5a5a && pixels[UI_BOTTOM*UI_W - 1] == 0x5a5a && pixels[UI_W*UI_H - 1] != 0x5a5a);
+    CHECK(pixels[UI_TOP*UI_W] == 0x5a5a && pixels[UI_W*UI_H - 1] == 0x5a5a && pixels[UI_TOP*UI_W - 1] != 0x5a5a);
     uint16_t bar = pixels[UI_W*(UI_TOP - 2)];
     CHECK(web_paint(0x1234, WEB_PAGE_H, now) == WEB_PAGE);
     CHECK(pixels[UI_TOP*UI_W] == 0x1234 && pixels[UI_W*(UI_TOP - 2)] == bar);
     CHECK(!KEY(HS_DOWN) && *web_got() == HS_DOWN);
     CHECK(KEY(HS_TORCH) && s.page == APP && !*web_got());           // the shell keeps this key
+    // The volume stays on top of a page that keeps drawing.
+    CHECK(KEY(HS_VOLUME_UP));
+    live_frame(&s, now);
+    CHECK(pixels[UI_W*UI_H - 1] != 0x1234 && web_paint(0x1234, WEB_PAGE_H, now) == WEB_SCREEN);
+    live_frame(&s, now += 10000);
+    CHECK(pixels[UI_W*UI_H - 1] == 0x1234 && web_paint(0x1234, WEB_PAGE_H, now) == WEB_PAGE);
     // Back shows the front screen. The page waits there without a reload.
     CHECK(KEY(HS_LEFT_SOFT) && s.page == APP && !TICK(1) && (uint8_t)*web_got() == WEB_HIDE);
     CHECK(web_paint(0x4321, WEB_PAGE_H, now) == WEB_SAME && pixels[UI_TOP*UI_W] == 0x1234);
@@ -892,11 +900,11 @@ static void check_web(void)
         CHECK(KEY(HS_OK) && !TICK(1) && web.fd >= 0);
         ACCEPT();
         CHECK(!strcmp(web_got(), "maps") && web_say("r", now) == WEB_SAME && *web_got() == 'v' && *web_got() == 'z');
-        CHECK(!strcmp(web_got(), "ohttps://www.google.com/maps") && os_next(&s, now) && !*web_got());
+        CHECK(!strcmp(web_got(), "ohttps://www.openstreetmap.org/") && os_next(&s, now) && !*web_got());
         fake_device_place(&place);
         CHECK(os_next(&s, now += 30000) && !strcmp(web_got(), "g53.479400 -2.245300 30"));
         CHECK(*web_got() == 'v' && *web_got() == 'z');
-        CHECK(!strcmp(web_got(), "ohttps://www.google.com/maps/@53.479400,-2.245300,16z") && !*web_got());
+        CHECK(!strcmp(web_got(), "ohttps://www.openstreetmap.org/?mlat=53.479400&mlon=-2.245300#map=16/53.479400/-2.245300") && !*web_got());
         CHECK(web_paint(1, WEB_PAGE_H, now) == WEB_SCREEN);
         // A few steps are no news. A street further is, and never moves the map.
         place.latitude += 0.00005;
@@ -914,6 +922,11 @@ static void check_web(void)
         CHECK(!KEY(HS_HASH) && *web_got() == HS_HASH);
         snprintf(said, sizeof said, "k%d 0", HS_HASH);
         CHECK(web_say(said, now) == WEB_SAME && !strcmp(web_got(), "z85"));
+        // Walk, to "w", and with no other start from here.
+        CHECK(KEY(HS_RIGHT_SOFT) && KEY(HS_DOWN) && KEY(HS_DOWN) && KEY(HS_OK) && KEY(HS_DIGIT_9) && KEY(HS_OK) && KEY(HS_OK));
+        snprintf(said, sizeof said, "ohttps://www.openstreetmap.org/directions?engine=fossgis_osrm_foot&from=%.6f,%.6f&to=w",
+                 place.latitude, place.longitude);
+        CHECK(*web_got() == 'v' && *web_got() == 'z' && !strcmp(web_got(), said));
         web_stop();
         close(web_peer);
     }

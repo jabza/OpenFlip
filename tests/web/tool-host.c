@@ -69,12 +69,12 @@ static void policies(void)
 static void places_for(void)
 {
     profile = lookup((const uint8_t *)"maps", 4);
-    assert(may_locate("https://www.google.com") == ALLOW);
+    assert(may_locate("https://www.openstreetmap.org") == ALLOW);
     assert(may_locate("https://example.org") == REFUSE);
     profile = lookup((const uint8_t *)"whatsapp", 8);
     assert(may_locate("https://web.whatsapp.com") == REFUSE);
     profile = &offline;
-    assert(may_locate("https://www.google.com") == REFUSE);
+    assert(may_locate("https://www.openstreetmap.org") == REFUSE);
     profile = &browser;
     assert(may_locate(NULL) == REFUSE && may_locate("null") == REFUSE);
     located.site = origin("https://example.org/map?q=1");

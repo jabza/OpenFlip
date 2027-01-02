@@ -29,7 +29,7 @@
     "name": "Wikipedia",
     "symbol": "wikipedia",
     "url": "https://www.wikipedia.org/",
-    "origins": ["https://www.wikipedia.org", "https://en.wikipedia.org", "https://en.m.wikipedia.org"],
+    "origins": ["https://en.wikipedia.org", "https://www.wikipedia.org", "https://en.m.wikipedia.org"],
     "zoom": 75,
     "actions": [
       {
@@ -86,41 +86,41 @@
   },
   {
     "id": "maps",
-    "name": "Google Maps",
+    "name": "Maps",
     "symbol": "map",
-    "url": "https://www.google.com/maps",
-    "origins": [
-      "https://www.google.com", "https://www.google.co.uk", "https://maps.google.com", "https://consent.google.com",
-      "https://accounts.google.com", "https://maps.app.goo.gl"
-    ],
+    "url": "https://www.openstreetmap.org/",
+    "origins": ["https://www.openstreetmap.org"],
     "zoom": 75,
     "direct": true,
     "location": true,
     "actions": [
       {
         "shape": "row", "icon": "map", "label": "Map",
-        "url": "https://www.google.com/maps", "here": "https://www.google.com/maps/@{here},16z"
+        "url": "https://www.openstreetmap.org/",
+        "here": "https://www.openstreetmap.org/?mlat={lat}&mlon={lon}#map=16/{lat}/{lon}"
       },
       {
-        "shape": "row", "icon": "search", "label": "Search nearby",
-        "url": "https://www.google.com/maps/search/?api=1", "parameter": "query",
-        "here": "https://www.google.com/maps/search/{text}/@{here},15z",
-        "prompt": "A place, or what you need, such as coffee."
+        "shape": "row", "icon": "search", "label": "Find a place",
+        "url": "https://www.openstreetmap.org/search", "parameter": "query",
+        "prompt": "A town, street, postcode or name."
       },
       {
-        "shape": "row", "icon": "uber", "label": "Drive",
-        "url": "https://www.google.com/maps/dir/?api=1&travelmode=driving", "parameter": "destination", "from": "origin",
-        "prompt": "Where to? A place, street or postcode."
+        "shape": "row", "icon": "food", "label": "Nearby",
+        "url": "https://www.openstreetmap.org/search", "parameter": "query",
+        "here": "https://www.openstreetmap.org/search?query={text}+near+{lat},{lon}",
+        "prompt": "What you need, such as cafe, pharmacy or atm."
       },
       {
         "shape": "row", "icon": "person", "label": "Walk",
-        "url": "https://www.google.com/maps/dir/?api=1&travelmode=walking", "parameter": "destination", "from": "origin",
-        "prompt": "Where to? A place, street or postcode."
+        "url": "https://www.openstreetmap.org/directions?engine=fossgis_osrm_foot", "parameter": "to", "from": "from",
+        "here": "https://www.openstreetmap.org/directions?engine=fossgis_osrm_foot&from={lat},{lon}&to={text}",
+        "prompt": "Where to? A town, street or postcode."
       },
       {
-        "shape": "row", "icon": "train", "label": "Train or bus",
-        "url": "https://www.google.com/maps/dir/?api=1&travelmode=transit", "parameter": "destination", "from": "origin",
-        "prompt": "Where to? A place, street or postcode."
+        "shape": "row", "icon": "uber", "label": "Drive",
+        "url": "https://www.openstreetmap.org/directions?engine=fossgis_osrm_car", "parameter": "to", "from": "from",
+        "here": "https://www.openstreetmap.org/directions?engine=fossgis_osrm_car&from={lat},{lon}&to={text}",
+        "prompt": "Where to? A town, street or postcode."
       }
     ]
   },

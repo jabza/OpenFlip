@@ -131,6 +131,18 @@ const filler = '<p style="height:900px">Text</p>';
   await load(filler);
   assert.equal(await drag(), '');
 
+  // The arrows move a map that fills the page, and OK and 5 find the phone on it.
+  const map = (inner, rest = '') => `<div id=map style="position:fixed;inset:0;touch-action:none">${inner}</div>${rest}`;
+  const move = () => page.evaluate(() => openflip.move(0, 1)), locate = () => page.evaluate(() => openflip.locate());
+  await load(map('<a href="#" id=who>Who made it</a><button aria-label="Show My Location" style="position:absolute;right:0;top:0;width:40px;height:40px"></button>'));
+  assert.equal(await move(), middle);
+  const corner = await page.evaluate(() => `${innerWidth - 20} 20`);
+  assert.equal(await locate(), corner);
+  assert.equal(await page.evaluate(() => openflip.target()), corner);
+  await load(map('', '<button id=go style="position:fixed;left:0;bottom:0;width:90px;height:30px">Go</button>'));
+  assert.equal(await go('d'), 'go');
+  assert.equal(await locate(), '');
+
   // Inside a frame the host sends Tab instead.
   await load('<button id=a></button><iframe id=frame srcdoc="<button>x</button>" style="height:100px"></iframe><button id=b></button>');
   assert.equal(await go('ddd'), 'a frame tab');

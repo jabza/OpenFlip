@@ -152,11 +152,37 @@
         if (active !== current && active !== document.body && point(active)) mark(active);
     }
 
+    // What a finger would drag from the middle of the page, as on a map, or null
+    // where it would scroll.
+    function surface() {
+        for (const e of up(under(innerWidth / 2, innerHeight / 2))) {
+            const s = getComputedStyle(e);
+            if (s.touchAction === "none") return e;
+            if (/auto|scroll/.test(s.overflowY) && e.scrollHeight > e.clientHeight + 1) break;
+        }
+        return null;
+    }
+    const drag = () => surface() ? `${innerWidth / 2} ${innerHeight / 2}` : "";
+
+    // True if there is nothing but a map and the buttons on it.
+    function filled() {
+        const e = surface(), r = e?.getBoundingClientRect();
+        return !!e && r.width * r.height > innerWidth * innerHeight * 0.8 && things().every(c => holds(e, c));
+    }
+
+    // The button on a map that shows where the phone is.
+    function locate() {
+        const e = surface() && things().find(c => /\b(my|your) location\b/i.test(c.ariaLabel || c.title)), p = e && point(e);
+        return p ? `${p.x} ${p.y}` : "";
+    }
+
     // True if the highlight or the page moved. "tab" asks the host for that key,
-    // which is how the keys work inside a frame from another site.
+    // which is how the keys work inside a frame from another site. A point is
+    // where the host should drag, because a map fills the page.
     function move(dx, dy) {
         settle();
         if (inside) return "tab";
+        if (!(current?.isConnected && point(current)) && filled()) return drag();
         // A page that redraws itself may have put another element in its place.
         let origin = current && !current.isConnected ? last : current && point(current) ? box(current) : null;
         if (!origin || !current.isConnected) mark(null);
@@ -203,6 +229,7 @@
     // Where OK should tap, in the page's own pixels.
     function target() {
         settle();
+        if (!inside && !current && filled()) return locate();
         if (inside || !current?.isConnected) return "";
         const p = point(current);
         if (p?.click) current.click();
@@ -217,17 +244,5 @@
     // has the focus by then.
     const landed = () => tapped;
 
-    // The point where a finger would drag what is under the middle of the page,
-    // as on a map, or "" where it would scroll.
-    function drag() {
-        const x = innerWidth / 2, y = innerHeight / 2;
-        for (const e of up(under(x, y))) {
-            const s = getComputedStyle(e);
-            if (s.touchAction === "none") return `${x} ${y}`;
-            if (/auto|scroll/.test(s.overflowY) && e.scrollHeight > e.clientHeight + 1) break;
-        }
-        return "";
-    }
-
-    globalThis.openflip = { move, target, landed, drag };
+    globalThis.openflip = { move, target, landed, drag, locate };
 })();

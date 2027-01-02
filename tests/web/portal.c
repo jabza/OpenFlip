@@ -25,7 +25,7 @@ int main(int argc, char **argv)
         if (!n) continue;
         enum web_read_result result = web_receive(fd, pixels, &rows, text, &size);
         if (result == WEB_TEXT && *text == 'r') {
-            if (!say(fd, "v240x260") || !say(fd, "ohttps://www.wikipedia.org/")) break;
+            if (!say(fd, "v" WEB_PAGE_SIZE) || !say(fd, "ohttps://www.wikipedia.org/")) break;
         } else if (result == WEB_PICTURE && rows == WEB_PAGE_H && portal_painted(pixels, rows)) {
             close(fd);
             puts("OPENFLIP_WIKIPEDIA_SNAPSHOT_OK");
