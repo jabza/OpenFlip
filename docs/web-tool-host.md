@@ -45,7 +45,7 @@ It replaces WebKit's own spatial navigation. That skips everything inside shadow
 | Left softkey | The same as Back. In Maps, zoom out | Done |
 | Right softkey | In Maps, zoom in. Elsewhere the menu: reload, forward, block ads, bookmark, sign out and clear, close | Delete |
 
-Typing uses the phone's own [editor](../native/ui.h). It sits in a bar under the page, and the page gets every letter as a keystroke. Passwords show as stars and stay out of the messages from the host.
+Typing uses the phone's own [editor](../native/ui.h). It sits in a bar under the page, and the page gets every letter as a keystroke. Passwords show as stars and stay out of the messages from the host. With word prediction on, a page gets each word once it is settled, and Up and Down choose another one meanwhile. Fields for names, addresses, numbers and passwords go without it, and so does a tool that forgets its page, such as the bank.
 
 Keys may come faster than a page can follow. The host therefore passes them on one at a time, in order. A number key that follows OK waits until the tap has landed. If that opened a field, the key goes back to the shell, which knows its letter. An arrow key waits until the page has every letter typed before it.
 
@@ -85,6 +85,8 @@ YouTube itself played on a PC without its GPU. At full speed it reached 19.6 pic
 
 One film shows at a time, the one that started last. Other videos on the page stay black. In a file that isn't fed in pieces, WebKit doesn't learn the film's size, so a page that sets none gives it a wide box. Counted in an emulator, the phone's processor needs about 0.9 million instructions to scale a picture of 426 × 240 ([film-scale.c](../native/web/film-scale.c)), where GStreamer's own converter needs 5.4 million. Laying it over the page takes little beside that.
 
+On a PC with gst-libav 1.28.10, such as Debian's, a jump within a film or a link with a start time often ends in an error ("Failed to send data for decoding"). That version throws away pictures that it has yet to decode. The phone's 1.24.13 doesn't, and came through the same pictures in an emulator. Look at this again before taking a newer one.
+
 The host uses all this only if it finds the plugin `libgstopenflipfilm.so`. [web-pc.py](../scripts/web-pc.py) builds it for the PC, and [web-layer.sh](../scripts/web-layer.sh) for a phone image with `WPE_PLAYBACK=1`. No phone image with it has been made yet.
 
 The host refuses downloads, file choosers, pop-up windows, HTTP logins and permissions such as camera and notifications.
@@ -109,6 +111,14 @@ Some ads come from the site itself, or leave an empty box behind. The table also
 YouTube names a film and its ads in one answer from one server. [A few lines of script](../native/web/youtube-ads.js) take the ads out of it before the player sees them. This hasn't been tried with a real film yet, and YouTube may notice one day. Otherwise uBlock Origin's changes to scripts inside pages are left out.
 
 The lists come from Debian's package, pinned in the script, and get newer when the pin does.
+
+### Cookies
+
+A site that asks about cookies gets a no. [consent.js](../native/web/consent.js) runs beside each page and presses "Reject all", or whatever the site calls it, in the phone's eight languages. Where the no is only in the settings, it opens them, turns everything off and saves. A line that only wants an OK is hidden. The boxes of the services that most sites use stay out of sight until that is done, for 8 seconds at most.
+
+It never presses a yes, and nothing that costs money. So "accept or subscribe", as some newspapers ask, stays for the owner. It also leaves alone what only looks alike, such as a call to decline or terms to agree to. [The test](../tests/web/consent.cjs) has an example of each. A few sites take only a real press, such as nu.nl, and keep their box too.
+
+**Block ads** switches this as well. The answer is one of the site's cookies, and goes with **Clear**.
 
 ## Where the phone is
 

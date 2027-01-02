@@ -29,7 +29,7 @@ static uint32_t red[32], green[64], blue[32], opaque;
 static uint16_t previous[WIDTH * HEIGHT];
 static bool frame_valid, dark;
 
-/* Volume up and a digit act at once. Held for some time, they also do this. */
+/* The side button and a digit act at once. Held for some time, they also do this. */
 enum { TORCH_MS = 700 };
 static struct { int64_t at; unsigned source; enum handset_key key, gives; } hold;
 static bool digit_holds;
@@ -79,7 +79,7 @@ static enum handset_key key_event(unsigned source, enum handset_key k, int value
     hold.at = 0; // Another key went down before this one was up
     hold.source = source;
     hold.key = k;
-    if (k == HS_VOLUME_UP) {
+    if (k == HS_SIDE) {
         hold.at = now + TORCH_MS;
         hold.gives = HS_TORCH;
     } else if (digit && digit_holds) {
@@ -89,7 +89,9 @@ static enum handset_key key_event(unsigned source, enum handset_key k, int value
     return k;
 }
 
-/* The board DT assigns KEY_POWER to both the GPIO End key and PMIC power.
+/* The board DT calls two keys KEY_POWER: the End key at the PMIC, which ends a
+ * call and powers the phone, and the side button among the GPIO keys. It calls
+ * the envelope KEY_CAMERA. All three were pressed on a TA-1168 to find out.
  * The matrix uses Compose/Back for the softkeys, plus a separate Backspace. */
 static enum handset_key keycode(unsigned code, bool gpio_keys)
 {
@@ -105,12 +107,12 @@ static enum handset_key keycode(unsigned code, bool gpio_keys)
     case KEY_ENTER: return HS_OK;
     case KEY_BACKSPACE: return HS_BACK;
     case KEY_COMPOSE: return HS_LEFT_SOFT;
-    case KEY_CAMERA:
     case KEY_BACK: return HS_RIGHT_SOFT;
     case KEY_PICKUP_PHONE: return HS_CALL;
+    case KEY_CAMERA: return HS_MESSAGES;
     case KEY_VOLUMEUP: return HS_VOLUME_UP;
     case KEY_VOLUMEDOWN: return HS_VOLUME_DOWN;
-    case KEY_POWER: return gpio_keys ? HS_END : HS_POWER;
+    case KEY_POWER: return gpio_keys ? HS_SIDE : HS_END;
     default: return HS_NONE;
     }
 }
@@ -483,16 +485,17 @@ int handset_self_test(void)
     e.code = KEY_UP;
     if (event(0, &e) != HS_UP) return 1;
     e.value = 0;
-    if (event(0, &e) != HS_NONE || keycode(KEY_POWER, true) != HS_END ||
-        keycode(KEY_POWER, false) != HS_POWER || keycode(KEY_0, false) != HS_DIGIT_0 ||
+    if (event(0, &e) != HS_NONE || keycode(KEY_POWER, true) != HS_SIDE ||
+        keycode(KEY_POWER, false) != HS_END || keycode(KEY_0, false) != HS_DIGIT_0 ||
         keycode(KEY_9, false) != HS_DIGIT_9 || keycode(KEY_VOLUMEUP, true) != HS_VOLUME_UP ||
-        keycode(KEY_VOLUMEDOWN, false) != HS_VOLUME_DOWN) return 1;
+        keycode(KEY_VOLUMEDOWN, false) != HS_VOLUME_DOWN || keycode(KEY_CAMERA, false) != HS_MESSAGES) return 1;
+    if (key_event(0, HS_VOLUME_UP, 1, 100) != HS_VOLUME_UP || take_hold(9000) || key_event(0, HS_VOLUME_UP, 0, 9001)) return 1;
     if (key_event(0, HS_DIGIT_2, 1, 100) != HS_DIGIT_2 || take_hold(9000) ||
         key_event(0, HS_DIGIT_2, 0, 101) != HS_NONE) return 1;
-    if (key_event(0, HS_VOLUME_UP, 1, 1000) != HS_VOLUME_UP || key_wait(5000, 1000) != TORCH_MS ||
-        take_hold(1699) || key_event(0, HS_VOLUME_UP, 2, 1690) || take_hold(1700) != HS_TORCH || take_hold(9000) ||
-        key_event(0, HS_VOLUME_UP, 0, 9001) || key_event(0, HS_VOLUME_UP, 1, 9100) != HS_VOLUME_UP ||
-        key_event(0, HS_VOLUME_UP, 0, 9300) || take_hold(9900) || key_wait(5000, 9900) != 5000) return 1;
+    if (key_event(0, HS_SIDE, 1, 1000) != HS_SIDE || key_wait(5000, 1000) != TORCH_MS ||
+        take_hold(1699) || key_event(0, HS_SIDE, 2, 1690) || take_hold(1700) != HS_TORCH || take_hold(9000) ||
+        key_event(0, HS_SIDE, 0, 9001) || key_event(0, HS_SIDE, 1, 9100) != HS_SIDE ||
+        key_event(0, HS_SIDE, 0, 9300) || take_hold(9900) || key_wait(5000, 9900) != 5000) return 1;
     handset_digit_holds(true);
     for (unsigned i = 0; i < 10; ++i) {
         enum handset_key digit = HS_DIGIT_0 + i;

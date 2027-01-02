@@ -105,7 +105,7 @@ class PowerDescription(unittest.TestCase):
         on = by_phandle(words("/torch", "pinctrl-1")[0])
         self.assertEqual((words(off, "pins", "s"), words(off, "function", "s")), ("gpio32", "gpio"))
         self.assertTrue(has(off, "output-low"))
-        self.assertEqual((words(on, "pins", "s"), words(on, "function", "s")), ("gpio32", "cci_timer1"))
+        self.assertEqual((words(on, "pins", "s"), words(on, "function", "s")), ("gpio32", "cam_gp1_clk"))
 
     def test_crash_log_has_its_own_memory(self):
         base, size = words("/memory@80000000", "reg")

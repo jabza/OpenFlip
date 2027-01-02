@@ -73,6 +73,7 @@ test:
 	python3 -B tests/web/blocklist.py
 	node tests/web/focus.cjs
 	node tests/web/sites.cjs
+	node tests/web/consent.cjs
 
 # The same shell for the PC. Needs only a C compiler, CMake and libsystemd.
 .PHONY: pc shots

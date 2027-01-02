@@ -79,7 +79,7 @@
 
 			torch_on: torch-on-state {
 				pins = "gpio32";
-				function = "cci_timer1";
+				function = "cam_gp1_clk";
 				drive-strength = <2>;
 				bias-disable;
 			};

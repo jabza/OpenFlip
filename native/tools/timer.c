@@ -247,9 +247,8 @@ static void draw(int64_t now)
 {
     if (saved.state == READY) {
         int s = chosen();
-        int y = typed ? timer_digits(96, typed / 10000, typed / 100 % 100, typed % 100) :
-                        timer_digits(96, s / 3600, s / 60 % 60, s % 60);
-        ui_para(2*UI_PAD, y + 18, UI_W - 4*UI_PAD, UI_CENTRE, UI_SMALL, UI_MUTED, T("Type a time, or press Up for recent ones"));
+        if (typed) timer_digits(96, typed / 10000, typed / 100 % 100, typed % 100);
+        else timer_digits(96, s / 3600, s / 60 % 60, s % 60);
         ui_keys("Back", "Start", typed ? "Delete" : NULL);
         return;
     }

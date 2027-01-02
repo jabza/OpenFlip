@@ -46,7 +46,7 @@ static struct {
     uint16_t frame[CAMERA_HEIGHT * WIDTH];
 } camera;
 
-// The camera or the scanner has a new picture, a code or an error.
+// The camera or a scanner has a new picture, a code or an error.
 static struct qr_camera *camera_running(void)
 {
     return camera.source ? camera.source : qr_tool.camera ? qr_tool.camera : wifi_code.camera;
@@ -801,7 +801,7 @@ static int session(bool trial, bool quick, bool lasting, const char *socket_path
             cover_ready = false;
             cover_until = 0;
         }
-        if (s.closed && (key == HS_CLOSED || key == HS_VOLUME_UP || key == HS_VOLUME_DOWN)) {
+        if (s.closed && (key == HS_CLOSED || key == HS_VOLUME_UP || key == HS_VOLUME_DOWN || key == HS_SIDE)) {
             if (!cover_ready) {
                 if (wake_cover(&cover_state)) { result = 1; break; }
                 cover_ready = !cover_state;
@@ -905,7 +905,7 @@ static void check_web(void)
     CHECK(web_paint(0x1234, WEB_PAGE_H, now) == WEB_PAGE);
     CHECK(pixels[UI_TOP*UI_W] == 0x1234 && pixels[UI_W*(UI_TOP - 2)] == bar);
     CHECK(!KEY(HS_DOWN) && *web_got() == HS_DOWN);
-    CHECK(KEY(HS_TORCH) && s.page == APP && !*web_got());           // the shell keeps this key
+    CHECK(!KEY(HS_SIDE) && KEY(HS_TORCH) && s.page == APP && !*web_got()); // the shell keeps this key
     // The volume stays on top of a page that keeps drawing.
     CHECK(KEY(HS_VOLUME_UP));
     live_frame(&s, now);
@@ -938,6 +938,15 @@ static void check_web(void)
     CHECK(web_say("k5 0", now) == WEB_SAME && web_say("k15", now) == WEB_SAME && web_say("k15 -1", now) == WEB_SAME);
     CHECK(KEY(HS_RIGHT_SOFT) && KEY(HS_RIGHT_SOFT) && !strcmp(web_got(), "t\b") && KEY(HS_LEFT_SOFT));
     CHECK(web_say("e", now) == WEB_SCREEN);
+    // One press for each letter. The page gets the word once it is settled.
+    setting_set(SET_predict, 1);
+    CHECK(web_say("eT 40 60 0 0\n", now += 500) == WEB_SCREEN && KEY(HS_OK) && KEY(HS_DIGIT_4) && KEY(HS_DIGIT_6) && KEY(HS_DIGIT_6) && KEY(HS_DIGIT_3));
+    web_say("eT 40 60 0 0\n", now += 5000);
+    CHECK(!*web_got() && KEY(HS_DOWN) && KEY(HS_UP) && !*web_got() && KEY(HS_DIGIT_0) && !strcmp(web_got(), "tGood "));
+    CHECK(KEY(HS_DIGIT_4) && KEY(HS_DIGIT_6) && KEY(HS_LEFT_SOFT) && !strcmp(web_got(), "tin") && web_say("e", now) == WEB_SCREEN);
+    CHECK(web_say("et 40 60 0 0\n", now += 500) == WEB_SCREEN && KEY(HS_OK) && KEY(HS_DIGIT_4) && KEY(HS_DOWN) && !strcmp(web_got(), "tg") && *web_got() == HS_DOWN);
+    web_say("e", now);
+    setting_set(SET_predict, 0);
     // OK on a thing that turns out to be a field, or opens one, starts writing there.
     CHECK(!KEY(HS_OK) && *web_got() == HS_OK && web_say("et 40 60 0 0\n", now += 1500) == WEB_SCREEN && !web_app_tall());
     CHECK(KEY(HS_LEFT_SOFT) && web_say("e", now) == WEB_SCREEN && !KEY(HS_DOWN) && *web_got() == HS_DOWN);
@@ -1102,6 +1111,12 @@ static void check_web(void)
     CHECK(page_keeps_lit(&s, false, WEB_SLOW_MS));
     CHECK(!strcmp(web_got(), "ohttps://web.whatsapp.com/") && web_paint(1, WEB_PAGE_H, now) == WEB_SCREEN);
     CHECK(page_keeps_lit(&s, false, WEB_SLOW_MS - 1) && !page_keeps_lit(&s, false, WEB_SLOW_MS));
+    // Back closes a chat. With none open it leaves, and the page comes back at once.
+    while (*web_got()) {}
+    CHECK(web_say("c1", now) == WEB_SAME && KEY(HS_BACK) && !strcmp(web_got(), "descape") && s.page == APP);
+    CHECK(web_say("c0", now) == WEB_SAME && KEY(HS_BACK) && s.page == TOOLS && !TICK(1) && web.hidden);
+    while (*web_got()) {}
+    CHECK(KEY(HS_OK) && !TICK(1) && !web.hidden && (uint8_t)*web_got() == WEB_SHOW);
     // End goes Home. The page is there for a moment, in case it was a mistake.
     CHECK(KEY(HS_END) && s.page == HOME && !TICK(1) && web.hidden && !TICK(WEB_WARM_MS - 1) && web.fd >= 0);
     CHECK(TICK(1) && web.fd < 0);
@@ -1185,7 +1200,8 @@ static int press_keys(char **word)
         [HS_OK] = "ok", [HS_BACK] = "back", [HS_LEFT_SOFT] = "menu-left",
         [HS_RIGHT_SOFT] = "menu-right", [HS_END] = "end", [HS_CALL] = "call",
         [HS_CLOSED] = "close", [HS_OPENED] = "open", [HS_STAR] = "*", [HS_HASH] = "#",
-        [HS_VOLUME_UP] = "vol+", [HS_VOLUME_DOWN] = "vol-", [HS_TORCH] = "torch"
+        [HS_VOLUME_UP] = "vol+", [HS_VOLUME_DOWN] = "vol-", [HS_TORCH] = "torch",
+        [HS_SIDE] = "side", [HS_MESSAGES] = "messages"
     };
     struct phone s = { .page = HOME };
     int64_t now = 1000;

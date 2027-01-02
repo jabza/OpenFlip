@@ -1,6 +1,7 @@
 """Offline checks for the native compiler of the web tool registry."""
 import json
 from pathlib import Path
+import re
 from runpy import run_path
 
 generator = run_path("scripts/web-tools-header.py")
@@ -58,4 +59,6 @@ reject([changed(script="alert(1)")])
 for url in ("http://www.wikipedia.org/", "https://user@www.wikipedia.org/",
             "https://www.wikipedia.org.evil.example/", "https://www.wikipedia.org:443/"):
     reject([dict(wiki, url=url)])
+# One list names the cookie boxes, in the script. The style that hides them comes from it.
+assert re.fullmatch(r"html:not\(\[data-[a-z-]+\]\) :is\(#onetrust-consent-sdk,.+,consent-banner\)\{opacity:0!important;pointer-events:none!important\}", generator["consent_style"]())
 print("OPENFLIP_WEB_REGISTRY_OK")

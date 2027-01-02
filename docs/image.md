@@ -78,6 +78,8 @@ starts the complete root with the real kernel and early start in QEMU, on a
 made-up disk with the phone's partitions. It checks that all services run, that
 nothing listens on the network, that the screens come back after a crash while
 the health target doesn't, and that erasing the phone keeps what it has to.
+With a browser in the image, a page also has to come through the real socket, unit
+and sandbox.
 
 `--ram` sends the test system over Linux's own simulated USB port with the same
 script as on the PC, collects its report, and waits for the end. It

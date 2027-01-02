@@ -10,16 +10,16 @@ tried it on the phone. Change a row only with the date and commit of the test.
 | --- | --- | --- | --- |
 | Starts, all services run | | Phone ¹, in 10 seconds | [Image](image.md) |
 | Main screen, keypad, lid | Phone | Phone ¹ | |
-| Cover screen | Phone | Computer. Dark in ¹ ² | [Cover driver](cover-driver.md) |
-| USB cable, serial port | Phone | Phone ¹, but it stopped after some minutes ² | [RAM boot](ram-boot.md) |
+| Cover screen | Phone | Phone ² | [Cover driver](cover-driver.md) |
+| USB cable, serial port | Phone | Phone ¹ ². It stopped after some minutes in ¹ | [RAM boot](ram-boot.md) |
 | eMMC, partitions | Phone, read-only | Phone ¹, read-only | [Start](boot.md) |
 | Battery voltage and percent | Phone, voltage | Phone ¹: 98 percent at 4.35 V. Nobody has compared the percentage yet | [Gauge](battery-gauge.md) |
 | Charging | Phone | Computer | [Gauge](battery-gauge.md) |
-| Wi-Fi | Phone, WPA2 | Phone ¹, WPA2. The first start after power-on heard no network ². WPA3 and hotspot: computer | [Connections](connectivity.md) |
-| Camera | Phone | Phone ¹: 15.7 pictures a second, with a cut in the upper part that is now mended ² | [Speed](speed.md) |
+| Wi-Fi | Phone, WPA2 | Phone ¹ ², WPA2. Finds networks at the first start ², online again 5 seconds after off and on ². WPA3 and hotspot: computer | [Connections](connectivity.md) |
+| Camera | Phone | Phone ²: 15.7 pictures a second, with a cut in the upper part that is now mended ³ | [Speed](speed.md) |
 | QR codes | Phone | Computer | [QR reader](../native/qr/README.md) |
-| Key lights, brightness | | Phone ¹. They stayed on when the screen went dark ² | [Device service](device-service.md) |
-| Torch, vibrator | | Computer. The torch failed to start in ¹ ² | [Device service](device-service.md) |
+| Key lights, brightness | | Phone ¹. Off together with the screen ² | [Device service](device-service.md) |
+| Torch, vibrator | | Torch: stayed dark on the phone ¹ ², changed since ³. Vibrator: computer | [Device service](device-service.md) |
 | Sleep, wake by lid, key, alarm, call | | Computer | [Battery life](power.md) |
 | Loudspeaker, earpiece, headphones, microphone | | Computer | [Sound](handset-audio.md) |
 | Modem, calls, texts, mobile data | | Computer | [Radio](radio-bringup.md) |
@@ -34,10 +34,12 @@ tried it on the phone. Change a row only with the date and commit of the test.
 ¹ Two RAM tests on 2 January 2027 with commit `5bc282a`, without a browser and with the
 modem off.
 
-² Changed since, and not seen on the phone yet: the shell knows the cover driver, an
-idle screen and its lights go off, USB gets a faster bus and survives a failed transfer
-(patches `0107` and `0108`), the torch gets its clock (`0105`), the Wi-Fi processor keeps
-its power through its first start (`0403`), and the camera sends and shows pictures faster.
+² A RAM test on 2 January 2027 with commit `615ab55`, also without a browser and with the
+modem off.
+
+³ Changed since, and no image with it has run on the phone yet. The torch lit when the
+pin's setting of patch `0109` was written by hand, and the side button switches it now. A
+picture that starts below the top of the screen waits for the panel's refresh.
 
 ## The first tests of the image
 
