@@ -83,6 +83,8 @@ class PowerDescription(unittest.TestCase):
         self.assertEqual(words(by_phandle(0x12), "opp-level"), [4])
         self.assertEqual(words(by_phandle(0x14), "compatible", "s"), "qcom,gcc-msm8909")
         self.assertEqual(by_phandle(0x27), TLMM)
+        bus = [words(by_phandle(number), "compatible", "s") for number in words("/soc@0/usb@78d9000", "interconnects")[::2]]
+        self.assertEqual(bus, ["qcom,msm8909-pcnoc", "qcom,msm8909-bimc"])
 
     def test_torch(self):
         self.assertEqual(words("/torch", "clocks"), [0x14, 102])
@@ -92,7 +94,7 @@ class PowerDescription(unittest.TestCase):
         on = by_phandle(words("/torch", "pinctrl-1")[0])
         self.assertEqual((words(off, "pins", "s"), words(off, "function", "s")), ("gpio32", "gpio"))
         self.assertTrue(has(off, "output-low"))
-        self.assertEqual((words(on, "pins", "s"), words(on, "function", "s")), ("gpio32", "cci_timer1"))
+        self.assertEqual((words(on, "pins", "s"), words(on, "function", "s")), ("gpio32", "cam_gp1_clk"))
 
     def test_crash_log_has_its_own_memory(self):
         base, size = words("/memory@80000000", "reg")

@@ -3,6 +3,7 @@
 #include "calendar.h"
 #include "app.h"
 #include "events.h"
+#include "lang.h"
 #include "os.h"
 #include "platform.h"
 #include "text.h"
@@ -82,15 +83,15 @@ static void collect(void)
 static const char *time_of(const struct event *e)
 {
     static char out[12];
-    if (e->minute == ALL_DAY) return "All day";
+    if (e->minute == ALL_DAY) return T("All day");
     when_time(out, sizeof out, when_moment(chosen, e->minute));
     return out;
 }
 
-static void date_text(char *out, int size, int day, const char *format)
+static void date_text(char *out, int size, int day, enum when_date form)
 {
     struct tm t = when_date(day);
-    strftime(out, (size_t)size, format, &t);
+    when_date_text(out, size, form, &t);
 }
 
 static void show_day(uint32_t id)
@@ -99,6 +100,33 @@ static void show_day(uint32_t id)
     day_list = (struct ui_list){0};
     collect();
     for (int i = 0; i < found; ++i) if (event_at(listed[i])->id == id) day_list.selected = i;
+}
+
+static void open_form(const struct event *e, enum row row)
+{
+    draft = *e;
+    edited = false;
+    *typed = 0;
+    form = (struct ui_list){ .count = ROWS, .selected = row };
+    page = FORM;
+}
+
+static void type_name(void)
+{
+    COPY(name, draft.title);
+    ui_editor_open(&editor, name, sizeof name);
+    page = NAME;
+}
+
+static void new_event(int64_t now)
+{
+    if (event_count() == EVENTS) {
+        say("The calendar is full. Delete an old event first.", now);
+        return;
+    }
+    // The time is what comes after the name.
+    open_form(&(struct event){ .day = chosen, .minute = ALL_DAY }, TIME);
+    type_name();
 }
 
 // --- month ---
@@ -121,15 +149,19 @@ static enum app_action month_key(enum handset_key k, int64_t now)
     case HS_DOWN: choose(chosen + 7); break;
     case HS_STAR: step_month(-1); break;
     case HS_HASH: step_month(1); break;
-    case HS_RIGHT_SOFT:
-        if (!today(now)) return APP_IGNORED;
+    case HS_LEFT_SOFT:
+        if (!today(now) || chosen == today(now)) return APP_IGNORED;
         choose(today(now));
+        break;
+    case HS_RIGHT_SOFT:
+        if (picking) return APP_IGNORED;
+        new_event(now);
         break;
     case HS_OK:
         if (picking) return picked(chosen);
         show_day(0);
         break;
-    case HS_BACK: case HS_LEFT_SOFT: return picking ? picked(draft.day) : APP_BACK;
+    case HS_BACK: return picking ? picked(draft.day) : APP_BACK;
     default: return APP_IGNORED;
     }
     return APP_DRAW;
@@ -147,14 +179,17 @@ static uint32_t busy_days(int start, int end)
 
 static void draw_grid(int today)
 {
-    static const char *const weekdays[] = { "M", "T", "W", "T", "F", "S", "S" };
     int start = month_start(chosen, 0), end = month_start(chosen, 1);
     int rows = calendar_place(chosen).rows, h = rows > 5 ? 26 : 31;
     // Six weeks leave no room for the large body font.
     enum ui_font font = ui_height(UI_BODY) > 22 ? UI_SMALL : UI_BODY;
     uint32_t busy = busy_days(start, end);
-    for (int i = 0; i < 7; ++i)
-        ui_text(GRID_LEFT + i*CELL_W, UI_TOP + 3, CELL_W, UI_CENTRE, UI_SMALL, UI_MUTED, weekdays[i]);
+    const char *letter = T("MTWTFSS|from Monday");
+    for (int i = 0; i < 7 && *letter; ++i) {
+        char one[5] = { *letter++ };
+        for (int n = 1; n < 4 && (*letter & 0xc0) == 0x80; ++n) one[n] = *letter++;
+        ui_text(GRID_LEFT + i*CELL_W, UI_TOP + 3, CELL_W, UI_CENTRE, UI_SMALL, UI_MUTED, one);
+    }
     for (int day = start; day < end; ++day) {
         struct place p = calendar_place(day);
         int x = GRID_LEFT + p.column*CELL_W, y = GRID_TOP + p.row*h;
@@ -171,8 +206,8 @@ static void draw_grid(int today)
 
 static void draw_month(int64_t now)
 {
-    char title[16];
-    date_text(title, sizeof title, chosen, "%b %Y");
+    char title[32];
+    date_text(title, sizeof title, chosen, WHEN_MONTH);
     ui_title(title);
     draw_grid(today(now));
     collect();
@@ -183,9 +218,9 @@ static void draw_month(int64_t now)
     }
     ui_fill(UI_PAD, BELOW, UI_W - 2*UI_PAD, 1, UI_LINE);
     for (int i = 0; i < found && i < lines; ++i, y += h) {
-        char more[24];
+        char more[32];
         if (i == lines - 1 && found > lines) {
-            snprintf(more, sizeof more, "%d more", found - i);
+            snprintf(more, sizeof more, T("%d more"), found - i);
             ui_text(UI_PAD, y, UI_W - 2*UI_PAD, UI_LEFT, UI_SMALL, UI_MUTED, more);
             break;
         }
@@ -193,42 +228,19 @@ static void draw_month(int64_t now)
         ui_text(UI_PAD, y, left, UI_LEFT, UI_SMALL, UI_MUTED, time_of(e));
         ui_text(UI_PAD + left, y, UI_W - 2*UI_PAD - left, UI_LEFT, UI_SMALL, UI_INK, e->title);
     }
-    if (!found) {
-        ui_text(0, y + 8, UI_W, UI_CENTRE, UI_SMALL, UI_MUTED, "No events");
-        ui_text(0, y + 8 + h, UI_W, UI_CENTRE, UI_SMALL, UI_MUTED, "Months with * and #");
-    }
-    ui_keys("Back", picking ? "Choose" : "Open", today(now) && chosen != today(now) ? "Today" : NULL);
+    if (!found) ui_text(0, y + 8, UI_W, UI_CENTRE, UI_SMALL, UI_MUTED, T("No events"));
+    ui_keys(today(now) && chosen != today(now) ? "Today" : NULL, picking ? "Choose" : "Open", picking ? NULL : "New");
 }
 
 // --- day ---
-static void open_form(const struct event *e, enum row row)
-{
-    draft = *e;
-    edited = false;
-    *typed = 0;
-    form = (struct ui_list){ .count = ROWS, .selected = row };
-    page = FORM;
-}
-
-static void type_name(void)
-{
-    COPY(name, draft.title);
-    ui_editor_open(&editor, name, sizeof name);
-    page = NAME;
-}
-
 static enum app_action day_key(enum handset_key k, int64_t now)
 {
     collect();
     if (k == HS_BACK || k == HS_LEFT || k == HS_LEFT_SOFT) page = MONTH;
     else if (ui_list_key(&day_list, k)) return APP_DRAW;
     else if ((k == HS_OK || k == HS_RIGHT) && found) open_form(event_at(listed[day_list.selected]), TITLE);
-    else if (k == HS_RIGHT_SOFT && event_count() == EVENTS) say("The calendar is full. Delete an old event first.", now);
-    else if (k == HS_RIGHT_SOFT) {
-        // The time is what comes after the name.
-        open_form(&(struct event){ .day = chosen, .minute = ALL_DAY }, TIME);
-        type_name();
-    } else return APP_IGNORED;
+    else if (k == HS_RIGHT_SOFT) new_event(now);
+    else return APP_IGNORED;
     return APP_DRAW;
 }
 
@@ -241,9 +253,9 @@ static void day_row(int i, struct ui_row *out, void *ctx)
 
 static void draw_day(int64_t now)
 {
-    char title[16];
-    date_text(title, sizeof title, chosen, chosen == today(now) ? "Today" : "%a %d %b");
-    ui_title(title);
+    char title[32];
+    date_text(title, sizeof title, chosen, WHEN_DAY);
+    ui_title(chosen == today(now) ? T("Today") : title);
     collect();
     if (found) ui_list_draw(&day_list, 2, day_row, NULL);
     else ui_empty(UI_ICON_CALENDAR, "No events", NULL);
@@ -320,16 +332,18 @@ static const char *typed_text(void)
 }
 
 // --- an event ---
-static const char *const repeats[REPEATS] = { "Never", "Every day", "Every week", "Every 2 weeks", "Every month", "Every year" };
+static const char *const repeats[REPEATS] = {
+    N_("Never"), N_("Every day"), N_("Every week"), N_("Every 2 weeks"), N_("Every month"), N_("Every year")
+};
 
 static const char *reminder(int which)
 {
-    static const char *const names[REMINDS] = { "None", "At the time", "10 min", "1 hour", "1 day" };
-    static char out[20];
-    if (which != AT_THE_TIME || draft.minute != ALL_DAY) return names[which];
+    static const char *const names[REMINDS] = { N_("None|reminder"), N_("At the time"), N_("10 min"), N_("1 hour"), N_("1 day") };
+    static char out[32];
+    if (which != AT_THE_TIME || draft.minute != ALL_DAY) return T(names[which]);
     char time[12];
     when_time(time, sizeof time, when_moment(draft.day, MORNING));
-    snprintf(out, sizeof out, "At %s", time);
+    snprintf(out, sizeof out, T("At %s"), time);
     return out;
 }
 
@@ -387,34 +401,33 @@ static enum app_action form_key(enum handset_key k, int64_t now)
 
 static void form_row(int i, struct ui_row *out, void *ctx)
 {
-    static char date[16], time[12];
+    static char date[32], time[12];
     (void)ctx;
     bool near = when_date(draft.day).tm_year == when_date(today(os_now())).tm_year;
     switch (i) {
     case TITLE: out->text = draft.title; return;
     case DATE:
-        date_text(date, sizeof date, draft.day, near ? "%a %d %b" : "%d %b %Y");
-        out->text = draft.repeat ? "Starts" : "Date";
+        date_text(date, sizeof date, draft.day, near ? WHEN_DAY : WHEN_YEAR);
+        out->text = draft.repeat ? T("Starts") : T("Date");
         out->tag = *typed && on(DATE) ? typed_text() : date;
         return;
     case TIME:
         when_time(time, sizeof time, when_moment(draft.day, draft.minute));
-        out->text = "Time";
-        out->tag = *typed && on(TIME) ? typed_text() : draft.minute == ALL_DAY ? "All day" : time;
+        out->text = T("Time");
+        out->tag = *typed && on(TIME) ? typed_text() : draft.minute == ALL_DAY ? T("All day") : time;
         return;
-    case REPEAT: out->text = "Repeat"; out->tag = repeats[draft.repeat]; return;
-    default: out->text = "Reminder"; out->tag = reminder(draft.remind);
+    case REPEAT: out->text = T("Repeat"); out->tag = T(repeats[draft.repeat]); return;
+    default: out->text = T("Reminder"); out->tag = reminder(draft.remind);
     }
 }
 
 static void draw_form(int64_t now)
 {
     enum { LIST_END = 246 };
-    ui_title(draft.id ? "Event" : "New event");
+    ui_title(draft.id ? T("Event") : T("New event"));
     ui_list_draw_in(&form, 1, UI_TOP, LIST_END, form_row, NULL);
-    const char *hint = on(TIME) ? "Type it, such as 0930" : on(DATE) ? "Type 0503 for 5 March" :
-                       on(TITLE) && ui_width(UI_BOLD, draft.title) > UI_W - 2*UI_PAD ? draft.title : NULL;
-    ui_para(UI_PAD, LIST_END, UI_W - 2*UI_PAD, UI_LEFT, UI_SMALL, UI_MUTED, noted(now) ? NULL : hint);
+    bool cut = on(TITLE) && ui_width(UI_BOLD, draft.title) > UI_W - 2*UI_PAD;
+    ui_para(UI_PAD, LIST_END, UI_W - 2*UI_PAD, UI_LEFT, UI_SMALL, UI_MUTED, cut && !noted(now) ? draft.title : NULL);
     ui_keys("Back", *typed ? on(TIME) ? "Done" : NULL : !on(TIME) ? "Change" : draft.minute == ALL_DAY ? "Set time" : "All day",
             draft.id ? "Delete" : NULL);
 }
@@ -423,7 +436,7 @@ static enum app_action name_key(enum handset_key k, int64_t now)
 {
     enum ui_edit did = ui_editor_key(&editor, k, now);
     if (did == UI_EDIT_CANCEL) page = *draft.title ? FORM : DAY;
-    else if (did == UI_EDIT_DONE && !name[strspn(name, " ")]) editor.error = "Give it a name";
+    else if (did == UI_EDIT_DONE && !name[strspn(name, " ")]) editor.error = N_("Give it a name");
     else if (did == UI_EDIT_DONE) {
         edited |= strcmp(draft.title, name) != 0;
         COPY(draft.title, name);
@@ -449,11 +462,11 @@ static enum app_action choice_key(enum handset_key k)
 
 static void choice_row(int i, struct ui_row *out, void *ctx)
 {
-    static char text[24];
+    static char text[48];
     (void)ctx;
     bool repeat = form.selected == REPEAT;
     int value = repeat ? i : reminder_of(i);
-    snprintf(text, sizeof text, !repeat && value > AT_THE_TIME ? "%s before" : "%s", repeat ? repeats[value] : reminder(value));
+    snprintf(text, sizeof text, !repeat && value > AT_THE_TIME ? T("%s before") : "%s", repeat ? T(repeats[value]) : reminder(value));
     out->text = text;
     out->mark = value == (repeat ? draft.repeat : draft.remind) ? UI_CHOSEN : UI_NOT_CHOSEN;
 }
@@ -486,21 +499,21 @@ static void draw(int64_t now)
     case DAY: draw_day(now); break;
     case FORM: draw_form(now); break;
     case NAME:
-        ui_title(*draft.title ? "Event name" : "New event");
+        ui_title(*draft.title ? T("Event name") : T("New event"));
         ui_editor_draw(&editor, UI_TOP + 12, 120);
         ui_editor_hint(&editor, UI_TOP + 140);
         ui_keys("Cancel", *draft.title ? "Save" : "Next", "Delete");
         break;
     case CHOICE:
-        ui_title(form.selected == REPEAT ? "Repeat" : "Reminder");
+        ui_title(form.selected == REPEAT ? T("Repeat") : T("Reminder"));
         choice.count = form.selected == REPEAT ? (int)REPEATS : reminders();
         ui_list_draw(&choice, 1, choice_row, NULL);
         ui_keys("Back", "Choose", NULL);
         break;
     case DELETE: {
-        char detail[sizeof draft.title + 40];
-        ui_title("Event");
-        snprintf(detail, sizeof detail, draft.repeat ? "%s\nEvery repeat goes too." : "%s", draft.title);
+        char detail[sizeof draft.title + 80];
+        ui_title(T("Event"));
+        snprintf(detail, sizeof detail, "%s\n%s", draft.title, draft.repeat ? T("Every repeat goes too.") : "");
         ui_confirm(UI_ICON_DELETE, "Delete this event?", detail);
         ui_keys("Back", "Delete", NULL);
     } }
@@ -537,5 +550,5 @@ static void show(const char *arg)
 }
 
 const struct app calendar_app = {
-    .name = "Calendar", .open = open, .close = close, .key = key, .draw = draw, .next = next, .typing = typing, .show = show
+    .name = N_("Calendar"), .open = open, .close = close, .key = key, .draw = draw, .next = next, .typing = typing, .show = show
 };

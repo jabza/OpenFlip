@@ -121,7 +121,8 @@ class Build:
         stage['stage'](self.output, tree, self.dir / 'good.pem', ('-DRELEASES="https://10.0.2.100/releases"',))
         update = ROOT / 'native/update'
         run(self.output / 'host/bin/arm-linux-gcc', '-std=gnu11', '-Wall', '-Wextra', '-Werror', '-Os', '-I', update,
-            ROOT / 'tests/update-client.c', update / 'client.c', update / 'label.c', '-lsystemd', '-o', tree / 'usr/bin/update-client')
+            ROOT / 'tests/update-client.c', update / 'client.c', update / 'label.c',
+            ROOT / 'native/lang.c', ROOT / 'native/lang-words.c', '-lsystemd', '-o', tree / 'usr/bin/update-client')
         certificates = tree / 'etc/ssl/certs/ca-certificates.crt'
         certificates.write_text(certificates.read_text() + (self.dir / 'tls.pem').read_text())
         units = tree / stage['UNITS']

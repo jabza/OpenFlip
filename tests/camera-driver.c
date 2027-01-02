@@ -28,7 +28,7 @@ static unsigned hiccup; // one sleep in this many takes up to 40 ms longer, as o
 static struct {
     u32 reg[0x20000 / 4], gcc[0x80000 / 4], vbif[0x1000 / 4];
     // Sensor
-    u8 page, exposure[2], blank[2], wanted;
+    u8 page, exposure[2], blank[2], amplifier, wanted;
     bool stream, scl, sda_master, sda_slave, listening, reading, ack;
     int bits, bytes;
     u8 shift, address, index, out;
@@ -40,6 +40,7 @@ static struct {
     // ISPIF and VFE
     bool open, opening;
     u32 irq;
+    bool no_amplifier;      // its register does nothing
     bool needs_stop;        // a VFE that only starts again after the sensor stopped
     bool stopped;
     bool dead;
@@ -74,6 +75,10 @@ static void hardware(void)
             hw.number++;
             memmove(hw.lines + 1, hw.lines, sizeof hw.lines - sizeof *hw.lines);
             hw.lines[0] = (u32)hw.exposure[0] << 8 | hw.exposure[1];
+            // The amplifier isn't quite as strong as the driver thinks, or does nothing at all.
+            static const int strength[] = { 100, 150, 190, 300 };
+            assert(hw.amplifier < 4);
+            if (!hw.no_amplifier) hw.lines[0] = hw.lines[0] * strength[hw.amplifier] / 100;
         }
         int until = (int)((now_us - hw.start) / LINE_US);
         bool written = hw.open && !hw.dead && hw.reg[(0x10000 + 0x4c) / 4] == 3 && !(hw.needs_stop && !hw.stopped);
@@ -107,10 +112,10 @@ static void hardware(void)
 static void sensor_written(u8 index, u8 value)
 {
     if (index == 0xfe) hw.page = value;
-    else if (!hw.page && (index == 3 || index == 4 || index == 7 || index == 8)) {
+    else if (!hw.page && (index == 3 || index == 4 || index == 7 || index == 8 || index == 0xb6)) {
         // Only in the gap between two pictures, unless something kept the driver
         assert(hiccup || !hw.stream || hw.start == NEVER || hw.row == ROWS);
-        (index < 5 ? hw.exposure : hw.blank)[(index - 3) % 4] = value;
+        *(index == 0xb6 ? &hw.amplifier : &(index < 5 ? hw.exposure : hw.blank)[(index - 3) % 4]) = value;
     } else if (!hw.page && index == 0xed) {
         if (value && !hw.stream) { // it has to see light before it can read it out
             hw.start = now_us + 2000 + ((int64_t)hw.exposure[0] << 8 | hw.exposure[1]) * LINE_US;
@@ -436,7 +441,9 @@ int main(void)
     hiccup = 0;
 
     // The exposure settles, doesn't swing, and a dim room stays at 15 per second.
-    for (hw.delay = 0; hw.delay < 3; hw.delay++)
+    for (int kind = 0; kind < 6; kind++) {
+        hw.delay = kind % 3;
+        hw.no_amplifier = kind > 2;
         for (float light = 0.001f; light < 30; light *= 3) {
             hw.light = light;
             assert(!begin(V4L2_PIX_FMT_RGB565, 1));
@@ -450,9 +457,11 @@ int main(void)
             }
             if (moved >= 40) printf("delay %d light %g: still moving at %d, lines %u gain %u\n", hw.delay, light, moved, cam->tone.lines, cam->tone.gain);
             assert(moved < 40 && !seen.torn);
-            if (hw.delay == 1) printf("Light %6.3f: settled after picture %2d, %4u lines, gain %.2f, view %04x, %.1f per second\n", light, moved, cam->tone.lines, cam->tone.gain / 256.0, middle(), 60e6 / (double)(now_us - from));
+            if (kind == 1) printf("Light %6.3f: settled after picture %2d, %4u lines, amplifier %u, gain %.2f, view %04x, %.1f per second\n", light, moved, cam->tone.lines, cam->tone.analog, cam->tone.gain / 256.0, middle(), 60e6 / (double)(now_us - from));
             end();
         }
+    }
+    hw.no_amplifier = false;
     hw.delay = 1;
     hw.light = 0.2f;
 

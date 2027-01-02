@@ -19,7 +19,10 @@
 #include <sys/utsname.h>
 #include <unistd.h>
 
+#include "blocker.h"
+#include "blocklist.h"
 #include "browser.h"
+#include "film.h"
 #include "../keys.h"
 #include "frame.h"
 #include "link.h"
@@ -149,6 +152,15 @@ static const struct web_tool *handshake(int fd)
     return n > 0 ? lookup(id, (size_t)n) : NULL;
 }
 
+// A hidden page may stay if the rest of the phone has enough memory without it.
+// With compressed memory the kernel moves the page aside when something needs the
+// room, so its own size doesn't count.
+static bool may_wait(guint64 bytes, unsigned available_kib, unsigned swap_kib)
+{
+    if (swap_kib >= 64 * 1024) return bytes && available_kib >= 64 * 1024;
+    return bytes && bytes < 160 * 1024 * 1024 && available_kib >= 128 * 1024;
+}
+
 #include "profile.h"
 
 static char *profile_dir(const char *base)
@@ -259,7 +271,8 @@ static char *agent_for(const char *webkit, const char *machine)
 #include <stdio.h>
 #include "render.h"
 
-static bool dma;
+static bool dma;     // the GPU draws
+static bool gpu_failed; // or did, until it went wrong. The service counts that.
 static const char form[] =
 #include "host-form.h"
 ;
@@ -274,6 +287,7 @@ static void hurry(void);
 static struct web_keypad keypad;
 static guint slow_timer, input_watch, budget_timer, field_timer;
 static int filled = -1;                 // what the shell was told last: a map fills the page
+static int opened = -1;                 // or something is open that Escape closes
 static WebKitBackForwardListItem *first; // where the tool opened this page
 
 // Only the GLib thread that owns the shell socket can signal liveness.
@@ -290,11 +304,179 @@ static WPEView *surface(void) { return webkit_web_view_get_wpe_view(web); }
 static bool online(void) { return profile != &offline; }
 static void tell(char *text) { if (online()) say(STDIN_FILENO, text); else g_free(text); }
 
+// Ads and trackers are dropped by blocker.c inside the page's process. The owner
+// can let a site have them. That site then goes into a file beside its cookies.
+static struct {
+    char *folder, *file;
+    GPtrArray *sites;
+    int told;
+    struct blocklist list;      // for what to hide. The requests are looked up over there
+    char *site;                 // the page's, as it is hidden now
+    WebKitUserStyleSheet *sheet;
+} blocker = { .told = -1 };
+
+static char *owned_site(const char *uri)
+{
+    g_autoptr(GUri) parsed = uri ? g_uri_parse(uri, SOUP_HTTP_URI_FLAGS, NULL) : NULL;
+    const char *host = parsed ? g_uri_get_host(parsed) : NULL, *base = host ? soup_tld_get_base_domain(host, NULL) : NULL;
+    return g_strdup(base ? base : host);
+}
+
+static bool blocks(const char *site)
+{
+    return !g_ptr_array_find_with_equal_func(blocker.sites, site, g_str_equal, NULL);
+}
+
+static GVariant *blocker_sites(void)
+{
+    return g_variant_new_strv((const char *const *)blocker.sites->pdata, blocker.sites->len);
+}
+
+static void blocker_start(WebKitWebContext *context, gpointer data)
+{
+    (void)data;
+    g_autofree char *table = g_build_filename(blocker.folder, BLOCKER_TABLE, NULL);
+    webkit_web_context_set_web_process_extensions_directory(context, blocker.folder);
+    webkit_web_context_set_web_process_extensions_initialization_user_data(context,
+        g_variant_new("(s@as)", table, blocker_sites()));
+}
+
+static void blocker_open(WebKitWebContext *context, const char *data_dir)
+{
+    const char *folder = g_getenv("OPENFLIP_WEB_BLOCKER");
+    g_autofree char *table = g_build_filename(folder ? folder : BLOCKER_FOLDER, BLOCKER_TABLE, NULL), *text = NULL;
+    GMappedFile *file = data_dir ? g_mapped_file_new(table, FALSE, NULL) : NULL;
+    if (!file || !blocklist_open(&blocker.list, g_mapped_file_get_contents(file), g_mapped_file_get_length(file))) return;
+    blocker.folder = g_path_get_dirname(table);
+    blocker.file = g_build_filename(data_dir, "ads-allowed", NULL);
+    blocker.sites = g_ptr_array_new_with_free_func(g_free);
+    if (g_file_get_contents(blocker.file, &text, NULL, NULL)) {
+        g_auto(GStrv) lines = g_strsplit(text, "\n", 0);
+        for (char **line = lines; *line; line++)
+            if (**line && blocker.sites->len < 1000 && g_str_is_ascii(*line)) g_ptr_array_add(blocker.sites, g_strdup(*line));
+    }
+    g_signal_connect(context, "initialize-web-process-extensions", G_CALLBACK(blocker_start), NULL);
+}
+
+static void hide_collect(const char *selector, void *data)
+{
+    GHashTable **rules = data;      // what to hide, and what not
+    bool not = *selector == '-';
+    g_hash_table_add(rules[not], (char *)selector + not);
+}
+
+// What the lists hide on this one site, such as the box that an ad leaves empty.
+static void hide_ads(const char *uri)
+{
+    g_autoptr(GUri) parsed = blocker.sites && uri ? g_uri_parse(uri, SOUP_HTTP_URI_FLAGS, NULL) : NULL;
+    const char *host = parsed ? g_uri_get_host(parsed) : NULL, *base = host ? soup_tld_get_base_domain(host, NULL) : NULL;
+    const char *site = base && blocks(base) ? host : "";
+    if (!blocker.sites || !g_strcmp0(site, blocker.site)) return;
+    WebKitUserContentManager *content = webkit_web_view_get_user_content_manager(web);
+    g_free(blocker.site);
+    blocker.site = g_strdup(site);
+    if (blocker.sheet) webkit_user_content_manager_remove_style_sheet(content, blocker.sheet);
+    g_clear_pointer(&blocker.sheet, webkit_user_style_sheet_unref);
+    if (!*site || !strchr(base, '.')) return;
+    GHashTable *rules[] = { g_hash_table_new(g_str_hash, g_str_equal), g_hash_table_new(g_str_hash, g_str_equal) };
+    blocklist_hides(&blocker.list, site, strlen(strchr(base, '.')), hide_collect, rules);
+    g_autoptr(GString) css = g_string_new(NULL);
+    GHashTableIter all;
+    const char *selector;
+    g_hash_table_iter_init(&all, rules[0]);
+    while (!g_hash_table_contains(rules[1], "*") && g_hash_table_iter_next(&all, (void **)&selector, NULL)) {
+        int length = (int)strcspn(selector, "\t");
+        // One rule each, so that one with a mistake doesn't spoil the others.
+        if (!g_hash_table_contains(rules[1], selector))
+            g_string_append_printf(css, "%.*s{%s}\n", length, selector, selector[length] ? selector + length + 1 : "display:none!important");
+    }
+    g_hash_table_unref(rules[0]);
+    g_hash_table_unref(rules[1]);
+    if (!css->len) return;
+    blocker.sheet = webkit_user_style_sheet_new(css->str, WEBKIT_USER_CONTENT_INJECT_TOP_FRAME, WEBKIT_USER_STYLE_LEVEL_USER, NULL, NULL);
+    webkit_user_content_manager_add_style_sheet(content, blocker.sheet);
+}
+
+// YouTube sends its ads together with the film, so there a script takes them out.
+static void clean_youtube(void)
+{
+    static const char *const pages[] = { "https://*.youtube.com/*", "https://*.youtube-nocookie.com/*", NULL };
+    static WebKitUserScript *script;
+    WebKitUserContentManager *content = webkit_web_view_get_user_content_manager(web);
+    bool wanted = blocker.sites && blocks("youtube.com");
+    if (wanted == (script != NULL)) return;
+    if (wanted) {
+        script = webkit_user_script_new(web_youtube_ads_script, WEBKIT_USER_CONTENT_INJECT_ALL_FRAMES,
+                                        WEBKIT_USER_SCRIPT_INJECT_AT_DOCUMENT_START, pages, NULL);
+        webkit_user_content_manager_add_script(content, script);
+    } else {
+        webkit_user_content_manager_remove_script(content, script);
+        g_clear_pointer(&script, webkit_user_script_unref);
+    }
+}
+
+#define WORLD "openflip"        // where the host's own scripts run, out of the page's sight
+
+// Says no to cookies, on the same sites. Called before a page begins, because
+// a script can't join one that has.
+static void decline_cookies(const char *uri)
+{
+    static WebKitUserScript *script;
+    static WebKitUserStyleSheet *sheet;
+    static bool on;
+    WebKitUserContentManager *content = webkit_web_view_get_user_content_manager(web);
+    g_autofree char *site = owned_site(uri);
+    bool wanted = site && (!blocker.sites || blocks(site));
+    if (!script) {
+        script = webkit_user_script_new_for_world(web_consent_script, WEBKIT_USER_CONTENT_INJECT_ALL_FRAMES,
+                                                  WEBKIT_USER_SCRIPT_INJECT_AT_DOCUMENT_END, WORLD, NULL, NULL);
+        sheet = webkit_user_style_sheet_new(web_consent_style, WEBKIT_USER_CONTENT_INJECT_TOP_FRAME,
+                                            WEBKIT_USER_STYLE_LEVEL_USER, NULL, NULL);
+    }
+    if (wanted == on) return;
+    on = wanted;
+    if (on) {
+        webkit_user_content_manager_add_script(content, script);
+        webkit_user_content_manager_add_style_sheet(content, sheet);
+    } else {
+        webkit_user_content_manager_remove_script(content, script);
+        webkit_user_content_manager_remove_style_sheet(content, sheet);
+    }
+}
+
+static void blocker_save(void)
+{
+    g_autoptr(GString) text = g_string_new(NULL);
+    for (guint i = 0; i < blocker.sites->len; i++) g_string_append_printf(text, "%s\n", (char *)blocker.sites->pdata[i]);
+    g_file_set_contents(blocker.file, text->str, text->len, NULL);
+    clean_youtube();
+    webkit_web_context_send_message_to_all_extensions(webkit_web_view_get_context(web),
+                                                      webkit_user_message_new(BLOCKER_SITES, blocker_sites()));
+}
+
+static bool blocker_set(bool on)
+{
+    g_autofree char *site = owned_site(webkit_web_view_get_uri(web));
+    guint at;
+    if (!blocker.sites) return false;
+    if (!site || blocks(site) == on) return true;
+    if (!on) g_ptr_array_add(blocker.sites, g_strdup(site));
+    else if (g_ptr_array_find_with_equal_func(blocker.sites, site, g_str_equal, &at)) g_ptr_array_remove_index(blocker.sites, at);
+    blocker_save();
+    webkit_web_view_reload(web);
+    return true;
+}
+
 static void tell_page(void)
 {
     const char *uri = webkit_web_view_get_uri(web), *title = webkit_web_view_get_title(web);
     WebKitBackForwardListItem *now = webkit_back_forward_list_get_current_item(webkit_web_view_get_back_forward_list(web));
     if (!committed || !uri || !browser_address(uri) || profile == &saved) return;
+    if (blocker.sites) {
+        g_autofree char *site = owned_site(uri);
+        int now_on = site && blocks(site);
+        if (now_on != blocker.told) tell(g_strdup_printf("j%d", blocker.told = now_on));
+    }
     g_autofree char *cut = title ? g_utf8_substring(title, 0, MIN(g_utf8_strlen(title, -1), 120)) : NULL;
     tell(g_strdup_printf("u%d%d\n%s\n%s", now != first && webkit_web_view_can_go_back(web),
                          webkit_web_view_can_go_forward(web), uri, cut ? cut : ""));
@@ -330,7 +512,6 @@ G_DEFINE_TYPE(KeypadInput, keypad_input, WEBKIT_TYPE_INPUT_METHOD_CONTEXT)
 static struct { char kind, *line; int top, bottom, caret; bool more; } field;
 enum { LINE_BEFORE = 400, LINE_AFTER = 200 };
 
-#define WORLD "openflip"
 static void step_next(void);
 
 static gboolean tell_field(gpointer unused)
@@ -439,15 +620,16 @@ static bool warm_budget(void)
     g_autofree char *charge = NULL;
     if (!g_file_get_contents(path, &charge, NULL, NULL)) return false;
     guint64 bytes = g_ascii_strtoull(charge, NULL, 10);
-    if (!bytes || bytes >= 160 * 1024 * 1024) return false;
     FILE *info = fopen("/proc/meminfo", "re");
     if (!info) return false;
     char row[128];
-    unsigned available_kib = 0;
-    while (fgets(row, sizeof row, info))
-        if (sscanf(row, "MemAvailable: %u kB", &available_kib) == 1) break;
+    unsigned available_kib = 0, swap_kib = 0;
+    while (fgets(row, sizeof row, info)) {
+        sscanf(row, "MemAvailable: %u kB", &available_kib);
+        sscanf(row, "SwapFree: %u kB", &swap_kib);
+    }
     fclose(info);
-    return available_kib >= 128 * 1024;
+    return may_wait(bytes, available_kib, swap_kib);
 }
 
 // WebKit gives the page one key event at a time, the next when it is done with
@@ -491,6 +673,7 @@ static gboolean check_budget(gpointer unused)
     return G_SOURCE_REMOVE;
 }
 
+static void film_want(void);
 static void show(bool visible)
 {
     if (hidden == !visible) return;
@@ -500,6 +683,7 @@ static void show(bool visible)
     webkit_web_view_set_is_muted(web, hidden);
 #endif
     wpe_view_set_visible(surface(), visible);
+    film_want();
     g_clear_handle_id(&budget_timer, g_source_remove);
     if (hidden) budget_timer = g_timeout_add_seconds(3, check_budget, NULL);
 }
@@ -565,6 +749,10 @@ static bool perform(const char *word)
         webkit_website_data_manager_clear(
             webkit_network_session_get_website_data_manager(webkit_web_view_get_network_session(web)),
             WEBKIT_WEBSITE_DATA_ALL, 0, NULL, cleared, NULL);
+        if (blocker.sites) {
+            g_ptr_array_set_size(blocker.sites, 0);
+            blocker_save();
+        }
     } else return false;
     return true;
 }
@@ -580,7 +768,7 @@ static bool command(const char *text)
     case 'o':
         g_clear_object(&first);
         painted = false;
-        filled = -1;
+        filled = opened = -1;
         if (profile == &saved) {
             webkit_web_view_load_html(web, portal, NULL);
             return true;
@@ -604,6 +792,9 @@ static bool command(const char *text)
         answer((int)number);
         return true;
     case 'd': return perform(value);
+    case 'j':
+        if (*end || (number != 0 && number != 1)) return false;
+        return blocker_set(number);
     case 'g': return place_set(value);
     default: return false;
     }
@@ -676,22 +867,23 @@ static void responsive(GObject *view, GParamSpec *property, gpointer data)
     tell_hung(!webkit_web_view_get_is_web_process_responsive(WEBKIT_WEB_VIEW(view)));
 }
 
-// A tool with a bar says what its keys do, and that depends on what the page
-// shows. Results come a while after the address changes, so look a few times.
+// A tool with a bar says what its keys do, and one with chats where Back goes.
+// Both depend on what the page shows. Results come a while after the address changes, so look a few times.
 static guint look_timer;
 static int looks;
 static void looked(GObject *view, GAsyncResult *result, gpointer data)
 {
     (void)data;
     g_autoptr(JSCValue) value = webkit_web_view_evaluate_javascript_finish(WEBKIT_WEB_VIEW(view), result, NULL);
-    if (!value || !jsc_value_is_boolean(value) || filled == jsc_value_to_boolean(value)) return;
-    tell(g_strdup_printf("b%d", filled = jsc_value_to_boolean(value)));
+    int *told = profile->bar ? &filled : &opened;
+    if (!value || !jsc_value_is_boolean(value) || *told == jsc_value_to_boolean(value)) return;
+    tell(g_strdup_printf("%c%d", profile->bar ? 'b' : 'c', *told = jsc_value_to_boolean(value)));
 }
 
 static gboolean look(gpointer unused)
 {
     (void)unused;
-    if (!hidden) webkit_web_view_evaluate_javascript(web, "openflip.filled()", -1, WORLD, NULL, NULL, looked, NULL);
+    if (!hidden) webkit_web_view_evaluate_javascript(web, profile->bar ? "openflip.filled()" : "openflip.opened?.()", -1, WORLD, NULL, NULL, looked, NULL);
     if (--looks > 0) return G_SOURCE_CONTINUE;
     look_timer = 0;
     return G_SOURCE_REMOVE;
@@ -699,14 +891,14 @@ static gboolean look(gpointer unused)
 
 static void look_soon(int times)
 {
-    if (!profile->bar) return;
+    if (!profile->bar && !profile->escape) return;
     looks = MAX(looks, times);
     if (!look_timer) look_timer = g_timeout_add(600, look, NULL);
 }
 
 static void stepped(GObject *view, GAsyncResult *result, gpointer data)
 {
-    look_soon(2);
+    look_soon(profile->escape ? 10 : 2);        // a chat takes its time to open
     g_clear_handle_id(&hung_timer, g_source_remove);
     tell_hung(false);
     enum handset_key key = GPOINTER_TO_INT(data);
@@ -879,23 +1071,150 @@ static bool blank_page(int rows)
 }
 
 static uint16_t shown_frame[WEB_PIXELS];
+enum { FRAME_US = 50000 };
+
+// The film of the page: see film.h. Its pictures and the page's own share the
+// screen, so they also share its pace. A page that is busy for seconds keeps
+// none of them waiting.
+static struct film *film;
+static struct film_box film_box;
+static guint film_watch, film_timer;
+static int film_page;       // rows of the page in shown_frame
+static uint8_t film_shows[WEB_PIXELS];     // and how clear it is in each pixel
+static gint64 film_sent, film_asked;
+
+static gboolean film_send(gpointer unused)
+{
+    (void)unused;
+    film_timer = 0;
+    if (hidden || !painted || film_page != height) return G_SOURCE_REMOVE;
+    film_sent = g_get_monotonic_time();
+    memcpy(frame, shown_frame, (size_t)height * WEB_WIDTH * sizeof *frame);
+    film_lay(film, &film_box, frame, film_shows, height);
+    publish(STDIN_FILENO, height);
+    return G_SOURCE_REMOVE;
+}
+
+static void film_next(gint64 wait)
+{
+    if (film_timer) return;
+    if (wait <= 0) film_send(NULL);
+    else film_timer = g_timeout_add((guint)(wait / 1000) + 1, film_send, NULL);
+}
+
+// The next process of the page draws without the GPU. The user loads the page
+// again, as after any other crash, so nothing is sent twice by itself.
+static void leave_gpu(void)
+{
+    dma = false;
+    gpu_failed = true;
+    web_acceleration(webkit_web_view_get_settings(web), FALSE);
+}
+
 static void rendered(WPEView *view, WPEBuffer *buffer, gpointer data)
 {
     (void)view; (void)data;
     int w = wpe_buffer_get_width(buffer), h = wpe_buffer_get_height(buffer);
     if (w != WEB_WIDTH || h != height || hidden) return;
-    if (!web_read_frame(buffer, dma, frame, WEB_PIXELS, h)) {
-        stop(true);
+    static uint8_t clear[WEB_PIXELS];
+    if (!web_read_frame(buffer, dma, frame, film ? clear : NULL, WEB_PIXELS, h)) {
+        if (dma) webkit_web_view_terminate_web_process(web);
+        else stop(true);
         return;
     }
     if (!painted && online() && (!committed || (webkit_web_view_is_loading(web) && blank_page(h)))) return;
     painted = true;
     // Many pages draw the same again and again. The phone has that already.
-    size_t size = (size_t)h * WEB_WIDTH * sizeof *frame;
-    if (!frame_rows && shown_rows == h && !memcmp(frame, shown_frame, size)) return;
+    size_t count = (size_t)h * WEB_WIDTH, size = count * sizeof *frame;
+    if (film) film_clear(frame, clear, count);
+    if (!frame_rows && shown_rows == h && !memcmp(frame, shown_frame, size) && !memcmp(clear, film_shows, count)) return;
     memcpy(shown_frame, frame, size);
-    shown_rows = h;
-    publish(STDIN_FILENO, h);
+    memcpy(film_shows, clear, count);
+    shown_rows = film_page = h;
+    if (!film_box.fit) {
+        publish(STDIN_FILENO, h);
+        return;
+    }
+    // The shell may still have to fetch this one.
+    if (frame_rows) film_lay(film, &film_box, frame, film_shows, h);
+    film_next(film_sent + FRAME_US - g_get_monotonic_time());
+}
+
+static gboolean film_arrived(gint pipe, GIOCondition condition, gpointer unused)
+{
+    (void)condition; (void)unused;
+    char many[64];
+    while (read(pipe, many, sizeof many) == (ssize_t)sizeof many);
+    gint64 now = g_get_monotonic_time();
+    if (film_box.fit) film_next(film_sent + FRAME_US - now);
+    else if (!hidden && now - film_asked > G_USEC_PER_SEC) {
+        film_asked = now;
+        webkit_web_view_evaluate_javascript(web, "openflipFilm()", -1, WORLD, NULL, NULL, NULL, NULL);
+    }
+    return G_SOURCE_CONTINUE;
+}
+
+static void film_want(void)
+{
+    if (film) atomic_store(&film->wanted, film_box.fit && !hidden ? film_size(&film_box) : 0);
+}
+
+static void film_placed(WebKitUserContentManager *content, JSCValue *value, gpointer unused)
+{
+    (void)content; (void)unused;
+    g_autofree char *place = jsc_value_to_string(value);
+    // An empty one ends the film, and the page is whole again.
+    if (!film_box_parse(place, webkit_web_view_get_zoom_level(web), &film_box)) film_box.fit = 0;
+    film_want();
+    // The page mostly draws itself anew when its film moves. Let it go first.
+    film_next(FRAME_US);
+}
+
+static void film_end(void)
+{
+    if (!film) return;
+    film_box.fit = 0;
+    atomic_store(&film->owner, 0);
+    atomic_store(&film->count, 0);
+    film_want();
+}
+
+// Only with the plugin. Without it WebKit paints films itself.
+static void film_start(WebKitWebContext *context)
+{
+    // YouTube keeps its page busy for seconds. With WPE's own 0.2 seconds of film ready the film stops meanwhile.
+    g_setenv("WPE_MSE_QUEUE_SECONDS", "10", FALSE);
+    static const char *const folders[] = { "GST_PLUGIN_PATH_1_0", "GST_PLUGIN_SYSTEM_PATH_1_0" };
+    bool there = false;
+    for (size_t i = 0; i < G_N_ELEMENTS(folders) && !there; i++) {
+        g_autofree char *plugin = g_build_filename(g_getenv(folders[i]) ? g_getenv(folders[i]) : "/", FILM_PLUGIN, NULL);
+        there = !access(plugin, R_OK);
+    }
+    g_autofree char *path = g_build_filename(g_get_user_runtime_dir(), "film", NULL), *pipe = g_strconcat(path, FILM_PIPE, NULL);
+    int wake;
+    if (!there || !(film = film_open(path, &wake))) return;
+    g_setenv(FILM_ENV, path, TRUE);
+    g_setenv("WEBKIT_GST_HOLE_PUNCH_QUIRK", "westeros", TRUE);
+    webkit_web_context_add_path_to_sandbox(context, path, FALSE);
+    webkit_web_context_add_path_to_sandbox(context, pipe, FALSE);
+    film_watch = g_unix_fd_add(wake, G_IO_IN, film_arrived, NULL);
+}
+
+static void film_follow(WebKitWebView *view)
+{
+    WebKitUserContentManager *content = webkit_web_view_get_user_content_manager(view);
+    // WebKit on other machines only leaves the film out. It leaves a background out
+    // with it, but not a shadow. See film_clear.
+    WebKitUserStyleSheet *sheet = webkit_user_style_sheet_new("video{box-shadow:inset 0 0 0 9999px #000!important}",
+        WEBKIT_USER_CONTENT_INJECT_ALL_FRAMES, WEBKIT_USER_STYLE_LEVEL_USER, NULL, NULL);
+    WebKitUserScript *script = webkit_user_script_new_for_world(web_film_script, WEBKIT_USER_CONTENT_INJECT_ALL_FRAMES,
+        WEBKIT_USER_SCRIPT_INJECT_AT_DOCUMENT_START, WORLD, NULL, NULL);
+    g_signal_connect(content, "script-message-received::film", G_CALLBACK(film_placed), NULL);
+    webkit_user_content_manager_register_script_message_handler(content, "film", WORLD);
+    webkit_user_content_manager_add_style_sheet(content, sheet);
+    webkit_user_content_manager_add_script(content, script);
+    webkit_user_style_sheet_unref(sheet);
+    webkit_user_script_unref(script);
 }
 
 // The panel shows about 20 pictures a second, and each one costs the processor
@@ -903,7 +1222,7 @@ static void rendered(WPEView *view, WPEBuffer *buffer, gpointer data)
 // is time for another picture. That is soon after a key or while sound plays.
 // A page that loads, or moves by itself, has to do with fewer. The first change
 // after a pause is never delayed.
-enum { FRAME_US = 50000, LOADING_US = 250000, ALONE_US = 200000, TOUCHED_US = 1500000 };
+enum { LOADING_US = 250000, ALONE_US = 200000, TOUCHED_US = 1500000 };
 static gboolean (*present)(WPEView *, WPEBuffer *, const WPERectangle *, guint, GError **);
 static WPEBuffer *held;
 static guint pace_timer;
@@ -978,6 +1297,7 @@ static gboolean decide(WebKitWebView *view, WebKitPolicyDecision *decision,
         use = readable && (!top || allowed(uri));
         if (top && !allowed(uri)) offer(uri);
         else if (top && !readable) problem('k', NULL);
+        else if (top) decline_cookies(uri);
     } else {
         WebKitNavigationAction *action = webkit_navigation_policy_decision_get_navigation_action(
             WEBKIT_NAVIGATION_POLICY_DECISION(decision));
@@ -1033,6 +1353,8 @@ static void loaded(WebKitWebView *view, WebKitLoadEvent event, gpointer data)
             return;
         }
         committed = true;
+        hide_ads(uri);
+        film_end();
         if (!first) g_set_object(&first, webkit_back_forward_list_get_current_item(webkit_web_view_get_back_forward_list(view)));
         tell_page();
     } else if (event == WEBKIT_LOAD_FINISHED) {
@@ -1068,7 +1390,9 @@ static void terminated(WebKitWebView *view, WebKitWebProcessTerminationReason re
 {
     (void)view; (void)data;
     keypad = (struct web_keypad){0};
+    film_end();
     answer(-1);
+    if (dma && reason != WEBKIT_WEB_PROCESS_EXCEEDED_MEMORY_LIMIT) leave_gpu();
     if (!online()) stop(true);
     else problem(reason == WEBKIT_WEB_PROCESS_EXCEEDED_MEMORY_LIMIT ? 'm' : 'e', NULL);
 }
@@ -1320,7 +1644,9 @@ int main(int argc, char **argv)
     // Wikipedia. It never gets a live origin, stored data or the network.
     if (g_getenv("OPENFLIP_OFFLINE_TRIAL") && !strcmp(profile->id, "wikipedia")) profile = &saved;
     gsize bytes;
-    if (profile == &saved && (!g_file_get_contents("/usr/share/openflip/wikipedia.html", &portal, &bytes, NULL) ||
+    const char *page = g_getenv("OPENFLIP_SAVED_PAGE");     // from native/probe/web-speed.c
+    if (!page) page = "/usr/share/openflip/wikipedia.html";
+    if (profile == &saved && (!g_file_get_contents(page, &portal, &bytes, NULL) ||
                               !bytes || bytes > 1048576 || !g_utf8_validate(portal, bytes, NULL))) return 1;
 
     uint64_t interval = 0;
@@ -1329,8 +1655,10 @@ int main(int argc, char **argv)
 
     // WPE 2.0 enables the WebKit process sandbox on construction.
     const char *node = g_getenv("OPENFLIP_WEB_RENDER_NODE");
-    dma = node != NULL;
     g_autoptr(WPEDisplay) display = web_display(node);
+    dma = node && display;
+    gpu_failed = node && !display;
+    if (gpu_failed) display = web_display(NULL);
     g_autoptr(WebKitNetworkSession) session = new_session();
     if (!display || !session) return 1;
     webkit_network_session_set_tls_errors_policy(session, WEBKIT_TLS_ERRORS_POLICY_FAIL);
@@ -1357,11 +1685,16 @@ int main(int argc, char **argv)
     webkit_settings_set_enable_page_cache(settings, FALSE);
     stay_small(settings);
     g_autoptr(WebKitWebContext) context = new_context();
+    if (profile == &browser || profile->media) film_start(context);
+    g_autofree char *data_dir = profile_dir(getenv("STATE_DIRECTORY"));
+    blocker_open(context, data_dir);
     g_autoptr(WebKitWebView) view = g_object_new(WEBKIT_TYPE_WEB_VIEW, "display", display,
         "web-context", context, "network-session", session, "settings", settings, NULL);
     web = view;
     add_focus(view);
     add_site_scripts(view);
+    clean_youtube();
+    if (film) film_follow(view);
     if (profile->style && online()) {
         // The page can't see or change it, and no other site gets it.
         g_autofree char *pages = g_strconcat(profile->origins[0], "/*", NULL);
@@ -1420,6 +1753,8 @@ int main(int argc, char **argv)
     g_clear_handle_id(&hung_timer, g_source_remove);
     g_clear_handle_id(&look_timer, g_source_remove);
     g_clear_handle_id(&pace_timer, g_source_remove);
+    g_clear_handle_id(&film_timer, g_source_remove);
+    g_clear_handle_id(&film_watch, g_source_remove);
     g_clear_object(&held);
     answer(-1);
     g_signal_handlers_disconnect_by_data(surface, view);
@@ -1428,6 +1763,6 @@ int main(int argc, char **argv)
     g_clear_object(&first);
     g_clear_object(&view);
     g_main_loop_unref(loop);
-    return failed ? 1 : 0;
+    return failed ? 1 : gpu_failed ? GPU_FAILED : 0;
 }
 #endif

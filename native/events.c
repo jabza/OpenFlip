@@ -1,4 +1,5 @@
 #include "events.h"
+#include "lang.h"
 #include "app.h"
 #include "notices.h"
 #include "pack.h"
@@ -103,9 +104,9 @@ static int64_t reminder_at(const struct event *e, int day)
 static void post(const struct event *e, int day)
 {
     struct notice n = { .tool = "calendar", .when = reminder_at(e, day) };
-    char date[16], time[12];
+    char date[32], time[12];
     struct tm t = when_date(day);
-    strftime(date, sizeof date, "%a %d %b", &t);
+    when_date_text(date, sizeof date, WHEN_DAY, &t);
     when_time(time, sizeof time, when_moment(day, e->minute));
     snprintf(n.key, sizeof n.key, "calendar%u", (unsigned)e->id);
     snprintf(n.text, sizeof n.text, e->minute == ALL_DAY ? "%s" : "%s, %s", date, time);

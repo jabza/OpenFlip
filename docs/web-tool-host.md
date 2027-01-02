@@ -43,7 +43,7 @@ It replaces WebKit's own spatial navigation. That skips everything inside shadow
 | * and # | Smaller or larger, or zoom a map | Symbols, and small letters or capitals |
 | Back | Close what is open, or the previous page. It ends a page that hangs | Delete |
 | Left softkey | The same as Back. In Maps, zoom out | Done |
-| Right softkey | In Maps, zoom in. Elsewhere the menu: reload, forward, bookmark, sign out and clear, close | Delete |
+| Right softkey | In Maps, zoom in. Elsewhere the menu: reload, forward, block ads, bookmark, sign out and clear, close | Delete |
 
 Typing uses the phone's own [editor](../native/ui.h). It sits in a bar under the page, and the page gets every letter as a keystroke. Passwords show as stars and stay out of the messages from the host.
 
@@ -73,7 +73,52 @@ Neither side trusts the other. The host checks each address against the tool aga
 
 Each picture costs the processor about as much as a good deal of script, so the host asks WebKit for few. For a second and a half after a key, and while sound plays, there are up to 20 in a second. A page that loads gets four, and one that moves by itself gets five. A picture that is the same as the last one isn't sent. Scrolling goes there in one step instead of gliding.
 
+## Films
+
+WebKit paints every picture of a film together with the page, on the thread that also runs the page's script. YouTube's page keeps that thread busy for seconds on this phone, and its films stood still just as long. So a film takes [a way of its own](../native/web/film.h). WebKit leaves the video's box clear, a [GStreamer sink](../native/web/film-sink.c) in the web process scales each picture to that box and puts it into a file in memory, and the host lays it behind the page. The site's buttons, shades and subtitles look as they do when WebKit paints the film itself. [film.js](../native/web/film.js) tells where the box is.
+
+Other builds of WebKit, such as Debian's, leave the box black and not clear. With them the host takes what is black for the film's place. Shades over the film are lost then, and letters look ragged over a bright picture.
+
+On a PC, with a page whose script never leaves more than 20 ms free in 1.5 seconds, a film went from 3 to 20 pictures a second, which is all that the screen takes. A film that arrives in pieces, as on YouTube, got to 11: WebKit itself keeps only 0.2 seconds of it ready. With more it got to 20 too, so the host asks for up to 10 seconds with `WPE_MSE_QUEUE_SECONDS`. That setting and the clear box are in our WebKit and not yet in a build. Other builds ignore the setting. Both were tried in a copy of Debian's WebKit with the same steps patched in. [drive.py](../tests/web/film/drive.py) repeats these checks.
+
+YouTube itself played on a PC without its GPU. At full speed it reached 19.6 pictures a second with and without all this. Held to 15% of one core it reached 14.3 instead of 12, still with Debian's WebKit. Nothing of this has run on the phone yet.
+
+One film shows at a time, the one that started last. Other videos on the page stay black. In a file that isn't fed in pieces, WebKit doesn't learn the film's size, so a page that sets none gives it a wide box. Counted in an emulator, the phone's processor needs about 0.9 million instructions to scale a picture of 426 × 240 ([film-scale.c](../native/web/film-scale.c)), where GStreamer's own converter needs 5.4 million. Laying it over the page takes little beside that.
+
+On a PC with gst-libav 1.28.10, such as Debian's, a jump within a film or a link with a start time often ends in an error ("Failed to send data for decoding"). That version throws away pictures that it has yet to decode. The phone's 1.24.13 doesn't, and came through the same pictures in an emulator. Look at this again before taking a newer one.
+
+The host uses all this only if it finds the plugin `libgstopenflipfilm.so`. [web-pc.py](../scripts/web-pc.py) builds it for the PC, and [web-layer.sh](../scripts/web-layer.sh) for a phone image with `WPE_PLAYBACK=1`. No phone image with it has been made yet.
+
 The host refuses downloads, file choosers, pop-up windows, HTTP logins and permissions such as camera and notifications.
+
+## Ads and trackers
+
+Every web tool and Browser leave out ads, trackers and known malware, by the lists of [uBlock Origin](https://github.com/gorhill/uBlock): EasyList, EasyPrivacy, its own filters and URLhaus. **Block ads** in the page's menu turns that off or on for the site, and the page loads again. The choice is kept with the tool's other data, and goes with **Clear**.
+
+uBlock Origin itself doesn't run in WPE, and its script would cost more than this phone has. So [web-blocklist.py](../scripts/web-blocklist.py) turns the lists into one table of 2.3 MB while the browser is built. [blocker.c](../native/web/blocker.c), a small library in the page's own process, looks up [each request](../native/web/blocklist.h) there before it leaves. A lookup takes about 4 microseconds on a PC. The page itself is never blocked, only what it loads.
+
+Of 2,653 requests that 15 sites made, the table blocks 966. Brave's [adblock-rust](https://github.com/brave/adblock-rust), with the same lists, decided the same for every one of them. On a PC held to a quarter of one core for 75 seconds:
+
+| The Independent's front page | With ads | Without |
+| --- | --- | --- |
+| Requests | 258 | 84 |
+| Memory of the whole browser at its peak | 422 MiB | 199 MiB |
+
+The phone allows a page 320 MiB and some compressed memory beside that. Trainline has fewer trackers: 70 requests and 321 MiB became 56 and 290.
+
+Some ads come from the site itself, or leave an empty box behind. The table also holds what the lists hide on single sites, and the host gives the page a style sheet with that when it opens. What they hide on every site stays out: 14,000 rules for each page would cost more than the boxes do. So a box with the word "Advertisement" can remain.
+
+YouTube names a film and its ads in one answer from one server. [A few lines of script](../native/web/youtube-ads.js) take the ads out of it before the player sees them. This hasn't been tried with a real film yet, and YouTube may notice one day. Otherwise uBlock Origin's changes to scripts inside pages are left out.
+
+The lists come from Debian's package, pinned in the script, and get newer when the pin does.
+
+### Cookies
+
+A site that asks about cookies gets a no. [consent.js](../native/web/consent.js) runs beside each page and presses "Reject all", or whatever the site calls it, in the phone's eight languages. Where the no is only in the settings, it opens them, turns everything off and saves. A line that only wants an OK is hidden. The boxes of the services that most sites use stay out of sight until that is done, for 8 seconds at most.
+
+It never presses a yes, and nothing that costs money. So "accept or subscribe", as some newspapers ask, stays for the owner. It also leaves alone what only looks alike, such as a call to decline or terms to agree to. [The test](../tests/web/consent.cjs) has an example of each. A few sites take only a real press, such as nu.nl, and keep their box too.
+
+**Block ads** switches this as well. The answer is one of the site's cookies, and goes with **Clear**.
 
 ## Where the phone is
 
@@ -93,7 +138,7 @@ Maps opens at the last place that the phone knew. An action's second address, `h
 ## Tests
 
 ```sh
-make test                          # registry, host messages and rules, keypad highlight
+make test                          # registry, host messages and rules, ad table, keypad highlight
 python3 -B tests/web/tool-probe.py # the offline form's client
 python3 -B tests/web/keypad.py     # key, tap and text events, with the WPE headers
 ```

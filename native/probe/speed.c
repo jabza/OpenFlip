@@ -32,6 +32,7 @@
 #endif
 #define POLICY "/sys/devices/system/cpu/cpufreq/policy0/"
 #define SCREEN_HZ "/sys/module/panel_mipi_dbi/parameters/screen_hz"
+#define SCREEN_SYNC "/sys/module/panel_mipi_dbi/parameters/screen_sync"
 #define MIB (1024u * 1024)
 #ifndef VIDEO_CLASS
 #define VIDEO_CLASS "/sys/class/video4linux/"
@@ -329,8 +330,9 @@ static void number(uint32_t x, uint32_t y, unsigned n, uint16_t colour)
                 box(x + (1 - digit) * 32 + bar[s][0], y + bar[s][1], bar[s][2], bar[s][3], colour);
 }
 
-/* What shows a disturbed bus: fine checks, smooth shades, plain grey, and a
- * bar that moves, so that every picture differs from the last one. */
+/* What shows a disturbed bus: fine checks, smooth shades and plain grey. And an
+ * upright bar that moves, which looks cut or slanted when a picture goes out
+ * while the panel reads it. */
 static void picture(unsigned speed, unsigned light, unsigned frame)
 {
     uint32_t w = screen.width, h = screen.height;
@@ -347,7 +349,7 @@ static void picture(unsigned speed, unsigned light, unsigned frame)
         }
     number(16, 16, speed, 0xffff);
     number(w - 72, 16, light, 0xffe0);
-    box(frame * 8 % w, h / 4 - 8, 16, 6, 0xf800);
+    box(frame * 8 % w, 0, 12, h, 0xf800);
 }
 
 /* Time the processors spent working since the last call, of one core. */
@@ -368,15 +370,25 @@ static double busy(void)
 
 static int screen_test(double each)
 {
-    static const unsigned speeds[] = {25, 33, 40, 50}, lights[] = {10, 14};
+    /* The first one is how it was before the driver waited for the panel. */
+    static const unsigned speeds[] = {25, 25, 33, 40, 50}, lights[] = {10, 14};
     glob_t light = {0};
     if (glob("/sys/class/backlight/*/brightness", 0, NULL, &light)) printf("no backlight to set\n");
+    else {
+        /* Else the shell, which doesn't know about the test, leaves it lit and black. */
+        char path[256], power[16];
+        snprintf(path, sizeof path, "%.*s/bl_power", (int)(strrchr(light.gl_pathv[0], '/') - light.gl_pathv[0]), light.gl_pathv[0]);
+        if (text(path, power, sizeof power) && *power != '0') {
+            printf("the screen is off: press a key on the phone first\n");
+            return 1;
+        }
+    }
     if (!screen_open()) return 1;
     for (unsigned l = 0; l < 2; ++l)
-        for (unsigned s = 0; s < 4 && !stop; ++s) {
+        for (unsigned s = 0; s < 5 && !stop; ++s) {
             long hz = speeds[s] == 33 ? 33333333 : speeds[s] * 1000000L;
             if (light.gl_pathc) borrow(light.gl_pathv[0], lights[l]);
-            bool set = borrow(SCREEN_HZ, hz) && borrow(SCREEN_HZ "_bright", hz);
+            bool set = borrow(SCREEN_HZ, hz) && borrow(SCREEN_HZ "_bright", hz) && borrow(SCREEN_SYNC, s > 0);
             double end = now() + each, sent = 0;
             unsigned frames = 0;
             busy();
@@ -392,8 +404,8 @@ static int screen_test(double each)
                 sent += now() - t;
             }
             double all = now() - start;
-            printf("light %-2u asked for %u MHz%s: %.1f ms a picture, %.1f a second, one core %.0f%% busy\n",
-                   lights[l], speeds[s], set ? "" : " (NOT SET)", sent / frames, frames * 1e3 / all, busy() * 100 / all);
+            printf("light %-2u asked for %u MHz%s%s: %.1f ms a picture, %.1f a second, one core %.0f%% busy\n",
+                   lights[l], speeds[s], s ? "" : " without sync", set ? "" : " (NOT SET)", sent / frames, frames * 1e3 / all, busy() * 100 / all);
             fflush(stdout);
         }
     give_back();

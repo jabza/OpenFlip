@@ -2,6 +2,7 @@
 #include "app.h"
 #include "big.h"
 #include "hardware.h"
+#include "lang.h"
 #include "phone/phone.h"
 #include "platform.h"
 #include "settings.h"
@@ -136,27 +137,27 @@ bool calls_key(enum handset_key key, int64_t now)
 
 static const char *who(const struct phone_call *c)
 {
-    return *c->name ? c->name : *c->number ? c->number : "Private number";
+    return *c->name ? c->name : *c->number ? c->number : T("Private number");
 }
 
 // What is going on with it. Short enough for the line about the other call.
 static const char *state(const struct phone_call *c, int64_t now)
 {
-    static char out[32];
+    static char out[64];
     static const char *const ends[] = {
-        [CALL_END_BUSY] = "Busy", [CALL_END_REFUSED] = "Declined", [CALL_END_NO_SERVICE] = "No service",
-        [CALL_END_ERROR] = "Call failed"
+        [CALL_END_BUSY] = N_("Busy"), [CALL_END_REFUSED] = N_("Declined"), [CALL_END_NO_SERVICE] = N_("No service"),
+        [CALL_END_ERROR] = N_("Call failed")
     };
     switch (c->state) {
-    case CALL_DIALLING: return "Calling";
-    case CALL_ALERTING: return "Ringing";
-    case CALL_INCOMING: case CALL_WAITING: return "Incoming call";
-    case CALL_HELD: return "On hold";
+    case CALL_DIALLING: return T("Calling");
+    case CALL_ALERTING: return T("Ringing");
+    case CALL_INCOMING: case CALL_WAITING: return T("Incoming call");
+    case CALL_HELD: return T("On hold");
     case CALL_ACTIVE: when_length(out, sizeof out, (int)((now - c->since) / 1000)); return out;
     case CALL_ENDED: break;
     }
-    if (c->end != CALL_END_NORMAL) return ends[c->end];
-    int n = snprintf(out, sizeof out, "Call ended");
+    if (c->end != CALL_END_NORMAL) return T(ends[c->end]);
+    int n = snprintf(out, sizeof out, "%s", T("Call ended"));
     if (c->since && over.call == c->id) {
         out[n++] = ' ';
         when_length(out + n, (int)sizeof out - n, over.seconds);
@@ -166,9 +167,9 @@ static const char *state(const struct phone_call *c, int64_t now)
 
 static void draw_other(const struct phone_call *c, bool named, int64_t now)
 {
-    const char *tag = c->state == CALL_ENDED ? "Ended" : state(c, now);
+    const char *tag = c->state == CALL_ENDED ? T("Ended") : state(c, now);
     int w = ui_width(UI_SMALL, tag), y = UI_TOP + (OTHER_H - ui_height(UI_SMALL))/2;
-    ui_text(UI_PAD, y, UI_W - 2*UI_PAD - w - 8, UI_LEFT, UI_SMALL, UI_INK, named ? who(c) : "Other call");
+    ui_text(UI_PAD, y, UI_W - 2*UI_PAD - w - 8, UI_LEFT, UI_SMALL, UI_INK, named ? who(c) : T("Other call"));
     ui_text(UI_W - UI_PAD - w, y, w + 1, UI_RIGHT, UI_SMALL, UI_MUTED, tag);
     ui_fill(0, UI_TOP + OTHER_H - 1, UI_W, 1, UI_LINE);
 }
@@ -178,11 +179,11 @@ static void draw_signs(const struct phone_call *c, int y)
 {
     struct phone_audio audio = phone_audio();
     const struct { bool on; enum ui_icon icon; const char *text; enum ui_tone tone; } signs[] = {
-        { asks(c) && silenced == c->id, UI_ICON_BELL_OFF, "Silenced", UI_MUTED },
-        { up(c) && audio.muted, UI_ICON_MIC_OFF, "Muted", UI_ALERT },
-        { up(c) && audio.route == ROUTE_SPEAKER, UI_ICON_VOLUME, "Speaker", UI_ACCENT },
-        { up(c) && audio.route == ROUTE_HEADSET, UI_ICON_HEADSET, "Headset", UI_ACCENT },
-        { up(c) && audio.route == ROUTE_BLUETOOTH, UI_ICON_BLUETOOTH, "Bluetooth", UI_ACCENT },
+        { asks(c) && silenced == c->id, UI_ICON_BELL_OFF, T("Silenced"), UI_MUTED },
+        { up(c) && audio.muted, UI_ICON_MIC_OFF, T("Muted"), UI_ALERT },
+        { up(c) && audio.route == ROUTE_SPEAKER, UI_ICON_VOLUME, T("Speaker"), UI_ACCENT },
+        { up(c) && audio.route == ROUTE_HEADSET, UI_ICON_HEADSET, T("Headset"), UI_ACCENT },
+        { up(c) && audio.route == ROUTE_BLUETOOTH, UI_ICON_BLUETOOTH, T("Bluetooth"), UI_ACCENT },
     };
     int total = -16;
     for (int i = 0; i < COUNT(signs); ++i) if (signs[i].on) total += 30 + ui_width(UI_SMALL, signs[i].text) + 16;
@@ -253,12 +254,12 @@ static int64_t note_until;
 const struct call_trouble *calls_trouble(void)
 {
     static const struct call_trouble
-        starting = { "Not ready yet", "Calls aren't ready yet. Try again in a moment." },
-        flight = { "Flight mode is on", "Flight mode is on. Turn it off in Settings." },
-        empty = { "No SIM card", "No SIM card. Only emergency calls work." },
-        locked = { "SIM locked", "The SIM is locked. Only emergency calls work." },
-        refused = { "No service", "The network refuses this SIM. Ask your provider." },
-        nowhere = { "No service", "No service here. Only emergency calls may work." };
+        starting = { N_("Not ready yet"), N_("Calls aren't ready yet. Try again in a moment.") },
+        flight = { N_("Flight mode is on"), N_("Flight mode is on. Turn it off in Settings.") },
+        empty = { N_("No SIM card"), N_("No SIM card. Only emergency calls work.") },
+        locked = { N_("SIM locked"), N_("The SIM is locked. Only emergency calls work.") },
+        refused = { N_("No service"), N_("The network refuses this SIM. Ask your provider.") },
+        nowhere = { N_("No service"), N_("No service here. Only emergency calls may work.") };
     struct phone_status s;
     phone_status(&s);
     if (!s.known) return &starting;
@@ -275,15 +276,15 @@ static const char *obstacle(const char *number)
 {
     char clean[PHONE_NUMBER];
     size_t n = strlen(number);
-    if (!n) return "This call came without a number.";
-    if (number[n - 1] == '#') return "Codes that end in # don't work yet.";
-    if (!phone_dialable(number, clean)) return "This can't be called. It isn't a phone number.";
+    if (!n) return N_("This call came without a number.");
+    if (number[n - 1] == '#') return N_("Codes that end in # don't work yet.");
+    if (!phone_dialable(number, clean)) return N_("This can't be called. It isn't a phone number.");
     const struct call_trouble *trouble = phone_emergency(clean) ? NULL : calls_trouble();
     if (trouble) {
         sim_ask(); // If that is all it takes
         return trouble->advice;
     }
-    return phone_dial(clean) ? NULL : "The call didn't start. Try again.";
+    return phone_dial(clean) ? NULL : N_("The call didn't start. Try again.");
 }
 
 bool calls_dial(const char *number, int64_t now)

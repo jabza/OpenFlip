@@ -2,6 +2,7 @@
 #include "app.h"
 #include "calls.h"
 #include "contacts.h"
+#include "lang.h"
 #include "messages.h"
 #include "notices.h"
 #include "os.h"
@@ -36,7 +37,7 @@ static bool is_back(enum handset_key k) { return k == HS_BACK || k == HS_LEFT ||
 static const char *title_of(const char *number)
 {
     static char name[PHONE_NAME];
-    return phone_name(number, name) ? name : *number ? number : "Private number";
+    return phone_name(number, name) ? name : *number ? number : T("Private number");
 }
 
 // Its place in the list, or -1.
@@ -58,11 +59,11 @@ static const char *obstacle(void)
 {
     struct phone_status s;
     phone_status(&s);
-    return !can_reply() ? "You can't reply to this sender." :
-           s.known && !s.radio ? "Calls and messages are off. Check flight mode." :
-           s.sim == PHONE_SIM_ABSENT ? "There is no SIM card." :
-           s.sim == PHONE_SIM_LOCKED || s.sim == PHONE_SIM_BLOCKED ? "The SIM card is locked." :
-           "No network. Try again later.";
+    return !can_reply() ? N_("You can't reply to this sender.") :
+           s.known && !s.radio ? N_("Calls and messages are off. Check flight mode.") :
+           s.sim == PHONE_SIM_ABSENT ? N_("There is no SIM card.") :
+           s.sim == PHONE_SIM_LOCKED || s.sim == PHONE_SIM_BLOCKED ? N_("The SIM card is locked.") :
+           N_("No network. Try again later.");
 }
 
 static void call(int64_t now) { calls_dial(who, now); }
@@ -83,7 +84,7 @@ static void start_writing(void)
     phone_draft(who, text);
     ui_editor_open(&editor, text, sizeof text);
     editor.multiline = true;
-    editor.predict = setting(SET_predict);
+    editor.predict = setting(SET_predict) && !strcmp(lang_code(), "en"); // The only words so far
     // A second press of OK right after the first mustn't send an old draft.
     send_from = os_now() + REPEAT_MS;
     page = WRITE;
@@ -149,7 +150,7 @@ static void open_options(void)
     bool any = thread_chosen(&m);
     if (any) {
         message_id = m.id;
-        COPY(message_start, *m.text ? m.text : "Picture message");
+        COPY(message_start, *m.text ? m.text : T("Picture message"));
         if (m.state == SMS_FAILED) offered[n++] = RETRY;
     }
     if (can_reply()) {
@@ -310,13 +311,13 @@ static enum app_action key(enum handset_key k, int64_t now)
 static void list_row(int i, struct ui_row *out, void *today)
 {
     static struct conversation c;
-    static char start[sizeof c.text + 16], tag[24];
+    static char start[sizeof c.text + 32], tag[24];
     if (!phone_conversations(i, &c, 1)) return;
     readable(c.text);
     for (char *s = c.text; *s; ++s) if (*s == '\n') *s = ' ';
     // The selected row is bold as well, so unread has a sign of its own.
     snprintf(start, sizeof start, "%s%s%s", c.unread ? "\u2022 " : "",
-             c.draft ? "Draft: " : c.failed ? "Not sent: " : c.mine ? "You: " : "", *c.text ? c.text : "Picture message");
+             c.draft ? T("Draft: ") : c.failed ? T("Not sent: ") : c.mine ? T("You: ") : "", *c.text ? c.text : T("Picture message"));
     when_short(tag, sizeof tag, c.when, *(const int64_t *)today);
     *out = (struct ui_row){ .icon = UI_ICON_NONE, .text = *c.name ? c.name : title_of(c.number), .detail = start,
                             .tag = tag, .strong = c.unread };
@@ -327,7 +328,7 @@ static void draw_list(int64_t now)
     int64_t today = wall_clock(now);
     follow();
     if (list.count) ui_list_draw(&list, 2, list_row, &today);
-    else ui_empty(UI_ICON_MESSAGES, "No messages", "Write the first one with New.");
+    else ui_empty(UI_ICON_MESSAGES, "No messages", T("Write the first one with New."));
     ui_keys("Back", list.count ? "Open" : NULL, "New");
 }
 
@@ -335,24 +336,24 @@ static void person_row(int i, struct ui_row *out, void *ctx)
 {
     (void)ctx;
     static struct contact c;
-    if (!*to) *out = (struct ui_row){ .icon = UI_ICON_CONTACTS, .text = "Contacts" };
+    if (!*to) *out = (struct ui_row){ .icon = UI_ICON_CONTACTS, .text = T("Contacts") };
     else if (phone_contacts(to, i, &c, 1)) {
         out->text = c.name;
         out->detail = c.number;
     } else {
         out->text = to;
-        out->detail = "Write to this number";
+        out->detail = T("Write to this number");
     }
 }
 
 static void draw_to(void)
 {
     int y = UI_TOP + 8, h = ui_height(UI_BODY) + 14;
-    ui_title("New message");
+    ui_title(T("New message"));
     fill_people();
     ui_editor_draw(&editor, y, h);
     y += h + 8;
-    if (!*to) y = ui_text(UI_PAD, y, UI_W - 2*UI_PAD, UI_LEFT, UI_SMALL, UI_MUTED, "A number or a name") + 8;
+    if (!*to) y = ui_text(UI_PAD, y, UI_W - 2*UI_PAD, UI_LEFT, UI_SMALL, UI_MUTED, T("A number or a name")) + 8;
     ui_list_draw_in(&people, 2, y, UI_BOTTOM, person_row, NULL);
     ui_keys("Back", !*to ? "Open" : people.count ? "Write" : NULL, *to ? "Delete" : NULL);
 }
@@ -383,15 +384,16 @@ static void option_row(int i, struct ui_row *out, void *ctx)
 {
     (void)ctx;
     static const struct ui_row rows[] = {
-        [RETRY] = { .icon = UI_ICON_RESTART, .text = "Try again" }, [CALL] = { .icon = UI_ICON_PHONE, .text = "Call" },
-        [PERSON] = { .icon = UI_ICON_PERSON, .text = "Contact" },
-        [DELETE_ONE] = { .icon = UI_ICON_DELETE, .text = "Delete message" },
-        [DELETE_ALL] = { .icon = UI_ICON_DELETE, .text = "Delete all" }
+        [RETRY] = { .icon = UI_ICON_RESTART, .text = N_("Try again") }, [CALL] = { .icon = UI_ICON_PHONE, .text = N_("Call") },
+        [PERSON] = { .icon = UI_ICON_PERSON, .text = N_("Contact") },
+        [DELETE_ONE] = { .icon = UI_ICON_DELETE, .text = N_("Delete message") },
+        [DELETE_ALL] = { .icon = UI_ICON_DELETE, .text = N_("Delete all") }
     };
     char name[PHONE_NAME];
     *out = rows[offered[i]];
+    out->text = T(out->text);
     if (offered[i] == PERSON && !phone_name(who, name))
-        *out = (struct ui_row){ .icon = UI_ICON_ADD, .text = "Add to contacts" };
+        *out = (struct ui_row){ .icon = UI_ICON_ADD, .text = T("Add to contacts") };
 }
 
 static void draw_sure(void)
@@ -488,5 +490,5 @@ static void close(void)
 static bool typing(void) { return page == TO || (page == WRITE && ui_editor_holds(&editor)); }
 
 const struct app messages_app = {
-    .name = "Messages", .open = open, .close = close, .key = key, .draw = draw, .next = next, .typing = typing, .show = show
+    .name = N_("Messages"), .open = open, .close = close, .key = key, .draw = draw, .next = next, .typing = typing, .show = show
 };

@@ -1,0 +1,138 @@
+From: OpenFlip <openflip@localhost>
+Subject: [PATCH] remoteproc: qcom: wcnss: hold its power through the cold start
+
+The first start of the Wi-Fi processor after power-on is a cold one: it
+calibrates the radio and then says so. On the phone that message never came
+within 5 seconds ("expected cold boot completion"), and Wi-Fi then ran but
+heard no network, in both runs of 2027-01-02. The next start in the same run
+was a warm one and worked.
+
+Two things differ from Qualcomm's kernel. That one keeps the core voltage, the
+radio's supplies and its clock on for the processor for ten seconds after the
+start, while this driver lets go of them as soon as the processor runs. And
+five seconds may be too short. So hold them for 20 seconds, or until the
+processor stops, and wait for the message for 15. Say when it came.
+
+Which of the two it is, or whether it's something else, only the phone can
+tell. radio.sh starts the processor once more if the message still doesn't come.
+
+The iris is removed after the processor has stopped, since stopping uses it now.
+Source: OpenFlip. Licence: GPL-2.0, as the files it changes.
+---
+diff --git a/drivers/remoteproc/qcom_wcnss.c b/drivers/remoteproc/qcom_wcnss.c
+--- a/drivers/remoteproc/qcom_wcnss.c
++++ b/drivers/remoteproc/qcom_wcnss.c
+@@ -91,6 +91,7 @@ struct qcom_wcnss {
+ 
+ 	struct completion start_done;
+ 	struct completion stop_done;
++	struct delayed_work release;	/* of what wcnss_start() holds */
+ 
+ 	phys_addr_t mem_phys;
+ 	phys_addr_t mem_reloc;
+@@ -225,6 +226,28 @@ static void wcnss_configure_iris(struct qcom_wcnss *wcnss)
+ 	msleep(20);
+ }
+ 
++/* The first start after power-on calibrates the radio for some seconds. */
++#define WCNSS_HOLD_MS	20000
++
++static void wcnss_let_go(struct qcom_wcnss *wcnss)
++{
++	int i;
++
++	mutex_lock(&wcnss->iris_lock);
++	qcom_iris_disable(wcnss->iris);
++	regulator_bulk_disable(wcnss->num_vregs, wcnss->vregs);
++	for (i = wcnss->num_pds - 1; i >= 0; i--) {
++		pm_runtime_put(wcnss->pds[i]);
++		dev_pm_genpd_set_performance_state(wcnss->pds[i], 0);
++	}
++	mutex_unlock(&wcnss->iris_lock);
++}
++
++static void wcnss_release_work(struct work_struct *work)
++{
++	wcnss_let_go(container_of(to_delayed_work(work), struct qcom_wcnss, release));
++}
++
+ static int wcnss_start(struct rproc *rproc)
+ {
+ 	struct qcom_wcnss *wcnss = rproc->priv;
+@@ -274,7 +297,9 @@ static int wcnss_start(struct rproc *rproc)
+ 		goto disable_iris;
+ 	}
+ 
+-	ret = 0;
++	schedule_delayed_work(&wcnss->release, msecs_to_jiffies(WCNSS_HOLD_MS));
++	mutex_unlock(&wcnss->iris_lock);
++	return 0;
+ 
+ disable_iris:
+ 	qcom_iris_disable(wcnss->iris);
+@@ -315,6 +340,9 @@ static int wcnss_stop(struct rproc *rproc)
+ 	if (ret)
+ 		dev_err(wcnss->dev, "failed to shutdown: %d\n", ret);
+ 
++	if (cancel_delayed_work_sync(&wcnss->release))
++		wcnss_let_go(wcnss);
++
+ 	return ret;
+ }
+ 
+@@ -598,6 +626,7 @@ static int wcnss_probe(struct platform_device *pdev)
+ 	init_completion(&wcnss->stop_done);
+ 
+ 	mutex_init(&wcnss->iris_lock);
++	INIT_DELAYED_WORK(&wcnss->release, wcnss_release_work);
+ 
+ 	mmio = devm_platform_ioremap_resource_byname(pdev, "pmu");
+ 	if (IS_ERR(mmio))
+@@ -687,9 +716,8 @@ static void wcnss_remove(struct platform_device *pdev)
+ {
+ 	struct qcom_wcnss *wcnss = platform_get_drvdata(pdev);
+ 
+-	qcom_iris_remove(wcnss->iris);
+-
+ 	rproc_del(wcnss->rproc);
++	qcom_iris_remove(wcnss->iris);
+ 
+ 	qcom_remove_sysmon_subdev(wcnss->sysmon);
+ 	qcom_remove_smd_subdev(wcnss->rproc, &wcnss->smd_subdev);
+diff --git a/drivers/soc/qcom/wcnss_ctrl.c b/drivers/soc/qcom/wcnss_ctrl.c
+--- a/drivers/soc/qcom/wcnss_ctrl.c
++++ b/drivers/soc/qcom/wcnss_ctrl.c
+@@ -15,6 +15,7 @@
+ #include <linux/soc/qcom/wcnss_ctrl.h>
+ 
+ #define WCNSS_REQUEST_TIMEOUT	(5 * HZ)
++#define WCNSS_CBC_TIMEOUT	(15 * HZ)
+ #define WCNSS_CBC_TIMEOUT	(10 * HZ)
+ 
+ #define WCNSS_ACK_DONE_BOOTING	1
+@@ -155,7 +156,7 @@ static int wcnss_ctrl_smd_callback(struct rpmsg_device *rpdev,
+ 		complete(&wcnss->ack);
+ 		break;
+ 	case WCNSS_CBC_COMPLETE_IND:
+-		dev_dbg(wcnss->dev, "cold boot complete\n");
++		dev_info(wcnss->dev, "cold boot complete\n");
+ 		complete(&wcnss->cbc);
+ 		break;
+ 	default:
+@@ -304,7 +305,7 @@ static void wcnss_async_probe(struct work_struct *work)
+ 
+ 	/* Wait for pending cold boot completion if indicated by the nv downloader */
+ 	if (expect_cbc) {
+-		ret = wait_for_completion_timeout(&wcnss->cbc, WCNSS_REQUEST_TIMEOUT);
++		ret = wait_for_completion_timeout(&wcnss->cbc, WCNSS_CBC_TIMEOUT);
+ 		if (!ret)
+ 			dev_err(wcnss->dev, "expected cold boot completion\n");
+ 	}
+@@ -338,6 +339,7 @@ static void wcnss_ctrl_remove(struct rpmsg_device *rpdev)
+ {
+ 	struct wcnss_ctrl *wcnss = dev_get_drvdata(&rpdev->dev);
+ 
++	complete(&wcnss->cbc);	/* nobody waits for it any more */
+ 	cancel_work_sync(&wcnss->probe_work);
+ 	of_platform_depopulate(&rpdev->dev);
+ }

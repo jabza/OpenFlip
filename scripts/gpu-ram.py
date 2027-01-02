@@ -120,8 +120,8 @@ def build_probes(sdk, directory):
     flags = subprocess.check_output([tools / "pkg-config", "--cflags", "--libs",
                                      "gbm", "egl", "glesv2", "libdrm"], text=True)
     subprocess.run([tools / "arm-linux-gcc", "-std=c11", "-Os", "-D_FILE_OFFSET_BITS=64",
-                    "-Wall", "-Wextra", "-Werror", ROOT / "tests/web/gpu-probe.c",
-                    *shlex.split(flags), "-o", directory / PROBE], check=True)
+                    "-mcpu=cortex-a7", "-mfpu=neon-vfpv4", "-Wall", "-Wextra", "-Werror", ROOT / "native/probe/gpu.c",
+                    ROOT / "native/web/film-scale.c", *shlex.split(flags), "-lm", "-o", directory / PROBE], check=True)
     subprocess.run([sys.executable, "-B", ROOT / "scripts/web-host-check.py", "--sdk", sdk,
                     "--link", directory / SMOKE], check=True)
     return {name: (directory / name).read_bytes() for name in (PROBE, SMOKE)}

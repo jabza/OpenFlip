@@ -3,6 +3,7 @@
 #include "contacts.h"
 #include "app.h"
 #include "calls.h"
+#include "lang.h"
 #include "phone/phone.h"
 #include "settings.h"
 #include "text.h"
@@ -56,7 +57,7 @@ static void person_row(int i, struct ui_row *out, void *ctx)
     out->text = at(ctx, i)->name;
 }
 
-static void finder_draw(struct finder *f, const char *open, const char *more)
+static void finder_draw(struct finder *f, const char *left, const char *open, const char *more)
 {
     look(f);
     int top = UI_TOP;
@@ -69,7 +70,7 @@ static void finder_draw(struct finder *f, const char *open, const char *more)
     if (f->list.count) ui_list_draw_in(&f->list, 1, top, UI_BOTTOM, person_row, f);
     else if (*f->filter) ui_empty(UI_ICON_SEARCH, "Nobody found", NULL);
     else ui_empty(UI_ICON_CONTACTS, "No contacts yet", NULL);
-    ui_keys("Back", f->list.count ? open : NULL, more);
+    ui_keys(f->list.count ? left : "Back", f->list.count ? open : NULL, more);
 }
 
 // --- Choosing a number for another Tool --------------------------------------
@@ -88,10 +89,10 @@ static enum app_action pick_key(enum handset_key k, int64_t now)
     return APP_BACK;
 }
 
-static void pick_draw(int64_t now) { (void)now; finder_draw(&chooser, "Choose", NULL); }
+static void pick_draw(int64_t now) { (void)now; finder_draw(&chooser, N_("Back"), N_("Choose"), NULL); }
 
 // An app of its own, since Contacts itself may be open further down.
-static const struct app pick_app = { .name = "Choose", .open = pick_open, .key = pick_key, .draw = pick_draw };
+static const struct app pick_app = { .name = N_("Choose"), .open = pick_open, .key = pick_key, .draw = pick_draw };
 
 void contacts_pick(void (*then)(const char *number))
 {
@@ -108,8 +109,8 @@ static struct contact who;
 static struct ui_list actions;
 enum { CALL, MESSAGE, CHANGE, DELETE };
 static const struct { enum ui_icon icon; const char *text, *key; } action[] = {
-    [CALL] = { UI_ICON_PHONE, "Call", "Call" }, [MESSAGE] = { UI_ICON_MESSAGES, "Message", "Write" },
-    [CHANGE] = { UI_ICON_EDIT, "Edit", "Edit" }, [DELETE] = { UI_ICON_DELETE, "Delete", "Delete" }
+    [CALL] = { UI_ICON_PHONE, N_("Call"), N_("Call") }, [MESSAGE] = { UI_ICON_MESSAGES, N_("Message"), N_("Write") },
+    [CHANGE] = { UI_ICON_EDIT, N_("Edit"), N_("Edit") }, [DELETE] = { UI_ICON_DELETE, N_("Delete"), N_("Delete") }
 };
 
 static void meet(const struct contact *c)
@@ -168,7 +169,7 @@ static enum app_action save(void)
     for (size_t n = strlen(draft.name); n && draft.name[n - 1] == ' ';) draft.name[--n] = 0;
     if (!*draft.name || !*draft.number) {
         edit_field(*draft.name != 0);
-        editor.error = on_number ? "Enter a number" : "Enter a name";
+        editor.error = on_number ? N_("Enter a number") : N_("Enter a name");
         return APP_DRAW;
     }
     phone_contact_save(&draft);
@@ -214,13 +215,11 @@ static void field_draw(int y, const char *label, const char *text, bool on)
 static void edit_draw(void)
 {
     int step = ui_height(UI_SMALL) + 4 + FIELD_H + 14, y = UI_TOP + 10;
-    ui_title(draft.id ? "Edit" : "New contact");
-    field_draw(y + step, "Number", draft.number, on_number);
-    if (on_number && !editor.error)
-        ui_text(UI_PAD, y + 2*step - 4, UI_W - 2*UI_PAD, UI_LEFT, UI_SMALL, UI_MUTED, "Hold 0 for +");
-    else ui_editor_hint(&editor, y + 2*step - 4);
+    ui_title(draft.id ? T("Edit") : T("New contact"));
+    field_draw(y + step, T("Number"), draft.number, on_number);
+    ui_editor_hint(&editor, y + 2*step - 4);
     // Last, so that its symbols lie over the rest.
-    field_draw(y, "Name", draft.name, !on_number);
+    field_draw(y, T("Name"), draft.name, !on_number);
     ui_keys("Cancel", on_number ? "Save" : "Next", "Delete");
 }
 
@@ -245,7 +244,8 @@ static bool known(const char *number, struct contact *out)
 static void show(const char *number)
 {
     struct contact c;
-    if (known(number, &c)) meet(&c);
+    if (!*number) page = LIST;
+    else if (known(number, &c)) meet(&c);
     else {
         c = (struct contact){0};
         COPY(c.number, number);
@@ -260,6 +260,7 @@ static enum app_action list_key(enum handset_key k, int64_t now)
     if (k == HS_RIGHT_SOFT) edit(&(struct contact){0});
     else if (c && (k == HS_OK || k == HS_RIGHT)) meet(c);
     else if (c && k == HS_CALL) calls_dial(c->number, now);
+    else if (c && k == HS_LEFT_SOFT) app_show("messages", c->number);
     else return finder_key(&people, k);
     return APP_DRAW;
 }
@@ -298,7 +299,7 @@ static void action_row(int i, struct ui_row *out, void *ctx)
 {
     (void)ctx;
     out->icon = action[i].icon;
-    out->text = action[i].text;
+    out->text = T(action[i].text);
 }
 
 static void person_draw(void)
@@ -315,13 +316,13 @@ static void person_draw(void)
 static void draw(int64_t now)
 {
     (void)now;
-    if (page == LIST) finder_draw(&people, "Open", "New");
+    if (page == LIST) finder_draw(&people, N_("Message"), N_("Open"), N_("New"));
     else if (page == PERSON) person_draw();
     else if (page == EDIT) edit_draw();
     else {
-        char ask[PHONE_NAME + 16];
-        snprintf(ask, sizeof ask, "Delete %s?", who.name);
-        ui_confirm(UI_ICON_DELETE, ask, "This can't be undone. Messages and calls stay.");
+        char ask[PHONE_NAME + 40];
+        snprintf(ask, sizeof ask, T("Delete %s?"), who.name);
+        ui_confirm(UI_ICON_DELETE, ask, T("This can't be undone. Messages and calls stay."));
         ui_keys("Back", "Delete", NULL);
     }
 }
@@ -337,5 +338,5 @@ static int64_t next(int64_t now)
 static bool typing(void) { return page == EDIT && (on_number || ui_editor_holds(&editor)); }
 
 const struct app contacts_app = {
-    .name = "Contacts", .open = open, .key = key, .draw = draw, .next = next, .typing = typing, .show = show
+    .name = N_("Contacts"), .open = open, .key = key, .draw = draw, .next = next, .typing = typing, .show = show
 };

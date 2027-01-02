@@ -1,4 +1,5 @@
 // The light without the key. It stays on after Back, and a sign shows that.
+#include "lang.h"
 #include "os.h"
 #include <stddef.h>
 
@@ -26,8 +27,8 @@ static void draw(int64_t now)
         ui_keys("Back", NULL, NULL);
         return;
     }
-    ui_empty(UI_ICON_TORCH, ui_status.torch ? "On" : "Off", "Hold volume up to switch it from anywhere, even with the phone closed.");
+    ui_empty(UI_ICON_TORCH, ui_status.torch ? "On|light" : "Off|light", NULL);
     ui_keys("Back", ui_status.torch ? "Turn off" : "Turn on", NULL);
 }
 
-const struct app torch_app = { .name = "Torch", .open = open_torch, .key = key, .draw = draw };
+const struct app torch_app = { .name = N_("Torch"), .open = open_torch, .key = key, .draw = draw };

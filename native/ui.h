@@ -26,6 +26,7 @@ struct ui_status {
 };
 extern struct ui_status ui_status;
 
+extern void (*ui_watch)(const char *text, bool cut); // For the tests: each text, and if its place is too small
 void ui_init(void);                  // Creates the LVGL display once
 void ui_theme(enum ui_theme_id theme, bool large_text);
 const char *ui_theme_name(int theme);
@@ -37,13 +38,15 @@ void ui_begin(bool cover, const char *title);
 void ui_title(const char *title);    // A page within an app renames the bar
 void ui_end(void);
 void ui_splash(const char *caption, int x, bool cursor);   // The whole start frame
+// These three translate their texts. Only a detail may be the owner's own words,
+// so that needs its own T().
+void ui_note(const char *text);      // A short remark over the end of the page
 // What the left softkey, the centre key and the right softkey do. The centre
 // key always acts on the selection. NULL leaves a place empty.
-// The same with a fourth, which has no softkey and starts with its own key, as in
-// "5 Here". Signs such as + and - stand for what fits on no softkey in words.
-void ui_keys_four(const char *left, const char *centre, const char *right, const char *fourth);
-void ui_note(const char *text);      // A short remark over the end of the page
 void ui_keys(const char *left, const char *centre, const char *right);
+// For a tool that needs a fourth. That one is on another key, which is shown before it.
+// "+" and "-" are drawn as signs.
+void ui_keys4(const char *left, const char *centre, const char *key, const char *extra, const char *right);
 
 // One line, cut with an ellipsis. Returns the y below it.
 int ui_text(int x, int y, int w, enum ui_align align, enum ui_font font, enum ui_tone tone, const char *text);
@@ -61,6 +64,7 @@ void ui_dots(int y, int filled, int total);               // centred PIN progres
 bool ui_digits_key(char *digits, int max, enum handset_key key);
 void ui_icon(int x, int y, enum ui_size size, enum ui_icon icon, enum ui_tone tone);
 void ui_qr(int x, int y, int size, const char *text);    // black on a white field
+void ui_viewfinder(void);  // Four corners. The camera's view goes on top, with the same ones.
 // A finished picture, such as a web page. It must stay valid until ui_end().
 void ui_image(int x, int y, int w, int h, const uint16_t *rgb565);
 // An empty, offline or unavailable screen. Detail may be NULL.
@@ -98,7 +102,6 @@ struct ui_editor {
     enum ui_mode mode;
     bool secret, multiline, digits;  // digits: a number at every press, no letters
     bool predict;                    // never where a password goes
-    bool tight;                      // one line of hints
     int symbol, choice;
     enum handset_key pending, done;  // the letter in hand, and the one that time has settled
     int64_t due;
@@ -114,5 +117,5 @@ int64_t ui_editor_due(const struct ui_editor *e);    // time of the next change,
 bool ui_editor_tick(struct ui_editor *e, int64_t now);
 bool ui_editor_holds(const struct ui_editor *e);     // pass to handset_digit_holds()
 void ui_editor_draw(const struct ui_editor *e, int y, int h);
-// The line below a field: entry mode, its keys, or the error.
+// The line below a field: the entry mode, word offers or the error.
 void ui_editor_hint(const struct ui_editor *e, int y);

@@ -1,6 +1,7 @@
 #include "notices.h"
 #include "app.h"
 #include "calls.h"
+#include "lang.h"
 #include "os.h"
 #include "phone/phone.h"
 #include "platform.h"
@@ -74,7 +75,7 @@ bool notices_tick(const struct phone *s, int64_t now)
     struct phone_event e;
     while (phone_event(&e)) {
         struct notice n = {0};
-        COPY(n.title, *e.name ? e.name : *e.number ? e.number : "Private number");
+        COPY(n.title, *e.name ? e.name : *e.number ? e.number : T("Private number"));
         COPY(n.arg, e.number);
         if (e.kind == PHONE_SMS_ARRIVED) {
             COPY(n.tool, "messages");
@@ -83,12 +84,12 @@ bool notices_tick(const struct phone *s, int64_t now)
             show(&n);
         } else if (e.kind == PHONE_CALL_MISSED) {
             COPY(n.tool, "recents");
-            COPY(n.text, "Missed call");
+            COPY(n.text, T("Missed call"));
             show(&n);
         } else {
             COPY(n.tool, "messages");
             snprintf(n.key, sizeof n.key, "unsent%.17s", e.number);
-            COPY(n.text, "Message not sent");
+            COPY(n.text, T("Message not sent"));
             n.when = wall_clock(now);
             notice_post(&n);
         }
@@ -128,7 +129,7 @@ bool notices_banner(const struct phone *s, int y, int h, int64_t now)
     bool named = open || setting(s->closed ? SET_cover_names : SET_lock_notices);
     bool person = !strcmp(banner.tool, "messages") || !strcmp(banner.tool, "recents");
     char line[sizeof banner.title + sizeof banner.text + 2];
-    if (person && !named) COPY(line, !strcmp(banner.tool, "recents") ? "Missed call" : "New message");
+    if (person && !named) COPY(line, !strcmp(banner.tool, "recents") ? T("Missed call") : T("New message"));
     else if (open && *banner.text) snprintf(line, sizeof line, "%s: %s", banner.title, banner.text);
     else COPY(line, banner.title);
     ui_fill(0, y, UI_W, h, UI_BG);
@@ -176,7 +177,7 @@ static void collect(void)
             if (same) { ++same->times; continue; }
             if (!(same = add(CALL, calls[i].when))) break;
             same->id = calls[i].id;
-            COPY(same->n.title, *calls[i].name ? calls[i].name : *calls[i].number ? calls[i].number : "Private number");
+            COPY(same->n.title, *calls[i].name ? calls[i].name : *calls[i].number ? calls[i].number : T("Private number"));
             COPY(same->n.arg, calls[i].number);
             COPY(same->n.tool, "recents");
         }
@@ -191,7 +192,7 @@ static void collect(void)
             t->times = talks[i].unread;
             COPY(t->n.title, *talks[i].name ? talks[i].name : talks[i].number);
             // A draft hides the text that it answers.
-            COPY(t->n.text, talks[i].draft || !*talks[i].text ? "New message" : talks[i].text);
+            COPY(t->n.text, talks[i].draft || !*talks[i].text ? T("New message") : talks[i].text);
             COPY(t->n.arg, talks[i].number);
             COPY(t->n.tool, "messages");
         }
@@ -201,8 +202,8 @@ static void collect(void)
         if (p) p->n = kept[i];
     }
     for (int i = 0; i < rows; ++i) if (items[i].kind == CALL) {
-        if (items[i].times == 1) COPY(items[i].n.text, "Missed call");
-        else snprintf(items[i].n.text, sizeof items->n.text, "%d missed calls", items[i].times);
+        if (items[i].times == 1) COPY(items[i].n.text, T("Missed call"));
+        else snprintf(items[i].n.text, sizeof items->n.text, T("%d missed calls"), items[i].times);
     }
     list.count = rows;
     if (rows > 1) items[list.count++] = (struct item){ .kind = ALL };
@@ -262,10 +263,10 @@ static enum app_action key(enum handset_key k, int64_t now)
 
 static void row(int i, struct ui_row *out, void *ctx)
 {
-    static char tag[20];
+    static char tag[32];
     const struct item *it = &items[i];
     if (it->kind == ALL) {
-        *out = (struct ui_row){ .icon = UI_ICON_DELETE, .text = "Clear all" };
+        *out = (struct ui_row){ .icon = UI_ICON_DELETE, .text = T("Clear all") };
         return;
     }
     when_short(tag, sizeof tag, it->n.when, *(const int64_t *)ctx);
@@ -277,7 +278,7 @@ static void draw(int64_t now)
     collect();
     int64_t today = wall_clock(now);
     if (!list.count) {
-        ui_empty(UI_ICON_BELL, "Nothing waiting", "Missed calls, messages and reminders show up here.");
+        ui_empty(UI_ICON_BELL, "Nothing waiting", T("Missed calls, messages and reminders show up here."));
         ui_keys("Back", NULL, NULL);
         return;
     }
@@ -286,4 +287,4 @@ static void draw(int64_t now)
     ui_keys("Back", all ? "Clear" : *items[list.selected].n.tool ? "Open" : NULL, all ? NULL : "Clear");
 }
 
-const struct app notices_app = { .name = "Notices", .open = open_notices, .key = key, .draw = draw };
+const struct app notices_app = { .name = N_("Notices"), .open = open_notices, .key = key, .draw = draw };

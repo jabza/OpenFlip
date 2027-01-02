@@ -26,6 +26,11 @@ const { chromium } = require('playwright');
 
   await page.waitForTimeout(2200); // The start screen
   await page.click('#themes button:nth-child(3)'); // Stands still, so that pictures compare
+  // The first start: another language changes the page, then Wi-Fi, a city and no PIN.
+  const hello = await screen();
+  assert.notEqual(await press('ArrowDown'), hello);
+  assert.equal(await press('ArrowUp'), hello);
+  await press('Enter', 'Enter', 'Enter', 'e', 'Enter');
   const home = await screen();
   const tools = await press('Enter');
   assert.notEqual(tools, home);
@@ -42,12 +47,18 @@ const { chromium } = require('playwright');
   assert.equal(await press('5'), cover, 'The keypad is inside the closed phone');
   assert.equal(await press('f'), tools);
 
-  // Holding volume up switches the torch, also with the phone closed. A short press doesn't.
+  // The envelope key opens Messages.
+  await press('Escape');
+  const before = await screen();
+  assert.notEqual(await press('s'), before);
+  assert.equal(await press('Escape'), before);
+
+  // Holding the side button switches the torch, also with the phone closed. A short press doesn't.
   const torch = () => page.evaluate(() => document.getElementById('state').textContent === 'The torch is on.');
   const hold = async ms => {
-    await page.keyboard.down('+');
+    await page.keyboard.down('t');
     await page.waitForTimeout(ms);
-    await page.keyboard.up('+');
+    await page.keyboard.up('t');
     return torch();
   };
   assert.equal(await hold(100), false);

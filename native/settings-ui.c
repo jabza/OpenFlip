@@ -3,6 +3,7 @@
 #define _POSIX_C_SOURCE 200809L
 #include "brand.h"
 #include "home.h"
+#include "lang.h"
 #include "lock.h"
 #include "networks.h"
 #include "os.h"
@@ -11,9 +12,11 @@
 #include "sim.h"
 #include "tones.h"
 #include "ui.h"
+#include "when.h"
 #include "zone-hint.h"
 #include "zones.h"
 #include <stdio.h>
+#include <stdlib.h>
 #include <string.h>
 #include <time.h>
 
@@ -34,7 +37,15 @@ struct item {
     const char *(*blocked)(void); // why not now, or NULL
     void (*run)(int64_t now);
 };
-struct choice { const char *title; int count; const char *const *names; const int *values; const char *(*name)(int); enum alert sound; };
+struct choice {
+    const char *title;
+    int count;                    // 0 is as many as there are languages
+    const char *const *names;
+    const int *values;
+    const char *(*name)(int);
+    int (*value)(int);
+    enum alert sound;
+};
 struct onoff { bool (*get)(void); void (*set)(bool on); }; // Kept by a service
 struct range { const char *title; enum ui_icon icon; int step, max; const char *unit; enum alert sound; };
 
@@ -75,10 +86,10 @@ static void hush(void)
 
 // --- Values shown at the right ---------------------------------------------
 
-static const char *on_off(bool on) { return on ? "On" : "Off"; }
+static const char *on_off(bool on) { return on ? T("On") : T("Off"); }
 static const char *hotspot_tag(void)
 {
-    return os_hardware.hotspot == DEVICE_STARTING ? "Starting" : os_hardware.hotspot == DEVICE_FAILED ? "Failed" :
+    return os_hardware.hotspot == DEVICE_STARTING ? T("Starting") : os_hardware.hotspot == DEVICE_FAILED ? T("Failed") :
            on_off(radio_on(DEVICE_HOTSPOT));
 }
 static const char *pin_tag(void) { return on_off(lock_enabled()); }
@@ -86,17 +97,16 @@ static const char *zone_tag(void) { return home_zone_city(setting(SET_time_zone)
 static const char *key_tag(enum home_key key)
 {
     const struct tool *t = tool_at(home_key_tool(key));
-    return t ? t->name : "Nothing";
+    return t ? T(t->name) : T("Nothing");
 }
 static const char *up_tag(void) { return key_tag(HOME_UP); }
 static const char *left_tag(void) { return key_tag(HOME_LEFT); }
 static const char *right_tag(void) { return key_tag(HOME_RIGHT); }
-static const char *soft_tag(void) { return key_tag(HOME_SOFT); }
 static const char *battery_tag(void)
 {
-    static char out[24];
-    if (ui_status.battery < 0) return "Unknown";
-    snprintf(out, sizeof out, ui_status.charging ? "%d%%, charging" : "%d%%", ui_status.battery);
+    static char out[40];
+    if (ui_status.battery < 0) return T("Unknown");
+    snprintf(out, sizeof out, ui_status.charging ? T("%d%%, charging") : "%d%%", ui_status.battery);
     return out;
 }
 static const char *clock_tag(void)
@@ -105,7 +115,7 @@ static const char *clock_tag(void)
     clock_text(out, sizeof out, os_now());
     return out;
 }
-static const char *no_password(void) { return *setting_text(TEXT_hotspot_password) ? "" : "None"; }
+static const char *no_password(void) { return *setting_text(TEXT_hotspot_password) ? "" : T("None|password"); }
 
 // The phone service keeps these, so that they hold without the screens too.
 static struct phone_status cell(void)
@@ -134,7 +144,7 @@ static void abroad_set(bool on)
     apn.roaming = on;
     phone_apn_save(&apn);
 }
-static const char *no_service(void) { return cell().known ? NULL : "Not available yet"; }
+static const char *no_service(void) { return cell().known ? NULL : N_("Not available yet"); }
 static bool sharing(void) { return radio_on(DEVICE_HOTSPOT); }
 static void tell_hotspot(void)
 {
@@ -145,39 +155,40 @@ static void share(bool on)
     if (on) tell_hotspot();
     radio_set(DEVICE_HOTSPOT, on);
 }
-static const char *in_flight(void) { return flight() ? "Turn flight mode off first" : no_service(); }
-static const char *no_data(void) { return in_flight() ? in_flight() : data() ? NULL : "Turn mobile data on first"; }
+static const char *in_flight(void) { return flight() ? N_("Turn flight mode off first") : no_service(); }
+static const char *no_data(void) { return in_flight() ? in_flight() : data() ? NULL : N_("Turn mobile data on first"); }
 static const char *no_hotspot(void) { return sharing() ? NULL : no_data() ? no_data() : hardware_missing(); }
 static const char *sim_tag(void)
 {
-    static const char *const names[] = { "No SIM", "Locked", "Ready", "Blocked" };
+    static const char *const names[] = { N_("No SIM"), N_("Locked"), N_("Ready|SIM"), N_("Blocked") };
     struct phone_status s = cell();
-    return s.known && s.sim >= 0 && s.sim < COUNT(names) ? names[s.sim] : "Unknown";
+    return s.known && s.sim >= 0 && s.sim < COUNT(names) ? T(names[s.sim]) : T("Unknown");
 }
-static const char *sim_fine(void) { return sim_locked() ? NULL : "The SIM doesn't ask for a PIN"; }
+static const char *sim_fine(void) { return sim_locked() ? NULL : N_("The SIM doesn't ask for a PIN"); }
 static void unlock_sim(int64_t now) { (void)now; sim_ask(); }
-static const char *no_pin(void) { return lock_enabled() ? NULL : "Set a PIN first"; }
-static const char *automatic(void) { return setting(SET_time_auto) ? "Turn automatic time off first" : NULL; }
-static const char *not_matrix(void) { return setting(SET_theme) == UI_MATRIX ? NULL : "Only in the Matrix theme"; }
+static const char *not_english(void) { return strcmp(lang_code(), "en") ? N_("Only in English so far") : NULL; }
+static const char *no_pin(void) { return lock_enabled() ? NULL : N_("Set a PIN first"); }
+static const char *automatic(void) { return setting(SET_time_auto) ? N_("Turn automatic time off first") : NULL; }
+static const char *not_matrix(void) { return setting(SET_theme) == UI_MATRIX ? NULL : N_("Only in the Matrix theme"); }
 
 // --- Updates -----------------------------------------------------------------
 
 static const char *update_tag(void)
 {
-    static char out[23];
+    static char out[UPDATE_LABEL];
     update_label(&os_update, out);
     return out;
 }
-static const char *system_tag(void) { return os_update.state == UPDATE_READY ? "Update ready" : ""; }
+static const char *system_tag(void) { return os_update.state == UPDATE_READY ? T("Update ready") : ""; }
 static bool update_auto(void) { return os_update.automatic; }
 static void update_auto_set(bool on) { os_update_send(on ? UPDATE_AUTOMATIC_ON : UPDATE_AUTOMATIC_OFF); }
-static const char *no_updates(void) { return os_update.known && os_update_send ? NULL : "Not available yet"; }
+static const char *no_updates(void) { return os_update.known && os_update_send ? NULL : N_("Not available yet"); }
 // What OK does on the row.
 static const char *update_key(void)
 {
     enum update_request action = update_action(&os_update);
-    return no_updates() ? NULL : action == UPDATE_CHECK ? "Check" : action == UPDATE_INSTALL ? "Download" :
-           action == UPDATE_RESTART ? "Restart" : NULL;
+    return no_updates() ? NULL : action == UPDATE_CHECK ? N_("Check") : action == UPDATE_INSTALL ? N_("Download") :
+           action == UPDATE_RESTART ? N_("Restart") : NULL;
 }
 
 // --- PIN -------------------------------------------------------------------
@@ -210,7 +221,7 @@ static bool pin_key(enum handset_key key, int64_t now)
     pin.wrong = NULL;
     if (pin.step == PIN_OLD) {
         enum lock_answer answer = lock_try(pin.digits, now);
-        if (answer != LOCK_RIGHT) pin.wrong = answer == LOCK_WAIT ? "Too many tries. Wait a little." : "Wrong PIN";
+        if (answer != LOCK_RIGHT) pin.wrong = answer == LOCK_WAIT ? N_("Too many tries. Wait a little.") : N_("Wrong PIN");
         else if (pin.want == PIN_REMOVE) {
             lock_clear();
             memset(&pin, 0, sizeof pin);
@@ -222,7 +233,7 @@ static bool pin_key(enum handset_key key, int64_t now)
         strcpy(pin.first, pin.digits);
         pin.step = PIN_AGAIN;
     } else if (strcmp(pin.first, pin.digits)) {
-        pin.wrong = "Those were different. Start again.";
+        pin.wrong = N_("Those were different. Start again.");
         pin.step = PIN_NEW;
     } else {
         say(lock_set(pin.digits) ? "PIN set" : "The PIN could not be saved", now);
@@ -236,13 +247,13 @@ static bool pin_key(enum handset_key key, int64_t now)
 
 static void pin_draw(void)
 {
-    static const char *const ask[] = { "Your PIN now", "New PIN", "New PIN again" };
+    static const char *const ask[] = { N_("Your PIN now"), N_("New PIN"), N_("New PIN again") };
     int n = (int)strlen(pin.digits);
     ui_icon((UI_W - 36)/2, 64, UI_L, UI_ICON_LOCK, UI_ACCENT);
-    ui_text(0, 120, UI_W, UI_CENTRE, UI_BOLD, UI_INK, ask[pin.step]);
+    ui_text(0, 120, UI_W, UI_CENTRE, UI_BOLD, UI_INK, T(ask[pin.step]));
     ui_dots(158, n, n > PIN_MIN ? n : PIN_MIN);
     ui_para(UI_PAD*2, 194, UI_W - UI_PAD*4, UI_CENTRE, UI_SMALL, pin.wrong ? UI_ALERT : UI_MUTED,
-            pin.wrong ? pin.wrong : pin.step == PIN_NEW ? "4 to 8 digits. There is no way in without it." : NULL);
+            pin.wrong ? T(pin.wrong) : pin.step == PIN_NEW ? T("4 to 8 digits. There is no way in without it.") : NULL);
     ui_keys("Cancel", n >= PIN_MIN ? "Next" : NULL, n ? "Delete" : NULL);
 }
 
@@ -303,17 +314,15 @@ static bool clock_key(enum handset_key key, int64_t now)
 
 static void clock_draw(void)
 {
-    static const char *const month[] = { "Jan", "Feb", "Mar", "Apr", "May", "Jun", "Jul", "Aug", "Sep", "Oct", "Nov", "Dec" };
     static const short left[] = { 62, 126, 24, 86, 150 }, width[] = { 52, 52, 48, 50, 66 }, y[] = { 84, 84, 158, 158, 158 };
     char part[16];
     for (int i = 0; i < 5; ++i) {
-        if (i == 3) snprintf(part, sizeof part, "%s", month[set.tm_mon]);
+        if (i == 3) snprintf(part, sizeof part, "%s", when_month(set.tm_mon));
         else snprintf(part, sizeof part, i == 4 ? "%d" : "%02d", *fields[i] + (i == 4 ? 1900 : 0));
         if (i == field) ui_select(left[i], y[i], width[i], 40);
         ui_text(left[i], y[i] + (40 - ui_height(UI_BOLD))/2, width[i], UI_CENTRE, UI_BOLD, i == field ? UI_ON_SELECT : UI_INK, part);
     }
     ui_text(114, 84 + (40 - ui_height(UI_BOLD))/2, 12, UI_CENTRE, UI_BOLD, UI_INK, ":");
-    ui_text(0, 226, UI_W, UI_CENTRE, UI_SMALL, UI_MUTED, "Type it, or use Up and Down");
     ui_keys("Cancel", "Save", NULL);
 }
 
@@ -352,10 +361,10 @@ static void code_draw(void)
 // --- Confirmations ---------------------------------------------------------
 
 static const struct question { enum ui_icon icon; const char *ask, *detail, *yes; enum os_power power; bool update; } questions[] = {
-    { UI_ICON_RESTART, "Restart the phone?", "It takes about half a minute.", "Restart", OS_RESTART, false },
-    { UI_ICON_POWER, "Power off?", "Calls, messages and alarms stop until you turn it on again.", "Power off", OS_POWER_OFF, false },
-    { UI_ICON_WARNING, "Erase everything?", "Contacts, messages, notes, sign-ins and settings are deleted. This can't be undone.", "Erase", OS_ERASE, false },
-    { UI_ICON_UPDATE, "Restart to update?", "It takes about a minute. If the new version doesn't start, the old one comes back.", "Restart", OS_STAY_ON, true },
+    { UI_ICON_RESTART, N_("Restart the phone?"), N_("It takes about half a minute."), N_("Restart"), OS_RESTART, false },
+    { UI_ICON_POWER, N_("Power off?"), N_("Calls, messages and alarms stop until you turn it on again."), N_("Power off"), OS_POWER_OFF, false },
+    { UI_ICON_WARNING, N_("Erase everything?"), N_("Contacts, messages, notes, sign-ins and settings are deleted. This can't be undone."), N_("Erase"), OS_ERASE, false },
+    { UI_ICON_UPDATE, N_("Restart to update?"), N_("It takes about a minute. If the new version doesn't start, the old one comes back."), N_("Restart"), OS_STAY_ON, true },
 };
 static const struct question *question;
 static void restart(int64_t now) { (void)now; question = &questions[0]; go(P_CONFIRM, NULL); }
@@ -364,137 +373,141 @@ static void erase(int64_t now) { (void)now; question = &questions[2]; go(P_CONFI
 
 // --- Tables ----------------------------------------------------------------
 
-static const char *const profiles[] = { "Sound", "Vibrate only", "Silent" };
+static const char *const profiles[] = { N_("Sound"), N_("Vibrate only"), N_("Silent") };
 static const char *const themes[] = { "Matrix", "One Bit", "Minimal" };
-static const char *const screen_names[] = { "15 seconds", "30 seconds", "1 minute", "2 minutes", "5 minutes" };
+static const char *const screen_names[] = { N_("15 seconds"), N_("30 seconds"), N_("1 minute"), N_("2 minutes"), N_("5 minutes") };
 static const int screen_values[] = { 15, 30, 60, 120, 300 };
-static const char *const cover_names[] = { "3 seconds", "6 seconds", "10 seconds", "20 seconds" };
+static const char *const cover_names[] = { N_("3 seconds"), N_("6 seconds"), N_("10 seconds"), N_("20 seconds") };
 static const int cover_values[] = { 3, 6, 10, 20 };
-static const char *const after_names[] = { "At once", "After 1 minute", "After 5 minutes", "After 15 minutes" };
-static const struct choice profile = { .title = "Profile", .count = 3, .names = profiles, .sound = ALERT_MESSAGE };
-static const struct choice theme = { .title = "Theme", .count = UI_THEMES, .names = themes };
-static const struct choice screen = { .title = "Screen off", .count = 5, .names = screen_names, .values = screen_values };
-static const struct choice cover = { .title = "Outside clock", .count = 4, .names = cover_names, .values = cover_values };
-static const struct choice after = { .title = "Auto-lock", .count = 4, .names = after_names };
-static const struct choice ring_tone = { .title = "Ringtone", .count = RING_TONES, .name = ring_tone_name, .sound = ALERT_RING };
-static const struct choice message_tone = { .title = "Message tone", .count = MESSAGE_TONES, .name = message_tone_name, .sound = ALERT_MESSAGE };
-static const struct choice alarm_tone = { .title = "Alarm tone", .count = ALARM_TONES, .name = alarm_tone_name, .sound = ALERT_ALARM };
-static const struct range ring_volume = { "Ring volume", UI_ICON_VOLUME, 10, 100, "%", ALERT_RING };
-static const struct range alarm_volume = { "Alarm volume", UI_ICON_ALARM, 10, 100, "%", ALERT_ALARM };
-static const struct range media_volume = { "Media volume", UI_ICON_SPOTIFY, 10, 100, "%", ALERT_NONE };
-static const struct range brightness = { "Brightness", UI_ICON_BRIGHTNESS, 1, 14, "", ALERT_NONE };
+static const char *const after_names[] = { N_("At once"), N_("After 1 minute"), N_("After 5 minutes"), N_("After 15 minutes") };
+static const struct choice profile = { .title = N_("Profile"), .count = 3, .names = profiles, .sound = ALERT_MESSAGE };
+static const struct choice theme = { .title = N_("Theme"), .count = UI_THEMES, .names = themes };
+static const struct choice language = { .title = N_("Language"), .name = lang_name, .value = lang_number };
+static const struct choice screen = { .title = N_("Screen off"), .count = 5, .names = screen_names, .values = screen_values };
+static const struct choice cover = { .title = N_("Outside clock"), .count = 4, .names = cover_names, .values = cover_values };
+static const struct choice after = { .title = N_("Auto-lock"), .count = 4, .names = after_names };
+static const struct choice ring_tone = { .title = N_("Ringtone"), .count = RING_TONES, .name = ring_tone_name, .sound = ALERT_RING };
+static const struct choice message_tone = { .title = N_("Message tone"), .count = MESSAGE_TONES, .name = message_tone_name, .sound = ALERT_MESSAGE };
+static const struct choice alarm_tone = { .title = N_("Alarm tone"), .count = ALARM_TONES, .name = alarm_tone_name, .sound = ALERT_ALARM };
+static const struct range ring_volume = { N_("Ring volume"), UI_ICON_VOLUME, 10, 100, "%", ALERT_RING };
+static const struct range alarm_volume = { N_("Alarm volume"), UI_ICON_ALARM, 10, 100, "%", ALERT_ALARM };
+static const struct range media_volume = { N_("Media volume"), UI_ICON_SPOTIFY, 10, 100, "%", ALERT_NONE };
+static const struct range brightness = { N_("Brightness"), UI_ICON_BRIGHTNESS, 1, 14, "", ALERT_NONE };
 
 static const struct onoff flight_switch = { flight, flight_set }, data_switch = { data, phone_data };
 static const struct onoff abroad_switch = { abroad, abroad_set }, share_switch = { sharing, share }, auto_switch = { update_auto, update_auto_set };
 
 #define NO_ICON .icon = UI_ICON_NONE
 static const struct item root[] = {
-    { OPEN, "Network", P_NETWORK, UI_ICON_WIFI, NULL, NULL, NULL, NULL },
-    { OPEN, "Sound", P_SOUND, UI_ICON_VOLUME, NULL, NULL, NULL, NULL },
-    { OPEN, "Display", P_DISPLAY, UI_ICON_BRIGHTNESS, NULL, NULL, NULL, NULL },
-    { OPEN, "Keys", P_KEYS, UI_ICON_SHORTCUT, NULL, NULL, NULL, NULL },
-    { OPEN, "Lock", P_LOCK, UI_ICON_LOCK, NULL, NULL, NULL, NULL },
-    { OPEN, "Time", P_TIME, UI_ICON_CLOCK, NULL, NULL, NULL, NULL },
-    { OPEN, "System", P_SYSTEM, UI_ICON_INFO, NULL, system_tag, NULL, NULL },
+    { OPEN, N_("Network"), P_NETWORK, UI_ICON_WIFI, NULL, NULL, NULL, NULL },
+    { OPEN, N_("Sound"), P_SOUND, UI_ICON_VOLUME, NULL, NULL, NULL, NULL },
+    { OPEN, N_("Display"), P_DISPLAY, UI_ICON_BRIGHTNESS, NULL, NULL, NULL, NULL },
+    { OPEN, N_("Keys"), P_KEYS, UI_ICON_SHORTCUT, NULL, NULL, NULL, NULL },
+    { OPEN, N_("Lock"), P_LOCK, UI_ICON_LOCK, NULL, NULL, NULL, NULL },
+    { OPEN, N_("Time"), P_TIME, UI_ICON_CLOCK, NULL, NULL, NULL, NULL },
+    { CHOICE, N_("Language"), SET_language, UI_ICON_LANGUAGE, &language, NULL, NULL, NULL },
+    { OPEN, N_("System"), P_SYSTEM, UI_ICON_INFO, NULL, system_tag, NULL, NULL },
 };
 static const struct item network[] = {
-    { .text = "Wi-Fi", .kind = TO_APP, .id = 0, NO_ICON, .more = &wifi_app, .tag = wifi_tag },
-    { .text = "Mobile data", .kind = SWITCH, .id = 0, NO_ICON, .more = &data_switch, .blocked = in_flight },
-    { .text = "Data abroad", .kind = SWITCH, .id = 0, NO_ICON, .more = &abroad_switch, .blocked = no_data },
-    { .text = "Hotspot", .kind = OPEN, .id = P_HOTSPOT, NO_ICON, .tag = hotspot_tag },
-    { .text = "Bluetooth", .kind = TO_APP, .id = 0, NO_ICON, .more = &bluetooth_app, .tag = bluetooth_tag },
-    { .text = "VPN", .kind = TO_APP, .id = 0, NO_ICON, .more = &vpn_app, .tag = vpn_tag },
-    { .text = "Flight mode", .kind = SWITCH, .id = 0, NO_ICON, .more = &flight_switch, .blocked = no_service },
-    { .text = "SIM", .kind = DO, .id = 0, NO_ICON, .run = unlock_sim, .tag = sim_tag, .blocked = sim_fine },
+    { .text = N_("Wi-Fi"), .kind = TO_APP, .id = 0, NO_ICON, .more = &wifi_app, .tag = wifi_tag },
+    { .text = N_("Mobile data"), .kind = SWITCH, .id = 0, NO_ICON, .more = &data_switch, .blocked = in_flight },
+    { .text = N_("Data abroad"), .kind = SWITCH, .id = 0, NO_ICON, .more = &abroad_switch, .blocked = no_data },
+    { .text = N_("Hotspot"), .kind = OPEN, .id = P_HOTSPOT, NO_ICON, .tag = hotspot_tag },
+    { .text = N_("Bluetooth"), .kind = TO_APP, .id = 0, NO_ICON, .more = &bluetooth_app, .tag = bluetooth_tag },
+    { .text = N_("VPN"), .kind = TO_APP, .id = 0, NO_ICON, .more = &vpn_app, .tag = vpn_tag },
+    { .text = N_("Flight mode"), .kind = SWITCH, .id = 0, NO_ICON, .more = &flight_switch, .blocked = no_service },
+    { .text = N_("SIM"), .kind = DO, .id = 0, NO_ICON, .run = unlock_sim, .tag = sim_tag, .blocked = sim_fine },
 };
 static const struct item hotspot[] = {
-    { .text = "Hotspot", .kind = SWITCH, .id = 0, NO_ICON, .more = &share_switch, .blocked = no_hotspot },
-    { .text = "Name", .kind = TEXT, .id = TEXT_hotspot_name, NO_ICON },
-    { .text = "Password", .kind = TEXT, .id = TEXT_hotspot_password, NO_ICON, .tag = no_password },
-    { .text = "Show join code", .kind = OPEN, .id = P_CODE, NO_ICON },
+    { .text = N_("Hotspot"), .kind = SWITCH, .id = 0, NO_ICON, .more = &share_switch, .blocked = no_hotspot },
+    { .text = N_("Name"), .kind = TEXT, .id = TEXT_hotspot_name, NO_ICON },
+    { .text = N_("Password"), .kind = TEXT, .id = TEXT_hotspot_password, NO_ICON, .tag = no_password },
+    { .text = N_("Show join code"), .kind = OPEN, .id = P_CODE, NO_ICON },
 };
 static const struct item sound[] = {
-    { .text = "Profile", .kind = CHOICE, .id = SET_profile, NO_ICON, .more = &profile },
-    { .text = "Ring volume", .kind = LEVEL, .id = SET_ring_volume, NO_ICON, .more = &ring_volume },
-    { .text = "Ringtone", .kind = CHOICE, .id = SET_ring_tone, NO_ICON, .more = &ring_tone },
-    { .text = "Message tone", .kind = CHOICE, .id = SET_message_tone, NO_ICON, .more = &message_tone },
-    { .text = "Alarm volume", .kind = LEVEL, .id = SET_alarm_volume, NO_ICON, .more = &alarm_volume },
-    { .text = "Alarm tone", .kind = CHOICE, .id = SET_alarm_tone, NO_ICON, .more = &alarm_tone },
-    { .text = "Media volume", .kind = LEVEL, .id = SET_media_volume, NO_ICON, .more = &media_volume },
-    { .text = "Vibrate too", .kind = TOGGLE, .id = SET_vibrate, NO_ICON },
-    { .text = "Key tones", .kind = TOGGLE, .id = SET_key_tones, NO_ICON },
+    { .text = N_("Profile"), .kind = CHOICE, .id = SET_profile, NO_ICON, .more = &profile },
+    { .text = N_("Ring volume"), .kind = LEVEL, .id = SET_ring_volume, NO_ICON, .more = &ring_volume },
+    { .text = N_("Ringtone"), .kind = CHOICE, .id = SET_ring_tone, NO_ICON, .more = &ring_tone },
+    { .text = N_("Message tone"), .kind = CHOICE, .id = SET_message_tone, NO_ICON, .more = &message_tone },
+    { .text = N_("Alarm volume"), .kind = LEVEL, .id = SET_alarm_volume, NO_ICON, .more = &alarm_volume },
+    { .text = N_("Alarm tone"), .kind = CHOICE, .id = SET_alarm_tone, NO_ICON, .more = &alarm_tone },
+    { .text = N_("Media volume"), .kind = LEVEL, .id = SET_media_volume, NO_ICON, .more = &media_volume },
+    { .text = N_("Vibrate too"), .kind = TOGGLE, .id = SET_vibrate, NO_ICON },
+    { .text = N_("Key tones"), .kind = TOGGLE, .id = SET_key_tones, NO_ICON },
 };
 static const struct item display[] = {
-    { .text = "Theme", .kind = CHOICE, .id = SET_theme, NO_ICON, .more = &theme },
-    { .text = "Large text", .kind = TOGGLE, .id = SET_large_text, NO_ICON },
-    { .text = "Matrix rain", .kind = TOGGLE, .id = SET_rain, NO_ICON, .blocked = not_matrix },
-    { .text = "Brightness", .kind = LEVEL, .id = SET_brightness, NO_ICON, .more = &brightness },
-    { .text = "Keypad light", .kind = TOGGLE, .id = SET_keypad_light, NO_ICON },
-    { .text = "Screen off", .kind = CHOICE, .id = SET_screen_off, NO_ICON, .more = &screen },
-    { .text = "Outside clock", .kind = CHOICE, .id = SET_cover_seconds, NO_ICON, .more = &cover },
+    { .text = N_("Theme"), .kind = CHOICE, .id = SET_theme, NO_ICON, .more = &theme },
+    { .text = N_("Large text"), .kind = TOGGLE, .id = SET_large_text, NO_ICON },
+    { .text = N_("Matrix rain"), .kind = TOGGLE, .id = SET_rain, NO_ICON, .blocked = not_matrix },
+    { .text = N_("Brightness"), .kind = LEVEL, .id = SET_brightness, NO_ICON, .more = &brightness },
+    { .text = N_("Keypad light"), .kind = TOGGLE, .id = SET_keypad_light, NO_ICON },
+    { .text = N_("Screen off"), .kind = CHOICE, .id = SET_screen_off, NO_ICON, .more = &screen },
+    { .text = N_("Outside clock"), .kind = CHOICE, .id = SET_cover_seconds, NO_ICON, .more = &cover },
 };
 static const struct item home_keys[] = {
-    { .text = "Up", .kind = OPEN, .id = P_TOOL, NO_ICON, .tag = up_tag },
-    { .text = "Left", .kind = OPEN, .id = P_TOOL, NO_ICON, .tag = left_tag },
-    { .text = "Right", .kind = OPEN, .id = P_TOOL, NO_ICON, .tag = right_tag },
-    { .text = "Right softkey", .kind = OPEN, .id = P_TOOL, NO_ICON, .tag = soft_tag },
-    { .text = "Word prediction", .kind = TOGGLE, .id = SET_predict, NO_ICON },
+    { .text = N_("Up"), .kind = OPEN, .id = P_TOOL, NO_ICON, .tag = up_tag },
+    { .text = N_("Left"), .kind = OPEN, .id = P_TOOL, NO_ICON, .tag = left_tag },
+    { .text = N_("Right"), .kind = OPEN, .id = P_TOOL, NO_ICON, .tag = right_tag },
+    { .text = N_("Word prediction"), .kind = TOGGLE, .id = SET_predict, NO_ICON, .blocked = not_english },
 };
 static const struct item lock_off[] = {
-    { .text = "Set a PIN", .kind = DO, .id = 0, NO_ICON, .run = pin_change, .tag = pin_tag },
-    { .text = "Auto-lock", .kind = CHOICE, .id = SET_lock_after, NO_ICON, .more = &after, .blocked = no_pin },
-    { .text = "Show alerts", .kind = TOGGLE, .id = SET_lock_notices, NO_ICON, .blocked = no_pin },
-    { .text = "Names outside", .kind = TOGGLE, .id = SET_cover_names, NO_ICON },
+    { .text = N_("Set a PIN"), .kind = DO, .id = 0, NO_ICON, .run = pin_change, .tag = pin_tag },
+    { .text = N_("Auto-lock"), .kind = CHOICE, .id = SET_lock_after, NO_ICON, .more = &after, .blocked = no_pin },
+    { .text = N_("Show alerts"), .kind = TOGGLE, .id = SET_lock_notices, NO_ICON, .blocked = no_pin },
+    { .text = N_("Names outside"), .kind = TOGGLE, .id = SET_cover_names, NO_ICON },
 };
 static const struct item lock_on[] = {
-    { .text = "Change PIN", .kind = DO, .id = 0, NO_ICON, .run = pin_change },
-    { .text = "Auto-lock", .kind = CHOICE, .id = SET_lock_after, NO_ICON, .more = &after },
-    { .text = "Show alerts", .kind = TOGGLE, .id = SET_lock_notices, NO_ICON },
-    { .text = "Names outside", .kind = TOGGLE, .id = SET_cover_names, NO_ICON },
-    { .text = "Remove PIN", .kind = DO, .id = 0, NO_ICON, .run = pin_remove },
+    { .text = N_("Change PIN"), .kind = DO, .id = 0, NO_ICON, .run = pin_change },
+    { .text = N_("Auto-lock"), .kind = CHOICE, .id = SET_lock_after, NO_ICON, .more = &after },
+    { .text = N_("Show alerts"), .kind = TOGGLE, .id = SET_lock_notices, NO_ICON },
+    { .text = N_("Names outside"), .kind = TOGGLE, .id = SET_cover_names, NO_ICON },
+    { .text = N_("Remove PIN"), .kind = DO, .id = 0, NO_ICON, .run = pin_remove },
 };
 static const struct item times[] = {
-    { .text = "Automatic", .kind = TOGGLE, .id = SET_time_auto, NO_ICON },
-    { .text = "City", .kind = OPEN, .id = P_ZONE, NO_ICON, .tag = zone_tag },
-    { .text = "12-hour clock", .kind = TOGGLE, .id = SET_clock_12h, NO_ICON },
-    { .text = "Set clock", .kind = DO, .id = 0, NO_ICON, .run = clock_begin, .tag = clock_tag, .blocked = automatic },
+    { .text = N_("Automatic"), .kind = TOGGLE, .id = SET_time_auto, NO_ICON },
+    { .text = N_("City"), .kind = OPEN, .id = P_ZONE, NO_ICON, .tag = zone_tag },
+    { .text = N_("12-hour clock"), .kind = TOGGLE, .id = SET_clock_12h, NO_ICON },
+    { .text = N_("Set clock"), .kind = DO, .id = 0, NO_ICON, .run = clock_begin, .tag = clock_tag, .blocked = automatic },
 };
 static const struct item system_[] = {
-    { .text = "Battery", .kind = INFO, .id = 0, NO_ICON, .tag = battery_tag },
-    { .text = "Update", .kind = UPDATE_NOW, .id = 0, NO_ICON, .tag = update_tag, .blocked = no_updates },
-    { .text = "Auto-update", .kind = SWITCH, .id = 0, NO_ICON, .more = &auto_switch, .blocked = no_updates },
-    { .text = "About", .kind = OPEN, .id = P_ABOUT, NO_ICON },
-    { .text = "Restart", .kind = DO, .id = 0, NO_ICON, .run = restart },
-    { .text = "Power off", .kind = DO, .id = 0, NO_ICON, .run = power_off },
-    { .text = "Erase everything", .kind = DO, .id = 0, NO_ICON, .run = erase },
+    { .text = N_("Battery"), .kind = INFO, .id = 0, NO_ICON, .tag = battery_tag },
+    { .text = N_("Update"), .kind = UPDATE_NOW, .id = 0, NO_ICON, .tag = update_tag, .blocked = no_updates },
+    { .text = N_("Auto-update"), .kind = SWITCH, .id = 0, NO_ICON, .more = &auto_switch, .blocked = no_updates },
+    { .text = N_("About"), .kind = OPEN, .id = P_ABOUT, NO_ICON },
+    { .text = N_("Restart"), .kind = DO, .id = 0, NO_ICON, .run = restart },
+    { .text = N_("Power off"), .kind = DO, .id = 0, NO_ICON, .run = power_off },
+    { .text = N_("Erase everything"), .kind = DO, .id = 0, NO_ICON, .run = erase },
 };
 static const struct table { const char *title; const struct item *items; int count; } tables[P_TABLES] = {
-    [P_ROOT] = { "Settings", root, COUNT(root) },
-    [P_NETWORK] = { "Network", network, COUNT(network) },
-    [P_SOUND] = { "Sound", sound, COUNT(sound) },
-    [P_DISPLAY] = { "Display", display, COUNT(display) },
-    [P_KEYS] = { "Keys", home_keys, COUNT(home_keys) },
-    [P_LOCK] = { "Lock", lock_off, COUNT(lock_off) },
-    [P_TIME] = { "Time", times, COUNT(times) },
-    [P_SYSTEM] = { "System", system_, COUNT(system_) },
-    [P_HOTSPOT] = { "Hotspot", hotspot, COUNT(hotspot) },
+    [P_ROOT] = { N_("Settings"), root, COUNT(root) },
+    [P_NETWORK] = { N_("Network"), network, COUNT(network) },
+    [P_SOUND] = { N_("Sound"), sound, COUNT(sound) },
+    [P_DISPLAY] = { N_("Display"), display, COUNT(display) },
+    [P_KEYS] = { N_("Keys"), home_keys, COUNT(home_keys) },
+    [P_LOCK] = { N_("Lock"), lock_off, COUNT(lock_off) },
+    [P_TIME] = { N_("Time"), times, COUNT(times) },
+    [P_SYSTEM] = { N_("System"), system_, COUNT(system_) },
+    [P_HOTSPOT] = { N_("Hotspot"), hotspot, COUNT(hotspot) },
 };
 
 static struct table table_of(enum page_id page)
 {
-    if (page == P_LOCK && lock_enabled()) return (struct table){ "Lock", lock_on, COUNT(lock_on) };
+    if (page == P_LOCK && lock_enabled()) return (struct table){ N_("Lock"), lock_on, COUNT(lock_on) };
     return tables[page];
 }
 
 // --- Choices ---------------------------------------------------------------
 
 static const char *choice_name(const struct choice *c, int i) { return c->name ? c->name(i) : c->names[i]; }
-static int choice_value(const struct choice *c, int i) { return c->values ? c->values[i] : i; }
+static int choice_count(const struct choice *c) { return c->count ? c->count : lang_count(); }
+static int choice_value(const struct choice *c, int i) { return c->values ? c->values[i] : c->value ? c->value(i) : i; }
 static int choice_index(const struct choice *c, int value)
 {
     int best = 0;
-    for (int i = 0; i < c->count; ++i)
-        if (choice_value(c, i) <= value) best = i;
+    for (int i = 0; i < choice_count(c); ++i) {
+        if (choice_value(c, i) == value) return i;
+        if (choice_value(c, i) < value) best = i;
+    }
     return best;
 }
 
@@ -502,11 +515,11 @@ static void item_row(int i, struct ui_row *out, void *ctx)
 {
     const struct item *item = &((const struct table *)ctx)->items[i];
     out->icon = item->icon;
-    out->text = item->text;
+    out->text = T(item->text);
     out->dim = item->blocked && item->blocked();
     if (item->kind == TOGGLE) out->mark = setting(item->id) ? UI_ON : UI_OFF;
     else if (item->kind == SWITCH) out->mark = ((const struct onoff *)item->more)->get() ? UI_ON : UI_OFF;
-    else if (item->kind == CHOICE) out->tag = choice_name(item->more, choice_index(item->more, setting(item->id)));
+    else if (item->kind == CHOICE) out->tag = T(choice_name(item->more, choice_index(item->more, setting(item->id))));
     else if (item->kind == TEXT) out->tag = setting_text(item->id);
     else if (item->kind == LEVEL) {
         out->level = setting(item->id);
@@ -517,24 +530,44 @@ static void item_row(int i, struct ui_row *out, void *ctx)
 static void choice_row(int i, struct ui_row *out, void *ctx)
 {
     const struct item *item = ctx;
-    out->text = choice_name(item->more, i);
+    out->text = T(choice_name(item->more, i));
     out->mark = choice_index(item->more, here()->before) == i ? UI_CHOSEN : UI_NOT_CHOSEN;
+}
+
+// Cities have other names in other languages, and so another order.
+static unsigned char by_name[COUNT(zones)];
+static const struct zone *zone_at(int i) { return &zones[by_name[i]]; }
+
+static int zone_order(const void *a, const void *b)
+{
+    return phone_name_order(T(zones[*(const unsigned char *)a].city), T(zones[*(const unsigned char *)b].city));
 }
 
 static void zone_row(int i, struct ui_row *out, void *ctx)
 {
     (void)ctx;
-    out->text = zones[i].city;
-    out->mark = zones[i].id == setting(SET_time_zone) ? UI_CHOSEN : UI_NOT_CHOSEN;
-    if (zones[i].id == here()->before) out->tag = "Suggested";
+    out->text = T(zone_at(i)->city);
+    out->mark = zone_at(i)->id == setting(SET_time_zone) ? UI_CHOSEN : UI_NOT_CHOSEN;
+    if (zone_at(i)->id == here()->before) out->tag = T("Suggested");
 }
 
 static void tool_row(int i, struct ui_row *out, void *ctx)
 {
     (void)ctx;
     const struct tool *t = tool_at(i);
-    out->text = t ? t->name : "Nothing";
+    out->text = T(t ? t->name : N_("Nothing"));
     out->mark = home_key_tool(here()->before) == (t ? i : -1) ? UI_CHOSEN : UI_NOT_CHOSEN;
+}
+
+static void zone_begin(const struct item *item)
+{
+    // Begin at the city that the mobile network suggests, if it does.
+    go(P_ZONE, item);
+    for (int i = 0; i < COUNT(zones); ++i) by_name[i] = (unsigned char)i;
+    qsort(by_name, COUNT(zones), sizeof *by_name, zone_order);
+    int hint = here()->before = phone_zone_hint();
+    for (int i = 0; i < COUNT(zones); ++i)
+        if (zone_at(i)->id == (hint < 0 ? setting(SET_time_zone) : hint)) here()->list.selected = i;
 }
 
 static void open_item(const struct item *item, int64_t now)
@@ -580,13 +613,11 @@ static void open_item(const struct item *item, int64_t now)
         break;
     case OPEN:
         if (item->id == P_HOTSPOT) hotspot_begin();
-        go(item->id, item);
         if (item->id == P_ZONE) {
-            // Begin at the city that the mobile network suggests, if it does.
-            int hint = here()->before = phone_zone_hint();
-            for (int i = 0; i < COUNT(zones); ++i)
-                if (zones[i].id == (hint < 0 ? setting(SET_time_zone) : hint)) here()->list.selected = i;
+            zone_begin(item);
+            break;
         }
+        go(item->id, item);
         if (item->id == P_TOOL) {
             here()->before = index;
             int tool = home_key_tool(index);
@@ -621,10 +652,10 @@ static bool text_key(const struct item *item, enum handset_key key, int64_t now)
     if (edit == UI_EDIT_DONE) {
         size_t n = strlen(text);
         bool password = item->id == TEXT_hotspot_password;
-        if (password && n < 8) editor.error = "At least 8 letters or digits";
+        if (password && n < 8) editor.error = N_("At least 8 letters or digits");
         else if (password && strspn(text, " !\"#$%&'()*+,-./0123456789:;<=>?@ABCDEFGHIJKLMNOPQRSTUVWXYZ[\\]^_`abcdefghijklmnopqrstuvwxyz{|}~") != n)
-            editor.error = "Only plain letters and signs";
-        else if (!n) editor.error = "Give it a name";
+            editor.error = N_("Only plain letters and signs");
+        else if (!n) editor.error = N_("Give it a name");
         else {
             setting_text_set(item->id, text);
             tell_hotspot();
@@ -637,15 +668,17 @@ static bool text_key(const struct item *item, enum handset_key key, int64_t now)
 // A digit jumps to the next city that starts with one of its letters.
 static bool zone_jump(enum handset_key key)
 {
-    static const char *const letters[] = { "ABC", "DEF", "GHI", "JKL", "MNO", "PQRS", "TUV", "WXYZ" };
     if (key < HS_DIGIT_2 || key > HS_DIGIT_9) return false;
     struct ui_list *list = &here()->list;
+    int last = phone_letter(T(zone_at(list->selected)->city));
     for (int i = 1; i <= COUNT(zones); ++i) {
         int at = (list->selected + i) % COUNT(zones);
-        char last = zones[(at + COUNT(zones) - 1) % COUNT(zones)].city[0];
-        if (!strchr(letters[key - HS_DIGIT_2], zones[at].city[0]) || last == zones[at].city[0]) continue;
-        list->selected = at;
-        return true;
+        int first = phone_letter(T(zone_at(at)->city));
+        if (first != last && phone_letter_key(first) == '0' + (int)(key - HS_DIGIT_0)) {
+            list->selected = at;
+            return true;
+        }
+        last = first;
     }
     return false;
 }
@@ -662,7 +695,7 @@ static bool page_key(enum handset_key key, int64_t now)
     case P_TEXT: return text_key(p->item, key, now);
     case P_CHOICE: {
         const struct choice *c = p->item->more;
-        list->count = c->count;
+        list->count = choice_count(c);
         // Show or play the choice at once. Back returns to the old one.
         if (ui_list_key(list, key)) {
             setting_set(p->item->id, choice_value(c, list->selected));
@@ -677,7 +710,7 @@ static bool page_key(enum handset_key key, int64_t now)
     case P_ZONE:
         list->count = COUNT(zones);
         if (ui_list_key(list, key) || zone_jump(key)) return true;
-        if (open) setting_set(SET_time_zone, zones[list->selected].id);
+        if (open) setting_set(SET_time_zone, zone_at(list->selected)->id);
         break;
     case P_TOOL:
         list->count = tool_count() + 1;
@@ -716,18 +749,23 @@ static enum app_action key(enum handset_key k, int64_t now)
 
 static void about_draw(void)
 {
-    const struct phone *s = os_phone();
-    struct power_display d = power_format(&s->power);
-    static const char *const network_state[] = { "Not registered", "Home network", "Searching", "Refused", "Unknown", "Roaming" };
+    const struct power_snapshot *p = &os_phone()->power;
+    static const char *const network_state[] = {
+        N_("Not registered"), N_("Home network"), N_("Searching"), N_("Refused"), N_("Unknown"), N_("Roaming")
+    };
     struct phone_status c = cell();
+    char level[16] = "", volts[16] = "";
+    if (ui_status.battery >= 0) snprintf(level, sizeof level, "%d%%  ", ui_status.battery);
+    if (p->voltage_uv > 0) snprintf(volts, sizeof volts, "%d%c%02d V", p->voltage_uv / 1000000, *T(".|decimal point"), p->voltage_uv / 10000 % 100);
+    strcat(level, volts);
     ui_text(UI_PAD, 42, UI_W - 2*UI_PAD, UI_LEFT, UI_BOLD, UI_INK, "OpenFlip " OPENFLIP_VERSION);
     const char *lines[][2] = {
-        { "Phone", "Nokia 2720 Flip" },
-        { "SIM", sim_tag() },
-        { "Network", c.known && c.registration >= 0 && c.registration < COUNT(network_state) ?
-                     network_state[c.registration] : "Unknown" },
-        { "Battery", d.battery },
-        { "Power", d.source },
+        { T("Phone"), "Nokia 2720 Flip" },
+        { T("SIM"), sim_tag() },
+        { T("Network"), T(c.known && c.registration >= 0 && c.registration < COUNT(network_state) ?
+                          network_state[c.registration] : N_("Unknown")) },
+        { T("Battery"), *level ? level : T("Unknown") },
+        { T("Charger"), p->usb_online == 1 ? T("Connected") : p->usb_online == 0 ? T("Not connected") : T("Unknown") },
     };
     int y = 42 + ui_height(UI_BOLD) + 12, step = ui_height(UI_SMALL) + 8;
     for (int i = 0; i < COUNT(lines); ++i, y += step) {
@@ -742,28 +780,28 @@ static void draw(int64_t now)
     struct place *p = here();
     const struct item *item = p->item;
     switch (p->page) {
-    case P_PIN: ui_title("Screen lock"); pin_draw(); break;
-    case P_CLOCK: ui_title("Set clock"); clock_draw(); break;
-    case P_CODE: ui_title("Join hotspot"); code_draw(); break;
-    case P_ABOUT: ui_title("About"); about_draw(); break;
+    case P_PIN: ui_title(T("Screen lock")); pin_draw(); break;
+    case P_CLOCK: ui_title(T("Set clock")); clock_draw(); break;
+    case P_CODE: ui_title(T("Join hotspot")); code_draw(); break;
+    case P_ABOUT: ui_title(T("About")); about_draw(); break;
     case P_CONFIRM:
-        ui_confirm(question->icon, question->ask, question->detail);
+        ui_confirm(question->icon, question->ask, T(question->detail));
         ui_keys("Back", question->yes, NULL);
         break;
     case P_CHOICE:
-        ui_title(((const struct choice *)item->more)->title);
-        p->list.count = ((const struct choice *)item->more)->count;
+        ui_title(T(((const struct choice *)item->more)->title));
+        p->list.count = choice_count(item->more);
         ui_list_draw(&p->list, 1, choice_row, (void *)item);
         ui_keys("Back", "Choose", NULL);
         break;
     case P_ZONE:
-        ui_title("City");
+        ui_title(T("City"));
         p->list.count = COUNT(zones);
         ui_list_draw(&p->list, 1, zone_row, NULL);
         ui_keys("Back", "Choose", NULL);
         break;
     case P_TOOL:
-        ui_title(item->text);
+        ui_title(T(item->text));
         p->list.count = tool_count() + 1;
         ui_list_draw(&p->list, 1, tool_row, NULL);
         ui_keys("Back", "Choose", NULL);
@@ -771,7 +809,7 @@ static void draw(int64_t now)
     case P_LEVEL: {
         const struct range *r = item->more;
         char value[16];
-        ui_title(r->title);
+        ui_title(T(r->title));
         snprintf(value, sizeof value, "%d%s", setting(item->id), r->unit);
         ui_icon((UI_W - 36)/2, 78, UI_L, setting(item->id) ? r->icon : UI_ICON_MUTE, UI_ACCENT);
         ui_bar(UI_PAD*2, 142, UI_W - UI_PAD*4, 20, setting(item->id), r->max);
@@ -780,14 +818,14 @@ static void draw(int64_t now)
         break;
     }
     case P_TEXT:
-        ui_title(item->text);
+        ui_title(T(item->text));
         ui_editor_draw(&editor, UI_TOP + 12, 120);
         ui_editor_hint(&editor, UI_TOP + 140);
         ui_keys("Cancel", "Save", "Delete");
         break;
     default: {
         struct table t = table_of(p->page);
-        ui_title(t.title);
+        ui_title(T(t.title));
         p->list.count = t.count;
         ui_list_draw(&p->list, 1, item_row, &t);
         item = &t.items[p->list.selected];
@@ -820,6 +858,15 @@ static void open(int64_t now)
     stack[0] = (struct place){ .page = P_ROOT };
     note = NULL;
 }
+// One page alone, for the first start. Back leaves the app.
+static void show(const char *page)
+{
+    top = -1;
+    if (!strcmp(page, "city")) zone_begin(NULL);
+    else if (!strcmp(page, "clock")) clock_begin(os_now());
+    else if (!strcmp(page, "pin")) pin_begin(PIN_SET);
+    else top = 0;
+}
 static void close(void)
 {
     // End in the middle of a preview leaves things as they were.
@@ -831,5 +878,5 @@ static void close(void)
 static bool typing(void) { return here()->page == P_TEXT && ui_editor_holds(&editor); }
 
 const struct app settings_app = {
-    .name = "Settings", .open = open, .close = close, .key = key, .draw = draw, .next = next, .typing = typing
+    .name = N_("Settings"), .open = open, .close = close, .key = key, .draw = draw, .next = next, .typing = typing, .show = show
 };

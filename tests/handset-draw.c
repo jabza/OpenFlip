@@ -2,9 +2,13 @@
 #define _GNU_SOURCE
 #include <assert.h>
 #include <errno.h>
+#include <linux/fb.h>
+#include <stdint.h>
+#include <sys/ioctl.h>
 #include <unistd.h>
 
-static unsigned writes, fail_on;
+static unsigned writes, fail_on, lights;
+static int blanked = -1;
 
 /* Simulate short writes on a driver that does not advance its file position. */
 static ssize_t frame_write(int fd, const void *src, size_t size)
@@ -14,7 +18,18 @@ static ssize_t frame_write(int fd, const void *src, size_t size)
 }
 
 #define write frame_write
+// Notes how many writes had gone to the panel when its light changed.
+static int panel_ioctl(int fd, unsigned long op, int value)
+{
+    (void)fd;
+    if (op != FBIOBLANK) return -1;
+    blanked = value;
+    lights++;
+    return 0;
+}
+#define ioctl(fd, op, arg) panel_ioctl(fd, op, (int)(intptr_t)(arg))
 #include "../native/handset.c"
+#undef ioctl
 #undef write
 
 static uint16_t image[WIDTH * HEIGHT];
@@ -65,6 +80,19 @@ int main(void)
     assert(!handset_draw(NULL) && !frame_valid);
     memset(image, 0, sizeof image);
     check_screen();
+    // Off is black first. Then the next picture is complete before the light.
+    image[5] = 0x4321;
+    assert(!handset_draw(image) && !lights);
+    assert(!handset_off() && lights == 1 && blanked == FB_BLANK_POWERDOWN);
+    image[5] = 0;
+    check_screen();
+    assert(!handset_off() && lights == 1);
+    writes = 0;
+    image[7] = 0x1234;
+    assert(!handset_draw(image) && writes && lights == 2 && blanked == FB_BLANK_UNBLANK);
+    check_screen();
+    assert(!handset_off() && !handset_draw(NULL) && lights == 4 && blanked == FB_BLANK_UNBLANK);
+    memset(image, 0, sizeof image);
     // The cover can leave stale pixels even in the next frame's black rows.
     assert(pwrite(fb, "x", 1, 0) == 1);
     image[WIDTH] = 0x1234;

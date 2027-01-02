@@ -138,13 +138,16 @@ class Speed(unittest.TestCase):
         out = self.run_it("screen", "0.05")
         steps = re.findall(r"light (\d+) +asked for (\d+) MHz.*: ([\d.]+) ms a picture", out)
         self.assertEqual([(a, b) for a, b, _ in steps],
-                         [(light, mhz) for light in ("10", "14") for mhz in ("25", "33", "40", "50")])
+                         [(light, mhz) for light in ("10", "14") for mhz in ("25", "25", "33", "40", "50")])
+        self.assertEqual(out.count("25 MHz without sync"), 2)
         self.assertTrue(all(2 <= float(ms) < 20 for _, _, ms in steps), out)
-        self.assertEqual(out.count("NOT SET"), 8)     # there is no such screen driver here
+        self.assertEqual(out.count("NOT SET"), 10)     # there is no such screen driver here
         picture = (self.out / "picture").read_bytes()
-        row = picture[100 * 480:101 * 480]
-        self.assertEqual(row, b"\0\0\xff\xff" * 120)  # fine checks
-        self.assertEqual(picture[-2:], b"\xff\xff")   # the brightest grey
+        row = [picture[i:i + 2] for i in range(100 * 480, 101 * 480, 2)]
+        bar = [x for x in range(240) if row[x] == b"\0\xf8"]
+        self.assertTrue(1 <= len(bar) <= 12 and bar[-1] - bar[0] == len(bar) - 1, bar)
+        self.assertTrue(all(row[x] == (b"\xff\xff" if x % 2 else b"\0\0") for x in range(240) if x not in bar))  # fine checks
+        self.assertIn(picture[-2:], (b"\xff\xff", b"\0\xf8"))   # the brightest grey
 
     def test_camera(self):
         runs = re.findall(r"^(.*?)  +([\d.]+) a second, longest wait \d+ ms, .* brightness (\d+),", self.run_it("camera", "0.1"), re.M)

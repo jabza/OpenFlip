@@ -6,7 +6,8 @@ HANDSET is the folder of scripts/handset-kernel.py and scripts/handset-root.py
 after `handset-root.py root`. The kernel, early start, dm-verity, systemd, the
 services and the screens are the real ones, on a made-up disk with the phone's
 partition map. Only one unit is added, which looks around and reports. QEMU has
-none of the phone's chips. So this finds programs, units, accounts and rules
+none of the phone's chips. An image with a browser also has to show a page through
+the real socket, unit and sandbox. So this finds programs, units, accounts and rules
 that don't fit together, and nothing about the hardware.
 
 --ram sends the test system of `handset-root.py set --test` over Linux's own
@@ -78,8 +79,18 @@ case "$(cat /proc/cmdline)" in
     echo mine > /var/lib/openflip/test-mark
     mkdir -p /var/lib/openflip/firmware && echo fw > /var/lib/openflip/firmware/x
     bus FactoryReset; sleep 20 ;;
+*test.do=web*)
+    openflip-web-client
+    sleep 5
+    say web_after "$(systemctl list-units --no-legend --plain 'openflip-web@*' | wc -l)"
+    journalctl -b --no-pager -o cat -u 'openflip-web@*' -u openflip-web.socket | tail -20
+    dmesg | grep -iE 'seccomp|audit|denied|segfault|oom' | tail ;;
 *test.do=mark*)
     say firmware "$(cat /var/lib/openflip/firmware/x 2>/dev/null)" ;;
+*test.do=dark*)
+    say lit "$(cat /sys/class/drm/card*-*/dpms)"
+    sleep 30
+    say dark "$(cat /sys/class/drm/card*-*/dpms)" ;;
 esac
 sync
 echo TEST_DONE
@@ -96,6 +107,10 @@ class Image:
         run('cp', '-a', '--reflink=auto', handset / 'system', tree)
         (tree / 'usr/libexec/openflip/qemu-check.sh').write_text(CHECK)
         (tree / 'usr/lib/systemd/system/openflip-qemu.service').write_text(UNIT)
+        self.web = (tree / 'usr/bin/openflip-web-host').exists()
+        if self.web:
+            run('arm-linux-gnueabihf-gcc', '-std=gnu11', '-O2', '-Wall', '-Wextra', '-Werror', '-Wno-unused-result', '-static', '-I', ROOT / 'native',
+                ROOT / 'tests/web-client.c', '-o', tree / 'usr/bin/openflip-web-client')
         wants = tree / 'etc/systemd/system/multi-user.target.wants'
         (wants / 'openflip-modem.service').unlink()    # waits 90 seconds for the modem's partitions
         (wants / 'openflip-qemu.service').symlink_to('/usr/lib/systemd/system/openflip-qemu.service')
@@ -206,7 +221,7 @@ def main():
         record(phone)
         picture = Path(scratch) / 'screen.ppm'
         try:
-            first = start(phone, picture=picture)
+            first = start(phone, 'test.do=dark', picture=picture)
             check(first.get('done') and first.get('off'), 'the first start did not finish\n' + first['text'][-6000:])
             check(first['state'] == 'grown' and first['slot'] == 'a', first['text'])
             for name in ('openflip-health.target', 'openflip.service', 'openflip-device.service', 'openflip-phone.service',
@@ -215,11 +230,16 @@ def main():
             check(not first['failed'].strip() and first['system'] in ('running', 'starting'), f"{first['system']}: {first['failed']}")
             check(re.fullmatch('[0-9a-f]{32}', first['id']) and first['id'] in first['journal'], first['id'])
             check(first['swap'] == '1' and 'error' not in first['device'].lower(), first['device'])
+            check((first['lit'], first['dark']) == ('On', 'Off'), f"the screen is {first['lit']}, after 30 seconds {first['dark']}")
             check(not first['sockets'].strip(), f"something listens on the network: {first['sockets']}")
             second = start(phone, 'test.do=crash')
             check(second.get('done') and second['id'] == first['id'] and second['state'] == 'ok', second['text'][-3000:])
             check(second['health_after'] == 'inactive' and second['shell_after'] == 'active',
                   f"after a crash: {second['health_after']}, {second['shell_after']}")
+            if build.web:
+                browser = start(phone, 'test.do=web')
+                check(browser.get('web', '').startswith('page') and browser['web_after'] == '0', browser['text'][-6000:])
+                print(f"Browser: {browser['web']}, {browser['web_programs']} programs, {int(browser['web_memory']) >> 20} MB")
             third = start(phone, 'test.do=erase')
             check(third.get('restart'), 'the phone did not restart for the reset\n' + third['text'][-3000:])
             fourth = start(phone, 'test.do=mark')

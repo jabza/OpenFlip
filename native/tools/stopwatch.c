@@ -1,4 +1,5 @@
 #include "app.h"
+#include "lang.h"
 #include "timer.h"
 #include "ui.h"
 #include <stdio.h>
@@ -26,7 +27,7 @@ static void draw(int64_t now)
     int tenths = (int)((elapsed + (running ? now - started : 0)) / 100), s = tenths / 10;
     int y = timer_digits(96, s / 3600, s / 60 % 60, s % 60);
     char text[8];
-    snprintf(text, sizeof text, ".%d s", tenths % 10);
+    snprintf(text, sizeof text, "%c%d s", *T(".|decimal point"), tenths % 10);
     ui_text(0, y + 12, UI_W, UI_CENTRE, UI_BODY, UI_MUTED, text);
     ui_keys("Back", running ? "Pause" : elapsed ? "Resume" : "Start", !running && elapsed ? "Reset" : NULL);
 }
@@ -34,4 +35,4 @@ static void draw(int64_t now)
 static int64_t next(int64_t now) { return running ? now + 100 : APP_IDLE; }
 
 // Keeps time after Back, so it has neither open nor close.
-const struct app stopwatch_app = { .name = "Stopwatch", .key = key, .draw = draw, .next = next };
+const struct app stopwatch_app = { .name = N_("Stopwatch"), .key = key, .draw = draw, .next = next };

@@ -25,7 +25,7 @@ sensor sends the next one.
 | Program asks for | Gets |
 |---|---|
 | RGB24, or nothing | 800 × 600, as before |
-| RGB565 | 240 × 320, upright. In less light the gain goes up before a picture takes longer than 1/15 s |
+| RGB565 | 240 × 320, upright. In less light the gain goes up to 14.7 times before a picture takes longer than 1/15 s |
 | RGB565 and `V4L2_MODE_HIGHQUALITY` in `VIDIOC_S_PARM` | The same, and after it 800 × 600 bytes of grey for a QR reader, as the sensor has them: upside down. `bytesused` counts both |
 
 An exposure is written between two pictures and may count two pictures later. The
@@ -67,6 +67,18 @@ Both patches now add the same file, `msm8905-cam-tone.h`. For each picture it
 
 Exposure comes first and the gain after it. In the dark that means 8 pictures
 per second, and a moving hand blurs.
+
+On the phone this was still a little dark. So patch 0501 aims at 51 percent, and
+uses the sensor's amplifier before the gain in the driver's table:
+
+| Limit | Value | From |
+|---|---|---|
+| Amplifier, register 0xb6 | Steps 0 to 3: 1, 1.43, 1.99 and 2.86 times | Rockchip's [gc2375h.c](https://cgit.radix-linux.su/orangepi/linux-orangepi-5.10.y.git/trunk/drivers/media/i2c/gc2375h.c) (GPL-2.0) has this register for the same family. The strengths are what we expect of ours, not measured. Higher steps want other values in 0x20 and 0x22, so they are left out |
+| Gain in the driver's own table | 1 to 6 times | |
+| Both with the exposure | Twice the light of before | |
+
+If the amplifier is stronger or weaker than that, or does nothing, the next picture
+shows it and the rest makes up for it.
 
 `python3 tests/camera-exposure.py` takes the file out of both patches and runs
 it on a made-up sensor, from nearly no light to sunlight. It settles in every

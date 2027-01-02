@@ -1,0 +1,82 @@
+From: OpenFlip <openflip@localhost>
+Subject: [PATCH] interconnect: qcom: msm8909: seven nodes the RPM doesn't know
+
+The power manager of the Nokia 2720 Flip answers "resource does not exist" for
+the masters 48 and 50 and the slaves 54, 56, 60, 61 and 63: the security block,
+the debug blocks, and the settings of the memory and of the internal memory.
+The driver gives every request up at the first such answer, before it has set
+the clock of the bus, and says so twice at each start.
+
+Don't tell the power manager about them. Their needs still count for the
+clock of their bus, which the driver sums up by itself. None of them has a
+user on this phone.
+
+Seen on the phone on 2027-01-02. Untested there with this patch.
+Source: OpenFlip. Licence: GPL-2.0, as the file it changes.
+---
+diff --git a/drivers/interconnect/qcom/msm8909.c b/drivers/interconnect/qcom/msm8909.c
+--- a/drivers/interconnect/qcom/msm8909.c
++++ b/drivers/interconnect/qcom/msm8909.c
+@@ -235,7 +235,7 @@ static struct qcom_icc_node mas_spdm = {
+ 	.name = "mas_spdm",
+ 	.id = QNOC_MASTER_SPDM,
+ 	.buswidth = 4,
+-	.mas_rpm_id = 50,
++	.mas_rpm_id = -1,
+ 	.slv_rpm_id = -1,
+ 	.num_links = ARRAY_SIZE(mas_spdm_links),
+ 	.links = mas_spdm_links,
+@@ -249,7 +249,7 @@ static struct qcom_icc_node mas_dehr = {
+ 	.name = "mas_dehr",
+ 	.id = QNOC_MASTER_DEHR,
+ 	.buswidth = 4,
+-	.mas_rpm_id = 48,
++	.mas_rpm_id = -1,
+ 	.slv_rpm_id = -1,
+ 	.num_links = ARRAY_SIZE(mas_dehr_links),
+ 	.links = mas_dehr_links,
+@@ -930,7 +930,7 @@ static struct qcom_icc_node slv_spdm = {
+ 	.id = QNOC_SLAVE_SPDM,
+ 	.buswidth = 4,
+ 	.mas_rpm_id = -1,
+-	.slv_rpm_id = 60,
++	.slv_rpm_id = -1,
+ };
+ 
+ static struct qcom_icc_node slv_sdcc_2 = {
+@@ -954,7 +954,7 @@ static struct qcom_icc_node slv_dehr_cfg = {
+ 	.id = QNOC_SLAVE_DEHR_CFG,
+ 	.buswidth = 4,
+ 	.mas_rpm_id = -1,
+-	.slv_rpm_id = 61,
++	.slv_rpm_id = -1,
+ };
+ 
+ static struct qcom_icc_node slv_snoc_cfg = {
+@@ -970,7 +970,7 @@ static struct qcom_icc_node slv_qdss_cfg = {
+ 	.id = QNOC_SLAVE_QDSS_CFG,
+ 	.buswidth = 4,
+ 	.mas_rpm_id = -1,
+-	.slv_rpm_id = 63,
++	.slv_rpm_id = -1,
+ };
+ 
+ static struct qcom_icc_node slv_usb_phy = {
+@@ -1034,7 +1034,7 @@ static struct qcom_icc_node slv_imem_cfg = {
+ 	.id = QNOC_SLAVE_IMEM_CFG,
+ 	.buswidth = 4,
+ 	.mas_rpm_id = -1,
+-	.slv_rpm_id = 54,
++	.slv_rpm_id = -1,
+ };
+ 
+ static struct qcom_icc_node slv_bimc_cfg = {
+@@ -1042,7 +1042,7 @@ static struct qcom_icc_node slv_bimc_cfg = {
+ 	.id = QNOC_SLAVE_BIMC_CFG,
+ 	.buswidth = 4,
+ 	.mas_rpm_id = -1,
+-	.slv_rpm_id = 56,
++	.slv_rpm_id = -1,
+ };
+ 
+ static struct qcom_icc_node slv_pmic_arb = {

@@ -1,0 +1,48 @@
+<!DOCTYPE html>
+<meta charset="utf-8">
+<meta name="viewport" content="width=device-width">
+<title>Speed</title>
+<!-- What a page of news or messages gives the browser to draw: text, photos, round
+     corners, shadows, gradients, a bar that stays and one that shines through. -->
+<style>
+body { margin: 0; font: 14px/1.4 sans-serif; background: #eef0f4; color: #1b1e24 }
+header { position: sticky; top: 0; z-index: 2; padding: 8px 12px; color: #fff; font-weight: bold;
+         background: linear-gradient(90deg, #0b57a4, #1f8ad6); box-shadow: 0 2px 6px #0005 }
+footer { position: fixed; bottom: 0; left: 0; right: 0; z-index: 2; display: flex; background: #ffffffd0; border-top: 1px solid #0002 }
+footer span { flex: 1; padding: 8px 0; text-align: center; font-size: 12px }
+article { margin: 10px 8px; padding: 10px; background: #fff; border-radius: 10px; box-shadow: 0 1px 4px #0004 }
+article img { display: block; width: 100%; height: 120px; object-fit: cover; border-radius: 8px }
+h2 { margin: 8px 0 4px; font-size: 16px }
+p { margin: 4px 0 8px }
+.who { display: flex; align-items: center; font-size: 12px; color: #667 }
+.who i { width: 24px; height: 24px; margin-right: 6px; border-radius: 50%; background: linear-gradient(135deg, #f7971e, #ffd200) }
+</style>
+<header>Morning news</header>
+<main></main>
+<footer><span>Home</span><span>Search</span><span>Saved</span></footer>
+<script>
+let seed = 7;
+const some = n => (seed = (seed * 16807) % 2147483647) % n;
+const words = ('the river town council says new bridge will open before summer after years of work and people who live '
+    + 'near it hope that buses and bicycles can cross while ferries stop at night').split(' ');
+const text = n => Array.from({ length: n }, () => words[some(words.length)]).join(' ').replace(/^./, c => c.toUpperCase()) + '.';
+const photo = () => {
+    const canvas = document.createElement('canvas'), c = canvas.getContext('2d');
+    canvas.width = 480; canvas.height = 270;
+    const sky = c.createLinearGradient(0, 0, 0, 270);
+    sky.addColorStop(0, `hsl(${some(360)} 60% 70%)`);
+    sky.addColorStop(1, `hsl(${some(360)} 50% 40%)`);
+    c.fillStyle = sky; c.fillRect(0, 0, 480, 270);
+    for (let i = 0; i < 150; i++) {
+        c.fillStyle = `hsl(${some(360)} 50% 50% / .4)`;
+        c.beginPath(); c.arc(some(480), some(270), 4 + some(40), 0, 7); c.fill();
+    }
+    return canvas.toDataURL('image/jpeg', .8);
+};
+const main = document.querySelector('main');
+for (let i = 0; i < 16; i++) {
+    const article = document.createElement('article');
+    article.innerHTML = `${i % 2 ? '' : `<img src="${photo()}">`}<h2>${text(6)}</h2><div class="who"><i></i>${text(4)}</div><p>${text(40)}</p><p>${text(25)}</p>`;
+    main.append(article);
+}
+</script>

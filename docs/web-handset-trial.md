@@ -132,23 +132,11 @@ Keep LVGL in charge of both panels. WebGL and WebGPU stay disabled.
   GPU firmware, IOMMU mappings, clock limits, thermal protection and reset
   recovery before GPU work on the device. Check the Mesa build recognises
   `0x03000400` as FD304. Test the kernel and userspace together.
-* Run [renderer-trial.sh](../native/web/renderer-trial.sh) in a disposable
-  environment under the web user, with the [GPU probe](../tests/web/gpu-probe.c)
-  installed as `openflip-gpu-probe` and the linked `openflip-web-smoke` on PATH.
-  The diagnostic requires FD304 shader readback followed by two different
-  correct DMA-BUF paints of the offline form. It retries a failed graphics
-  trial once in a fresh CPU process. If both fail, stop. Run
-  `bash tests/web/renderer-trial.sh` to test the decision logic with fixtures.
-* On success the script emits one environment-file line. Use it only for
-  the isolated trial with the matching build and permissions. A comment
-  means leave the render node unset. Never source arbitrary log text.
-  Buffer import copies the validated pixels to the existing RGB565 frame.
-  This is a readback path. Confirm actual GPU work using driver evidence
-  and check whether copy costs outweigh the benefit.
-* Repeat the Wikipedia sequence. On a live renderer failure return to Tools
-  and relaunch with the node unset. Never automatically replay a submission.
-  The automatic retry covers only the offline form. No production service
-  selects the experimental GPU path yet.
+* The browser's service does the rest by itself: it checks what the GPU draws
+  before the first use and goes on without it after a failure. See
+  [how](../board/nokia-beatles/gpu/README.md#in-the-browser) and the
+  [steps for a phone](../board/nokia-beatles/gpu/README.md#test-it-on-a-phone).
+* Repeat the Wikipedia sequence with and without the GPU.
 
 ## Video is a separate test
 

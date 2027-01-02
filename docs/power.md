@@ -1,10 +1,10 @@
 # Battery life on the TA-1168
 
-**Nothing on this page has run on the phone yet.** It describes what the handset
+**Nobody has measured any of this on the phone yet.** It describes what the handset
 kernel is built to do and how to check it. Each statement stays a claim until
 somebody writes a measurement next to it.
 
-The kernel parts are the patches `0100` to `0104` in
+The kernel parts are the patches `0100` to `0107` in
 [handset/patches](../board/nokia-beatles/handset/patches), the overlay
 [10-power.dtso](../board/nokia-beatles/handset/dt/10-power.dtso) and the power
 block of [kernel.config](../board/nokia-beatles/handset/kernel.config). The
@@ -36,9 +36,9 @@ path through the MPM.
 
 | Event | Path | Default |
 |---|---|---|
-| Lid opens or closes, End key, volume up | `gpio-keys` | on |
-| Power key of the PMIC | `pm8941_pwrkey` | on |
-| Any key of the number pad or the D-pad | `keypad` | on |
+| Lid opens or closes, side button, volume up | `gpio-keys` | on |
+| End key, at the PMIC | `pm8941_pwrkey` | on |
+| Any other key | `keypad` | on |
 | Cable in or out | the charger | on |
 | Alarm | the PMIC's clock through `timerfd` with an `_ALARM` clock | on |
 | Call, SMS, network change | a message from the modem | on |

@@ -168,7 +168,7 @@ def programs(args):
         '-DCONFIG_LV_BUILD_DEMOS=OFF', '-DCONFIG_LV_USE_THORVG_INTERNAL=OFF', stdout=subprocess.DEVNULL)
     run('cmake', '--build', build / 'lvgl-arm', '--target', 'lvgl', f'-j{args.jobs}', stdout=subprocess.DEVNULL)
     env = dict(os.environ, OPENFLIP_NATIVE_BINARY=str(build / 'openflip-shell'))
-    run('make', '-f', 'scripts/native.mk', f'WORK={build}', 'WIFI_SETUP=1', f'-j{args.jobs}', 'shell', 'device', cwd=ROOT, env=env)
+    run('make', '-f', 'scripts/native.mk', f'WORK={build}', 'WIFI_SETUP=1', 'COVER_DRIVER=1', f'-j{args.jobs}', 'shell', 'device', cwd=ROOT, env=env)
     print('OPENFLIP_PROGRAMS_OK', flush=True)
 
 
@@ -280,6 +280,8 @@ def stage(args, version, build):
     overlay(HANDSET / 'rootfs', root)
     if args.test:
         overlay(HANDSET / 'rootfs-test', root)
+        run(args.packages / 'host/bin/arm-linux-gcc', '-std=c11', '-O2', '-static', '-s', ROOT / 'native/probe/speed.c',
+            '-o', root / 'usr/bin/openflip-speed')
         if args.modem:
             (root / 'usr/lib/systemd/system-preset/10-openflip-test.preset').unlink()
     if args.web:
@@ -288,6 +290,8 @@ def stage(args, version, build):
     for name in ('openflip-shell', 'openflip-phone', 'openflip-device'):
         shutil.copyfile(native / name, root / 'usr/bin' / name)
         (root / 'usr/bin' / name).chmod(0o755)
+    require(b'/dev/openflip-cover\0' in (root / 'usr/bin/openflip-shell').read_bytes(),
+            'The shell was built for the lab kernel: no cover screen')
     bus = root / 'usr/share/dbus-1/system.d'
     for policy in (ROOT / 'native/phone/org.openflip.Phone1.conf', ROOT / 'native/device/org.openflip.Device1.conf'):
         shutil.copyfile(policy, bus / policy.name)
