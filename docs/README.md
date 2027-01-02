@@ -48,5 +48,6 @@ New here? Read the [README](../README.md), then the [architecture guide](archite
 
 ## Updates
 
-- [Signed A/B updates](updates.md)
-- [Slot simulator](slot-store.md)
+- [Signed updates](updates.md)
+- [Making a release and the first installation](releases.md)
+- [Slots and boot records](slot-store.md)

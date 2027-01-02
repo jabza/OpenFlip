@@ -1,0 +1,14 @@
+# Depends on nothing, so it also ends a trial that is stuck in emergency mode.
+[Unit]
+Description=Time limit for an OpenFlip release on trial
+ConditionKernelCommandLine=openflip.trial
+DefaultDependencies=no
+Conflicts=shutdown.target
+Before=shutdown.target
+
+[Timer]
+OnBootSec=5min
+AccuracySec=1s
+
+[Install]
+WantedBy=sysinit.target
