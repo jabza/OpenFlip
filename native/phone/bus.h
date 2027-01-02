@@ -18,10 +18,6 @@
 // the audio route and whether the microphone is off. An ended call comes once.
 #define PHONE_CALLS_LIST "a(uiixs)"
 #define PHONE_CALLS_ALL PHONE_CALLS_LIST "ib"
-// Link: interface, address, prefix, gateway, DNS servers and MTU of the mobile
-// data connection, IPv4 only. No interface means no link. An interface without
-// an address wants DHCP. Nothing here sets up the interface.
-#define PHONE_LINK "ssusasu"
 // Time: the network's clock now in ms since 1970, and its offset from UTC in
 // minutes with summer time. 0 if it never told or that was half a day ago.
 #define PHONE_TIME "xi"

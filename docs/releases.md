@@ -6,6 +6,8 @@ A release is one signed bundle on GitHub. Phones with the matching certificate i
 
 ## Once: the signing key
 
+**Done on 2 January 2027** for this repository. [`update.crt`](../board/nokia-beatles/update/update.crt) is the certificate, and running the script again would lock out every phone that trusts it. A fork needs its own.
+
 Run this on your own computer, in Linux or WSL, with `openssl` and a signed-in [`gh`](https://cli.github.com).
 
 ```sh
