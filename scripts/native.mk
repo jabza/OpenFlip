@@ -13,13 +13,14 @@ CURL := $(WORK)/rootfs/staging/usr/lib/libcurl.so
 ICAL := $(WORK)/rootfs/staging/usr/lib/libical.so
 EXPAT := $(WORK)/rootfs/staging/usr/lib/libexpat.so
 PHONE := $(WORK)/openflip-phone
+FIND := $(WORK)/openflip-find
 # The same screens make two programs. The one for the phone talks to its services.
 # The test program simulates them, so it also runs in the emulator.
 TEST := $(OPENFLIP_NATIVE_BINARY)-test
-REAL := native/platform.c native/platform-alert.c native/phone/link.c native/phone/records.c native/hue/bluez.c native/device/client.c native/media/view.c native/media/files.c native/mail/link.c native/mail/store.c
-FAKE := $(wildcard native/*-test.c) native/platform-fake.c native/phone/fake.c native/hue/fake.c native/device/fake.c native/media/fake.c native/mail/fake.c
+REAL := native/platform.c native/platform-alert.c native/phone/link.c native/phone/records.c native/hue/bluez.c native/device/client.c native/find/client.c native/media/view.c native/media/files.c native/mail/link.c native/mail/store.c
+FAKE := $(wildcard native/*-test.c) native/platform-fake.c native/phone/fake.c native/hue/fake.c native/device/fake.c native/find/fake.c native/media/fake.c native/mail/fake.c
 SRC := $(filter-out native/wifi-%.c native/platform%.c native/%-test.c,$(wildcard native/*.c)) \
-       $(wildcard native/tools/*.c native/ui/*.c) native/phone/match.c native/web/app.c native/media/kind.c \
+       $(wildcard native/tools/*.c native/ui/*.c) native/phone/match.c native/find/lines.c native/web/app.c native/media/kind.c \
        native/update/client.c native/update/fake.c native/update/label.c
 FLAGS := -std=c11 -D_FILE_OFFSET_BITS=64 -Wall -Wextra -Werror -Os -I$(LVGL) -I$(WORK) -Inative \
          -DLV_CONF_INCLUDE_SIMPLE -DLV_LVGL_H_INCLUDE_SIMPLE
@@ -51,7 +52,7 @@ PHONE_SRC := $(addprefix native/phone/,status.c calls.c texts.c store.c data.c d
 PHONE_OBJS := $(patsubst native/%.c,$(OBJ)/%.o,$(PHONE_SRC))
 
 .PHONY: shell
-shell: $(OPENFLIP_NATIVE_BINARY) $(TEST) $(PHONE)
+shell: $(OPENFLIP_NATIVE_BINARY) $(TEST) $(PHONE) $(FIND)
 
 # Only the real one makes a sound, on a thread of its own.
 $(OPENFLIP_NATIVE_BINARY): $(REAL_OBJS) $(ALSA)
@@ -63,6 +64,10 @@ $(OPENFLIP_NATIVE_BINARY) $(TEST): $(OBJS) $(LIB) $(SYSTEMD) $(SQLITE) $(QR_LIB)
 
 $(PHONE): $(PHONE_OBJS) $(SYSTEMD) $(SQLITE)
 	$(CC) -s $(PHONE_OBJS) -lsystemd -lsqlite3 -o $@
+
+# Looks up places and articles for the shell, one question at a time.
+$(FIND): $(OBJ)/find/service.o
+	$(CC) -s $< -lm -o $@
 
 # The mail service too. Its program and what it links to only matter while it runs.
 MAIL := $(WORK)/openflip-mail
@@ -83,7 +88,7 @@ $(CURL) $(ICAL) $(EXPAT) &: | $(SYSTEMD) $(SQLITE) $(ALSA)
 $(WORK)/web-tools.h: scripts/web-tools-header.py native/web/tools.json
 	python3 $< > $@.tmp && mv $@.tmp $@
 
-$(OBJ) $(OBJ)/hue $(OBJ)/mail $(OBJ)/media $(OBJ)/phone $(OBJ)/probe $(OBJ)/qr $(OBJ)/tools $(OBJ)/ui $(OBJ)/update $(OBJ)/web:
+$(OBJ) $(OBJ)/find $(OBJ)/hue $(OBJ)/mail $(OBJ)/media $(OBJ)/phone $(OBJ)/probe $(OBJ)/qr $(OBJ)/tools $(OBJ)/ui $(OBJ)/update $(OBJ)/web:
 	mkdir -p "$@"
 
 $(OBJ)/web/app.o: | $(OBJ)/web
@@ -92,6 +97,7 @@ $(patsubst native/%.c,$(OBJ)/%.o,$(wildcard native/ui/*.c)): | $(OBJ)/ui
 $(patsubst native/%.c,$(OBJ)/%.o,$(wildcard native/phone/*.c)): $(SYSTEMD) $(SQLITE) | $(OBJ)/phone
 $(patsubst native/%.c,$(OBJ)/%.o,$(wildcard native/mail/*.c)): $(SYSTEMD) $(SQLITE) | $(OBJ)/mail
 $(filter-out %/store.o,$(MAIL_OBJS)): $(CURL) $(ICAL) $(EXPAT)
+$(patsubst native/%.c,$(OBJ)/%.o,$(wildcard native/find/*.c)): | $(OBJ)/find
 $(OBJ)/hue/bluez.o $(OBJ)/hue/fake.o: $(SYSTEMD) | $(OBJ)/hue
 $(patsubst native/%.c,$(OBJ)/%.o,$(wildcard native/media/*.c)): | $(OBJ)/media
 $(OBJ)/update/client.o $(OBJ)/update/fake.o $(OBJ)/update/label.o: $(SYSTEMD) | $(OBJ)/update
@@ -99,7 +105,7 @@ $(patsubst native/%.c,$(OBJ)/%.o,$(wildcard native/tools/*.c)): | $(OBJ)/tools
 $(OBJ)/%.o: native/%.c scripts/native.mk $(CC) $(WORK)/rootfs/host/share/buildroot/toolchainfile.cmake | $(OBJ)
 	$(CC) $(FLAGS) -MMD -MP -c $< -o $@
 
--include $(OBJS:.o=.d) $(REAL_OBJS:.o=.d) $(FAKE_OBJS:.o=.d) $(PHONE_OBJS:.o=.d) $(MAIL_OBJS:.o=.d)
+-include $(OBJ)/find/service.d $(OBJS:.o=.d) $(REAL_OBJS:.o=.d) $(FAKE_OBJS:.o=.d) $(PHONE_OBJS:.o=.d) $(MAIL_OBJS:.o=.d)
 
 # ---- openflip-device: the service and its command, one binary ----
 # make -f scripts/native.mk device WORK=... builds $(WORK)/openflip-device.

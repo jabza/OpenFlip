@@ -186,8 +186,19 @@
         last = box(same);
     }
 
+    // What a tap makes the next step. The script for a site puts the mark there.
+    let left = null;
+    function follow() {
+        const e = document.querySelector("[data-keypad-next]");
+        e?.removeAttribute("data-keypad-next");
+        if (!e || e === current || !point(e)) return;
+        left = current;
+        choose(e);
+    }
+
     function settle() {
         again();
+        follow();
         let active = document.activeElement;
         while (active?.shadowRoot?.activeElement) active = active.shadowRoot.activeElement;
         if (inside) {
@@ -265,6 +276,24 @@
         return false;
     }
 
+    // To the button that stays at the foot of the screen, such as "Add to order", and back to
+    // where you were. Without one, to the top of the page.
+    function foot() {
+        settle();
+        const low = e => { const r = layer(e)?.getBoundingClientRect(); return r && r.height < innerHeight / 2 && r.bottom > innerHeight - 8; };
+        if (current?.isConnected && low(current) && left?.isConnected && reveal(left)) return choose(left);
+        const button = things().filter(({ e }) => low(e) && point(e)).reduce((a, b) => a && a.r.width >= b.r.width ? a : b, null);
+        if (button && button.e !== current) {
+            left = current;
+            return choose(button.e);
+        }
+        const middle = current || under(innerWidth / 2, innerHeight / 2) || document.body;
+        for (let list; (list = scroller(middle, -1)); ) list.scrollTo({ top: 0, behavior: "instant" });
+        mark(null);
+        last = area = null;
+        return true;
+    }
+
     // Some fields for a telephone number look like any other to the keypad.
     function dial(e) {
         if (e.localName !== "input" || e.type !== "text" || e.inputMode) return;
@@ -300,13 +329,13 @@
 
     // Done when the page has dealt with the last tap, so that a field it opens
     // has the focus by then.
-    const landed = () => tapped;
+    const landed = () => tapped?.then(follow);
 
     // A film that fills the screen has the keys for itself: see film.js.
     const film = step => globalThis.openflipFilm?.key(step);
     globalThis.openflip = {
         move: (dx, dy) => film(dx + dy) || move(dx, dy),
         target: () => film(0) || target(),
-        landed, drag, locate, filled: () => !inside && filled()
+        landed, foot, drag, locate, filled: () => !inside && filled()
     };
 })();
