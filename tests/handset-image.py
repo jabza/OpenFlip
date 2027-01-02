@@ -90,10 +90,11 @@ for call in "Inhibit s spotify" GetState; do
 done
 say spotify_other "$(systemd-run --quiet --wait --pipe --uid=openflip-find busctl --system call org.openflip.Spotify1 \
     /org/openflip/Spotify1 org.openflip.Spotify1 Get 2>&1 | tr -d '\n')"
-# Spotify's player comes as this kind of archive.
-mkdir -p /run/spotify/in /run/spotify/out
-echo player > /run/spotify/in/soloist
-say spotify_archive "$(tar -cf - -C /run/spotify/in soloist | gzip | gzip -dc | tar -xf - -C /run/spotify/out soloist 2>&1; cat /run/spotify/out/soloist)"
+# Spotify's player comes as this kind of archive, and has to run from there.
+mkdir -p /run/spotify /var/lib/openflip-spotify/test
+printf '#!/bin/sh\necho player\n' > /run/spotify/soloist
+chmod 755 /run/spotify/soloist
+say spotify_archive "$(tar -cf - -C /run/spotify soloist | gzip | gzip -dc | tar -xf - -C /var/lib/openflip-spotify/test soloist 2>&1; /var/lib/openflip-spotify/test/soloist 2>&1)"
 say spotify_memory "$(systemctl show -P MemoryPeak openflip-spotify.service)"
 say kept "$(cat /var/lib/openflip/test-mark /var/lib/openflip-mail/test-mark 2>/dev/null)"
 say timers "$(systemctl list-timers --no-legend --plain --all | awk '{ print $(NF-1) }' | tr '\n' ' ')"

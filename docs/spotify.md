@@ -42,6 +42,35 @@ Spotify wants step 5 again every six months, and the phone says so. Account, Dis
 - Your own playlists can't be removed here, since that would delete them.
 - No [music over Bluetooth](handset-audio.md#what-is-missing) yet.
 
+## The first song on a phone
+
+What a person has to try, in one go and in this order. About half an hour. It needs an
+installed phone. A [test system in RAM](boot.md#a-test-system-in-ram) ends after ten minutes
+unless somebody [gives it more](../board/nokia-beatles/handset/rootfs-test/usr/libexec/openflip/battery-test.sh), and forgets the setup.
+
+**At hand:** the phone, charged, and with [sound](handset-audio.md#checks) and Wi-Fi that work.
+A computer in the same Wi-Fi, with Spotify signed in to an account with **Premium**. Headphones with a 3.5 mm plug.
+
+**First, on the computer.** Make the [player key](https://developer.spotify.com/dashboard/soloist)
+and the [app entry](https://developer.spotify.com/dashboard/create) of steps 3 and 4 above, and leave both pages open.
+For the app entry tick Web API, and the redirect address is `http://127.0.0.1:8888/openflip`.
+
+| | Do this | It passes if |
+| --- | --- | --- |
+| 1 | Tools, Spotify, Start, and open the address on the computer | The page asks for the player key, and the phone shows four steps |
+| 2 | Put in the key, the client ID and the address after the permission | Each step gets its tick on the phone |
+| 3 | Play something in Spotify on the computer and choose OpenFlip there | The song comes out of the phone, and the phone shows its name and cover |
+| 4 | Liked songs, any song. Then right, left, pause, volume | Each does what it says within about a second |
+| 5 | Close the phone for two minutes | The music goes on without gaps, and the volume keys work |
+| 6 | Clock: a timer of one minute, during a song | The music stops, the timer rings, and after a key the music goes on |
+| 7 | Plug the headphones in, and press their button if they have one | The sound moves there, and the button pauses |
+| 8 | Search for a song and play it. Then a playlist of somebody else | Both play |
+| 9 | Play for 15 minutes with the phone closed, and compare the battery before and after | There's no target yet. Write both numbers down |
+| 10 | Restart the phone, open Spotify, play | No setup again |
+
+If something fails, keep what the phone and the page say, word for word, and the step. Never send the keys, the
+client ID or the address from step 2 to anybody.
+
 ## How it works
 
 `openflip-spotify` talks to Spotify and looks after the player. The shell only shows what the service tells it.
@@ -90,7 +119,7 @@ The screens are [spotify.c](../native/tools/spotify.c) and [spotify-setup.c](../
 | The sound library | On a PC without a card: every function, the pitch, pausing, a card that goes away |
 | Screens | In all languages and both text sizes, and pressed through in the self-test of `make pc`. There also: calls, alarms, message tones, the headset's button and the lid |
 | The phone's system in QEMU, with **Spotify's real player** | The service starts as its own user, fetches and unpacks the player and starts it with a made-up key. The player opens its WebSocket, announces itself and ends with the setup. 36 MB for both while it waits, 3 MB for the service alone |
-| Signing in, and a song from the real player | **Not yet** |
+| Signing in, and a song from the real player | **Not yet.** [What to try](#the-first-song-on-a-phone) |
 | The phone: sound, memory and battery while playing | **Not yet.** [Sound needs the modem's processor](handset-audio.md#how-sound-reaches-the-ear) |
 
 ```bash
