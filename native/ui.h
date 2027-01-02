@@ -69,7 +69,6 @@ void ui_icon(int x, int y, enum ui_size size, enum ui_icon icon, enum ui_tone to
 // A code as wide as the screen, over the status bar, since a small one is hard to
 // read. Returns the y below it, where two lines fit.
 int ui_qr(const char *text);
-void ui_viewfinder(void);  // Four corners. The camera's view goes on top, with the same ones.
 // A finished picture, such as a web page. It must stay valid until ui_end().
 // A frame has room for 16 of them.
 void ui_image(int x, int y, int w, int h, const uint16_t *rgb565);

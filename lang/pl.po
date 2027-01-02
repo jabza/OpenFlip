@@ -2378,7 +2378,7 @@ msgstr "Otwieranie"
 msgid "Opening %s"
 msgstr "Otwieranie: %s"
 
-#: os.c ui.c
+#: networks.c os.c
 msgid "Opening camera"
 msgstr "Uruchamianie aparatu"
 

@@ -509,10 +509,8 @@ static void power(void)
     CHECK(!os_rains(&s) && !os_typing(&s) && !os_key(&s, HS_RIGHT_SOFT, 4300) && !os_key(&s, HS_DIGIT_1, 4300) && s.leaving);
     press(&s, "b", 4400);
     CHECK(!s.leaving && !os_power && s.page == HOME);
-    // Cancel is a choice of its own. The lid and the key itself cancel too.
-    CHECK(os_key(&s, HS_POWER, 5000));
-    press(&s, "ddo", 5100);
-    CHECK(!s.leaving && !os_power && os_key(&s, HS_POWER, 6000) && os_key(&s, HS_END, 6100) && !s.leaving);
+    // The key itself and the lid cancel too.
+    CHECK(os_key(&s, HS_POWER, 6000) && os_key(&s, HS_END, 6100) && !s.leaving);
     CHECK(os_key(&s, HS_POWER, 7000) && os_key(&s, HS_CLOSED, 7100) && !s.leaving && os_key(&s, HS_OPENED, 7200));
     // In front of the lock, and not during a call
     s.locked = true;

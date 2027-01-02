@@ -96,7 +96,8 @@ class Script(unittest.TestCase):
                "OPENFLIP_SYS": str(self.sys), "OPENFLIP_FACTORY": str(self.factory),
                "OPENFLIP_FIRMWARE": str(self.top / "fw"), "OPENFLIP_WIFI": str(self.wifi),
                "OPENFLIP_ETC": str(OVERLAY / "etc"), "OPENFLIP_PROC": str(self.top / "proc"),
-               "OPENFLIP_TRIES": "2", "OPENFLIP_WARM": str(self.top / "warm")}
+               "OPENFLIP_TRIES": "2", "OPENFLIP_WARM": str(self.top / "warm"),
+               "OPENFLIP_RMTFS": str(self.top / "rmtfs"), "RUNTIME_DIRECTORY": str(self.top / "run")}
         done = subprocess.run(["sh", SCRIPT, step], env=env, capture_output=True, text=True, timeout=20)
         self.assertEqual(done.returncode == 0, good, done.stderr)
         return done.stdout + done.stderr
@@ -120,6 +121,23 @@ class Script(unittest.TestCase):
         self.assertEqual((links / "wlan/prima" / NV).read_text(), "calibration")
         shutil.rmtree(image)
         self.run_step("firmware", good=False)
+
+    def test_the_factorys_copy_stays_as_it_is(self):
+        real, served = self.top / "rmtfs", self.top / "run"
+        real.mkdir()
+        served.mkdir()
+        names = ("modemst1", "modemst2", "fsg", "fsc", "tunning")
+        for name in names:
+            (real / name).write_text(name)
+        for _ in range(2):                                  # again after the service restarted
+            self.run_step("modem-storage")
+            self.assertEqual(sorted(p.name for p in served.iterdir()), sorted(names))
+            self.assertEqual((served / "tunning").read_text(), "tunning")
+            for name in names:
+                (served / name).write_text("the modem's")
+        self.assertEqual([(real / name).read_text() for name in names], ["the modem's"] * 4 + ["tunning"])
+        (real / "tunning").unlink()
+        self.run_step("modem-storage", good=False)
 
     def test_modem_starts_silent_and_stops(self):
         self.run_step("modem-start")
@@ -279,10 +297,11 @@ class System(unittest.TestCase):
         self.assertEqual(sorted(re.findall(r"^DeviceAllow=(\S+) rw$", unit, re.M)), [
             "/dev/qcom_rmtfs_mem1", "/dev/rmtfs/fsc", "/dev/rmtfs/fsg", "/dev/rmtfs/modemst1", "/dev/rmtfs/modemst2"])
         self.assertIn("DevicePolicy=closed", unit)
-        self.assertRegex(unit, r"(?m)^ExecStart=/usr/bin/rmtfs -P -o /dev/rmtfs$")
+        self.assertEqual(re.findall(r"^DeviceAllow=(\S+) r$", unit, re.M), ["/dev/rmtfs/tunning"])
+        self.assertRegex(unit, r"(?m)^ExecStart=/usr/bin/rmtfs -P -o /run/openflip-rmtfs$")
         rules = (OVERLAY / "usr/lib/udev/rules.d/61-openflip-radio.rules").read_text()
         named = dict(re.findall(r'ATTRS\{type\}=="MMC", ENV\{ID_PART_ENTRY_NAME\}=="([^"]+)", SYMLINK\+="(\w+)/', rules))
-        self.assertEqual(named, {"modem|persist": "factory", "modemst1|modemst2|fsg|fsc": "rmtfs"})
+        self.assertEqual(named, {"modem|persist": "factory", "modemst1|modemst2|fsg|fsc|tunning": "rmtfs"})
         self.assertEqual(rules.count("SYMLINK"), 2)
         for name, options in (("modem", "ro,nosuid,nodev,noexec"), ("persist", "ro,noload,nosuid,nodev,noexec")):
             self.assertIn(f"\nOptions={options}", (UNITS / f"run-factory-{name}.mount").read_text())

@@ -9,7 +9,7 @@
     "use strict";
     const MARK = "data-keypad", FAR = 0.3, STEP = 0.6, READ = 0.85, TEXT = 200;
     const NAMED = "a[href],area[href],button,input:not([type=hidden]),select,textarea,summary,label,iframe,video," +
-        "[contenteditable=''],[contenteditable=true],[onclick]," +
+        "[contenteditable=''],[contenteditable=true],[onclick],[data-openflip-code]," +
         ["button", "link", "tab", "option", "checkbox", "radio", "switch", "slider", "combobox", "textbox",
             "searchbox", "menuitem", "menuitemcheckbox", "menuitemradio", "treeitem", "gridcell"].map(r => `[role=${r}]`).join();
     const CONTROLS = NAMED + ",[tabindex]";
@@ -389,9 +389,17 @@
         settle();
         return !inside && !!globalThis.openflipFilm?.pause(current?.isConnected && point(current) ? current : null);
     }
+    // A QR code that fills the screen goes with any key, and OK on the page's own one brings it back: see code.js.
+    const code = () => !!globalThis.openflipCode?.close();
+    function enlarge() {
+        settle();
+        if (inside || !current?.isConnected || !current.hasAttribute("data-openflip-code")) return false;
+        globalThis.openflipCode.show(current);
+        return true;
+    }
     globalThis.openflip = {
-        move: (dx, dy) => film(dx + dy) || move(dx, dy),
-        target: () => film(0) || pause() || target(),
+        move: (dx, dy) => code() || film(dx + dy) || move(dx, dy),
+        target: () => code() || film(0) || pause() || enlarge() || target(),
         landed, hear, foot, drag, locate, filled: () => !inside && filled()
     };
 })();

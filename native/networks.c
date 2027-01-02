@@ -225,7 +225,7 @@ static void draw(int64_t now)
 {
     if (page == CODE) {
         ui_title(T("QR code"));
-        ui_viewfinder();
+        ui_empty(UI_ICON_CAMERA, "Opening camera", NULL);
         ui_keys("Back", NULL, NULL);
         return;
     }
