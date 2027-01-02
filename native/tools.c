@@ -1,5 +1,5 @@
-// What Tools offers, and in which order. Seven fit on the screen. Notices isn't
-// one of them: the envelope key opens it.
+// What Tools offers, by name in the language that is set. Notices isn't one of
+// them: the envelope key opens it.
 #include "lang.h"
 #include "os.h"
 #include "platform.h"
@@ -27,46 +27,21 @@ static const struct tool native[] = {
     { .id = "camera", .name = N_("Camera"), .icon = UI_ICON_CAMERA, .kind = TOOL_CAMERA },
     { .id = "qr", .name = N_("QR Scanner"), .icon = UI_ICON_QR, .kind = TOOL_QR },
 };
-// An id that this build doesn't have is skipped. Web tools that aren't listed
-// follow at the end, so a new one shows up without a change here.
-// People first, then time, getting about, reading and listening, and
-// what the phone itself can do. Settings is last, so Up goes straight to it.
-static const char *const order[] = {
-    "phone", "messages", "mail", "contacts", "calendar", "clock", "calculator",
-    "maps", "trains", "uber", "browser", "claude", "wikipedia", "youtube", "spotify",
-    "camera", "files", "qr", "hue"
-};
 static struct tool tools[COUNT(native) + COUNT(web_tools)];
 static int count;
 _Static_assert(COUNT(native) + COUNT(web_tools) <= TOOLS_MAX, "room for all tools");
 
-static void add(const char *id)
-{
-    for (int i = 0; i < count; ++i)
-        if (!strcmp(tools[i].id, id)) return;
-    for (int i = 0; i < COUNT(native); ++i)
-        if (!strcmp(native[i].id, id)) {
-            tools[count] = native[i];
-            if (native[i].app) tools[count].name = native[i].app->name;
-            ++count;
-            return;
-        }
-    for (int i = 0; i < COUNT(web_tools); ++i)
-        if (!strcmp(web_tools[i].id, id)) {
-            tools[count++] = (struct tool){ .id = id, .name = web_tools[i].name, .icon = web_tools[i].icon,
-                                            .kind = TOOL_WEB, .web = &web_tools[i] };
-            return;
-        }
-}
-
 int tool_count(void)
 {
-    if (!count) {
-        for (int i = 0; i < COUNT(order); ++i) add(order[i]);
-        for (int i = 0; i < COUNT(native); ++i) if (strcmp(native[i].id, "settings")) add(native[i].id);
-        for (int i = 0; i < COUNT(web_tools); ++i) add(web_tools[i].id);
-        add("settings");
+    if (count) return count;
+    for (int i = 0; i < COUNT(native); ++i) {
+        tools[count] = native[i];
+        if (native[i].app) tools[count].name = native[i].app->name;
+        ++count;
     }
+    for (int i = 0; i < COUNT(web_tools); ++i)
+        tools[count++] = (struct tool){ .id = web_tools[i].id, .name = web_tools[i].name, .icon = web_tools[i].icon,
+                                        .kind = TOOL_WEB, .web = &web_tools[i] };
     return count;
 }
 
@@ -115,9 +90,19 @@ void tool_list(int index, bool on)
     store_save("tools", left_out, sizeof left_out);
 }
 
+int tools_by_name(int *out)
+{
+    for (int i = 0; i < tool_count(); ++i) {
+        int at = i;
+        while (at && phone_name_order(T(tools[out[at-1]].name), T(tools[i].name)) > 0) { out[at] = out[at-1]; --at; }
+        out[at] = i;
+    }
+    return count;
+}
+
 int tools_listed(int *out)
 {
-    int n = 0;
-    for (int i = 0; i < tool_count(); ++i) if (tool_listed(i)) out[n++] = i;
+    int n = 0, all = tools_by_name(out);
+    for (int i = 0; i < all; ++i) if (tool_listed(out[i])) out[n++] = out[i];
     return n;
 }

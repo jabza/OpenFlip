@@ -152,6 +152,7 @@ static const char *live_text(const struct live *l)
 }
 
 static enum ui_icon sign(const struct notice *n);
+static int total(void);
 int notices_live(int bottom)
 {
     if (!live_count) return 0;
@@ -169,7 +170,13 @@ int notices_live(int bottom)
     // The title says what happens, so it gets smaller before it gets cut.
     int room = UI_W - UI_PAD - x - (w ? w + 5 : 0);
     ui_text(x, top, room, UI_LEFT, ui_width(UI_BODY, l->n.title) <= room ? UI_BODY : UI_SMALL, UI_INK, l->n.title);
-    if (named) ui_text(x, y + 26, UI_W - UI_PAD - x, UI_LEFT, UI_SMALL, l->old ? UI_MUTED : UI_INK, live_text(l));
+    if (!named) return h;
+    // The cover has no other line for the rest.
+    char all[12] = "";
+    if (os_phone()->closed && total() > 1) snprintf(all, sizeof all, "%d", total());
+    int beside = *all ? ui_width(UI_SMALL, all) + 8 : 0;
+    ui_text(x, y + 26, UI_W - UI_PAD - x - beside, UI_LEFT, UI_SMALL, l->old ? UI_MUTED : UI_INK, live_text(l));
+    if (*all) ui_text(UI_W - UI_PAD - beside, y + 26, beside + 1, UI_RIGHT, UI_SMALL, UI_ACCENT, all);
     return h;
 }
 
@@ -243,19 +250,27 @@ static enum ui_icon sign(const struct notice *n)
     return !strcmp(n->tool, "messages") ? UI_ICON_MESSAGES : t ? t->icon : UI_ICON_BELL;
 }
 
+// What a phone that may lie on a table says: no names if the owner doesn't want that
+static const char *title(const struct notice *n, bool named)
+{
+    if (named) return n->title;
+    if (!strcmp(n->tool, "phone")) return T("Missed call");
+    if (!strcmp(n->tool, "messages")) return T("New message");
+    return !strcmp(n->tool, "mail") || !strcmp(n->tool, "calendar") ? T(tool_at(tool_find(n->tool))->name) : n->title;
+}
+
 bool notices_banner(const struct phone *s, int y, int h, int64_t now)
 {
     if (now >= banner_until) return false;
+    // The closed phone shows the newest anyway.
+    if (s->closed && !live_count) return false;
     // These have a place of their own for it, and the lock may be set to show nothing.
     if (!strcmp(banner.key, LIVE) && (s->closed || s->locked || s->page == HOME || (s->page == APP && s->app[0] == &web_app))) return false;
     // A locked or closed phone may lie on a table, so it doesn't show the text.
     bool open = !s->closed && !s->locked;
-    bool named = open || setting(s->closed ? SET_cover_names : SET_lock_notices);
-    bool person = !strcmp(banner.tool, "messages") || !strcmp(banner.tool, "phone");
     char line[sizeof banner.title + sizeof banner.text + 2];
-    if (person && !named) COPY(line, !strcmp(banner.tool, "phone") ? T("Missed call") : T("New message"));
-    else if (open && *banner.text) snprintf(line, sizeof line, "%s: %s", banner.title, banner.text);
-    else COPY(line, banner.title);
+    if (open && *banner.text) snprintf(line, sizeof line, "%s: %s", banner.title, banner.text);
+    else COPY(line, title(&banner, open || setting(s->closed ? SET_cover_names : SET_lock_notices)));
     ui_fill(0, y, UI_W, h, UI_BG);
     ui_fill(0, y, UI_W, 1, UI_LINE);
     ui_icon(UI_PAD, y + (h - 24)/2, UI_M, sign(&banner), UI_ACCENT);
@@ -344,6 +359,46 @@ static void collect(void)
         if (!strcmp(each, chosen)) list.selected = i;
     }
     if (list.selected >= list.count) list.selected = list.count ? list.count - 1 : 0;
+}
+
+static int total(void)
+{
+    collect();
+    return rows;
+}
+
+int notices_newest(int bottom)
+{
+    if (live_count) return notices_live(bottom);
+    if (!total()) return 0;
+    const struct notice *n = &items->n;
+    char all[12];
+    snprintf(all, sizeof all, "%d", rows);
+    int y = bottom - NEWEST_H, x = UI_PAD + 32, w = ui_width(UI_SMALL, all), line = y + (NEWEST_H - ui_height(UI_SMALL))/2 + 1;
+    ui_fill(0, y, UI_W, NEWEST_H, UI_BG);
+    ui_fill(0, y, UI_W, 1, UI_LINE);
+    ui_icon(UI_PAD, y + 3, UI_M, sign(n), UI_ACCENT);
+    ui_text(x, line, UI_W - UI_PAD - x - w - 8, UI_LEFT, UI_SMALL, UI_INK, title(n, setting(SET_cover_names)));
+    ui_text(UI_W - UI_PAD - w - 1, line, w + 1, UI_RIGHT, UI_SMALL, UI_ACCENT, all);
+    return NEWEST_H;
+}
+
+int notices_signs(enum ui_icon out[5])
+{
+    bool message = ui_status.unread > 0, other = false;
+    load();
+    for (int i = 0; i < count; ++i) {
+        // The battery has its own sign, and the count of mails is in the status.
+        if (!strcmp(kept[i].tool, "messages")) message = true;
+        else if (strcmp(kept[i].tool, "mail") && strcmp(kept[i].key, "battery")) other = true;
+    }
+    const struct { bool on; enum ui_icon icon; } all[] = {
+        { ui_status.missed > 0, UI_ICON_CALL_MISSED }, { message, UI_ICON_MESSAGES }, { ui_status.mails > 0, UI_ICON_MAIL },
+        { other, UI_ICON_BELL }, { os_update.state == UPDATE_READY, UI_ICON_UPDATE }
+    };
+    int n = 0;
+    for (int i = 0; i < 5; ++i) if (all[i].on) out[n++] = all[i].icon;
+    return n;
 }
 
 static void choose(void)
