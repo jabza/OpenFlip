@@ -1,3 +1,280 @@
+--- /dev/null
++++ b/msm8905-cam-tone.h
+@@ -0,0 +1,274 @@
++/* SPDX-License-Identifier: GPL-2.0-only */
++/*
++ * Brightness of the MSM8905 rear camera: exposure, white balance and tone.
++ *
++ * The sensor delivers linear 10 bit light values on top of a small black
++ * level, and nothing in the phone adjusts them. Here they become a picture
++ * for a screen, and a few thousand of them decide on the next exposure.
++ *
++ * Whole numbers only and no kernel calls, so that OpenFlip's
++ * tests/camera-exposure.py can run the same code on a computer.
++ */
++#ifndef MSM8905_CAM_TONE_H
++#define MSM8905_CAM_TONE_H
++
++#ifdef __KERNEL__
++#include <linux/minmax.h>
++#include <linux/string.h>
++#include <linux/types.h>
++#endif
++
++#define CAM_TONE_LEVELS		1024U
++#define CAM_TONE_MAX		(CAM_TONE_LEVELS - 1U)
++
++/*
++ * Exposure and blanking in sensor lines of about 27 us (the 512 lines that
++ * both mode tables blank are 14 ms).
++ * Least exposure, and its distance to the frame's end: EXP_MIN and
++ * EXP_MARGIN in gc08a3.c and gc05a2.c.
++ * Blanking: at least what the mode tables have. gc2145.c allows 0x1fff. 3328
++ * makes a frame of about 8 per second.
++ */
++#define CAM_ACTIVE_LINES	1200U
++#define CAM_BLANK_MIN		512U
++#define CAM_BLANK_MAX		3328U
++#define CAM_LINES_MIN		4U
++#define CAM_LINES_MARGIN	16U
++#define CAM_LINES_MAX		(CAM_ACTIVE_LINES + CAM_BLANK_MAX - CAM_LINES_MARGIN)
++#define CAM_LINES_START		0x0480U /* as in the GC2385's mode table */
++
++/*
++ * Gains are in 1/256 and only used in the tone tables. The sensor's own gain
++ * stays as its mode table sets it.
++ */
++#define CAM_GAIN_ONE		256U
++#define CAM_GAIN_MAX		1024U
++/* Red and blue against green. Pure white stays white from one upwards. */
++#define CAM_WB_MAX		640U
++/* 64 of 1023 is the usual black level of a ten bit sensor */
++#define CAM_BLACK_MAX		64U
++
++/* Wanted average of the finished picture: 45 percent of 255 */
++#define CAM_MEAN_TARGET		115U
++#define CAM_MEAN_SLACK		6U
++/* Anything brighter counts for more, so that white paper doesn't burn out */
++#define CAM_MEAN_BRIGHT		192U
++
++/* Exposure in 1/16 lines with the gain multiplied in */
++#define CAM_LIGHT_MIN		(CAM_LINES_MIN * 16U)
++#define CAM_LIGHT_MAX		(CAM_LINES_MAX * 16U * (CAM_GAIN_MAX / CAM_GAIN_ONE))
++
++/* A sensor takes a new exposure up to two frames late */
++#define CAM_SETTLE_FRAMES	2U
++
++#define CAM_METER_STEP		8U /* rows of the picture */
++
++struct cam_tone {
++	u32 light;
++	u32 lines;	/* exposure for the sensor */
++	u32 gain;
++	u32 black;
++	u32 red, blue;	/* white balance */
++	bool balanced;
++	u32 settling;	/* frames that may still have the old exposure */
++	u8 curve[CAM_TONE_LEVELS];
++	u8 table[3][CAM_TONE_LEVELS];
++
++	/* Sums over one frame */
++	u32 sum, weight;
++	u32 sum_r, sum_g, sum_b, colors;
++	u32 samples;
++	u32 dark[CAM_BLACK_MAX];
++};
++
++/* Tables for the next frame. They take 3072 steps, a picture takes 480000. */
++static inline void cam_tone_tables(struct cam_tone *t)
++{
++	const u32 gains[3] = { t->red, CAM_GAIN_ONE, t->blue };
++	u32 c, v;
++
++	for (c = 0; c < 3; c++) {
++		u32 gain = gains[c] * t->gain / CAM_GAIN_ONE * CAM_TONE_MAX /
++			   (CAM_TONE_MAX - t->black);
++
++		for (v = 0; v < CAM_TONE_LEVELS; v++) {
++			u32 light = v > t->black ? (v - t->black) * gain / 256U : 0U;
++
++			t->table[c][v] = t->curve[min(light, CAM_TONE_MAX)];
++		}
++	}
++}
++
++static inline void cam_tone_frame(struct cam_tone *t)
++{
++	t->sum = 0;
++	t->weight = 0;
++	t->sum_r = 0;
++	t->sum_g = 0;
++	t->sum_b = 0;
++	t->colors = 0;
++	t->samples = 0;
++	memset(t->dark, 0, sizeof(t->dark));
++}
++
++static inline void cam_tone_reset(struct cam_tone *t)
++{
++	/* The sRGB curve at a few points, with straight lines in between */
++	static const u16 in[] = { 0, 4, 8, 16, 32, 64, 96, 128, 192, 256, 384,
++				  512, 768, 1023 };
++	static const u8 out[] = { 0, 13, 22, 34, 49, 71, 86, 99, 120, 137, 165,
++				  188, 225, 255 };
++	u32 i = 0, v;
++
++	for (v = 0; v < CAM_TONE_LEVELS; v++) {
++		if (v > in[i + 1])
++			i++;
++		t->curve[v] = out[i] + (out[i + 1] - out[i]) * (v - in[i]) /
++				       (in[i + 1] - in[i]);
++	}
++	t->lines = CAM_LINES_START;
++	t->light = CAM_LINES_START * 16U;
++	t->gain = CAM_GAIN_ONE;
++	t->black = 0;
++	t->red = CAM_GAIN_ONE;
++	t->blue = CAM_GAIN_ONE;
++	t->balanced = false;
++	t->settling = 0;
++	cam_tone_tables(t);
++	cam_tone_frame(t);
++}
++
++/* Blanking that leaves room for the exposure */
++static inline u32 cam_tone_blank(const struct cam_tone *t)
++{
++	return max(t->lines + CAM_LINES_MARGIN, CAM_ACTIVE_LINES + CAM_BLANK_MIN) -
++	       CAM_ACTIVE_LINES;
++}
++
++/* RAW10: five bytes hold four pixels, the fifth their low bits */
++static inline u32 cam_raw10(const u8 *group, u32 i)
++{
++	return (u32)group[i] << 2 | (group[4] >> (2U * i) & 3U);
++}
++
++/*
++ * Two rows of the sensor's BGGR pattern become one row of the picture, each
++ * 2x2 group a pixel. The sensor sits upside down, so they're read backwards.
++ */
++static inline void cam_tone_row(const struct cam_tone *t, const u8 *r0,
++				const u8 *r1, u8 *rgb, u32 width)
++{
++	u32 x;
++
++	for (x = width / 2U; x--;) {
++		const u8 *a = r0 + x * 5U, *b = r1 + x * 5U;
++
++		*rgb++ = t->table[0][cam_raw10(b, 3)];
++		*rgb++ = t->table[1][(cam_raw10(a, 3) + cam_raw10(b, 2)) >> 1];
++		*rgb++ = t->table[2][cam_raw10(a, 2)];
++		*rgb++ = t->table[0][cam_raw10(b, 1)];
++		*rgb++ = t->table[1][(cam_raw10(a, 1) + cam_raw10(b, 0)) >> 1];
++		*rgb++ = t->table[2][cam_raw10(a, 0)];
++	}
++}
++
++/* Measure every eighth pixel of a row, the middle of the picture fourfold */
++static inline void cam_tone_meter(struct cam_tone *t, const u8 *r0,
++				  const u8 *r1, u32 y, u32 width, u32 height)
++{
++	bool middle = y >= height / 4U && y < height - height / 4U;
++	u32 x;
++
++	for (x = 0; x < width; x += 8U) {
++		const u8 *a = r0 + x / 2U * 5U, *b = r1 + x / 2U * 5U;
++		u32 red = cam_raw10(b, 1), blue = cam_raw10(a, 0);
++		u32 green = (cam_raw10(a, 1) + cam_raw10(b, 0)) >> 1;
++		u32 least = min(min(red, blue), green);
++		u32 most = max(max(red, blue), green);
++		u32 weight = middle && x >= width / 4U && x < width - width / 4U ? 4U : 1U;
++		u32 seen = (t->table[0][red] + 2U * t->table[1][green] +
++			    t->table[2][blue]) / 4U;
++
++		if (seen > CAM_MEAN_BRIGHT)
++			seen += seen - CAM_MEAN_BRIGHT;
++		t->sum += seen * weight;
++		t->weight += weight;
++		t->samples++;
++		if (least < CAM_BLACK_MAX)
++			t->dark[least]++;
++		/* What is burnt out has lost its colour */
++		if (most < CAM_TONE_MAX - CAM_BLACK_MAX) {
++			t->sum_r += red;
++			t->sum_g += green;
++			t->sum_b += blue;
++			t->colors++;
++		}
++	}
++}
++
++/* A quarter of the way at a time, except for the first picture */
++static inline u32 cam_tone_ease(const struct cam_tone *t, u32 now, u32 want)
++{
++	return t->balanced ? (now * 3U + want + 2U) / 4U : want;
++}
++
++/* The gain that makes a colour's sum as large as green's */
++static inline u32 cam_tone_balance(u32 green, u32 other)
++{
++	return clamp(green / max(other / CAM_GAIN_ONE, 1U), CAM_GAIN_ONE, CAM_WB_MAX);
++}
++
++/* After a frame: what the next one should be like */
++static inline void cam_tone_update(struct cam_tone *t)
++{
++	u32 mean, ratio, lines, seen = 0, black = 0, floor;
++
++	if (!t->samples || !t->weight)
++		return;
++
++	/* The darkest hundredth or so of the picture is black, within limits */
++	while (black < CAM_BLACK_MAX) {
++		seen += t->dark[black];
++		if (seen > t->samples / 128U)
++			break;
++		black++;
++	}
++	t->black = cam_tone_ease(t, t->black, black);
++
++	/* On average the world is grey. Not in the dark, or in too few pixels. */
++	floor = t->black * t->colors;
++	if (t->colors > t->samples / 16U && t->sum_g > floor + 8U * t->colors) {
++		u32 green = t->sum_g - floor;
++
++		t->red = cam_tone_ease(t, t->red,
++				       cam_tone_balance(green, t->sum_r - min(t->sum_r, floor)));
++		t->blue = cam_tone_ease(t, t->blue,
++					cam_tone_balance(green, t->sum_b - min(t->sum_b, floor)));
++		t->balanced = true;
++	}
++
++	/*
++	 * The curve is close to a power of 1/2.2, so an error takes about its
++	 * square to make good. Go two thirds of the way when it's small.
++	 */
++	mean = max(t->sum / t->weight, 1U);
++	if (t->settling) {
++		t->settling--;
++	} else if (mean + CAM_MEAN_SLACK < CAM_MEAN_TARGET ||
++		   mean > CAM_MEAN_TARGET + CAM_MEAN_SLACK) {
++		ratio = CAM_MEAN_TARGET * 256U / mean;
++		ratio = clamp((ratio + ratio * ratio / 256U) / 2U, 64U, 1024U);
++		t->light = clamp(t->light * ratio / 256U, CAM_LIGHT_MIN, CAM_LIGHT_MAX);
++		/* Longer first, which costs pictures per second, then the gain */
++		lines = min(t->light / 16U, CAM_LINES_MAX);
++		t->gain = clamp(t->light * (CAM_GAIN_ONE / 16U) / lines,
++				CAM_GAIN_ONE, CAM_GAIN_MAX);
++		t->settling = lines != t->lines ? CAM_SETTLE_FRAMES : 0U;
++		t->lines = lines;
++	}
++
++	cam_tone_tables(t);
++	cam_tone_frame(t);
++}
++
++#endif
 --- a/msm8905-cam.c
 +++ b/msm8905-cam.c
 @@ -17,10 +17,8 @@
@@ -11,7 +288,16 @@
  #include <linux/regulator/consumer.h>
  #include <linux/slab.h>
  #include <linux/videodev2.h>
-@@ -50,11 +48,7 @@
+@@ -30,6 +28,8 @@
+ #include <media/v4l2-fh.h>
+ #include <media/v4l2-ioctl.h>
+ 
++#include "msm8905-cam-tone.h"
++
+ #define MSM8905_GCC_PHYS      0x01800000UL
+ #define MSM8905_GCC_SIZE      0x00080000UL
+ #define MSM8905_TLMM_PHYS     0x01000000UL
+@@ -50,11 +50,7 @@
  #define CAM_OUT_BPP           3U
  #define CAM_OUT_STRIDE        (CAM_OUT_WIDTH * CAM_OUT_BPP)
  #define CAM_OUT_FRAME_BYTES   (CAM_OUT_STRIDE * CAM_OUT_HEIGHT)
@@ -24,7 +310,7 @@
  
  #define GPIO_CAM_MCLK0        26U
  #define GPIO_CAM_I2C_SDA      29U
-@@ -204,7 +198,6 @@
+@@ -204,7 +200,6 @@
    void __iomem *tlmm_base;
    void __iomem *camss_base;
    void __iomem *vbif_base;
@@ -32,7 +318,7 @@
    struct regulator *vdd_l6;
    struct regulator *vdd_l17;
  
-@@ -218,15 +211,12 @@
+@@ -218,15 +213,14 @@
    u32 sequence;
    u16 chip_id;
    u8 wire_addr;
@@ -47,10 +333,38 @@
 -  u32 saved_micb1_val;
 +  u32 saved_votes;
 +  bool owned;
++  struct cam_tone tone;
++  u32 sensor_lines; /* the exposure it has now */
  };
  
  static struct msm8905_cam_dev *g_cam;
-@@ -521,21 +511,6 @@
+@@ -449,6 +443,25 @@
+   return sensor_write(cam, 0xfeU, 0x00U) ?: err;
+ }
+ 
++/* Exposure 0x03 and 0x04, blanking 0x07 and 0x08, as in Linux's gc2145.c and
++ * in the mode tables above. Only while the stream is off. */
++static int sensor_expose(struct msm8905_cam_dev *cam)
++{
++  u32 lines = cam->tone.lines, blank = cam_tone_blank(&cam->tone);
++  int err;
++
++  if (lines == cam->sensor_lines)
++    return 0;
++  err = sensor_write(cam, 0xfeU, 0x00U) ?:
++        sensor_write(cam, 0x07U, blank >> 8) ?:
++        sensor_write(cam, 0x08U, blank & 0xffU) ?:
++        sensor_write(cam, 0x03U, lines >> 8) ?:
++        sensor_write(cam, 0x04U, lines & 0xffU);
++  if (!err)
++    cam->sensor_lines = lines;
++  return err;
++}
++
+ static void msm8905_cam_enable_clocks(struct msm8905_cam_dev *cam)
+ {
+   size_t i;
+@@ -521,21 +534,6 @@
    }
  }
  
@@ -72,7 +386,7 @@
  /* Shared power-down path for both hw_deinit and early hw_init failure */
  static void msm8905_cam_hw_teardown_common(struct msm8905_cam_dev *cam)
  {
-@@ -563,15 +538,13 @@
+@@ -563,15 +561,13 @@
    cam_w32(cam->gcc_base, 0x5a000U, 0x0U);
  
    /* Release SMMU vote clocks and power down VFE GDSC */
@@ -89,7 +403,7 @@
  }
  
  static void msm8905_cam_hw_deinit(struct msm8905_cam_dev *cam)
-@@ -603,31 +576,15 @@
+@@ -603,31 +599,15 @@
      return 0;
    }
  
@@ -124,7 +438,120 @@
    /* 2. Power on VFE GDSC and SMMU vote clocks */
    cam_w32(cam->gcc_base, 0x58034U, cam_r32(cam->gcc_base, 0x58034U) & ~1U);
    usleep_range(1000, 2000);
-@@ -1178,7 +1135,7 @@
+@@ -715,6 +695,9 @@
+     }
+   }
+ 
++  cam_tone_reset(&cam->tone);
++  cam->sensor_lines = 0;
++
+   /* 5. CSI_CLK_MUX */
+   cam_w32(cam->camss_base, 0x0030U, 0x0U);
+   cam_w32(cam->camss_base, 0x0020U, 0x0U);
+@@ -801,56 +784,23 @@
+   return 0;
+ }
+ 
+-static void msm8905_cam_demosaic(const u8 *raw, u8 *rgb, bool rotate_180)
++/* The sensor sits upside down, so the frame is read from its end */
++static void msm8905_cam_develop(struct msm8905_cam_dev *cam, u8 *rgb)
+ {
+-  u32 y, x;
+-  u32 idx = 0;
+-  u8 *row0_buf = g_cam ? g_cam->row_buf[0] : NULL;
+-  u8 *row1_buf = g_cam ? g_cam->row_buf[1] : NULL;
++  u8 *r0 = cam->row_buf[0], *r1 = cam->row_buf[1];
++  u32 y;
+ 
+-  for (y = 0; y < CAM_OUT_HEIGHT; y++) {
+-    u32 src_y = rotate_180 ? CAM_OUT_HEIGHT - 1U - y : y;
+-    const u8 *dma_r0 = raw + (2U * src_y) * CAM_RAW_STRIDE;
+-    const u8 *dma_r1 = raw + (2U * src_y + 1U) * CAM_RAW_STRIDE;
+-    const u8 *r0 = dma_r0;
+-    const u8 *r1 = dma_r1;
+-
+-    /* Burst-copy from uncached coherent DMA memory into L1-cached line buffers. */
+-    if (row0_buf && row1_buf) {
+-      memcpy(row0_buf, dma_r0, CAM_RAW_STRIDE);
+-      memcpy(row1_buf, dma_r1, CAM_RAW_STRIDE);
+-      r0 = row0_buf;
+-      r1 = row1_buf;
+-    }
++  for (y = CAM_OUT_HEIGHT; y--; rgb += CAM_OUT_STRIDE) {
++    const u8 *raw = cam->raw_dma_buf + 2U * y * CAM_RAW_STRIDE;
+ 
+-    for (x = 0; x < CAM_OUT_WIDTH; x += 2U) {
+-      u32 src_x = rotate_180 ? CAM_OUT_WIDTH - 2U - x : x;
+-      u32 g_off = (src_x >> 1) * 5U;
+-      u8 b0 = r0[g_off + 0U];
+-      u8 g0 = (u8)(((u32)r0[g_off + 1U] + (u32)r1[g_off + 0U]) >> 1);
+-      u8 r_0 = r1[g_off + 1U];
+-      u8 b1 = r0[g_off + 2U];
+-      u8 g1 = (u8)(((u32)r0[g_off + 3U] + (u32)r1[g_off + 2U]) >> 1);
+-      u8 r_1 = r1[g_off + 3U];
+-
+-      if (rotate_180) {
+-        rgb[idx + 0U] = r_1;
+-        rgb[idx + 1U] = g1;
+-        rgb[idx + 2U] = b1;
+-        rgb[idx + 3U] = r_0;
+-        rgb[idx + 4U] = g0;
+-        rgb[idx + 5U] = b0;
+-      } else {
+-        rgb[idx + 0U] = r_0;
+-        rgb[idx + 1U] = g0;
+-        rgb[idx + 2U] = b0;
+-        rgb[idx + 3U] = r_1;
+-        rgb[idx + 4U] = g1;
+-        rgb[idx + 5U] = b1;
+-      }
+-      idx += 6U;
+-    }
++    /* The frame is uncached, so fetch whole lines at once */
++    memcpy(r0, raw, CAM_RAW_STRIDE);
++    memcpy(r1, raw + CAM_RAW_STRIDE, CAM_RAW_STRIDE);
++    cam_tone_row(&cam->tone, r0, r1, rgb, CAM_OUT_WIDTH);
++    if (y % CAM_METER_STEP == 0)
++      cam_tone_meter(&cam->tone, r0, r1, y, CAM_OUT_WIDTH, CAM_OUT_HEIGHT);
+   }
++  cam_tone_update(&cam->tone);
+ }
+ 
+ /* Preserve the existing 800x600 RGB24 ABI. Interpolate BGGR RAW10
+@@ -897,7 +847,8 @@
+   /* Ensure sensor MIPI stream and ISPIF/VFE0 are idle before arming next frame */
+   cam_w32(cam->camss_base, ISPIF_BASE + 0x248U, 0xaaaaaaaaU);
+   wmb();
+-  if (sensor_stream(cam, false)) {
++  /* LEO's sensors have other registers, and this board none of them. */
++  if (sensor_stream(cam, false) || sensor_expose(cam)) {
+     msm8905_cam_hw_deinit(cam);
+     return -EIO;
+   }
+@@ -945,10 +896,11 @@
+ 
+   /*
+    * Poll for WM0 PING_PONG_IRQ (bit 6 = 0x40) with sub-millisecond sleep so we
+-   * catch EOF right inside the 14 ms vertical blanking window before Frame 2.
++   * catch EOF right inside the vertical blanking window before Frame 2. In the
++   * dark a frame takes 125 ms, and it may have just begun.
+    */
+   irq0 = 0;
+-  for (poll_cnt = 0; !ret && poll_cnt < 400; poll_cnt++) {
++  for (poll_cnt = 0; !ret && poll_cnt < 800; poll_cnt++) {
+     irq0 = cam_r32(cam->camss_base, VFE0_BASE + 0x02cU);
+     if (irq0 & 0x00000040U)
+       break;
+@@ -981,7 +933,7 @@
+   if (cam->chip_id == GC030A_CHIP_ID || cam->chip_id == BF20A1_CHIP_ID)
+     leo_vga_rgb(cam, dst_rgb);
+   else
+-    msm8905_cam_demosaic(cam->raw_dma_buf, dst_rgb, cam->rotate_180);
++    msm8905_cam_develop(cam, dst_rgb);
+   cam->sequence++;
+   return 0;
+ }
+@@ -1178,7 +1130,7 @@
    u32 idx = 0;
    int ret;
  
@@ -133,7 +560,7 @@
        b->memory != V4L2_MEMORY_MMAP)
      return -EINVAL;
  
-@@ -1213,7 +1170,6 @@
+@@ -1213,7 +1165,6 @@
  
    if (i != V4L2_BUF_TYPE_VIDEO_CAPTURE)
      return -EINVAL;
@@ -141,7 +568,7 @@
    return msm8905_cam_hw_init(cam);
  }
  
-@@ -1225,7 +1181,6 @@
+@@ -1225,7 +1176,6 @@
  
    if (i != V4L2_BUF_TYPE_VIDEO_CAPTURE)
      return -EINVAL;
@@ -149,7 +576,7 @@
    for (idx = 0; idx < CAM_MAX_MMAP_BUFS; idx++)
      cam->buf_queued[idx] = false;
    msm8905_cam_hw_deinit(cam);
-@@ -1253,37 +1208,6 @@
+@@ -1253,37 +1203,6 @@
    .vidioc_streamoff          = msm8905_cam_streamoff,
  };
  
@@ -187,12 +614,10 @@
  static int msm8905_cam_mmap(struct file *file, struct vm_area_struct *vma)
  {
    struct msm8905_cam_dev *cam = video_drvdata(file);
-@@ -1300,6 +1224,20 @@
- static __poll_t msm8905_cam_poll(struct file *file, poll_table *wait)
- {
+@@ -1302,6 +1221,20 @@
    return EPOLLIN | EPOLLRDNORM;
-+}
-+
+ }
+ 
 +/* One local capture owner. Do not expose the previous caller's frame. */
 +static int msm8905_cam_open(struct file *file)
 +{
@@ -205,10 +630,12 @@
 +    cam->owned = true;
 +  mutex_unlock(&cam->lock);
 +  return ret;
- }
- 
++}
++
  static int msm8905_cam_release(struct file *file)
-@@ -1316,6 +1254,11 @@
+ {
+   struct msm8905_cam_dev *cam = video_drvdata(file);
+@@ -1316,6 +1249,11 @@
      for (idx = 0; idx < CAM_MAX_MMAP_BUFS; idx++)
        cam->buf_queued[idx] = false;
      msm8905_cam_hw_deinit(cam);
@@ -220,7 +647,7 @@
    }
    mutex_unlock(&cam->lock);
    return ret;
-@@ -1323,34 +1266,13 @@
+@@ -1323,34 +1261,13 @@
  
  static const struct v4l2_file_operations msm8905_cam_fops = {
    .owner          = THIS_MODULE,
@@ -256,7 +683,7 @@
  static int __init msm8905_cam_init(void)
  {
    struct msm8905_cam_dev *cam;
-@@ -1358,9 +1280,8 @@
+@@ -1358,9 +1275,8 @@
    int ret;
    u32 i;
  
@@ -268,7 +695,7 @@
      return -ENODEV;
    }
  
-@@ -1369,10 +1290,7 @@
+@@ -1369,10 +1285,7 @@
      return -ENOMEM;
  
    mutex_init(&cam->lock);
@@ -280,7 +707,7 @@
  
    cam->pdev = platform_device_register_simple("msm8905-cam", -1, NULL, 0);
    if (IS_ERR(cam->pdev)) {
-@@ -1381,7 +1299,9 @@
+@@ -1381,7 +1294,9 @@
      return ret;
    }
  
@@ -291,7 +718,7 @@
    cam->raw_dma_buf = dma_alloc_coherent(&cam->pdev->dev, CAM_DMA_ALLOC_BYTES,
                                          &cam->raw_dma_phys, GFP_KERNEL);
    if (!cam->raw_dma_buf) {
-@@ -1406,8 +1326,6 @@
+@@ -1406,8 +1321,6 @@
      goto err_iomap;
    }
  
@@ -300,7 +727,7 @@
    strscpy(cam->v4l2_dev.name, "msm8905-cam", sizeof(cam->v4l2_dev.name));
    ret = v4l2_device_register(&cam->pdev->dev, &cam->v4l2_dev);
    if (ret)
-@@ -1419,7 +1337,7 @@
+@@ -1419,7 +1332,7 @@
    cam->vdev.ioctl_ops = &msm8905_cam_ioctl_ops;
    cam->vdev.release = video_device_release_empty;
    cam->vdev.lock = &cam->lock;
