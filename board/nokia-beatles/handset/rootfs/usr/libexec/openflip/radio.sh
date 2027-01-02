@@ -2,7 +2,7 @@
 # The steps of the radio units that one command cannot do. Each unit names
 # its own. Prints no network, number, SIM or address.
 #   radio.sh firmware | modem-start | modem-stop | modem-ready | modem-quiet |
-#            wifi-prepare | hotspot-start | hotspot-stop
+#            wcnss-start | wifi-prepare | hotspot-start | hotspot-stop
 set -eu
 umask 077
 sys=${OPENFLIP_SYS:-/sys}               # the tests use a made up tree
@@ -10,6 +10,7 @@ factory=${OPENFLIP_FACTORY:-/run/factory}
 links=${OPENFLIP_FIRMWARE:-/run/openflip-firmware}
 wifi=${OPENFLIP_WIFI:-/var/lib/openflip/wifi}
 etc=${OPENFLIP_ETC:-/etc}
+warm=${OPENFLIP_WARM:-/run/openflip-wcnss-warm}
 tries=${OPENFLIP_TRIES:-30}             # seconds to wait for the modem
 
 fail() { echo "radio: $*" >&2; exit 1; }
@@ -128,6 +129,36 @@ modem_quiet() {
     if find_port; then qmi --dms-set-operating-mode=low-power >/dev/null || true; fi
 }
 
+# ---- the processor of Wi-Fi and Bluetooth ----
+wcnss_ready() {
+    n=0
+    until [ -e "$sys/class/net/wlan0" ]; do
+        [ $n -lt 25 ] || return 1
+        sleep 1
+        n=$((n + 1))
+    done
+}
+
+# Loading its driver starts it, so the drivers that talk to it come first.
+# Its first start since the phone was switched on calibrates the radio. When
+# that doesn't end, Wi-Fi hears no network, and a second start mends it. Seen
+# on the phone on 2027-01-02. See kernel patch 0403.
+wcnss_start() {
+    modprobe -a wcnss_ctrl wcn36xx btqcomsmd
+    modprobe qcom_wcnss_pil
+    [ ! -e "$warm" ] || return 0
+    wcnss_ready || return 0
+    if dmesg | grep -q 'expected cold boot completion'; then
+        echo "radio: the calibration did not end, starting once more" >&2
+        modprobe -r qcom_wcnss_pil
+        sleep 1
+        modprobe qcom_wcnss_pil
+        wcnss_ready || return 0
+        sleep 1                         # until systemd has seen it too
+    fi
+    : > "$warm"
+}
+
 # ---- Wi-Fi ----
 # wcn36xx reads its address from the board description, which has none. Use
 # the one the factory gave this phone, else make one up and keep it.
@@ -179,6 +210,7 @@ case "${1:-}" in
     modem-stop) modem_stop ;;
     modem-ready) modem_ready ;;
     modem-quiet) modem_quiet ;;
+    wcnss-start) wcnss_start ;;
     wifi-prepare) wifi_prepare ;;
     hotspot-start) hotspot_start ;;
     hotspot-stop) hotspot_stop ;;
