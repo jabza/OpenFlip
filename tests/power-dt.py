@@ -83,6 +83,8 @@ class PowerDescription(unittest.TestCase):
         self.assertEqual(words(by_phandle(0x12), "opp-level"), [4])
         self.assertEqual(words(by_phandle(0x14), "compatible", "s"), "qcom,gcc-msm8909")
         self.assertEqual(by_phandle(0x27), TLMM)
+        bus = [words(by_phandle(number), "compatible", "s") for number in words("/soc@0/usb@78d9000", "interconnects")[::2]]
+        self.assertEqual(bus, ["qcom,msm8909-pcnoc", "qcom,msm8909-bimc"])
 
     def test_torch(self):
         self.assertEqual(words("/torch", "clocks"), [0x14, 102])
