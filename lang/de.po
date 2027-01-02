@@ -70,6 +70,14 @@ msgstr "Noch %d%%. Schließ das Ladegerät an."
 msgid "%d%%, charging"
 msgstr "%d%%, lädt"
 
+#: settings-ui.c
+msgid "%d%%, too cold"
+msgstr "%d%%, zu kalt"
+
+#: settings-ui.c
+msgid "%d%%, too warm"
+msgstr "%d%%, zu warm"
+
 #: when.c
 msgctxt "Fri 01 Jan"
 msgid "%s %02d %s"

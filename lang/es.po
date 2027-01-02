@@ -70,6 +70,14 @@ msgstr "Queda un %d%%. Conecta el cargador."
 msgid "%d%%, charging"
 msgstr "%d%%, cargando"
 
+#: settings-ui.c
+msgid "%d%%, too cold"
+msgstr "%d%%, muy fría"
+
+#: settings-ui.c
+msgid "%d%%, too warm"
+msgstr "%d%%, muy caliente"
+
 #: when.c
 msgctxt "Fri 01 Jan"
 msgid "%s %02d %s"

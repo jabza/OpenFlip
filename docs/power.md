@@ -81,9 +81,28 @@ programs do not manage that in 15 seconds, the kernel does. The PMIC's own
 shutdown stays as the boot firmware set it. Linux does not touch it, because its
 driver would switch off one of its stages.
 
-The charger stops by itself when the battery is too hot or too cold, and after the
-time limit of the boot firmware. Linux shows `Not charging` then and changes
-nothing.
+The battery is charged by its temperature, with the limits of the phone's first
+software ([patch 0111](../board/nokia-beatles/handset/patches/0111-lbc-battery-temperature.patch)):
+
+| Battery | Charging |
+| --- | --- |
+| Below 1 °C | None |
+| Below 15 °C | 360 mA |
+| 15 to 45 °C | 540 mA, up to 4.375 V |
+| Above 45 °C | 450 mA, up to 4.1 V |
+| Above 55 °C | None |
+
+Each limit ends 2 °C later. The kernel reads the thermistor every 30 seconds while a
+cable is in. The charger's own comparator stops it as well, without Linux: far outside
+these limits while the phone is awake, and at about 0 and 50 °C while it sleeps. That
+software had the comparator switched off. Settings says "too warm" or "too cold" beside
+the percentage when nothing is charged. The charger also stops after the time limit of
+the boot firmware. Linux shows `Not charging` then.
+
+To check on the phone: `openflip-device status` shows `battery_deci_c`, which is the
+room's temperature in tenths after an hour switched off. `dmesg | grep 'tenths of a
+degree'` has one line from the start and one for each change. Don't heat or cool the
+phone for a test.
 
 ## Hangs and crashes
 

@@ -41,7 +41,7 @@ class State(c.Structure):
         ("wifi_name", c.c_char * 33)] + [(name, c.c_int) for name in (
             "wifi_signal card card_free_mb card_mb data_free_mb data_mb "
             "wake_reason battery_empty vpn").split()] + [
-        ("vpn_name", c.c_char * 33), ("location", c.c_int)]
+        ("vpn_name", c.c_char * 33), ("location", c.c_int), ("charge_stop", c.c_int)]
 
 
 class Wifi(c.Structure):
@@ -261,6 +261,19 @@ class Battery(DeviceTest):
         self.assertNotIn("systemd:", self.log())
         self.logged(phone, "systemd: poweroff.target replace-irreversibly")
         self.assertGreaterEqual(time.monotonic() - began, 90 / HURRY)
+
+    def test_too_hot_to_charge(self):
+        self.put(self.battery + "health", "Overheat")
+        self.put(self.battery + "temp", 612)
+        phone = self.start()
+        self.until(phone, lambda s: s.battery_deci_c == 612 and s.charge_stop == 0)     # no cable, no charging
+        for health, temp, stop in (("Overheat", 612, 2), ("Warm", 470, 0), ("Good", 250, 0), ("Cold", -40, 1)):
+            self.put(self.battery + "health", health)
+            self.put(self.battery + "temp", temp)
+            self.put(self.battery + "status", "Not charging" if stop else "Charging")
+            self.put(self.cable + "online", 1)
+            self.uevent("power_supply")
+            self.until(phone, lambda s: (s.battery_deci_c, s.charge_stop, s.charging) == (temp, stop, int(not stop)))
 
     def test_cable_calls_it_off(self):
         self.put(self.battery + "capacity", 1)

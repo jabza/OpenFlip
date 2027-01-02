@@ -22,7 +22,7 @@ enum {
     CONFIRM_MS = 60000, WARN_MS = 30000
 };
 
-struct reading { bool battery, cable_known, cable; int percent, microvolts, deci_c; char status[16], level[16]; };
+struct reading { bool battery, cable_known, cable; int percent, microvolts, deci_c; char status[16], level[16], health[16]; };
 
 static int shown = DEVICE_UNKNOWN, suspect, microvolts = DEVICE_UNKNOWN;
 static uint64_t shown_at, suspect_since, drained_since, empty_since; /* 0: not at the moment */
@@ -67,6 +67,8 @@ static int supply(struct device *d, const char *path, const char *name, void *da
     attr_read(d, file, r->status, sizeof r->status);
     snprintf(file, sizeof file, "%s/capacity_level", path);
     attr_read(d, file, r->level, sizeof r->level);
+    snprintf(file, sizeof file, "%s/health", path);
+    attr_read(d, file, r->health, sizeof r->health);
     return 0;
 }
 
@@ -147,6 +149,8 @@ void battery_refresh(struct device *d)
     state_int(d, "battery_deci_c", r.deci_c);
     state_int(d, "charging", charging);
     state_int(d, "full", full);
+    state_int(d, "charge_stop", !*r.health ? DEVICE_UNKNOWN : !r.cable ? 0 :
+              !strcmp(r.health, "Overheat") ? 2 : !strcmp(r.health, "Cold") ? 1 : 0);
     state_int(d, "cable", r.cable_known ? r.cable : DEVICE_UNKNOWN);
     state_int(d, "battery_low", latch(d, "battery_low", LOW, powered));
     state_int(d, "battery_critical", latch(d, "battery_critical", CRITICAL, powered));
