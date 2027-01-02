@@ -121,7 +121,7 @@ enum files_done files_list_key(struct files_list *l, enum handset_key key, int64
         l->column = (to - start) % COLUMNS;
     } else {
         struct ui_list names = { .count = count, .selected = to };
-        if (!ui_list_jump(&names, key, name_of)) return FILES_NOTHING;
+        if (!ui_list_jump(&names, key, true, name_of)) return FILES_NOTHING;
         to = names.selected;
     }
     choose(l, to);

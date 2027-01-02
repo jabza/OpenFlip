@@ -179,6 +179,18 @@ static int64_t others(struct phone *s, int64_t now)
     s->page = HOME;
     now = later(s, now, 500);
     frame(s, "spotify-on-home", now);
+    // What plays is the lowest line, in every theme and outside too.
+    static const char *const themes[] = { "spotify-theme-0", "spotify-theme-1", "spotify-theme-2" };
+    static const char *const outside[] = { "cover-theme-0", "cover-theme-1", "cover-theme-2" };
+    int theme = setting(SET_theme);
+    for (int i = 0; i < UI_THEMES; ++i) {
+        setting_set(SET_theme, i);
+        frame(s, themes[i], now);
+        s->closed = true;
+        frame(s, outside[i], now);
+        s->closed = false;
+    }
+    setting_set(SET_theme, theme);
     // Home's right softkey is for the music until it stops.
     now = go(s, ">", now);
     frame(s, "spotify-from-home", now);
