@@ -35,6 +35,7 @@ class PrepareWPE(unittest.TestCase):
                      "Source/JavaScriptCore/CMakeLists.txt", "Source/WebKit/CMakeLists.txt",
                      "Source/WTF/wtf/PlatformEnable.h", "arm32/profiles/arm32.cmake",
                      "arm32/profiles/msm8905.cmake", "arm32/profiles/buildroot-clang.cmake", "arm32/profiles/msm8905.env",
+                     "arm32/profiles/browsing.cmake", "arm32/profiles/browsing.tar.xz",
                      "arm32/test/bench.js", "arm32/test/wasmops.js",
                      "arm32/test/regexp-random.js", "arm32/test/wasm-random.js"):
             target = cls.repo / path

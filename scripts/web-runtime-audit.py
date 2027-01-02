@@ -20,7 +20,8 @@ HELPERS = BASE_HELPERS + (
     "/usr/libexec/wpe-webkit-2.0/WPENetworkProcess",
     "/usr/libexec/wpe-webkit-2.0/WPEGPUProcess",
 )
-BASE_MODULES = ("/usr/lib/gio/modules/libgiognutls.so", "/usr/lib/pkcs11/p11-kit-trust.so")
+BASE_MODULES = ("/usr/lib/gio/modules/libgiognutls.so",)
+CERTIFICATES = "/etc/ssl/certs/ca-certificates.crt"
 # Dynamic factories are invisible to a DT_NEEDED walk of the engine. Share
 # this allowlist with staging and the ARM test. No camera or network plugin.
 PLAYBACK_PLUGINS = (
@@ -44,8 +45,7 @@ MODULES = (
 DATA = (
     "/etc/fonts/fonts.conf",
     "/usr/share/fonts/dejavu/DejaVuSans.ttf",
-    "/etc/ssl/certs/ca-certificates.crt",
-    "/usr/share/p11-kit/modules/p11-kit-trust.module",
+    CERTIFICATES,
     "/usr/share/X11/xkb/rules/evdev",
     "/usr/share/X11/xkb/keycodes/evdev",
     "/usr/share/X11/xkb/types/complete",
@@ -197,6 +197,8 @@ def audit(root, host, playback=False):
                 if name == MODULES[0] and any(image.find(p) >= 0 for p in (
                         b"/usr/local/libexec/wpe-webkit-", b"/usr/local/lib/wpe-webkit-")):
                     raise ValueError("engine embeds /usr/local helper paths")
+                if "/libgnutls.so" in name and image.find(CERTIFICATES.encode()) < 0:
+                    raise ValueError("doesn't read " + CERTIFICATES)
             sizes[(info.st_dev, info.st_ino)] = info.st_size
             for lib in deps:
                 for directory in ("/lib/", "/usr/lib/"):

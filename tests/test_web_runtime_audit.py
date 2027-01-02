@@ -81,10 +81,14 @@ class RuntimeAudit(unittest.TestCase):
             self.assertIn(error, result.stdout)
         return result.stdout
 
-    def test_missing_trust_provider(self):
-        (self.root / "usr/lib/pkcs11/p11-kit-trust.so").unlink()
-        self.check("p11-kit-trust.so", base=True)
-        self.check("p11-kit-trust.so")
+    def test_tls_reads_the_certificates(self):
+        self.put("/usr/lib/gio/modules/libgiognutls.so", image("libgnutls.so.30"))
+        tls = image("liba.so")
+        self.put("/usr/lib/libgnutls.so.30", tls)
+        self.check("libgnutls.so.30: doesn't read", base=True)
+        self.check("libgnutls.so.30: doesn't read")
+        self.put("/usr/lib/libgnutls.so.30", tls + b"\0/etc/ssl/certs/ca-certificates.crt\0")
+        self.check()
 
     def test_base_profile_does_not_certify_the_browser(self):
         for path in (HOST, "/usr/lib/" + WPE, "/usr/libexec/wpe-webkit-2.0/WPEWebProcess"):
