@@ -1,13 +1,17 @@
 # Build, sign and publish one OpenFlip release. Started by hand, from main only.
 # docs/releases.md explains the steps and who can start them.
 name: Release
-run-name: Release ${{ inputs.version }}
+run-name: ${{ inputs.publish && 'Release' || 'Trial build' }} ${{ inputs.version }}
 on:
   workflow_dispatch:
     inputs:
       version:
         description: Version such as 1.0.1, or 1.1.0-rc.1 for a test release that phones ignore
         required: true
+      publish:
+        description: Publish it. Without this the signed files are only kept with this run for a week
+        type: boolean
+        default: false
 permissions: {}
 concurrency: release
 env:
@@ -99,13 +103,23 @@ jobs:
           umask 022
           python3 scripts/release-bundle.py sign out/prepared out/release \
             --cert board/nokia-beatles/update/update.crt --key "$key"
+      - name: Add the boot loader, source and checksums
+        run: |
+          cp out/prepared/build.json out/prepared/publish/* out/release/
+          (cd out/release && sha256sum -- * > /tmp/SHA256SUMS && mv /tmp/SHA256SUMS .)
+      - if: ${{ !inputs.publish }}
+        uses: actions/upload-artifact@043fb46d1a93c77aae656e7c1c64a875d1fc6a0a # v7.0.1
+        with:
+          name: signed
+          path: out/release
+          compression-level: 0
+          retention-days: 7
       - name: Publish
+        if: inputs.publish
         env:
           GH_TOKEN: ${{ github.token }}
           GH_REPO: ${{ github.repository }}
         run: |
-          cp out/prepared/build.json out/prepared/publish/* out/release/
-          (cd out/release && sha256sum -- * > /tmp/SHA256SUMS && mv /tmp/SHA256SUMS .)
           # Phones read releases/latest, which skips prereleases.
           case $VERSION in *-rc.*) kind=--prerelease ;; *) kind=--latest ;; esac
           gh release create "v$VERSION" --target "$GITHUB_SHA" --title "OpenFlip $VERSION" \
