@@ -1,6 +1,7 @@
 """Offline, sectionless ARM ELF fixtures. No cross compiler, network or emulator."""
 from pathlib import Path
 import os
+import re
 import runpy
 from struct import pack
 import subprocess
@@ -151,6 +152,15 @@ class RuntimeAudit(unittest.TestCase):
         self.check(base=True, options=["--playback"])
         self.put(PROFILE["FILM_PLUGIN"], image("liba.so"))
         self.check(options=["--playback"])
+
+    def test_every_plugin_of_the_recipe_is_taken_along(self):
+        # 1.0.0-rc.1 was built with the video chip's, but left it out. So the processor decoded every film.
+        recipe = (SCRIPT.parents[1] / "configs/wpe-playback.fragment").read_text()
+        built = re.findall(r"^BR2_PACKAGE_GST1_PLUGINS_(\w+?)_PLUGIN_(\w+)=y", recipe, re.M)
+        names = {"TYPEFIND": "typefindfunctions", "V4L2": "video4linux2", "VIDEOPARSERS": "videoparsersbad", ("BAD", "OPUS"): "opusparse"}
+        built = {names.get(one, names.get(one[1], one[1].lower())) for one in built if one[1] != "V4L2_PROBE"}
+        # "vpx" makes the film of a test. The first part comes with GStreamer, and the last with its own package.
+        self.assertEqual({"coreelements", "libav"} | built - {"vpx"}, set(PROFILE["PLAYBACK_PLUGINS"]))
 
     def test_the_host_has_its_ad_blocker(self):
         for name in ("BLOCKER", "BLOCKER_TABLE"):

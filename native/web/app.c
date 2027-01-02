@@ -1,6 +1,7 @@
 #define _POSIX_C_SOURCE 200809L
 #include "app.h"
 #include "address.h"
+#include "glide.h"
 #include "ride.h"
 #include "../hardware.h"
 #include "../find/find.h"
@@ -20,6 +21,8 @@ enum {
     TYPING_H = UI_BOTTOM - UI_TOP - BAR_H, // what is left of the page then
     ENTER_MS = 400,
     SETTLE_MS = 900,              // the page's own changes wait this long while typing
+    SCROLL_MS = 2500,             // and a busy page shows what a key did after this at the latest
+    HEARD_MS = 1000,              // once its script did it, the picture is there sooner
     PLACE_MS = 1000, PLACE_NEW = 60000, NEAR_M = 300,
     REST_MS = 600,
     FIND_MS = 200, FIND_TRIES = 2,
@@ -31,8 +34,11 @@ enum command { M_FILM, M_SUBTITLES, M_CHANGE, M_FORGET, M_SEARCH, M_FRONT, M_BOO
 struct bookmark { char url[512], title[64]; };
 struct zoom { char id[24]; int percent; };
 
-static uint16_t page[WEB_PIXELS];
+static uint16_t pictures[2][WEB_PIXELS];
+static uint16_t *page = pictures[0], *coming = pictures[1];     // whole, and a newer one while it arrives
 static int page_rows;
+static struct glide glide;
+static struct { int64_t until, heard; bool sideways; struct glide_way way; } scroll;    // a key was pressed that may move the page
 static const struct web_tool *tool;     // NULL is Browser
 static bool glance;             // the start screen was opened from the page, and Back returns there
 static bool on_page, painted, loading, ready, asked, full, playing, can_back, can_forward;
@@ -1219,6 +1225,8 @@ static void page_send(enum handset_key key)
 {
     uint8_t code = (uint8_t)key;
     if (key >= HS_UP && key <= HS_OK) field.focused = false;
+    scroll.until = key == HS_OK ? 0 : os_now() + SCROLL_MS;
+    scroll.sideways = key == HS_LEFT || key == HS_RIGHT || key == HS_DIGIT_4 || key == HS_DIGIT_6;
     web_link_send(&code, 1);
 }
 
@@ -1564,7 +1572,8 @@ struct web_want web_app_want(void)
     return (struct web_want){ .open = open, .shown = on_page && over != PROBLEM, .stays = riding(tool), .tool = tool };
 }
 
-uint16_t *web_app_page(void) { return page; }
+uint16_t *web_app_room(void) { return coming; }
+const uint16_t *web_app_page(void) { return page; }
 bool web_app_awake(void) { return on_page && (playing || (full && painted) || (loading && !painted)); }
 
 bool web_app_opening(void) { return on_page && !painted && over != PROBLEM; }
@@ -1576,15 +1585,32 @@ bool web_app_ended(void)
     return ended;
 }
 
-bool web_app_picture(int height)
+bool web_app_picture(int height, int64_t now)
 {
     bool first = !painted;
+    uint16_t *last = page;
+    page = coming;
+    coming = last;
     if (!on_page || !asked) return false;
     grip.back_at = 0;
+    if (first || over != NOTHING || height != page_rows || now > scroll.until) glide.on = false;
+    else {
+        if (now - scroll.heard > HEARD_MS) scroll.way = (struct glide_way){0};
+        glide_go(&glide, last, page, height, scroll.sideways, &scroll.way, now);
+    }
     page_rows = height;
     painted = true;
     return first || over != NOTHING;
 }
+
+// Where a page that moves is now. True if that is to be drawn.
+bool web_app_glide(bool shown, int64_t now)
+{
+    if (!shown || !on_page || over != NOTHING) glide.on = false;
+    return glide_step(&glide, now);
+}
+
+int64_t web_app_glide_due(void) { return glide.on ? glide.due : INT64_MAX; }
 
 // True if the page goes down to the end of the screen, where others have their keys.
 bool web_app_tall(void) { return on_page && painted && over == NOTHING && !field.typing && (full || !bar()); }
@@ -1592,18 +1618,18 @@ bool web_app_tall(void) { return on_page && painted && over == NOTHING && !field
 bool web_app_blit(uint16_t *frame)
 {
     if (!on_page || !painted || over != NOTHING || page_rows != page_height()) return false;
+    int top = 0, bottom = page_height();
     if (full) {
-        memcpy(frame, page, sizeof page);
+        for (int y = 0; y < bottom; ++y) glide_row(&glide, page, y, frame + y*UI_W);
         return true;
     }
-    int top = 0, bottom = page_height();
     if (note_h() && bottom > UI_H - note_h() - UI_TOP) bottom = UI_H - note_h() - UI_TOP;
     if (field.typing) {
         int bar = bar_top() - UI_TOP;
         bottom = bar ? bar : UI_BOTTOM - UI_TOP;
         if (!bar) top = BAR_H;
     }
-    memcpy(frame + (UI_TOP + top)*UI_W, page + top*UI_W, (size_t)(bottom - top) * UI_W * sizeof *page);
+    for (int y = top; y < bottom; ++y) glide_row(&glide, page, y, frame + (UI_TOP + y)*UI_W);
     return true;
 }
 
@@ -1688,6 +1714,16 @@ bool web_app_message(const char *packet, size_t size, int64_t now)
     if (*copy == 'l') return ride_news(body);
     if (!on_page && !strchr("umqvcn", *copy)) return false;
     switch (*copy) {
+    case 's': {
+        struct glide_way way;
+        if (sscanf(body, "%d %d %d %d", &way.x, &way.y, &way.top, &way.bottom) != 4 || abs(way.x) > WEB_WIDTH ||
+            abs(way.y) > WEB_HEIGHT || way.top < 0 || way.top > WEB_HEIGHT || way.bottom < 0 || way.bottom > WEB_HEIGHT) return false;
+        way.x += scroll.way.x;
+        way.y += scroll.way.y;
+        scroll.way = way;
+        scroll.heard = now;
+        return false;
+    }
     case 'p':
         progress = atoi(body);
         if (progress < 0 || progress > 100) progress = 100;
@@ -1817,7 +1853,8 @@ bool web_app_lost(bool expected)
     blocking = -1;
     film = 0;
     grip.back_at = 0;
-    memset(page, 0, sizeof page);
+    memset(pictures, 0, sizeof pictures);
+    glide.on = false;
     field_close();
     if (!on_page) return true;
     // Ask for the same page again when the host returns. One that ended while

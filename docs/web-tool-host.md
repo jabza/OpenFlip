@@ -139,7 +139,11 @@ Files and photos can't be added, since the host opens no file chooser. Nothing t
 
 [focus.js](../native/web/focus.js) moves a highlight between the things on a page that can be tapped. Up and Down go through the page and scroll when nothing else is near. Left and Right stay in their row. OK taps the highlighted thing, just as a finger would. Only what is visible and not covered counts, so the highlight stays inside a dialog until that closes. Bars that stay on the screen come after everything that scrolls.
 
-A key that scrolls takes the page there within a quarter of a second, in up to five steps, so the eye can follow. The first step comes as fast as the jump did. The next key, or OK, goes on from the end of the way at once, so typing ahead is no slower. Time decides how far each step goes: a slow page shows fewer of them and is there no later. When a step takes longer than 150 ms, the page goes without for the next ten seconds. On a PC a key that scrolls then costs about a third more processor time, 28 ms where it was 22 on Wikipedia and 48 where it was 34 on a news site. Nobody has measured it on the phone yet.
+When a key scrolls, what has the highlight keeps it for as long as it can be seen. Then the highlight goes on to what is nearest, so there is always something for OK to open. If the page itself moves it away, because something above it came in or the page drew itself anew, it comes back.
+
+The page moves there smoothly. WebKit jumps at once and draws one picture for it. The shell finds out from this picture and the one before how far the page went ([glide.h](../native/web/glide.h)), and moves both past the screen as one strip, 31 times a second, the most that this screen can show. The first step comes as fast as the jump would, and all is there after 0.3 seconds. No key waits for that, and keys in a row become one movement. A bar that stays on the screen stays. A map moves in the same way. When a page changes so much that the two pictures have nothing in common, the new one is simply there. The shell needs 460 KB of memory for it.
+
+Until then WebKit drew each of up to five steps. On the phone they came 40 to 60 ms apart, and the first one 140 ms after the key. On a PC all 81 scrolls on Wikipedia, BBC News, YouTube and three more sites went smoothly, also with a key every 45 ms. Nobody has measured it on the phone yet.
 
 The line at the top is the title of the page, or the tool's name on its own pages. A page writes its own title. So the address shows instead while a password field is in use, and always at the top of the menu.
 
@@ -151,7 +155,7 @@ It replaces WebKit's own spatial navigation. That skips everything inside shadow
 | --- | --- | --- |
 | Arrows | Move the highlight | Left and Right move the cursor, Up and Down leave the field |
 | OK | Open, or start writing | Enter |
-| 2, 4, 6, 8 | Scroll, or move a map | Letters. Hold for the number. |
+| 2, 4, 6, 8 | Scroll by less than half a screen, or move a map | Letters. Hold for the number. |
 | 5 | Where the phone is, on a map | Letters. Hold for the number. |
 | Hold 2 or 8 | Top or end | The number |
 | * and # | Smaller or larger, or zoom a map | Symbols, and small letters or capitals |
@@ -167,7 +171,7 @@ A script of a page can run for many seconds, and nothing else happens in the pag
 
 ### Reading
 
-An article has a link in every line, and Down went to each of them: 60 presses for seven screens of Wikipedia's article on Linux. So in running text Up and Down turn a page, 85 % of a screen, and Left and Right go through the links, also over the edge of the screen. A paragraph counts as such with 200 letters outside its links, on any site. Only the innermost block counts, so a list of results or comments is still a list. Headings, buttons and short lines still take Up and Down. Seven screens of that article are eight presses now. Left and Right scroll only as far as the next link needs, with a fifth of the screen after it. What a page scrolls or covers loses its highlight, and the next arrow starts from what is on the screen.
+An article has a link in every line, and Down went to each of them: 60 presses for seven screens of Wikipedia's article on Linux. So in running text Up and Down turn a page, 85 % of what shows between the bars, and Left and Right go through the links, also over the edge of the screen. A paragraph counts as such with 200 letters outside its links, on any site. Only the innermost block counts, so a list of results or comments is still a list. Headings, buttons and short lines still take Up and Down. Seven screens of that article are eight presses now. Left and Right scroll only as far as the next link needs, with a fifth of the screen after it. When the page turns, the highlight comes along to the nearest link, and the next arrow starts from there.
 
 A key looks at every link of a page. With the 3,900 of a long article that took 100 ms on a PC slowed down ten times. So the script remembers for five seconds what was more than three screens away, and a key takes 33 ms there.
 

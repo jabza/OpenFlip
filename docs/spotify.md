@@ -53,7 +53,7 @@ A computer in the same Wi-Fi, with Spotify signed in to an account with **Premiu
 
 **First, on the computer.** Make the [player key](https://developer.spotify.com/dashboard/soloist)
 and the [app entry](https://developer.spotify.com/dashboard/create) of steps 3 and 4 above, and leave both pages open.
-For the app entry tick Web API, and the redirect address is `http://127.0.0.1:8888/openflip`.
+For the app entry any name will do, and the redirect address is `http://127.0.0.1:8888/openflip`. Press Add after it. If Spotify asks which API, it's Web API.
 
 | | Do this | It passes if |
 | --- | --- | --- |
