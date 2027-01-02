@@ -14,7 +14,7 @@ OpenFlip is an open-source Linux operating system for the 2019 Nokia 2720 Flip. 
 - **A phone first.** Calls, texts and alarms are native. They never wait for a web page, and they keep working if the browser crashes.
 - **Useful, not distracting.** Open the flip, do the thing, close it. No feeds, no app store, nothing competing for your attention.
 - **Enough for modern life.** Uber, Maps, Trainline and other essentials run from their own websites.
-- **Made for keys.** Everything works with the keypad and one hand. No mouse pointer.
+- **Made for keys.** Everything works with the keypad and one hand. A pointer is only there for the rare web page that needs dragging.
 - **Old hardware, current software.** Two 1.1 GHz cores and 512 MB of memory are plenty when nothing is wasted.
 - **Yours.** Read it, change it, fix it, keep it running.
 

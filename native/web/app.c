@@ -217,8 +217,11 @@ static void page_ask(void)
     asked = send_text('o', url);
 }
 
+static void pointer_hide(void);
+
 static void page_open(const char *address)
 {
+    pointer_hide();
     snprintf(url, sizeof url, "%s", address);
     *title = 0;
     glance = false;
@@ -243,6 +246,7 @@ void web_app_start(const char *address)
 
 static void page_drop(void)
 {
+    pointer_hide();
     grip.stuck = false;
     grip.back_at = 0;
     on_page = painted = loading = asked = full = playing = can_back = can_forward = glance = false;
@@ -732,8 +736,9 @@ static void pointer_paint(uint16_t *to, int w, int left, int top, int right, int
         }
 }
 
-// The address the owner last gave a site. An empty field for one starts with it once they open that field,
-// and with the one of their first account in Mail before they gave any.
+// The address the owner last gave a web tool. An empty field for one starts with it there, and with the one of their
+// first account in Mail before they gave any. Never in Browser: any page can move on to a field of its own when OK is
+// pressed somewhere else, and would learn who they are.
 struct email { char at[MAIL_ADDRESS]; };
 
 static struct email email_last(void)
@@ -747,7 +752,7 @@ static struct email email_last(void)
 static void email_keep(void)
 {
     const char *at = strchr(text, '@');
-    if (field.kind != 'm' || !at || at == text || !strchr(at, '.') || strpbrk(text, " ,;") || strlen(text) >= MAIL_ADDRESS) return;
+    if (!tool || field.kind != 'm' || !at || at == text || !strchr(at, '.') || strpbrk(text, " ,;") || strlen(text) >= MAIL_ADDRESS) return;
     if (strcmp(text, email_last().at)) store_save("email", text, (int)strlen(text));
 }
 
@@ -814,7 +819,7 @@ static void menu_row(int i, struct ui_row *out, void *ctx)
 // "Sign out and clear" also takes what this tool has on its start screen, and the address that fields start with.
 static void tool_forget(void)
 {
-    store_save("email", "", 0);
+    if (tool) store_save("email", "", 0);
     words_load();
     for (int i = COUNT(words) - 1; tool && i >= 0; --i) if (!strcmp(words[i].tool, tool->id)) words_drop(i);
     for (const struct web_action *a = tool ? tool->actions : NULL; a && a < tool->actions + tool->action_count; ++a)
@@ -1058,7 +1063,7 @@ static void field_open(int64_t fill)
     field_mode();
     field.typing = true;
     field_take();
-    if (!fill || field.kind != 'm' || *text || field.more) return;
+    if (!fill || !tool || field.kind != 'm' || *text || field.more) return;
     struct mail_account mine[MAIL_ACCOUNTS];
     strcpy(text, email_last().at);
     if (!*text && mail_accounts(mine) > 0) strcpy(text, mine[0].address);

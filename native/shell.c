@@ -1153,6 +1153,15 @@ static void check_web(void)
     CHECK(!strcmp(web_app_heading(site), "Your Bank") && web_paint(1, WEB_PAGE_H, now) == WEB_SCREEN);
     CHECK(web_say("es 40 60 0 0\n", now) == WEB_SCREEN && !strcmp(web_app_heading(site), "login.example.org"));
     CHECK(web_say("e", now) == WEB_SCREEN && !strcmp(web_app_heading(site), "Your Bank"));
+    // A page here can open a field for an address by itself after any OK. It gets none, and none is kept.
+    store_save("email", "ann@example.org", 15);
+    if (fake_mail_start) fake_mail_start();
+    CHECK(!KEY(HS_OK) && *web_got() == HS_OK && web_say("em 40 60 0 0\n", now += 300) == WEB_SCREEN && !*web_got());
+    store_save("email", "", 0);
+    CHECK(web_say("e", now) == WEB_SCREEN && !KEY(HS_OK) && *web_got() == HS_OK && web_say("em 40 60 0 0\n", now += 300) == WEB_SCREEN && !*web_got());
+    CHECK(web_say("em 40 60 15 0\nann@example.org", now) == WEB_SCREEN && KEY(HS_OK) && !strcmp(web_got(), "t\n"));
+    CHECK(web_say("e", now) == WEB_SCREEN && store_load("email", said, sizeof said) == 0);
+    if (fake_mail_empty) fake_mail_empty();
     CHECK(os_next(&s, now += 30000) && !*web_got());
     CHECK(web_say("qp", now) == WEB_SCREEN && KEY(HS_LEFT_SOFT) && !strcmp(web_got(), "a-1"));
     CHECK(os_next(&s, now += 30000) && !*web_got());
@@ -1178,6 +1187,12 @@ static void check_web(void)
     CHECK(!strcmp(web_got(), "browser") && web_say("r", now) == WEB_SAME && web_say("j1", now) == WEB_SAME &&
           web_paint(1, WEB_PAGE_H, now) == WEB_SCREEN);
     while (*web_got()) {}
+    // The pointer stays behind with its page when another one opens.
+    CHECK(web_say("i30 120", now) == WEB_SCREEN && !strcmp(web_got(), "im 30 120") && KEY(HS_LEFT_SOFT) && !strcmp(web_got(), "ip 30 120"));
+    web_app_start("https://example.org/2");
+    CHECK(!strcmp(web_got(), "ir 30 120") && !strcmp(web_got(), "il 30 120") && !TICK(200));
+    while (*web_got()) {}
+    CHECK(web_paint(1, WEB_PAGE_H, now) == WEB_SCREEN && !KEY(HS_RIGHT) && *web_got() == HS_RIGHT && !*web_got());
     CHECK(KEY(HS_RIGHT_SOFT) && KEY(HS_UP) && KEY(HS_UP) && KEY(HS_UP) && KEY(HS_UP) && KEY(HS_OK) && !strcmp(web_got(), "j0"));
     // A film on the page adds its rows at the top. One that starts or ends while the
     // menu is open doesn't move what is chosen.

@@ -118,13 +118,15 @@ Some things only work by dragging, such as the puzzle with which Trainline's gua
 | Arrows | Move it. It goes 2 pixels first and faster while you hold the key |
 | OK | Press |
 | Left softkey | Hold, and later let go |
-| Right softkey, Back | Put it away |
+| Right softkey, Back | Put it away. Another page does that too |
 
 The pages get real mouse events from it, also inside a frame of another site. Only your keys move it.
 
 ### Addresses for email
 
-An empty field for an email address starts with the one you last typed in such a field. Before the first time it is that of your first account in [Mail](mail.md). It's only filled in when you open the field with OK. Writing there at once replaces it. **Sign out and clear** forgets the last one.
+In a web tool, an empty field for an email address starts with the one you last typed in such a field of any tool. Before the first time it is that of your first account in [Mail](mail.md). The tool's page gets it when a field opens within four seconds after you press OK. Writing there at once replaces it. **Sign out and clear** forgets the last one.
+
+Browser never fills one in and keeps none. A page there could open a field by itself after you press OK on something else, and learn your address.
 
 ## What a site learns about the phone
 
