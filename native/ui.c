@@ -550,7 +550,7 @@ static const lv_font_t *centre_font(void)
 // Signs in place of a word. The fonts' own plus and minus are too thin and small.
 static int sign_width(const char *text)
 {
-    return *text == *UI_ERASE ? 24 : (*text == '+' || *text == '-') && !text[1] ? 15 : 0;
+    return (*text == '+' || *text == '-') && !text[1] ? 15 : 0;
 }
 
 static int key_width(const char *text)
@@ -562,7 +562,6 @@ static void side_key(int x, int w, enum ui_align align, const char *text)
 {
     int y = (UI_BOTTOM + UI_H) / 2, sign = sign_width(text);
     if (!sign) ui_text(x, UI_BOTTOM + (UI_H - UI_BOTTOM - ui_height(UI_SMALL)) / 2, w, align, UI_SMALL, UI_ACCENT, text);
-    else if (*text == *UI_ERASE) ui_icon(x, y - 11, UI_M, UI_ICON_ERASE, UI_ACCENT);
     else {
         ui_fill(x, y - 1, sign, 3, UI_ACCENT);
         if (*text == '+') ui_fill(x + sign/2 - 1, y - sign/2, 3, sign, UI_ACCENT);

@@ -852,7 +852,7 @@ static void entry_draw(void)
     ui_title(T(entry->label));
     ui_editor_draw(&editor, UI_TOP + 12, 40);
     ui_editor_hint(&editor, UI_TOP + 60);
-    ui_keys("Back", entry->once ? "Open" : "Search", UI_ERASE);
+    ui_keys("Back", entry->once ? "Open" : "Search", "Delete");
 }
 
 // The menu belongs to the page, or to the start screen when that is showing.

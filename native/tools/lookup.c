@@ -221,7 +221,7 @@ static void draw(int64_t now)
     case WORDS:
         ui_editor_draw(&editor, UI_TOP + 12, 40);
         ui_editor_hint(&editor, UI_TOP + 60);
-        ui_keys("Back", "Search", UI_ERASE);
+        ui_keys("Back", "Search", "Delete");
         break;
     case KINDS:
         ui_list_draw(&kinds, 1, kind_row, NULL);

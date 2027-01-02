@@ -109,7 +109,6 @@ ICONS = {
     "bank": ("=bank", "landmark"),
     "ticket": ("=ticket", "ticket"),
     "card": ("credit-card", "credit-card"),
-    "erase": ("delete", "delete"),
     "mail": ("mail", "mail"),
     "attachment": ("attachment", "paperclip"),
     "assistant": ("sparkles", "sparkles"),
