@@ -55,6 +55,7 @@ There `CTRL-EVENT-AUTH-REJECT … auth_type=3` is SAE, and `CTRL-EVENT-ASSOC-REJ
 
 * `openflip-modem.service` starts the modem's processor at boot, because all sound needs it, **with the transmitter off**. The switch `cellular` starts and stops ModemManager. Off and flight mode stop it, and its stop step turns the transmitter off. The processor keeps running. A modem that doesn't start neither fails nor delays the boot. `openflip.modem=0` on the kernel command line leaves it off, and then there is no sound.
 * `openflip-phone` owns the rest: it enables the modem, registers, and keeps the switches for mobile data and roaming and the access point. The device service never connects.
+* Only `openflip-phone` turns the mobile network on and off. It keeps the owner's choice and turns back what `openflip-device set radio cellular` says. In Settings it goes with flight mode. On the command line: `busctl call org.openflip.Phone1 /org/openflip/Phone1 org.openflip.Phone1 Radio b true`, or `false`.
 * Whenever ModemManager has a connected bearer, `openflip-device` writes its address, name servers and packet size into `/run/systemd/network/50-openflip-mobile.network` and systemd-networkd applies it. The file goes away with the connection. Only the first bearer counts, so a second one for MMS isn't used for the internet. If the MMS bearer is the only one, it is.
 * Wi-Fi has metric 600 and mobile data 2000, so Wi-Fi goes first whenever it is there.
 * `cellular` says `starting` until the modem is there, then `on`, and `online` once it is registered or connected.
