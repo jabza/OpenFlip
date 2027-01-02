@@ -202,7 +202,7 @@ It replaces WebKit's own spatial navigation. That skips everything inside shadow
 | Hold 2 or 8 | Top or end | The number |
 | * and # | Smaller or larger, or zoom a map | Symbols, and small letters or capitals |
 | Back | The previous page. It ends a page that hangs | Delete |
-| Left softkey | To the button that stays at the foot of the page, such as "Add to order", and back to where you were. To the top of a page without one. In Maps, zoom out | Done |
+| Left softkey | To the button that stays at the foot of the page, such as "Add to order", and back to where you were. On a page without one it is Back. In Maps, zoom out | Done |
 | Right softkey | In Maps, zoom in. Elsewhere the menu: reload, forward, block ads, bookmark, sign out and clear, close. While a film is on the page, **Full screen** and **Subtitles** come first. | Delete |
 
 Typing uses the phone's own [editor](../native/ui.h). It sits in a bar under the page, and the page gets every letter as a keystroke. Passwords show as stars and stay out of the messages from the host. With word prediction on, a page gets each word once it is settled, and Up and Down choose another one meanwhile. Fields for names, addresses, numbers and passwords go without it.

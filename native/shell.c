@@ -1046,6 +1046,9 @@ static void check_web(void)
     CHECK(web_paint(0x1234, WEB_PAGE_H, now) == WEB_PAGE);
     // The left softkey goes to the button at the foot of the page.
     CHECK(!KEY(HS_LEFT_SOFT) && *web_got() == HS_LEFT_SOFT && s.page == APP);
+    // A page without one sends the key back, and then it's Back.
+    CHECK(web_say("k7 40", now) == WEB_SCREEN && s.page == APP && !TICK(1) && (uint8_t)*web_got() == WEB_HIDE);
+    CHECK(web_say("k7 40", now) == WEB_SAME && KEY(HS_OK) && !TICK(1) && (uint8_t)*web_got() == WEB_SHOW && !*web_got());
     // Back shows the start screen. The page waits behind its row without a reload.
     CHECK(KEY(HS_BACK) && s.page == APP && !TICK(1) && (uint8_t)*web_got() == WEB_HIDE);
     CHECK(web_paint(0x4321, WEB_PAGE_H, now) == WEB_SAME && pixels[UI_TOP*UI_W] == 0x1234);
