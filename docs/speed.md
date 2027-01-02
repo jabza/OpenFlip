@@ -20,6 +20,7 @@ Run [openflip-speed](#measure-it) before and after a change.
 | Screen's memory | Cached ([patch](../board/nokia-beatles/handset/patches/0502-panel-mipi-dbi-cached-pictures.patch)) | The processor reads every picture once. On the phone that saved only about 0.3 ms |
 | Screen's refresh | Pictures go out in step with the panel's refresh, `screen_sync` ([why](#shearing)) | What moved looked sheared |
 | Programs, libraries and the kernel | In the processor's compact format, Thumb-2, and the libraries with NEON ([below](#smaller-programs)) | Buildroot and Linux take the format with 4 bytes for every instruction by default, and Buildroot leaves NEON out |
+| Secure connections | Certificates read once, early and from one file, and ChaCha20 before AES ([below](#secure-connections)) | The first page waited for 121 certificates, which were taken apart twice |
 | Browser | Compiled with clang for speed ([why](../webkit/README.md#the-compiler)) | 1.3 to 5.3 times fewer instructions to draw the same picture |
 | Browser's pictures | Drawn by the GPU, if it passes its [check](../board/nokia-beatles/gpu/README.md#in-the-browser) | Up to 100 times fewer instructions for photos and gradients, about half for text |
 | Camera | Runs without stops, and the kernel makes the 240 x 320 view itself ([below](#the-camera)) | It was stopped and started for every picture |
@@ -120,6 +121,31 @@ January 2027. WebKit had it before.
 The browser's folder includes WebKit and fonts, which stay as they were. Pages needed
 up to 1% fewer instructions, so the gain is the memory. Buildroot doesn't compile again
 by itself when such a setting changes, so our scripts begin from an empty folder then.
+
+## Secure connections
+
+Before the first secure connection GnuTLS reads all certificates that the phone trusts.
+On this processor that is a good part of a second, and it came while the page was waiting.
+
+- They come from one file, not through p11-kit, and only once:
+  [`external.mk`](../external.mk) and [a patch](../board/nokia-beatles/wpe-patches/glib-networking/2.90.1/0001-gnutls-share-one-trust-list.patch).
+- glib-networking is the version of October 2026, set in
+  [`versions.mk`](../configs/versions.mk). Buildroot's is from March 2023 and has
+  known security holes.
+- WebKit reads them beside its other work as soon as it starts, and asks for ChaCha20
+  first. The chip has no instructions for AES.
+
+Counted in QEMU, in million instructions of the network process, and in brackets those
+on the thread that the page waits for:
+
+| Until it's complete | Before | Now |
+| --- | --- | --- |
+| A small page from a server next door | 263 (253) | 158 (60) |
+| A page with pictures from twelve hosts | 510 (424) | 285 (109) |
+| Wikipedia's article on Manchester | 1,175 (866) | 858 (457) |
+
+OpenSSL would need still less, but The Guardian answers a browser that connects with it
+with "Forbidden". Of thirty well-known sites none refused ours.
 
 ## The camera
 
