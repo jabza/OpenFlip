@@ -359,7 +359,7 @@ static int wrap(enum ui_font font, const char *text, char rows[ROWS][PRINTED])
     while (*text) {
         char longer[PRINTED];
         int part = (int)strcspn(text, "\n"), had = (int)strlen(rows[n]);
-        snprintf(longer, sizeof longer, "%s%.*s", rows[n], part, text);
+        snprintf(longer, sizeof longer, "%.*s%.*s", had, rows[n], part, text);
         bool next = had && ui_width(font, longer) > WIDE && n < ROWS - 1;
         strcpy(rows[next ? ++n : n], next ? longer + had : longer);
         wide |= ui_width(font, rows[n]) > WIDE;
