@@ -545,7 +545,7 @@ static void leave_draw(void)
     int top = ui_list_top(leave_list.count);
     ui_icon((UI_W - 36)/2, (UI_TOP + top - 36)/2, UI_L, UI_ICON_POWER, UI_ACCENT);
     ui_list_draw_in(&leave_list, 1, top, UI_BOTTOM, leave_row, NULL);
-    ui_keys("Back", "Choose", NULL);
+    ui_keys("Cancel", "Choose", NULL);
 }
 
 // Until the phone goes dark.
