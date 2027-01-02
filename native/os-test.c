@@ -121,6 +121,22 @@ int64_t wait_ms(struct phone *s, int64_t now, int ms)
     }
     return now;
 }
+// As the keypad does it: once more after a quarter of a second, then thirty times a second
+int64_t hold_ms(struct phone *s, enum handset_key arrow, int ms, int64_t now)
+{
+    int64_t until = now + ms;
+    now = wait_ms(s, now, 1);
+    os_key(s, arrow, now);
+    now = wait_ms(s, now, 250);
+    for (; now < until; now = wait_ms(s, now, 33)) {
+        os_next(s, now);
+        os_again = true;
+        os_key(s, arrow, now);
+        os_again = false;
+    }
+    os_next(s, now);
+    return wait_ms(s, now, 400);
+}
 
 bool ring(struct phone *s, const char *number, int64_t now)
 {

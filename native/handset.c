@@ -34,6 +34,7 @@ enum { TORCH_MS = 700, POWER_MS = 3000 };
 static struct { int64_t at; unsigned source; enum handset_key key, gives; } hold;
 static bool digit_holds;
 static int64_t pressed;
+static bool again;     // Not pressed, but still down
 
 void handset_digit_holds(bool enabled)
 {
@@ -42,6 +43,7 @@ void handset_digit_holds(bool enabled)
 }
 
 int64_t handset_key_ms(void) { return pressed; }
+bool handset_key_again(void) { return again; }
 
 static void cancel_source(unsigned source)
 {
@@ -77,6 +79,7 @@ static enum handset_key key_event(unsigned source, enum handset_key k, int value
     }
     if (value != 1 && !(value == 2 && k >= HS_UP && k <= HS_RIGHT)) return HS_NONE;
     pressed = now;
+    again = value == 2;
     hold.at = 0; // Another key went down before this one was up
     hold.source = source;
     hold.key = k;
@@ -485,10 +488,11 @@ int handset_self_test(void)
     e.type = EV_KEY;
     e.code = KEY_ENTER;
     if (event(0, &e) != HS_OK) return 1;
+    if (handset_key_again()) return 1;
     e.value = 2;
     if (event(0, &e) != HS_NONE) return 1;
     e.code = KEY_UP;
-    if (event(0, &e) != HS_UP) return 1;
+    if (event(0, &e) != HS_UP || !handset_key_again()) return 1;
     e.value = 0;
     if (event(0, &e) != HS_NONE || keycode(KEY_POWER, true) != HS_SIDE ||
         keycode(KEY_POWER, false) != HS_END || keycode(KEY_0, false) != HS_DIGIT_0 ||

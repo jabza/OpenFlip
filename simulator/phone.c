@@ -110,8 +110,9 @@ CALL("theme") int theme(int chosen)
 }
 CALL("lit") int lit(void) { return setting(phone.closed ? SET_cover_seconds : SET_screen_off); }
 
-CALL("key") int key(int k, double now)
+CALL("key") int key(int k, double now, int again)
 {
+    os_again = again;
     if (phone.page == SPLASH) {
         phone.page = HOME;
         os_wake(&phone);

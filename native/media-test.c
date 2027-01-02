@@ -656,6 +656,10 @@ static int64_t sounds(struct phone *s, int64_t now)
     now = wait_ms(s, now, 3000);
     press(s, "r", now);                     // A long one has no next
     CHECK(play_position() > 12000 && play_position() < 14000);
+    now = hold_ms(s, HS_RIGHT, 17000, now); // Held it goes through all of it, and stops before the end
+    CHECK(plays("Recording 12.m4a", PLAY_ON) && play_position() > play_now()->length - 5500);
+    now = hold_ms(s, HS_LEFT, 17000, now);
+    CHECK(play_position() < 1000);
     press(s, "b", now);
     now = come(s, now);
     frame(s, "files-sounds", now);
@@ -665,10 +669,14 @@ static int64_t sounds(struct phone *s, int64_t now)
     now = wait_ms(s, now, 2000);
     frame(s, "files-song", now);
     CHECK(plays("01 First light.mp3", PLAY_ON) && play_now()->song && play_now()->count == 3);
+    now = hold_ms(s, HS_RIGHT, 2000, now);  // Held it's the time, pressed it's the next song
+    CHECK(plays("01 First light.mp3", PLAY_ON) && play_position() > 12000 && play_position() < 60000);
     press(s, "r", now);
+    now = come(s, wait_ms(s, now, 400));
     now = wait_ms(s, now, 4000);
     CHECK(plays("02 Salt and rope.mp3", PLAY_ON));
     press(s, "l", now);                     // First to its beginning
+    now = come(s, wait_ms(s, now, 400));
     now = wait_ms(s, now, 1000);
     CHECK(plays("02 Salt and rope.mp3", PLAY_ON) && play_position() < 1500);
     press(s, "9", now);
