@@ -2,11 +2,13 @@
 #include "home.h"
 #include "lang.h"
 #include "os.h"
+#include "phone/phone.h"
 #include "platform.h"
 #include "settings.h"
 #include "when.h"
 #include "zones.h"
 #include <stdio.h>
+#include <stdlib.h>
 #include <string.h>
 #include <time.h>
 
@@ -55,6 +57,20 @@ bool home_zone_place(int id, double *latitude, double *longitude)
     return zone_of(id)->north || zone_of(id)->east;
 }
 const char *home_zone_city(int id) { return T(zone_of(id)->city); }
+
+static unsigned char by_name[COUNT(zones)];
+static int zone_order(const void *a, const void *b)
+{
+    return phone_name_order(T(zones[*(const unsigned char *)a].city), T(zones[*(const unsigned char *)b].city));
+}
+void home_cities_sort(void)
+{
+    for (int i = 0; i < COUNT(zones); ++i) by_name[i] = (unsigned char)i;
+    qsort(by_name, COUNT(zones), sizeof *by_name, zone_order);
+}
+int home_cities(void) { return COUNT(zones); }
+int home_city(int i) { return zones[by_name[i]].id; }
+
 const char *home_zone_rule(int id) { return zone_of(id)->rule; }
 const char *home_zone_name(int id) { return zone_of(id)->name; }
 

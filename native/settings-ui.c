@@ -10,11 +10,11 @@
 #include "platform.h"
 #include "settings.h"
 #include "sim.h"
+#include "time-entry.h"
 #include "tones.h"
 #include "ui.h"
 #include "when.h"
 #include "zone-hint.h"
-#include "zones.h"
 #include <stdio.h>
 #include <stdlib.h>
 #include <string.h>
@@ -169,7 +169,6 @@ static const char *sim_fine(void) { return sim_locked() ? NULL : N_("The SIM doe
 static void unlock_sim(int64_t now) { (void)now; sim_ask(); }
 static const char *not_english(void) { return strcmp(lang_code(), "en") ? N_("Only in English so far") : NULL; }
 static const char *no_pin(void) { return lock_enabled() ? NULL : N_("Set a PIN first"); }
-static const char *automatic(void) { return setting(SET_time_auto) ? N_("Turn automatic time off first") : NULL; }
 static const char *not_matrix(void) { return setting(SET_theme) == UI_MATRIX ? NULL : N_("Only in the Matrix theme"); }
 
 // --- Updates -----------------------------------------------------------------
@@ -260,70 +259,93 @@ static void pin_draw(void)
 
 // --- Clock -----------------------------------------------------------------
 
-static struct tm set;
-static int field;
-static bool typed;
-static int *const fields[] = { &set.tm_hour, &set.tm_min, &set.tm_mday, &set.tm_mon, &set.tm_year };
+static struct time_entry entry;    // With the date behind it
+static struct tm date;
+enum { DAY, MONTH, YEAR, DATE_PARTS };
+static int *const parts[DATE_PARTS] = { &date.tm_mday, &date.tm_mon, &date.tm_year };
 
 static void clock_begin(int64_t now)
 {
     time_t wall = (time_t)(wall_clock(now) / 1000);
-    localtime_r(&wall, &set);
-    if (set.tm_year < 125) set = (struct tm){ .tm_year = 127, .tm_mday = 1 };
-    field = 0;
-    typed = false;
+    localtime_r(&wall, &date);
+    if (date.tm_year < 126) date = (struct tm){ .tm_year = 127, .tm_mday = 1 };
+    time_entry_open(&entry, date.tm_hour, date.tm_min, DATE_PARTS);
     go(P_CLOCK, NULL);
 }
 
-static int field_low(int i) { return i == 2 ? 1 : i == 4 ? 125 : 0; }
-static int field_high(int i)
+static int part_low(int part) { return (const int[]){ 1, 0, 126 }[part]; }
+static int part_high(int part)
 {
-    if (i != 2) return (const int[]){ 23, 59, 0, 11, 199 }[i];
-    struct tm end = { .tm_year = set.tm_year, .tm_mon = set.tm_mon + 1, .tm_hour = 12 };
+    if (part != DAY) return part == MONTH ? 11 : 199;
+    struct tm end = { .tm_year = date.tm_year, .tm_mon = date.tm_mon + 1, .tm_hour = 12 };
     mktime(&end); // Day 0 of the next month
     return end.tm_mday;
 }
 
-static bool clock_key(enum handset_key key, int64_t now)
+static bool date_key(enum handset_key key)
 {
-    int low = field_low(field), high = field_high(field), *value = fields[field];
-    if (key == HS_LEFT_SOFT || key == HS_BACK) --top;
-    else if (key == HS_LEFT || key == HS_RIGHT) { field = (field + (key == HS_RIGHT ? 1 : 4)) % 5; typed = false; }
-    else if (key == HS_UP) *value = *value >= high ? low : *value + 1;
+    int part = entry.field - entry.own;
+    if (part < 0) return false;
+    int low = part_low(part), high = part_high(part), *value = parts[part];
+    if (key == HS_UP) *value = *value >= high ? low : *value + 1;
     else if (key == HS_DOWN) *value = *value <= low ? high : *value - 1;
     else if (key >= HS_DIGIT_0 && key <= HS_DIGIT_9) {
         // The second digit completes a field and moves on.
-        int digit = key - HS_DIGIT_0, shift = field == 3 ? 1 : field == 4 ? -100 : 0;
-        int next = typed ? (*value + shift) % 10 * 10 + digit - shift : digit - shift;
-        bool full = typed || (digit * 10 - shift > high && digit - shift >= low);
+        int digit = key - HS_DIGIT_0, shift = part == MONTH ? 1 : part == YEAR ? -100 : 0;
+        int next = entry.typed ? (*value + shift) % 10 * 10 + digit - shift : digit - shift;
+        bool full = entry.typed || (digit * 10 - shift > high && digit - shift >= low);
         *value = next > high ? high : next;
-        typed = !full;
-        if (full) {
-            if (*value < low) *value = low;
-            field = (field + 1) % 5;
-        }
-    } else if (key == HS_OK) {
-        struct tm t = set;
-        t.tm_isdst = -1;
-        t.tm_sec = 0;
-        say(clock_set((int64_t)mktime(&t) * 1000) ? "Clock set" : "The clock could not be set", now);
-        --top;
+        entry.typed = !full;
+        if (!full) return true;
+        if (*value < low) *value = low;
+        entry.field = (entry.field + 1) % entry.all;
     } else return false;
-    if (set.tm_mday > field_high(2)) set.tm_mday = field_high(2);
+    entry.typed = false;
+    return true;
+}
+
+static void clock_save(int64_t now)
+{
+    struct tm t = date;
+    t.tm_hour = time_entry_hour(&entry);
+    t.tm_min = entry.minute;
+    t.tm_sec = 0;
+    t.tm_isdst = -1;
+    // Or the network would soon set it back. At the first start there is none yet.
+    bool follows = setting(SET_time_auto) && top;
+    if (!clock_set((int64_t)mktime(&t) * 1000)) say("The clock could not be set", now);
+    else if (follows) {
+        setting_set(SET_time_auto, 0);
+        say("Clock set. Automatic is off now.", now);
+    } else say("Clock set", now);
+    --top;
+}
+
+static bool clock_key(enum handset_key key, int64_t now)
+{
+    // A half-typed date, such as day 0, becomes a real one first.
+    if (key < HS_DIGIT_0 || key > HS_DIGIT_9)
+        for (int i = 0; i < DATE_PARTS; ++i) if (*parts[i] < part_low(i)) *parts[i] = part_low(i);
+    if (key == HS_LEFT_SOFT || key == HS_BACK) --top;
+    else if (key == HS_OK) clock_save(now);
+    else if (!date_key(key) && !time_entry_key(&entry, key)) return false;
+    if (date.tm_mday > part_high(DAY)) date.tm_mday = part_high(DAY);
     return true;
 }
 
 static void clock_draw(void)
 {
-    static const short left[] = { 62, 126, 24, 86, 150 }, width[] = { 52, 52, 48, 50, 66 }, y[] = { 84, 84, 158, 158, 158 };
-    char part[16];
-    for (int i = 0; i < 5; ++i) {
-        if (i == 3) snprintf(part, sizeof part, "%s", when_month(set.tm_mon));
-        else snprintf(part, sizeof part, i == 4 ? "%d" : "%02d", *fields[i] + (i == 4 ? 1900 : 0));
-        if (i == field) ui_select(left[i], y[i], width[i], 40);
-        ui_text(left[i], y[i] + (40 - ui_height(UI_BOLD))/2, width[i], UI_CENTRE, UI_BOLD, i == field ? UI_ON_SELECT : UI_INK, part);
+    static const short left[] = { 24, 86, 150 }, width[] = { 48, 50, 66 };
+    int y = time_entry_draw(&entry, 76) + 28;
+    for (int i = 0; i < DATE_PARTS; ++i) {
+        char part[16];
+        bool on = i == entry.field - entry.own;
+        if (on && entry.typed) snprintf(part, sizeof part, i == YEAR ? "20%d" : "%d", (*parts[i] + (i == MONTH)) % 10);
+        else if (i == MONTH) snprintf(part, sizeof part, "%s", when_month(date.tm_mon));
+        else snprintf(part, sizeof part, i == YEAR ? "%d" : "%02d", *parts[i] + (i == YEAR ? 1900 : 0));
+        if (on) ui_select(left[i], y, width[i], 40);
+        ui_text(left[i], y + (40 - ui_height(UI_BOLD))/2, width[i], UI_CENTRE, UI_BOLD, on ? UI_ON_SELECT : UI_INK, part);
     }
-    ui_text(114, 84 + (40 - ui_height(UI_BOLD))/2, 12, UI_CENTRE, UI_BOLD, UI_INK, ":");
     ui_keys("Cancel", "Save", NULL);
 }
 
@@ -466,10 +488,10 @@ static const struct item lock_on[] = {
     { .text = N_("Remove PIN"), .kind = DO, .id = 0, .run = pin_remove },
 };
 static const struct item times[] = {
+    { .text = N_("Set clock"), .kind = DO, .id = 0, .run = clock_begin, .tag = clock_tag },
     { .text = N_("Automatic"), .kind = TOGGLE, .id = SET_time_auto },
     { .text = N_("City"), .kind = OPEN, .id = P_ZONE, .tag = zone_tag },
     { .text = N_("12-hour clock"), .kind = TOGGLE, .id = SET_clock_12h },
-    { .text = N_("Set clock"), .kind = DO, .id = 0, .run = clock_begin, .tag = clock_tag, .blocked = automatic },
 };
 static const struct item system_[] = {
     { .text = N_("Battery"), .kind = INFO, .id = 0, .tag = battery_tag },
@@ -535,21 +557,12 @@ static void choice_row(int i, struct ui_row *out, void *ctx)
     out->mark = choice_index(item->more, here()->before) == i ? UI_CHOSEN : UI_NOT_CHOSEN;
 }
 
-// Cities have other names in other languages, and so another order.
-static unsigned char by_name[COUNT(zones)];
-static const struct zone *zone_at(int i) { return &zones[by_name[i]]; }
-
-static int zone_order(const void *a, const void *b)
-{
-    return phone_name_order(T(zones[*(const unsigned char *)a].city), T(zones[*(const unsigned char *)b].city));
-}
-
 static void zone_row(int i, struct ui_row *out, void *ctx)
 {
     (void)ctx;
-    out->text = T(zone_at(i)->city);
-    out->mark = zone_at(i)->id == setting(SET_time_zone) ? UI_CHOSEN : UI_NOT_CHOSEN;
-    if (zone_at(i)->id == here()->before) out->tag = T("Suggested");
+    out->text = home_zone_city(home_city(i));
+    out->mark = home_city(i) == setting(SET_time_zone) ? UI_CHOSEN : UI_NOT_CHOSEN;
+    if (home_city(i) == here()->before) out->tag = T("Suggested");
 }
 
 // Those that can be left out of Tools
@@ -580,11 +593,10 @@ static void zone_begin(const struct item *item)
 {
     // Begin at the city that the mobile network suggests, if it does.
     go(P_ZONE, item);
-    for (int i = 0; i < COUNT(zones); ++i) by_name[i] = (unsigned char)i;
-    qsort(by_name, COUNT(zones), sizeof *by_name, zone_order);
+    home_cities_sort();
     int hint = here()->before = phone_zone_hint();
-    for (int i = 0; i < COUNT(zones); ++i)
-        if (zone_at(i)->id == (hint < 0 ? setting(SET_time_zone) : hint)) here()->list.selected = i;
+    for (int i = 0; i < home_cities(); ++i)
+        if (home_city(i) == (hint < 0 ? setting(SET_time_zone) : hint)) here()->list.selected = i;
 }
 
 static void open_item(const struct item *item, int64_t now)
@@ -682,7 +694,7 @@ static bool text_key(const struct item *item, enum handset_key key, int64_t now)
     return edit != UI_EDIT_IGNORED;
 }
 
-static const char *city_name(int i) { return T(zone_at(i)->city); }
+static const char *city_name(int i) { return home_zone_city(home_city(i)); }
 
 static bool page_key(enum handset_key key, int64_t now)
 {
@@ -709,9 +721,9 @@ static bool page_key(enum handset_key key, int64_t now)
         return true;
     }
     case P_ZONE:
-        list->count = COUNT(zones);
+        list->count = home_cities();
         if (ui_list_key(list, key) || ui_list_jump(list, key, city_name)) return true;
-        if (open) setting_set(SET_time_zone, zone_at(list->selected)->id);
+        if (open) setting_set(SET_time_zone, home_city(list->selected));
         break;
     case P_TOOLS:
         list->count = optional_tools();
@@ -803,7 +815,7 @@ static void draw(int64_t now)
         break;
     case P_ZONE:
         ui_title(T("City"));
-        p->list.count = COUNT(zones);
+        p->list.count = home_cities();
         ui_list_draw(&p->list, 1, zone_row, NULL);
         ui_keys("Back", "Choose", NULL);
         break;
@@ -871,13 +883,14 @@ static void open(int64_t now)
     stack[0] = (struct place){ .page = P_ROOT };
     note = NULL;
 }
-// One page alone, for the first start. Back leaves the app.
+// One page alone, for the first start and Clock. Back leaves the app.
 static void show(const char *page)
 {
     top = -1;
     if (!strcmp(page, "city")) zone_begin(NULL);
     else if (!strcmp(page, "clock")) clock_begin(os_now());
     else if (!strcmp(page, "pin")) pin_begin(PIN_SET);
+    else if (!strcmp(page, "time")) go(P_TIME, NULL);
     else top = 0;
 }
 static void close(void)
