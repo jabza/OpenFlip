@@ -89,7 +89,7 @@ The host refuses downloads, file choosers, pop-up windows, HTTP logins and permi
 
 Every web tool and Browser leave out ads, trackers and known malware, by the lists of [uBlock Origin](https://github.com/gorhill/uBlock): EasyList, EasyPrivacy, its own filters and URLhaus. **Block ads** in the page's menu turns that off or on for the site, and the page loads again. The choice is kept with the tool's other data, and goes with **Clear**.
 
-uBlock Origin itself doesn't run in WPE, and its script would cost more than this phone has. So [web-blocklist.py](../scripts/web-blocklist.py) turns the lists into one table of 1.7 MB while the browser is built. [blocker.c](../native/web/blocker.c), a small library in the page's own process, looks up [each request](../native/web/blocklist.h) there before it leaves. A lookup takes about 4 microseconds on a PC. The page itself is never blocked, only what it loads.
+uBlock Origin itself doesn't run in WPE, and its script would cost more than this phone has. So [web-blocklist.py](../scripts/web-blocklist.py) turns the lists into one table of 2.3 MB while the browser is built. [blocker.c](../native/web/blocker.c), a small library in the page's own process, looks up [each request](../native/web/blocklist.h) there before it leaves. A lookup takes about 4 microseconds on a PC. The page itself is never blocked, only what it loads.
 
 Of 2,653 requests that 15 sites made, the table blocks 966. Brave's [adblock-rust](https://github.com/brave/adblock-rust), with the same lists, decided the same for every one of them. On a PC held to a quarter of one core for 75 seconds:
 
@@ -100,7 +100,11 @@ Of 2,653 requests that 15 sites made, the table blocks 966. Brave's [adblock-rus
 
 The phone allows a page 320 MiB and some compressed memory beside that. Trainline has fewer trackers: 70 requests and 321 MiB became 56 and 290.
 
-What uBlock Origin also does, and this doesn't: it hides the empty boxes, and it changes scripts inside pages. Filters for that stay out of the table. The lists come from Debian's package, pinned in the script, and get newer when the pin does.
+Some ads come from the site itself, or leave an empty box behind. The table also holds what the lists hide on single sites, and the host gives the page a style sheet with that when it opens. What they hide on every site stays out: 14,000 rules for each page would cost more than the boxes do. So a box with the word "Advertisement" can remain.
+
+YouTube names a film and its ads in one answer from one server. [A few lines of script](../native/web/youtube-ads.js) take the ads out of it before the player sees them. This hasn't been tried with a real film yet, and YouTube may notice one day. Otherwise uBlock Origin's changes to scripts inside pages are left out.
+
+The lists come from Debian's package, pinned in the script, and get newer when the pin does.
 
 ## Where the phone is
 

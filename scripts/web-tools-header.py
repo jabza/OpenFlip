@@ -108,7 +108,7 @@ def script(name):
     # Indents and comments help whoever reads the file. The phone needs neither.
     lines = (line.strip() for line in (ROOT / "native/web" / f"{name}.js").read_text(encoding="ascii").splitlines())
     code = "\n".join(line for line in lines if line and not line.startswith("//"))
-    return f"static const char web_{name}_script[] __attribute__((unused)) = {json.dumps(code)};"
+    return f"static const char web_{name.replace('-', '_')}_script[] __attribute__((unused)) = {json.dumps(code)};"
 
 
 def icon_names(header=ICONS):
@@ -118,5 +118,5 @@ def icon_names(header=ICONS):
 if __name__ == "__main__":
     tools = json.loads((ROOT / "native/web/tools.json").read_text(encoding="utf-8"))
     print(compile_registry(tools, icon_names()))
-    for name in ("focus", "youtube", "whatsapp", "film"):
+    for name in ("focus", "youtube", "youtube-ads", "whatsapp", "film"):
         print(script(name))

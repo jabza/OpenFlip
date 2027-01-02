@@ -2,12 +2,18 @@
 // from scripts/web-blocklist.py, which compiles uBlock Origin's lists. It stays a
 // file that the kernel maps, so the phone keeps only the parts it touches.
 //
-//   head     "OFBLOCK1", number of names, of filters, and bytes of filters
+//   head     "OFBLOCK2", number of names, of filters and of things to hide, bytes of
+//            filters and of selectors, and 0
 //   names    sorted hashes of names that are blocked with all below them. The
 //            lowest bit is 1 if that only counts on other sites
 //   index    sorted pairs: hash of a name or of a word, and where its filter is
 //   filters  flags, kinds of request, number of sites it is for and not for, how far
 //            the word is from the start, the hashes of those sites, and the pattern
+//
+// Between index and filters are the things to hide: sorted pairs of a site's hash,
+// where name.* stands for name with any ending, and where its selector is. The
+// selectors come last. One with - in front is an exception, -* to all of them, and
+// after a tab comes what to do instead of hiding.
 //
 // In a pattern * is any text, ^ is anything that ends a word, or the end, and | is
 // the start of a name. All numbers are little-endian, as on the phone and on a PC.
@@ -23,23 +29,28 @@ enum { BLOCK_ALLOW = 1, BLOCK_IMPORTANT = 2, BLOCK_FIRST = 4, BLOCK_THIRD = 8, B
 struct blocklist {
     const uint64_t *names;
     const struct blocklist_key { uint32_t hash, at; } *index;
+    const struct blocklist_key *looks;
     const unsigned char *filters;
-    uint32_t name_count, index_count;
+    const char *selectors;
+    uint32_t name_count, index_count, look_count;
 };
 
 static inline bool blocklist_open(struct blocklist *list, const void *data, size_t size)
 {
-    struct { char magic[8]; uint32_t names, index, filters, unused; } head;
+    struct { char magic[8]; uint32_t names, index, looks, filters, selectors, unused; } head;
     if (size < sizeof head || (uintptr_t)data % 8) return false;
     memcpy(&head, data, sizeof head);
-    if (memcmp(head.magic, "OFBLOCK1", 8) || !head.filters || size != sizeof head +
-        (uint64_t)head.names * sizeof *list->names + (uint64_t)head.index * sizeof *list->index + head.filters ||
-        ((const char *)data)[size - 1]) return false;
+    if (memcmp(head.magic, "OFBLOCK2", 8) || !head.filters || !head.selectors || size != sizeof head +
+        (uint64_t)head.names * sizeof *list->names + ((uint64_t)head.index + head.looks) * sizeof *list->index +
+        head.filters + head.selectors || ((const char *)data)[size - 1]) return false;
     list->names = (const void *)((const char *)data + sizeof head);
     list->index = (const void *)(list->names + head.names);
-    list->filters = (const void *)(list->index + head.index);
+    list->looks = list->index + head.index;
+    list->filters = (const void *)(list->looks + head.looks);
+    list->selectors = (const char *)list->filters + head.filters;
     list->name_count = head.names;
     list->index_count = head.index;
+    list->look_count = head.looks;
     return true;
 }
 
@@ -114,15 +125,21 @@ static inline bool blocklist_fits(const char *pattern, int before, const struct 
     return request->word - request->url >= before && blocklist_glob(pattern + 1, request->word - before);
 }
 
-static inline int blocklist_filters(const struct blocklist *list, uint32_t hash, const struct blocklist_request *request)
+static inline uint32_t blocklist_first(const struct blocklist_key *keys, uint32_t count, uint32_t hash)
 {
-    uint32_t low = 0, high = list->index_count;
-    int found = 0;
+    uint32_t low = 0, high = count;
     while (low < high) {
         uint32_t middle = low + (high - low) / 2;
-        if (list->index[middle].hash < hash) low = middle + 1;
+        if (keys[middle].hash < hash) low = middle + 1;
         else high = middle;
     }
+    return low;
+}
+
+static inline int blocklist_filters(const struct blocklist *list, uint32_t hash, const struct blocklist_request *request)
+{
+    uint32_t low = blocklist_first(list->index, list->index_count, hash);
+    int found = 0;
     for (; low < list->index_count && list->index[low].hash == hash; low++) {
         const unsigned char *filter = list->filters + list->index[low].at;
         int flags = filter[0];
@@ -179,4 +196,26 @@ static inline bool blocklist_blocks(const struct blocklist *list, const char *ur
         found |= blocklist_filters(list, blocklist_short(value), &request);
     }
     return found & BLOCK_IMPORTANT || (found & BLOCK_NAMED && !(found & BLOCK_ALLOW));
+}
+
+// Calls back for every selector that is for this site or one above it. Ending is
+// how many letters of the name belong to its .com or .co.uk, with the dot.
+static inline void blocklist_hides(const struct blocklist *list, const char *site, size_t ending,
+                                   void (*found)(const char *selector, void *data), void *data)
+{
+    size_t length = strlen(site), start[BLOCKLIST_PARTS];
+    uint64_t hash[BLOCKLIST_PARTS];
+    for (int any = 0; any < 2; any++) {
+        char name[256];
+        if (length >= sizeof name || ending >= length) return;
+        memcpy(name, site, length + 1);
+        if (any) strcpy(name + length - ending, ".*");
+        int parts = blocklist_parents(name, strlen(name), hash, start);
+        for (int i = 1; i < parts; i++) {
+            uint32_t key = blocklist_short(hash[i]);
+            for (uint32_t at = blocklist_first(list->looks, list->look_count, key);
+                 at < list->look_count && list->looks[at].hash == key; at++)
+                found(list->selectors + list->looks[at].at, data);
+        }
+    }
 }

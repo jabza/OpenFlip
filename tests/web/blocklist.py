@@ -41,6 +41,18 @@ tracker.example
 ||own.example^$1p
 ||cookies.example/a$csp=script-src 'none'
 news.example##.advert
+news.example,~quiet.news.example##div[id^="banner,1"]
+search.*###promoted
+old.news.example#@#.advert
+other.example#@#.nowhere
+news.example##.story:has-text(Advert)
+news.example##+js(set, ads, false)
+news.example##^script:has-text(ads)
+news.example##body:style(overflow: auto !important)
+news.example##.a{color:red}
+##.everywhere
+~news.example##.elsewhere
+@@||plain.example^$elemhide
 /^https?:\/\/[a-z]{9}\.example\//
 !#if env_firefox
 ||firefox.example^
@@ -96,6 +108,17 @@ CASES = [
     (0, "a.test", IMAGE, "data:image/png;base64,ads.example"),
     (0, "a.test", OTHER, "https:///"),
 ]
+BANNER, BODY = 'div[id^="banner,1"]', "body\toverflow: auto !important"
+HIDES = {
+    ("www.news.example", 8): [".advert", BANNER, BODY],
+    ("quiet.news.example", 8): ["-" + BANNER, ".advert", BANNER, BODY],
+    ("old.news.example", 8): ["-.advert", ".advert", BANNER, BODY],
+    ("www.search.co.uk", 6): ["#promoted"],
+    ("search.com", 4): ["#promoted"],
+    ("research.com", 4): [],
+    ("other.example", 8): [],
+    ("plain.example", 8): ["-*"],
+}
 REAL = [
     (1, "www.bbc.co.uk", OTHER, "https://securepubads.g.doubleclick.net/tag/js/gpt.js"),
     (1, "www.thetrainline.com", OTHER, "https://www.google-analytics.com/analytics.js"),
@@ -130,8 +153,12 @@ with tempfile.TemporaryDirectory(prefix="openflip-blocklist-") as tmp:
                     ROOT / "tests/web/blocklist.c", "-o", program], check=True)
     data, counts = compile_lists([LIST])
     table.write_bytes(data)
-    assert counts == {"hosts": 5, "rules": 15, "lost": 0}, counts
+    assert counts == {"hosts": 5, "rules": 15, "styles": 7, "lost": 0}, counts
     ask(program, table, CASES)
+    questions = "".join(f"{site} 0 {ending} -\n" for site, ending in HIDES)
+    answers = subprocess.run([program, table], input=questions, text=True, stdout=subprocess.PIPE, check=True).stdout
+    for (site, _), wanted, answer in zip(HIDES, HIDES.values(), answers.split("\n"), strict=False):
+        assert sorted(filter(None, answer.split("\x1f"))) == sorted(wanted), (site, answer)
     for real in sys.argv[1:]:
         ask(program, real, REAL)
 print("OPENFLIP_BLOCKLIST_OK")

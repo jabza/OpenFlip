@@ -5,10 +5,10 @@
 
 The lists (EasyList, EasyPrivacy, uBlock's filters and URLhaus) come in Debian's package, which is
 downloaded once to $WORK and checked. native/web/blocklist.h reads the table and describes its
-format. It holds the network filters. These stay out, because the phone couldn't do them or has
-no use for them: hiding parts of a page, scripts and replacements, filters that only look at the
-page's own address, at windows that open or at headers, regular expressions, and names with a
-wildcard in place of .com."""
+format. It holds the filters for requests, and what to hide on the pages of one site. These stay out,
+because the phone couldn't do them or has no use for them: what to hide on every site, scripts and
+replacements, filters that only look at the page's own address, at windows that open or at headers,
+and regular expressions."""
 from collections import Counter
 import hashlib
 import io
@@ -45,7 +45,10 @@ PARTY = {"third-party": THIRD, "3p": THIRD, "~first-party": THIRD, "~1p": THIRD,
          "~third-party": FIRST, "~3p": FIRST, "first-party": FIRST, "1p": FIRST}
 TRUE = {"ext_ublock", "env_mobile"}
 HOSTNAME = re.compile(r"(?:[a-z0-9_-]+\.)+[a-z0-9-]*[a-z][a-z0-9-]*")
-MAGIC = b"OFBLOCK1"
+MAGIC = b"OFBLOCK2"
+# What uBlock Origin does with a script of its own instead of CSS.
+PROCEDURE = re.compile(r":(?:has-text|matches-\w+|matches-css-\w+|min-text-length|others|upward|xpath|watch-attr|remove\w*|"
+                       r"contains|if|if-not|nth-ancestor|shadow|-abp-[\w-]+|style)\(")
 
 
 def digest(text, bits=64):
@@ -130,10 +133,31 @@ def parse(line):
     return pattern.lower(), flags, types, tuple(sorted(wanted)), tuple(sorted(others)), withdraw
 
 
+def hiding(line, styles):
+    """Add what one filter hides, by site. A selector with - in front is an exception."""
+    found = re.fullmatch(r"([^#\s/]+)(#@?#)([^\s+^].*)", line)
+    if not found or not found[3].isascii():
+        return
+    selector, declaration = found[3], ""
+    style = re.fullmatch(r"(.+?):style\(([^{}()\\]+)\)", selector)
+    if style:
+        selector, declaration = style[1], style[2]
+    if PROCEDURE.search(selector) or re.search(r"[{}\\]|/\*", selector):
+        return
+    for site in found[1].split(","):
+        hide = (found[2] == "##") != (site[0] == "~")
+        if re.fullmatch(r"(?:[a-z0-9_-]+\.)+(?:\*|[a-z0-9-]+)", site.lstrip("~")):
+            styles.setdefault(site.lstrip("~"), {})[("" if hide else "-") + selector, declaration] = None
+
+
 def compile_lists(texts):
-    filters, withdrawn = {}, set()
+    filters, withdrawn, styles = {}, set(), {}
     for text in texts:
         for line in lines(text):
+            hiding(line, styles)
+            bare = re.fullmatch(r"@@\|\|([a-z0-9.-]+)\^\$(?:elemhide|ehide|specifichide|shide)", line)
+            if bare:
+                styles.setdefault(bare[1], {})["-*", ""] = None
             found = parse(line)
             if found:
                 if found[5]:
@@ -198,9 +222,26 @@ def compile_lists(texts):
         blob += struct.pack(f"<{len(sites) + len(others)}I", *(digest(s, 32) for s in sites + others))
         blob += pattern.encode("ascii") + b"\0"
         blob += bytes(-len(blob) % 4)
-    head = struct.pack("<8sIII4x", MAGIC, len(names), len(index), len(blob))
-    table = head + struct.pack(f"<{len(names)}Q", *names) + b"".join(struct.pack("<II", *row) for row in index) + blob
-    return table, {"hosts": len(names), "rules": len(index), "lost": len(lost)}
+    # Each selector once, however many sites have it. An exception without anything
+    # on a site or the ones above it has nothing to do.
+    hidden = {selector for site in styles.values() for selector, _ in site if selector[0] != "-"}
+    looks, texts = [], bytearray()
+    places = {}
+    for site, rows in styles.items():
+        for selector, declaration in rows:
+            if selector[0] == "-" and selector != "-*" and selector[1:] not in hidden:
+                continue
+            text = selector + "\t" + declaration if declaration else selector
+            if text not in places:
+                places[text] = len(texts)
+                texts += text.encode("ascii") + b"\0"
+            looks.append((digest(site, 32), places[text]))
+    texts = texts or b"\0"
+    texts += bytes(-len(texts) % 4)
+    head = struct.pack("<8s6I", MAGIC, len(names), len(index), len(looks), len(blob), len(texts), 0)
+    table = (head + struct.pack(f"<{len(names)}Q", *names) +
+             b"".join(struct.pack("<II", *row) for row in index + sorted(looks)) + blob + texts)
+    return table, {"hosts": len(names), "rules": len(index), "styles": len(looks), "lost": len(lost)}
 
 
 def package(path):
@@ -247,7 +288,7 @@ if __name__ == "__main__":
         source = Path(sys.argv[2]) if len(sys.argv) == 3 else work / NAME
         table, counts = compile_lists(read(package(source)))
         Path(sys.argv[1]).write_bytes(table)
-        print(f"{counts['hosts']:,} names and {counts['rules']:,} other filters in {len(table):,} bytes, "
+        print(f"{counts['hosts']:,} names, {counts['rules']:,} other filters and {counts['styles']:,} things to hide in {len(table):,} bytes, "
               f"{counts['lost']} left out without a whole word")
     except (OSError, ValueError, subprocess.CalledProcessError) as exc:
         sys.exit(f"web-blocklist: {exc}")

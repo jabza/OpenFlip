@@ -20,6 +20,7 @@
 #include <unistd.h>
 
 #include "blocker.h"
+#include "blocklist.h"
 #include "browser.h"
 #include "film.h"
 #include "../keys.h"
@@ -303,7 +304,14 @@ static void tell(char *text) { if (online()) say(STDIN_FILENO, text); else g_fre
 
 // Ads and trackers are dropped by blocker.c inside the page's process. The owner
 // can let a site have them. That site then goes into a file beside its cookies.
-static struct { char *folder, *file; GPtrArray *sites; int told; } blocker = { .told = -1 };
+static struct {
+    char *folder, *file;
+    GPtrArray *sites;
+    int told;
+    struct blocklist list;      // for what to hide. The requests are looked up over there
+    char *site;                 // the page's, as it is hidden now
+    WebKitUserStyleSheet *sheet;
+} blocker = { .told = -1 };
 
 static char *owned_site(const char *uri)
 {
@@ -335,7 +343,8 @@ static void blocker_open(WebKitWebContext *context, const char *data_dir)
 {
     const char *folder = g_getenv("OPENFLIP_WEB_BLOCKER");
     g_autofree char *table = g_build_filename(folder ? folder : BLOCKER_FOLDER, BLOCKER_TABLE, NULL), *text = NULL;
-    if (!data_dir || !g_file_test(table, G_FILE_TEST_IS_REGULAR)) return;
+    GMappedFile *file = data_dir ? g_mapped_file_new(table, FALSE, NULL) : NULL;
+    if (!file || !blocklist_open(&blocker.list, g_mapped_file_get_contents(file), g_mapped_file_get_length(file))) return;
     blocker.folder = g_path_get_dirname(table);
     blocker.file = g_build_filename(data_dir, "ads-allowed", NULL);
     blocker.sites = g_ptr_array_new_with_free_func(g_free);
@@ -347,11 +356,69 @@ static void blocker_open(WebKitWebContext *context, const char *data_dir)
     g_signal_connect(context, "initialize-web-process-extensions", G_CALLBACK(blocker_start), NULL);
 }
 
+static void hide_collect(const char *selector, void *data)
+{
+    GHashTable **rules = data;      // what to hide, and what not
+    bool not = *selector == '-';
+    g_hash_table_add(rules[not], (char *)selector + not);
+}
+
+// What the lists hide on this one site, such as the box that an ad leaves empty.
+static void hide_ads(const char *uri)
+{
+    g_autoptr(GUri) parsed = blocker.sites && uri ? g_uri_parse(uri, SOUP_HTTP_URI_FLAGS, NULL) : NULL;
+    const char *host = parsed ? g_uri_get_host(parsed) : NULL, *base = host ? soup_tld_get_base_domain(host, NULL) : NULL;
+    const char *site = base && blocks(base) ? host : "";
+    if (!blocker.sites || !g_strcmp0(site, blocker.site)) return;
+    WebKitUserContentManager *content = webkit_web_view_get_user_content_manager(web);
+    g_free(blocker.site);
+    blocker.site = g_strdup(site);
+    if (blocker.sheet) webkit_user_content_manager_remove_style_sheet(content, blocker.sheet);
+    g_clear_pointer(&blocker.sheet, webkit_user_style_sheet_unref);
+    if (!*site || !strchr(base, '.')) return;
+    GHashTable *rules[] = { g_hash_table_new(g_str_hash, g_str_equal), g_hash_table_new(g_str_hash, g_str_equal) };
+    blocklist_hides(&blocker.list, site, strlen(strchr(base, '.')), hide_collect, rules);
+    g_autoptr(GString) css = g_string_new(NULL);
+    GHashTableIter all;
+    const char *selector;
+    g_hash_table_iter_init(&all, rules[0]);
+    while (!g_hash_table_contains(rules[1], "*") && g_hash_table_iter_next(&all, (void **)&selector, NULL)) {
+        int length = (int)strcspn(selector, "\t");
+        // One rule each, so that one with a mistake doesn't spoil the others.
+        if (!g_hash_table_contains(rules[1], selector))
+            g_string_append_printf(css, "%.*s{%s}\n", length, selector, selector[length] ? selector + length + 1 : "display:none!important");
+    }
+    g_hash_table_unref(rules[0]);
+    g_hash_table_unref(rules[1]);
+    if (!css->len) return;
+    blocker.sheet = webkit_user_style_sheet_new(css->str, WEBKIT_USER_CONTENT_INJECT_TOP_FRAME, WEBKIT_USER_STYLE_LEVEL_USER, NULL, NULL);
+    webkit_user_content_manager_add_style_sheet(content, blocker.sheet);
+}
+
+// YouTube sends its ads together with the film, so there a script takes them out.
+static void clean_youtube(void)
+{
+    static const char *const pages[] = { "https://*.youtube.com/*", "https://*.youtube-nocookie.com/*", NULL };
+    static WebKitUserScript *script;
+    WebKitUserContentManager *content = webkit_web_view_get_user_content_manager(web);
+    bool wanted = blocker.sites && blocks("youtube.com");
+    if (wanted == (script != NULL)) return;
+    if (wanted) {
+        script = webkit_user_script_new(web_youtube_ads_script, WEBKIT_USER_CONTENT_INJECT_ALL_FRAMES,
+                                        WEBKIT_USER_SCRIPT_INJECT_AT_DOCUMENT_START, pages, NULL);
+        webkit_user_content_manager_add_script(content, script);
+    } else {
+        webkit_user_content_manager_remove_script(content, script);
+        g_clear_pointer(&script, webkit_user_script_unref);
+    }
+}
+
 static void blocker_save(void)
 {
     g_autoptr(GString) text = g_string_new(NULL);
     for (guint i = 0; i < blocker.sites->len; i++) g_string_append_printf(text, "%s\n", (char *)blocker.sites->pdata[i]);
     g_file_set_contents(blocker.file, text->str, text->len, NULL);
+    clean_youtube();
     webkit_web_context_send_message_to_all_extensions(webkit_web_view_get_context(web),
                                                       webkit_user_message_new(BLOCKER_SITES, blocker_sites()));
 }
@@ -1237,6 +1304,7 @@ static void loaded(WebKitWebView *view, WebKitLoadEvent event, gpointer data)
             return;
         }
         committed = true;
+        hide_ads(uri);
         film_end();
         if (!first) g_set_object(&first, webkit_back_forward_list_get_current_item(webkit_web_view_get_back_forward_list(view)));
         tell_page();
@@ -1571,6 +1639,7 @@ int main(int argc, char **argv)
     web = view;
     add_focus(view);
     add_site_scripts(view);
+    clean_youtube();
     if (film) film_follow(view);
     if (profile->style && online()) {
         // The page can't see or change it, and no other site gets it.
