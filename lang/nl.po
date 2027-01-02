@@ -662,6 +662,11 @@ msgstr "Camera"
 msgid "Camera unavailable"
 msgstr "Camera niet beschikbaar"
 
+#: os.c
+msgctxt "softkey"
+msgid "Camera"
+msgstr "Camera"
+
 #: web/app.c
 msgid "Can take 3 minutes"
 msgstr "Tot 3 minuten"
@@ -2013,6 +2018,11 @@ msgstr "MDWDVZZ"
 msgid "Mumbai"
 msgstr ""
 
+#: os.c
+msgctxt "softkey"
+msgid "Music"
+msgstr "Muziek"
+
 #: calls.c
 msgid "Mute"
 msgstr "Dempen"
@@ -2380,7 +2390,7 @@ msgstr "Niets nieuws"
 msgid "Notice and sound"
 msgstr "Melding en geluid"
 
-#: notices.c os.c
+#: notices.c
 msgid "Notices"
 msgstr "Meldingen"
 
