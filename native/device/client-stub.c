@@ -48,6 +48,7 @@ bool device_volume(struct device_client *c, enum device_stream stream, int perce
     return false;
 }
 bool device_call_audio(struct device_client *c, int route) { (void)c; (void)route; return false; }
+bool device_chat_audio(struct device_client *c, int route) { (void)c; (void)route; return false; }
 bool device_mic_mute(struct device_client *c, bool mute) { (void)c; (void)mute; return false; }
 bool device_radio(struct device_client *c, enum device_radio radio, bool on)
 {

@@ -526,6 +526,7 @@ void fake_phone_start(int64_t now)
         { "07700 900468", "Thanks for the lift!", 1500, SMS_RECEIVED },
         { "07700 900468", "Any time.", 1490, SMS_DELIVERED },
         { "020 7946 0112", "Call me when you're home x", 190, SMS_RECEIVED },
+        { "Parcel", "Your parcel comes today between 17:10 and 18:10. Follow it at https://example.com/track/8842", 131, SMS_RECEIVED },
         { "07700 900317", "Are you free later?", 62, SMS_RECEIVED },
         { "07700 900317", "After six. Shall we try the new place by the station?", 55, SMS_DELIVERED },
         { "07700 900317", "Perfect. I'll book a table for half past.", 51, SMS_RECEIVED },

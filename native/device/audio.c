@@ -1,9 +1,10 @@
 /* Sound: which output plays, how loud, and the voice path of a call.
  *
- * Programs play to the ALSA devices "default" and "ring" (/etc/asound.conf),
- * which mix in software and pass through two volume controls that this file
- * owns. A call never passes through the processor: the DSP connects the modem
- * with the codec while both voice PCMs are open, so they are opened and held.
+ * Programs play to the ALSA devices "default", "ring" and "call" (/etc/asound.conf),
+ * which mix in software and pass through three volume controls that this file
+ * owns. A call of the phone network never passes through the processor: the DSP
+ * connects the modem with the codec while both voice PCMs are open, so they are
+ * opened and held. A call over the internet plays to "call".
  *
  * The codec's three outputs: RX1 feeds the earpiece, RX1 and RX2 the
  * headphones, RX3 the loudspeaker. apply() is the only place that changes them. */
@@ -39,8 +40,8 @@ static const struct gain { int media, call_low, call_high; } gains[] = {
     [DEVICE_EARPIECE] = {70, 54, 84},
     [DEVICE_HEADSET]  = {78, 48, 80},
 };
-/* The two software volumes: 0 is silent, 1..255 is -40..-6 dB. Under a call
- * media is silent. A ring (a second caller, an alarm) stays audible: -20 dB
+/* The three software volumes: 0 is silent, 1..255 is -40..-6 dB. "call" is silent
+ * unless there is one over the internet. Under a call media is silent. A ring (a second caller, an alarm) stays audible: -20 dB
  * from the loudspeaker, -30 dB when the output is at the ear. */
 enum { SOFT_MAX = 255, RING_IN_CALL = 150, RING_AT_EAR = 75 };
 /* 84 is 0 dB here too, and "ADCn Volume" 8 is the upper limit of the codec's
@@ -49,12 +50,14 @@ enum { MIC_ON = 88, MIC_GAIN = 8 };
 
 #define MEDIA_CONTROL "Media Playback Volume"
 #define RING_CONTROL "Ring Playback Volume"
+#define CALL_CONTROL "Call Playback Volume"
 
 static struct {
     bool card;
     bool plugged, headset_mic;
     int chosen;                     /* output picked for media, or NONE for automatic */
     int call;                       /* route of the call, or NONE */
+    bool chat;                      /* it goes over the internet */
     int volume[DEVICE_STREAMS];     /* percent */
     bool muted;
     int path;                       /* what the codec is set to: route * 2 + in a call, or NONE */
@@ -269,6 +272,7 @@ static void card_try(struct device *d)
     if (rc < 0) ctl = NULL;
     if (rc >= 0) rc = volume_control(MEDIA_CONTROL);
     if (rc >= 0) rc = volume_control(RING_CONTROL);
+    if (rc >= 0) rc = volume_control(CALL_CONTROL);
     if (rc >= 0) rc = snd_ctl_subscribe_events(ctl, 1);
     if (rc >= 0) rc = snd_ctl_poll_descriptors(ctl, &peer, 1) == 1 ? 0 : -EIO;
     if (rc >= 0) rc = sd_event_add_io(d->event, &ctl_source, peer.fd, EPOLLIN, ctl_ready, d);
@@ -405,7 +409,7 @@ static int apply(void)
 {
     bool call = audio.call != NONE, far = audio.call == DEVICE_BLUETOOTH;
     bool here = call && !far;       /* the call itself plays from the codec */
-    int via = call ? far : NONE, rc = 0; /* which way the call goes, as audio.voice */
+    int via = call && !audio.chat ? far : NONE, rc = 0; /* which way the modem's call goes, as audio.voice */
     int output = here ? audio.call : far ? DEVICE_SPEAKER : audio.chosen != NONE ? audio.chosen
                : audio.plugged ? DEVICE_HEADSET : DEVICE_SPEAKER;
     int path = output * 2 + here;
@@ -416,6 +420,7 @@ static int apply(void)
         voice_close();
         audio.voice = NONE;
     }
+    if (!call || !audio.chat) control(CALL_CONTROL, NULL, 0);
     if (path != audio.path) {
         rx(0, 0, 0);
         set_all(all_off);
@@ -434,6 +439,7 @@ static int apply(void)
     rx(output != DEVICE_SPEAKER ? level : 0, output == DEVICE_HEADSET ? level : 0, output == DEVICE_SPEAKER ? level : 0);
 
     if (via != audio.voice) rc = voice_start(far);
+    if (call && audio.chat) control(CALL_CONTROL, NULL, SOFT_MAX);
     set_all(output == DEVICE_HEADSET && audio.headset_mic ? headset_mic : phone_mic);
     if (!audio.muted) control("TX1 Digital Volume", NULL, MIC_ON);
     return rc;
@@ -442,7 +448,7 @@ static int apply(void)
 static int end_call(struct device *d)
 {
     audio.call = NONE;
-    audio.muted = false;
+    audio.chat = audio.muted = false;
     int rc = apply();
     publish(d);
     return rc;
@@ -455,9 +461,10 @@ static bool usable(int route)
 
 static int ear(void) { return audio.plugged ? DEVICE_HEADSET : DEVICE_EARPIECE; }
 
-static int start_call(struct device *d, int route)
+static int start_call(struct device *d, int route, bool chat)
 {
     audio.call = route;
+    audio.chat = chat;
     int rc = apply();
     if (rc < 0) end_call(d); /* media comes back, and the caller learns why */
     else publish(d);
@@ -471,7 +478,7 @@ static int link_check(sd_event_source *source, uint64_t now, void *data)
     (void)source; (void)now;
     if (audio.call != DEVICE_BLUETOOTH) return 0;
     if (sco_linked()) timer_arm(data, &link_timer, 2000, link_check);
-    else start_call(data, ear());
+    else start_call(data, ear(), false);
     return 0;
 }
 
@@ -487,7 +494,7 @@ static void card_found(struct device *d)
     }
     audio.card = true;
     audio.chosen = audio.call = audio.path = audio.voice = NONE;
-    audio.muted = false;
+    audio.chat = audio.muted = false;
     audio.plugged = jack("Headphone Jack");
     audio.headset_mic = jack("Mic Jack");
     set_all(media_path);
@@ -499,6 +506,7 @@ static void card_lost(struct device *d)
 {
     audio.card = false;
     audio.call = audio.path = audio.voice = NONE;
+    audio.chat = false;
     publish(d);
 }
 
@@ -542,20 +550,31 @@ int audio_route(struct device *d, const char *route)
     return rc;
 }
 
-/* A call starts at the ear even if the wanted output is missing. Within a call
- * a request that can't be met leaves things as they are. */
+/* A call of the phone network. It starts at the ear even if the wanted output is
+ * missing. Within a call a request that can't be met leaves things as they are. */
 int audio_call(struct device *d, const char *route)
 {
     int wanted = find(routes, 4, route);
     if (!audio.card) return -ENODEV;
-    if (wanted == NONE) return strcmp(route, "off") ? -EINVAL : audio.call == NONE ? 0 : end_call(d);
+    if (wanted == NONE) return strcmp(route, "off") ? -EINVAL : audio.call == NONE || audio.chat ? 0 : end_call(d);
     if (!usable(wanted)) {
-        if (audio.call != NONE) return -ENOTCONN;
+        if (audio.call != NONE && !audio.chat) return -ENOTCONN;
         wanted = ear();
     }
-    int rc = start_call(d, wanted);
+    int rc = start_call(d, wanted, false);
     if (rc >= 0 && wanted == DEVICE_BLUETOOTH) rc = timer_arm(d, &link_timer, 2000, link_check);
     return rc;
+}
+
+/* A call over Signal or Telegram: on the loudspeaker, or with "earpiece" at the ear or
+ * in the headset. A call of the phone network takes its place, and it can't take that one's. */
+int audio_chat(struct device *d, const char *route)
+{
+    int wanted = find(routes, 2, route);
+    if (!audio.card) return -ENODEV;
+    if (wanted == NONE) return strcmp(route, "off") ? -EINVAL : !audio.chat ? 0 : end_call(d);
+    if (audio.call != NONE && !audio.chat) return -EBUSY;
+    return start_call(d, wanted == DEVICE_SPEAKER ? wanted : ear(), true);
 }
 
 /* Lasts until the call ends. The codec can't mute a Bluetooth microphone. */

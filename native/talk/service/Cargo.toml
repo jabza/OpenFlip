@@ -1,0 +1,59 @@
+[package]
+name = "openflip-talk"
+version = "0.0.0"
+edition = "2024"
+license = "AGPL-3.0-only"
+publish = false
+description = "Signal and Telegram for OpenFlip's own screens"
+
+[dependencies]
+parking_lot = "0.12"
+tokio = { version = "1", default-features = false, features = ["rt", "macros", "time", "net", "sync", "signal", "process", "io-util"] }
+rusqlite = { version = "0.43", default-features = false, features = ["cache"] }
+serde = { version = "1", features = ["derive"] }
+serde_json = "1"
+base64 = "0.22"
+libc = "0.2"
+log = "0.4"
+# Signal. The library follows its network, so a build older than about 90 days may be refused.
+# scripts/talk-build.sh --source puts it there, with our patches.
+libsignal-service = { path = "libsignal-service" }
+# In the versions that the library has too
+libsignal-net = { git = "https://github.com/signalapp/libsignal", tag = "v0.108.2" }
+libsignal-net-infra = { git = "https://github.com/signalapp/libsignal", tag = "v0.108.2" }
+reqwest = { version = "0.13", default-features = false }
+reqwest-websocket = "0.6"
+async-trait = "0.1"
+chrono = { version = "0.4", default-features = false }
+uuid = "1"
+rand = "0.9"
+prost = "0.14"
+futures = "0.3"
+hex = "0.4"
+aes = "0.9"
+cbc = "0.2"
+hmac = "0.13"
+sha2 = "0.11"
+# Pictures
+jpeg-decoder = { version = "0.3", default-features = false }
+jpeg-encoder = { version = "0.7", default-features = false }
+image-webp = "0.2"
+png = "0.18"
+# Sounds and films. Opus itself is the system's libopus.
+ogg = { version = "0.9", default-features = false }
+symphonia = { version = "0.6", default-features = false, features = ["isomp4", "aac", "mp3", "ogg", "vorbis", "wav", "pcm", "adpcm"] }
+
+[profile.release]
+opt-level = "s"
+lto = "fat"
+codegen-units = 1
+panic = "abort"
+strip = true
+
+# Small, but quick enough to test with.
+[profile.dev]
+opt-level = 1
+debug = 1
+
+[build-dependencies]
+cc = "1"

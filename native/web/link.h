@@ -60,6 +60,7 @@
 //   s DX DY T B    a key made the page scroll by this many dots of the screen, under
 //                  bars that stay, T dots high above and B below. The picture of it follows
 //   h N            1 if the page doesn't react to keys, 0 if it does again
+//   l ADDRESS      what the page answers to the app that opened it
 //   c N            1 while the site checks the browser before it lets anybody in
 //   n 1TEXT, n 0   the page has come without what it's for, such as rides, and no longer
 //                  so. The site's own words on it are a title and then lines, or nothing

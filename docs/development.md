@@ -116,7 +116,9 @@ steps, 5 is when the sign-in is over, and from 10 on it's a trouble. The people 
 `close`, `vol+`, `vol-`, `media` for a headset's button, `tap` for the side button, `*`, `#`, a digit, or `hold-5` for a held digit.
 
 With `MEDIA=1`, Files shows [real files](media.md#build-it) from the folder in
-`STATE_DIRECTORY`. Otherwise they are made up.
+`STATE_DIRECTORY`. Otherwise they are made up. So are the [chats](messages.md#build-it):
+`talk=` with `out`, `human`, `code`, `pin`, `password`, `name`, `offline`, `online`, `text`,
+`ring`, `video` or `gone` changes them, and `place=51.5,-0.12` is where the phone is.
 
 Put each new Tool in its own file under `native/tools` and describe it with
 [struct app](../native/app.h). The shell keeps the panel, the lid, calls and End.

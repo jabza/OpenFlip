@@ -21,6 +21,7 @@ static const char usage[] =
     "  vibrate ON_MS [OFF_MS TIMES]            0 stops\n"
     "  route speaker|earpiece|headset|bluetooth|off        media and ring\n"
     "  call-audio speaker|earpiece|headset|bluetooth|off   the voice path\n"
+    "  chat-audio speaker|earpiece|off   a call over the internet\n"
     "  wake-at UNIX_SECONDS | +SECONDS | off   kept after this command ends\n"
     "  inhibit [WHY]                           until Ctrl-C\n"
     "  wifi scan | list | join NAME | forget NAME      password on standard input\n"
@@ -256,6 +257,7 @@ static int run(int n, char **a)
     if (IS(1, "inhibit") || IS(2, "inhibit")) return hold(n == 2 ? a[1] : "terminal");
     if (IS(2, "route")) return DO("AudioRoute", "s", a[1]);
     if (IS(2, "call-audio")) return DO("CallAudio", "s", a[1]);
+    if (IS(2, "chat-audio")) return DO("ChatAudio", "s", a[1]);
     if (IS(2, "hotspot")) return with_password("SetHotspot", a[1]);
     if (IS(1, "hotspot")) return print_pairs("HotspotSettings");
     if (IS(2, "vpn") && SUB("list")) return print_pairs("VpnList");

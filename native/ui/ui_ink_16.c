@@ -462,7 +462,8 @@ static const lv_font_fmt_txt_cmap_t maps[] = {
 static const lv_font_fmt_txt_dsc_t data = {
     .glyph_bitmap = bitmap, .glyph_dsc = glyphs, .cmaps = maps, .cmap_num = 10, .bpp = 1
 };
+LV_FONT_DECLARE(ui_emoji_16)
 const lv_font_t ui_ink_16 = {
     .get_glyph_dsc = lv_font_get_glyph_dsc_fmt_txt, .get_glyph_bitmap = lv_font_get_bitmap_fmt_txt,
-    .line_height = 16, .base_line = 4, .dsc = &data
+    .line_height = 16, .base_line = 4, .dsc = &data, .fallback = &ui_emoji_16
 };

@@ -36,6 +36,7 @@ int lights_start(struct device *);    /* lights.c: brightness, keypad light, tor
 void lights_vibrate(struct device *, unsigned on_ms, unsigned off_ms, unsigned repeats);
 int lights_set(struct device *, const char *what, int value); /* brightness, keypad_light, torch */
 int power_start(struct device *);     /* power.c: suspend, inhibitors, wake time, power off */
+bool power_held(void);               /* somebody holds off sleep */
 int power_inhibit(struct device *, const char *why); /* returns a descriptor to pass on, or -errno */
 int power_wake_at(struct device *, int64_t unix_seconds);
 int power_down(struct device *, const char *how); /* poweroff, reboot, factory-reset */
@@ -44,6 +45,7 @@ int storage_start(struct device *);   /* storage.c: memory card, free space */
 int audio_start(struct device *);     /* audio.c */
 int audio_route(struct device *, const char *route);  /* media and ring output */
 int audio_call(struct device *, const char *route);   /* "off" ends the voice path */
+int audio_chat(struct device *, const char *route);   /* a call over the internet */
 int audio_mic_mute(struct device *, bool mute);
 int audio_volume(struct device *, const char *stream, int percent);
 

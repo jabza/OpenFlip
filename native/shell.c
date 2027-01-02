@@ -34,7 +34,9 @@
 #include "home.h"
 #include "lang.h"
 #include "tools/places.h"
+#include "tools/messages.h"
 #include "tools/trains.h"
+#include "wake.h"
 
 enum { TEST_SECONDS = 300, QUICK_SECONDS = 45, TRIAL_REMAINING = 999, REPORT_MAX = 999999 };
 #include "web/app.h"
@@ -326,9 +328,33 @@ static bool web_update(const struct phone *s, const char *path, bool dark, int64
 
 // A page that loads or plays keeps the screen on. It never turns it on: the one
 // that was dropped in the dark loads again when the owner comes back.
+static bool in_front(const struct phone *s, const struct app *app)
+{
+    return s->page == APP && s->app[0] == app && !s->closed && !s->locked && !s->call && !s->popup;
+}
+
 static bool page_keeps_lit(const struct phone *s, bool asleep)
 {
-    return !asleep && web_intent(s).shown && web_app_awake();
+    return !asleep && ((web_intent(s).shown && web_app_awake()) || (in_front(s, &messages_app) && messages_film()));
+}
+
+// A message from Signal or Telegram wakes the phone. Their service says when the phone has
+// to stay awake, and when it should wake up for a sign of life or a look.
+static void talk_rest(const struct phone *s, bool asleep, int64_t now)
+{
+    static int hold = -1;
+    static int64_t next;
+    int64_t look_at;
+    talk_front(!asleep && in_front(s, &messages_app), !asleep && !s->closed, ui_status.wifi >= 0);
+    bool awake = talk_awake(&look_at);
+    wake_want(WAKE_TALK, look_at);
+    if (!awake && hold >= 0) {
+        close(hold);
+        hold = -1;
+    } else if (awake && hold < 0 && os_hardware.connected && now >= next) {
+        hold = device_inhibit(os_device, "messages");
+        next = now + 5000;
+    }
 }
 
 static int64_t web_wake(int64_t wake)
@@ -447,6 +473,7 @@ static int session(bool trial, bool quick, bool lasting, const char *socket_path
     os_init();
     struct phone s = {.page = SPLASH, .trial = trial, .quick = quick};
     phone_open();
+    talk_start();
     mail_open();
 #ifndef OPENFLIP_NO_SYSTEM_BUS
     updates = update_client_open();
@@ -502,6 +529,7 @@ static int session(bool trial, bool quick, bool lasting, const char *socket_path
         if (now >= deadline || (leave_by && now >= leave_by)) break;
         bool news = phone_update(now);
         news |= hue_update(now);
+        news |= talk_update(now);
         news |= mail_update(now);
         news |= spotify_update(now);
         news |= media_update(now, asleep || s.closed);
@@ -588,6 +616,7 @@ static int session(bool trial, bool quick, bool lasting, const char *socket_path
             cached = false;
             next_frame = 0;
         }
+        talk_rest(&s, asleep, now);
         // Both screens went dark above, before the phone may sleep.
         bool lit = s.closed ? cover_ready && cover_until : !asleep;
         if (awake >= 0 && (!lit || !os_hardware.connected)) {
@@ -780,7 +809,8 @@ static int session(bool trial, bool quick, bool lasting, const char *socket_path
         if (wake > deadline) wake = deadline;
         wake = web_wake(wake);
         int wait;
-        struct pollfd peers[8 + MEDIA_PEERS] = { { .fd = -1 }, { .fd = -1 }, { .fd = -1 }, { .fd = -1 }, { .fd = -1 }, { .fd = -1 }, { .fd = -1 }, { .fd = -1 } };
+        struct pollfd peers[HANDSET_SERVICES];
+        for (int i = 0; i < HANDSET_SERVICES; ++i) peers[i] = (struct pollfd){ .fd = -1 };
         wait = phone_wait(&peers[0], poll_delay(os_due(now) < wake ? os_due(now) : wake, monotonic_ms()), monotonic_ms());
 #ifndef OPENFLIP_NO_SYSTEM_BUS
         wait = update_client_poll(updates, &peers[1], wait);
@@ -791,11 +821,12 @@ static int session(bool trial, bool quick, bool lasting, const char *socket_path
         wait = spotify_wait(&peers[6], wait, monotonic_ms());
         wait = play_wait(&peers[7], wait, monotonic_ms());
         wait = media_wait(&peers[8], wait, monotonic_ms());
+        wait = talk_wait(&peers[8 + MEDIA_PEERS], wait, monotonic_ms());
         handset_digit_holds(os_typing(&s));
 #ifdef OPENFLIP_WIFI
         peers[4] = (struct pollfd){ .fd = qr_camera_fd(camera_running()), .events = POLLIN };
 #endif
-        enum handset_key key = handset_poll_with_peers(wait, web.fd, peers, 8 + MEDIA_PEERS);
+        enum handset_key key = handset_poll_with_peers(wait, web.fd, peers, HANDSET_SERVICES);
 #ifdef OPENFLIP_WIFI
         if (camera_news()) next_frame = 0;
 #endif
@@ -882,6 +913,7 @@ static int session(bool trial, bool quick, bool lasting, const char *socket_path
     scan_end(&wifi_code);
 #endif
     phone_close();
+    talk_close();
 #ifndef OPENFLIP_NO_SYSTEM_BUS
     update_client_close(updates);
     updates = NULL;
@@ -1576,10 +1608,12 @@ static void check_web(void)
 #include "mail/fake.h"
 #include "phone/fake.h"
 #include "spotify/fake.h"
+#include "talk/fake.h"
 static bool pass(struct phone *s, int64_t now)
 {
     phone_update(now);
     hue_update(now);
+    talk_update(now);
     mail_update(now);
     bool music = spotify_update(now);
 #ifdef OPENFLIP_MEDIA
@@ -1602,6 +1636,8 @@ static bool pass(struct phone *s, int64_t now)
 //   and signal=-1 loses the network.
 //   ride='coming 4 AB12 CDE' is what the page of an open web tool says about one, see web/ride.h.
 //   place=53.4794,-2.2453 is where the phone is. in=uber signs somebody in there, as far as the shell knows.
+//   talk=out, human, code, pin, password, name, offline, online, text, ring, video or gone
+//   is about Signal and Telegram: the steps to join, the connection, and what others do.
 //   web=PATH joins a real browser host. From there +n waits in real time, and url=ADDRESS opens it
 //   in the web tool that is open.
 static const char *web_host;
@@ -1611,6 +1647,7 @@ static int64_t web_wait(struct phone *s, int ms)
     for (; now < end; now = monotonic_ms()) {
         phone_update(now);
         hue_update(now);
+        talk_update(now);
         media_update(now, s->closed);
         play_update(now, s->closed);
         os_tick(s, now);
@@ -1639,6 +1676,7 @@ static int press_keys(char **word)
     int64_t now = script_now;
     fake_now = script_clock;
     fake_phone_start(now);
+    fake_talk_start(now);
     fake_mail_start();
     fake_spotify_start();
     os_device = device_open();
@@ -1674,6 +1712,7 @@ static int press_keys(char **word)
             struct device_position place = { .accuracy = 20, .time = wall_clock(now) / 1000 };
             if (sscanf(value + 1, "%lf,%lf", &place.latitude, &place.longitude) == 2) fake_device_place(&place);
         }
+        else if (!strncmp(*word, "talk=", 5)) fake_talk_word(value + 1);
         else if (!strncmp(*word, "ride=", 5)) {
             char said[120], stage[12] = "";
             int minutes = -1, used = 0;

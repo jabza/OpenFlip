@@ -22,6 +22,7 @@
 #include "tools/places.h"
 #include "update/fake.h"
 #include "web/app.h"
+#include "talk/talk.h"
 #include "when.h"
 #include <lvgl.h>
 #include <stdio.h>
@@ -53,7 +54,9 @@ static unsigned hash(const struct phone *s, const char *name)
         lit += abs((pixels[i] >> 5 & 63) - ground) > 12;
         hash = (hash ^ pixels[i]) * 16777619u;
     }
-    CHECK(lit > 200 && (lit < count*3/5 || media_listed() || media_view()->state == MEDIA_SHOWN));
+    int w, h;
+    bool picture = media_listed() || media_view()->state == MEDIA_SHOWN || talk_shown(&w, &h) || talk_call_view(false, &w, &h);
+    CHECK(lit > 200 && (lit < count*3/5 || picture));
     if (dump) CHECK(save_frame(name, s->closed));
     printf("LVGL %s %08x\n", name, hash);
     return hash;
@@ -113,6 +116,7 @@ int64_t wait_ms(struct phone *s, int64_t now, int ms)
         now += end - now < 100 ? end - now : 100;
         phone_update(now);
         hue_update(now);
+        talk_update(now);
         media_update(now, s->closed);
         play_update(now, s->closed);
         mail_update(now);
@@ -914,8 +918,8 @@ static void predict(void)
     press(&s, "9999r22r444", now);
     frame(&s, "predict-spelling", now);
     press(&s, "<", now);
-    char saved[PHONE_TEXT];
-    phone_draft("07700900555", saved);
+    char saved[TALK_TEXT];
+    talk_draft(talk_latest("07700900555"), saved);
     CHECK(!strncmp(saved, "Meet at the bar zbi", 19) && words_match("924", 0, saved, sizeof saved) && !strcmp(saved, "zbi"));
     press(&s, "e", now);
     setting_set(SET_predict, 0);
@@ -1324,8 +1328,8 @@ void os_test(bool frames)
     calculator_test();
     calendar_test();
     calls_test();
-    messages_test();
     hue_test();
+    messages_test();
     mail_test();
     spotify_test();
     if (media_test) media_test();

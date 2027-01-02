@@ -34,6 +34,10 @@ msgctxt "01 Jan"
 msgid "%02d %s"
 msgstr "%02d %s"
 
+#: tools/messages.c
+msgid "%d chosen"
+msgstr "%d choisis"
+
 #: tools/calendar.c
 msgid "%d days"
 msgstr "%d jours"
@@ -70,6 +74,10 @@ msgstr "%d sur %d"
 msgid "%d of %d on"
 msgstr "%d sur %d allumées"
 
+#: tools/messages-info.c
+msgid "%d people"
+msgstr "%d personnes"
+
 #: tools/spotify.c
 msgid "%d songs"
 msgstr "%d titres"
@@ -103,6 +111,10 @@ msgctxt "Fri 01 Jan"
 msgid "%s %02d %s"
 msgstr "%s %02d %s"
 
+#: talk/link.c
+msgid "%s added %s"
+msgstr "%s a ajouté %s"
+
 #: tools/clock.c
 msgid "%s ahead"
 msgstr "%s de plus"
@@ -115,13 +127,53 @@ msgstr "%s avant"
 msgid "%s behind"
 msgstr "%s de moins"
 
+#: talk/link.c
+msgid "%s changed the description"
+msgstr "%s a modifié la description"
+
+#: talk/link.c
+msgid "%s changed the name to %s"
+msgstr "%s a changé le nom en %s"
+
+#: talk/link.c
+msgid "%s changed the picture"
+msgstr "%s a changé la photo"
+
 #: tools/tickets.c
 msgid "%s from %s"
 msgstr "%s de %s"
 
+#: talk/link.c
+msgid "%s has a new safety number, maybe from a new phone"
+msgstr "%s a un nouveau numéro de sécurité, peut-être à cause d'un nouveau téléphone"
+
+#: tools/messages.c
+msgid "%s is writing"
+msgstr "%s écrit"
+
 #: web/app.c
 msgid "%s isn't part of %s."
 msgstr "%s ne fait pas partie de %s."
+
+#: talk/link.c
+msgid "%s joined"
+msgstr "%s a rejoint le groupe"
+
+#: talk/link.c
+msgid "%s left"
+msgstr "%s a quitté le groupe"
+
+#: talk/link.c
+msgid "%s made this group"
+msgstr "%s a créé ce groupe"
+
+#: talk/link.c
+msgid "%s pinned a message"
+msgstr "%s a épinglé un message"
+
+#: talk/link.c
+msgid "%s removed %s"
+msgstr "%s a retiré %s"
 
 #: tools/timer.c
 msgid "%s timer"
@@ -134,6 +186,14 @@ msgstr "%s veut savoir où est ce téléphone."
 #: tools/spotify.c
 msgid "%s · %d min"
 msgstr "%s · %d min"
+
+#: tools/messages-chat.c
+msgid "%s, seen"
+msgstr "%s, vu"
+
+#: tools/messages-chat.c
+msgid "%s, to see once"
+msgstr "%s, à voir une fois"
 
 #: tools/timer.c
 msgid "+1 min"
@@ -148,7 +208,7 @@ msgctxt "decimal point"
 msgid "."
 msgstr ","
 
-#: tools/calendar.c
+#: tools/calendar.c tools/messages-info.c
 msgid "1 day"
 msgstr "1 jour"
 
@@ -212,6 +272,22 @@ msgstr "5 min"
 msgid "6 seconds"
 msgstr "6 s"
 
+#: tools/messages-info.c
+msgid "7 days"
+msgstr "7 jours"
+
+#: tools/messages-info.c
+msgid "90 days"
+msgstr "90 jours"
+
+#: tools/messages.c
+msgid "A contact"
+msgstr "Un contact"
+
+#: tools/messages.c
+msgid "A few words"
+msgstr "Quelques mots"
+
 #: tools/mail-write.c
 msgid "A name or an address"
 msgstr "Un nom ou une adresse"
@@ -223,6 +299,10 @@ msgstr "Un numéro ou un nom"
 #: guide.c
 msgid "A PIN keeps your messages and contacts private."
 msgstr "Un PIN protège vos messages et contacts."
+
+#: tools/messages-join.c
+msgid "A voice reads it to you. The call comes to %s."
+msgstr "Une voix vous le lit. L'appel arrive au %s."
 
 #: ui.c
 msgctxt "own letters"
@@ -265,6 +345,10 @@ msgstr "Ajouter une lampe"
 msgid "Add account"
 msgstr "Ajouter un compte"
 
+#: tools/messages.c
+msgid "Add an account"
+msgstr "Ajouter un compte"
+
 #: tools/clock.c
 msgid "Add city"
 msgstr "Nouvelle ville"
@@ -280,6 +364,18 @@ msgstr "À ajouter de nouveau"
 #: tools/mail-write.c
 msgid "Add person"
 msgstr "Ajouter quelqu'un"
+
+#: tools/messages-info.c
+msgid "Add somebody"
+msgstr "Ajouter quelqu'un"
+
+#: tools/messages.c
+msgid "Add this number"
+msgstr "Ajouter ce numéro"
+
+#: tools/messages-info.c
+msgid "Add to Contacts"
+msgstr "Ajouter aux contacts"
 
 #: tools/messages.c tools/recents.c
 msgid "Add to contacts"
@@ -312,6 +408,10 @@ msgstr "Addis-Abeba"
 #: zones.h
 msgid "Adelaide"
 msgstr "Adélaïde"
+
+#: tools/messages-info.c
+msgid "Admin"
+msgstr "Admin"
 
 #: tools/trains.c
 msgid "Adults"
@@ -373,6 +473,10 @@ msgstr "Tous les fichiers"
 msgid "All lights"
 msgstr "Toutes"
 
+#: tools/messages-join.c
+msgid "All your chats in one place"
+msgstr "Toutes vos discussions au même endroit"
+
 #: tools/mail.c
 msgctxt "accounts"
 msgid "All"
@@ -387,6 +491,14 @@ msgstr "Tous"
 msgctxt "repeat"
 msgid "All"
 msgstr "Tout"
+
+#: tools/messages-info.c
+msgid "Always"
+msgstr "Toujours"
+
+#: tools/messages-info.c
+msgid "Always for people"
+msgstr "Les gens : toujours"
 
 #: zones.h
 msgid "Amsterdam"
@@ -404,9 +516,17 @@ msgstr ""
 msgid "Another provider"
 msgstr "Autre fournisseur"
 
+#: tools/messages.c
+msgid "Another Tool may be using it."
+msgstr "Un autre outil l'utilise peut-être."
+
 #: calls.c
 msgid "Answer"
 msgstr "Répondre"
+
+#: calls.c
+msgid "Answering ends the other call."
+msgstr "Répondre met fin à l'autre appel."
 
 #: tools/mail-accounts.c
 msgid "App password"
@@ -420,9 +540,13 @@ msgstr "avr"
 msgid "Arcade"
 msgstr "Arcade"
 
-#: tools/mail.c
+#: tools/mail.c tools/messages.c
 msgid "Archive"
 msgstr "Archiver"
+
+#: tools/messages.c
+msgid "Archived"
+msgstr "Archivées"
 
 #: tools/files-list.c
 msgid "Archives"
@@ -432,6 +556,10 @@ msgstr "Archives"
 msgctxt "folder"
 msgid "Archive"
 msgstr "Archive"
+
+#: notices.c tools/messages-join.c
+msgid "Are you a person?"
+msgstr "Êtes-vous humain ?"
 
 #: tools/track.c
 msgid "Arrival"
@@ -457,7 +585,7 @@ msgstr "À %s"
 msgid "At least 8 letters or digits"
 msgstr "Au moins 8 caractères"
 
-#: settings-ui.c
+#: settings-ui.c tools/messages-info.c
 msgid "At once"
 msgstr "Aussitôt"
 
@@ -501,7 +629,7 @@ msgstr "Automatique"
 msgid "Azores"
 msgstr "Açores"
 
-#: bluetooth.c guide.c networks.c notices.c os.c settings-ui.c tools/alarms.c tools/calculator.c tools/calendar.c tools/clock.c tools/contacts.c tools/dialler.c tools/files-list.c tools/files-page.c tools/files-play.c tools/files.c tools/hue.c tools/lookup.c tools/mail-accounts.c tools/mail-write.c tools/mail.c tools/messages.c tools/places.c tools/recents.c tools/spotify-setup.c tools/spotify.c tools/tickets.c tools/timer.c tools/track.c tools/trains.c vpn.c web/app.c
+#: bluetooth.c guide.c networks.c notices.c os.c settings-ui.c tools/alarms.c tools/calculator.c tools/calendar.c tools/clock.c tools/contacts.c tools/dialler.c tools/files-list.c tools/files-page.c tools/files-play.c tools/files.c tools/hue.c tools/lookup.c tools/mail-accounts.c tools/mail-write.c tools/mail.c tools/places.c tools/recents.c tools/spotify-setup.c tools/spotify.c tools/tickets.c tools/timer.c tools/track.c tools/trains.c vpn.c web/app.c
 msgid "Back"
 msgstr "Retour"
 
@@ -541,11 +669,19 @@ msgstr ""
 msgid "Berlin"
 msgstr ""
 
+#: tools/messages-info.c
+msgid "Block"
+msgstr "Bloquer"
+
 #: web/app.c
 msgid "Block ads"
 msgstr "Bloquer les pubs"
 
-#: settings-ui.c
+#: tools/messages-info.c
+msgid "Block this person?"
+msgstr "Bloquer cette personne ?"
+
+#: settings-ui.c tools/messages-info.c
 msgid "Blocked"
 msgstr "Bloquée"
 
@@ -645,6 +781,18 @@ msgstr "Appel terminé"
 msgid "Call failed"
 msgstr "Échec de l'appel"
 
+#: tools/contacts.c
+msgid "Call on Signal"
+msgstr "Appeler sur Signal"
+
+#: tools/contacts.c
+msgid "Call on Telegram"
+msgstr "Appeler sur Telegram"
+
+#: tools/messages-chat.c
+msgid "Call, no answer"
+msgstr "Appel sans réponse"
+
 #: calls.c
 msgid "Calling"
 msgstr "Appel en cours"
@@ -665,13 +813,23 @@ msgstr "Les appels ne sont pas encore prêts. Réessayez dans un instant."
 msgid "Calls, messages and alarms stop until you turn it on again."
 msgstr "Plus d'appels, de messages ni d'alarmes jusqu'au prochain démarrage."
 
-#: os.c tools.c
+#: tools/messages-chat.c
+msgctxt "noun"
+msgid "Call"
+msgstr "Appel"
+
+#: os.c tools.c tools/messages.c
 msgid "Camera"
 msgstr "Appareil photo"
 
 #: networks.c os.c wifi-setup.c
 msgid "Camera unavailable"
 msgstr "Appareil photo indisponible"
+
+#: calls.c
+msgctxt "call"
+msgid "Camera"
+msgstr "Caméra"
 
 #: os.c
 msgctxt "softkey"
@@ -681,6 +839,10 @@ msgstr "Photo"
 #: web/app.c
 msgid "Can take 3 minutes"
 msgstr "Jusqu'à 3 minutes"
+
+#: tools/messages-chat.c
+msgid "Can't be shown here"
+msgstr "Impossible à afficher ici"
 
 #: tools/calculator.c
 msgid "Can't divide by 0"
@@ -709,6 +871,10 @@ msgstr "Mot de passe illisible"
 #: tools/lookup.c
 msgid "Can't search now"
 msgstr "Recherche impossible"
+
+#: tools/messages.c
+msgid "Can't send this picture"
+msgstr "Impossible d'envoyer cette image"
 
 #: web/app.c
 msgid "Can't show this"
@@ -762,13 +928,21 @@ msgstr "Distributeur"
 msgid "Centre"
 msgstr "Centre"
 
-#: guide.c settings-ui.c tools/alarms.c tools/calendar.c tools/mail-accounts.c tools/mail-write.c tools/mail.c tools/trains.c web/app.c
+#: guide.c settings-ui.c tools/alarms.c tools/calendar.c tools/mail-accounts.c tools/mail-write.c tools/mail.c tools/messages-info.c tools/trains.c web/app.c
 msgid "Change"
 msgstr "Changer"
 
 #: settings-ui.c
 msgid "Change PIN"
 msgstr "Changer le PIN"
+
+#: tools/messages-info.c
+msgid "Change the name"
+msgstr "Changer le nom"
+
+#: tools/messages.c
+msgid "Change your message"
+msgstr "Modifiez votre message"
 
 #: web/app.c
 msgid "Changes that you made may be lost."
@@ -951,15 +1125,19 @@ msgstr "Connectez d'abord le Wi-Fi"
 msgid "Connected"
 msgstr "Connecté"
 
-#: bluetooth.c tools/hue.c vpn.c
+#: bluetooth.c calls.c tools/hue.c tools/messages.c vpn.c
 msgid "Connecting"
 msgstr "Connexion"
 
-#: tools/dialler.c tools/messages.c tools/recents.c
+#: calls.c
+msgid "Connecting again"
+msgstr "Reconnexion"
+
+#: tools/dialler.c tools/messages-chat.c tools/messages.c tools/recents.c
 msgid "Contact"
 msgstr "Contact"
 
-#: tools/contacts.c tools/messages.c tools/recents.c
+#: tools/contacts.c tools/recents.c
 msgid "Contacts"
 msgstr "Contacts"
 
@@ -975,7 +1153,7 @@ msgstr "Froid"
 msgid "Copenhagen"
 msgstr "Copenhague"
 
-#: tools/files.c
+#: tools/files.c tools/messages.c
 msgid "Couldn't save it"
 msgstr "Échec de l'enregistrement"
 
@@ -1007,21 +1185,17 @@ msgstr "déc"
 msgid "Decline"
 msgstr "Refuser"
 
-#: calls.c tools/mail-page.c tools/mail.c tools/recents.c
+#: calls.c tools/mail-page.c tools/mail.c tools/messages-chat.c tools/recents.c
 msgid "Declined"
 msgstr "Refusé"
 
-#: lock.c networks.c settings-ui.c sim.c tools/alarms.c tools/calendar.c tools/clock.c tools/contacts.c tools/dialler.c tools/files-page.c tools/files.c tools/hue.c tools/lookup.c tools/mail-accounts.c tools/mail-write.c tools/mail.c tools/messages.c tools/recents.c tools/spotify.c tools/tickets.c tools/timer.c tools/track.c tools/trains.c web/app.c
+#: lock.c networks.c settings-ui.c sim.c tools/alarms.c tools/calendar.c tools/clock.c tools/contacts.c tools/dialler.c tools/files-page.c tools/files.c tools/hue.c tools/lookup.c tools/mail-accounts.c tools/mail-write.c tools/mail.c tools/messages-info.c tools/messages-join.c tools/messages.c tools/recents.c tools/spotify.c tools/tickets.c tools/timer.c tools/track.c tools/trains.c web/app.c
 msgid "Delete"
 msgstr "Effacer"
 
 #: tools/contacts.c
 msgid "Delete %s?"
 msgstr "Supprimer %s ?"
-
-#: tools/messages.c
-msgid "Delete all"
-msgstr "Tout supprimer"
 
 #: tools/recents.c
 msgid "Delete all calls"
@@ -1032,8 +1206,16 @@ msgid "Delete all calls?"
 msgstr "Supprimer tous les appels ?"
 
 #: tools/messages.c
-msgid "Delete all messages?"
-msgstr "Supprimer tous les messages ?"
+msgid "Delete for everyone"
+msgstr "Supprimer pour tous"
+
+#: tools/messages.c
+msgid "Delete for everyone?"
+msgstr "Supprimer pour tous ?"
+
+#: tools/messages.c
+msgid "Delete here"
+msgstr "Supprimer ici"
 
 #: tools/messages.c
 msgid "Delete message"
@@ -1043,9 +1225,17 @@ msgstr "Supprimer"
 msgid "Delete one first. There is room for 12."
 msgstr "Supprimez-en une d'abord. Il y a place pour 12."
 
+#: tools/messages-info.c
+msgid "Delete pictures and sounds?"
+msgstr "Supprimer images et sons ?"
+
 #: web/app.c
 msgid "Delete something in Files first."
 msgstr "Supprimez d'abord quelque chose dans Fichiers."
+
+#: tools/messages.c
+msgid "Delete the chat"
+msgstr "Supprimer le fil"
 
 #: tools/alarms.c
 msgid "Delete this alarm?"
@@ -1054,6 +1244,10 @@ msgstr "Supprimer cette alarme ?"
 #: tools/recents.c
 msgid "Delete this call?"
 msgstr "Supprimer cet appel ?"
+
+#: tools/messages.c
+msgid "Delete this chat?"
+msgstr "Supprimer cette discussion ?"
 
 #: tools/mail-write.c
 msgid "Delete this draft?"
@@ -1079,7 +1273,11 @@ msgstr "Supprimer ce message ?"
 msgid "Deleted"
 msgstr "Supprimé"
 
-#: tools/messages-thread.c
+#: tools/messages-chat.c
+msgid "Deleted message"
+msgstr "Message supprimé"
+
+#: tools/messages-chat.c
 msgid "Delivered"
 msgstr "Distribué"
 
@@ -1087,13 +1285,17 @@ msgstr "Distribué"
 msgid "Denver"
 msgstr ""
 
-#: tools/tickets.c
+#: tools/messages.c tools/tickets.c
 msgid "Details"
 msgstr "Détails"
 
 #: zones.h
 msgid "Dhaka"
 msgstr "Dacca"
+
+#: tools/messages.c
+msgid "Discard"
+msgstr "Supprimer"
 
 #: bluetooth.c tools/spotify-setup.c
 msgid "Disconnect"
@@ -1136,10 +1338,6 @@ msgid "Downloading %d%%"
 msgstr "Reçu %d%%"
 
 #: tools/messages.c
-msgid "Draft"
-msgstr "Brouillon"
-
-#: tools/messages.c
 msgid "Draft: "
 msgstr "Brouillon : "
 
@@ -1171,17 +1369,13 @@ msgstr "Dubaï"
 msgid "Dublin"
 msgstr ""
 
-#: calls.c
-msgid "Earpiece"
-msgstr "Écouteur"
-
-#: tools/contacts.c
+#: tools/contacts.c tools/messages.c
 msgid "Edit"
 msgstr "Modifier"
 
-#: tools/messages.c
-msgid "Edit draft"
-msgstr "Modifier"
+#: tools/messages-chat.c
+msgid "Edited"
+msgstr "Modifié"
 
 #: tools/dialler.c
 msgid "Emergency call"
@@ -1255,7 +1449,7 @@ msgstr "Événement"
 msgid "Event name"
 msgstr "Nom"
 
-#: tools/mail-accounts.c
+#: tools/mail-accounts.c tools/messages-info.c
 msgid "Every 15 minutes"
 msgstr "Toutes les 15 minutes"
 
@@ -1295,6 +1489,14 @@ msgstr "Chaque semaine"
 msgid "Every year"
 msgstr "Tous les ans"
 
+#: talk/link.c
+msgid "Everybody can write again"
+msgstr "Tout le monde peut à nouveau écrire"
+
+#: tools/messages.c
+msgid "Everybody in it has to be on the same one."
+msgstr "Tous doivent être sur le même."
+
 #: bluetooth.c networks.c settings-ui.c tools/mail-page.c vpn.c
 msgid "Failed"
 msgstr "Échec"
@@ -1306,6 +1508,10 @@ msgstr "févr"
 #: zones.h
 msgid "Fiji"
 msgstr "Fidji"
+
+#: tools/messages-chat.c
+msgid "File"
+msgstr "Fichier"
 
 #: tools/files.c
 msgid "Files"
@@ -1363,6 +1569,10 @@ msgstr "Suivez les étapes dans le navigateur de cet appareil."
 msgid "Following"
 msgstr "Abonnements"
 
+#: tools/messages.c
+msgid "For several people"
+msgstr "À plusieurs"
+
 #: guide.c
 msgid "For the browser and updates. Calls and texts work without it."
 msgstr "Pour le navigateur et les mises à jour. Les appels et SMS fonctionnent sans."
@@ -1395,8 +1605,21 @@ msgstr "Oublier ce VPN ?"
 msgid "Forward"
 msgstr "Suivant"
 
+#: tools/messages.c
+msgid "Forward to"
+msgstr "Transférer à"
+
+#: tools/messages-chat.c
+msgid "Forwarded"
+msgstr "Transféré"
+
 #: tools/mail-write.c tools/mail.c
 msgctxt "mail"
+msgid "Forward"
+msgstr "Transférer"
+
+#: tools/messages.c
+msgctxt "message"
 msgid "Forward"
 msgstr "Transférer"
 
@@ -1419,6 +1642,10 @@ msgstr "De %s"
 #: tools/track.c
 msgid "From National Rail. Subscribe for free to Live Arrival and Departure Boards on raildata.org.uk, and save the key here as a text file."
 msgstr "De National Rail. Abonne-toi (gratuit) à Live Arrival and Departure Boards sur raildata.org.uk et garde la clé dans un fichier texte."
+
+#: tools/messages.c
+msgid "From the Gallery"
+msgstr "De la galerie"
 
 #: tools/mail-write.c
 msgctxt "mail"
@@ -1471,6 +1698,10 @@ msgstr "Verre"
 msgid "Gmail and Google Calendar"
 msgstr "Gmail et Google Agenda"
 
+#: tools/messages.c
+msgid "Go on joining"
+msgstr "Continuer"
+
 #: tools/spotify.c
 msgid "Go to the album"
 msgstr "Voir l'album"
@@ -1490,6 +1721,10 @@ msgstr "Adresse Google"
 #: tools/hue.c
 msgid "Green"
 msgstr "Vert"
+
+#: talk/link.c tools/messages.c
+msgid "Group"
+msgstr "Groupe"
 
 #: zones.h
 msgid "Halifax"
@@ -1522,6 +1757,10 @@ msgstr "Wi-Fi masqué non accepté"
 #: notices.c
 msgid "Hide"
 msgstr "Masquer"
+
+#: calls.c
+msgid "Hide me"
+msgstr "Me cacher"
 
 #: os.c
 msgid "HIGH VOLTAGE"
@@ -1580,6 +1819,14 @@ msgstr "Hôpital"
 msgid "Hotspot"
 msgstr "Point d'accès"
 
+#: tools/messages.c
+msgid "How do you want to write?"
+msgstr "Comment voulez-vous écrire ?"
+
+#: tools/messages-info.c
+msgid "If Signal shows the same on their phone, nobody is listening in."
+msgstr "Si Signal montre le même sur leur téléphone, personne n'écoute."
+
 #: tools/spotify-setup.c
 msgid "In Spotify's own apps this phone is called %s."
 msgstr "Dans les applis de Spotify, ce téléphone s'appelle %s."
@@ -1604,6 +1851,10 @@ msgstr "Réception (IMAP)"
 msgid "Incoming call"
 msgstr "Appel entrant"
 
+#: calls.c
+msgid "Incoming video call"
+msgstr "Appel vidéo entrant"
+
 #: tools/mail-accounts.c tools/mail-write.c tools/messages.c
 msgid "Insert"
 msgstr "Insérer"
@@ -1620,6 +1871,14 @@ msgstr "Invitation"
 msgid "Istanbul"
 msgstr ""
 
+#: tools/messages-join.c
+msgid "It comes as a text to %s and fills itself in."
+msgstr "Il arrive par SMS au %s et se remplit tout seul."
+
+#: tools/messages-join.c
+msgid "It comes as a text to %s."
+msgstr "Il arrive par SMS au %s."
+
 #: bluetooth.c
 msgid "It didn't answer. Is it on and close by?"
 msgstr "Pas de réponse. Est-il allumé et proche ?"
@@ -1631,6 +1890,10 @@ msgstr "Il ne marche pas encore sur ce téléphone."
 #: tools/spotify-setup.c
 msgid "It gets a new one from Spotify as soon as there's Wi-Fi."
 msgstr "Un nouveau sera récupéré chez Spotify dès qu'il y a du Wi-Fi."
+
+#: tools/messages-join.c
+msgid "It guards this number. You chose it when you joined Signal."
+msgstr "Il protège ce numéro. Vous l'avez choisi en rejoignant Signal."
 
 #: tools/mail-accounts.c
 msgid "It has 16 letters"
@@ -1660,6 +1923,14 @@ msgstr "Cela prend une minute. Si la nouvelle version ne démarre pas, l'ancienn
 msgid "It takes about half a minute."
 msgstr "Cela prend une demi-minute."
 
+#: tools/messages-join.c
+msgid "It went to %s."
+msgstr "Il est parti à %s."
+
+#: tools/messages.c
+msgid "It works best outside."
+msgstr "C'est plus rapide dehors."
+
 #: tools/files.c
 msgid "It's damaged or locked."
 msgstr "Il est abîmé ou verrouillé."
@@ -1668,9 +1939,21 @@ msgstr "Il est abîmé ou verrouillé."
 msgid "It's in Settings. Then this goes on by itself."
 msgstr "C'est dans les Réglages. Ensuite, tout continue ici tout seul."
 
+#: tools/messages-join.c
+msgid "It's in Telegram on your other phone or computer, in the chat with Telegram."
+msgstr "Il est dans Telegram sur votre autre téléphone ou ordinateur, dans la discussion avec Telegram."
+
 #: tools/mail.c
 msgid "It's in your calendar."
 msgstr "C'est dans votre calendrier."
+
+#: tools/messages-info.c
+msgid "Its chats go from this phone for good."
+msgstr "Ses discussions quittent ce téléphone pour de bon."
+
+#: tools/messages-info.c
+msgid "Its chats go from this phone. Telegram keeps them."
+msgstr "Ses discussions quittent ce téléphone. Telegram les garde."
 
 #: tools/mail-accounts.c
 msgid "Its mails and events go from the phone. They stay with the provider."
@@ -1700,9 +1983,18 @@ msgstr "Connecter"
 msgid "Join this network?"
 msgstr "Rejoindre ce réseau ?"
 
+#: tools/messages-join.c
+msgid "Join with one of these, or with both."
+msgstr "Rejoignez l'un des deux, ou les deux."
+
 #: networks.c
 msgid "Joining"
 msgstr "Connexion"
+
+#: tools/messages-info.c tools/messages-join.c
+msgctxt "account"
+msgid "Join"
+msgstr "Rejoindre"
 
 #: tools/track.c web/app.c
 msgid "Journey"
@@ -1731,6 +2023,10 @@ msgstr "Katmandou"
 #: tools/hue.c
 msgid "Keep the phone close to the light."
 msgstr "Gardez le téléphone près de la lampe."
+
+#: tools/messages.c
+msgid "Keep with a star"
+msgstr "Mettre une étoile"
 
 #: tools/track.c
 msgid "Key refused"
@@ -1814,9 +2110,18 @@ msgstr "Quitter"
 msgid "Leave after"
 msgstr "Départ après"
 
+#: tools/messages-info.c
+msgid "Leave this group?"
+msgstr "Quitter ce groupe ?"
+
 #: web/app.c
 msgid "Leave this page?"
 msgstr "Quitter la page ?"
+
+#: tools/messages-info.c
+msgctxt "group"
+msgid "Leave"
+msgstr "Quitter"
 
 #: bluetooth.c
 msgid "Leaving"
@@ -1850,6 +2155,10 @@ msgstr "Liens"
 msgid "Lisbon"
 msgstr "Lisbonne"
 
+#: tools/messages.c
+msgid "Listen"
+msgstr "Écouter"
+
 #: tools/tickets.c
 msgid "Live"
 msgstr "En direct"
@@ -1866,13 +2175,25 @@ msgstr "Il faut une clé."
 msgid "Live train times"
 msgstr "Trains en direct"
 
-#: tools/mail.c
+#: tools/mail.c tools/messages.c
 msgid "Load"
 msgstr "Charger"
 
-#: tools/mail-page.c tools/mail.c tools/spotify.c
+#: tools/messages-info.c
+msgid "Load pictures"
+msgstr "Charger les images"
+
+#: tools/mail-page.c tools/mail.c tools/messages-chat.c tools/spotify.c
 msgid "Loading"
 msgstr "Chargement"
+
+#: tools/messages.c
+msgid "Loading %d%%"
+msgstr "Charge %d %%"
+
+#: tools/messages-chat.c
+msgid "Location"
+msgstr "Position"
 
 #: settings-ui.c
 msgid "Lock"
@@ -1886,6 +2207,10 @@ msgstr "Verrouillée"
 msgid "London"
 msgstr "Londres"
 
+#: tools/messages.c
+msgid "Looking"
+msgstr "Recherche"
+
 #: bluetooth.c
 msgid "Looking for devices. Switch yours to pairing."
 msgstr "Recherche. Mettez le vôtre en mode association."
@@ -1894,7 +2219,7 @@ msgstr "Recherche. Mettez le vôtre en mode association."
 msgid "Looking for lights"
 msgstr "Recherche de lampes"
 
-#: tools/lookup.c web/app.c
+#: tools/lookup.c tools/messages.c web/app.c
 msgid "Looking for where you are"
 msgstr "Recherche de votre position"
 
@@ -1930,7 +2255,7 @@ msgstr "Bouton principal"
 msgid "Manila"
 msgstr "Manille"
 
-#: web/tools.json
+#: tools/messages.c web/tools.json
 msgid "Map"
 msgstr "Carte"
 
@@ -1987,9 +2312,13 @@ msgstr "Message non envoyé"
 msgid "Message tone"
 msgstr "Son des SMS"
 
-#: tools/messages.c
+#: notices.c tools/messages-join.c tools/messages.c
 msgid "Messages"
 msgstr "Messages"
+
+#: tools/messages-info.c
+msgid "Messages go after"
+msgstr "Effacer après"
 
 #: zones.h
 msgid "Mexico City"
@@ -1999,9 +2328,13 @@ msgstr "Mexico"
 msgid "Missed"
 msgstr "Manqué"
 
-#: notices.c
+#: notices.c tools/messages-chat.c
 msgid "Missed call"
 msgstr "Appel manqué"
+
+#: tools/messages-chat.c
+msgid "Missed video call"
+msgstr "Appel vidéo manqué"
 
 #: settings-ui.c
 msgid "Mobile data"
@@ -2046,6 +2379,10 @@ msgstr "Plus de podcasts"
 #: tools/spotify.c
 msgid "More songs"
 msgstr "Plus de titres"
+
+#: tools/messages.c
+msgid "More than one is fine"
+msgstr "Plusieurs réponses possibles"
 
 #: tones.c
 msgid "Morning"
@@ -2093,7 +2430,7 @@ msgctxt "softkey"
 msgid "Music"
 msgstr "Musique"
 
-#: calls.c
+#: calls.c tools/messages.c
 msgid "Mute"
 msgstr "Muet"
 
@@ -2112,6 +2449,10 @@ msgstr ""
 #: settings-ui.c tools/contacts.c
 msgid "Name"
 msgstr "Nom"
+
+#: tools/messages.c
+msgid "Name of the group"
+msgstr "Nom du groupe"
 
 #: settings-ui.c
 msgid "Names outside"
@@ -2149,7 +2490,7 @@ msgstr "Neutre"
 msgid "Never"
 msgstr "Jamais"
 
-#: tools/alarms.c tools/calendar.c tools/contacts.c tools/mail.c tools/messages.c
+#: tools/alarms.c tools/calendar.c tools/contacts.c tools/mail.c tools/messages-chat.c tools/messages.c
 msgid "New"
 msgstr "Nouveau"
 
@@ -2169,6 +2510,10 @@ msgstr "Nouveau contact"
 msgid "New event"
 msgstr "Nouvel événement"
 
+#: tools/messages.c
+msgid "New group"
+msgstr "Nouveau groupe"
+
 #: tools/mail-write.c
 msgid "New mail"
 msgstr "Nouveau mail"
@@ -2176,6 +2521,34 @@ msgstr "Nouveau mail"
 #: notices.c tools/messages.c
 msgid "New message"
 msgstr "Nouveau message"
+
+#: tools/messages-info.c
+msgid "New messages come"
+msgstr "Réception"
+
+#: talk/link.c
+msgid "New messages disappear after %d days"
+msgstr "Les nouveaux messages disparaissent après %d jours"
+
+#: talk/link.c
+msgid "New messages disappear after %d hours"
+msgstr "Les nouveaux messages disparaissent après %d heures"
+
+#: talk/link.c
+msgid "New messages disappear after %d minutes"
+msgstr "Les nouveaux messages disparaissent après %d minutes"
+
+#: talk/link.c
+msgid "New messages disappear after a minute"
+msgstr "Les nouveaux messages disparaissent après une minute"
+
+#: talk/link.c
+msgid "New messages disappear after an hour"
+msgstr "Les nouveaux messages disparaissent après une heure"
+
+#: talk/link.c
+msgid "New messages stay"
+msgstr "Les nouveaux messages restent"
 
 #: settings-ui.c
 msgid "New PIN"
@@ -2202,7 +2575,7 @@ msgctxt "device"
 msgid "New"
 msgstr "Nouveau"
 
-#: guide.c networks.c tools/calendar.c tools/contacts.c tools/mail-accounts.c tools/mail-write.c
+#: guide.c networks.c tools/calendar.c tools/contacts.c tools/mail-accounts.c tools/mail-write.c tools/messages-join.c tools/messages.c
 msgid "Next"
 msgstr "Suivant"
 
@@ -2234,6 +2607,10 @@ msgstr "Pas d'adresse"
 msgid "No alarms"
 msgstr "Pas d'alarmes"
 
+#: calls.c
+msgid "No answer"
+msgstr "Pas de réponse"
+
 #: tools/hue.c
 msgid "No Bluetooth"
 msgstr "Pas de Bluetooth"
@@ -2246,13 +2623,21 @@ msgstr "Aucun favori"
 msgid "No calls yet"
 msgstr "Pas encore d'appels"
 
-#: tools/mail-accounts.c tools/mail.c tools/spotify-setup.c tools/track.c
+#: tools/mail-accounts.c tools/mail.c tools/messages.c tools/spotify-setup.c tools/track.c
 msgid "No connection"
 msgstr "Pas de connexion"
+
+#: tools/messages-join.c
+msgid "No connection. Check Wi-Fi or mobile data."
+msgstr "Pas de connexion. Vérifiez le Wi-Fi ou les données mobiles."
 
 #: tools/mail.c
 msgid "No connection. These are the mails on the phone."
 msgstr "Pas de connexion. Voici les mails du téléphone."
+
+#: tools/messages.c
+msgid "No connection. Try again later."
+msgstr "Pas de connexion. Réessayez plus tard."
 
 #: tools/contacts.c
 msgid "No contacts yet"
@@ -2286,6 +2671,10 @@ msgstr "Pas encore de lampes"
 msgid "No live times for this train"
 msgstr "Pas de suivi pour ce train"
 
+#: tools/messages-chat.c
+msgid "No longer there"
+msgstr "N'existe plus"
+
 #: tools/mail.c
 msgid "No mails"
 msgstr "Aucun mail"
@@ -2310,7 +2699,7 @@ msgstr "Pas de réseau. Réessayez plus tard."
 msgid "No pictures"
 msgstr "Aucune image"
 
-#: tools/files.c web/app.c
+#: tools/files.c tools/messages.c web/app.c
 msgid "No room on the phone"
 msgstr "Plus de place sur le téléphone"
 
@@ -2378,6 +2767,10 @@ msgstr "Personne trouvé"
 msgid "Nobody yet"
 msgstr "Personne encore"
 
+#: tools/messages.c
+msgid "None"
+msgstr "Aucune"
+
 #: tools/track.c
 msgid "None goes there without a change in the next two hours."
 msgstr "Aucun n’y va sans changement dans les deux heures."
@@ -2428,9 +2821,17 @@ msgstr "Pas encore disponible"
 msgid "Not connected"
 msgstr "Débranché"
 
+#: tools/messages.c
+msgid "Not for this number"
+msgstr "Pas pour ce numéro"
+
 #: tools/hue.c
 msgid "Not in use"
 msgstr "Inutilisée"
+
+#: tools/messages-info.c
+msgid "Not joined yet"
+msgstr "Pas encore inscrit"
 
 #: guide.c
 msgid "Not now"
@@ -2452,7 +2853,7 @@ msgstr "Non enregistré. Réessayez."
 msgid "Not secure"
 msgstr "Non sécurisé"
 
-#: tools/messages-thread.c
+#: tools/messages-chat.c
 msgid "Not sent"
 msgstr "Non envoyé"
 
@@ -2464,6 +2865,10 @@ msgstr "Non envoyé : "
 msgid "Not set"
 msgstr "Non défini"
 
+#: tools/messages.c
+msgid "Not there"
+msgstr "Absent"
+
 #: settings-ui.c
 msgid "Nothing"
 msgstr "Rien"
@@ -2472,9 +2877,13 @@ msgstr "Rien"
 msgid "Nothing came yet"
 msgstr "Rien pour l'instant"
 
-#: tools/lookup.c tools/spotify.c tools/trains.c
+#: tools/lookup.c tools/messages.c tools/spotify.c tools/trains.c
 msgid "Nothing found"
 msgstr "Aucun résultat"
+
+#: tools/messages.c
+msgid "Nothing has a star"
+msgstr "Rien n'a d'étoile"
 
 #: tools/spotify.c
 msgid "Nothing here yet"
@@ -2520,9 +2929,13 @@ msgstr "oct"
 msgid "Ode"
 msgstr "Ode"
 
-#: bluetooth.c networks.c settings-ui.c tools/alarms.c vpn.c
+#: bluetooth.c networks.c settings-ui.c tools/alarms.c tools/messages-info.c vpn.c
 msgid "Off"
 msgstr "Non"
+
+#: tools/messages.c
+msgid "Offline"
+msgstr "Hors ligne"
 
 #: tools/mail-accounts.c
 msgctxt "account"
@@ -2559,6 +2972,10 @@ msgstr "En attente"
 msgid "On time"
 msgstr "À l’heure"
 
+#: tools/messages-info.c
+msgid "On Wi-Fi"
+msgstr "En Wi-Fi"
+
 #: web/ride.h
 msgid "On your way"
 msgstr "En route"
@@ -2567,9 +2984,21 @@ msgstr "En route"
 msgid "Once"
 msgstr "Une fois"
 
+#: tools/messages.c
+msgid "One answer"
+msgstr "Une réponse"
+
+#: tools/messages-join.c
+msgid "One moment"
+msgstr "Un instant"
+
 #: tools/hue.c
 msgid "One that is used by a phone or a bridge doesn't answer. Help says how to free it."
 msgstr "Une lampe liée à un téléphone ou à un pont ne répond pas. L'aide dit comment la libérer."
+
+#: talk/link.c
+msgid "Only admins can write now"
+msgstr "Seuls les admins peuvent écrire maintenant"
 
 #: settings-ui.c
 msgid "Only in English so far"
@@ -2583,16 +3012,24 @@ msgstr "Seulement avec le thème Matrix"
 msgid "Only plain letters and signs"
 msgstr "Lettres sans accent"
 
+#: tools/messages-join.c
+msgid "Only texts work now"
+msgstr "Seuls les SMS marchent"
+
 #: tools/calendar.c
 msgid "Only this time. The others stay."
 msgstr "Seulement cette fois. Les autres restent."
+
+#: tools/messages-info.c
+msgid "Only while it's open"
+msgstr "Quand c'est ouvert"
 
 #: tools/hue.c
 msgctxt "light"
 msgid "On"
 msgstr "Allumée"
 
-#: notices.c os.c settings-ui.c tools/calendar.c tools/clock.c tools/contacts.c tools/files-page.c tools/mail-accounts.c tools/mail.c tools/messages.c tools/recents.c tools/spotify.c tools/tickets.c web/app.c
+#: notices.c os.c settings-ui.c tools/calendar.c tools/clock.c tools/contacts.c tools/files-page.c tools/mail-accounts.c tools/mail.c tools/messages-join.c tools/messages.c tools/recents.c tools/spotify.c tools/tickets.c web/app.c
 msgid "Open"
 msgstr "Ouvrir"
 
@@ -2604,6 +3041,10 @@ msgstr "Ouvrir ailleurs ?"
 msgid "Open or write"
 msgstr "Ouvrir, écrire"
 
+#: tools/messages.c
+msgid "Open the link"
+msgstr "Ouvrir le lien"
+
 #: web/app.c
 msgid "Open the website"
 msgstr "Ouvrir le site"
@@ -2612,7 +3053,7 @@ msgstr "Ouvrir le site"
 msgid "OpenFlip needs WPA2 Wi-Fi"
 msgstr "OpenFlip demande le WPA2"
 
-#: tools/files-page.c tools/files-picture.c tools/files-play.c tools/tickets.c tools/track.c
+#: tools/files-page.c tools/files-picture.c tools/files-play.c tools/messages.c tools/tickets.c tools/track.c
 msgid "Opening"
 msgstr "Ouverture"
 
@@ -2620,7 +3061,7 @@ msgstr "Ouverture"
 msgid "Opening %s"
 msgstr "Ouverture de %s"
 
-#: networks.c os.c
+#: networks.c os.c tools/messages.c
 msgid "Opening camera"
 msgstr "Ouverture de l'appareil photo"
 
@@ -2632,6 +3073,14 @@ msgstr "Ouvert"
 #: tools/mail.c tools/messages.c web/app.c
 msgid "Options"
 msgstr "Options"
+
+#: tools/messages-join.c
+msgid "Or another way in %d:%02d."
+msgstr "Ou autrement dans %d:%02d."
+
+#: tools/messages-join.c
+msgid "Or get a call in %d:%02d."
+msgstr "Ou recevez un appel dans %d:%02d."
 
 #: tools/hue.c
 msgid "Or reset it: hold both On and Off of a Hue dimmer switch near it for 10 seconds."
@@ -2725,7 +3174,7 @@ msgstr "Voyageur"
 msgid "Password"
 msgstr "Mot de passe"
 
-#: tools/files-play.c tools/spotify.c tools/timer.c
+#: tools/files-play.c tools/messages.c tools/spotify.c tools/timer.c
 msgid "Pause"
 msgstr "Pause"
 
@@ -2773,17 +3222,25 @@ msgstr ""
 msgid "Phone"
 msgstr "Téléphone"
 
-#: tools/messages.c
+#: tools/messages-chat.c tools/messages.c
+msgid "Photo"
+msgstr "Photo"
+
+#: talk/talk.c
 msgid "Picture message"
 msgstr "Message avec image"
 
-#: tools/messages-thread.c
+#: talk/talk.c
 msgid "Picture message, can't be shown"
 msgstr "Message avec image, impossible à afficher"
 
 #: tools/files-list.c
 msgid "Pictures"
 msgstr "Images"
+
+#: tools/messages-info.c
+msgid "Pictures and sounds"
+msgstr "Images et sons"
 
 #: settings-ui.c
 msgid "PIN removed"
@@ -2792,6 +3249,10 @@ msgstr "PIN supprimé"
 #: guide.c settings-ui.c
 msgid "PIN set"
 msgstr "PIN enregistré"
+
+#: tools/messages.c
+msgid "Pin to the top"
+msgstr "Épingler en haut"
 
 #: tools/hue.c
 msgid "Pink"
@@ -2809,7 +3270,7 @@ msgstr "Lieux"
 msgid "Platform %s"
 msgstr "Voie %s"
 
-#: tools/files-play.c tools/spotify.c
+#: tools/files-play.c tools/messages.c tools/spotify.c
 msgid "Play"
 msgstr "Lire"
 
@@ -2861,6 +3322,10 @@ msgstr "virgule"
 msgid "Pointer"
 msgstr "Pointeur"
 
+#: tools/messages-chat.c
+msgid "Poll"
+msgstr "Sondage"
+
 #: tools/lookup.c
 msgid "Post office"
 msgstr "Bureau de poste"
@@ -2897,7 +3362,7 @@ msgstr "Appuyez sur une touche, puis fermez et rouvrez. Regardez la barre du hau
 msgid "Previous page"
 msgstr "Page d'avant"
 
-#: calls.c notices.c tools/messages.c tools/recents.c
+#: calls.c notices.c talk/talk.c tools/recents.c
 msgid "Private number"
 msgstr "Numéro masqué"
 
@@ -2941,18 +3406,39 @@ msgstr "Gare"
 msgid "Random"
 msgstr "Au hasard"
 
+#: tools/messages.c
+msgid "Reaches any phone"
+msgstr "Joint tout téléphone"
+
+#: tools/messages.c
+msgid "React"
+msgstr "Réagir"
+
 #: guide.c tools/spotify-setup.c
 msgid "Ready"
 msgstr "C'est prêt"
+
+#: tools/messages.c
+msgid "Ready to send"
+msgstr "Prêt à envoyer"
 
 #: settings-ui.c
 msgctxt "SIM"
 msgid "Ready"
 msgstr "Prête"
 
+#: tools/messages-chat.c
+msgctxt "by them"
+msgid "Read"
+msgstr "Lu"
+
 #: tools/spotify.c
 msgid "Recently played"
 msgstr "Écoutés récemment"
+
+#: tools/messages.c
+msgid "Recording"
+msgstr "Enregistrement"
 
 #: tools/hue.c
 msgid "Red"
@@ -3033,6 +3519,10 @@ msgstr "Redémarrer"
 #: tools/files.c tools/spotify-setup.c
 msgid "Restart the phone and try again."
 msgstr "Redémarrez le téléphone et réessayez."
+
+#: tools/messages-join.c
+msgid "Restart the phone if Signal and Telegram stay away."
+msgstr "Redémarrez le téléphone si Signal et Telegram ne reviennent pas."
 
 #: settings-ui.c
 msgid "Restart the phone?"
@@ -3134,6 +3624,10 @@ msgstr "Terrasse"
 msgid "Route"
 msgstr "Itinéraire"
 
+#: tools/messages-info.c
+msgid "Safety number"
+msgstr "Numéro de sécurité"
+
 #: zones.h
 msgid "Santiago"
 msgstr ""
@@ -3154,7 +3648,7 @@ msgstr "Sam-dim"
 msgid "Saturday"
 msgstr "Samedi"
 
-#: settings-ui.c tools/alarms.c tools/calendar.c tools/contacts.c tools/hue.c tools/track.c
+#: settings-ui.c tools/alarms.c tools/calendar.c tools/contacts.c tools/hue.c tools/messages-info.c tools/messages.c tools/track.c
 msgid "Save"
 msgstr "Enregistrer"
 
@@ -3162,7 +3656,11 @@ msgstr "Enregistrer"
 msgid "Saved"
 msgstr "Enregistré"
 
-#: tools/files.c
+#: talk/link.c
+msgid "Saved messages"
+msgstr "Messages enregistrés"
+
+#: tools/files.c tools/messages.c
 msgid "Saved on the phone"
 msgstr "Enregistré sur le téléphone"
 
@@ -3239,11 +3737,23 @@ msgstr "Choisir"
 msgid "Send"
 msgstr "Envoyer"
 
+#: tools/messages.c
+msgid "Send a contact"
+msgstr "Envoyer contact"
+
 #: tools/files.c
 msgid "Send by mail"
 msgstr "Envoyer par mail"
 
-#: tools/mail-write.c tools/messages-thread.c tools/messages.c
+#: tools/messages.c
+msgid "Send something"
+msgstr "Joindre"
+
+#: tools/messages.c
+msgid "Send where you are?"
+msgstr "Envoyer votre position ?"
+
+#: tools/mail-write.c tools/messages-chat.c
 msgid "Sending"
 msgstr "Envoi"
 
@@ -3251,7 +3761,7 @@ msgstr "Envoi"
 msgid "Sending: "
 msgstr "Envoi : "
 
-#: tools/messages-thread.c
+#: tools/messages-chat.c
 msgid "Sent"
 msgstr "Envoyé"
 
@@ -3309,7 +3819,7 @@ msgstr "Régler"
 msgid "Set up"
 msgstr "Configurer"
 
-#: settings-ui.c
+#: settings-ui.c tools/messages-info.c tools/messages.c
 msgid "Settings"
 msgstr "Réglages"
 
@@ -3349,6 +3859,10 @@ msgstr "Voir le code"
 msgid "Show on map"
 msgstr "Voir sur la carte"
 
+#: tools/messages-info.c
+msgid "Show what I read"
+msgstr "Dire que j'ai lu"
+
 #: tools/spotify.c
 msgid "Shuffle"
 msgstr "Aléatoire"
@@ -3369,6 +3883,10 @@ msgstr "Se reconnecter"
 msgid "Sign in again. See Accounts."
 msgstr "Reconnectez-vous. Voyez Comptes."
 
+#: tools/messages-info.c
+msgid "Sign out"
+msgstr "Se déconnecter"
+
 #: web/app.c
 msgid "Sign out and clear"
 msgstr "Quitter, effacer"
@@ -3377,13 +3895,41 @@ msgstr "Quitter, effacer"
 msgid "Sign out and clear?"
 msgstr "Quitter et effacer ?"
 
+#: tools/messages-info.c
+msgid "Sign out of %s?"
+msgstr "Se déconnecter de %s ?"
+
 #: tones.c
 msgid "Signal"
 msgstr "Signal"
 
+#: tools/messages-join.c
+msgid "Signal is on one phone at a time. If another one has this number now, it stops there, and its chats stay behind."
+msgstr "Signal n'est que sur un téléphone à la fois. Si un autre a ce numéro, Signal s'y arrête et ses discussions y restent."
+
+#: tools/messages-chat.c
+msgid "Signal message"
+msgstr "Message Signal"
+
+#: tools/messages.c
+msgid "Signal or Telegram"
+msgstr "Signal ou Telegram"
+
+#: tools/messages-join.c
+msgid "Signal wants to be sure before your message goes out. A puzzle opens in the Browser. Solve it, and it leads back here."
+msgstr "Signal veut être sûr avant d'envoyer votre message. Un puzzle s'ouvre dans le navigateur. Résolvez-le et il ramène ici."
+
+#: tools/messages-join.c
+msgid "Signal wants to be sure. A puzzle opens in the Browser. Solve it, and it leads back here."
+msgstr "Signal veut être sûr. Un puzzle s'ouvre dans le navigateur. Résolvez-le et il ramène ici."
+
 #: tools/mail-accounts.c
 msgid "Signed in. Your mail is on its way."
 msgstr "Connecté. Vos mails arrivent."
+
+#: notices.c
+msgid "Signed out of %s"
+msgstr "Déconnecté de %s"
 
 #: tools/mail-accounts.c
 msgid "Signing in"
@@ -3457,6 +4003,14 @@ msgstr ""
 msgid "Some providers want an app password here. Look on their site."
 msgstr "Certains fournisseurs veulent un mot de passe d'application. Voyez leur site."
 
+#: talk/link.c
+msgid "Somebody"
+msgstr "Quelqu'un"
+
+#: talk/link.c
+msgid "Something that this phone can't show"
+msgstr "Quelque chose que ce téléphone ne peut pas montrer"
+
 #: tools/spotify.c
 msgid "Song"
 msgstr "Titre"
@@ -3465,9 +4019,13 @@ msgstr "Titre"
 msgid "SOS"
 msgstr "SOS"
 
-#: settings-ui.c tools/alarms.c
+#: settings-ui.c tools/alarms.c tools/messages-chat.c
 msgid "Sound"
 msgstr "Son"
+
+#: tools/messages-info.c
+msgid "Sound for groups"
+msgstr "Son des groupes"
 
 #: tools/mail.c
 msgid "Spam"
@@ -3501,7 +4059,7 @@ msgstr "Spotify ne montre ici que le contenu de vos propres playlists. Les autre
 msgid "St. John's"
 msgstr ""
 
-#: guide.c tools/spotify-setup.c tools/timer.c
+#: guide.c tools/messages.c tools/spotify-setup.c tools/timer.c
 msgid "Start"
 msgstr "Commencer"
 
@@ -3512,6 +4070,10 @@ msgstr "Accueil"
 #: bluetooth.c networks.c settings-ui.c tools/spotify-setup.c
 msgid "Starting"
 msgstr "Démarrage"
+
+#: tools/messages.c
+msgid "Starting the group"
+msgstr "Création du groupe"
 
 #: networks.c
 msgid "Starting Wi-Fi"
@@ -3525,6 +4087,10 @@ msgstr "Début"
 msgid "Station"
 msgstr "Gare"
 
+#: tools/messages-chat.c
+msgid "Sticker"
+msgstr "Sticker"
+
 #: tools/hue.c
 msgid "Still looking"
 msgstr "Recherche en cours"
@@ -3537,7 +4103,7 @@ msgstr "Toujours en attente"
 msgid "Stockholm"
 msgstr ""
 
-#: tools/alarms.c tools/timer.c tools/track.c
+#: tools/alarms.c tools/messages.c tools/timer.c tools/track.c
 msgid "Stop"
 msgstr "Arrêter"
 
@@ -3610,9 +4176,37 @@ msgstr "Système"
 msgid "Taipei"
 msgstr ""
 
+#: tools/messages.c
+msgid "Take back"
+msgstr "Retirer"
+
+#: tools/messages-info.c
+msgid "Take out"
+msgstr "Retirer"
+
+#: tools/messages.c
+msgid "Take out of the archive"
+msgstr "Sortir des archives"
+
+#: tools/messages-info.c
+msgid "Take out of the group?"
+msgstr "Retirer du groupe ?"
+
+#: tools/messages.c
+msgid "Take the star off"
+msgstr "Retirer l'étoile"
+
 #: tools/lookup.c
 msgid "Takeaway"
 msgstr "Restauration rapide"
+
+#: calls.c
+msgid "Takes calls from contacts only"
+msgstr "N'accepte que les appels de ses contacts"
+
+#: tools/messages.c
+msgid "Takes only words"
+msgstr "N'accepte que du texte"
 
 #: zones.h
 msgid "Tallinn"
@@ -3626,6 +4220,18 @@ msgstr "Tachkent"
 msgid "Tehran"
 msgstr "Téhéran"
 
+#: tools/messages-chat.c
+msgid "Telegram message"
+msgstr "Message Telegram"
+
+#: tools/messages-join.c
+msgid "Telegram only sends codes to its own apps. Sign in to Telegram on another phone or computer first, then try again here."
+msgstr "Telegram n'envoie ses codes qu'à ses propres applis. Connectez-vous d'abord sur un autre appareil, puis réessayez ici."
+
+#: tools/messages-join.c
+msgid "Telegram sends the codes there from now on."
+msgstr "Telegram y envoie les codes désormais."
+
 #: tools/hue.c
 msgid "Ten lights is the most"
 msgstr "Dix lampes au maximum"
@@ -3633,6 +4239,10 @@ msgstr "Dix lampes au maximum"
 #: tools/files-page.c
 msgid "Text"
 msgstr "Texte"
+
+#: tools/messages-chat.c tools/messages-join.c
+msgid "Text message"
+msgstr "SMS"
 
 #: tools/mail-write.c
 msgctxt "mail"
@@ -3642,6 +4252,14 @@ msgstr "Texte"
 #: tools/hue.c tools/mail-accounts.c
 msgid "That didn't work"
 msgstr "Ça n'a pas marché"
+
+#: tools/messages-join.c
+msgid "That isn't right. Try again."
+msgstr "Ce n'est pas ça. Réessayez."
+
+#: tools/messages-join.c
+msgid "That isn't the code. Try again."
+msgstr "Ce n'est pas le code. Réessayez."
 
 #: tools/hue.c
 msgid "That's all"
@@ -3675,6 +4293,10 @@ msgstr "Le calendrier est plein. Supprimez d'abord un ancien événement."
 msgid "The call didn't start. Try again."
 msgstr "L'appel n'a pas démarré. Réessayez."
 
+#: tools/messages.c
+msgid "The camera doesn't answer"
+msgstr "La caméra ne répond pas"
+
 #: settings-ui.c
 msgid "The clock could not be set"
 msgstr "L'heure n'a pas pu être réglée"
@@ -3682,6 +4304,10 @@ msgstr "L'heure n'a pas pu être réglée"
 #: tools/alarms.c
 msgid "The clock isn't set, so they can't ring yet."
 msgstr "L'heure n'est pas réglée, elles ne peuvent pas encore sonner."
+
+#: tools/messages-join.c
+msgid "The code"
+msgstr "Le code"
 
 #: tools/mail-accounts.c
 msgid "The code is too old"
@@ -3698,6 +4324,10 @@ msgstr "Le fichier n'est pas arrivé. Réessayez."
 #: tools/files.c
 msgid "The file is gone"
 msgstr "Le fichier a disparu"
+
+#: tools/messages.c
+msgid "The group couldn't be started"
+msgstr "Groupe non créé"
 
 #: tools/spotify-setup.c
 msgid "The keys, the sign-in and the player are deleted from this phone. Your playlists stay at Spotify."
@@ -3723,9 +4353,21 @@ msgstr "Le réseau refuse cette SIM. Contactez votre opérateur."
 msgid "The organiser will know."
 msgstr "L'organisateur sera prévenu."
 
+#: tools/messages.c
+msgid "The others keep it."
+msgstr "Les autres le gardent."
+
+#: tools/messages-info.c
+msgid "The others see that you left."
+msgstr "Les autres voient que vous êtes parti."
+
 #: web/app.c
 msgid "The page stopped"
 msgstr "La page s'est arrêtée"
+
+#: tools/messages-join.c
+msgid "The people you write to see it."
+msgstr "Les gens à qui vous écrivez le voient."
 
 #: vpn.c
 msgid "The phone can't read this file"
@@ -3827,6 +4469,10 @@ msgstr "Le certificat du site n'a pas les mêmes dates que ce téléphone."
 msgid "The text didn't come. Try again later."
 msgstr "Le texte n'est pas arrivé. Réessayez plus tard."
 
+#: tools/messages-info.c
+msgid "Their messages and calls no longer come."
+msgstr "Ses messages et appels n'arrivent plus."
+
 #: settings-ui.c
 msgid "Theme"
 msgstr "Thème"
@@ -3839,9 +4485,25 @@ msgstr "Il n'y a pas de carte SIM."
 msgid "There's no key in that file. Choose the text file that you saved it to."
 msgstr "Il n’y a pas de clé dans ce fichier. Choisis le fichier texte où tu l’as enregistrée."
 
+#: tools/messages.c
+msgid "They are here"
+msgstr "Visible"
+
+#: calls.c
+msgid "They are muted"
+msgstr "Micro coupé"
+
+#: tools/messages.c
+msgid "They keep what you wrote."
+msgstr "Ce que vous avez écrit y reste."
+
 #: guide.c
 msgid "They need the mobile network. Flight mode turns it off again."
 msgstr "Ils ont besoin du réseau mobile. Le mode avion le coupe à nouveau."
+
+#: tools/messages-join.c
+msgid "This account is blocked. Only their support can help."
+msgstr "Ce compte est bloqué. Seule leur assistance peut aider."
 
 #: calls.c
 msgid "This call came without a number."
@@ -3883,6 +4545,10 @@ msgstr "Ce n'est pas un code Wi-Fi"
 msgid "This isn't an emergency number."
 msgstr "Ce n'est pas un numéro d'urgence."
 
+#: tools/messages.c
+msgid "This link is too long"
+msgstr "Ce lien est trop long"
+
 #: tools/mail-page.c
 msgid "This mail is gone"
 msgstr "Ce mail n'est plus là"
@@ -3894,6 +4560,10 @@ msgstr "Ce mail n'a pas été envoyé."
 #: tools/spotify-setup.c
 msgid "This needs Spotify Premium"
 msgstr "Il faut Spotify Premium"
+
+#: tools/messages-join.c
+msgid "This number doesn't work. Write it with its country code."
+msgstr "Ce numéro ne marche pas. Écrivez-le avec l'indicatif du pays."
 
 #: web/app.c
 msgid "This page needs more than the phone has."
@@ -3907,6 +4577,10 @@ msgstr "Ce téléphone"
 msgid "This phone and the light no longer know each other."
 msgstr "Ce téléphone et la lampe ne se connaissent plus."
 
+#: tools/messages-join.c
+msgid "This phone was signed out. Sign in again to go on."
+msgstr "Ce téléphone a été déconnecté. Reconnectez-vous."
+
 #: tools/spotify.c
 msgid "This song"
 msgstr "Ce titre"
@@ -3914,6 +4588,14 @@ msgstr "Ce titre"
 #: tools/mail-accounts.c
 msgid "This version can't sign in there."
 msgstr "Cette version ne peut pas s'y connecter."
+
+#: tools/messages-join.c
+msgid "This version is too old. Look for an update in Settings."
+msgstr "Cette version est trop ancienne. Cherchez une mise à jour dans les réglages."
+
+#: tools/messages-join.c
+msgid "This version of OpenFlip can't use it."
+msgstr "Cette version d'OpenFlip ne peut pas l'utiliser."
 
 #: settings-ui.c sim.c
 msgid "Those were different. Start again."
@@ -3963,6 +4645,10 @@ msgstr "Vers %s"
 msgid "To add it again it has to be freed in the Hue app or reset."
 msgstr "Pour l'ajouter de nouveau, il faut la libérer dans l'app Hue ou la réinitialiser."
 
+#: tools/messages-info.c
+msgid "To the senders"
+msgstr "Aux expéditeurs"
+
 #: tools/calendar.c tools/trains.c web/tools.json when.c
 msgid "Today"
 msgstr "Aujourd'hui"
@@ -3990,6 +4676,10 @@ msgstr "Trop grand pour le téléphone"
 #: settings-ui.c
 msgid "Too many tries. Wait a little."
 msgstr "Trop d'essais. Patientez un peu."
+
+#: tools/messages-join.c
+msgid "Too many tries. Wait a while before the next one."
+msgstr "Trop d'essais. Attendez un peu."
 
 #: os.c settings-ui.c
 msgid "Tools"
@@ -4091,7 +4781,7 @@ msgstr "mar"
 msgid "Tuesday"
 msgstr "Mardi"
 
-#: tools/files-picture.c
+#: tools/files-picture.c tools/messages.c
 msgid "Turn"
 msgstr "Tourner"
 
@@ -4159,9 +4849,13 @@ msgstr "Y aller en Uber"
 msgid "Unknown"
 msgstr "Inconnu"
 
-#: calls.c
+#: calls.c tools/messages.c
 msgid "Unmute"
 msgstr "Rétablir"
+
+#: tools/messages.c
+msgid "Unpin"
+msgstr "Désépingler"
 
 #: os.c
 msgid "UNPLUG USB"
@@ -4231,6 +4925,18 @@ msgstr "Vibreur seul"
 msgid "Vibrate too"
 msgstr "Vibrer aussi"
 
+#: tools/messages-chat.c tools/messages.c
+msgid "Video"
+msgstr "Vidéo"
+
+#: tools/messages-chat.c tools/messages.c
+msgid "Video call"
+msgstr "Appel vidéo"
+
+#: tools/messages-chat.c
+msgid "Video call, no answer"
+msgstr "Appel vidéo sans réponse"
+
 #: tools/files-list.c
 msgid "Videos"
 msgstr "Vidéos"
@@ -4239,9 +4945,25 @@ msgstr "Vidéos"
 msgid "Vienna"
 msgstr "Vienne"
 
+#: tools/messages.c
+msgid "View"
+msgstr "Voir"
+
 #: zones.h
 msgid "Vilnius"
 msgstr ""
+
+#: tools/messages.c
+msgid "Voice"
+msgstr "Voix"
+
+#: tools/messages-chat.c
+msgid "Voice message"
+msgstr "Message vocal"
+
+#: tools/messages.c
+msgid "Vote"
+msgstr "Voter"
 
 #: settings-ui.c vpn.c
 msgid "VPN"
@@ -4295,6 +5017,14 @@ msgstr "Week-end"
 msgid "Welcome"
 msgstr "Bienvenue"
 
+#: tools/messages.c
+msgid "What should it show?"
+msgstr "Montrer quoi ?"
+
+#: tools/messages-info.c
+msgid "When I ask"
+msgstr "À ma demande"
+
 #: tools/mail-accounts.c
 msgid "When I open Mail"
 msgstr "Quand j'ouvre Mail"
@@ -4307,6 +5037,10 @@ msgstr "À l'arrivée d'un mail"
 msgid "Where from"
 msgstr "D'où partir"
 
+#: tools/messages.c
+msgid "Where I am"
+msgstr "Ma position"
+
 #: tools/trains.c web/tools.json
 msgid "Where to"
 msgstr "Où aller"
@@ -4314,6 +5048,10 @@ msgstr "Où aller"
 #: tools/hue.c
 msgid "White"
 msgstr "Blanc"
+
+#: tools/messages.c
+msgid "Whole"
+msgstr "Entier"
 
 #: guide.c networks.c settings-ui.c
 msgid "Wi-Fi"
@@ -4327,9 +5065,17 @@ msgstr "Wikipédia"
 msgid "Winnipeg"
 msgstr ""
 
+#: tools/messages.c
+msgid "With a star"
+msgstr "Avec une étoile"
+
 #: tools/mail-accounts.c
 msgid "With IMAP"
 msgstr "Avec IMAP"
+
+#: tools/messages.c
+msgid "Within %d metres"
+msgstr "À %d mètres près"
 
 #: settings-ui.c
 msgid "Word prediction"
@@ -4343,6 +5089,10 @@ msgstr "Travail"
 #: tools/messages.c
 msgid "Write"
 msgstr "Écrire"
+
+#: tools/messages.c
+msgid "Write another way"
+msgstr "Écrire autrement"
 
 #: tools/mail-write.c tools/messages.c
 msgid "Write something first."
@@ -4384,17 +5134,73 @@ msgstr "Jaune"
 msgid "Yesterday"
 msgstr "Hier"
 
+#: talk/link.c tools/messages-info.c tools/messages.c
+msgid "You"
+msgstr "Vous"
+
+#: talk/link.c
+msgid "you"
+msgstr "vous"
+
+#: talk/link.c
+msgid "You added %s"
+msgstr "Vous avez ajouté %s"
+
 #: tools/mail-accounts.c
 msgid "You can leave out @gmail.com."
 msgstr "Vous pouvez omettre @gmail.com."
+
+#: tools/messages-info.c
+msgid "You can load most of them again."
+msgstr "La plupart peuvent être rechargés."
 
 #: tools/messages.c
 msgid "You can't reply to this sender."
 msgstr "Impossible de répondre à cet expéditeur."
 
+#: tools/messages-chat.c tools/messages.c
+msgid "You can't write here"
+msgstr "Écriture impossible"
+
+#: talk/link.c
+msgid "You changed the description"
+msgstr "Vous avez modifié la description"
+
+#: talk/link.c
+msgid "You changed the name to %s"
+msgstr "Vous avez changé le nom en %s"
+
+#: talk/link.c
+msgid "You changed the picture"
+msgstr "Vous avez changé la photo"
+
+#: talk/link.c
+msgid "You joined"
+msgstr "Vous avez rejoint le groupe"
+
+#: talk/link.c
+msgid "You left"
+msgstr "Vous avez quitté le groupe"
+
+#: talk/link.c
+msgid "You made this group"
+msgstr "Vous avez créé ce groupe"
+
 #: tools/spotify-setup.c
 msgid "You need Spotify Premium. Scan the next page with a phone on this Wi-Fi, or open its address on a computer."
 msgstr "Il faut Spotify Premium. Scannez la page suivante avec un téléphone sur ce Wi-Fi, ou ouvrez l'adresse sur un ordinateur."
+
+#: talk/link.c
+msgid "You pinned a message"
+msgstr "Vous avez épinglé un message"
+
+#: talk/link.c
+msgid "You removed %s"
+msgstr "Vous avez retiré %s"
+
+#: tools/messages.c
+msgid "You stay in the group."
+msgstr "Vous restez dans le groupe."
 
 #: web/app.c
 msgid "You'll have to sign in again. Nothing is deleted from your account."
@@ -4408,13 +5214,37 @@ msgstr "Vous : "
 msgid "Your account"
 msgstr "Votre compte"
 
-#: tools/mail-accounts.c
+#: tools/messages-join.c
+msgid "Your chats and groups come along. Hold 0 for a plus."
+msgstr "Vos discussions et groupes suivent. Maintenez 0 pour un plus."
+
+#: tools/messages-join.c
+msgid "Your email address"
+msgstr "Votre adresse e-mail"
+
+#: tools/messages-join.c
+msgid "Your hint: %s"
+msgstr "Votre indice : %s"
+
+#: tools/mail-accounts.c tools/messages-join.c
 msgid "Your name"
 msgstr "Votre nom"
+
+#: tools/messages-join.c
+msgid "Your number"
+msgstr "Votre numéro"
 
 #: settings-ui.c
 msgid "Your PIN now"
 msgstr "Votre PIN actuel"
+
+#: tools/messages-join.c
+msgid "Your Signal PIN"
+msgstr "Votre PIN Signal"
+
+#: tools/messages-join.c
+msgid "Your Telegram password"
+msgstr "Mot de passe Telegram"
 
 #: web/tools.json
 msgid "Your trips"
@@ -4423,6 +5253,10 @@ msgstr "Vos courses"
 #: web/tools.json, a name
 msgid "YouTube"
 msgstr ""
+
+#: tools/messages.c
+msgid "Zoom"
+msgstr "Zoom"
 
 #: tools/files-picture.c
 msgid "Zoom in"

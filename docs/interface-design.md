@@ -64,6 +64,7 @@ The camera that reads one fills the page between the bars, as in the Camera tool
 - A video begins on its page, with its bars. The top left key enlarges it: a wide one lies across the whole screen on black, as in the browser, and only a line with the time comes over it after a key (`ui_over`).
 - While something is opened, the last picture stays. "Opening" only appears when that takes longer.
 - [Other tools](media.md#for-other-tools) show a file in the same way, and there the right softkey is Save instead of Options.
+- A photo in a chat is small, and green in Matrix, so that the chat stays calm. Opened, it has its own colours and the whole screen.
 
 ## Mail
 

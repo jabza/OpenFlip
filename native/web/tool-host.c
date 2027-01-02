@@ -1819,7 +1819,11 @@ static gboolean decide(WebKitWebView *view, WebKitPolicyDecision *decision,
             webkit_policy_decision_download(decision);
             return TRUE;
         }
-        if (type == WEBKIT_POLICY_DECISION_TYPE_NEW_WINDOW_ACTION) {
+        const char *from = webkit_web_view_get_uri(view);
+        // Signal's puzzle ends with an address of its own, which Messages waits for.
+        if (front && profile == &browser && g_str_has_prefix(uri, "signalcaptcha:") &&
+            from && g_str_has_prefix(from, "https://signalcaptchas.org/")) tell(g_strdup_printf("w%s", uri));
+        else if (type == WEBKIT_POLICY_DECISION_TYPE_NEW_WINDOW_ACTION) {
             // Links go on here. A form that wants a window gets one, or what it sends would be lost.
             if (front && !below.view && !g_strcmp0(webkit_uri_request_get_http_method(webkit_navigation_action_get_request(action)), "POST"))
                 use = gesture && allowed(uri);

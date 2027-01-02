@@ -19,6 +19,8 @@ const struct call_trouble *calls_trouble(void);
 // Only for a key that the owner pressed to call this number. If it can't be
 // called the owner sees why, over whichever page is open, and it returns false.
 bool calls_dial(const char *number, int64_t now);
+// The same for a chat of Messages: by phone, or over Signal or Telegram.
+void calls_chat(int64_t chat, bool video, int64_t now);
 void calls_note(int64_t now);         // That reason, for a few seconds
 bool calls_note_clear(void);          // True if there was one
 int64_t calls_note_due(int64_t now);  // When it goes, or APP_IDLE

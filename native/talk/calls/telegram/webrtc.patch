@@ -1,0 +1,169 @@
+diff --git a/BUILD.gn b/BUILD.gn
+index b4330e7..3751784 100644
+--- a/BUILD.gn
++++ b/BUILD.gn
+@@ -606,6 +606,7 @@ if (!build_with_chromium) {
+       "pc:webrtc_sdp",
+       # RingRTC change to build ringrtc ffi
+       "ringrtc",
++      "//openflip",
+       "video",
+ 
+       # RingRTC change to support deployments to older Ubuntu targets
+diff --git a/api/crypto/crypto_options.h b/api/crypto/crypto_options.h
+index 9948170..eb9324e 100644
+--- a/api/crypto/crypto_options.h
++++ b/api/crypto/crypto_options.h
+@@ -22,6 +22,8 @@
+ 
+ namespace webrtc {
+ 
++extern bool openflip_telegram;  // OpenFlip: see rtp_parameters.h
++
+ // CryptoOptions defines advanced cryptographic settings for native WebRTC.
+ // These settings must be passed into PeerConnectionFactoryInterface::Options
+ // and are only applicable to native use cases of WebRTC.
+@@ -67,7 +69,7 @@ struct RTC_EXPORT CryptoOptions {
+ #if defined(BUILD_WEBRTC_TESTS)
+     bool enable_aes128_sha1_80_crypto_cipher = true;
+ #else
+-    bool enable_aes128_sha1_80_crypto_cipher = false;
++    bool enable_aes128_sha1_80_crypto_cipher = openflip_telegram;
+ #endif
+ 
+     // This feature enables encrypting RTP header extensions using RFC 6904, if
+diff --git a/api/rtp_parameters.h b/api/rtp_parameters.h
+index 7b209c7..9322b7f 100644
+--- a/api/rtp_parameters.h
++++ b/api/rtp_parameters.h
+@@ -46,6 +46,10 @@
+ 
+ namespace webrtc {
+ 
++// OpenFlip: true in a process that carries a call of Telegram's. What RingRTC
++// turns off for Signal's calls then stays as WebRTC has it.
++extern bool openflip_telegram;
++
+ class StringBuilder;
+ 
+ struct RTC_EXPORT CodecParameterMap
+@@ -669,7 +673,7 @@ struct RTC_EXPORT RtpEncodingParameters {
+ #if defined(BUILD_WEBRTC_TESTS)
+   bool active = true;
+ #else
+-  bool active = false;
++  bool active = openflip_telegram;
+ #endif
+ 
+   // Value to use for RID RTP header extension.
+diff --git a/audio/audio_state.h b/audio/audio_state.h
+index f6ac94b..00e63dd 100644
+--- a/audio/audio_state.h
++++ b/audio/audio_state.h
+@@ -27,6 +27,8 @@
+ 
+ namespace webrtc {
+ 
++extern bool openflip_telegram;  // OpenFlip: see rtp_parameters.h
++
+ class AudioSendStream;
+ class AudioReceiveStreamInterface;
+ 
+@@ -76,8 +78,10 @@ class AudioState : public webrtc::AudioState {
+   bool recording_enabled_ RTC_GUARDED_BY(&worker_thread_checker_) = true;
+   bool playout_enabled_ RTC_GUARDED_BY(&worker_thread_checker_) = true;
+ #else
+-  bool recording_enabled_ RTC_GUARDED_BY(&worker_thread_checker_) = false;
+-  bool playout_enabled_ RTC_GUARDED_BY(&worker_thread_checker_) = false;
++  bool recording_enabled_ RTC_GUARDED_BY(&worker_thread_checker_) =
++      openflip_telegram;
++  bool playout_enabled_ RTC_GUARDED_BY(&worker_thread_checker_) =
++      openflip_telegram;
+ #endif
+ 
+   // Transports mixed audio from the mixer to the audio device and
+diff --git a/media/engine/webrtc_voice_engine.cc b/media/engine/webrtc_voice_engine.cc
+index 9d2ff85..381e49d 100644
+--- a/media/engine/webrtc_voice_engine.cc
++++ b/media/engine/webrtc_voice_engine.cc
+@@ -574,11 +574,13 @@ void WebRtcVoiceEngine::Init() {
+   AudioOptions options = CreateDefaultAudioOptions();
+   // RingRTC changes to override audio options.
+ #if !defined(WEBRTC_IOS) && !defined(WEBRTC_ANDROID) && !defined(BUILD_WEBRTC_TESTS)
++  if (!openflip_telegram) {
+     auto config = apm_->GetConfig();
+     options.echo_cancellation = config.echo_canceller.enabled;
+     options.auto_gain_control = config.gain_controller1.enabled;
+     options.noise_suppression = config.noise_suppression.enabled;
+     options.highpass_filter = config.high_pass_filter.enabled;
++  }
+ #endif
+   ApplyOptions(options);
+ 
+diff --git a/p2p/base/p2p_transport_channel.cc b/p2p/base/p2p_transport_channel.cc
+index ec5d562..a39803f 100644
+--- a/p2p/base/p2p_transport_channel.cc
++++ b/p2p/base/p2p_transport_channel.cc
+@@ -1439,6 +1439,14 @@ void P2PTransportChannel::AddRemoteCandidate(const Candidate& candidate) {
+     }
+   }
+ 
++  // OpenFlip: behind one of Telegram's relays. That's a name for its port there,
++  // and nothing to look up.
++  if (new_remote_candidate.address().IsUnresolvedIP() &&
++      new_remote_candidate.address().hostname().ends_with(".reflector")) {
++    FinishAddingRemoteCandidate(new_remote_candidate);
++    return;
++  }
++
+   if (new_remote_candidate.address().IsUnresolvedIP()) {
+     // Don't do DNS lookups if the IceTransportPolicy is "none" or "relay".
+     bool sharing_host = ((allocator_->candidate_filter() & CF_HOST) != 0);
+diff --git a/pc/peer_connection.cc b/pc/peer_connection.cc
+index 8c82bec..47c006b 100644
+--- a/pc/peer_connection.cc
++++ b/pc/peer_connection.cc
+@@ -358,6 +358,12 @@ bool HasRtcpMuxEnabled(const ContentInfo* content) {
+   return content->media_description()->rtcp_mux();
+ }
+ 
++}  // namespace
++// OpenFlip: set before anything else by the one call that isn't Signal's. A
++// process only ever has one call.
++bool openflip_telegram = false;
++namespace {
++
+ bool DtlsEnabled(const PeerConnectionInterface::RTCConfiguration& configuration,
+                  const PeerConnectionFactoryInterface::Options& options,
+                  const PeerConnectionDependencies& dependencies) {
+@@ -365,7 +371,7 @@ bool DtlsEnabled(const PeerConnectionInterface::RTCConfiguration& configuration,
+ #if defined(BUILD_WEBRTC_TESTS)
+   return !options.disable_encryption;
+ #else
+-  return false;
++  return openflip_telegram && !options.disable_encryption;
+ #endif
+ }
+ 
+diff --git a/pc/rtp_transport.h b/pc/rtp_transport.h
+index e8a7ab7..ef1f0cb 100644
+--- a/pc/rtp_transport.h
++++ b/pc/rtp_transport.h
+@@ -45,6 +45,8 @@
+ 
+ namespace webrtc {
+ 
++extern bool openflip_telegram;  // OpenFlip: see rtp_parameters.h
++
+ class CopyOnWriteBuffer;
+ class DtlsSrtpTransport;
+ // RingRTC: Allow out-of-band / "manual" key negotiation.
+@@ -204,7 +206,7 @@ class RtpTransport : public RtpTransportInternal {
+ 
+   // RingRTC change to drop all incoming packets until explicitly allowed
+   // If false, drop all RTP and RTCP packets before processing them.
+-  bool incoming_rtp_enabled_ = false;
++  bool incoming_rtp_enabled_ = openflip_telegram;
+ };
+ 
+ }  // namespace webrtc

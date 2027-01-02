@@ -18,3 +18,7 @@ __pycache__/
 *.img
 *.key
 *.pem
+/native/talk/service/target/
+/native/talk/service/libsignal-service/
+/native/talk/calls/ringrtc/
+/native/talk/calls/target/

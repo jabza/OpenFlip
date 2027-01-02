@@ -1,0 +1,31 @@
+[package]
+name = "openflip-calls"
+version = "0.0.0"
+edition = "2024"
+license = "AGPL-3.0-only"
+publish = false
+description = "Carries the calls of Signal and Telegram, while there is one"
+
+[dependencies]
+# scripts/calls-build.sh --source puts it there, with our patch.
+ringrtc = { path = "ringrtc/src/rust", features = ["native"] }
+anyhow = "1"
+serde = { version = "1", features = ["derive"] }
+serde_json = "1"
+hex = "0.4"
+libc = "0.2"
+log = "0.4"
+
+[profile.release]
+opt-level = "s"
+lto = "fat"
+codegen-units = 1
+panic = "abort"
+strip = true
+
+[profile.dev]
+opt-level = 1
+debug = 1
+
+[build-dependencies]
+cc = "1"

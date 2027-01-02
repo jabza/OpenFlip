@@ -8,16 +8,20 @@
 | `ui_sans_*` | [Inter](https://rsms.me/inter/) from @fontsource/inter 6.0.3, © The Inter Project Authors | SIL Open Font License 1.1 |
 | `ui_pixel_*` | [Pixelarticons](https://pixelarticons.com/) 2.4.2, © Gerrit Halfmann | MIT |
 | `ui_line_*` | [Lucide](https://lucide.dev/) 1.98.0, © Lucide Contributors, parts © Cole Bemis (Feather) | ISC, MIT |
-| YouTube and Spotify in `ui_line_*` | [Simple Icons](https://simpleicons.org/) 16.42.0 | CC0 1.0. The marks belong to their owners. |
+| YouTube, Spotify, Signal and Telegram in `ui_line_*` | [Simple Icons](https://simpleicons.org/) 16.42.0 | CC0 1.0. The marks belong to their owners. |
+| `ui_emoji_*` | [Noto Emoji](https://github.com/googlefonts/noto-emoji) from @fontsource/noto-emoji 6.0.0, © Google. Made by `scripts/emoji.py` | SIL Open Font License 1.1 |
 
 The aeroplane, incoming call, missed call and small Bluetooth icons are our own.
+The sign for texts is our own in `ui_pixel_*`, and made of Inter's letters in `ui_line_*`.
 The licence texts follow.
 
-## SIL Open Font License, for Terminus Font and Inter
+## SIL Open Font License, for Terminus Font, Inter and Noto Emoji
 
 Copyright (C) 2020 Dimitar Toshkov Zhekov, with Reserved Font Name "Terminus Font".
 
 Copyright 2020 The Inter Project Authors (https://github.com/rsms/inter)
+
+Copyright 2013 Google LLC
 
 This Font Software is licensed under the SIL Open Font License, Version 1.1.
 This license is copied below, and is also available with a FAQ at:

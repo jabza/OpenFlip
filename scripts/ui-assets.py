@@ -21,7 +21,7 @@ ROOT = Path(__file__).resolve().parents[1]
 OUT = ROOT / "native/ui"
 TERMINUS = "d961c1b781627bf417f9b340693d64fc219e0113ad3a3af1a3424c7aa373ef79"
 
-# name: (pixelarticons, lucide, or "si:" and a Simple Icons code point)
+# name: (pixelarticons, lucide, "si:" and a Simple Icons code point, or "=" and letters)
 ICONS = {
     "phone": ("phone", "phone"),
     "call_in": ("=call_in", "phone-incoming"),
@@ -111,6 +111,11 @@ ICONS = {
     "card": ("credit-card", "credit-card"),
     "mail": ("mail", "mail"),
     "attachment": ("attachment", "paperclip"),
+    "video": ("video", "video"),
+    "video_off": ("=video_off", "video-off"),
+    "on_signal": ("=on_signal", "si:0xf4a7"),
+    "on_telegram": ("=on_telegram", "si:0xf5aa"),
+    "on_sms": ("=on_sms", "=SMS"),
     "assistant": ("sparkles", "sparkles"),
     "files": ("folder", "folder"),
     "music": ("music", "music"),
@@ -135,6 +140,14 @@ BANK = [".....##.....", "...##..##...", ".##......##.", "############", ".......
         ".##..##..##.", ".##..##..##.", ".##..##..##.", "............", "############", "############"]
 TICKET = ["............", "............", "############", "#......#...#", "#..........#", ".#.....#..#.",
           ".#........#.", "#......#...#", "#..........#", "############", "............", "............"]
+VIDEO_OFF = ["#...........", ".#..........", "..#####.....", "#..#...#...#", "#...#..#.###", "#....#.##..#",
+             "#.....##...#", "#......#...#", "#......##.##", ".######..#.#", "..........#.", "...........#"]
+ON_SIGNAL = ["....####....", "..##....##..", ".#........#.", ".#........#.", "#..........#", "#..........#",
+             "#..........#", "#..........#", ".#........#.", ".#........#.", "#.##....##..", "###.####...."]
+ON_TELEGRAM = ["..........##", ".......#####", "....######.#", ".#######..##", "######...##.", "..###...###.",
+               "...#..#####.", "...#.#####..", "...###.###..", "...##...##..", "...#....#...", "............"]
+ON_SMS = ["............", "............", "###.#..#.###", "#...####.#..", "#...####.#..", "###.#..#.###",
+          "..#.#..#...#", "..#.#..#...#", "###.#..#.###", "............", "............", "............"]
 # ASCII, Latin-1, Latin Extended-A, punctuation, currency and arrows.
 TEXT = [(0x20, 0x7E), (0xA0, 0x17F), (0x2013, 0x2014), (0x2018, 0x201A), (0x201C, 0x201E), (0x2020, 0x2022),
         (0x2026, 0x2026), (0x20AC, 0x20AC), (0x2190, 0x2193), (0x2212, 0x2212)]
@@ -189,7 +202,8 @@ def pixel_icon(path):
 
 
 def drawn(name):
-    whole = {"bluetooth": BLUETOOTH, "plane": PLANE, "food": FOOD, "train": TRAIN, "bank": BANK, "ticket": TICKET}
+    whole = {"bluetooth": BLUETOOTH, "plane": PLANE, "food": FOOD, "train": TRAIN, "bank": BANK, "ticket": TICKET,
+             "video_off": VIDEO_OFF, "on_signal": ON_SIGNAL, "on_telegram": ON_TELEGRAM, "on_sms": ON_SMS}
     if name in whole:
         return whole[name]
     sign = {"call_in": CALL_IN, "call_missed": CALL_MISSED}[name]
@@ -210,8 +224,9 @@ def resize(grid, size):
     return out
 
 
-def bitmap_font(name, glyphs, height, base, note):
-    """One-bit LVGL font from {code: (advance, rows)} with rows of 0/1 lists."""
+def bitmap_font(name, glyphs, height, base, note, behind=None):
+    """One-bit LVGL font from {code: (advance, rows)} with rows of 0/1 lists.
+    A sign that it lacks comes from the font behind it."""
     data, desc, maps = [], ["    {0},"], []
     codes = sorted(glyphs)
     groups = []
@@ -255,9 +270,9 @@ static const lv_font_fmt_txt_cmap_t maps[] = {{
 static const lv_font_fmt_txt_dsc_t data = {{
     .glyph_bitmap = bitmap, .glyph_dsc = glyphs, .cmaps = maps, .cmap_num = {len(groups)}, .bpp = 1
 }};
-const lv_font_t {name} = {{
+{f"LV_FONT_DECLARE({behind}){nl}" if behind else ""}const lv_font_t {name} = {{
     .get_glyph_dsc = lv_font_get_glyph_dsc_fmt_txt, .get_glyph_bitmap = lv_font_get_bitmap_fmt_txt,
-    .line_height = {height}, .base_line = {base}, .dsc = &data
+    .line_height = {height}, .base_line = {base}, .dsc = &data{f", .fallback = &{behind}" if behind else ""}
 }};
 """
 
@@ -278,11 +293,13 @@ def terminus(source, scale=1, only=None):
     return glyphs, h * scale, -low * scale
 
 
-def convert(npm, name, size, bpp, fonts):
+def convert(npm, name, size, bpp, fonts, behind=None):
     """Run lv_font_conv. Each font is (path, [range, ...])."""
     target = OUT / f"{name}.c"
     args = [str(npm / "lv_font_conv/lv_font_conv.js"), "--size", str(size), "--bpp", str(bpp), "--format", "lvgl",
             "--no-compress", "--no-prefilter", "--lv-include", "lvgl.h", "-o", str(target)]
+    if behind:
+        args += ["--lv-fallback", behind]
     for path, ranges in fonts:
         args += ["--font", str(path), "-r", ",".join(ranges)]
     subprocess.run(["node", *args], check=True)
@@ -304,6 +321,42 @@ def plain(path):
     return target
 
 
+def lettered(path, signs):
+    """A font with one glyph for each word, as wide as its square. Letters this small are
+    easier to read a little taller than they were drawn."""
+    from fontTools.fontBuilder import FontBuilder
+    from fontTools.pens.boundsPen import BoundsPen
+    from fontTools.pens.transformPen import TransformPen
+    from fontTools.pens.ttGlyphPen import TTGlyphPen
+    from fontTools.ttLib import TTFont
+    font = TTFont(path)
+    glyphs, names, em, tall = font.getGlyphSet(), font.getBestCmap(), 1024, 1.3
+    drawn = {".notdef": TTGlyphPen(None).glyph()}
+    for code, word in signs.items():
+        bounds, x, parts = BoundsPen(glyphs), 0, []
+        for c in word:
+            parts.append((glyphs[names[ord(c)]], x))
+            x += glyphs[names[ord(c)]].width
+            parts[-1][0].draw(TransformPen(bounds, (1, 0, 0, 1, parts[-1][1], 0)))
+        left, low, right, high = bounds.bounds
+        scale, pen = em / (right - left), TTGlyphPen(None)
+        for glyph, at in parts:
+            glyph.draw(TransformPen(pen, (scale, 0, 0, scale * tall, (at - left) * scale, em / 2 - (low + high) / 2 * scale * tall)))
+        drawn[f"sign{code:x}"] = pen.glyph()
+    made = FontBuilder(em, isTTF=True)
+    made.setupGlyphOrder(list(drawn))
+    made.setupCharacterMap({code: f"sign{code:x}" for code in signs})
+    made.setupGlyf(drawn)
+    made.setupHorizontalMetrics({name: (em, 0) for name in drawn})
+    made.setupHorizontalHeader(ascent=em, descent=0)
+    made.setupOS2(sTypoAscender=em, sTypoDescender=0, usWinAscent=em, usWinDescent=0)
+    made.setupNameTable({"familyName": "Signs"})
+    made.setupPost()
+    target = Path(tempfile.mkdtemp()) / "signs.ttf"
+    made.save(target)
+    return target
+
+
 def main(npm, archive):
     npm = npm / "node_modules"
     if hashlib.sha256(archive.read_bytes()).hexdigest() != TERMINUS:
@@ -315,7 +368,7 @@ def main(npm, archive):
         for name, file in (("ui_ink_16", "ter-u16n"), ("ui_ink_16b", "ter-u16b"), ("ui_ink_20", "ter-u20n"),
                            ("ui_ink_20b", "ter-u20b"), ("ui_ink_24b", "ter-u24b")):
             glyphs, height, base = terminus(bdf(file))
-            (OUT / f"{name}.c").write_text(bitmap_font(name, glyphs, height, base, note), newline="\n")
+            (OUT / f"{name}.c").write_text(bitmap_font(name, glyphs, height, base, note, f"ui_emoji_{min(height, 20)}"), newline="\n")
         glyphs, height, base = terminus(bdf("ter-u32b"), 2, set(range(0x2D, 0x3B)) | {0x20})
         (OUT / "ui_ink_64.c").write_text(bitmap_font("ui_ink_64", glyphs, height, base, note), newline="\n")
 
@@ -331,13 +384,16 @@ def main(npm, archive):
             f"ui_pixel_{size}", glyphs, size, 0, "Pixelarticons 2.4.2, MIT. See LICENSES.md."), newline="\n")
 
     points = json.loads((npm / "lucide-static/font/codepoints.json").read_text())
-    line, brand = [], []
+    line, brand, words = [], [], {}
     for i, (name, (_, smooth)) in enumerate(ICONS.items()):
         if smooth.startswith("si:"):
             brand.append(f"{smooth[3:]}=>{BASE+i:#x}")
+        elif smooth[0] == "=":
+            words[BASE + i] = smooth[1:]
         else:
             line.append(f"{points[smooth]:#x}=>{BASE+i:#x}")
-    icons = [(plain(npm / "lucide-static/font/lucide.ttf"), line), (npm / "simple-icons-font/font/SimpleIcons.ttf", brand)]
+    icons = [(plain(npm / "lucide-static/font/lucide.ttf"), line), (npm / "simple-icons-font/font/SimpleIcons.ttf", brand),
+             (lettered(npm / "@fontsource/inter/files/inter-latin-700-normal.woff2", words), [f"{c:#x}" for c in words])]
     for size in (16, 24, 36):
         convert(npm, f"ui_line_{size}", size, 4, icons)
         # Both sources draw on a square em. Use it as the line box so that
@@ -353,11 +409,11 @@ def main(npm, archive):
             "0x20-0x7e", "0xa0-0xff", "0x2013-0x2014", "0x2018-0x201a", "0x201c-0x201e", "0x2022", "0x2026", "0x20ac",
             "0x2212"])]
         return base + [(plain(files / f"inter-latin-ext-{weight}-normal.woff2"), ["0x100-0x17f"])]
-    convert(npm, "ui_sans_14", 14, 4, inter(500))
-    convert(npm, "ui_sans_17", 17, 4, inter(500))
-    convert(npm, "ui_sans_17b", 17, 4, inter(600))
-    convert(npm, "ui_sans_21", 21, 4, inter(500))
-    convert(npm, "ui_sans_21b", 21, 4, inter(600))
+    convert(npm, "ui_sans_14", 14, 4, inter(500), "ui_emoji_s16")
+    convert(npm, "ui_sans_17", 17, 4, inter(500), "ui_emoji_s20")
+    convert(npm, "ui_sans_17b", 17, 4, inter(600), "ui_emoji_s20")
+    convert(npm, "ui_sans_21", 21, 4, inter(500), "ui_emoji_s20")
+    convert(npm, "ui_sans_21b", 21, 4, inter(600), "ui_emoji_s20")
     convert(npm, "ui_sans_68", 68, 4, [(plain(npm / "@fontsource/inter/files/inter-latin-300-normal.woff2"),
                                          ["0x20", "0x2d-0x3a"])])
 

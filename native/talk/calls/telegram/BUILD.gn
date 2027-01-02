@@ -1,0 +1,68 @@
+# Telegram's call engine as a part of WebRTC, with its compiler and its settings.
+# scripts/webrtc-build.sh puts this into the source of WebRTC, and tgcalls beside it.
+import("//webrtc.gni")
+
+config("plain") {
+  include_dirs = [
+    "//",
+    "//ringrtc",
+    "//tgcalls/tgcalls",
+    "//third_party/boringssl/src/include",
+    "//third_party/opus/src/include",
+  ]
+  # Without an experiment that needs Telegram's own WebRTC. It has the same name elsewhere.
+  defines = [ "SWIFT_PACKAGE" ]
+  # Not our style
+  cflags = [ "-Wno-everything" ]
+}
+
+rtc_library("openflip") {
+  # Like an application, it chooses codecs by itself.
+  allow_poison = [
+    "audio_codecs",
+    "default_task_queue",
+    "environment_construction",
+    "software_video_codecs",
+  ]
+  configs += [ ":plain" ]
+  suppressed_configs += [ "//build/config/compiler:chromium_code" ]
+  sources = [
+    "//tgcalls/tgcalls/AudioDeviceHelper.cpp",
+    "//tgcalls/tgcalls/CodecSelectHelper.cpp",
+    "//tgcalls/tgcalls/CryptoHelper.cpp",
+    "//tgcalls/tgcalls/EncryptedConnection.cpp",
+    "//tgcalls/tgcalls/FieldTrialsConfig.cpp",
+    "//tgcalls/tgcalls/Instance.cpp",
+    "//tgcalls/tgcalls/LogSinkImpl.cpp",
+    "//tgcalls/tgcalls/Message.cpp",
+    "//tgcalls/tgcalls/StaticThreads.cpp",
+    "//tgcalls/tgcalls/ThreadLocalObject.cpp",
+    "//tgcalls/tgcalls/VideoCaptureInterface.cpp",
+    "//tgcalls/tgcalls/VideoCaptureInterfaceImpl.cpp",
+    "//tgcalls/tgcalls/av1/Av1SendCodec.cpp",
+    "//tgcalls/tgcalls/group/GroupExternalAudio.cpp",
+    "//tgcalls/tgcalls/group/GroupOpusDred.cpp",
+    "//tgcalls/tgcalls/group/ScreencastSendParameters.cpp",
+    "//tgcalls/tgcalls/third-party/json11.cpp",
+    "//tgcalls/tgcalls/utils/gzip.cpp",
+    "//tgcalls/tgcalls/v2/CustomDcSctpSocket.cpp",
+    "//tgcalls/tgcalls/v2/ExternalSignalingConnection.cpp",
+    "//tgcalls/tgcalls/v2/InstanceNetworking.cpp",
+    "//tgcalls/tgcalls/v2/InstanceV2ReferenceImpl.cpp",
+    "//tgcalls/tgcalls/v2/MtProtoDtlsTransport.cpp",
+    "//tgcalls/tgcalls/v2/RawTcpSocket.cpp",
+    "//tgcalls/tgcalls/v2/ReflectorPort.cpp",
+    "//tgcalls/tgcalls/v2/ReflectorRelayPortFactory.cpp",
+    "//tgcalls/tgcalls/v2/Signaling.cpp",
+    "//tgcalls/tgcalls/v2/SignalingConnection.cpp",
+    "//tgcalls/tgcalls/v2/SignalingEncryption.cpp",
+    "//tgcalls/tgcalls/v2/SignalingSctpConnection.cpp",
+    "//tgcalls/tgcalls/v2/VideoStatsLog.cpp",
+    "engine.cc",
+  ]
+  deps = [
+    "//ringrtc",
+    "//third_party/boringssl",
+    "//third_party/zlib",
+  ]
+}

@@ -776,6 +776,14 @@ class Radios(unittest.TestCase):
         before = air.calls.count("SCAN")
         rest(1.5)
         self.assertEqual(air.calls.count("SCAN"), before)
+        # Something in the dark that needs the network, such as a look for messages
+        held = self.call("Inhibit", "test", signature="s").take()
+        until(lambda: air.calls.count("SCAN") > before, "looks for whoever holds the phone awake")
+        os.close(held)
+        rest(0.7)
+        before = air.calls.count("SCAN")
+        rest(1.5)
+        self.assertEqual(air.calls.count("SCAN"), before)
         (light / "brightness").write_text("100\n")
         until(lambda: air.calls.count("SCAN") > before, "looks again when lit")
 

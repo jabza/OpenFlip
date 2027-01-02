@@ -285,6 +285,9 @@ void web_app_start(const char *address)
     page_open(address);
 }
 
+static bool visit;              // Another app sent the owner here with a link
+static void (*visitor)(const char *address);
+
 static void page_drop(void)
 {
     pointer_hide();
@@ -353,7 +356,7 @@ void web_app_choose(const struct web_tool *next)
 {
     // The same tool may still have its page, if it was left a moment ago.
     if (next != tool) switch_tool(next);
-    from.set = false;
+    from.set = visit = false;
     trip.action = NULL;
     on_page = glance = false;
     over = NOTHING;
@@ -362,6 +365,15 @@ void web_app_choose(const struct web_tool *next)
     selected = front_start();
     if (direct()) action_open(tool->actions, HS_NONE);
     if (riding(next)) ride_return();
+}
+
+void web_app_visit(const char *address, void (*answered)(const char *))
+{
+    web_app_choose(NULL);
+    app_go(&web_app);
+    web_app_start(address);
+    visit = true;
+    visitor = answered;
 }
 
 static void front_show(void)
@@ -396,7 +408,7 @@ static bool page_back(int64_t now)
 {
     if ((grip.stuck && !check.on) || (grip.back_at && now - grip.back_at >= BACK_MS)) {
         page_end();
-        return direct();
+        return direct() || visit;
     }
     if (full) {
         send_text('d', "window");
@@ -407,7 +419,7 @@ static bool page_back(int64_t now)
         send_text('d', "back");
     } else if (from.set && !trip.action) page_return();
     else {
-        if (direct() && opened >= 0) return true;
+        if (visit || (direct() && opened >= 0)) return true;
         front_show();
         glance = false;
     }
@@ -1266,7 +1278,7 @@ static bool problem_key(enum handset_key key, int64_t now, bool *leave)
         if ((final() || problem == 'r') && painted) return true;
         if (!can_back || !painted) {
             on_page = painted = false;
-            *leave = direct();
+            *leave = direct() || visit;
         } else page_back(now);
         return true;
     }
@@ -1777,7 +1789,7 @@ static void closed(void)
     if (street.asked) find_ask(0, false, 0, 0, "", "");
     street.asked = false;
     over = NOTHING;
-    from.set = false;
+    from.set = visit = false;
     *here.site = 0;
     if (!riding(ride.tool)) return;
     ride_return();
@@ -2104,6 +2116,9 @@ bool web_app_message(const char *packet, size_t size, int64_t now)
     case 'j': blocking = *body == '1'; return over == MENU;
     case 'b': map = *body == '1'; return over == NOTHING && bar() && !full;
     case 'h': grip.stuck = *body == '1'; return over == NOTHING;
+    case 'w':
+        if (visit && visitor) visitor(body);
+        return false;
     case 'c':
         if (check.on == (*body == '1')) return false;
         check.on = !check.on;

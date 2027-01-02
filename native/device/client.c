@@ -470,6 +470,11 @@ bool device_call_audio(struct device_client *c, int route)
     return request(c, "CallAudio", "s", route == DEVICE_UNKNOWN ? "off" : names[route]);
 }
 
+bool device_chat_audio(struct device_client *c, int route)
+{
+    return request(c, "ChatAudio", "s", route == DEVICE_UNKNOWN ? "off" : route == DEVICE_SPEAKER ? "speaker" : "earpiece");
+}
+
 bool device_mic_mute(struct device_client *c, bool mute) { return request(c, "MicMute", "b", (int)mute); }
 
 bool device_radio(struct device_client *c, enum device_radio radio, bool on)

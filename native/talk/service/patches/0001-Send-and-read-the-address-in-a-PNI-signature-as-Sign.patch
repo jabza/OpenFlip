@@ -1,0 +1,46 @@
+From 0000000000000000000000000000000000000000 Mon Sep 17 00:00:00 2001
+From: Claude <noreply@anthropic.com>
+Date: Sat, 2 Jan 2027 15:12:16 +0000
+Subject: [PATCH] Send and read the address in a PNI signature as Signal's apps
+ do
+
+They put the bare UUID there. With the byte for its kind in front, nobody can read it,
+and nothing that they send is ever verified.
+---
+ src/cipher.rs | 8 ++++++--
+ src/sender.rs | 3 ++-
+ 2 files changed, 8 insertions(+), 3 deletions(-)
+
+diff --git a/src/cipher.rs b/src/cipher.rs
+index a44e68e..aa06d1f 100644
+--- a/src/cipher.rs
++++ b/src/cipher.rs
+@@ -276,8 +276,12 @@ where
+             return None;
+         };
+ 
+-        let Some(pni) =
+-            Pni::parse_from_service_id_binary(pni_signature.pni.as_deref()?)
++        // Signal's apps send the bare UUID here, without the byte that says it's a PNI.
++        let Some(pni) = pni_signature
++            .pni
++            .as_deref()
++            .and_then(|b| b.try_into().ok())
++            .map(Pni::from_uuid_bytes)
+         else {
+             tracing::warn!("ignoring PNI signature: unparseable PNI");
+             return None;
+diff --git a/src/sender.rs b/src/sender.rs
+index c1b3759..c4e6110 100644
+--- a/src/sender.rs
++++ b/src/sender.rs
+@@ -921,7 +921,8 @@ where
+                 &mut rng,
+             )?;
+         Ok(crate::proto::PniSignatureMessage {
+-            pni: Some(self.local_pni.service_id_binary()),
++            // The bare UUID, as Signal's apps do
++            pni: Some(uuid::Uuid::from(self.local_pni).as_bytes().to_vec()),
+             signature: Some(signature.into()),
+         })
+     }

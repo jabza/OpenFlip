@@ -58,6 +58,11 @@ shell: lvgl
 media: lvgl
 	bash scripts/media-build.sh "$(WORK)" --fetch
 	bash scripts/media-build.sh "$(WORK)" "$(WORK)/media"
+# Talks to Signal and Telegram, for Messages. See docs/messages.md.
+.PHONY: talk
+talk: lvgl
+	bash scripts/talk-build.sh "$(WORK)" --fetch
+	bash scripts/talk-build.sh "$(WORK)" "$(WORK)/talk"
 rootfs: shell
 	test -x board/armv7/post-build.sh || chmod +x board/armv7/post-build.sh
 	$(BRMAKE)
@@ -97,7 +102,7 @@ test:
 # The same shell for the PC. Needs only a C compiler, CMake and libsystemd.
 .PHONY: pc shots
 PC := $(WORK)/pc
-PC_SRC := $(wildcard native/*.c native/tools/*.c native/ui/*.c native/update/*.c) native/phone/fake.c native/phone/match.c native/hue/fake.c native/mail/fake.c native/spotify/fake.c native/device/fake.c \
+PC_SRC := $(wildcard native/*.c native/tools/*.c native/ui/*.c native/update/*.c) native/phone/fake.c native/phone/match.c native/talk/talk.c native/talk/fake.c native/hue/fake.c native/mail/fake.c native/spotify/fake.c native/device/fake.c \
           native/find/fake.c native/find/lines.c native/web/app.c native/media/kind.c
 PC_SRC := $(filter-out native/wifi-%.c native/platform.c native/platform-alert.c native/update/service.c,$(PC_SRC))
 $(PC)/lvgl/lib/liblvgl.a: native/lv_conf.h | $(LVGL)/CMakeLists.txt
@@ -138,6 +143,12 @@ pc: $(PC_BIN)
 .PHONY: mail-test
 mail-test:
 	python3 -B tests/mail/mail.py
+# The Messages service without networks, and its calls between two of them. docs/messages.md says what it needs.
+.PHONY: talk-test
+talk-test:
+	bash scripts/talk-build.sh --source
+	cd native/talk/service && cargo test --locked
+	sh tests/talk-link.sh
 # The Spotify service against a made-up Spotify, and the sound of its player. docs/spotify.md says what it needs.
 .PHONY: spotify-test
 spotify-test:
@@ -252,15 +263,18 @@ stock-kit-jsc: shell jsc-test
 # The phone's own system, docs/image.md. WEB is the folder of scripts/web-layer.sh.
 #   make release-set VERSION=1.0.0 WEB=...     what scripts/release-bundle.py signs
 #   make ram-test WEB=...                      the same system for a RAM test over USB
+# A release can make calls over Signal and Telegram. Their library takes 13 GB and an hour
+# once, so a test only has them with CALLS=--calls. See scripts/webrtc-build.sh.
 .PHONY: handset-kernel handset-programs release-set ram-test
 # make hands VERSION=1.0.0 on to every make below. The kernel has a VERSION of its own.
 ALONE := env -u MAKEFLAGS -u VERSION
-HANDSET = $(ALONE) python3 -B scripts/handset-root.py --work "$(WORK)" --jobs $(JOBS) $(if $(WEB),--web "$(WEB)")
+HANDSET = $(ALONE) python3 -B scripts/handset-root.py --work "$(WORK)" --jobs $(JOBS) $(if $(WEB),--web "$(WEB)") $(CALLS)
 handset-kernel:
 	$(ALONE) python3 -B scripts/handset-kernel.py --work "$(WORK)" --jobs $(JOBS)
 handset-programs:
 	$(HANDSET) packages
 	$(HANDSET) programs
+release-set: CALLS = --calls
 release-set: handset-kernel handset-programs
 	@test -n "$(VERSION)" || { echo 'Give the version, such as VERSION=1.0.0-rc.1'; exit 2; }
 	$(HANDSET) --version "$(VERSION)" set

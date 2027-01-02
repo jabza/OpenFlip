@@ -17,6 +17,7 @@
 #include "brand.h"
 #include "phone/fake.h"
 #include "update/fake.h"
+#include "talk/fake.h"
 #include "web/app.h"
 #include <poll.h>
 #include <string.h>
@@ -63,6 +64,7 @@ CALL("start") void start(double now)
     fake_update_start(OPENFLIP_VERSION);
     phone.power = (struct power_snapshot){ .present = 1, .capacity = 74, .voltage_uv = 3900000 };
     fake_phone_start(started);
+    fake_talk_start(started);
     fake_mail_start();
     fake_spotify_start();
 }
@@ -134,6 +136,7 @@ CALL("draw") double draw(double at)
     }
     phone_update(now);
     hue_update(now);
+    talk_update(now);
     mail_update(now);
     spotify_update(now);
     media_update(now, phone.closed);
@@ -160,7 +163,7 @@ CALL("draw") double draw(double at)
     int64_t next = rains ? now + OS_RAIN_MS : os_next(&phone, now);
     if (changes && next > now + 200) next = now + 200;
     struct pollfd none[MEDIA_PEERS];
-    int wait = play_wait(none, media_wait(none, spotify_wait(none, mail_wait(none, hue_wait(none, phone_wait(none, -1, now), now), now), now), now), now);
+    int wait = talk_wait(none, play_wait(none, media_wait(none, spotify_wait(none, mail_wait(none, hue_wait(none, phone_wait(none, -1, now), now), now), now), now), now), now);
     if (wait >= 0 && next > now + wait) next = now + wait;
     if (os_due(now) < next) next = os_due(now);
     return next == APP_IDLE ? 1e15 : (double)next;

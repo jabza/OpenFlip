@@ -3,6 +3,8 @@
 #include "notices.h"
 #include "phone/fake.h"
 #include "platform.h"
+#include "talk/fake.h"
+#include "talk/talk.h"
 #include "tools/timer.h"
 
 enum { SECOND = 1000, MINUTE = 60*SECOND };
@@ -50,6 +52,8 @@ void timer_test(void)
     now = 1000;
     fake_wall_offset = 1798844400000;
     fake_phone_start(now);
+    fake_talk_start(now);
+    talk_update(now);
     restart(0);
 
     // Typed from the right, as on a microwave.

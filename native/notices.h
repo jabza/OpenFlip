@@ -1,6 +1,6 @@
-// What is waiting for the owner. Missed calls and unread texts come from the
-// phone's records, so reading one anywhere takes it off the list. Anything else
-// is posted here and kept until it's cleared, also over a restart.
+// What is waiting for the owner. Missed calls and unread chats come from their
+// records, so reading one anywhere takes it off the list. Anything else is posted here
+// and kept until it's cleared, also over a restart.
 #pragma once
 #include "ui.h"
 #include <stdbool.h>
@@ -16,7 +16,7 @@ struct notice {
 // to the caller, with alert_play().
 void notice_post(const struct notice *n);
 void notice_clear(const char *key);
-int notice_count(void);       // Posted ones only. Without calls and texts.
+int notice_count(void);       // Posted ones only. Without calls and chats.
 
 // What goes on right now, such as a ride. Each tool may have one. Until it is over it stays at the top of Notices,
 // and Home, the lock and the cover show the one that told something last.
@@ -45,8 +45,8 @@ int notices_live(int bottom);
 enum { NEWEST_H = 30 };
 int notices_newest(int bottom);
 int notices_signs(enum ui_icon out[5]); // One for each kind that waits, for the status bar. Returns how many.
-// The owner has this conversation in front, so there's no need to announce it.
-void notices_read(const char *number);
+// The owner has this chat in front, so there's no need to announce it. By talk_key().
+void notices_read(const char *chat);
 int64_t notices_due(int64_t now); // When the line goes, or APP_IDLE
 void notices_sound(void);       // That of a message, except during a call. Music is quiet for it
 int64_t notices_tone(int64_t now); // The same for the sound of a message

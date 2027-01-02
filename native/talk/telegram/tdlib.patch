@@ -1,0 +1,33 @@
+Telegram ends a connection that says nothing for as long as the client itself named. That
+was a little over two minutes, with a sign of life every minute. A phone that sleeps would
+have to wake for each. Telegram's own app for Android names seven minutes for the connection
+that waits for messages (release 11.4.2, sendPing in TMessagesProj/jni/tgnet/ConnectionsManager.cpp),
+and so does this one while nobody looks at the chats. service/src/app.rs wakes the phone every
+four minutes.
+
+--- a/td/mtproto/SessionConnection.h
++++ b/td/mtproto/SessionConnection.h
+@@ -147,19 +147,19 @@
+   }
+ 
+   double read_disconnect_delay() const {
+-    return online_flag_ ? rtt() * 3.5 : 135 + random_delay_;
++    return online_flag_ ? rtt() * 3.5 : 405 + random_delay_;
+   }
+ 
+   double ping_disconnect_delay() const {
+-    return online_flag_ && is_main_ ? rtt() * 2.5 : 135 + random_delay_;
++    return online_flag_ && is_main_ ? rtt() * 2.5 : 405 + random_delay_;
+   }
+ 
+   double ping_may_delay() const {
+-    return online_flag_ ? rtt() * 0.5 : 30 + random_delay_;
++    return online_flag_ ? rtt() * 0.5 : 120 + random_delay_;
+   }
+ 
+   double ping_must_delay() const {
+-    return online_flag_ ? rtt() : 60 + random_delay_;
++    return online_flag_ ? rtt() : 225 + random_delay_;
+   }
+ 
+   double http_max_wait() const {
