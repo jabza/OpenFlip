@@ -84,12 +84,32 @@ As root from a cable console, in this order. Stop at the first that fails.
    `gpu hw init failed` and no IOMMU fault.
 2. `openflip-gpu speed` finds no wrong pixel. It tells what the same picture costs
    the GPU and the processor, and a second later the power says `suspended`.
-3. `openflip-gpu long 600` draws for ten minutes. No picture is wrong or late, and
+3. `openflip-gpu programs` ends with `0 programs failed`. See
+   [how long a program may be](#how-long-a-program-may-be).
+4. `openflip-gpu long 600` draws for ten minutes. No picture is wrong or late, and
    the heat stays under 85 °C. Use the camera meanwhile, and let the phone
    sleep and wake once.
-4. `openflip-web-speed` scrolls a page with and without the GPU.
+5. `openflip-web-speed` scrolls a page with and without the GPU.
    [How to build it](../../../docs/speed.md#measure-it).
-5. Open the browser, Maps and a film.
+6. Open the browser, Maps and a film.
+
+## How long a program may be
+
+Shadows of 3 pixels and larger came out smeared or not at all, and each cost about
+two seconds: the GPU stopped, and the kernel reset it. This GPU holds half as long a
+program in one piece as Mesa assumes, 64 units of four instructions instead of 128.
+[Our patch](../wpe-patches/mesa3d/26.2.8/0002-freedreno-a304-holds-half-as-long-a-program.patch)
+gives it the right number, and it loads longer ones in pieces. On the phone, on 2
+January 2027, in the units of its two programs together:
+
+| The driver's limit | Programs that stopped the GPU or drew nothing |
+| --- | --- |
+| 128, as Mesa has it | Each one tried from 74 to 122 |
+| 96 | Each one tried from 74 to 94 |
+| 64, as it is now | None, up to 242 |
+
+With 64 the browser drew every shadow of [effects.html](../../../tests/web/effects.html)
+like the processor does.
 
 ## RAM experiment
 

@@ -179,6 +179,7 @@ screen and the network.
 | `openflip-web-speed look effects.html FOLDER` | [One effect in each field](../tests/web/effects.html), such as blur, a shadow or a mask: how many pixels the GPU draws otherwise than the processor, alone and with settings that go around parts of its driver. The pictures stay in the folder. About three minutes |
 | `openflip-web-speed look simd.html FOLDER processor` | [Four jobs](../tests/web/simd.html) in WebAssembly without and with SIMD, in milliseconds, as a picture in the folder |
 | `openflip-gpu speed` | The same page's worth of layers, a film's picture and the way back to memory, each by the GPU and by the processor. Part of the browser's folder |
+| `openflip-gpu programs` | Whether the GPU can run programs of all sizes. [One that is too long](../board/nokia-beatles/gpu/README.md#how-long-a-program-may-be) stops it |
 
 Leave the shell running. Stopping it turns a test phone off. Press a key before the
 second run, so that the screen stays lit.

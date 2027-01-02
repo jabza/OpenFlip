@@ -1,0 +1,59 @@
+Subject: [PATCH] freedreno/a3xx: an A304 holds half as long a program
+
+The driver loads programs whole as long as both together have no more than
+128 units of four instructions. On the A304 of the Nokia
+2720 Flip, programs of 72 to 120 units stop the shader processor until the
+kernel's watchdog resets the chip, or draw nothing. Skia's blur for a shadow
+of 3 pixels has 86. Up to 63 work, and so do longer ones, which the driver
+loads in pieces. With 64 as the limit, all lengths draw the right picture,
+and with 96 those of 72 to 92 units still fail.
+
+Tested on the phone with programs that grow in length, registers and
+texture reads, and with the shadows of a page in WebKit. The larger limits led to
+16 resets in that run, and 64 to none.
+
+Upstream: Not sent yet
+
+--- a/src/gallium/drivers/freedreno/a3xx/fd3_program.c
++++ b/src/gallium/drivers/freedreno/a3xx/fd3_program.c
+@@ -110,28 +110,32 @@
+     *
+     * TODO check if these thresholds for BUFFER vs CACHE mode are the
+     *      same for all a3xx or whether we need to consider the gpuid
++    *
++    * a304 holds half as much: with 72 to 120 units in BUFFER mode the
++    * shader processor hangs or draws nothing, and up to 63 work.
+     */
++   const uint32_t half = fd_dev_gpu_id(fp->compiler->dev_id) == 304 ? 64 : 128;
+ 
+-   if ((fpbuffersz + vpbuffersz) > 128) {
+-      if (fpbuffersz < 112) {
++   if ((fpbuffersz + vpbuffersz) > half) {
++      if (fpbuffersz < half - 16) {
+          /* FP:BUFFER   VP:CACHE  */
+          vpbuffer = CACHE;
+-         vpbuffersz = 256 - fpbuffersz;
+-      } else if (vpbuffersz < 112) {
++         vpbuffersz = 2 * half - fpbuffersz;
++      } else if (vpbuffersz < half - 16) {
+          /* FP:CACHE    VP:BUFFER */
+          fpbuffer = CACHE;
+-         fpbuffersz = 256 - vpbuffersz;
++         fpbuffersz = 2 * half - vpbuffersz;
+       } else {
+          /* FP:CACHE    VP:CACHE  */
+          vpbuffer = fpbuffer = CACHE;
+-         vpbuffersz = fpbuffersz = 192;
++         vpbuffersz = fpbuffersz = half + half / 2;
+       }
+    }
+ 
+    if (fpbuffer == BUFFER) {
+-      fsoff = 128 - fpbuffersz;
++      fsoff = half - fpbuffersz;
+    } else {
+-      fsoff = 256 - fpbuffersz;
++      fsoff = 2 * half - fpbuffersz;
+    }
+ 
+    /* seems like vs->constlen + fs->constlen > 256, then CONSTMODE=1 */
