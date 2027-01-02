@@ -102,6 +102,16 @@ const filler = '<p style="height:900px">Text</p>';
   await go('dd');
   await page.evaluate(() => { document.body.innerHTML = document.body.innerHTML.replace(/data-keypad(="")?/g, ''); });
   assert.equal(await go('d'), 'c');
+  // OK still means the same thing, also when it has moved.
+  await load('<div id=box><button id=a>One</button><button id=b>Two</button></div>');
+  await go('dd');
+  await page.evaluate(() => { box.innerHTML = '<p style="height:90px">News</p><button id=a>One</button><button id=b>Two</button>'; });
+  assert.ok(await page.evaluate(() => { const [x, y] = openflip.target().split(' '); return document.elementFromPoint(x, y) === b; }));
+  // On what is another page by now, it starts at the top.
+  await load('<div id=box><p style="height:200px">Code</p><button id=a>Use a number</button></div>');
+  await go('d');
+  await page.evaluate(() => { box.innerHTML = '<button id=b>Country</button><input id=c style="display:block;height:40px"><p style="height:80px"></p><button id=d>Next</button>'; });
+  assert.equal(await go('d'), 'b');
 
   // A field that the page focuses itself is the next starting point.
   await load('<button id=a></button><input id=field style="display:block;height:40px"><button id=b></button>');
