@@ -47,6 +47,8 @@ pub enum Order {
     Signal(Bytes),
     Mute(bool),
     Camera(bool),
+    /// Whether the owner should hear it ring on the other side
+    Rings(bool),
 }
 
 /// That process says

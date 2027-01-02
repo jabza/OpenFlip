@@ -73,7 +73,7 @@ fn main() -> std::process::ExitCode {
     let (heard, fd) = (to.clone(), voice.0.as_raw_fd());
     std::thread::spawn(move || listen(fd, heard));
     sound::choose();
-    let mut desk = Desk { voice, to, signal: None, telegram: None, muted: false, camera: false };
+    let mut desk = Desk { voice, to, signal: None, telegram: None, muted: false, camera: false, rings: None };
     for event in events {
         let went = match event {
             Event::Order(o) => desk.order(o),
@@ -88,10 +88,11 @@ fn main() -> std::process::ExitCode {
 }
 
 /// Each call has one of the two engines.
-struct Desk { voice: Voice, to: mpsc::Sender<Event>, signal: Option<signal::Signal>, telegram: Option<telegram::Telegram>, muted: bool, camera: bool }
+struct Desk { voice: Voice, to: mpsc::Sender<Event>, signal: Option<signal::Signal>, telegram: Option<telegram::Telegram>, muted: bool, camera: bool, rings: Option<sound::Ringing> }
 impl Desk {
     fn order(&mut self, order: Order) -> anyhow::Result<()> {
         match order {
+            Order::Rings(on) => self.rings = on.then(sound::Ringing::start),
             Order::Begin { agreed, little } => {
                 let mut t = telegram::Telegram::new(self.voice.clone(), agreed, little)?;
                 // The owner may have chosen these while it rang.

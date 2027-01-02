@@ -69,7 +69,24 @@ static struct phone_audio audio_of(const struct phone_call *c)
 {
     if (!chats(c)) return phone_audio();
     struct talk_call f = chat_call_now();
-    return (struct phone_audio){ f.route, f.muted };
+    bool head = os_hardware.call_audio == 1 && os_hardware.route == DEVICE_HEADSET;
+    return (struct phone_audio){ head ? ROUTE_HEADSET : f.route, f.muted };
+}
+
+// Leads the sound of a call over the internet to the ear or the loudspeaker. The phone's
+// service does that for its own calls. While it rings here, the ring tone has the loudspeaker.
+static void lead_sound(int64_t now)
+{
+    static int led = DEVICE_UNKNOWN;
+    static int64_t since;
+    struct talk_call f;
+    bool talks = talk_call(&f) && f.state != TALK_RINGS && f.state != TALK_OVER;
+    int to = !talks ? DEVICE_UNKNOWN : f.route == ROUTE_SPEAKER ? DEVICE_SPEAKER : DEVICE_EARPIECE;
+    // The device service began anew, or the phone network had the sound meanwhile.
+    bool lost = talks && os_hardware.call_audio == 0 && now > since + 2000;
+    if ((to == led && !lost) || !os_hardware.connected || !device_chat_audio(os_device, to)) return;
+    led = to;
+    since = now;
 }
 static void hang_up(const struct phone_call *c) { if (chats(c)) talk_hang_up(); else phone_hang_up(c->id); }
 // The phone network can hold a call for another one of its own, but not for those.
@@ -100,6 +117,7 @@ bool calls_tick(int64_t now)
         if (sound) alert_play(sound);
     }
     sounding = sound;
+    lead_sound(now);
     if (n && c->state == CALL_ENDED && over.call != c->id) {
         over.call = c->id;
         over.seconds = c->since ? (int)((now - c->since) / 1000) : 0;

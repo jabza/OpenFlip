@@ -29,6 +29,7 @@ pub struct Call {
     mine: bool, stage: Stage, end: Over, until: Option<Instant>,
     video: bool, camera: bool, muted: bool, speaker: bool, their_camera: bool, their_mute: bool,
     declined: bool,            // by the owner
+    rings: bool,               // The owner hears it ring there.
     began: i64, since: i64,    // ms: on the clock, and on the one that nobody sets
     screens: [Option<OwnedFd>; 2],
 }
@@ -78,14 +79,15 @@ impl App {
             if let Some(mut c) = child { let _ = tokio::time::timeout(Duration::from_secs(3), c.wait()).await; }
         });
         self.call = Some(Call { turn, line, chat, key: key.into(), id, mine, stage: if mine { Stage::Calling } else { Stage::Comes }, end: Over::HungUp, until: None, video, camera: false, muted: false,
-            speaker: video, their_camera: false, their_mute: false, declined: false, began: now_ms(), since: 0, screens: [None, None] });
+            speaker: video, their_camera: false, their_mute: false, declined: false, rings: false, began: now_ms(), since: 0, screens: [None, None] });
         if Net::of(key) == Net::Signal { self.account(Net::Signal).ask(Ask::Call(Calling::Ways)); }
         true
     }
 
     pub(super) fn say_call(&mut self) {
-        let Some(c) = &self.call else { return };
+        let Some(c) = &mut self.call else { return };
         if c.stage == Stage::Comes { return; }
+        if c.rings != (c.stage == Stage::RingsThere) { c.rings = !c.rings; c.order(&Order::Rings(c.rings)); }
         let b = |on: bool| on as u8;
         self.shell.say(&format!("call\n{}\n{}\n{}\n{}\n{}\n{}\n{}\n{}\n{}\n{}\n{}", c.turn as u32, c.chat, c.stage as u8, c.end as u8, b(c.video), b(c.camera), b(c.muted), b(c.their_camera), b(c.their_mute), b(c.speaker), c.since));
     }
@@ -178,7 +180,7 @@ impl App {
         (c.stage, c.end, c.camera, c.their_camera, c.until) = (Stage::Over, why, false, false, Some(Instant::now() + READ));
         let seconds = if c.since > 0 { ((steady_ms() - c.since) / 1000).max(1) } else { 0 };
         let (key, mine, declined) = (c.key.clone(), c.mine, c.declined);
-        let n = New { wid: format!("call/{}", c.id), sender: if mine { String::new() } else { key.clone() }, order: c.began, at: c.began / 1000, kind: Kind::Call, video: c.video, seconds,
+        let n = New { wid: format!("call/{}", c.id), sender: if mine { String::new() } else { key.clone() }, order: c.began, at: c.began / 1000, kind: Kind::Call, video: c.video, seconds, heard: declined,
             state: if mine { State::Sent } else { State::Received }, ..New::default() };
         match Net::of(&key) {
             Net::Signal => self.wrote_call(&key, n, !mine && !declined && seconds == 0)?,

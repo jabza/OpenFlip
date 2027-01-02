@@ -100,8 +100,8 @@ static int set_route(sd_bus_message *m, void *data, sd_bus_error *error)
     int rc = sd_bus_message_read(m, "s", &route);
     if (rc < 0) return rc;
     if (!one_of(route, routes)) return refused(error, "route: speaker, earpiece, headset, bluetooth or off");
-    bool call = !strcmp(sd_bus_message_get_member(m), "CallAudio");
-    return done(m, call ? audio_call(data, route) : audio_route(data, route));
+    const char *what = sd_bus_message_get_member(m);
+    return done(m, !strcmp(what, "CallAudio") ? audio_call(data, route) : !strcmp(what, "ChatAudio") ? audio_chat(data, route) : audio_route(data, route));
 }
 
 static int mic_mute(sd_bus_message *m, void *data, sd_bus_error *error)
@@ -265,6 +265,7 @@ static const sd_bus_vtable table[] = {
     METHOD("SetVolume", "su", "", set_volume),
     METHOD("AudioRoute", "s", "", set_route),
     METHOD("CallAudio", "s", "", set_route),
+    METHOD("ChatAudio", "s", "", set_route),
     METHOD("MicMute", "b", "", mic_mute),
     METHOD("SetRadio", "sb", "", set_radio),
     METHOD("Radio", "sb", "", set_radio),     /* what openflip-phone calls it */

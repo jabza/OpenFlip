@@ -186,6 +186,11 @@ bool device_keypad_light(struct device_client *c, bool on) { return put(c, &fake
 bool device_torch(struct device_client *c, bool on) { return put(c, &fake_device.torch, on); }
 bool device_volume(struct device_client *c, enum device_stream stream, int percent) { return put(c, &fake_device.volume[stream], percent); }
 bool device_call_audio(struct device_client *c, int route) { return put(c, &fake_device.route, route); }
+bool device_chat_audio(struct device_client *c, int route)
+{
+    return put(c, &fake_device.call_audio, route != DEVICE_UNKNOWN) &&
+           put(c, &fake_device.route, fake_device.headset == 1 && route != DEVICE_SPEAKER ? DEVICE_HEADSET : route == DEVICE_UNKNOWN ? DEVICE_SPEAKER : route);
+}
 bool device_mic_mute(struct device_client *c, bool mute) { return put(c, &fake_device.mic_mute, mute); }
 bool device_radio(struct device_client *c, enum device_radio radio, bool on)
 {

@@ -79,7 +79,7 @@ impl Signal {
                 self.video.set_enabled(on);
                 self.status();
             }
-            Order::Begin { .. } | Order::Signal(_) => {}
+            Order::Begin { .. } | Order::Signal(_) | Order::Rings(_) => {}
         }
         Ok(())
     }

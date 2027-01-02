@@ -84,6 +84,7 @@ bool device_torch(struct device_client *, bool on);            /* off by itself 
 bool device_vibrate(struct device_client *, unsigned on_ms, unsigned off_ms, unsigned repeats); /* 0 stops */
 bool device_volume(struct device_client *, enum device_stream, int percent); /* kept */
 bool device_call_audio(struct device_client *, int route);      /* enum device_route, or DEVICE_UNKNOWN to end */
+bool device_chat_audio(struct device_client *, int route);      /* the same for a call over the internet: speaker or earpiece */
 bool device_mic_mute(struct device_client *, bool mute);
 bool device_radio(struct device_client *, enum device_radio, bool on); /* kept */
 bool device_wake_at(struct device_client *, int64_t unix_seconds);     /* 0 clears */

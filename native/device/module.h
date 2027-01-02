@@ -45,6 +45,7 @@ int storage_start(struct device *);   /* storage.c: memory card, free space */
 int audio_start(struct device *);     /* audio.c */
 int audio_route(struct device *, const char *route);  /* media and ring output */
 int audio_call(struct device *, const char *route);   /* "off" ends the voice path */
+int audio_chat(struct device *, const char *route);   /* a call over the internet */
 int audio_mic_mute(struct device *, bool mute);
 int audio_volume(struct device *, const char *stream, int percent);
 

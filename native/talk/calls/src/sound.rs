@@ -1,10 +1,12 @@
-//! The microphone, and the earpiece or the loudspeaker. Which one of those is the
-//! phone service's business.
+//! The microphone, and the earpiece or the loudspeaker. Which one of those plays is the
+//! shell's wish, and openflip-device leads the sound there.
 use ringrtc::webrtc::audio_device_module::{Input, Output, SOUND, Sound};
 use std::ffi::{c_char, c_int, c_long, c_uint, c_ulong, c_void};
 use std::io::{Read, Write};
 use std::path::PathBuf;
 use std::ptr::null_mut;
+use std::sync::Arc;
+use std::sync::atomic::{AtomicBool, Ordering::Relaxed};
 use std::time::{Duration, Instant};
 
 #[link(name = "asound")]
@@ -25,11 +27,16 @@ const RATE: u32 = 16000;
 const AHEAD: c_long = RATE as c_long * 50 / 1000;
 const LATENCY: u32 = 160_000;
 
+const PLAY: c_int = 0;
+const RECORD: c_int = 1;
+
 struct Card { pcm: *mut c_void, broke: u32 }
 impl Card {
     fn open(stream: c_int) -> Option<Card> {
         let mut pcm = null_mut();
-        if unsafe { snd_pcm_open(&mut pcm, c"default".as_ptr(), stream, 0) } < 0 { return None; }
+        // See /etc/asound.conf. A PC has only the second.
+        let names: &[&std::ffi::CStr] = if stream == PLAY { &[c"call", c"default"] } else { &[c"default"] };
+        if !names.iter().any(|n| unsafe { snd_pcm_open(&mut pcm, n.as_ptr(), stream, 0) } >= 0) { return None; }
         let card = Card { pcm, broke: 0 };
         const S16: c_int = 2; const INTERLEAVED: c_int = 3;
         (unsafe { snd_pcm_set_params(pcm, S16, INTERLEAVED, 1, RATE, 1, LATENCY) } >= 0).then_some(card)
@@ -74,12 +81,41 @@ impl Output for Card {
 struct Phone;
 impl Sound for Phone {
     fn rate(&self) -> u32 { RATE }
-    fn input(&self) -> Option<Box<dyn Input>> { Card::open(1).map(|c| Box::new(c) as _) }
-    fn output(&self) -> Option<Box<dyn Output>> { Card::open(0).map(|c| Box::new(c) as _) }
+    fn input(&self) -> Option<Box<dyn Input>> { Card::open(RECORD).map(|c| Box::new(c) as _) }
+    fn output(&self) -> Option<Box<dyn Output>> { Card::open(PLAY).map(|c| Box::new(c) as _) }
+}
+
+/// What a caller hears while it rings on the other side. The phone network plays that
+/// by itself, and here nobody else does.
+pub struct Ringing(Arc<AtomicBool>);
+impl Ringing {
+    pub fn start() -> Ringing {
+        let over = Arc::new(AtomicBool::new(std::env::var_os(FILES).is_some()));
+        let ended = over.clone();
+        std::thread::spawn(move || {
+            let mut card = if ended.load(Relaxed) { None } else { Card::open(PLAY) };
+            let (mut at, part) = (0, RATE as usize / 50);
+            while !ended.load(Relaxed) && let Some(c) = &mut card {
+                let samples: Vec<i16> = (at..at + part).map(ringing).collect();
+                if !c.write(&samples) { break; }
+                at += part;
+            }
+        });
+        Ringing(over)
+    }
+}
+impl Drop for Ringing { fn drop(&mut self) { self.0.store(true, Relaxed); } }
+/// 425 Hz for a second, then four without, as in most countries. It begins and ends softly.
+fn ringing(at: usize) -> i16 {
+    let (at, edge, second) = (at % (RATE as usize * 5), RATE as usize / 100, RATE as usize);
+    if at >= second { return 0; }
+    let loud = at.min(second - at).min(edge) as f32 / edge as f32;
+    ((at as f32 * 425.0 * std::f32::consts::TAU / RATE as f32).sin() * 3000.0 * loud) as i16
 }
 
 /// For tests: files in place of a card, at the speed of sound
 struct Files(PathBuf);
+const FILES: &str = "OPENFLIP_CALLS_SOUND";
 struct Tape { file: std::fs::File, next: Instant }
 impl Tape { fn wait(&mut self) { self.next += Duration::from_millis(10); std::thread::sleep(self.next.saturating_duration_since(Instant::now())); } }
 impl Input for Tape {
@@ -103,5 +139,5 @@ impl Sound for Files {
 }
 
 pub fn choose() {
-    let _ = SOUND.set(match std::env::var_os("OPENFLIP_CALLS_SOUND") { Some(dir) => Box::new(Files(dir.into())), None => Box::new(Phone) });
+    let _ = SOUND.set(match std::env::var_os(FILES) { Some(dir) => Box::new(Files(dir.into())), None => Box::new(Phone) });
 }

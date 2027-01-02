@@ -21,6 +21,7 @@ BREAK = {
     "the last of a ring tone follows to the ear": ("if (answered) drain();", ""),
     "the old output stays on": ("set_all(all_off);", ""),
     "media goes on under a call": ("call ? 0 : soft(DEVICE_MEDIA, SOFT_MAX)", "soft(DEVICE_MEDIA, SOFT_MAX)"),
+    "a call over the internet sounds after its end": ("if (!call || !audio.chat) control(CALL_CONTROL, NULL, 0);", ""),
     "a ring is loud at the ear": ("output == DEVICE_SPEAKER ? RING_IN_CALL : RING_AT_EAR", "RING_IN_CALL"),
     "the microphone opens while muted": ("if (!audio.muted) control", "control"),
     "the earpiece is too loud": ("[DEVICE_EARPIECE] = {70, 54, 84}", "[DEVICE_EARPIECE] = {72, 54, 84}"),
@@ -75,15 +76,15 @@ class AudioTest(unittest.TestCase):
         out = subprocess.run([self.tmp / "names"], capture_output=True, text=True, check=True,
                              env=dict(os.environ, ALSA_CONFIG_PATH=f"/usr/share/alsa/alsa.conf:{CONF}"))
         self.assertEqual(out.stderr, "")
-        self.assertLessEqual({"default", "ring"}, set(out.stdout.split()))
+        self.assertLessEqual({"default", "ring", "call"}, set(out.stdout.split()))
 
         source, conf = AUDIO.read_text(), CONF.read_text()
         controls = re.findall(r'control \{ name "([^"]+)" card (\w+) \}', conf)
-        self.assertEqual(controls, [(re.search(rf'#define {name}_CONTROL "(.*)"', source)[1], "msm8916") for name in ("MEDIA", "RING")])
+        self.assertEqual(controls, [(re.search(rf'#define {name}_CONTROL "(.*)"', source)[1], "msm8916") for name in ("MEDIA", "RING", "CALL")])
         low, high = (int(n) for n in re.search(r"LOW = (-\d+), HIGH = (-\d+)", source).groups())
-        self.assertEqual([float(n) * 100 for n in re.findall(r"m(?:in|ax)_dB (\S+)", conf)], [low, high] * 2)
+        self.assertEqual([float(n) * 100 for n in re.findall(r"m(?:in|ax)_dB (\S+)", conf)], [low, high] * 3)
         top = int(re.search(r"SOFT_MAX = (\d+)", source)[1])
-        self.assertEqual(re.findall(r"resolution (\d+)", conf), [str(top + 1)] * 2)
+        self.assertEqual(re.findall(r"resolution (\d+)", conf), [str(top + 1)] * 3)
         for frames in re.findall(r"(?:period|buffer)_size (\d+)", conf):
             self.assertEqual(int(frames) % 480, 0)  # q6asm-dai refuses anything else
         self.assertEqual(len(set(re.findall(r"ipc_key (\d+)", conf))), 2)

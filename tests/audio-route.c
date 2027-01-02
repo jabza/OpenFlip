@@ -35,7 +35,8 @@ static void safe(void)
     if (head) assert(rx1 <= 80 && rx2 <= 80);
     if (rx3) assert(!ear && !head);
     if (rx1) assert(!spk);
-    if (is_open) assert(!value(MEDIA_CONTROL));
+    if (is_open) assert(!value(MEDIA_CONTROL) && !value(CALL_CONTROL));
+    if (value(CALL_CONTROL)) assert(!value(MEDIA_CONTROL));
 }
 
 static int control(const char *name, const char *item, int number)
@@ -203,6 +204,26 @@ int main(void)
     plug(true, true);
     assert(!audio_call(&d, "bluetooth") && state("route") == DEVICE_HEADSET && !audio_call(&d, "off"));
     plug(false, false);
+
+    /* A call over the internet: the same outputs and volumes, without the modem. */
+    opened = 0;
+    assert(!audio_chat(&d, "earpiece") && state("route") == DEVICE_EARPIECE && state("call_audio") == 1);
+    assert(value(CALL_CONTROL) == 255 && !value(MEDIA_CONTROL) && value(RING_CONTROL) == RING_AT_EAR);
+    assert(value("RX1 Digital Volume") == 54 && !audio_volume(&d, "call", 100) && value("RX1 Digital Volume") == 84);
+    assert(!audio_chat(&d, "speaker") && state("route") == DEVICE_SPEAKER && is("RX3 MIX1 INP2", "ZERO") && value("RX3 Digital Volume") == 84);
+    assert(!audio_volume(&d, "call", 50));
+    plug(true, true);
+    assert(state("route") == DEVICE_HEADSET && !audio_chat(&d, "speaker") && !audio_chat(&d, "earpiece") && state("route") == DEVICE_HEADSET);
+    plug(false, false);
+    assert(state("route") == DEVICE_EARPIECE && audio_chat(&d, "headset") == -EINVAL);
+    assert(!audio_call(&d, "off") && state("call_audio") == 1); /* not its own */
+    assert(!audio_chat(&d, "off") && !value(CALL_CONTROL) && !opened && !audio_chat(&d, "off"));
+    on_speaker();
+    /* The phone network goes first, and keeps its place. */
+    assert(!audio_chat(&d, "speaker") && !audio_call(&d, "earpiece") && is_open && !value(CALL_CONTROL));
+    assert(audio_chat(&d, "earpiece") == -EBUSY && !audio_chat(&d, "off") && is_open);
+    assert(!audio_call(&d, "off") && !audio_volume(&d, "call", 0));
+    on_speaker();
 
     /* The modem refuses: the error is passed on and media comes back. */
     voice_result = -ETIMEDOUT;
