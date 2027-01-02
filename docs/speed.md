@@ -22,6 +22,7 @@ Run [openflip-speed](#measure-it) before and after a change.
 | Programs, libraries and the kernel | In the processor's compact format, Thumb-2, and the libraries with NEON ([below](#smaller-programs)) | Buildroot and Linux take the format with 4 bytes for every instruction by default, and Buildroot leaves NEON out |
 | Secure connections | Certificates read once, early and from one file, and ChaCha20 before AES ([below](#secure-connections)) | The first page waited for 121 certificates, which were taken apart twice |
 | Browser | Compiled with clang for speed ([why](../webkit/README.md#the-compiler)) | 1.3 to 5.3 times fewer instructions to draw the same picture |
+| The same | clang also knows from real pages what WebKit does most ([how](https://github.com/jabza/webkit-wpe-arm32/blob/main/arm32/docs/BROWSING.md)) | A long article takes 10% fewer instructions, a map 9%, and 9 MiB less of WebKit is in memory |
 | Browser's pictures | Drawn by the GPU, if it passes its [check](../board/nokia-beatles/gpu/README.md#in-the-browser) | Up to 100 times fewer instructions for photos and gradients, about half for text |
 | Camera | Runs without stops, and the kernel makes the 240 x 320 view itself ([below](#the-camera)) | It was stopped and started for every picture |
 | QR reader | On the second core, a quarter of the pixels first | The view goes on meanwhile |
