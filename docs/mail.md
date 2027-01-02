@@ -1,6 +1,6 @@
 # Mail and calendars
 
-[OpenFlip](../README.md) · [Phone service](phone-service.md) · [Pictures and PDF files](media.md) · [Interface](interface-design.md)
+[OpenFlip](../README.md) · [Phone service](phone-service.md) · [Files](media.md) · [Interface](interface-design.md)
 
 Mail in Tools reads, answers and sends mail. Calendar shows and changes the same account's events beside the phone's own. Google works with both, and any other provider with mail alone. Outlook is prepared but [needs something first](#outlook).
 
@@ -26,7 +26,7 @@ Google shows the password once, and it can be taken back there at any time witho
 | A mail | Archive, or Back outside the inbox | Open the file or the invitation, else Reply | Forward, Links, Spam, Delete and more |
 | Writing | Back keeps it in Drafts | Change, or Send on the last row | Delete |
 
-- Pictures and PDF files open in [Gallery and PDF](media.md), which can save them. Any other file can only be saved.
+- Every file opens in [Files](media.md), which can save it, also one of a kind that it doesn't know. A new mail can take any file of the phone along.
 - New mail shows a notice. Accounts has the choice of no notice or one with a sound, and how often the phone looks: every 30 minutes unless changed.
 - A mail is shown as text. Pictures inside it aren't fetched, so the sender doesn't learn that it was read. Links are in the right menu with the site that each one really leads to.
 - Accept, Maybe and Decline answer an invitation, and it then is in Calendar.

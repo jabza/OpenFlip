@@ -71,7 +71,7 @@ msgstr "%d neu"
 msgid "%d new mails"
 msgstr "%d neue Mails"
 
-#: tools/gallery.c tools/pdf.c
+#: tools/files-page.c tools/files-picture.c
 msgid "%d of %d"
 msgstr "%d von %d"
 
@@ -132,7 +132,7 @@ msgstr "+1 Min."
 msgid "-1 min"
 msgstr "-1 Min."
 
-#: settings-ui.c tools/calculator.c tools/places.c
+#: media/view.c settings-ui.c tools/calculator.c tools/places.c
 msgctxt "decimal point"
 msgid "."
 msgstr ","
@@ -318,6 +318,10 @@ msgstr "Wecker"
 msgid "All day"
 msgstr "Ganztägig"
 
+#: tools/files-list.c
+msgid "All files"
+msgstr "Alle Dateien"
+
 #: tools/hue.c
 msgid "All lights"
 msgstr "Alle Lampen"
@@ -367,6 +371,10 @@ msgstr "Arcade"
 #: tools/mail.c
 msgid "Archive"
 msgstr "Archiv"
+
+#: tools/files-list.c
+msgid "Archives"
+msgstr "Archive"
 
 #: tools/mail.c
 msgctxt "folder"
@@ -429,7 +437,7 @@ msgstr "Automatisch"
 msgid "Azores"
 msgstr "Azoren"
 
-#: bluetooth.c guide.c networks.c notices.c os.c settings-ui.c tools/alarms.c tools/calculator.c tools/calendar.c tools/contacts.c tools/dialler.c tools/gallery.c tools/hue.c tools/lookup.c tools/mail-accounts.c tools/mail-write.c tools/mail.c tools/messages.c tools/pdf.c tools/places.c tools/recents.c tools/timer.c vpn.c web/app.c
+#: bluetooth.c guide.c networks.c notices.c os.c settings-ui.c tools/alarms.c tools/calculator.c tools/calendar.c tools/contacts.c tools/dialler.c tools/files-list.c tools/files-page.c tools/files.c tools/hue.c tools/lookup.c tools/mail-accounts.c tools/mail-write.c tools/mail.c tools/messages.c tools/places.c tools/recents.c tools/timer.c vpn.c web/app.c
 msgid "Back"
 msgstr "Zurück"
 
@@ -613,6 +621,10 @@ msgstr "Nicht durch 0 teilbar"
 msgid "Can't join this kind of network"
 msgstr "Diese Art von WLAN wird nicht unterstützt"
 
+#: tools/files.c
+msgid "Can't open this file"
+msgstr "Datei geht nicht auf"
+
 #: web/app.c
 msgid "Can't reach the site"
 msgstr "Seite nicht erreichbar"
@@ -633,11 +645,7 @@ msgstr "Suche nicht möglich"
 msgid "Can't show this"
 msgstr "Nicht darstellbar"
 
-#: tools/viewer.c
-msgid "Can't show this page"
-msgstr "Seite nicht darstellbar"
-
-#: tools/viewer.c
+#: tools/files.c
 msgid "Can't show this picture"
 msgstr "Bild nicht darstellbar"
 
@@ -649,7 +657,7 @@ msgstr "Standort unbekannt"
 msgid "Canary Islands"
 msgstr "Kanaren"
 
-#: networks.c os.c settings-ui.c tools/alarms.c tools/calendar.c tools/contacts.c tools/hue.c tools/mail-accounts.c tools/pdf.c web/app.c
+#: networks.c os.c settings-ui.c tools/alarms.c tools/calendar.c tools/contacts.c tools/files-page.c tools/hue.c tools/mail-accounts.c web/app.c
 msgid "Cancel"
 msgstr "Abbrechen"
 
@@ -749,7 +757,7 @@ msgstr ""
 msgid "Chip"
 msgstr "Chip"
 
-#: guide.c os.c settings-ui.c tools/calendar.c tools/contacts.c tools/gallery.c tools/hue.c tools/lookup.c tools/mail-accounts.c tools/mail-write.c tools/mail.c tools/messages.c tools/places.c tools/recents.c web/app.c
+#: guide.c os.c settings-ui.c tools/calendar.c tools/contacts.c tools/files-list.c tools/files.c tools/hue.c tools/lookup.c tools/mail-accounts.c tools/mail-write.c tools/mail.c tools/messages.c tools/places.c tools/recents.c web/app.c
 msgid "Choose"
 msgstr "Wählen"
 
@@ -853,7 +861,7 @@ msgstr "Kühl"
 msgid "Copenhagen"
 msgstr "Kopenhagen"
 
-#: tools/mail.c tools/viewer.c
+#: tools/files.c
 msgid "Couldn't save it"
 msgstr "Nicht gespeichert"
 
@@ -889,7 +897,7 @@ msgstr "Ablehnen"
 msgid "Declined"
 msgstr "Abgelehnt"
 
-#: tools/alarms.c tools/calendar.c tools/contacts.c tools/gallery.c tools/mail-write.c tools/mail.c tools/messages.c tools/pdf.c tools/recents.c web/app.c
+#: tools/alarms.c tools/calendar.c tools/contacts.c tools/files.c tools/mail-write.c tools/mail.c tools/messages.c tools/recents.c web/app.c
 msgid "Delete"
 msgstr "Löschen"
 
@@ -937,7 +945,7 @@ msgstr "Diesen Entwurf löschen?"
 msgid "Delete this event?"
 msgstr "Termin löschen?"
 
-#: tools/pdf.c
+#: tools/files.c
 msgid "Delete this file?"
 msgstr "Datei löschen?"
 
@@ -948,10 +956,6 @@ msgstr "Diese Mail endgültig löschen?"
 #: tools/messages.c
 msgid "Delete this message?"
 msgstr "Nachricht löschen?"
-
-#: tools/gallery.c
-msgid "Delete this picture?"
-msgstr "Bild löschen?"
 
 #: tools/mail.c
 msgid "Deleted"
@@ -976,6 +980,10 @@ msgstr "Trennen"
 #: settings-ui.c
 msgid "Display"
 msgstr "Anzeige"
+
+#: tools/files-list.c
+msgid "Documents"
+msgstr "Dokumente"
 
 #: tools/mail-accounts.c
 msgid "Don't tell me"
@@ -1048,6 +1056,10 @@ msgstr "Notrufe gehen."
 #: tools/dialler.c
 msgid "Emergency number"
 msgstr "Notrufnummer"
+
+#: tools/files-page.c
+msgid "Empty"
+msgstr "Leer"
 
 #: calls.c
 msgid "Ended"
@@ -1149,6 +1161,14 @@ msgstr "Feb"
 msgid "Fiji"
 msgstr "Fidschi"
 
+#: tools/files.c
+msgid "Files"
+msgstr "Dateien"
+
+#: tools/files.c
+msgid "Files unavailable"
+msgstr "Dateien nicht verfügbar"
+
 #: tools/lookup.c web/tools.json
 msgid "Find a place"
 msgstr "Ort suchen"
@@ -1239,10 +1259,6 @@ msgstr "Von"
 #: web/app.c
 msgid "Full screen"
 msgstr "Vollbild"
-
-#: tools/gallery.c
-msgid "Gallery"
-msgstr "Galerie"
 
 #: update/label.c
 msgid "Get %.18s"
@@ -1429,9 +1445,9 @@ msgstr "Das dauert etwa eine Minute. Startet die neue Version nicht, kommt die a
 msgid "It takes about half a minute."
 msgstr "Das dauert etwa eine halbe Minute."
 
-#: tools/viewer.c
-msgid "It's damaged or of a kind that the phone doesn't know."
-msgstr "Die Datei ist beschädigt, oder das Telefon kennt diese Art nicht."
+#: tools/files.c
+msgid "It's damaged or locked."
+msgstr "Sie ist beschädigt oder gesperrt."
 
 #: tools/mail.c
 msgid "It's in your calendar."
@@ -1932,6 +1948,10 @@ msgstr "Noch keine Kontakte"
 msgid "No events"
 msgstr "Keine Termine"
 
+#: tools/files-list.c
+msgid "No files"
+msgstr "Keine Dateien"
+
 #: tools/dialler.c
 msgid "No IMEI available here"
 msgstr "Keine IMEI verfügbar"
@@ -1964,15 +1984,11 @@ msgstr "Kein Platz mehr"
 msgid "No network. Try again later."
 msgstr "Kein Netz. Versuch es später noch einmal."
 
-#: tools/pdf.c
-msgid "No PDF files"
-msgstr "Keine PDF-Dateien"
-
-#: tools/gallery.c
+#: tools/files-list.c
 msgid "No pictures"
 msgstr "Keine Bilder"
 
-#: tools/viewer.c
+#: tools/files.c
 msgid "No room on the phone"
 msgstr "Kein Platz auf dem Telefon"
 
@@ -2008,7 +2024,7 @@ msgstr "Dieses Datum gibt es nicht"
 msgid "No such time"
 msgstr "Diese Uhrzeit gibt es nicht"
 
-#: tools/pdf.c
+#: tools/files-page.c
 msgid "No text on this page"
 msgstr "Kein Text auf dieser Seite"
 
@@ -2204,7 +2220,7 @@ msgctxt "light"
 msgid "On"
 msgstr "An"
 
-#: notices.c os.c settings-ui.c tools/alarms.c tools/calendar.c tools/contacts.c tools/gallery.c tools/mail-accounts.c tools/mail.c tools/messages.c tools/pdf.c tools/recents.c web/app.c
+#: notices.c os.c settings-ui.c tools/alarms.c tools/calendar.c tools/contacts.c tools/files-page.c tools/mail-accounts.c tools/mail.c tools/messages.c tools/recents.c web/app.c
 msgid "Open"
 msgstr "Öffnen"
 
@@ -2224,7 +2240,7 @@ msgstr "Website öffnen"
 msgid "OpenFlip needs WPA2 Wi-Fi"
 msgstr "OpenFlip braucht WPA2-WLAN"
 
-#: tools/gallery.c tools/pdf.c
+#: tools/files-page.c tools/files-picture.c
 msgid "Opening"
 msgstr "Wird geöffnet"
 
@@ -2301,7 +2317,7 @@ msgstr "Outlook geht noch nicht"
 msgid "Outside clock"
 msgstr "Uhr außen"
 
-#: tools/pdf.c
+#: tools/files-page.c
 msgid "Page"
 msgstr "Seite"
 
@@ -2329,7 +2345,7 @@ msgstr "Koppelt"
 msgid "Paris"
 msgstr ""
 
-#: settings-ui.c tools/mail-accounts.c tools/pdf.c
+#: settings-ui.c tools/files-page.c tools/mail-accounts.c
 msgid "Password"
 msgstr "Passwort"
 
@@ -2340,14 +2356,6 @@ msgstr "Pause"
 #: tools/timer.c
 msgid "Paused"
 msgstr "Pause"
-
-#: tools/pdf.c
-msgid "PDF"
-msgstr "PDF"
-
-#: tools/viewer.c
-msgid "PDF unavailable"
-msgstr "PDF nicht verfügbar"
 
 #: tools/calculator.c
 msgid "percent"
@@ -2385,9 +2393,9 @@ msgstr "Bildnachricht"
 msgid "Picture message, can't be shown"
 msgstr "Bildnachricht, kann nicht gezeigt werden"
 
-#: tools/viewer.c
-msgid "Pictures unavailable"
-msgstr "Bilder nicht verfügbar"
+#: tools/files-list.c
+msgid "Pictures"
+msgstr "Bilder"
 
 #: settings-ui.c
 msgid "PIN removed"
@@ -2554,7 +2562,7 @@ msgstr "Reset"
 msgid "Restart"
 msgstr "Neustart"
 
-#: tools/viewer.c
+#: tools/files.c
 msgid "Restart the phone and try again."
 msgstr "Starte das Telefon neu und versuche es noch einmal."
 
@@ -2662,7 +2670,7 @@ msgstr "Sa-So"
 msgid "Saturday"
 msgstr "Samstag"
 
-#: settings-ui.c tools/alarms.c tools/calendar.c tools/contacts.c tools/hue.c tools/viewer.c
+#: settings-ui.c tools/alarms.c tools/calendar.c tools/contacts.c tools/hue.c
 msgid "Save"
 msgstr "Speichern"
 
@@ -2670,7 +2678,7 @@ msgstr "Speichern"
 msgid "Saved"
 msgstr "Gespeichert"
 
-#: tools/viewer.c
+#: tools/files.c
 msgid "Saved on the phone"
 msgstr "Auf dem Telefon gespeichert"
 
@@ -2679,7 +2687,7 @@ msgctxt "contact"
 msgid "Save"
 msgstr "Speichern"
 
-#: tools/viewer.c
+#: tools/files.c
 msgid "Saving"
 msgstr "Wird gespeichert"
 
@@ -2727,7 +2735,7 @@ msgstr "Suche, Adresse"
 msgid "Search videos"
 msgstr "Videos suchen"
 
-#: networks.c settings-ui.c tools/gallery.c tools/lookup.c tools/pdf.c
+#: networks.c settings-ui.c tools/files-list.c tools/lookup.c
 msgid "Searching"
 msgstr "Sucht"
 
@@ -2742,6 +2750,10 @@ msgstr "Wählen"
 #: tools/mail-write.c tools/messages.c
 msgid "Send"
 msgstr "Senden"
+
+#: tools/files.c
+msgid "Send by mail"
+msgstr "Per Mail senden"
 
 #: tools/mail-write.c tools/messages-thread.c tools/messages.c
 msgid "Sending"
@@ -2819,6 +2831,10 @@ msgstr "Standort teilen?"
 #: tones.c
 msgid "Short-short-long"
 msgstr "Kurz-kurz-lang"
+
+#: tools/files-list.c
+msgid "Show"
+msgstr "Anzeigen"
 
 #: tools/mail-accounts.c
 msgid "Show a notice"
@@ -3080,7 +3096,7 @@ msgstr "Teheran"
 msgid "Ten lights is the most"
 msgstr "Mehr als zehn gehen nicht"
 
-#: tools/pdf.c
+#: tools/files-page.c
 msgid "Text"
 msgstr "Text"
 
@@ -3133,7 +3149,7 @@ msgstr "Der Code ist zu alt"
 msgid "The file didn't come. Try again."
 msgstr "Die Datei kam nicht an. Versuch es noch einmal."
 
-#: tools/viewer.c
+#: tools/files.c
 msgid "The file is gone"
 msgstr "Die Datei ist weg"
 
@@ -3165,13 +3181,13 @@ msgstr "Seite abgestürzt"
 msgid "The phone can't read this file"
 msgstr "Das Handy kann diese Datei nicht lesen"
 
-#: tools/mail.c
-msgid "The phone can't show this file"
-msgstr "Das Telefon kann diese Datei nicht zeigen"
-
 #: vpn.c
 msgid "The phone can't use this file"
 msgstr "Das Handy kann diese Datei nicht benutzen"
+
+#: tools/files.c
+msgid "The phone doesn't know this kind of file."
+msgstr "Das Telefon kennt diese Art von Datei nicht."
 
 #: web/app.c
 msgid "The phone has nothing that opens this kind of file."
@@ -3265,7 +3281,7 @@ msgstr "Dieser Anruf kam ohne Nummer."
 msgid "This can't be called. It isn't a phone number."
 msgstr "Das lässt sich nicht anrufen. Es ist keine Telefonnummer."
 
-#: tools/gallery.c tools/recents.c
+#: tools/recents.c
 msgid "This can't be undone."
 msgstr "Das ist endgültig."
 
@@ -3373,7 +3389,7 @@ msgstr "Morgen"
 msgid "Too large"
 msgstr "Zu groß"
 
-#: tools/viewer.c
+#: tools/files.c
 msgid "Too large for the phone"
 msgstr "Zu groß für das Telefon"
 
@@ -3448,7 +3464,7 @@ msgstr "Di"
 msgid "Tuesday"
 msgstr "Dienstag"
 
-#: tools/gallery.c
+#: tools/files-picture.c
 msgid "Turn"
 msgstr "Drehen"
 
@@ -3709,7 +3725,7 @@ msgstr "An diese Adresse schreiben"
 msgid "Write to this number"
 msgstr "An diese Nummer schreiben"
 
-#: networks.c tools/mail-accounts.c tools/pdf.c
+#: networks.c tools/files-page.c tools/mail-accounts.c
 msgid "Wrong password"
 msgstr "Passwort falsch"
 
@@ -3769,11 +3785,11 @@ msgstr "Deine Fahrten"
 msgid "YouTube"
 msgstr ""
 
-#: tools/gallery.c
+#: tools/files-picture.c
 msgid "Zoom in"
 msgstr "Größer"
 
-#: tools/gallery.c
+#: tools/files-picture.c
 msgid "Zoom out"
 msgstr "Kleiner"
 

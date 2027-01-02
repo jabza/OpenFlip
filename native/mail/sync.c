@@ -821,7 +821,15 @@ static const char *type_of(const char *name)
 {
     static const struct { const char *end, *type; } known[] = {
         { ".jpg", "image/jpeg" }, { ".jpeg", "image/jpeg" }, { ".png", "image/png" }, { ".gif", "image/gif" }, { ".webp", "image/webp" },
-        { ".pdf", "application/pdf" }, { ".txt", "text/plain" }, { ".bmp", "image/bmp" }, { ".tif", "image/tiff" }, { ".tiff", "image/tiff" }
+        { ".pdf", "application/pdf" }, { ".txt", "text/plain" }, { ".bmp", "image/bmp" }, { ".tif", "image/tiff" }, { ".tiff", "image/tiff" },
+        { ".docx", "application/vnd.openxmlformats-officedocument.wordprocessingml.document" },
+        { ".xlsx", "application/vnd.openxmlformats-officedocument.spreadsheetml.sheet" },
+        { ".pptx", "application/vnd.openxmlformats-officedocument.presentationml.presentation" },
+        { ".doc", "application/msword" }, { ".xls", "application/vnd.ms-excel" }, { ".ppt", "application/vnd.ms-powerpoint" },
+        { ".odt", "application/vnd.oasis.opendocument.text" }, { ".ods", "application/vnd.oasis.opendocument.spreadsheet" },
+        { ".odp", "application/vnd.oasis.opendocument.presentation" }, { ".rtf", "application/rtf" },
+        { ".epub", "application/epub+zip" }, { ".zip", "application/zip" }, { ".csv", "text/csv" },
+        { ".vcf", "text/vcard" }, { ".ics", "text/calendar" }
     };
     const char *dot = strrchr(name, '.');
     for (size_t i = 0; dot && i < sizeof known / sizeof *known; ++i) if (!strcasecmp(dot, known[i].end)) return known[i].type;

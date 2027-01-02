@@ -287,7 +287,7 @@ static enum app_action form_key(enum handset_key k, int64_t now)
             if (from[i].id == draft.account) { draft.account = from[(i + 1) % senders].id; break; }
     } else if (row == SUBJECT) edit(TITLE);
     else if (row == WORDS) edit(TEXT);
-    else if (row == ATTACHED) media_pick(chosen_file);
+    else if (row == ATTACHED) media_pick_file(chosen_file);
     else return send(now);
     return APP_DRAW;
 }
