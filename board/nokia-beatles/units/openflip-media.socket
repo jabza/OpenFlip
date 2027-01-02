@@ -1,14 +1,14 @@
-# Files asks here for a picture or a page. See docs/media.md.
+# Files asks here for pictures, pages and what plays. See docs/media.md.
 [Unit]
-Description=OpenFlip pictures and PDF pages socket
+Description=OpenFlip files socket
 
 [Socket]
 ListenSequentialPacket=/run/openflip-media.sock
 SocketMode=0600
 Accept=yes
-# The last one may still be ending when the next one is asked for.
-MaxConnections=2
-Backlog=2
+# One shows a file while another one plays. The last ones may still be ending.
+MaxConnections=4
+Backlog=4
 RemoveOnStop=yes
 
 [Install]

@@ -229,7 +229,7 @@ static gboolean decode(GstBuffer *stream, struct decoded *d)
 {
     GstElement *p = start(
         "appsrc name=source format=bytes ! video/webm ! matroskademux name=d "
-        "d.video_0 ! queue ! vp8dec threads=1 ! appsink name=video sync=false wait-on-eos=false "
+        "d.video_0 ! queue ! avdec_vp8 max-threads=1 ! appsink name=video sync=false wait-on-eos=false "
         "d.audio_0 ! queue ! opusdec ! appsink name=audio sync=false wait-on-eos=false");
     if (!p) {
         gst_buffer_unref(stream);

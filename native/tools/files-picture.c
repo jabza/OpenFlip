@@ -122,7 +122,8 @@ int64_t files_picture_next(int64_t now)
     // A name can say what it likes.
     const struct media_view *v = seen();
     if (v && !v->busy && v->form != MEDIA_AS_PICTURE) {
-        files_to_page(part.path, now);
+        if (v->form >= MEDIA_AS_SOUND) files_to_player(part.path, false, now);
+        else files_to_page(part.path, now);
         return now;
     }
     int64_t due = files_note_next(now);

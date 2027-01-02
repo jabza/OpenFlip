@@ -9,6 +9,7 @@
  * It changes the processor's lowest speed, the light, the bus speed and how the
  * camera works for a moment and puts them back, also after Ctrl-C. It writes no file. */
 #define _GNU_SOURCE
+#define _FILE_OFFSET_BITS 64    // The storage has more than 2 GB.
 #include <drm/drm.h>
 #include <drm/drm_mode.h>
 #include <errno.h>
@@ -225,6 +226,41 @@ static void compressed(void)
 
 /* ---- storage ---- */
 
+/* The storage by itself, without unpacking. In a RAM test the system's files lie in
+ * memory, so reading those says nothing about it. What's read isn't looked at. */
+static void chip(void)
+{
+    int fd = open("/dev/mmcblk0", O_RDONLY | O_DIRECT | O_CLOEXEC);
+    off_t end = fd < 0 ? 0 : lseek(fd, 0, SEEK_END);
+    void *buffer = NULL;
+    if (end < (off_t)(512u * MIB) || posix_memalign(&buffer, 4096, MIB)) {
+        printf("%-24s can't be read: %s\n", "storage itself", strerror(errno));
+        goto out;
+    }
+    static const struct { const char *name; size_t bytes; int times; } way[] = {
+        {"1 MiB at a time", MIB, 48}, {"128 KiB at a time", 128 << 10, 160}, {"64 KiB here and there", 64 << 10, 200}, {"4 KiB here and there", 4096, 300},
+    };
+    uint32_t at = 1;
+    for (size_t w = 0; w < sizeof way / sizeof *way; ++w) {
+        bool row = w < 2;
+        off_t from = end / 4 + (off_t)w * 64 * MIB;      /* not the same place twice: it has a cache */
+        double start = now();
+        size_t done = 0;
+        for (int i = 0; i < way[w].times; ++i) {
+            at = at * 1103515245u + 12345u;
+            off_t place = row ? from + (off_t)i * (off_t)way[w].bytes : (off_t)(at >> 2) * 4096 % (end - (off_t)MIB);
+            ssize_t n = pread(fd, buffer, way[w].bytes, place);
+            if (n <= 0) break;
+            done += (size_t)n;
+        }
+        double took = now() - start;
+        printf("storage itself, %-22s %.1f MiB/s, %.2f ms each\n", way[w].name, (double)done / MIB * 1e3 / took, took / way[w].times);
+    }
+out:
+    free(buffer);
+    if (fd >= 0) close(fd);
+}
+
 static void storage(const char *path)
 {
     glob_t found = {0};
@@ -232,7 +268,7 @@ static void storage(const char *path)
     int fd = path ? open(path, O_RDONLY | O_CLOEXEC) : -1;
     struct stat s;
     if (fd < 0 || fstat(fd, &s) || s.st_size < (off_t)MIB) {
-        printf("%-24s no large file to read\n", "storage");
+        printf("%-24s no large file to read\n", "files");
         goto out;
     }
     static unsigned char buffer[128 * 1024];
@@ -240,7 +276,7 @@ static void storage(const char *path)
     posix_fadvise(fd, 0, 0, POSIX_FADV_DONTNEED);
     double start = now();
     for (ssize_t n; done < size && (n = read(fd, buffer, sizeof buffer)) > 0;) done += (size_t)n;
-    printf("%-24s %.1f MiB/s\n", "storage, in a row", (double)done / MIB * 1e3 / (now() - start));
+    printf("%-24s %.1f MiB/s\n", "files, in a row", (double)done / MIB * 1e3 / (now() - start));
     posix_fadvise(fd, 0, 0, POSIX_FADV_DONTNEED);
     posix_fadvise(fd, 0, 0, POSIX_FADV_RANDOM);
     uint32_t pages = (uint32_t)(size / 4096), at = 1;
@@ -249,7 +285,7 @@ static void storage(const char *path)
         at = (at * 40503u + 7919u) % pages;
         if (pread(fd, buffer, 4096, (off_t)at * 4096) != 4096) break;
     }
-    printf("%-24s %.1f ms\n", "storage, one random read", (now() - start) / 200);
+    printf("%-24s %.1f ms\n", "files, one random read", (now() - start) / 200);
 out:
     if (fd >= 0) close(fd);
     globfree(&found);
@@ -522,5 +558,6 @@ int main(int argc, char **argv)
     if (!stop) memory();
     if (!stop) compressed();
     if (!stop) storage(argc > 1 ? argv[1] : NULL);
+    if (!stop) chip();
     return 0;
 }

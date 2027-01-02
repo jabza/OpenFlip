@@ -5,7 +5,10 @@ ConditionPathExists=/usr/bin/openflip-web-host
 
 [Service]
 Type=oneshot
+EnvironmentFile=-/etc/openflip-web.env
 ExecStart=/usr/libexec/openflip/web-early.sh
+# As root, so that pages can only read its list.
+ExecStartPost=-+/usr/bin/openflip-web-plugins
 CPUSchedulingPolicy=idle
 IOSchedulingClass=idle
 User=ofweb

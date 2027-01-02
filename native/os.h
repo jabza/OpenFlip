@@ -65,6 +65,9 @@ struct web_intent web_intent(const struct phone *s);
 
 void os_init(void);                        // Settings and what follows from them
 const struct phone *os_phone(void);        // For Settings > About
+// What plays in the background: a line on Home and the cover, and whether the phone
+// must not fall asleep meanwhile
+struct running { enum ui_icon icon; char text[200]; bool awake; };
 bool os_awake(void);                       // Something goes on, and the phone must not fall asleep
 bool os_noted(void);                       // a banner or the volume lies over the screen
 void os_torch(bool on);                    // Also ui_status.torch

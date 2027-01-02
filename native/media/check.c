@@ -35,12 +35,13 @@ static long now_us(void)
     return t.tv_sec * 1000000L + t.tv_nsec / 1000;
 }
 
-static bool ask(int line, enum media_what what, int beside, enum media_hint hint, struct media_answer *a)
+static bool ask_this(int line, struct media_ask *q, int beside, struct media_answer *a)
 {
     static uint32_t number;
-    struct media_ask q = { .number = ++number, .what = what, .hint = (uint8_t)hint, .zoom = 1, .w = 240, .h = 320 };
+    q->number = ++number;
+    q->zoom = 1;
     union { struct cmsghdr head; char room[CMSG_SPACE(sizeof(int))]; } extra = {0};
-    struct iovec from = { &q, sizeof q };
+    struct iovec from = { q, sizeof *q };
     struct msghdr packet = { .msg_iov = &from, .msg_iovlen = 1 };
     if (beside >= 0) {
         packet.msg_control = &extra;
@@ -48,11 +49,17 @@ static bool ask(int line, enum media_what what, int beside, enum media_hint hint
         extra.head = (struct cmsghdr){ .cmsg_level = SOL_SOCKET, .cmsg_type = SCM_RIGHTS, .cmsg_len = CMSG_LEN(sizeof(int)) };
         memcpy(CMSG_DATA(&extra.head), &beside, sizeof(int));
     }
-    if (sendmsg(line, &packet, MSG_NOSIGNAL) != (ssize_t)sizeof q) return false;
-    if (what == MEDIA_HELLO) return true;
+    if (sendmsg(line, &packet, MSG_NOSIGNAL) != (ssize_t)sizeof *q) return false;
+    if (q->what == MEDIA_HELLO) return true;
     struct pollfd answer = { .fd = line, .events = POLLIN };
-    return poll(&answer, 1, 20000) == 1 && recv(line, a, sizeof *a, 0) == (ssize_t)sizeof *a && a->number == q.number &&
+    return poll(&answer, 1, 20000) == 1 && recv(line, a, sizeof *a, 0) == (ssize_t)sizeof *a && a->number == q->number &&
         a->result == MEDIA_OK;
+}
+
+static bool ask(int line, enum media_what what, int beside, enum media_hint hint, struct media_answer *a)
+{
+    struct media_ask q = { .what = what, .hint = (uint8_t)hint, .w = 240, .h = 320 };
+    return ask_this(line, &q, beside, a);
 }
 
 // Whether its own kernel holds it to what confine() left. 2 is a filter.
@@ -67,10 +74,44 @@ static bool confined(pid_t child)
     return filtered;
 }
 
+static const char *memory_most(pid_t child)
+{
+    static char most[32];
+    char path[32], text[128];
+    strcpy(most, "?");
+    snprintf(path, sizeof path, "/proc/%d/status", (int)child);
+    FILE *status = fopen(path, "re");
+    while (status && fgets(text, sizeof text, status)) sscanf(text, "VmHWM: %31[^\n]", most);
+    if (status) fclose(status);
+    return most;
+}
+
+// Whether it can keep up with what plays: pictures a second, and seconds of sound a second
+static void try_playing(int line, const struct media_answer *look)
+{
+    enum { PICTURES = 150, TRY_US = 6000000 };
+    struct media_answer a;
+    struct media_ask q = { .what = MEDIA_GO };
+    long began = now_us();
+    int pictures = 0, samples = 0;
+    if (look->sight) {
+        for (q = (struct media_ask){ .what = MEDIA_SEE, .w = 240, .h = 320 }; pictures < PICTURES && now_us() - began < TRY_US; ++pictures, q.x = a.x + 1)
+            if (!ask_this(line, &q, -1, &a) || !a.w) break;
+        printf(", %d x %d, %ld pictures a second", (int)look->width, (int)look->height, pictures * 1000000L / (now_us() - began + 1));
+        q = (struct media_ask){ .what = MEDIA_GO };
+        ask_this(line, &q, -1, &a);
+    }
+    if (!look->sound) return;
+    began = now_us();
+    for (q = (struct media_ask){ .what = MEDIA_HEAR, .slot = 2, .room = 24000 }; now_us() - began < TRY_US / 3 && samples < 48000 * 60; samples += a.text / 4)
+        if (!ask_this(line, &q, -1, &a) || a.text <= 0) break;
+    printf(", sound %ld times as fast", samples * 1000L / 48 / (now_us() - began + 1));
+}
+
 // How long the first page of each file takes here, and how much memory so far at most
 static bool try_files(int line, pid_t child, char **files)
 {
-    static const char *const forms[] = { "picture", "pages", "book", "table", "text", "archive" };
+    static const char *const forms[] = { "picture", "pages", "book", "table", "text", "archive", "sound", "film" };
     bool good = true;
     for (; *files; ++files) {
         struct media_answer a = {0};
@@ -79,14 +120,11 @@ static bool try_files(int line, pid_t child, char **files)
         long began = now_us();
         bool seen = fd >= 0 && ask(line, MEDIA_LOOK, fd, media_hint(*files), &a);
         long first = now_us() - began;
-        char path[32], text[128], most[32] = "?";
-        snprintf(path, sizeof path, "/proc/%d/status", (int)child);
-        FILE *status = fopen(path, "re");
-        while (status && fgets(text, sizeof text, status)) sscanf(text, "VmHWM: %31[^\n]", most);
-        if (status) fclose(status);
         if (fd >= 0) close(fd);
         good &= seen;
-        printf("%-24s %s, %d pages, %ld ms, at most %s\n", name ? name + 1 : *files, !seen ? "FAILED" : a.form < 6 ? forms[a.form] : "?", a.pages, first / 1000, most);
+        printf("%-24s %s, %d pages, %ld ms", name ? name + 1 : *files, !seen ? "FAILED" : a.form < sizeof forms / sizeof *forms ? forms[a.form] : "?", a.pages, first / 1000);
+        if (seen && a.form >= MEDIA_AS_SOUND) try_playing(line, &a);
+        printf(", at most %s\n", memory_most(child));
     }
     return good;
 }
