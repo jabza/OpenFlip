@@ -119,6 +119,7 @@ struct wa_message {
     char from[WA_NAME];       // Empty if it is the owner's own
     char text[WA_TEXT];
     char quote_from[WA_NAME], quote[WA_START]; // What it answers. Empty if nothing.
+    enum wa_type quote_type;
     char reactions[WA_EMOJI]; // Each sign once
     int reacted;              // How many people did
     int seconds;              // Of a sound or video
@@ -131,12 +132,17 @@ bool wa_message(int64_t chat, int back, struct wa_message *out); // 0 is the new
 int wa_message_back(int64_t chat, int64_t id);                   // Its place now, or -1
 
 void wa_send(int64_t chat, const char *text, int64_t answers);   // 0 if it answers none
-void wa_send_photo(int64_t chat, const char *path, const char *caption);
+// A photo first goes to the service, which makes it smaller. Then it can be shown,
+// as the message WA_PICK, and sent.
+enum { WA_PICK = -1 };
+enum wa_picked { WA_NOT_PICKED, WA_PICKING, WA_PICKED, WA_NO_PHOTO };
+bool wa_pick(const char *path);
+enum wa_picked wa_picked(void);
+void wa_send_photo(int64_t chat, const char *caption);
 void wa_send_place(int64_t chat, double latitude, double longitude);
 void wa_send_person(int64_t chat, const char *name, const char *number);
 void wa_retry(int64_t message);
 void wa_edit(int64_t message, const char *text);
-bool wa_editable(const struct wa_message *m, int64_t now);       // For a quarter of an hour
 void wa_delete(int64_t message, bool everyone);
 void wa_react(int64_t message, const char *emoji);               // "" takes it back
 void wa_star(int64_t message, bool on);
@@ -160,15 +166,18 @@ bool wa_person(int64_t message, char name[WA_NAME], char number[WA_NUMBER]);
 // WA_CLEAR is where a sticker lets the page through.
 enum { WA_SMALL_W = 168, WA_SMALL_H = 126, WA_CLEAR = 0x0821 };
 bool wa_small(int64_t message, uint16_t *rgb565, int room); // width x height of the message
+unsigned wa_small_turn(void);         // Another number when one of them looks better now
 void wa_fetch(int64_t message);       // Loads the file onto this phone
 // The whole picture on the screen, or a part of it. At zoom 1 all of it fits,
 // and x and y from 0 to 100 say which part is in the middle.
-// Turned puts its top at the left edge of the screen. A video shows the moment that
+// Turned puts its top at the right edge of the screen. A video shows the moment that
 // wa_audio() tells, and wa_play() starts it.
 struct wa_view { int64_t message; int width, height, zoom, x, y; bool turned; };
 void wa_show(const struct wa_view *view);                        // Message 0 when it's closed
 const uint16_t *wa_shown(int *width, int *height);               // NULL while it's on its way
-bool wa_keep(int64_t message);        // Copies the file to the memory card
+// A path to its file, for another Tool to read. It holds until the next one is asked for.
+enum { WA_PATH = 256 };
+bool wa_file(int64_t message, char path[WA_PATH]);
 
 struct wa_audio {
     int64_t message;    // What plays, or 0
@@ -202,7 +211,9 @@ void wa_tidy(void); // Deletes pictures and sounds from this phone. They can be 
 struct wa_event {
     enum { WA_ARRIVED, WA_NOT_SENT, WA_RINGS, WA_MISSED, WA_LINK_LOST } kind;
     int64_t chat;
-    char name[WA_NAME], text[WA_START];
+    char name[WA_NAME], who[WA_NAME]; // The chat's, and in a group who wrote
+    enum wa_type type;
+    char text[WA_START];
 };
 bool wa_event(struct wa_event *out);
 
@@ -210,5 +221,6 @@ bool wa_event(struct wa_event *out);
 struct pollfd;
 void wa_start(void);
 void wa_close(void);
+void wa_front(bool shown, bool wifi); // The owner looks at the tool, and how the phone is online
 bool wa_update(int64_t now);
 int wa_wait(struct pollfd *peer, int timeout, int64_t now);

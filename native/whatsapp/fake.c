@@ -290,6 +290,7 @@ static void give(const struct post *p, struct wa_message *m)
     if (!q) return;
     copy(m->quote_from, WA_NAME, *q->from ? q->from : "You");
     copy(m->quote, WA_START, q->text);
+    m->quote_type = q->type;
 }
 bool wa_message(int64_t chat, int back, struct wa_message *out)
 {
@@ -317,13 +318,14 @@ static struct post *store(int64_t chat, const char *from, enum wa_type type, con
     f.changed = true;
     return p;
 }
-static void tell(int kind, int64_t chat, const char *text)
+static void tell(int kind, int64_t chat, const char *who, const char *text)
 {
     if (f.event_count == EVENTS) memmove(f.events, f.events + 1, --f.event_count * sizeof *f.events);
     struct wa_event *e = &f.events[f.event_count++];
     *e = (struct wa_event){ .kind = kind, .chat = chat };
     fill(room(chat));
     copy(e->name, WA_NAME, room(chat)->c.name);
+    copy(e->who, WA_NAME, who);
     copy(e->text, WA_START, text);
     f.changed = true;
 }
@@ -335,14 +337,12 @@ void fake_wa_text(int chat, const char *from, const char *text)
     *r->c.typing = 0;
     p->unread = f.front != chat;
     if (r->c.muted || r->c.archived) return;
-    char line[WA_START];
-    if (r->c.group) snprintf(line, sizeof line, "%s: %s", from, text);
-    tell(WA_ARRIVED, chat, r->c.group ? line : text);
+    tell(WA_ARRIVED, chat, r->c.group ? from : "", text);
 }
 void fake_wa_ring(int chat)
 {
     store(chat, room(chat)->c.name, WA_CALL, "", wall_clock(f.now));
-    tell(WA_RINGS, chat, "");
+    tell(WA_RINGS, chat, "", "");
 }
 static struct post *mine(int64_t chat, enum wa_type type, const char *text)
 {
@@ -357,12 +357,12 @@ void wa_send(int64_t chat, const char *text, int64_t answers)
     mine(chat, WA_WORDS, text)->answers = answers;
     did("send %d %.40s", (int)chat, text);
 }
-void wa_send_photo(int64_t chat, const char *path, const char *caption)
+void wa_send_photo(int64_t chat, const char *caption)
 {
     struct post *p = mine(chat, WA_PHOTO, caption);
     p->picture = LAKE;
     p->file = WA_HERE;
-    did("photo %.40s", path);
+    did("photo %.40s", caption);
 }
 void wa_send_place(int64_t chat, double latitude, double longitude)
 {
@@ -382,10 +382,6 @@ void wa_edit(int64_t message, const char *text)
     p->text = strdup(text);
     p->edited = true;
     did("edit %.40s", text);
-}
-bool wa_editable(const struct wa_message *m, int64_t now)
-{
-    return !*m->from && m->type == WA_WORDS && m->state != WA_FAILED && wall_clock(now) - m->when < 15*MIN;
 }
 void wa_delete(int64_t message, bool everyone)
 {
@@ -561,7 +557,8 @@ const uint16_t *wa_shown(int *width, int *height)
 {
     static uint16_t *full;
     static struct wa_view drawn;
-    const struct post *p = post(f.view.message);
+    static const struct post choice = { .picture = LAKE, .file = WA_HERE };
+    const struct post *p = f.view.message == WA_PICK ? &choice : post(f.view.message);
     if (!p || !p->picture || p->file != WA_HERE) return NULL;
     float ratio = p->picture == CAT ? 1 : p->picture == CAKE ? .75F : 4/3.F;
     if (f.view.turned) ratio = 1/ratio;
@@ -589,7 +586,17 @@ const uint16_t *wa_shown(int *width, int *height)
     }
     return full;
 }
-bool wa_keep(int64_t message) { did("keep"); return fake_card && post(message); }
+unsigned wa_small_turn(void) { return 0; }
+bool wa_file(int64_t message, char path[WA_PATH])
+{
+    const struct post *p = post(message);
+    snprintf(path, WA_PATH, "/tmp/%s", p && p->type == WA_FILE ? p->text : "WhatsApp 1.jpg");
+    did("file");
+    return p && p->file == WA_HERE;
+}
+static enum wa_picked picked;
+bool wa_pick(const char *path) { did("pick %.40s", path); picked = WA_PICKED; return true; }
+enum wa_picked wa_picked(void) { return picked; }
 
 // --- sounds ---
 
@@ -713,6 +720,7 @@ int wa_wait(struct pollfd *peer, int timeout, int64_t now)
     return lively && f.status.online == WA_ONLINE && (timeout < 0 || timeout > 200) ? 200 : timeout;
 }
 void wa_start(void) {}
+void wa_front(bool shown, bool wifi) { (void)shown, (void)wifi; }
 void wa_close(void) {}
 
 void fake_wa_word(const char *word)
