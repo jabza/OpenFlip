@@ -100,7 +100,7 @@ A script runs in the page itself, before the page's own. It has to leave the pag
 | Page | What is different |
 | --- | --- |
 | [Rides](../native/web/sites/m.uber.com.css) | No map, and [no code for it](../native/web/sites/m.uber.com.js). Four rides fit on the screen, where one or two did. The highlight starts on the ride that Uber suggests. Once you choose one, it goes to the button that asks for it. A second OK within 0.8 seconds does nothing there, so nobody orders a ride by pressing twice. |
-| [Trains](../native/web/sites/www.thetrainline.com.css) | Three or four on the screen, where one and a half fitted, each with its times, price, length and changes. [A train is one step](../native/web/sites/www.thetrainline.com.js) for the highlight, where it was two. |
+| [Trains](../native/web/sites/www.thetrainline.com.css) | Three or four on the screen, where one and a half fitted, each with its times, price, length and changes. [A train is one step](../native/web/sites/www.thetrainline.com.js) for the highlight, where it was two. [In the tool](../native/web/sites/www.thetrainline.com.tool.css) the stations are left out where they are those of the title. |
 | Tickets for a train | Classes and tickets below each other, where you swiped sideways. What a ticket allows shows on the chosen one. The highlight then goes to Continue. |
 | Insurance and ways to get the ticket | Both answers of the first on one screen. The second is 620 pixels long, where it was 1,600. |
 | [Signing in](../native/web/sites/auth.uber.com.css) | The form and its button fit on one screen. |

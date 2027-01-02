@@ -6,7 +6,7 @@ const path = require('node:path');
 const { chromium } = require('playwright');
 
 const file = name => readFileSync(path.join(__dirname, '../../native/web', name), 'utf8');
-const style = file('sites/www.thetrainline.com.css'), script = file('sites/www.thetrainline.com.js'), focus = file('focus.js');
+const shared = file('sites/www.thetrainline.com.css'), style = shared + file('sites/www.thetrainline.com.tool.css'), script = file('sites/www.thetrainline.com.js'), focus = file('focus.js');
 const train = (n, from, to, tag = '') => `<li><button data-test="column-result-${n}" style="width:320px;height:180px"><div>${tag}<div data-test=changes-link>09:0${n}</div>
   <p data-test=platform>Plat. 1</p><p data-test=outbound-station-name>${from}</p><p data-test=inbound-station-name>${to}</p></div>
   <div data-test=mobile-price-ticket-container>£20</div><button data-test=resultEvents>2h, 0 changes</button></button></li>`;
@@ -83,6 +83,12 @@ const pages = { '/results': results.replace('LIST', list), '/options': options, 
   assert.equal(await page.isVisible('section:has-text("What it covers")'), false);
   await page.click('label');
   await next();
+
+  // Browser has the style without the script, so there every train keeps its stations.
+  const browsing = await browser.newPage({ viewport: { width: 320, height: 389 } });
+  await browsing.setContent(`<style>body,ul{margin:0;padding:0}${shared}</style>${pages['/results']}<script>${build}</script>`);
+  for (const end of ['outbound', 'inbound']) assert.equal(await browsing.isVisible(`[data-test=column-result-4] [data-test=${end}-station-name]`), true);
+  assert.ok((await browsing.locator('[data-test=column-result-3]').boundingBox()).y + 76 <= 389);
 
   // A page without any of it stays as it is.
   const plain = await browser.newPage();

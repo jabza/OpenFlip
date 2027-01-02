@@ -1,6 +1,6 @@
-/* Trains: four to a screen, where one and a half fitted. Each has its times, the price, how long it takes and how
-   often you change. The stations, the platform and hints about prices are on the train's own page or under Edit search.
-   www.thetrainline.com.js marks a train that stops at another station of the place, and that one keeps its names. */
+/* Trains: three to a screen, where one and a half fitted. Each has its times, its stations, the price, how long it
+   takes and how often you change. The platform and hints about prices are on the train's own page. In the tool,
+   www.thetrainline.com.tool.css makes it four. */
 [data-test="mobile-container-wrapper"]:has([data-test="change-journey-header-container-wrapper"]) > header { display: none !important; }
 [data-test="mobile-header-wrapper"] { align-items: center !important; }
 [data-test="mobile-header-wrapper"] h1 { white-space: nowrap; font-size: 18px !important; line-height: 24px !important; }
@@ -16,11 +16,9 @@
 [data-test="tab-train-text"], [data-test="tab-coach-text"] { display: inline !important; }
 button[data-test^="train-results-"] { min-height: 0 !important; height: 32px !important; }
 [data-test^="column-result-"] { display: block !important; position: relative !important; box-sizing: border-box !important;
-  height: 58px !important; min-height: 0 !important; padding: 6px 12px !important; overflow: hidden !important; }
-[data-test^="column-result-"][data-openflip-names] { height: 76px !important; }
+  height: 76px !important; min-height: 0 !important; padding: 6px 12px !important; overflow: hidden !important; }
 [data-test^="column-result-"] :is([data-test="platform"], [data-test="search-results-bike-icon"], [data-test="price-prediction-wrapper"],
   [data-test^="availability-tag"]:not(:has([aria-label^="Cheapest"]))),
-[data-test^="column-result-"]:not([data-openflip-names]) :is([data-test="outbound-station-name"], [data-test="inbound-station-name"]),
 [data-test="mobile-price-ticket-container"] > svg { display: none !important; }
 [data-test^="column-result-"] [data-test="resultEvents"] { position: absolute !important; left: 12px; bottom: 6px; }
 [data-test^="column-result-"] [data-test="resultEvents"], [data-test="resultEvents"] div { min-height: 0 !important; height: 20px !important;

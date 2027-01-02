@@ -1194,7 +1194,7 @@ static void check_web(void)
     CHECK(KEY(HS_OK) && s.page == APP && KEY(HS_DIGIT_5) && KEY(HS_DIGIT_3) && KEY(HS_DIGIT_3) && KEY(HS_DIGIT_3) && KEY(HS_DIGIT_7) && KEY(HS_OK));
     CHECK(KEY(HS_DIGIT_9) && KEY(HS_DIGIT_7) && KEY(HS_DIGIT_5) && KEY(HS_OK) && KEY(HS_OK) && !TICK(1) && web.fd >= 0);
     ACCEPT();
-    CHECK(!strcmp(web_got(), "trainline") && web_say("r", now) == WEB_SAME && *web_got() == 'v' && *web_got() == 'z');
+    CHECK(web_met("trainline") && web_say("r", now) == WEB_SAME && *web_got() == 'v' && *web_got() == 'z');
     const char *results = web_got();
     CHECK(!strncmp(results, "ohttps://www.thetrainline.com/book/results?journeySearchType=single&", 67) && strstr(results, "loc%3AYRK8263gb&destination=") &&
           strstr(results, "loc%3ALDS8487gb&outwardDate=2027-01-01T") && strstr(results, "&passengers%5B%5D=1990-01-01&lang=en"));

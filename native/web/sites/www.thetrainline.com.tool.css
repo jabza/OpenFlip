@@ -1,0 +1,4 @@
+/* Trains between the two stations of the title go without their names, so four fit on a screen. www.thetrainline.com.js
+   marks the one that stops at another station of the place, and that one keeps them. */
+[data-test^="column-result-"]:not([data-openflip-names]) { height: 58px !important; }
+[data-test^="column-result-"]:not([data-openflip-names]) :is([data-test="outbound-station-name"], [data-test="inbound-station-name"]) { display: none !important; }
