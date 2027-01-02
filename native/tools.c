@@ -30,7 +30,7 @@ static const struct tool native[] = {
 // An id that this build doesn't have is skipped. Web tools that aren't listed
 // follow at the end, so a new one shows up without a change here.
 static const char *const order[] = {
-    "phone", "messages", "contacts", "whatsapp", "browser", "uber", "maps", "trainline", "natwest",
+    "phone", "messages", "contacts", "whatsapp", "browser", "uber", "maps", "trainline",
     "alarms", "calendar", "settings", "camera", "torch", "hue", "notes", "calculator", "timer", "stopwatch", "recents",
     "wikipedia", "youtube", "spotify", "qr"
 };

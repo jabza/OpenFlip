@@ -44,9 +44,6 @@ static void policies(void)
     assert(profile && allowed("https://m.uber.com/go/home") && allowed("https://auth.uber.com/"));
     assert(!allowed("http://m.uber.com/") && !allowed("https://auth.uber.com.example.org/"));
     assert(!allowed("https://m.uber.com@other.example/") && !allowed("https://web.whatsapp.com/"));
-    // The bank's own addresses only, whatever its pages link to.
-    profile = lookup((const uint8_t *)"natwest", 7);
-    assert(profile && profile->private && !profile->media && !allowed("https://www.google.com/"));
     profile = lookup((const uint8_t *)"wikipedia", 9);
     assert(profile && allowed("https://en.wikipedia.org/wiki/Linux") && !allowed("https://web.whatsapp.com/"));
     // The saved copy in a test image has no address of its own.

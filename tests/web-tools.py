@@ -8,9 +8,9 @@ generator = run_path("scripts/web-tools-header.py")
 compile_registry, icons = generator["compile_registry"], generator["icon_names"]()
 tools = json.loads(Path("native/web/tools.json").read_text(encoding="utf-8"))
 by_id = {tool["id"]: tool for tool in tools}
-chat, wiki, uber, bank = (by_id[key] for key in ("whatsapp", "wikipedia", "uber", "natwest"))
+chat, wiki, uber = (by_id[key] for key in ("whatsapp", "wikipedia", "uber"))
 assert chat["origins"] == ["https://web.whatsapp.com"] and chat["direct"]
-assert uber["url"] == "https://m.uber.com/" and bank["private"]
+assert uber["url"] == "https://m.uber.com/"
 # The only site that needs the identity WebKit has for it. See docs/web-tool-host.md.
 assert [tool["id"] for tool in tools if tool.get("compatible")] == ["whatsapp"]
 header = compile_registry(tools, icons)
@@ -44,7 +44,7 @@ for here in ("https://en.wikipedia.org/wiki/{text}", "https://en.wikipedia.org/w
 reject([])
 reject([wiki, wiki])
 for key, value in (("id", "browser"), ("id", "offline"), ("id", "Wiki"), ("name", "Browser"), ("zoom", 20),
-                   ("zoom", "75"), ("media", "yes"), ("private", 1), ("compatible", 1), ("direct", True),
+                   ("zoom", "75"), ("media", "yes"), ("compatible", 1), ("direct", True),
                    ("actions", []), ("actions", wiki["actions"][:2]), ("actions", wiki["actions"][::-1]),
                    ("origins", ["https://*.wikipedia.org"]), ("origins", ["http://www.wikipedia.org"])):
     reject([dict(wiki, **{key: value})])
