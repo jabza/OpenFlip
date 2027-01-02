@@ -7,13 +7,23 @@
 
 // A long page with lines of text, a bar that stays, a highlight and pictures, as WebKit would draw a part of it
 enum { ROWS = WEB_PAGE_H, TEXT_H = 18, STRIP_TOP = 120, STRIP_H = 90 };
-static struct { int top, left, bar, marked, seed; bool strip, photos; } sight;
+enum { BUTTON = 150, BUTTON_H = 42 };
+static struct { int top, left, bar, marked, seed; bool strip, photos, buttons; } sight;
 static unsigned mix(unsigned a, unsigned b) { a = (a ^ b * 0x9e3779b9u) * 0x85ebca6bu; a ^= a >> 15; a *= 0xc2b2ae35u; return a ^ a >> 13; }
 static uint16_t dot(int x, int y)
 {
     if (y < sight.bar) return x * 7 % 13 < 4 && y > 8 && y < sight.bar - 8 ? 0x1111 * (y % 9) : 0xffff;
     bool moves = !sight.strip || (y >= STRIP_TOP && y < STRIP_TOP + STRIP_H);
     int at = y + sight.top, across = x + (moves ? sight.left : 0), line = at / TEXT_H;
+    if (sight.buttons && y >= BUTTON && y < BUTTON + 2 * BUTTON_H) {
+        // Two whose text starts with the same words, and the highlight around one of them
+        int in = (y - BUTTON) % BUTTON_H, which = (y - BUTTON) / BUTTON_H;
+        int end = in < 18 ? in : 35 - in, round = end < 8 ? (8 - end) * (8 - end) / 8 : 0, side = (x < 120 ? x : 239 - x) - 8 - round;
+        bool edge = end < 2 || side < 2;
+        if (end < 0 || side < 0) return 0xffff;
+        if (edge && sight.marked == at - in) return 0x0c3f;
+        return in > 11 && in < 23 && x > 60 && x < 180 && mix((unsigned)in, (unsigned)(x + (x > 120 ? which * 9 : 0)) / 2) >> 30 ? 0xffff : 0x2104;
+    }
     if (sight.marked && at >= sight.marked && at < sight.marked + 60 && (x < 3 || x > 236 || at < sight.marked + 3 || at > sight.marked + 56)) return 0x0c3f;
     if (sight.photos) return (uint16_t)(0x8000 | mix(mix((unsigned)at, (unsigned)across), (unsigned)sight.seed) >> 18);
     if ((x < 8 && !sight.strip) || at % TEXT_H > 11) return 0xffff;
@@ -61,7 +71,7 @@ int main(void)
         sight.top = 1000;
         paint(is);
         sight.top += ways[i / 2];
-        if (sight.bar) way.y = ways[i / 2];     // nine rows in common are too few for the longest ones
+        way.y = ways[i / 2];
         seen(false);
         int at = 1000, steps = 0;
         int64_t start = clock_ms;
@@ -83,6 +93,7 @@ int main(void)
         sight.top += up * 150;
         sight.bar = up > 0 ? 37 : 30;
         way.top = 37;
+        way.y = up * 150;
         seen(false);
         assert(glide.on && glide.to == up * 150 && glide.box.top == 37 && glide.box.bottom == ROWS);
         way.top = 0;
@@ -95,6 +106,7 @@ int main(void)
     for (int i = 0, at = 1000, high = 0; i < 14; ++i) {
         int speed = 0, by = i < 9 ? 115 : -115;
         sight.top += by;
+        way.y += by;
         seen(false);
         for (int64_t until = clock_ms + 90; glide.on && glide.due < until;) {
             glide_step(&glide, clock_ms = glide.due);
@@ -113,6 +125,7 @@ int main(void)
     sight.top = 1000;
     sight.marked = 1180;
     paint(is);
+    way.y = 170;
     sight.top += 170;
     sight.marked = 1240;
     seen(false);
@@ -130,6 +143,15 @@ int main(void)
     is[5000] ^= 1;
     glide_go(&glide, was, is, ROWS, false, &way, clock_ms);
     assert(!glide.on);
+    // The highlight goes from one button to another like it, and back. Nothing scrolled, so nothing moves.
+    sight.buttons = true;
+    for (int i = 0; i < 6; ++i) {
+        sight.marked = sight.top + BUTTON + (i & 1) * BUTTON_H;
+        seen(i & 2);
+        assert(!glide.on);
+    }
+    sight.buttons = false;
+    sight.marked = 0;
     // The script said one way, and a part that came in looks as if it went the other
     sight.photos = false;
     sight.top = 1000;
@@ -146,6 +168,7 @@ int main(void)
         sight.left = 0;
         paint(is);
         sight.left = 96;
+        way.x = key ? 96 : 0;
         seen(key);
         assert(glide.on == key && (!key || (glide.across && glide.to == 96)));
     }
