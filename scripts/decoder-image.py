@@ -1,9 +1,11 @@
 #!/usr/bin/env python3
 """Build the RAM image that tries the hardware video decoder once.
 
-usage: python3 scripts/decoder-image.py [--work DIR] [--trace] --out DIR
+usage: python3 scripts/decoder-image.py [--work DIR] [--trace] [--on] --out DIR
 
-With --trace the decoder's driver says what each of its first steps answered.
+With --trace the decoder's driver says what each of its first steps answered,
+and what it and the firmware say to each other when a film changes its size.
+With --on the decoder is on from the start, as in the phone's system.
 
 Needs the finished build of scripts/handset-kernel.py in WORK/handset, the
 panel files of scripts/phone-sources.py in WORK/phone, and ffmpeg with libx264
@@ -175,15 +177,18 @@ def archive(files):
           for name, data in files.items())]), 9, mtime=0)
 
 
-def board(source, output):
+def board(source, output, on):
     """Only the decoder's memory is on from the start. The test switches on the
-    IOMMU and then the decoder, once its log reaches the computer."""
+    IOMMU and then the decoder, once its log reaches the computer. Or all of it
+    is on, as it will be in the phone's system."""
     shutil.copy(source, output)
     run('fdtput', '-t', 's', output, '/reserved-memory/venus', 'status', 'okay')
     for node in ('/soc@0/iommu@1e20000', '/soc@0/video-codec@1d00000'):
         state = run('fdtget', '-t', 's', output, node, 'status', capture_output=True, text=True).stdout.strip()
         if state != 'disabled':
             raise SystemExit(f'{node} is {state}')
+        if on:
+            run('fdtput', '-t', 's', output, node, 'status', 'okay')
     name = run('fdtget', '-t', 's', output, '/soc@0/video-codec@1d00000', 'firmware-name', capture_output=True,
                text=True).stdout.strip()
     if name != 'venus.mbn':
@@ -195,6 +200,7 @@ def main():
     parser.add_argument('--work', type=Path, default=Path(os.environ.get('WORK', Path.home() / '.cache/openflip')))
     parser.add_argument('--out', type=Path, required=True)
     parser.add_argument('--trace', action='store_true')
+    parser.add_argument('--on', action='store_true', help='the decoder is on from the start, as in the phone\'s system')
     args = parser.parse_args()
     handset = args.work.resolve() / 'handset'
     with tempfile.TemporaryDirectory() as scratch:
@@ -212,7 +218,7 @@ def main():
         (source / 'initramfs.gz').write_bytes(archive(files))
         shutil.copy(handset / 'zImage', source)
         shutil.copy(handset / 'kernel/System.map', source)
-        board(handset / 'openflip-beatles.dtb', source / 'board.dtb')
+        board(handset / 'openflip-beatles.dtb', source / 'board.dtb', args.on)
         image = runpy.run_path(str(ROOT / 'scripts/release-bundle.py'))['boot_image'](source, CMDLINE)
     args.out.mkdir(parents=True, exist_ok=True)
     (args.out / IMAGE).write_bytes(image)

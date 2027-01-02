@@ -36,9 +36,10 @@
 #include <unistd.h>
 
 #define TAG "OPENFLIP_DECODER "
+#define LOUD "/sys/module/venus_core/parameters/loud"   /* only with --trace */
 #define RELEASE "6.18.71-openflip"
 enum { SYSTEM_SECTORS = 1638400, FIRMWARE_LIMIT = 4 << 20 };
-enum { STUCK_S = 20, TOTAL_S = 110, LISTEN_S = 120 };
+enum { STUCK_S = 20, TOTAL_S = 170, LISTEN_S = 120 };
 
 static const struct board {
     const char *compatible, *nodes[2], *decoder;
@@ -217,7 +218,8 @@ static const char *why_not(const char *device)
 static int start_decoder(void)
 {
     char node[32], iommu[DEVICE] = "", text[128];
-    if (!put("/sys/module/node_on/parameters/path", board->nodes[0])) stop("iommu", strerror(errno));
+    /* Both are on from the start with decoder-image.py --on. */
+    if (!put("/sys/module/node_on/parameters/path", board->nodes[0]) && errno != EEXIST) stop("iommu", strerror(errno));
     for (int i = 0; !device_of(board->nodes[0], iommu) || !has_driver(iommu); ++i, usleep(100000)) {
         if (i >= 50) stop("iommu", why_not(iommu));
         alive();
@@ -225,7 +227,7 @@ static int start_decoder(void)
     say("ok iommu %s", strrchr(iommu, '/') + 1);
     load_all();
     say("step decoder");
-    if (!put("/sys/module/node_on/parameters/path", board->nodes[1])) stop("decoder", strerror(errno));
+    if (!put("/sys/module/node_on/parameters/path", board->nodes[1]) && errno != EEXIST) stop("decoder", strerror(errno));
     int fd = -1;
     for (int i = 0; fd < 0 && i < 100; ++i, usleep(100000)) {
         alive();
@@ -397,6 +399,27 @@ static void scale(void *context, const struct picture *p)
     ++s->pictures;
 }
 
+/* After the firmware has crashed, the driver starts it again. Until then it takes no film. */
+static void recover(int *fd)
+{
+    long long start = microseconds();
+    char node[32];
+    for (int i = 0; i < 30; ++i, usleep(500000)) {
+        alive();
+        const unsigned before = failures;
+        close(*fd);
+        if ((*fd = decoder_open(board->decoder, node)) < 0) continue;
+        run_clip(*fd, "240p", "recovery", &(struct decode_options){.verify = true, .alive = alive});
+        if (failures == before) {
+            say("ok recovery after %lld ms", (microseconds() - start) / 1000);
+            return;
+        }
+        failures = before;
+    }
+    say("bad recovery");
+    ++failures;
+}
+
 static _Noreturn void work(void)
 {
     char text[32], path[DEVICE + 24];
@@ -416,6 +439,7 @@ static _Noreturn void work(void)
     const struct decode_options check = {.verify = true, .alive = alive}, fast = {.alive = alive},
                                 jump = {.verify = true, .restart_at = 20, .alive = alive};
     run_clip(fd, "240p", "check", &check);
+    put(LOUD, "N");
     if (failures) {             /* the rest wouldn't say more, but this tells them apart */
         const struct decode_options more = {.verify = true, .buffers = 24, .alive = alive};
         run_clip(fd, "240p", "buffers", &more);
@@ -442,16 +466,27 @@ static _Noreturn void work(void)
     struct scaling s = {0};
     run_clip(fd, "240p", "scale", &(struct decode_options){.show = scale, .context = &s, .alive = alive});
     if (s.pictures) say("scale us=%lld copy=%lld from_copy=%lld", s.there / s.pictures, s.copied / s.pictures, s.alike / s.pictures);
-    /* Ten seconds after the last driver the kernel lowers the buses. See it pass. */
-    for (long end = seconds() + (seconds() < 30 ? 15 : 0); seconds() < end; usleep(200000)) alive();
-    say("ok buses");
     run_clip(fd, "360p", "check", &check);
     run_clip(fd, "360p", "fast", &fast);
     run_clip(fd, "720p", "check", &check);
     run_clip(fd, "720p", "fast", &fast);
     run_clip(fd, "vp8", "check", &check);
+    unsigned before = failures;
+    put(LOUD, "Y");
     run_clip(fd, "change", "check", &check);
+    put(LOUD, "N");
+    if (failures != before) recover(&fd);
     run_clip(fd, "240p", "jump", &jump);
+    /* With --trace the driver has a switch for what crashed the firmware until patch 0327. */
+    if (failures == before && put("/sys/module/venus_dec/parameters/go_on", "Y")) {
+        run_clip(fd, "change", "crash", &check);
+        put("/sys/module/venus_dec/parameters/go_on", "N");
+        if (failures == before) say("skip recovery: no crash");
+        else {
+            failures = before;
+            recover(&fd);
+        }
+    }
     close(fd);
     say("%s", failures ? "fail some clips" : "pass");
     _exit(failures ? 1 : 0);
@@ -510,7 +545,7 @@ static void kernel_lines(int kmsg, bool all)
         char *message = strchr(text, ';');
         /* ext4 names the file system, which is different on every phone */
         if (!message || strstr(message, "EXT4-fs") ||
-            (!all && !strstr(message, "venus") && !strstr(message, "iommu")) || ++count > 4000) continue;
+            (!all && !strstr(message, "venus") && !strstr(message, "iommu")) || ++count > 9000) continue;
         message[1 + strcspn(message + 1, "\n")] = 0;
         char kind[24];
         snprintf(kind, sizeof kind, "kernel %u ", count);

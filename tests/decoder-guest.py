@@ -206,7 +206,7 @@ def scenario_pass(build):
     check(any(line.startswith('ok change') and 'pictures=60/60' in line and 'changes=2' in line for line in good), good)
     check(any(line.startswith('ok 240p jump') and 'pictures=80/60' in line for line in good), good)
     check('skip vp8 check: not among its codecs' in lines, lines)
-    check(any(re.match(r'scale us=[1-9]', line) for line in lines) and 'ok buses' in lines, lines)
+    check(any(re.match(r'scale us=[1-9]', line) for line in lines), lines)
     shown = next(line for line in lines if line.startswith('screen '))
     check(int(re.search(r'shown=(\d+)', shown)[1]) > 0, shown)
     check('ok file 658096 bytes' in lines, lines)

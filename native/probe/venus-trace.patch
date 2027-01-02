@@ -287,11 +287,13 @@ firmware says by itself. For decoder-image.py --trace.
  done:
  	inst->error = error;
  	complete(&inst->done);
-@@ -807,6 +810,27 @@
+@@ -807,6 +810,31 @@
  	return NULL;
  }
  
 +/* Test only: both ways of the talk with the firmware, the first twelve packets of each kind in each session. */
++bool venus_loud = true;
++module_param_named(loud, venus_loud, bool, 0644);
 +void venus_trace_packet(struct device *dev, const char *way, const void *packet);
 +void venus_trace_packet(struct device *dev, const char *way, const void *packet)
 +{
@@ -300,6 +302,8 @@ firmware says by itself. For decoder-image.py --trace.
 +	u32 size = min_t(u32, hdr->size, hdr->pkt_type == HFI_MSG_SYS_SESSION_INIT ? 1024 : 320);
 +	unsigned int i = 0;
 +
++	if (!venus_loud)
++		return;
 +	if (hdr->pkt_type == 0x10007 /* a new session */)
 +		memset(seen, 0, sizeof(seen));
 +	while (i < ARRAY_SIZE(seen) - 1 && seen[i].count && seen[i].type != hdr->pkt_type)
@@ -315,7 +319,7 @@ firmware says by itself. For decoder-image.py --trace.
  u32 hfi_process_msg_packet(struct venus_core *core, struct hfi_pkt_hdr *hdr)
  {
  	const struct hfi_done_handler *handler;
-@@ -815,6 +839,7 @@
+@@ -815,6 +843,7 @@
  	bool found = false;
  	unsigned int i;
  
@@ -325,17 +329,18 @@ firmware says by itself. For decoder-image.py --trace.
  		if (handler->pkt != hdr->pkt_type)
 --- hfi_venus.c
 +++ hfi_venus.c
-@@ -130,7 +130,8 @@
+@@ -130,7 +130,9 @@
  };
  
  static bool venus_pkt_debug;
 -int venus_fw_debug = HFI_DEBUG_MSG_ERROR | HFI_DEBUG_MSG_FATAL;
 +int venus_fw_debug = HFI_DEBUG_MSG_HIGH | HFI_DEBUG_MSG_ERROR | HFI_DEBUG_MSG_FATAL;
++extern bool venus_loud;
 +void venus_trace_packet(struct device *dev, const char *way, const void *packet);
  static bool venus_fw_low_power_mode = true;
  static int venus_hw_rsp_timeout = 1000;
  static bool venus_fw_coverage;
-@@ -401,6 +402,7 @@
+@@ -401,6 +403,7 @@
  		return -EINVAL;
  
  	cmd_packet = (struct hfi_pkt_hdr *)pkt;
@@ -343,7 +348,7 @@ firmware says by itself. For decoder-image.py --trace.
  	hdev->last_packet_type = cmd_packet->pkt_type;
  
  	queue = &hdev->queues[IFACEQ_CMD_IDX];
-@@ -500,6 +502,7 @@
+@@ -500,6 +503,7 @@
  
  	if (count >= max_tries)
  		ret = -ETIMEDOUT;
@@ -351,13 +356,15 @@ firmware says by itself. For decoder-image.py --trace.
  
  	if (IS_IRIS2(hdev->core) || IS_IRIS2_1(hdev->core) || IS_AR50_LITE(hdev->core)) {
  		writel(0x1, cpu_cs_base + CPU_CS_H2XSOFTINTEN_V6);
-@@ -995,8 +998,12 @@
+@@ -995,8 +999,14 @@
  
  		if (pkt->hdr.pkt_type != HFI_MSG_SYS_COV) {
  			struct hfi_msg_sys_debug_pkt *pkt = packet;
 +			static unsigned int lines;
  
 -			dev_dbg(dev, VDBGFW "%s", pkt->msg_data);
++			if (!venus_loud)
++				continue;
 +			if (lines++ < 400)
 +				dev_info(dev, "firmware: %.200s\n", pkt->msg_data);
 +			else
@@ -365,9 +372,46 @@ firmware says by itself. For decoder-image.py --trace.
  		}
  	}
  }
+--- pm_helpers.c
++++ pm_helpers.c
+@@ -4,6 +4,7 @@
+  *
+  * Author: Stanimir Varbanov <stanimir.varbanov@linaro.org>
+  */
++#undef DEBUG	/* a line for each buffer */
+ #include <linux/clk.h>
+ #include <linux/interconnect.h>
+ #include <linux/iopoll.h>
 --- vdec.c
 +++ vdec.c
-@@ -1251,6 +1251,9 @@
+@@ -766,8 +766,13 @@
+ 				 HFI_COLOR_FORMAT_UBWC_BASE))
+ 
+ 
++/* Test only: let the firmware go on by itself after a new size, as the driver had it. That crashed it. */
++static bool go_on;
++module_param(go_on, bool, 0644);
++
+ static int vdec_output_conf(struct venus_inst *inst)
+ {
++	struct hfi_enable en = { .enable = 1 };
+ 	struct venus_core *core = inst->core;
+ 	struct hfi_buffer_requirements bufreq;
+ 	u32 width = inst->width;
+@@ -780,6 +785,12 @@
+ 	if (ret)
+ 		return ret;
+ 
++	if (go_on && inst->state != INST_START) {
++		ret = hfi_session_set_property(inst, HFI_PROPERTY_PARAM_VDEC_CONTINUE_DATA_TRANSFER, &en);
++		if (ret)
++			return ret;
++	}
++
+ 	/* Force searching UBWC formats for bigger then HD resolutions */
+ 	if (width > 1920 && height > ALIGN(1080, 32))
+ 		ubwc = true;
+@@ -1241,6 +1252,9 @@
  		ret = vdec_start_output(inst);
  	}
  
@@ -377,3 +421,13 @@ firmware says by itself. For decoder-image.py --trace.
  	if (ret)
  		goto error;
  
+@@ -1469,6 +1483,9 @@
+ 	vb = &vbuf->vb2_buf;
+ 
+ 	if (type == V4L2_BUF_TYPE_VIDEO_CAPTURE_MPLANE) {
++		if (bytesused > vb2_plane_size(vb, 0))
++			dev_info_once(inst->core->dev_dec, "a picture of %u bytes in a buffer of %lu\n",
++				      bytesused, vb2_plane_size(vb, 0));
+ 		vb2_set_plane_payload(vb, 0, bytesused);
+ 		vb->planes[0].data_offset = data_offset;
+ 		vb->timestamp = timestamp_us * NSEC_PER_USEC;

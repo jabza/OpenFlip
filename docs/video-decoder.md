@@ -26,17 +26,34 @@ with the trace on. H.264 gave none, whatever the size or the number of buffers.
 The driver repeats two settings of the session after it has read a film's size.
 The firmware's H.264 half refuses them while the session runs (error 0x1006), and
 the driver ends the film, although the firmware was already decoding its third
-picture. Patch `0327` sends them only at the start.
+picture.
 
-With it the sixth run decoded H.264 at 240p. Every picture was right, twice and
+Without the two the sixth run decoded H.264 at 240p. Every picture was right, twice and
 with a sleep in between. Without comparing them the decoder did 326 a second. 180
 pictures went to the screen at 30 a second and none was late, with 46% of one
 processor for the whole way. Then, as the 360p clip began, the cable's line went
-silent, 12 seconds after the start, and within 16 seconds more the phone was in
-its loader again. The image had an older kernel, whose USB port stops when the
-buses slow down, about then. Patch `0107` is for that. So whether 360p works, or
-crashes the phone, is open until the seventh run. That one waits until the buses
-have slowed down before it goes on to 360p.
+silent, 12 seconds after the start: that image had an older kernel, whose USB port
+stopped when the buses slowed down. Patch `0107` is for that.
+
+The seventh run had it, and got through. Every picture was right at 240p, 360p
+and 720p and in VP8:
+
+| Size | Pictures a second without comparing | Processor, of 200% |
+|---|---|---|
+| 426 × 240 | 335 | 57% |
+| 640 × 360 | 206 | 58% |
+| 1280 × 720 | 123 | 40% |
+| 426 × 240 on the screen | 30, none of 180 late | 47% |
+
+The browser's way of making a picture small takes 5.9 ms from the decoder's
+memory to 320 × 180. That memory isn't cached. A copy first and then the same from
+the copy takes 4.3 ms together.
+
+Then a film that went from 426 × 240 to 256 × 144 while it played crashed the
+firmware. The driver asked it to go on by itself at a new size, which it does when
+its buffers are large enough, and freed those buffers at the same moment. Patch
+`0327` lets the firmware wait instead, as Qualcomm's own driver does. The eighth
+run tries this, and whether the driver starts the firmware again after a crash.
 
 | | |
 |---|---|
@@ -58,7 +75,8 @@ have slowed down before it goes on to 360p.
   core's power switch to the firmware.
 - `0325` adds the chip: clocks, load and memory bandwidth.
 - `0326` leaves out a codec that the firmware lists but refuses.
-- `0327` doesn't repeat two settings in a running session, which H.264 refuses.
+- `0327` lets the firmware wait when a film changes its size, and doesn't repeat a
+  setting in a running session, which H.264 refuses.
 - `handset/dt/30-video.dtso` has three nodes with `status = "disabled"`: the
   decoder, its IOMMU and its memory.
 
@@ -83,7 +101,8 @@ py -B scripts/decoder-ram.py out\nokia-beatles\decoder          # checks the ima
 py -B scripts/decoder-ram.py out\nokia-beatles\decoder --boot   # starts it and saves the report
 ```
 
-It takes about a minute. Colour bars play on the screen on the way, and the
+It takes about a minute. With `--on` the decoder is on from the start, as in the
+phone's system. If that one stays silent, try it without. Colour bars play on the screen on the way, and the
 phone switches itself off. Nothing on the phone is changed: the test mounts
 `system` read-only, copies `venus.mbn` into memory and unmounts it.
 
@@ -111,9 +130,9 @@ bit counts as wrong.
 | silence after `step decoder` | Something was touched without its clock. Keep the nodes off. |
 | `session error: event id:` with a number | The firmware refused something during a film. Its own message beside it names the property. |
 | `bad ... wrong=` | It decodes, but not correctly. `first` is the number of the first wrong picture. |
-| `ok buses` | 30 seconds have passed, and the buses have slowed down. Silence before it has nothing to do with 360p. |
 | `scale` | How long the browser's way of making a picture small takes, in microseconds: straight from the decoder's memory, the copy alone, and from that copy |
 | `crash` | The kernel's last words from the run before, if it crashed. So after a silence, start the same image again. |
+| `bad change`, `ok recovery` | The firmware crashed at a new size, and plays again after so many milliseconds. With `--trace` the test makes it crash on purpose if it didn't by itself, as `change crash`. |
 | `other_size` | The pictures are right, but the driver reports a wrong size |
 | `bad sleep` | The core stays awake after a film and would empty the battery |
 
