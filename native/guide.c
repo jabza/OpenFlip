@@ -173,7 +173,7 @@ static void draw(int64_t now)
         ui_keys("Back", lock_enabled() ? "Next" : "Set PIN", lock_enabled() ? NULL : "Skip");
         break;
     default:
-        page(UI_ICON_CHECK, T("Ready"), T("Hold Volume up for the torch. The End key brings you Home from anywhere."));
+        page(UI_ICON_CHECK, T("Ready"), T("Hold the side button for the torch. The End key brings you Home from anywhere."));
         ui_keys("Back", "Start", NULL);
     }
 }

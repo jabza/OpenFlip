@@ -10,7 +10,7 @@ SCRIPT = Path(__file__).resolve().parents[1] / "board/nokia-beatles/handset/root
 OWNERS = ("lib/openflip/shell/settings", "lib/openflip/shell/.hidden", "lib/openflip/device/settings", "lib/openflip/wifi/networks.conf",
           "lib/openflip-phone/records.db", "lib/openflip-phone/records.db-journal", "lib/openflip-web/maps/cookies", "lib/bluetooth/a b/info",
           "lib/.odd", "lib/..odder", "lib/-r", "log/journal/system.journal", "cache/fonts", "tmp/x")
-SYSTEMS = ("lib/rauc/central.raucs", "lib/openflip-update/settings")
+SYSTEMS = ("lib/rauc/central.raucs", "lib/openflip-update/settings", "lib/openflip/firmware/venus.mbn", "lib/openflip/machine-id")
 MARK = "lib/openflip/factory-reset"
 
 

@@ -437,7 +437,7 @@ def setUpModule():
     EXE = BUILD / "openflip-device"
     defines = {"CONTROL_DIR": BUILD / "wpa", "NETWORK_DIR": BUILD / "network",
                "PERSIST_DIR": BUILD / "persist"}
-    sources = [p for p in sorted(SOURCE.glob("*.c")) if p.name not in ("audio.c", "client-stub.c")]
+    sources = [p for p in sorted(SOURCE.glob("*.c")) if p.name not in ("audio.c", "client-stub.c", "fake.c")]
     flags = subprocess.run(["pkg-config", "--cflags", "--libs", "libsystemd"], check=True, text=True,
                            capture_output=True).stdout.split()
     subprocess.run(["gcc", "-std=c11", "-Wall", "-Wextra", "-Werror", "-g", "-O1", "-fsanitize=address,undefined",
@@ -561,8 +561,28 @@ class Radios(unittest.TestCase):
         self.assertEqual(self.asked("start", HOTSPOT), 0)
         self.assertEqual((self.dir / "state/settings").stat().st_mode & 0o777, 0o600)
 
-    def test_first_failure_waits_for_the_owner_and_a_crash_does_not(self):
+    def test_turned_on_while_its_processor_goes_down(self):
+        """As on the phone on 2027-01-02: wlan0 was still there when systemd
+        planned the start, and gone when it began."""
+        self.supplicant = Supplicant(BUILD / "wpa/wlan0", (), ())
+        self.start()
+        self.systemd.result[WIFI] = "dependency"
+        self.call("SetRadio", "wifi", True, signature="sb")
+        until(lambda: self.asked("start", WIFI) == 1)
+        rest(0.03)
+        self.assertEqual(self.state("wifi"), STARTING)
+        self.systemd.result[WIFI] = "done"
+        self.reaches("wifi", ON)
+        self.assertEqual(self.asked("start", WIFI), 2)
+        # Once only: what fails again has a real reason.
         self.systemd.result[BT] = "dependency"
+        self.call("SetRadio", "bluetooth", True, signature="sb")
+        self.reaches("bluetooth", FAILED)
+        rest(0.5)
+        self.assertEqual(self.asked("start", BT), 2)
+
+    def test_first_failure_waits_for_the_owner_and_a_crash_does_not(self):
+        self.systemd.result[BT] = "failed"
         self.start()
         self.call("SetRadio", "bluetooth", True, signature="sb")
         self.reaches("bluetooth", FAILED)

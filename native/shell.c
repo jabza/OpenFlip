@@ -46,6 +46,24 @@ static struct {
     uint16_t frame[CAMERA_HEIGHT * WIDTH];
 } camera;
 
+// The camera or a scanner has a new picture, a code or an error.
+static struct qr_camera *camera_running(void)
+{
+    return camera.source ? camera.source : qr_tool.camera ? qr_tool.camera : wifi_code.camera;
+}
+
+static bool camera_news(void)
+{
+    struct pollfd p = { .fd = qr_camera_fd(camera_running()), .events = POLLIN };
+    return p.fd >= 0 && poll(&p, 1, 0) > 0;
+}
+
+// What a page with a picture shows around it
+static int camera_page(bool viewfinder, bool scanning, bool joining)
+{
+    return viewfinder ? 1 + camera.state : scanning ? 16 + qr_tool.status : joining ? 32 + wifi_code.status : 0;
+}
+
 static void camera_reset(void)
 {
     if (camera.source) qr_camera_close(camera.source);
@@ -363,6 +381,14 @@ static struct update_client *updates;
 static void ask_update(enum update_request request) { update_client_send(updates, request); }
 #endif
 
+// The cover needs the inner panel to run, black. Without a cover that is off again.
+static int wake_cover(unsigned *state)
+{
+    if (handset_draw(NULL)) return -1;
+    *state = cover_open();
+    return *state ? handset_off() : 0;
+}
+
 // A lasting session is the installed phone: no time limit, no test marks on the
 // screens, and USB is left alone. A trial is a test that Home can end.
 static int session(bool trial, bool quick, bool lasting, const char *socket_path)
@@ -427,6 +453,7 @@ static int session(bool trial, bool quick, bool lasting, const char *socket_path
     int64_t next_frame = 0, next_report = 0, next_clock_poll = 0, rain_start = -1;
     int64_t next_power = 0;
     char power[POWER_REPORT_SIZE] = {0};
+    int around = 0; // camera_page() of what is in the frame
     int64_t last_minute = -1, first_frame = 0, last_frame = 0;
     int serial = -1, result = 0;
     unsigned keys = 0, switches = 0, frames = 0, draw_max_ms = 0;
@@ -460,8 +487,7 @@ static int session(bool trial, bool quick, bool lasting, const char *socket_path
         if (s.closed && (arrived || os_urgent(&s))) {
             // A message, or until a call or an alarm is over.
             if (!cover_ready) {
-                if (handset_draw(NULL)) { result = 1; break; }
-                cover_state = cover_open();
+                if (wake_cover(&cover_state)) { result = 1; break; }
                 cover_ready = !cover_state;
                 next_frame = 0;
             }
@@ -502,12 +528,11 @@ static int session(bool trial, bool quick, bool lasting, const char *socket_path
             next_frame = 0;
         }
         if (cover_until && now >= cover_until) {
-            if (cover_draw(NULL)) {
-                cover_close();
-                cover_ready = false;
-            }
+            cover_state = cover_draw(NULL) ? 3 : 2;
+            cover_close();
+            cover_ready = false;
             cover_until = 0;
-            cover_state = cover_ready ? 2 : 3;
+            if (handset_off()) { result = 1; break; }
         }
         // The inner screen goes dark when nobody presses a key. A viewfinder and
         // a page that plays keep it on.
@@ -517,7 +542,7 @@ static int session(bool trial, bool quick, bool lasting, const char *socket_path
 #endif
         if (busy) last_key = now;
         if (!asleep && now - last_key >= setting(SET_screen_off) * 1000LL) {
-            if (handset_draw(NULL)) { result = 1; break; }
+            if (handset_off()) { result = 1; break; }
             asleep = true;
         } else if (asleep && busy) {
             asleep = false;
@@ -529,9 +554,6 @@ static int session(bool trial, bool quick, bool lasting, const char *socket_path
         if (!lit && awake >= 0) {
             close(awake);
             awake = -1;
-        } else if (lit && awake < 0 && os_hardware.connected && now >= next_hold) {
-            awake = device_inhibit(os_device, "screen");
-            next_hold = now + 5000;
         }
         bool visible = !asleep && (!s.closed || (cover_ready && cover_until));
 #ifdef OPENFLIP_WIFI
@@ -560,16 +582,21 @@ static int session(bool trial, bool quick, bool lasting, const char *socket_path
             if (viewfinder) camera_update();
             if (scanning) scan_step(&qr_tool, tool_wifi, &s);
             if (joining) wifi_code_step();
+            int page = camera_page(viewfinder, scanning, joining);
+#else
+            const int page = 0;
 #endif
-            if (animation && cached && minute == last_minute) os_rain(&s, now);
-            else live_frame(&s, now);
+            bool same = cached && minute == last_minute;
+            if (animation && same) os_rain(&s, now);
+            else if (!page || page != around || !same) live_frame(&s, now); // else only the picture is new
+            around = page;
 #ifdef OPENFLIP_WIFI
             if (viewfinder && (camera.state == CAMERA_LIVE || camera.state == CAMERA_REVIEW))
                 memcpy(pixels + CAMERA_TOP * WIDTH, camera.frame, sizeof camera.frame);
             if (scanning) scan_preview(&qr_tool, pixels);
             if (joining) scan_preview(&wifi_code, pixels);
 #endif
-            cached = animation;
+            cached = animation || page;
             last_minute = minute;
             if (s.closed) {
                 if (cover_draw(pixels)) {
@@ -578,6 +605,7 @@ static int session(bool trial, bool quick, bool lasting, const char *socket_path
                     cover_state = 4;
                     cover_until = 0;
                     next_report = 0;
+                    if (handset_off()) { result = 1; break; }
                     continue;
                 }
                 // Count the wake interval from the first completed draw,
@@ -603,11 +631,16 @@ static int session(bool trial, bool quick, bool lasting, const char *socket_path
             // end of a blocking SPI write. Poll input even when a frame is late.
             if (animation) next_frame = now + OS_RAIN_MS;
 #ifdef OPENFLIP_WIFI
-            else if (viewfinder && camera.source) next_frame = now + 66;
-            else if ((scanning && qr_tool.camera) || (joining && wifi_code.camera)) next_frame = now + 80;
+            // The camera says when there's a new picture. Else look by the clock.
+            else if (page && camera_running()) next_frame = now + (qr_camera_fd(camera_running()) < 0 ? 66 : 1000);
 #endif
             else if (s.page == SPLASH) next_frame = start + splash_next;
             else next_frame = os_next(&s, now); // Otherwise input or data changes redraw.
+        }
+        // After the picture: the service then looks whether the keys need light.
+        if (lit && awake < 0 && os_hardware.connected && now >= next_hold) {
+            awake = device_inhibit(os_device, "screen");
+            next_hold = now + 5000;
         }
         if (now >= next_report) {
             if (serial < 0 && !lasting) serial = open_monitor();
@@ -696,7 +729,7 @@ static int session(bool trial, bool quick, bool lasting, const char *socket_path
         if (wake > deadline) wake = deadline;
         wake = web_wake(wake);
         int wait;
-        struct pollfd peers[4] = { { .fd = -1 }, { .fd = -1 }, { .fd = -1 }, { .fd = -1 } };
+        struct pollfd peers[5] = { { .fd = -1 }, { .fd = -1 }, { .fd = -1 }, { .fd = -1 }, { .fd = -1 } };
         wait = phone_wait(&peers[0], poll_delay(os_due(now) < wake ? os_due(now) : wake, monotonic_ms()), monotonic_ms());
 #ifndef OPENFLIP_NO_SYSTEM_BUS
         wait = update_client_poll(updates, &peers[1], wait);
@@ -704,11 +737,17 @@ static int session(bool trial, bool quick, bool lasting, const char *socket_path
         wait = hue_wait(&peers[2], wait, monotonic_ms());
         wait = device_poll(os_device, &peers[3], wait);
         handset_digit_holds(os_typing(&s));
-        enum handset_key key = handset_poll_with_peers(wait, web.fd, peers, 4);
+#ifdef OPENFLIP_WIFI
+        peers[4] = (struct pollfd){ .fd = qr_camera_fd(camera_running()), .events = POLLIN };
+#endif
+        enum handset_key key = handset_poll_with_peers(wait, web.fd, peers, 5);
+#ifdef OPENFLIP_WIFI
+        if (camera_news()) next_frame = 0;
+#endif
         if (key == HS_NONE) {
             if (web.fd < 0) continue;
             enum web_change change = web_read(monotonic_ms());
-            if (change == WEB_PAGE) {
+            if (change == WEB_PAGE && !asleep && !s.closed) {
                 if (handset_draw(pixels)) { result = 1; break; }
 #ifdef OPENFLIP_WEB_RAM
                 ++wiki_frames;
@@ -762,10 +801,9 @@ static int session(bool trial, bool quick, bool lasting, const char *socket_path
             cover_ready = false;
             cover_until = 0;
         }
-        if (s.closed && (key == HS_CLOSED || key == HS_VOLUME_UP || key == HS_VOLUME_DOWN)) {
+        if (s.closed && (key == HS_CLOSED || key == HS_VOLUME_UP || key == HS_VOLUME_DOWN || key == HS_SIDE)) {
             if (!cover_ready) {
-                if (handset_draw(NULL)) { result = 1; break; }
-                cover_state = cover_open();
+                if (wake_cover(&cover_state)) { result = 1; break; }
                 cover_ready = !cover_state;
             }
             if (cover_ready) {
@@ -867,7 +905,7 @@ static void check_web(void)
     CHECK(web_paint(0x1234, WEB_PAGE_H, now) == WEB_PAGE);
     CHECK(pixels[UI_TOP*UI_W] == 0x1234 && pixels[UI_W*(UI_TOP - 2)] == bar);
     CHECK(!KEY(HS_DOWN) && *web_got() == HS_DOWN);
-    CHECK(KEY(HS_TORCH) && s.page == APP && !*web_got());           // the shell keeps this key
+    CHECK(!KEY(HS_SIDE) && KEY(HS_TORCH) && s.page == APP && !*web_got()); // the shell keeps this key
     // The volume stays on top of a page that keeps drawing.
     CHECK(KEY(HS_VOLUME_UP));
     live_frame(&s, now);
@@ -1153,7 +1191,8 @@ static int press_keys(char **word)
         [HS_OK] = "ok", [HS_BACK] = "back", [HS_LEFT_SOFT] = "menu-left",
         [HS_RIGHT_SOFT] = "menu-right", [HS_END] = "end", [HS_CALL] = "call",
         [HS_CLOSED] = "close", [HS_OPENED] = "open", [HS_STAR] = "*", [HS_HASH] = "#",
-        [HS_VOLUME_UP] = "vol+", [HS_VOLUME_DOWN] = "vol-", [HS_TORCH] = "torch"
+        [HS_VOLUME_UP] = "vol+", [HS_VOLUME_DOWN] = "vol-", [HS_TORCH] = "torch",
+        [HS_SIDE] = "side", [HS_MESSAGES] = "messages"
     };
     struct phone s = { .page = HOME };
     int64_t now = 1000;

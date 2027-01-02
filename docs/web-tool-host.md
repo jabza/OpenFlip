@@ -79,7 +79,7 @@ WebKit paints every picture of a film together with the page, on the thread that
 
 Other builds of WebKit, such as Debian's, leave the box black and not clear. With them the host takes what is black for the film's place. Shades over the film are lost then, and letters look ragged over a bright picture.
 
-On a PC, with a page whose script never leaves more than 20 ms free in 1.5 seconds, a film went from 3 to 20 pictures a second, which is all that the screen takes. A film that arrives in pieces, as on YouTube, got to 11: WebKit itself keeps only 0.2 seconds of it ready. With more it got to 20 too. That change and the clear box are in our WebKit and not yet in a build. Both were tried in a copy of Debian's WebKit with the same steps patched in. [drive.py](../tests/web/film/drive.py) repeats these checks.
+On a PC, with a page whose script never leaves more than 20 ms free in 1.5 seconds, a film went from 3 to 20 pictures a second, which is all that the screen takes. A film that arrives in pieces, as on YouTube, got to 11: WebKit itself keeps only 0.2 seconds of it ready. With more it got to 20 too, so the host asks for up to 10 seconds with `WPE_MSE_QUEUE_SECONDS`. That setting and the clear box are in our WebKit and not yet in a build. Other builds ignore the setting. Both were tried in a copy of Debian's WebKit with the same steps patched in. [drive.py](../tests/web/film/drive.py) repeats these checks.
 
 YouTube itself played on a PC without its GPU. At full speed it reached 19.6 pictures a second with and without all this. Held to 15% of one core it reached 14.3 instead of 12, still with Debian's WebKit. Nothing of this has run on the phone yet.
 

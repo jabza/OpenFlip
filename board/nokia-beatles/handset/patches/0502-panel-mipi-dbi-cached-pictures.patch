@@ -1,0 +1,47 @@
+From: OpenFlip <openflip@localhost>
+Subject: [PATCH] drm/panel-mipi-dbi: let the processor cache the pictures
+
+A program draws into memory from drm_gem_dma_helper, which is mapped
+uncached. This driver then reads all of it to make the copy that goes out on
+the SPI bus. On the Nokia 2720 Flip, a Cortex-A7, a picture of 240x320 took
+57.7 ms at 25 MHz without waiting for the panel, and the bus needs 49.2 of them.
+The other 8.5 fit the 18 MB/s at which such a core reads uncached memory. Its
+cached memory copied at 515 MiB/s. At 40 and 50 MHz that made a picture miss
+every second or third refresh.
+
+The helper has map_noncoherent for this. No device reads the memory, so nothing
+has to be cleaned or invalidated. A buffer from another driver stays as it is:
+the helper switches the flag off for those.
+
+The cost was measured on the phone, the gain not yet. Source: OpenFlip.
+Licence: GPL-2.0, as the file.
+---
+diff --git a/drivers/gpu/drm/tiny/panel-mipi-dbi.c b/drivers/gpu/drm/tiny/panel-mipi-dbi.c
+--- a/drivers/gpu/drm/tiny/panel-mipi-dbi.c
++++ b/drivers/gpu/drm/tiny/panel-mipi-dbi.c
+@@ -262,9 +262,25 @@
+ 
+ DEFINE_DRM_GEM_DMA_FOPS(panel_mipi_dbi_fops);
+ 
++/*
++ * Nothing but the processor ever reads a picture's memory here: the bus gets a
++ * copy. So let the cache have it. Uncached reads are many times slower on a
++ * small ARM core.
++ */
++static struct drm_gem_object *panel_mipi_dbi_create_object(struct drm_device *drm, size_t size)
++{
++	struct drm_gem_dma_object *obj = kzalloc(sizeof(*obj), GFP_KERNEL);
++
++	if (!obj)
++		return ERR_PTR(-ENOMEM);
++	obj->map_noncoherent = true;
++	return &obj->base;
++}
++
+ static const struct drm_driver panel_mipi_dbi_driver = {
+ 	.driver_features	= DRIVER_GEM | DRIVER_MODESET | DRIVER_ATOMIC,
+ 	.fops			= &panel_mipi_dbi_fops,
++	.gem_create_object	= panel_mipi_dbi_create_object,
+ 	DRM_GEM_DMA_DRIVER_OPS_VMAP,
+ 	DRM_FBDEV_DMA_DRIVER_OPS,
+ 	.debugfs_init		= mipi_dbi_debugfs_init,

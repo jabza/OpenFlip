@@ -1,0 +1,17 @@
+# The time and battery limit of a RAM test. handset/rootfs-test must never go
+# into a release.
+[Unit]
+Description=Limits of the RAM test
+ConditionKernelCommandLine=openflip.ram
+DefaultDependencies=no
+Before=sysinit.target
+StartLimitIntervalSec=0
+
+[Service]
+ExecStart=/bin/sh /usr/libexec/openflip/test-guard.sh
+Restart=always
+RestartSec=1s
+OOMScoreAdjust=-1000
+
+[Install]
+WantedBy=sysinit.target

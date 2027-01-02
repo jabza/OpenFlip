@@ -19,10 +19,11 @@ The outside display is 240 × 240 and has no softkeys. It shows the time, one li
 - **Centre** acts on the selection. Its label is always in the middle.
 - **Back**, the phone's own key, always goes back. In a list, so does Left. Right opens.
 - **Left softkey** is the second action of a screen, such as Change, Message or Today. It says Back only where nothing better fits. It never deletes, and it never turns into Back while it is being pressed.
-- **Volume up**, held for 0.7 seconds, switches the torch. It works on every screen, during a call, and with the phone locked or closed. A short press still shows or changes the volume. The status bar shows a light while the torch is on.
+- **The side button**, held for 0.7 seconds, switches the torch. It works on every screen, during a call, and with the phone locked or closed. A short press only lights a dark screen, or the cover of the closed phone. The status bar shows a light while the torch is on.
 - **Right softkey** has at most one extra action, such as New or Delete. New is always here.
 - **A fourth key** is for the few tools that need one, such as a map (`ui_keys4`). The first three sit above their keys. The fourth shows its own key first, as in "5 Here".
 - **End** goes Home from anywhere. It never deletes or sends.
+- **The envelope** opens Messages from Home and Tools. Inside a tool it does nothing, so that nothing unsaved is lost.
 - **A letter** appears when its key goes down. Press the key again within half a second for its next letter. Any other key goes on at once, and so does Right.
 - **Hold a digit** in a text field to turn the letter into the number. **#** changes between small letters and capitals, and nothing else.
 - **Word prediction** takes one press for each letter in notes and messages. Settings, Keys turns it on. Up and Down choose another word, and any other key keeps the one that is underlined. The last choice is to spell it, and a word that was spelled or chosen once comes first from then on. Names, numbers, passwords and web addresses are always tapped.
@@ -46,7 +47,7 @@ A call covers everything, also with the phone closed or locked. The page below i
 | Digits, * and # | | Send the tone and show it |
 | Volume | Stop the ringing, without declining | Louder or quieter, also with the phone closed |
 
-- There is no softkey for ending a call. The phone has a red key for it, and one beside Speaker would be pressed by mistake.
+- There is no softkey for ending a call. The phone has a key for it, and one beside Speaker would be pressed by mistake.
 - Keys do nothing in the first half second of a new call. They were meant for the page before.
 - Closing the lid ends the call, unless the sound goes to the speaker, a headset or Bluetooth. Opening it doesn't answer.
 - **Only a key that says so makes a call**: Call, or the centre key on a number, a match or a Call row. Right never does. If a call can't be made the screen says why.

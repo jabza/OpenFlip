@@ -23,6 +23,8 @@ Restart=on-failure
 RestartSec=3s
 TimeoutStartSec=8s
 TimeoutStopSec=3s
+# As in openflip.service.
+MemoryLow=12M
 NoNewPrivileges=yes
 CapabilityBoundingSet=
 StandardOutput=null

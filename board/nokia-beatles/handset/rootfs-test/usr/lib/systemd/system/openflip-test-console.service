@@ -21,7 +21,7 @@ TTYVHangup=yes
 # An interactive shell ignores SIGTERM.
 KillSignal=SIGHUP
 TimeoutStopSec=2s
-Environment=HOME=/root TERM=vt100 PS1="openflip# "
+Environment=HOME=/root TERM=vt100 SYSTEMD_PAGER=cat PS1="openflip# "
 WorkingDirectory=/
 Restart=always
 RestartSec=1s

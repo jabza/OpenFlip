@@ -23,8 +23,11 @@ struct mutex { int unused; };
 struct work_struct { int unused; };
 struct delayed_work { struct work_struct work; };
 struct gpio_desc { int level; };
-struct mipi_dbi { unsigned int sends; bool swap_bytes; };
-struct mipi_dbi_dev { struct mipi_dbi dbi; int *backlight; u8 *tx_buf; };
+struct spi_device { uint32_t max_speed_hz; };
+struct mipi_dbi { unsigned int sends; bool swap_bytes; struct spi_device *spi; };
+struct backlight_device { int *lit; struct { int brightness; } props; };
+struct drm_device { struct device *dev; };
+struct mipi_dbi_dev { struct mipi_dbi dbi; struct backlight_device *backlight; u8 *tx_buf; struct drm_device drm; };
 struct panel_mipi_dbi_commands { const u8 *buf; size_t len; };
 #define lockdep_assert_held(m) ((void)(m))
 #define mutex_lock(m) ((void)(m))
@@ -36,9 +39,23 @@ struct panel_mipi_dbi_commands { const u8 *buf; size_t len; };
 #define HZ 1000UL
 #define time_before(a,b) ((long)((a)-(b)) < 0)
 #define msecs_to_jiffies(ms) ((unsigned long)(ms))
+typedef uint32_t u32;
+typedef unsigned int uint;
+typedef int64_t ktime_t;
+typedef int irqreturn_t;
+struct completion { bool done; };
+#define IRQ_HANDLED 1
+#define module_param(a, b, c) struct device
+#define MODULE_PARM_DESC(a, b) struct device
+#define clamp(v, a, b) ((v) < (a) ? (a) : (v) > (b) ? (b) : (v))
+#define dev_warn(dev, ...) ((void)(dev), warned++)
+#define ktime_us_delta(a, b) ((a) - (b))
+#define reinit_completion(c) ((c)->done = false)
+#define complete(c) ((c)->done = true)
 #define min_t(t,a,b) ((t)(a) < (t)(b) ? (t)(a) : (t)(b))
 #define MIPI_DCS_SET_DISPLAY_ON 0x29
-#define usleep_range(a,b) ((void)(a))
+#define min(a,b) ((a) < (b) ? (a) : (b))
+#define usleep_range(a,b) (now_us += watching ? (b) : 0 * (a))
 #define MIPI_DCS_SET_COLUMN_ADDRESS 0x2a
 #define MIPI_DCS_SET_PAGE_ADDRESS 0x2b
 #define MIPI_DCS_WRITE_MEMORY_START 0x2c
@@ -64,8 +81,41 @@ static void msleep(int ms)
 }
 static unsigned int rows, cols, sleep_seq, transfer_ms;
 static uint16_t first_pixel;
-static int backlight_disable(int *bl) { *bl = 0; return 0; }
-static int backlight_enable(int *bl) { *bl = 1; return 0; }
+static bool watching;
+static int backlight_disable(struct backlight_device *bl) { *bl->lit = 0; return 0; }
+static int backlight_enable(struct backlight_device *bl) { *bl->lit = 1; return 0; }
+
+/* The main panel's sync signal, in microseconds. `edge` is the next one. */
+static ktime_t now_us, edge, begun;
+static bool listening, latched, silent;
+static int warned, rate = 0xef;
+/* From one refresh to the next: 344 rows by the panel's clock of 10 MHz */
+#define EACH ((250 + 16 * (rate & 31)) * 344 / 10)
+static void refresh(void);
+static ktime_t ktime_get(void) { return now_us; }
+static void enable_irq(int irq)
+{
+	assert(irq == 7 && !listening);
+	listening = true;
+	now_us += 5;
+	if (latched) /* an edge that came while nobody listened */
+		refresh();
+	latched = false;
+}
+static void disable_irq(int irq) { assert(irq == 7 && listening); listening = false; }
+static int wait_for_completion_timeout(struct completion *c, unsigned long ms)
+{
+	ktime_t end = now_us + (ktime_t)ms * 1000;
+
+	while (!c->done && !silent && edge <= end) {
+		now_us = edge;
+		edge += EACH;
+		refresh();
+	}
+	if (!c->done)
+		now_us = end;
+	return c->done;
+}
 static int gpiod_get_value_cansleep(struct gpio_desc *pin) { return pin->level; }
 static int gpiod_set_value_cansleep(struct gpio_desc *pin, int level)
 {
@@ -77,10 +127,12 @@ static int gpiod_set_value_cansleep(struct gpio_desc *pin, int level)
 static int fake_cmd(struct mipi_dbi *dbi, const unsigned int *op)
 {
 	(void)dbi;
-	assert(!light || (mux.level && (op[0] == 0x2a || op[0] == 0x2b)));
+	assert(!light || !mux.level || (mux.level && (op[0] == 0x2a || op[0] == 0x2b)));
 	switch (op[0]) {
-	case 0x2a: cols = 1 + op[3] * 256 + op[4]; break;
-	case 0x2b: rows = 1 + op[3] * 256 + op[4]; break;
+	case 0x2a: now_us += watching ? 400 : 0; /* waking up, and the commands */
+		cols = 1 + op[3] * 256 + op[4] - op[1] * 256 - op[2]; break;
+	case 0x2b: rows = 1 + op[3] * 256 + op[4] - op[1] * 256 - op[2]; break;
+	case 0xc6: assert(!mux.level); rate = op[1]; break;
 	case 0x28: assert(mux.level); sleep_seq = 1; break;
 	case 0x29: assert(mux.level); break;
 	case 0x10: assert(mux.level && sleep_seq == 1); sleep_seq = 2; break;
@@ -98,8 +150,14 @@ static int mipi_dbi_command_stackbuf(struct mipi_dbi *dbi, u8 op, const u8 *p, s
 
 static int mipi_dbi_command_buf(struct mipi_dbi *dbi, u8 op, const u8 *p, size_t n)
 {
-	assert((!light || mux.level) && op == 0x2c && cols == 240 && rows == (mux.level ? 240 : 320));
-	assert(n == rows * cols * 2);
+	assert(op == 0x2c && n == rows * cols * 2);
+	begun = now_us;
+	if (watching) { /* the main panel in use, not the cover's way in */
+		now_us += (ktime_t)n * 8 * 1000000 / dbi->spi->max_speed_hz;
+		dbi->sends++;
+		return 0;
+	}
+	assert((!light || mux.level) && cols == 240 && rows == (mux.level ? 240 : 320));
 	memcpy(&first_pixel, p, sizeof(first_pixel));
 	jiffies += transfer_ms;
 	if (!mux.level)
@@ -109,16 +167,118 @@ static int mipi_dbi_command_buf(struct mipi_dbi *dbi, u8 op, const u8 *p, size_t
 	return fail_transfer ? -EIO : 0;
 }
 
+#pragma GCC diagnostic ignored "-Wunused-parameter" /* an interrupt handler has one */
 #include "hall.inc"
 #include "routing.inc"
 
+static struct beatles_cover *screen;
+static void refresh(void) { beats_refreshed(7, screen); }
+
 #ifndef COVER_CLIENT_TEST
+/* Does the refresh after `begun` overtake the picture before its last row? The
+ * panel reads a row in 1/344 of its time, and the picture needs `long_us`. `rest`
+ * is how many rows' time the panel waits behind the signal before it starts. */
+static bool seam(unsigned int from, unsigned int count, unsigned int rest)
+{
+	ktime_t each = EACH, before = edge - each, long_us = now_us - begun;
+
+	while (before > begun) before -= each;
+	for (; before < now_us; before += each) {
+		int behind = 0, ahead = 0;
+
+		for (unsigned int i = 0; i < count; i++) {
+			ktime_t written = begun + long_us * i / count, shown = before + each * (rest + from + i) / 344;
+
+			if (shown < written) ahead++;
+			else behind++;
+		}
+		/* One refresh that starts before the picture shows all of the old. */
+		if (ahead && behind)
+			return true;
+	}
+	return false;
+}
+
+static void sync(void)
+{
+	static u8 pixels[MAIN_BYTES];
+	static const struct { u32 hz; bool whole; } speeds[] = { { 25, false }, { 33, true }, { 40, true }, { 50, true } };
+	struct spi_device spi = { 25000000 };
+	struct backlight_device bl = { &light, { 14 } };
+	struct mipi_dbi_dev panel = {.dbi.spi = &spi, .backlight = &bl, .tx_buf = pixels};
+	struct beatles_cover c = {.panel = &panel, .mux = &mux, .reset = &reset, .sync_irq = 7, .rate = 0xef};
+
+	screen = &c;
+	watching = true;
+	mux.level = 0;
+	light = 1;
+	edge = 3000;
+	for (unsigned int i = 0; i < sizeof(speeds) / sizeof(*speeds); i++) {
+		screen_hz_bright = speeds[i].hz == 33 ? 33333333 : speeds[i].hz * 1000000;
+		for (int k = 0; k < 400; k++) { /* pictures at any moment of a refresh */
+			now_us += 137 + k * 41;
+			while (edge < now_us) edge += EACH, latched = true;
+			/* The whole screen, the camera's view, and any other part */
+			unsigned int y1 = k % 3 == 0 ? 0 : k % 3 == 1 ? 28 : k * 7 % 241, y2 = k % 3 == 0 ? 320 : k % 3 == 1 ? 284 : y1 + 80 + k % (241 - y1);
+
+			assert(!beats_part(&c, false, 0, 240, y1, y2));
+			while (edge < now_us) edge += EACH;
+			assert(!speeds[i].whole || !seam(y1, y2 - y1, 0));
+			/* Where there is time it also fits a panel that rests first. */
+			assert(speeds[i].hz < 40 || !seam(y1, y2 - y1, 24));
+		}
+	}
+	/* At the default of 40 MHz a full picture goes out with every second refresh,
+	 * with a few milliseconds left to draw it. */
+	screen_hz_bright = 40000000;
+	assert(!beats_send(&c, false));
+	for (int k = 0; k < 20; k++) {
+		ktime_t last = begun;
+
+		now_us += 2800;
+		while (edge < now_us) edge += EACH, latched = true;
+		assert(!beats_send(&c, false) && begun - last >= 2 * EACH - 10 && begun - last <= 2 * EACH + 10);
+	}
+	/* Without the wait nearly every picture has a seam, also at 40 MHz. */
+	int seams = 0;
+
+	screen_hz_bright = 40000000;
+	screen_sync = false;
+	for (int k = 0; k < 400; k++) {
+		now_us += 137 + k * 41;
+		while (edge < now_us) edge += EACH;
+		assert(!beats_send(&c, false));
+		while (edge < now_us) edge += EACH;
+		seams += seam(0, 320, 0);
+	}
+	assert(seams > 350);
+	screen_sync = true;
+	screen_hz_bright = 50000000;
+	/* A few rows don't wait, nor does anything when it's switched off. */
+	now_us = edge - 9000;
+	ktime_t from = now_us;
+	assert(!beats_part(&c, false, 0, 240, 100, 130) && begun == from + 400);
+	screen_sync = false;
+	assert(!beats_send(&c, false) && begun == now_us - 24576 && rate == 0xef);
+	screen_sync = true;
+	/* A panel without the signal costs a few late pictures, once. */
+	silent = true;
+	for (int k = 0; k < 9; k++) assert(!beats_send(&c, false));
+	assert(warned == 1 && !c.sync_irq && !listening);
+	watching = false;
+	screen_hz_bright = 25000000;
+	light = 0;
+}
+
 int main(void)
 {
+	sync();
 	static u8 pixels[MAIN_BYTES];
 	static const u8 fixture[] = {0x3a, 1, 5, 0, 1, 1};
 	struct panel_mipi_dbi_commands init = {fixture, sizeof(fixture)};
-	struct mipi_dbi_dev panel = {.backlight = &light, .tx_buf = pixels};
+	struct spi_device spi = { 25000000 };
+	struct backlight_device bl = { &light, { 14 } };
+	struct mipi_dbi_dev panel = {.dbi.spi = &spi, .backlight = &bl, .tx_buf = pixels};
 	struct beatles_cover c = {.panel = &panel, .mux = &mux, .reset = &reset, .outer = &init};
 
 	/* Unknown or errored sensors cannot authorize a wake. Either verified

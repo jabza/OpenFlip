@@ -1,7 +1,9 @@
 #!/usr/bin/env python3
 """Build the RAM image that tries the hardware video decoder once.
 
-usage: python3 scripts/decoder-image.py [--work DIR] --out DIR
+usage: python3 scripts/decoder-image.py [--work DIR] [--trace] --out DIR
+
+With --trace the decoder's driver says what each of its first steps answered.
 
 Needs the finished build of scripts/handset-kernel.py in WORK/handset, the
 panel files of scripts/phone-sources.py in WORK/phone, and ffmpeg with libx264
@@ -110,6 +112,16 @@ def build_modules(handset, folder, sources):
     return {name.replace('-', '_'): (folder / f'{name}.ko').read_bytes() for name in names}
 
 
+def traced(handset, folder):
+    """The decoder's driver with native/probe/venus-trace.patch, for the kernel that's there."""
+    shutil.copytree(handset / 'linux/drivers/media/platform/qcom/venus', folder)
+    run('patch', '-s', '-p0', '-d', folder, '-i', ROOT / 'native/probe/venus-trace.patch')
+    run('make', '-s', '-C', handset / 'linux', f'O={handset}/kernel', 'ARCH=arm',
+        f'CROSS_COMPILE={os.environ.get("CROSS_COMPILE", "arm-linux-gnueabihf-")}', f'M={folder}', 'modules',
+        stdout=subprocess.DEVNULL)
+    return {name.replace('-', '_'): (folder / f'{name}.ko').read_bytes() for name in ('venus-core', 'venus-dec')}
+
+
 def needs(data):
     """Modules that have to be loaded before this one."""
     words, = re.findall(rb'\0depends=([^\0]*)\0', b'\0' + data)
@@ -182,13 +194,17 @@ def main():
     parser = argparse.ArgumentParser(description=__doc__, formatter_class=argparse.RawDescriptionHelpFormatter)
     parser.add_argument('--work', type=Path, default=Path(os.environ.get('WORK', Path.home() / '.cache/openflip')))
     parser.add_argument('--out', type=Path, required=True)
+    parser.add_argument('--trace', action='store_true')
     args = parser.parse_args()
     handset = args.work.resolve() / 'handset'
     with tempfile.TemporaryDirectory() as scratch:
         scratch = Path(scratch)
         files = compile_programs(scratch)
         helper = build_modules(handset, scratch / 'modules', [ROOT / 'native/probe/node-on.c'])
-        files |= {'modules/node_on.ko': helper['node_on'], **module_files(kernel_modules(handset, MODULES))}
+        modules = kernel_modules(handset, MODULES)
+        if args.trace:
+            modules |= traced(handset, scratch / 'traced')
+        files |= {'modules/node_on.ko': helper['node_on'], **module_files(modules)}
         files |= {f'clips/{name}': make_clip(codec, parts, scratch) for name, (codec, parts) in CLIPS.items()}
         files |= {f'lib/firmware/{name}': (args.work / 'phone' / name).read_bytes() for name in PANELS}
         source = scratch / 'image'

@@ -229,14 +229,14 @@ static void data_directories(void)
 
 /* The system is read-only, so /etc/machine-id is an empty file. Without a
  * lasting one every start would begin a new journal folder that nobody ever
- * empties. It's random, and "Erase everything" makes the next start draw a
- * new one. */
+ * empties. It's random, and a start that is about to erase the owner's data
+ * draws a new one. */
 static void machine_id(void)
 {
     static const char path[] = "/var/lib/openflip/machine-id", fresh[] = "/var/lib/openflip/.machine-id";
     char text[64];
     ssize_t n = slurp(path, text, sizeof text);
-    if (n != 33 || strspn(text, "0123456789abcdef") != 32) {
+    if (n != 33 || strspn(text, "0123456789abcdef") != 32 || !access("/var/lib/openflip/factory-reset", F_OK)) {
         unsigned char random[16];
         int fd = -1;
         if (getrandom(random, sizeof random, 0) == sizeof random)
@@ -247,7 +247,11 @@ static void machine_id(void)
         if (fd >= 0) close(fd);
         if (!whole || rename(fresh, path)) return;
     }
-    if (mount(path, "/etc/machine-id", NULL, MS_BIND, NULL)) note("<4>OPENFLIP_ID %s", strerror(errno));
+    /* A copy, or /var could not be unmounted when the phone turns off. */
+    int fd = open("/run/machine-id", O_WRONLY | O_CREAT | O_TRUNC | O_CLOEXEC, 0444);
+    bool copied = fd >= 0 && write(fd, text, 33) == 33;
+    if (fd >= 0) close(fd);
+    if (!copied || mount("/run/machine-id", "/etc/machine-id", NULL, MS_BIND, NULL)) note("<4>OPENFLIP_ID %s", strerror(errno));
 }
 
 /* ---- a test system over USB ---- */

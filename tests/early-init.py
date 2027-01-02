@@ -104,6 +104,8 @@ class Build:
 
 
 class Phone:
+    devices, more, limit = (), '', 150    # more of QEMU's devices, more words for the kernel, and seconds
+
     def __init__(self, build, name):
         self.build, self.name = build, name
         self.disk, self.log = build.dir / f'{name}.disk', build.dir / f'{name}.log'
@@ -137,21 +139,21 @@ class Phone:
             return f.read(len(MARK)) == MARK
 
     def digest(self):
-        """All allocated bytes of the disk and where they are."""
-        digest, at = sha256(), 0
+        """Every 4 KiB of the disk that isn't zero. Not by what the host has allocated, which changes by itself."""
+        found, at = {}, 0
         with self.disk.open('rb') as f:
             while True:
                 try:
-                    at = os.lseek(f.fileno(), at, os.SEEK_DATA)
+                    at = os.lseek(f.fileno(), at, os.SEEK_DATA) & -4096
                 except OSError:
-                    return digest.hexdigest()
+                    return found
                 end = os.lseek(f.fileno(), at, os.SEEK_HOLE)
                 f.seek(at)
-                while at < end:
-                    block = f.read(min(1 << 20, end - at))
+                for at in range(at, end, 4096):
+                    block = f.read(4096)
                     if block.strip(b'\0'):
-                        digest.update(b'%d ' % at + block)
-                    at += len(block)
+                        found[at] = sha256(block).digest()
+                at += 4096
 
     def sound(self):
         run('e2fsck', '-fn', self.at, capture_output=True)
@@ -162,13 +164,13 @@ class Phone:
         command = ['qemu-system-arm', '-M', 'virt', '-cpu', 'cortex-a7', '-smp', '2', '-m', '512M', '-nographic',
                    '-monitor', 'none', '-no-reboot', '-kernel', self.build.kernel / 'zImage',
                    '-initrd', self.build.dir / ('initramfs-usb' if usb else 'initramfs'),
-                   '-append', f'console=ttyAMA0 panic=1 rdinit=/init ro loglevel=6 {slot}{words}',
+                   '-append', f'console=ttyAMA0 panic=1 rdinit=/init ro loglevel=6 {slot}{words} {self.more}',
                    '-drive', f'file={self.disk},format=raw,if=none,id=emmc,discard=unmap',
                    '-device', 'virtio-blk-device,drive=emmc',
-                   *(('-netdev', 'user,id=net', '-device', 'virtio-net-device,netdev=net') if usb else ('-nic', 'none'))]
+                   *(('-netdev', 'user,id=net', '-device', 'virtio-net-device,netdev=net') if usb else ('-nic', 'none')), *self.devices]
         qemu = subprocess.Popen([str(part) for part in command], stdin=subprocess.DEVNULL, stdout=subprocess.PIPE,
                                 stderr=subprocess.STDOUT)
-        clock = threading.Timer(150, qemu.kill)
+        clock = threading.Timer(self.limit, qemu.kill)
         clock.start()
         found, text = {}, []
         try:
@@ -304,7 +306,8 @@ def reset(build):
         RESULTS['reset'].append(f'{text}+{seconds}: label {label or None}, mark {mark}')
         check(mark or label == 'openflip-data', 'nothing says that a reset was going on')
         seen = phone.start('test.do=mark')
-        check((seen.get('state'), seen['keep']) == ('reset' if mark else 'ok', '-') and not phone.mark(), seen['text'])
+        # It had cleared the mark before this start set the next one.
+        check((seen.get('state'), seen['keep'], seen['mark']) == ('reset' if mark else 'ok', '-', '0') and phone.mark(), seen['text'])
         phone.sound()
     # The worst moment: the old superblock is gone and the new one isn't there.
     with phone.disk.open('r+b') as f:
@@ -339,7 +342,11 @@ class Serial:
         self.socket, self.flip, self.sent = connection, flip, 0
 
     def read(self, size):
-        return self.socket.recv(size) if select.select([self.socket], [], [], 0.1)[0] else b''
+        if not select.select([self.socket], [], [], 0.1)[0]:
+            return b''
+        if not (data := self.socket.recv(size)):
+            raise OSError('The phone is gone')
+        return data
 
     @property
     def in_waiting(self):
@@ -354,7 +361,14 @@ class Serial:
         return len(data)
 
 
-def over_usb(phone, flip=None, chat=True):
+def hello(port):
+    line, end = b'', time.monotonic() + 60
+    while not line.endswith(b'TEST_SHELL\r\n') and time.monotonic() < end:
+        line += port.read(64)
+    port.write(b'hello\n')
+
+
+def over_usb(phone, flip=None, chat=hello):
     payload, shown, problem = phone.build.squashfs, [], []
     server = socket.create_server(('127.0.0.1', 0))
     server.settimeout(120)
@@ -366,16 +380,13 @@ def over_usb(phone, flip=None, chat=True):
             SENDER['WEB']['transfer'](SENDER['Progress'](port, len(payload), shown.append), payload, wait=60)
             shown.append('mounted')
             if chat:
-                line, end = b'', time.monotonic() + 60
-                while not line.endswith(b'TEST_SHELL\r\n') and time.monotonic() < end:
-                    line += port.read(64)
-                port.write(b'hello\n')
+                chat(port)
         except Exception as error:
             problem.append(f'{type(error).__name__}: {error}')
 
     thread = threading.Thread(target=peer, daemon=True)
     thread.start()
-    words = f'{SENDER["command_line"](payload)} test.port={server.getsockname()[1]} test.do=usb'
+    words = f'{SENDER["command_line"](payload)} openflip.gauge=none test.port={server.getsockname()[1]} test.do=usb'
     seen = phone.start(words, usb=True)
     thread.join(10)
     server.close()
@@ -393,7 +404,7 @@ def ram(build):
     check(seen['/var'].startswith('tmpfs') and seen['/'].startswith('squashfs,ro'), seen['text'])
     check(seen.get('console') == 'hello', seen['text'])
     check(phone.digest() == before, 'the disk was changed')
-    seen, shown, problem = over_usb(phone, flip=len(build.squashfs) // 2, chat=False)
+    seen, shown, problem = over_usb(phone, flip=len(build.squashfs) // 2, chat=None)
     check(seen.get('boot_fail') == 'ram Bad message' and seen.get('restart'), seen['text'])
     check(problem == ['ValueError: Handset rejected the RAM runtime'], problem)
     check(phone.digest() == before, 'the disk was changed')
