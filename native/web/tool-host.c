@@ -1719,6 +1719,9 @@ int main(int argc, char **argv)
     // One picture for each press instead of five on the way there.
     webkit_settings_set_enable_smooth_scrolling(settings, FALSE);
     if (!web_acceleration(settings, dma)) return 1;
+    // No tool needs 3D drawings. Uber has its map in one, two fingers high, and that
+    // took as much memory as all the rest of the page.
+    webkit_settings_set_enable_webgl(settings, profile == &browser);
     // Visited pages are fetched again instead of being kept in memory.
     webkit_settings_set_enable_page_cache(settings, FALSE);
     stay_small(settings);

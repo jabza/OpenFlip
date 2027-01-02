@@ -68,6 +68,17 @@ with the chats of a real account, and the phone had no more. Three things bring 
 
 The other worker, which holds the connection and the storage, has to stay.
 
+### Uber
+
+Uber draws its map in 3D, two fingers high. On a PC the page with the list of rides
+needed 411 MiB with it and 224 without, all processes together, and less than half the
+processor time. So tools go without WebGL, and a [style](../native/web/styles/uber.css)
+closes the gap that the map leaves. Rides, prices and times come as text. The browser
+still has WebGL.
+
+The small mode would save Uber another 40 MiB for 40 % more processor time. It doesn't
+need that, so only WhatsApp has it.
+
 The RAM test image has its whole system in memory and may have no compressed
 memory. There a page gets 256 MiB and nothing more, so that it ends before the
 phone stops.
