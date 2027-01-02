@@ -18,8 +18,8 @@ FIND := $(WORK)/openflip-find
 # The same screens make two programs. The one for the phone talks to its services.
 # The test program simulates them, so it also runs in the emulator.
 TEST := $(OPENFLIP_NATIVE_BINARY)-test
-REAL := native/platform.c native/platform-alert.c native/phone/link.c native/phone/records.c native/hue/bluez.c native/device/client.c native/find/client.c native/media/view.c native/media/files.c native/mail/link.c native/mail/store.c native/spotify/link.c
-FAKE := $(wildcard native/*-test.c) native/platform-fake.c native/phone/fake.c native/hue/fake.c native/device/fake.c native/find/fake.c native/media/fake.c native/mail/fake.c native/spotify/fake.c
+REAL := native/platform.c native/platform-alert.c native/phone/link.c native/phone/records.c native/hue/bluez.c native/device/client.c native/find/client.c native/media/view.c native/media/line.c native/media/play.c native/media/sound.c native/media/files.c native/mail/link.c native/mail/store.c native/spotify/link.c
+FAKE := $(wildcard native/*-test.c) native/platform-fake.c native/phone/fake.c native/hue/fake.c native/device/fake.c native/find/fake.c native/media/fake.c native/media/play-fake.c native/mail/fake.c native/spotify/fake.c
 SRC := $(filter-out native/wifi-%.c native/platform%.c native/%-test.c,$(wildcard native/*.c)) \
        $(wildcard native/tools/*.c native/ui/*.c) native/phone/match.c native/find/lines.c native/web/app.c native/media/kind.c \
        native/update/client.c native/update/fake.c native/update/label.c

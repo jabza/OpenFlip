@@ -150,7 +150,7 @@ static bool took(int64_t now)
     if (!taking || state == MEDIA_WAITING) return false;
     taking = false;
     if (state != MEDIA_SHOWN) untaken = state;
-    else if (media_kind(path, NULL) == MEDIA_PICTURE) files_to_picture(path, true, now);
+    else if (files_opens(path, now)) return true;
     else if (level == LEVELS) untaken = MEDIA_LARGE;
     else {
         COPY(outside[level].path, part.path);
@@ -461,10 +461,11 @@ int64_t files_page_next(int64_t now)
     if (unlocking) return ui_editor_due(&editor) ? ui_editor_due(&editor) : APP_IDLE;
     if (took(now)) return now;
     const struct media_view *v = seen();
-    if (v && !v->busy && v->form == MEDIA_AS_PICTURE) {
+    if (v && !v->busy && (v->form == MEDIA_AS_PICTURE || v->form >= MEDIA_AS_SOUND)) {
+        bool picture = v->form == MEDIA_AS_PICTURE;
         char path[MEDIA_PATH];
         COPY(path, part.path);
-        files_to_picture(path, outwards(now), now);
+        (picture ? files_to_picture : files_to_player)(path, outwards(now), now);
         return now;
     }
     int64_t due = files_note_next(now);

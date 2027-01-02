@@ -30,7 +30,7 @@ Spotify wants step 5 again every six months, and the phone says so. Account, Dis
 | Now playing | Back | Pause | Up next, shuffle, repeat, album, artist |
 
 - Up and down change the volume in Now playing. Left and right go to another song, or 15 seconds in a podcast.
-- Music goes on with the phone closed or locked, and in other tools. Home shows what plays. The volume keys work with the phone closed, and a headset's button pauses.
+- Music goes on with the phone closed or locked, and in other tools. Home shows what plays. The volume keys work with the phone closed, and a headset's button pauses. It takes turns with [the sound of Files](media.md#use-it): what began last is heard.
 - A call, an alarm or the timer pauses the music, and it goes on afterwards. So does the tone of a message. Spotify doesn't allow other sound over its music.
 - If the music moves to another device, the phone says so. Play here brings it back.
 

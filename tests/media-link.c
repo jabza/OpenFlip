@@ -1,8 +1,9 @@
-// The shell's side of pictures and PDF pages with real files and the real process.
+// The shell's side of files, with real ones and the real process. Nobody hears the sound.
 // tests/media.py builds and runs it: media-link FIXTURES, with an empty home and card.
 #define _GNU_SOURCE
 #include "lang.h"
-#include "media.h"
+#include "media/play.h"
+#include "media/sound.h"
 #include <dirent.h>
 #include <fcntl.h>
 #include <poll.h>
@@ -34,11 +35,12 @@ static bool until(bool (*done)(void), int ms)
 {
     for (int64_t end = clock_ms() + ms; clock_ms() < end;) {
         media_update(clock_ms(), dark);
+        play_update(clock_ms(), dark);
         if (done()) return true;
-        struct pollfd peers[MEDIA_PEERS];
-        int wait = media_wait(peers, 1000, clock_ms());
+        struct pollfd peers[MEDIA_PEERS + 1];
+        int wait = play_wait(&peers[MEDIA_PEERS], media_wait(peers, 1000, clock_ms()), clock_ms());
         CHECK(wait >= 0);
-        poll(peers, MEDIA_PEERS, wait);
+        poll(peers, MEDIA_PEERS + 1, wait < 20 ? wait : 20); // Often enough to see each state
     }
     return false;
 }
@@ -124,6 +126,16 @@ static void keeps(void)
     CHECK(media_keep(path) && until(saved, 3000));
     snprintf(expected, sizeof expected, "%s/Documents/pages.pdf", home);
     CHECK(!access(expected, R_OK) && media_ours(expected));
+    static const char *const others[][2] = { { "silent.webm", "Videos" }, { "song.ogg", "Music" } };
+    for (int i = 0; i < 2; ++i) {
+        snprintf(path, sizeof path, "%s/%s", fixtures, others[i][0]);
+        CHECK(media_keep(path) && until(saved, 3000));
+        snprintf(expected, sizeof expected, "%s/%s/%s", home, others[i][1], others[i][0]);
+        CHECK(!access(expected, R_OK) && media_ours(expected));
+        media_list(media_kind(expected, NULL));
+        CHECK(until(listed, 3000) && media_count() && !strcmp(media_file(0)->path, expected));
+    }
+    media_list(MEDIA_NONE);
     // No link, no folder, nothing that isn't there, and no rest of it afterwards
     snprintf(path, sizeof path, "%s/link.jpg", card);
     CHECK(media_keep(path) && until(saved, 3000) && media_kept() == MEDIA_NOT_KEPT);
@@ -264,15 +276,158 @@ static void looks(void)
     media_close();
 }
 
+// --- What plays ---
+
+static enum playing wanted;
+static int64_t place;
+static bool reached(void) { return play_now()->state == wanted && play_position() >= place; }
+static bool comes(enum playing state, int64_t at)
+{
+    wanted = state;
+    place = at;
+    bool so = until(reached, 8000);
+    if (!so) fprintf(stderr, "%s: state %d at %lld\n", play_now()->path, (int)play_now()->state, (long long)play_position());
+    return so;
+}
+static bool never(void) { return false; }
+static int above(void)                    // The colour in the middle above: 1 blue, 2 green, 4 red
+{
+    const struct play_now *p = play_now();
+    uint16_t c = p->pixels[10 * p->w + p->w / 2];
+    return (c & 31) > 16 ? 1 : (c >> 5 & 63) > 32 ? 2 : c >> 11 > 16 ? 4 : 0;
+}
+static bool green(void) { return above() == 2; }
+static bool song(const char *name) { return !strcmp(strrchr(play_now()->path, '/') + 1, name); }
+
+static void open_one(const char *folder, const char *name, bool others)
+{
+    char path[600];
+    snprintf(path, sizeof path, "%s/%s", folder, name);
+    play_open(path, others, 50);
+}
+
+static void films(void)
+{
+    const struct play_now *p = play_now();
+    open_one(fixtures, "film.mp4", false);
+    CHECK(comes(PLAY_ON, 0) && p->film && p->sound && !p->song && p->w == 240 && p->h == 180 && above() == 1);
+    CHECK(llabs(p->length - 2000) < 200 && !strcmp(p->title, "film") && play_busy());
+    CHECK(comes(PLAY_ON, 700) && above() == 1 && until(green, 800) && play_position() >= 950);
+    // Something else can be looked at meanwhile.
+    CHECK(look((struct media_part){0}, fixtures, "photo.jpg")->state == MEDIA_SHOWN && play_now()->state == PLAY_ON);
+    play_go(0);
+    play_pause(true);
+    until(never, 300);
+    CHECK(p->state == PLAY_PAUSED && play_position() < 100 && above() == 1 && !play_busy());
+    play_go(1500);                        // It shows that place, and stays there
+    CHECK(until(green, 2000));
+    play_fit(320, true);
+    until(never, 300);
+    CHECK(p->w == 240 && p->h == 320 && p->pixels[160 * 240 + 230] >> 5 & 32 && p->wide && play_position() < 1700);
+    play_fit(320, false);
+    play_pause(false);
+    play_hush(true);                      // Somebody calls
+    until(never, 300);
+    CHECK(p->state == PLAY_PAUSED);
+    play_hush(false);
+    CHECK(comes(PLAY_OVER, p->length));
+    play_pause(false);                    // Again, from the beginning
+    CHECK(comes(PLAY_ON, 100) && play_position() < 1000);
+    dark = true;
+    CHECK(comes(PLAY_PAUSED, 100));
+    dark = false;
+    until(never, 100);
+    CHECK(p->state == PLAY_PAUSED);
+    // Without a loudspeaker a film goes on.
+    extern bool sound_fake_missing;
+    sound_fake_missing = true;
+    play_go(0);
+    play_pause(false);
+    CHECK(comes(PLAY_ON, 600) && p->silent && comes(PLAY_OVER, p->length));
+    sound_fake_missing = false;
+    play_fit(320, true);                  // One that is upright stays so, and has 230 rows
+    open_one(fixtures, "turned.mp4", false);
+    CHECK(comes(PLAY_ON, 100) && !p->wide && p->w == 240 && p->h == 320);
+    play_fit(230, false);
+    until(never, 300);
+    CHECK(p->h == 230 && p->w < 180);
+    play_fit(320, false);
+    open_one(fixtures, "silent.webm", false);
+    CHECK(comes(PLAY_ON, 1200) && !p->sound && green() && comes(PLAY_OVER, p->length));
+    play_close();
+    CHECK(p->state == PLAY_NOTHING && !play_busy());
+}
+
+static void songs(void)
+{
+    const struct play_now *p = play_now();
+    char folder[600], path[640];
+    snprintf(folder, sizeof folder, "%s/Album", home);
+    mkdir(folder, 0700);
+    copy("song.mp3", folder, "1 First.mp3", 1);
+    copy("song.ogg", folder, "2 Second.ogg", 3);
+    copy("budget.xls", folder, "3 Damaged.mp3", 2);
+    copy("song.m4a", folder, "10 Last.m4a", 2);
+    copy("photo.jpg", folder, "cover.jpg", 2);
+    open_one(folder, "1 First.mp3", true);
+    CHECK(comes(PLAY_ON, 0) && p->song && !p->film && p->place == 0 && p->count == 4 && p->w == 50 && above() == 2);
+    CHECK(!strcmp(p->title, "Evening") && !strcmp(p->by, "Ann"));
+    play_go(1700);
+    CHECK(comes(PLAY_ON, 1900) && comes(PLAY_OPENING, 0) && song("2 Second.ogg") && comes(PLAY_ON, 0) && !p->w);
+    play_go(1700);                        // The next one is damaged, so it's left out.
+    CHECK(comes(PLAY_ON, 1900) && comes(PLAY_OPENING, 0) && comes(PLAY_ON, 0) && song("10 Last.m4a") && p->place == 3);
+    CHECK(!play_next(1) && play_next(-1) && comes(PLAY_FAILED, 0) && play_next(-1) && comes(PLAY_ON, 0) && song("2 Second.ogg"));
+    // After a long pause the process is gone, and it still goes on from there.
+    play_go(1200);
+    play_pause(true);
+    until(never, 200);
+    play_update(clock_ms() + 11 * 60 * 1000, true);
+    struct pollfd peer;
+    CHECK(play_wait(&peer, 77, clock_ms()) == 77 && peer.fd < 0 && p->state == PLAY_PAUSED && llabs(play_position() - 1200) < 100);
+    play_pause(false);
+    CHECK(comes(PLAY_ON, 1200) && play_position() < 1700 && song("2 Second.ogg"));
+    // Without a loudspeaker a song's clock stands still. It pauses by itself, so that the phone can sleep.
+    extern bool sound_fake_missing;
+    sound_fake_missing = true;
+    until(never, 300);
+    CHECK(p->state == PLAY_ON && p->silent && play_busy() && play_wait(&peer, 5000, clock_ms()) > 500);
+    play_update(clock_ms() + 29 * 1000, true);
+    CHECK(play_busy());
+    play_update(clock_ms() + 31 * 1000, true);
+    CHECK(p->state == PLAY_PAUSED && !play_busy());
+    sound_fake_missing = false;
+    play_pause(false);
+    CHECK(comes(PLAY_ON, 1200) && !p->silent && song("2 Second.ogg"));
+    open_one(folder, "10 Last.m4a", true);
+    CHECK(comes(PLAY_ON, 0));
+    play_go(1700);
+    CHECK(comes(PLAY_OVER, 1900));
+
+    // What isn't one
+    open_one(folder, "cover.jpg", false);
+    CHECK(comes(PLAY_FAILED, 0) && p->trouble == MEDIA_SHOWN);
+    open_one(folder, "nothing.mp3", false);
+    CHECK(comes(PLAY_FAILED, 0) && p->trouble == MEDIA_MISSING);
+    snprintf(path, sizeof path, "%s/all damaged", home);
+    mkdir(path, 0700);
+    copy("locked.pdf", path, "a.mp3", 1);
+    open_one(path, "a.mp3", true);
+    CHECK(comes(PLAY_FAILED, 0));
+    play_close();
+}
+
 int main(int argc, char **argv)
 {
     CHECK(argc == 2);
     fixtures = argv[1];
     home = getenv("STATE_DIRECTORY");
     card = getenv("OPENFLIP_CARD");
-    CHECK(media_wait((struct pollfd[MEDIA_PEERS]){0}, 77, clock_ms()) == 77); // Nothing to do, so no waking up
+    // Nothing to do, so no waking up
+    CHECK(media_wait((struct pollfd[MEDIA_PEERS]){0}, 77, clock_ms()) == 77 && play_wait(&(struct pollfd){0}, 77, clock_ms()) == 77);
     lists();
     keeps();
+    films();
+    songs();
     looks();
     puts("OPENFLIP_MEDIA_LINK_OK");
 }

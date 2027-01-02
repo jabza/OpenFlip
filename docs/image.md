@@ -41,7 +41,7 @@ holds the phone's firmware or calibration.** The phone reads its own.
 
 [One preset](../board/nokia-beatles/handset/rootfs/usr/lib/systemd/system-preset/30-openflip.preset)
 lists it: the shell, the device service, compressed swap, the web socket, the
-socket for [pictures and documents](media.md), the
+socket for [Files](media.md), the
 modem's processor for sound, and the erasing of data after a reset. Half a minute
 later the browser's files are [read once](speed.md#the-browsers-first-opening). The phone
 service and the message bus follow from those. The [mail service](mail.md) and

@@ -11,7 +11,7 @@
 #include "lang.h"
 #include "lock.h"
 #include "mail/mail.h"
-#include "media.h"
+#include "media/play.h"
 #include "networks.h"
 #include "os.h"
 #include "phone/fake.h"
@@ -109,6 +109,7 @@ int64_t wait_ms(struct phone *s, int64_t now, int ms)
         phone_update(now);
         hue_update(now);
         media_update(now, s->closed);
+        play_update(now, s->closed);
         mail_update(now);
         spotify_update(now);
         fake_device_tick(now);
