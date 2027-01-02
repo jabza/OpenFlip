@@ -1,0 +1,18 @@
+/* Uber's map is a 3D drawing, which took more memory than the rest of the page, so
+   the host leaves it out. Without this its empty grey box would stay, and the arrow
+   keys would stop at its zoom buttons first. The phone has a key for Back. */
+main map, header button[aria-label*="back" i] { display: none !important; }
+main { padding-top: 0 !important; }
+main > div > section { top: 0 !important; margin-top: 0 !important; width: 100% !important; border-radius: 0 !important; }
+main section [data-testid="heading-overlay-and-padding"] { overflow: hidden; }
+/* The rides, four on a screen in place of one and a half: lower rows, with a smaller car */
+main section:has([data-testid="product_selector.list_item"]) [data-testid="bottom-sheet-heading"] { display: none !important; }
+main section:has([data-testid="product_selector.list_item"]) [data-testid="heading-overlay-and-padding"],
+main section:has([data-testid="product_selector.list_item"]) [data-testid="heading-overlay-and-padding"] > div { top: 0 !important; height: 52px !important; }
+li[data-testid="product_selector.list_item"] { height: auto !important; min-height: 64px !important; }
+li[data-testid="product_selector.list_item"] img { width: 56px !important; height: 56px !important; }
+li[data-testid="product_selector.list_item"] > div:first-child { width: 64px !important; height: 56px !important; min-width: 0 !important; }
+/* How you pay and the button that asks for the ride share one row at the foot */
+[data-testid="bottom-content-container"] { display: flex !important; flex-direction: row !important; align-items: center !important; gap: 8px; }
+[data-testid="payments-bar-container"] { flex: 0 1 40% !important; min-width: 0; margin: 0 !important; }
+[data-testid="bottom-content-container"] > :last-child { flex: 1 1 0 !important; min-width: 0; }

@@ -94,7 +94,7 @@ page in milliseconds from automatic launch. The last value starts at −1.
    of the page. Record time to first paint. **Down** and **Up** move a blue
    highlight through the links and scroll. Check that the display responds to
    the physical keypad.
-3. Press **Back** for the front screen and choose **Today** again. The page
+3. Press **Back** for the start screen and choose **Today** again. The page
    should be there at once. Test **End** to Home and closing and reopening the
    lid. Record blank frames, a lost highlight and recovery.
 

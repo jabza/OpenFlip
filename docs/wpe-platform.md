@@ -13,7 +13,7 @@
 
 ## First-class Web Apps
 
-Each web tool has a native front screen and its own sites, cookies and storage. The [guide](web-tool-host.md) lists them and explains the keys, the rules for sites and the messages between the shell and the [WPE host](../native/web/tool-host.c). The shell owns the panels, the keypad and interruptions. The simulator in a browser shows the front screens and pretends that a page never comes.
+Each web tool has a native start screen and its own sites, cookies and storage. The [guide](web-tool-host.md) lists them and explains the keys, the rules for sites and the messages between the shell and the [WPE host](../native/web/tool-host.c). The shell owns the panels, the keypad and interruptions. The simulator in a browser shows the start screens and pretends that a page never comes.
 
 ## Wikipedia on the TA-1168
 

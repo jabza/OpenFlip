@@ -31,7 +31,7 @@ static const struct tool native[] = {
 // People first, then time, getting about, reading and listening, and
 // what the phone itself can do. Settings is last, so Up goes straight to it.
 static const char *const order[] = {
-    "phone", "messages", "whatsapp", "contacts", "calendar", "alarms", "timer", "calculator",
+    "phone", "messages", "contacts", "calendar", "alarms", "timer", "calculator",
     "maps", "uber", "browser", "wikipedia", "spotify",
     "camera", "qr", "torch", "hue"
 };

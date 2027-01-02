@@ -1,0 +1,13 @@
+[Unit]
+Description=OpenFlip search socket
+
+[Socket]
+ListenSequentialPacket=/run/openflip-find.sock
+SocketMode=0600
+Accept=yes
+# A question that was dropped may still be ending when the next one comes.
+MaxConnections=3
+RemoveOnStop=yes
+
+[Install]
+WantedBy=sockets.target

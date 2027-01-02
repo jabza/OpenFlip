@@ -5,6 +5,7 @@
 #include "power.h"
 #include "notices.h"
 #include "device/fake.h"
+#include "find/fake.h"
 #include "hue/hue.h"
 #include "phone/phone.h"
 #include <fcntl.h>
@@ -27,6 +28,7 @@
 #include "os-test.h"
 #include "platform.h"
 #include "settings.h"
+#include "tools/places.h"
 
 enum { TEST_SECONDS = 300, QUICK_SECONDS = 45, TRIAL_REMAINING = 999, REPORT_MAX = 999999 };
 #include "web/app.h"
@@ -293,7 +295,7 @@ static bool web_update(const struct phone *s, const char *path, bool dark, int64
             return web_app_lost(!shown);
         }
     }
-    // The front screen of an open tool keeps its page for as long as the host
+    // The start screen of an open tool keeps its page for as long as the host
     // has the memory. Otherwise it goes after a while.
     bool away = !want.open || s->closed || os_urgent(s) || s->locked || dark;
     if (!away) web.close_at = 0;
@@ -850,7 +852,7 @@ static int session(bool trial, bool quick, bool lasting, const char *socket_path
 static int web_peer = -1;
 static const char *web_got(void)
 {
-    static char packet[256];
+    static char packet[WEB_URL_MAX];
     ssize_t n = recv(web_peer, packet, sizeof packet - 1, MSG_DONTWAIT);
     packet[n > 0 ? n : 0] = 0;
     return n ? packet : "closed";
@@ -886,7 +888,7 @@ static void check_web(void)
     snprintf(addr.sun_path, sizeof addr.sun_path, "%s/s", dir);
     CHECK(listener >= 0 && !bind(listener, (struct sockaddr *)&addr, sizeof addr) && !listen(listener, 1));
     const char *path = addr.sun_path;
-    char said[128];
+    char said[192];
 #define KEY(k) handle_key(&s, k, now)
 #define TICK(ms) web_update(&s, path, false, now += (ms))
 #define ACCEPT() do { \
@@ -894,7 +896,7 @@ static void check_web(void)
         CHECK(web_peer >= 0 && !setsockopt(web_peer, SOL_SOCKET, SO_SNDBUF, &capacity, sizeof capacity)); \
     } while (0)
 
-    // The front screen needs no host, and only the id leaves when one starts.
+    // The start screen needs no host, and only the id leaves when one starts.
     struct phone s = { .page = TOOLS, .selection = tool_find("uber") };
     int64_t now = 0;
     CHECK(KEY(HS_OK) && s.page == APP && !web_update(&s, NULL, false, now) && web.fd < 0);
@@ -903,9 +905,9 @@ static void check_web(void)
     CHECK(!strcmp(web_got(), "uber") && !*web_got());
     CHECK(web_say("r", now) == WEB_SAME && web.ready && !*web_got());
     CHECK(!TICK(1) && web.hidden && (uint8_t)*web_got() == WEB_HIDE);
-    // Trip opens one address, with the size and zoom first.
-    CHECK(KEY(HS_OK) && !strcmp(web_got(), "v" WEB_PAGE_SIZE) && !strcmp(web_got(), "z75"));
-    CHECK(!strcmp(web_got(), "ohttps://m.uber.com/go/home") && !*web_got());
+    // Your trips, the last row, opens one address, with the size and zoom first.
+    CHECK(KEY(HS_UP) && KEY(HS_OK) && !strcmp(web_got(), "v" WEB_PAGE_SIZE) && !strcmp(web_got(), "z75"));
+    CHECK(!strcmp(web_got(), "ohttps://m.uber.com/go/trips") && !*web_got());
     CHECK(!TICK(1) && (uint8_t)*web_got() == WEB_SHOW);
     CHECK(!KEY(HS_DOWN) && !*web_got());               // nothing to steer yet
     CHECK(web_paint(0x5a5a, WEB_PAGE_H, now) == WEB_SCREEN);
@@ -922,8 +924,10 @@ static void check_web(void)
     CHECK(pixels[UI_W*UI_H - 1] != 0x1234 && web_paint(0x1234, WEB_PAGE_H, now) == WEB_SCREEN);
     live_frame(&s, now += 10000);
     CHECK(pixels[UI_W*UI_H - 1] == 0x1234 && web_paint(0x1234, WEB_PAGE_H, now) == WEB_PAGE);
-    // Back shows the front screen. The page waits there without a reload.
-    CHECK(KEY(HS_LEFT_SOFT) && s.page == APP && !TICK(1) && (uint8_t)*web_got() == WEB_HIDE);
+    // The left softkey goes to the button at the foot of the page.
+    CHECK(!KEY(HS_LEFT_SOFT) && *web_got() == HS_LEFT_SOFT && s.page == APP);
+    // Back shows the start screen. The page waits behind its row without a reload.
+    CHECK(KEY(HS_BACK) && s.page == APP && !TICK(1) && (uint8_t)*web_got() == WEB_HIDE);
     CHECK(web_paint(0x4321, WEB_PAGE_H, now) == WEB_SAME && pixels[UI_TOP*UI_W] == 0x1234);
     CHECK(KEY(HS_OK) && !TICK(1) && (uint8_t)*web_got() == WEB_SHOW && !*web_got());
     live_frame(&s, now);
@@ -1028,16 +1032,54 @@ static void check_web(void)
         CHECK(!KEY(HS_HASH) && *web_got() == HS_HASH);
         snprintf(said, sizeof said, "k%d 0", HS_HASH);
         CHECK(web_say(said, now) == WEB_SAME && !strcmp(web_got(), "z85"));
-        // The bar: both softkeys zoom, and OK is the menu. Over a list of places
-        // OK opens one, and the right softkey is the menu.
+        // The bar: both softkeys zoom, and OK is the start screen. Beside a list of
+        // steps OK opens one, and the right softkey is the menu.
         CHECK(!KEY(HS_LEFT_SOFT) && *web_got() == HS_STAR && !KEY(HS_RIGHT_SOFT) && *web_got() == HS_HASH);
         CHECK(web_say("b0", now) == WEB_SCREEN && !KEY(HS_OK) && *web_got() == HS_OK);
         CHECK(KEY(HS_RIGHT_SOFT) && KEY(HS_BACK) && !*web_got() && web_say("b1", now) == WEB_SCREEN);
-        // Walk, to "w", and with no other start from here.
-        CHECK(KEY(HS_OK) && KEY(HS_DOWN) && KEY(HS_DOWN) && KEY(HS_OK) && KEY(HS_DIGIT_9) && KEY(HS_OK) && KEY(HS_OK));
-        snprintf(said, sizeof said, "ohttps://www.openstreetmap.org/directions?engine=fossgis_osrm_foot&from=%.6f,%.6f&to=w",
-                 place.latitude, place.longitude);
-        CHECK(*web_got() == 'v' && *web_got() == 'z' && !strcmp(web_got(), said));
+        // Back from there returns to the map, if that is where it was opened.
+        CHECK(KEY(HS_OK) && web_intent(&s).open && !web_intent(&s).shown && KEY(HS_BACK) && web_intent(&s).shown && !*web_got());
+        // A letter there looks for a place, and its page shows the way from here.
+        if (fake_find) {
+            CHECK(KEY(HS_OK) && KEY(HS_DIGIT_9) && KEY(HS_OK) && os_next(&s, now) == now + 200 && os_next(&s, now + 200) == now + 200);
+            CHECK(KEY(HS_OK) && KEY(HS_DOWN) && !*web_got() && KEY(HS_OK) && web_intent(&s).shown);
+            snprintf(said, sizeof said, "ohttps://www.openstreetmap.org/directions?engine=fossgis_osrm_foot&route=%.6f,%.6f;51.508039,-0.128069",
+                     place.latitude, place.longitude);
+            CHECK(*web_got() == 'v' && *web_got() == 'z' && !strcmp(web_got(), said) && web_paint(1, WEB_SHORT_H, now) == WEB_SCREEN);
+            // Back shows the start screen with that place, which Uber can go to as well.
+            CHECK(KEY(HS_BACK) && s.page == APP && KEY(HS_OK) && KEY(HS_UP) && KEY(HS_OK) && !TICK(1) && web.fd < 0);
+            while (strcmp(web_got(), "closed")) {}
+            close(web_peer);
+            CHECK(!TICK(200) && web.fd >= 0);
+            ACCEPT();
+            CHECK(!strcmp(web_got(), "uber") && web_say("r", now) == WEB_SAME && *web_got() == 'v' && *web_got() == 'z');
+            const char *to = web_got();
+            CHECK(!strncmp(to, "ohttps://m.uber.com/go/product-selection?", 41) && strstr(to, "drop%5B0%5D=%7B%22addressLine1%22%3A%22Trafalgar%20Square%2C%20London"));
+            CHECK(web_paint(1, WEB_PAGE_H, now) == WEB_SCREEN && KEY(HS_BACK) && web_intent(&s).tool == tool_at(tool_find("maps"))->web);
+            spots_forget();
+        }
+        web_stop();
+        close(web_peer);
+
+        // While somebody chooses in Uber, the page that is probably next opens out of sight: the one
+        // that finds rides, or Food itself. That is then the one that is asked for.
+        place.time += 300;
+        fake_device_place(&place);
+        s = (struct phone){ .page = TOOLS, .selection = tool_find("uber") };
+        CHECK(!TICK(200) && KEY(HS_OK) && !TICK(1) && web.fd >= 0);
+        ACCEPT();
+        CHECK(!strcmp(web_got(), "uber") && web_say("r", now) == WEB_SAME && os_next(&s, now) && !*web_got());
+        os_next(&s, now += 600);
+        CHECK(*web_got() == 'v' && *web_got() == 'z' && !strcmp(web_got(), "whttps://m.uber.com/go/home") && os_next(&s, now += 600) && !*web_got());
+        CHECK(KEY(HS_DOWN) && KEY(HS_DOWN) && KEY(HS_DOWN) && os_next(&s, now) && !*web_got());
+        // The address here is looked up meanwhile, and Food starts with it.
+        for (int i = 0; i < 8; ++i) os_next(&s, now += 200);
+        CHECK(*web_got() == 'v' && *web_got() == 'z');
+        char food[WEB_URL_MAX];
+        snprintf(food, sizeof food, "%s", web_got());
+        CHECK(!strncmp(food, "whttps://www.ubereats.com/feed?diningMode=DELIVERY&pl=", 54) && !web_intent(&s).shown);
+        *food = 'o';
+        CHECK(KEY(HS_OK) && web_intent(&s).shown && *web_got() == 'v' && *web_got() == 'z' && !strcmp(web_got(), food));
         web_stop();
         close(web_peer);
     }
@@ -1187,6 +1229,7 @@ static void pass(struct phone *s, int64_t now)
     hue_update(now);
     fake_device_tick(now);
     os_tick(s, now);
+    os_next(s, now);
 }
 // Press keys on a virtual clock and save the real screens, for example
 //   --keys ok ok +1500 =phone. +n waits n ms and =name writes a frame.

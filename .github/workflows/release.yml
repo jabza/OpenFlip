@@ -15,13 +15,13 @@ on:
 permissions: {}
 concurrency: release
 env:
-  VERSION: ${{ inputs.version }}
+  RELEASE_VERSION: ${{ inputs.version }}    # many packages would take VERSION for their own
   # The same in every job: Buildroot's output only works where it was built.
   WORK: /home/runner/openflip
   WPE_PLAYBACK: 1
 
-# The browser takes hours and seldom changes. So its libraries and what its compiler
-# made are kept for the next run. GitHub drops them after a week without one.
+# The browser and its libraries take over two hours and seldom change. So both are kept
+# for the next run. GitHub drops them after a week without one.
 jobs:
   test:
     runs-on: ubuntu-24.04
@@ -35,7 +35,7 @@ jobs:
           persist-credentials: false
       - name: Check the version
         run: |
-          new=$(python3 scripts/release-bundle.py number "$VERSION")
+          new=$(python3 scripts/release-bundle.py number "$RELEASE_VERSION")
           git ls-remote --tags --refs origin 'v*' > /tmp/tags
           while read -r _ tag; do
             # Phones only see the newest release, so it has to be the highest.
@@ -104,29 +104,19 @@ jobs:
           path: ~/openflip/wpe-sdk-playback
           key: ${{ needs.browser-libraries.outputs.key }}
           fail-on-cache-miss: true
-      # Saved also when the time runs out, so that the next run gets further.
-      - uses: actions/cache/restore@55cc8345863c7cc4c66a329aec7e433d2d1c52a9 # v6.1.0
+      - id: kept
+        uses: actions/cache@55cc8345863c7cc4c66a329aec7e433d2d1c52a9 # v6.1.0
         with:
-          path: ~/openflip/ccache
-          key: browser-${{ github.run_id }}-${{ github.run_attempt }}
-          restore-keys: browser-
-      - name: Build the browser
-        timeout-minutes: 310
-        env:
-          CCACHE_DIR: /home/runner/openflip/ccache
-          CCACHE_MAXSIZE: 4G
-          CMAKE_C_COMPILER_LAUNCHER: ccache
-          CMAKE_CXX_COMPILER_LAUNCHER: ccache
+          path: ~/openflip/build
+          key: browser-${{ needs.browser-libraries.outputs.key }}-${{ hashFiles('webkit/*', 'scripts/engine.sh', 'scripts/web-paths.sh') }}
+      - if: ${{ !steps.kept.outputs.cache-hit }}
+        name: Build the browser
         run: |
           WPE_TOOLCHAIN="$WORK/wpe-sdk-playback/host/share/buildroot/toolchainfile.cmake" make wpe WORK="$WORK"
-          ccache -s
-      - if: always()
-        uses: actions/cache/save@55cc8345863c7cc4c66a329aec7e433d2d1c52a9 # v6.1.0
-        with:
-          path: ~/openflip/ccache
-          key: browser-${{ github.run_id }}-${{ github.run_attempt }}
+          find "$WORK/build" -name '*.[oa]' -delete
       - name: Put it into one folder
         run: |
+          make web-source WORK="$WORK"
           bash scripts/web-layer.sh "$WORK" "$WORK/web-layer"
           tar -C "$WORK" -cf web-layer.tar web-layer
       - uses: actions/upload-artifact@043fb46d1a93c77aae656e7c1c64a875d1fc6a0a # v7.0.1
@@ -155,16 +145,22 @@ jobs:
         run: |
           mkdir -p "$WORK"
           tar -C "$WORK" -xf /home/runner/browser/web-layer.tar
-          make release-set WORK="$WORK" VERSION="$VERSION" WEB="$WORK/web-layer"
+          make release-set WORK="$WORK" VERSION="$RELEASE_VERSION" WEB="$WORK/web-layer"
       - name: Package it without a key
-        run: python3 scripts/release-bundle.py prepare "$WORK/handset/set" out/prepared --version "$VERSION"
+        run: python3 scripts/release-bundle.py prepare "$WORK/handset/set" out/prepared --version "$RELEASE_VERSION"
+      - name: Draw the start picture for the boot loader
+        run: |
+          mkdir -p out/frames
+          cd out/frames
+          timeout 60s qemu-arm -cpu cortex-a7 -L "$WORK/handset/rootfs/staging" "$WORK/handset/native/openflip-shell-test" --frames
+          node ../../tests/frames.cjs .
       - name: Build the boot loader and collect all source
         run: |
           cache=$(bash scripts/phone-loader.sh "$WORK" --fetch | tail -1)
           bash scripts/phone-normal-loader.sh "$cache"
           mkdir out/prepared/publish
           cp out/nokia-beatles/normal-loader/OpenFlip-lk2nd-normal.img out/prepared/publish/
-          bash scripts/release-sources.sh "$WORK" "$cache" "out/prepared/publish/openflip-sources-$VERSION.tar" \
+          bash scripts/release-sources.sh "$WORK" "$cache" "out/prepared/publish/openflip-sources-$RELEASE_VERSION.tar" \
             /home/runner/browser/sources.tar
       - uses: actions/upload-artifact@043fb46d1a93c77aae656e7c1c64a875d1fc6a0a # v7.0.1
         with:
@@ -222,6 +218,6 @@ jobs:
           GH_REPO: ${{ github.repository }}
         run: |
           # Phones read releases/latest, which skips prereleases.
-          case $VERSION in *-rc.*) kind=--prerelease ;; *) kind=--latest ;; esac
-          gh release create "v$VERSION" --target "$GITHUB_SHA" --title "OpenFlip $VERSION" \
+          case $RELEASE_VERSION in *-rc.*) kind=--prerelease ;; *) kind=--latest ;; esac
+          gh release create "v$RELEASE_VERSION" --target "$GITHUB_SHA" --title "OpenFlip $RELEASE_VERSION" \
             --generate-notes "$kind" out/release/*

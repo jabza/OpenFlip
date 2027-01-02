@@ -77,16 +77,19 @@ frames: shell
 test:
 	python3 -B tests/web-tools.py
 	python3 -B tests/web-early.py
+	python3 -B tests/find.py
 	python3 -B tests/web/tool-host.py
 	python3 -B tests/web/blocklist.py
 	node tests/web/focus.cjs
 	node tests/web/sites.cjs
 	node tests/web/consent.cjs
+	node tests/web/uber.cjs
 
 # The same shell for the PC. Needs only a C compiler, CMake and libsystemd.
 .PHONY: pc shots
 PC := $(WORK)/pc
-PC_SRC := $(wildcard native/*.c native/tools/*.c native/ui/*.c native/update/*.c) native/phone/fake.c native/phone/match.c native/hue/fake.c native/device/fake.c native/web/app.c
+PC_SRC := $(wildcard native/*.c native/tools/*.c native/ui/*.c native/update/*.c) native/phone/fake.c native/phone/match.c native/hue/fake.c native/device/fake.c \
+          native/find/fake.c native/find/lines.c native/web/app.c
 PC_SRC := $(filter-out native/wifi-%.c native/platform.c native/platform-alert.c native/update/service.c,$(PC_SRC))
 $(PC)/lvgl/lib/liblvgl.a: native/lv_conf.h | $(LVGL)/CMakeLists.txt
 	cmake -S $(LVGL) -B $(PC)/lvgl -DCMAKE_BUILD_TYPE=RelWithDebInfo -DBUILD_SHARED_LIBS=OFF \
@@ -215,9 +218,11 @@ stock-kit-jsc: shell jsc-test
 #   make release-set VERSION=1.0.0 WEB=...     what scripts/release-bundle.py signs
 #   make ram-test WEB=...                      the same system for a RAM test over USB
 .PHONY: handset-kernel handset-programs release-set ram-test
-HANDSET = python3 -B scripts/handset-root.py --work "$(WORK)" --jobs $(JOBS) $(if $(WEB),--web "$(WEB)")
+# make hands VERSION=1.0.0 on to every make below. The kernel has a VERSION of its own.
+ALONE := env -u MAKEFLAGS -u VERSION
+HANDSET = $(ALONE) python3 -B scripts/handset-root.py --work "$(WORK)" --jobs $(JOBS) $(if $(WEB),--web "$(WEB)")
 handset-kernel:
-	python3 -B scripts/handset-kernel.py --work "$(WORK)" --jobs $(JOBS)
+	$(ALONE) python3 -B scripts/handset-kernel.py --work "$(WORK)" --jobs $(JOBS)
 handset-programs:
 	$(HANDSET) packages
 	$(HANDSET) programs

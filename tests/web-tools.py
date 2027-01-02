@@ -8,7 +8,7 @@ generator = run_path("scripts/web-tools-header.py")
 compile_registry, icons = generator["compile_registry"], generator["icon_names"]()
 tools = json.loads(Path("native/web/tools.json").read_text(encoding="utf-8"))
 by_id = {tool["id"]: tool for tool in tools}
-wiki, uber = (by_id[key] for key in ("wikipedia", "uber"))
+wiki, uber, maps = (by_id[key] for key in ("wikipedia", "uber", "maps"))
 assert uber["url"] == "https://m.uber.com/"
 header = compile_registry(tools, icons)
 assert '.id = "uber", .name = "Uber", .icon = UI_ICON_UBER' in header
@@ -36,16 +36,29 @@ compile_registry([wiki, dict(wiki, id="reader", name="Reader")], icons)
 near = dict(wiki, location=True, actions=[dict(wiki["actions"][0], here="https://en.wikipedia.org/wiki/@{lat},{lon},{text}")])
 assert ".location = true" in compile_registry([near], icons) and "@{lat},{lon},{text}" in compile_registry([near], icons)
 reject([dict(near, location=False)])
-for here in ("https://en.wikipedia.org/wiki/{text}", "https://en.wikipedia.org/wiki/{lat}{lon}", "https://en.wikipedia.org/wiki/{lat}{text}", "https://example.org/{lat}{lon}{text}"):
+for here in ("https://en.wikipedia.org/wiki/{text}", "https://en.wikipedia.org/wiki/{lat}{tolat}", "https://example.org/{lat}{lon}{text}"):
     reject([dict(near, actions=[dict(near["actions"][0], here=here)])])
+# What an address takes has to be what its action asks for, and the phone has every language.
+for url in ("{to}", "{lat}", "{words}", "{text"):
+    reject([changed(url="https://en.wikipedia.org/wiki/" + url)])
+reject([changed(url="https://{text}.wikipedia.org/")])
+reject([dict(wiki, origins=[o for o in wiki["origins"] if "//pl." not in o])])
+# The field is first, and ways are last. They need somebody to ask for a place.
+field, walk, around = maps["actions"][1], maps["actions"][4], maps["actions"][2]
+assert field["shape"] == "field" and walk["shape"] == "way" and around["ask"] == "near"
+compile_registry([dict(maps, actions=[maps["actions"][0], field, around, walk])], icons)
+for actions in ([maps["actions"][0], around, field, walk], [maps["actions"][0], field, around], [maps["actions"][0], walk],
+                [field, around, walk], [maps["actions"][0], field, field, walk], [maps["actions"][0], dict(field, shape="row"), walk],
+                [maps["actions"][0], field, dict(walk, ask="near")]):
+    reject([dict(maps, actions=actions)])
 reject([])
 reject([wiki, wiki])
 for key, value in (("id", "browser"), ("id", "offline"), ("id", "Wiki"), ("name", "Browser"), ("zoom", 20),
                    ("zoom", "75"), ("media", "yes"), ("direct", True),
-                   ("actions", []), ("actions", wiki["actions"][:2]), ("actions", wiki["actions"][::-1]),
+                   ("actions", []), ("actions", wiki["actions"][::-1]),
                    ("origins", ["https://*.wikipedia.org"]), ("origins", ["http://www.wikipedia.org"])):
     reject([dict(wiki, **{key: value})])
-reject([wiki], icons - {"search"})
+reject([wiki], icons - {"wikipedia"})
 reject([changed(icon="missing")])
 reject([changed(label="Two\nlines")])
 reject([changed(parameter="a&b")])
@@ -56,6 +69,16 @@ reject([changed(script="alert(1)")])
 for url in ("http://www.wikipedia.org/", "https://user@www.wikipedia.org/",
             "https://www.wikipedia.org.evil.example/", "https://www.wikipedia.org:443/"):
     reject([dict(wiki, url=url)])
+# A page that opens while somebody chooses, and where it can go on to. Both are on one site.
+assert '.ahead = "https://m.uber.com/go/home", .leads = "https://m.uber.com/go/product-selection"' in header
+reject([dict(uber, leads="https://www.ubereats.com/feed")])
+reject([dict(uber, ahead="https://example.org/")])
+# What fits a site to the phone goes to the tools that have the site, and no file is for nobody.
+fits = generator["fits"]
+assert list(fits(["https://www.wikipedia.org", "https://en.wikipedia.org"])) == ["wikipedia.org"] and not fits(["https://notwikipedia.org"])
+style, script = fits(uber["origins"])["m.uber.com"][1:]
+assert "{ display: none !important; }" in style and "/*" not in style and "HTMLScriptElement" in script and "//" not in script
+assert {path.stem for path in generator["SITES"].iterdir()} == {site for tool in tools for site in fits(tool["origins"])}
 # One list names the cookie boxes, in the script. The style that hides them comes from it.
 assert re.fullmatch(r"html:not\(\[data-[a-z-]+\]\) :is\(#onetrust-consent-sdk,.+,consent-banner\)\{opacity:0!important;pointer-events:none!important\}", generator["consent_style"]())
 print("OPENFLIP_WEB_REGISTRY_OK")

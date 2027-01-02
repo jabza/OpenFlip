@@ -1,21 +1,67 @@
 # Web tools and the browser host
 
-Uber, Maps and the other web tools are two programs that share one screen. The shell draws the title, the front screen, menus, questions and typing with the same kit as every native tool. A page reaches down to the end of the screen. The softkeys do what they do everywhere, Back and Menu, so their names are not on it. A map needs more than those, so Maps keeps a bar with up to four keys: `-` and `+` on the softkeys, Menu on OK, and 5 for where the phone is. While a list of places lies over the map, OK opens one and the right softkey is the menu (`bar` in [tools.json](../native/web/tools.json)). [The host](../native/web/tool-host.c) runs WPE WebKit and only hands over pictures of the page. There is no mouse pointer.
+Uber, Maps and the other web tools are two programs that share one screen. The shell draws the title, the start screen, menus, questions and typing with the same kit as every native tool. A page reaches down to the end of the screen. The right softkey is the menu there and the left one goes to the page's main button, so their names are not on it. A map uses them for its zoom, so Maps keeps a bar that says so: `-` and `+` on the softkeys, and Places on OK. 5 moves it to where the phone is. Beside the steps of a way, OK shows one on the map and the right softkey is the menu (`bar` in [tools.json](../native/web/tools.json)). [The host](../native/web/tool-host.c) runs WPE WebKit and only hands over pictures of the page. There is no mouse pointer.
 
 The shell starts the host through a [systemd socket](../board/nokia-beatles/units/openflip-web.socket) when a web tool opens, and it ends with the tool. If the host crashes, hangs or runs out of memory, the shell says so and stays where it was.
 
 ## The tools
 
-[tools.json](../native/web/tools.json) lists each tool: its icon, where it may go and what its front screen offers. [web-tools-header.py](../scripts/web-tools-header.py) checks the file and compiles it in. To add a tool, add an entry. It needs no code.
+[tools.json](../native/web/tools.json) lists each tool: its icon, where it may go and what its start screen offers. [web-tools-header.py](../scripts/web-tools-header.py) checks the file and compiles it in. To add a tool, add an entry. It needs no code. What fits a site to this screen has a [file of its own](#a-page-that-fits).
 
 | Tool | Opens with | Notes |
 | --- | --- | --- |
-| Uber | Trip, Food, Your trips, Food orders | `m.uber.com` and `ubereats.com`. Knows where the phone is. |
-| Maps | The map around the phone | [OpenStreetMap](https://www.openstreetmap.org/). Its menu has Find a place, Nearby, Walk and Drive. Directions start where the phone is unless you type another place. It knows no traffic, trains or buses. |
-| Wikipedia | Search, Today, Random, Other languages | |
+| Uber | Where to, Home, Work, the last two places, Food, Your trips | `m.uber.com` and `ubereats.com`. A trip opens with its start and its end filled in, and Food with the address where you are. |
+| Maps | The map around the phone | [OpenStreetMap](https://www.openstreetmap.org/). OK opens its start screen: Find a place, Home, Work, the last two places, Nearby, Map. A place has a page with Show on map, Walk there, Drive there and Uber there. Ways start where the phone is. It knows no traffic, trains or buses. |
+| Wikipedia | Search articles, the last four, Today, Random | In the phone's language. |
 | Browser | Address or search, bookmarks | Any HTTPS site. Searches with DuckDuckGo. |
 
 Every tool has its own cookies and storage. A tool goes only to the sites in its list. For a link to any other site it asks, and then opens it in Browser, which doesn't know the tool's sign-in.
+
+## Start screens
+
+What a tool needs first is asked on the phone's own screens, so its page opens on the result and not on a search form. The first row is the field. Your own rows follow, and the highlight starts on the first of them. Any letter key starts typing in the field. Back from a page returns to the start screen, and Back from there leaves the tool.
+
+[places.c](../native/tools/places.c) keeps Home, Work and the last six places once for every tool. A row that says Set asks for the place. Options changes or removes one, and **Sign out and clear** also takes the last places or articles. Nothing of this leaves the phone.
+
+An action in tools.json says what it asks for (`ask`): a `place`, what is `near`, or an `article`. [tool.h](../native/web/tool.h) lists the marks that its address may hold for the answer, such as `{tolat}`. A `way` is a row on the page of a place. [address.h](../native/web/address.h) fills an address in, and encodes everything that comes from outside.
+
+### Looking something up
+
+[lookup.c](../native/tools/lookup.c) draws the question and the answers. The shell has no network access of its own. It asks [openflip-find](../native/find/service.c) through a socket, and systemd starts one for each question, as a user of its own that can do nothing else ([unit](../board/nokia-beatles/units/openflip-find@.service)). It asks with curl, reads the JSON, sends back at most 12 short lines and ends.
+
+| Question | Who answers | What they get |
+| --- | --- | --- |
+| A place, what is near, the address here | [Nominatim](https://operations.osmfoundation.org/policies/nominatim/) of OpenStreetMap | The words, the language and where the phone is. For a place by name only the region, to about 10 km. |
+| An article | Wikipedia in the phone's language | The words |
+
+Nominatim allows one question a second and none while you are still typing, so a search starts only when you press OK. Its data is © OpenStreetMap contributors, and the page of a place says so. [The test](../tests/find.py) has a curl of its own and checks every kind of question, broken answers and no connection.
+
+### Opened before you choose
+
+A page for a ride needs most of its time for code that is the same for every ride. So while the highlight rests on a row, for 0.6 seconds, the shell has the host open the page that is probably next, out of sight. For a row without a question that is its own page. For Where to, Home and Work it is the page that the tool names in `ahead`.
+
+If that is the page you choose, it is there at once. If it is another one of the same site that begins as `leads` says, [ahead.js](../native/web/ahead.js) has the open page go on to it, the way its own links do. A page that doesn't follow within a second is loaded as usual. Nobody hears of an early page that fails, and it never takes the place of one that you have open. The site learns that its first page was opened, and for Food where you are, a little before you press OK.
+
+| On a PC, from OK to | Before | Now |
+| --- | --- | --- |
+| the first picture of the rides | 3.3 s | 0.1 s |
+| all rides | 3.4 s | 1 s |
+| the places for Food | about 3 s | 0.3 s |
+
+With only 0.8 seconds on the start screen the rides take 1.8 to 2.3 seconds. Times on the phone are still to be measured.
+
+## A page that fits
+
+[sites](../native/web/sites) has a style, a script or both for a site, in files with the site's name: `m.uber.com.css` is for that host and `wikipedia.org.css` for every host that ends in it. They go to the tools that list the site, and not to Browser. A script runs in the page itself, before the page's own. It has to leave the page as it was if it doesn't find what it looks for, because sites change.
+
+| Page | What is different |
+| --- | --- |
+| [Rides](../native/web/sites/m.uber.com.css) | No map, and [no code for it](../native/web/sites/m.uber.com.js) while a ride is chosen. Four rides fit on the screen, where one or two did. Once you choose one, the highlight goes to the button that asks for it. |
+| [Food](../native/web/sites/www.ubereats.com.css) | [One list](../native/web/sites/www.ubereats.com.js): each place once, in the short form that the page has too, 20 at a time. The address, the menu and the search take 74 pixels, where they took 115. |
+| A restaurant | No large picture. The name and the search scroll away, and its kinds of food stay. |
+| [Signing in](../native/web/sites/auth.uber.com.css) | The form and its button fit on one screen. |
+
+A script of a site can also say what comes after a tap, with the attribute `data-keypad-next` on that thing.
 
 ## Moving around a page
 
@@ -36,7 +82,7 @@ It replaces WebKit's own spatial navigation. That skips everything inside shadow
 | Hold 2 or 8 | Top or end | The number |
 | * and # | Smaller or larger, or zoom a map | Symbols, and small letters or capitals |
 | Back | The previous page. It ends a page that hangs | Delete |
-| Left softkey | The same as Back. In Maps, zoom out | Done |
+| Left softkey | To the button that stays at the foot of the page, such as "Add to order", and back to where you were. To the top of a page without one. In Maps, zoom out | Done |
 | Right softkey | In Maps, zoom in. Elsewhere the menu: reload, forward, block ads, bookmark, sign out and clear, close. While a film is on the page, **Full screen** and **Subtitles** come first. | Delete |
 
 Typing uses the phone's own [editor](../native/ui.h). It sits in a bar under the page, and the page gets every letter as a keystroke. Passwords show as stars and stay out of the messages from the host. With word prediction on, a page gets each word once it is settled, and Up and Down choose another one meanwhile. Fields for names, addresses, numbers and passwords go without it.
@@ -118,7 +164,7 @@ A tool with `location` in tools.json may know where the phone is: Maps and Uber.
 
 The shell asks [the platform](../native/platform.h) for the place and passes it on while such a page is on the screen: every five seconds, if it is at most a minute old and ten metres from the last one. The receiver is off at all other times. A page hears "not found" after 20 seconds.
 
-Maps opens at the last place that the phone knew. An action's second address, `here`, has `{lat}` and `{lon}` for that and `{text}` for what was typed. If the phone had no place, or turns out to be more than 300 metres away, the map opens again there, unless a key was pressed in the meantime.
+Maps opens at the last place that the phone knew. An action's second address, `here`, has `{lat}` and `{lon}` for that. If the phone had no place, or turns out to be more than 300 metres away, the map opens again there, unless a key was pressed in the meantime.
 
 ## Service
 

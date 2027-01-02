@@ -39,6 +39,7 @@ USERS = {
     'root': (0, 0, '/root', '/bin/sh'), 'dbus': (81, 81, '/', '/bin/false'),
     'systemd-network': (972, 972, '/', '/bin/false'), 'systemd-resolve': (973, 973, '/', '/bin/false'),
     'systemd-timesync': (974, 974, '/', '/bin/false'), 'openflip-phone': (989, 989, '/', '/bin/false'),
+    'openflip-find': (985, 985, '/', '/bin/false'),
     'ofweb': (988, 988, '/run/openflip-web', '/bin/false'), 'nobody': (65534, 65534, '/', '/bin/false'),
 }
 GROUPS = {
@@ -292,7 +293,7 @@ def stage(args, version, build):
     if args.web:
         require((args.web / 'usr/bin/openflip-web-host').is_file(), f'No web host in {args.web}')
         add_browser(args, root)
-    for name in ('openflip-shell', 'openflip-phone', 'openflip-device'):
+    for name in ('openflip-shell', 'openflip-phone', 'openflip-find', 'openflip-device'):
         shutil.copyfile(native / name, root / 'usr/bin' / name)
         (root / 'usr/bin' / name).chmod(0o755)
     require(b'/dev/openflip-cover\0' in (root / 'usr/bin/openflip-shell').read_bytes(),

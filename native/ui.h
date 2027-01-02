@@ -42,12 +42,10 @@ void ui_splash(const char *caption, int x, bool cursor);   // The whole start fr
 // so that needs its own T().
 void ui_note(const char *text);      // A short remark over the end of the page
 // What the left softkey, the centre key and the right softkey do. The centre
-// key always acts on the selection. NULL leaves a place empty.
+// key always acts on the selection. NULL leaves a place empty. "+" and "-" at the
+// sides are drawn as signs.
 void ui_keys(const char *left, const char *centre, const char *right);
 #define UI_ERASE "\b"                // The sign for the last letter or digit, unlike Delete
-// For a tool that needs a fourth. That one is on another key, which is shown before it.
-// "+" and "-" are drawn as signs.
-void ui_keys4(const char *left, const char *centre, const char *key, const char *extra, const char *right);
 
 // One line, cut with an ellipsis. Returns the y below it.
 int ui_text(int x, int y, int w, enum ui_align align, enum ui_font font, enum ui_tone tone, const char *text);
