@@ -11,6 +11,7 @@
 #include "settings.h"
 #include "sim.h"
 #include "tones.h"
+#include "tools/places.h"
 #include "ui.h"
 #include "when.h"
 #include "zone-hint.h"
@@ -23,7 +24,7 @@
 #define COUNT(a) ((int)(sizeof(a) / sizeof((a)[0])))
 
 enum page_id {
-    P_ROOT, P_NETWORK, P_SOUND, P_DISPLAY, P_KEYS, P_LOCK, P_TIME, P_SYSTEM, P_HOTSPOT, P_TABLES,
+    P_ROOT, P_NETWORK, P_SOUND, P_DISPLAY, P_KEYS, P_LOCK, P_TIME, P_SYSTEM, P_HOTSPOT, P_PLACE, P_TABLES,
     P_CHOICE = P_TABLES, P_ZONE, P_TOOLS, P_TOOL, P_LEVEL, P_TEXT, P_PIN, P_CLOCK, P_CODE, P_ABOUT, P_CONFIRM
 };
 enum kind { OPEN, TOGGLE, CHOICE, LEVEL, TEXT, DO, INFO, UPDATE_NOW, SWITCH, TO_APP };
@@ -361,16 +362,34 @@ static void code_draw(void)
 
 // --- Confirmations ---------------------------------------------------------
 
-static const struct question { enum ui_icon icon; const char *ask, *detail, *yes; enum os_power power; bool update; } questions[] = {
-    { UI_ICON_RESTART, N_("Restart the phone?"), N_("It takes about half a minute."), N_("Restart"), OS_RESTART, false },
-    { UI_ICON_POWER, N_("Power off?"), N_("Calls, messages and alarms stop until you turn it on again."), N_("Power off"), OS_POWER_OFF, false },
-    { UI_ICON_WARNING, N_("Erase everything?"), N_("Contacts, messages, notes, sign-ins and settings are deleted. This can't be undone."), N_("Erase"), OS_ERASE, false },
-    { UI_ICON_UPDATE, N_("Restart to update?"), N_("It takes about a minute. If the new version doesn't start, the old one comes back."), N_("Restart"), OS_STAY_ON, true },
+static void update_restart(void) { os_update_send(UPDATE_RESTART); }
+static void lookup_on(void) { device_location_lookup(os_device, true); }
+static void places_forget(void)
+{
+    spots_forget();
+    device_location_forget(os_device);
+}
+static const struct question { enum ui_icon icon; const char *ask, *detail, *yes; enum os_power power; void (*run)(void); } questions[] = {
+    { UI_ICON_RESTART, N_("Restart the phone?"), N_("It takes about half a minute."), N_("Restart"), OS_RESTART, NULL },
+    { UI_ICON_POWER, N_("Power off?"), N_("Calls, messages and alarms stop until you turn it on again."), N_("Power off"), OS_POWER_OFF, NULL },
+    { UI_ICON_WARNING, N_("Erase everything?"), N_("Contacts, messages, notes, sign-ins and settings are deleted. This can't be undone."), N_("Erase"), OS_ERASE, NULL },
+    { UI_ICON_UPDATE, N_("Restart to update?"), N_("It takes about a minute. If the new version doesn't start, the old one comes back."), N_("Restart"), OS_STAY_ON, update_restart },
+    { UI_ICON_PIN, N_("Look up online?"), N_("The phone asks BeaconDB about Wi-Fi and masts nearby that it doesn't know yet. No names are sent. It finds you sooner, also indoors."), N_("Turn on"), OS_STAY_ON, lookup_on },
+    { UI_ICON_PIN, N_("Forget places?"), N_("The phone forgets where you went last and which Wi-Fi is where. Home and Work stay."), N_("Forget"), OS_STAY_ON, places_forget },
 };
 static const struct question *question;
 static void restart(int64_t now) { (void)now; question = &questions[0]; go(P_CONFIRM, NULL); }
 static void power_off(int64_t now) { (void)now; question = &questions[1]; go(P_CONFIRM, NULL); }
 static void erase(int64_t now) { (void)now; question = &questions[2]; go(P_CONFIRM, NULL); }
+static void forget(int64_t now) { (void)now; question = &questions[5]; go(P_CONFIRM, NULL); }
+
+// Whether the phone may ask others what is near it. The owner says so again each time it's turned on.
+static bool lookup(void) { return os_hardware.location_lookup == 1; }
+static void lookup_set(bool on)
+{
+    if (!on) device_location_lookup(os_device, false);
+    else question = &questions[4], go(P_CONFIRM, NULL);
+}
 
 // --- Tables ----------------------------------------------------------------
 
@@ -397,6 +416,7 @@ static const struct range brightness = { N_("Brightness"), UI_ICON_BRIGHTNESS, 1
 
 static const struct onoff flight_switch = { flight, flight_set }, data_switch = { data, phone_data };
 static const struct onoff abroad_switch = { abroad, abroad_set }, share_switch = { sharing, share }, auto_switch = { update_auto, update_auto_set };
+static const struct onoff lookup_switch = { lookup, lookup_set };
 
 static const struct item root[] = {
     { .text = N_("Network"), .kind = OPEN, .id = P_NETWORK },
@@ -405,6 +425,7 @@ static const struct item root[] = {
     { .text = N_("Tools"), .kind = OPEN, .id = P_TOOLS },
     { .text = N_("Keys"), .kind = OPEN, .id = P_KEYS },
     { .text = N_("Lock"), .kind = OPEN, .id = P_LOCK },
+    { .text = N_("Location"), .kind = OPEN, .id = P_PLACE },
     { .text = N_("Time"), .kind = OPEN, .id = P_TIME },
     { .text = N_("Language"), .kind = CHOICE, .id = SET_language, .more = &language },
     { .text = N_("System"), .kind = OPEN, .id = P_SYSTEM, .tag = system_tag },
@@ -424,6 +445,10 @@ static const struct item hotspot[] = {
     { .text = N_("Name"), .kind = TEXT, .id = TEXT_hotspot_name },
     { .text = N_("Password"), .kind = TEXT, .id = TEXT_hotspot_password, .tag = no_password },
     { .text = N_("Show join code"), .kind = OPEN, .id = P_CODE },
+};
+static const struct item location[] = {
+    { .text = N_("Online lookup"), .kind = SWITCH, .id = 0, .more = &lookup_switch, .blocked = hardware_missing },
+    { .text = N_("Forget places"), .kind = DO, .id = 0, .run = forget, .blocked = hardware_missing },
 };
 static const struct item sound[] = {
     { .text = N_("Profile"), .kind = CHOICE, .id = SET_profile, .more = &profile },
@@ -490,6 +515,7 @@ static const struct table { const char *title; const struct item *items; int cou
     [P_TIME] = { N_("Time"), times, COUNT(times) },
     [P_SYSTEM] = { N_("System"), system_, COUNT(system_) },
     [P_HOTSPOT] = { N_("Hotspot"), hotspot, COUNT(hotspot) },
+    [P_PLACE] = { N_("Location"), location, COUNT(location) },
 };
 
 static struct table table_of(enum page_id page)
@@ -725,7 +751,7 @@ static bool page_key(enum handset_key key, int64_t now)
         if (open) home_key_set(p->before, list->selected < tool_count() ? tool_at(list->selected)->id : "");
         break;
     case P_CONFIRM:
-        if (key == HS_OK && question->update) os_update_send(UPDATE_RESTART);
+        if (key == HS_OK && question->run) question->run();
         else if (key == HS_OK) os_power = question->power;
         open = key == HS_OK;
         break;
