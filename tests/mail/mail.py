@@ -486,11 +486,11 @@ def sending(t):
     assert [data for _, data in got[1:]] == [data for _, _, data in many]
     # As large as it gets. The phone gives the service 64 MB, where the file itself doesn't count:
     # it is read from the flash and can leave the memory at any time.
-    paper.write_bytes(os.urandom(1 << 20) * 23)
+    paper.write_bytes(os.urandom(1 << 20) * 24)
     draft(6, 0, 0, "ben@example.org", "Large", "Here", str(paper))
     same((t.drive("send", 6), t.ask("SELECT state FROM drafts")), (["send 0"], []))
     assert next(read(Smtp.got.pop()[2]).iter_attachments()).get_content() == paper.read_bytes()
-    assert t.peak - 23 < 56 or SANITIZE, t.peak
+    assert t.peak - 24 < 32 or SANITIZE, t.peak
     # Too much for one mail is said, and nothing of it is sent.
     paper.write_bytes(bytes(23 << 20))
     (t.folder / t.one("SELECT path FROM files WHERE mail=? AND n=0", about)).write_bytes(bytes(2 << 20))

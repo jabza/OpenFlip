@@ -20,8 +20,22 @@ static int answer(struct wire *w)
 
 static enum smtp_result refused(int code) { return code >= 500 ? SMTP_NEVER : SMTP_LATER; }
 
-static enum smtp_result talk(struct wire *w, const char *user, const char *password, const char *from,
-                             const char *to, const char *mail, size_t size)
+// A line that starts with a dot gets another one, since a dot alone is the end.
+struct body { struct wire *wire; bool within; };
+static bool body(void *ctx, const char *bytes, size_t size)
+{
+    struct body *b = ctx;
+    for (size_t n; size; bytes += n, size -= n) {
+        if (!b->within && *bytes == '.' && !wire_send(b->wire, ".", 1)) return false;
+        const char *next = memmem(bytes, size, "\n.", 2);
+        n = next ? (size_t)(next - bytes) + 1 : size;
+        if (!wire_send(b->wire, bytes, n)) return false;
+        b->within = bytes[n - 1] != '\n';
+    }
+    return true;
+}
+
+static enum smtp_result talk(struct wire *w, const char *user, const char *password, const struct mime_mail *mail)
 {
     int code = answer(w);
     if (code != 220) return SMTP_LATER;
@@ -44,35 +58,28 @@ static enum smtp_result talk(struct wire *w, const char *user, const char *passw
     if (code != 235) return code == 535 || code == 534 || code == 530 ? SMTP_SIGN_IN : refused(code);
     if (!mail) return SMTP_SENT;
 
-    if (!wire_say(w, "MAIL FROM:<%s>", from) || (code = answer(w)) != 250) return refused(code);
+    if (!wire_say(w, "MAIL FROM:<%s>", mail->from) || (code = answer(w)) != 250) return refused(code);
     char address[256];
-    for (int i = 0; mime_address(to, i, NULL, 0, address, sizeof address); ++i)
+    for (int i = 0; mime_address(mail->to, i, NULL, 0, address, sizeof address); ++i)
         if (!wire_say(w, "RCPT TO:<%s>", address) || ((code = answer(w)) != 250 && code != 251)) return refused(code);
     if (!wire_say(w, "DATA") || (code = answer(w)) != 354) return refused(code);
-    for (size_t i = 0; i < size;) {
-        const char *end = memchr(mail + i, '\n', size - i);
-        size_t n = end ? (size_t)(end - mail) + 1 - i : size - i;
-        if (mail[i] == '.' && !wire_send(w, ".", 1)) return SMTP_LATER;
-        if (!wire_send(w, mail + i, n)) return SMTP_LATER;
-        i += n;
-    }
+    if (!mime_write(mail, body, &(struct body){ .wire = w })) return wire_close(w), SMTP_LATER; // Without the dot it's no mail.
     // From here on it may have gone out even if nobody says so.
     if (!wire_say(w, ".")) return SMTP_UNSURE;
     code = answer(w);
     return !code ? SMTP_UNSURE : code == 250 ? SMTP_SENT : refused(code);
 }
 
-enum smtp_result smtp_send(const char *server, const char *user, const char *password, const char *from,
-                           const char *to, const char *mail, size_t size)
+enum smtp_result smtp_send(const char *server, const char *user, const char *password, const struct mime_mail *mail)
 {
     // One of them may have come with an invitation, and they are put into the commands as they are.
     char address[256];
     int people = 0;
-    for (; mail && mime_address(to, people, NULL, 0, address, sizeof address); ++people) if (!mime_mailbox(address)) return SMTP_NEVER;
+    for (; mail && mime_address(mail->to, people, NULL, 0, address, sizeof address); ++people) if (!mime_mailbox(address)) return SMTP_NEVER;
     if (mail && !people) return SMTP_NEVER;
     struct wire *w = malloc(sizeof *w);
     if (!w) return SMTP_LATER;
-    enum smtp_result did = wire_open(w, server, 465) ? talk(w, user, password, from, to, mail, size) : SMTP_LATER;
+    enum smtp_result did = wire_open(w, server, 465) ? talk(w, user, password, mail) : SMTP_LATER;
     if (w->curl && did != SMTP_UNSURE) wire_say(w, "QUIT");
     wire_close(w);
     free(w);

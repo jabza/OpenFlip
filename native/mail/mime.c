@@ -633,8 +633,17 @@ static void text_part(struct text *out, const char *type, const char *extra, con
     text_free(&lines);
 }
 
-void mime_write(struct text *out, const struct mime_mail *m)
+static bool pass_on(struct text *out, mime_take *take, void *ctx)
 {
+    bool good = !out->bad && take(ctx, out->data, out->size);
+    out->size = 0;
+    return good;
+}
+bool mime_write(const struct mime_mail *m, mime_take *take, void *ctx)
+{
+    enum { PIECE = 57 * 200 }; // Whole lines, and one TLS record once it's encoded
+    struct text whole = {0}, *out = &whole;
+    bool good = true;
     static const char *const days[] = { "Sun", "Mon", "Tue", "Wed", "Thu", "Fri", "Sat" };
     static const char *const months[] = { "Jan", "Feb", "Mar", "Apr", "May", "Jun", "Jul", "Aug", "Sep", "Oct", "Nov", "Dec" };
     char line[1024], address[256], name[256], boundary[64];
@@ -688,7 +697,21 @@ void mime_write(struct text *out, const struct mime_mail *m)
             }
         }
         text_put(out, "\r\n\r\n");
-        mime_encode(out, m->files[i].data, m->files[i].size, 76);
+        size_t size = m->files[i].size;
+        for (size_t at = 0; good && at < size; at += PIECE) {
+            mime_encode(out, (const char *)m->files[i].data + at, size - at > PIECE ? PIECE : size - at, 76);
+            good = pass_on(out, take, ctx);
+        }
     }
     if (parts) text_format(out, "--%s--\r\n", boundary);
+    good = good && pass_on(out, take, ctx);
+    text_free(out);
+    return good;
+}
+
+static bool count(void *ctx, const char *bytes, size_t size) { (void)bytes; *(size_t *)ctx += size; return true; }
+size_t mime_size(const struct mime_mail *m)
+{
+    size_t size = 0;
+    return mime_write(m, count, &size) ? size : 0;
 }

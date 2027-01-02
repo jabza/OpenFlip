@@ -39,6 +39,10 @@ struct mime_mail {
     struct mime_file { const char *name, *type; const void *data; size_t size; } files[MIME_FILES];
     int file_count;
 };
-void mime_write(struct text *out, const struct mime_mail *mail);
+// Gives it on in pieces, since a large file wouldn't fit into memory twice. False if
+// the one who takes them says so. It comes out the same every time.
+typedef bool mime_take(void *ctx, const char *bytes, size_t size);
+bool mime_write(const struct mime_mail *mail, mime_take *take, void *ctx);
+size_t mime_size(const struct mime_mail *mail); // 0 if it can't be written
 // The bare addresses, one after the other. False past the last.
 bool mime_address(const char *list, int i, char *name, size_t name_size, char *address, size_t size);
