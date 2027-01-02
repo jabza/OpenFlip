@@ -49,6 +49,7 @@ Tools is one flat list of names. It always starts at the top, and the order is f
 - Gallery is the one list of pictures instead of words. A frame shows the chosen one.
 - While something is opened, the last picture stays. "Opening" only appears when that takes longer.
 - [Other tools](media.md#for-other-tools) show a file in the same two viewers, and there the right softkey is Save instead of Delete.
+- A photo in a chat is small, and green in Matrix, so that the chat stays calm. Opened, it has its own colours and the whole screen.
 
 ## Calls
 

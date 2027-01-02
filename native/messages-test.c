@@ -37,7 +37,7 @@ static void signs(void)
 {
     static const char *const at[][2] = {
         { "Caf\u00e9 \u2013 \u20ac5", "Caf\u00e9 \u2013 \u20ac5" }, { "cafe\u0301", "cafe" }, { "6:30\u202fPM\r\n", "6:30 PM\n" },
-        { "\U0001f44d\U0001f3fd", "+1" }, { "\u2764\ufe0f", "<3" }, { "\U0001f98a\U0001f3fd\u200d\U0001f469\ufe0f!", "\U0001f98a!" },
+        { "\U0001f44d\U0001f3fd", "\U0001f44d" }, { "\u2764\ufe0f", "\u2764" }, { "\U0001f98a\U0001f3fd\u200d\U0001f469\ufe0f!", "\U0001f98a!" },
         { "cut \xf0\x9f", "cut ?" }, { "\x80", "?" }, { "", "" }
     };
     for (size_t i = 0; i < sizeof at / sizeof *at; ++i) {

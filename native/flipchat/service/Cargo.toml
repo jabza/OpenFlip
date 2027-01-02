@@ -1,0 +1,41 @@
+[package]
+name = "openflip-flipchat"
+version = "0.0.0"
+edition = "2024"
+license = "GPL-3.0-only"
+publish = false
+description = "Talks to FlipChat for OpenFlip's own screens"
+
+[dependencies]
+whatsapp-rust = { version = "=0.9.0", default-features = false, features = ["sqlite-storage", "tokio-transport", "tokio-runtime", "ureq-client", "ring", "passkey"] }
+wacore = { version = "=0.9.0", default-features = false }
+wacore-binary = { version = "=0.9.0", default-features = false }
+waproto = { version = "=0.9.0", default-features = false }
+tokio = { version = "1", default-features = false, features = ["rt", "macros", "time", "net", "sync", "signal"] }
+rusqlite = { version = "0.43", default-features = false, features = ["cache"] }
+libc = "0.2"
+log = "0.4"
+async-trait = "0.1"
+# Pictures
+jpeg-decoder = { version = "0.3", default-features = false }
+jpeg-encoder = { version = "0.7", default-features = false }
+image-webp = "0.2"
+png = "0.18"
+# Sounds and films. Opus itself is the system's libopus.
+ogg = { version = "0.9", default-features = false }
+symphonia = { version = "0.6", default-features = false, features = ["isomp4", "aac", "mp3", "ogg", "vorbis", "wav", "pcm", "adpcm"] }
+
+[profile.release]
+opt-level = "s"
+lto = "fat"
+codegen-units = 1
+panic = "abort"
+strip = true
+
+# Small, but quick enough to test with.
+[profile.dev]
+opt-level = 1
+debug = 1
+
+[build-dependencies]
+cc = "1"

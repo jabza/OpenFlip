@@ -1,4 +1,4 @@
-// What a text costs to send, and how it reads in fonts without emoji.
+// What a text costs to send, how it reads in our fonts, and where its lines end.
 #include "messages.h"
 #include <string.h>
 
@@ -48,17 +48,12 @@ struct sms_size sms_size(const char *text)
 
 void readable(char *text)
 {
-    // The most common emoji as people typed them before. Any other one shows as
-    // a box, and only one, without the skin tone and whatever is joined to it.
+    // A sign is shown without its skin tone and whatever is joined to it.
     static const struct { int first, last; const char *as; } table[] = {
         { 0x01, 0x09, " " }, { 0x0b, 0x1f, "" }, { 0x7f, 0x9f, "" }, { 0x300, 0x36f, "" },
         { 0x2000, 0x200a, " " }, { 0x200b, 0x200f, "" }, { 0x2010, 0x2011, "-" }, { 0x202a, 0x202e, "" },
         { 0x202f, 0x202f, " " }, { 0x2060, 0x206f, "" }, { 0x20e3, 0x20e3, "" }, { 0xfe00, 0xfe0f, "" },
-        { 0x1f3fb, 0x1f3ff, "" }, { DAMAGED, DAMAGED, "?" },
-        { 0x263a, 0x263a, ":)" }, { 0x2764, 0x2764, "<3" }, { 0x1f44d, 0x1f44d, "+1" }, { 0x1f495, 0x1f49c, "<3" },
-        { 0x1f600, 0x1f601, ":D" }, { 0x1f602, 0x1f602, ":'D" }, { 0x1f603, 0x1f606, ":D" }, { 0x1f609, 0x1f609, ";)" },
-        { 0x1f60a, 0x1f60a, ":)" }, { 0x1f618, 0x1f618, ":*" }, { 0x1f622, 0x1f622, ":'(" }, { 0x1f62d, 0x1f62d, ":'(" },
-        { 0x1f641, 0x1f641, ":(" }, { 0x1f642, 0x1f642, ":)" }, { 0x1f923, 0x1f923, ":'D" }
+        { 0x1f3fb, 0x1f3ff, "" }, { 0xe0000, 0xe007f, "" }, { DAMAGED, DAMAGED, "?" }
     };
     char c[5], *out = text;
     int code = 0;
@@ -74,4 +69,28 @@ void readable(char *text)
         out += n;
     }
     *out = 0;
+}
+
+bool take_line(const char **text, char *line, int size, int room, enum ui_font font)
+{
+    const char *s = *text;
+    int n = 0, space = 0, width = 0;
+    if (!*s) return false;
+    while (s[n] && s[n] != '\n') {
+        char c[5] = { s[n] };
+        int bytes = 1;
+        while (bytes < 4 && (s[n + bytes] & 0xc0) == 0x80) { c[bytes] = s[n + bytes]; ++bytes; }
+        width += ui_width(font, c);
+        if ((width > room && *c != ' ') || n + bytes >= size) {
+            if (space) n = space;
+            break;
+        }
+        n += bytes;
+        if (*c == ' ') space = n;
+    }
+    *text += n + (s[n] == '\n');
+    while (n && s[n - 1] == ' ') --n;
+    memcpy(line, s, (size_t)n);
+    line[n] = 0;
+    return true;
 }

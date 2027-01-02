@@ -110,6 +110,11 @@ ICONS = {
     "ticket": ("=ticket", "ticket"),
     "card": ("credit-card", "credit-card"),
     "erase": ("delete", "delete"),
+    "flipchat": ("=flipchat", "messages-square"),
+    "video": ("video", "video"),
+    "video_off": ("=video_off", "video-off"),
+    "on_signal": ("=on_signal", "si:0xf4a7"),
+    "on_telegram": ("=on_telegram", "si:0xf5aa"),
 }
 BASE = 0xE000
 # Hand-drawn on the same 12 x 12 cells where the set has no match.
@@ -129,6 +134,14 @@ BANK = [".....##.....", "...##..##...", ".##......##.", "############", ".......
         ".##..##..##.", ".##..##..##.", ".##..##..##.", "............", "############", "############"]
 TICKET = ["............", "............", "############", "#......#...#", "#..........#", ".#.....#..#.",
           ".#........#.", "#......#...#", "#..........#", "############", "............", "............"]
+FLIPCHAT = [".########...", "#........#..", "#........#..", "#........###", "#........#.#", "#.#######..#",
+            "###........#", "#...#......#", "....#......#", ".....#####.#", "..........##", "...........#"]
+VIDEO_OFF = ["#...........", ".#..........", "..#####.....", "#..#...#...#", "#...#..#.###", "#....#.##..#",
+             "#.....##...#", "#......#...#", "#......##.##", ".######..#.#", "..........#.", "...........#"]
+ON_SIGNAL = ["....####....", "..##....##..", ".#........#.", ".#........#.", "#..........#", "#..........#",
+             "#..........#", "#..........#", ".#........#.", ".#........#.", "#.##....##..", "###.####...."]
+ON_TELEGRAM = ["..........##", ".......#####", "....######.#", ".#######..##", "######...##.", "..###...###.",
+               "...#..#####.", "...#.#####..", "...###.###..", "...##...##..", "...#....#...", "............"]
 # ASCII, Latin-1, Latin Extended-A, punctuation, currency and arrows.
 TEXT = [(0x20, 0x7E), (0xA0, 0x17F), (0x2013, 0x2014), (0x2018, 0x201A), (0x201C, 0x201E), (0x2020, 0x2022),
         (0x2026, 0x2026), (0x20AC, 0x20AC), (0x2190, 0x2193), (0x2212, 0x2212)]
@@ -183,7 +196,8 @@ def pixel_icon(path):
 
 
 def drawn(name):
-    whole = {"bluetooth": BLUETOOTH, "plane": PLANE, "food": FOOD, "train": TRAIN, "bank": BANK, "ticket": TICKET}
+    whole = {"bluetooth": BLUETOOTH, "plane": PLANE, "food": FOOD, "train": TRAIN, "bank": BANK, "ticket": TICKET,
+             "flipchat": FLIPCHAT, "video_off": VIDEO_OFF, "on_signal": ON_SIGNAL, "on_telegram": ON_TELEGRAM}
     if name in whole:
         return whole[name]
     sign = {"call_in": CALL_IN, "call_missed": CALL_MISSED}[name]
@@ -204,8 +218,9 @@ def resize(grid, size):
     return out
 
 
-def bitmap_font(name, glyphs, height, base, note):
-    """One-bit LVGL font from {code: (advance, rows)} with rows of 0/1 lists."""
+def bitmap_font(name, glyphs, height, base, note, behind=None):
+    """One-bit LVGL font from {code: (advance, rows)} with rows of 0/1 lists.
+    A sign that it lacks comes from the font behind it."""
     data, desc, maps = [], ["    {0},"], []
     codes = sorted(glyphs)
     groups = []
@@ -249,9 +264,9 @@ static const lv_font_fmt_txt_cmap_t maps[] = {{
 static const lv_font_fmt_txt_dsc_t data = {{
     .glyph_bitmap = bitmap, .glyph_dsc = glyphs, .cmaps = maps, .cmap_num = {len(groups)}, .bpp = 1
 }};
-const lv_font_t {name} = {{
+{f"LV_FONT_DECLARE({behind}){nl}" if behind else ""}const lv_font_t {name} = {{
     .get_glyph_dsc = lv_font_get_glyph_dsc_fmt_txt, .get_glyph_bitmap = lv_font_get_bitmap_fmt_txt,
-    .line_height = {height}, .base_line = {base}, .dsc = &data
+    .line_height = {height}, .base_line = {base}, .dsc = &data{f", .fallback = &{behind}" if behind else ""}
 }};
 """
 
@@ -272,11 +287,13 @@ def terminus(source, scale=1, only=None):
     return glyphs, h * scale, -low * scale
 
 
-def convert(npm, name, size, bpp, fonts):
+def convert(npm, name, size, bpp, fonts, behind=None):
     """Run lv_font_conv. Each font is (path, [range, ...])."""
     target = OUT / f"{name}.c"
     args = [str(npm / "lv_font_conv/lv_font_conv.js"), "--size", str(size), "--bpp", str(bpp), "--format", "lvgl",
             "--no-compress", "--no-prefilter", "--lv-include", "lvgl.h", "-o", str(target)]
+    if behind:
+        args += ["--lv-fallback", behind]
     for path, ranges in fonts:
         args += ["--font", str(path), "-r", ",".join(ranges)]
     subprocess.run(["node", *args], check=True)
@@ -309,7 +326,7 @@ def main(npm, archive):
         for name, file in (("ui_ink_16", "ter-u16n"), ("ui_ink_16b", "ter-u16b"), ("ui_ink_20", "ter-u20n"),
                            ("ui_ink_20b", "ter-u20b"), ("ui_ink_24b", "ter-u24b")):
             glyphs, height, base = terminus(bdf(file))
-            (OUT / f"{name}.c").write_text(bitmap_font(name, glyphs, height, base, note), newline="\n")
+            (OUT / f"{name}.c").write_text(bitmap_font(name, glyphs, height, base, note, f"ui_emoji_{min(height, 20)}"), newline="\n")
         glyphs, height, base = terminus(bdf("ter-u32b"), 2, set(range(0x2D, 0x3B)) | {0x20})
         (OUT / "ui_ink_64.c").write_text(bitmap_font("ui_ink_64", glyphs, height, base, note), newline="\n")
 
@@ -347,11 +364,11 @@ def main(npm, archive):
             "0x20-0x7e", "0xa0-0xff", "0x2013-0x2014", "0x2018-0x201a", "0x201c-0x201e", "0x2022", "0x2026", "0x20ac",
             "0x2212"])]
         return base + [(plain(files / f"inter-latin-ext-{weight}-normal.woff2"), ["0x100-0x17f"])]
-    convert(npm, "ui_sans_14", 14, 4, inter(500))
-    convert(npm, "ui_sans_17", 17, 4, inter(500))
-    convert(npm, "ui_sans_17b", 17, 4, inter(600))
-    convert(npm, "ui_sans_21", 21, 4, inter(500))
-    convert(npm, "ui_sans_21b", 21, 4, inter(600))
+    convert(npm, "ui_sans_14", 14, 4, inter(500), "ui_emoji_s16")
+    convert(npm, "ui_sans_17", 17, 4, inter(500), "ui_emoji_s20")
+    convert(npm, "ui_sans_17b", 17, 4, inter(600), "ui_emoji_s20")
+    convert(npm, "ui_sans_21", 21, 4, inter(500), "ui_emoji_s20")
+    convert(npm, "ui_sans_21b", 21, 4, inter(600), "ui_emoji_s20")
     convert(npm, "ui_sans_68", 68, 4, [(plain(npm / "@fontsource/inter/files/inter-latin-300-normal.woff2"),
                                          ["0x20", "0x2d-0x3a"])])
 

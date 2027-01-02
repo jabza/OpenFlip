@@ -30,6 +30,8 @@
 #include "platform.h"
 #include "settings.h"
 #include "tools/places.h"
+#include "tools/flipchat.h"
+#include "wake.h"
 
 enum { TEST_SECONDS = 300, QUICK_SECONDS = 45, TRIAL_REMAINING = 999, REPORT_MAX = 999999 };
 #include "web/app.h"
@@ -310,9 +312,33 @@ static bool web_update(const struct phone *s, const char *path, bool dark, int64
 
 // A page that loads or plays keeps the screen on. It never turns it on: the one
 // that was dropped in the dark loads again when the owner comes back.
+static bool in_front(const struct phone *s, const struct app *app)
+{
+    return s->page == APP && s->app[0] == app && !s->closed && !s->locked && !s->call && !s->popup;
+}
+
 static bool page_keeps_lit(const struct phone *s, bool asleep)
 {
-    return !asleep && web_intent(s).shown && web_app_awake();
+    return !asleep && ((web_intent(s).shown && web_app_awake()) || (in_front(s, &flipchat_app) && flipchat_film()));
+}
+
+// Nothing arrives from FlipChat while the phone sleeps. So its service says when the
+// phone has to stay awake, and when it should wake up to look.
+static void flipchat_rest(const struct phone *s, bool asleep, int64_t now)
+{
+    static int hold = -1;
+    static int64_t next;
+    int64_t look_at;
+    fc_front(!asleep && in_front(s, &flipchat_app), !asleep && !s->closed, ui_status.wifi >= 0);
+    bool awake = fc_awake(&look_at);
+    wake_want(WAKE_FLIPCHAT, look_at);
+    if (!awake && hold >= 0) {
+        close(hold);
+        hold = -1;
+    } else if (awake && hold < 0 && os_hardware.connected && now >= next) {
+        hold = device_inhibit(os_device, "flipchat");
+        next = now + 5000;
+    }
 }
 
 static int64_t web_wake(int64_t wake)
@@ -424,6 +450,7 @@ static int session(bool trial, bool quick, bool lasting, const char *socket_path
     os_init();
     struct phone s = {.page = SPLASH, .trial = trial, .quick = quick};
     phone_open();
+    fc_start();
 #ifndef OPENFLIP_NO_SYSTEM_BUS
     updates = update_client_open();
     os_update_send = ask_update;
@@ -478,6 +505,7 @@ static int session(bool trial, bool quick, bool lasting, const char *socket_path
         if (now >= deadline || (leave_by && now >= leave_by)) break;
         bool news = phone_update(now);
         news |= hue_update(now);
+        news |= fc_update(now);
         news |= media_update(now, asleep || s.closed);
         if (os_tick(&s, now) || news) {
             cached = false;
@@ -557,6 +585,7 @@ static int session(bool trial, bool quick, bool lasting, const char *socket_path
             cached = false;
             next_frame = 0;
         }
+        flipchat_rest(&s, asleep, now);
         // Both screens went dark above, before the phone may sleep.
         bool lit = s.closed ? cover_ready && cover_until : !asleep;
         if (!lit && awake >= 0) {
@@ -737,7 +766,8 @@ static int session(bool trial, bool quick, bool lasting, const char *socket_path
         if (wake > deadline) wake = deadline;
         wake = web_wake(wake);
         int wait;
-        struct pollfd peers[5 + MEDIA_PEERS] = { { .fd = -1 }, { .fd = -1 }, { .fd = -1 }, { .fd = -1 }, { .fd = -1 } };
+        struct pollfd peers[HANDSET_SERVICES];
+        for (int i = 0; i < HANDSET_SERVICES; ++i) peers[i] = (struct pollfd){ .fd = -1 };
         wait = phone_wait(&peers[0], poll_delay(os_due(now) < wake ? os_due(now) : wake, monotonic_ms()), monotonic_ms());
 #ifndef OPENFLIP_NO_SYSTEM_BUS
         wait = update_client_poll(updates, &peers[1], wait);
@@ -745,11 +775,12 @@ static int session(bool trial, bool quick, bool lasting, const char *socket_path
         wait = hue_wait(&peers[2], wait, monotonic_ms());
         wait = device_poll(os_device, &peers[3], wait);
         wait = media_wait(&peers[5], wait, monotonic_ms());
+        wait = fc_wait(&peers[5 + MEDIA_PEERS], wait, monotonic_ms());
         handset_digit_holds(os_typing(&s));
 #ifdef OPENFLIP_WIFI
         peers[4] = (struct pollfd){ .fd = qr_camera_fd(camera_running()), .events = POLLIN };
 #endif
-        enum handset_key key = handset_poll_with_peers(wait, web.fd, peers, 5 + MEDIA_PEERS);
+        enum handset_key key = handset_poll_with_peers(wait, web.fd, peers, HANDSET_SERVICES);
 #ifdef OPENFLIP_WIFI
         if (camera_news()) next_frame = 0;
 #endif
@@ -833,6 +864,7 @@ static int session(bool trial, bool quick, bool lasting, const char *socket_path
     scan_end(&wifi_code);
 #endif
     phone_close();
+    fc_close();
 #ifndef OPENFLIP_NO_SYSTEM_BUS
     update_client_close(updates);
     updates = NULL;
@@ -1226,10 +1258,12 @@ static void check_web(void)
 
 #ifdef OPENFLIP_PC
 #include "phone/fake.h"
+#include "flipchat/fake.h"
 static bool pass(struct phone *s, int64_t now)
 {
     phone_update(now);
     hue_update(now);
+    fc_update(now);
 #ifdef OPENFLIP_MEDIA
     // The clock isn't real here, but the process that draws is.
     struct pollfd peers[MEDIA_PEERS];
@@ -1249,6 +1283,7 @@ static bool pass(struct phone *s, int64_t now)
 //   other side as busy, route=2 plugs in a headset, radio=0 turns the radio off
 //   and signal=-1 loses the network.
 //   place=53.4794,-2.2453 is where the phone is.
+//   wa=unlinked, offline, connecting, online, ring or text is about FlipChat.
 //   web=PATH joins a real browser host. From there +n waits in real time.
 static const char *web_host;
 static int64_t web_wait(struct phone *s, int ms)
@@ -1257,6 +1292,7 @@ static int64_t web_wait(struct phone *s, int ms)
     for (; now < end; now = monotonic_ms()) {
         phone_update(now);
         hue_update(now);
+        fc_update(now);
         media_update(now, s->closed);
         os_tick(s, now);
         web_update(s, web_host, false, now);
@@ -1280,6 +1316,7 @@ static int press_keys(char **word)
     struct phone s = { .page = HOME };
     int64_t now = 1000;
     fake_phone_start(now);
+    fake_fc_start(now);
     os_device = device_open();
     for (; *word; ++word) {
         pass(&s, now);
@@ -1312,6 +1349,7 @@ static int press_keys(char **word)
             struct device_position place = { .accuracy = 20, .time = wall_clock(now) / 1000 };
             if (sscanf(value + 1, "%lf,%lf", &place.latitude, &place.longitude) == 2) fake_device_place(&place);
         }
+        else if (!strncmp(*word, "wa=", 3)) fake_fc_word(value + 1);
         else if (!strncmp(*word, "sim=", 4)) fake_phone_sim(atoi(value + 1));
         else if (!strncmp(*word, "end=", 4)) fake_phone_remote_end(atoi(value + 1));
         else if (!strncmp(*word, "route=", 6)) fake_phone_route(atoi(value + 1));

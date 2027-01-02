@@ -18,3 +18,4 @@ __pycache__/
 *.img
 *.key
 *.pem
+/native/flipchat/service/target/

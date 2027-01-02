@@ -3,6 +3,7 @@
 #pragma once
 #include "keys.h"
 #include "phone/phone.h"
+#include "ui.h"
 
 // messages-thread.c draws one conversation as a chat. The chosen message moves
 // with Up and Down and keeps its place while others come and go.
@@ -17,3 +18,6 @@ struct sms_size { int used, room, parts; };
 struct sms_size sms_size(const char *text);
 // Changes what the fonts can't show, in place. It never gets longer.
 void readable(char *text);
+// Takes one line off the text, as wide as room. It ends at a space, or inside a word
+// that is longer than a line. False after the last one.
+bool take_line(const char **text, char *line, int size, int room, enum ui_font font);

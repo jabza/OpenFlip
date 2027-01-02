@@ -19,6 +19,7 @@
 #include "tools/places.h"
 #include "update/fake.h"
 #include "web/app.h"
+#include "flipchat/flipchat.h"
 #include <lvgl.h>
 #include <stdio.h>
 #include <stdlib.h>
@@ -48,7 +49,9 @@ static unsigned hash(const struct phone *s, const char *name)
         lit += abs((pixels[i] >> 5 & 63) - ground) > 12;
         hash = (hash ^ pixels[i]) * 16777619u;
     }
-    CHECK(lit > 200 && (lit < count*3/5 || media_listed() || media_view()->state == MEDIA_SHOWN));
+    int w, h;
+    bool picture = media_listed() || media_view()->state == MEDIA_SHOWN || fc_shown(&w, &h);
+    CHECK(lit > 200 && (lit < count*3/5 || picture));
     if (dump) CHECK(save_frame(name, s->closed));
     printf("LVGL %s %08x\n", name, hash);
     return hash;
@@ -104,6 +107,7 @@ int64_t wait_ms(struct phone *s, int64_t now, int ms)
         now += end - now < 100 ? end - now : 100;
         phone_update(now);
         hue_update(now);
+        fc_update(now);
         media_update(now, s->closed);
         fake_device_tick(now);
         os_tick(s, now);
@@ -259,7 +263,7 @@ static void launcher(void)
 static void own_tools(void)
 {
     struct phone s = { .page = HOME };
-    int all = tool_count(), listed[TOOLS_MAX], gone = tool_find("contacts");
+    int all = tool_count(), listed[TOOLS_MAX], gone = tool_find("flipchat");
     CHECK(tools_listed(listed) == all);
     press(&s, "udddoo", 0);
     frame(&s, "settings-tools", 0);
@@ -267,7 +271,7 @@ static void own_tools(void)
     press(&s, "eo", 1000);
     frame(&s, "tools-fewer", 1000);
     press(&s, "ddo", 1000);
-    CHECK(s.app[0] == &calendar_app);
+    CHECK(s.app[0] == &contacts_app);
     // It still opens when something asks for it. From Home, Tools starts at the top.
     CHECK(os_open(&s, gone, 2000) && s.selection == gone);
     press(&s, "eo", 2000);
@@ -280,7 +284,7 @@ static void own_tools(void)
     CHECK(s.selection == tool_find("maps"));
     CHECK(!os_key(&s, HS_DIGIT_0, 3000));
     char saved[TOOLS_MAX][16];
-    CHECK(store_load("tools", saved, sizeof saved) == (int)sizeof saved && !strcmp(saved[0], "contacts"));
+    CHECK(store_load("tools", saved, sizeof saved) == (int)sizeof saved && !strcmp(saved[0], "flipchat"));
     for (int i = 0; i < all; ++i) tool_list(i, false);
     CHECK(tools_listed(listed) == 3 && listed[2] == tool_find("settings"));
     for (int i = 0; i < all; ++i) tool_list(i, true);
@@ -1116,6 +1120,7 @@ void os_test(bool frames)
     calls_test();
     messages_test();
     hue_test();
+    flipchat_test();
     if (media_test) media_test();
     cellular_test();
     zone_hint_test();

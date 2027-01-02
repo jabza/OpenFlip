@@ -14,7 +14,7 @@ OpenFlip is a [tool phone](README.md#philosophy). A change fits if it:
 
 - works with the keypad alone, in every theme
 - keeps calls, texts and alarms independent of the browser
-- treats websites the same wherever that works, and uses no unofficial clients. A site that doesn't fit the phone may get a [small style sheet or a few lines of script](docs/web-tool-host.md#what-a-site-learns-about-the-phone) that hide, widen or choose among what the site itself offers
+- treats websites the same wherever that works, and uses no unofficial clients. The exception is [FlipChat](docs/flipchat.md), whose site needs more memory than the phone has. A site that doesn't fit the phone may get a [small style sheet or a few lines of script](docs/web-tool-host.md#what-a-site-learns-about-the-phone) that hide, widen or choose among what the site itself offers
 - costs nothing when it isn't in use
 
 ## Making a change

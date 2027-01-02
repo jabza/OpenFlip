@@ -4625,7 +4625,7 @@ const char words_en[] =
 "wetness Zeus)wets wetsuit!wetsuits wetted!wetter&wettest(wetting%Wexford(Weymouth&Wi-Fi%Zia%Wicca whack "
 "whacked Wichita)wick%whale,whaleboat wicked*wickedness$Whalen whales,whaler$wicker$whalers&wicket/"
 "wicketkeeper%wickets1Whaley whaling+Wicklow%wicks Zhao)Zhang+whammy Xiaoping#wharf*wharfs!wharves&Wharton&"
-"what:what'll$what's8whatever0WhatsApp)whatsoever*wheat/Wheatland Wheatley$Wheaton%wife7wide6Ziff!wife's,"
+"what:what'll$what's8whatever0FlipChat)whatsoever*wheat/Wheatland Wheatley$Wheaton%wife7wide6Ziff!wife's,"
 "wideband#widebody!Yiddish)wheel2wheelbase*wheelbases wheelbarrow#wheelchair,wheelchairs&wheeled+Wheeler&"
 "wheeler%wheelers$wheelie wheeling#Wheeling#wheelhouse Wheelock wheels1widely5wheelwright widen)widened+"
 "widening+widens(wider1widespread2widest*wheezing!wifi.WiFi%Ziegfeld#widget%widgets&Ziegler$Whelan$Wieland "

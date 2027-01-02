@@ -10,6 +10,7 @@ OpenFlip's own code is [GPL-3.0-only](LICENSE). This page lists what comes from 
 | [`simulator/fonts/VT323-Regular.ttf`](simulator/fonts/VT323-Regular.ttf), `native/vt323_18.c` | [VT323](https://github.com/google/fonts/tree/main/ofl/vt323) | [OFL-1.1](simulator/fonts/OFL.txt) |
 | `native/ui/ui_ink_*.c` | Terminus Font, © 2020 Dimitar Toshkov Zhekov | OFL-1.1, [its terms](native/ui/LICENSES.md) |
 | `native/ui/ui_sans_*.c` | [Inter](https://github.com/rsms/inter) | OFL-1.1, [its terms](native/ui/LICENSES.md) |
+| `native/ui/ui_emoji_*.c` | [Noto Emoji](https://github.com/googlefonts/noto-emoji), drawn small by [`scripts/emoji.py`](scripts/emoji.py) | OFL-1.1, [its terms](native/ui/LICENSES.md) |
 | `native/ui/ui_pixel_*.c` | [Pixelarticons](https://github.com/halfmage/pixelarticons) | MIT, [its terms](native/ui/LICENSES.md) |
 | `native/ui/ui_line_*.c` | [Lucide](https://github.com/lucide-icons/lucide) and [Simple Icons](https://github.com/simple-icons/simple-icons) | ISC and CC0-1.0, [its terms](native/ui/LICENSES.md) |
 | `native/words-en.c` | The English word lists of [Android's keyboard](https://android.googlesource.com/platform/packages/inputmethods/LatinIME/), © 2014 The Android Open Source Project, shortened by [`scripts/words.py`](scripts/words.py) | Apache-2.0, [its terms](native/words-en.LICENSE.txt) |
@@ -36,6 +37,20 @@ Linux, [Buildroot](https://buildroot.org) and its packages, [LVGL](https://githu
 | Character tables | © Adobe | BSD-3-Clause |
 | libwebp 1.6.0 | © [Google](https://chromium.googlesource.com/webm/libwebp) | BSD-3-Clause |
 
+[`openflip-flipchat`](docs/flipchat.md) is a program of ours around [whatsapp-rust](https://github.com/oxidezap/whatsapp-rust) 0.9.0, © João Lucas de Oliveira Lopes, MIT, with its parts `wacore`, `waproto` and `wacore-libsignal` (MIT, Apache-2.0 and BSD-3-Clause). About 200 smaller Rust libraries come with it. [`Cargo.lock`](native/flipchat/service/Cargo.lock) names each one with its digest. Nearly all are MIT or Apache-2.0. The others:
+
+| Libraries | License |
+|---|---|
+| Symphonia, which reads sounds and films | MPL-2.0 |
+| ring, rustls-webpki, untrusted | ISC and Apache-2.0 |
+| ogg, sha1_smol, subtle | BSD-3-Clause |
+| jpeg-encoder | MIT or Apache-2.0, and [IJG](https://spdx.org/licenses/IJG.html) |
+| yoke, zerofrom, unicode-ident | Unicode-3.0 |
+| foldhash, zlib-rs | Zlib |
+| webpki-roots, Mozilla's list of certificate authorities | CDLA-Permissive-2.0 |
+
+FlipChat is a mark of its owner, who has nothing to do with this program.
+
 The browser's ad blocker reads one table made from the filter lists in Debian's package of [uBlock Origin](https://github.com/gorhill/uBlock) ([`scripts/web-blocklist.py`](scripts/web-blocklist.py)). An image that has the browser contains it.
 
 | List | From | License |
@@ -50,4 +65,4 @@ OpenFlip contains no other firmware of Nokia, Qualcomm or KaiOS. The phone uses 
 
 ## When you distribute an image
 
-An image combines all of the above. Whoever publishes one must also offer the exact source it was built from, including WebKit and its changes, and include the license texts. `make legal-info` in Buildroot's output directory collects most of this. LVGL, quirc, the kernel and WebKit are built separately and have to be added.
+An image combines all of the above. Whoever publishes one must also offer the exact source it was built from, including WebKit and its changes, and include the license texts. `make legal-info` in Buildroot's output directory collects most of this. LVGL, quirc, the kernel, WebKit and the libraries of `openflip-flipchat` are built separately and have to be added.

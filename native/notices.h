@@ -1,5 +1,5 @@
-// What is waiting for the owner. Missed calls and unread texts come from the
-// phone's records, so reading one anywhere takes it off the list. Anything else
+// What is waiting for the owner. Missed calls, unread texts and FlipChat's chats come
+// from their records, so reading one anywhere takes it off the list. Anything else
 // is posted here and kept until it's cleared, also over a restart.
 #pragma once
 #include "ui.h"
@@ -16,7 +16,7 @@ struct notice {
 // to the caller, with alert_play().
 void notice_post(const struct notice *n);
 void notice_clear(const char *key);
-int notice_count(void);       // Posted ones only. Without calls and texts.
+int notice_count(void);       // Posted ones only. Without calls, texts and chats.
 
 // The shell's side. Tick takes what the phone reports, with its message sound.
 struct phone;
@@ -24,7 +24,8 @@ bool notices_tick(const struct phone *s, int64_t now);
 // A line for a few seconds after something arrives. False when there is none.
 bool notices_banner(const struct phone *s, int y, int h, int64_t now);
 void notices_hide(void);
-// The owner has this conversation in front, so there's no need to announce it.
-void notices_read(const char *number);
+// The owner has this conversation in front, so there's no need to announce it. By its
+// number, or as app_show() knows it.
+void notices_read(const char *who);
 int64_t notices_due(int64_t now); // When the line goes, or APP_IDLE
 bool notices_news(void);          // True once after something arrived: light the screen

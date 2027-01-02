@@ -70,6 +70,10 @@ void ui_viewfinder(void);  // Four corners. The camera's view goes on top, with 
 // A finished picture, such as a web page. It must stay valid until ui_end().
 // A frame has room for 16 of them.
 void ui_image(int x, int y, int w, int h, const uint16_t *rgb565);
+// Gives a small picture the theme's look: shades of green, or ink on paper. Points of
+// the colour UI_CLEAR let the page through, in every theme.
+enum { UI_CLEAR = 0x0821 };
+void ui_tint(int w, int h, uint16_t *rgb565);
 void ui_ring(int x, int y, int w, int h);  // Around the chosen one of several pictures
 // One in the middle of the whole screen. With bars, the status bar and the softkeys
 // lie over it. Without them there is only the picture, so don't draw any keys.
@@ -112,7 +116,9 @@ struct ui_editor {
     enum ui_mode mode;
     bool secret, multiline, digits;  // digits: a number at every press, no letters
     bool predict;                    // never where a password goes
+    bool emoji;                      // * opens them, and once more the symbols
     int symbol, choice;
+    bool faces;                      // the symbols on the screen are emoji
     enum handset_key pending, done;  // the letter in hand, and the one that time has settled
     int64_t due;
     const char *error;

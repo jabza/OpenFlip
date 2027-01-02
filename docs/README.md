@@ -44,6 +44,7 @@ New here? Read the [README](../README.md), then the [architecture guide](archite
 - [Files, clock and sounds of the shell](phone-platform.md): where its files are and how to erase them
 - [Browser platform](wpe-platform.md) and [engine build](../webkit/README.md)
 - [Pictures and PDF files](media.md): Gallery, PDF, and how other tools open a file
+- [FlipChat](flipchat.md): a linked device of the owner's account, with the risk that has
 - [Lights](hue.md): Philips Hue over Bluetooth, simulated so far
 - [Web app host](web-tool-host.md)
 - [Browser memory](browser-memory.md)

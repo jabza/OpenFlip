@@ -16,6 +16,7 @@
 #include "tools/timer.h"
 #include "tools/dialler.h"
 #include "web/app.h"
+#include "flipchat/flipchat.h"
 #include "words.h"
 #include <stdio.h>
 #include <string.h>
@@ -101,7 +102,7 @@ bool os_tick(struct phone *s, int64_t now)
         if (s->popup->open) s->popup->open(now);
         changed = true;
     }
-    int missed = phone_missed(), unread = phone_unread();
+    int missed = phone_missed(), unread = phone_unread() + fc_unread();
     changed |= missed != ui_status.missed || unread != ui_status.unread;
     ui_status.missed = missed;
     ui_status.unread = unread;
