@@ -78,8 +78,9 @@ make shots MEDIA=1 STATE_DIRECTORY=folder KEYS='tool=gallery =grid ok =picture'
 | Files that ask for gigabytes, or never end | Refused, or stopped by the shell |
 | The filter | On an ARM kernel in QEMU: the program draws, and the kernel reports it as confined |
 | Lists, saving, deleting, a program that dies or hangs | The shell's side of the link, on a PC and on that ARM kernel |
-| Screens | In all themes and languages, also with large text |
-| systemd's units, an image, the phone | **Not yet.** `tests/handset-image.py` and `send-root.py --report` ask for the self-check below |
+| Started through its socket | On a PC with systemd's own test tool. `systemd-analyze` finds no fault in the units |
+| Screens | In all themes and languages, also with large text. The phone's build draws them in an emulator |
+| The units in a running system, an image, the phone | **Not yet.** `tests/handset-image.py` and `send-root.py --report` ask for the self-check below |
 
 ```bash
 python3 -B tests/media.py $WORK                     # --rounds 9000 for many damaged files
