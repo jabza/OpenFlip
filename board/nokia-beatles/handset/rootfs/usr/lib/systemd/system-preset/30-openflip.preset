@@ -6,6 +6,7 @@ enable openflip-erase.service
 enable openflip-swap.service
 enable openflip-web.socket
 enable openflip-media.socket
+enable openflip-whatsapp.socket
 enable systemd-pstore.service
 enable openflip-test-*
 disable *

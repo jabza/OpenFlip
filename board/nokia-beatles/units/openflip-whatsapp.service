@@ -1,0 +1,40 @@
+# A linked device of the owner's WhatsApp account. It ends by itself while the phone
+# isn't linked. See docs/whatsapp.md.
+[Unit]
+Description=OpenFlip WhatsApp
+Requires=openflip-whatsapp.socket
+Wants=openflip-whatsapp-film.path
+After=openflip-whatsapp.socket openflip-whatsapp-film.path
+
+[Service]
+Type=exec
+ExecStart=/usr/bin/openflip-whatsapp
+StandardOutput=null
+# No names, numbers or texts go in there.
+StandardError=journal
+User=ofwhatsapp
+Group=ofwhatsapp
+# To play, to record, and to show films with the chip for them.
+SupplementaryGroups=audio render
+# Chats, pictures and the keys to the account. The group may read them, apart from
+# the keys. Only the shell is in it.
+StateDirectory=openflip-whatsapp
+StateDirectoryMode=0750
+RuntimeDirectory=openflip-whatsapp
+RuntimeDirectoryMode=0700
+UMask=0027
+CPUWeight=50
+PrivateTmp=yes
+NoNewPrivileges=yes
+CapabilityBoundingSet=
+LimitCORE=0
+LimitNOFILE=256
+TasksMax=48
+# It waits with a few MB. A large photo and the chats of the other phone, which come
+# once after linking, need more for a moment. Not measured on a phone yet.
+MemoryMax=128M
+MemorySwapMax=96M
+OOMPolicy=kill
+Restart=on-failure
+RestartSec=10s
+TimeoutStopSec=5s

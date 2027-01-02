@@ -270,18 +270,20 @@ static void sending(struct phone *s)
     chat(s, FAKE_WA_JAMIE);
     keys(s, ">");
     frame(s, "whatsapp-chat-options", now);
-    keys(s, "do"); // Send a photo
-    now = wait_ms(s, now, 100);
-    frame(s, "whatsapp-pick", now);
-    keys(s, "o");
-    now = wait_ms(s, now, 500);
-    frame(s, "whatsapp-caption", now);
-    keys(s, "4");
-    frame(s, "whatsapp-caption-letter", now);
-    keys(s, "o");
-    m = newest(FAKE_WA_JAMIE);
-    CHECK(did("photo G") && m.type == WA_PHOTO && !strcmp(m.text, "G"));
-    frame(s, "whatsapp-photo-sent", now);
+    if (media_test) { // The Gallery's pictures are made up
+        keys(s, "do"); // Send a photo
+        now = wait_ms(s, now, 100);
+        frame(s, "whatsapp-pick", now);
+        keys(s, "o");
+        now = wait_ms(s, now, 500);
+        frame(s, "whatsapp-caption", now);
+        keys(s, "4");
+        frame(s, "whatsapp-caption-letter", now);
+        keys(s, "o");
+        m = newest(FAKE_WA_JAMIE);
+        CHECK(did("photo G") && m.type == WA_PHOTO && !strcmp(m.text, "G"));
+        frame(s, "whatsapp-photo-sent", now);
+    } else keys(s, "b");
 
     keys(s, ">ddo");
     frame(s, "whatsapp-where", now);

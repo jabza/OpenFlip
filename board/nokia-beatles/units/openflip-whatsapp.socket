@@ -1,0 +1,11 @@
+# The shell calls here once the phone is linked, and while somebody looks at the tool.
+[Unit]
+Description=OpenFlip WhatsApp socket
+
+[Socket]
+ListenSequentialPacket=/run/openflip-whatsapp.sock
+SocketMode=0600
+RemoveOnStop=yes
+
+[Install]
+WantedBy=sockets.target

@@ -37,9 +37,8 @@ fn main() -> std::process::ExitCode {
     let mut args = std::env::args_os().skip(1);
     let dir = args.next().or_else(|| std::env::var_os("STATE_DIRECTORY")).map(PathBuf::from).unwrap_or_else(|| ".".into());
     let socket = args.next().map(PathBuf::from);
-    // The keys to the account are for nobody else. The chats are for the shell too, and systemd says who that is.
+    // The keys to the account are for nobody else. The shell may read the chats and files, and systemd says who that is.
     let _ = std::fs::OpenOptions::new().create(true).append(true).open(dir.join("session.db")).and_then(|f| f.set_permissions(std::fs::Permissions::from_mode(0o600)));
-    let _ = std::fs::create_dir_all(dir.join("files")).and_then(|_| std::fs::set_permissions(dir.join("files"), std::fs::Permissions::from_mode(0o700)));
     // One thread does all the talking. A few more, which come and go, read files and wait for the web.
     let runtime = match tokio::runtime::Builder::new_current_thread().enable_all().max_blocking_threads(8).thread_keep_alive(std::time::Duration::from_secs(3)).build() {
         Ok(r) => r, Err(e) => { log::error!("{e}"); return 1.into() }

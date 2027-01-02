@@ -69,7 +69,7 @@ $(SYSTEMD) $(SQLITE) $(ALSA) &:
 $(WORK)/web-tools.h: scripts/web-tools-header.py native/web/tools.json
 	python3 $< > $@.tmp && mv $@.tmp $@
 
-$(OBJ) $(OBJ)/hue $(OBJ)/media $(OBJ)/phone $(OBJ)/probe $(OBJ)/qr $(OBJ)/tools $(OBJ)/ui $(OBJ)/update $(OBJ)/web:
+$(OBJ) $(OBJ)/hue $(OBJ)/media $(OBJ)/phone $(OBJ)/probe $(OBJ)/qr $(OBJ)/tools $(OBJ)/ui $(OBJ)/update $(OBJ)/web $(OBJ)/whatsapp:
 	mkdir -p "$@"
 
 $(OBJ)/web/app.o: | $(OBJ)/web
@@ -78,6 +78,7 @@ $(patsubst native/%.c,$(OBJ)/%.o,$(wildcard native/ui/*.c)): | $(OBJ)/ui
 $(patsubst native/%.c,$(OBJ)/%.o,$(wildcard native/phone/*.c)): $(SYSTEMD) $(SQLITE) | $(OBJ)/phone
 $(OBJ)/hue/bluez.o $(OBJ)/hue/fake.o: $(SYSTEMD) | $(OBJ)/hue
 $(patsubst native/%.c,$(OBJ)/%.o,$(wildcard native/media/*.c)): | $(OBJ)/media
+$(OBJ)/whatsapp/link.o $(OBJ)/whatsapp/fake.o: $(SQLITE) | $(OBJ)/whatsapp
 $(OBJ)/update/client.o $(OBJ)/update/fake.o $(OBJ)/update/label.o: $(SYSTEMD) | $(OBJ)/update
 $(patsubst native/%.c,$(OBJ)/%.o,$(wildcard native/tools/*.c)): | $(OBJ)/tools
 $(OBJ)/%.o: native/%.c scripts/native.mk $(CC) $(WORK)/rootfs/host/share/buildroot/toolchainfile.cmake | $(OBJ)

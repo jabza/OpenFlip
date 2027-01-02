@@ -8,6 +8,7 @@ use std::collections::VecDeque;
 use std::ffi::c_int;
 use std::path::{Path, PathBuf};
 use std::sync::Arc;
+use std::sync::atomic::{AtomicBool, Ordering};
 use std::sync::mpsc::{Receiver, RecvTimeoutError, Sender, channel};
 use std::time::{Duration, Instant};
 use symphonia::core::codecs::CodecParameters;
@@ -40,6 +41,7 @@ struct Scale { width: c_int, height: c_int, left: f64, top: f64, across: f64, do
 enum Film {}
 enum Scaler {}
 unsafe extern "C" {
+    fn film_there() -> bool;
     fn film_open(width: c_int, height: c_int) -> *mut Film;
     fn film_close(f: *mut Film);
     fn film_room(f: *mut Film) -> bool;
@@ -68,8 +70,23 @@ pub enum Took { Picture(i64), Nothing, End, Failed }
 
 struct Venus { film: *mut Film, held: Option<RawPicture>, scaler: *mut Scaler, made_for: (c_int, c_int, usize, View), flat: Vec<u16>, fit: (usize, usize) }
 unsafe impl Send for Venus {}
+/// The chip's driver starts when somebody first wants a film. A file in our folder in
+/// /run says so, and openflip-whatsapp-film.path sees it.
+fn start_chip() -> bool {
+    static TRIED: AtomicBool = AtomicBool::new(false);
+    let Some(run) = std::env::var_os("RUNTIME_DIRECTORY") else { return false };
+    if !Path::new("/sys/firmware/devicetree/base/soc@0/video-codec@1d00000").exists() || TRIED.swap(true, Ordering::Relaxed) { return false; }
+    let wish = Path::new(&run).join("film");
+    if let Err(e) = std::fs::write(&wish, "") { log::error!("{e}"); return false; }
+    let there = (0..60).any(|_| { std::thread::sleep(Duration::from_millis(100)); unsafe { film_there() } });
+    let _ = std::fs::remove_file(&wish);
+    if !there { log::warn!("No chip for films"); }
+    there
+}
+
 impl Venus {
     fn open(w: i32, h: i32) -> Option<Venus> {
+        if !unsafe { film_there() } && !start_chip() { return None; }
         let film = unsafe { film_open(w, h) };
         (!film.is_null()).then(|| Venus { film, held: None, scaler: std::ptr::null_mut(), made_for: (0, 0, 0, View { width: 0, height: 0, zoom: 1, x: 0, y: 0, turned: false }), flat: vec![], fit: (0, 0) })
     }

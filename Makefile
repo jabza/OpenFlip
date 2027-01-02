@@ -51,6 +51,11 @@ shell: lvgl
 media: lvgl
 	bash scripts/media-build.sh "$(WORK)" --fetch
 	bash scripts/media-build.sh "$(WORK)" "$(WORK)/media"
+# Talks to WhatsApp, for the tool of that name. See docs/whatsapp.md.
+.PHONY: whatsapp
+whatsapp: lvgl
+	bash scripts/whatsapp-build.sh "$(WORK)" --fetch
+	bash scripts/whatsapp-build.sh "$(WORK)" "$(WORK)/whatsapp"
 rootfs: shell
 	test -x board/armv7/post-build.sh || chmod +x board/armv7/post-build.sh
 	$(BRMAKE)

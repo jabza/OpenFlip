@@ -1,0 +1,7 @@
+# WhatsApp wants to show a film, and the chip that decodes it isn't on yet.
+[Unit]
+Description=Films in WhatsApp
+
+[Path]
+PathExists=/run/openflip-whatsapp/film
+Unit=openflip-web-video.service
