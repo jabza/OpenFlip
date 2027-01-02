@@ -377,6 +377,10 @@ msgstr "Archiwum"
 msgid "Arrows"
 msgstr "Strzałki"
 
+#: web/tools.json
+msgid "Ask Claude"
+msgstr "Zapytaj Claude'a"
+
 #: tools/calendar.c
 msgid "At %s"
 msgstr "O %s"
@@ -701,6 +705,10 @@ msgstr "Naładuj telefon"
 msgid "Charger"
 msgstr "Ładowarka"
 
+#: web/tools.json
+msgid "Chats"
+msgstr "Czaty"
+
 #: settings-ui.c
 msgid "Check"
 msgstr "Sprawdź"
@@ -756,6 +764,14 @@ msgstr "Miasto"
 #: tones.c
 msgid "Classic"
 msgstr "Klasyczny"
+
+#: web/tools.json, a name
+msgid "Claude"
+msgstr ""
+
+#: web/tools.json
+msgid "Claude Code"
+msgstr "Claude Code"
 
 #: notices.c tools/calculator.c web/app.c
 msgid "Clear"
@@ -2441,6 +2457,10 @@ msgstr "Numer prywatny"
 msgid "Profile"
 msgstr "Profil"
 
+#: web/tools.json
+msgid "Projects"
+msgstr "Projekty"
+
 #: tools/lookup.c
 msgid "Pub"
 msgstr "Pub"
@@ -3268,6 +3288,10 @@ msgstr "To wydarzenie odwołano."
 #: tools/mail.c
 msgid "This is spam"
 msgstr "To spam"
+
+#: web/app.c
+msgid "This is too long"
+msgstr "To jest za długie"
 
 #: networks.c wifi-setup.c
 msgid "This isn't a Wi-Fi code"
