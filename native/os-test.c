@@ -2,6 +2,7 @@
 // in the ARM emulator and on the phone. With a folder name as the prefix it
 // also writes each frame for scripts/frame-png.py.
 #include "test.h"
+#include "words.h"
 #include "device/fake.h"
 #include "hardware.h"
 #include "home.h"
@@ -450,6 +451,79 @@ static void writing(void)
     puts("OPENFLIP_WRITING_OK");
 }
 
+// Keys as in press(), with no wait between them
+static void fast(struct ui_editor *e, const char *keys)
+{
+    static const char names[] = "udlrb#*<>";
+    static const enum handset_key codes[] = { HS_UP, HS_DOWN, HS_LEFT, HS_RIGHT, HS_BACK, HS_HASH, HS_STAR, HS_LEFT_SOFT, HS_RIGHT_SOFT };
+    static int64_t at;
+    for (at += 1000; *keys; ++keys, at += 50) {
+        const char *name = strchr(names, *keys);
+        ui_editor_key(e, name ? codes[name - names] : (enum handset_key)(HS_DIGIT_0 + *keys - '0'), at);
+    }
+}
+
+// One press for each letter. This runs after words_test(), which learns "home".
+static void predict(void)
+{
+    static const struct { const char *keys, *text; } cases[] = {
+        { "435560967531", "Hello world." },       // A capital starts it, and nothing waits
+        { "43556102255011", "Hello. Call ," },    // So does the next sentence
+        { "843#0843#0843", "The THE the" },       // # is for the letters that follow
+        { "435#56", "HelLO" },
+        { "4663d0", "Gone " },                    // Down is the next word, and it comes first from then on
+        { "4663r843", "Gonethe" },                // Right ends a word without a space
+        { "4663l1", "Gon.e" },
+        { "4817", "It's" }, { "366180", "Don't " },
+        { "4355bb5560", "Hello " },               // Delete takes one letter off
+        { "4663u22r666r0", "Bo " },               // Up spells it
+        { "26", "Bo" },                          // and that was kept
+    };
+    char text[96];
+    struct ui_editor e;
+    for (size_t i = 0; i < sizeof cases / sizeof *cases; ++i) {
+        *text = 0;
+        ui_editor_open(&e, text, sizeof text);
+        e.multiline = e.predict = true;
+        fast(&e, cases[i].keys);
+        ui_editor_tick(&e, INT64_MAX);
+        CHECK(!strcmp(text, cases[i].text));
+    }
+    // A full text takes no more words.
+    ui_editor_open(&e, strcpy(text, "abc"), 6);
+    e.multiline = e.predict = true;
+    fast(&e, "46630");
+    CHECK(e.error);
+    ui_editor_tick(&e, INT64_MAX);
+    CHECK(!strcmp(text, "abc ") && !*e.keys);
+
+    // In a note, Up and Down change the word and not the line.
+    struct phone s = { .page = HOME };
+    int64_t now = wait_ms(&s, 1000, 100);
+    setting_set(SET_predict, 1);
+    store_save("notes", "", 0);
+    os_open(&s, tool_find("notes"), now);
+    press(&s, ">633802808430227", now);
+    frame(&s, "predict", now);
+    press(&s, "d", now);
+    frame(&s, "predict-next", now);
+    press(&s, "09244", now);
+    frame(&s, "predict-unknown", now);
+    press(&s, "u", now);
+    frame(&s, "predict-spell", now);
+    press(&s, "9999r22r444", now);
+    frame(&s, "predict-spelling", now);
+    press(&s, "o", now);
+    char saved[64];
+    int size = store_load("notes", saved, sizeof saved);
+    bool kept = false;
+    for (int i = 0; i + 19 <= size; ++i) kept |= !memcmp(saved + i, "Meet at the bar zbi", 19);
+    CHECK(kept && words_match("924", 0, saved, sizeof saved) && !strcmp(saved, "zbi"));
+    press(&s, "e", now);
+    setting_set(SET_predict, 0);
+    puts("OPENFLIP_PREDICT_OK");
+}
+
 static void networks(void)
 {
     struct phone s = { .page = HOME };
@@ -653,6 +727,7 @@ void os_test(bool frames)
     cellular_test();
     zone_hint_test();
     words_test();
+    predict();
     themes();
     monkey(4000);
     struct phone s = { .page = PROBE };

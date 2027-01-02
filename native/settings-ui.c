@@ -392,7 +392,7 @@ static const struct item root[] = {
     { OPEN, "Network", P_NETWORK, UI_ICON_WIFI, NULL, NULL, NULL, NULL },
     { OPEN, "Sound", P_SOUND, UI_ICON_VOLUME, NULL, NULL, NULL, NULL },
     { OPEN, "Display", P_DISPLAY, UI_ICON_BRIGHTNESS, NULL, NULL, NULL, NULL },
-    { OPEN, "Home keys", P_KEYS, UI_ICON_SHORTCUT, NULL, NULL, NULL, NULL },
+    { OPEN, "Keys", P_KEYS, UI_ICON_SHORTCUT, NULL, NULL, NULL, NULL },
     { OPEN, "Lock", P_LOCK, UI_ICON_LOCK, NULL, NULL, NULL, NULL },
     { OPEN, "Time", P_TIME, UI_ICON_CLOCK, NULL, NULL, NULL, NULL },
     { OPEN, "System", P_SYSTEM, UI_ICON_INFO, NULL, system_tag, NULL, NULL },
@@ -437,6 +437,7 @@ static const struct item home_keys[] = {
     { .text = "Left", .kind = OPEN, .id = P_TOOL, NO_ICON, .tag = left_tag },
     { .text = "Right", .kind = OPEN, .id = P_TOOL, NO_ICON, .tag = right_tag },
     { .text = "Right softkey", .kind = OPEN, .id = P_TOOL, NO_ICON, .tag = soft_tag },
+    { .text = "Word prediction", .kind = TOGGLE, .id = SET_predict, NO_ICON },
 };
 static const struct item lock_off[] = {
     { .text = "Set a PIN", .kind = DO, .id = 0, NO_ICON, .run = pin_change, .tag = pin_tag },
@@ -471,7 +472,7 @@ static const struct table { const char *title; const struct item *items; int cou
     [P_NETWORK] = { "Network", network, COUNT(network) },
     [P_SOUND] = { "Sound", sound, COUNT(sound) },
     [P_DISPLAY] = { "Display", display, COUNT(display) },
-    [P_KEYS] = { "Home keys", home_keys, COUNT(home_keys) },
+    [P_KEYS] = { "Keys", home_keys, COUNT(home_keys) },
     [P_LOCK] = { "Lock", lock_off, COUNT(lock_off) },
     [P_TIME] = { "Time", times, COUNT(times) },
     [P_SYSTEM] = { "System", system_, COUNT(system_) },
