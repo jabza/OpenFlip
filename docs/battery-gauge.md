@@ -427,6 +427,11 @@ The second count would have crossed the old software threshold with the
 original multiplier. Setup continued with the calibrated reading and the
 same 4.400 V guard.
 
+Later in that run the fifth capture took 64.785 ms. Both channels reported
+4.274658 V, but the former 50 ms acquisition limit marked the sample
+unavailable and ended the trial with status 5. The current one-second
+acquisition limit leaves the voltage ceiling and agreement checks unchanged.
+
 The boot OCV used the original multiplier at first, so a charged battery could
 stop a run before the first calibrated reading. One boot stopped at 4.402800 V
 (count 14676). The driver now reads the references at probe and converts the
@@ -447,10 +452,9 @@ the same references, limits and freshness bound, until the gauge returns. Those
 samples have source 4 in `openflip_sample`. They have no second channel to be
 compared with.
 
-Later in that run the fifth capture took 64.785 ms. Both channels reported
-4.274658 V, but the former 50 ms acquisition limit marked the sample
-unavailable and ended the trial with status 5. The current one-second
-acquisition limit leaves the voltage ceiling and agreement checks unchanged.
+Two ten-minute runs on the phone ended normally with this. The gauge went quiet
+in both, 12 and 9 samples came from the ADC at 4.336 to 4.363 V, and no sample
+was older than 65 s.
 
 ## What OpenFlip can read
 
