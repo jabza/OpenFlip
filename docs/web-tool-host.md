@@ -77,7 +77,7 @@ Nothing here answers the check for you or hides from it.
 
 ## A page that fits
 
-[sites](../native/web/sites) has a style, a script or both for a site, in files with the site's name: `m.uber.com.css` is for that host and `wikipedia.org.css` for every host that ends in it. They go to the tools that list the site, and not to Browser. A script runs in the page itself, before the page's own. It has to leave the page as it was if it doesn't find what it looks for, because sites change.
+[sites](../native/web/sites) has a style, a script or both for a site, in files with the site's name: `m.uber.com.css` is for that host and `wikipedia.org.css` for every host that ends in it. They go to the tools that list the site. Browser takes the styles of Wikipedia and of its own search, and no script ([web-tools-header.py](../scripts/web-tools-header.py) has the list). A script runs in the page itself, before the page's own. It has to leave the page as it was if it doesn't find what it looks for, because sites change.
 
 | Page | What is different |
 | --- | --- |
@@ -85,6 +85,9 @@ Nothing here answers the check for you or hides from it.
 | [Signing in](../native/web/sites/auth.uber.com.css) | The form and its button fit on one screen. |
 
 | [YouTube](../native/web/sites/m.youtube.com.css) | See below. |
+| [Wikipedia](../native/web/sites/wikipedia.org.css), [Browser's search](../native/web/sites/html.duckduckgo.com.css) | See [reading](#reading). |
+
+A style can also say how the keys treat a part of the page, with the property `--openflip-keys`. `none` is for what isn't worth a stop, such as a second link to the same page. `read` is for [running text](#reading).
 
 A script of a site can also say what comes after a tap, or where the highlight starts, with the attribute `data-keypad-next` on that thing.
 
@@ -125,6 +128,12 @@ Typing uses the phone's own [editor](../native/ui.h). It sits in a bar under the
 Keys may come faster than a page can follow. The host therefore passes them on one at a time, in order. A number key that follows OK waits until the tap has landed. If that opened a field, the key goes back to the shell, which knows its letter. An arrow key waits until the page has every letter typed before it.
 
 A script of a page can run for many seconds, and nothing else happens in the page then. After two seconds without a reaction to a key the shell says "Page busy. Back ends it." Back then ends the browser and doesn't wait for the page. It also does that if the last Back got no answer within 0.7 seconds. End always goes Home.
+
+### Reading
+
+An article has a link in every line, and Down went to each of them: 60 presses for seven screens of Wikipedia's article on Linux. So in running text Up and Down turn a page, 85 % of a screen, and Left and Right go through the links, also over the edge of the screen. A paragraph counts as such with 200 letters outside its links, on any site. Headings, buttons and short lines still take Up and Down. Seven screens of that article are eight presses now.
+
+Wikipedia and Browser's search have a style for this screen. An article shows no numbers of footnotes, and the pictures in the box about a city or a person fit. They were cut off at the right edge. A search starts with its first result, without advertising, and each result is one stop instead of three. The search page's own style came from a second server, and the page stayed white until it was there. It is left out now, and so are the small pictures: one request instead of ten. A wide table moves sideways with 4 and 6.
 
 ## What a site learns about the phone
 

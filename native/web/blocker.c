@@ -32,6 +32,14 @@ static enum blocklist_kind kind(WebKitURIRequest *request)
            g_str_has_prefix(accept, "image/") ? BLOCK_IMAGE : BLOCK_OTHER;
 }
 
+// Browser's search has a style of ours that shows no small pictures. The site's own one comes from a second server,
+// and the results stayed white until it had.
+static bool spare(const char *site, const char *host, enum blocklist_kind kind)
+{
+    return !strcmp(site, "html.duckduckgo.com") &&
+           (kind == BLOCK_STYLE || !strcmp(host, "external-content.duckduckgo.com") || !strcmp(host, "i.duckduckgo.com"));
+}
+
 static gboolean send_request(WebKitWebPage *view, WebKitURIRequest *request, WebKitURIResponse *from, gpointer data)
 {
     (void)data;
@@ -41,6 +49,7 @@ static gboolean send_request(WebKitWebPage *view, WebKitURIRequest *request, Web
         (from && !strcmp(webkit_uri_response_get_uri(from), page))) return FALSE;
     g_autofree char *site = host_of(page), *host = host_of(uri), *small = g_ascii_strdown(uri, -1);
     if (!*site || !*host) return FALSE;
+    if (spare(site, host, kind(request))) return TRUE;
     g_autofree char *mine = g_strdup(owner(site));
     if (allowed && g_strv_contains((const char *const *)allowed, mine)) return FALSE;
     return blocklist_blocks(&list, small, site, strcmp(mine, owner(host)) != 0, kind(request));

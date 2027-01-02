@@ -95,6 +95,17 @@ def fits(origins):
     return result
 
 
+# Styles that Browser takes along: its own search, and a site that a search often leads to. A style can only hide and
+# move things. Browser gets no script, as that runs in the page.
+BROWSER = {"html.duckduckgo.com": "https://html.duckduckgo.com/*", "wikipedia.org": "https://*.wikipedia.org/*"}
+
+
+def browser_sites():
+    rows = ("    { .pages = (const char *const[]){" + literal(pages) + ", NULL},\n"
+            f"      .style = {json.dumps(style(SITES / (site + '.css')))} }}," for site, pages in BROWSER.items())
+    return "\n".join(["static const struct web_site browser_sites[] __attribute__((unused)) = {", *rows, "};"])
+
+
 def compile_registry(tools, icons):
     if not tools:
         raise ValueError("Missing native tool")
@@ -166,6 +177,7 @@ def icon_names(header=ICONS):
 if __name__ == "__main__":
     tools = json.loads((ROOT / "native/web/tools.json").read_text(encoding="utf-8"))
     print(compile_registry(tools, icon_names()))
+    print(browser_sites())
     for name in ("focus", "youtube", "youtube-ads", "film", "consent", "ahead"):
         print(script(name))
     print(f"static const char web_consent_style[] __attribute__((unused)) = {json.dumps(consent_style())};")

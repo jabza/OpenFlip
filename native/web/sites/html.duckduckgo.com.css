@@ -1,0 +1,27 @@
+/* What Browser finds. The phone has its own field for the words, so the page starts with the first result. Each one
+   is one stop for the keys: its title. The address and the words under it say what it is. blocker.c leaves out the
+   site's own style, so this is all there is. */
+.header--html, .body--html > form, .result--ad, .result__icon, .zci__result q, .zci__result a:has(q), .feedback-btn, .zci__image, .site-wrapper-border { display: none !important; }
+body.body--html { background: #fff !important; margin: 0 !important; font-family: sans-serif; }
+.body--html h1, .body--html h2 { font-weight: normal !important; }
+.body--html :is(.result__a, .zci__heading a) { color: #1a3f9c !important; text-decoration: none !important; }
+.body--html .results, .body--html .serp__results { width: auto !important; max-width: none !important; margin: 0 !important; padding: 0 !important; }
+.body--html .result { margin: 0 !important; padding: 7px 10px !important; border-bottom: 1px solid #ddd !important; max-width: none !important; background: none !important; }
+.body--html .result__body { padding: 0 !important; }
+.body--html .result__title, .body--html .result__a { font-size: 17px !important; line-height: 21px !important; margin: 0 !important; padding: 0 !important; }
+.body--html .result__a { display: -webkit-box !important; -webkit-box-orient: vertical; -webkit-line-clamp: 2; overflow: hidden !important; white-space: normal !important; }
+.body--html :is(.result__url, .result__snippet) { --openflip-keys: none; text-decoration: none !important; }
+.body--html .result__url { display: block !important; overflow: hidden; white-space: nowrap; text-overflow: ellipsis; font-size: 13px !important; line-height: 17px !important; color: #3a7d34 !important; }
+.body--html .result__snippet { display: -webkit-box !important; -webkit-box-orient: vertical; -webkit-line-clamp: 2; overflow: hidden !important; font-size: 14px !important; line-height: 18px !important; color: #444 !important; }
+/* A short answer above the results */
+.body--html .zci-wrapper { margin: 0 !important; padding: 0 !important; background: none !important; }
+.body--html .zci { margin: 0 !important; padding: 8px 10px !important; background: none !important; max-width: none !important; border-bottom: 1px solid #ddd; }
+.body--html .zci__heading { font-size: 17px !important; line-height: 21px !important; margin: 0 !important; padding: 0 !important; }
+.body--html .zci__result { display: -webkit-box !important; -webkit-box-orient: vertical; -webkit-line-clamp: 3; overflow: hidden !important; font-size: 14px !important; line-height: 18px !important; margin: 0 !important; }
+.body--html .nav-link { padding: 8px 10px !important; margin: 0 !important; }
+.body--html .nav-link input[type=submit] { width: 100% !important; height: 40px !important; font-size: 16px !important; }
+/* It sometimes asks for proof that a person is there, with nine pictures. They were larger than the screen. */
+.anomaly-modal__puzzle { display: grid !important; grid-template-columns: repeat(3, 1fr) !important; gap: 4px !important; }
+.anomaly-modal__box, .anomaly-modal__box label { display: block !important; width: auto !important; height: auto !important; margin: 0 !important; position: relative; }
+.anomaly-modal__image { display: block !important; width: 100% !important; height: 72px !important; object-fit: cover; }
+.anomaly-modal__check:checked + .anomaly-modal__image { outline: 4px solid #0a84ff; outline-offset: -4px; }

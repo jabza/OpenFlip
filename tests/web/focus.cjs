@@ -193,6 +193,25 @@ const filler = '<p style="height:900px">Text</p>';
     return [document.querySelector('[data-keypad]').id, ...said.map(text => text?.length ?? text)];
   }), ['b', 0, 200, null]);
 
+  // Running text is read with Up and Down, a screen at a time, and Left and Right go through its links, also over
+  // the edge of the screen. Other things on the way still take Up and Down. Short lines are no such text.
+  const top = html => load(html).then(() => page.evaluate(() => scrollTo(0, 0)));
+  const short = id => `<a id=${id} href="#x" style="display:inline">link</a>`;
+  const text = id => `<p style="height:auto;width:300px">${'Some words to read. '.repeat(15)}<a id=${id} href="#x" style="display:inline">a link</a>${' And so on.'.repeat(40)}</p>`;
+  await top(`${text('a')}${text('b')}<button id=c></button>${filler}`);
+  assert.equal(await go('rrrl'), 'a b - a');
+  await top(`${text('a')}${text('b')}<button id=c></button>${filler}`);
+  assert.equal(await go('dr'), 'scrolled b');
+  assert.equal(await go('dd'), 'c scrolled');
+  await top(`<p>Some ${short("a")}</p><p>More ${short("b")}</p>${filler}`);
+  assert.equal(await go('dd'), 'a b');
+  await top(`<div style="--openflip-keys:read"><p>Some ${short("a")}</p><p>More ${short("b")}</p></div>${filler}${filler}`);
+  assert.equal(await go('rrdl'), 'a b scrolled -');
+  // What the style for a site leaves out is no stop.
+  await top(`<button id=a></button><button id=b style="--openflip-keys:none"></button><button id=c></button>`);
+  assert.equal(await go('ddd'), 'a c -');
+  await top('');
+
   // OK on a film stops it or lets it go on: film.js says which one. So it does with nothing highlighted, as long
   // as the film can be seen. What else is highlighted gets its tap, even on the film.
   await load(`<div style="position:relative;width:320px;height:180px"><video id=film muted style="width:100%;height:100%"></video>
