@@ -2013,6 +2013,10 @@ msgstr "Wycisz"
 msgid "Muted"
 msgstr "Wyciszony"
 
+#: web/app.c
+msgid "My location"
+msgstr "Moja lokalizacja"
+
 #: zones.h
 msgid "Nairobi"
 msgstr ""
@@ -4042,6 +4046,10 @@ msgstr "Odrzucona"
 msgid "Use an app password, not the one of your Google account."
 msgstr "Użyj hasła aplikacji, nie hasła konta Google."
 
+#: tools/lookup.c
+msgid "Use my location"
+msgstr "Moja lokalizacja"
+
 #: web/app.c
 msgid "Use words or a web address"
 msgstr "Wpisz słowa lub adres"
@@ -4145,14 +4153,6 @@ msgstr "Skąd"
 #: tools/trains.c web/tools.json
 msgid "Where to"
 msgstr "Dokąd"
-
-#: tools/lookup.c web/app.c
-msgid "Where you are"
-msgstr "Twoje miejsce"
-
-#: web/app.c
-msgid "Where you are, on a map"
-msgstr "Gdzie jesteś"
 
 #: tools/hue.c
 msgid "White"
