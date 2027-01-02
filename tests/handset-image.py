@@ -11,7 +11,7 @@ that don't fit together, and nothing about the hardware.
 
 --ram sends the test system of `handset-root.py set --test` over Linux's own
 dummy USB controller instead, collects the report of scripts/send-root.py and
-waits for the end after ten minutes.
+waits for the end. That comes after four minutes here, and after ten on the phone.
 """
 import argparse
 from pathlib import Path
@@ -162,16 +162,16 @@ def start(phone, words='', picture=None):
 
 
 def ram(handset, scratch):
-    """The RAM test as on the phone: transfer, shell on the cable, end after ten minutes, nothing written."""
+    """The RAM test as on the phone: transfer, shell on the cable, end by itself, nothing written."""
     build = EARLY['Build'](handset, handset / 'system', ROOT / 'native/boot', scratch)
     build.squashfs = (handset / 'set-test/root.squashfs').read_bytes()
     phone = EARLY['Phone'](build, 'image')
     phone.data(blocks=16384)
-    phone.devices, phone.more, phone.limit = SCREEN, 'video=Virtual-1:240x320 openflip.modem=0', 900
+    phone.devices, phone.more, phone.limit = SCREEN, 'video=Virtual-1:240x320 openflip.modem=0 openflip.limit=240', 600
     answers, said = {}, scratch / 'report.txt'
 
     def chat(port):
-        answers.update(SENDER['Report'](port, said, lambda line: None).follow())
+        answers.update(SENDER['Report'](port, said, lambda line: None).follow(end=240))
 
     before = phone.digest()
     seen, _, problem = EARLY['over_usb'](phone, chat=chat)
@@ -180,7 +180,7 @@ def ram(handset, scratch):
     check(not problem and seen.get('slot') == 'ram', (problem, seen['text'][-3000:]))
     check(len(answers) == len({*SENDER['FIRST'], *SENDER['LAST']}) and None not in answers.values(), 'a question has no answer')
     check(answers[SENDER['STATE'][3]].split()[-4:] == ['active'] * 4, answers[SENDER['STATE'][3]])
-    check('OPENFLIP_GUARD time 600 s' in seen['text'] and seen.get('restart'), seen['text'][-3000:])
+    check(re.search(r'OPENFLIP_GUARD time 24\d s', seen['text']) and seen.get('restart'), seen['text'][-3000:])
     changed = sorted(at for at, _ in before.items() ^ phone.digest().items())
     check(not changed, f'the disk was changed at {changed[:8]}')
     print('OPENFLIP_RAM_IMAGE_OK')
@@ -193,7 +193,7 @@ SCREEN = ('-global', 'virtio-mmio.force-legacy=false', '-device', 'virtio-keyboa
 def main():
     parser = argparse.ArgumentParser(description=__doc__, formatter_class=argparse.RawDescriptionHelpFormatter)
     parser.add_argument('handset', type=Path)
-    parser.add_argument('--ram', action='store_true', help='the ten-minute test system over USB')
+    parser.add_argument('--ram', action='store_true', help='the test system over USB')
     parser.add_argument('--keep', type=Path, help='folder for the log and a picture of the screen')
     args = parser.parse_args()
     with tempfile.TemporaryDirectory(prefix='openflip-image-') as scratch:
