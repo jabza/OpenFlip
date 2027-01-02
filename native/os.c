@@ -364,7 +364,6 @@ static void volume(enum setting which, int way, int64_t now)
     volume_of = which;
     volume_until = now + VOLUME_MS;
 }
-void os_media_volume(int way, int64_t now) { volume(SET_media_volume, way, now); }
 
 static int listed[TOOLS_MAX]; // What is in Tools, by its place for tool_at()
 

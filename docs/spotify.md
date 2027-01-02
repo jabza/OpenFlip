@@ -4,7 +4,7 @@
 
 Spotify in Tools searches, shows what you keep there, and plays it. The sound comes from [Spotify Soloist](https://developer.spotify.com/personal/documentation/soloist), Spotify's own player for devices without a screen. Everything else is ours. It needs Spotify Premium and a connection.
 
-**Nobody has signed in or heard a song with it yet.** What was tested, and where, is [below](#what-is-tested).
+**It plays on a phone.** The first song was on 2 January 2027, with the phone open and closed. What was tested, and where, is [below](#what-is-tested).
 
 ![Spotify's first page with the song that plays, a search, the song with its cover, playlists, what can be done with a song, the line on Home, and the code of the setup](images/spotify.png)
 
@@ -29,7 +29,7 @@ Spotify wants step 5 again every six months, and the phone says so. Account, Dis
 | A list | Back | Open or play | Play, play next, add, remove |
 | Now playing | Back | Pause | Up next, shuffle, repeat, album, artist |
 
-- Up and down change the volume in Now playing. Left and right go to another song, or 15 seconds in a podcast.
+- In Now playing, left and right go to another song. In a podcast they go 15 seconds, and held they go faster and faster, through any length in about 15 seconds. 0 to 9 jump to that tenth of it, in a song too. The volume has its own keys on the side.
 - Music goes on with the phone closed or locked, and in other tools. Home shows what plays. The volume keys work with the phone closed. A tap of the [side button](interface-design.md#keys-mean-the-same-everywhere) or a headset's button pauses and plays. It takes turns with [the sound of Files](media.md#use-it): what began last is heard.
 - A call, an alarm or the timer pauses the music, and it goes on afterwards. So does the tone of a message. Spotify doesn't allow other sound over its music.
 - If the music moves to another device, the phone says so. Play here brings it back.
@@ -121,8 +121,9 @@ The screens are [spotify.c](../native/tools/spotify.c) and [spotify-setup.c](../
 | The phone's system in QEMU, with **Spotify's real player** | The service starts as its own user, fetches and unpacks the player and starts it with a made-up key. The player opens its WebSocket, announces itself and ends with the setup. 36 MB for both while it waits, 3 MB for the service alone |
 | The whole image in QEMU, with the browser | `tests/handset-image.py` passes: the service starts as its own user, may keep the phone awake and nothing else, other users are refused, and a program runs from its folder. It adds 56 KB to the image. The memory that is free after the start stays the same within 1 MB |
 | **A phone**, with a test system in RAM of `395f6ba`, and nobody signed in | The setup's address and code show whole, a computer in the same Wi-Fi gets the page, the phone sees that, and after Back the address is gone. The service alone takes 8 MB, shared libraries included. Spotify's player arrived in 9.6 seconds and was unpacked in 1.4, and it runs on this processor: it told its version. The sound library played a tone for 15 seconds without a gap, with 7 % of one core, the microphone heard it, and a second program's tone beside it |
-| Signing in, and a song from the real player | **Not yet.** [What to try](#the-first-song-on-a-phone) |
-| The phone while music plays: headphones, memory and battery | **Not yet.** [Sound needs the modem's processor](handset-audio.md#how-sound-reaches-the-ear) |
+| **The same phone with a real account**, on 2 January 2027 | The owner did the setup, sent a song to the phone from another one, and heard it, also with the phone closed. Open and on the cable, the service and the player took 16 % of one processor core and 75 MB, and the whole phone 17 to 20 % of one core. 117 MB stayed free, and the kernel had no complaint. Its memory checks were on, which cost some of both |
+| The owner's own list of songs, search, a timer during a song, headphones, and the battery | **Not yet.** [What to try](#the-first-song-on-a-phone) |
+| A tap of the side button | In the self-test of `make pc`, and in the simulator. Not on a phone yet |
 
 ```bash
 sudo apt install dbus-daemon libasound2-dev libcurl4-openssl-dev libpulse-dev libssl-dev libsystemd-dev

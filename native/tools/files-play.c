@@ -62,7 +62,6 @@ enum app_action files_play_key(enum handset_key key, int64_t now)
     if (full && (key == HS_BACK || key == HS_LEFT_SOFT)) fill_screen(false);
     else if (key == HS_LEFT_SOFT && p->film && p->state != PLAY_FAILED) fill_screen(true);
     else if (key == HS_BACK || key == HS_LEFT_SOFT) return APP_BACK;
-    else if (key == HS_UP || key == HS_DOWN) os_media_volume(key == HS_UP ? 1 : -1, now);
     else if (key == HS_LEFT && p->count > 1 && (p->song || p->state == PLAY_FAILED)) {
         if (at > AGAIN_MS || !play_next(-1)) play_go(0);
     } else if (key == HS_RIGHT && p->count > 1 && (p->song || p->state == PLAY_FAILED)) play_next(1);

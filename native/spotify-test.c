@@ -7,6 +7,7 @@
 #include "settings.h"
 #include "spotify/fake.h"
 #include "ui.h"
+#include <stdlib.h>
 #include <string.h>
 
 static int64_t later(struct phone *s, int64_t now, int ms)
@@ -52,8 +53,9 @@ static int64_t lists(struct phone *s, int64_t now)
     CHECK(spotify_row(SPOTIFY_LIKED, 3, &item) && plays(item.name));
     int was = setting(SET_media_volume);
     setting_set(SET_media_volume, 50);
-    press(s, "uu", now);
-    CHECK(setting(SET_media_volume) == 60);
+    os_key(s, HS_UP, now);
+    CHECK(setting(SET_media_volume) == 50); // The phone has keys for it
+    CHECK(os_key(s, HS_VOLUME_UP, now) && os_key(s, HS_VOLUME_UP, now) && setting(SET_media_volume) == 60);
     setting_set(SET_media_volume, was);
     now = go(s, "o", now);
     frame(s, "spotify-paused", now);
@@ -78,6 +80,56 @@ static int64_t lists(struct phone *s, int64_t now)
     // One's own playlist isn't offered for removal: that would delete it.
     now = start(s, now);
     now = go(s, "bo", now);
+    return now;
+}
+
+// Three hours of a podcast
+static int64_t seeking(struct phone *s, int64_t now)
+{
+    struct spotify_item long_one = { .uri = "spotify:episode:long", .name = "All of it", .by = "The Long Show", .kind = SPOTIFY_EPISODE, .length = 10800 };
+    fake_spotify_start();
+    now = start(s, now);
+    spotify_play(NULL, &long_one, 0);
+    now = later(s, now, 1500);
+    now = start(s, now);
+    CHECK(plays("All of it"));
+#define NEAR(ms) (llabs(spotify_position(now) - (ms)) < 2500)
+    now = go(s, "0rr", now);
+    CHECK(NEAR(30000));
+    now = go(s, "rrrrrrl", now); // However often it's pressed, each is 15 seconds
+    CHECK(NEAR(30000 + 5 * 15000 + 3600));
+    now = go(s, "5", now);
+    CHECK(NEAR(5400000));
+    frame(s, "spotify-podcast", now);
+    // Held, as the keypad says it: a quarter of a second, then thirty times a second
+    now = go(s, "0", now);
+    int64_t from = now;
+    os_key(s, HS_RIGHT, now);
+    for (now += 250; now < from + 1400; now += 33) spotify_update(now), os_key(s, HS_RIGHT, now);
+    int64_t slow = spotify_position(now);
+    CHECK(slow > 60000 && slow < 200000);
+    for (; now < from + 16000; now += 33) spotify_update(now), os_key(s, HS_RIGHT, now);
+    CHECK(spotify_position(now) > 9000000 && plays("All of it"));
+    for (; now < from + 25000; now += 33) spotify_update(now), os_key(s, HS_RIGHT, now);
+    CHECK(spotify_position(now) <= 10800000 - 4500 && plays("All of it"));
+    now = later(s, now, 300);
+    now = go(s, "l", now);
+    CHECK(NEAR(10800000 - 5000 - 15000));
+#undef NEAR
+    // A key that is held goes on by one song only.
+    now = start(s, now);
+    now = go(s, "b", now);
+    spotify_play(SPOTIFY_LIKED, NULL, 2);
+    now = later(s, now, 1500);
+    struct spotify_item item;
+    spotify_row(SPOTIFY_LIKED, 3, &item);
+    now = start(s, now);
+    now = later(s, now, 600);
+    CHECK(spotify_row(SPOTIFY_LIKED, 3, &item));
+    os_key(s, HS_RIGHT, now);
+    for (int i = 0; i < 9; ++i) os_key(s, HS_RIGHT, now += i ? 33 : 250);
+    now = later(s, now, 600);
+    CHECK(plays(item.name));
     return now;
 }
 
@@ -207,6 +259,7 @@ void spotify_test(void)
     int64_t now = 9000000;
     now = lists(&s, now);
     now = searching(&s, now);
+    now = seeking(&s, now);
     now = others(&s, now);
     setting_up(&s, now);
     fake_spotify_empty();
