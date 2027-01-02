@@ -67,6 +67,7 @@ where they matter. The current handset has a much smaller RAM test image.
 | Bluetooth | Bluetooth enabled | Pairing, reconnection, device trust and headset profiles. BlueZ is a candidate. |
 | Location | On approved request | GNSS fixes, cancellation and position permissions. No background location by default. |
 | Camera | On approved request | Own sensor and buffers, preview and capture, release resources on interruption. |
+| Pictures and PDF pages | While one is open | `openflip-media.socket` activates one `openflip-media@.service`. It gets open files from the shell, has no access to others or the network, and returns pixels and text. [Written and tested on a PC](media.md). |
 | Web host | On demand | `openflip-web.socket` activates one `openflip-web@.service` with sandboxed WPE helpers, isolated storage per tool and one bounded memory budget. [Trial status](browser-memory.md). |
 | Updates and boot health | On request, scheduled check and trial boot | Verify signed device bundles, install inactive slot, confirm after health checks and roll back on failure. [Works in QEMU](updates.md#what-is-tested), not tried on the phone. |
 | USB diagnostics | Development only | Bounded status and recovery transport. Keep debug access out of ordinary boots. |

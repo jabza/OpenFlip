@@ -45,6 +45,18 @@ static bool ask(int line, enum media_what what, int beside, struct media_answer 
         a->result == MEDIA_OK;
 }
 
+// Whether its own kernel holds it to what confine() left. 2 is a filter.
+static bool confined(pid_t child)
+{
+    char path[32], line[128];
+    bool filtered = false;
+    snprintf(path, sizeof path, "/proc/%d/status", (int)child);
+    FILE *status = fopen(path, "re");
+    while (status && fgets(line, sizeof line, status)) filtered |= !strncmp(line, "Seccomp:\t2", 10);
+    if (status) fclose(status);
+    return filtered;
+}
+
 int media_check(void)
 {
     static const char words[] = "It works";
@@ -69,6 +81,7 @@ int media_check(void)
     again = now_us() - again;
     if (!ask(ends[0], MEDIA_TEXT, -1, &a) || a.text != (int)sizeof words - 1 || memcmp(seen, words, sizeof words - 1) || !red)
         return puts("OPENFLIP_MEDIA_FAILED wrong page"), 1;
+    if (!confined(child)) return puts("OPENFLIP_MEDIA_FAILED not confined"), 1;
     printf("OPENFLIP_MEDIA_OK started and drew in %ld ms, drew again in %ld ms\n", first / 1000, again / 1000);
     return 0;
 }

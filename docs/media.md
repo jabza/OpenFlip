@@ -1,0 +1,89 @@
+# Pictures and PDF files
+
+[OpenFlip](../README.md) · [Files of the shell](phone-platform.md) · [Image](image.md) · [Interface](interface-design.md)
+
+Gallery and PDF in Tools show what is on the phone and on the memory card, newest first. Other tools open a file in the same viewers, such as a mail's attachment.
+
+**Nothing here has run on a phone.** What was tested, and where, is [below](#what-is-tested).
+
+![Gallery, a picture with and without its bars, a page of a PDF, its text, and Gallery in the other two themes](images/media.png)
+
+## Use it
+
+| Key | A picture | A PDF |
+| --- | --- | --- |
+| Centre | Closer, up to 8 times, then whole again | Closer, up to 4 times, then whole again |
+| Left, Right | The picture before or after. Closer up, they move it | The page before or after. Closer up, they move it |
+| Up, Down | Show the bars. Closer up, they move it | Scroll, and on to the next page |
+| # and * | Closer and back | The same |
+| Left softkey | Turn | The page's text in the phone's own letters, and back |
+| Right softkey | Delete, or Save for another tool's file | Save, for another tool's file |
+| Digits | | Go to that page |
+
+The bars over a picture go after three seconds, and any key but Back brings them again. A softkey that isn't on the screen only shows itself. A PDF is deleted in the list, where its name is. Delete asks first.
+
+| | |
+| --- | --- |
+| Pictures | JPEG, PNG, GIF, WebP, BMP and TIFF, also turned ones of a camera. GIF and WebP show their first picture only |
+| PDF | With or without a password. Forms and notes are shown as they are and can't be filled in. No links |
+| Not shown | HEIC, video, and PDF files that leave out the letters of Chinese, Japanese, Korean and other scripts that the base fonts lack |
+| Too large | Pictures above 32 MB or 30,000 pixels a side, and whatever needs more than 96 MB while it's drawn |
+
+## Where the files are
+
+In `Pictures` and `Documents` in the shell's folder, `/var/lib/openflip/shell`. Saving puts a copy there under a free name, such as `photo 2.jpg`. It stops before the phone has less than 32 MB left.
+
+On a card, mounted at `/media/card`, Gallery and PDF look five folders deep for up to 4,000 files of each kind. They leave out hidden folders and those that systems keep for themselves. Nothing mounts a card yet.
+
+## For other tools
+
+[media.h](../native/media.h) is all that a tool needs. It makes no Linux calls, so the tool also builds for the PC and the simulator.
+
+```c
+if (media_kind(name, mime) == MEDIA_PICTURE) app_show("gallery", path);
+if (media_kind(name, mime) == MEDIA_PDF) app_show("pdf", path);
+media_pick(chosen);                                 // Gallery, to choose one
+```
+
+The path has to stay readable for the shell while the file is open. Back returns to the tool. The viewer offers Save unless the file is already in one of the folders above. A service that has no access to the shell's folder should be given an open file, not a path.
+
+## Why it's a program of its own
+
+Files from strangers go through code that reads many formats, and mistakes there are common. So the shell never reads one. `openflip-media` does, as [MuPDF](https://mupdf.com) and [libwebp](https://chromium.googlesource.com/webm/libwebp) with one file around them, [host.c](../native/media/host.c).
+
+1. systemd starts it when the shell connects to `/run/openflip-media.sock`. Only root can.
+2. It gives up everything but the connection: a [seccomp](../native/media/host.c) filter lets it read, write, wait and use memory. It can't open a file, use the network or start a program, and an attempt ends it.
+3. The shell sends open files, and shared memory for three screens. It gets pixels back in that memory, or text, and checks their size. It shows nothing else of what the program says.
+4. It ends when the viewer closes, and after five seconds in the dark. A question that takes more than 20 seconds, or 10 for a small picture, ends it too. The shell starts another and says that the file can't be shown.
+
+So a damaged or hostile file costs one page that says so, and calls, alarms and keys go on. [openflip-media@.service](../board/nokia-beatles/units/openflip-media@.service) limits it to 160 MB and runs it as `ofmedia`, which owns nothing.
+
+WebKit could show both, PDF files with its PDF.js. Our build leaves that out. A page there [needs around 100 MB or more](browser-memory.md), and an image without web tools has no WebKit at all. A 12-megapixel photo took this program 43 MB on a PC.
+
+## Build it
+
+```bash
+make media WORK=$WORK          # for the phone. handset-root.py does it for an image
+make shots MEDIA=1 STATE_DIRECTORY=folder KEYS='tool=gallery =grid ok =picture'
+```
+
+[media-build.sh](../scripts/media-build.sh) fetches both libraries at pinned versions, checks them and leaves out what isn't needed: JavaScript, other document types, colour profiles for print, and text recognition. The program is 4 MB, with the fonts and character tables that a PDF may take for granted. `make shots MEDIA=1` uses it and the real files in `folder/Pictures` and `folder/Documents`. Without `MEDIA=1`, [fake.c](../native/media/fake.c) makes some up, as in the simulator.
+
+## What is tested
+
+| | |
+| --- | --- |
+| Formats, turning, zoom, pages, text and passwords | On a PC, in the confined program and in one with memory checks. The ARM build in an emulator too |
+| Damaged files | 9,400 changed copies of real files, without a memory error |
+| Files that ask for gigabytes, or never end | Refused, or stopped by the shell |
+| The filter | On an ARM kernel in QEMU: the program draws, and the kernel reports it as confined |
+| Lists, saving, deleting, a program that dies or hangs | The shell's side of the link, on a PC and on that ARM kernel |
+| Screens | In all themes and languages, also with large text |
+| systemd's units, an image, the phone | **Not yet.** `tests/handset-image.py` and `send-root.py --report` ask for the self-check below |
+
+```bash
+python3 -B tests/media.py $WORK                     # --rounds 9000 for many damaged files
+openflip-media --self-test                          # on the phone
+```
+
+The self-check starts a confined copy, has it draw a small page and read its text, and says how long that took.
