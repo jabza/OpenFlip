@@ -1,0 +1,27 @@
+Subject: [PATCH] freedreno/ir3: an A304 has room for fewer constants
+
+Mesa gives each of the two programs up to 512 constants, and 256 when both
+need many. On the A304 of the Nokia 2720 Flip a pair with 224 of its own in
+each, 228 with those the compiler adds, draws wrong colours in the fragment
+program. 220 and 220 are right, as are 224 and 200. So both together have
+room for 448. With 224 as the limit for each, the compiler reads the rest from
+memory.
+
+Upstream: Not sent yet
+
+--- a/src/freedreno/ir3/ir3_compiler.c
++++ b/src/freedreno/ir3/ir3_compiler.c
+@@ -329,6 +329,13 @@
+        * earlier gen's.
+        */
+       compiler->max_const_safe = 256;
++
++      /* a304 has room for 448 in both programs together. */
++      if (fd_dev_gpu_id(dev_id) == 304) {
++         compiler->max_const_geom = 224;
++         compiler->max_const_frag = 224;
++         compiler->max_const_safe = 224;
++      }
+    }
+ 
+    if (dev_info->compute_lb_size) {

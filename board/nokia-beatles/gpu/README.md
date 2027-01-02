@@ -112,6 +112,13 @@ With 64 the browser drew every field of [effects.html](../../../tests/web/effect
 right. One looks otherwise than the processor draws it: only the GPU blurs what is
 behind a see-through box.
 
+Its two programs also share the room for constants: 448 of four numbers each, where
+Mesa counts on 512. On the phone a pair with 224 and 224 of its own, and a few that the
+compiler adds, drew wrong colours. 224 with 200 was right, as was 220 with 220.
+[Our second patch](../wpe-patches/mesa3d/26.2.8/0003-freedreno-a304-has-room-for-fewer-constants.patch)
+lets each program have 224 with the added ones, and the compiler reads the rest from
+memory. No page that we tried needs that many.
+
 ## Try a change of Mesa without a phone
 
 Mesa has a stand-in for the kernel's driver, which says it has the chip you name and
