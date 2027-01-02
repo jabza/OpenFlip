@@ -30,7 +30,7 @@
 #include "web-tools.h"
 
 enum { ID_LIMIT = 32, COMMAND_MAX = 4096, FRAME_SIZE = WEB_PIXELS * sizeof(uint16_t) };
-static const struct web_tool browser = { .id = "browser", .url = "about:blank" };
+static const struct web_tool browser = { .id = "browser", .url = "about:blank", .sites = browser_sites, .site_count = G_N_ELEMENTS(browser_sites) };
 static const struct web_tool offline = { .id = "offline" };
 // A copy of one page for test images without a network. It has no address.
 static const struct web_tool saved = { .id = "saved", .url = "about:blank" };
@@ -1091,7 +1091,7 @@ static void press(enum handset_key key)
 static void site_says(WebKitUserContentManager *content, JSCValue *value, gpointer unused)
 {
     (void)content; (void)unused;
-    if (!profile->site_count) return;
+    if (profile == &browser || !profile->site_count) return;    // what any page says isn't the phone's word
     g_free(page_lacks);
     page_lacks = jsc_value_is_string(value) ? jsc_value_to_string(value) : NULL;
     if (!ahead.quiet) tell(page_lacks ? g_strconcat("n1", page_lacks, NULL) : g_strdup("n0"));

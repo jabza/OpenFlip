@@ -66,15 +66,19 @@ const pages = { '/results': results.replace('LIST', list), '/options': options, 
 
   // Tickets below each other. With one chosen the next step is Continue, but not after a look at its conditions.
   await open('options');
+  assert.deepEqual(await stops(), ['one', 'two', 'cjs-button-continue']);
   const [one, two] = [await box('#one'), await box('#two')];
   assert.ok(two.y >= one.y + one.height && two.x === one.x);
   assert.deepEqual([await page.isVisible('#one button'), await page.isVisible('#two button')], [true, false]);
   const next = () => page.waitForFunction(() => document.querySelector('[data-keypad]')?.textContent === 'Continue', null, { timeout: 2000 });
+  await open('options');
   await page.click('#one button');
   await assert.rejects(page.waitForFunction(() => document.querySelector('[data-keypad]')?.textContent === 'Continue', null, { timeout: 300 }));
   await page.click('#two');
   await next();
 
+  await open('extras');
+  assert.equal((await stops()).length, 3);
   await open('extras');
   assert.equal(await page.isVisible('section:has-text("What it covers")'), false);
   await page.click('label');

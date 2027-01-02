@@ -199,6 +199,45 @@ const filler = '<p style="height:900px">Text</p>';
     return [document.querySelector('[data-keypad]').id, ...said.map(text => text?.length ?? text)];
   }), ['b', 0, 200, null]);
 
+  // Running text is read with Up and Down, a screen at a time, and Left and Right go through its links, also over
+  // the edge of the screen. Other things on the way still take Up and Down. Short lines are no such text.
+  const top = html => load(html).then(() => page.evaluate(() => scrollTo(0, 0)));
+  const short = id => `<a id=${id} href="#x" style="display:inline">link</a>`;
+  const text = id => `<p style="height:auto;width:300px">${'Some words to read. '.repeat(15)}<a id=${id} href="#x" style="display:inline">a link</a>${' And so on.'.repeat(40)}</p>`;
+  await top(`${text('a')}${text('b')}<button id=c></button>${filler}`);
+  assert.equal(await go('rrrl'), 'a b - a');
+  await top(`${text('a')}${text('b')}<button id=c></button>${filler}`);
+  assert.equal(await go('dr'), 'scrolled b');
+  assert.equal(await go('dd'), 'c scrolled');
+  await top(`<p>Some ${short("a")}</p><p>More ${short("b")}</p>${filler}`);
+  assert.equal(await go('dd'), 'a b');
+  await top(`<div style="--openflip-keys:read"><p>Some ${short("a")}</p><p>More ${short("b")}</p></div>${filler}${filler}`);
+  assert.equal(await go('rrdl'), 'a b scrolled -');
+  // A list isn't running text because each of its rows holds a long one: what was found, comments, or an old page
+  // that lies in one cell of a table. And many links in one text are counted once.
+  const long = 'Words about it. '.repeat(14);
+  const four = row => [1, 2, 3, 4].map(row).join('');
+  await top(`<ul>${four(i => `<li><h2><a id=r${i} href="#x">Title ${i}</a></h2><p style="height:auto">${long}</p></li>`)}</ul>${filler}`);
+  assert.equal(await go('dddd'), 'r1 r2 r3 r4');
+  await top(`<ul>${four(i => `<li><p style="height:auto">${long}</p><div><a id=r${i} href="#x">Reply</a></div></li>`)}</ul>${filler}`);
+  assert.equal(await go('dddd'), 'r1 r2 r3 r4');
+  await top(`<table><tr><td>${four(i => `<div><a id=r${i} href="#x">Page ${i}</a></div>`)}<p style="height:auto">${long}</p></td></tr></table>${filler}`);
+  assert.equal(await go('dddd'), 'r1 r2 r3 r4');
+  await top(`<p style="height:auto">${'Some words and <a href="#x" style="display:inline">a link</a>. '.repeat(1500)}</p>`);
+  assert.equal(await page.evaluate(() => {
+    const { get } = Object.getOwnPropertyDescriptor(Node.prototype, 'textContent');
+    let whole = 0;
+    Object.defineProperty(Node.prototype, 'textContent', { configurable: true, get() { whole += this.localName === 'p'; return get.call(this); } });
+    openflip.move(0, 1);
+    Object.defineProperty(Node.prototype, 'textContent', { configurable: true, get });
+    return whole;
+  }) < 5, true);
+
+  // What the style for a site leaves out is no stop.
+  await top(`<button id=a></button><button id=b style="--openflip-keys:none"></button><button id=c></button>`);
+  assert.equal(await go('ddd'), 'a c -');
+  await top('');
+
   // OK on a film stops it or lets it go on: film.js says which one. So it does with nothing highlighted, as long
   // as the film can be seen. What else is highlighted gets its tap, even on the film.
   await load(`<div style="position:relative;width:320px;height:180px"><video id=film muted style="width:100%;height:100%"></video>
