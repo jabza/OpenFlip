@@ -33,14 +33,22 @@ background WhatsApp notifications.
 WebKit itself tidies up when a page reaches 140 MiB, and harder at 210 MiB. It
 doesn't end a page for its size. The limits of the service do. The host has to say
 so with a large number: for 0 WebKit 2.54 takes 90 % of the memory that Linux has,
-which is about 360 MiB here, and counts compressed memory too.
+which is about 360 MiB here, and counts compressed memory too. Our engine takes 0 as
+"never" since [that was mended there](https://github.com/jabza/webkit-wpe-arm32/pull/3).
+
+Memory that the engine has freed used to stay with the process until its next
+allocation, and mostly that never came. `/etc/openflip-web.env` now has
+`MIMALLOC_PURGE_DELAY=0`, which gives it back at once, and `MALLOC_ARENA_MAX=1`. With
+WhatsApp's linking page in an emulated phone the network process went from 33 to 49 MiB
+down to 10 to 13, and the page's process from 114 MiB at most to 98, in the same
+processor time.
 
 While a large page loads, hardly any memory is free (3.8 MB when WhatsApp stopped on
 the phone). The kernel then refuses what has to be in one piece. So the host sends a
 picture in parts, tries again 40 ms after a refusal, and never ends for it.
 
 Two features of WebKit are off, because each starts one more web process beside
-the page's: service workers and the opener policy (`stay_small` in the host).
+the page's: service workers and the opener policy (`choose_features` in the host).
 A tool has one page, no windows, no offline use and no web notifications. On a PC
 WhatsApp's linking page went from 391 to 315 MiB with them off, all processes
 together. What then remains is the page's own script and data.
@@ -68,7 +76,7 @@ Data survives a reboot only if the underlying storage persists. Respect session-
 The [web service](../board/nokia-beatles/units/openflip-web@.service) sets
 [MemoryMax](https://www.freedesktop.org/software/systemd/man/latest/systemd.resource-control.html)
 to 320 MiB across the entire process group, and lets it put 256 MiB more into
-compressed memory (zram). The shell and the phone service have `MemorySwapMax=0`,
+compressed memory (zram, see below). The shell and the phone service have `MemorySwapMax=0`,
 so they never wait for that. There is no `MemoryHigh`. In a run on the phone with
 192 MiB and no swap the kernel passed that line 450 times and the page stood
 still, because all it could take away was the browser's own program code.
@@ -76,6 +84,21 @@ A group OOM ends the session. A 15-second watchdog checks that the
 host's main loop still runs, even if a page is idle. The shell and Phone1
 have CPU weight 200 each and the web group 75. Weights divide CPU during
 contention and leave idle cores available to WPE.
+
+[Compressed memory](../board/nokia-beatles/handset/rootfs/usr/lib/systemd/system/openflip-swap.service)
+is packed with zstd at level 1. On 95 MiB from the process of WhatsApp's page, 4 KiB at a
+time:
+
+| | Packed to | Time to pack | Time to unpack |
+| --- | --- | --- | --- |
+| lz4 | 36.5 MiB, 1:2.6 | 1 | 1 |
+| zstd, level 1 | 24.9 MiB, 1:3.8 | 2.6 | 4.4 |
+
+So a page finds about 12 MiB more for each 95 it has moved there, and a page of
+memory still comes back in well under a millisecond. The times were measured on a PC, and the
+usual level 3 packs only to 1:3.9.
+WebKit itself isn't a candidate for that: its program code is read again from storage,
+which takes longer, and `vm.swappiness` of 150 says so to the kernel.
 
 ## Offline evidence
 

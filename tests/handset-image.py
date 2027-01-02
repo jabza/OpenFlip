@@ -58,7 +58,7 @@ for unit in openflip-health.target openflip.service openflip-device.service open
     openflip-swap.service systemd-journald.service systemd-udevd.service; do say "$unit" "$(state $unit)"; done
 say fb "$(cat /sys/class/graphics/fb0/virtual_size)"
 say id "$(cat /etc/machine-id)"
-say swap "$(grep -c zram0 /proc/swaps)"
+say swap "$(grep -c zram0 /proc/swaps) $(grep -o "\[.*\]" /sys/block/zram0/comp_algorithm)"
 say device "$(bus GetState | cut -c1-60)"
 say journal "$(ls /var/log/journal | tr '\n' ' ')"
 say sockets "$(ss -lntuH 2>/dev/null || netstat -lntu | tail -n +3 | tr '\n' ';')"
@@ -237,7 +237,7 @@ def main():
                 check(first[name] == 'active', f'{name} is {first[name]}')
             check(not first['failed'].strip() and first['system'] in ('running', 'starting'), f"{first['system']}: {first['failed']}")
             check(re.fullmatch('[0-9a-f]{32}', first['id']) and first['id'] in first['journal'], first['id'])
-            check(first['swap'] == '1' and 'error' not in first['device'].lower(), first['device'])
+            check(first['swap'] == '1 [zstd]' and 'error' not in first['device'].lower(), first['device'])
             check(first['camera'] == '1', "udev did not load the camera's driver")
             check((first['lit'], first['dark']) == ('On', 'Off'), f"the screen is {first['lit']}, after 30 seconds {first['dark']}")
             check(not first['sockets'].strip(), f"something listens on the network: {first['sockets']}")
