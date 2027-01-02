@@ -36,13 +36,14 @@ static const uint8_t rain_digits[][12] = {
 // head, a bright neck and a long dim body, one strip close behind the other.
 // The time is made of the same letters. A head that reaches one of its places
 // charges the letter there, which glows and fades until the next head comes.
-// Every strip starts at the very top, whatever its length and speed.
+// Every strip starts at the very top and falls one row per step, so all of them
+// have the same speed and none of them stutters.
 enum { RAIN_MS = 66, COLS = 40, ROWS = 32, CELL_W = 6, CELL_H = 8, SIGNS = COUNT(rain_marks) };
 enum { DIGIT_H = 12, STRIPS = 4, LIGHTS = 512, FOREVER = INT32_MAX };
 enum { FULL = 256, HEAD = 333, FLASH = 410, BLOOM = 154 }; // Light. FULL is a bright letter.
 
 static struct cell { int light, lit; uint8_t sign; bool clock; } cells[COLS][ROWS];
-static struct strip { int head, length, green, peak, period, due; bool writes; } strips[COLS][STRIPS];
+static struct strip { int head, length, green, peak; bool writes; } strips[COLS][STRIPS];
 // When the next strip comes, and when one last wrote a part of the time.
 static struct column { int next, lit; } columns[COLS];
 static uint16_t rain_light[LIGHTS];
@@ -51,7 +52,7 @@ static char rain_time[6], rain_shown[6];
 static bool raining;
 static int rain_ms, next_shower;
 
-enum { NO_PART = -1, STEP = 92, DIM = 205, LIT = 230 };
+enum { NO_PART = -1, DIM = 205, LIT = 230 };
 // A letter is as dim as the rain after LIFE_MS. A shower takes 3 to 7 columns of
 // the time, those that were written the longest ago.
 enum { LIFE_MS = 3600, GHOST = 60, EVERY_MS = 800, NARROW = 3, WIDE = 7 };
@@ -104,8 +105,7 @@ static struct strip *start_strip(int col)
         if (s->length) continue;
         int length = 16 + random_below(17);
         *s = (struct strip){ .head = -1, .length = length, .green = 4 + random_below((random_below(4) ? 16 : length) - 3),
-                             .peak = 205 + random_below(4) * 17, .period = STEP + random_below(50) };
-        s->due = rain_ms + s->period;
+                             .peak = 205 + random_below(4) * 17 };
         return s;
     }
     return NULL;
@@ -138,14 +138,11 @@ static void run_down(int col, int top)
     for (int i = 0; i < STRIPS; ++i) {
         struct strip *s = &strips[col][i];
         if (!s->length) continue;
-        if (rain_ms >= s->due) {
-            s->due += s->period;
-            if (++s->head < ROWS) {
-                struct cell *at = &c[s->head];
-                at->sign = (uint8_t)random_below(SIGNS);
-                at->clock = s->writes && in_clock(col, s->head - top);
-                at->lit = rain_ms;
-            }
+        if (++s->head < ROWS) {
+            struct cell *at = &c[s->head];
+            at->sign = (uint8_t)random_below(SIGNS);
+            at->clock = s->writes && in_clock(col, s->head - top);
+            at->lit = rain_ms;
         }
         for (int behind = 0; behind < s->length; ++behind) {
             int row = s->head - behind;
@@ -178,7 +175,7 @@ static void shower(void)
     for (int col = from; col < to; ++col) {
         if (part_of(col) == NO_PART) continue;
         columns[col].next = rain_ms + random_below(800);
-        columns[col].lit = rain_ms + 1600; // When it gets there
+        columns[col].lit = rain_ms + 1400; // When it gets there
     }
     next_shower = rain_ms + EVERY_MS * 3/4 + random_below(EVERY_MS / 2);
 }
@@ -192,7 +189,7 @@ static void rain_step(int top)
             int part = part_of(col);
             if (part == NO_PART || rain_shown[part] == rain_time[part]) continue;
             columns[col].next = rain_ms + random_below(700);
-            columns[col].lit = rain_ms + 1600 - random_below(2500);
+            columns[col].lit = rain_ms + 1400 - random_below(2500);
         }
         memcpy(rain_shown, rain_time, sizeof rain_shown);
     }
@@ -203,9 +200,8 @@ static void rain_step(int top)
         if (s && part_of(col) != NO_PART && *rain_time) {
             s->writes = true;
             s->length = s->green = 9 + random_below(9);
-            s->period = RAIN_MS + random_below(12);
             k->next = FOREVER;
-        } else if (s) k->next = rain_ms + 2500 + random_below(15000);
+        } else if (s) k->next = rain_ms + 1800 + random_below(10500);
         run_down(col, top);
     }
 }
