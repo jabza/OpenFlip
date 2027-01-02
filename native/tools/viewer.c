@@ -18,7 +18,7 @@ const char *viewer_name(const char *path)
 void viewer_problem(enum media_state state, enum media_kind kind)
 {
     bool picture = kind == MEDIA_PICTURE;
-    enum ui_icon icon = picture ? UI_ICON_GALLERY : UI_ICON_TEXT;
+    enum ui_icon icon = picture ? UI_ICON_GALLERY : UI_ICON_FILES;
     switch (state) {
     case MEDIA_LARGE: ui_empty(icon, "Too large for the phone", NULL); break;
     case MEDIA_MISSING: ui_empty(icon, "The file is gone", NULL); break;
@@ -109,8 +109,8 @@ void viewer_list_draw(struct viewer_list *l, int64_t now)
 {
     today = wall_clock(now);
     if (l->list.count) ui_list_draw(&l->list, 2, row, NULL);
-    else if (!media_listing()) ui_empty(UI_ICON_TEXT, "No files", NULL);
-    else if (now >= l->since + VIEWER_PATIENCE) ui_empty(UI_ICON_TEXT, "Searching", NULL);
+    else if (!media_listing()) ui_empty(UI_ICON_FILES, "No files", NULL);
+    else if (now >= l->since + VIEWER_PATIENCE) ui_empty(UI_ICON_FILES, "Searching", NULL);
 }
 
 int64_t viewer_list_next(const struct viewer_list *l, int64_t now)

@@ -395,19 +395,20 @@ static void reply_row(int i, struct ui_row *out, void *ctx)
 static void draw_invite(void)
 {
     const struct mail *m = mail_page();
-    int w = UI_W - 2*UI_PAD, list_top = UI_BOTTOM - 3*(ui_height(UI_BODY) > 22 ? 43 : 37) - 2;
+    bool large = ui_height(UI_BODY) > 22; // Then there's just room for all of it
+    int w = UI_W - 2*UI_PAD, list_top = UI_BOTTOM - 3*(large ? 43 : 37) - 2;
     char date[40], time[40];
     ui_title(T("Invitation"));
     if (!m) return;
     const struct mail_invite *i = &m->invite;
     mail_when(date, time, i->start, i->end, i->all_day);
-    int y = UI_TOP + 8, row = ui_height(UI_BODY) + 3;
+    int y = UI_TOP + (large ? 3 : 8), row = ui_height(UI_BODY) + (large ? 0 : 3);
     const char *title = *i->title ? i->title : m->subject;
     bool two = ui_para_height(w, UI_BOLD, title) <= 2 * ui_para_height(w, UI_BOLD, "A") + 4;
-    y = (two ? ui_para : ui_text)(UI_PAD, y, w, UI_LEFT, UI_BOLD, UI_INK, title) + 6;
+    y = (two ? ui_para : ui_text)(UI_PAD, y, w, UI_LEFT, UI_BOLD, UI_INK, title) + (large ? 2 : 6);
     ui_text(UI_PAD, y, w, UI_LEFT, UI_BODY, UI_INK, date);
     ui_text(UI_PAD, y += row, w, UI_LEFT, UI_BODY, UI_INK, time);
-    y += row + 2;
+    y += row + (large ? 0 : 2);
     if (*i->place) y = ui_text(UI_PAD, y, w, UI_LEFT, UI_SMALL, UI_MUTED, i->place) + 2;
     if (i->cancelled) ui_para(UI_PAD, y + 8, w, UI_LEFT, UI_BODY, UI_ALERT, T("This event was cancelled."));
     else ui_list_draw_in(&replies, 1, list_top, UI_BOTTOM, reply_row, (void *)&i->reply);

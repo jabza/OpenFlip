@@ -20,10 +20,12 @@
 #include "tools/places.h"
 #include "update/fake.h"
 #include "web/app.h"
+#include "when.h"
 #include <lvgl.h>
 #include <stdio.h>
 #include <stdlib.h>
 #include <string.h>
+#include <time.h>
 
 static bool dump;
 
@@ -145,6 +147,35 @@ static void splash(void)
     CHECK(hash(&s, "splash-blink") != lit);
 }
 
+// The date finds room between Home's softkeys, in every language and both sizes.
+static int cuts;
+static void count_cuts(const char *text, bool cut) { (void)text; cuts += cut; }
+static void home_dates(void)
+{
+    int theme = setting(SET_theme), language = setting(SET_language);
+    cuts = 0;
+    ui_watch = count_cuts;
+    for (int i = 0; i < lang_count(); ++i) {
+        lang_use(lang_number(i));
+        for (int big = 0; big < 2; ++big) {
+            ui_theme(UI_MATRIX, big);
+            for (int day = 0; day < 84; ++day) {
+                struct tm t = { .tm_year = 127, .tm_mon = day % 12, .tm_mday = 28, .tm_wday = day % 7 };
+                char date[28];
+                when_date_text(date, sizeof date, WHEN_DAY, &t);
+                ui_begin(false, NULL);
+                ui_keys_around("Tools", date, "Notices");
+                ui_end();
+                if (cuts) printf("%s, %s: %s\n", lang_name(i), big ? "large" : "normal", date);
+                CHECK(!cuts);
+            }
+        }
+    }
+    ui_watch = NULL;
+    lang_use(language);
+    ui_theme((enum ui_theme_id)theme, setting(SET_large_text));
+}
+
 static void home(void)
 {
     struct phone s = { .page = HOME };
@@ -164,6 +195,7 @@ static void home(void)
     ui_status.missed = ui_status.unread = 0;
     CHECK(frame(&s, "cover-home", 3442) != cover);
     s.closed = false;
+    if (!getenv("OPENFLIP_LANGUAGE")) home_dates();
     setting_set(SET_rain, 0);
     CHECK(!os_rains(&s) && frame(&s, "home-still", 3442) != rain);
     setting_set(SET_rain, 1);
@@ -174,9 +206,7 @@ static void home(void)
     s.closed = true;
     CHECK(os_key(&s, HS_TORCH, 6000) && !fake_device.torch && s.closed);
     s.closed = false;
-    CHECK(os_open(&s, tool_find("torch"), 7000) && fake_device.torch == 1);
-    frame(&s, "torch", 7000);
-    CHECK(os_key(&s, HS_OK, 7100) && !fake_device.torch && os_key(&s, HS_END, 8000) && s.page == HOME);
+    CHECK(tool_find("torch") < 0); // So it needs no tool
 
     // The envelope opens Messages from Home and Tools. In a tool it would lose what isn't saved.
     CHECK(os_key(&s, HS_MESSAGES, 8100) && s.page == APP && !os_key(&s, HS_MESSAGES, 8200));
@@ -192,9 +222,9 @@ static void home(void)
     CHECK(s.page == APP && s.app[0] == &settings_app);
     press(&s, "b", 0);
     CHECK(s.page == HOME && !s.app[0]);
-    home_key_set(HOME_LEFT, "timer");
+    home_key_set(HOME_LEFT, "clock");
     press(&s, "l", 0);
-    CHECK(s.app[0] == &timer_app);
+    CHECK(s.app[0] == &clock_app);
     press(&s, "e", 0);
     home_key_set(HOME_LEFT, "gone-from-this-build");
     CHECK(!os_key(&s, HS_LEFT, 0) && s.page == HOME);
@@ -214,7 +244,7 @@ static void launcher(void)
 {
     struct phone s = { .page = HOME };
     int count = tool_count();
-    CHECK(count > 6 && !tool_at(count) && !tool_at(-1) && tool_find("timer") >= 0 && tool_find("notes") < 0);
+    CHECK(count > 6 && !tool_at(count) && !tool_at(-1) && tool_find("clock") >= 0 && tool_find("notes") < 0);
     press(&s, "o", 0);
     CHECK(s.selection == 0);
     unsigned first = frame(&s, "tools", 0);
@@ -231,8 +261,8 @@ static void launcher(void)
 
     // A tool keeps running behind the lid and a call, and returns unchanged.
     s.page = TOOLS;
-    s.selection = tool_find("timer");
-    press(&s, "o", 0);
+    s.selection = tool_find("clock");
+    press(&s, "oo", 0);
     CHECK(s.page == APP && s.app[0] == &timer_app);
     CHECK(os_key(&s, HS_OK, 1000) && os_next(&s, 1000) == 2000);
     CHECK(os_key(&s, HS_CLOSED, 1200) && s.closed && !os_key(&s, HS_OK, 1300));
@@ -251,7 +281,7 @@ static void launcher(void)
     CHECK(frame(&s, "restored", 6800) == paused);
     press(&s, ">", 7000);
     CHECK(frame(&s, "timer-reset", 7100) != paused);
-    press(&s, "<", 7200);
+    press(&s, "<<", 7200);
     CHECK(s.page == TOOLS && !s.app[0]);
     press(&s, "b", 7300);
     CHECK(s.page == HOME);
@@ -294,7 +324,7 @@ static void own_tools(void)
 // they are open.
 static void web(void)
 {
-    static const char *const ids[] = { "maps", "uber", "wikipedia", "browser" };
+    static const char *const ids[] = { "maps", "uber", "wikipedia", "youtube", "claude", "browser" };
     struct phone s = { .page = TOOLS };
     for (int i = 0; i < (int)(sizeof ids / sizeof *ids); ++i) {
         s.selection = tool_find(ids[i]);
@@ -346,7 +376,15 @@ static void places(void)
 {
     struct device_position here = { .latitude = 51.508, .longitude = -0.1276, .accuracy = 20, .time = wall_clock(0) / 1000 };
     struct phone s = { .page = TOOLS, .selection = tool_find("uber") };
-    press(&s, "odo", 0);            // Home, which isn't set yet
+    press(&s, "o", 0);
+    frame(&s, "web-uber-in", 0);    // nobody is signed in yet
+    press(&s, "o", 0);
+    CHECK(web_intent(&s).shown && web_app_message("c1", 2, 0));
+    frame(&s, "web-check", 95000);
+    web_app_message("c0", 2, 0);
+    press(&s, "b", 0);
+    CHECK(web_app_message("i1", 2, 0));
+    press(&s, "do", 0);             // Home, which isn't set yet
     press(&s, "43", 1000);
     frame(&s, "lookup-words", 1000);
     press(&s, "o", 3000);
@@ -359,13 +397,24 @@ static void places(void)
     press(&s, "u8o", 5000);         // a letter starts the search at once
     look_up(&s, 7000);
     press(&s, "o", 8000);
-    CHECK(web_intent(&s).shown && !strcmp(spot_at(SPOT_LAST)->name, "Trafalgar Square"));
+    // Where from and where to, with rides one press away. Back from those is here again.
+    CHECK(!web_intent(&s).shown && !strcmp(spot_at(SPOT_LAST)->name, "Trafalgar Square"));
+    frame(&s, "web-uber-trip", 8000);
+    press(&s, "o", 8000);
+    CHECK(web_intent(&s).shown);
+    press(&s, "b", 9000);
+    CHECK(s.app[0] == &web_app && !web_intent(&s).shown);
+    // Another start: the first row is a name, and after where the phone is come the owner's places.
+    press(&s, "do", 9000);
+    frame(&s, "lookup-start", 9000);
+    press(&s, "do", 9000);
+    frame(&s, "web-uber-trip-home", 9000);
     press(&s, "b", 9000);
     CHECK(s.app[0] == &web_app && !web_intent(&s).shown);
     frame(&s, "web-uber-own", 9000);
-    press(&s, "o", 10000);          // Home is the first row that is set
+    press(&s, "oo", 10000);         // Home is the first row that is set
     CHECK(web_intent(&s).shown && !spot_at(SPOT_LAST + 1));
-    press(&s, "b>", 11000);
+    press(&s, "bb>", 11000);
     frame(&s, "web-uber-options", 11000);
     press(&s, "do", 12000);         // Remove
     CHECK(!spot_at(SPOT_HOME) && spot_at(SPOT_LAST));
@@ -421,9 +470,24 @@ static void places(void)
     frame(&s, "lookup-where", 42000);
     CHECK(os_next(&s, 90000) == 90000);
     frame(&s, "lookup-lost", 90000);
-    press(&s, "bbbb", 90000);
+    // So look near another place. That one is found without it, and its region is the clock's.
+    press(&s, "oo8o", 90000);
+    look_up(&s, 92000);
+    press(&s, "o", 93000);
+    look_up(&s, 93000);
+    frame(&s, "lookup-near-place", 93400);
+    // The way there needs a start as well.
+    press(&s, "odo", 94000);
+    CHECK(!web_intent(&s).shown);
+    frame(&s, "lookup-start-lost", 94000);
+    press(&s, "o8o", 94000);
+    look_up(&s, 96000);
+    press(&s, "do", 97000);
+    CHECK(web_intent(&s).shown);
+    press(&s, "bb", 98000);
     fake_device_place(NULL);
-    CHECK(s.page == TOOLS && !spot_at(SPOT_LAST));
+    spots_forget();
+    CHECK(s.page == TOOLS);
     puts("OPENFLIP_PLACES_OK");
 }
 
@@ -456,8 +520,8 @@ static void lock(void)
     CHECK(!s.locked && s.page == HOME);
     CHECK(!lock_set("123") && !lock_enabled() && lock_set("2468") && lock_enabled());
     s.page = TOOLS;
-    s.selection = tool_find("timer");
-    press(&s, "o", 0);
+    s.selection = tool_find("clock");
+    press(&s, "oo", 0);
     CHECK(os_key(&s, HS_CLOSED, 100) && !s.locked && os_key(&s, HS_OPENED, 200) && s.locked);
     frame(&s, "lock", 200);
     press(&s, "13", 300);
@@ -742,7 +806,7 @@ static void first_start(void)
     press(&s, "d", now);
     frame(&s, "guide-german", now);
     CHECK(!strcmp(T("Back"), "Zur\u00fcck"));
-    press(&s, "uo", now);
+    press(&s, "u>", now);
     frame(&s, "guide-mobile", now);
     press(&s, "c1", now); // A call is possible all the time. It comes back here.
     os_key(&s, HS_END, now);
@@ -753,23 +817,36 @@ static void first_start(void)
     press(&s, "o12345678o", now);
     now = wait_ms(&s, now + 5000, 2000); // Joined, it goes back by itself
     frame(&s, "guide-wifi-on", now);
-    press(&s, "o", now);
-    frame(&s, "guide-city", now);
     press(&s, ">", now);
-    frame(&s, "guide-cities", now);
-    press(&s, "dobo", now);
-    frame(&s, "guide-city-chosen", now);
+    frame(&s, "guide-city", now);
     press(&s, "o", now);
+    frame(&s, "guide-cities", now);
+    press(&s, "dob>", now);
+    frame(&s, "guide-city-chosen", now);
+    press(&s, ">", now);
     frame(&s, "guide-pin", now);
     press(&s, "o", now);
     frame(&s, "guide-new-pin", now);
-    press(&s, "1234o1234o", now);
+    press(&s, "1234", now);
+    frame(&s, "guide-pin-typed", now);
+    press(&s, "o1234o", now);
     frame(&s, "guide-ready", now);
     os_key(&s, HS_END, now); // Not over yet
     CHECK(lock_enabled() && !setting(SET_guided));
-    press(&s, "o", now);
+    press(&s, ">", now);
     CHECK(setting(SET_guided) && s.page == HOME);
     lock_clear();
+    settings_reset();
+    // The right softkey alone leads through it, and changes nothing.
+    phone_radio(false);
+    os_wake(&s);
+    press(&s, ">>>>>", now);
+    CHECK(!setting(SET_guided) && s.page != HOME);
+    press(&s, ">", now);
+    struct phone_status line;
+    phone_status(&line);
+    CHECK(setting(SET_guided) && s.page == HOME && !line.radio && !lock_enabled());
+    phone_radio(true);
     settings_reset();
     puts("OPENFLIP_GUIDE_OK");
 }

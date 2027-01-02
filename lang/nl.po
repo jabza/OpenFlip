@@ -314,10 +314,6 @@ msgstr "Wekkertoon"
 msgid "Alarm volume"
 msgstr "Wekkervolume"
 
-#: tools/alarms.c
-msgid "Alarms"
-msgstr "Wekkers"
-
 #: tools/calendar.c tools/mail-page.c
 msgid "All day"
 msgstr "Hele dag"
@@ -381,6 +377,10 @@ msgstr "Archief"
 msgid "Arrows"
 msgstr "Pijlen"
 
+#: web/tools.json
+msgid "Ask Claude"
+msgstr "Vraag Claude"
+
 #: tools/calendar.c
 msgid "At %s"
 msgstr "Om %s"
@@ -429,7 +429,7 @@ msgstr "Automatisch"
 msgid "Azores"
 msgstr "Azoren"
 
-#: bluetooth.c guide.c networks.c notices.c os.c settings-ui.c tools/alarms.c tools/calculator.c tools/calendar.c tools/contacts.c tools/dialler.c tools/gallery.c tools/hue.c tools/lookup.c tools/mail-accounts.c tools/mail-write.c tools/mail.c tools/messages.c tools/pdf.c tools/places.c tools/recents.c tools/timer.c tools/torch.c vpn.c web/app.c
+#: bluetooth.c guide.c networks.c notices.c os.c settings-ui.c tools/alarms.c tools/calculator.c tools/calendar.c tools/contacts.c tools/dialler.c tools/gallery.c tools/hue.c tools/lookup.c tools/mail-accounts.c tools/mail-write.c tools/mail.c tools/messages.c tools/pdf.c tools/places.c tools/recents.c tools/timer.c vpn.c web/app.c
 msgid "Back"
 msgstr "Terug"
 
@@ -601,6 +601,10 @@ msgstr "Camera"
 msgid "Camera unavailable"
 msgstr "Camera niet beschikbaar"
 
+#: web/app.c
+msgid "Can take 3 minutes"
+msgstr "Tot 3 minuten"
+
 #: tools/calculator.c
 msgid "Can't divide by 0"
 msgstr "Delen door 0 kan niet"
@@ -637,7 +641,7 @@ msgstr "Kan deze pagina niet tonen"
 msgid "Can't show this picture"
 msgstr "Kan deze foto niet tonen"
 
-#: tools/lookup.c
+#: tools/lookup.c web/app.c
 msgid "Can't tell where you are"
 msgstr "Locatie onbekend"
 
@@ -701,6 +705,10 @@ msgstr "Laad op"
 msgid "Charger"
 msgstr "Lader"
 
+#: web/tools.json
+msgid "Chats"
+msgstr "Chats"
+
 #: settings-ui.c
 msgid "Check"
 msgstr "Zoeken"
@@ -745,6 +753,10 @@ msgstr "Chip"
 msgid "Choose"
 msgstr "Kiezen"
 
+#: web/app.c
+msgid "Choose a place"
+msgstr "Kies een plaats"
+
 #: settings-ui.c
 msgid "City"
 msgstr "Stad"
@@ -752,6 +764,14 @@ msgstr "Stad"
 #: tones.c
 msgid "Classic"
 msgstr "Klassiek"
+
+#: web/tools.json, a name
+msgid "Claude"
+msgstr ""
+
+#: web/tools.json
+msgid "Claude Code"
+msgstr "Claude Code"
 
 #: notices.c tools/calculator.c web/app.c
 msgid "Clear"
@@ -768,6 +788,10 @@ msgstr "Gegevens wissen"
 #: web/app.c
 msgid "Clear browsing data?"
 msgstr "Gegevens wissen?"
+
+#: tools/alarms.c
+msgid "Clock"
+msgstr "Klok"
 
 #: home.c
 msgid "Clock not set"
@@ -1125,7 +1149,7 @@ msgstr "feb"
 msgid "Fiji"
 msgstr ""
 
-#: web/tools.json
+#: tools/lookup.c web/tools.json
 msgid "Find a place"
 msgstr "Plaats zoeken"
 
@@ -1150,8 +1174,8 @@ msgid "Folders"
 msgstr "Mappen"
 
 #: web/tools.json
-msgid "Food"
-msgstr "Eten"
+msgid "Following"
+msgstr "Gevolgd"
 
 #: guide.c
 msgid "For the browser and updates. Calls and texts work without it."
@@ -1204,6 +1228,11 @@ msgstr "Vrijdag"
 
 #: tools/mail-write.c
 msgctxt "mail"
+msgid "From"
+msgstr "Van"
+
+#: web/app.c
+msgctxt "place"
 msgid "From"
 msgstr "Van"
 
@@ -1283,6 +1312,10 @@ msgstr "Verborgen wifi kan niet"
 msgid "HIGH VOLTAGE"
 msgstr "OVERSPANNING"
 
+#: web/tools.json
+msgid "History"
+msgstr "Geschiedenis"
+
 #: zones.h
 msgid "Hobart"
 msgstr ""
@@ -1307,7 +1340,7 @@ msgstr "Houd de zijknop ingedrukt voor de zaklamp. Met Ophangen ga je altijd naa
 msgid "Home network"
 msgstr "Eigen netwerk"
 
-#: web/app.c
+#: tools/lookup.c web/app.c
 msgctxt "place"
 msgid "Home"
 msgstr "Thuis"
@@ -1576,7 +1609,7 @@ msgstr "Zoekt apparaten. Zet het jouwe in de koppelstand."
 msgid "Looking for lights"
 msgstr "Zoekt lampen"
 
-#: tools/lookup.c
+#: tools/lookup.c web/app.c
 msgid "Looking for where you are"
 msgstr "Locatie zoeken"
 
@@ -1774,6 +1807,10 @@ msgstr "Namen buiten"
 msgid "Near a window it's easier."
 msgstr "Bij een raam lukt het beter."
 
+#: tools/lookup.c
+msgid "Near where"
+msgstr "In de buurt van"
+
 #: tools/lookup.c web/tools.json
 msgid "Nearby"
 msgstr "In de buurt"
@@ -1847,7 +1884,7 @@ msgctxt "device"
 msgid "New"
 msgstr "Nieuw"
 
-#: guide.c networks.c settings-ui.c tools/calendar.c tools/contacts.c tools/mail-accounts.c tools/mail-write.c
+#: guide.c networks.c tools/calendar.c tools/contacts.c tools/mail-accounts.c tools/mail-write.c
 msgid "Next"
 msgstr "Volgende"
 
@@ -2028,7 +2065,7 @@ msgstr "Niet toegestaan"
 msgid "Not available"
 msgstr "Niet beschikbaar"
 
-#: hardware.c settings-ui.c tools/torch.c
+#: hardware.c settings-ui.c
 msgid "Not available yet"
 msgstr "Nog niet beschikbaar"
 
@@ -2076,6 +2113,10 @@ msgstr "Niet ingesteld"
 msgid "Nothing"
 msgstr "Niets"
 
+#: web/app.c
+msgid "Nothing came yet"
+msgstr "Nog niets"
+
 #: tools/lookup.c
 msgid "Nothing found"
 msgstr "Niets gevonden"
@@ -2117,7 +2158,7 @@ msgctxt "account"
 msgid "Off"
 msgstr "Uit"
 
-#: tools/hue.c tools/torch.c
+#: tools/hue.c
 msgctxt "light"
 msgid "Off"
 msgstr "Uit"
@@ -2162,12 +2203,12 @@ msgstr "Alleen gewone tekens"
 msgid "Only this time. The others stay."
 msgstr "Alleen deze keer. De andere blijven."
 
-#: tools/hue.c tools/torch.c
+#: tools/hue.c
 msgctxt "light"
 msgid "On"
 msgstr "Aan"
 
-#: notices.c os.c settings-ui.c tools/calendar.c tools/contacts.c tools/gallery.c tools/mail-accounts.c tools/mail.c tools/messages.c tools/pdf.c tools/recents.c web/app.c
+#: notices.c os.c settings-ui.c tools/alarms.c tools/calendar.c tools/contacts.c tools/gallery.c tools/mail-accounts.c tools/mail.c tools/messages.c tools/pdf.c tools/recents.c web/app.c
 msgid "Open"
 msgstr "Openen"
 
@@ -2415,6 +2456,10 @@ msgstr "Anoniem nummer"
 #: settings-ui.c
 msgid "Profile"
 msgstr "Profiel"
+
+#: web/tools.json
+msgid "Projects"
+msgstr "Projecten"
 
 #: tools/lookup.c
 msgid "Pub"
@@ -2686,9 +2731,17 @@ msgstr "Zoek artikelen"
 msgid "Search or address"
 msgstr "Zoek of adres"
 
+#: web/tools.json
+msgid "Search videos"
+msgstr "Zoek video's"
+
 #: networks.c settings-ui.c tools/gallery.c tools/lookup.c tools/pdf.c
 msgid "Searching"
 msgstr "Zoekt"
+
+#: web/tools.json
+msgid "See rides"
+msgstr "Ritten tonen"
 
 #: web/app.c
 msgid "Select"
@@ -2791,7 +2844,7 @@ msgstr "Code tonen"
 msgid "Show on map"
 msgstr "Op de kaart"
 
-#: tools/mail-accounts.c
+#: tools/mail-accounts.c web/app.c
 msgid "Sign in"
 msgstr "Aanmelden"
 
@@ -2983,7 +3036,7 @@ msgstr "Zonsopgang"
 msgid "Supermarket"
 msgstr "Supermarkt"
 
-#: calls.c
+#: calls.c web/app.c
 msgid "Swap"
 msgstr "Wisselen"
 
@@ -3173,12 +3226,20 @@ msgid "The SIM is locked. Only emergency calls work."
 msgstr "De sim is vergrendeld. Alleen het noodnummer werkt."
 
 #: web/app.c
+msgid "The site checks the browser"
+msgstr "De site keurt de browser"
+
+#: web/app.c
 msgid "The site couldn't prove who it is, so nothing was sent."
 msgstr "De site kon niet bewijzen wie hij is. Er is niets verstuurd."
 
 #: web/app.c
 msgid "The site is slow, or the connection dropped."
 msgstr "De site is traag of de verbinding viel weg."
+
+#: web/app.c
+msgid "The site takes long. Try again, or go back to change something."
+msgstr "De site is traag. Probeer het opnieuw, of ga terug om iets te wijzigen."
 
 #: web/app.c
 msgid "The site's certificate has other dates than this phone."
@@ -3227,6 +3288,10 @@ msgstr "Deze afspraak is afgezegd."
 #: tools/mail.c
 msgid "This is spam"
 msgstr "Dit is spam"
+
+#: web/app.c
+msgid "This is too long"
+msgstr "Dit is te lang"
 
 #: networks.c wifi-setup.c
 msgid "This isn't a Wi-Fi code"
@@ -3329,12 +3394,12 @@ msgid "Top left"
 msgstr "Linksboven"
 
 #: web/app.c
+msgid "Top left: full screen"
+msgstr "Linksboven: volledig scherm"
+
+#: web/app.c
 msgid "Top, end"
 msgstr "Begin, eind"
-
-#: tools/torch.c
-msgid "Torch"
-msgstr "Zaklamp"
 
 #: zones.h
 msgid "Toronto"
@@ -3344,6 +3409,11 @@ msgstr ""
 msgctxt "mail"
 msgid "To"
 msgstr "Aan"
+
+#: web/app.c
+msgctxt "place"
+msgid "To"
+msgstr "Naar"
 
 #: tools/mail.c
 msgid "Trash"
@@ -3369,6 +3439,11 @@ msgstr "Probeer het zo nog eens."
 msgid "Try again later."
 msgstr "Probeer het later opnieuw."
 
+#: tools/lookup.c
+msgctxt "key"
+msgid "Try again"
+msgstr "Opnieuw"
+
 #: when.c
 msgid "Tue"
 msgstr "di"
@@ -3393,11 +3468,11 @@ msgstr "Zet eerst de vliegtuigstand uit"
 msgid "Turn mobile data on first"
 msgstr "Zet eerst mobiele data aan"
 
-#: bluetooth.c networks.c settings-ui.c tools/alarms.c tools/hue.c tools/torch.c vpn.c
+#: bluetooth.c networks.c settings-ui.c tools/alarms.c tools/hue.c vpn.c
 msgid "Turn off"
 msgstr "Uitzetten"
 
-#: bluetooth.c guide.c networks.c settings-ui.c tools/alarms.c tools/hue.c tools/torch.c vpn.c
+#: bluetooth.c guide.c networks.c settings-ui.c tools/alarms.c tools/hue.c vpn.c
 msgid "Turn on"
 msgstr "Aanzetten"
 
@@ -3541,6 +3616,10 @@ msgstr "Warmte"
 msgid "Warsaw"
 msgstr "Warschau"
 
+#: web/tools.json
+msgid "Watch later"
+msgstr "Later bekijken"
+
 #: networks.c
 msgid "Weak"
 msgstr "Zwak"
@@ -3573,11 +3652,15 @@ msgstr "Als ik Mail open"
 msgid "When mail comes"
 msgstr "Als er mail komt"
 
+#: tools/lookup.c
+msgid "Where from"
+msgstr "Waarvandaan"
+
 #: web/tools.json
 msgid "Where to"
 msgstr "Waarheen"
 
-#: web/app.c
+#: tools/lookup.c web/app.c
 msgid "Where you are"
 msgstr "Jouw locatie"
 
@@ -3609,7 +3692,7 @@ msgstr "Met IMAP"
 msgid "Word prediction"
 msgstr "Woordsuggesties"
 
-#: web/app.c
+#: tools/lookup.c web/app.c
 msgctxt "place"
 msgid "Work"
 msgstr "Werk"
@@ -3685,6 +3768,10 @@ msgstr "Je huidige pincode"
 #: web/tools.json
 msgid "Your trips"
 msgstr "Je ritten"
+
+#: web/tools.json, a name
+msgid "YouTube"
+msgstr ""
 
 #: tools/gallery.c
 msgid "Zoom in"

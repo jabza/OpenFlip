@@ -30,7 +30,7 @@
 #include "web-tools.h"
 
 enum { ID_LIMIT = 32, COMMAND_MAX = 4096, FRAME_SIZE = WEB_PIXELS * sizeof(uint16_t) };
-static const struct web_tool browser = { .id = "browser", .url = "about:blank" };
+static const struct web_tool browser = { .id = "browser", .url = "about:blank", .sites = browser_sites, .site_count = G_N_ELEMENTS(browser_sites) };
 static const struct web_tool offline = { .id = "offline" };
 // A copy of one page for test images without a network. It has no address.
 static const struct web_tool saved = { .id = "saved", .url = "about:blank" };
@@ -331,14 +331,7 @@ static uint32_t milliseconds(void) { return (uint32_t)(g_get_monotonic_time() / 
 static WPEView *surface(void) { return webkit_web_view_get_wpe_view(web); }
 static bool online(void) { return profile != &offline; }
 
-// A page may open before the owner asks for it, while they still choose on a screen of
-// the shell. And a site that changes its pages by itself can go to the next one without
-// loading everything again. The shell hears and sees nothing of either until it's there.
-static struct {
-    bool quiet, early, going;
-    char *asked, *next;     // what was opened early, and where to go from here
-    guint timer;
-} ahead;
+#include "ahead.h"
 
 static void tell(char *text) { if (online() && !ahead.quiet) say(STDIN_FILENO, text); else g_free(text); }
 
@@ -520,12 +513,14 @@ static void tell_page(void)
                          webkit_web_view_can_go_forward(web), uri, cut ? cut : ""));
 }
 
-static void ahead_lost(void);
+static void check_tell(void);
 static void problem(char code, const char *uri)
 {
     g_clear_handle_id(&slow_timer, g_source_remove);
-    if (ahead.quiet) ahead_lost();
-    tell(g_strdup_printf("x%c\n%s", code, uri ? uri : ""));
+    if (ahead.quiet) committed = false;
+    bool checked = check.on, say_so = ahead_failed();
+    if (checked) check_tell();
+    if (say_so) tell(g_strdup_printf("x%c\n%s", code, uri ? uri : ""));
 }
 
 // One question at a time. Its owner gets the answer, or -1.
@@ -809,28 +804,20 @@ static bool perform(const char *word)
     return true;
 }
 
-// False ends the session: the shell never sends anything else.
 static void progress(WebKitWebView *view, GParamSpec *property, gpointer data);
-enum { AHEAD_WAIT_S = 20 };
 
-static void ahead_end(void)
+static void page_load(const char *uri) { webkit_web_view_load_uri(web, uri); }
+static bool page_loading(void) { return webkit_web_view_is_loading(web); }
+
+static bool page_empty(void)
 {
-    g_clear_handle_id(&ahead.timer, g_source_remove);
-    g_clear_pointer(&ahead.asked, g_free);
-    g_clear_pointer(&ahead.next, g_free);
-    ahead.quiet = ahead.early = false;
+    const char *now = webkit_web_view_get_uri(web);
+    return !now || !strcmp(now, "about:blank");
 }
 
-static void open_page(const char *uri)
+static char *page_lacks;        // the site's words for it, if the page came without what it's for
+static void page_show(void)
 {
-    ahead_end();
-    webkit_web_view_load_uri(web, uri);
-}
-
-// The page is the one that the owner asked for. From here on it's like any other.
-static void ahead_show(void)
-{
-    ahead_end();
     if (!first) g_set_object(&first, webkit_back_forward_list_get_current_item(webkit_web_view_get_back_forward_list(web)));
     // Its pictures were thrown away, so it has to draw once more.
     if (!hidden) {
@@ -839,89 +826,36 @@ static void ahead_show(void)
     }
     progress(web, NULL, NULL);
     tell_page();
+    if (check.on) tell(g_strdup("c1"));
+    if (page_lacks) tell(g_strconcat("n1", page_lacks, NULL));
 }
 
-// Whether the page that is open can go there by itself
-static bool leads(const char *uri)
+static bool page_leads(const char *uri)
 {
     const char *from = webkit_web_view_get_uri(web);
-    return profile->leads && committed && from && g_str_has_prefix(uri, profile->leads) &&
+    return profile->leads && committed && !page_lacks && from && g_str_has_prefix(uri, profile->leads) &&
            !strncmp(from, uri, (size_t)(strchr(uri + strlen("https://"), '/') - uri) + 1);
 }
 
-// It didn't open. That matters once the owner asks for it, and then it gets another try.
-static void ahead_lost(void)
+// ahead.js says whether the page went along.
+static void page_went(GObject *view, GAsyncResult *result, gpointer data)
 {
-    g_autofree char *uri = g_steal_pointer(&ahead.next);
-    g_clear_pointer(&ahead.asked, g_free);
-    committed = false;
-    if (uri) open_page(uri);
-}
-
-static void ahead_go(void);
-static void ahead_gone(GObject *view, GAsyncResult *result, gpointer data)
-{
-    g_autofree char *went = data;
+    g_autofree char *uri = data;
     g_autoptr(JSCValue) value = webkit_web_view_call_async_javascript_function_finish(WEBKIT_WEB_VIEW(view), result, NULL);
-    ahead.going = false;
-    if (!ahead.next) return;
-    if (strcmp(went, ahead.next)) ahead_go();       // the owner changed their mind
-    else if (value && jsc_value_is_boolean(value) && jsc_value_to_boolean(value)) ahead_show();
-    else {
-        g_autofree char *uri = g_steal_pointer(&ahead.next);
-        open_page(uri);
-    }
+    ahead_gone(uri, value && jsc_value_is_boolean(value) && jsc_value_to_boolean(value));
 }
 
-// Go on inside the page. ahead.js says whether the page went along.
-static void ahead_go(void)
+static void page_go(const char *uri, bool over)
 {
-    if (ahead.going) return;
-    ahead.going = true;
     GVariantDict to;
     g_variant_dict_init(&to, NULL);
-    g_variant_dict_insert(&to, "to", "s", ahead.next);
-    // One that nobody has seen is nothing to go back to.
-    g_variant_dict_insert(&to, "how", "s", ahead.early ? "replaceState" : "pushState");
+    g_variant_dict_insert(&to, "to", "s", uri);
+    g_variant_dict_insert(&to, "how", "s", over ? "replaceState" : "pushState");
     webkit_web_view_call_async_javascript_function(web, web_ahead_script, -1, g_variant_dict_end(&to), WORLD, NULL, NULL,
-                                                   ahead_gone, g_strdup(ahead.next));
+                                                   page_went, g_strdup(uri));
 }
 
-static gboolean ahead_late(gpointer unused)
-{
-    (void)unused;
-    ahead.timer = 0;
-    g_autofree char *uri = g_steal_pointer(&ahead.next);
-    open_page(uri);
-    return G_SOURCE_REMOVE;
-}
-
-static void open_asked(const char *uri)
-{
-    if (ahead.early && !g_strcmp0(uri, ahead.asked)) ahead_show();
-    else if (!leads(uri)) open_page(uri);
-    else {
-        g_free(ahead.next);
-        ahead.next = g_strdup(uri);
-        ahead.quiet = true;
-        // What the page still needs, the next one needs too.
-        g_clear_handle_id(&ahead.timer, g_source_remove);
-        ahead.timer = g_timeout_add_seconds(AHEAD_WAIT_S, ahead_late, NULL);
-        if (!webkit_web_view_is_loading(web)) ahead_go();
-    }
-}
-
-// Never in place of a page that the owner has open.
-static void open_early(const char *uri)
-{
-    const char *now = webkit_web_view_get_uri(web);
-    if ((now && strcmp(now, "about:blank") && !ahead.early) || ahead.next || !g_strcmp0(uri, ahead.asked)) return;
-    ahead_end();
-    ahead.quiet = ahead.early = true;
-    ahead.asked = g_strdup(uri);
-    webkit_web_view_load_uri(web, uri);
-}
-
+// False ends the session: the shell never sends anything else.
 static bool command(const char *text)
 {
     const char *value = text + 1;
@@ -938,7 +872,7 @@ static bool command(const char *text)
             return true;
         }
         if (!allowed(value) || !strcmp(value, "about:blank")) return false;
-        open_asked(value);
+        open_asked(value, profile->login != NULL);
         return true;
     case 'w':
         if (profile == &saved || !allowed(value) || !strcmp(value, "about:blank")) return false;
@@ -1145,6 +1079,17 @@ static void press(enum handset_key key)
     step_next();
 }
 
+// A site's own script says that the page has come without what it's for, or that this is no longer so
+static void site_says(WebKitUserContentManager *content, JSCValue *value, gpointer unused)
+{
+    (void)content; (void)unused;
+    if (profile == &browser || !profile->site_count) return;    // what any page says isn't the phone's word
+    g_free(page_lacks);
+    page_lacks = jsc_value_is_string(value) ? jsc_value_to_string(value) : NULL;
+    if (!ahead.quiet) tell(page_lacks ? g_strconcat("n1", page_lacks, NULL) : g_strdup("n0"));
+    else if (page_lacks) ahead_useless();
+}
+
 static void add_focus(WebKitWebView *view)
 {
     // Many sites hide where the focus is. Without a pointer that is all there
@@ -1155,9 +1100,34 @@ static void add_focus(WebKitWebView *view)
                                                               WEBKIT_USER_STYLE_LEVEL_USER, NULL, NULL);
     WebKitUserScript *script = webkit_user_script_new_for_world(web_focus_script, WEBKIT_USER_CONTENT_INJECT_TOP_FRAME,
         WEBKIT_USER_SCRIPT_INJECT_AT_DOCUMENT_START, WORLD, NULL, NULL);
+    g_signal_connect(content, "script-message-received::site", G_CALLBACK(site_says), NULL);
+    webkit_user_content_manager_register_script_message_handler(content, "site", WORLD);
     webkit_user_content_manager_add_style_sheet(content, sheet);
     webkit_user_content_manager_add_script(content, script);
     webkit_user_style_sheet_unref(sheet);
+    webkit_user_script_unref(script);
+}
+
+// To find out why a site goes wrong on the phone: tests/web/diary.js, which says no more than it has to. Only
+// somebody with root can ask for it, and the service throws away what the host prints unless they change that too.
+static void diary_says(WebKitUserContentManager *content, JSCValue *value, gpointer unused)
+{
+    (void)content; (void)unused;
+    g_autofree char *line = jsc_value_to_string(value);
+    g_printerr("OPENFLIP_WEB_DIARY %s\n", g_strdelimit(line, "\r\n", ' '));
+}
+
+static void add_diary(WebKitWebView *view)
+{
+    g_autofree char *text = NULL;
+    const char *path = g_getenv("OPENFLIP_WEB_DIARY");
+    if (!path || !g_file_get_contents(path, &text, NULL, NULL)) return;
+    WebKitUserContentManager *content = webkit_web_view_get_user_content_manager(view);
+    WebKitUserScript *script = webkit_user_script_new_for_world(text, WEBKIT_USER_CONTENT_INJECT_TOP_FRAME,
+        WEBKIT_USER_SCRIPT_INJECT_AT_DOCUMENT_START, WORLD, NULL, NULL);
+    g_signal_connect(content, "script-message-received::diary", G_CALLBACK(diary_says), NULL);
+    webkit_user_content_manager_register_script_message_handler(content, "diary", WORLD);
+    webkit_user_content_manager_add_script(content, script);
     webkit_user_script_unref(script);
 }
 
@@ -1493,6 +1463,42 @@ static void follow(const char *uri)
     } else if (profile != &browser) offer(uri);
 }
 
+// Cloudflare marks the page that runs its check. Smaller headings bring the box that it may want ticked
+// onto the screen. The shell says how long this takes.
+static void check_tell(void)
+{
+    static const char css[] = ".main-content{margin:0!important;padding:10px 16px!important}"
+        ".main-content h1{font-size:18px!important}.main-content h2{font-size:16px!important;margin:4px 0!important}"
+        ".main-content p{font-size:15px!important}.main-content>*{margin-top:4px!important;margin-bottom:4px!important}";
+    static WebKitUserStyleSheet *sheet;
+    static bool styled;
+    tell(g_strdup_printf("c%d", check.on));
+    if (styled == check.on) return;
+    WebKitUserContentManager *content = webkit_web_view_get_user_content_manager(web);
+    if (!sheet) sheet = webkit_user_style_sheet_new(css, WEBKIT_USER_CONTENT_INJECT_TOP_FRAME, WEBKIT_USER_STYLE_LEVEL_USER, NULL, NULL);
+    ((styled = check.on) ? webkit_user_content_manager_add_style_sheet : webkit_user_content_manager_remove_style_sheet)(content, sheet);
+}
+
+static void checks(WebKitURIResponse *response)
+{
+    SoupMessageHeaders *headers = webkit_uri_response_get_http_headers(response);
+    bool was = check.on;
+    check.on = headers && !g_strcmp0(soup_message_headers_get_one(headers, "cf-mitigated"), "challenge");
+    // The shell forgets about a check with each page that somebody opens, so it hears of the next one again.
+    if (was || check.on) check_tell();
+}
+
+// Whether somebody is signed in, as the site's script in native/web/sites found out
+static void account(GObject *view, GAsyncResult *result, gpointer data)
+{
+    (void)data;
+    g_autoptr(JSCValue) value = webkit_web_view_evaluate_javascript_finish(WEBKIT_WEB_VIEW(view), result, NULL);
+    // The start screen wants to know too, so this isn't for the page alone.
+    if (!value || !jsc_value_is_boolean(value)) return;
+    char *text = g_strdup_printf("i%d", jsc_value_to_boolean(value));
+    say(STDIN_FILENO, text);
+}
+
 static gboolean decide(WebKitWebView *view, WebKitPolicyDecision *decision,
                        WebKitPolicyDecisionType type, gpointer data)
 {
@@ -1506,7 +1512,10 @@ static gboolean decide(WebKitWebView *view, WebKitPolicyDecision *decision,
         use = readable && (!top || allowed(uri));
         if (top && !allowed(uri)) offer(uri);
         else if (top && !readable) problem('k', NULL);
-        else if (top) decline_cookies(uri);
+        else if (top) {
+            decline_cookies(uri);
+            checks(webkit_response_policy_decision_get_response(response));
+        }
     } else {
         WebKitNavigationAction *action = webkit_navigation_policy_decision_get_navigation_action(
             WEBKIT_NAVIGATION_POLICY_DECISION(decision));
@@ -1552,6 +1561,7 @@ static void loaded(WebKitWebView *view, WebKitLoadEvent event, gpointer data)
     if (event == WEBKIT_LOAD_STARTED) {
         keypad = (struct web_keypad){0};
         committed = false;
+        g_clear_pointer(&page_lacks, g_free);
         if (!blank) wait_for_answer();
     } else if (event == WEBKIT_LOAD_COMMITTED) {
         g_clear_handle_id(&slow_timer, g_source_remove);
@@ -1562,6 +1572,7 @@ static void loaded(WebKitWebView *view, WebKitLoadEvent event, gpointer data)
             return;
         }
         committed = true;
+        if (ahead_checked()) return;
         hide_ads(uri);
         film_end();
         if (!first) g_set_object(&first, webkit_back_forward_list_get_current_item(webkit_web_view_get_back_forward_list(view)));
@@ -1570,6 +1581,9 @@ static void loaded(WebKitWebView *view, WebKitLoadEvent event, gpointer data)
         look_soon(6);
         g_clear_handle_id(&slow_timer, g_source_remove);
         tell_page();
+        if (profile->login)
+            webkit_web_view_evaluate_javascript(view, "({ in: true, out: false })[document.documentElement.dataset.openflipAccount]",
+                                                -1, WORLD, NULL, NULL, account, NULL);
         if (ahead.next) ahead_go();
     }
 }
@@ -1577,7 +1591,10 @@ static void loaded(WebKitWebView *view, WebKitLoadEvent event, gpointer data)
 static gboolean load_failed(WebKitWebView *view, WebKitLoadEvent event, const char *uri,
                             GError *error, gpointer data)
 {
-    (void)view; (void)event; (void)data;
+    (void)view; (void)data;
+    // What is on the screen already stays. A film with an address of its own gets here while it plays, when
+    // its player takes over from the page that loads it.
+    if (event == WEBKIT_LOAD_COMMITTED) return TRUE;
     if (g_error_matches(error, WEBKIT_NETWORK_ERROR, WEBKIT_NETWORK_ERROR_CANCELLED) ||
         g_error_matches(error, WEBKIT_POLICY_ERROR, WEBKIT_POLICY_ERROR_FRAME_LOAD_INTERRUPTED_BY_POLICY_CHANGE)) {
         g_clear_handle_id(&slow_timer, g_source_remove);
@@ -1927,6 +1944,7 @@ int main(int argc, char **argv)
     clean_youtube();
     if (film) film_follow(view);
     if (online()) fit_sites(view);
+    add_diary(view);
     WPEView *surface = webkit_web_view_get_wpe_view(view);
     if (!surface || wpe_view_get_display(surface) != display ||
         !wpe_toplevel_resize(wpe_view_get_toplevel(surface), WEB_WIDTH, height) ||

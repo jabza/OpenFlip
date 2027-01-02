@@ -229,7 +229,7 @@ static void words_draw(const struct media_view *v)
 {
     break_rows(v);
     if (!rows.count) {
-        ui_empty(UI_ICON_TEXT, v->form == MEDIA_AS_TEXT ? "Empty" : "No text on this page", NULL);
+        ui_empty(UI_ICON_FILES, v->form == MEDIA_AS_TEXT ? "Empty" : "No text on this page", NULL);
         return;
     }
     int high = rows_high();
@@ -360,8 +360,8 @@ static void entries_draw(const struct media_view *v, int64_t now)
     read_names(v);
     bool failed = untaken != MEDIA_WAITING;
     if (failed) viewer_problem(untaken, MEDIA_ARCHIVE);
-    else if (taking) ui_empty(UI_ICON_TEXT, "Opening", NULL);
-    else if (!names.count) ui_empty(UI_ICON_TEXT, "Empty", NULL);
+    else if (taking) ui_empty(UI_ICON_FILES, "Opening", NULL);
+    else if (!names.count) ui_empty(UI_ICON_FILES, "Empty", NULL);
     else ui_list_draw(&entries, 2, entry_row, NULL);
     ui_keys("Back", taking || failed || !names.count ? NULL : "Open", viewer_save_label(part.path));
     viewer_note(now);
@@ -470,7 +470,7 @@ static void pages_draw(int64_t now)
     if (v->state == MEDIA_SHOWN && v->text) words_draw(v);
     else if (v->state == MEDIA_SHOWN) ui_image(v->form == MEDIA_AS_TABLE ? 0 : (UI_W - v->part.w) / 2, UI_TOP, v->part.w, v->part.h, v->pixels);
     else if (v->state != MEDIA_WAITING && !trying) viewer_problem(v->state, MEDIA_DOCUMENT);
-    else if (now >= asked + VIEWER_PATIENCE) ui_empty(UI_ICON_TEXT, "Opening", NULL);
+    else if (now >= asked + VIEWER_PATIENCE) ui_empty(UI_ICON_FILES, "Opening", NULL);
     const char *zoom = !seen() || lettered() ? NULL : closer() ? "Zoom in" : "Zoom out";
     ui_keys(!seen() || v->form != MEDIA_AS_PAGES ? "Back" : part.words ? "Page" : "Text", zoom, viewer_save_label(part.path));
     viewer_note(now);

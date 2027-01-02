@@ -20,7 +20,7 @@ ROOT = Path(__file__).resolve().parent.parent
 NATIVE, LANG = ROOT / "native", ROOT / "lang"
 TARGET = NATIVE / "lang-words.c"
 NAMES = "web/tools.json, a name"
-CALL = re.compile(r"\b(T|N_|ui_keys4?|ui_empty|ui_confirm|ui_note|say)\(")
+CALL = re.compile(r"\b(T|N_|ui_keys(?:4|_around)?|ui_empty|ui_confirm|ui_note|say)\(")
 CITY = re.compile(r'^    { ("[^"]+"), \d+,', re.M)
 TEXT = re.compile(r'"((?:[^"\\]|\\.)*)"')
 FORMAT = re.compile(r"%(?:%|[-+ 0#]*[\d*]*(?:\.[\d*]+)?(?:ll|l|z)?[a-zA-Z])")
@@ -75,7 +75,7 @@ def words():
     for tool in json.loads((NATIVE / "web/tools.json").read_text(encoding="utf-8")):
         found.setdefault(tool["name"], set()).add(NAMES)
         for row in tool["actions"]:
-            for key in {"label", "prompt"} & row.keys():
+            for key in {"label", "prompt", "go"} & row.keys():
                 found.setdefault(row[key], set()).add("web/tools.json")
     return found
 

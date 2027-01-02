@@ -6,3 +6,15 @@
 .skin-minerva .page-heading { padding: 10px 0 6px !important; }
 /* Today starts with today's article. */
 .skin-minerva #mp-topbanner { display: none !important; }
+/* Down reads on, and Left and Right go through the links: see reads() in focus.js. */
+.skin-minerva .mw-parser-output { --openflip-keys: read; }
+/* Numbers of footnotes between the words, and who has checked the article when. */
+.skin-minerva sup.reference, .skin-minerva #mw-fr-revision-messages { display: none !important; }
+/* Pictures in the box about a city or a person have widths for a larger screen, and the box cut them off. */
+.skin-minerva .content, .skin-minerva .pre-content { margin: 0 8px !important; padding: 0 !important; }
+.skin-minerva .mw-parser-output img { max-width: 100% !important; height: auto !important; }
+.skin-minerva .mw-parser-output :is(.tmulti, .tmulti *, .locmap) { max-width: 100% !important; box-sizing: border-box !important; }
+.skin-minerva .infobox .tmulti .trow { flex-wrap: nowrap !important; }
+.skin-minerva .infobox .tmulti .tsingle { flex: 0 1 auto !important; min-width: 0 !important; margin: 1px !important; }
+.skin-minerva .infobox .tmulti .thumbimage { height: auto !important; }
+.skin-minerva .infobox td:only-child { padding: 7px 4px !important; }

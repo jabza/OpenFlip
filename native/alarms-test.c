@@ -44,7 +44,8 @@ static void open_alarms(void)
 {
     now += 5000; // A note from before is gone.
     os_leave_apps(&s);
-    CHECK(os_open(&s, tool_find("alarms"), now));
+    CHECK(os_open(&s, tool_find("clock"), now));
+    press(&s, "d", now); // Past the timer
 }
 
 static void add(const char *digits)
@@ -58,7 +59,7 @@ static void add(const char *digits)
 static void delete_all(void)
 {
     open_alarms();
-    while (os_key(&s, HS_RIGHT, now)) press(&s, "uoo", now);
+    while (os_key(&s, HS_LEFT_SOFT, now) && s.page == APP) press(&s, "uoo", now); // On the timer's row it goes back
     os_leave_apps(&s);
     CHECK(!fake_wake && !ui_status.alarm);
 }
@@ -286,6 +287,8 @@ static void interruptions(void)
     set_clock(utc(2, 3, 12, 0));
     pass(0);
     CHECK(!s.popup && notice_count() == notices + 1 && fake_wake == utc(2, 3, 23, 0));
+    press(&s, ">o", now); // Notices opens where it came from.
+    CHECK(s.app[0] == &clock_app);
     notice_clear("alarm2300");
 
     // A correction by a few seconds doesn't ring it twice. A day back does.
