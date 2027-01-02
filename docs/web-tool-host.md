@@ -1,6 +1,6 @@
 # Web tools and the browser host
 
-Uber, WhatsApp, Maps and the other web tools are two programs that share one screen. The shell draws the title, the front screen, menus, questions and typing with the same kit as every native tool. A page reaches down to the end of the screen. The softkeys do what they do everywhere, Back and Menu, so their names are not on it. [The host](../native/web/tool-host.c) runs WPE WebKit and only hands over pictures of the page. There is no mouse pointer.
+Uber, WhatsApp, Maps and the other web tools are two programs that share one screen. The shell draws the title, the front screen, menus, questions and typing with the same kit as every native tool. A page reaches down to the end of the screen. The softkeys do what they do everywhere, Back and Menu, so their names are not on it. A map needs more than those, so Maps keeps a bar with up to four keys: `-` and `+` on the softkeys, Menu on OK, and 5 for where the phone is. While a list of places lies over the map, OK opens one and the right softkey is the menu (`bar` in [tools.json](../native/web/tools.json)). [The host](../native/web/tool-host.c) runs WPE WebKit and only hands over pictures of the page. There is no mouse pointer.
 
 The shell starts the host through a [systemd socket](../board/nokia-beatles/units/openflip-web.socket) when a web tool opens, and it ends with the tool. If the host crashes, hangs or runs out of memory, the shell says so and stays where it was.
 
@@ -42,8 +42,8 @@ It replaces WebKit's own spatial navigation. That skips everything inside shadow
 | Hold 2 or 8 | Top or end | The number |
 | * and # | Smaller or larger, or zoom a map | Symbols, and small letters or capitals |
 | Back | Close what is open, or the previous page. It ends a page that hangs | Delete |
-| Left softkey | The same as Back | Done |
-| Right softkey | Menu: reload, forward, bookmark, sign out and clear, close | Delete |
+| Left softkey | The same as Back. In Maps, zoom out | Done |
+| Right softkey | In Maps, zoom in. Elsewhere the menu: reload, forward, bookmark, sign out and clear, close | Delete |
 
 Typing uses the phone's own [editor](../native/ui.h). It sits in a bar under the page, and the page gets every letter as a keystroke. Passwords show as stars and stay out of the messages from the host.
 
@@ -55,7 +55,7 @@ A script of a page can run for many seconds, and nothing else happens in the pag
 
 WebKit calls itself `like Android 4.4` on small screens and a Linux PC elsewhere. Google turns the first away as too old, and YouTube sends its large desktop page to the second. OpenFlip says what it is: `Mozilla/5.0 (Linux; armv7l) AppleWebKit/… Version/60.5 Mobile Safari/605.1.15`. `CHASSIS=handset` in [machine-info](../board/armv7/overlay/etc/machine-info) tells WebKit that it runs on a phone.
 
-**WhatsApp is the exception.** It refuses any browser it doesn't know, so it gets the identity that WebKit itself has for that site on a PC (`compatible` in tools.json). On a phone WebKit adds `Mobile` to it, and WhatsApp then asks to update Safari. WhatsApp Web also has no layout for phones. A small [style sheet](../native/web/styles/whatsapp.css) shows one column at a time, and only the code or the number while this phone isn't linked. It hides and widens what WhatsApp draws, adds nothing, and works only on that address. Neither is a script or an unofficial client. If WhatsApp changes its page, the style may stop fitting. The page then shows as it is.
+**WhatsApp is the exception.** It refuses any browser it doesn't know, so it gets the identity that WebKit itself has for that site on a PC (`compatible` in tools.json). On a phone WebKit adds `Mobile` to it, and WhatsApp then asks to update Safari. WhatsApp Web also has no layout for phones. A small [style sheet](../native/web/styles/whatsapp.css) shows one column at a time, and only the code or the number while this phone isn't linked. It hides and widens what WhatsApp draws, adds nothing, and works only on that address. This is no unofficial client. While the phone isn't linked, a [few lines of script](../native/web/whatsapp.js) open `/login/` instead of `/`. That page shows the same code. On a PC slowed down to about the phone's speed it was there after 12 seconds instead of 50, and it needs about a third less memory. If WhatsApp changes its page, the style may stop fitting. The page then shows as it is.
 
 The host doesn't work around a site that asks for a captcha or refuses to sign in.
 
@@ -67,7 +67,7 @@ Nobody has signed in to NatWest in our tests, and no session or screenshot of on
 
 ## What they say to each other
 
-[link.h](../native/web/link.h) describes every message. One packet on the sequential-packet socket is one message. The first is the tool's ID. After that the shell sends keys and short commands, such as an address or typed text. The host sends pictures of the page as RGB565, 240 × 292 or 240 × 320 in full screen, and short texts: the address, the progress, the field in use, a question or an error.
+[link.h](../native/web/link.h) describes every message. One packet on the sequential-packet socket is one message. The first is the tool's ID. After that the shell sends keys and short commands, such as an address or typed text. The host sends pictures of the page as RGB565, 240 × 292, 240 × 260 above a bar or 240 × 320 in full screen, and short texts: the address, the progress, the field in use, a question or an error.
 
 Neither side trusts the other. The host checks each address against the tool again, and ends the session after a message that it doesn't know. The shell ignores pictures of any other size and text that is too long. The shell checks at most one frame that waits, so a busy page can't pile them up.
 

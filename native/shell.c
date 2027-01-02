@@ -272,6 +272,13 @@ static bool web_update(const struct phone *s, const char *path, bool dark, int64
     return false;
 }
 
+// A page that loads or plays keeps the screen on. It never turns it on: the one
+// that was dropped in the dark loads again when the owner comes back.
+static bool page_keeps_lit(const struct phone *s, bool asleep)
+{
+    return !asleep && web_intent(s).shown && web_app_awake();
+}
+
 static int64_t web_wake(int64_t wake)
 {
     if (web.fd < 0 && web.retry_at && web.tries < WEB_TRIES && web.retry_at < wake) wake = web.retry_at;
@@ -495,7 +502,7 @@ static int session(bool trial, bool quick, const char *socket_path)
         }
         // The inner screen goes dark when nobody presses a key. A viewfinder and
         // a page that plays keep it on.
-        bool busy = s.closed || os_urgent(&s) || (web_intent(&s).shown && web_app_awake()) || s.page == CAMERA || s.page == SPLASH || scanner_open(&s);
+        bool busy = s.closed || os_urgent(&s) || page_keeps_lit(&s, asleep) || s.page == CAMERA || s.page == SPLASH || scanner_open(&s);
         if (busy) last_key = now;
         if (!asleep && now - last_key >= setting(SET_screen_off) * 1000LL) {
             if (handset_draw(NULL)) { result = 1; break; }
@@ -932,7 +939,7 @@ static void check_web(void)
         CHECK(os_next(&s, now += 30000) && !strcmp(web_got(), "g53.479400 -2.245300 30"));
         CHECK(*web_got() == 'v' && *web_got() == 'z');
         CHECK(!strcmp(web_got(), "ohttps://www.openstreetmap.org/?mlat=53.479400&mlon=-2.245300#map=16/53.479400/-2.245300") && !*web_got());
-        CHECK(web_paint(1, WEB_PAGE_H, now) == WEB_SCREEN);
+        CHECK(web_paint(1, WEB_SHORT_H, now) == WEB_SCREEN);
         // A few steps are no news. A street further is, and never moves the map.
         place.latitude += 0.00005;
         fake_device_place(&place);
@@ -949,8 +956,13 @@ static void check_web(void)
         CHECK(!KEY(HS_HASH) && *web_got() == HS_HASH);
         snprintf(said, sizeof said, "k%d 0", HS_HASH);
         CHECK(web_say(said, now) == WEB_SAME && !strcmp(web_got(), "z85"));
+        // The bar: both softkeys zoom, and OK is the menu. Over a list of places
+        // OK opens one, and the right softkey is the menu.
+        CHECK(!KEY(HS_LEFT_SOFT) && *web_got() == HS_STAR && !KEY(HS_RIGHT_SOFT) && *web_got() == HS_HASH);
+        CHECK(web_say("b0", now) == WEB_SCREEN && !KEY(HS_OK) && *web_got() == HS_OK);
+        CHECK(KEY(HS_RIGHT_SOFT) && KEY(HS_BACK) && !*web_got() && web_say("b1", now) == WEB_SCREEN);
         // Walk, to "w", and with no other start from here.
-        CHECK(KEY(HS_RIGHT_SOFT) && KEY(HS_DOWN) && KEY(HS_DOWN) && KEY(HS_OK) && KEY(HS_DIGIT_9) && KEY(HS_OK) && KEY(HS_OK));
+        CHECK(KEY(HS_OK) && KEY(HS_DOWN) && KEY(HS_DOWN) && KEY(HS_OK) && KEY(HS_DIGIT_9) && KEY(HS_OK) && KEY(HS_OK));
         snprintf(said, sizeof said, "ohttps://www.openstreetmap.org/directions?engine=fossgis_osrm_foot&from=%.6f,%.6f&to=w",
                  place.latitude, place.longitude);
         CHECK(*web_got() == 'v' && *web_got() == 'z' && !strcmp(web_got(), said));
@@ -1018,11 +1030,15 @@ static void check_web(void)
     CHECK(KEY(HS_CLOSED) && !TICK(1) && web.hidden && !TICK(WEB_PAUSE_MS - 1) && web.fd >= 0);
     CHECK(TICK(1) && web.fd < 0 && !TICK(1000) && web.fd < 0);
     close(web_peer);
+    // It waits for the owner, and doesn't light the screen to load again.
+    CHECK(web_app_awake() && !page_keeps_lit(&s, true));
     // Opening the lid loads the same page again.
     CHECK(KEY(HS_OPENED) && !TICK(1) && web.fd >= 0);
     ACCEPT();
     CHECK(!strcmp(web_got(), "whatsapp") && web_say("r", now) == WEB_SAME && *web_got() == 'v' && *web_got() == 'z');
+    CHECK(page_keeps_lit(&s, false));
     CHECK(!strcmp(web_got(), "ohttps://web.whatsapp.com/") && web_paint(1, WEB_PAGE_H, now) == WEB_SCREEN);
+    CHECK(!page_keeps_lit(&s, false));
     // End goes Home. The page is there for a moment, in case it was a mistake.
     CHECK(KEY(HS_END) && s.page == HOME && !TICK(1) && web.hidden && !TICK(WEB_WARM_MS - 1) && web.fd >= 0);
     CHECK(TICK(1) && web.fd < 0);

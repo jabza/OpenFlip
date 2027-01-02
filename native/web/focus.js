@@ -244,5 +244,5 @@
     // has the focus by then.
     const landed = () => tapped;
 
-    globalThis.openflip = { move, target, landed, drag, locate };
+    globalThis.openflip = { move, target, landed, drag, locate, filled: () => !inside && filled() };
 })();
