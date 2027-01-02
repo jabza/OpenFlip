@@ -1092,7 +1092,7 @@ msgstr "Jedź autem"
 
 #: web/ride.h
 msgid "Driver coming"
-msgstr "Kierowca jedzie"
+msgstr "Już jedzie"
 
 #: web/ride.h
 msgid "Driver is here"

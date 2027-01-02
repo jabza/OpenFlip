@@ -30,7 +30,7 @@ esac""",
 case "$*" in
     "cat openflip-rmtfs") echo "ExecStart=/usr/bin/rmtfs -P -r -o x" ;;
     "stop openflip-modem") echo stopped >> modes ;;
-    "is-active -q ModemManager") exit 1 ;;
+    "show -p ActiveState --value ModemManager") echo inactive ;;
 esac""",
     "openflip-device": """
 case "$*" in
@@ -64,7 +64,7 @@ class Air(unittest.TestCase):
             modes, said = self.air(*cards)
             self.assertEqual(modes, ["online", "low-power", "online"], said)
             self.assertIn("PASS masts LTE RSRP -95 dBm", said)
-            for name in ("on-air", "flight-mode", "on-air-again"):
+            for name in ("on-air", "flight-mode", "flight-mode-stays", "on-air-again"):
                 self.assertIn(f"PASS {name} ", said)
 
     def test_with_a_card_or_without_an_answer(self):
