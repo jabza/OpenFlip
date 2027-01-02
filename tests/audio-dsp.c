@@ -3,6 +3,7 @@
  * sound drivers in an emulator. It answers every APR command with success,
  * plays and records in real time, and prints what a DSP would have been told. */
 #include <linux/delay.h>
+#include <linux/dma-mapping.h>
 #include <linux/interrupt.h>
 #include <linux/io.h>
 #include <linux/irq.h>
@@ -11,9 +12,11 @@
 #include <linux/miscdevice.h>
 #include <linux/module.h>
 #include <linux/of_platform.h>
+#include <linux/of_reserved_mem.h>
 #include <linux/platform_device.h>
 #include <linux/regmap.h>
 #include <linux/rpmsg.h>
+#include <linux/sizes.h>
 #include <linux/slab.h>
 #include <linux/soc/qcom/apr.h>
 #include <linux/workqueue.h>
@@ -64,13 +67,15 @@ static void answer(const struct apr_hdr *cmd, u32 opcode, const u32 *data, int w
 }
 
 /* ---- what was played ---- */
+static const struct reserved_mem *region; /* where the phone's sound buffers are */
+static u8 *buffers;
 #define RING (48000 * 4 * 2)
 static u8 *ring;
 static size_t written;
 
 static void play(u32 phys, u32 size)
 {
-	const u8 *from = phys_to_virt(phys);
+	const u8 *from = buffers + (phys - region->base);
 
 	while (size--) {
 		ring[written % RING] = *from++;
@@ -160,7 +165,7 @@ static int dsp_send(struct rpmsg_endpoint *ept, void *data, int len)
 		answer(h, 0x10d99, r, 4, pace(h->src_port >> 8, 0, p[3]));
 		return 0;
 	case 0x10dac: { /* read: a 1 kHz square wave in the left half */
-		s16 *to = phys_to_virt(p[0]);
+		s16 *to = (s16 *)(buffers + (p[0] - region->base));
 		u32 i;
 
 		for (i = 0; i < p[3] / 4; i++) {
@@ -228,9 +233,20 @@ module_param_cb(running, &running_ops, NULL, 0200);
 
 static int dsp_probe(struct platform_device *pdev)
 {
+	dma_addr_t at;
+	unsigned int n;
+
 	parent = &pdev->dev;
 	queue = alloc_ordered_workqueue("fake-dsp", 0);
 	ring = kvzalloc(RING, GFP_KERNEL);
+	/* A phone with a web page open has no large pieces of memory left for sound. */
+	for (n = 0; dma_alloc_coherent(parent, SZ_128K, &at, GFP_KERNEL | __GFP_NOWARN); n++)
+		;
+	pr_info("fake-dsp: took %u KiB of the memory for devices\n", n * 128);
+	region = of_reserved_mem_lookup(of_find_compatible_node(NULL, NULL, "shared-dma-pool"));
+	buffers = region ? memremap(region->base, region->size, MEMREMAP_WC) : NULL;
+	if (!buffers)
+		return -ENODEV;
 	return misc_register(&ring_dev);
 }
 static const struct of_device_id dsp_match[] = { { .compatible = "test,dsp" }, {} };

@@ -23,9 +23,9 @@ tried it on the phone. Change a row only with the date and commit of the test.
 | Torch, vibrator | | Phone: torch ³ by the side button, also with the phone closed ⁴. Vibrator ⁴ | [Device service](device-service.md) |
 | Sleep, wake by lid, key, alarm, call | | Phone ⁴: slept for three minutes and woke by the lid, and by the side button for cover and torch. ⁵ It slept until the clock's alarm, two minutes later. ⁸ It sleeps with a cable in, once its side of USB is off. Call: computer | [Battery life](power.md) |
 | Loudspeaker, microphone | | Phone ⁹: tones, ring tones and volume, heard by people and by its own microphone | [Sound](handset-audio.md) |
-| Earpiece | | Phone ⁹: plays, heard by the phone's own microphone. Nobody has judged its loudness at the ear yet | [Sound](handset-audio.md) |
+| Earpiece | | Phone ⁹: plays, loud enough and clear at the ear with the loudest call volume | [Sound](handset-audio.md) |
 | Headphones | | Computer | [Sound](handset-audio.md) |
-| Modem | | Phone ⁹, without a SIM card and with its transmitter off: starts in 2.7 seconds, lets the phone sleep, and its calibration stayed the same. It needed two changes by hand that are in the system since. Stopping it made the kernel panic, which is mended in the emulator | [Radio](radio-bringup.md) |
+| Modem | | Phone ⁹, without a SIM card and with its transmitter off: starts in 2.7 seconds, lets the phone sleep, and its calibration stayed the same. It needed two changes by hand that are in the system since, and starts without them. Stopping it made the kernel panic. A later image (`7240572`) stopped it after five minutes without that | [Radio](radio-bringup.md) |
 | Calls, texts, mobile data | | Computer. Phone ⁹: packets for mobile data reach the modem | [Radio](radio-bringup.md) |
 | Bluetooth headphones, Hue lights | | Phone ⁶ ⁷ ⁸: on within a second, and finds devices, with Wi-Fi beside it. Pairing, sound and lights: computer | [Connections](connectivity.md), [Lights](hue.md) |
 | Location by satellites | | Computer | [Connections](connectivity.md) |
