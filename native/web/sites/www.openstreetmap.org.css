@@ -1,8 +1,7 @@
-/* OpenStreetMap on a small screen: the map, and above it what was looked for.
-   The shell has the title, the search and the zoom keys. Who made the map, and
-   the button that shows where the phone is, stay. */
-.map-layout > header, .map-layout .leaflet-control-scale, .map-layout #sidebar_content_frame > h4,
-.map-layout .leaflet-right > :not(.control-locate, .leaflet-control-attribution) { display: none !important; }
+/* OpenStreetMap on a small screen: the map, and above it what was looked for. Of seven buttons on the map, the ones
+   to zoom, to choose the kind of map and to show where the phone is are left. */
+.map-layout .leaflet-control-scale, .map-layout #sidebar_content_frame > h4,
+.map-layout .leaflet-right > :is(.control-key, .control-note, .control-query, .control-share) { display: none !important; }
 .map-layout #sidebar { max-height: 55% !important; }
 /* A way: how far and the next steps, so that the middle of the page is the map. There the number keys move
    and zoom it, while the arrows go through the steps. */

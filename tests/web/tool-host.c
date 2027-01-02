@@ -270,18 +270,26 @@ static void places_for(void)
     for (size_t i = 0; i < G_N_ELEMENTS(invalid); ++i) assert(!place_parse(invalid[i], at));
 }
 
-// WebKit's identity for a phone, and for the same engine on a PC.
-static void identities(void)
+// What the shell says about the phone in its first packet, and what pages hear of it.
+static void greetings(void)
 {
-#define ENGINE "AppleWebKit/605.1.15 (KHTML, like Gecko) Version/60.5 "
-    static const char *const webkit[] = { "Mozilla/5.0 (Linux; like Android 4.4) " ENGINE "Mobile Safari/605.1.15",
-                                          "Mozilla/5.0 (X11; Linux x86_64) " ENGINE "Safari/605.1.15" };
-    for (size_t i = 0; i < G_N_ELEMENTS(webkit); ++i) {
-        g_autofree char *phone = agent_for(webkit[i], "armv7l");
-        assert(!strcmp(phone, "Mozilla/5.0 (Linux; armv7l) " ENGINE "Mobile Safari/605.1.15"));
+    char hello[WEB_HELLO_MAX];
+    web_hello(hello, "browser", "Europe/London", "en", true);
+    assert(greet(hello) == &browser && !strcmp(phone.zone, "Europe/London") && !strcmp(phone.language, "en") && !phone.plain);
+    web_hello(hello, "maps", "America/Argentina/Buenos_Aires", "de", false);
+    assert(!strcmp(greet(hello)->id, "maps") && !strcmp(phone.zone, "America/Argentina/Buenos_Aires") && !strcmp(phone.language, "de") && phone.plain);
+    web_hello(hello, "offline", NULL, NULL, true);      // an older shell says no more than this
+    assert(!strcmp(hello, "offline") && greet(hello) == &offline && !*phone.zone && !*phone.language && !phone.plain);
+    static const char *const wrong[] = { "maps\nz", "maps\nzEurope/London:", "maps\nz../../etc/passwd x", "maps\nlEN", "maps\nlenglish",
+                                         "maps\nq", "maps\npx", "maps\n\np", "maps\nzaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaa", "" };
+    for (size_t i = 0; i < G_N_ELEMENTS(wrong); ++i) assert(!greet(wrong[i]));
+    static const char *const reads[][4] = { { "en", "Europe/London", "en-GB", "en" }, { "", "", "en-GB", "en" }, { "en", "America/New_York", "en-US", "en" },
+                                            { "en", "Pacific/Honolulu", "en-US", "en" }, { "pl", "Europe/Warsaw", "pl", "en" } };
+    for (size_t i = 0; i < G_N_ELEMENTS(reads); ++i) {
+        const char *out[3];
+        languages(out, reads[i][0], reads[i][1]);
+        assert(!strcmp(out[0], reads[i][2]) && !strcmp(out[1], reads[i][3]) && !out[2]);
     }
-    assert(!agent_for("", "armv7l"));
-#undef ENGINE
 }
 
 static void session_paths(const char *root)
@@ -309,7 +317,7 @@ static void protocol(void)
     close(sockets[0]); close(sockets[1]);
     assert(!socketpair(AF_UNIX, SOCK_SEQPACKET, 0, sockets));
     int fd = sockets[0], peer = sockets[1];
-    static const char bad[ID_LIMIT + 1] = "maps";
+    static const char bad[WEB_HELLO_MAX + 1] = "maps";
     const char *ids[] = { "Maps", "maps\n", "https://www.openstreetmap.org/", "unknown" };
     for (size_t i = 0; i < G_N_ELEMENTS(ids); i++) {
         packet(peer, ids[i], strlen(ids[i]));
@@ -437,7 +445,7 @@ int main(int argc, char **argv)
     addresses();
     policies();
     early_pages();
-    identities();
+    greetings();
     places_for();
     waiting();
     session_paths(argv[1]);
