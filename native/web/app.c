@@ -33,7 +33,7 @@ static int blocking = -1;               // ads on this page's site, -1 if the ho
 static enum over over;
 static int progress, drawn_progress, selected, opened;
 static char url[WEB_URL_MAX], title[TITLE_MAX];
-static struct { bool sent, moved; uint16_t seen[30*32]; } escape;
+static struct { bool sent, moved; char open; uint16_t seen[30*32]; } escape;
 // A page that hangs, by the host's word or because Back got no answer. Giving up
 // ends the host with it.
 enum { BACK_MS = 700, STUCK_H = 32 };
@@ -209,6 +209,7 @@ static void page_open(const char *address)
     on_page = loading = true;
     painted = asked = full = can_back = can_forward = false;
     escape.sent = grip.stuck = false;
+    escape.open = 0;
     grip.back_at = 0;
     map = bar();
     here.touched = false;
@@ -285,8 +286,8 @@ static bool page_back(int64_t now)
         field_close();
         if (!grip.back_at) grip.back_at = now;
         send_text('d', "back");
-    } else if (tool && tool->escape && painted && (!escape.sent || escape.moved)) {
-        // Close the chat that is open. If nothing closes, Back leaves.
+    } else if (tool && tool->escape && painted && escape.open != '0' && (!escape.sent || escape.moved)) {
+        // Close the chat that is open. If there is none or nothing closes, Back leaves.
         escape.sent = true;
         escape.moved = false;
         look_at_page(escape.seen);
@@ -1264,6 +1265,7 @@ bool web_app_message(const char *packet, size_t size, int64_t now)
     case 'm': playing = *body == '1'; return false;
     case 'j': blocking = *body == '1'; return over == MENU;
     case 'b': map = *body == '1'; return over == NOTHING && bar() && !full;
+    case 'c': escape.open = *body; return false;
     case 'h': grip.stuck = *body == '1'; return over == NOTHING;
     default: return false;
     }

@@ -111,6 +111,14 @@ def script(name):
     return f"static const char web_{name.replace('-', '_')}_script[] __attribute__((unused)) = {json.dumps(code)};"
 
 
+def consent_style():
+    # The boxes that consent.js knows stay out of sight until it marks the page.
+    code = (ROOT / "native/web/consent.js").read_text(encoding="ascii")
+    boxes = re.findall(r'"([^"]+)"', re.search(r"const BOX = \[(.*?)\]\.join", code, re.S)[1])
+    mark = re.search(r'const MARK = "([a-z-]+)"', code)[1]
+    return f"html:not([{mark}]) :is({','.join(boxes)}){{opacity:0!important;pointer-events:none!important}}"
+
+
 def icon_names(header=ICONS):
     return {name.lower() for name in re.findall(r"\bUI_ICON_(\w+),", header.read_text())}
 
@@ -118,5 +126,6 @@ def icon_names(header=ICONS):
 if __name__ == "__main__":
     tools = json.loads((ROOT / "native/web/tools.json").read_text(encoding="utf-8"))
     print(compile_registry(tools, icon_names()))
-    for name in ("focus", "youtube", "youtube-ads", "whatsapp", "film"):
+    for name in ("focus", "youtube", "youtube-ads", "whatsapp", "film", "consent"):
         print(script(name))
+    print(f"static const char web_consent_style[] __attribute__((unused)) = {json.dumps(consent_style())};")

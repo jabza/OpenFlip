@@ -61,7 +61,7 @@ const types = {
     await chat.goto('https://web.whatsapp.com/robots');
     if (linked) await chat.evaluate(() => localStorage.setItem('last-wid-md', '"0"'));
     seen.length = 0;
-    await chat.addInitScript(readFileSync(path.join(__dirname, '../../native/web/whatsapp.js'), 'utf8'));
+    await chat.addInitScript('globalThis.openflip = {};' + readFileSync(path.join(__dirname, '../../native/web/whatsapp.js'), 'utf8'));
     await chat.goto('https://web.whatsapp.com/').catch(() => {});
     await chat.waitForTimeout(400);
     await context.close();
@@ -70,6 +70,15 @@ const types = {
   assert.equal(await visit(false, false), '/ /login/');
   assert.equal(await visit(true, false), '/');
   assert.equal(await visit(false, true), '/ /login/ /');
+  // Back closes what is open in WhatsApp, and leaves when nothing is.
+  const talk = await browser.newPage();
+  await talk.setContent('<div id=app></div>');
+  await talk.evaluate('globalThis.openflip = {};' + readFileSync(path.join(__dirname, '../../native/web/whatsapp.js'), 'utf8'));
+  const list = '<div id=side style="position:fixed;inset:0"><div contenteditable=true></div></div>';
+  for (const [inside, open] of [['<canvas></canvas>', false], [list, false], [list + '<div id=main></div>', true],
+    [list + '<div style="position:fixed;inset:0">Settings</div>', true], [list + '<div role=menu></div>', true],
+    [list.replace('true>', 'true>Anna'), true]])
+    assert.equal(await talk.evaluate(html => { app.innerHTML = html; return openflip.opened(); }, inside), open, inside);
   // The ads that come in the same answer as the film, by each way that it arrives.
   const ads = readFileSync(path.join(__dirname, '../../native/web/youtube-ads.js'), 'utf8');
   const tube = await browser.newPage();
