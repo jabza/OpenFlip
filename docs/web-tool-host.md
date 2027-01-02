@@ -218,4 +218,14 @@ python3 -B tests/web/keypad.py     # key, tap and text events, with the WPE head
 
 `openflip-shell --self-test` checks the shell's side against a pretend host: opening, typing, questions, calls, the lid, crashes and timeouts.
 
+A site can go wrong in ways that only the phone shows, or only an account. [diary.js](../tests/web/diary.js) then writes down what the page does: script errors, requests with their path and status, and which parts are on it. It leaves out every text, every address after the `?`, and every number in a path. It is a file for a test and not part of the image. Without it the host prints nothing. As root:
+
+```sh
+mkdir -p /run/systemd/system/openflip-web@.service.d
+cp diary.js /run/diary.js
+printf '[Service]\nEnvironment=OPENFLIP_WEB_DIARY=/run/diary.js\nStandardError=journal\n' > /run/systemd/system/openflip-web@.service.d/diary.conf
+systemctl daemon-reload    # from the next web tool that opens, until the phone restarts
+journalctl -f -o cat | grep OPENFLIP_WEB_DIARY
+```
+
 [The host on a PC](../webkit/README.md#run-the-host-on-a-pc) opens real sites without a phone. In the ARM guest, `bash scripts/web-qemu.sh offline` opens a local form, types 19 and presses its button. The form adds 23 with WebAssembly and turns green for 42. The [saved Wikipedia page](../scripts/portal-snapshot.py) checks a large page without a network.

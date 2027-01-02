@@ -1105,6 +1105,29 @@ static void add_focus(WebKitWebView *view)
     webkit_user_script_unref(script);
 }
 
+// To find out why a site goes wrong on the phone: tests/web/diary.js, which says no more than it has to. Only
+// somebody with root can ask for it, and the service throws away what the host prints unless they change that too.
+static void diary_says(WebKitUserContentManager *content, JSCValue *value, gpointer unused)
+{
+    (void)content; (void)unused;
+    g_autofree char *line = jsc_value_to_string(value);
+    g_printerr("OPENFLIP_WEB_DIARY %s\n", g_strdelimit(line, "\r\n", ' '));
+}
+
+static void add_diary(WebKitWebView *view)
+{
+    g_autofree char *text = NULL;
+    const char *path = g_getenv("OPENFLIP_WEB_DIARY");
+    if (!path || !g_file_get_contents(path, &text, NULL, NULL)) return;
+    WebKitUserContentManager *content = webkit_web_view_get_user_content_manager(view);
+    WebKitUserScript *script = webkit_user_script_new_for_world(text, WEBKIT_USER_CONTENT_INJECT_TOP_FRAME,
+        WEBKIT_USER_SCRIPT_INJECT_AT_DOCUMENT_START, WORLD, NULL, NULL);
+    g_signal_connect(content, "script-message-received::diary", G_CALLBACK(diary_says), NULL);
+    webkit_user_content_manager_register_script_message_handler(content, "diary", WORLD);
+    webkit_user_content_manager_add_script(content, script);
+    webkit_user_script_unref(script);
+}
+
 // YouTube needs a word before it starts. That also goes to Browser, and to its
 // films in frames of other sites.
 static void add_youtube_script(WebKitWebView *view)
@@ -1910,6 +1933,7 @@ int main(int argc, char **argv)
     clean_youtube();
     if (film) film_follow(view);
     if (online()) fit_sites(view);
+    add_diary(view);
     WPEView *surface = webkit_web_view_get_wpe_view(view);
     if (!surface || wpe_view_get_display(surface) != display ||
         !wpe_toplevel_resize(wpe_view_get_toplevel(surface), WEB_WIDTH, height) ||
