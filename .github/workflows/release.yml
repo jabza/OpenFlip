@@ -148,6 +148,12 @@ jobs:
           make release-set WORK="$WORK" VERSION="$RELEASE_VERSION" WEB="$WORK/web-layer"
       - name: Package it without a key
         run: python3 scripts/release-bundle.py prepare "$WORK/handset/set" out/prepared --version "$RELEASE_VERSION"
+      - name: Draw the start picture for the boot loader
+        run: |
+          mkdir -p out/frames
+          cd out/frames
+          timeout 60s qemu-arm -cpu cortex-a7 -L "$WORK/handset/rootfs/staging" "$WORK/handset/native/openflip-shell-test" --frames
+          node ../../tests/frames.cjs .
       - name: Build the boot loader and collect all source
         run: |
           cache=$(bash scripts/phone-loader.sh "$WORK" --fetch | tail -1)
