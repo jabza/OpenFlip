@@ -1,6 +1,6 @@
 # Web tools and the browser host
 
-Uber, WhatsApp, Google Maps and the other web tools are two programs that share one screen. The shell draws the title, the front screen, menus, questions, typing and softkeys with the same kit as every native tool. [The host](../native/web/tool-host.c) runs WPE WebKit and only hands over pictures of the page. There is no mouse pointer.
+Uber, WhatsApp, Maps and the other web tools are two programs that share one screen. The shell draws the title, the front screen, menus, questions, typing and softkeys with the same kit as every native tool. [The host](../native/web/tool-host.c) runs WPE WebKit and only hands over pictures of the page. There is no mouse pointer.
 
 The shell starts the host through a [systemd socket](../board/nokia-beatles/units/openflip-web.socket) when a web tool opens, and it ends with the tool. If the host crashes, hangs or runs out of memory, the shell says so and stays where it was.
 
@@ -14,7 +14,7 @@ The shell starts the host through a [systemd socket](../board/nokia-beatles/unit
 | --- | --- | --- |
 | WhatsApp | The chats | Links to a phone that already has WhatsApp. Back closes a chat first. |
 | Uber | Trip, Food, Your trips, Food orders | `m.uber.com` and `ubereats.com`. Knows where the phone is. |
-| Google Maps | The map around the phone | Its menu has Search nearby, Drive, Walk, and Train or bus. Directions start where the phone is unless you type another place. |
+| Maps | The map around the phone | [OpenStreetMap](https://www.openstreetmap.org/). Its menu has Find a place, Nearby, Walk and Drive. Directions start where the phone is unless you type another place. It knows no traffic, trains or buses. |
 | Trainline | Book, My tickets, Train times | |
 | NatWest | Accounts, Pay, Statements, Cards, Mailbox | [Private](#a-bank). |
 | YouTube | Search, Home, Following, History, Library | The mobile site. Video needs the [playback build](../webkit/README.md). |
@@ -29,7 +29,7 @@ Every tool has its own cookies and storage. A tool goes only to the sites in its
 
 The line at the top is the title of the page, or the tool's name on its own pages. A page writes its own title. So the address shows instead while a password field is in use, and always at the top of the menu.
 
-On a map, 2, 4, 6 and 8 pull it along like a finger, and * and # turn a wheel over it. The script looks at what lies under the middle of the page. Something that takes every touch for itself (`touch-action: none`) counts as a map, unless something in front of it scrolls.
+On a map, 2, 4, 6 and 8 pull it along like a finger, and * and # turn a wheel over it. The script looks at what lies under the middle of the page. Something that takes every touch for itself (`touch-action: none`) counts as a map, unless something in front of it scrolls. 5 presses the map's own button for where the phone is. When the page is only a map, the arrows pull it too, and OK does what 5 does. Otherwise the arrows go to what is beside or on top of the map.
 
 It replaces WebKit's own spatial navigation. That skips everything inside shadow trees, picks things that are covered, and crashed on the NatWest login page. The script is the same for every site and runs in a world of its own, so a page can't see or change it. Inside a frame from another site the arrow keys work as Tab.
 
@@ -38,6 +38,7 @@ It replaces WebKit's own spatial navigation. That skips everything inside shadow
 | Arrows | Move the highlight | Left and Right move the cursor, Up and Down leave the field |
 | OK | Open, or start writing | Enter |
 | 2, 4, 6, 8 | Scroll, or move a map | Letters. Hold for the number. |
+| 5 | Where the phone is, on a map | Letters. Hold for the number. |
 | Hold 2 or 8 | Top or end | The number |
 | * and # | Smaller or larger, or zoom a map | Symbols, and small letters or capitals |
 | Back | Close what is open, or the previous page | Delete |
@@ -50,7 +51,7 @@ Keys may come faster than a page can follow. The host therefore passes them on o
 
 ## What a site learns about the phone
 
-WebKit calls itself `like Android 4.4` on small screens and a Linux PC elsewhere. Google Maps turns the first away as too old, and YouTube sends its large desktop page to the second. OpenFlip says what it is: `Mozilla/5.0 (Linux; armv7l) AppleWebKit/… Version/60.5 Mobile Safari/605.1.15`. `CHASSIS=handset` in [machine-info](../board/armv7/overlay/etc/machine-info) tells WebKit that it runs on a phone.
+WebKit calls itself `like Android 4.4` on small screens and a Linux PC elsewhere. Google turns the first away as too old, and YouTube sends its large desktop page to the second. OpenFlip says what it is: `Mozilla/5.0 (Linux; armv7l) AppleWebKit/… Version/60.5 Mobile Safari/605.1.15`. `CHASSIS=handset` in [machine-info](../board/armv7/overlay/etc/machine-info) tells WebKit that it runs on a phone.
 
 **WhatsApp is the exception.** It refuses any browser it doesn't know, so it gets the identity that WebKit itself has for that site on a PC (`compatible` in tools.json). On a phone WebKit adds `Mobile` to it, and WhatsApp then asks to update Safari. WhatsApp Web also has no layout for phones. A small [style sheet](../native/web/styles/whatsapp.css) shows one column at a time, and only the code or the number while this phone isn't linked. It hides and widens what WhatsApp draws, adds nothing, and works only on that address. Neither is a script or an unofficial client. If WhatsApp changes its page, the style may stop fitting. The page then shows as it is.
 
@@ -68,15 +69,17 @@ Nobody has signed in to NatWest in our tests, and no session or screenshot of on
 
 Neither side trusts the other. The host checks each address against the tool again, and ends the session after a message that it doesn't know. The shell ignores pictures of any other size and text that is too long. The shell checks at most one frame that waits, so a busy page can't pile them up.
 
+Each picture costs the processor about as much as a good deal of script, so the host asks WebKit for few. For a second and a half after a key, and while sound plays, there are up to 20 in a second. A page that loads gets four, and one that moves by itself gets five. A picture that is the same as the last one isn't sent. Scrolling goes there in one step instead of gliding.
+
 The host refuses downloads, file choosers, pop-up windows, HTTP logins and permissions such as camera and notifications.
 
 ## Where the phone is
 
-A tool with `location` in tools.json may know where the phone is: Google Maps and Uber. In Browser a site asks first, with **Share your location?** on the phone's own screen, and the answer counts for that site until Browser ends. Every other tool refuses.
+A tool with `location` in tools.json may know where the phone is: Maps and Uber. In Browser a site asks first, with **Share your location?** on the phone's own screen, and the answer counts for that site until Browser ends. Every other tool refuses.
 
 The shell asks [the platform](../native/platform.h) for the place and passes it on while such a page is on the screen: every five seconds, if it is at most a minute old and ten metres from the last one. The receiver is off at all other times. A page hears "not found" after 20 seconds.
 
-Google Maps opens at the last place that the phone knew. An action's second address, `here`, has `{here}` for that and `{text}` for what was typed. If the phone had no place, or turns out to be more than 300 metres away, the map opens again there, unless a key was pressed in the meantime.
+Maps opens at the last place that the phone knew. An action's second address, `here`, has `{lat}` and `{lon}` for that and `{text}` for what was typed. If the phone had no place, or turns out to be more than 300 metres away, the map opens again there, unless a key was pressed in the meantime.
 
 ## Service
 

@@ -24,8 +24,8 @@ the page. These are provisional limits for the 512 MiB target. The shell has
 deadlines of its own. There is no idle web host at startup and no promise of
 background WhatsApp notifications.
 
-WebKit itself tidies up when a page reaches 90 MiB, harder at 130 MiB, and
-ends the page at 200 MiB. The shell then says that the page needed more
+WebKit itself tidies up when a page reaches 140 MiB, harder at 210 MiB, and
+ends the page at 280 MiB. The shell then says that the page needed more
 memory than the phone has, and offers to open it again.
 
 Hiding uses `wpe_view_set_visible`. This keeps JavaScript and site state in
@@ -45,9 +45,13 @@ Data survives a reboot only if the underlying storage persists. Respect session-
 [WebKit can change processes during navigation](https://github.com/WebKit/WebKit/blob/wpewebkit-2.54.6/Source/WebKit/UIProcess/API/glib/WebKitWebContext.cpp#L439-L450). Even a single view can involve a host, networking and multiple web processes. Verify that all browser helpers belong to the same systemd service cgroup. Measure their total charge with [memory.current and memory.peak](https://docs.kernel.org/admin-guide/cgroup-v2.html), alongside system-wide available memory, swap and pressure.
 
 The [web service](../board/nokia-beatles/units/openflip-web@.service) sets
-[MemoryHigh and MemoryMax](https://www.freedesktop.org/software/systemd/man/latest/systemd.resource-control.html)
-to 192 and 256 MiB across the entire process group. Swap is disabled for this
-group. A group OOM ends the session. A 15-second watchdog checks that the
+[MemoryMax](https://www.freedesktop.org/software/systemd/man/latest/systemd.resource-control.html)
+to 320 MiB across the entire process group, and lets it put 256 MiB more into
+compressed memory (zram). The shell and the phone service have `MemorySwapMax=0`,
+so they never wait for that. There is no `MemoryHigh`. In a run on the phone with
+192 MiB and no swap the kernel passed that line 450 times and the page stood
+still, because all it could take away was the browser's own program code.
+A group OOM ends the session. A 15-second watchdog checks that the
 host's main loop still runs, even if a page is idle. The shell and Phone1
 have CPU weight 200 each and the web group 75. Weights divide CPU during
 contention and leave idle cores available to WPE.

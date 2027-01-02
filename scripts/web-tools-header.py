@@ -5,7 +5,7 @@ opens its first action and keeps the others in its menu. A private one forgets i
 its owner leaves it. With escape, Back first closes what is open inside the page, such as a chat.
 A compatible one keeps the identity that WebKit itself has for that site. The others say that this
 is a phone with Linux and WebKit. One with location may know where the phone is. Its actions can
-have a second address in "here", with {here} for that place and {text} for what was typed. Zoom is the percentage at which the site's layout for phones fits
+have a second address in "here", with {lat} and {lon} for that place and {text} for what was typed. Zoom is the percentage at which the site's layout for phones fits
 240 pixels. Origins are complete, without wildcards, and IDs never change."""
 import json
 from pathlib import Path
@@ -29,7 +29,7 @@ def target(url, origins):
     # Built-in launch targets only. Runtime navigation still needs host policy.
     origin, slash, path = url[8:].partition("/")
     if (not slash or "https://" + origin not in origins or not url.startswith("https://")
-            or not re.fullmatch(r"[\w./%:@,-]*(\?[\w=&-]+)?", path, re.ASCII)
+            or not re.fullmatch(r"[\w./%:@,-]*(\?[\w=&.,+-]+)?(#[\w=/.-]+)?", path, re.ASCII)
             or any(part in (".", "..") for part in path.split("/"))):
         raise ValueError(f"Invalid launch target: {url!r}")
     return origin
@@ -41,13 +41,13 @@ def action(row, origins, icons):
     if (set(row) - known or shape not in SHAPES or row["icon"] not in icons or not isinstance(phone, bool) or
             (shape == "field" or phone) and not parameter or
             "from" in row and (not parameter or phone) or
-            "here" in row and (row["here"].count("{here}") != 1 or "from" in row or
+            "here" in row and ("{lat}" not in row["here"] or "{lon}" not in row["here"] or
                                row["here"].count("{text}") != bool(parameter)) or
             any(not re.fullmatch("[a-z_]+", row[key]) for key in ("parameter", "from") if key in row)):
         raise ValueError(f"Invalid action: {row}")
     target(row["url"], origins)
     if "here" in row:
-        target(row["here"].replace("{here}", "0,0").replace("{text}", "x"), origins)
+        target(re.sub("{(lat|lon|text)}", "0", row["here"]), origins)
     fields = [f".shape = WEB_{shape.upper()}", f".icon = UI_ICON_{row['icon'].upper()}",
               f".label = {literal(row['label'])}", f".url = {literal(row['url'])}"]
     fields += [f".{key} = {literal(row[key])}" for key in ("parameter", "prompt", "from", "here") if key in row]

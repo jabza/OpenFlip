@@ -46,10 +46,11 @@ static inline bool address_here(char *out, size_t size, const char *pattern, dou
     size_t n = 0;
     while (*pattern && n < size) {
         int more = 1;
+        const char *end = *pattern == '{' ? strchr(pattern, '}') : NULL;
         if (!strncmp(pattern, "{text}", 6)) more = snprintf(out + n, size - n, "%s", query);
-        else if (!strncmp(pattern, "{here}", 6)) more = snprintf(out + n, size - n, "%.6f,%.6f", latitude, longitude);
+        else if (end) more = snprintf(out + n, size - n, "%.6f", pattern[2] == 'a' ? latitude : longitude);
         else out[n] = *pattern;
-        pattern += *pattern == '{' ? 6 : 1;
+        pattern = (end ? end : pattern) + 1;
         n += (size_t)more;
     }
     if (n >= size) return false;

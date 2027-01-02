@@ -39,7 +39,7 @@ From the OpenFlip checkout run
 python3 -B scripts/cover-driver-build.py --web
 ```
 
-The [staging script](../scripts/phone-web.sh) audits the ARM runtime and
+[web-layer.sh](../scripts/web-layer.sh) puts the browser, its libraries, fonts and settings into one folder that goes over the root of any phone image. The [staging script](../scripts/phone-web.sh) audits the ARM runtime and
 fetches the [Wikipedia portal](https://www.wikipedia.org/) on the build PC.
 The [saved page](../scripts/portal-snapshot.py) runs under `about:blank`
 in an ephemeral session. Scripts, external resources and form submission

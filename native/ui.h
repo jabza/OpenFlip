@@ -94,8 +94,8 @@ struct ui_editor {
     int size, cursor;                // bytes, including the final zero
     enum ui_mode mode;
     bool secret, multiline, digits;  // digits: a number at every press, no letters
-    bool tight;                      // one line of hints
     bool predict;                    // never where a password goes
+    bool tight;                      // one line of hints
     int symbol, choice;
     enum handset_key pending, done;  // the letter in hand, and the one that time has settled
     int64_t due;

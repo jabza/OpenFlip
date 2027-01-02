@@ -1014,20 +1014,16 @@ void ui_editor_hint(const struct ui_editor *e, int y)
         ui_text(UI_PAD, y, UI_W - 2*UI_PAD, UI_LEFT, UI_SMALL, UI_ALERT, e->error);
         return;
     }
-    if (e->digits) {
-        ui_text(UI_W - UI_PAD - 80, y, 80, UI_RIGHT, UI_SMALL, UI_MUTED, "* .+-");
-        return;
-    }
     if (*e->keys) return draw_offers(e, y);
+    ui_text(UI_W - UI_PAD - 140, y, 140, UI_RIGHT, UI_SMALL, UI_MUTED, e->digits ? "* .+-" : e->spell ? "Tap each letter" : "* .,?!");
+    if (e->digits) return;
     char text[24];
     snprintf(text, sizeof text, "# %s", modes[e->mode]);
-    ui_text(UI_PAD, y, 60, UI_LEFT, UI_SMALL, UI_MUTED, text);
+    ui_text(UI_PAD, y, 80, UI_LEFT, UI_SMALL, UI_MUTED, text);
     if (e->tight) {
-        ui_text(80, y, UI_W - 160, UI_CENTRE, UI_SMALL, UI_MUTED, "Hold 0-9");
-        ui_text(UI_W - UI_PAD - 80, y, 80, UI_RIGHT, UI_SMALL, UI_MUTED, "* .,?!");
+        if (!e->spell) ui_text(80, y, UI_W - 160, UI_CENTRE, UI_SMALL, UI_MUTED, "Hold 0-9");
         return;
     }
-    ui_text(UI_W - UI_PAD - 140, y, 140, UI_RIGHT, UI_SMALL, UI_MUTED, e->spell ? "Tap each letter" : "* .,?!");
     if (y + 2*ui_height(UI_SMALL) + 8 > UI_BOTTOM) return; // A long text needs the room
     ui_text(UI_PAD, y + ui_height(UI_SMALL) + 8, UI_W - 2*UI_PAD, UI_LEFT, UI_SMALL, UI_MUTED, "Hold a key for its number");
 }
