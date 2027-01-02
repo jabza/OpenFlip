@@ -1031,6 +1031,10 @@ msgstr "Bericht wissen"
 msgid "Delete one first. There is room for 12."
 msgstr "Wis er eerst een. Er is plaats voor 12."
 
+#: web/app.c
+msgid "Delete something in Files first."
+msgstr "Wis eerst iets in Bestanden."
+
 #: tools/alarms.c
 msgid "Delete this alarm?"
 msgstr "Wekker wissen?"
@@ -1103,13 +1107,17 @@ msgstr "Niet melden"
 msgid "Done"
 msgstr "Klaar"
 
-#: settings-ui.c
+#: settings-ui.c web/app.c
 msgid "Download"
 msgstr "Downloaden"
 
-#: update/label.c
+#: update/label.c web/app.c
 msgid "Download failed"
 msgstr "Mislukt"
+
+#: web/app.c
+msgid "Download this file?"
+msgstr "Dit bestand downloaden?"
 
 #: update/label.c
 msgid "Downloading %d%%"
@@ -2281,7 +2289,7 @@ msgstr "Geen netwerk. Probeer het later opnieuw."
 msgid "No pictures"
 msgstr "Geen foto's"
 
-#: tools/files.c
+#: tools/files.c web/app.c
 msgid "No room on the phone"
 msgstr "Geen ruimte op de telefoon"
 
@@ -3656,6 +3664,10 @@ msgstr "De klok is niet ingesteld. Doe dat eerst in Instellingen, Tijd."
 #: tools/mail-accounts.c
 msgid "The code is too old"
 msgstr "De code is te oud"
+
+#: web/app.c
+msgid "The connection dropped, or the site ended it."
+msgstr "De verbinding viel weg, of de site verbrak ze."
 
 #: tools/mail.c
 msgid "The file didn't come. Try again."

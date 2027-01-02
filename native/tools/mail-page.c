@@ -2,6 +2,7 @@
 // long one scrolls as fast as a short one.
 #include "lang.h"
 #include "mail-tool.h"
+#include "media.h"
 #include "messages.h"
 #include "platform.h"
 #include "text.h"
@@ -189,12 +190,6 @@ void mail_when(char date[40], char time[40], int64_t start, int64_t end, bool al
     }
 }
 
-static void size_text(char *out, int size, int64_t bytes)
-{
-    if (bytes < 1000000) snprintf(out, (size_t)size, "%d KB", bytes < 1000 ? 1 : (int)(bytes / 1000));
-    else snprintf(out, (size_t)size, "%d.%d MB", (int)(bytes / 1000000), (int)(bytes / 100000 % 10));
-}
-
 static void draw_row(int i, int y)
 {
     int h = height(i), x = UI_PAD, mid = y + (h - ui_height(UI_BODY)) / 2;
@@ -213,7 +208,7 @@ static void draw_row(int i, int y)
     } else if (mail_file(mail.id, (int)lines[i].at, &f)) {
         if (f.is == MAIL_COMING) snprintf(tag, sizeof tag, "%d%%", f.percent);
         else if (f.is == MAIL_GONE) snprintf(tag, sizeof tag, "%s", T("Failed"));
-        else size_text(tag, sizeof tag, f.size);
+        else media_size(tag, sizeof tag, f.size);
     }
     ui_icon(x, y + (h - 24) / 2, UI_M, lines[i].kind == INVITE ? UI_ICON_CALENDAR : UI_ICON_ATTACHMENT, ink);
     int w = ui_width(UI_SMALL, tag), edge = UI_W - UI_PAD - 5;

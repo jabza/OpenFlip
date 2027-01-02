@@ -424,6 +424,8 @@ void media_take(int number, const char *name)
     out_at = clock_now + fake_media_delay;
 }
 void media_untake(void) { *taken = 0; }
+void media_adopt(int file, const char *name) { (void)file; media_take(0, name); }
+enum media_state media_adopted(const char **path) { return media_taken(path); }
 enum media_state media_taken(const char **path)
 {
     *path = taken;
