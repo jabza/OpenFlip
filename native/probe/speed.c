@@ -9,6 +9,7 @@
  * It changes the processor's lowest speed, the light, the bus speed and how the
  * camera works for a moment and puts them back, also after Ctrl-C. It writes no file. */
 #define _GNU_SOURCE
+#define _FILE_OFFSET_BITS 64    // The storage has more than 2 GB.
 #include <drm/drm.h>
 #include <drm/drm_mode.h>
 #include <errno.h>
@@ -233,7 +234,7 @@ static void chip(void)
     off_t end = fd < 0 ? 0 : lseek(fd, 0, SEEK_END);
     void *buffer = NULL;
     if (end < (off_t)(512u * MIB) || posix_memalign(&buffer, 4096, MIB)) {
-        printf("%-24s can't be read\n", "storage itself");
+        printf("%-24s can't be read: %s\n", "storage itself", strerror(errno));
         goto out;
     }
     static const struct { const char *name; size_t bytes; int times; } way[] = {
