@@ -26,12 +26,11 @@ Run [openflip-speed](#measure-it) before and after a change.
 | Browser's pictures | Drawn by the GPU, if it passes its [check](../board/nokia-beatles/gpu/README.md#in-the-browser) | Up to 100 times fewer instructions for photos and gradients, about half for text |
 | Camera | Runs without stops, and the kernel makes the 240 x 320 view itself ([below](#the-camera)) | It was stopped and started for every picture |
 | QR reader | On the second core, a quarter of the pixels first | The view goes on meanwhile |
-| Compressed memory | 256 MiB of LZ4 | A large page has more room before anything must go |
+| Compressed memory | 512 MiB, packed with zstd ([why](browser-memory.md)) | A large page has more room before anything must go |
 
 Checked and left as it was: the kernel has no debugging on, decompresses on both
 cores, checks the system's pages with NEON, and has DMA on the screen's and the
-storage's bus. Of the 300 MiB that WhatsApp's web page, a tool at the time, took on a PC, the script heap
-was 55 to 77 MiB, and a stricter limit for it changed nothing measurable.
+storage's bus. A stricter limit for a page's script heap changed nothing measurable.
 
 ## The screen's bus
 
