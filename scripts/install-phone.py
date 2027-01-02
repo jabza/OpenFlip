@@ -1,13 +1,18 @@
 """First install of a signed OpenFlip release on the TA-1168, over USB.
 
-usage: install-phone.py prepare BUNDLE LOADER OUT --keyring CERT     in Linux or WSL
+usage: install-phone.py prepare BUNDLE LOADER OUT --keyring CERT --backup FOLDER
+                                                              in Linux or WSL
        install-phone.py check OUT                             offline
        install-phone.py write OUT --erase-kaios               from Windows
        install-phone.py write OUT --keep-data                 from Windows
        install-phone.py loader OUT                            from Windows
 
 prepare checks the signature and unpacks the release. LOADER is the
-OpenFlip-lk2nd-normal.img that came with it. write fills the system and cache
+OpenFlip-lk2nd-normal.img that came with it. FOLDER is the phone's own backup
+from scripts/copy-firmware.py. The video decoder's firmware is copied from there,
+because write overwrites the only one on the phone. So OUT is private: it must
+not be given to anybody. With --no-backup instead, the processor has to decode
+all video. write fills the system and cache
 partitions, then starts OpenFlip with the new boot loader in RAM. The installed
 loader stays, so a failed first start changes nothing that the phone needs to
 start again. --erase-kaios also starts an empty userdata, so everything that was
@@ -18,13 +23,14 @@ Nothing here touches the modem, calibration, recovery or the partition table.
 See docs/releases.md.
 """
 import argparse
-from hashlib import sha256
+from hashlib import file_digest, sha256
 import json
 from pathlib import Path
 import runpy
 import struct
 import subprocess
 import sys
+import tempfile
 import time
 
 import ram_fastboot as fb
@@ -36,6 +42,7 @@ LOADER = 'OpenFlip-lk2nd-normal.img'
 BLOCK, MIB = 4096, 1 << 20
 PIECE = 16 * MIB
 FILES = ('root.img', 'boot.img', 'data.img')
+VENUS = '/etc/firmware/venus.mbn', '/lib/openflip/firmware/venus.mbn'    # in KaiOS' system, and in our /var
 
 
 def sparse(offset, data):
@@ -53,6 +60,31 @@ def empty_data(path):
     subprocess.run(['mkfs.ext4', '-q', '-F', '-b', '4096', '-I', '256', '-i', '8192', '-m', '1', '-J', 'size=16',
                     '-L', 'openflip-data', '-E', 'lazy_itable_init=0,lazy_journal_init=0', path, '64M'],
                    check=True, stdout=subprocess.DEVNULL)
+
+
+def read_file(image, name):
+    """One file of an ext4 image, or nothing. debugfs reports no errors by its exit code."""
+    return subprocess.run(['debugfs', '-R', f'cat {name}', image], capture_output=True).stdout
+
+
+def video_firmware(backup, data):
+    """Put the phone's own firmware for the video decoder into the new /var."""
+    system = backup / 'system.bin'
+    sums = dict(reversed(line.split()) for line in (backup / 'SHA256SUMS').read_text('ascii').splitlines())
+    with system.open('rb') as file:
+        require(file_digest(file, 'sha256').hexdigest() == sums.get(system.name), f'{system} is damaged')
+    found = read_file(system, VENUS[0])
+    require(found.startswith(b'\x7fELF') and BLOCK < len(found) < 4 * MIB, f'No {VENUS[0]} in {system}')
+    with tempfile.TemporaryDirectory() as scratch:
+        (Path(scratch) / 'firmware').write_bytes(found)
+        folders = [str(path) for path in reversed(Path(VENUS[1]).parents)][1:]
+        commands = [*(f'mkdir {name}' for name in folders), f'write firmware {VENUS[1]}', f'sif {VENUS[1]} mode 0100600',
+                    *(f'sif {name} {field} 0' for name in (*folders, VENUS[1]) for field in ('uid', 'gid'))]
+        subprocess.run(['debugfs', '-w', '-f', '-', data.resolve()], input='\n'.join(commands).encode(), cwd=scratch,
+                       check=True, capture_output=True)
+    subprocess.run(['e2fsck', '-fn', data], check=True, capture_output=True)
+    require(read_file(data, VENUS[1]) == found, "The video decoder's firmware could not be copied")
+    print(f"The video decoder's firmware comes along, {len(found):,} bytes")
 
 
 def plan(root, boot, data, release):
@@ -85,7 +117,7 @@ def check_loader(data):
     return data
 
 
-def prepare(bundle, loader, out, keyring):
+def prepare(bundle, loader, out, keyring, backup):
     image = check_loader(loader.read_bytes())
     release = runpy.run_path(str(ROOT / 'scripts/release-bundle.py'))
     found = release['verify'](bundle, keyring)
@@ -95,6 +127,8 @@ def prepare(bundle, loader, out, keyring):
             path.unlink()
     (out / LOADER).write_bytes(image)
     empty_data(out / 'data.img')
+    if backup:
+        video_firmware(backup, out / 'data.img')
     (out / 'release.json').write_text(json.dumps({
         'version': found['version'], 'release': release['release_number'](found['version']),
         'build': found['build'], **{name: sha256((out / name).read_bytes()).hexdigest() for name in FILES}},
@@ -164,6 +198,9 @@ def main(argv=None):
     parser.add_argument('command', choices=('prepare', 'check', 'write', 'loader'))
     parser.add_argument('paths', nargs='+', type=Path)
     parser.add_argument('--keyring', type=Path)
+    source = parser.add_mutually_exclusive_group()
+    source.add_argument('--backup', type=Path, help="this phone's folder from scripts/copy-firmware.py")
+    source.add_argument('--no-backup', action='store_true', help='go without the video decoder')
     consent = parser.add_mutually_exclusive_group()
     consent.add_argument('--erase-kaios', action='store_true', help='erase everything on the phone, also its userdata')
     consent.add_argument('--keep-data', action='store_true', help='the phone already runs OpenFlip')
@@ -173,7 +210,10 @@ def main(argv=None):
     if args.command == 'prepare':
         if not args.keyring:
             parser.error('prepare needs --keyring')
-        prepare(*args.paths, args.keyring)
+        if not args.backup and not args.no_backup:
+            parser.error("the installation overwrites the phone's only copy of its video decoder's firmware. Give the "
+                         'backup of this phone with --backup, or do without the decoder with --no-backup')
+        prepare(*args.paths, args.keyring, args.backup)
     elif args.command == 'check':
         normal_loader(*args.paths)
         load(*args.paths)

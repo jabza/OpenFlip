@@ -136,8 +136,8 @@ static const struct web_tool *handshake(int fd)
     len = sizeof(type);
     if (getsockopt(fd, SOL_SOCKET, SO_TYPE, &type, &len) || type != SOCK_SEQPACKET)
         return NULL;
-    // A complete frame must fit a *single* seqpacket. Kernel limits can
-    // silently cap the buffer, so check the effective size after setting it.
+    // A complete frame must fit, so that one never waits half sent. Kernel limits
+    // can silently cap the buffer, so check the effective size after setting it.
     int capacity = FRAME_SIZE;
     len = sizeof(capacity);
     if (setsockopt(fd, SOL_SOCKET, SO_SNDBUF, &capacity, sizeof(capacity)) ||
@@ -174,55 +174,81 @@ static bool stopped, failed;
 static uint16_t frame[WEB_PIXELS];
 static uint16_t turned[WEB_PIXELS];     // the frame, if it lies across the screen
 static const uint16_t *ready = frame;
-static int frame_rows;          // waiting to be sent, 0 if none
+static int frame_rows, frame_top; // waiting to be sent, 0 if none, and how much of it has left
 static GQueue texts = G_QUEUE_INIT;
 static guint output_watch;
+static bool starved;            // the kernel had no memory for the last packet
+enum { STARVED_MS = 40 };
 #define DISCONNECTED (G_IO_HUP | G_IO_ERR | G_IO_NVAL)
+
+static int reason;              // errno of what ended the host early
 
 static void stop(bool error)
 {
+    if (error && !failed) reason = errno;
     failed |= error;
     stopped = true;
     g_main_loop_quit(loop);
 }
 
-// 1 if it left, 0 if the shell is busy and -1 if it has gone.
-static int transmit(int fd, const void *data, size_t size)
+// The phone's memory is nearly full while a large page loads. The kernel then
+// refuses a packet, which says nothing about the one who reads it.
+static bool no_memory(int error) { return error == ENOBUFS || error == ENOMEM; }
+
+// 1 if it left, 0 if the shell is busy or the memory full and -1 if it has gone.
+static int transmit(int fd, struct iovec *data, size_t count)
 {
+    struct msghdr packet = { .msg_iov = data, .msg_iovlen = count };
     ssize_t n;
-    do n = send(fd, data, size, MSG_NOSIGNAL | MSG_DONTWAIT);
+    do n = sendmsg(fd, &packet, MSG_NOSIGNAL | MSG_DONTWAIT);
     while (n < 0 && errno == EINTR);
-    if (n == (ssize_t)size) return 1;
-    if (n < 0 && (errno == EAGAIN || errno == EWOULDBLOCK)) return 0;
+    if (n >= 0 && (size_t)n == data[0].iov_len + (count > 1 ? data[1].iov_len : 0)) return 1;
+    starved = n < 0 && no_memory(errno);
+    if (starved || (n < 0 && (errno == EAGAIN || errno == EWOULDBLOCK))) return 0;
     stop(n >= 0 || (errno != EPIPE && errno != ECONNRESET));
     return -1;
 }
 
+static gboolean send_later(gpointer fd);
 static gboolean send_waiting(gint fd, GIOCondition condition, gpointer unused)
 {
     (void)unused;
     int sent = 1;
     if (condition & DISCONNECTED) stop((condition & G_IO_NVAL) != 0);
     while (!stopped && sent > 0 && !g_queue_is_empty(&texts)) {
-        const char *text = g_queue_peek_head(&texts);
-        sent = transmit(fd, text, strlen(text));
+        char *text = g_queue_peek_head(&texts);
+        sent = transmit(fd, &(struct iovec){ text, strlen(text) }, 1);
         if (sent > 0) g_free(g_queue_pop_head(&texts));
     }
-    if (!stopped && sent > 0 && frame_rows) {
-        sent = transmit(fd, ready, (size_t)frame_rows * WEB_WIDTH * sizeof *frame);
-        if (sent > 0) frame_rows = 0;
+    while (!stopped && sent > 0 && frame_rows) {
+        int rows = MIN(frame_rows - frame_top, WEB_PART_ROWS);
+        struct web_part part = { .last = frame_top + rows == frame_rows, .top = (uint16_t)frame_top };
+        sent = transmit(fd, (struct iovec[]){ { &part, sizeof part },
+                                              { (void *)(ready + frame_top * WEB_WIDTH), (size_t)rows * WEB_WIDTH * sizeof *frame } }, 2);
+        if (sent <= 0) break;
+        frame_top += rows;
+        if (part.last) frame_rows = frame_top = 0;
     }
-    if (!stopped && !sent) return G_SOURCE_CONTINUE;
-    output_watch = 0;
+    if (!stopped && !sent && !starved) return G_SOURCE_CONTINUE;
+    // The socket says it has room all the while, so a clock has to ask again.
+    output_watch = !stopped && !sent ? g_timeout_add(STARVED_MS, send_later, GINT_TO_POINTER(fd)) : 0;
     return G_SOURCE_REMOVE;
 }
 
 // WebKit and G_IO_OUT run on the same GLib context. While the peer is
-// blocked the next render overwrites our sole pending frame in place.
+// blocked the next render overwrites our sole pending frame in place, and
+// starts again at its top.
 static void flush(int fd)
 {
     if (!stopped && !output_watch && send_waiting(fd, G_IO_OUT, NULL) == G_SOURCE_CONTINUE)
         output_watch = g_unix_fd_add(fd, G_IO_OUT | DISCONNECTED, send_waiting, NULL);
+}
+
+static gboolean send_later(gpointer fd)
+{
+    output_watch = 0;
+    flush(GPOINTER_TO_INT(fd));
+    return G_SOURCE_REMOVE;
 }
 
 static void publish(int fd, int rows)
@@ -230,6 +256,7 @@ static void publish(int fd, int rows)
     ready = rows == WEB_WIDTH ? turned : frame;
     frame_rows = rows == WEB_WIDTH ? WEB_HEIGHT : rows;
     if (ready == turned) web_turn(turned, frame);
+    frame_top = 0;
     flush(fd);
 }
 
@@ -271,6 +298,7 @@ static char *agent_for(const char *webkit, const char *machine)
 #ifndef OPENFLIP_TOOL_HOST_TEST
 #include "keypad.h"
 #include <systemd/sd-daemon.h>
+#include <systemd/sd-journal.h>
 #include <systemd/sd-login.h>
 #include <stdio.h>
 #include "render.h"
@@ -299,7 +327,8 @@ static WebKitBackForwardListItem *first; // where the tool opened this page
 static gboolean heartbeat(gpointer unused)
 {
     (void)unused;
-    if (sd_notify(0, "WATCHDOG=1") <= 0) stop(true);
+    int told = sd_notify(0, "WATCHDOG=1");
+    if (told <= 0 && !no_memory(-told)) stop(true);     // without memory, systemd counts on
     return G_SOURCE_CONTINUE;
 }
 
@@ -1051,6 +1080,7 @@ static gboolean input(gint fd, GIOCondition condition, gpointer data)
     }
     if (valid) return G_SOURCE_CONTINUE;
     input_watch = 0;
+    if (n > 0) errno = EPROTO;
     stop(n != 0);
     return G_SOURCE_REMOVE;
 }
@@ -1141,6 +1171,7 @@ static void rendered(WPEView *view, WPEBuffer *buffer, gpointer data)
         else stop(true);
         return;
     }
+    frame_top = 0;      // one that had begun to leave has just been replaced
     if (!painted && online() && (!committed || (webkit_web_view_is_loading(web) && blank_page(h)))) return;
     painted = true;
     // Many pages draw the same again and again. The phone has that already.
@@ -1602,13 +1633,14 @@ static WebKitWebContext *new_context(void)
 {
     g_autoptr(WebKitMemoryPressureSettings) memory = webkit_memory_pressure_settings_new();
     // Tidying up costs time, and the page then decodes its pictures again, so it
-    // starts late. WebKit never ends a page for its size: WhatsApp needs more than
-    // most, and the service has the last word. Strict goes first, or WebKit
-    // refuses the other one.
+    // starts late. WebKit shall never end a page for its size: WhatsApp needs more
+    // than most, and the service has the last word. 0 would be 90 % of the phone's
+    // memory and not "never", so name a size that no page here can have. Strict
+    // goes first, or WebKit refuses the other one.
     webkit_memory_pressure_settings_set_memory_limit(memory, 280);
     webkit_memory_pressure_settings_set_strict_threshold(memory, 0.75);
     webkit_memory_pressure_settings_set_conservative_threshold(memory, 0.5);
-    webkit_memory_pressure_settings_set_kill_threshold(memory, 0);
+    webkit_memory_pressure_settings_set_kill_threshold(memory, 10);
     webkit_memory_pressure_settings_set_poll_interval(memory, 10);
     WebKitWebContext *context = g_object_new(WEBKIT_TYPE_WEB_CONTEXT, "memory-pressure-settings", memory, NULL);
     webkit_web_context_set_cache_model(context, WEBKIT_CACHE_MODEL_DOCUMENT_BROWSER);
@@ -1814,6 +1846,7 @@ int main(int argc, char **argv)
     g_clear_object(&first);
     g_clear_object(&view);
     g_main_loop_unref(loop);
+    if (failed) sd_journal_print(LOG_ERR, "The browser host gave up: %s", g_strerror(reason));
     return failed ? 1 : gpu_failed ? GPU_FAILED : 0;
 }
 #endif

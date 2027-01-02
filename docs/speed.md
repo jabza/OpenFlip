@@ -11,11 +11,13 @@ Run [openflip-speed](#measure-it) before and after a change.
 
 | Part | Setting | Why |
 | --- | --- | --- |
-| Processor | At least 799 MHz while a screen is lit, free while dark ([lights.c](../native/device/lights.c)) | From its idle 100 MHz the kernel needs about 0.1 s, as calculated, to reach that speed after a key. All steps up to 998 MHz run at one voltage, so the slow ones save little |
+| Processor | At least 998 MHz while a screen is lit, free while dark ([lights.c](../native/device/lights.c)) | From its idle 100 MHz the kernel needed 29 ms on the phone to reach full speed after a rest, and 71 at worst. All steps up to 998 MHz run at one voltage, so the slow ones save little. The first version said 799 |
 | Memory | Follows the processor: each speed asks for its own memory bandwidth | 19 MHz at the slowest step and 533 MHz at 998 MHz and above. A processor held at its slowest also has the slowest memory |
 | Kernel's tick | 250 a second instead of 100 | A waiting program gets a busy processor after 4 ms instead of 10 |
-| Screen's bus | 40 MHz instead of 25, `screen_hz` and `screen_hz_bright` ([why](#the-screens-bus)) | At 25 MHz a full picture takes 49 ms, so more than 20 a second can't be shown |
-| Screen's memory | Cached ([patch](../board/nokia-beatles/handset/patches/0502-panel-mipi-dbi-cached-pictures.patch)) | The processor read every picture from uncached memory, which cost about 8 ms each |
+| Processor's changes of speed | 3 ms apart at least ([10-power.dtso](../board/nokia-beatles/handset/dt/10-power.dtso)), and [no request to the power manager twice](../board/nokia-beatles/handset/patches/0110-icc-rpm-say-nothing-twice.patch) | Each one waits for answers about the memory's speed. With the camera on, that took 9% of a core |
+| Buses inside the chip | The screen's bus and the storage say what they need ([50-bus-speeds.dtso](../board/nokia-beatles/handset/dt/50-bus-speeds.dtso)) | Ten seconds after the start the bus they use fell to 19 MHz, unless a cable was in |
+| Screen's bus | 50 MHz instead of 25 and two pixels in a word, `screen_hz`, `screen_hz_bright` and `screen_pairs` ([why](#the-screens-bus)) | At 25 MHz a full picture takes 57 ms |
+| Screen's memory | Cached ([patch](../board/nokia-beatles/handset/patches/0502-panel-mipi-dbi-cached-pictures.patch)) | The processor reads every picture once. On the phone that saved only about 0.3 ms |
 | Screen's refresh | Pictures go out in step with the panel's refresh, `screen_sync` ([why](#shearing)) | What moved looked sheared |
 | Browser | Compiled with clang for speed ([why](../webkit/README.md#the-compiler)) | 1.3 to 5.3 times fewer instructions to draw the same picture |
 | Browser's pictures | Drawn by the GPU, if it passes its [check](../board/nokia-beatles/gpu/README.md#in-the-browser) | Up to 100 times fewer instructions for photos and gradients, about half for text |
@@ -31,20 +33,24 @@ was 55 to 77 MiB, and a stricter limit for it changed nothing measurable.
 ## The screen's bus
 
 The panel is a picture memory behind a serial bus. Its clock decides how long a
-full picture takes:
+full picture takes. The bus also rests for two or three clocks behind every word,
+which we found on the phone: at 25 MHz a picture took 57 ms instead of 49. So the
+driver now puts two pixels into a word, for half as many rests.
 
-| Clock | Full picture | At most |
-| --- | --- | --- |
-| 25 MHz | 49 ms | 20 a second |
-| 33.3 MHz | 37 ms | 27 |
-| 40 MHz | 31 ms | 32 |
-| 50 MHz | 25 ms | 40 |
+| Clock | By the clock alone | One pixel a word | Two pixels a word |
+| --- | --- | --- | --- |
+| 25 MHz | 49 ms | 57 ms, measured | 53 ms |
+| 40 MHz | 31 ms | 36 ms | 33 ms |
+| 50 MHz | 25 ms | 28 ms | 27 ms |
+
+The rest is calculated with 2.5 clocks. `screen_us` tells what a full picture
+takes on a running phone.
 
 Only changed rows are sent, so a line of text takes far less. Bananarchy found
 50 MHz to work until the light gets brighter than step 10 of 14, and then the
 picture was disturbed. So the driver has one clock for each side of that step. On
-our phone the test picture looked clean at every clock, and the camera ran at
-40 MHz. That's now the default, one step below what worked there.
+our phone the test picture looked clean at every clock, also at step 14, and only
+50 MHz is quick enough for [whole pictures](#shearing). So that's the default for both.
 33.3 and 40 MHz are new in the clock driver ([patch](../board/nokia-beatles/handset/patches/0500-gcc-msm8909-screen-bus-speeds.patch)).
 An older kernel uses 50 MHz for both. The cover's panel keeps 25 MHz.
 
@@ -52,32 +58,37 @@ Try one on a running phone as root, until the next start:
 
 ```sh
 cd /sys/module/panel_mipi_dbi/parameters
-echo 40000000 > screen_hz; echo 33333333 > screen_hz_bright
+echo 40000000 > screen_hz_bright; echo N > screen_pairs; cat screen_us
 ```
 
-To keep it, change the two defaults in
+To keep it, change the defaults in
 [beatles-cover.inc](../board/nokia-beatles/cover-driver/beatles-cover.inc).
 
 ### Shearing
 
-The panel shows its memory 60 times a second, whatever is being written to it. A
-picture that took 49 ms was seen half old and half new three times over. On the
+The panel shows its memory 62 times a second, whatever is being written to it. A
+picture that took 57 ms was seen half old and half new three times over. On the
 phone, moving the camera looked sheared. Now the driver sleeps until the panel's
 sync signal and then until the refresh has passed the picture's first row. The
 refresh runs ahead of it, and the next one can't catch up if the picture is over
 within two refreshes. A part far down that's finished before the refresh gets there
 goes out at once.
 
-| Clock | A full picture | Refreshes a second | Seen |
-| --- | --- | --- | --- |
-| 50 MHz | 25 ms | 59 | Every picture whole, up to 30 a second |
-| 40 MHz | 31 ms | 56, so that two of them leave 5 ms to draw | Every picture whole, up to 28 |
-| 33.3 MHz | 37 ms | 51 | Every picture whole, up to 25 |
-| 25 MHz | 49 ms | 59 | Still a seam, lower down and for one refresh |
+A full picture has 31 ms for that, and the camera's view 28. What was seen on
+the phone, and what we calculate for the driver as it is now:
 
-The first version sent every picture right behind the signal. The camera's view
-starts 28 rows down, so it got ahead of the refresh, which overtook it near row 60:
-on the phone there was a cut in the upper part of the screen. Full pictures were whole.
+| Clock | Before | Now |
+| --- | --- | --- |
+| 50 MHz | The camera's view nearly whole, full pictures every 48 ms | Every picture whole, up to 31 a second |
+| 40 MHz | A cut in the lowest tenth of the camera's view | The view just whole, a cut in the lowest sixth of a full picture |
+| 25 MHz | The test's red bar broken a third of the way down | The same |
+
+Two mistakes are behind that. The first version sent every picture right behind the
+signal. The camera's view starts 28 rows down, so it got ahead of the refresh, which
+overtook it near row 60. The second one waited for the right moment, but it took the
+bus to be as quick as its clock, and the panel as slow as it was told to be: this one
+doesn't listen to the command for its number of refreshes (`0xc6`). Now the driver
+measures both while it works.
 
 Fewer than 80 rows don't wait. A picture also goes out from a copy now, as the next
 one was drawn into it on its way. The signal is GPIO24 by the board's own pin list
@@ -115,30 +126,34 @@ and for half of the ones with 45 modules. A full look follows when it isn't.
 
 ## Measured on a phone
 
-On 2 January 2027, with the camera's and the screen's changes but before the cached
-memory and the later start of a part. `openflip-speed` from the phone's cable console:
+On 2 January 2027, with the camera's changes and the first two versions of the
+screen's. `openflip-speed` from the phone's cable console:
 
 | What | Result |
 | --- | --- |
 | Clock | 1,251 MHz |
-| To full speed after a rest | 29 ms, 71 at worst. 42 and 74 without our lower limit |
+| To nine tenths of full speed after a rest | 29 ms, 71 at worst. With our first lower limit of 799 MHz 42 and 74, so that limit only helps with the way there |
 | Memory | 515 MiB/s to copy, 2,825 to fill, 149 ns for one random read |
 | Compressed memory | 107 µs to put 4 KiB away, 36 µs to get them back |
 | Camera's view | 15.7 pictures a second, 71 ms between two at worst |
 | The same while looking for a code | 15.7 |
 | Camera at 800 x 600 | 9.0 |
 
-| Screen, brightness 10 | For a picture | A second |
+| Screen, brightness 10 | First version | With cached memory and a later start |
 | --- | --- | --- |
-| 25 MHz, not in step | 57.7 ms | 16.7 |
-| 25 MHz | 65.0 ms | 14.9 |
-| 33.3 MHz | 48.2 ms | 19.9 |
-| 40 MHz | 48.2 ms | 19.9 |
-| 50 MHz | 45.2 ms | 21.1 |
+| 25 MHz, not in step | 57.7 ms | 57.4 ms, 16.8 a second |
+| 25 MHz | 65.0 ms | 64.8 ms, 14.9 |
+| 33.3 MHz | 48.2 ms | 48.3 ms, 19.9 |
+| 40 MHz | 48.2 ms | 48.1 ms, 19.9 |
+| 50 MHz | 45.2 ms | 48.0 ms, 19.9 |
 
-The first row tells where the time went: the bus needs 49.2 ms and the processor took
-8.5 on top. So at 40 MHz every picture missed the second refresh and waited for the
-third, and at 50 MHz many did. Hence the cached memory.
+One core was 6 to 10% busy. The times in step with the panel are three or four times
+16 ms, so that is a refresh, although the driver had set 59, 56 and 51 a second. And
+the first row can't come from uncached memory, as it stayed when that went. It's the bus.
+
+The speed limit in the first table is for a lit screen. The camera ran with the
+phone's processor at 23% of both cores, and a good part of that was the thread that
+changes the processor's speed.
 
 ## Measure it
 
@@ -159,7 +174,7 @@ screen and the network.
 | --- | --- |
 | `openflip-speed` | Clock as measured, time to full speed after a rest with and without our lower limit, memory, compressed memory and storage. About 15 seconds |
 | `openflip-speed camera` | Pictures a second, each for 5 seconds: as the Camera page uses it, as the QR scanner does, and large ones without and with the stops between them. It tells how bright they are, not what is on them |
-| `openflip-speed screen` | A test picture for 5 seconds without the sync and then with it at each clock, first at brightness 10, then at 14. The white number is the clock in MHz, the yellow one the brightness. Then the shell's picture comes back |
+| `openflip-speed screen` | A test picture for 5 seconds each: 50 MHz with two pixels in a word, as the phone has it, then with one, then the same at 40 MHz. First at brightness 10, then at 14. The white number is the clock in MHz, the yellow one the brightness. Then the shell's picture comes back |
 | `openflip-web-speed` | The browser with the processor drawing, then with the GPU: how long until the page is there, from a key to its picture, the processor's time for it, pictures a second and memory. Close the browser first. `gpu` or `processor` behind it does only one |
 | `openflip-gpu speed` | The same page's worth of layers, a film's picture and the way back to memory, each by the GPU and by the processor. Part of the browser's folder |
 

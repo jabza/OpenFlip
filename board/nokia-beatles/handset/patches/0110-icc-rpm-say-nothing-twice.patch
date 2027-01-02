@@ -1,0 +1,60 @@
+From: OpenFlip <openflip@localhost>
+Subject: [PATCH] interconnect: qcom: icc-rpm: tell the RPM nothing twice
+
+Every change of a device's needs goes to the RPM for each step on the way to the
+memory, for both of its contexts, and the driver waits for each answer. Mostly it
+says what the RPM knows already: the sums only hold average needs, and nearly
+every device gives a peak. So each change of the processor's speed, which takes
+the memory's along, repeated four requests with a zero. On the Nokia 2720 Flip
+the thread that changes the speed took 9% of a processor while the camera ran.
+
+Remember the last request and leave out a repeated one. The rates of the buses
+were already treated like that.
+
+Compiled, not run on the phone yet.
+Source: OpenFlip. Licence: GPL-2.0, as the files it changes.
+---
+--- a/drivers/interconnect/qcom/icc-rpm.h
++++ b/drivers/interconnect/qcom/icc-rpm.h
+@@ -106,6 +106,8 @@
+  * @ab_coeff: a percentage-based coefficient for compensating the AB calculations
+  * @ib_coeff: an inverse-percentage-based coefficient for compensating the IB calculations
+  * @bus_clk_rate: a pointer to an array containing bus clock rates in Hz
++ * @rpm_bw: what the RPM was told last, in bytes per second
++ * @rpm_told: a bit for each context in which @rpm_bw is true
+  */
+ struct qcom_icc_node {
+ 	unsigned char *name;
+@@ -123,6 +125,8 @@
+ 	u16 ab_coeff;
+ 	u16 ib_coeff;
+ 	u32 bus_clk_rate[QCOM_SMD_RPM_STATE_NUM];
++	u64 rpm_bw[QCOM_SMD_RPM_STATE_NUM];
++	u8 rpm_told;
+ };
+ 
+ struct qcom_icc_desc {
+--- a/drivers/interconnect/qcom/icc-rpm.c
++++ b/drivers/interconnect/qcom/icc-rpm.c
+@@ -215,6 +215,11 @@
+ 	for (rpm_ctx = 0; rpm_ctx < QCOM_SMD_RPM_STATE_NUM; rpm_ctx++) {
+ 		bw_bps = icc_units_to_bps(bw[rpm_ctx]);
+ 
++		/* It remembers, and each request waits for its answer. */
++		if (qn->rpm_told & BIT(rpm_ctx) && qn->rpm_bw[rpm_ctx] == bw_bps)
++			continue;
++		qn->rpm_told &= ~BIT(rpm_ctx);
++
+ 		if (qn->mas_rpm_id != -1) {
+ 			ret = qcom_icc_rpm_smd_send(rpm_ctx,
+ 						    RPM_BUS_MASTER_REQ,
+@@ -238,6 +243,9 @@
+ 				return ret;
+ 			}
+ 		}
++
++		qn->rpm_bw[rpm_ctx] = bw_bps;
++		qn->rpm_told |= BIT(rpm_ctx);
+ 	}
+ 
+ 	return 0;

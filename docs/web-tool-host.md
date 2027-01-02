@@ -16,7 +16,6 @@ The shell starts the host through a [systemd socket](../board/nokia-beatles/unit
 | Uber | Trip, Food, Your trips, Food orders | `m.uber.com` and `ubereats.com`. Knows where the phone is. |
 | Maps | The map around the phone | [OpenStreetMap](https://www.openstreetmap.org/). Its menu has Find a place, Nearby, Walk and Drive. Directions start where the phone is unless you type another place. It knows no traffic, trains or buses. |
 | Trainline | Book, My tickets, Train times | |
-| NatWest | Accounts, Pay, Statements, Cards, Mailbox | [Private](#a-bank). |
 | YouTube | Search, Home, Following, History, Library | The mobile site. Video needs the [playback build](../webkit/README.md). The host tells YouTube's pages that it plays only H.264 up to 240p and 30 pictures a second ([youtube.js](../native/web/youtube.js)), which is what the phone's video decoder and screen can use. |
 | Wikipedia | Search, Today, Random, Other languages | |
 | Browser | Address or search, bookmarks | Any HTTPS site. Searches with DuckDuckGo. |
@@ -31,7 +30,7 @@ The line at the top is the title of the page, or the tool's name on its own page
 
 On a map, 2, 4, 6 and 8 pull it along like a finger, and * and # turn a wheel over it. The script looks at what lies under the middle of the page. Something that takes every touch for itself (`touch-action: none`) counts as a map, unless something in front of it scrolls. 5 presses the map's own button for where the phone is. When the page is only a map, the arrows pull it too, and OK does what 5 does. Otherwise the arrows go to what is beside or on top of the map.
 
-It replaces WebKit's own spatial navigation. That skips everything inside shadow trees, picks things that are covered, and crashed on the NatWest login page. The script is the same for every site and runs in a world of its own, so a page can't see or change it. Inside a frame from another site the arrow keys work as Tab.
+It replaces WebKit's own spatial navigation. That skips everything inside shadow trees, picks things that are covered, and crashed on a bank's login page. The script is the same for every site and runs in a world of its own, so a page can't see or change it. Inside a frame from another site the arrow keys work as Tab.
 
 | Key | On a page | In a text field |
 | --- | --- | --- |
@@ -45,7 +44,7 @@ It replaces WebKit's own spatial navigation. That skips everything inside shadow
 | Left softkey | The same as Back. In Maps, zoom out | Done |
 | Right softkey | In Maps, zoom in. Elsewhere the menu: reload, forward, block ads, bookmark, sign out and clear, close. While a film is on the page, **Full screen** and **Subtitles** come first. | Delete |
 
-Typing uses the phone's own [editor](../native/ui.h). It sits in a bar under the page, and the page gets every letter as a keystroke. Passwords show as stars and stay out of the messages from the host. With word prediction on, a page gets each word once it is settled, and Up and Down choose another one meanwhile. Fields for names, addresses, numbers and passwords go without it, and so does a tool that forgets its page, such as the bank.
+Typing uses the phone's own [editor](../native/ui.h). It sits in a bar under the page, and the page gets every letter as a keystroke. Passwords show as stars and stay out of the messages from the host. With word prediction on, a page gets each word once it is settled, and Up and Down choose another one meanwhile. Fields for names, addresses, numbers and passwords go without it.
 
 Keys may come faster than a page can follow. The host therefore passes them on one at a time, in order. A number key that follows OK waits until the tap has landed. If that opened a field, the key goes back to the shell, which knows its letter. An arrow key waits until the page has every letter typed before it.
 
@@ -58,12 +57,6 @@ WebKit calls itself `like Android 4.4` on small screens and a Linux PC elsewhere
 **WhatsApp is the exception.** It refuses any browser it doesn't know, so it gets the identity that WebKit itself has for that site on a PC (`compatible` in tools.json). On a phone WebKit adds `Mobile` to it, and WhatsApp then asks to update Safari. WhatsApp Web also has no layout for phones. A small [style sheet](../native/web/styles/whatsapp.css) shows one column at a time, and only the code or the number while this phone isn't linked. It hides and widens what WhatsApp draws, adds nothing, and works only on that address. This is no unofficial client. While the phone isn't linked, a [few lines of script](../native/web/whatsapp.js) open `/login/` instead of `/`. That page shows the same code. On a PC slowed down to about the phone's speed it was there after 12 seconds instead of 50, and it needs about a third less memory. If WhatsApp changes its page, the style may stop fitting. The page then shows as it is.
 
 The host doesn't work around a site that asks for a captcha or refuses to sign in.
-
-## A bank
-
-A `private` tool keeps less. Leaving it ends the browser at once, instead of after 15 seconds. Behind a call, the lock or the closed lid it ends after 30 seconds. It may open only the bank's own addresses. A certificate error always ends the visit, with no way to continue. **Sign out and clear** in its menu removes what the site stored.
-
-Nobody has signed in to NatWest in our tests, and no session or screenshot of one belongs in this repository. The login page opens and every control on it can be reached. NatWest may still refuse a browser it doesn't know.
 
 ## What they say to each other
 

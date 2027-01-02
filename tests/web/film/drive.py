@@ -36,7 +36,7 @@ def main(tool, url, steps):
     a.send(tool.encode())
     start = time.monotonic()
     a.settimeout(0.02)
-    frames, texts = [], []
+    frames, texts, picture = [], [], bytearray()
     steps = list(steps)
     ready, due = False, None
     page = open(OUT + "/frames.bin", "wb")
@@ -46,7 +46,11 @@ def main(tool, url, steps):
             data = a.recv(1 << 18)
             if not data: break
             now = time.monotonic() - start
-            if len(data) in (W * 292 * 2, W * 320 * 2):
+            if data[0] == 0:                # a part of a picture: struct web_part in link.h
+                top = int.from_bytes(data[2:4], "little") * W * 2
+                picture[top:] = data[4:]
+                if not data[1]: continue
+                data = bytes(picture)
                 frames.append((now, len(data)))
                 page.write(data)
                 if view:

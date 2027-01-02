@@ -758,8 +758,8 @@ static void field_mode(void)
     if (field.kind != 'T') editor.mode = UI_LOWER;
     editor.digits = field.kind == 'n';
     editor.secret = field.secret;
-    // Not where a name or an address goes, and a bank's pages teach it nothing.
-    editor.predict = field.kind == 'T' && !(tool && tool->private) && setting(SET_predict) && !strcmp(lang_code(), "en");
+    // Not where a name or an address goes.
+    editor.predict = field.kind == 'T' && setting(SET_predict) && !strcmp(lang_code(), "en");
 }
 
 // A letter or a word that the page doesn't have yet.

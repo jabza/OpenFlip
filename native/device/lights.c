@@ -68,10 +68,10 @@ bool lights_dark(struct device *d)
 }
 
 /* The processor's lowest speed. Left to itself it idles at 100 MHz and needs
- * about a tenth of a second to notice that a key was pressed. Up to 998 MHz
- * the chip runs at one voltage, so the slow steps save little. With the screen
- * dark nobody waits, and the slow memory that goes with them does save.
- * The step is called 799999, so a rounder number would mean the next one. */
+ * up to 70 ms to notice that a key was pressed. Up to 998 MHz the chip runs at
+ * one voltage, so the same work costs as much at any of those steps, and from
+ * there on the memory has its full speed too. With the screen dark nobody waits,
+ * and the slow memory that goes with the slow steps does save. */
 static int set_floor(struct device *d, const char *path, const char *name, void *data)
 {
     (void)data;
@@ -79,7 +79,7 @@ static int set_floor(struct device *d, const char *path, const char *name, void 
     if (strncmp(name, "policy", 6)) return 0;
     snprintf(file, sizeof file, "%s/cpuinfo_min_freq", path);
     int low = attr_int(d, file, 0);
-    if (low > 0) set(d, path, "scaling_min_freq", dark ? low : 790000);
+    if (low > 0) set(d, path, "scaling_min_freq", dark ? low : 990000);
     return 0;
 }
 

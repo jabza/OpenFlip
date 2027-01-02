@@ -230,7 +230,6 @@ enum {
     WEB_START_MS = 30000,       // from connect to the host's first word
     WEB_WARM_MS = 15000,        // a page waits this long after its tool closed
     WEB_PAUSE_MS = 120000,      // and this long behind a call, the lock or the lid
-    WEB_PRIVATE_MS = 30000,     // or only this long, if it is a bank
     WEB_TRIES = 5
 };
 static struct web_link {
@@ -298,10 +297,7 @@ static bool web_update(const struct phone *s, const char *path, bool dark, int64
     // has the memory. Otherwise it goes after a while.
     bool away = !want.open || s->closed || os_urgent(s) || s->locked || dark;
     if (!away) web.close_at = 0;
-    else if (!web.close_at) {
-        bool private = web.tool && web.tool->private;
-        web.close_at = now + (want.open ? private ? WEB_PRIVATE_MS : WEB_PAUSE_MS : private ? 0 : WEB_WARM_MS);
-    }
+    else if (!web.close_at) web.close_at = now + (want.open ? WEB_PAUSE_MS : WEB_WARM_MS);
     else if (now >= web.close_at) {
         web_stop();
         return web_app_lost(true);
@@ -862,8 +858,14 @@ static enum web_change web_paint(uint16_t colour, int rows, int64_t now)
 {
     static uint16_t picture[WEB_PIXELS];
     for (int i = 0; i < rows * WEB_WIDTH; ++i) picture[i] = colour;
-    ssize_t size = rows * WEB_WIDTH * (ssize_t)sizeof *picture;
-    CHECK(send(web_peer, picture, (size_t)size, MSG_DONTWAIT) == size);
+    for (int top = 0; top < rows; top += WEB_PART_ROWS) {
+        int some = rows - top < WEB_PART_ROWS ? rows - top : WEB_PART_ROWS;
+        struct web_part part = { .last = top + some == rows, .top = (uint16_t)top };
+        struct iovec data[] = { { &part, sizeof part }, { picture + top * WEB_WIDTH, (size_t)(some * WEB_WIDTH) * sizeof *picture } };
+        CHECK(sendmsg(web_peer, &(struct msghdr){ .msg_iov = data, .msg_iovlen = 2 }, MSG_DONTWAIT) ==
+              (ssize_t)(data[0].iov_len + data[1].iov_len));
+        if (!part.last) CHECK(web_read(now) == WEB_SAME);
+    }
     return web_read(now);
 }
 

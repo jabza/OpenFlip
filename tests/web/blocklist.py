@@ -129,7 +129,6 @@ REAL = [
     (0, "m.uber.com", OTHER, "https://m.uber.com/go/graphql"),
     (0, "m.youtube.com", OTHER, "https://rr1---sn-aigl6nek.googlevideo.com/videoplayback?expire=1"),
     (0, "en.wikipedia.org", IMAGE, "https://upload.wikimedia.org/wikipedia/commons/a/a9/example.jpg"),
-    (0, "www.onlinebanking.natwest.com", OTHER, "https://www.onlinebanking.natwest.com/app.js"),
 ]
 
 

@@ -1,0 +1,24 @@
+name: Prepare a builder
+description: The build tools, and for a large build room on the disk and the sources of last time
+inputs:
+  downloads:
+    description: Name of this job's part of the download cache
+runs:
+  using: composite
+  steps:
+    - if: inputs.downloads
+      shell: bash
+      run: sudo rm -rf /usr/local/lib/android /usr/share/dotnet /opt/ghc /usr/local/.ghcup /opt/hostedtoolcache/CodeQL
+    - shell: bash
+      run: |
+        sudo apt-get update
+        sudo apt-get install -y --no-install-recommends bc bison bzip2 ccache clang-20 cmake cpio curl device-tree-compiler \
+          e2fsprogs file flex gcc-arm-linux-gnueabihf gcc-arm-none-eabi git libc6-dev-armhf-cross libglib2.0-dev libssl-dev lld-20 \
+          ninja-build patch perl python3 qemu-user rsync squashfs-tools unzip wget xz-utils zstd
+        df -h / | tail -1
+    - if: inputs.downloads
+      uses: actions/cache@55cc8345863c7cc4c66a329aec7e433d2d1c52a9 # v6.1.0
+      with:
+        path: ~/openflip/dl
+        key: downloads-${{ inputs.downloads }}-${{ hashFiles('scripts/fetch.sh', 'configs/**') }}
+        restore-keys: downloads-${{ inputs.downloads }}-
