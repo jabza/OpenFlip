@@ -19,7 +19,7 @@ struct phone {
     enum page page;
     enum call call;
     enum viewer camera;
-    int selection;              // Index for tool_at()
+    int selection;              // Index for tool_at(), or -1 for the first in the list
     bool closed, locked;
     bool emergency;             // The dialler in front of the lock
     bool trial, quick;
@@ -39,13 +39,14 @@ struct tool {
     enum { TOOL_APP, TOOL_WEB, TOOL_BROWSER, TOOL_CAMERA, TOOL_QR } kind;
     const struct web_tool *web;
 };
-// Tools in launcher order. Returns NULL past the end.
+// In no order that means something. Returns NULL past the end.
 const struct tool *tool_at(int index);
 int tool_count(void);
 int tool_find(const char *id);  // -1 if this build doesn't have it
 // Settings, Tools says which ones are in the list. The others still open when
 // something else asks for them.
-int tools_listed(int *out);     // Their places for tool_at(). out has room for TOOLS_MAX.
+int tools_listed(int *out);     // Their places for tool_at(), by name. out has room for TOOLS_MAX.
+int tools_by_name(int *out);    // All of them
 bool tool_listed(int index);
 bool tool_stays(int index);     // Phone, Messages and Settings can't be left out.
 void tool_list(int index, bool on);
