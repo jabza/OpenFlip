@@ -59,6 +59,7 @@ case "$*" in
     *--uim-change-provisioning*) sed "s/GW:   session doesn't exist/GW:   slot '2', application '2'/" \
         "$SIDE/card" > "$SIDE/card.new"; mv "$SIDE/card.new" "$SIDE/card" ;;
     *--dpm-open-port*) mkdir -p "$OPENFLIP_SYS/class/net/wwan0" ;;
+    *--dms-get-operating-mode) printf "[qrtr://0] Operating mode retrieved:\\n\\tMode: 'online'\\n\\tHW restricted: 'no'\\n" ;;
     *--dms-set-operating-mode=*) [ ! -e "$SIDE/loud" ] || exit 1 ;;
 esac
 """
@@ -123,7 +124,7 @@ class Script(unittest.TestCase):
     def test_modem_starts_silent_and_stops(self):
         self.run_step("modem-start")
         self.assertEqual((self.rproc / "state").read_text(), "start\n")
-        self.assertEqual(self.lines(), ["modprobe qcom_q6v5_mss", "qmicli --silent -d qrtr://0 --dms-noop",
+        self.assertEqual(self.lines(), ["modprobe qcom_q6v5_mss", "qmicli --silent -d qrtr://0 --dms-get-operating-mode",
                                         "qmicli --silent -d qrtr://0 --dms-set-operating-mode=low-power"])
         (self.rproc / "state").write_text("running\n")
         self.run_step("modem-stop")

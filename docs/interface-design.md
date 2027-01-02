@@ -58,6 +58,14 @@ Tools is one flat list of names. It always starts at the top, and the order is f
 - A new mail asks one thing after the other: to whom, the subject, the text. Then comes one page with all of it, where Send is already chosen. Leaving it in the middle keeps a draft.
 - Events of other calendars look like the phone's own in Calendar. Opened, they show first and change only on request, since others may see it.
 
+## Clock
+
+- One list has the timer first and the alarms below it, in the order of the day. New is always a new alarm.
+- While the timer runs, its row counts down and says when it rings. Centre opens it, and Centre again starts or pauses it.
+- On an alarm, Centre switches it on or off, and Change is the left softkey.
+
+![Clock with no alarms in Matrix, with the timer running above three alarms in One Bit, and the timer in Minimal](images/clock.png)
+
 ## Calls
 
 A call covers everything, also with the phone closed or locked. The page below is as it was afterwards.

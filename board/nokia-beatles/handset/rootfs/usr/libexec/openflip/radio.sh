@@ -51,7 +51,7 @@ find_port() {
     n=0
     while [ $n -lt "$tries" ]; do
         for port in "-d qrtr://0" "-pd qrtr://0"; do
-            if qmi --dms-noop >/dev/null 2>&1; then return 0; fi
+            if began=$(qmi --dms-get-operating-mode 2>/dev/null); then return 0; fi
         done
         sleep 1
         n=$((n + 1))
@@ -72,6 +72,8 @@ modem_start() {
     # ModemManager is asked to use the network, and fails if it won't.
     find_port || fail "the modem does not answer"
     qmi --dms-set-operating-mode=low-power >/dev/null || fail "the transmitter does not turn off"
+    # What the firmware does by itself before that. See docs/radio-bringup.md, test 4.
+    echo "radio: the modem began in mode $(echo "$began" | sed -n "s/.*Mode: '\(.*\)'.*/\1/p")" >&2
 }
 
 modem_stop() {

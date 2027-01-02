@@ -318,10 +318,6 @@ msgstr "Weckton"
 msgid "Alarm volume"
 msgstr "Wecker"
 
-#: tools/alarms.c
-msgid "Alarms"
-msgstr "Wecker"
-
 #: tools/calendar.c tools/mail-page.c
 msgid "All day"
 msgstr "Ganztägig"
@@ -776,6 +772,10 @@ msgstr "Daten löschen"
 #: web/app.c
 msgid "Clear browsing data?"
 msgstr "Browserdaten löschen?"
+
+#: tools/alarms.c
+msgid "Clock"
+msgstr "Uhr"
 
 #: home.c
 msgid "Clock not set"
@@ -2217,7 +2217,7 @@ msgctxt "light"
 msgid "On"
 msgstr "An"
 
-#: notices.c os.c settings-ui.c tools/calendar.c tools/contacts.c tools/gallery.c tools/mail-accounts.c tools/mail.c tools/messages.c tools/pdf.c tools/recents.c tools/tickets.c web/app.c
+#: notices.c os.c settings-ui.c tools/alarms.c tools/calendar.c tools/contacts.c tools/gallery.c tools/mail-accounts.c tools/mail.c tools/messages.c tools/pdf.c tools/recents.c tools/tickets.c web/app.c
 msgid "Open"
 msgstr "Öffnen"
 
