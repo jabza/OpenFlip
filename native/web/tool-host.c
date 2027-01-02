@@ -1116,9 +1116,11 @@ static gboolean deny_notification(WebKitWebView *view, WebKitNotification *notif
 static WebKitWebContext *new_context(void)
 {
     g_autoptr(WebKitMemoryPressureSettings) memory = webkit_memory_pressure_settings_new();
-    webkit_memory_pressure_settings_set_memory_limit(memory, 200);
-    webkit_memory_pressure_settings_set_conservative_threshold(memory, 0.45);
-    webkit_memory_pressure_settings_set_strict_threshold(memory, 0.65);
+    // What is in compressed memory doesn't count here. Tidying up costs time, and
+    // the page then decodes its pictures again, so it starts late.
+    webkit_memory_pressure_settings_set_memory_limit(memory, 280);
+    webkit_memory_pressure_settings_set_conservative_threshold(memory, 0.5);
+    webkit_memory_pressure_settings_set_strict_threshold(memory, 0.75);
     webkit_memory_pressure_settings_set_kill_threshold(memory, 1.0);
     WebKitWebContext *context = g_object_new(WEBKIT_TYPE_WEB_CONTEXT, "memory-pressure-settings", memory, NULL);
     webkit_web_context_set_cache_model(context, WEBKIT_CACHE_MODEL_DOCUMENT_BROWSER);
@@ -1151,6 +1153,7 @@ static bool service_environment(void)
     struct __user_cap_header_struct header = { .version = _LINUX_CAPABILITY_VERSION_3 };
     struct __user_cap_data_struct caps[_LINUX_CAPABILITY_U32S_3];
     struct rlimit no_core = { 0, 0 };
+    webkit_memory_pressure_settings_set_poll_interval(memory, 10);
     if (getresuid(&uid, &euid, &suid) || !uid || uid != euid || uid != suid ||
         getresgid(&gid, &egid, &sgid) || !gid || gid != egid || gid != sgid ||
         syscall(SYS_capget, &header, caps) || setrlimit(RLIMIT_CORE, &no_core) ||
