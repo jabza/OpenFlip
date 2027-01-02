@@ -80,6 +80,10 @@ case "$(cat /proc/cmdline)" in
     bus FactoryReset; sleep 20 ;;
 *test.do=mark*)
     say firmware "$(cat /var/lib/openflip/firmware/x 2>/dev/null)" ;;
+*test.do=dark*)
+    say lit "$(cat /sys/class/drm/card*-*/dpms)"
+    sleep 30
+    say dark "$(cat /sys/class/drm/card*-*/dpms)" ;;
 esac
 sync
 echo TEST_DONE
@@ -206,7 +210,7 @@ def main():
         record(phone)
         picture = Path(scratch) / 'screen.ppm'
         try:
-            first = start(phone, picture=picture)
+            first = start(phone, 'test.do=dark', picture=picture)
             check(first.get('done') and first.get('off'), 'the first start did not finish\n' + first['text'][-6000:])
             check(first['state'] == 'grown' and first['slot'] == 'a', first['text'])
             for name in ('openflip-health.target', 'openflip.service', 'openflip-device.service', 'openflip-phone.service',
@@ -215,6 +219,7 @@ def main():
             check(not first['failed'].strip() and first['system'] in ('running', 'starting'), f"{first['system']}: {first['failed']}")
             check(re.fullmatch('[0-9a-f]{32}', first['id']) and first['id'] in first['journal'], first['id'])
             check(first['swap'] == '1' and 'error' not in first['device'].lower(), first['device'])
+            check((first['lit'], first['dark']) == ('On', 'Off'), f"the screen is {first['lit']}, after 30 seconds {first['dark']}")
             check(not first['sockets'].strip(), f"something listens on the network: {first['sockets']}")
             second = start(phone, 'test.do=crash')
             check(second.get('done') and second['id'] == first['id'] and second['state'] == 'ok', second['text'][-3000:])

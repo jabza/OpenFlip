@@ -28,6 +28,10 @@ enum { HANDSET_SERVICES = 5 };
 enum handset_key handset_poll_with_peers(int timeout_ms, int web, const struct pollfd *services, int count);
 /* A complete 240 x 320 RGB565 frame, or NULL to clear the inner screen. */
 int handset_draw(const uint16_t *pixels);
+/* Black, and the panel and its light off. The key light and sleep follow
+ * that. The next handset_draw() lights it again, also one of NULL, which the
+ * cover needs: both panels share one light and the inner one has to run. */
+int handset_off(void);
 void handset_close(void);
 int handset_self_test(void);
 

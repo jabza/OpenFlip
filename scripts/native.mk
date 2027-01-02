@@ -25,6 +25,10 @@ SRC += native/probe/voltage.c
 FLAGS += -DOPENFLIP_WEB_RAM
 $(OBJ)/probe/voltage.o: | $(OBJ)/probe
 endif
+# The kernel's own cover driver. Without it the shell uses the lab kernel's debugfs.
+ifeq ($(COVER_DRIVER),1)
+FLAGS += -DOPENFLIP_COVER_DRIVER=1
+endif
 ifeq ($(WIFI_SETUP),1)
 SRC += native/wifi-setup.c native/wifi-scan.c native/wifi-join.c
 SRC += native/qr/camera.c native/qr/decoder.c

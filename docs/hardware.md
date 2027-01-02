@@ -8,14 +8,18 @@ tried it on the phone. Change a row only with the date and commit of the test.
 
 | Part | Lab kernel | Handset image | More |
 | --- | --- | --- | --- |
-| Main screen, keypad, lid, cover screen | Phone | Computer | [Cover driver](cover-driver.md) |
-| USB cable, serial port | Phone | Computer | [RAM boot](ram-boot.md) |
-| eMMC, partitions | Phone, read-only | Computer | [Start](boot.md) |
-| Battery voltage, charging | Phone | Computer | [Gauge](battery-gauge.md) |
-| Battery percent | | Computer | [Gauge](battery-gauge.md) |
-| Wi-Fi | Phone, WPA2 | Computer, also WPA3 and hotspot | [Connections](connectivity.md) |
-| Camera, QR codes | Phone | Computer, with automatic exposure | [QR reader](../native/qr/README.md) |
-| Screen and key lights, torch, vibrator | | Computer | [Device service](device-service.md) |
+| Starts, all services run | | Phone ¹, in 10 seconds | [Image](image.md) |
+| Main screen, keypad, lid | Phone | Phone ¹ | |
+| Cover screen | Phone | Computer. Dark in ¹ ² | [Cover driver](cover-driver.md) |
+| USB cable, serial port | Phone | Phone ¹, but it stopped after some minutes ² | [RAM boot](ram-boot.md) |
+| eMMC, partitions | Phone, read-only | Phone ¹, read-only | [Start](boot.md) |
+| Battery voltage and percent | Phone, voltage | Phone ¹: 98 percent at 4.35 V. Nobody has compared the percentage yet | [Gauge](battery-gauge.md) |
+| Charging | Phone | Computer | [Gauge](battery-gauge.md) |
+| Wi-Fi | Phone, WPA2 | Phone ¹, WPA2. The first start after power-on heard no network ². WPA3 and hotspot: computer | [Connections](connectivity.md) |
+| Camera | Phone | Phone ¹: 3 to 4.5 pictures a second, sheared and dark ² | [Speed](speed.md) |
+| QR codes | Phone | Computer | [QR reader](../native/qr/README.md) |
+| Key lights, brightness | | Phone ¹. They stayed on when the screen went dark ² | [Device service](device-service.md) |
+| Torch, vibrator | | Computer. The torch failed to start in ¹ ² | [Device service](device-service.md) |
 | Sleep, wake by lid, key, alarm, call | | Computer | [Battery life](power.md) |
 | Loudspeaker, earpiece, headphones, microphone | | Computer | [Sound](handset-audio.md) |
 | Modem, calls, texts, mobile data | | Computer | [Radio](radio-bringup.md) |
@@ -26,6 +30,14 @@ tried it on the phone. Change a row only with the date and commit of the test.
 | Graphics chip | | Built, the browser uses it after a check. Not run on a phone yet | [Adreno 304](../board/nokia-beatles/gpu/README.md) |
 | Video decoder | | Built, switched off | [Video decoder](video-decoder.md) |
 | FM radio, second SIM | | No | |
+
+¹ Two RAM tests on 2 January 2027 with commit `5bc282a`, without a browser and with the
+modem off.
+
+² Changed since, and not seen on the phone yet: the shell knows the cover driver, an
+idle screen and its lights go off, USB gets a faster bus and survives a failed transfer
+(patches `0107` and `0108`), the torch gets its clock (`0105`), the Wi-Fi processor keeps
+its power through its first start (`0403`), and the camera sends and shows pictures faster.
 
 ## The first tests of the image
 
@@ -59,7 +71,8 @@ two minutes after the transfer. Step 2 can follow in the same ten minutes.
 
 | Do this | It passes if |
 | --- | --- |
-| Look at the keys while the screen is lit, best in the dark | The key light is on, and goes off with the screen |
+| Look at the keys while the screen is lit, best in the dark | The key light is on |
+| Touch nothing for 30 seconds on the home screen | Screen, its light and the key light go off. A key brings all of it back |
 | Press each key once in **Tools > Key test**, or watch the shell react | None is missed or wrong |
 | Close the phone, press a volume key, open it | The cover shows the time, goes dark, and the main screen comes back |
 | `openflip-device set torch on`, then `off` | The light at the camera |
@@ -85,7 +98,9 @@ gone without it, so look at the journal afterwards.
 | --- | --- |
 | Settings, Wi-Fi, on, choose the home network, type the password | Online within 30 seconds, and the clock is right |
 | The same in a network that only allows WPA3 | Online. This is the least certain one |
-| Off and on again | Online by itself |
+| Off and on again, also within a second | Online by itself |
+| `dmesg \| grep -i 'cold boot'` after the first start | `cold boot complete`. With `expected cold boot completion` the processor is started once more by itself |
+| `date` half a minute after going online | Right to the second |
 
 ### 5. Modem and sound
 

@@ -7,7 +7,8 @@
  *
  * The pinned tree has no symbol table, so existing nodes are named by path
  * and by phandle: 0x12 rpmpd_opp_nom, 0x14 clock controller, 0x27
- * TLMM. tests/power-dt.py checks these in the merged tree.
+ * TLMM, 0xa0 memory bus, 0xa1 peripheral bus. tests/power-dt.py checks these in
+ * the merged tree.
  */
 / {
 	/* The gauge calibrates each reading with the PMIC's own references.
@@ -160,6 +161,14 @@
 		target-path = "/cpu-opp-table/opp-533333202";
 		__overlay__ {
 			required-opps = <0x12>;
+		};
+	};
+
+	/* USB reads and writes memory by itself. See patch 0107. */
+	fragment@11 {
+		target-path = "/soc@0/usb@78d9000";
+		__overlay__ {
+			interconnects = <0xa1 5>, <0xa0 6>;	/* MAS_USB_HS, SLV_EBI */
 		};
 	};
 };

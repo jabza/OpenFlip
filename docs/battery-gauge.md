@@ -1,7 +1,8 @@
 # TA-1168 battery gauge
 
 The [handset kernel](#the-percentage-in-the-handset-kernel) computes a percentage
-from voltage. It has not run on the phone yet. The RAM test kernels further down
+from voltage. On the phone it has shown a percentage, which nobody has compared
+with anything yet. The RAM test kernels further down
 show none: the PM8916 driver of Linux 6.18 supplies voltage only, and the percentage
 of the old 6.12.1-msm8916 build came from a downstream software model.
 

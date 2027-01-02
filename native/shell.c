@@ -381,6 +381,14 @@ static struct update_client *updates;
 static void ask_update(enum update_request request) { update_client_send(updates, request); }
 #endif
 
+// The cover needs the inner panel to run, black. Without a cover that is off again.
+static int wake_cover(unsigned *state)
+{
+    if (handset_draw(NULL)) return -1;
+    *state = cover_open();
+    return *state ? handset_off() : 0;
+}
+
 // A lasting session is the installed phone: no time limit, no test marks on the
 // screens, and USB is left alone. A trial is a test that Home can end.
 static int session(bool trial, bool quick, bool lasting, const char *socket_path)
@@ -479,8 +487,7 @@ static int session(bool trial, bool quick, bool lasting, const char *socket_path
         if (s.closed && (arrived || os_urgent(&s))) {
             // A message, or until a call or an alarm is over.
             if (!cover_ready) {
-                if (handset_draw(NULL)) { result = 1; break; }
-                cover_state = cover_open();
+                if (wake_cover(&cover_state)) { result = 1; break; }
                 cover_ready = !cover_state;
                 next_frame = 0;
             }
@@ -521,12 +528,11 @@ static int session(bool trial, bool quick, bool lasting, const char *socket_path
             next_frame = 0;
         }
         if (cover_until && now >= cover_until) {
-            if (cover_draw(NULL)) {
-                cover_close();
-                cover_ready = false;
-            }
+            cover_state = cover_draw(NULL) ? 3 : 2;
+            cover_close();
+            cover_ready = false;
             cover_until = 0;
-            cover_state = cover_ready ? 2 : 3;
+            if (handset_off()) { result = 1; break; }
         }
         // The inner screen goes dark when nobody presses a key. A viewfinder and
         // a page that plays keep it on.
@@ -536,7 +542,7 @@ static int session(bool trial, bool quick, bool lasting, const char *socket_path
 #endif
         if (busy) last_key = now;
         if (!asleep && now - last_key >= setting(SET_screen_off) * 1000LL) {
-            if (handset_draw(NULL)) { result = 1; break; }
+            if (handset_off()) { result = 1; break; }
             asleep = true;
         } else if (asleep && busy) {
             asleep = false;
@@ -548,9 +554,6 @@ static int session(bool trial, bool quick, bool lasting, const char *socket_path
         if (!lit && awake >= 0) {
             close(awake);
             awake = -1;
-        } else if (lit && awake < 0 && os_hardware.connected && now >= next_hold) {
-            awake = device_inhibit(os_device, "screen");
-            next_hold = now + 5000;
         }
         bool visible = !asleep && (!s.closed || (cover_ready && cover_until));
 #ifdef OPENFLIP_WIFI
@@ -602,6 +605,7 @@ static int session(bool trial, bool quick, bool lasting, const char *socket_path
                     cover_state = 4;
                     cover_until = 0;
                     next_report = 0;
+                    if (handset_off()) { result = 1; break; }
                     continue;
                 }
                 // Count the wake interval from the first completed draw,
@@ -632,6 +636,11 @@ static int session(bool trial, bool quick, bool lasting, const char *socket_path
 #endif
             else if (s.page == SPLASH) next_frame = start + splash_next;
             else next_frame = os_next(&s, now); // Otherwise input or data changes redraw.
+        }
+        // After the picture: the service then looks whether the keys need light.
+        if (lit && awake < 0 && os_hardware.connected && now >= next_hold) {
+            awake = device_inhibit(os_device, "screen");
+            next_hold = now + 5000;
         }
         if (now >= next_report) {
             if (serial < 0 && !lasting) serial = open_monitor();
@@ -738,7 +747,7 @@ static int session(bool trial, bool quick, bool lasting, const char *socket_path
         if (key == HS_NONE) {
             if (web.fd < 0) continue;
             enum web_change change = web_read(monotonic_ms());
-            if (change == WEB_PAGE) {
+            if (change == WEB_PAGE && !asleep && !s.closed) {
                 if (handset_draw(pixels)) { result = 1; break; }
 #ifdef OPENFLIP_WEB_RAM
                 ++wiki_frames;
@@ -794,8 +803,7 @@ static int session(bool trial, bool quick, bool lasting, const char *socket_path
         }
         if (s.closed && (key == HS_CLOSED || key == HS_VOLUME_UP || key == HS_VOLUME_DOWN)) {
             if (!cover_ready) {
-                if (handset_draw(NULL)) { result = 1; break; }
-                cover_state = cover_open();
+                if (wake_cover(&cover_state)) { result = 1; break; }
                 cover_ready = !cover_state;
             }
             if (cover_ready) {

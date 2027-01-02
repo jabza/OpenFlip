@@ -44,9 +44,9 @@ static struct unit {
     const char *name;
     void (*tell)(struct device *, int link);
     char *path, job[96];
-    bool want, up;
+    bool want, up, second; /* second: one more start was asked for by itself */
     unsigned crashes;
-    uint64_t first_crash;
+    uint64_t first_crash, asked;
     sd_event_source *again;
 } units[DEVICE_RADIOS] = {
     [DEVICE_WIFI] = {.name = "openflip-wifi.service", .tell = wifi_unit},
@@ -86,6 +86,7 @@ static int job_queued(sd_bus_message *m, void *data, sd_bus_error *error)
 static void request(struct unit *u, bool start)
 {
     u->job[0] = 0;
+    if (start) sd_event_now(self->event, CLOCK_BOOTTIME, &u->asked);
     int r = sd_bus_call_method_async(self->bus, NULL, SYSTEMD, SYSTEMD_PATH, SYSTEMD_MANAGER,
                                      start ? "StartUnit" : "StopUnit", start ? job_queued : NULL, u,
                                      "ss", u->name, "replace");
@@ -131,6 +132,19 @@ static void unit_lost(struct unit *u)
     if (u->crashes++ < 3) after(&u->again, 10 * SECOND, start_again, u);
 }
 
+/* Turned on while its processor was still going down, systemd takes the
+ * interface that is about to vanish for the new one, and gives the start up
+ * when it has gone. Then a second start waits for the right one. A failure
+ * that took longer is a real one. */
+static bool start_soon(struct unit *u, const char *result)
+{
+    uint64_t now = 0;
+    sd_event_now(self->event, CLOCK_BOOTTIME, &now);
+    if (u->second || strcmp(result, "dependency") || now - u->asked > 15 * SECOND) return false;
+    u->second = true;
+    return after(&u->again, 2 * SECOND, start_again, u) >= 0;
+}
+
 static int job_removed(sd_bus_message *m, void *data, sd_bus_error *error)
 {
     (void)data; (void)error;
@@ -143,7 +157,7 @@ static int job_removed(sd_bus_message *m, void *data, sd_bus_error *error)
         u->job[0] = 0;
         if (!u->want) continue;
         if (!strcmp(result, "done")) unit_up(u);
-        else if (strcmp(result, "canceled")) {
+        else if (strcmp(result, "canceled") && !start_soon(u, result)) {
             u->up = false;
             u->tell(self, DEVICE_FAILED);
         }
@@ -185,7 +199,7 @@ static void apply(bool first)
         if (want == u->want && !first) continue;
         changed[i] = true;
         u->want = want;
-        u->up = false;
+        u->up = u->second = false;
         u->crashes = 0;
         cancel(&u->again);
         u->tell(self, want ? DEVICE_STARTING : DEVICE_OFF);
@@ -212,6 +226,7 @@ int radio_set(struct device *d, const char *radio, bool on)
     apply(false);
     if (retry) { /* asking once more is how the owner retries a failed one */
         u->crashes = 0;
+        u->second = false;
         cancel(&u->again);
         u->tell(d, DEVICE_STARTING);
         request(u, true);
