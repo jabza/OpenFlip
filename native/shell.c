@@ -43,7 +43,7 @@ enum { TEST_SECONDS = 300, QUICK_SECONDS = 45, TRIAL_REMAINING = 999, REPORT_MAX
 static struct scanner qr_tool, wifi_code;
 // The centre key freezes the visible view in RAM only. Release the sensor
 // during review and erase this copy on Back, a lid close or an interruption.
-enum { CAMERA_TOP = 28, CAMERA_HEIGHT = 256 };
+enum { CAMERA_TOP = UI_TOP, CAMERA_HEIGHT = UI_BOTTOM - UI_TOP };
 static struct {
     struct qr_camera *source;
     enum { CAMERA_IDLE, CAMERA_OPENING, CAMERA_LIVE, CAMERA_REVIEW, CAMERA_ERROR } state;

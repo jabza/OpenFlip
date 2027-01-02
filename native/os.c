@@ -518,7 +518,7 @@ static void draw_page(const struct phone *s, int64_t now)
         break;
     case TOOL:
         ui_keys("Back", s->camera == VIEW_LIVE ? NULL : "Scan again", NULL);
-        if (s->camera == VIEW_LIVE) ui_viewfinder();
+        if (s->camera == VIEW_LIVE) ui_empty(UI_ICON_CAMERA, "Opening camera", NULL);
         else if (os_draw_scanner) os_draw_scanner();
         else ui_empty(t->icon, "Camera unavailable", NULL);
         break;

@@ -39,6 +39,8 @@ Tools is one flat list of names. It always starts at the top, and the order is f
 
 A QR code is as wide as the screen and covers the status bar, since a small one is hard to read for another phone (`ui_qr`). Two lines fit below it, such as the name and the password of the hotspot. What needs more words goes on the page before.
 
+The camera that reads one fills the page between the bars, as in the Camera tool, without a frame. A code is read anywhere in the picture, so there is no spot to aim at.
+
 ## Lists
 
 - Rows are words. An icon stands before them only where it says something that the words don't, such as which way a call went.
