@@ -67,10 +67,27 @@ bool lights_dark(struct device *d)
     return *backlight && (get(d, backlight, "bl_power") > 0 || !get(d, backlight, "brightness"));
 }
 
+/* The processor's lowest speed. Left to itself it idles at 100 MHz and needs
+ * about a tenth of a second to notice that a key was pressed. Up to 998 MHz
+ * the chip runs at one voltage, so the slow steps save little. With the screen
+ * dark nobody waits, and the slow memory that goes with them does save.
+ * The step is called 799999, so a rounder number would mean the next one. */
+static int set_floor(struct device *d, const char *path, const char *name, void *data)
+{
+    (void)data;
+    char file[600];
+    if (strncmp(name, "policy", 6)) return 0;
+    snprintf(file, sizeof file, "%s/cpuinfo_min_freq", path);
+    int low = attr_int(d, file, 0);
+    if (low > 0) set(d, path, "scaling_min_freq", dark ? low : 790000);
+    return 0;
+}
+
 /* The keypad is lit only together with the screen. Its switch stays as set. */
 static void follow_screen(struct device *d)
 {
     dark = lights_dark(d);
+    class_each(d, "devices/system/cpu/cpufreq", set_floor, NULL);
     if (*keypad) set(d, keypad, "brightness", keypad_wanted && !dark ? top(d, keypad) : 0);
 }
 
@@ -218,6 +235,7 @@ void lights_refresh(struct device *d)
     *backlight = *keypad = *torch = 0;
     class_each(d, "class/backlight", find_backlight, NULL);
     class_each(d, "class/leds", find_led, NULL);
+    follow_screen(d);
 
     if (!*backlight) state_int(d, "brightness", DEVICE_UNKNOWN);
     else if (strcmp(backlight, old_backlight)) {
