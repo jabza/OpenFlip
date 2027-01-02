@@ -34,6 +34,7 @@
 #include "home.h"
 #include "lang.h"
 #include "tools/places.h"
+#include "tools/trains.h"
 
 enum { TEST_SECONDS = 300, QUICK_SECONDS = 45, TRIAL_REMAINING = 999, REPORT_MAX = 999999 };
 #include "web/app.h"
@@ -568,6 +569,9 @@ static int session(bool trial, bool quick, bool lasting, const char *socket_path
 #ifdef OPENFLIP_WIFI
         busy |= wifi_code_open(&s);
 #endif
+        bool bright = !asleep && os_bright(&s, now);
+        busy |= bright;
+        hardware_bright(bright);
         if (busy) last_key = now;
         if (!asleep && now - last_key >= setting(SET_screen_off) * 1000LL) {
             if (handset_off()) { result = 1; break; }
@@ -888,6 +892,9 @@ static int session(bool trial, bool quick, bool lasting, const char *socket_path
 }
 
 #define CHECK(expr) do { if (!(expr)) { fprintf(stderr, "Shell test failed: %s\n", #expr); exit(1); } } while (0)
+// Only the test program has these, and it runs this too.
+void fake_mail_start(void) __attribute__((weak));
+void fake_mail_empty(void) __attribute__((weak));
 // Plays the host on a real socket: what does it get, and what does it cause?
 static int web_peer = -1;
 static const char *web_got(void)
@@ -1244,6 +1251,33 @@ static void check_web(void)
         close(web_peer);
     }
 
+    // A journey from the phone's own form is an address for the ticket site.
+    trains_forget();
+    s = (struct phone){ .page = TOOLS, .selection = tool_find("trains") };
+    CHECK(KEY(HS_OK) && s.page == APP && KEY(HS_DIGIT_5) && KEY(HS_DIGIT_3) && KEY(HS_DIGIT_3) && KEY(HS_DIGIT_3) && KEY(HS_DIGIT_7) && KEY(HS_OK));
+    CHECK(KEY(HS_DIGIT_9) && KEY(HS_DIGIT_7) && KEY(HS_DIGIT_5) && KEY(HS_OK) && KEY(HS_OK) && !TICK(1) && web.fd >= 0);
+    ACCEPT();
+    CHECK(web_met("trains") && web_say("r", now) == WEB_SAME && *web_got() == 'v' && *web_got() == 'z');
+    const char *results = web_got();
+    CHECK(!strncmp(results, "ohttps://ticket.southernrailway.com/journeys-list/YRK/LDS/2027-01-01T", 69) && !strcmp(results + 76, "//1//"));
+    web_say("p100", now);
+    CHECK(web_paint(1, WEB_PAGE_H, now) == WEB_SCREEN && !*web_got());
+    // An empty field for an address by email starts with the last one. Writing there at once replaces it.
+    store_save("email", "ann@example.org", 15);
+    CHECK(web_say("em 40 60 0 0\n", now += 5000) == WEB_SCREEN && !*web_got() && KEY(HS_OK) && !strcmp(web_got(), "tann@example.org"));
+    CHECK(KEY(HS_RIGHT_SOFT) && !strcmp(web_got(), "t\b") && KEY(HS_OK) && !strcmp(web_got(), "t\n"));
+    CHECK(store_load("email", said, sizeof said) == 14 && !memcmp(said, "ann@example.or", 14));
+    CHECK(web_say("e", now) == WEB_SCREEN && web_say("em 40 60 0 0\n", now += 5000) == WEB_SCREEN && KEY(HS_HOLD_5) && !strcmp(web_got(), "t5"));
+    // Before the first one it's the one in Mail.
+    store_save("email", "", 0);
+    if (fake_mail_start) {
+        fake_mail_start();
+        CHECK(web_say("e", now) == WEB_SCREEN && web_say("em 40 60 0 0\n", now += 5000) == WEB_SCREEN && KEY(HS_OK) && !strcmp(web_got(), "talex@example.com"));
+        fake_mail_empty();
+    }
+    web_stop();
+    close(web_peer);
+
     // In Browser a page says its title, and its address for a password. Only a
     // site that may know the place hears of it.
     char site[40];
@@ -1261,6 +1295,15 @@ static void check_web(void)
     CHECK(!strcmp(web_app_heading(site), "Your Bank") && web_paint(1, WEB_PAGE_H, now) == WEB_SCREEN);
     CHECK(web_say("es 40 60 0 0\n", now) == WEB_SCREEN && !strcmp(web_app_heading(site), "login.example.org"));
     CHECK(web_say("e", now) == WEB_SCREEN && !strcmp(web_app_heading(site), "Your Bank"));
+    // A page here can open a field for an address by itself after any OK. It gets none, and none is kept.
+    store_save("email", "ann@example.org", 15);
+    if (fake_mail_start) fake_mail_start();
+    CHECK(!KEY(HS_OK) && *web_got() == HS_OK && web_say("em 40 60 0 0\n", now += 300) == WEB_SCREEN && !*web_got());
+    store_save("email", "", 0);
+    CHECK(web_say("e", now) == WEB_SCREEN && !KEY(HS_OK) && *web_got() == HS_OK && web_say("em 40 60 0 0\n", now += 300) == WEB_SCREEN && !*web_got());
+    CHECK(web_say("em 40 60 15 0\nann@example.org", now) == WEB_SCREEN && KEY(HS_OK) && !strcmp(web_got(), "t\n"));
+    CHECK(web_say("e", now) == WEB_SCREEN && store_load("email", said, sizeof said) == 0);
+    if (fake_mail_empty) fake_mail_empty();
     CHECK(os_next(&s, now += 30000) && !*web_got());
     CHECK(web_say("qp", now) == WEB_SCREEN && KEY(HS_LEFT_SOFT) && !strcmp(web_got(), "a-1"));
     CHECK(os_next(&s, now += 30000) && !*web_got());

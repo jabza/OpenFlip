@@ -62,6 +62,24 @@
     ]
   },
   {
+    "id": "trains",
+    "name": "Trains",
+    "symbol": "train",
+    "url": "https://ticket.southernrailway.com/search",
+    "origins": ["https://ticket.southernrailway.com", "https://checkout.paypal.com", "https://www.paypal.com"],
+    "plain": "https://ticket.southernrailway.com/",
+    "zoom": 75,
+    "actions": [
+      {
+        "shape": "field", "ask": "train", "label": "Where to",
+        "url": "https://ticket.southernrailway.com/journeys-list/{origin}/{destination}/{when}//{who}",
+        "back": "https://ticket.southernrailway.com/journeys-list/{origin}/{destination}/{when}/{back}/{who}"
+      },
+      { "ask": "tickets", "label": "Tickets" },
+      { "label": "Your account", "url": "https://ticket.southernrailway.com/account/etickets" }
+    ]
+  },
+  {
     "id": "claude",
     "name": "Claude",
     "symbol": "assistant",

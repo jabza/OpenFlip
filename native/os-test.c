@@ -1285,6 +1285,7 @@ void os_test(bool frames)
     spotify_test();
     if (media_test) media_test();
     cellular_test();
+    trains_test();
     zone_hint_test();
     words_test();
     predict();

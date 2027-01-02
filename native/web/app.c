@@ -6,10 +6,12 @@
 #include "../hardware.h"
 #include "../find/find.h"
 #include "../lang.h"
+#include "../mail/mail.h"
 #include "../os.h"
 #include "../platform.h"
 #include "../text.h"
 #include "../tools/lookup.h"
+#include "../tools/trains.h"
 #include "../ui.h"
 #include <math.h>
 #include <stdlib.h>
@@ -423,7 +425,7 @@ static void words_keep(const char *text)
 
 // The start screen: the field, then the owner's own rows, then the tool's others.
 // Browser lists its bookmarks there and offers the page that is still open.
-enum item_kind { ITEM_ACTION, ITEM_RESUME, ITEM_BOOKMARK, ITEM_SPOT, ITEM_WORDS };
+enum item_kind { ITEM_ACTION, ITEM_RESUME, ITEM_BOOKMARK, ITEM_SPOT, ITEM_WORDS, ITEM_TRAIN };
 struct item { enum item_kind what; const struct web_action *action; int index; };
 static struct item items[BOOKMARKS + 12];
 static int item_count;
@@ -457,6 +459,8 @@ static void items_build(void)
         if (a->ask == WEB_ARTICLE || a->ask == WEB_WORDS)
             for (int i = 0, n = 0; i < COUNT(words) && n < LAST_WORDS; ++i)
                 if (!strcmp(words[i].tool, tool->id)) item_add(ITEM_WORDS, a, i), ++n;
+        if (a->ask == WEB_TRAIN)
+            for (int i = 0; i < JOURNEYS; ++i) if (trains_last(i)) item_add(ITEM_TRAIN, a, i);
     }
     if (direct()) item_add(ITEM_ACTION, tool->actions, 0);
 }
@@ -468,7 +472,7 @@ static int front_start(void)
 {
     items_build();
     for (int i = 0; tool && i < item_count; ++i)
-        if (items[i].what == ITEM_RESUME || (items[i].action == &login_action && locked()) || items[i].what == ITEM_WORDS || (items[i].what == ITEM_SPOT && spot_at(items[i].index))) return i;
+        if (items[i].what == ITEM_RESUME || (items[i].action == &login_action && locked()) || items[i].what == ITEM_WORDS || items[i].what == ITEM_TRAIN || (items[i].what == ITEM_SPOT && spot_at(items[i].index))) return i;
     return 0;
 }
 
@@ -486,6 +490,7 @@ static void front_row(int i, struct ui_row *out, void *ctx)
         break;
     case ITEM_BOOKMARK: out->text = bookmarks[item.index].title; break;
     case ITEM_WORDS: out->text = words[item.index].text; break;
+    case ITEM_TRAIN: out->text = trains_last(item.index); break;
     case ITEM_SPOT:
         if (item.index >= SPOT_LAST) { out->text = s->name; break; }
         out->text = item.index == SPOT_HOME ? T("Home|place") : T("Work|place");
@@ -537,7 +542,7 @@ static const struct spot *start_here(const struct web_action *a)
 static const char *action_url(const struct web_action *a, const char *text, const struct spot *to, const struct spot *begin)
 {
     static char address[WEB_URL_MAX], login[WEB_URL_MAX];
-    struct address_fill with = { lang_code(), text, begin ? begin : start_here(a), to };
+    struct address_fill with = { lang_code(), text, begin ? begin : start_here(a), to, NULL };
     here.used = with.here && !begin;
     const char *go = a != &login_action && address_fill(address, sizeof address, here.used && a->here ? a->here : a->url, &with) ? address : tool->url;
     return (a == &login_action || (a->account && signed_out())) && address_login(login, sizeof login, tool->login, go) ? login : go;
@@ -639,7 +644,7 @@ static void trip_draw(void)
     if (on) ui_select(UI_PAD - 6, y, UI_W - 2*UI_PAD + 12, GO_H);
     else ui_box(UI_PAD - 6, y, UI_W - 2*UI_PAD + 12, GO_H, UI_LINE);
     ui_text(UI_PAD, y + (GO_H - ui_height(UI_BODY)) / 2, UI_W - 2*UI_PAD, UI_CENTRE, UI_BODY, on ? UI_ON_SELECT : UI_INK, T(trip.action->go));
-    ui_keys("Back", on ? "Open" : "Change", from ? "Swap" : NULL);
+    ui_keys("Back", on ? "Open" : "Change", from ? "Swap|stations" : NULL);
 }
 
 static const struct web_action *ways[6];
@@ -706,6 +711,17 @@ static void words_chosen(const char *these)
     action_go(a, go, NULL, NULL);
 }
 
+static void train_chosen(const struct journey *j)
+{
+    static char address[WEB_URL_MAX];
+    const struct web_action *a = tool->actions;
+    while (a->ask != WEB_TRAIN) ++a;
+    struct address_fill with = { .language = lang_code(), .journey = j };
+    page_open(address_fill(address, sizeof address, j->back ? a->back : a->url, &with) ? address : tool->url);
+    opened = -1;
+    app_go(&web_app);
+}
+
 static void entry_open(const struct web_action *a)
 {
     over = ENTRY;
@@ -722,6 +738,8 @@ static void action_open(const struct web_action *a, enum handset_key first)
     case WEB_ARTICLE: lookup_article(a->label, first, words_chosen); break;
     case WEB_PLACE: lookup_place(a->label, first, spot_chosen); break;
     case WEB_NEAR: lookup_near(spot_chosen); break;
+    case WEB_TRAIN: trains_ask(first, train_chosen); break;
+    case WEB_TICKETS: app_go(&tickets_app); break;
     default:
         over = NOTHING;
         if ((painted || loading) && opened == action_index(a)) on_page = true; // as it was left
@@ -748,6 +766,7 @@ static void choose(struct item item)
         else own_ask(item.index, HS_NONE);
         break;
     }
+    case ITEM_TRAIN: trains_again(item.index, train_chosen); break;
     case ITEM_WORDS: {
         char again[sizeof words->text];
         COPY(again, words[item.index].text);
@@ -879,6 +898,26 @@ static void entry_draw(void)
     ui_keys("Back", entry->once ? "Open" : "Search", "Delete");
 }
 
+// The address the owner last gave a web tool. An empty field for one starts with it there, and with the one of their
+// first account in Mail before they gave any. Never in Browser: any page can move on to a field of its own when OK is
+// pressed somewhere else, and would learn who they are.
+struct email { char at[MAIL_ADDRESS]; };
+
+static struct email email_last(void)
+{
+    struct email e = { "" };
+    int n = store_load("email", e.at, sizeof e.at - 1);
+    e.at[n > 0 ? n : 0] = 0;
+    return e;
+}
+
+static void email_keep(void)
+{
+    const char *at = strchr(text, '@');
+    if (!tool || field.kind != 'm' || !at || at == text || !strchr(at, '.') || strpbrk(text, " ,;") || strlen(text) >= MAIL_ADDRESS) return;
+    if (strcmp(text, email_last().at)) store_save("email", text, (int)strlen(text));
+}
+
 // The menu belongs to the page, or to the start screen when that is showing.
 static void menu_build(void)
 {
@@ -897,7 +936,7 @@ static void menu_build(void)
         struct item item = items[selected < item_count ? selected : 0];
         bool own = item.what == ITEM_SPOT && item.index < SPOT_LAST && spot_at(item.index);
         if (own) commands[n++] = M_CHANGE;
-        if (own || item.what == ITEM_BOOKMARK || item.what == ITEM_WORDS || (item.what == ITEM_SPOT && item.index >= SPOT_LAST))
+        if (own || item.what == ITEM_BOOKMARK || item.what == ITEM_WORDS || item.what == ITEM_TRAIN || (item.what == ITEM_SPOT && item.index >= SPOT_LAST))
             commands[n++] = M_FORGET;
         if (behind) commands[n++] = M_RELOAD;
         if (tool && !direct()) commands[n++] = M_SITE;
@@ -937,13 +976,15 @@ static void menu_row(int i, struct ui_row *out, void *ctx)
     }
 }
 
-// "Sign out and clear" also takes what this tool has on its start screen.
+// "Sign out and clear" also takes what this tool has on its start screen, and the address that fields start with.
 static void tool_forget(void)
 {
+    if (tool) store_save("email", "", 0);
     words_load();
     for (int i = COUNT(words) - 1; tool && i >= 0; --i) if (!strcmp(words[i].tool, tool->id)) words_drop(i);
     for (const struct web_action *a = tool ? tool->actions : NULL; a && a < tool->actions + tool->action_count; ++a)
         if (a->ask == WEB_PLACE) spots_forget();
+        else if (a->ask == WEB_TRAIN) trains_forget();
     account_set(false);
     if (tool) live_end(tool->id);
 }
@@ -952,6 +993,7 @@ static void forget(struct item item)
 {
     if (item.what == ITEM_SPOT) spot_drop(item.index);
     else if (item.what == ITEM_WORDS) words_drop(item.index);
+    else if (item.what == ITEM_TRAIN) trains_drop(item.index);
     else bookmark_drop(item.index);
 }
 
@@ -1186,13 +1228,22 @@ static void field_take(void)
     memcpy(editor.keys, hand.keys, sizeof editor.keys);
 }
 
-static void field_open(void)
+// Without a time for it nothing is filled in, as the owner is writing already.
+static void field_open(int64_t fill)
 {
     *text = 0;
     ui_editor_open(&editor, text, sizeof text);
     field_mode();
     field.typing = true;
     field_take();
+    if (!fill || !tool || field.kind != 'm' || *text || field.more) return;
+    struct mail_account mine[MAIL_ACCOUNTS];
+    strcpy(text, email_last().at);
+    if (!*text && mail_accounts(mine) > 0) strcpy(text, mine[0].address);
+    if (!*text) return;
+    editor.cursor = (int)strlen(text);
+    mirror("", 0);
+    field.typed_at = fill;
 }
 
 static void field_settle(int64_t now)
@@ -1226,6 +1277,7 @@ static bool field_key(enum handset_key key, int64_t now)
     // With a word in hand these choose another one.
     if (editor.symbol < 0 && (key == HS_UP || key == HS_DOWN) && !*editor.keys) {
         if (ui_editor_tick(&editor, INT64_MAX)) mirror(before, caret);
+        email_keep();
         field.typing = false;
         page_send(key);
         return true;
@@ -1240,6 +1292,7 @@ static bool field_key(enum handset_key key, int64_t now)
     if (edit == UI_EDIT_CANCEL) ui_editor_tick(&editor, INT64_MAX);
     mirror(before, caret);
     field.typed_at = now;
+    if (edit == UI_EDIT_CANCEL || edit == UI_EDIT_DONE) email_keep();
     if (edit == UI_EDIT_CANCEL) field.typing = false;
     if (edit == UI_EDIT_DONE) {
         web_link_send("t\n", 2);
@@ -1285,13 +1338,13 @@ static bool page_key(enum handset_key key, int64_t now, bool *leave)
         return true;
     }
     if (field.focused && key == HS_OK) {
-        field_open();
+        field_open(now);
         return true;
     }
     bool number = (key >= HS_DIGIT_0 && key <= HS_DIGIT_9) || (key >= HS_HOLD_0 && key <= HS_HOLD_9);
     if (field.focused && number) {
         // A letter key on a field starts writing at once.
-        field_open();
+        field_open(0);
         return field_key(key, now) || true;
     }
     // The left softkey goes to the button at the foot of the page, as Request ride
@@ -1316,7 +1369,7 @@ const char *web_app_heading(char site[static 40])
     bool own = !*address_site(url, site, 40);
     for (int i = 0; tool && i < tool->action_count && !own; ++i) {
         char other[40];
-        own = !strcmp(domain(site), domain(address_site(tool->actions[i].url, other, sizeof other)));
+        own = tool->actions[i].url && !strcmp(domain(site), domain(address_site(tool->actions[i].url, other, sizeof other)));
     }
     return own ? name() : *title && !(field.focused && field.secret) ? title : site;
 }
@@ -1739,7 +1792,7 @@ bool web_app_message(const char *packet, size_t size, int64_t now)
         // After OK the owner wants to write. A page that moves the focus on, or takes
         // it back for a moment, doesn't end that.
         if (!was && !before && field.focused && ((field.left_at && now - field.left_at < 400) ||
-                                                 (field.tapped_at && now - field.tapped_at < TAPPED_MS))) field_open();
+                                                 (field.tapped_at && now - field.tapped_at < TAPPED_MS))) field_open(now);
         if (field.typing) field_settle(now);
         return over == NOTHING && (draw_again || field.typing);
     }

@@ -35,7 +35,7 @@ ROOT = Path(__file__).resolve().parents[1]
 FILES = ROOT / 'tests/fixtures/media'
 # As in native/media/link.h
 ASK, ANSWER, SLOT = struct.Struct('<IBBBBBB6siiiiii64s'), struct.Struct('<IBBBxiiiiiiiiiiBB48s48sxx'), 240 * 320 * 2
-HELLO, LOOK, TEXT, THUMB, TAKE, GO, HEAR, SEE = range(8)
+HELLO, LOOK, TEXT, THUMB, TAKE, LINES, CODE, GO, HEAR, SEE = range(10)
 OK, LOCKED, BROKEN, TOO_LARGE, STOPPED, STRANGE = range(6)
 PICTURE, PAGES, BOOK, TABLE, WORDS, LIST, SOUND, FILM = range(8)
 # What native/media/kind.c says about these endings
@@ -118,6 +118,41 @@ class Host:
         return self.process.wait(10)
 
 
+def fields(path):
+    """The code on each page of ticket.pdf, as the rectangles that make.py drew it with."""
+    pages = [re.findall(rb'(\d+) (\d+) 1 1 re', page) for page in path.read_bytes().split(b'endstream')[:3]]
+    return [{(int(x), max(int(y) for _, y in page) - int(y)) for x, y in page} if page else set() for page in pages]
+
+
+def codes(host):
+    """Found on a page full of other things, and drawn alone, each field with the same whole number of pixels."""
+    for page, dark in enumerate(fields(FILES / 'ticket.pdf')):
+        a = host.ask(CODE, None if page else FILES / 'ticket.pdf', page=page, h=260)
+        assert a['result'] == OK and a['pages'] == 3, (page, a)
+        if not dark:
+            assert not a['text'], a
+            continue
+        side = max(x for x, _ in dark) + 1
+        assert a['text'] == side and (a['w'], a['h']) == (240, 260), (page, a)
+        pixels = struct.unpack_from(f'<{a["w"] * a["h"]}H', host.memory)
+        assert set(pixels) == {0, 0xFFFF}
+        black = [(i % a['w'], i // a['w']) for i, colour in enumerate(pixels) if not colour]
+        left, top, right = min(x for x, _ in black), min(y for _, y in black), max(x for x, _ in black) + 1
+        scale = (right - left) // side
+        assert (right - left) == scale * side and scale >= 2, (page, left, right, side)
+        assert {((x - left) // scale, (y - top) // scale) for x, y in black} == dark and len(black) == len(dark) * scale ** 2, page
+    # The same on a page like a railway's, whose lines come with their places. The phone finds its way by these.
+    a = host.ask(CODE, FILES / 'eticket.pdf', h=240)
+    assert a['result'] == OK and a['pages'] == 2 and a['text'] and (a['w'], a['h']) == (240, 240), a
+    a = host.ask(LINES, slot=2)
+    lines = [line.split('\t') for line in bytes(host.memory[2 * SLOT:2 * SLOT + a['text']]).decode().split('\n')]
+    at = {words: (int(x), int(y), int(h)) for x, y, h, words in lines}
+    assert a['result'] == OK and len(lines) == 26, lines
+    assert at['York'] == (80, 531, 50) and abs(at['12 Jan 2027'][1] - at['YRK - BTN'][1]) < 3 and at['LNER'][0] < at['Coach B Seat 21A'][0], lines
+    a = host.ask(CODE, FILES / 'pages.pdf')
+    assert a['result'] == OK and not a['text'], a
+
+
 def formats(command, folder):
     host = Host(command)
     for name in ('still.webp', 'still.png', 'still.gif', 'still.bmp', 'still.tif'):
@@ -155,6 +190,7 @@ def formats(command, folder):
         a = host.ask(LOOK, FILES / 'locked.pdf' if not password else None, password=password)
         assert a['result'] == result, (password, a)
     assert 'Page 1' in host.words(host.ask(TEXT, slot=2, password=b'open it'))
+    codes(host)
     assert host.ask(LOOK, FILES / 'pages.pdf')['form'] == PAGES and host.ask(LOOK, photo)['form'] == PICTURE
     documents(host)
     tables(host)
@@ -457,7 +493,7 @@ def damaged(command, folder, rounds, seed, more):
         hint = dice.randrange(7) if dice.random() < .1 else HINTS.get(source.suffix, 0)
         plays = False
         for what, how in ((LOOK, {}), (LOOK, {'zoom': 4, 'x': 200, 'y': 200, 'turn': i & 3}), (TEXT, {'slot': 2}), (LOOK, {'zoom': 2, 'page': 1, 'h': 260}),
-                          (TAKE, {}), (HEAR, {'slot': 2, 'room': 24000}), (SEE, {'x': 300}), (GO, {'x': dice.randrange(3000), 'y': i & 1}),
+                          (CODE, {'page': i % 3}), (LINES, {'slot': 2}), (TAKE, {}), (HEAR, {'slot': 2, 'room': 24000}), (SEE, {'x': 300}), (GO, {'x': dice.randrange(3000), 'y': i & 1}),
                           (SEE, {'x': 1500, 'turn': i & 3}), (HEAR, {'slot': 2, 'room': 38400}), (HEAR, {'slot': 2, 'room': 38400}),
                           (THUMB, {'slot': 2, 'w': 76, 'h': 76})):
             if what >= GO and not plays:
