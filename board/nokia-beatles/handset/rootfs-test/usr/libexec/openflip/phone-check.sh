@@ -295,11 +295,9 @@ sound_part() {
     # So it plays as loud as the loudest call, at the pitch that such small ones do best.
     listen quiet 2000; quiet=$h1
     $D route earpiece > /dev/null; sleep 0.5
-    amixer -q -c 0 cset name='RX1 Digital Volume' 84
-    { sleep 1; head -qn1 /sys/kernel/debug/asoc/*/*/dapm/EAR* /sys/kernel/debug/asoc/*/*/dapm/HPH[LR]\ DAC; } > /run/phone-check.ear 2> /dev/null &
-    listen default 2000
-    more "$h1" "$(awk -v q="$quiet" 'BEGIN { print q * 5 + 0.3 }')"; judge $? sound-earpiece "the microphone heard $h1 of 2 kHz, and $quiet without it. On: $(sed -n 's/: On.*//p' /run/phone-check.ear | tr '\n' ',')"
-    rm -f /run/phone-check.ear; $D route off > /dev/null
+    amixer -q -c 0 cset name='RX1 Digital Volume' 84; listen default 2000
+    more "$h1" "$(awk -v q="$quiet" 'BEGIN { print q * 5 + 0.3 }')"; judge $? sound-earpiece "the microphone heard $h1 of 2 kHz, and $quiet without it"
+    $D route off > /dev/null
 }
 
 sleeps() { journalctl -b -u openflip-device --no-pager -o cat 2> /dev/null | grep '^slept'; }
