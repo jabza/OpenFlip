@@ -120,7 +120,7 @@ static void rendered(WPEView *surface, WPEBuffer *buffer, gpointer data)
         wpe_buffer_get_width(buffer) != WEB_WIDTH || wpe_buffer_get_height(buffer) != WEB_HEIGHT)
         return;
     g_autofree uint16_t *pixels = g_new(uint16_t, WEB_PIXELS);
-    if (!web_read_frame(buffer, dma, pixels, WEB_PIXELS, WEB_HEIGHT)) {
+    if (!web_read_frame(buffer, dma, pixels, NULL, WEB_PIXELS, WEB_HEIGHT)) {
         finish(PAINT);
         return;
     }

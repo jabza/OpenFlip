@@ -10,7 +10,8 @@ A step is [seconds after the last one, what the shell sends]: [2] is the key Dow
 command as in link.h, and null ends it. Needs what web-pc.py needs, film.test in /etc/hosts for this computer, and
 the certificate among the trusted ones. WebKit's sandbox doesn't start in a chroot, so give a Debian in a folder a
 root of its own (pivot_root). FILM=off shows films as WebKit does it alone. cases.html?case= has plain, cover, fill,
-letter, controls, poster, frame, shadow, two, gone, black and mse, which feeds the film in pieces as YouTube does.
+letter, controls, poster, frame, shadow, two, gone, black, over, which has buttons and shades over the film, and mse,
+which feeds it in pieces as YouTube does.
 
 To watch it, make a pipe, run this beside it and pass the pipe as VIEW:
     mkfifo live; gst-launch-1.0 filesrc location=live do-timestamp=true ! rawvideoparse format=rgb16 width=240 height=320 \\
