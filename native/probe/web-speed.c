@@ -108,7 +108,7 @@ static void browser(int fd, bool gpu)
     FILE *f = fopen("/etc/openflip-web.env", "re");
     while (f && n < 255 && fgets(line, sizeof line, f)) {
         line[strcspn(line, "\n")] = 0;
-        if (*line >= 'A' && *line <= 'Z' && strncmp(line, "GST_REGISTRY=", 13)) all[n++] = strdup(line);
+        if (*line >= 'A' && *line <= 'Z') all[n++] = strdup(line);
     }
     char me[16];
     snprintf(me, sizeof me, "%d", (int)getpid());
@@ -209,6 +209,9 @@ static bool measure(bool gpu)
         double all = now() - held;
         printf("  pictures while a key is held     %7.1f a second, the processor is %.0f%% busy of 200%%\n", pictures * 1e3 / all, (used() - busy) * 100 / all);
         printf("  memory, and the most so far      %7.0f MiB, %.0f\n", number(GROUP "memory.current", "") / 1048576, number(GROUP "memory.peak", "") / 1048576);
+        // Files count for whoever read them first, so only the other two can be compared.
+        printf("  of it own, shared with the GPU, files %3.0f MiB, %.0f, %.0f\n", number(GROUP "memory.stat", "anon ") / 1048576,
+               number(GROUP "memory.stat", "shmem ") / 1048576, (number(GROUP "memory.stat", "file ") - number(GROUP "memory.stat", "shmem ")) / 1048576);
     }
     return close_browser(child) && good;
 }

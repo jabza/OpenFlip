@@ -98,6 +98,8 @@ enum ui_icon {
     UI_ICON_ON_SMS,
     UI_ICON_ASSISTANT,
     UI_ICON_FILES,
+    UI_ICON_MUSIC,
+    UI_ICON_FILM,
     UI_ICON_PIN,
     UI_ICONS
 };

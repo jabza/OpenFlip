@@ -77,7 +77,7 @@ def main():
         # in scratch space and never launch the target's plugin scanner.
         plugins = tmp / "plugins"
         plugins.mkdir()
-        codecs = ("videoparsersbad", "libav") if args.h264 else ("vpx",)
+        codecs = ("videoparsersbad", "libav") if args.h264 else ("vpx", "libav")
         for plugin in ("app", "coreelements", *codecs):
             shutil.copyfile(root / "usr/lib/gstreamer-1.0" / f"libgst{plugin}.so",
                             plugins / f"libgst{plugin}.so")

@@ -23,11 +23,12 @@ HELPERS = BASE_HELPERS + (
 BASE_MODULES = ("/usr/lib/gio/modules/libgiognutls.so",)
 CERTIFICATES = "/etc/ssl/certs/ca-certificates.crt"
 # Dynamic factories are invisible to a DT_NEEDED walk of the engine. Share
-# this allowlist with staging and the ARM test. No camera or network plugin.
+# this allowlist with staging and the ARM test. No network plugin. video4linux2 is for the
+# video chip. It could open cameras too, but they belong to a group that pages aren't in.
 PLAYBACK_PLUGINS = (
     "coreelements", "app", "playback", "typefindfunctions", "autodetect",
-    "videoconvertscale", "videoparsersbad", "vpx", "libav", "isomp4", "matroska",
-    "audioparsers", "audioconvert", "audioresample", "audiomixer", "volume",
+    "videoconvertscale", "videoparsersbad", "video4linux2", "libav", "isomp4", "matroska",
+    "audioparsers", "id3demux", "icydemux", "audioconvert", "audioresample", "audiomixer", "volume",
     "opus", "opusparse", "alsa",
 )
 PLAYBACK_MODULES = tuple(f"/usr/lib/gstreamer-1.0/libgst{name}.so" for name in PLAYBACK_PLUGINS)

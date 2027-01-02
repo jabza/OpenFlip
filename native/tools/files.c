@@ -2,6 +2,7 @@
 // Other tools show one of theirs with it, or borrow its list to choose one.
 #include "files-tool.h"
 #include "lang.h"
+#include "media/play.h"
 #include "text.h"
 #include <stdio.h>
 
@@ -9,19 +10,29 @@
 enum { NOTE_MS = 2500 };
 
 static struct files_list list;
-static enum { LIST, PICTURE, PAGE, OPTIONS, REMOVE } page, before; // Before the options is where they lead back to
+static enum { LIST, PICTURE, PAGE, PLAYER, OPTIONS, REMOVE } page, before; // Before the options is where they lead back to
 static bool single;                       // Another tool's. Back from it is back there
-static bool under;                        // An archive is open below the picture
+static bool under;                        // An archive is open below the picture or the player
 static char target[MEDIA_PATH];           // What the options are for
 static struct ui_list options;
 static const char *const offers[] = { N_("Send by mail"), N_("Delete") };
 
 // --- One file ---
 
-static void open_file(const char *path, int64_t now)
+static void open_file(const char *path, bool archive, int64_t now)
 {
-    if (media_kind(path, NULL) == MEDIA_PICTURE) files_to_picture(path, false, now);
+    enum media_kind kind = media_kind(path, NULL);
+    if (kind == MEDIA_PICTURE) files_to_picture(path, archive, now);
+    else if (kind == MEDIA_FILM || kind == MEDIA_SOUND) files_to_player(path, archive, now);
     else files_to_page(path, now);
+}
+
+bool files_opens(const char *path, int64_t now)
+{
+    enum media_kind kind = media_kind(path, NULL);
+    if (kind == MEDIA_NONE || kind >= MEDIA_DOCUMENT) return false;
+    open_file(path, true, now);
+    return true;
 }
 
 void files_to_picture(const char *path, bool archive, int64_t now)
@@ -39,9 +50,22 @@ void files_to_page(const char *path, int64_t now)
     files_page_open(own, now);
 }
 
+void files_to_player(const char *path, bool archive, int64_t now)
+{
+    char own[MEDIA_PATH];
+    COPY(own, path);
+    under = archive || (under && page == PICTURE);
+    page = PLAYER;
+    files_play_open(own, !single && !under, now);
+}
+
 static enum app_action left(void)
 {
-    if (page == PICTURE && under) page = PAGE;
+    if (page == PLAYER) {
+        if (!single && !under && *play_now()->path) COPY(list.chosen, play_now()->path);
+        files_play_left();
+    }
+    if (page != PAGE && under) page = PAGE;
     else if (single) return APP_BACK;
     else page = LIST;
     return APP_DRAW;
@@ -52,6 +76,7 @@ static enum app_action left(void)
 static void ask(const char *path)
 {
     COPY(target, path);
+    if (play_now()->film) play_pause(true);
     before = page;
     page = OPTIONS;
     options = (struct ui_list){ .count = COUNT(offers) };
@@ -78,6 +103,7 @@ static enum app_action remove_key(enum handset_key k, int64_t now)
     if (k == HS_BACK || k == HS_LEFT_SOFT) page = before;
     else if (k != HS_OK) return APP_IGNORED;
     else {
+        if (files_playing() && !strcmp(files_playing(), target)) play_close();
         media_delete(target);
         if (single) return APP_BACK;
         // The next one takes its place, and in the list of pictures also on the screen.
@@ -153,17 +179,19 @@ static void open(int64_t now)
     opened = now;
     files_list_start(&list, MEDIA_ALL, now);
     files_page_start();
+    if (play_now()->state == PLAY_ON) files_to_player(files_playing(), false, now);
 }
 
 static void show(const char *path)
 {
     single = true;
-    open_file(path, opened);
+    open_file(path, false, opened);
 }
 
 static void close(void)
 {
     *saved = 0;
+    files_play_left();
     files_page_end();
     media_untake();
     media_close();
@@ -176,6 +204,7 @@ static enum app_action key(enum handset_key k, int64_t now)
     switch (page) {
     case PICTURE: done = files_picture_key(k, now); return done == APP_BACK ? left() : done;
     case PAGE: done = files_page_key(k, now); return done == APP_BACK ? left() : done;
+    case PLAYER: done = files_play_key(k, now); return done == APP_BACK ? left() : done;
     case OPTIONS: return options_key(k);
     case REMOVE: return remove_key(k, now);
     case LIST: break;
@@ -187,7 +216,7 @@ static enum app_action key(enum handset_key k, int64_t now)
     switch (files_list_key(&list, k, now)) {
     case FILES_LEFT: return APP_BACK;
     case FILES_NOTHING: return APP_IGNORED;
-    case FILES_TAKEN: open_file(list.chosen, now); break;
+    case FILES_TAKEN: open_file(list.chosen, false, now); break;
     case FILES_MOVED: break;
     }
     return APP_DRAW;
@@ -201,6 +230,7 @@ static void draw(int64_t now)
     case LIST: files_list_draw(&list, now, "Open", "Options"); break;
     case PICTURE: files_picture_draw(now); break;
     case PAGE: files_page_draw(now); break;
+    case PLAYER: files_play_draw(now); break;
     case OPTIONS:
         ui_title(files_name(target));
         ui_list_draw(&options, 1, option_row, NULL);
@@ -214,7 +244,14 @@ static void draw(int64_t now)
 
 static int64_t next(int64_t now)
 {
-    return page == LIST ? files_list_next(&list, now) : page == PICTURE ? files_picture_next(now) : page == PAGE ? files_page_next(now) : APP_IDLE;
+    switch (page) {
+    case LIST: return files_list_next(&list, now);
+    case PICTURE: return files_picture_next(now);
+    case PAGE: return files_page_next(now);
+    case PLAYER: return files_play_next(now);
+    case OPTIONS: case REMOVE: break;
+    }
+    return APP_IDLE;
 }
 
 static bool typing(void) { return page == PAGE && files_page_typing(); }

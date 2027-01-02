@@ -729,6 +729,7 @@ static void kinds(struct phone *s)
     chat(s, FAKE_TALK_RILEY);
     keys(s, "<");
     frame(s, "chats-record", now);
+    CHECK(messages_sound());
     keys(s, "b");
     CHECK(did("drop"));
     keys(s, "<");
@@ -736,6 +737,7 @@ static void kinds(struct phone *s)
     keys(s, "o");
     talk_audio(&a);
     CHECK(a.recorded && a.length >= 3000);
+    CHECK(!messages_sound());
     frame(s, "chats-recorded", now);
     keys(s, "o");
     CHECK(newest(FAKE_TALK_RILEY).type == TALK_VOICE);

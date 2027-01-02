@@ -23,7 +23,13 @@ Run [openflip-speed](#measure-it) before and after a change.
 | Secure connections | Certificates read once, early and from one file, and ChaCha20 before AES ([below](#secure-connections)) | The first page waited for 121 certificates, which were taken apart twice |
 | Browser | Compiled with clang for speed ([why](../webkit/README.md#the-compiler)) | 1.3 to 5.3 times fewer instructions to draw the same picture |
 | The same | clang also knows from real pages what WebKit does most ([how](https://github.com/jabza/webkit-wpe-arm32/blob/main/arm32/docs/BROWSING.md)) | A long article takes 10% fewer instructions, a map 9%, and 9 MiB less of WebKit is in memory. On the phone the first page after a start came after 2.5 seconds instead of 2.8, and a page of photos and shadows needed 102 MiB at most instead of 109 and 133 |
-| Browser's files | Read once, half a minute after the start ([below](#the-browsers-first-opening)) | The first page after a start took 2.5 seconds on the phone, later ones 0.7 |
+| Browser's fonts | [A short list of rules](../native/web/fonts.conf) instead of Fontconfig's own | It goes through them for every font name, size and weight on a page. Opening Uber takes 18% fewer instructions (3,838 instead of 4,679 million in the page's process), and the same text is drawn |
+| The same page again | A tool keeps its page's scripts as WebKit translated them, and its GPU programs ([how](web-tool-host.md)) | Opening a page again takes 33% fewer instructions for Uber (4,332 instead of 6,461 million in the page's process), 24% for YouTube and 20% for a map. Counted in an emulator |
+| Films in pages | The list of GStreamer's parts is made [once after the start](../native/web/plugins.c), and a page reads it | Each page with a film opened all 29 parts to see what's in them: 14% of its instructions |
+| A page that waits behind another screen | Its timers run once a second and its animations stand still | Both went on at full speed: a timer that wants to run 50 times a second did so 42 times |
+| VP9 and VP8 in pages | FFmpeg decodes them instead of libvpx, which Buildroot builds without vector code ([recipe](../configs/wpe-playback.fragment)) | 243 million instructions instead of 977 for four seconds of VP9 in 426 x 240, 154 instead of 968 for VP8, and the same pictures. YouTube sends H.264, which the video chip takes |
+| The system and the kernel | Packed with lz4 instead of zstd and xz ([why](#the-browsers-first-opening)) | Unpacking took most of the time of a program's first start. The first page after a start came after 1.2 seconds on the phone instead of 2.5 |
+| Browser's files | Read once, half a minute after the start ([below](#the-browsers-first-opening)) | The first page needs half as long then |
 | Browser's pictures | Drawn by the GPU, if it passes its [check](../board/nokia-beatles/gpu/README.md#in-the-browser) | Up to 100 times fewer instructions for photos and gradients, about half for text |
 | Camera | Runs without stops, and the kernel makes the 240 x 320 view itself ([below](#the-camera)) | It was stopped and started for every picture |
 | QR reader | On the second core, a quarter of the pixels first | The view goes on meanwhile |
@@ -150,22 +156,29 @@ with "Forbidden". Of thirty well-known sites none refused ours.
 
 ## The browser's first opening
 
-The browser's programs and libraries lie packed in the storage, which gives 31 MiB a
-second. A small page needs 32 MiB of them, packed. On the phone:
+The browser's programs and libraries lie packed in the storage. A small page needs 32 to
+38 MiB of them, packed. On the phone, with the system packed in two ways:
 
-| The first picture of a small page | After |
-| --- | --- |
-| Nothing of the browser in memory | 2,498 and 2,502 ms |
-| Its files read before | 1,031 and 1,034 ms |
-| Opened again | 738 and 720 ms |
+| The first picture of a small page | zstd | lz4 |
+| --- | --- | --- |
+| Nothing of the browser in memory | 2,498 and 2,502 ms | 1,221 ms |
+| Its files read before | 1,031 and 1,034 ms | 767 ms |
+| Opened again | 738 and 720 ms | 614 ms |
+| Files, in a row | 31 MiB/s | 88 MiB/s |
 
 So [web-early.sh](../board/nokia-beatles/handset/rootfs/usr/libexec/openflip/web-early.sh)
 reads them once, half a minute after the start, when nothing else wants the processor.
-That's 94 MiB, unpacked, in about three seconds. Nobody misses that memory: the kernel
+That's 98 MiB, unpacked, in 1.7 seconds. Nobody misses that memory: the kernel
 takes it back first when a program asks. With less than 200 MB free nothing is read.
 
-lz4 unpacks five times as fast as zstd (229 against 43 MiB a second on one core) but is a quarter
-larger, and the storage is the slower part. So the system stays packed with zstd.
+With zstd nearly all of that was unpacking, as a test system lies in the phone's memory. So
+the system is now packed with lz4. On the phone one core unpacks 229 MiB of it a second instead
+of 43, which is 0.55 ms instead of 2.9 for the 128 KiB that the kernel reads at a time. That's
+what a program waits for at its first start, and each time when memory is short and the kernel
+has dropped it. The price is size: 109 MB instead of 86, also for each update. Reading the
+additional 13 KB would only eat up the gain if the storage gave less than 6 MB a second.
+
+The kernel itself is packed with lz4 as well, instead of xz: 6.6 MB instead of 4.5.
 
 ## The camera
 
@@ -241,7 +254,7 @@ screen and the network.
 
 | Run | Shows |
 | --- | --- |
-| `openflip-speed` | Clock as measured, time to full speed after a rest with and without our lower limit, memory, compressed memory and storage. About 15 seconds |
+| `openflip-speed` | Clock as measured, time to full speed after a rest with and without our lower limit, memory, compressed memory, the system's files and the storage itself. In a RAM test the files lie in memory, so only the last one says something about the storage. About 20 seconds |
 | `openflip-speed camera` | Pictures a second, each for 5 seconds: as the Camera page uses it, as the QR scanner does, and large ones without and with the stops between them. It tells how bright they are, not what is on them |
 | `openflip-speed screen` | A test picture for 5 seconds each: 50 MHz with two pixels in a word, as the phone has it, then with one, then the same at 40 MHz. First at brightness 10, then at 14. The white number is the clock in MHz, the yellow one the brightness. Then the shell's picture comes back |
 | `openflip-web-speed` | The browser with the processor drawing, then with the GPU: how long until the page is there, from a key to its picture, the processor's time for it, pictures a second and memory. Close the browser first. `gpu` or `processor` behind it does only one |

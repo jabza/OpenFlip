@@ -46,7 +46,11 @@ git archive --prefix=openflip/ -o "$dir/outside-buildroot/openflip.tar.gz" HEAD
 git -C "$loader/src" archive --prefix=lk2nd/ -o "$dir/outside-buildroot/lk2nd.tar.gz" "$lk2nd"
 cp "$loader/bootloader/lk2nd/nokia-beatles.patch" "$dir/outside-buildroot/lk2nd-nokia-beatles.patch"
 cp -l "$work"/downloads/{linux,lvgl,buildroot}-*.tar.* "$dir/outside-buildroot/"
-for file in "$work"/{quirc-*,mupdf-*,libwebp-*}.tar.gz "$work"/*.deb; do [[ ! -e $file ]] || cp "$file" "$dir/outside-buildroot/"; done
+for name in quirc mupdf libwebp ffmpeg; do
+    compgen -G "$work/$name-*.tar.*" > /dev/null || { echo "The source of $name isn't in $work" >&2; exit 1; }
+    cp "$work/$name"-*.tar.* "$dir/outside-buildroot/"
+done
+for file in "$work"/*.deb; do [[ ! -e $file ]] || cp "$file" "$dir/outside-buildroot/"; done
 # The Rust libraries of openflip-talk, as crates.io keeps them
 mkdir "$dir/outside-buildroot/crates"
 cp "$work"/cargo/registry/cache/*/*.crate "$dir/outside-buildroot/crates/"
@@ -70,7 +74,7 @@ print(f'''# Source of this OpenFlip release
 Built from https://github.com/jabza/OpenFlip/tree/{commit}
 
 - `system` and `browser`: Buildroot's packages with their source, patches and licences
-- `outside-buildroot`: OpenFlip, Linux, LVGL, quirc, MuPDF, libwebp, the libraries of Messages (crates, libsignal, libsignal-service, RingRTC, SPQR, TDLib and tgcalls), Buildroot itself, and the lk2nd boot loader with its board patch
+- `outside-buildroot`: OpenFlip, Linux, LVGL, quirc, MuPDF, libwebp, FFmpeg, the libraries of Messages (crates, libsignal, libsignal-service, RingRTC, SPQR, TDLib and tgcalls), Buildroot itself, and the lk2nd boot loader with its board patch
 - The phone's calls also hold Signal's WebRTC, https://github.com/signalapp/webrtc/tree/{webrtc}, with the change in native/talk/calls/telegram of OpenFlip, and BoringSSL
 - WPE WebKit with its changes: https://github.com/jabza/webkit-wpe-arm32/tree/{webkit}
 ''')

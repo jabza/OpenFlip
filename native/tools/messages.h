@@ -6,6 +6,7 @@
 #include "talk/talk.h"
 
 bool messages_film(void);                      // One plays, so the screen stays on
+bool messages_sound(void);                     // It plays or records, so music waits
 
 // messages-chat.c draws one chat. Its last row is the field for a new message.
 // The chosen row moves with Up and Down and keeps its place while others come and go.

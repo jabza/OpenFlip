@@ -395,8 +395,9 @@ def pack(args, root):
     image = args.out / f'{root.name}.squashfs'
     image.unlink(missing_ok=True)
     env = {name: value for name, value in os.environ.items() if name != 'SOURCE_DATE_EPOCH'}
-    run('mksquashfs', root, image, '-noappend', '-no-progress', '-quiet', '-all-root', '-no-xattrs', '-comp', 'zstd',
-        '-Xcompression-level', '19', '-b', '128K', '-mkfs-time', epoch(), '-all-time', epoch(), env=env, stdout=subprocess.DEVNULL)
+    # zstd would save 22 MB, but the phone unpacks it at a fifth of the speed (docs/speed.md).
+    run('mksquashfs', root, image, '-noappend', '-no-progress', '-quiet', '-all-root', '-no-xattrs', '-comp', 'lz4', '-Xhc',
+        '-b', '128K', '-mkfs-time', epoch(), '-all-time', epoch(), env=env, stdout=subprocess.DEVNULL)
     size = image.stat().st_size
     require(size % 4096 == 0, 'mksquashfs did not pad the image')
     # The hash tree of a release takes about one percent more.

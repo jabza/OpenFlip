@@ -118,6 +118,8 @@ ICONS = {
     "on_sms": ("=on_sms", "=SMS"),
     "assistant": ("sparkles", "sparkles"),
     "files": ("folder", "folder"),
+    "music": ("music", "music"),
+    "film": ("clapperboard", "clapperboard"),
     "pin": ("map-pin", "map-pin"),     # Where this phone is, and nothing else
 }
 BASE = 0xE000

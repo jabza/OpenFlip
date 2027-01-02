@@ -75,7 +75,7 @@ msgstr "%d non lus"
 msgid "%d new mails"
 msgstr "%d nouveaux mails"
 
-#: tools/files-page.c tools/files-picture.c
+#: tools/files-page.c tools/files-picture.c tools/files-play.c
 msgid "%d of %d"
 msgstr "%d sur %d"
 
@@ -586,6 +586,10 @@ msgstr "Joindre"
 msgid "Auckland"
 msgstr ""
 
+#: tools/files-list.c
+msgid "Audio"
+msgstr "Audio"
+
 #: when.c
 msgid "Aug"
 msgstr "août"
@@ -606,7 +610,7 @@ msgstr "Automatique"
 msgid "Azores"
 msgstr "Açores"
 
-#: bluetooth.c guide.c networks.c notices.c os.c settings-ui.c tools/alarms.c tools/calculator.c tools/calendar.c tools/contacts.c tools/dialler.c tools/files-list.c tools/files-page.c tools/files.c tools/hue.c tools/lookup.c tools/mail-accounts.c tools/mail-write.c tools/mail.c tools/places.c tools/recents.c tools/spotify-setup.c tools/spotify.c tools/timer.c vpn.c web/app.c
+#: bluetooth.c guide.c networks.c notices.c os.c settings-ui.c tools/alarms.c tools/calculator.c tools/calendar.c tools/contacts.c tools/dialler.c tools/files-list.c tools/files-page.c tools/files-play.c tools/files.c tools/hue.c tools/lookup.c tools/mail-accounts.c tools/mail-write.c tools/mail.c tools/places.c tools/recents.c tools/spotify-setup.c tools/spotify.c tools/timer.c vpn.c web/app.c
 msgid "Back"
 msgstr "Retour"
 
@@ -1335,6 +1339,10 @@ msgstr "Vide"
 #: calls.c
 msgid "Ended"
 msgstr "Terminé"
+
+#: tools/files-play.c
+msgid "Enlarge"
+msgstr "Agrandir"
 
 #: web/app.c
 msgid "Enter"
@@ -2554,6 +2562,10 @@ msgstr "Pas de carte SIM"
 msgid "No SIM card. Only emergency calls work."
 msgstr "Pas de carte SIM. Seuls les appels d'urgence passent."
 
+#: tools/files-play.c
+msgid "No sound right now"
+msgstr "Pas de son pour l'instant"
+
 #: tools/mail-page.c tools/mail.c
 msgid "No subject"
 msgstr "Sans objet"
@@ -2855,7 +2867,7 @@ msgstr "Ouvrir le site"
 msgid "OpenFlip needs WPA2 Wi-Fi"
 msgstr "OpenFlip demande le WPA2"
 
-#: tools/files-page.c tools/files-picture.c tools/messages.c
+#: tools/files-page.c tools/files-picture.c tools/files-play.c tools/messages.c
 msgid "Opening"
 msgstr "Ouverture"
 
@@ -2972,11 +2984,11 @@ msgstr ""
 msgid "Password"
 msgstr "Mot de passe"
 
-#: tools/messages.c tools/spotify.c tools/timer.c
+#: tools/files-play.c tools/messages.c tools/spotify.c tools/timer.c
 msgid "Pause"
 msgstr "Pause"
 
-#: tools/spotify.c tools/timer.c
+#: tools/files-list.c tools/spotify.c tools/timer.c
 msgid "Paused"
 msgstr "En pause"
 
@@ -3056,7 +3068,7 @@ msgstr "Lieu"
 msgid "Places"
 msgstr "Lieux"
 
-#: tools/messages.c tools/spotify.c
+#: tools/files-play.c tools/messages.c tools/spotify.c
 msgid "Play"
 msgstr "Lire"
 
@@ -3076,7 +3088,7 @@ msgstr "Lire ici"
 msgid "Player key"
 msgstr "Clé du lecteur"
 
-#: tools/spotify.c
+#: tools/files-list.c tools/spotify.c
 msgid "Playing"
 msgstr "En cours"
 
@@ -4615,6 +4627,10 @@ msgstr "Appel vidéo"
 #: tools/messages-chat.c
 msgid "Video call, no answer"
 msgstr "Appel vidéo sans réponse"
+
+#: tools/files-list.c
+msgid "Videos"
+msgstr "Vidéos"
 
 #: zones.h
 msgid "Vienna"

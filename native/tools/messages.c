@@ -1627,6 +1627,15 @@ bool messages_film(void)
     return page == VIEW && film() && a.message && !a.paused;
 }
 
+bool messages_sound(void)
+{
+    struct talk_audio a;
+    struct talk_camera c;
+    talk_audio(&a);
+    talk_camera(&c);
+    return a.recording || c.filming || (a.message && !a.paused && !(page == VIEW && about.type == TALK_GIF));
+}
+
 const struct app messages_app = {
     .name = N_("Messages"), .open = open, .close = close, .key = key, .draw = draw, .next = next, .typing = typing, .show = show
 };

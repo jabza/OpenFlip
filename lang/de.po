@@ -75,7 +75,7 @@ msgstr "%d neu"
 msgid "%d new mails"
 msgstr "%d neue Mails"
 
-#: tools/files-page.c tools/files-picture.c
+#: tools/files-page.c tools/files-picture.c tools/files-play.c
 msgid "%d of %d"
 msgstr "%d von %d"
 
@@ -586,6 +586,10 @@ msgstr "Anhang"
 msgid "Auckland"
 msgstr ""
 
+#: tools/files-list.c
+msgid "Audio"
+msgstr "Audio"
+
 #: when.c
 msgid "Aug"
 msgstr "Aug"
@@ -606,7 +610,7 @@ msgstr "Automatisch"
 msgid "Azores"
 msgstr "Azoren"
 
-#: bluetooth.c guide.c networks.c notices.c os.c settings-ui.c tools/alarms.c tools/calculator.c tools/calendar.c tools/contacts.c tools/dialler.c tools/files-list.c tools/files-page.c tools/files.c tools/hue.c tools/lookup.c tools/mail-accounts.c tools/mail-write.c tools/mail.c tools/places.c tools/recents.c tools/spotify-setup.c tools/spotify.c tools/timer.c vpn.c web/app.c
+#: bluetooth.c guide.c networks.c notices.c os.c settings-ui.c tools/alarms.c tools/calculator.c tools/calendar.c tools/contacts.c tools/dialler.c tools/files-list.c tools/files-page.c tools/files-play.c tools/files.c tools/hue.c tools/lookup.c tools/mail-accounts.c tools/mail-write.c tools/mail.c tools/places.c tools/recents.c tools/spotify-setup.c tools/spotify.c tools/timer.c vpn.c web/app.c
 msgid "Back"
 msgstr "Zurück"
 
@@ -1335,6 +1339,10 @@ msgstr "Leer"
 #: calls.c
 msgid "Ended"
 msgstr "Beendet"
+
+#: tools/files-play.c
+msgid "Enlarge"
+msgstr "Vollbild"
 
 #: web/app.c
 msgid "Enter"
@@ -2554,6 +2562,10 @@ msgstr "Keine SIM-Karte"
 msgid "No SIM card. Only emergency calls work."
 msgstr "Keine SIM-Karte. Nur Notrufe gehen."
 
+#: tools/files-play.c
+msgid "No sound right now"
+msgstr "Zurzeit kein Ton"
+
 #: tools/mail-page.c tools/mail.c
 msgid "No subject"
 msgstr "Kein Betreff"
@@ -2855,7 +2867,7 @@ msgstr "Website öffnen"
 msgid "OpenFlip needs WPA2 Wi-Fi"
 msgstr "OpenFlip braucht WPA2-WLAN"
 
-#: tools/files-page.c tools/files-picture.c tools/messages.c
+#: tools/files-page.c tools/files-picture.c tools/files-play.c tools/messages.c
 msgid "Opening"
 msgstr "Wird geöffnet"
 
@@ -2972,11 +2984,11 @@ msgstr ""
 msgid "Password"
 msgstr "Passwort"
 
-#: tools/messages.c tools/spotify.c tools/timer.c
+#: tools/files-play.c tools/messages.c tools/spotify.c tools/timer.c
 msgid "Pause"
 msgstr "Pause"
 
-#: tools/spotify.c tools/timer.c
+#: tools/files-list.c tools/spotify.c tools/timer.c
 msgid "Paused"
 msgstr "Pause"
 
@@ -3056,7 +3068,7 @@ msgstr "Ort"
 msgid "Places"
 msgstr "Orte"
 
-#: tools/messages.c tools/spotify.c
+#: tools/files-play.c tools/messages.c tools/spotify.c
 msgid "Play"
 msgstr "Abspielen"
 
@@ -3076,7 +3088,7 @@ msgstr "Hier spielen"
 msgid "Player key"
 msgstr "Player-Schlüssel"
 
-#: tools/spotify.c
+#: tools/files-list.c tools/spotify.c
 msgid "Playing"
 msgstr "Spielt"
 
@@ -4615,6 +4627,10 @@ msgstr "Videoanruf"
 #: tools/messages-chat.c
 msgid "Video call, no answer"
 msgstr "Videoanruf, keine Antwort"
+
+#: tools/files-list.c
+msgid "Videos"
+msgstr "Videos"
 
 #: zones.h
 msgid "Vienna"

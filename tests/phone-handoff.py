@@ -4,9 +4,9 @@ VExpress A15 has ARMv7 RAM at 0x80000000. Stop when decompression hands
 control to the uncompressed kernel. Never try to start Qualcomm drivers here.
 The private QEMU debug socket is restricted to the temporary directory.
 """
-import lzma
 from pathlib import Path
 import re
+import runpy
 import socket
 import struct
 import subprocess
@@ -14,6 +14,10 @@ import sys
 import tempfile
 import time
 import zlib
+
+SCRIPTS = Path(__file__).resolve().parents[1] / 'scripts'
+sys.path.insert(0, str(SCRIPTS))
+BOOT = runpy.run_path(str(SCRIPTS / 'boot-ram.py'))
 
 
 def command(sock, payload):
@@ -37,11 +41,11 @@ def command(sock, payload):
 
 
 def unpack(zimage):
-    """The handset kernel uses XZ. The magic bytes are in its decompressor too, ahead of the data."""
-    for at in (match.start() for match in re.finditer(b'\xfd7zXZ\0', zimage)):
+    """The handset kernel uses lz4. The magic bytes may be in its decompressor too, ahead of the data."""
+    for at in (match.start() for match in re.finditer(re.escape(BOOT['LZ4']), zimage)):
         try:
-            return lzma.LZMADecompressor().decompress(zimage[at:])
-        except lzma.LZMAError:
+            return BOOT['lz4'](zimage[at:], 32 << 20)
+        except (ValueError, IndexError):
             continue
     return zlib.decompress(zimage[zimage.index(b'\x1f\x8b\x08'):], 31)
 

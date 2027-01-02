@@ -5,7 +5,9 @@
 
 #define COUNT(a) ((int)(sizeof(a) / sizeof((a)[0])))
 static const struct { const char *endings; enum media_kind kind; enum media_hint hint; } known[] = {
-    { "jpg jpeg jpe jfif png gif webp bmp tif tiff jp2 psd ppm pgm pbm", MEDIA_PICTURE, MEDIA_NO_HINT },
+    { "jpg jpeg jpe jfif png gif webp bmp tif tiff jp2 psd ppm pgm pbm heic heif", MEDIA_PICTURE, MEDIA_NO_HINT },
+    { "mp4 m4v mov 3gp 3g2 webm mkv avi wmv mpg mpeg ts mts", MEDIA_FILM, MEDIA_NO_HINT },
+    { "mp3 m4a m4b aac ogg oga opus flac wav wma amr awb aif aiff caf ac3 mka", MEDIA_SOUND, MEDIA_NO_HINT },
     { "pdf ai doc docx docm dot dotx rtf odt ott xls xlsx xlsm xlt xltx ods ots ppt pptx pptm pps ppsx pot potx odp otp"
       " epub mobi prc fb2 xps oxps svg", MEDIA_DOCUMENT, MEDIA_NO_HINT },
     { "csv tsv tab", MEDIA_DOCUMENT, MEDIA_LINES },
@@ -18,7 +20,7 @@ static const struct { const char *endings; enum media_kind kind; enum media_hint
 };
 static const struct { const char *begins; enum media_kind kind; } types[] = {
     { "image/jp", MEDIA_PICTURE }, { "image/png", MEDIA_PICTURE }, { "image/gif", MEDIA_PICTURE }, { "image/webp", MEDIA_PICTURE },
-    { "image/bmp", MEDIA_PICTURE }, { "image/tiff", MEDIA_PICTURE }, { "application/pdf", MEDIA_DOCUMENT }, { "application/x-pdf", MEDIA_DOCUMENT },
+    { "image/bmp", MEDIA_PICTURE }, { "image/hei", MEDIA_PICTURE }, { "video/", MEDIA_FILM }, { "audio/", MEDIA_SOUND }, { "image/tiff", MEDIA_PICTURE }, { "application/pdf", MEDIA_DOCUMENT }, { "application/x-pdf", MEDIA_DOCUMENT },
 };
 
 static int find(const char *name)
@@ -37,6 +39,12 @@ enum media_kind media_kind(const char *name, const char *mime)
     // Many mails call everything a stream of bytes, and then only the name tells.
     int i = find(name);
     return i < 0 ? MEDIA_NONE : known[i].kind;
+}
+
+int media_stem(const char *name)
+{
+    const char *dot = strrchr(name, '.');
+    return (int)(dot && dot > name && strlen(dot) <= 6 && !strchr(dot, ' ') ? (size_t)(dot - name) : strlen(name));
 }
 
 enum media_hint media_hint(const char *name)
