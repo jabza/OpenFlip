@@ -13,6 +13,9 @@
         ["button", "link", "tab", "option", "checkbox", "radio", "switch", "slider", "combobox", "textbox",
             "searchbox", "menuitem", "menuitemcheckbox", "menuitemradio", "treeitem", "gridcell"].map(r => `[role=${r}]`).join();
     const CONTROLS = NAMED + ",[tabindex]";
+    // A check that somebody is there, by DataDome, which PayPal has too: a slider, in a frame that no script of ours gets
+    // into. The owner drags it, with the keys.
+    const SLIDER = /^https:\/\/[^/]+\/captcha\/\?(.*&)?initialCid=/;
     let current = null, marked = null, last = null, name = "", area = null, inside = false, entered = false, tapped = null;
 
     const parent = e => e.assignedSlot || e.parentElement || e.getRootNode().host || null;
@@ -380,7 +383,8 @@
 
     // True if the highlight or the page moved. "tab" asks the host for that key,
     // which is how the keys work inside a frame from another site. A point is
-    // where the host should drag, because a map fills the page.
+    // where the host should drag, because a map fills the page. "pointer" and a
+    // point ask for the owner's pointer there.
     function move(dx, dy) {
         prose = new Map();
         settle();
@@ -479,7 +483,11 @@
         inside = e.localName === "iframe";
         entered = false;
         if (inside) e.focus();
-        else if (document.activeElement !== e) document.activeElement?.blur?.();
+        if (inside && SLIDER.test(e.src)) {
+            const p = point(e);
+            return `pointer ${p.x} ${p.y}`;
+        }
+        if (!inside && document.activeElement !== e) document.activeElement?.blur?.();
         return true;
     }
 
