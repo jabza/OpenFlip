@@ -65,6 +65,8 @@ say sockets "$(ss -lntuH 2>/dev/null || netstat -lntu | tail -n +3 | tr '\n' ';'
 say memory "$(awk '/MemTotal|MemAvailable/ { printf "%s ", $2 }' /proc/meminfo)"
 say ran "$(systemctl list-units --no-legend --plain --state=active | wc -l)"
 say camera "$(grep -c '^msm8905_cam ' /proc/modules)"
+say media "$(openflip-media --self-test)"
+say media_socket "$(state openflip-media.socket)"
 say kept "$(cat /var/lib/openflip/test-mark 2>/dev/null)"
 say timers "$(systemctl list-timers --no-legend --plain --all | awk '{ print $(NF-1) }' | tr '\n' ' ')"
 echo TEST_LIST
@@ -246,6 +248,8 @@ def main():
             check(not first['failed'].strip() and first['system'] in ('running', 'starting'), f"{first['system']}: {first['failed']}")
             check(re.fullmatch('[0-9a-f]{32}', first['id']) and first['id'] in first['journal'], first['id'])
             check(first['swap'] == '1 [zstd]' and 'error' not in first['device'].lower(), first['device'])
+            check(first['media'].startswith('OPENFLIP_MEDIA_OK') and first['media_socket'] == 'active',
+                  f"pictures and PDF pages: {first['media']}, {first['media_socket']}")
             check(first['camera'] == '1', "udev did not load the camera's driver")
             check((first['lit'], first['dark']) == ('On', 'Off'), f"the screen is {first['lit']}, after 30 seconds {first['dark']}")
             check(not first['sockets'].strip(), f"something listens on the network: {first['sockets']}")

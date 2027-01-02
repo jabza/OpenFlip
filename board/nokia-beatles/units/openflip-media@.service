@@ -1,0 +1,27 @@
+# One process for as long as a picture or a page is open. It gets open files from the
+# shell, and has given up files, network and everything else before it reads one.
+[Unit]
+Description=OpenFlip pictures and PDF pages
+CollectMode=inactive-or-failed
+
+[Service]
+Type=exec
+ExecStart=/usr/bin/openflip-media
+StandardInput=socket
+StandardOutput=null
+StandardError=null
+User=ofmedia
+Group=ofmedia
+CPUWeight=75
+UMask=0077
+NoNewPrivileges=yes
+CapabilityBoundingSet=
+LimitCORE=0
+LimitNOFILE=16
+TasksMax=2
+# It allows itself 96 MB. A file that needs more isn't shown.
+MemoryMax=160M
+MemorySwapMax=64M
+OOMPolicy=kill
+TimeoutStopSec=2s
+KillMode=control-group

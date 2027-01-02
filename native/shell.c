@@ -7,6 +7,7 @@
 #include "device/fake.h"
 #include "find/fake.h"
 #include "hue/hue.h"
+#include "media.h"
 #include "phone/phone.h"
 #include <fcntl.h>
 #include <sys/ioctl.h>
@@ -477,6 +478,7 @@ static int session(bool trial, bool quick, bool lasting, const char *socket_path
         if (now >= deadline || (leave_by && now >= leave_by)) break;
         bool news = phone_update(now);
         news |= hue_update(now);
+        news |= media_update(now, asleep || s.closed);
         if (os_tick(&s, now) || news) {
             cached = false;
             next_frame = 0;
@@ -735,18 +737,19 @@ static int session(bool trial, bool quick, bool lasting, const char *socket_path
         if (wake > deadline) wake = deadline;
         wake = web_wake(wake);
         int wait;
-        struct pollfd peers[5] = { { .fd = -1 }, { .fd = -1 }, { .fd = -1 }, { .fd = -1 }, { .fd = -1 } };
+        struct pollfd peers[5 + MEDIA_PEERS] = { { .fd = -1 }, { .fd = -1 }, { .fd = -1 }, { .fd = -1 }, { .fd = -1 } };
         wait = phone_wait(&peers[0], poll_delay(os_due(now) < wake ? os_due(now) : wake, monotonic_ms()), monotonic_ms());
 #ifndef OPENFLIP_NO_SYSTEM_BUS
         wait = update_client_poll(updates, &peers[1], wait);
 #endif
         wait = hue_wait(&peers[2], wait, monotonic_ms());
         wait = device_poll(os_device, &peers[3], wait);
+        wait = media_wait(&peers[5], wait, monotonic_ms());
         handset_digit_holds(os_typing(&s));
 #ifdef OPENFLIP_WIFI
         peers[4] = (struct pollfd){ .fd = qr_camera_fd(camera_running()), .events = POLLIN };
 #endif
-        enum handset_key key = handset_poll_with_peers(wait, web.fd, peers, 5);
+        enum handset_key key = handset_poll_with_peers(wait, web.fd, peers, 5 + MEDIA_PEERS);
 #ifdef OPENFLIP_WIFI
         if (camera_news()) next_frame = 0;
 #endif
@@ -1223,13 +1226,21 @@ static void check_web(void)
 
 #ifdef OPENFLIP_PC
 #include "phone/fake.h"
-static void pass(struct phone *s, int64_t now)
+static bool pass(struct phone *s, int64_t now)
 {
     phone_update(now);
     hue_update(now);
+#ifdef OPENFLIP_MEDIA
+    // The clock isn't real here, but the process that draws is.
+    struct pollfd peers[MEDIA_PEERS];
+    media_wait(peers, -1, now);
+    poll(peers, MEDIA_PEERS, 200);
+#endif
+    bool changed = media_update(now, s->closed);
     fake_device_tick(now);
     os_tick(s, now);
     os_next(s, now);
+    return changed;
 }
 // Press keys on a virtual clock and save the real screens, for example
 //   --keys ok ok +1500 =phone. +n waits n ms and =name writes a frame.
@@ -1246,6 +1257,7 @@ static int64_t web_wait(struct phone *s, int ms)
     for (; now < end; now = monotonic_ms()) {
         phone_update(now);
         hue_update(now);
+        media_update(now, s->closed);
         os_tick(s, now);
         web_update(s, web_host, false, now);
         os_next(s, now);
@@ -1286,6 +1298,9 @@ static int press_keys(char **word)
         }
         else if (**word == '=') {
             live_frame(&s, now);
+            // Pictures and pages come after the screen has asked for them.
+            struct pollfd none[MEDIA_PEERS];
+            while (media_listing() || media_wait(none, -1, now) >= 0) if (pass(&s, now += 50)) live_frame(&s, now);
             if (!save_frame(*word + 1, s.closed)) return 1;
         } else if (!strncmp(*word, "tool=", 5)) {
             os_leave_apps(&s);
