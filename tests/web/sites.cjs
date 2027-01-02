@@ -1,5 +1,5 @@
 // The scripts for single sites: what native/web/youtube.js lets YouTube play, and
-// where native/web/whatsapp.js starts. Needs Playwright. Chromium plays more than
+// where native/web/whatsapp.js starts and what whatsapp-light.js leaves out. Needs Playwright. Chromium plays more than
 // the phone, so every refusal here comes from the script.
 const assert = require('node:assert/strict');
 const { readFileSync } = require('node:fs');
@@ -79,6 +79,31 @@ const types = {
     [list + '<div style="position:fixed;inset:0">Settings</div>', true], [list + '<div role=menu></div>', true],
     [list.replace('true>', 'true>Anna'), true]])
     assert.equal(await talk.evaluate(html => { app.innerHTML = html; return openflip.opened(); }, inside), open, inside);
+  // WhatsApp goes without two of its workers. The stand-in answers what the page waits
+  // for and finds no message. Any other worker starts. Without TLS Chromium has no
+  // navigator.storage either, as in our WebKit.
+  const light = await browser.newPage();
+  await light.addInitScript(readFileSync(path.join(__dirname, '../../native/web/whatsapp-light.js'), 'utf8'));
+  await light.route('http://chat.test/**', route => route.fulfill(route.request().url().endsWith('.js')
+    ? { contentType: 'text/javascript', body: 'postMessage("here")' } : { contentType: 'text/html', body: '<p>Chat' }));
+  await light.goto('http://chat.test/');
+  assert.deepEqual(await light.evaluate(async () => {
+    const search = new Worker('/a.js', { name: 'WAWebFtsWorkerBundle' }), pipe = new MessageChannel();
+    const heard = [], next = (on, kind = 'onmessage') => new Promise(done => { on[kind] = e => done(e.data); });
+    search.postMessage({ type: 'sr-init', bundleUrl: '/b.js' });
+    search.postMessage({ type: 'message', message: { __command: '@@handshake', __port: pipe.port2 } }, [pipe.port2]);
+    let answer = next(pipe.port1);
+    pipe.port1.postMessage({ __id: 7, __command: '@@invoke', __method: 'initDatabaseEncnKey', __args: [] });
+    const invoked = await answer;
+    heard.push(invoked.__id, invoked.__command, '__result' in invoked);
+    answer = next(search);
+    search.postMessage({ type: 'message', message: { command: { operation: 'find', query: 'tea' }, reqId: 'r1' } });
+    heard.push(await answer);
+    search.terminate();
+    const other = new Worker('/a.js', { name: 'WAWebBackendWorker-1', type: 'module' });
+    heard.push(await next(other), other instanceof Worker, (await navigator.storage.estimate()).quota);
+    return heard;
+  }), [7, '@@response', true, { message: { reqId: 'r1', result: [] } }, 'here', true, 64 * 1048576]);
   // The ads that come in the same answer as the film, by each way that it arrives.
   const ads = readFileSync(path.join(__dirname, '../../native/web/youtube-ads.js'), 'utf8');
   const tube = await browser.newPage();

@@ -45,6 +45,29 @@ A tool has one page, no windows, no offline use and no web notifications. On a P
 WhatsApp's linking page went from 391 to 315 MiB with them off, all processes
 together. What then remains is the page's own script and data.
 
+### WhatsApp
+
+WhatsApp is a whole program of about 35 MB of script, and it keeps its chats in the
+page. On the phone its process grew from 140 MiB with the code on the screen to 410 MiB
+with the chats of a real account, and the phone had no more. Three things bring it down:
+
+- **Scripts in WebKit's small mode** (`lean` in tools.json sets `JSC_forceMiniVMMode`).
+  WebKit then collects unused objects much sooner and forgets code that hasn't run
+  lately. On the phone, with the same account, the process had about 290 MiB when the
+  bar was full. On a PC the peak while it starts went from 317 to 264 MiB.
+- **No worker that looks through old messages, and none for statistics.** WhatsApp
+  starts both as copies of its program beside the page.
+  [A few lines of script](../native/web/whatsapp-light.js) put a stand-in there that
+  finds nothing. The cost: the search finds chats by name, but not the text of old
+  messages. On a PC that saves 15 MiB before a number is linked. The index of old
+  messages, which then isn't built, comes on top.
+- **Less history.** WhatsApp asks the browser how much room there is, and the other
+  phone uses the answer when it sends the old messages. WebKit gives none, so the
+  script says 64 MiB. It counts only while a phone is linked. Not yet tried with a
+  real account.
+
+The other worker, which holds the connection and the storage, has to stay.
+
 The RAM test image has its whole system in memory and may have no compressed
 memory. There a page gets 256 MiB and nothing more, so that it ends before the
 phone stops.

@@ -11,6 +11,7 @@
     "compatible": true,
     "escape": true,
     "slow": true,
+    "lean": true,
     "actions": [
       { "shape": "row", "icon": "messages", "label": "Chats", "url": "https://web.whatsapp.com/" },
       {

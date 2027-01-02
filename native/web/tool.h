@@ -28,6 +28,7 @@ struct web_tool {
     bool compatible;            // needs the identity that WebKit itself has for this site
     bool location;              // may know where the phone is
     bool slow;                  // takes a minute to start, so the screen waits longer
+    bool lean;                  // so large that its scripts run slower to need less memory
     bool bar;                   // a map: keep zoom, the menu and the place at the bottom of the screen
     bool direct;                // open the first action at once. The rest is in the menu
 };

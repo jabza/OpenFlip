@@ -1030,6 +1030,8 @@ static void add_site_scripts(WebKitWebView *view)
     WebKitUserScript *script[] = {
         webkit_user_script_new(web_youtube_script, WEBKIT_USER_CONTENT_INJECT_ALL_FRAMES,
                                WEBKIT_USER_SCRIPT_INJECT_AT_DOCUMENT_START, youtube, NULL),
+        webkit_user_script_new(web_whatsapp_light_script, WEBKIT_USER_CONTENT_INJECT_TOP_FRAME,
+                               WEBKIT_USER_SCRIPT_INJECT_AT_DOCUMENT_START, whatsapp, NULL),
         webkit_user_script_new_for_world(web_whatsapp_script, WEBKIT_USER_CONTENT_INJECT_TOP_FRAME,
                                          WEBKIT_USER_SCRIPT_INJECT_AT_DOCUMENT_START, WORLD, whatsapp, NULL)
     };
@@ -1680,6 +1682,10 @@ int main(int argc, char **argv)
     if (!page) page = "/usr/share/openflip/wikipedia.html";
     if (profile == &saved && (!g_file_get_contents(page, &portal, &bytes, NULL) ||
                               !bytes || bytes > 1048576 || !g_utf8_validate(portal, bytes, NULL))) return 1;
+
+    // WebKit then collects what scripts leave behind much more often, and forgets
+    // code that hasn't run for a while. The page's process reads it when it starts.
+    if (profile->lean) g_setenv("JSC_forceMiniVMMode", "true", FALSE);
 
     uint64_t interval = 0;
     int guarded = sd_watchdog_enabled(1, &interval);

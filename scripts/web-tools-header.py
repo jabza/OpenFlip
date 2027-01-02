@@ -15,7 +15,7 @@ ROOT = Path(__file__).parent.parent
 STYLES = ROOT / "native/web/styles"
 ICONS = ROOT / "native/ui/icons.h"
 SHAPES = ["field", "tile", "row"]
-FLAGS = ["media", "direct", "escape", "compatible", "location", "bar", "slow"]
+FLAGS = ["media", "direct", "escape", "compatible", "location", "bar", "slow", "lean"]
 KNOWN = {"id", "name", "symbol", "url", "origins", "zoom", "actions", *FLAGS}
 
 
@@ -125,6 +125,6 @@ def icon_names(header=ICONS):
 if __name__ == "__main__":
     tools = json.loads((ROOT / "native/web/tools.json").read_text(encoding="utf-8"))
     print(compile_registry(tools, icon_names()))
-    for name in ("focus", "youtube", "youtube-ads", "whatsapp", "film", "consent"):
+    for name in ("focus", "youtube", "youtube-ads", "whatsapp", "whatsapp-light", "film", "consent"):
         print(script(name))
     print(f"static const char web_consent_style[] __attribute__((unused)) = {json.dumps(consent_style())};")
