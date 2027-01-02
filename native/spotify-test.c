@@ -101,35 +101,48 @@ static int64_t seeking(struct phone *s, int64_t now)
     now = go(s, "5", now);
     CHECK(NEAR(5400000));
     frame(s, "spotify-podcast", now);
-    // Held, as the keypad says it: a quarter of a second, then thirty times a second
+    // Held, it begins slowly. A quarter of a minute is enough for all of it, and it stops before the end.
     now = go(s, "0", now);
     int64_t from = now;
-    os_key(s, HS_RIGHT, now);
-    for (now += 250; now < from + 1400; now += 33) spotify_update(now), os_key(s, HS_RIGHT, now);
-    int64_t slow = spotify_position(now);
-    CHECK(slow > 60000 && slow < 200000);
-    for (; now < from + 16000; now += 33) spotify_update(now), os_key(s, HS_RIGHT, now);
-    CHECK(spotify_position(now) > 9000000 && plays("All of it"));
-    for (; now < from + 25000; now += 33) spotify_update(now), os_key(s, HS_RIGHT, now);
-    CHECK(spotify_position(now) <= 10800000 - 4500 && plays("All of it"));
-    now = later(s, now, 300);
-    now = go(s, "l", now);
-    CHECK(NEAR(10800000 - 5000 - 15000));
-#undef NEAR
-    // A key that is held goes on by one song only.
-    now = start(s, now);
-    now = go(s, "b", now);
-    spotify_play(SPOTIFY_LIKED, NULL, 2);
-    now = later(s, now, 1500);
+    now = hold_ms(s, HS_RIGHT, 1000, now);
+    CHECK(spotify_position(now) > 60000 && spotify_position(now) < 200000);
+    now = go(s, "0", now);
+    from = now;
+    now = hold_ms(s, HS_RIGHT, 17000, now);
+    CHECK(now - from < 18000 && NEAR(10800000 - 5000) && plays("All of it"));
+    now = hold_ms(s, HS_LEFT, 17000, now);
+    CHECK(NEAR(0));
+    // Only what is held since a press in the player counts, not one that opened it or lit the screen.
+    now = hold_ms(s, HS_RIGHT, 300, now);
+    now = go(s, "0b", now);
+    now = hold_ms(s, HS_RIGHT, 700, now);
+    CHECK(plays("All of it") && spotify_position(now) < 4000);
+    ++os_press;
+    os_again = true;
+    for (int i = 0; i < 20; ++i) CHECK(!os_key(s, HS_RIGHT, now += 33));
+    os_again = false;
+    CHECK(spotify_position(now) < 5000);
+
+    // A song: a press goes to the next one, twice is two, and held it moves the time as well.
     struct spotify_item item;
     spotify_row(SPOTIFY_LIKED, 3, &item);
+    spotify_play(SPOTIFY_LIKED, NULL, 2);
+    now = later(s, now, 1500);
     now = start(s, now);
+    now = hold_ms(s, HS_RIGHT, 2000, now);
+    CHECK(spotify_row(SPOTIFY_LIKED, 2, &item) && plays(item.name) && spotify_position(now) > 12000 && spotify_position(now) < 60000);
+    now = hold_ms(s, HS_RIGHT, 17000, now);
+    CHECK(plays(item.name) && spotify_position(now) > item.length * 1000LL - 7000);
+    now = go(s, "0", now);
+    press(s, "r", now);
+    press(s, "r", now += 200);
     now = later(s, now, 600);
-    CHECK(spotify_row(SPOTIFY_LIKED, 3, &item));
-    os_key(s, HS_RIGHT, now);
-    for (int i = 0; i < 9; ++i) os_key(s, HS_RIGHT, now += i ? 33 : 250);
-    now = later(s, now, 600);
-    CHECK(plays(item.name));
+    CHECK(spotify_row(SPOTIFY_LIKED, 4, &item) && plays(item.name));
+    press(s, "r", now);
+    press(s, "b", now += 100); // Who leaves at once still gets the next one
+    now = later(s, now, 300);
+    CHECK(spotify_row(SPOTIFY_LIKED, 5, &item) && plays(item.name));
+#undef NEAR
     return now;
 }
 
@@ -166,6 +179,18 @@ static int64_t others(struct phone *s, int64_t now)
     s->page = HOME;
     now = later(s, now, 500);
     frame(s, "spotify-on-home", now);
+    // What plays is the lowest line, in every theme and outside too.
+    static const char *const themes[] = { "spotify-theme-0", "spotify-theme-1", "spotify-theme-2" };
+    static const char *const outside[] = { "cover-theme-0", "cover-theme-1", "cover-theme-2" };
+    int theme = setting(SET_theme);
+    for (int i = 0; i < UI_THEMES; ++i) {
+        setting_set(SET_theme, i);
+        frame(s, themes[i], now);
+        s->closed = true;
+        frame(s, outside[i], now);
+        s->closed = false;
+    }
+    setting_set(SET_theme, theme);
     // Home's right softkey is for the music until it stops.
     now = go(s, ">", now);
     frame(s, "spotify-from-home", now);

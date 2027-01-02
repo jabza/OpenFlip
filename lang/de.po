@@ -42,18 +42,9 @@ msgstr "%d Tage"
 msgid "%d hours"
 msgstr "%d Std."
 
-#: home.c
-msgctxt "new"
-msgid "%d mail"
-msgstr "%d Mail"
-
 #: tools/calendar.c web/ride.h
 msgid "%d min"
 msgstr "%d Min."
-
-#: home.c
-msgid "%d missed"
-msgstr "%d verpasst"
 
 #: notices.c
 msgid "%d missed calls"
@@ -62,10 +53,6 @@ msgstr "%d verpasste Anrufe"
 #: tools/calendar.c
 msgid "%d more"
 msgstr "%d weitere"
-
-#: home.c
-msgid "%d new"
-msgstr "%d neu"
 
 #: mail-news.c
 msgid "%d new mails"
@@ -2050,6 +2037,10 @@ msgstr "Stumm"
 #: calls.c
 msgid "Muted"
 msgstr "Stumm"
+
+#: web/app.c
+msgid "My location"
+msgstr "Mein Standort"
 
 #: zones.h
 msgid "Nairobi"
@@ -4073,7 +4064,7 @@ msgstr "Aktuell"
 msgid "Update"
 msgstr "Update"
 
-#: home.c settings-ui.c
+#: settings-ui.c
 msgid "Update ready"
 msgstr "Update bereit"
 
@@ -4084,6 +4075,10 @@ msgstr "Abgelehnt"
 #: tools/mail-accounts.c
 msgid "Use an app password, not the one of your Google account."
 msgstr "Nimm ein App-Passwort, nicht das deines Google-Kontos."
+
+#: tools/lookup.c
+msgid "Use my location"
+msgstr "Mein Standort"
 
 #: web/app.c
 msgid "Use words or a web address"
@@ -4188,14 +4183,6 @@ msgstr "Von wo"
 #: tools/trains.c web/tools.json
 msgid "Where to"
 msgstr "Wohin"
-
-#: tools/lookup.c web/app.c
-msgid "Where you are"
-msgstr "Dein Standort"
-
-#: web/app.c
-msgid "Where you are, on a map"
-msgstr "Dein Standort"
 
 #: tools/hue.c
 msgid "White"

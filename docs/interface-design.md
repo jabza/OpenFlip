@@ -12,7 +12,7 @@ Every native screen draws with the kit in [ui.h](../native/ui.h). A screen says 
 | 28 to 287 | The screen. Lists have large rows, and a bar at the side shows how far down you are. |
 | 288 to 319 | What the left softkey, the centre key and the right softkey do. |
 
-The outside display is 240 × 240 and has no softkeys. It shows the status bar, the time, one line about what is waiting, or a call.
+The outside display is 240 × 240 and has no softkeys. It shows the status bar, the time, one line with the newest notice, what plays, or a call.
 
 ## Keys mean the same everywhere
 
@@ -20,6 +20,7 @@ The outside display is 240 × 240 and has no softkeys. It shows the status bar, 
 - **Back**, the phone's own key, always goes back. In a list, so does Left. Right opens.
 - **Left softkey** is the second action of a screen, such as Change, Message or Today. It says Back only where nothing better fits. It never deletes, and it never turns into Back while it is being pressed.
 - **The side button**, held for 0.7 seconds, switches the torch. It works on every screen, during a call, and with the phone locked or closed. A tap pauses the music of Spotify or Files, and plays it again within five minutes, with the phone open, closed or locked. Without music it only lights a dark screen, or the cover of the closed phone. The status bar shows a light while the torch is on.
+- **Left and Right, held**, go through what plays faster and faster: a song, a podcast or a video, in Spotify and in Files. A short press goes to another song, or a few seconds in something long.
 - **Right softkey** has at most one extra action, such as New or Delete. New is always here. Where text or a number is typed it says Delete too, and takes the last letter away. It is a word on every page, never a sign.
 - **A map** uses both softkeys for its zoom, shown as the signs − and +. Options, Keys lists the others.
 - **End** goes Home from anywhere. It never deletes or sends. Held for three seconds it asks: Restart or Power off. The left softkey is Cancel there, and Back, End and the lid cancel too. That also works in front of the lock.
@@ -31,15 +32,15 @@ The outside display is 240 × 240 and has no softkeys. It shows the status bar, 
 
 ## Home and Tools
 
-Home is the time. One line below it says what is waiting, and the line is absent when nothing is. Up, Left and Right open what the owner picks in Settings, Keys. The right softkey is Camera, or Music while music plays. That goes to Spotify, or to Files for a song of its own. Notices isn't in Tools: the envelope key opens it.
+Home is the time. Small signs at the left of the status bar say what is waiting, without a number: a missed call, a message, mail, a bell for anything else, or an update that is ready. They are absent when nothing is. The lock has them too, unless Settings, Lock turns them off. The front screen has a line at its end instead, with the newest notice and how many there are. With **Names outside** off it says "New message" and no name. Up, Left and Right open what the owner picks in Settings, Keys. The right softkey is Camera, or Music while music plays. That goes to Spotify, or to Files for a song of its own. Notices isn't in Tools: the envelope key opens it.
 
 ### Live notices
 
-Something that goes on and ends by itself, such as a ride, is a live notice. It has a title, a line below it and a short figure at the right: "Driver coming", the number plate and "4 min". It changes by itself. Notices has all of them at the top, where OK opens the tool and the right softkey hides it. Clear all leaves them. Home and the front screen show one in two lines above the count of calls and messages: the one that told something last. The lock has no room for both, so it shows that one instead of the count. Settings, Lock turns it off there, together with the other notices. With **Names outside** off the front screen keeps the title and the figure, and leaves out the line with the plate or the destination.
+Something that goes on and ends by itself, such as a ride, is a live notice. It has a title, a line below it and a short figure at the right: "Driver coming", the number plate and "4 min". It changes by itself. Notices has all of them at the top, where OK opens the tool and the right softkey hides it. Clear all leaves them. Home, the lock and the front screen show one in two lines at the end: the one that told something last. On the front screen it takes the place of the newest notice, and the number stays. Settings, Lock turns it off there, together with the other notices. With **Names outside** off the front screen keeps the title and the figure, and leaves out the line with the plate or the destination.
 
 Each tool has one at most. A tool calls `live_show` in [notices.h](../native/notices.h) with every word it gets, also if nothing changed, and `live_end` when it is over. With `tell` the phone lights up, sounds like a message and names it for five seconds on other screens. That is for news, such as a driver who has arrived, and not for another minute. After three minutes without a word the line says "Last known at 14:32" and the figure goes, and after an hour the notice goes too.
 
-Tools is one flat list of names. It always starts at the top, and the order is fixed, so the fingers learn the way: people, time, getting about, reading and listening, what the phone itself can do, and Settings last, one Up away. A digit goes to the next name that starts with one of its letters. Settings, Tools has a switch for each of them but Phone, Messages and Settings, so a phone shows only what its owner uses. One that is off still opens when something else needs it.
+Tools is one flat list of names, in alphabetical order in the language that is set. It always starts at the top, and Up goes to its end. A digit goes to the next name that starts with one of its letters. Settings, Tools has a switch for each of them but Phone, Messages and Settings, so a phone shows only what its owner uses. One that is off still opens when something else needs it.
 
 ## Codes to scan
 
@@ -76,7 +77,7 @@ The camera that reads one fills the page between the bars, as in the Camera tool
 
 - What plays is the first row, with its cover. The rest is a list of words, and a search mixes the best of every kind before it offers more of one.
 - Now playing has the cover, the two names and the time. The arrows are volume and skipping, and the centre key pauses.
-- Home and a closed phone show one line with the song while it plays.
+- Home and a closed phone show one line with the song while it plays. It is the lowest, below the newest notice.
 - The setup shows four steps and which one is next. Long keys are typed on another device, never on the keypad.
 
 ## Clock

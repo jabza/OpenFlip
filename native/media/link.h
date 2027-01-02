@@ -8,6 +8,7 @@
 #include <stdint.h>
 
 #define MEDIA_SOCKET "/run/openflip-media.sock"
+#define MEDIA_FILM_SOCKET "/run/openflip-film.sock" // The same, and it may use the phone's video decoder
 // The shell owns this memory. Each slot has room for a whole screen in RGB565 or
 // for a page's text or an archive's names. The process only writes to the slot it was given, and the
 // shell only reads from it once the answer is there.
@@ -48,6 +49,7 @@ struct media_answer {
     uint8_t result;
     uint8_t closer;          // More zoom shows more
     uint8_t form;            // enum media_form
+    uint8_t chip;            // The phone's own decoder does the film's pictures
     int32_t page, pages;     // Another page than that in the question, if its letters have a new size
     int32_t width, height;   // All of the page at this zoom
     int32_t x, y;            // Where the part begins. Moved if it was outside

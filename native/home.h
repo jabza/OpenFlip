@@ -23,5 +23,3 @@ const char *home_zone_rule(int id);  // "GMT0BST,M3.5.0/1,M10.5.0"
 const char *home_zone_name(int id);          // \"Europe/Berlin\"
 
 int home_clock(int y, int64_t now);  // Large time with the date. Returns the y below.
-enum { ALERTS_H = 30 };
-bool home_alerts(int bottom);        // One line: missed calls and new messages

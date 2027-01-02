@@ -839,6 +839,8 @@ static int session(bool trial, bool quick, bool lasting, const char *socket_path
         }
         // Between two letters the time of the press counts, not that of a redraw.
         int64_t at = os_typing(&s) && handset_key_ms() > now ? handset_key_ms() : monotonic_ms();
+        os_again = handset_key_again();
+        os_press = handset_presses();
         bool changed = handle_key(&s, key, at);
         if (os_power) {
             // The service stops all programs in order, this one too. Without it
@@ -1674,6 +1676,7 @@ static int press_keys(char **word)
             int minutes = -1, used = 0;
             sscanf(value + 1, "%11s %d %n", stage, &minutes, &used);
             snprintf(said, sizeof said, "l%s %d\n%s", stage, minutes, value + 1 + used);
+            if (!*stage) said[1] = 0;       // the page says that there is no ride
             if (web_app_message(said, strlen(said), now)) pass(&s, now);
         }
         else if (!strncmp(*word, "in=", 3)) {

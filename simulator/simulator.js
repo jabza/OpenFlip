@@ -141,7 +141,9 @@ function draw() {
   sounds();
   timer = setTimeout(draw, Math.max(0, Math.min(next, phone.calling() ? NEVER : dark, now + 60000) - performance.now()));
 }
-function press(name) {
+let presses = 0;
+function press(name, again) {
+  if (!again) ++presses;
   audio();
   if (off) { if (name === 'END' || name === 'POWER') boot(); return; }
   const lid = name === 'CLOSED' || name === 'OPENED', closed = phone.closed();
@@ -150,7 +152,7 @@ function press(name) {
   asleep = false;
   lastKey = performance.now();
   if (!woke || lid) {
-    phone.key(KEY[name], lastKey);
+    phone.key(KEY[name], lastKey, !!again, presses);
     if (!lid && phone.clicks()) play(0, 0);
     const asked = phone.power();
     if (asked) {
@@ -276,7 +278,7 @@ addEventListener('keydown', e => {
   if (PANEL[key]) { if (!e.repeat) PANEL[key](); return; }
   const button = document.querySelector(`[data-key="${name}"]`);
   // Held arrows repeat, as they do on the phone.
-  if (e.repeat && /^(UP|DOWN|LEFT|RIGHT)$/.test(name)) press(name);
+  if (e.repeat && /^(UP|DOWN|LEFT|RIGHT)$/.test(name)) press(name, true);
   else if (!e.repeat) down(name, button);
 });
 addEventListener('keyup', e => {

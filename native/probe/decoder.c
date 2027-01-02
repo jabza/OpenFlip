@@ -6,6 +6,7 @@
  * nothing there. In QEMU Linux's own test decoder stands in for Venus. */
 #define _GNU_SOURCE
 #include "../boot/slot-root.h"
+#include "../media/chip.h"
 #include "../power.h"
 #include "../web/film-scale.h"
 #include "v4l2-decode.h"
@@ -258,7 +259,7 @@ static struct load load_now(void)
 
 static unsigned failures;
 
-static void run_clip(int fd, const char *name, const char *mode, const struct decode_options *options)
+static const struct clip_head *clip_open(const char *name, size_t *size)
 {
     char path[64];
     struct stat st;
@@ -268,11 +269,19 @@ static void run_clip(int fd, const char *name, const char *mode, const struct de
     const struct clip_head *clip = mmap(NULL, st.st_size, PROT_READ, MAP_PRIVATE | MAP_POPULATE, file, 0);
     close(file);
     if (clip == MAP_FAILED) stop("clip", name);
+    *size = st.st_size;
+    return clip;
+}
+
+static void run_clip(int fd, const char *name, const char *mode, const struct decode_options *options)
+{
+    size_t size;
+    const struct clip_head *clip = clip_open(name, &size);
     if (!decoder_has(fd, clip->codec)) say("skip %s %s: not among its codecs", name, mode);
     else {
         say("step %s %s", name, mode);
         struct load before = load_now();
-        struct decode_result r = decode_clip(fd, clip, st.st_size, options);
+        struct decode_result r = decode_clip(fd, clip, size, options);
         struct load after = load_now();
         unsigned busy = after.all > before.all ? 200 * (after.busy - before.busy) / (after.all - before.all) : 0;
         bool whole = !r.failed[0] && !r.wrong && r.pictures >= clip->units;
@@ -284,7 +293,67 @@ static void run_clip(int fd, const char *name, const char *mode, const struct de
             r.total_ms ? r.pictures * 1000 / r.total_ms : 0, r.first_ms, busy, r.buffers, r.coded_width,
             r.coded_height, r.stride, r.changes, r.other_size, r.failed[0] ? " error=" : "", r.failed);
     }
-    munmap((void *)clip, st.st_size);
+    munmap((void *)clip, size);
+}
+
+static int64_t now_us(void)
+{
+    struct timespec now;
+    clock_gettime(CLOCK_MONOTONIC, &now);
+    return now.tv_sec * 1000000LL + now.tv_nsec / 1000;
+}
+
+/* The same with the part that Files has of it, native/media/chip.c. It jumps back to the
+ * beginning so many times, each time a little earlier, and then it goes to the end. */
+static void run_files(const char *name, unsigned jumps)
+{
+    enum { UNITS = 1000, QUIET = 60 };
+    size_t size;
+    const struct clip_head *clip = clip_open(name, &size);
+    const struct clip_unit *unit = (const void *)(clip + 1);
+    const uint8_t *from = (const void *)(unit + clip->units), *data = from;
+    const enum chip_codec codec = !memcmp(&clip->codec, "H264", 4) ? CHIP_H264 : !memcmp(&clip->codec, "VP80", 4) ? CHIP_VP8 : CHIP_FWHT;
+    unsigned fed = 0, shown = 0, wrong = 0, twice = 0, jumped = 0, all = 0, quiet = 0;
+    static bool came[UNITS];
+    bool over = false, good = clip->units < UNITS && chip_start(codec, clip->width, clip->height);
+    int64_t start = now_us();
+    memset(came, 0, sizeof came);
+    say("step %s files", name);
+    while (good && !over && quiet < QUIET) {
+        struct chip_picture p;
+        enum chip_said said = chip_take(&p);
+        alive();
+        if (said == CHIP_PICTURE) {
+            const struct clip_unit *want = unit + (shown < clip->units ? shown : 0);
+            uint32_t crc = 0;
+            for (int y = 0; y < p.h; ++y) crc = crc32_update(crc, p.luma + y * p.stride, p.w);
+            for (int y = 0; y < p.h / 2; ++y) crc = crc32_update(crc, p.chroma + y * p.stride, p.w);
+            wrong += crc != want->crc || p.w != want->width || p.h != want->height || p.lasts != 7;
+            twice += p.when < 0 || p.when >= clip->units || came[p.when];
+            if (p.when >= 0 && p.when < UNITS) came[p.when] = true;
+            ++shown, ++all;
+            quiet = 0;
+            if (jumped < jumps && shown + jumped >= 20) {
+                ++jumped;
+                good = chip_jump();
+                fed = shown = 0;
+                data = from;
+                memset(came, 0, sizeof came);
+            }
+        } else if (said == CHIP_OVER) over = true;
+        else if (said == CHIP_FAILED) good = false;
+        else if (fed < clip->units && chip_room()) {
+            good = chip_give(data, unit[fed].bytes, fed, 7);
+            data += unit[fed++].bytes;
+            if (good && fed == clip->units) good = chip_end();
+        } else chip_wait(50), ++quiet;
+    }
+    chip_stop();
+    bool whole = good && over && !wrong && !twice && shown == clip->units;
+    if (!whole) ++failures;
+    say("%s %s files pictures=%u/%u wrong=%u twice=%u jumps=%u ms=%lld other_size=0%s%s", whole ? "ok" : "bad", name, all, clip->units, wrong, twice, jumped,
+        (long long)(now_us() - start) / 1000, good ? "" : " error=", good ? quiet >= QUIET ? " no picture" : "" : strerror(errno));
+    munmap((void *)clip, size);
 }
 
 /* ---- the clip on the screen, at its own speed ---- */
@@ -296,13 +365,6 @@ struct screen {
     unsigned fps;
     uint8_t row[240 * 4];
 };
-
-static int64_t now_us(void)
-{
-    struct timespec now;
-    clock_gettime(CLOCK_MONOTONIC, &now);
-    return now.tv_sec * 1000000LL + now.tv_nsec / 1000;
-}
 
 static unsigned limit(int value)
 {
@@ -488,6 +550,14 @@ static _Noreturn void work(void)
     run_clip(fd, "vp8", "jumps", &jumps);
     /* GStreamer's order. vicodec announces its size again then, and starts over. */
     if (board == boards) run_clip(fd, "240p", "jumps-gst", &first);
+    if (chip_open(board->decoder) < 0) say("bad files"), ++failures;
+    else {
+        run_files("240p", 0);
+        run_files("240p", 12);
+        run_files("720p", 0);
+        run_files("change", 0);
+        if (board == boards) run_files("vp8", 12);
+    }
     /* With --trace the driver has a switch for what crashed the firmware until patch 0327. */
     if (failures == before && put("/sys/module/venus_dec/parameters/go_on", "Y")) {
         run_clip(fd, "change", "crash", &check);

@@ -3,7 +3,7 @@
 The MSM8905 has one Venus core. Linux drives it as a V4L2 memory-to-memory
 decoder, which GStreamer finds by itself. It has passed a test of its own on the
 phone: every picture right up to 720p in H.264 and VP8, through changes of size and
-37 jumps, and asleep between two films. The browser uses it. The first system with
+37 jumps, and asleep between two films. The browser uses it, and [Files](media.md) for videos. The first system with
 all of it left out GStreamer's plugin for it, so the processor decoded every film,
 with both cores at 94%. Now it's among those that
 [go into the browser's folder](../scripts/web-runtime-audit.py). With them the
@@ -156,6 +156,7 @@ bit counts as wrong.
 | `crash` | The kernel's last words from the run before, if it crashed. So after a silence, start the same image again. |
 | `bad change`, `ok recovery` | The firmware crashed at a new size, and plays again after so many milliseconds. With `--trace` the test makes it crash on purpose if it didn't by itself, as `change crash`. |
 | `bad ... jump` | The film didn't go on after a jump. `jumps` jumps twelve times at different pictures. `jumps-gst` does so in GStreamer's order, which starts the queue of the pictures first. |
+| `ok ... files` | The same clip through the part that Files uses. `twice` counts pictures that came with a wrong number |
 | a warning at `videobuf2-core.h` with VP8 | Harmless. The firmware counts 128 bytes more than the picture has, and the kernel cuts them off. |
 | `other_size` | The pictures are right, but the driver reports a wrong size |
 | `bad sleep` | The core stays awake after a film and would empty the battery |
@@ -167,7 +168,7 @@ runs without comparing. Its `fps` is the decoder's own speed.
 
 The three nodes are on. To leave the decoder out, give each `status = "disabled"`.
 
-- Opening the browser starts [openflip-web-video.service](../board/nokia-beatles/units/openflip-web-video.service),
+- Opening the browser, or a video in Files, starts [openflip-web-video.service](../board/nokia-beatles/units/openflip-web-video.service),
   and [web-video.sh](../board/nokia-beatles/handset/rootfs/usr/libexec/openflip/web-video.sh)
   loads the driver. Without the node, the firmware or the driver the processor
   decodes as before. If the phone hung while the driver started, this system
@@ -178,6 +179,7 @@ The three nodes are on. To leave the decoder out, give each `status = "disabled"
 - The decoder's device belongs to the group `render`, like the GPU. Web pages have
   that one and not `video`, where the cameras are.
 - The browser needs GStreamer's plugin `video4linux2`. It prefers such a decoder by itself.
+- Files has its own small part for it, [chip.c](../native/media/chip.c), in a program that [may do little else](media.md#why-its-a-program-of-its-own).
 
 ## Tests without a phone
 
@@ -185,6 +187,6 @@ The three nodes are on. To leave the decoder out, give each `status = "disabled"
 - `tests/decoder-guest.py OUT` runs the whole test in QEMU. Linux's own test
   decoder, vicodec, stands in for Venus. It shows that the program handles a
   stateful decoder correctly: sizes, cropped edges, a change of size, a jump, the
-  end, and that one wrong bit is found. It loads the Venus modules too. It can't
+  end, and that one wrong bit is found. The part that Files uses gets the same clips. It loads the Venus modules too. It can't
   show Venus itself, its firmware, TrustZone or the IOMMU.
 - `tests/test_decoder_ram.py` checks the program on the computer.

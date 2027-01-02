@@ -100,7 +100,7 @@ static enum app_action key(enum handset_key k, int64_t now)
         enum app_action action = first_key(k, now);
         return action == APP_IGNORED && said ? APP_DRAW : action;
     }
-    if (page == ADD && (ui_list_key(&all, k) || ui_list_jump(&all, k, city_name))) return APP_DRAW;
+    if (page == ADD && (ui_list_key(&all, k) || ui_list_jump(&all, k, true, city_name))) return APP_DRAW;
     if (page == ADD && (k == HS_OK || k == HS_RIGHT)) add(home_city(all.selected));
     else if (page == CITY && k == HS_RIGHT_SOFT) {
         int i = list.selected - CITIES;

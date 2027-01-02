@@ -42,6 +42,8 @@ static const struct phone *phone;
 static int64_t last_now;
 
 const struct phone *os_phone(void) { return phone; }
+bool os_again;
+unsigned os_press;
 int64_t os_now(void) { return last_now; }
 
 static void apply(enum setting id, int value)
@@ -371,7 +373,7 @@ static void look_at_tools(const struct phone *s)
 {
     tools.count = tools_listed(listed);
     tools.selected = 0;
-    for (int i = 0; i < tools.count; ++i) if (listed[i] <= s->selection) tools.selected = i;
+    for (int i = 0; i < tools.count; ++i) if (listed[i] == s->selection) tools.selected = i;
 }
 
 static const char *tool_name(int i) { return T(tool_at(listed[i])->name); }
@@ -384,7 +386,7 @@ static bool tools_key(struct phone *s, enum handset_key key, int64_t now)
         s->page = HOME;
         return true;
     }
-    if (!ui_list_key(&tools, key) && !ui_list_jump(&tools, key, tool_name)) return false;
+    if (!ui_list_key(&tools, key) && !ui_list_jump(&tools, key, false, tool_name)) return false;
     s->selection = listed[tools.selected];
     return true;
 }
@@ -401,7 +403,7 @@ static bool home_key(struct phone *s, enum handset_key key, int64_t now)
     switch (key) {
     case HS_OK: case HS_LEFT_SOFT: case HS_DOWN:
         s->page = TOOLS;
-        s->selection = 0; // Always from the top, so that the fingers learn the way
+        s->selection = -1; // Always from the top, so that the fingers learn the way
         return true;
     case HS_UP: shortcut = HOME_UP; break;
     case HS_LEFT: shortcut = HOME_LEFT; break;
@@ -519,8 +521,8 @@ void os_rain_start(int64_t now)
     seed = (uint32_t)now * 2654435761U | 1;
 }
 
-// The line of alerts sits on top of the moving streams. Put it back each time.
-static uint16_t strip[UI_W * (ALERTS_H + LIVE_H + CALLING_H)];
+// The lines at the end sit on top of the moving streams. Put them back each time.
+static uint16_t strip[UI_W * (LIVE_H + CALLING_H)];
 static int strip_y, strip_h, lowest;
 
 void os_rain(const struct phone *s, int64_t now)
@@ -545,6 +547,9 @@ static void fill_status(const struct phone *s)
     ui_status.silent = setting(SET_profile) != 0;
     ui_status.notice = high ? p->usb_online == 1 ? T("UNPLUG USB") : T("HIGH VOLTAGE") : s->notice;
     ui_status.notice_alert = high;
+    // The cover has a line for it instead.
+    bool signs = !s->closed && (s->locked ? setting(SET_lock_notices) : s->page == HOME);
+    ui_status.waiting_count = signs ? notices_signs(ui_status.waiting) : 0;
     ui_status.network = s->page == HOME && sim_locked() ? T("SIM locked") : NULL;
 }
 
@@ -568,19 +573,19 @@ static void draw_home(const struct phone *s, int64_t now)
     bool matrix = os_rains(s);
     if (matrix) clock_text(rain_time, sizeof rain_time, now);
     int bottom = s->closed ? UI_COVER_H : UI_BOTTOM;
-    lowest = strip_h = home_alerts(bottom) ? ALERTS_H : 0;
-    strip_h += notices_live(bottom - strip_h);
-    if (!lowest) lowest = strip_h;
-    // What plays, above that. The cover has no room for all three below its clock.
+    // What plays is the lowest line.
     struct running r = {0};
-    if (runs(&r) && !(s->closed && strip_h > LIVE_H)) {
-        strip_h += CALLING_H;
-        draw_strip(bottom - strip_h, CALLING_H);
+    int plays = runs(&r) ? CALLING_H : 0;
+    if (plays) {
+        draw_strip(bottom - plays, plays);
         ui_icon(UI_PAD, strip_y + 6, UI_M, r.icon, UI_ACCENT);
         ui_text(UI_PAD + 32, strip_y + (CALLING_H - ui_height(UI_SMALL))/2 + 1, UI_W - 2*UI_PAD - 32, UI_LEFT, UI_SMALL, UI_INK, r.text);
     }
+    int notice = s->closed ? notices_newest(bottom - plays) : notices_live(bottom - plays);
+    lowest = plays ? plays : notice;
+    strip_h = plays + notice;
     strip_y = bottom - strip_h;
-    if (!matrix) home_clock(s->closed ? 52 : strip_h > ALERTS_H + LIVE_H ? 66 : 86, now);
+    if (!matrix) home_clock(s->closed ? 52 : plays && notice ? 66 : 86, now);
     if (s->closed) return;
     // The other themes have the date below the clock. One that isn't set shows that itself.
     char date[28] = "";

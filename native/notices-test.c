@@ -144,7 +144,11 @@ static int64_t ride(struct phone *s, int64_t now)
     notice_clear("ride");
     CHECK(os_open(s, tool_find("uber"), now) && says("search", now, s) && says("", now, s) && notice_count() == 1);
     notice_clear("ride");
-    CHECK(says("here\nAB12 CDE", now, s) && says("riding 12\nKing's Cross station", now, s) && says("done", now, s) && !live_now("uber") && !notice_count());
+    // So did a driver who was there and left alone. Less than a minute is one.
+    CHECK(says("coming 0\nAB12 CDE", now, s) && !strcmp(live_now("uber")->tag, "1 min"));
+    CHECK(says("here\nAB12 CDE", now, s) && says("", now, s) && !live_now("uber") && notice_count() == 1);
+    notice_clear("ride");
+    CHECK(says("here\nAB12 CDE", now, s) && says("riding 12\nKing's Cross station", now, s) && says("", now, s) && !live_now("uber") && !notice_count());
     // Hidden, it is gone with its page.
     CHECK(says("riding 9\nKing's Cross station", now, s));
     press(s, "en", now);
@@ -177,8 +181,12 @@ void notices_test(void)
     CHECK(notices_news() && !notices_news() && fake_alert == ALERT_MESSAGE);
     alert_stop();
     CHECK(frame(&s, "notice-banner", now) != before);
+    // The closed phone shows the newest one, and how many there are. It keeps the name to itself if the owner wants that.
     s.closed = true;
-    frame(&s, "cover-message", now);
+    unsigned named = frame(&s, "cover-message", now);
+    setting_set(SET_cover_names, 0);
+    CHECK(frame(&s, "cover-message-hidden", now) != named);
+    setting_set(SET_cover_names, 1);
     s.closed = false;
     CHECK(os_due(now) > now && os_due(now) <= now + 5000);
     now = wait_ms(&s, now, 5000);
@@ -188,6 +196,10 @@ void notices_test(void)
     notice_post(&alarm);
     notice_post(&alarm);
     CHECK(notice_count() == 1);
+    s.closed = true;
+    CHECK(frame(&s, "cover-newest", now) != named);
+    s.closed = false;
+    frame(&s, "home-alarm", now);
     press(&s, "n", now); // The envelope
     CHECK(s.page == APP && s.app[0] == &notices_app);
     frame(&s, "notices", now);

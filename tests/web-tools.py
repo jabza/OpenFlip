@@ -107,7 +107,7 @@ reject([dict(uber, actions=[dict(uber["actions"][0], account=False)])])
 fits = generator["fits"]
 assert list(fits(["https://www.wikipedia.org", "https://en.wikipedia.org"])) == ["wikipedia.org"] and not fits(["https://notwikipedia.org"])
 style, script = fits(uber["origins"])["m.uber.com"][1:]
-assert "{ display: none !important; }" in style and "/*" not in style and "HTMLScriptElement" in script and "//" not in script
+assert "{ display: none !important; }" in style and "/*" not in style and "HTMLScriptElement" in script and not re.search(r"(^|\s)//", script)
 # Browser takes every style, but nothing that is only for a tool: no script, and not what the phone's own screens replace.
 in_browser, in_tools = generator["browser_sites"](), {site for tool in tools for site in fits(tool["origins"])}
 for site in generator["fitted"]():

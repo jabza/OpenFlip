@@ -8,6 +8,7 @@ enable openflip-swap.service
 enable openflip-web-early.timer
 enable openflip-web.socket
 enable openflip-media.socket
+enable openflip-film.socket
 enable systemd-pstore.service
 enable openflip-test-*
 disable *
