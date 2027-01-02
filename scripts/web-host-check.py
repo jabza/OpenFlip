@@ -88,7 +88,11 @@ def main():
                         help="also link against a completed WPE build and write BINARY")
     parser.add_argument("--film", type=Path, metavar="PLUGIN",
                         help="also build the GStreamer plugin that hands films to the Web Tool host")
+    parser.add_argument("--blocker", type=Path, metavar="FOLDER",
+                        help="also build the ad blocker and its table for the Web Tool host (requires --link)")
     args = parser.parse_args()
+    if args.blocker and not args.link:
+        parser.error("--blocker needs --link")
     if args.tool and args.media:
         parser.error("Choose --tool or --media")
     source, build = pinned_build(parser)
@@ -188,6 +192,12 @@ def main():
                             web / "film-sink.c", web / "film-scale.c", f"-L{libs}", f"-Wl,-rpath-link,{libs}",
                             f"-Wl,-rpath-link,{sysroot}/lib", *pkg("--libs", film), "-lm", "-o", args.film], check=True)
             print("OPENFLIP_WPE_FILM_LINK_OK")
+        if args.blocker:
+            args.blocker.mkdir(parents=True, exist_ok=True)
+            subprocess.run([*command[:command.index(sources[0])], "-s", "-shared", "-fPIC", web / "blocker.c",
+                            *command[command.index(sources[-1]) + 1:-1], args.blocker / "blocker.so"], check=True)
+            subprocess.run([sys.executable, "-B", ROOT / "scripts/web-blocklist.py", args.blocker / "blocklist"], check=True)
+            print("OPENFLIP_WPE_BLOCKER_LINK_OK")
         host = "TOOL" if args.tool else "MEDIA" if args.media else "HOST"
         phase = "LINK" if args.link else "COMPILE"
         print(f"OPENFLIP_WPE_{host}_{phase}_OK")

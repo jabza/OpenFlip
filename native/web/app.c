@@ -18,7 +18,7 @@ enum {
 };
 enum over { NOTHING, ENTRY, MENU, QUESTION, PROBLEM, NOTE, KEYS, CLEAR };
 enum { ACTIONS = 8 };
-enum command { M_SEARCH, M_ACTION, M_FRONT = M_ACTION + ACTIONS, M_BOOKMARK, M_RELOAD, M_FORWARD, M_ZOOM, M_FULL,
+enum command { M_SEARCH, M_ACTION, M_FRONT = M_ACTION + ACTIONS, M_BOOKMARK, M_RELOAD, M_FORWARD, M_ZOOM, M_ADS, M_FULL,
                M_KEYS, M_CLEAR, M_FORGET, M_CLOSE, M_COUNT };
 struct bookmark { char url[512], title[64]; };
 struct zoom { char id[24]; int percent; };
@@ -28,6 +28,7 @@ static int page_rows;
 static const struct web_tool *tool;     // NULL is Browser
 static bool on_page, painted, loading, ready, asked, full, playing, can_back, can_forward;
 static bool map;                        // the page is one, so the bar belongs to it
+static int blocking = -1;               // ads on this page's site, -1 if the host can't
 static enum over over;
 static int progress, drawn_progress, selected, opened;
 static char url[WEB_URL_MAX], title[TITLE_MAX];
@@ -512,6 +513,7 @@ static void menu_build(void)
         commands[n++] = M_RELOAD;
         if (can_forward) commands[n++] = M_FORWARD;
         commands[n++] = M_ZOOM;
+        if (blocking >= 0) commands[n++] = M_ADS;
         commands[n++] = M_FULL;
     } else {
         commands[n++] = M_ZOOM;
@@ -544,6 +546,7 @@ static void menu_row(int i, struct ui_row *out, void *ctx)
         out->icon = UI_ICON_ZOOM; out->text = "Page size"; out->tag = percent;
         break;
     case M_FULL: out->icon = UI_ICON_BRIGHTNESS; out->text = "Full screen"; break;
+    case M_ADS: out->icon = UI_ICON_SHIELD; out->text = "Block ads"; out->mark = blocking ? UI_ON : UI_OFF; break;
     case M_KEYS: out->icon = UI_ICON_KEYBOARD; out->text = "Keys"; break;
     case M_CLEAR: out->icon = UI_ICON_DELETE; out->text = tool ? "Sign out and clear" : "Clear browsing data"; break;
     case M_FORGET: out->icon = UI_ICON_CLOSE; out->text = "Remove bookmark"; break;
@@ -571,6 +574,7 @@ static bool menu_key(enum handset_key key, bool *leave)
     case M_FORWARD: send_text('d', "forward"); break;
     case M_ZOOM: over = MENU; return zoom_step(1);
     case M_FULL: size_page(true); break;
+    case M_ADS: send_number('j', blocking = !blocking); break;     // and the page loads again
     case M_KEYS: over = KEYS; break;
     case M_CLEAR: over = CLEAR; break;
     case M_FORGET: bookmark_drop(item_at(selected).index); --selected; break;
@@ -1088,6 +1092,7 @@ struct web_want web_app_want(void)
 
 uint16_t *web_app_page(void) { return page; }
 bool web_app_awake(void) { return on_page && (playing || (full && painted) || (loading && !painted)); }
+bool web_app_slow(void) { return on_page && tool && tool->slow; }
 
 bool web_app_opening(void) { return on_page && !painted && over != PROBLEM; }
 
@@ -1250,6 +1255,7 @@ bool web_app_message(const char *packet, size_t size, int64_t now)
         else if (*body == '0' && full) size_page(false);
         return true;
     case 'm': playing = *body == '1'; return false;
+    case 'j': blocking = *body == '1'; return over == MENU;
     case 'b': map = *body == '1'; return over == NOTHING && bar() && !full;
     case 'h': grip.stuck = *body == '1'; return over == NOTHING;
     default: return false;
@@ -1260,6 +1266,7 @@ bool web_app_lost(bool expected)
 {
     bool was_ready = ready;
     ready = asked = playing = full = can_back = can_forward = painted = grip.stuck = false;
+    blocking = -1;
     grip.back_at = 0;
     memset(page, 0, sizeof page);
     field_close();

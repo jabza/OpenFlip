@@ -201,12 +201,23 @@ static void protocol(void)
     g_main_loop_unref(loop);
 }
 
+static void waiting(void)
+{
+    enum { MIB = 1024 };
+    assert(may_wait(150 * MIB * MIB, 128 * MIB, 0) && !may_wait(160 * MIB * MIB, 128 * MIB, 0));
+    assert(!may_wait(150 * MIB * MIB, 127 * MIB, 0) && !may_wait(0, 200 * MIB, 200 * MIB));
+    // With compressed memory a large page may stay, until that is full too.
+    assert(may_wait(300 * MIB * MIB, 64 * MIB, 64 * MIB) && !may_wait(300 * MIB * MIB, 63 * MIB, 64 * MIB));
+    assert(!may_wait(300 * MIB * MIB, 200 * MIB, 63 * MIB));
+}
+
 int main(int argc, char **argv)
 {
     assert(argc == 2 && FRAME_SIZE == 153600);
     policies();
     identities();
     places_for();
+    waiting();
     session_paths(argv[1]);
     protocol();
     puts("OPENFLIP_TOOL_HOST_PROTOCOL_OK");

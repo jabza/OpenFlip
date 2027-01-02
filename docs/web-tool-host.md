@@ -43,7 +43,7 @@ It replaces WebKit's own spatial navigation. That skips everything inside shadow
 | * and # | Smaller or larger, or zoom a map | Symbols, and small letters or capitals |
 | Back | Close what is open, or the previous page. It ends a page that hangs | Delete |
 | Left softkey | The same as Back. In Maps, zoom out | Done |
-| Right softkey | In Maps, zoom in. Elsewhere the menu: reload, forward, bookmark, sign out and clear, close | Delete |
+| Right softkey | In Maps, zoom in. Elsewhere the menu: reload, forward, block ads, bookmark, sign out and clear, close | Delete |
 
 Typing uses the phone's own [editor](../native/ui.h). It sits in a bar under the page, and the page gets every letter as a keystroke. Passwords show as stars and stay out of the messages from the host.
 
@@ -89,6 +89,27 @@ The host uses all this only if it finds the plugin `libgstopenflipfilm.so`. [web
 
 The host refuses downloads, file choosers, pop-up windows, HTTP logins and permissions such as camera and notifications.
 
+## Ads and trackers
+
+Every web tool and Browser leave out ads, trackers and known malware, by the lists of [uBlock Origin](https://github.com/gorhill/uBlock): EasyList, EasyPrivacy, its own filters and URLhaus. **Block ads** in the page's menu turns that off or on for the site, and the page loads again. The choice is kept with the tool's other data, and goes with **Clear**.
+
+uBlock Origin itself doesn't run in WPE, and its script would cost more than this phone has. So [web-blocklist.py](../scripts/web-blocklist.py) turns the lists into one table of 2.3 MB while the browser is built. [blocker.c](../native/web/blocker.c), a small library in the page's own process, looks up [each request](../native/web/blocklist.h) there before it leaves. A lookup takes about 4 microseconds on a PC. The page itself is never blocked, only what it loads.
+
+Of 2,653 requests that 15 sites made, the table blocks 966. Brave's [adblock-rust](https://github.com/brave/adblock-rust), with the same lists, decided the same for every one of them. On a PC held to a quarter of one core for 75 seconds:
+
+| The Independent's front page | With ads | Without |
+| --- | --- | --- |
+| Requests | 258 | 84 |
+| Memory of the whole browser at its peak | 422 MiB | 199 MiB |
+
+The phone allows a page 320 MiB and some compressed memory beside that. Trainline has fewer trackers: 70 requests and 321 MiB became 56 and 290.
+
+Some ads come from the site itself, or leave an empty box behind. The table also holds what the lists hide on single sites, and the host gives the page a style sheet with that when it opens. What they hide on every site stays out: 14,000 rules for each page would cost more than the boxes do. So a box with the word "Advertisement" can remain.
+
+YouTube names a film and its ads in one answer from one server. [A few lines of script](../native/web/youtube-ads.js) take the ads out of it before the player sees them. This hasn't been tried with a real film yet, and YouTube may notice one day. Otherwise uBlock Origin's changes to scripts inside pages are left out.
+
+The lists come from Debian's package, pinned in the script, and get newer when the pin does.
+
 ## Where the phone is
 
 A tool with `location` in tools.json may know where the phone is: Maps and Uber. In Browser a site asks first, with **Share your location?** on the phone's own screen, and the answer counts for that site until Browser ends. Every other tool refuses.
@@ -107,7 +128,7 @@ Maps opens at the last place that the phone knew. An action's second address, `h
 ## Tests
 
 ```sh
-make test                          # registry, host messages and rules, keypad highlight
+make test                          # registry, host messages and rules, ad table, keypad highlight
 python3 -B tests/web/tool-probe.py # the offline form's client
 python3 -B tests/web/keypad.py     # key, tap and text events, with the WPE headers
 ```

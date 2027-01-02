@@ -19,6 +19,8 @@
 #include <sys/utsname.h>
 #include <unistd.h>
 
+#include "blocker.h"
+#include "blocklist.h"
 #include "browser.h"
 #include "film.h"
 #include "../keys.h"
@@ -148,6 +150,15 @@ static const struct web_tool *handshake(int fd)
     uint8_t id[ID_LIMIT];
     ssize_t n = receive(fd, id, sizeof id);
     return n > 0 ? lookup(id, (size_t)n) : NULL;
+}
+
+// A hidden page may stay if the rest of the phone has enough memory without it.
+// With compressed memory the kernel moves the page aside when something needs the
+// room, so its own size doesn't count.
+static bool may_wait(guint64 bytes, unsigned available_kib, unsigned swap_kib)
+{
+    if (swap_kib >= 64 * 1024) return bytes && available_kib >= 64 * 1024;
+    return bytes && bytes < 160 * 1024 * 1024 && available_kib >= 128 * 1024;
 }
 
 #include "profile.h"
@@ -291,11 +302,150 @@ static WPEView *surface(void) { return webkit_web_view_get_wpe_view(web); }
 static bool online(void) { return profile != &offline; }
 static void tell(char *text) { if (online()) say(STDIN_FILENO, text); else g_free(text); }
 
+// Ads and trackers are dropped by blocker.c inside the page's process. The owner
+// can let a site have them. That site then goes into a file beside its cookies.
+static struct {
+    char *folder, *file;
+    GPtrArray *sites;
+    int told;
+    struct blocklist list;      // for what to hide. The requests are looked up over there
+    char *site;                 // the page's, as it is hidden now
+    WebKitUserStyleSheet *sheet;
+} blocker = { .told = -1 };
+
+static char *owned_site(const char *uri)
+{
+    g_autoptr(GUri) parsed = uri ? g_uri_parse(uri, SOUP_HTTP_URI_FLAGS, NULL) : NULL;
+    const char *host = parsed ? g_uri_get_host(parsed) : NULL, *base = host ? soup_tld_get_base_domain(host, NULL) : NULL;
+    return g_strdup(base ? base : host);
+}
+
+static bool blocks(const char *site)
+{
+    return !g_ptr_array_find_with_equal_func(blocker.sites, site, g_str_equal, NULL);
+}
+
+static GVariant *blocker_sites(void)
+{
+    return g_variant_new_strv((const char *const *)blocker.sites->pdata, blocker.sites->len);
+}
+
+static void blocker_start(WebKitWebContext *context, gpointer data)
+{
+    (void)data;
+    g_autofree char *table = g_build_filename(blocker.folder, BLOCKER_TABLE, NULL);
+    webkit_web_context_set_web_process_extensions_directory(context, blocker.folder);
+    webkit_web_context_set_web_process_extensions_initialization_user_data(context,
+        g_variant_new("(s@as)", table, blocker_sites()));
+}
+
+static void blocker_open(WebKitWebContext *context, const char *data_dir)
+{
+    const char *folder = g_getenv("OPENFLIP_WEB_BLOCKER");
+    g_autofree char *table = g_build_filename(folder ? folder : BLOCKER_FOLDER, BLOCKER_TABLE, NULL), *text = NULL;
+    GMappedFile *file = data_dir ? g_mapped_file_new(table, FALSE, NULL) : NULL;
+    if (!file || !blocklist_open(&blocker.list, g_mapped_file_get_contents(file), g_mapped_file_get_length(file))) return;
+    blocker.folder = g_path_get_dirname(table);
+    blocker.file = g_build_filename(data_dir, "ads-allowed", NULL);
+    blocker.sites = g_ptr_array_new_with_free_func(g_free);
+    if (g_file_get_contents(blocker.file, &text, NULL, NULL)) {
+        g_auto(GStrv) lines = g_strsplit(text, "\n", 0);
+        for (char **line = lines; *line; line++)
+            if (**line && blocker.sites->len < 1000 && g_str_is_ascii(*line)) g_ptr_array_add(blocker.sites, g_strdup(*line));
+    }
+    g_signal_connect(context, "initialize-web-process-extensions", G_CALLBACK(blocker_start), NULL);
+}
+
+static void hide_collect(const char *selector, void *data)
+{
+    GHashTable **rules = data;      // what to hide, and what not
+    bool not = *selector == '-';
+    g_hash_table_add(rules[not], (char *)selector + not);
+}
+
+// What the lists hide on this one site, such as the box that an ad leaves empty.
+static void hide_ads(const char *uri)
+{
+    g_autoptr(GUri) parsed = blocker.sites && uri ? g_uri_parse(uri, SOUP_HTTP_URI_FLAGS, NULL) : NULL;
+    const char *host = parsed ? g_uri_get_host(parsed) : NULL, *base = host ? soup_tld_get_base_domain(host, NULL) : NULL;
+    const char *site = base && blocks(base) ? host : "";
+    if (!blocker.sites || !g_strcmp0(site, blocker.site)) return;
+    WebKitUserContentManager *content = webkit_web_view_get_user_content_manager(web);
+    g_free(blocker.site);
+    blocker.site = g_strdup(site);
+    if (blocker.sheet) webkit_user_content_manager_remove_style_sheet(content, blocker.sheet);
+    g_clear_pointer(&blocker.sheet, webkit_user_style_sheet_unref);
+    if (!*site || !strchr(base, '.')) return;
+    GHashTable *rules[] = { g_hash_table_new(g_str_hash, g_str_equal), g_hash_table_new(g_str_hash, g_str_equal) };
+    blocklist_hides(&blocker.list, site, strlen(strchr(base, '.')), hide_collect, rules);
+    g_autoptr(GString) css = g_string_new(NULL);
+    GHashTableIter all;
+    const char *selector;
+    g_hash_table_iter_init(&all, rules[0]);
+    while (!g_hash_table_contains(rules[1], "*") && g_hash_table_iter_next(&all, (void **)&selector, NULL)) {
+        int length = (int)strcspn(selector, "\t");
+        // One rule each, so that one with a mistake doesn't spoil the others.
+        if (!g_hash_table_contains(rules[1], selector))
+            g_string_append_printf(css, "%.*s{%s}\n", length, selector, selector[length] ? selector + length + 1 : "display:none!important");
+    }
+    g_hash_table_unref(rules[0]);
+    g_hash_table_unref(rules[1]);
+    if (!css->len) return;
+    blocker.sheet = webkit_user_style_sheet_new(css->str, WEBKIT_USER_CONTENT_INJECT_TOP_FRAME, WEBKIT_USER_STYLE_LEVEL_USER, NULL, NULL);
+    webkit_user_content_manager_add_style_sheet(content, blocker.sheet);
+}
+
+// YouTube sends its ads together with the film, so there a script takes them out.
+static void clean_youtube(void)
+{
+    static const char *const pages[] = { "https://*.youtube.com/*", "https://*.youtube-nocookie.com/*", NULL };
+    static WebKitUserScript *script;
+    WebKitUserContentManager *content = webkit_web_view_get_user_content_manager(web);
+    bool wanted = blocker.sites && blocks("youtube.com");
+    if (wanted == (script != NULL)) return;
+    if (wanted) {
+        script = webkit_user_script_new(web_youtube_ads_script, WEBKIT_USER_CONTENT_INJECT_ALL_FRAMES,
+                                        WEBKIT_USER_SCRIPT_INJECT_AT_DOCUMENT_START, pages, NULL);
+        webkit_user_content_manager_add_script(content, script);
+    } else {
+        webkit_user_content_manager_remove_script(content, script);
+        g_clear_pointer(&script, webkit_user_script_unref);
+    }
+}
+
+static void blocker_save(void)
+{
+    g_autoptr(GString) text = g_string_new(NULL);
+    for (guint i = 0; i < blocker.sites->len; i++) g_string_append_printf(text, "%s\n", (char *)blocker.sites->pdata[i]);
+    g_file_set_contents(blocker.file, text->str, text->len, NULL);
+    clean_youtube();
+    webkit_web_context_send_message_to_all_extensions(webkit_web_view_get_context(web),
+                                                      webkit_user_message_new(BLOCKER_SITES, blocker_sites()));
+}
+
+static bool blocker_set(bool on)
+{
+    g_autofree char *site = owned_site(webkit_web_view_get_uri(web));
+    guint at;
+    if (!blocker.sites) return false;
+    if (!site || blocks(site) == on) return true;
+    if (!on) g_ptr_array_add(blocker.sites, g_strdup(site));
+    else if (g_ptr_array_find_with_equal_func(blocker.sites, site, g_str_equal, &at)) g_ptr_array_remove_index(blocker.sites, at);
+    blocker_save();
+    webkit_web_view_reload(web);
+    return true;
+}
+
 static void tell_page(void)
 {
     const char *uri = webkit_web_view_get_uri(web), *title = webkit_web_view_get_title(web);
     WebKitBackForwardListItem *now = webkit_back_forward_list_get_current_item(webkit_web_view_get_back_forward_list(web));
     if (!committed || !uri || !browser_address(uri) || profile == &saved) return;
+    if (blocker.sites) {
+        g_autofree char *site = owned_site(uri);
+        int now_on = site && blocks(site);
+        if (now_on != blocker.told) tell(g_strdup_printf("j%d", blocker.told = now_on));
+    }
     g_autofree char *cut = title ? g_utf8_substring(title, 0, MIN(g_utf8_strlen(title, -1), 120)) : NULL;
     tell(g_strdup_printf("u%d%d\n%s\n%s", now != first && webkit_web_view_can_go_back(web),
                          webkit_web_view_can_go_forward(web), uri, cut ? cut : ""));
@@ -440,15 +590,16 @@ static bool warm_budget(void)
     g_autofree char *charge = NULL;
     if (!g_file_get_contents(path, &charge, NULL, NULL)) return false;
     guint64 bytes = g_ascii_strtoull(charge, NULL, 10);
-    if (!bytes || bytes >= 160 * 1024 * 1024) return false;
     FILE *info = fopen("/proc/meminfo", "re");
     if (!info) return false;
     char row[128];
-    unsigned available_kib = 0;
-    while (fgets(row, sizeof row, info))
-        if (sscanf(row, "MemAvailable: %u kB", &available_kib) == 1) break;
+    unsigned available_kib = 0, swap_kib = 0;
+    while (fgets(row, sizeof row, info)) {
+        sscanf(row, "MemAvailable: %u kB", &available_kib);
+        sscanf(row, "SwapFree: %u kB", &swap_kib);
+    }
     fclose(info);
-    return available_kib >= 128 * 1024;
+    return may_wait(bytes, available_kib, swap_kib);
 }
 
 // WebKit gives the page one key event at a time, the next when it is done with
@@ -568,6 +719,10 @@ static bool perform(const char *word)
         webkit_website_data_manager_clear(
             webkit_network_session_get_website_data_manager(webkit_web_view_get_network_session(web)),
             WEBKIT_WEBSITE_DATA_ALL, 0, NULL, cleared, NULL);
+        if (blocker.sites) {
+            g_ptr_array_set_size(blocker.sites, 0);
+            blocker_save();
+        }
     } else return false;
     return true;
 }
@@ -607,6 +762,9 @@ static bool command(const char *text)
         answer((int)number);
         return true;
     case 'd': return perform(value);
+    case 'j':
+        if (*end || (number != 0 && number != 1)) return false;
+        return blocker_set(number);
     case 'g': return place_set(value);
     default: return false;
     }
@@ -1151,6 +1309,7 @@ static void loaded(WebKitWebView *view, WebKitLoadEvent event, gpointer data)
             return;
         }
         committed = true;
+        hide_ads(uri);
         film_end();
         if (!first) g_set_object(&first, webkit_back_forward_list_get_current_item(webkit_web_view_get_back_forward_list(view)));
         tell_page();
@@ -1478,11 +1637,14 @@ int main(int argc, char **argv)
     stay_small(settings);
     g_autoptr(WebKitWebContext) context = new_context();
     if (profile == &browser || profile->media) film_start(context);
+    g_autofree char *data_dir = profile_dir(getenv("STATE_DIRECTORY"));
+    blocker_open(context, data_dir);
     g_autoptr(WebKitWebView) view = g_object_new(WEBKIT_TYPE_WEB_VIEW, "display", display,
         "web-context", context, "network-session", session, "settings", settings, NULL);
     web = view;
     add_focus(view);
     add_site_scripts(view);
+    clean_youtube();
     if (film) film_follow(view);
     if (profile->style && online()) {
         // The page can't see or change it, and no other site gets it.

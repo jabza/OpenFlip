@@ -33,6 +33,9 @@ PLAYBACK_MODULES = tuple(f"/usr/lib/gstreamer-1.0/libgst{name}.so" for name in P
 # Ours, made by web-host-check.py --film: films go past the page to the host.
 HOST = "/usr/bin/openflip-web-host"
 FILM_PLUGIN = "/usr/lib/gstreamer-1.0/libgstopenflipfilm.so"
+# And by --blocker: it drops ads and trackers, as its table says.
+BLOCKER = "/usr/lib/openflip-web/blocker.so"
+BLOCKER_TABLE = "/usr/lib/openflip-web/blocklist"
 PLAYBACK_DATA = ("/usr/share/alsa/alsa.conf", "/usr/share/alsa/pcm/default.conf")
 MODULES = (
     "/usr/lib/" + ENGINE,
@@ -166,6 +169,8 @@ def audit(root, host, playback=False):
     sizes = {}
     helpers = BASE_HELPERS if host is None else (host, *HELPERS)
     modules = BASE_MODULES if host is None else MODULES
+    if host == HOST:
+        modules += (BLOCKER,)
     if playback:
         modules += PLAYBACK_MODULES + ((FILM_PLUGIN,) if host == HOST else ())
     pending = deque((name, True) for name in helpers)
@@ -208,7 +213,7 @@ def audit(root, host, playback=False):
         except (ValueError, OSError) as error:
             errors.add(f"{name}: {error}")
 
-    for name in DATA + (PLAYBACK_DATA if playback else ()):
+    for name in DATA + (PLAYBACK_DATA if playback else ()) + ((BLOCKER_TABLE,) if host == HOST else ()):
         try:
             path = target_file(root, name)
             info = path.stat()

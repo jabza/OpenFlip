@@ -80,7 +80,8 @@ if [[ $mode != helpers ]]; then
     python3 -B scripts/web-host-check.py --sdk "$sdk" --link "$root/usr/bin/openflip-web-smoke"
     film=()
     if [[ $mode == playback ]]; then film=(--film "$root/usr/lib/gstreamer-1.0/libgstopenflipfilm.so"); fi
-    python3 -B scripts/web-host-check.py --sdk "$sdk" --tool --link "$root/usr/bin/openflip-web-host" "${film[@]}"
+    python3 -B scripts/web-host-check.py --sdk "$sdk" --tool --link "$root/usr/bin/openflip-web-host" \
+        --blocker "$root/usr/lib/openflip-web" "${film[@]}"
     "${cc[@]}" native/web/tool-probe.c -o "$root/usr/bin/openflip-test-client"
     python3 -B scripts/site-probe.py --sdk "$sdk" --link "$root/usr/bin/openflip-site"
     python3 -B scripts/web-runtime-audit.py "${audit[@]}" "$root" --host /usr/bin/openflip-web-smoke
