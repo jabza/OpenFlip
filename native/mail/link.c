@@ -41,11 +41,14 @@ static struct {
 
 static void look_again(void)
 {
+    l.store.busy = false;
     if (!l.store.db) store_open(&l.store, MAIL_FOLDER "/mail.db", false);
     struct mail_account now[MAIL_ACCOUNTS] = {0};
     int n = l.store.db ? store_accounts(&l.store, now) : 0;
-    memcpy(l.accounts, now, sizeof now);
-    l.account_count = n;
+    if (!l.store.busy) {
+        memcpy(l.accounts, now, sizeof now);
+        l.account_count = n;
+    }
     l.changed = true;
     ++l.version;
 }
@@ -207,6 +210,8 @@ bool mail_update(int64_t now)
         if (l.failed || (r < 0 && r != -EINTR)) disconnect();
         if (r <= 0) l.more = false;
     }
+    // The service was writing. A list or a reminder may be missing since.
+    if (l.store.busy) look_again();
     bool changed = l.changed;
     l.changed = false;
     return changed;
@@ -222,6 +227,7 @@ int mail_wait(struct pollfd *peer, int timeout, int64_t now)
 {
     *peer = (struct pollfd){ .fd = -1 };
     if (l.more || l.changed) return 0;
+    if (l.store.busy) timeout = sooner(timeout, now + 300, now);
     if (!l.bus) return sooner(timeout, l.retry_at, now);
     uint64_t until;
     int fd = sd_bus_get_fd(l.bus), events = sd_bus_get_events(l.bus);

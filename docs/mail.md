@@ -48,7 +48,7 @@ Google shows the password once, and it can be taken back there at any time witho
 | | |
 | --- | --- |
 | Start and end | The shell's first question starts it over D-Bus. It ends one minute after its last work, so it takes no memory in between |
-| Who it is | A user of its own, `openflip-mail`, which can write to nothing but its folder. Only root may talk to it |
+| Who it is | A user of its own, `openflip-mail`, which can write to nothing but its folder. Only root may talk to it. Of the phone it may use one thing: it keeps it awake while it works |
 | What it keeps | SQLite in `/var/lib/openflip-mail/mail.db`, files for a week, and passwords in a folder that only the service can open. The shell reads the database and can't write to it |
 | Asleep | It holds the phone awake while it works. The phone doesn't wake up by itself to look for mail |
 | Encryption | Always, and with the certificate checked. A server without it isn't used |

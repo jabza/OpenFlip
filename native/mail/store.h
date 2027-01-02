@@ -13,7 +13,7 @@ enum { FIRST_DAY_OF_1970 = 719468, DAY_S = 24*60*60 };
 #define MAIL_FOLDER "/var/lib/openflip-mail"
 #endif
 
-struct store { sqlite3 *db; bool writer, damaged; char file[256]; };
+struct store { sqlite3 *db; bool writer, damaged, busy; char file[256]; }; // busy: something couldn't be read for now
 bool store_open(struct store *s, const char *file, bool writer);
 void store_close(struct store *s);
 

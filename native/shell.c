@@ -1244,8 +1244,9 @@ static bool pass(struct phone *s, int64_t now)
 #endif
     bool changed = media_update(now, s->closed);
     fake_device_tick(now);
-    os_next(s, now); // An open app may go on by itself.
-    return os_tick(s, now) || changed;
+    changed |= os_tick(s, now);
+    os_next(s, now);
+    return changed;
 }
 // Press keys on a virtual clock and save the real screens, for example
 //   --keys ok ok +1500 =phone. +n waits n ms and =name writes a frame.

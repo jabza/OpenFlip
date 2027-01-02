@@ -711,6 +711,13 @@ def service(t):
         same(shell("sign", 0, ME, "wrong", "sign", 1, ME, "x"), ["sign: 5", "sign: 9"])
         same(shell("sign", 0, ME, PASSWORD, "settle", "list", 0), ["sign: 4", "settle: 0 2", "list: Papers*, Hello*"])
         same(t.ask("SELECT name FROM calendars"), [("Home & work",)])
+        # The service can be writing just when the shell looks.
+        writing = sqlite3.connect(t.folder / "phone/mail.db", isolation_level=None, check_same_thread=False)
+        writing.execute("BEGIN EXCLUSIVE")
+        done = threading.Timer(3, writing.close)
+        done.start()
+        same(shell("list", 0, "open", "Hello", "list", 0), ["list: ", "open: 2 First text", "list: Papers*, Hello*"])
+        done.join()
         same(shell("open", "Hello", "read", "Hello", "file", "Papers"), ["open: 2 First text", "read: ", f"file: 2 phone/files/{t.one('SELECT id FROM mails WHERE subject=?', 'Papers')}-0/Plan.pdf"])
         t.put(letter("Later", "x"))
         paper = t.folder / "only mine.pdf"

@@ -73,7 +73,7 @@ say mail_service "$(state openflip-mail.service) $(ls -ld "/proc/$(systemctl sho
 say mail_folder "$(ls -ld /var/lib/openflip-mail /var/lib/openflip-mail/mail.db | awk '{ printf "%s %s:%s ", $1, $3, $4 }')"
 # It may keep the phone awake and nothing else there.
 for call in "Inhibit s mail" GetState; do
-    say "mail_may_${call%% *}" "$(setpriv --reuid=openflip-mail --regid=openflip-mail --init-groups busctl --system call org.openflip.Device1 \
+    say "mail_may_${call%% *}" "$(systemd-run --quiet --wait --pipe --uid=openflip-mail busctl --system call org.openflip.Device1 \
         /org/openflip/Device1 org.openflip.Device1 $call 2>&1 | tr -d '\n')"
 done
 say mail_memory "$(systemctl show -P MemoryPeak openflip-mail.service)"

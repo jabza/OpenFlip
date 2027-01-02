@@ -39,6 +39,19 @@ static int64_t find(const char *subject, int folder)
     for (int i = 0; i < n; ++i) if (!strcmp(h[i].subject, subject)) return h[i].id;
     return 0;
 }
+static int64_t found(const char *subject)
+{
+    int64_t id;
+    WAIT((id = find(subject, 0)));
+    return id;
+}
+// It can't be read either while the service writes.
+static bool gone(int64_t draft)
+{
+    static struct mail_draft d;
+    for (int i = 0; i < 4; ++i, pass(200)) if (mail_draft(draft, &d)) return false;
+    return true;
+}
 
 int main(int argc, char **argv)
 {
@@ -73,25 +86,25 @@ int main(int argc, char **argv)
             for (int i = 0; i < n; ++i) printf("%s%s%s", i ? ", " : "", h[i].subject, h[i].unread ? "*" : "");
             ++a;
         } else if (!strcmp(what, "open")) {
-            int64_t id = find(a[1], 0);
+            int64_t id = found(a[1]);
             WAIT(mail_get(id, &m) && m.text_is != MAIL_COMING);
             mail_text(id, text, sizeof text);
             printf("%d %s", m.text_is, text);
             ++a;
         } else if (!strcmp(what, "file")) {
-            int64_t id = find(a[1], 0);
+            int64_t id = found(a[1]);
             mail_file_fetch(id, 0);
             WAIT(mail_file(id, 0, &f) && f.is != MAIL_COMING);
             printf("%d %s", f.is, f.path);
             ++a;
         } else if (!strcmp(what, "read")) {
-            int64_t id = find(a[1], 0);
+            int64_t id = found(a[1]);
             int before = mail_unread(0);
             mail_read(id, true);
             WAIT(mail_unread(0) == before - 1);
             ++a;
         } else if (!strcmp(what, "move")) {
-            int64_t id = find(a[1], 0);
+            int64_t id = found(a[1]);
             mail_move(id, (enum mail_folder)atoi(a[2]));
             WAIT(!find(a[1], 0));
             a += 2;
@@ -123,9 +136,10 @@ int main(int argc, char **argv)
         } else if (!strcmp(what, "again")) {      // ID: as when it's opened from Drafts and sent
             static struct mail_draft d;
             int64_t id = atoll(a[1]);
-            if (mail_draft(id, &d)) mail_send(&d);
-            WAIT(!mail_draft(id, &d) || d.state == MAIL_FAILED);
-            printf("%s", mail_draft(id, &d) ? "failed" : "sent");
+            WAIT(mail_draft(id, &d));
+            mail_send(&d);
+            WAIT(gone(id) || (mail_draft(id, &d) && d.state == MAIL_FAILED));
+            printf("%s", gone(id) ? "sent" : "failed");
             ++a;
         } else if (!strcmp(what, "news")) {
             struct mail_event_news n;

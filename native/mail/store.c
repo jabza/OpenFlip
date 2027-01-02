@@ -73,6 +73,7 @@ static void check(struct store *s, int rc)
 {
     rc &= 0xff;
     if (rc == SQLITE_CORRUPT || rc == SQLITE_NOTADB) s->damaged = true;
+    if (rc == SQLITE_BUSY) s->busy = true;
 }
 
 sqlite3_stmt *store_ask(struct store *s, const char *sql, const char *types, ...)
@@ -150,8 +151,8 @@ static bool connect(struct store *s)
     int flags = s->writer ? SQLITE_OPEN_READWRITE | SQLITE_OPEN_CREATE : SQLITE_OPEN_READONLY;
     int rc = sqlite3_open_v2(s->file, &s->db, flags | SQLITE_OPEN_NOMUTEX, NULL);
     if (rc == SQLITE_OK) {
-        // The screen can't wait long. What it couldn't read comes with the next look.
-        sqlite3_busy_timeout(s->db, s->writer ? 5000 : 100);
+        // The screen can't wait long. link.c looks again for what it couldn't read.
+        sqlite3_busy_timeout(s->db, s->writer ? 5000 : 250);
         rc = sqlite3_exec(s->db, s->writer ? COMMON WRITER : COMMON, NULL, NULL, NULL);
         check(s, rc);
     }
