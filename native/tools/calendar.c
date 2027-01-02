@@ -228,10 +228,7 @@ static void draw_month(int64_t now)
         ui_text(UI_PAD, y, left, UI_LEFT, UI_SMALL, UI_MUTED, time_of(e));
         ui_text(UI_PAD + left, y, UI_W - 2*UI_PAD - left, UI_LEFT, UI_SMALL, UI_INK, e->title);
     }
-    if (!found) {
-        ui_text(0, y + 8, UI_W, UI_CENTRE, UI_SMALL, UI_MUTED, T("No events"));
-        ui_text(0, y + 8 + h, UI_W, UI_CENTRE, UI_SMALL, UI_MUTED, T("Months with * and #"));
-    }
+    if (!found) ui_text(0, y + 8, UI_W, UI_CENTRE, UI_SMALL, UI_MUTED, T("No events"));
     ui_keys(today(now) && chosen != today(now) ? "Today" : NULL, picking ? "Choose" : "Open", picking ? NULL : "New");
 }
 
@@ -429,9 +426,8 @@ static void draw_form(int64_t now)
     enum { LIST_END = 246 };
     ui_title(draft.id ? T("Event") : T("New event"));
     ui_list_draw_in(&form, 1, UI_TOP, LIST_END, form_row, NULL);
-    const char *hint = on(TIME) ? T("Type it, such as 0930") : on(DATE) ? T("Type 0503 for 5 March") :
-                       on(TITLE) && ui_width(UI_BOLD, draft.title) > UI_W - 2*UI_PAD ? draft.title : NULL;
-    ui_para(UI_PAD, LIST_END, UI_W - 2*UI_PAD, UI_LEFT, UI_SMALL, UI_MUTED, noted(now) ? NULL : hint);
+    bool cut = on(TITLE) && ui_width(UI_BOLD, draft.title) > UI_W - 2*UI_PAD;
+    ui_para(UI_PAD, LIST_END, UI_W - 2*UI_PAD, UI_LEFT, UI_SMALL, UI_MUTED, cut && !noted(now) ? draft.title : NULL);
     ui_keys("Back", *typed ? on(TIME) ? "Done" : NULL : !on(TIME) ? "Change" : draft.minute == ALL_DAY ? "Set time" : "All day",
             draft.id ? "Delete" : NULL);
 }

@@ -102,7 +102,6 @@ struct ui_editor {
     enum ui_mode mode;
     bool secret, multiline, digits;  // digits: a number at every press, no letters
     bool predict;                    // never where a password goes
-    bool tight;                      // one line of hints
     int symbol, choice;
     enum handset_key pending, done;  // the letter in hand, and the one that time has settled
     int64_t due;
@@ -118,5 +117,5 @@ int64_t ui_editor_due(const struct ui_editor *e);    // time of the next change,
 bool ui_editor_tick(struct ui_editor *e, int64_t now);
 bool ui_editor_holds(const struct ui_editor *e);     // pass to handset_digit_holds()
 void ui_editor_draw(const struct ui_editor *e, int y, int h);
-// The line below a field: entry mode, its keys, or the error.
+// The line below a field: the entry mode, word offers or the error.
 void ui_editor_hint(const struct ui_editor *e, int y);
