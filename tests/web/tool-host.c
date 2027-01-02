@@ -187,6 +187,22 @@ static bool heard(int peer, const char *text)
     return !look(peer) && text_size == strlen(text) && !memcmp(read_text, text, text_size);
 }
 
+// Uber's own pages know this browser by a name without "Android". Its sign-in and all others get WebKit's own.
+static void names(void)
+{
+    const char *phone = "Mozilla/5.0 (Linux; like Android 4.4) AppleWebKit/605.1.15 (KHTML, like Gecko) Version/60.5 Mobile Safari/605.1.15";
+    const struct utsname system = { .sysname = "Linux", .machine = "armv7l" };
+    g_autofree char *name = plain_name(phone, &system);
+    assert(!strcmp(name, "Mozilla/5.0 (X11; Linux armv7l) AppleWebKit/605.1.15 (KHTML, like Gecko) Version/60.5 Mobile Safari/605.1.15"));
+    assert(!plain_name(NULL, &system) && !plain_name("WebKit", &system));
+    profile = lookup((const uint8_t *)"uber", 4);
+    assert(plain_page("https://m.uber.com/go/home") && plain_page("https://m.uber.com/go/product-selection?pickup=x"));
+    assert(!plain_page(NULL) && !plain_page("about:blank") && !plain_page("https://auth.uber.com/v2/"));
+    assert(!plain_page("https://m.uber.com/go/login-redirect/?previousPathname=%2Fgo%2Fhome"));
+    profile = &browser;
+    assert(!plain_page("https://m.uber.com/go/home"));
+}
+
 static void policies(void)
 {
     profile = lookup((const uint8_t *)"browser", 7);
@@ -432,11 +448,13 @@ static void protocol(void)
 static void waiting(void)
 {
     enum { MIB = 1024 };
-    assert(may_wait(150 * MIB * MIB, 128 * MIB, 0) && !may_wait(160 * MIB * MIB, 128 * MIB, 0));
-    assert(!may_wait(150 * MIB * MIB, 127 * MIB, 0) && !may_wait(0, 200 * MIB, 200 * MIB));
+    assert(may_wait(150 * MIB * MIB, 128 * MIB, 0, false) && !may_wait(160 * MIB * MIB, 128 * MIB, 0, false));
+    assert(!may_wait(150 * MIB * MIB, 127 * MIB, 0, false) && !may_wait(0, 200 * MIB, 200 * MIB, false));
     // With compressed memory a large page may stay, until that is full too.
-    assert(may_wait(300 * MIB * MIB, 64 * MIB, 64 * MIB) && !may_wait(300 * MIB * MIB, 63 * MIB, 64 * MIB));
-    assert(!may_wait(300 * MIB * MIB, 200 * MIB, 63 * MIB));
+    assert(may_wait(300 * MIB * MIB, 64 * MIB, 64 * MIB, false) && !may_wait(300 * MIB * MIB, 63 * MIB, 64 * MIB, false));
+    assert(!may_wait(300 * MIB * MIB, 200 * MIB, 63 * MIB, false));
+    // One that follows a ride stays whatever its size, as long as the phone has some memory left.
+    assert(may_wait(300 * MIB * MIB, 64 * MIB, 0, true) && !may_wait(150 * MIB * MIB, 63 * MIB, 0, true));
 }
 
 int main(int argc, char **argv)
@@ -444,6 +462,7 @@ int main(int argc, char **argv)
     assert(argc == 2 && FRAME_SIZE == 153600);
     addresses();
     policies();
+    names();
     early_pages();
     greetings();
     places_for();

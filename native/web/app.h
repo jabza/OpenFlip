@@ -17,7 +17,7 @@ void web_app_start(const char *url);
 void web_app_visit(const char *url, void (*answered)(const char *address));
 
 // What the tool needs from the host. Derived each time and never queued.
-struct web_want { bool open, shown; const struct web_tool *tool; };
+struct web_want { bool open, shown, stays; const struct web_tool *tool; };   // stays: also after the tool was left
 struct web_want web_app_want(void);
 
 // The transport calls these. A true result asks for a full redraw.

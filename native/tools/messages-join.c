@@ -222,7 +222,7 @@ static void field(int y, const char *what, const struct talk_account *a, const c
     }
     if (wrong) y = ui_para(UI_PAD, y + 2, w, UI_LEFT, UI_SMALL, UI_ALERT, wrong) + 6;
     if (help) ui_para(UI_PAD, y + 2, w, UI_LEFT, UI_SMALL, UI_MUTED, help);
-    ui_keys(NULL, typed() ? "Next" : NULL, *(page == NUMBER ? number : text) ? UI_ERASE : right);
+    ui_keys(NULL, typed() ? "Next" : NULL, *(page == NUMBER ? number : text) ? "Delete" : right);
 }
 
 static void draw_number(const struct talk_account *a)

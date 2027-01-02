@@ -20,7 +20,7 @@ The outside display is 240 × 240 and has no softkeys. It shows the time, one li
 - **Back**, the phone's own key, always goes back. In a list, so does Left. Right opens.
 - **Left softkey** is the second action of a screen, such as Change, Message or Today. It says Back only where nothing better fits. It never deletes, and it never turns into Back while it is being pressed.
 - **The side button**, held for 0.7 seconds, switches the torch. It works on every screen, during a call, and with the phone locked or closed. A short press only lights a dark screen, or the cover of the closed phone. The status bar shows a light while the torch is on.
-- **Right softkey** has at most one extra action, such as New or Delete. New is always here. Where text is typed it takes the last letter away, and shows the sign for that (`UI_ERASE`). The word Delete always means a whole thing, such as a message.
+- **Right softkey** has at most one extra action, such as New or Delete. New is always here. Where text or a number is typed it says Delete too, and takes the last letter away. It is a word on every page, never a sign.
 - **A map** uses both softkeys for its zoom, shown as the signs − and +. Options, Keys lists the others.
 - **End** goes Home from anywhere. It never deletes or sends. Held for three seconds it asks: Restart or Power off. The left softkey is Cancel there, and Back, End and the lid cancel too. That also works in front of the lock.
 - **The envelope** opens Messages from Home and Tools. Inside a tool it does nothing, so that nothing unsaved is lost.
@@ -33,6 +33,12 @@ The outside display is 240 × 240 and has no softkeys. It shows the time, one li
 
 Home is the time. One line below it says what is waiting, and the line is absent when nothing is. Up, Left and Right open what the owner picks in Settings, Keys. The right softkey always opens Notices, which isn't in Tools.
 
+### Live notices
+
+Something that goes on and ends by itself, such as a ride, is a live notice. It has a title, a line below it and a short figure at the right: "Driver coming", the number plate and "4 min". It changes by itself. Notices has all of them at the top, where OK opens the tool and the right softkey hides it. Clear all leaves them. Home and the front screen show one in two lines above the count of calls and messages: the one that told something last. The lock has no room for both, so it shows that one instead of the count. Settings, Lock turns it off there, together with the other notices. With **Names outside** off the front screen keeps the title and the figure, and leaves out the line with the plate or the destination.
+
+Each tool has one at most. A tool calls `live_show` in [notices.h](../native/notices.h) with every word it gets, also if nothing changed, and `live_end` when it is over. With `tell` the phone lights up, sounds like a message and names it for five seconds on other screens. That is for news, such as a driver who has arrived, and not for another minute. After three minutes without a word the line says "Last known at 14:32" and the figure goes, and after an hour the notice goes too.
+
 Tools is one flat list of names. It always starts at the top, and the order is fixed, so the fingers learn the way: people, time, getting about, reading and listening, what the phone itself can do, and Settings last, one Up away. A digit goes to the next name that starts with one of its letters. Settings, Tools has a switch for each of them but Phone, Messages and Settings, so a phone shows only what its owner uses. One that is off still opens when something else needs it.
 
 ## Codes to scan
@@ -44,6 +50,7 @@ The camera that reads one fills the page between the bars, as in the Camera tool
 ## Lists
 
 - Rows are words. An icon stands before them only where it says something that the words don't, such as which way a call went.
+- The pin means where this phone is, and nothing else. Every page that asks for the place, looks for it or offers it has the pin: `UI_ICON_PIN` in a question or message, `UI_HERE` at the right of a row. Maps has a folded map.
 - A name or title comes first, and the time at its right. What is below it is smaller and dim.
 - The page of a person, a call or a light has that name as its title, then what there is to know, then what can be done.
 - An empty list says so in two or three words. It doesn't say what would be there.

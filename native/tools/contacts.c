@@ -238,7 +238,7 @@ static void edit_draw(void)
     ui_editor_hint(&editor, y + 2*step - 4);
     // Last, so that its symbols lie over the rest.
     field_draw(y, T("Name"), draft.name, !on_number);
-    ui_keys("Cancel", on_number ? "Save" : "Next", UI_ERASE);
+    ui_keys("Cancel", on_number ? "Save" : "Next", "Delete");
 }
 
 // --- The Tool ----------------------------------------------------------------

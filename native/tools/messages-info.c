@@ -188,7 +188,7 @@ void info_draw(int64_t now)
         int h = ui_height(UI_BODY) + 14;
         ui_editor_draw(&editor, UI_TOP + 12, h);
         ui_editor_hint(&editor, UI_TOP + 18 + h);
-        ui_keys(NULL, *name ? "Save" : NULL, UI_ERASE);
+        ui_keys(NULL, *name ? "Save" : NULL, "Delete");
         return;
     }
     if (does == SURE) {

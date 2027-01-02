@@ -27,6 +27,7 @@ true. `openflip-device status` shows the first thing in the way as `awake_for`.
 
 * No program holds an inhibitor (`device_inhibit`). It ends when its
   descriptor closes, so also when the program crashes.
+  The shell holds one for the screen, and one for what goes on without it, such as the page of a ride.
 * The screen is dark: the backlight's `bl_power` is not 0 or its brightness is.
   Inner screen and cover share this light.
 * No call audio, no torch, no vibration.
@@ -141,6 +142,6 @@ Run each line as root. Keep `journalctl -fu openflip-device` open beside it.
 | Put in a card, copy a file, pull the card out while it's open | `card 1` with sizes, then `card 0`. `/media/card` is empty and nothing hangs |
 | `openflip-device vpn add test < wg.conf`, `vpn on test`, Wi-Fi on | `vpn online` within 15 seconds, and `curl https://ifconfig.me` shows the server's address |
 | The same with a wrong server address in the file | `vpn failed`, and `curl` gets no answer at all |
-| `openflip-device set radio cellular on`, then `openflip-device location` under the open sky | A place within a few minutes, and `location off` in `status` after Ctrl-C |
+| Mobile network on ([how](connectivity.md#mobile-network)), then `openflip-device location` under the open sky | A place within a few minutes, and `location off` in `status` after Ctrl-C |
 | Close the lid with `location` running | It still sleeps, and there are no wakes by `smd-edge` every second |
 | Leave it closed overnight | Count the `slept` lines and compare the battery. Many short sleeps point to a noisy wake source |

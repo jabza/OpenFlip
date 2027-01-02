@@ -51,7 +51,7 @@ msgctxt "new"
 msgid "%d mail"
 msgstr "%d mail"
 
-#: tools/calendar.c
+#: tools/calendar.c web/ride.h
 msgid "%d min"
 msgstr "%d min"
 
@@ -758,6 +758,14 @@ msgstr "Gesprek beëindigd"
 msgid "Call failed"
 msgstr "Bellen mislukt"
 
+#: tools/contacts.c
+msgid "Call on Signal"
+msgstr ""
+
+#: tools/contacts.c
+msgid "Call on Telegram"
+msgstr ""
+
 #: tools/messages-chat.c
 msgid "Call, no answer"
 msgstr ""
@@ -1119,11 +1127,11 @@ msgstr "dec"
 msgid "Decline"
 msgstr "Weigeren"
 
-#: calls.c tools/mail-page.c tools/mail.c tools/recents.c
+#: calls.c tools/mail-page.c tools/mail.c tools/messages-chat.c tools/recents.c
 msgid "Declined"
 msgstr "Geweigerd"
 
-#: tools/alarms.c tools/calendar.c tools/contacts.c tools/files.c tools/mail-write.c tools/mail.c tools/messages-info.c tools/messages.c tools/recents.c web/app.c
+#: lock.c networks.c settings-ui.c sim.c tools/alarms.c tools/calendar.c tools/contacts.c tools/dialler.c tools/files-page.c tools/files.c tools/hue.c tools/lookup.c tools/mail-accounts.c tools/mail-write.c tools/mail.c tools/messages-info.c tools/messages-join.c tools/messages.c tools/recents.c tools/spotify.c tools/timer.c web/app.c
 msgid "Delete"
 msgstr "Wissen"
 
@@ -1274,6 +1282,14 @@ msgstr "Concepten"
 #: web/tools.json
 msgid "Drive there"
 msgstr "Met de auto"
+
+#: web/ride.h
+msgid "Driver coming"
+msgstr "Onderweg"
+
+#: web/ride.h
+msgid "Driver is here"
+msgstr "Chauffeur is er"
 
 #: tones.c
 msgid "Drop"
@@ -1438,6 +1454,10 @@ msgstr "Bestanden niet beschikbaar"
 #: tools/lookup.c web/tools.json
 msgid "Find a place"
 msgstr "Plaats zoeken"
+
+#: web/ride.h
+msgid "Finding a driver"
+msgstr "Chauffeur zoeken"
 
 #: update/label.c
 msgid "Finishing update"
@@ -1638,6 +1658,10 @@ msgstr ""
 #: wifi-setup.c
 msgid "Hidden Wi-Fi isn't supported"
 msgstr "Verborgen wifi kan niet"
+
+#: notices.c
+msgid "Hide"
+msgstr "Verberg"
 
 #: calls.c
 msgid "Hide me"
@@ -1939,6 +1963,10 @@ msgstr "Taal"
 #: settings-ui.c
 msgid "Large text"
 msgstr "Grote tekst"
+
+#: notices.c
+msgid "Last known at %s"
+msgstr "Laatst bekend: %s"
 
 #: sim.c
 msgid "Last try, then the SIM asks for its PUK."
@@ -2740,6 +2768,10 @@ msgstr "In de wacht"
 msgid "On Wi-Fi"
 msgstr "Via wifi"
 
+#: web/ride.h
+msgid "On your way"
+msgstr "Je rijdt"
+
 #: tools/alarms.c
 msgid "Once"
 msgstr "Eenmalig"
@@ -3291,6 +3323,10 @@ msgstr "Reveille"
 #: zones.h
 msgid "Reykjavik"
 msgstr ""
+
+#: web/app.c
+msgid "Ride cancelled"
+msgstr "Rit geannuleerd"
 
 #: zones.h
 msgid "Riga"

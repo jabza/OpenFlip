@@ -58,6 +58,18 @@ runs, the modem is on, the SIM is ready and the phone is in its home network. Th
 other numbers are in [phone.h](../native/phone/phone.h). Replies to `GetCalls` and
 the journal of ModemManager contain phone numbers, so leave them out of reports.
 
+## A ride
+
+On a ride that you take anyway. Nobody books one for a test.
+
+| | Do this | It passes if |
+| --- | --- | --- |
+| 1 | Book with Uber, then press End | Home shows "Finding a driver", then the car, its plate and the minutes |
+| 2 | Close the phone and wait | The front screen lights up and the phone sounds when the car is there. The minutes are those of Uber. |
+| 3 | Open Uber from Notices | The ride's page is there at once |
+| 4 | Open Maps for a minute, then press End | Within a minute the notice has new figures again |
+| 5 | After the ride | The notice is gone, and `openflip-device status` no longer says `held: background` |
+
 ## Lights
 
 Needs Bluetooth and a Hue lamp that has it. [Add a light](hue.md#add-a-light) says

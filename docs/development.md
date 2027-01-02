@@ -51,6 +51,7 @@ The screens, keys, settings, tones and the lock are the phone's own code. The pa
 | Close the phone | F. A volume key lights the outside display again. |
 | Interrupt a tool with a call | I rings, A answers, Esc hangs up. The tool is still where you left it. |
 | Get a message | M. Home and the outside display show one line. |
+| Follow a ride | R books one with a pretend Uber, and each further R is its next step. |
 | Lock with a PIN | Settings, Lock, Set a PIN. Then F twice. |
 | Switch the torch | Hold T, the side button. The page says that it is on. |
 | Hear the ringtones | Settings, Sound, Ringtone, then arrows. |

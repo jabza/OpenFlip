@@ -51,7 +51,7 @@ msgctxt "new"
 msgid "%d mail"
 msgstr "%d mail"
 
-#: tools/calendar.c
+#: tools/calendar.c web/ride.h
 msgid "%d min"
 msgstr "%d min"
 
@@ -758,6 +758,14 @@ msgstr "Chiamata terminata"
 msgid "Call failed"
 msgstr "Chiamata non riuscita"
 
+#: tools/contacts.c
+msgid "Call on Signal"
+msgstr ""
+
+#: tools/contacts.c
+msgid "Call on Telegram"
+msgstr ""
+
 #: tools/messages-chat.c
 msgid "Call, no answer"
 msgstr ""
@@ -1119,11 +1127,11 @@ msgstr "dic"
 msgid "Decline"
 msgstr "Rifiuta"
 
-#: calls.c tools/mail-page.c tools/mail.c tools/recents.c
+#: calls.c tools/mail-page.c tools/mail.c tools/messages-chat.c tools/recents.c
 msgid "Declined"
 msgstr "Rifiutata"
 
-#: tools/alarms.c tools/calendar.c tools/contacts.c tools/files.c tools/mail-write.c tools/mail.c tools/messages-info.c tools/messages.c tools/recents.c web/app.c
+#: lock.c networks.c settings-ui.c sim.c tools/alarms.c tools/calendar.c tools/contacts.c tools/dialler.c tools/files-page.c tools/files.c tools/hue.c tools/lookup.c tools/mail-accounts.c tools/mail-write.c tools/mail.c tools/messages-info.c tools/messages-join.c tools/messages.c tools/recents.c tools/spotify.c tools/timer.c web/app.c
 msgid "Delete"
 msgstr "Elimina"
 
@@ -1274,6 +1282,14 @@ msgstr "Bozze"
 #: web/tools.json
 msgid "Drive there"
 msgstr "Vai in auto"
+
+#: web/ride.h
+msgid "Driver coming"
+msgstr "In arrivo"
+
+#: web/ride.h
+msgid "Driver is here"
+msgstr "Autista arrivato"
 
 #: tones.c
 msgid "Drop"
@@ -1438,6 +1454,10 @@ msgstr "File non disponibili"
 #: tools/lookup.c web/tools.json
 msgid "Find a place"
 msgstr "Cerca un luogo"
+
+#: web/ride.h
+msgid "Finding a driver"
+msgstr "Ricerca autista"
 
 #: update/label.c
 msgid "Finishing update"
@@ -1638,6 +1658,10 @@ msgstr ""
 #: wifi-setup.c
 msgid "Hidden Wi-Fi isn't supported"
 msgstr "Wi-Fi nascosto non va"
+
+#: notices.c
+msgid "Hide"
+msgstr "Nascondi"
 
 #: calls.c
 msgid "Hide me"
@@ -1939,6 +1963,10 @@ msgstr "Lingua"
 #: settings-ui.c
 msgid "Large text"
 msgstr "Testo grande"
+
+#: notices.c
+msgid "Last known at %s"
+msgstr "Ultimo dato: %s"
 
 #: sim.c
 msgid "Last try, then the SIM asks for its PUK."
@@ -2740,6 +2768,10 @@ msgstr "In attesa"
 msgid "On Wi-Fi"
 msgstr "Con il Wi-Fi"
 
+#: web/ride.h
+msgid "On your way"
+msgstr "In viaggio"
+
 #: tools/alarms.c
 msgid "Once"
 msgstr "Una volta"
@@ -3291,6 +3323,10 @@ msgstr "Tromba"
 #: zones.h
 msgid "Reykjavik"
 msgstr ""
+
+#: web/app.c
+msgid "Ride cancelled"
+msgstr "Corsa annullata"
 
 #: zones.h
 msgid "Riga"

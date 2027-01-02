@@ -489,7 +489,7 @@ static void joining(struct phone *s)
     frame(s, "chats-puzzle", now);
     keys(s, "o");
     CHECK(s->app[0] == &web_app && s->app[1] == &messages_app);
-    static const char answer[] = "lsignalcaptcha://signal-hcaptcha.short.registration.P1";
+    static const char answer[] = "wsignalcaptcha://signal-hcaptcha.short.registration.P1";
     web_app_message(answer, sizeof answer - 1, now);
     now = wait_ms(s, now, 100);
     CHECK(s->app[0] == &messages_app && !s->app[1]);

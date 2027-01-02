@@ -666,7 +666,7 @@ static void draw_gifs(int64_t now)
         if (first + i == gif_at) ui_ring(x, at, TALK_GIF_W, TALK_GIF_H);
     }
     if (!count) ui_text(0, y + 60, UI_W, UI_CENTRE, UI_BODY, UI_MUTED, is == TALK_ASKING ? T("Looking") : is == TALK_NO_ANSWER ? T("No connection") : T("Nothing found"));
-    ui_keys(NULL, count ? "Send" : NULL, *to ? UI_ERASE : NULL);
+    ui_keys(NULL, count ? "Send" : NULL, *to ? "Delete" : NULL);
 }
 
 // --- where I am ---
@@ -1300,7 +1300,7 @@ static void draw_find(void)
     if (!*to) y = ui_text(UI_PAD, y, UI_W - 2*UI_PAD, UI_LEFT, UI_SMALL, UI_MUTED, T("A number or a name")) + 8;
     ui_list_draw_in(&people, 2, y, UI_BOTTOM, person_row, NULL);
     ui_keys(NULL, !people.count ? NULL : purpose == TO_INVITE ? "Choose" : purpose != TO_WRITE ? "Send" : people.selected < before ? "Open" : "Write",
-            *to ? UI_ERASE : purpose == TO_INVITE && invited_count ? "Next" : NULL);
+            *to ? "Delete" : purpose == TO_INVITE && invited_count ? "Next" : NULL);
 }
 
 static void draw_group_name(void)
@@ -1309,7 +1309,7 @@ static void draw_group_name(void)
     ui_title(T("Name of the group"));
     ui_editor_draw(&editor, UI_TOP + 12, h);
     ui_editor_hint(&editor, UI_TOP + 18 + h);
-    ui_keys(NULL, blank() ? NULL : "Start", UI_ERASE);
+    ui_keys(NULL, blank() ? NULL : "Start", "Delete");
 }
 
 static void chat_title(void)
@@ -1400,7 +1400,7 @@ static void draw_write(int64_t now)
         ui_editor_hint(&editor, y + h + 4);
         if (by_text()) draw_size(y + h + 4);
     }
-    ui_keys(NULL, symbols ? "Insert" : sends_photo ? talk_picked(&(bool){0}) == TALK_PICKED ? "Send" : NULL : blank() ? NULL : editing ? "Save" : "Send", symbols ? NULL : UI_ERASE);
+    ui_keys(NULL, symbols ? "Insert" : sends_photo ? talk_picked(&(bool){0}) == TALK_PICKED ? "Send" : NULL : blank() ? NULL : editing ? "Save" : "Send", symbols ? NULL : "Delete");
 }
 
 static void option_row(int i, struct ui_row *out, void *ctx)
