@@ -2896,6 +2896,10 @@ msgstr "Simpincode"
 msgid "Singapore"
 msgstr ""
 
+#: settings-ui.c
+msgid "Site layouts"
+msgstr "Weblay-outs"
+
 #: web/app.c
 msgid "Site not found"
 msgstr "Site niet gevonden"

@@ -98,8 +98,14 @@ fits = generator["fits"]
 assert list(fits(["https://www.wikipedia.org", "https://en.wikipedia.org"])) == ["wikipedia.org"] and not fits(["https://notwikipedia.org"])
 style, script = fits(uber["origins"])["m.uber.com"][1:]
 assert "{ display: none !important; }" in style and "/*" not in style and "HTMLScriptElement" in script and "//" not in script
-assert {path.stem for path in generator["SITES"].iterdir()} == {site for tool in tools for site in fits(tool["origins"])} | set(generator["BROWSER"])
-assert "display: none" in generator["browser_sites"]() and ".script" not in generator["browser_sites"]()
+# Browser takes every style, but nothing that is only for a tool: no script, and not what the phone's own screens replace.
+in_browser, in_tools = generator["browser_sites"](), {site for tool in tools for site in fits(tool["origins"])}
+for site in generator["fitted"]():
+    part = generator["part"]
+    assert site in in_tools or not part(site, ".js") + part(site, ".tool.css"), site
+    assert not part(site, ".css") or f'"https://*.{site}/*", NULL}},\n      .style = {json.dumps(part(site, ".css"))}' in in_browser, site
+    assert not part(site, ".tool.css") or part(site, ".tool.css") in fits([f"https://{site}"])[site][1].replace('\\"', '"'), site
+assert ".script" not in in_browser and "ytm-chip-cloud-renderer" not in in_browser and "ytm-pivot-bar-renderer" in in_browser
 # One list names the cookie boxes, in the script. The style that hides them comes from it.
 assert re.fullmatch(r"html:not\(\[data-[a-z-]+\]\) :is\(#onetrust-consent-sdk,.+,consent-banner\)\{opacity:0!important;pointer-events:none!important\}", generator["consent_style"]())
 print("OPENFLIP_WEB_REGISTRY_OK")

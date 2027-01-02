@@ -1,6 +1,9 @@
-/* The phone has the name, a search field and Back of its own. What is left is the list or the film. */
-ytm-mobile-topbar-renderer, ytm-pivot-bar-renderer, ytm-chip-cloud-renderer { display: none !important; }
-ytm-app, ytm-watch { padding-top: 0 !important; padding-bottom: 0 !important; }
+/* YouTube keeps a bar at the top and one at the foot, which take a quarter of this screen. Here both begin the page,
+   and go out of sight with it. */
+ytm-mobile-topbar-renderer, #player-container-id { position: absolute !important; }
+ytm-pivot-bar-renderer { position: absolute !important; top: 48px !important; bottom: auto !important; }
+ytm-app { padding-bottom: 0 !important; }
+ytm-app:has(> ytm-pivot-bar-renderer) { padding-top: 105px !important; }
 /* Five films on a screen in place of one: a small picture, and beside it the title and who it is from. All
    of it is one link, so the highlight goes around the row. */
 :is(ytm-video-with-context-renderer, ytm-compact-playlist-renderer, ytm-compact-channel-renderer) { margin: 0 !important; padding: 0 !important; border: 0 !important; }
@@ -22,8 +25,7 @@ ytm-app, ytm-watch { padding-top: 0 !important; padding-bottom: 0 !important; }
   margin: 0 !important; padding: 0 !important; overflow: hidden !important; }
 .ytmBadgeAndBylineRendererItemByline:first-of-type { display: block !important; overflow: hidden !important; white-space: nowrap !important; text-overflow: ellipsis !important; }
 .ytmBadgeAndBylineRendererItemByline:first-of-type + .ytmBadgeAndBylineRendererSeparator { display: none !important; }
-/* The film stands at the top, where the bar was. Below it the title, all of it, and what to see next. */
-#player-container-id, .player-size { top: 0 !important; margin-top: 0 !important; }
+/* Below the film the title, all of it, and what to see next. */
 .ytVideoMetadataViewModelContent { padding: 8px 8px 6px !important; }
 .ytVideoMetadataViewModelTitle { font-size: 17px !important; line-height: 21px !important; max-height: 42px !important; overflow: hidden !important; }
 .ytVideoMetadataViewModelTitle, .ytVideoMetadataViewModelTitle span { white-space: normal !important; mask: none !important; }
