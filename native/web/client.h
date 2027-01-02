@@ -54,8 +54,9 @@ static inline bool web_visibility(int fd, bool visible)
 enum web_read_result { WEB_WAIT, WEB_PICTURE, WEB_TEXT, WEB_EOF, WEB_ERROR };
 // One packet. Part of a picture goes straight to its place in the buffer, and the
 // last one says that the page is there. Anything else must be a short text.
+// Only text y may bring an open file, which is the caller's then. Else it's -1.
 static inline enum web_read_result web_receive(int fd, uint16_t pixels[static WEB_PIXELS], int *rows,
-                                               char text[static WEB_TEXT_MAX], size_t *size)
+                                               char text[static WEB_TEXT_MAX], size_t *size, int *file)
 {
     struct web_part part = { .zero = 1 };
     ssize_t n = recv(fd, &part, sizeof part, MSG_PEEK | MSG_TRUNC | MSG_DONTWAIT);
@@ -68,9 +69,20 @@ static inline enum web_read_result web_receive(int fd, uint16_t pixels[static WE
     bool page = end == WEB_HEIGHT || end == WEB_PAGE_H || end == WEB_SHORT_H;
     if (picture ? bytes % ROW || end > WEB_HEIGHT || (part.last && !page) : n > WEB_TEXT_MAX) { errno = EPROTO; return WEB_ERROR; }
     struct iovec to[] = { { &part, sizeof part }, { picture ? (void *)(pixels + part.top * WEB_WIDTH) : text, bytes } };
-    struct msghdr packet = { .msg_iov = picture ? to : to + 1, .msg_iovlen = picture ? 2 : 1 };
-    ssize_t got = recvmsg(fd, &packet, MSG_DONTWAIT);
-    if (got != n || packet.msg_flags & (MSG_TRUNC | MSG_CTRUNC)) { errno = EPROTO; return WEB_ERROR; }
+    union { struct cmsghdr head; char room[CMSG_SPACE(sizeof(int))]; } extra;
+    struct msghdr packet = { .msg_iov = picture ? to : to + 1, .msg_iovlen = picture ? 2 : 1, .msg_control = &extra, .msg_controllen = sizeof extra };
+    *file = -1;
+    ssize_t got = recvmsg(fd, &packet, MSG_DONTWAIT | MSG_CMSG_CLOEXEC);
+    struct cmsghdr *beside = got < 0 ? NULL : CMSG_FIRSTHDR(&packet);
+    if (beside && beside->cmsg_level == SOL_SOCKET && beside->cmsg_type == SCM_RIGHTS && beside->cmsg_len == CMSG_LEN(sizeof(int)))
+        memcpy(file, CMSG_DATA(beside), sizeof(int));
+    bool given = !picture && got == 1 && *text == 'y';
+    if (got != n || packet.msg_flags & (MSG_TRUNC | MSG_CTRUNC) || given != (*file >= 0)) {
+        if (*file >= 0) close(*file);
+        *file = -1;
+        errno = EPROTO;
+        return WEB_ERROR;
+    }
     if (picture && !part.last) return WEB_WAIT;
     if (picture) *rows = end;
     else *size = (size_t)n;
