@@ -925,6 +925,44 @@ class Radios(unittest.TestCase):
         self.modem.NetworkTimeChanged(time.strftime("%Y-%m-%dT%H:%M:%S", time.gmtime(time.time() - 3600 - 90)) + "-01")
         self.reaches("test_clock", "earlier")
 
+    def test_time_set_by_hand(self):
+        sync = "systemd-timesyncd.service"
+        flag = self.dir / "state/clock-by-hand"
+        ahead = lambda s: time.strftime("%Y-%m-%dT%H:%M:%S", time.gmtime(time.time() + s)) + "+00:00"
+        self.cellular(state=8)
+        self.reaches("cellular", ONLINE)
+        self.call("SetTime", dbus.Int64(time.time()))
+        until(lambda: self.asked("stop", sync), "timesyncd stops")
+        self.assertTrue(flag.exists())
+        rest(0.1)
+        self.assertIsNone(self.state("test_clock"))     # nothing to put right
+        self.modem.NetworkTimeChanged(ahead(600))
+        rest(0.1)
+        self.assertIsNone(self.state("test_clock"))     # the operator is not asked
+        # Also after a restart, and the same wish again does nothing.
+        self.end()
+        self.start()
+        self.reaches("cellular", ONLINE)
+        self.call("SetTime", dbus.Int64(time.time() + 600))
+        self.modem.NetworkTimeChanged(ahead(600))
+        rest(0.1)
+        self.assertEqual((self.state("test_clock"), self.asked("stop", sync)), (None, 1))
+        # Back to the networks.
+        self.call("SetTime", dbus.Int64(0))
+        until(lambda: self.asked("start", sync), "timesyncd starts")
+        self.assertFalse(flag.exists())
+        self.modem.NetworkTimeChanged(ahead(600))
+        self.reaches("test_clock", "later")
+        self.assertIsInstance(self.call("SetTime", dbus.Int64(-1)), dbus.DBusException)
+
+    def test_late_answer_does_not_win_over_the_owner(self):
+        self.start()
+        self.call("SetTime", dbus.Int64(time.time() - 600))     # timesyncd moved the clock meanwhile
+        self.reaches("test_clock", "earlier")
+        self.call("SetTime", dbus.Int64(0))                     # without a network it starts with the next one
+        rest(0.1)
+        self.assertEqual(self.asked("start", "systemd-timesyncd.service"), 0)
+
     def test_kept_time(self):
         (self.dir / "state").mkdir()
         (self.dir / "sys/class/rtc/rtc0/since_epoch").write_text("5000\n")

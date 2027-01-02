@@ -51,6 +51,7 @@ int audio_volume(struct device *, const char *stream, int percent);
 
 int radio_start(struct device *);     /* radio.c: which processors and services run */
 int radio_set(struct device *, const char *radio, bool on);
+int time_by_hand(struct device *, int64_t now); /* the owner's time, or 0: the networks set it again */
 void radio_sound_lost(void);          /* the sound card went, and it goes with the modem's processor */
 int wifi_start(struct device *);      /* wifi.c: wpa_supplicant control sockets */
 int wifi_scan_start(struct device *);

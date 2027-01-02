@@ -484,6 +484,11 @@ bool device_radio(struct device_client *c, enum device_radio radio, bool on)
     return request(c, "SetRadio", "sb", names[radio], (int)on);
 }
 
+bool device_time(struct device_client *c, int64_t by_hand)
+{
+    return by_hand >= 0 && request(c, "SetTime", "x", by_hand);
+}
+
 bool device_wake_at(struct device_client *c, int64_t unix_seconds)
 {
     if (!c || unix_seconds < 0) return false;

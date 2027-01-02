@@ -30,11 +30,14 @@
 #define BEARER MM ".Bearer"
 #define NETWORK "org.freedesktop.network1"
 
+#define TIMESYNC "systemd-timesyncd.service"
+
 #define SECOND (UINT64_C(1000000) / hurry) /* the tests run faster */
 
 static const char *const names[DEVICE_RADIOS] = {"wifi", "bluetooth", "cellular", "flight", "hotspot"};
 static bool wanted[DEVICE_RADIOS];
 static void cellular_unit(struct device *, int link);
+static void timesync_gone(void);
 
 /* One systemd unit for each radio. Flight mode has none. */
 static struct unit {
@@ -175,6 +178,7 @@ static int job_removed(sd_bus_message *m, void *data, sd_bus_error *error)
             u->tell(self, DEVICE_FAILED);
         }
     }
+    if (!strcmp(name, TIMESYNC) && !strcmp(result, "done")) timesync_gone();
     return 0;
 }
 
@@ -615,7 +619,9 @@ static void cellular_unit(struct device *d, int link)
 /* ---- time of day ----
  * The phone's own clock counts on but cannot be set. Keep the difference
  * in a file. systemd-timesyncd sets the time once there is a network, the
- * operator's time helps until then. */
+ * operator's time helps until then. Neither does while the owner sets it. */
+
+static struct { bool on; int64_t ahead; } by_hand; /* ahead of the seconds since the start, until checked */
 
 static bool counter(int64_t *seconds)
 {
@@ -659,7 +665,7 @@ static void network_time(const char *text)
     struct tm t = {0};
     int hours = 0, minutes = 0;
     char sign = '+';
-    if (synchronised()) return;
+    if (by_hand.on || synchronised()) return;
     /* 2027-01-31T12:34:56+01:00, local time with its distance from UTC. */
     int n = sscanf(text, "%4d-%2d-%2dT%2d:%2d:%2d%c%2d:%2d", &t.tm_year, &t.tm_mon, &t.tm_mday,
                    &t.tm_hour, &t.tm_min, &t.tm_sec, &sign, &hours, &minutes);
@@ -670,6 +676,46 @@ static void network_time(const char *text)
     int64_t when = timegm(&t) - (sign == '-' ? -1 : 1) * (hours * 3600 + minutes * 60);
     int64_t wrong = when - time(NULL);
     if (wrong > 5 || wrong < -5) set_time(when);
+}
+
+static int64_t since_start(void)
+{
+    struct timespec t = {0};
+    clock_gettime(CLOCK_BOOTTIME, &t);
+    return t.tv_sec;
+}
+
+/* timesyncd asks at once when somebody sets the clock. An answer that came
+ * before it was stopped must not win over the owner. */
+static void timesync_gone(void)
+{
+    if (!by_hand.on || !by_hand.ahead) return;
+    int64_t when = since_start() + by_hand.ahead, wrong = when - time(NULL);
+    by_hand.ahead = 0;
+    if (wrong > 1 || wrong < -1) set_time(when);
+}
+
+/* While this file is there, systemd doesn't start timesyncd with a network. */
+static int hand_path(struct device *d, char out[512])
+{
+    return snprintf(out, 512, "%s/clock-by-hand", d->state_dir) < 512 ? 0 : -ENAMETOOLONG;
+}
+
+int time_by_hand(struct device *d, int64_t now)
+{
+    char path[512];
+    bool on = now > 0;
+    int rc = hand_path(d, path);
+    if (rc || on == by_hand.on) return rc;
+    if (on) rc = file_write(path, "", 0, 0, true);
+    else if (unlink(path) && errno != ENOENT) rc = -errno;
+    if (rc) return rc;
+    by_hand.on = on;
+    by_hand.ahead = on ? now - since_start() : 0;
+    if (on || units[DEVICE_WIFI].up || units[DEVICE_CELLULAR].up)
+        sd_bus_call_method_async(d->bus, NULL, SYSTEMD, SYSTEMD_PATH, SYSTEMD_MANAGER, on ? "StopUnit" : "StartUnit",
+                                 NULL, NULL, "ss", TIMESYNC, "replace");
+    return 0;
 }
 
 static int clock_fd = -1;
@@ -693,8 +739,9 @@ static int clock_event(sd_event_source *s, int fd, uint32_t events, void *data)
 
 static void time_start(void)
 {
-    char text[32];
+    char text[32], path[512];
     int64_t count;
+    by_hand.on = !hand_path(self, path) && !access(path, F_OK);
     if (!synchronised() && counter(&count) && setting_string(self, "clock_offset", text, sizeof text)) {
         /* systemd starts no earlier than the last known time. A counter
          * that lost its battery is behind that and says nothing. */
