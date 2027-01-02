@@ -13,6 +13,7 @@
 #include "brand.h"
 #include "phone/fake.h"
 #include "update/fake.h"
+#include "whatsapp/fake.h"
 #include <poll.h>
 #include <string.h>
 #include <time.h>
@@ -58,6 +59,7 @@ CALL("start") void start(double now)
     fake_update_start(OPENFLIP_VERSION);
     phone.power = (struct power_snapshot){ .present = 1, .capacity = 74, .voltage_uv = 3900000 };
     fake_phone_start(started);
+    fake_wa_start(started);
 }
 CALL("battery") void battery(int percent, int plugged)
 {
@@ -107,6 +109,7 @@ CALL("draw") double draw(double at)
     }
     phone_update(now);
     hue_update(now);
+    wa_update(now);
     os_tick(&phone, now);
     bool rains = os_rains(&phone);
     if (rains && !rained) os_rain_start(now);
@@ -129,7 +132,7 @@ CALL("draw") double draw(double at)
     int64_t next = rains ? now + OS_RAIN_MS : os_next(&phone, now);
     if (changes && next > now + 200) next = now + 200;
     struct pollfd none;
-    int wait = hue_wait(&none, phone_wait(&none, -1, now), now);
+    int wait = wa_wait(&none, hue_wait(&none, phone_wait(&none, -1, now), now), now);
     if (wait >= 0 && next > now + wait) next = now + wait;
     if (os_due(now) < next) next = os_due(now);
     return next == APP_IDLE ? 1e15 : (double)next;

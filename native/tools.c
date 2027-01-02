@@ -14,6 +14,7 @@
 static const struct tool native[] = {
     APP_TOOL("phone", PHONE, phone_app),
     APP_TOOL("messages", MESSAGES, messages_app),
+    APP_TOOL("whatsapp", WHATSAPP, whatsapp_app),
     APP_TOOL("contacts", CONTACTS, contacts_app),
     APP_TOOL("alarms", ALARM, alarms_app),
     APP_TOOL("calendar", CALENDAR, calendar_app),

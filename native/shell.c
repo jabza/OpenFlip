@@ -27,6 +27,7 @@
 #include "os-test.h"
 #include "platform.h"
 #include "settings.h"
+#include "whatsapp/whatsapp.h"
 
 enum { TEST_SECONDS = 300, QUICK_SECONDS = 45, TRIAL_REMAINING = 999, REPORT_MAX = 999999 };
 #include "web/app.h"
@@ -414,6 +415,7 @@ static int session(bool trial, bool quick, bool lasting, const char *socket_path
     os_init();
     struct phone s = {.page = SPLASH, .trial = trial, .quick = quick};
     phone_open();
+    wa_start();
 #ifndef OPENFLIP_NO_SYSTEM_BUS
     updates = update_client_open();
     os_update_send = ask_update;
@@ -468,6 +470,7 @@ static int session(bool trial, bool quick, bool lasting, const char *socket_path
         if (now >= deadline || (leave_by && now >= leave_by)) break;
         bool news = phone_update(now);
         news |= hue_update(now);
+        news |= wa_update(now);
         if (os_tick(&s, now) || news) {
             cached = false;
             next_frame = 0;
@@ -722,18 +725,20 @@ static int session(bool trial, bool quick, bool lasting, const char *socket_path
         if (wake > deadline) wake = deadline;
         wake = web_wake(wake);
         int wait;
-        struct pollfd peers[5] = { { .fd = -1 }, { .fd = -1 }, { .fd = -1 }, { .fd = -1 }, { .fd = -1 } };
+        struct pollfd peers[HANDSET_SERVICES];
+        for (int i = 0; i < HANDSET_SERVICES; ++i) peers[i] = (struct pollfd){ .fd = -1 };
         wait = phone_wait(&peers[0], poll_delay(os_due(now) < wake ? os_due(now) : wake, monotonic_ms()), monotonic_ms());
 #ifndef OPENFLIP_NO_SYSTEM_BUS
         wait = update_client_poll(updates, &peers[1], wait);
 #endif
         wait = hue_wait(&peers[2], wait, monotonic_ms());
         wait = device_poll(os_device, &peers[3], wait);
+        wait = wa_wait(&peers[5], wait, monotonic_ms());
         handset_digit_holds(os_typing(&s));
 #ifdef OPENFLIP_WIFI
         peers[4] = (struct pollfd){ .fd = qr_camera_fd(camera_running()), .events = POLLIN };
 #endif
-        enum handset_key key = handset_poll_with_peers(wait, web.fd, peers, 5);
+        enum handset_key key = handset_poll_with_peers(wait, web.fd, peers, HANDSET_SERVICES);
 #ifdef OPENFLIP_WIFI
         if (camera_news()) next_frame = 0;
 #endif
@@ -817,6 +822,7 @@ static int session(bool trial, bool quick, bool lasting, const char *socket_path
     scan_end(&wifi_code);
 #endif
     phone_close();
+    wa_close();
 #ifndef OPENFLIP_NO_SYSTEM_BUS
     update_client_close(updates);
     updates = NULL;
@@ -1159,10 +1165,12 @@ static void check_web(void)
 
 #ifdef OPENFLIP_PC
 #include "phone/fake.h"
+#include "whatsapp/fake.h"
 static void pass(struct phone *s, int64_t now)
 {
     phone_update(now);
     hue_update(now);
+    wa_update(now);
     fake_device_tick(now);
     os_tick(s, now);
 }
@@ -1173,6 +1181,7 @@ static void pass(struct phone *s, int64_t now)
 //   other side as busy, route=2 plugs in a headset, radio=0 turns the radio off
 //   and signal=-1 loses the network.
 //   place=53.4794,-2.2453 is where the phone is.
+//   wa=unlinked, offline, connecting, online, ring or text is about WhatsApp.
 //   web=PATH joins a real browser host. From there +n waits in real time.
 static const char *web_host;
 static int64_t web_wait(struct phone *s, int ms)
@@ -1181,6 +1190,7 @@ static int64_t web_wait(struct phone *s, int ms)
     for (; now < end; now = monotonic_ms()) {
         phone_update(now);
         hue_update(now);
+        wa_update(now);
         os_tick(s, now);
         web_update(s, web_host, false, now);
         os_next(s, now);
@@ -1203,6 +1213,7 @@ static int press_keys(char **word)
     struct phone s = { .page = HOME };
     int64_t now = 1000;
     fake_phone_start(now);
+    fake_wa_start(now);
     os_device = device_open();
     for (; *word; ++word) {
         pass(&s, now);
@@ -1232,6 +1243,7 @@ static int press_keys(char **word)
             struct device_position place = { .accuracy = 20, .time = wall_clock(now) / 1000 };
             if (sscanf(value + 1, "%lf,%lf", &place.latitude, &place.longitude) == 2) fake_device_place(&place);
         }
+        else if (!strncmp(*word, "wa=", 3)) fake_wa_word(value + 1);
         else if (!strncmp(*word, "sim=", 4)) fake_phone_sim(atoi(value + 1));
         else if (!strncmp(*word, "end=", 4)) fake_phone_remote_end(atoi(value + 1));
         else if (!strncmp(*word, "route=", 6)) fake_phone_route(atoi(value + 1));

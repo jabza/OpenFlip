@@ -24,7 +24,7 @@ enum handset_key handset_poll(int timeout_ms);
 enum handset_key handset_poll_with_fd(int timeout_ms, int peer);
 /* Borrow the browser's descriptor and those of the services for one wait.
  * Keypad and lid events take priority. */
-enum { HANDSET_SERVICES = 5 };
+enum { HANDSET_SERVICES = 6 };
 enum handset_key handset_poll_with_peers(int timeout_ms, int web, const struct pollfd *services, int count);
 /* A complete 240 x 320 RGB565 frame, or NULL to clear the inner screen. */
 int handset_draw(const uint16_t *pixels);

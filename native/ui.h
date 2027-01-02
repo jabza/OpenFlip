@@ -67,7 +67,12 @@ void ui_icon(int x, int y, enum ui_size size, enum ui_icon icon, enum ui_tone to
 void ui_qr(int x, int y, int size, const char *text);    // black on a white field
 void ui_viewfinder(void);  // Four corners. The camera's view goes on top, with the same ones.
 // A finished picture, such as a web page. It must stay valid until ui_end().
+// At most UI_IMAGES in a frame.
+enum { UI_IMAGES = 6, UI_CLEAR = 0x0821 };
 void ui_image(int x, int y, int w, int h, const uint16_t *rgb565);
+// Gives a small picture the theme's look: shades of green, or ink on paper. Points of
+// the colour UI_CLEAR let the page through, in every theme.
+void ui_tint(int w, int h, uint16_t *rgb565);
 // An empty, offline or unavailable screen. Detail may be NULL.
 void ui_empty(enum ui_icon icon, const char *title, const char *detail);
 // A question with its consequence. The centre key confirms.
@@ -105,7 +110,9 @@ struct ui_editor {
     enum ui_mode mode;
     bool secret, multiline, digits;  // digits: a number at every press, no letters
     bool predict;                    // never where a password goes
+    bool emoji;                      // * opens them, and once more the symbols
     int symbol, choice;
+    bool faces;                      // the symbols on the screen are emoji
     enum handset_key pending, done;  // the letter in hand, and the one that time has settled
     int64_t due;
     const char *error;

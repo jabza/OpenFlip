@@ -78,31 +78,7 @@ static int line_step(void) { return ui_height(UI_BODY) + 2; }
 static int heading_step(void) { return ui_height(UI_SMALL) + 6; }
 static int sign_step(void) { return ui_height(UI_SMALL) + 2; }
 
-// Takes one line off the text. It ends at a space, or inside a word that is
-// longer than a line. False after the last one.
-static bool take_line(const char **text, char line[LINE])
-{
-    const char *s = *text;
-    int n = 0, space = 0, width = 0;
-    if (!*s) return false;
-    while (s[n] && s[n] != '\n') {
-        char c[5] = { s[n] };
-        int size = 1;
-        while (size < 4 && (s[n + size] & 0xc0) == 0x80) { c[size] = s[n + size]; ++size; }
-        width += ui_width(UI_BODY, c);
-        if ((width > ROOM && *c != ' ') || n + size >= LINE) {
-            if (space) n = space;
-            break;
-        }
-        n += size;
-        if (*c == ' ') space = n;
-    }
-    *text += n + (s[n] == '\n');
-    while (n && s[n - 1] == ' ') --n;
-    memcpy(line, s, (size_t)n);
-    line[n] = 0;
-    return true;
-}
+static bool next_line(const char **text, char line[LINE]) { return take_line(text, line, LINE, ROOM, UI_BODY); }
 
 static int height(int i)
 {
@@ -110,7 +86,7 @@ static int height(int i)
     if (kept[i % KEPT].height) return kept[i % KEPT].height;
     char line[LINE];
     int h = (dated(i) ? heading_step() : 0) + (sign(i) ? sign_step() : 0);
-    for (const char *text = words(i); take_line(&text, line);) h += line_step();
+    for (const char *text = words(i); next_line(&text, line);) h += line_step();
     message(i); // The sign may have looked far back.
     return kept[i % KEPT].height = h;
 }
@@ -223,12 +199,12 @@ static void paint(int i, int y, int64_t today)
         y += heading_step();
     }
     int from = y > UI_TOP ? y : UI_TOP, widest = 0;
-    for (text = words(i); mine(i) && take_line(&text, line);)
+    for (text = words(i); mine(i) && next_line(&text, line);)
         if (ui_width(UI_BODY, line) > widest) widest = ui_width(UI_BODY, line);
     int x = mine(i) ? RIGHT - widest : LEFT;
     enum ui_tone tone = *message(i)->text ? UI_INK : UI_MUTED;
     bool any = false;
-    for (text = words(i); y < UI_BOTTOM && take_line(&text, line); y += line_step())
+    for (text = words(i); y < UI_BOTTOM && next_line(&text, line); y += line_step())
         any |= put(x, y, UI_W - x, UI_LEFT, UI_BODY, tone, line);
     if (how) {
         any |= put(0, y, RIGHT, UI_RIGHT, UI_SMALL, message(i)->state == SMS_FAILED ? UI_ALERT : UI_MUTED, how);

@@ -33,5 +33,5 @@ void app_go(const struct app *app);
 void app_show(const char *tool, const char *arg);
 
 extern const struct app notices_app, settings_app, hue_app;
-extern const struct app phone_app, messages_app, contacts_app;
+extern const struct app phone_app, messages_app, whatsapp_app, contacts_app;
 extern const struct app alarms_app, timer_app, calendar_app, calculator_app, torch_app;

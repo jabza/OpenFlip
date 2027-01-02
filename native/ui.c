@@ -4,6 +4,7 @@
 #include "ui.h"
 #include "lang.h"
 #include "phone/phone.h"
+#include "platform.h"
 #include "words.h"
 #include <lvgl.h>
 #include <stdio.h>
@@ -278,17 +279,45 @@ void ui_qr(int x, int y, int size, const char *text)
     lv_obj_set_pos(code, x + 8, y + 8);
 }
 
+static int images; // In this frame
 void ui_image(int x, int y, int w, int h, const uint16_t *rgb565)
 {
-    static lv_image_dsc_t picture;
-    picture = (lv_image_dsc_t){
+    static lv_image_dsc_t pool[UI_IMAGES];
+    if (images == UI_IMAGES) return;
+    lv_image_dsc_t *picture = &pool[images++];
+    *picture = (lv_image_dsc_t){
         .header = { .magic = LV_IMAGE_HEADER_MAGIC, .cf = LV_COLOR_FORMAT_RGB565, .w = (uint32_t)w, .h = (uint32_t)h,
                     .stride = (uint32_t)w * 2 },
         .data_size = (uint32_t)(w * h) * 2, .data = (const uint8_t *)rgb565
     };
     lv_obj_t *obj = lv_image_create(lv_screen_active());
-    lv_image_set_src(obj, &picture);
+    lv_image_set_src(obj, picture);
     lv_obj_set_pos(obj, x, y);
+}
+
+static uint16_t rgb565_of(uint32_t c) { return (uint16_t)((c >> 8 & 0xf800) | (c >> 5 & 0x07e0) | (c >> 3 & 0x1f)); }
+
+void ui_tint(int w, int h, uint16_t *p)
+{
+    // Which of 16 levels of grey still become ink, for each point of a 4 x 4 square
+    static const uint8_t order[] = { 0, 8, 2, 10, 12, 4, 14, 6, 3, 11, 1, 9, 15, 7, 13, 5 };
+    bool two = look == &themes[UI_ONE_BIT], real = look == &themes[UI_MINIMAL];
+    uint16_t shade[64], ink = rgb565_of(look->tones[UI_INK]), paper = rgb565_of(look->tones[UI_BG]);
+    for (unsigned i = 0; i < 64; ++i) {
+        // From black through the theme's green to its lightest
+        uint32_t mid = look->tones[UI_ACCENT], top = 0xe0ffe0, c = 0;
+        for (int s = 0; s < 24; s += 8) {
+            unsigned m = mid >> s & 255, l = top >> s & 255;
+            c |= (i < 44 ? m * i / 44 : m + (l - m) * (i - 44) / 19) << s;
+        }
+        shade[i] = rgb565_of(c);
+    }
+    for (int y = 0; y < h; ++y) for (int x = 0; x < w; ++x, ++p) {
+        if (*p == UI_CLEAR) *p = paper;
+        if (real || *p == paper) continue;
+        unsigned r = *p >> 11, g = *p >> 5 & 63, b = *p & 31, grey = (r*2*77 + g*150 + b*2*29) >> 8;
+        *p = !two ? shade[grey > 63 ? 63 : grey] : grey <= order[(y & 3)*4 + (x & 3)]*4U + 2 ? ink : paper;
+    }
 }
 
 static int letter_size(const char *c)
@@ -452,6 +481,7 @@ void ui_begin(bool cover, const char *title)
 {
     int h = cover ? UI_COVER_H : UI_H;
     on_cover = cover;
+    images = 0;
     if (lv_display_get_vertical_resolution(display) != h) lv_display_set_resolution(display, UI_W, h);
     lv_obj_t *root = lv_screen_active();
     lv_obj_clean(root);
@@ -753,7 +783,55 @@ static const char *const symbols[] = {
     "+", "=", "*", "%", "$", "\u00a3", "\u20ac", "~", "<", ">", "[", "]", "{", "}", "\\", "|",
     "^", "`", "\u00b0", "\u2022"
 };
-enum { SYMBOL_COLS = 9 };
+// What people send most, then hands, hearts, and things to eat, do and see.
+static const char faces[] =
+    "😂🤣😊😍🥰😘😅😉😎" "😭😢🥺😔😩😡😱🙄🤔" "😀😃😄😁😆🙂🙃😇🤗" "😋😜🤪😏😒😬😴🤒🤢"
+    "🤯🥳😳🤭🤫🫡🫠🤷🤦" "👍👎👌✌🤞👏🙌🙏💪" "👋🤝👀❤💔💕💙💚🖤" "🔥✨🎉🎂🎁💯✅❌❓"
+    "☀🌧❄🌈🌙⭐🌹🌳🐶" "🐱🐦🐟🦋🍎🍕🍔🍟🍰" "☕🍺🍷⚽🏀🎮🎵🎬📷" "🏠🚗🚌🚆✈🚲⏰📞💰";
+enum { SYMBOL_COLS = 9, FACE_ROWS = 6, FACES_KEPT = SYMBOL_COLS };
+// The first row are those that the owner sent last.
+static char recent_faces[FACES_KEPT][8];
+static int face_count;
+
+static const char *face(int i, char out[8])
+{
+    if (!face_count) {
+        store_load("faces", recent_faces, sizeof recent_faces);
+        for (const char *c = faces; *c; c += letter_size(c)) ++face_count;
+    }
+    *out = 0;
+    if (*recent_faces[0]) {
+        if (i < FACES_KEPT) return strcpy(out, recent_faces[i]);
+        i -= FACES_KEPT;
+    }
+    const char *c = faces;
+    while (i-- && *c) c += letter_size(c);
+    memcpy(out, c, (size_t)letter_size(c));
+    out[letter_size(c)] = 0;
+    return out;
+}
+
+static int faces_shown(void) { char one[8]; face(0, one); return face_count + (*recent_faces[0] ? FACES_KEPT : 0); }
+
+static void used_face(const char *text)
+{
+    int i = 0;
+    while (i < FACES_KEPT - 1 && *recent_faces[i] && strcmp(recent_faces[i], text)) ++i;
+    memmove(recent_faces + 1, recent_faces, (size_t)i * sizeof *recent_faces);
+    snprintf(recent_faces[0], sizeof *recent_faces, "%s", text);
+    // The row is always full, with the most common ones at its end.
+    for (i = 1; i < FACES_KEPT; ++i) {
+        const char *c = faces;
+        for (bool there = *recent_faces[i]; !there; c += letter_size(c)) {
+            char one[8] = {0};
+            memcpy(one, c, (size_t)letter_size(c));
+            there = true;
+            for (int k = 0; k < i; ++k) there &= strcmp(recent_faces[k], one) != 0;
+            if (there) strcpy(recent_faces[i], one);
+        }
+    }
+    store_save("faces", recent_faces, sizeof recent_faces);
+}
 
 // The pending letter in the current case, as a string.
 static void candidate(const struct ui_editor *e, char out[5])
@@ -1019,10 +1097,18 @@ enum ui_edit ui_editor_key(struct ui_editor *e, enum handset_key key, int64_t no
 {
     e->error = NULL;
     if (e->symbol >= 0) {
-        int count = COUNT(symbols), step = key == HS_UP ? -SYMBOL_COLS : key == HS_DOWN ? SYMBOL_COLS :
+        int count = e->faces ? faces_shown() : COUNT(symbols), step = key == HS_UP ? -SYMBOL_COLS : key == HS_DOWN ? SYMBOL_COLS :
                     key == HS_LEFT ? -1 : key == HS_RIGHT ? 1 : 0;
         if (step) e->symbol = (e->symbol + step + count) % count;
-        else if (key == HS_OK) { insert(e, symbols[e->symbol]); e->symbol = -1; }
+        else if (key == HS_OK && e->faces) {
+            char one[8];
+            if (insert(e, face(e->symbol, one))) used_face(one);
+            e->symbol = -1;
+        } else if (key == HS_OK) { insert(e, symbols[e->symbol]); e->symbol = -1; }
+        else if (key == HS_STAR && e->faces) {
+            e->faces = false;
+            e->symbol = 0;
+        }
         else if (key == HS_LEFT_SOFT || key == HS_BACK || key == HS_STAR || key == HS_RIGHT_SOFT) e->symbol = -1;
         else return UI_EDIT_IGNORED;
         return UI_EDIT_CHANGED;
@@ -1062,7 +1148,10 @@ enum ui_edit ui_editor_key(struct ui_editor *e, enum handset_key key, int64_t no
         // Without lines there is nothing but the space on this key.
         if (key == HS_DIGIT_0 && !e->multiline) settle(e);
     } else if (key == HS_HASH && !e->digits) e->mode = e->mode == UI_LOWER ? UI_UPPER : UI_LOWER;
-    else if (key == HS_STAR) e->symbol = 0;
+    else if (key == HS_STAR) {
+        e->faces = e->emoji;
+        e->symbol = 0;
+    }
     else if (key == HS_LEFT || key == HS_RIGHT) {
         // Right accepts the letter in hand before it moves past anything.
         if (waiting && key == HS_RIGHT) return UI_EDIT_CHANGED;
@@ -1169,13 +1258,21 @@ void ui_editor_draw(const struct ui_editor *e, int y, int h)
         lv_obj_set_size(cursor, 2, row - 2);
     }
     if (e->symbol < 0) return;
-    int rows = (COUNT(symbols) + SYMBOL_COLS - 1) / SYMBOL_COLS, size = 26, gy = UI_BOTTOM - rows*size - 6;
+    int count = e->faces ? faces_shown() : COUNT(symbols), rows = (count + SYMBOL_COLS - 1) / SYMBOL_COLS, first = 0, size = 26;
+    if (rows > FACE_ROWS) {
+        first = e->symbol / SYMBOL_COLS - FACE_ROWS/2;
+        if (first > rows - FACE_ROWS) first = rows - FACE_ROWS;
+        if (first < 0) first = 0;
+        rows = FACE_ROWS;
+    }
+    int gy = UI_BOTTOM - rows*size - 6;
     fill(0, gy - 6, UI_W, UI_BOTTOM - gy + 6, look->tones[UI_BG]);
-    for (int i = 0; i < COUNT(symbols); ++i) {
-        int sx = 3 + i % SYMBOL_COLS * size, sy = gy + i / SYMBOL_COLS * size;
+    for (int i = first * SYMBOL_COLS; i < count && i < (first + rows) * SYMBOL_COLS; ++i) {
+        int sx = 3 + i % SYMBOL_COLS * size, sy = gy + (i / SYMBOL_COLS - first) * size;
         bool on = i == e->symbol;
+        char one[8];
         if (on) lv_obj_set_style_radius(fill(sx, sy, size, size, look->tones[UI_SELECT]), look->radius/2, 0);
-        ui_text(sx, sy + (size - row)/2, size, UI_CENTRE, UI_BODY, on ? UI_ON_SELECT : UI_INK, symbols[i]);
+        ui_text(sx, sy + (size - row)/2, size, UI_CENTRE, UI_BODY, on ? UI_ON_SELECT : UI_INK, e->faces ? face(i, one) : symbols[i]);
     }
 }
 

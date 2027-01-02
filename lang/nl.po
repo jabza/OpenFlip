@@ -54,6 +54,10 @@ msgstr "%d nieuw"
 msgid "%d of %d on"
 msgstr "%d van %d aan"
 
+#: tools/whatsapp-info.c
+msgid "%d people"
+msgstr ""
+
 #: sim.c
 msgid "%d tries left, then the SIM is lost."
 msgstr "Nog %d pogingen, dan is de sim verloren."
@@ -78,6 +82,10 @@ msgstr "%s %02d %s"
 #: tools/calendar.c
 msgid "%s before"
 msgstr "%s ervoor"
+
+#: tools/whatsapp.c
+msgid "%s is writing"
+msgstr ""
 
 #: web/app.c
 msgid "%s isn't part of %s."
@@ -104,7 +112,7 @@ msgctxt "decimal point"
 msgid "."
 msgstr ","
 
-#: tools/calendar.c
+#: tools/calendar.c tools/whatsapp-info.c
 msgid "1 day"
 msgstr "1 dag"
 
@@ -164,7 +172,15 @@ msgstr "5 min."
 msgid "6 seconds"
 msgstr "6 sec."
 
-#: tools/messages.c
+#: tools/whatsapp-info.c
+msgid "7 days"
+msgstr ""
+
+#: tools/whatsapp-info.c
+msgid "90 days"
+msgstr ""
+
+#: tools/messages.c tools/whatsapp.c
 msgid "A number or a name"
 msgstr "Een nummer of naam"
 
@@ -225,6 +241,10 @@ msgstr "Addis Abeba"
 msgid "Adelaide"
 msgstr ""
 
+#: tools/whatsapp-info.c
+msgid "Admin"
+msgstr ""
+
 #: settings-ui.c
 msgid "After 1 minute"
 msgstr "Na 1 min."
@@ -261,6 +281,10 @@ msgstr "Wekkervolume"
 msgid "Alarms"
 msgstr "Wekkers"
 
+#: tools/whatsapp-info.c
+msgid "All chats go from this phone. They stay on your other one."
+msgstr ""
+
 #: tools/calendar.c
 msgid "All day"
 msgstr "Hele dag"
@@ -273,6 +297,14 @@ msgstr "Alle lampen"
 msgctxt "days"
 msgid "All"
 msgstr "Alle"
+
+#: tools/whatsapp.c
+msgid "Also on your other phone"
+msgstr ""
+
+#: tools/whatsapp-info.c
+msgid "Always"
+msgstr ""
 
 #: zones.h
 msgid "Amsterdam"
@@ -294,9 +326,21 @@ msgstr "apr"
 msgid "Arcade"
 msgstr "Arcade"
 
+#: tools/whatsapp.c
+msgid "Archive"
+msgstr ""
+
+#: tools/whatsapp.c
+msgid "Archived"
+msgstr ""
+
 #: web/app.c
 msgid "Arrows"
 msgstr "Pijlen"
+
+#: tools/whatsapp-link.c
+msgid "Asking for a code"
+msgstr ""
 
 #: tools/calendar.c
 msgid "At %s"
@@ -382,11 +426,19 @@ msgstr "Belgrado"
 msgid "Berlin"
 msgstr "Berlijn"
 
+#: tools/whatsapp-info.c
+msgid "Block"
+msgstr ""
+
 #: web/app.c
 msgid "Block ads"
 msgstr "Advertenties blokkeren"
 
-#: settings-ui.c
+#: tools/whatsapp-info.c
+msgid "Block this person?"
+msgstr ""
+
+#: settings-ui.c tools/whatsapp-info.c
 msgid "Blocked"
 msgstr "Geblokkeerd"
 
@@ -450,6 +502,10 @@ msgstr ""
 msgid "Busy"
 msgstr "In gesprek"
 
+#: tools/whatsapp-link.c
+msgid "By number"
+msgstr ""
+
 #: zones.h
 msgid "Cairo"
 msgstr "Caïro"
@@ -462,7 +518,7 @@ msgstr "Rekenmachine"
 msgid "Calendar"
 msgstr "Agenda"
 
-#: tools/contacts.c tools/dialler.c tools/messages.c tools/recents.c
+#: tools/contacts.c tools/dialler.c tools/messages.c tools/recents.c tools/whatsapp.c
 msgid "Call"
 msgstr "Bellen"
 
@@ -501,6 +557,10 @@ msgstr "Camera"
 #: networks.c os.c wifi-setup.c
 msgid "Camera unavailable"
 msgstr "Camera niet beschikbaar"
+
+#: tools/whatsapp-chat.c
+msgid "Can be seen once, on your other phone"
+msgstr ""
 
 #: tools/calculator.c
 msgid "Can't divide by 0"
@@ -554,13 +614,17 @@ msgstr ""
 msgid "Centre"
 msgstr "Midden"
 
-#: guide.c settings-ui.c tools/alarms.c tools/calendar.c
+#: guide.c settings-ui.c tools/alarms.c tools/calendar.c tools/whatsapp-info.c
 msgid "Change"
 msgstr "Wijzigen"
 
 #: settings-ui.c
 msgid "Change PIN"
 msgstr "Pincode wijzigen"
+
+#: tools/whatsapp.c
+msgid "Change your message"
+msgstr ""
 
 #: web/app.c
 msgid "Changes that you made may be lost."
@@ -606,7 +670,7 @@ msgstr ""
 msgid "Chip"
 msgstr "Chip"
 
-#: guide.c settings-ui.c tools/calendar.c tools/contacts.c tools/hue.c tools/messages.c tools/recents.c web/app.c
+#: guide.c settings-ui.c tools/calendar.c tools/contacts.c tools/hue.c tools/messages.c tools/recents.c tools/whatsapp.c web/app.c
 msgid "Choose"
 msgstr "Kiezen"
 
@@ -670,11 +734,11 @@ msgstr "Geen wifi"
 msgid "Connected"
 msgstr "Verbonden"
 
-#: bluetooth.c tools/hue.c vpn.c
+#: bluetooth.c tools/hue.c tools/whatsapp.c vpn.c
 msgid "Connecting"
 msgstr "Verbinden"
 
-#: tools/dialler.c tools/messages.c tools/recents.c
+#: tools/dialler.c tools/messages.c tools/recents.c tools/whatsapp-chat.c tools/whatsapp.c
 msgid "Contact"
 msgstr "Contact"
 
@@ -697,6 +761,14 @@ msgstr "Koel"
 #: zones.h
 msgid "Copenhagen"
 msgstr "Kopenhagen"
+
+#: tools/whatsapp.c
+msgid "Copied to the memory card."
+msgstr ""
+
+#: tools/whatsapp.c
+msgid "Copy to memory card"
+msgstr ""
 
 #: tones.c
 msgid "Cuckoo"
@@ -730,7 +802,7 @@ msgstr "Weigeren"
 msgid "Declined"
 msgstr "Geweigerd"
 
-#: tools/alarms.c tools/calendar.c tools/contacts.c tools/messages.c tools/recents.c web/app.c
+#: tools/alarms.c tools/calendar.c tools/contacts.c tools/messages.c tools/recents.c tools/whatsapp-info.c tools/whatsapp.c web/app.c
 msgid "Delete"
 msgstr "Wissen"
 
@@ -750,9 +822,25 @@ msgstr "Gesprekken wissen"
 msgid "Delete all calls?"
 msgstr "Alle gesprekken wissen?"
 
-#: tools/messages.c
+#: tools/whatsapp.c
+msgid "Delete all messages"
+msgstr ""
+
+#: tools/messages.c tools/whatsapp.c
 msgid "Delete all messages?"
 msgstr "Alle berichten wissen?"
+
+#: tools/whatsapp.c
+msgid "Delete for everyone"
+msgstr ""
+
+#: tools/whatsapp.c
+msgid "Delete for everyone?"
+msgstr ""
+
+#: tools/whatsapp.c
+msgid "Delete here"
+msgstr ""
 
 #: tools/messages.c
 msgid "Delete message"
@@ -761,6 +849,10 @@ msgstr "Bericht wissen"
 #: tools/alarms.c
 msgid "Delete one first. There is room for 12."
 msgstr "Wis er eerst een. Er is plaats voor 12."
+
+#: tools/whatsapp-info.c
+msgid "Delete pictures and sounds?"
+msgstr ""
 
 #: tools/alarms.c
 msgid "Delete this alarm?"
@@ -774,11 +866,15 @@ msgstr "Dit gesprek wissen?"
 msgid "Delete this event?"
 msgstr "Afspraak wissen?"
 
-#: tools/messages.c
+#: tools/messages.c tools/whatsapp.c
 msgid "Delete this message?"
 msgstr "Dit bericht wissen?"
 
-#: tools/messages-thread.c
+#: tools/whatsapp-chat.c
+msgid "Deleted message"
+msgstr ""
+
+#: tools/messages-thread.c tools/whatsapp-chat.c
 msgid "Delivered"
 msgstr "Bezorgd"
 
@@ -786,8 +882,16 @@ msgstr "Bezorgd"
 msgid "Denver"
 msgstr ""
 
+#: tools/whatsapp.c
+msgid "Details"
+msgstr ""
+
 #: zones.h
 msgid "Dhaka"
+msgstr ""
+
+#: tools/whatsapp.c
+msgid "Discard"
 msgstr ""
 
 #: bluetooth.c
@@ -818,7 +922,7 @@ msgstr "Laadt %d%%"
 msgid "Draft"
 msgstr "Concept"
 
-#: tools/messages.c
+#: tools/messages.c tools/whatsapp.c
 msgid "Draft: "
 msgstr "Concept: "
 
@@ -842,13 +946,17 @@ msgstr ""
 msgid "Earpiece"
 msgstr "Oorstuk"
 
-#: tools/contacts.c
+#: tools/contacts.c tools/whatsapp.c
 msgid "Edit"
 msgstr "Bewerken"
 
 #: tools/messages.c
 msgid "Edit draft"
 msgstr "Bewerken"
+
+#: tools/whatsapp-chat.c
+msgid "Edited"
+msgstr ""
 
 #: tools/dialler.c
 msgid "Emergency call"
@@ -910,6 +1018,10 @@ msgstr "Afspraak"
 msgid "Event name"
 msgstr "Naam"
 
+#: tools/whatsapp-info.c
+msgid "Every 15 minutes"
+msgstr ""
+
 #: tools/calendar.c
 msgid "Every 2 weeks"
 msgstr "Elke 2 weken"
@@ -944,6 +1056,10 @@ msgstr "feb"
 
 #: zones.h
 msgid "Fiji"
+msgstr ""
+
+#: tools/whatsapp-chat.c
+msgid "File"
 msgstr ""
 
 #: web/tools.json
@@ -1002,9 +1118,17 @@ msgstr "Netwerk vergeten?"
 msgid "Forget this VPN?"
 msgstr "Vpn vergeten?"
 
-#: web/app.c
+#: tools/whatsapp.c web/app.c
 msgid "Forward"
 msgstr "Vooruit"
+
+#: tools/whatsapp.c
+msgid "Forward to"
+msgstr ""
+
+#: tools/whatsapp-chat.c
+msgid "Forwarded"
+msgstr ""
 
 #: tools/hue.c
 msgid "Free a light"
@@ -1017,6 +1141,10 @@ msgstr "vr"
 #: tools/alarms.c
 msgid "Friday"
 msgstr "Vrijdag"
+
+#: tools/whatsapp.c
+msgid "From the start"
+msgstr ""
 
 #: web/app.c
 msgctxt "place"
@@ -1054,6 +1182,10 @@ msgstr "Ga"
 #: tools/hue.c
 msgid "Green"
 msgstr "Groen"
+
+#: tools/whatsapp.c
+msgid "Group"
+msgstr ""
 
 #: zones.h
 msgid "Halifax"
@@ -1093,6 +1225,10 @@ msgstr "OVERSPANNING"
 
 #: zones.h
 msgid "Hobart"
+msgstr ""
+
+#: tools/whatsapp-link.c
+msgid "Hold 0 for a plus, if it is from another country. Your other phone then asks for eight letters, which show here."
 msgstr ""
 
 #: web/app.c
@@ -1139,7 +1275,7 @@ msgstr "Inkomend"
 msgid "Incoming call"
 msgstr "Inkomende oproep"
 
-#: tools/messages.c
+#: tools/messages.c tools/whatsapp.c
 msgid "Insert"
 msgstr "Invoegen"
 
@@ -1178,6 +1314,10 @@ msgstr "Dit duurt ongeveer een minuut. Start de nieuwe versie niet, dan komt de 
 #: os.c settings-ui.c
 msgid "It takes about half a minute."
 msgstr "Dit duurt ongeveer een halve minuut."
+
+#: tools/whatsapp-link.c
+msgid "It took too long, or the other phone said no."
+msgstr ""
 
 #: zones.h
 msgid "Jakarta"
@@ -1235,6 +1375,10 @@ msgstr ""
 msgid "Keep the phone close to the light."
 msgstr "Houd de telefoon dicht bij de lamp."
 
+#: tools/whatsapp.c
+msgid "Keep with a star"
+msgstr ""
+
 #: settings-ui.c
 msgid "Key tones"
 msgstr "Toetstonen"
@@ -1291,9 +1435,18 @@ msgstr "Laatste poging, dan is de sim verloren."
 msgid "Leave"
 msgstr "Verlaten"
 
+#: tools/whatsapp-info.c
+msgid "Leave this group?"
+msgstr ""
+
 #: web/app.c
 msgid "Leave this page?"
 msgstr "Pagina verlaten?"
+
+#: tools/whatsapp-info.c
+msgctxt "group"
+msgid "Leave"
+msgstr ""
 
 #: bluetooth.c
 msgid "Leaving"
@@ -1311,9 +1464,41 @@ msgstr "Lampen"
 msgid "Lima"
 msgstr ""
 
+#: tools/whatsapp-link.c
+msgid "Link"
+msgstr ""
+
+#: tools/whatsapp-link.c
+msgid "Link to your account"
+msgstr ""
+
 #: zones.h
 msgid "Lisbon"
 msgstr "Lissabon"
+
+#: tools/whatsapp.c
+msgid "Listen"
+msgstr ""
+
+#: tools/whatsapp.c
+msgid "Load"
+msgstr ""
+
+#: tools/whatsapp-info.c
+msgid "Load pictures"
+msgstr ""
+
+#: tools/whatsapp-chat.c
+msgid "Loading"
+msgstr ""
+
+#: tools/whatsapp.c
+msgid "Loading %d%%"
+msgstr ""
+
+#: tools/whatsapp-chat.c
+msgid "Location"
+msgstr ""
 
 #: settings-ui.c
 msgid "Lock"
@@ -1327,6 +1512,10 @@ msgstr "Vergrendeld"
 msgid "London"
 msgstr "Londen"
 
+#: tools/whatsapp-info.c
+msgid "Look for messages"
+msgstr ""
+
 #: bluetooth.c
 msgid "Looking for devices. Switch yours to pairing."
 msgstr "Zoekt apparaten. Zet het jouwe in de koppelstand."
@@ -1334,6 +1523,10 @@ msgstr "Zoekt apparaten. Zet het jouwe in de koppelstand."
 #: tools/hue.c
 msgid "Looking for lights"
 msgstr "Zoekt lampen"
+
+#: tools/whatsapp.c
+msgid "Looking for this number"
+msgstr ""
 
 #: zones.h
 msgid "Los Angeles"
@@ -1347,7 +1540,7 @@ msgstr ""
 msgid "Manila"
 msgstr ""
 
-#: web/tools.json
+#: tools/whatsapp.c web/tools.json
 msgid "Map"
 msgstr "Kaart"
 
@@ -1383,7 +1576,7 @@ msgstr ""
 msgid "Menu"
 msgstr "Menu"
 
-#: tools/contacts.c tools/dialler.c tools/recents.c
+#: tools/contacts.c tools/dialler.c tools/recents.c tools/whatsapp-chat.c
 msgid "Message"
 msgstr "Bericht"
 
@@ -1399,6 +1592,10 @@ msgstr "Sms-toon"
 msgid "Messages"
 msgstr "Berichten"
 
+#: tools/whatsapp-info.c
+msgid "Messages go after"
+msgstr ""
+
 #: zones.h
 msgid "Mexico City"
 msgstr "Mexico-Stad"
@@ -1407,7 +1604,7 @@ msgstr "Mexico-Stad"
 msgid "Missed"
 msgstr "Gemist"
 
-#: notices.c
+#: notices.c tools/whatsapp-chat.c
 msgid "Missed call"
 msgstr "Gemiste oproep"
 
@@ -1435,6 +1632,10 @@ msgstr ""
 msgid "More"
 msgstr "Meer"
 
+#: tools/whatsapp.c
+msgid "More than one is fine"
+msgstr ""
+
 #: tones.c
 msgid "Morning"
 msgstr "Ochtend"
@@ -1456,7 +1657,7 @@ msgstr "MDWDVZZ"
 msgid "Mumbai"
 msgstr ""
 
-#: calls.c
+#: calls.c tools/whatsapp.c
 msgid "Mute"
 msgstr "Dempen"
 
@@ -1496,7 +1697,7 @@ msgstr "Neutraal"
 msgid "Never"
 msgstr "Nooit"
 
-#: tools/alarms.c tools/calendar.c tools/contacts.c tools/messages.c
+#: tools/alarms.c tools/calendar.c tools/contacts.c tools/messages.c tools/whatsapp-chat.c tools/whatsapp.c
 msgid "New"
 msgstr "Nieuw"
 
@@ -1512,7 +1713,7 @@ msgstr "Nieuw contact"
 msgid "New event"
 msgstr "Nieuwe afspraak"
 
-#: notices.c tools/messages.c
+#: notices.c tools/messages.c tools/whatsapp.c
 msgid "New message"
 msgstr "Nieuw bericht"
 
@@ -1541,7 +1742,7 @@ msgctxt "device"
 msgid "New"
 msgstr "Nieuw"
 
-#: guide.c networks.c settings-ui.c tools/calendar.c tools/contacts.c web/app.c
+#: guide.c networks.c settings-ui.c tools/calendar.c tools/contacts.c tools/whatsapp-link.c web/app.c
 msgid "Next"
 msgstr "Volgende"
 
@@ -1565,6 +1766,10 @@ msgstr "Geen bluetooth"
 msgid "No calls yet"
 msgstr "Nog geen gesprekken"
 
+#: tools/whatsapp.c
+msgid "No connection. Try again later."
+msgstr ""
+
 #: tools/contacts.c
 msgid "No contacts yet"
 msgstr "Nog geen contacten"
@@ -1584,6 +1789,10 @@ msgstr "Geen lampen gevonden"
 #: tools/hue.c
 msgid "No lights yet"
 msgstr "Nog geen lampen"
+
+#: tools/whatsapp-chat.c
+msgid "No longer there"
+msgstr ""
 
 #: vpn.c
 msgid "No memory card"
@@ -1637,6 +1846,10 @@ msgstr "Geen vpn-bestand op de kaart"
 msgid "Nobody found"
 msgstr "Niemand gevonden"
 
+#: tools/whatsapp.c
+msgid "None"
+msgstr ""
+
 #: tools/alarms.c
 msgctxt "days"
 msgid "None"
@@ -1677,6 +1890,10 @@ msgstr "Niet in gebruik"
 msgid "Not now"
 msgstr "Niet nu"
 
+#: tools/whatsapp.c
+msgid "Not on WhatsApp"
+msgstr ""
+
 #: calls.c
 msgid "Not ready yet"
 msgstr "Nog niet klaar"
@@ -1693,11 +1910,11 @@ msgstr "Niet bewaard. Probeer het opnieuw."
 msgid "Not secure"
 msgstr "Niet veilig"
 
-#: tools/messages-thread.c
+#: tools/messages-thread.c tools/whatsapp-chat.c
 msgid "Not sent"
 msgstr "Niet verzonden"
 
-#: tools/messages.c
+#: tools/messages.c tools/whatsapp.c
 msgid "Not sent: "
 msgstr "Niet verzonden: "
 
@@ -1729,9 +1946,13 @@ msgstr "okt"
 msgid "Ode"
 msgstr "Ode"
 
-#: bluetooth.c networks.c settings-ui.c vpn.c
+#: bluetooth.c networks.c settings-ui.c tools/whatsapp-info.c vpn.c
 msgid "Off"
 msgstr "Uit"
+
+#: tools/whatsapp.c
+msgid "Offline"
+msgstr ""
 
 #: tools/hue.c tools/torch.c
 msgctxt "light"
@@ -1750,13 +1971,33 @@ msgstr "Aan"
 msgid "On hold"
 msgstr "In de wacht"
 
+#: tools/whatsapp-info.c
+msgid "On Wi-Fi"
+msgstr ""
+
+#: tools/whatsapp-link.c
+msgid "On your other phone: Settings, Linked devices"
+msgstr ""
+
+#: tools/whatsapp-link.c
+msgid "On your other phone: Settings, Linked devices, Link a device, Link with phone number instead. Then type this:"
+msgstr ""
+
 #: tools/alarms.c
 msgid "Once"
 msgstr "Eenmalig"
 
+#: tools/whatsapp.c
+msgid "One answer"
+msgstr ""
+
 #: tools/hue.c
 msgid "One that is used by a phone or a bridge doesn't answer. Help says how to free it."
 msgstr "Een lamp die bij een telefoon of bridge hoort antwoordt niet. Hulp vertelt hoe je hem vrijgeeft."
+
+#: tools/whatsapp.c
+msgid "Only admins can write here."
+msgstr ""
 
 #: settings-ui.c
 msgid "Only in English so far"
@@ -1770,12 +2011,16 @@ msgstr "Alleen in het thema Matrix"
 msgid "Only plain letters and signs"
 msgstr "Alleen gewone tekens"
 
+#: tools/whatsapp-info.c
+msgid "Only while it's open"
+msgstr ""
+
 #: tools/hue.c tools/torch.c
 msgctxt "light"
 msgid "On"
 msgstr "Aan"
 
-#: notices.c os.c settings-ui.c tools/calendar.c tools/contacts.c tools/messages.c tools/recents.c web/app.c
+#: notices.c os.c settings-ui.c tools/calendar.c tools/contacts.c tools/messages.c tools/recents.c tools/whatsapp.c web/app.c
 msgid "Open"
 msgstr "Openen"
 
@@ -1787,9 +2032,17 @@ msgstr "Openen in Browser?"
 msgid "Open or write"
 msgstr "Open of typ"
 
+#: tools/whatsapp-chat.c
+msgid "Open this on your other phone"
+msgstr ""
+
 #: wifi-setup.c
 msgid "OpenFlip needs WPA2 Wi-Fi"
 msgstr "OpenFlip heeft WPA2 nodig"
+
+#: tools/whatsapp.c
+msgid "Opening"
+msgstr ""
 
 #: web/app.c
 msgid "Opening %s"
@@ -1804,7 +2057,7 @@ msgctxt "network"
 msgid "Open"
 msgstr "Open"
 
-#: tools/messages.c web/app.c
+#: tools/messages.c tools/whatsapp.c web/app.c
 msgid "Options"
 msgstr "Opties"
 
@@ -1884,13 +2137,17 @@ msgstr "Parijs"
 msgid "Password"
 msgstr "Wachtwoord"
 
-#: tools/timer.c
+#: tools/timer.c tools/whatsapp.c
 msgid "Pause"
 msgstr "Pauze"
 
 #: tools/timer.c
 msgid "Paused"
 msgstr "Gepauzeerd"
+
+#: tools/whatsapp-info.c
+msgid "People always make one"
+msgstr ""
 
 #: tools/calculator.c
 msgid "percent"
@@ -1912,6 +2169,10 @@ msgstr ""
 msgid "Phone"
 msgstr "Telefoon"
 
+#: tools/whatsapp-chat.c
+msgid "Photo"
+msgstr ""
+
 #: tools/messages.c
 msgid "Picture message"
 msgstr "Bericht met afbeelding"
@@ -1919,6 +2180,10 @@ msgstr "Bericht met afbeelding"
 #: tools/messages-thread.c
 msgid "Picture message, can't be shown"
 msgstr "Afbeelding, kan niet worden getoond"
+
+#: tools/whatsapp-info.c
+msgid "Pictures and sounds"
+msgstr ""
 
 #: settings-ui.c
 msgid "PIN removed"
@@ -1928,13 +2193,25 @@ msgstr "Pincode verwijderd"
 msgid "PIN set"
 msgstr "Pincode ingesteld"
 
+#: tools/whatsapp.c
+msgid "Pin to the top"
+msgstr ""
+
 #: tools/hue.c
 msgid "Pink"
 msgstr "Roze"
 
+#: tools/whatsapp.c
+msgid "Play"
+msgstr ""
+
 #: tools/calculator.c
 msgid "point"
 msgstr "komma"
+
+#: tools/whatsapp-chat.c
+msgid "Poll"
+msgstr ""
 
 #: os.c settings-ui.c
 msgid "Power off"
@@ -1988,14 +2265,31 @@ msgstr "QR-scanner"
 msgid "Random"
 msgstr "Willekeurig"
 
+#: tools/whatsapp.c
+msgid "React"
+msgstr ""
+
 #: guide.c
 msgid "Ready"
 msgstr "Klaar"
+
+#: tools/whatsapp.c
+msgid "Ready to send"
+msgstr ""
 
 #: settings-ui.c
 msgctxt "SIM"
 msgid "Ready"
 msgstr "Klaar"
+
+#: tools/whatsapp-chat.c
+msgctxt "by them"
+msgid "Read"
+msgstr ""
+
+#: tools/whatsapp.c
+msgid "Recording"
+msgstr ""
 
 #: tools/hue.c
 msgid "Red"
@@ -2029,7 +2323,7 @@ msgstr "Hernoemen"
 msgid "Repeat"
 msgstr "Herhalen"
 
-#: tools/messages.c
+#: tools/messages.c tools/whatsapp.c
 msgid "Reply"
 msgstr "Antwoorden"
 
@@ -2040,6 +2334,10 @@ msgstr "Reset"
 #: settings-ui.c
 msgid "Restart"
 msgstr "Herstarten"
+
+#: tools/whatsapp-link.c
+msgid "Restart the phone if it stays like this."
+msgstr ""
 
 #: settings-ui.c
 msgid "Restart the phone?"
@@ -2141,7 +2439,7 @@ msgstr "Za-zo"
 msgid "Saturday"
 msgstr "Zaterdag"
 
-#: settings-ui.c tools/alarms.c tools/calendar.c tools/contacts.c tools/hue.c
+#: settings-ui.c tools/alarms.c tools/calendar.c tools/contacts.c tools/hue.c tools/whatsapp.c
 msgid "Save"
 msgstr "Bewaren"
 
@@ -2194,15 +2492,31 @@ msgstr "Zoekt"
 msgid "Select"
 msgstr "Kiezen"
 
-#: tools/messages.c
+#: tools/messages.c tools/whatsapp.c
 msgid "Send"
 msgstr "Verzenden"
 
-#: tools/messages-thread.c tools/messages.c
+#: tools/whatsapp.c
+msgid "Send a contact"
+msgstr ""
+
+#: tools/whatsapp.c
+msgid "Send a photo"
+msgstr ""
+
+#: tools/whatsapp.c
+msgid "Send a text"
+msgstr ""
+
+#: tools/whatsapp.c
+msgid "Send where I am"
+msgstr ""
+
+#: tools/messages-thread.c tools/messages.c tools/whatsapp-chat.c
 msgid "Sending"
 msgstr "Verzenden"
 
-#: tools/messages-thread.c
+#: tools/messages-thread.c tools/whatsapp-chat.c
 msgid "Sent"
 msgstr "Verzonden"
 
@@ -2234,7 +2548,7 @@ msgstr "Instellen"
 msgid "Set time"
 msgstr "Tijd kiezen"
 
-#: settings-ui.c
+#: settings-ui.c tools/whatsapp.c
 msgid "Settings"
 msgstr "Instellingen"
 
@@ -2261,6 +2575,10 @@ msgstr "Meldingen tonen"
 #: settings-ui.c
 msgid "Show join code"
 msgstr "Code tonen"
+
+#: tools/whatsapp-info.c
+msgid "Show what I read"
+msgstr ""
 
 #: web/app.c
 msgid "Sign out and clear"
@@ -2338,9 +2656,13 @@ msgstr ""
 msgid "SOS"
 msgstr "SOS"
 
-#: settings-ui.c tools/alarms.c
+#: settings-ui.c tools/alarms.c tools/whatsapp-chat.c
 msgid "Sound"
 msgstr "Geluid"
+
+#: tools/whatsapp-info.c
+msgid "Sound for groups"
+msgstr ""
 
 #: calls.c
 msgid "Speaker"
@@ -2370,6 +2692,10 @@ msgstr "Wifi wordt ingeschakeld"
 msgid "Starts"
 msgstr "Begint"
 
+#: tools/whatsapp-chat.c
+msgid "Sticker"
+msgstr ""
+
 #: tools/hue.c
 msgid "Still looking"
 msgstr "Zoekt nog"
@@ -2382,7 +2708,7 @@ msgstr "Nog aan het wachten"
 msgid "Stockholm"
 msgstr ""
 
-#: tools/alarms.c tools/timer.c
+#: tools/alarms.c tools/timer.c tools/whatsapp.c
 msgid "Stop"
 msgstr "Stop"
 
@@ -2436,6 +2762,18 @@ msgstr "Systeem"
 
 #: zones.h
 msgid "Taipei"
+msgstr ""
+
+#: tools/whatsapp.c
+msgid "Take back"
+msgstr ""
+
+#: tools/whatsapp.c
+msgid "Take out of the archive"
+msgstr ""
+
+#: tools/whatsapp.c
+msgid "Take the star off"
 msgstr ""
 
 #: zones.h
@@ -2494,6 +2832,14 @@ msgstr "De dichtstbijzijnde stad bepaalt de tijdzone."
 msgid "The network refuses this SIM. Ask your provider."
 msgstr "Het netwerk weigert deze sim. Vraag je provider."
 
+#: tools/whatsapp.c
+msgid "The others keep it."
+msgstr ""
+
+#: tools/whatsapp-info.c
+msgid "The others see that you left."
+msgstr ""
+
 #: web/app.c
 msgid "The page stopped"
 msgstr "De pagina is gestopt"
@@ -2521,6 +2867,10 @@ msgstr "De telefoon start weer als nieuw."
 #: hardware.c
 msgid "The phone turns off in a moment. Plug it in to keep it on."
 msgstr "De telefoon gaat zo uit. Sluit hem aan om hem aan te houden."
+
+#: tools/whatsapp-link.c
+msgid "The phone's storage is full."
+msgstr ""
 
 #: settings-ui.c
 msgid "The PIN could not be saved"
@@ -2554,9 +2904,17 @@ msgstr "De site is traag of de verbinding viel weg."
 msgid "The site's certificate has other dates than this phone."
 msgstr "Het certificaat van de site heeft andere datums dan deze telefoon."
 
+#: tools/whatsapp-info.c
+msgid "Their messages and calls no longer come."
+msgstr ""
+
 #: settings-ui.c
 msgid "Theme"
 msgstr "Thema"
+
+#: tools/whatsapp.c
+msgid "There is no memory card."
+msgstr ""
 
 #: tools/messages.c
 msgid "There is no SIM card."
@@ -2594,6 +2952,10 @@ msgstr "Dit is geen wifi-code"
 msgid "This isn't an emergency number."
 msgstr "Dit is geen noodnummer."
 
+#: tools/whatsapp-link.c
+msgid "This page goes on by itself."
+msgstr ""
+
 #: web/app.c
 msgid "This page needs more than the phone has."
 msgstr "Deze pagina heeft meer nodig dan de telefoon heeft."
@@ -2601,6 +2963,14 @@ msgstr "Deze pagina heeft meer nodig dan de telefoon heeft."
 #: tools/hue.c
 msgid "This phone and the light no longer know each other."
 msgstr "Deze telefoon en de lamp kennen elkaar niet meer."
+
+#: tools/whatsapp-link.c
+msgid "This phone was taken off the list of linked devices."
+msgstr ""
+
+#: tools/whatsapp-link.c
+msgid "This tool isn't made by WhatsApp. They don't allow others, and may block an account that uses one."
+msgstr ""
 
 #: settings-ui.c sim.c
 msgid "Those were different. Start again."
@@ -2629,6 +2999,10 @@ msgstr "Timer"
 #: tools/hue.c
 msgid "To add it again it has to be freed in the Hue app or reset."
 msgstr "Om hem weer toe te voegen moet je hem vrijgeven in de Hue-app of resetten."
+
+#: tools/whatsapp-info.c
+msgid "To the people who wrote it"
+msgstr ""
 
 #: tools/calendar.c web/tools.json when.c
 msgid "Today"
@@ -2670,7 +3044,7 @@ msgstr ""
 msgid "Trip"
 msgstr "Rit"
 
-#: tools/hue.c tools/messages.c web/app.c
+#: tools/hue.c tools/messages.c tools/whatsapp-link.c tools/whatsapp.c web/app.c
 msgid "Try again"
 msgstr "Opnieuw"
 
@@ -2742,13 +3116,33 @@ msgstr "Typ de naam van het netwerk"
 msgid "Uber"
 msgstr ""
 
+#: tools/whatsapp-info.c
+msgid "Unblock"
+msgstr ""
+
 #: settings-ui.c
 msgid "Unknown"
 msgstr "Onbekend"
 
-#: calls.c
+#: tools/whatsapp-info.c
+msgid "Unlink"
+msgstr ""
+
+#: tools/whatsapp-info.c
+msgid "Unlink this phone"
+msgstr ""
+
+#: tools/whatsapp-info.c
+msgid "Unlink this phone?"
+msgstr ""
+
+#: calls.c tools/whatsapp.c
 msgid "Unmute"
 msgstr "Mic aan"
+
+#: tools/whatsapp.c
+msgid "Unpin"
+msgstr ""
 
 #: os.c
 msgid "UNPLUG USB"
@@ -2798,12 +3192,32 @@ msgstr "Alleen trillen"
 msgid "Vibrate too"
 msgstr "Ook trillen"
 
+#: tools/whatsapp-chat.c
+msgid "Video"
+msgstr ""
+
 #: zones.h
 msgid "Vienna"
 msgstr "Wenen"
 
+#: tools/whatsapp.c
+msgid "View"
+msgstr ""
+
 #: zones.h
 msgid "Vilnius"
+msgstr ""
+
+#: tools/whatsapp.c
+msgid "Voice"
+msgstr ""
+
+#: tools/whatsapp-chat.c
+msgid "Voice message"
+msgstr ""
+
+#: tools/whatsapp.c
+msgid "Vote"
 msgstr ""
 
 #: settings-ui.c vpn.c
@@ -2858,6 +3272,22 @@ msgstr "Welkom"
 msgid "What you need, such as cafe, pharmacy or atm."
 msgstr "Wat je zoekt, zoals café, apotheek of geldautomaat."
 
+#: tools/whatsapp-link.c
+msgid "WhatsApp has blocked this account. Ask for a review on your other phone."
+msgstr ""
+
+#: tools/whatsapp-link.c
+msgid "WhatsApp isn't running"
+msgstr ""
+
+#: tools/whatsapp-link.c
+msgid "WhatsApp wants a newer version of this tool. Look for an update in Settings."
+msgstr ""
+
+#: tools/whatsapp-info.c
+msgid "When I ask"
+msgstr ""
+
 #: web/app.c
 msgid "Where from? Leave this empty to choose on the page."
 msgstr "Waarvandaan? Laat leeg om het op de pagina te kiezen."
@@ -2878,6 +3308,10 @@ msgstr "Waar je bent"
 msgid "White"
 msgstr "Wit"
 
+#: tools/whatsapp.c
+msgid "Whole"
+msgstr ""
+
 #: guide.c networks.c settings-ui.c
 msgid "Wi-Fi"
 msgstr "Wifi"
@@ -2894,15 +3328,15 @@ msgstr ""
 msgid "Word prediction"
 msgstr "Woordsuggesties"
 
-#: tools/messages.c
+#: tools/messages.c tools/whatsapp.c
 msgid "Write"
 msgstr "Schrijven"
 
-#: tools/messages.c
+#: tools/messages.c tools/whatsapp.c
 msgid "Write something first."
 msgstr "Schrijf eerst iets."
 
-#: tools/messages.c
+#: tools/messages.c tools/whatsapp.c
 msgid "Write to this number"
 msgstr "Schrijf naar dit nummer"
 
@@ -2934,17 +3368,33 @@ msgstr "Geel"
 msgid "Yesterday"
 msgstr "Gisteren"
 
+#: tools/whatsapp-info.c tools/whatsapp.c
+msgid "You"
+msgstr ""
+
+#: tools/whatsapp-info.c
+msgid "You can load them again."
+msgstr ""
+
 #: tools/messages.c
 msgid "You can't reply to this sender."
 msgstr "Je kunt deze afzender niet antwoorden."
+
+#: tools/whatsapp-link.c
+msgid "You need the phone that has WhatsApp now. It stays the main one, so turn it on at least every two weeks."
+msgstr ""
 
 #: web/app.c
 msgid "You'll have to sign in again. Nothing is deleted from your account."
 msgstr "Je moet opnieuw inloggen. Er wordt niets uit je account gewist."
 
-#: tools/messages.c
+#: tools/messages.c tools/whatsapp.c
 msgid "You: "
 msgstr "Jij: "
+
+#: tools/whatsapp-link.c
+msgid "Your account asks for a passkey. This phone can't give one. Remove it on your other phone, in Settings, Account, Passkeys."
+msgstr ""
 
 #: settings-ui.c
 msgid "Your PIN now"
@@ -2953,6 +3403,14 @@ msgstr "Je huidige pincode"
 #: web/tools.json
 msgid "Your trips"
 msgstr "Je ritten"
+
+#: tools/whatsapp-link.c
+msgid "Your WhatsApp number"
+msgstr ""
+
+#: tools/whatsapp.c
+msgid "Zoom"
+msgstr ""
 
 #: zones.h
 msgid "Zurich"
