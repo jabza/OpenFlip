@@ -34,7 +34,7 @@ bool live_old(const char *tool); // No word for three minutes
 
 // The shell's side. Tick takes what the phone reports, with its message sound.
 struct phone;
-bool notices_tick(const struct phone *s, int64_t now);
+bool notices_tick(int64_t now);
 // A line for a few seconds after something arrives. False when there is none.
 bool notices_banner(const struct phone *s, int y, int h, int64_t now);
 void notices_hide(void);
@@ -44,4 +44,6 @@ int notices_live(int bottom);
 // The owner has this conversation in front, so there's no need to announce it.
 void notices_read(const char *number);
 int64_t notices_due(int64_t now); // When the line goes, or APP_IDLE
+void notices_sound(void);       // That of a message, except during a call. Music is quiet for it
+int64_t notices_tone(int64_t now); // The same for the sound of a message
 bool notices_news(void);          // True once after something arrived: light the screen

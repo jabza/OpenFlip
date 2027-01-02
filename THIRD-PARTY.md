@@ -23,7 +23,7 @@ OpenFlip's own code is [GPL-3.0-only](LICENSE). This page lists what comes from 
 
 Linux, [Buildroot](https://buildroot.org) and its packages, [LVGL](https://github.com/lvgl/lvgl), [quirc](https://github.com/dlbeer/quirc) and [WPE WebKit](https://github.com/jabza/webkit-wpe-arm32) are fetched at pinned versions and keep their own licenses. They aren't stored here.
 
-[`openflip-media`](docs/media.md) is MuPDF and libwebp with one file of ours around them, so the program as a whole is under the AGPL, as section 13 of the GPL-3.0 allows. [`scripts/media-build.sh`](scripts/media-build.sh) pins both. An image contains it, and the shell only talks to it over a socket.
+[`openflip-media`](docs/media.md) is MuPDF and libwebp with files of ours around them, so the program as a whole is under the AGPL, as section 13 of the GPL-3.0 allows. [`scripts/media-build.sh`](scripts/media-build.sh) pins both. An image contains it, and the shell only talks to it over a socket.
 
 | Part | From | License |
 |---|---|---|
@@ -33,6 +33,9 @@ Linux, [Buildroot](https://buildroot.org) and its packages, [LVGL](https://githu
 | libjpeg | © Thomas G. Lane, Guido Vollbeding. This software is based in part on the work of the Independent JPEG Group | [IJG](https://spdx.org/licenses/IJG.html) |
 | OpenJPEG | © Its authors | BSD-2-Clause |
 | zlib | © Jean-loup Gailly and Mark Adler | Zlib |
+| HarfBuzz | © Google and [its other authors](https://github.com/harfbuzz/harfbuzz/blob/main/COPYING) | [Old MIT](https://spdx.org/licenses/MIT-Modern-Variant.html) |
+| Gumbo | © Google | Apache-2.0 |
+| cmark-gfm | © John MacFarlane, GitHub and [others](https://github.com/github/cmark-gfm/blob/master/COPYING) | BSD-2-Clause and MIT |
 | The fonts that a PDF may take for granted | Copyright 2016 by (URW)++ Design & Development | OFL-1.1 |
 | Character tables | © Adobe | BSD-3-Clause |
 | libwebp 1.6.0 | © [Google](https://chromium.googlesource.com/webm/libwebp) | BSD-3-Clause |
@@ -48,6 +51,10 @@ The browser's ad blocker reads one table made from the filter lists in Debian's 
 An image that has the browser also contains `a300_pm4.fw` and `a300_pfp.fw`, the program of the GPU's own small processor. They come from [linux-firmware](https://git.kernel.org/pub/scm/linux/kernel/git/firmware/linux-firmware.git/tree/qcom), © Qualcomm Technologies, whose `LICENSE.qcom` lets everybody pass them on unchanged and lies beside them in the image. [`scripts/gpu-firmware.py`](scripts/gpu-firmware.py) fetches them.
 
 OpenFlip contains no other firmware of Nokia, Qualcomm or KaiOS. The phone uses the radio firmware already on it.
+
+## Fetched by the phone
+
+[Spotify](docs/spotify.md) plays with Spotify Soloist, © Spotify AB, which isn't free software. Its owner's phone fetches it from Spotify at the setup, with the licences of its parts. [Spotify's terms](https://developer.spotify.com/terms) forbid passing it on: never put it, or anybody's key for it, into this repository, an image or a release. [`native/spotify/pulse.c`](native/spotify/pulse.c) has the names and numbers of PulseAudio's interface and none of its code.
 
 ## When you distribute an image
 

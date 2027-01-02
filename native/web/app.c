@@ -1642,7 +1642,7 @@ static bool ride_news(const char *said)
     COPY(off.text, T("Ride cancelled"));
     COPY(off.tool, tool->id);
     notice_post(&off);
-    if (!os_phone()->call) alert_play(ALERT_MESSAGE);
+    notices_sound();
     return true;
 }
 

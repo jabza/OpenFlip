@@ -6,6 +6,7 @@
 *.bmp binary
 *.tif binary
 *.pdf binary
+tests/fixtures/media/* -text
 *.woff2 binary
 *.ttf binary
 *.patch -text

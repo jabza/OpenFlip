@@ -33,6 +33,12 @@ The outside display is 240 × 240 and has no softkeys. It shows the time, one li
 
 Home is the time. One line below it says what is waiting, and the line is absent when nothing is. Up, Left and Right open what the owner picks in Settings, Keys. The right softkey always opens Notices, which isn't in Tools.
 
+### Live notices
+
+Something that goes on and ends by itself, such as a ride, is a live notice. It has a title, a line below it and a short figure at the right: "Driver coming", the number plate and "4 min". It changes by itself. Notices has all of them at the top, where OK opens the tool and the right softkey hides it. Clear all leaves them. Home, the front screen and the lock show one in two lines above the count of calls and messages: the one that told something last. Settings, Lock turns it off for the lock, together with the other notices.
+
+Each tool has one at most. A tool calls `live_show` in [notices.h](../native/notices.h) with every word it gets, also if nothing changed, and `live_end` when it is over. With `tell` the phone lights up, sounds like a message and names it for five seconds on other screens. That is for news, such as a driver who has arrived, and not for another minute. After three minutes without a word the line says "Last known at 14:32" and the figure goes, and after an hour the notice goes too.
+
 Tools is one flat list of names. It always starts at the top, and the order is fixed, so the fingers learn the way: people, time, getting about, reading and listening, what the phone itself can do, and Settings last, one Up away. A digit goes to the next name that starts with one of its letters. Settings, Tools has a switch for each of them but Phone, Messages and Settings, so a phone shows only what its owner uses. One that is off still opens when something else needs it.
 
 ## Codes to scan
@@ -51,10 +57,10 @@ The camera that reads one fills the page between the bars, as in the Camera tool
 ## Pictures and pages
 
 - What is looked at gets the whole screen. The bars over a picture go after three seconds and come back with any key but Back. A page of a document keeps them, since reading needs the page number more often.
-- The centre key goes closer, and at the closest it goes back to the whole. Back leaves the closer view first and then the picture. The arrows move what is closer than the screen, and otherwise go to the next one.
-- Gallery is the one list of pictures instead of words. A frame shows the chosen one.
+- The centre key goes closer, and at the closest it goes back to the whole. Where the text can be laid out anew, its letters get larger instead. Back leaves the closer view first and then the picture. The arrows move what is closer than the screen, and otherwise go to the next one.
+- In Files, pictures are the one thing in a list that shows itself instead of words. They lie three in a row between the names, and a frame shows the chosen one.
 - While something is opened, the last picture stays. "Opening" only appears when that takes longer.
-- [Other tools](media.md#for-other-tools) show a file in the same two viewers, and there the right softkey is Save instead of Delete.
+- [Other tools](media.md#for-other-tools) show a file in the same way, and there the right softkey is Save instead of Options.
 
 ## Mail
 
@@ -63,6 +69,13 @@ The camera that reads one fills the page between the bars, as in the Camera tool
 - A file shows how much of it has come, and then opens by itself. It doesn't if the owner has gone on to something else.
 - A new mail asks one thing after the other: to whom, the subject, the text. Then comes one page with all of it, where Send is already chosen. Leaving it in the middle keeps a draft.
 - Events of other calendars look like the phone's own in Calendar. Opened, they show first and change only on request, since others may see it.
+
+## Spotify
+
+- What plays is the first row, with its cover. The rest is a list of words, and a search mixes the best of every kind before it offers more of one.
+- Now playing has the cover, the two names and the time. The arrows are volume and skipping, and the centre key pauses.
+- Home and a closed phone show one line with the song while it plays.
+- The setup shows four steps and which one is next. Long keys are typed on another device, never on the keypad.
 
 ## Clock
 

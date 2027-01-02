@@ -62,7 +62,8 @@ def stage(target, root):
         # only knows the groups in this file, not those of a unit.
         if name == 'group':
             accounts.append('openflip:x:986:openflip-phone')
-            accounts.append('openflip-mail:x:983:')    # The shell's unit names it
+            accounts.append('openflip-mail:x:983:')    # The shell's unit names both
+            accounts.append('openflip-spotify:x:982:')
         (root / 'etc' / name).write_text('\n'.join(accounts) + '\n')
     (root / 'etc/machine-id').touch()
     (root / 'etc/hostname').write_text('openflip\n')

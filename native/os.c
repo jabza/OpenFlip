@@ -13,6 +13,7 @@
 #include "platform.h"
 #include "settings.h"
 #include "sim.h"
+#include "spotify/spotify.h"
 #include "text.h"
 #include "tools/alarms.h"
 #include "tools/timer.h"
@@ -31,6 +32,7 @@ void (*os_draw_scanner)(void);
 static const struct app *requested, *popup, *popup_over;
 static struct ui_list tools;
 static int64_t volume_until, closed_at;
+static enum setting volume_of = SET_ring_volume; // Or the music's
 static int64_t rain_from;
 
 enum os_power os_power;
@@ -57,7 +59,7 @@ void os_init(void)
     timer_load();
 }
 
-static char place[MEDIA_PATH]; // A file is the longest
+static char place[MEDIA_PATH + 16]; // "attach:" and a file is the longest
 static bool open_requested(struct phone *s, int64_t now);
 void app_go(const struct app *app) { requested = app; }
 void app_show(const char *tool, const char *arg)
@@ -94,7 +96,8 @@ bool os_tick(struct phone *s, int64_t now)
     changed |= sim_tick();
     for (int i = 0; i < COUNT(background); ++i) if (background[i].tick) background[i].tick(now);
     changed |= notices_due(now) != line; // One of them posted something
-    changed |= notices_tick(s, now);
+    changed |= notices_tick(now);
+    spotify_hush(s->call || s->popup || notices_tone(now) != APP_IDLE);
     if (popup_over) {
         if (s->popup == popup_over) s->popup = NULL;
         popup_over = NULL;
@@ -118,7 +121,8 @@ bool os_tick(struct phone *s, int64_t now)
 
 int64_t os_due(int64_t now)
 {
-    int64_t due = notices_due(now);
+    int64_t due = notices_due(now), tone = notices_tone(now);
+    if (tone < due) due = tone;
     for (int i = 0; i < COUNT(background); ++i) {
         int64_t next = background[i].next ? background[i].next(now) : APP_IDLE;
         if (next < due) due = next;
@@ -232,6 +236,8 @@ struct web_intent web_intent(const struct phone *s)
     return intent;
 }
 
+bool os_awake(void) { return phone && web_intent(phone).stays; }
+
 void os_ring(struct phone *s) { if (!s->call) s->call = RINGING; }
 void os_wake(struct phone *s)
 {
@@ -275,12 +281,19 @@ void os_torch(bool on)
     if (device_torch(os_device, on)) ui_status.torch = on;
 }
 
-static bool volume(enum handset_key key, int64_t now)
+static void volume(enum setting which, int way, int64_t now)
 {
     // The first press only shows the level, so a look doesn't change it.
-    if (now < volume_until) setting_set(SET_ring_volume, setting(SET_ring_volume) + (key == HS_VOLUME_UP ? 10 : -10));
+    if (now < volume_until && which == volume_of) setting_set(which, setting(which) + way * 10);
+    volume_of = which;
     volume_until = now + VOLUME_MS;
-    return true;
+}
+void os_media_volume(int way, int64_t now) { volume(SET_media_volume, way, now); }
+
+static bool music(void)
+{
+    const struct spotify_now *p = spotify_now();
+    return !p->elsewhere && (p->state == SPOTIFY_PLAYS || p->state == SPOTIFY_LOADING);
 }
 
 static int listed[TOOLS_MAX]; // What is in Tools, by its place for tool_at()
@@ -350,10 +363,18 @@ bool os_key(struct phone *s, enum handset_key key, int64_t now)
         os_torch(!ui_status.torch); // Everywhere, also while the phone is closed or locked
         return true;
     }
+    if (key == HS_MEDIA) {
+        const struct spotify_now *p = spotify_now();
+        if (s->call || s->popup || p->state == SPOTIFY_NOTHING || p->elsewhere) return false;
+        spotify_pause(p->state != SPOTIFY_PAUSED);
+        return true;
+    }
     if (key == HS_SIDE) return false; // Until it is held it only lights a dark screen
     bool noted = calls_note_clear();
-    // Outside there are only the volume keys. They silence a call and answer an alarm.
-    if (s->closed && !(os_urgent(s) && (key == HS_VOLUME_UP || key == HS_VOLUME_DOWN))) return false;
+    bool louder = key == HS_VOLUME_UP, sound = louder || key == HS_VOLUME_DOWN;
+    // Outside there are only the volume keys. They silence a call, answer an alarm
+    // and change the music.
+    if (s->closed && !(sound && (os_urgent(s) || music()))) return false;
     if (s->call) {
         bool changed = calls_key(key, now);
         return os_tick(s, now) || changed;
@@ -375,6 +396,10 @@ bool os_key(struct phone *s, enum handset_key key, int64_t now)
         return true;
     }
     if (s->leaving) return leave_key(s, key);
+    if (sound && (music() || !s->locked)) {
+        volume(music() ? SET_media_volume : SET_ring_volume, louder ? 1 : -1, now);
+        return true;
+    }
     if (s->locked && s->emergency) {
         enum app_action action = emergency_key(key, now);
         if (action == APP_BACK) s->emergency = false;
@@ -390,7 +415,6 @@ bool os_key(struct phone *s, enum handset_key key, int64_t now)
         }
         return event != LOCK_IGNORED;
     }
-    if (key == HS_VOLUME_UP || key == HS_VOLUME_DOWN) return volume(key, now);
     if (sim_front(s) && key != HS_END) return sim_key(key);
     if (key == HS_END) {
         if (sim_front(s)) sim_key(key);
@@ -424,8 +448,8 @@ void os_rain_start(int64_t now)
 }
 
 // The line of alerts sits on top of the moving streams. Put it back each time.
-static uint16_t strip[UI_W * (ALERTS_H + LIVE_H)];
-static int strip_y, strip_h;
+static uint16_t strip[UI_W * (ALERTS_H + LIVE_H + CALLING_H)];
+static int strip_y, strip_h, lowest;
 
 void os_rain(const struct phone *s, int64_t now)
 {
@@ -458,15 +482,35 @@ static void tool_row(int i, struct ui_row *out, void *ctx)
     out->text = tool_name(i);
 }
 
+// A line over the lower end of the screen. What lies under it on Home stays as well.
+static void draw_strip(int y, int h)
+{
+    ui_fill(0, y, UI_W, h, UI_BG);
+    ui_fill(0, y, UI_W, 1, UI_LINE);
+    strip_y = y;
+    if (strip_h < h) strip_h = h;
+}
+
 static void draw_home(const struct phone *s, int64_t now)
 {
     bool matrix = os_rains(s);
-    if (!matrix) home_clock(s->closed ? 52 : 86, now);
-    else clock_text(rain_time, sizeof rain_time, now);
+    if (matrix) clock_text(rain_time, sizeof rain_time, now);
     int bottom = s->closed ? UI_COVER_H : UI_BOTTOM;
-    strip_h = home_alerts(bottom) ? ALERTS_H : 0;
+    lowest = strip_h = home_alerts(bottom) ? ALERTS_H : 0;
     strip_h += notices_live(bottom - strip_h);
+    if (!lowest) lowest = strip_h;
+    // What plays, above that. The cover has no room for all three below its clock.
+    if (music() && !(s->closed && strip_h > LIVE_H)) {
+        const struct spotify_item *item = &spotify_now()->item;
+        char line[2*SPOTIFY_NAME + 4];
+        snprintf(line, sizeof line, "%s \u00b7 %s", item->name, item->by);
+        strip_h += CALLING_H;
+        draw_strip(bottom - strip_h, CALLING_H);
+        ui_icon(UI_PAD, strip_y + 6, UI_M, UI_ICON_SPOTIFY, UI_ACCENT);
+        ui_text(UI_PAD + 32, strip_y + (CALLING_H - ui_height(UI_SMALL))/2 + 1, UI_W - 2*UI_PAD - 32, UI_LEFT, UI_SMALL, UI_INK, line);
+    }
     strip_y = bottom - strip_h;
+    if (!matrix) home_clock(s->closed ? 52 : strip_h > ALERTS_H + LIVE_H ? 66 : 86, now);
     if (s->closed) return;
     // The other themes have the date below the clock. One that isn't set shows that itself.
     char date[28] = "";
@@ -483,26 +527,24 @@ static int note_bottom(const struct phone *s)
     return s->page == APP && s->app[0] == &web_app && !s->call && !s->popup && !s->locked && web_app_tall() ? UI_H : ui_page_end();
 }
 
-// A note hides all of what it lies on, and not half of it.
-static int note_h(void) { return strip_h > CALLING_H ? strip_h : CALLING_H; }
+// A note takes the place of the lowest line, and leaves the others.
+static int note_h(void) { return lowest ? lowest : CALLING_H; }
 
 static void draw_volume(const struct phone *s)
 {
-    int h = note_h(), y = note_bottom(s) - h, level = setting(SET_ring_volume);
-    ui_fill(0, y, UI_W, h, UI_BG);
-    ui_fill(0, y, UI_W, 1, UI_LINE);
-    ui_icon(UI_PAD, y + (h - 24)/2 + 1, UI_M, level ? UI_ICON_VOLUME : UI_ICON_MUTE, UI_ACCENT);
+    int h = note_h(), y = note_bottom(s) - h, level = setting(volume_of);
+    draw_strip(y, h);
+    ui_icon(UI_PAD, y + (h - 24)/2 + 1, UI_M, !level ? UI_ICON_MUTE : volume_of == SET_media_volume ? UI_ICON_SPOTIFY : UI_ICON_VOLUME, UI_ACCENT);
     ui_bar(UI_PAD + 34, y + (h - 12)/2 + 1, UI_W - 2*UI_PAD - 34, 12, level, 100);
-    strip_y = y;
-    strip_h = h;
+    strip_y = note_bottom(s) - strip_h;
 }
 
 static void draw_banner(const struct phone *s, int64_t now)
 {
     int h = note_h(), y = note_bottom(s) - h;
     if (!notices_banner(s, y, h, now)) return;
-    strip_y = y;
-    strip_h = h;
+    if (strip_h < h) strip_h = h;
+    strip_y = note_bottom(s) - strip_h;
 }
 
 static void draw_page(const struct phone *s, int64_t now)
@@ -569,7 +611,7 @@ void os_draw(const struct phone *s, int64_t now)
     last_now = now;
     ui_theme(setting(SET_theme), setting(SET_large_text));
     fill_status(s);
-    strip_h = 0;
+    strip_h = lowest = 0;
     const char *title = NULL;
     if (!s->closed && s->popup) title = s->popup->name;
     else if (!s->closed && !s->call && !s->locked && !s->leaving)
@@ -594,7 +636,7 @@ void os_draw(const struct phone *s, int64_t now)
     else draw_page(s, now);
     if (!os_urgent(s) && !(s->page == APP && s->app[0] == &notices_app)) draw_banner(s, now);
     if (!s->closed && !os_urgent(s) && (s->emergency || (s->page == APP && !sim_front(s)))) calls_note(now);
-    if (!s->closed && !os_urgent(s) && now < volume_until) draw_volume(s);
+    if (!os_urgent(s) && now < volume_until) draw_volume(s);
     ui_end();
     if (!os_rains(s)) return;
     memcpy(strip, ui_frame() + strip_y*UI_W, sizeof *strip * UI_W * strip_h);

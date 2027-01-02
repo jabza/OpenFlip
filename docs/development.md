@@ -51,6 +51,7 @@ The screens, keys, settings, tones and the lock are the phone's own code. The pa
 | Close the phone | F. A volume key lights the outside display again. |
 | Interrupt a tool with a call | I rings, A answers, Esc hangs up. The tool is still where you left it. |
 | Get a message | M. Home and the outside display show one line. |
+| Follow a ride | R books one with a pretend Uber, and each further R is its next step. |
 | Lock with a PIN | Settings, Lock, Set a PIN. Then F twice. |
 | Switch the torch | Hold T, the side button. The page says that it is on. |
 | Hear the ringtones | Settings, Sound, Ringtone, then arrows. |
@@ -107,12 +108,13 @@ A word presses a key, `+1500` waits that many milliseconds and `=name` writes
 `ring=07700900142` and `text=07700900142` are a call and a text from that number,
 `end=1` has the other side end the call as busy, `route=2` switches the call's sound,
 `radio=0` turns the mobile network off, `signal=20` sets its strength in percent
-and `sim=1` locks the SIM. The people and the modem are made up in
+and `sim=1` locks the SIM. `spotify=-1` is before its setup, 0 to 4 are the setup's
+steps, 5 is when the sign-in is over, and from 10 on it's a trouble. The people and the modem are made up in
 [fake.c](../native/phone/fake.c). Keys are `ok`, `up`, `down`,
 `left`, `right`, `back`, `menu-left`, `menu-right`, `call`, `end`, `open`,
-`close`, `vol+`, `vol-`, `*`, `#`, a digit, or `hold-5` for a held digit.
+`close`, `vol+`, `vol-`, `media` for a headset's button, `*`, `#`, a digit, or `hold-5` for a held digit.
 
-With `MEDIA=1`, Gallery and PDF show [real files](media.md#build-it) from the folder in
+With `MEDIA=1`, Files shows [real files](media.md#build-it) from the folder in
 `STATE_DIRECTORY`. Otherwise they are made up.
 
 Put each new Tool in its own file under `native/tools` and describe it with

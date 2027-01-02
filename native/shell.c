@@ -8,6 +8,7 @@
 #include "find/fake.h"
 #include "hue/hue.h"
 #include "mail/mail.h"
+#include "spotify/spotify.h"
 #include "media.h"
 #include "phone/phone.h"
 #include <fcntl.h>
@@ -479,9 +480,8 @@ static int session(bool trial, bool quick, bool lasting, const char *socket_path
     bool cached = false, cover_ready = false;
     int64_t cover_until = 0, last_key = monotonic_ms(), last_press = last_key;
     bool asleep = false;
-    int awake = -1; // While a screen is lit, the phone must not suspend
-    int riding = -1; // Nor while a page has to go on
-    int64_t next_hold = 0, leave_by = 0;
+    int awake = -1, runs = -1; // While a screen is lit or something goes on, the phone must not suspend
+    int64_t next_hold = 0, next_run_hold = 0, leave_by = 0;
     unsigned cover_state = 0;
     bool managed = getppid() == 1 && !access("/run/systemd/system", F_OK);
     struct statfs usr;
@@ -494,6 +494,7 @@ static int session(bool trial, bool quick, bool lasting, const char *socket_path
         bool news = phone_update(now);
         news |= hue_update(now);
         news |= mail_update(now);
+        news |= spotify_update(now);
         news |= media_update(now, asleep || s.closed);
         if (os_tick(&s, now) || news) {
             cached = false;
@@ -661,18 +662,18 @@ static int session(bool trial, bool quick, bool lasting, const char *socket_path
             else if (s.page == SPLASH) next_frame = start + splash_next;
             else next_frame = os_next(&s, now); // Otherwise input or data changes redraw.
         }
-        bool stays = web_intent(&s).stays;
-        if (!stays && riding >= 0) {
-            close(riding);
-            riding = -1;
-        } else if (stays && riding < 0 && os_hardware.connected && now >= next_hold) {
-            riding = device_inhibit(os_device, "web page");
-            next_hold = now + 5000;
-        }
         // After the picture: the service then looks whether the keys need light.
         if (lit && awake < 0 && os_hardware.connected && now >= next_hold) {
             awake = device_inhibit(os_device, "screen");
             next_hold = now + 5000;
+        }
+        bool running = os_awake();
+        if (running && runs < 0 && os_hardware.connected && now >= next_run_hold) {
+            runs = device_inhibit(os_device, "background");
+            next_run_hold = now + 5000;
+        } else if (!running && runs >= 0) {
+            close(runs);
+            runs = -1;
         }
         if (now >= next_report) {
             if (serial < 0 && !lasting) serial = open_monitor();
@@ -761,7 +762,7 @@ static int session(bool trial, bool quick, bool lasting, const char *socket_path
         if (wake > deadline) wake = deadline;
         wake = web_wake(wake);
         int wait;
-        struct pollfd peers[6 + MEDIA_PEERS] = { { .fd = -1 }, { .fd = -1 }, { .fd = -1 }, { .fd = -1 }, { .fd = -1 }, { .fd = -1 } };
+        struct pollfd peers[7 + MEDIA_PEERS] = { { .fd = -1 }, { .fd = -1 }, { .fd = -1 }, { .fd = -1 }, { .fd = -1 }, { .fd = -1 }, { .fd = -1 } };
         wait = phone_wait(&peers[0], poll_delay(os_due(now) < wake ? os_due(now) : wake, monotonic_ms()), monotonic_ms());
 #ifndef OPENFLIP_NO_SYSTEM_BUS
         wait = update_client_poll(updates, &peers[1], wait);
@@ -769,12 +770,13 @@ static int session(bool trial, bool quick, bool lasting, const char *socket_path
         wait = hue_wait(&peers[2], wait, monotonic_ms());
         wait = device_poll(os_device, &peers[3], wait);
         wait = mail_wait(&peers[5], wait, monotonic_ms());
-        wait = media_wait(&peers[6], wait, monotonic_ms());
+        wait = spotify_wait(&peers[6], wait, monotonic_ms());
+        wait = media_wait(&peers[7], wait, monotonic_ms());
         handset_digit_holds(os_typing(&s));
 #ifdef OPENFLIP_WIFI
         peers[4] = (struct pollfd){ .fd = qr_camera_fd(camera_running()), .events = POLLIN };
 #endif
-        enum handset_key key = handset_poll_with_peers(wait, web.fd, peers, 6 + MEDIA_PEERS);
+        enum handset_key key = handset_poll_with_peers(wait, web.fd, peers, 7 + MEDIA_PEERS);
 #ifdef OPENFLIP_WIFI
         if (camera_news()) next_frame = 0;
 #endif
@@ -792,6 +794,11 @@ static int session(bool trial, bool quick, bool lasting, const char *socket_path
                 cached = false;
                 next_frame = 0;
             }
+            continue;
+        }
+        if (key == HS_MEDIA && !leave_by) {
+            // Somebody walks with the phone in a pocket. The screens stay as they are.
+            if (handle_key(&s, key, monotonic_ms())) cached = false, next_frame = 0;
             continue;
         }
         last_key = last_press = monotonic_ms();
@@ -862,7 +869,7 @@ static int session(bool trial, bool quick, bool lasting, const char *socket_path
     handset_draw(NULL);
     handset_close();
     if (awake >= 0) close(awake);
-    if (riding >= 0) close(riding);
+    if (runs >= 0) close(runs);
     device_close(os_device);
     os_device = NULL;
     if (serial >= 0) {
@@ -1367,18 +1374,20 @@ static void check_web(void)
 #ifdef OPENFLIP_PC
 #include "mail/fake.h"
 #include "phone/fake.h"
+#include "spotify/fake.h"
 static bool pass(struct phone *s, int64_t now)
 {
     phone_update(now);
     hue_update(now);
     mail_update(now);
+    bool music = spotify_update(now);
 #ifdef OPENFLIP_MEDIA
     // The clock isn't real here, but the process that draws is.
     struct pollfd peers[MEDIA_PEERS];
     media_wait(peers, -1, now);
     poll(peers, MEDIA_PEERS, 200);
 #endif
-    bool changed = media_update(now, s->closed);
+    bool changed = media_update(now, s->closed) | music;
     fake_device_tick(now);
     changed |= os_tick(s, now);
     os_next(s, now);
@@ -1418,12 +1427,13 @@ static int press_keys(char **word)
         [HS_RIGHT_SOFT] = "menu-right", [HS_END] = "end", [HS_CALL] = "call",
         [HS_CLOSED] = "close", [HS_OPENED] = "open", [HS_STAR] = "*", [HS_HASH] = "#",
         [HS_VOLUME_UP] = "vol+", [HS_VOLUME_DOWN] = "vol-", [HS_TORCH] = "torch",
-        [HS_SIDE] = "side", [HS_POWER] = "power", [HS_MESSAGES] = "messages"
+        [HS_SIDE] = "side", [HS_POWER] = "power", [HS_MESSAGES] = "messages", [HS_MEDIA] = "media"
     };
     struct phone s = { .page = HOME };
     int64_t now = 1000;
     fake_phone_start(now);
     fake_mail_start();
+    fake_spotify_start();
     os_device = device_open();
     for (; *word; ++word) {
         pass(&s, now);
@@ -1470,6 +1480,14 @@ static int press_keys(char **word)
             store_save(name, &(char){ 1 }, 1);
         }
         else if (!strncmp(*word, "sim=", 4)) fake_phone_sim(atoi(value + 1));
+        // spotify=-1 is before the setup, 0 to 4 are its steps, 5 is when the sign-in is over and 10 and up are troubles.
+        else if (!strncmp(*word, "spotify=", 8)) {
+            int to = atoi(value + 1);
+            if (to < 0) fake_spotify_empty();
+            else if (to >= 10) fake_spotify_trouble(to - 10);
+            else if (to > SPOTIFY_STEPS) fake_spotify_expire();
+            else fake_spotify_setup(to);
+        }
         else if (!strncmp(*word, "end=", 4)) fake_phone_remote_end(atoi(value + 1));
         else if (!strncmp(*word, "route=", 6)) fake_phone_route(atoi(value + 1));
         else if (!strncmp(*word, "radio=", 6)) phone_radio(atoi(value + 1));

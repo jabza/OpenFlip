@@ -13,13 +13,13 @@
 #include <stdio.h>
 #include <string.h>
 
-enum { KEPT = 20, ROWS = 64, BANNER_MS = 5000, LIVE_OLD_MS = 180000, LIVE_END_MS = 3600000 };
+enum { KEPT = 20, ROWS = 64, BANNER_MS = 5000, TONE_MS = 2500, LIVE_OLD_MS = 180000, LIVE_END_MS = 3600000 };
 
 // --- what other tools posted ---
 static struct notice kept[KEPT]; // Oldest first
 static int count = -1;
 static struct notice banner;
-static int64_t banner_until;
+static int64_t banner_until, tone_until;
 static bool news;
 
 static void load(void)
@@ -61,6 +61,13 @@ void notice_post(const struct notice *n)
 
 void notice_clear(const char *key) { if (drop(key)) save(); }
 int notice_count(void) { load(); return count; }
+
+void notices_sound(void)
+{
+    if (os_phone()->call) return;
+    alert_play(ALERT_MESSAGE);
+    if (!setting(SET_profile)) tone_until = os_now() + TONE_MS;
+}
 
 // --- what goes on ---
 enum { LIVES = 4 };
@@ -104,7 +111,7 @@ bool live_show(const struct live_notice *n, bool tell)
     COPY(line.title, n->title);
     COPY(line.text, n->text);
     COPY(line.tool, n->tool);
-    if (!os_phone()->call) alert_play(ALERT_MESSAGE);
+    notices_sound();
     show(&line);
     return true;
 }
@@ -171,7 +178,7 @@ void notices_read(const char *number)
     if (!strcmp(banner.tool, "messages") && phone_same_number(banner.arg, number)) banner_until = 0;
 }
 
-bool notices_tick(const struct phone *s, int64_t now)
+bool notices_tick(int64_t now)
 {
     bool changed = false;
     struct phone_event e;
@@ -182,7 +189,7 @@ bool notices_tick(const struct phone *s, int64_t now)
         if (e.kind == PHONE_SMS_ARRIVED) {
             COPY(n.tool, "messages");
             COPY(n.text, e.text);
-            if (!s->call) alert_play(ALERT_MESSAGE);
+            notices_sound();
             show(&n);
         } else if (e.kind == PHONE_CALL_MISSED) {
             COPY(n.tool, "phone");
@@ -213,6 +220,7 @@ int64_t notices_due(int64_t now)
     }
     return due;
 }
+int64_t notices_tone(int64_t now) { return tone_until > now && tone_until <= now + TONE_MS ? tone_until : APP_IDLE; }
 
 void notices_hide(void) { banner_until = 0; }
 
