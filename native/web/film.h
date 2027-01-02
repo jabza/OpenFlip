@@ -2,10 +2,10 @@
 // picture of a video together with the page, on the thread that also runs the
 // page's script, and on a page like YouTube that thread is busy for seconds.
 //
-// So WebKit leaves the video's box black. film-sink.c, a part of GStreamer inside
+// So WebKit leaves the video's box clear. film-sink.c, a part of GStreamer inside
 // the web process, scales each picture to the size of that box and puts it into a
-// file in memory. The host lays the newest one over the page wherever the box is
-// black, so that the site's own buttons and subtitles stay on top.
+// file in memory. The host lays the newest one behind the page, so that the site's
+// own buttons, shades and subtitles stay on top.
 //
 // A page may take over its web process. All that the host reads from there is two
 // sizes and pixels, and it checks the sizes.
@@ -50,5 +50,11 @@ bool film_box_parse(const char *text, double zoom, struct film_box *box);
 // The size to ask the sink for. It never has to make more than a screen.
 uint32_t film_size(const struct film_box *box);
 
-// Lays the newest picture over what is black in the box. False if there is none.
-bool film_lay(const struct film *film, const struct film_box *box, uint16_t *screen, int rows);
+// WebKit on other machines leaves the box black and not clear. Until a page has had
+// something clear, take what is black in it for that. Letters and shades then look
+// worse, as a film shows through the black in them.
+void film_clear(const uint16_t *page, uint8_t *clear, size_t pixels);
+
+// Lays the newest picture behind the page, where it's clear and in the box. False if
+// there is none.
+bool film_lay(const struct film *film, const struct film_box *box, uint16_t *screen, const uint8_t *clear, int rows);

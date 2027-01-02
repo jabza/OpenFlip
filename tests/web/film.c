@@ -2,11 +2,13 @@
 #undef NDEBUG
 #include <assert.h>
 #include <stdio.h>
+#include <stdlib.h>
 #include <string.h>
 #include <unistd.h>
 #include "../../native/web/film.h"
 
 static uint16_t guarded[3 * WEB_PIXELS], *const screen = guarded + WEB_PIXELS;
+static uint8_t clear[WEB_PIXELS];
 enum { PAGE = 0x1111 };
 
 static void picture(struct film *film, uint32_t width, uint32_t height)
@@ -23,8 +25,10 @@ static int lay(const struct film *film, struct film_box box, bool expected)
 {
     int count = 0;
     memset(guarded, 0, sizeof guarded);
+    memset(clear, 255, sizeof clear);
     screen[0] = PAGE;
-    assert(film_lay(film, &box, screen, 292) == expected);
+    clear[0] = 0;
+    assert(film_lay(film, &box, screen, clear, 292) == expected);
     for (int i = -WEB_PIXELS; i < 2 * WEB_PIXELS; i++) {
         bool on = screen[i] & 0x8000;
         assert(!on || (i > 0 && i < 292 * WEB_WIDTH));
@@ -32,6 +36,29 @@ static int lay(const struct film *film, struct film_box box, bool expected)
     }
     assert(screen[0] == PAGE);
     return count;
+}
+
+// A shade over the film in every strength, as WebKit leaves it: in the page's colour,
+// dark by as much as it is clear. The same with and without NEON.
+static void shade(const struct film *film, int width)
+{
+    struct film_box box = { 0, 0, width, 292, FILM_FILL };
+    const uint16_t *in = film->picture[1].pixels;
+    for (int i = 0; i < 292 * WEB_WIDTH; i++) {
+        unsigned part = 255 - (clear[i] = (uint8_t)(i * 7 / 5));
+        screen[i] = (uint16_t)((part >> 3) << 11 | (part / 3 >> 2) << 5 | part / 2 >> 3);
+    }
+    assert(film_lay(film, &box, screen, clear, 292));
+    for (int i = 0; i < 292 * WEB_WIDTH; i++) {
+        int x = i % WEB_WIDTH, y = i / WEB_WIDTH;
+        if (x >= width) continue;
+        uint16_t pixel = in[y * 240 + x * 240 / width];
+        double c = clear[i] / 255.0, page = 1 - c;
+        assert(abs((screen[i] >> 11) * 8 - (int)(page * 255 + c * (pixel >> 11) * 8)) <= 16);
+        assert(abs((screen[i] >> 5 & 63) * 4 - (int)(page * 85 + c * (pixel >> 5 & 63) * 4)) <= 8);
+        assert(abs((screen[i] & 31) * 8 - (int)(page * 127 + c * (pixel & 31) * 8)) <= 16);
+        if (clear[i] == 255) assert(screen[i] == pixel);
+    }
 }
 
 int main(int argc, char **argv)
@@ -70,6 +97,23 @@ int main(int argc, char **argv)
     // A paused film keeps its size while the box gets another one.
     assert(lay(film, (struct film_box){ 0, 0, 480, 270, FILM_CONTAIN }, true) == 240 * 270 - 1);
     assert(lay(film, (struct film_box){ 10, 10, 24, 14, FILM_FILL }, true) == 24 * 14);
+    for (int i = 0; i < 2; i++) {
+        picture(film, 240, 292);
+        for (size_t j = 0; i && j < WEB_PIXELS; j++) film->picture[1].pixels[j] = (uint16_t)(j * 40503);
+        shade(film, 240);
+        shade(film, 200);
+    }
+    // Black counts as clear until something really was.
+    const uint16_t page[] = { 0, 0x1234, 0 };
+    uint8_t some[] = { 0, 0, 0 };
+    film_clear(page, some, 3);
+    assert(some[0] == 255 && !some[1] && some[2] == 255);
+    some[0] = 0;
+    film_clear(page, some, 3);
+    assert(!some[0] && !some[1] && some[2] == 255);
+    some[2] = 0;
+    film_clear(page, some, 3);
+    assert(!some[0] && !some[1] && !some[2]);
     // Sizes that only a page that has broken out would write.
     for (const uint32_t *bad = (const uint32_t[]){ 0, 241, 65536, 0xffffffff, 1 }; *bad != 1; bad++) {
         picture(film, *bad, 10);

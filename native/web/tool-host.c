@@ -891,6 +891,7 @@ static struct film *film;
 static struct film_box film_box;
 static guint film_watch, film_timer;
 static int film_page;       // rows of the page in shown_frame
+static uint8_t film_shows[WEB_PIXELS];     // and how clear it is in each pixel
 static gint64 film_sent, film_asked;
 
 static gboolean film_send(gpointer unused)
@@ -900,7 +901,7 @@ static gboolean film_send(gpointer unused)
     if (hidden || !painted || film_page != height) return G_SOURCE_REMOVE;
     film_sent = g_get_monotonic_time();
     memcpy(frame, shown_frame, (size_t)height * WEB_WIDTH * sizeof *frame);
-    film_lay(film, &film_box, frame, height);
+    film_lay(film, &film_box, frame, film_shows, height);
     publish(STDIN_FILENO, height);
     return G_SOURCE_REMOVE;
 }
@@ -917,23 +918,26 @@ static void rendered(WPEView *view, WPEBuffer *buffer, gpointer data)
     (void)view; (void)data;
     int w = wpe_buffer_get_width(buffer), h = wpe_buffer_get_height(buffer);
     if (w != WEB_WIDTH || h != height || hidden) return;
-    if (!web_read_frame(buffer, dma, frame, WEB_PIXELS, h)) {
+    static uint8_t clear[WEB_PIXELS];
+    if (!web_read_frame(buffer, dma, frame, film ? clear : NULL, WEB_PIXELS, h)) {
         stop(true);
         return;
     }
     if (!painted && online() && (!committed || (webkit_web_view_is_loading(web) && blank_page(h)))) return;
     painted = true;
     // Many pages draw the same again and again. The phone has that already.
-    size_t size = (size_t)h * WEB_WIDTH * sizeof *frame;
-    if (!frame_rows && shown_rows == h && !memcmp(frame, shown_frame, size)) return;
+    size_t count = (size_t)h * WEB_WIDTH, size = count * sizeof *frame;
+    if (film) film_clear(frame, clear, count);
+    if (!frame_rows && shown_rows == h && !memcmp(frame, shown_frame, size) && !memcmp(clear, film_shows, count)) return;
     memcpy(shown_frame, frame, size);
+    memcpy(film_shows, clear, count);
     shown_rows = film_page = h;
     if (!film_box.fit) {
         publish(STDIN_FILENO, h);
         return;
     }
     // The shell may still have to fetch this one.
-    if (frame_rows) film_lay(film, &film_box, frame, h);
+    if (frame_rows) film_lay(film, &film_box, frame, film_shows, h);
     film_next(film_sent + FRAME_US - g_get_monotonic_time());
 }
 
@@ -998,7 +1002,8 @@ static void film_start(WebKitWebContext *context)
 static void film_follow(WebKitWebView *view)
 {
     WebKitUserContentManager *content = webkit_web_view_get_user_content_manager(view);
-    // WebKit leaves a background out where it expects the film, but not a shadow.
+    // WebKit on other machines only leaves the film out. It leaves a background out
+    // with it, but not a shadow. See film_clear.
     WebKitUserStyleSheet *sheet = webkit_user_style_sheet_new("video{box-shadow:inset 0 0 0 9999px #000!important}",
         WEBKIT_USER_CONTENT_INJECT_ALL_FRAMES, WEBKIT_USER_STYLE_LEVEL_USER, NULL, NULL);
     WebKitUserScript *script = webkit_user_script_new_for_world(web_film_script, WEBKIT_USER_CONTENT_INJECT_ALL_FRAMES,
