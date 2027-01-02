@@ -157,7 +157,7 @@ class Build:
             del lines[0]
         half = lines.index('end') + 1
         check(lines[:half] == lines[half:2 * half], 'The second copy of the log differs')
-        return lines[:half]
+        return [line for line in lines[:half] if not line.startswith('kernel ')]
 
 
 class Phone:
