@@ -200,7 +200,7 @@ static const char *const names[OPTION_COUNT] = {
 enum { AS_WORDS = 2 };
 static const struct thing { enum ui_icon icon; const char *text; } things[] = {
     { UI_ICON_CAMERA, N_("Camera") }, { UI_ICON_GALLERY, N_("From the Gallery") }, { UI_ICON_PLAY, "GIF" },
-    { UI_ICON_MAP, N_("Where I am") }, { UI_ICON_PERSON, N_("A contact") }
+    { UI_ICON_PIN, N_("Where I am") }, { UI_ICON_PERSON, N_("A contact") }
 };
 static struct ui_list sends;
 // Texts take only the last ones. And it's Telegram that looks for short films.
@@ -414,7 +414,7 @@ static enum app_action send_key(enum handset_key k, int64_t now)
         case UI_ICON_CAMERA: talk_camera_open(); page = SHOOT; break;
         case UI_ICON_GALLERY: media_pick(got_photo); break;
         case UI_ICON_PLAY: find_gif(); break;
-        case UI_ICON_MAP: page = PLACE; break;
+        case UI_ICON_PIN: page = PLACE; break;
         default: find_someone(TO_SEND_PERSON);
         }
     } else return APP_IGNORED;
@@ -691,7 +691,7 @@ static void draw_place(void)
     char line[64];
     bool here = placed(&p);
     if (here) snprintf(line, sizeof line, T("Within %d metres"), p.metres < 1 ? 1 : (int)p.metres);
-    ui_empty(UI_ICON_MAP, here ? "Send where you are?" : "Looking for where you are", here ? line : T("It works best outside."));
+    ui_empty(UI_ICON_PIN, here ? "Send where you are?" : "Looking for where you are", here ? line : T("It works best outside."));
     ui_keys(NULL, here ? "Send" : NULL, NULL);
 }
 

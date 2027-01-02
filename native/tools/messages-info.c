@@ -300,5 +300,5 @@ void choices_draw(int64_t now)
         return;
     }
     ui_list_draw(&choices, 2, choice_row, &s);
-    ui_keys(NULL, i == STORAGE ? "Delete" : !account ? "Change" : link_of(i) == TALK_IN ? "Sign out" : "Join", NULL);
+    ui_keys(NULL, i == STORAGE ? "Delete" : !account ? "Change" : link_of(i) == TALK_IN ? "Sign out" : "Join|account", NULL);
 }

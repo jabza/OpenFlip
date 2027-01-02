@@ -295,7 +295,7 @@ static void draw_keys(const struct phone_call *c, int n)
     const char *ear = audio_of(c).route == ROUTE_SPEAKER ? "Earpiece" : "Speaker";
     if (c->state == CALL_ENDED) ui_keys(NULL, NULL, NULL);
     else if (asks(c)) ui_keys("Decline", "Answer", NULL);
-    else if (over_talk) ui_keys(f.muted ? "Unmute" : "Mute", ear, f.camera ? "Hide me" : "Camera");
+    else if (over_talk) ui_keys(f.muted ? "Unmute" : "Mute", ear, f.camera ? "Hide me" : "Camera|call");
     else if (c->state == CALL_HELD) ui_keys(NULL, "Resume", NULL);
     else ui_keys(!talking ? NULL : phone_audio().muted ? "Unmute" : "Mute",
                  ear, talking && other ? "Swap" : NULL);

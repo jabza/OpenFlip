@@ -206,7 +206,7 @@ static void draw_which(void)
     y = ui_para(UI_PAD, y, w, UI_LEFT, UI_BOLD, UI_INK, T("All your chats in one place")) + 6;
     y = ui_para(UI_PAD, y, w, UI_LEFT, UI_SMALL, UI_MUTED, T("Join with one of these, or with both.")) + 12;
     ui_list_draw_in(&nets, 2, y, UI_BOTTOM, net_row, NULL);
-    ui_keys(NULL, "Join", NULL);
+    ui_keys(NULL, "Join|account", NULL);
 }
 
 static void field(int y, const char *what, const struct talk_account *a, const char *help, const char *right)

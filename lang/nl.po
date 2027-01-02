@@ -36,7 +36,7 @@ msgstr "%02d %s"
 
 #: tools/messages.c
 msgid "%d chosen"
-msgstr ""
+msgstr "%d gekozen"
 
 #: tools/calendar.c
 msgid "%d days"
@@ -138,11 +138,11 @@ msgstr "%s heeft de naam gewijzigd in %s"
 
 #: talk/link.c
 msgid "%s changed the picture"
-msgstr ""
+msgstr "%s heeft de foto gewijzigd"
 
 #: talk/link.c
 msgid "%s has a new safety number, maybe from a new phone"
-msgstr ""
+msgstr "%s heeft een nieuw veiligheidsnummer, misschien door een nieuwe telefoon"
 
 #: tools/messages.c
 msgid "%s is writing"
@@ -166,7 +166,7 @@ msgstr "%s heeft deze groep gemaakt"
 
 #: talk/link.c
 msgid "%s pinned a message"
-msgstr ""
+msgstr "%s heeft een bericht vastgezet"
 
 #: talk/link.c
 msgid "%s removed %s"
@@ -186,11 +186,11 @@ msgstr "%s · %d min"
 
 #: tools/messages-chat.c
 msgid "%s, seen"
-msgstr ""
+msgstr "%s, gezien"
 
 #: tools/messages-chat.c
 msgid "%s, to see once"
-msgstr ""
+msgstr "%s, één keer te zien"
 
 #: tools/timer.c
 msgid "+1 min"
@@ -279,7 +279,7 @@ msgstr "90 dagen"
 
 #: tools/messages.c
 msgid "A contact"
-msgstr ""
+msgstr "Een contact"
 
 #: tools/messages.c
 msgid "A few words"
@@ -299,7 +299,7 @@ msgstr "Een pincode beschermt je berichten en contacten."
 
 #: tools/messages-join.c
 msgid "A voice reads it to you. The call comes to %s."
-msgstr ""
+msgstr "Een stem leest hem voor. De oproep komt op %s."
 
 #: ui.c
 msgctxt "own letters"
@@ -344,7 +344,7 @@ msgstr "Account toevoegen"
 
 #: tools/messages.c
 msgid "Add an account"
-msgstr ""
+msgstr "Account toevoegen"
 
 #: vpn.c
 msgid "Add from card"
@@ -360,15 +360,15 @@ msgstr "Persoon toevoegen"
 
 #: tools/messages-info.c
 msgid "Add somebody"
-msgstr ""
+msgstr "Iemand toevoegen"
 
 #: tools/messages.c
 msgid "Add this number"
-msgstr ""
+msgstr "Nummer toevoegen"
 
 #: tools/messages-info.c
 msgid "Add to Contacts"
-msgstr ""
+msgstr "Aan contacten toevoegen"
 
 #: tools/messages.c tools/recents.c
 msgid "Add to contacts"
@@ -460,7 +460,7 @@ msgstr "Alle lampen"
 
 #: tools/messages-join.c
 msgid "All your chats in one place"
-msgstr ""
+msgstr "Al je chats op één plek"
 
 #: tools/mail.c
 msgctxt "accounts"
@@ -503,7 +503,7 @@ msgstr "Andere aanbieder"
 
 #: tools/messages.c
 msgid "Another Tool may be using it."
-msgstr ""
+msgstr "Misschien gebruikt een ander hulpmiddel hem."
 
 #: calls.c
 msgid "Answer"
@@ -511,7 +511,7 @@ msgstr "Opnemen"
 
 #: calls.c
 msgid "Answering ends the other call."
-msgstr ""
+msgstr "Opnemen beëindigt het andere gesprek."
 
 #: tools/mail-accounts.c
 msgid "App password"
@@ -544,7 +544,7 @@ msgstr "Archief"
 
 #: notices.c tools/messages-join.c
 msgid "Are you a person?"
-msgstr ""
+msgstr "Ben je een mens?"
 
 #: web/app.c
 msgid "Arrows"
@@ -760,15 +760,15 @@ msgstr "Bellen mislukt"
 
 #: tools/contacts.c
 msgid "Call on Signal"
-msgstr ""
+msgstr "Bellen via Signal"
 
 #: tools/contacts.c
 msgid "Call on Telegram"
-msgstr ""
+msgstr "Bellen via Telegram"
 
 #: tools/messages-chat.c
 msgid "Call, no answer"
-msgstr ""
+msgstr "Oproep, geen antwoord"
 
 #: calls.c
 msgid "Calling"
@@ -793,9 +793,9 @@ msgstr "Geen gesprekken, berichten en wekkers tot je hem weer aanzet."
 #: tools/messages-chat.c
 msgctxt "noun"
 msgid "Call"
-msgstr ""
+msgstr "Oproep"
 
-#: calls.c os.c tools.c tools/messages.c
+#: os.c tools.c tools/messages.c
 msgid "Camera"
 msgstr "Camera"
 
@@ -803,13 +803,18 @@ msgstr "Camera"
 msgid "Camera unavailable"
 msgstr "Camera niet beschikbaar"
 
+#: calls.c
+msgctxt "call"
+msgid "Camera"
+msgstr "Camera"
+
 #: web/app.c
 msgid "Can take 3 minutes"
 msgstr "Tot 3 minuten"
 
 #: tools/messages-chat.c
 msgid "Can't be shown here"
-msgstr ""
+msgstr "Kan hier niet getoond worden"
 
 #: tools/calculator.c
 msgid "Can't divide by 0"
@@ -841,7 +846,7 @@ msgstr "Zoeken lukt niet"
 
 #: tools/messages.c
 msgid "Can't send this picture"
-msgstr ""
+msgstr "Deze foto kan niet verstuurd worden"
 
 #: web/app.c
 msgid "Can't show this"
@@ -905,7 +910,7 @@ msgstr "Pincode wijzigen"
 
 #: tools/messages-info.c
 msgid "Change the name"
-msgstr ""
+msgstr "Naam wijzigen"
 
 #: tools/messages.c
 msgid "Change your message"
@@ -1073,7 +1078,7 @@ msgstr "Verbinden"
 
 #: calls.c
 msgid "Connecting again"
-msgstr ""
+msgstr "Opnieuw verbinden"
 
 #: tools/dialler.c tools/messages-chat.c tools/messages.c tools/recents.c
 msgid "Contact"
@@ -1173,7 +1178,7 @@ msgstr "Foto's en geluiden wissen?"
 
 #: tools/messages.c
 msgid "Delete the chat"
-msgstr ""
+msgstr "Chat wissen"
 
 #: tools/alarms.c
 msgid "Delete this alarm?"
@@ -1185,7 +1190,7 @@ msgstr "Dit gesprek wissen?"
 
 #: tools/messages.c
 msgid "Delete this chat?"
-msgstr ""
+msgstr "Deze chat wissen?"
 
 #: tools/mail-write.c
 msgid "Delete this draft?"
@@ -1425,7 +1430,7 @@ msgstr "Iedereen kan weer schrijven"
 
 #: tools/messages.c
 msgid "Everybody in it has to be on the same one."
-msgstr ""
+msgstr "Iedereen moet op dezelfde zitten."
 
 #: bluetooth.c networks.c settings-ui.c tools/mail-page.c vpn.c
 msgid "Failed"
@@ -1489,7 +1494,7 @@ msgstr "Gevolgd"
 
 #: tools/messages.c
 msgid "For several people"
-msgstr ""
+msgstr "Voor meerdere mensen"
 
 #: guide.c
 msgid "For the browser and updates. Calls and texts work without it."
@@ -1555,7 +1560,7 @@ msgstr "Vrijdag"
 
 #: tools/messages.c
 msgid "From the Gallery"
-msgstr ""
+msgstr "Uit de galerij"
 
 #: tools/mail-write.c
 msgctxt "mail"
@@ -1605,7 +1610,7 @@ msgstr "Gmail en Google Agenda"
 
 #: tools/messages.c
 msgid "Go on joining"
-msgstr ""
+msgstr "Verder aanmelden"
 
 #: tools/spotify.c
 msgid "Go to the album"
@@ -1665,7 +1670,7 @@ msgstr "Verberg"
 
 #: calls.c
 msgid "Hide me"
-msgstr ""
+msgstr "Verbergen"
 
 #: os.c
 msgid "HIGH VOLTAGE"
@@ -1722,11 +1727,11 @@ msgstr "Hotspot"
 
 #: tools/messages.c
 msgid "How do you want to write?"
-msgstr ""
+msgstr "Hoe wil je schrijven?"
 
 #: tools/messages-info.c
 msgid "If Signal shows the same on their phone, nobody is listening in."
-msgstr ""
+msgstr "Toont Signal hetzelfde op hun telefoon, dan luistert niemand mee."
 
 #: tools/spotify-setup.c
 msgid "In Spotify's own apps this phone is called %s."
@@ -1754,7 +1759,7 @@ msgstr "Inkomende oproep"
 
 #: calls.c
 msgid "Incoming video call"
-msgstr ""
+msgstr "Inkomende video-oproep"
 
 #: tools/mail-accounts.c tools/mail-write.c tools/messages.c
 msgid "Insert"
@@ -1774,11 +1779,11 @@ msgstr ""
 
 #: tools/messages-join.c
 msgid "It comes as a text to %s and fills itself in."
-msgstr ""
+msgstr "Hij komt als sms op %s en vult zichzelf in."
 
 #: tools/messages-join.c
 msgid "It comes as a text to %s."
-msgstr ""
+msgstr "Hij komt als sms op %s."
 
 #: bluetooth.c
 msgid "It didn't answer. Is it on and close by?"
@@ -1794,7 +1799,7 @@ msgstr "Er komt een nieuwe van Spotify zodra er wifi is."
 
 #: tools/messages-join.c
 msgid "It guards this number. You chose it when you joined Signal."
-msgstr ""
+msgstr "Hij beschermt dit nummer. Je koos hem toen je bij Signal kwam."
 
 #: tools/mail-accounts.c
 msgid "It has 16 letters"
@@ -1826,7 +1831,7 @@ msgstr "Dit duurt ongeveer een halve minuut."
 
 #: tools/messages-join.c
 msgid "It went to %s."
-msgstr ""
+msgstr "Hij ging naar %s."
 
 #: tools/messages.c
 msgid "It works best outside."
@@ -1842,7 +1847,7 @@ msgstr "Dat kan in Instellingen. Daarna gaat dit vanzelf verder."
 
 #: tools/messages-join.c
 msgid "It's in Telegram on your other phone or computer, in the chat with Telegram."
-msgstr ""
+msgstr "Hij staat in Telegram op je andere telefoon of computer, in de chat met Telegram."
 
 #: tools/mail.c
 msgid "It's in your calendar."
@@ -1850,11 +1855,11 @@ msgstr "Staat in je agenda."
 
 #: tools/messages-info.c
 msgid "Its chats go from this phone for good."
-msgstr ""
+msgstr "De chats verdwijnen voorgoed van deze telefoon."
 
 #: tools/messages-info.c
 msgid "Its chats go from this phone. Telegram keeps them."
-msgstr ""
+msgstr "De chats verdwijnen van deze telefoon. Telegram bewaart ze."
 
 #: tools/mail-accounts.c
 msgid "Its mails and events go from the phone. They stay with the provider."
@@ -1876,7 +1881,7 @@ msgstr "Jeruzalem"
 msgid "Johannesburg"
 msgstr ""
 
-#: networks.c tools/messages-info.c tools/messages-join.c
+#: networks.c
 msgid "Join"
 msgstr "Verbinden"
 
@@ -1886,11 +1891,16 @@ msgstr "Verbinden met dit netwerk?"
 
 #: tools/messages-join.c
 msgid "Join with one of these, or with both."
-msgstr ""
+msgstr "Meld je aan bij één ervan, of bij allebei."
 
 #: networks.c
 msgid "Joining"
 msgstr "Verbinden"
+
+#: tools/messages-info.c tools/messages-join.c
+msgctxt "account"
+msgid "Join"
+msgstr "Aanmelden"
 
 #: when.c
 msgid "Jul"
@@ -2059,7 +2069,7 @@ msgstr "Londen"
 
 #: tools/messages.c
 msgid "Looking"
-msgstr ""
+msgstr "Zoeken"
 
 #: bluetooth.c
 msgid "Looking for devices. Switch yours to pairing."
@@ -2184,7 +2194,7 @@ msgstr "Gemiste oproep"
 
 #: tools/messages-chat.c
 msgid "Missed video call"
-msgstr ""
+msgstr "Gemiste video-oproep"
 
 #: settings-ui.c
 msgid "Mobile data"
@@ -2293,7 +2303,7 @@ msgstr "Naam"
 
 #: tools/messages.c
 msgid "Name of the group"
-msgstr ""
+msgstr "Naam van de groep"
 
 #: settings-ui.c
 msgid "Names outside"
@@ -2349,7 +2359,7 @@ msgstr "Nieuwe afspraak"
 
 #: tools/messages.c
 msgid "New group"
-msgstr ""
+msgstr "Nieuwe groep"
 
 #: tools/mail-write.c
 msgid "New mail"
@@ -2361,7 +2371,7 @@ msgstr "Nieuw bericht"
 
 #: tools/messages-info.c
 msgid "New messages come"
-msgstr ""
+msgstr "Nieuwe berichten"
 
 #: talk/link.c
 msgid "New messages disappear after %d days"
@@ -2373,15 +2383,15 @@ msgstr "Nieuwe berichten verdwijnen na %d uur"
 
 #: talk/link.c
 msgid "New messages disappear after %d minutes"
-msgstr ""
+msgstr "Nieuwe berichten verdwijnen na %d minuten"
 
 #: talk/link.c
 msgid "New messages disappear after a minute"
-msgstr ""
+msgstr "Nieuwe berichten verdwijnen na een minuut"
 
 #: talk/link.c
 msgid "New messages disappear after an hour"
-msgstr ""
+msgstr "Nieuwe berichten verdwijnen na een uur"
 
 #: talk/link.c
 msgid "New messages stay"
@@ -2438,7 +2448,7 @@ msgstr "Geen wekkers"
 
 #: calls.c
 msgid "No answer"
-msgstr ""
+msgstr "Geen antwoord"
 
 #: tools/hue.c
 msgid "No Bluetooth"
@@ -2458,7 +2468,7 @@ msgstr "Geen verbinding"
 
 #: tools/messages-join.c
 msgid "No connection. Check Wi-Fi or mobile data."
-msgstr ""
+msgstr "Geen verbinding. Controleer wifi of mobiele data."
 
 #: tools/mail.c
 msgid "No connection. These are the mails on the phone."
@@ -2623,7 +2633,7 @@ msgstr "Niet verbonden"
 
 #: tools/messages.c
 msgid "Not for this number"
-msgstr ""
+msgstr "Niet voor dit nummer"
 
 #: tools/hue.c
 msgid "Not in use"
@@ -2631,7 +2641,7 @@ msgstr "Niet in gebruik"
 
 #: tools/messages-info.c
 msgid "Not joined yet"
-msgstr ""
+msgstr "Nog niet aangemeld"
 
 #: guide.c
 msgid "Not now"
@@ -2667,7 +2677,7 @@ msgstr "Niet ingesteld"
 
 #: tools/messages.c
 msgid "Not there"
-msgstr ""
+msgstr "Niet gevonden"
 
 #: settings-ui.c
 msgid "Nothing"
@@ -2683,7 +2693,7 @@ msgstr "Niets gevonden"
 
 #: tools/messages.c
 msgid "Nothing has a star"
-msgstr ""
+msgstr "Niets heeft een ster"
 
 #: tools/spotify.c
 msgid "Nothing here yet"
@@ -2782,7 +2792,7 @@ msgstr "Eén antwoord"
 
 #: tools/messages-join.c
 msgid "One moment"
-msgstr ""
+msgstr "Een moment"
 
 #: tools/hue.c
 msgid "One that is used by a phone or a bridge doesn't answer. Help says how to free it."
@@ -2806,7 +2816,7 @@ msgstr "Alleen gewone tekens"
 
 #: tools/messages-join.c
 msgid "Only texts work now"
-msgstr ""
+msgstr "Nu werken alleen sms'jes"
 
 #: tools/calendar.c
 msgid "Only this time. The others stay."
@@ -2835,7 +2845,7 @@ msgstr "Open of typ"
 
 #: tools/messages.c
 msgid "Open the link"
-msgstr ""
+msgstr "Link openen"
 
 #: web/app.c
 msgid "Open the website"
@@ -2868,11 +2878,11 @@ msgstr "Opties"
 
 #: tools/messages-join.c
 msgid "Or another way in %d:%02d."
-msgstr ""
+msgstr "Of anders over %d:%02d."
 
 #: tools/messages-join.c
 msgid "Or get a call in %d:%02d."
-msgstr ""
+msgstr "Of laat je bellen over %d:%02d."
 
 #: tools/hue.c
 msgid "Or reset it: hold both On and Off of a Hue dimmer switch near it for 10 seconds."
@@ -3096,7 +3106,7 @@ msgstr "komma"
 
 #: tools/messages-chat.c
 msgid "Poll"
-msgstr ""
+msgstr "Peiling"
 
 #: tools/lookup.c
 msgid "Post office"
@@ -3168,7 +3178,7 @@ msgstr "Willekeurig"
 
 #: tools/messages.c
 msgid "Reaches any phone"
-msgstr ""
+msgstr "Bereikt elke telefoon"
 
 #: tools/messages.c
 msgid "React"
@@ -3282,7 +3292,7 @@ msgstr "Start de telefoon opnieuw en probeer het nog eens."
 
 #: tools/messages-join.c
 msgid "Restart the phone if Signal and Telegram stay away."
-msgstr ""
+msgstr "Start de telefoon opnieuw als Signal en Telegram wegblijven."
 
 #: settings-ui.c
 msgid "Restart the phone?"
@@ -3374,7 +3384,7 @@ msgstr "Dakterras"
 
 #: tools/messages-info.c
 msgid "Safety number"
-msgstr ""
+msgstr "Veiligheidsnummer"
 
 #: zones.h
 msgid "Santiago"
@@ -3406,7 +3416,7 @@ msgstr "Bewaard"
 
 #: talk/link.c
 msgid "Saved messages"
-msgstr ""
+msgstr "Opgeslagen berichten"
 
 #: tools/files.c tools/messages.c
 msgid "Saved on the phone"
@@ -3491,7 +3501,7 @@ msgstr "Mailen"
 
 #: tools/messages.c
 msgid "Send something"
-msgstr ""
+msgstr "Iets sturen"
 
 #: tools/messages.c
 msgid "Send where you are?"
@@ -3600,7 +3610,7 @@ msgstr "Op de kaart"
 
 #: tools/messages-info.c
 msgid "Show what I read"
-msgstr ""
+msgstr "Toon wat ik lees"
 
 #: tools/spotify.c
 msgid "Shuffle"
@@ -3624,7 +3634,7 @@ msgstr "Meld je opnieuw aan. Zie Accounts."
 
 #: tools/messages-info.c
 msgid "Sign out"
-msgstr ""
+msgstr "Afmelden"
 
 #: web/app.c
 msgid "Sign out and clear"
@@ -3636,7 +3646,7 @@ msgstr "Uitloggen en wissen?"
 
 #: tools/messages-info.c
 msgid "Sign out of %s?"
-msgstr ""
+msgstr "Afmelden bij %s?"
 
 #: tones.c
 msgid "Signal"
@@ -3644,23 +3654,23 @@ msgstr "Signaal"
 
 #: tools/messages-join.c
 msgid "Signal is on one phone at a time. If another one has this number now, it stops there, and its chats stay behind."
-msgstr ""
+msgstr "Signal werkt op één telefoon tegelijk. Heeft een andere nu dit nummer, dan stopt het daar en blijven de chats daar."
 
 #: tools/messages-chat.c
 msgid "Signal message"
-msgstr ""
+msgstr "Signal-bericht"
 
 #: tools/messages.c
 msgid "Signal or Telegram"
-msgstr ""
+msgstr "Signal of Telegram"
 
 #: tools/messages-join.c
 msgid "Signal wants to be sure before your message goes out. A puzzle opens in the Browser. Solve it, and it leads back here."
-msgstr ""
+msgstr "Signal wil zeker zijn voordat je bericht weggaat. In de browser opent een puzzel. Los hem op en je komt hier terug."
 
 #: tools/messages-join.c
 msgid "Signal wants to be sure. A puzzle opens in the Browser. Solve it, and it leads back here."
-msgstr ""
+msgstr "Signal wil zeker zijn. In de browser opent een puzzel. Los hem op en je komt hier terug."
 
 #: tools/mail-accounts.c
 msgid "Signed in. Your mail is on its way."
@@ -3668,7 +3678,7 @@ msgstr "Aangemeld. Je mail komt eraan."
 
 #: notices.c
 msgid "Signed out of %s"
-msgstr ""
+msgstr "Afgemeld bij %s"
 
 #: tools/mail-accounts.c
 msgid "Signing in"
@@ -3748,7 +3758,7 @@ msgstr "Iemand"
 
 #: talk/link.c
 msgid "Something that this phone can't show"
-msgstr ""
+msgstr "Iets dat deze telefoon niet kan tonen"
 
 #: tools/spotify.c
 msgid "Song"
@@ -3812,7 +3822,7 @@ msgstr "Start"
 
 #: tools/messages.c
 msgid "Starting the group"
-msgstr ""
+msgstr "Groep maken"
 
 #: networks.c
 msgid "Starting Wi-Fi"
@@ -3908,11 +3918,11 @@ msgstr ""
 
 #: tools/messages.c
 msgid "Take back"
-msgstr ""
+msgstr "Terugnemen"
 
 #: tools/messages-info.c
 msgid "Take out"
-msgstr ""
+msgstr "Verwijderen"
 
 #: tools/messages.c
 msgid "Take out of the archive"
@@ -3920,7 +3930,7 @@ msgstr "Uit het archief halen"
 
 #: tools/messages-info.c
 msgid "Take out of the group?"
-msgstr ""
+msgstr "Uit de groep verwijderen?"
 
 #: tools/messages.c
 msgid "Take the star off"
@@ -3932,11 +3942,11 @@ msgstr "Snackbar"
 
 #: calls.c
 msgid "Takes calls from contacts only"
-msgstr ""
+msgstr "Neemt alleen oproepen van contacten aan"
 
 #: tools/messages.c
 msgid "Takes only words"
-msgstr ""
+msgstr "Neemt alleen tekst aan"
 
 #: zones.h
 msgid "Tallinn"
@@ -3952,15 +3962,15 @@ msgstr "Teheran"
 
 #: tools/messages-chat.c
 msgid "Telegram message"
-msgstr ""
+msgstr "Telegram-bericht"
 
 #: tools/messages-join.c
 msgid "Telegram only sends codes to its own apps. Sign in to Telegram on another phone or computer first, then try again here."
-msgstr ""
+msgstr "Telegram stuurt codes alleen naar zijn eigen apps. Meld je eerst aan op een andere telefoon of computer en probeer het dan hier."
 
 #: tools/messages-join.c
 msgid "Telegram sends the codes there from now on."
-msgstr ""
+msgstr "Telegram stuurt de codes voortaan daarheen."
 
 #: tools/hue.c
 msgid "Ten lights is the most"
@@ -3972,7 +3982,7 @@ msgstr "Tekst"
 
 #: tools/messages-chat.c tools/messages-join.c
 msgid "Text message"
-msgstr ""
+msgstr "Sms"
 
 #: tools/mail-write.c
 msgctxt "mail"
@@ -3985,11 +3995,11 @@ msgstr "Dat lukte niet"
 
 #: tools/messages-join.c
 msgid "That isn't right. Try again."
-msgstr ""
+msgstr "Dat klopt niet. Opnieuw."
 
 #: tools/messages-join.c
 msgid "That isn't the code. Try again."
-msgstr ""
+msgstr "Dat is niet de code. Opnieuw."
 
 #: tools/hue.c
 msgid "That's all"
@@ -4021,7 +4031,7 @@ msgstr "Het gesprek startte niet. Probeer het opnieuw."
 
 #: tools/messages.c
 msgid "The camera doesn't answer"
-msgstr ""
+msgstr "De camera reageert niet"
 
 #: settings-ui.c
 msgid "The clock could not be set"
@@ -4037,7 +4047,7 @@ msgstr "De klok is niet ingesteld. Doe dat eerst in Instellingen, Tijd."
 
 #: tools/messages-join.c
 msgid "The code"
-msgstr ""
+msgstr "De code"
 
 #: tools/mail-accounts.c
 msgid "The code is too old"
@@ -4053,7 +4063,7 @@ msgstr "Het bestand is weg"
 
 #: tools/messages.c
 msgid "The group couldn't be started"
-msgstr ""
+msgstr "Groep niet gemaakt"
 
 #: tools/spotify-setup.c
 msgid "The keys, the sign-in and the player are deleted from this phone. Your playlists stay at Spotify."
@@ -4093,7 +4103,7 @@ msgstr "De pagina is gestopt"
 
 #: tools/messages-join.c
 msgid "The people you write to see it."
-msgstr ""
+msgstr "Wie je schrijft, ziet hem."
 
 #: vpn.c
 msgid "The phone can't read this file"
@@ -4205,15 +4215,15 @@ msgstr "Er is geen simkaart."
 
 #: tools/messages.c
 msgid "They are here"
-msgstr ""
+msgstr "In beeld"
 
 #: calls.c
 msgid "They are muted"
-msgstr ""
+msgstr "Gedempt"
 
 #: tools/messages.c
 msgid "They keep what you wrote."
-msgstr ""
+msgstr "Wat je schreef, blijft daar."
 
 #: guide.c
 msgid "They need the mobile network. Flight mode turns it off again."
@@ -4221,7 +4231,7 @@ msgstr "Daarvoor is het mobiele netwerk nodig. De vliegtuigstand zet het weer ui
 
 #: tools/messages-join.c
 msgid "This account is blocked. Only their support can help."
-msgstr ""
+msgstr "Dit account is geblokkeerd. Alleen hun support kan helpen."
 
 #: calls.c
 msgid "This call came without a number."
@@ -4265,7 +4275,7 @@ msgstr "Dit is geen noodnummer."
 
 #: tools/messages.c
 msgid "This link is too long"
-msgstr ""
+msgstr "Deze link is te lang"
 
 #: tools/mail-page.c
 msgid "This mail is gone"
@@ -4281,7 +4291,7 @@ msgstr "Hiervoor is Spotify Premium nodig"
 
 #: tools/messages-join.c
 msgid "This number doesn't work. Write it with its country code."
-msgstr ""
+msgstr "Dit nummer werkt niet. Schrijf het met de landcode."
 
 #: web/app.c
 msgid "This page needs more than the phone has."
@@ -4297,7 +4307,7 @@ msgstr "Deze telefoon en de lamp kennen elkaar niet meer."
 
 #: tools/messages-join.c
 msgid "This phone was signed out. Sign in again to go on."
-msgstr ""
+msgstr "Deze telefoon is afgemeld. Meld je opnieuw aan."
 
 #: tools/spotify.c
 msgid "This song"
@@ -4309,11 +4319,11 @@ msgstr "Deze versie kan daar niet aanmelden."
 
 #: tools/messages-join.c
 msgid "This version is too old. Look for an update in Settings."
-msgstr ""
+msgstr "Deze versie is te oud. Zoek een update in Instellingen."
 
 #: tools/messages-join.c
 msgid "This version of OpenFlip can't use it."
-msgstr ""
+msgstr "Deze versie van OpenFlip kan het niet gebruiken."
 
 #: settings-ui.c sim.c
 msgid "Those were different. Start again."
@@ -4381,7 +4391,7 @@ msgstr "Te veel pogingen. Wacht even."
 
 #: tools/messages-join.c
 msgid "Too many tries. Wait a while before the next one."
-msgstr ""
+msgstr "Te veel pogingen. Wacht even."
 
 #: os.c settings-ui.c
 msgid "Tools"
@@ -4600,11 +4610,11 @@ msgstr "Video"
 
 #: tools/messages-chat.c tools/messages.c
 msgid "Video call"
-msgstr ""
+msgstr "Video-oproep"
 
 #: tools/messages-chat.c
 msgid "Video call, no answer"
-msgstr ""
+msgstr "Video-oproep, geen antwoord"
 
 #: zones.h
 msgid "Vienna"
@@ -4684,7 +4694,7 @@ msgstr "Welkom"
 
 #: tools/messages.c
 msgid "What should it show?"
-msgstr ""
+msgstr "Wat moet hij tonen?"
 
 #: tools/messages-info.c
 msgid "When I ask"
@@ -4704,7 +4714,7 @@ msgstr "Waarvandaan"
 
 #: tools/messages.c
 msgid "Where I am"
-msgstr ""
+msgstr "Waar ik ben"
 
 #: web/tools.json
 msgid "Where to"
@@ -4765,7 +4775,7 @@ msgstr "Schrijven"
 
 #: tools/messages.c
 msgid "Write another way"
-msgstr ""
+msgstr "Anders schrijven"
 
 #: tools/mail-write.c tools/messages.c
 msgid "Write something first."
@@ -4825,7 +4835,7 @@ msgstr "Je mag @gmail.com weglaten."
 
 #: tools/messages-info.c
 msgid "You can load most of them again."
-msgstr ""
+msgstr "De meeste kun je weer laden."
 
 #: tools/messages.c
 msgid "You can't reply to this sender."
@@ -4845,7 +4855,7 @@ msgstr "Je hebt de naam gewijzigd in %s"
 
 #: talk/link.c
 msgid "You changed the picture"
-msgstr ""
+msgstr "Je hebt de foto gewijzigd"
 
 #: talk/link.c
 msgid "You joined"
@@ -4865,7 +4875,7 @@ msgstr "Je hebt Spotify Premium nodig. Scan de volgende pagina met een telefoon 
 
 #: talk/link.c
 msgid "You pinned a message"
-msgstr ""
+msgstr "Je hebt een bericht vastgezet"
 
 #: talk/link.c
 msgid "You removed %s"
@@ -4873,7 +4883,7 @@ msgstr "Je hebt %s verwijderd"
 
 #: tools/messages.c
 msgid "You stay in the group."
-msgstr ""
+msgstr "Je blijft in de groep."
 
 #: web/app.c
 msgid "You'll have to sign in again. Nothing is deleted from your account."
@@ -4885,15 +4895,15 @@ msgstr "Jij: "
 
 #: tools/messages-join.c
 msgid "Your chats and groups come along. Hold 0 for a plus."
-msgstr ""
+msgstr "Je chats en groepen komen mee. Houd 0 vast voor een plus."
 
 #: tools/messages-join.c
 msgid "Your email address"
-msgstr ""
+msgstr "Je e-mailadres"
 
 #: tools/messages-join.c
 msgid "Your hint: %s"
-msgstr ""
+msgstr "Je hint: %s"
 
 #: tools/mail-accounts.c tools/messages-join.c
 msgid "Your name"
@@ -4901,7 +4911,7 @@ msgstr "Je naam"
 
 #: tools/messages-join.c
 msgid "Your number"
-msgstr ""
+msgstr "Je nummer"
 
 #: settings-ui.c
 msgid "Your PIN now"
@@ -4909,11 +4919,11 @@ msgstr "Je huidige pincode"
 
 #: tools/messages-join.c
 msgid "Your Signal PIN"
-msgstr ""
+msgstr "Je Signal-pincode"
 
 #: tools/messages-join.c
 msgid "Your Telegram password"
-msgstr ""
+msgstr "Je Telegram-wachtwoord"
 
 #: web/tools.json
 msgid "Your trips"
