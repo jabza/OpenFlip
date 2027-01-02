@@ -687,6 +687,10 @@ static int64_t sounds(struct phone *s, int64_t now)
     now = wait_ms(s, now, 300);
     frame(s, "files-on-home", now);
     CHECK(s->page == HOME && plays("03 Home before the rain.mp3", PLAY_ON));
+    press(s, ">", now); // Home's right softkey goes back to what plays
+    CHECK(s->app[0] == &files_app);
+    press(s, "e", now);
+    now = wait_ms(s, now, 300);
     os_key(s, HS_CLOSED, now);
     now = wait_ms(s, now, 300);
     frame(s, "cover-playing", now);

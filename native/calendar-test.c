@@ -110,7 +110,7 @@ static void reminders(void)
     alert_stop();
 
     // OK on the notice opens the day with the event selected.
-    press(&s, ">", now);
+    press(&s, "n", now);
     frame(&s, "notices-reminders", now);
     press(&s, "do", now);
     CHECK(s.app[0] == &calendar_app && notice_count() == posted + 1);
