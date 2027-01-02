@@ -76,6 +76,7 @@ void ui_ring(int x, int y, int w, int h);  // Around the chosen one of several p
 // One in the middle of the whole screen. With bars, the status bar and the softkeys
 // lie over it. Without them there is only the picture, so don't draw any keys.
 void ui_full(int w, int h, const uint16_t *rgb565, bool bars);
+void ui_bare(void);                  // The whole screen is empty, also where the bars were
 // Over the top of such a picture: a line of text with a thin bar below it. Across, both
 // lie like a film that is turned to the right.
 void ui_over(const char *text, bool paused, int value, int max, bool across);

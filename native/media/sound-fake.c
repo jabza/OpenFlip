@@ -1,3 +1,4 @@
+#define _POSIX_C_SOURCE 200809L
 // A card that nobody hears, for the PC and the tests. It takes as long as a real one.
 #include "sound.h"
 #include <time.h>
