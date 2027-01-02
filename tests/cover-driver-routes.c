@@ -27,7 +27,7 @@ struct spi_device { uint32_t max_speed_hz; };
 struct mipi_dbi { unsigned int sends, write_memory_bpw; bool swap_bytes; struct spi_device *spi; };
 struct backlight_device { int *lit; struct { int brightness; } props; };
 struct drm_device { struct device *dev; };
-struct mipi_dbi_dev { struct mipi_dbi dbi; struct backlight_device *backlight; u8 *tx_buf; struct drm_device drm; };
+struct mipi_dbi_dev { struct mipi_dbi dbi; struct backlight_device *backlight; u8 *tx_buf; struct drm_device drm; void *driver_private; };
 struct panel_mipi_dbi_commands { const u8 *buf; size_t len; };
 #define lockdep_assert_held(m) ((void)(m))
 #define mutex_lock(m) ((void)(m))
@@ -67,6 +67,7 @@ struct completion { bool done; };
 static struct gpio_desc mux, reset, lid, slide;
 static struct device keys;
 static int stuck, fail_transfer, light, drop_at;
+static enum { ON, SILENT, ASLEEP } inner = ON; /* the main panel */
 static unsigned long jiffies, next;
 static bool schedule_delayed_work(struct delayed_work *work, unsigned long delay)
 {
@@ -132,9 +133,11 @@ static int fake_cmd(struct mipi_dbi *dbi, const unsigned int *op)
 	case 0x2a: now_us += watching ? 400 : 0; /* waking up, and the commands */
 		cols = 1 + op[3] * 256 + op[4] - op[1] * 256 - op[2]; break;
 	case 0x2b: rows = 1 + op[3] * 256 + op[4] - op[1] * 256 - op[2]; break;
-	case 0x28: assert(mux.level); sleep_seq = 1; break;
+	case 0x28: assert(!light); if (!mux.level) inner = SILENT; else sleep_seq = 1; break;
 	case 0x29: assert(mux.level); break;
-	case 0x10: assert(mux.level && sleep_seq == 1); sleep_seq = 2; break;
+	case 0x10:
+		if (!mux.level) { assert(inner == SILENT); inner = ASLEEP; break; }
+		assert(sleep_seq == 1); sleep_seq = 2; break;
 	default: assert(0);
 	}
 	return 0;
@@ -212,6 +215,7 @@ static void sync(void)
 	struct mipi_dbi_dev panel = {.dbi.spi = &spi, .backlight = &bl, .tx_buf = pixels};
 	struct beatles_cover c = {.panel = &panel, .mux = &mux, .reset = &reset, .sync_irq = 7, .frame_us = PANEL_FRAME_US};
 
+	assert(screen_nap);
 	screen = &c;
 	watching = true;
 	mux.level = 0;
@@ -342,14 +346,14 @@ int main(void)
 
 	/* Re-open during init, during light delay, and while already lit. */
 	c.route = INNER;
-	drop_at = 100;
-	assert(beats_wake(&c) == -EIO && !mux.level && !light);
-	assert(!beats_park(&c));
+	drop_at = 10;
+	assert(beats_wake(&c) == -EIO && mux.level && !light);
+	assert(!beats_park(&c) && !mux.level);
 	c.route = INNER;
 	lid.level = 1;
 	drop_at = 0;
 	assert(!beats_wake(&c));
-	drop_at = 20;
+	drop_at = SETTLE_MS;
 	assert(beats_light(&c) == -EIO && !light && !beats_park(&c));
 	c.route = INNER;
 	drop_at = 0;

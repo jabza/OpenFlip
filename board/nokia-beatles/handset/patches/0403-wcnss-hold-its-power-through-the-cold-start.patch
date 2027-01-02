@@ -11,10 +11,8 @@ Two things differ from Qualcomm's kernel. That one keeps the core voltage, the
 radio's supplies and its clock on for the processor for ten seconds after the
 start, while this driver lets go of them as soon as the processor runs. And
 five seconds may be too short. So hold them for 20 seconds, or until the
-processor stops, and wait for the message for 15. Say when it came.
-
-Which of the two it is, or whether it's something else, only the phone can
-tell. radio.sh starts the processor once more if the message still doesn't come.
+processor stops, and wait for the message for 10. Say when it came. With this
+the first start has worked each time on the phone. radio.sh starts the processor once more if the message still doesn't come.
 
 The iris is removed after the processor has stopped, since stopping uses it now.
 Source: OpenFlip. Licence: GPL-2.0, as the files it changes.
@@ -102,15 +100,7 @@ diff --git a/drivers/remoteproc/qcom_wcnss.c b/drivers/remoteproc/qcom_wcnss.c
 diff --git a/drivers/soc/qcom/wcnss_ctrl.c b/drivers/soc/qcom/wcnss_ctrl.c
 --- a/drivers/soc/qcom/wcnss_ctrl.c
 +++ b/drivers/soc/qcom/wcnss_ctrl.c
-@@ -15,6 +15,7 @@
- #include <linux/soc/qcom/wcnss_ctrl.h>
- 
- #define WCNSS_REQUEST_TIMEOUT	(5 * HZ)
-+#define WCNSS_CBC_TIMEOUT	(15 * HZ)
- #define WCNSS_CBC_TIMEOUT	(10 * HZ)
- 
- #define WCNSS_ACK_DONE_BOOTING	1
-@@ -155,7 +156,7 @@ static int wcnss_ctrl_smd_callback(struct rpmsg_device *rpdev,
+@@ -155,7 +155,7 @@ static int wcnss_ctrl_smd_callback(struct rpmsg_device *rpdev,
  		complete(&wcnss->ack);
  		break;
  	case WCNSS_CBC_COMPLETE_IND:
@@ -119,7 +109,7 @@ diff --git a/drivers/soc/qcom/wcnss_ctrl.c b/drivers/soc/qcom/wcnss_ctrl.c
  		complete(&wcnss->cbc);
  		break;
  	default:
-@@ -304,7 +305,7 @@ static void wcnss_async_probe(struct work_struct *work)
+@@ -304,7 +304,7 @@ static void wcnss_async_probe(struct work_struct *work)
  
  	/* Wait for pending cold boot completion if indicated by the nv downloader */
  	if (expect_cbc) {
@@ -128,7 +118,7 @@ diff --git a/drivers/soc/qcom/wcnss_ctrl.c b/drivers/soc/qcom/wcnss_ctrl.c
  		if (!ret)
  			dev_err(wcnss->dev, "expected cold boot completion\n");
  	}
-@@ -338,6 +339,7 @@ static void wcnss_ctrl_remove(struct rpmsg_device *rpdev)
+@@ -338,6 +338,7 @@ static void wcnss_ctrl_remove(struct rpmsg_device *rpdev)
  {
  	struct wcnss_ctrl *wcnss = dev_get_drvdata(&rpdev->dev);
  

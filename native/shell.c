@@ -377,11 +377,18 @@ static void ask_update(enum update_request request) { update_client_send(updates
 #endif
 
 // The cover needs the inner panel to run, black. Without a cover that is off again.
+// Both have the same light. With the driver it waits for the cover's picture, if
+// the driver knows before the inner panel wakes up.
 static int wake_cover(unsigned *state)
 {
+#ifdef OPENFLIP_COVER_DRIVER
+    *state = cover_open();
+    return *state ? handset_off() : handset_draw(NULL);
+#else
     if (handset_draw(NULL)) return -1;
     *state = cover_open();
     return *state ? handset_off() : 0;
+#endif
 }
 
 // A lasting session is the installed phone: no time limit, no test marks on the
@@ -524,6 +531,10 @@ static int session(bool trial, bool quick, bool lasting, const char *socket_path
         }
         if (cover_until && now >= cover_until) {
             cover_state = cover_draw(NULL) ? 3 : 2;
+#ifdef OPENFLIP_COVER_DRIVER
+            // Before the driver gives the light back to the inner panel.
+            if (handset_off()) { result = 1; break; }
+#endif
             cover_close();
             cover_ready = false;
             cover_until = 0;

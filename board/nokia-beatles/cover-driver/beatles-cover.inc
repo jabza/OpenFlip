@@ -63,6 +63,18 @@ MODULE_PARM_DESC(screen_us, "How long a full picture is on the bus, in microseco
 #define PANEL_ROWS 344		/* of a refresh: 320, and a rest of 24 */
 #define PANEL_FRAME_US 16050	/* until it was measured */
 
+/* Behind a picture and before its light: one refresh shows it, and the glass
+ * follows. Both panels are white without power or after a reset, and that could
+ * be seen as a flash. */
+#define SETTLE_MS 40
+
+/* The main panel can sleep instead of losing its power. It keeps its settings,
+ * needs no reset, and wakes up in about half the time. */
+#define NAP_MS 120		/* from falling asleep until it may wake up */
+static bool screen_nap = true;
+module_param(screen_nap, bool, 0644);
+MODULE_PARM_DESC(screen_nap, "Leave the main panel its power while it's off");
+
 struct beatles_cover {
 	struct mipi_dbi_dev *panel;
 	struct panel_mipi_dbi_commands *inner, *outer;
@@ -78,8 +90,9 @@ struct beatles_cover {
 	unsigned int sync_missed;
 	unsigned int hz, pair_ns; /* a speed, and what two pixels take at it */
 	unsigned int frame_us; /* from one refresh to the next */
+	unsigned long nap_from;
 	enum { INNER, OUTER, DARK, FAULT } route;
-	bool opened, sleeping, registered, gone, powered, repaint;
+	bool opened, sleeping, registered, gone, powered, repaint, napping;
 };
 
 static bool beats_closed(struct beatles_cover *c)
@@ -247,7 +260,7 @@ static int beats_part(struct beatles_cover *c, bool outer, unsigned int x1,
 		return -EIO;
 	beats_speed(c, outer);
 	beats_words(c, outer, bytes);
-	if (!outer)
+	if (c->route == INNER && !c->repaint) /* there's no light yet otherwise */
 		beats_sync(c, y1, y2, bytes);
 	from = ktime_get();
 	ret = mipi_dbi_command(dbi, MIPI_DCS_SET_COLUMN_ADDRESS, 0, x1, 0, x2 - 1);
@@ -335,16 +348,14 @@ static int beats_wake(struct beatles_cover *c)
 		return -EACCES;
 
 	/* Normally-white inner glass must keep scanning black while both
-	 * panels share the same backlight. All these SPI writes are synchronous. */
+	 * panels share the same backlight. All these SPI writes are synchronous.
+	 * It has many refreshes to turn black before there is light again. */
 	c->route = DARK;
 	if (backlight_disable(p->backlight) || beats_line(c->mux, 0) ||
 	    beats_line(c->reset, 0))
 		return -EIO;
 	memset(p->tx_buf, 0, MAIN_BYTES);
-	if (beats_send(c, false))
-		return -EIO;
-	msleep(100);
-	if (!beats_closed(c) || beats_line(c->mux, 1))
+	if (beats_send(c, false) || !beats_closed(c) || beats_line(c->mux, 1))
 		return -EIO;
 	c->route = OUTER;
 	usleep_range(1000, 1500);
@@ -364,7 +375,7 @@ static int beats_light(struct beatles_cover *c)
 {
 	struct mipi_dbi_dev *p = c->panel;
 
-	msleep(20);
+	msleep(SETTLE_MS);
 	if (!beats_closed(c) || gpiod_get_value_cansleep(c->mux) != 1 ||
 	    mipi_dbi_command(&p->dbi, MIPI_DCS_SET_DISPLAY_ON) ||
 	    !beats_closed(c) || backlight_enable(p->backlight) || !beats_closed(c))
@@ -511,22 +522,31 @@ static const struct file_operations beats_fops = {
 };
 
 /* Discard queued damage while the mux is borrowed. The first real main
- * commit afterwards must refresh every row before the shared light comes on. */
+ * commit afterwards must refresh every row before the shared light comes on.
+ * It stays off while a program holds the cover: that one wakes the main panel
+ * only for its own, and the glow would show there before the picture. */
 static void beats_restore(struct beatles_cover *c, struct drm_plane_state *state)
 {
 	struct drm_shadow_plane_state *shadow = to_drm_shadow_plane_state(state);
 	struct mipi_dbi_dev *p = c->panel;
 	struct drm_rect full = { .x2 = 240, .y2 = 320 };
+	int ret;
 
 	if (!state->fb || state->fb->width != 240 || state->fb->height != 320)
 		return;
-	if (mipi_dbi_buf_copy(p->tx_buf, &shadow->data[0], state->fb, &full,
-			      p->dbi.swap_bytes, &shadow->fmtcnv_state) ||
-	    beats_send(c, false) || backlight_enable(p->backlight)) {
+	ret = mipi_dbi_buf_copy(p->tx_buf, &shadow->data[0], state->fb, &full,
+				p->dbi.swap_bytes, &shadow->fmtcnv_state);
+	if (!ret)
+		ret = beats_send(c, false);
+	if (!ret && !c->opened) {
+		msleep(SETTLE_MS);
+		ret = backlight_enable(p->backlight);
+	}
+	if (ret) {
 		backlight_disable(p->backlight);
 		return;
 	}
-	c->repaint = false;
+	c->repaint = c->opened;
 }
 
 /* What mipi_dbi_pipe_update() does, but always from a copy. That one sent a full
@@ -563,7 +583,16 @@ static void beats_enable(struct drm_simple_display_pipe *pipe,
 	if (c->gone || c->powered || c->route == FAULT ||
 	    gpiod_get_value_cansleep(c->mux) != 0)
 		goto out;
-	ret = mipi_dbi_poweron_conditional_reset(p);
+	if (c->napping) {
+		unsigned int ms = jiffies_to_msecs(jiffies - c->nap_from);
+
+		if (ms < NAP_MS)
+			msleep(NAP_MS - ms);
+		c->napping = false;
+		ret = 0;
+	} else {
+		ret = mipi_dbi_poweron_conditional_reset(p);
+	}
 	if (ret < 0)
 		goto out;
 	if (!ret && beats_init(&p->dbi, c->inner)) {
@@ -597,6 +626,20 @@ static void beats_update(struct drm_simple_display_pipe *pipe, struct drm_plane_
 	mutex_unlock(&c->route_lock);
 }
 
+/* Only if the main panel is the one that hears it. It keeps its picture, too. */
+static bool beats_nap(struct beatles_cover *c)
+{
+	struct mipi_dbi *dbi = &c->panel->dbi;
+
+	c->napping = READ_ONCE(screen_nap) && c->route != FAULT &&
+		gpiod_get_value_cansleep(c->mux) == 0 &&
+		!backlight_disable(c->panel->backlight) &&
+		!mipi_dbi_command(dbi, MIPI_DCS_SET_DISPLAY_OFF) &&
+		!mipi_dbi_command(dbi, MIPI_DCS_ENTER_SLEEP_MODE);
+	c->nap_from = jiffies;
+	return c->napping;
+}
+
 static void beats_disable(struct drm_simple_display_pipe *pipe)
 {
 	struct mipi_dbi_dev *p = drm_to_mipi_dbi_dev(pipe->crtc.dev);
@@ -606,7 +649,8 @@ static void beats_disable(struct drm_simple_display_pipe *pipe)
 	if (c->powered) {
 		c->sleeping = true;
 		beats_park(c);
-		mipi_dbi_pipe_disable(pipe);
+		if (c->gone || !beats_nap(c))
+			mipi_dbi_pipe_disable(pipe);
 		c->powered = false;
 	}
 	mutex_unlock(&c->route_lock);
@@ -761,6 +805,9 @@ static void beats_unregister(struct drm_device *drm)
 	mutex_lock(&c->route_lock);
 	c->gone = true;
 	beats_park(c);
+	if (c->napping)
+		mipi_dbi_pipe_disable(&p->pipe);
+	c->napping = false;
 	mutex_unlock(&c->route_lock);
 	cancel_delayed_work_sync(&c->expiry);
 }
