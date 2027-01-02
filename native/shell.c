@@ -79,6 +79,7 @@ static uint16_t *pixels; // ui_frame(), also the target of web frames
 
 #ifdef OPENFLIP_WIFI
 static void draw_scanner(void) { scan_content(&qr_tool, false); }
+static void tool_wifi(void *phone, const void *data, size_t size) { os_wifi_code(phone, data, size, os_now()); }
 #endif
 
 static bool scanner_open(const struct phone *s)
@@ -552,7 +553,7 @@ static int session(bool trial, bool quick, const char *socket_path)
             int64_t minute = wall_clock(now) / 60000;
 #ifdef OPENFLIP_WIFI
             if (viewfinder) camera_update();
-            if (scanning) scan_step(&qr_tool, false);
+            if (scanning) scan_step(&qr_tool, tool_wifi, &s);
             if (joining) wifi_code_step();
 #endif
             if (animation && cached && minute == last_minute) os_rain(&s, now);

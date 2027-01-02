@@ -1255,7 +1255,7 @@ msgstr "Connecter"
 msgid "Join hotspot"
 msgstr "Se connecter"
 
-#: networks.c
+#: networks.c wifi-setup.c
 msgid "Join this network?"
 msgstr "Rejoindre ce réseau ?"
 
@@ -1903,7 +1903,7 @@ msgstr "OpenFlip demande le WPA2"
 msgid "Opening %s"
 msgstr "Ouverture de %s"
 
-#: networks.c os.c
+#: os.c ui.c
 msgid "Opening camera"
 msgstr "Ouverture de l'appareil photo"
 
@@ -2486,6 +2486,10 @@ msgstr "Commencez par l'indicatif du pays"
 msgid "Starting"
 msgstr "Démarrage"
 
+#: networks.c
+msgid "Starting Wi-Fi"
+msgstr "Activation du Wi-Fi"
+
 #: tools/calendar.c
 msgid "Starts"
 msgstr "Début"
@@ -2862,6 +2866,10 @@ msgstr "Désactiver"
 msgid "Turn on"
 msgstr "Activer"
 
+#: networks.c
+msgid "Turn the hotspot off first"
+msgstr "Désactivez d'abord le point d'accès"
+
 #: tools/hue.c
 msgid "Turquoise"
 msgstr "Turquoise"
@@ -3061,10 +3069,6 @@ msgstr "Blanc"
 #: guide.c networks.c settings-ui.c
 msgid "Wi-Fi"
 msgstr "Wi-Fi"
-
-#: wifi-setup.c
-msgid "Wi-Fi network"
-msgstr "Réseau Wi-Fi"
 
 #: web/tools.json, a name
 msgid "Wikipedia"

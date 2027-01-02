@@ -15,6 +15,8 @@ static struct ui_editor editor;
 static char at[33], name[33], password[64];
 static int64_t scan_at, note_until;
 static const char *note, *refusal; // No refusal means that there is no camera
+static bool from_tool; // Scan code opened this page
+static bool waiting;   // To join once Wi-Fi is on
 
 static bool on(void) { return radio_on(DEVICE_WIFI) && !radio_missing(); }
 // The switch, the scanner, the networks, and a way to type the name of a hidden one.
@@ -95,17 +97,40 @@ void wifi_scanned(const void *data, size_t size)
     page = reason ? REFUSED : FOUND;
 }
 
-static enum app_action scan_key(enum handset_key k)
+void wifi_ask(const void *data, size_t size)
 {
-    bool ok = k == HS_OK || k == HS_RIGHT, again = page == REFUSED ? ok : page == FOUND && k == HS_LEFT_SOFT;
-    if (again) page = CODE;
-    else if (page == FOUND && ok) {
-        device_wifi_join(os_device, name, typed());
+    from_tool = true;
+    page = CODE;
+    wifi_scanned(data, size);
+}
+
+static void join_scanned(void)
+{
+    if (!waiting || os_hardware.wifi < DEVICE_ON) return;
+    waiting = false;
+    device_wifi_join(os_device, name, typed());
+}
+
+static enum app_action scan_key(enum handset_key k, int64_t now)
+{
+    bool ok = k == HS_OK || k == HS_RIGHT, back = k == HS_BACK || k == HS_LEFT || k == HS_LEFT_SOFT;
+    bool again = page == REFUSED ? ok : page == FOUND && k == HS_LEFT_SOFT;
+    if (page == FOUND && ok) {
+        const char *first = radio_missing() ? radio_missing() : radio_on(DEVICE_HOTSPOT) ? N_("Turn the hotspot off first") : NULL;
+        if (first) {
+            say(first, now);
+            return APP_DRAW;
+        }
+        if (!on()) radio_set(DEVICE_WIFI, true);
+        waiting = true;
+        join_scanned();
         snprintf(at, sizeof at, "%s", name);
         page = LIST;
         return APP_DRAW; // The password stays, to correct a wrong one
-    } else if (k == HS_BACK || k == HS_LEFT || k == HS_LEFT_SOFT) page = LIST;
-    else return APP_IGNORED;
+    }
+    if (!again && !back) return APP_IGNORED;
+    if (from_tool) return APP_BACK;
+    page = again ? CODE : LIST;
     forget_password();
     return APP_DRAW;
 }
@@ -113,6 +138,7 @@ static enum app_action scan_key(enum handset_key k)
 static void choose(int64_t now)
 {
     const struct device_wifi *n = network(list.selected);
+    waiting = false; // The owner wants something else
     if (list.selected == SCAN) page = CODE;
     else if (list.selected == SWITCH) {
         if (radio_missing()) say(radio_missing(), now);
@@ -156,7 +182,7 @@ static enum app_action key(enum handset_key k, int64_t now)
     bool back = k == HS_BACK || k == HS_LEFT || k == HS_LEFT_SOFT, said = note;
     note = NULL;
     if (page == NAME || page == PASSWORD) return edit(k, now);
-    if (page >= CODE) return scan_key(k);
+    if (page >= CODE) return scan_key(k, now);
     if (page == FORGET) {
         if (k == HS_OK) device_wifi_forget(os_device, at);
         if (k == HS_OK || back) page = LIST;
@@ -195,23 +221,11 @@ static void row(int i, struct ui_row *out, void *ctx)
     }
 }
 
-// The camera's view goes on top, with the same corners.
-static void draw_viewfinder(void)
-{
-    enum { X = 16, Y = 51, SIZE = 208, LONG = 21, THICK = 3 };
-    ui_empty(UI_ICON_CAMERA, "Opening camera", NULL);
-    for (int i = 0; i < 4; ++i) {
-        bool right = i & 1, low = i & 2;
-        ui_fill(right ? X + SIZE - LONG : X, low ? Y + SIZE - THICK : Y, LONG, THICK, UI_ACCENT);
-        ui_fill(right ? X + SIZE - THICK : X, low ? Y + SIZE - LONG : Y, THICK, LONG, UI_ACCENT);
-    }
-}
-
 static void draw(int64_t now)
 {
     if (page == CODE) {
         ui_title(T("QR code"));
-        draw_viewfinder();
+        ui_viewfinder();
         ui_keys("Back", NULL, NULL);
         return;
     }
@@ -223,6 +237,7 @@ static void draw(int64_t now)
     if (page == FOUND) {
         ui_confirm(UI_ICON_WIFI, "Join this network?", name);
         ui_keys("Scan again", "Join", NULL);
+        if (note && now < note_until) ui_note(note);
         return;
     }
     if (page == NAME || page == PASSWORD) {
@@ -243,11 +258,13 @@ static void draw(int64_t now)
     ui_keys("Back", list.selected == SCAN ? "Scan" : !list.selected ? on() ? "Turn off" : "Turn on" : !n ? "Type" : n->joined ? NULL : "Join",
             n && n->saved ? "Forget" : NULL);
     if (note && now < note_until) ui_note(note);
+    else if (waiting) ui_note("Starting Wi-Fi");
 }
 
 static int64_t next(int64_t now)
 {
     int64_t due = APP_IDLE;
+    join_scanned();
     if (on()) {
         if (now >= scan_at) {
             device_wifi_scan(os_device);
@@ -275,6 +292,7 @@ static void open(int64_t now)
 static void close(void)
 {
     page = LIST;
+    from_tool = waiting = false;
     forget_password();
 }
 static bool typing(void) { return (page == NAME || page == PASSWORD) && ui_editor_holds(&editor); }

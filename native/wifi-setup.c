@@ -243,8 +243,8 @@ void scan_content(const struct scanner *s, bool setup)
         [QR_WIFI_PASSWORD] = N_("Can't read the password"),
     };
     const char *title = s->status == SCAN_UNAVAILABLE ? N_("Camera unavailable") :
-                        s->status == SCAN_INVALID ? (setup || s->reason != QR_WIFI_OTHER ? refused[s->reason] : N_("Unsupported QR code")) :
-                        s->status == SCAN_NETWORK ? (setup ? "Join this network?" : N_("Wi-Fi network")) : NULL;
+                        s->status == SCAN_INVALID ? (setup ? refused[s->reason] : N_("Unsupported QR code")) :
+                        s->status == SCAN_NETWORK ? N_("Join this network?") : NULL;
     if (title) label(8, 107, 224, LV_TEXT_ALIGN_CENTER, INK, T(title));
     if (s->status == SCAN_NETWORK) {
         char first[29];
@@ -432,7 +432,7 @@ static const char *start_radio(void)
 static int run(struct setup *s)
 {
     for (;;) {
-        if (s->page == QR_SCAN) scan_step(&s->scanner, true);
+        if (s->page == QR_SCAN) scan_step(&s->scanner, NULL, NULL);
         if (!draw(s)) return 11;
         if (s->page == SCANNING) {
 #ifdef OPENFLIP_WEB_RAM

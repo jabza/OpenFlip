@@ -114,11 +114,14 @@ CALL("draw") double draw(double at)
     bool changes = fake_update_tick(now);
     // No camera here. After a moment it finds the code of a made-up network.
     static int64_t scan_from;
-    if (!wifi_scanning() || phone.closed || os_urgent(&phone)) scan_from = 0;
+    bool tool = phone.page == TOOL;
+    phone.camera = tool ? VIEW_LIVE : VIEW_ABSENT;
+    if ((!tool && !wifi_scanning()) || phone.closed || os_urgent(&phone)) scan_from = 0;
     else if (!scan_from) scan_from = now;
     else if (now - scan_from > 2500) {
         static const char code[] = "WIFI:T:WPA;S:Upstairs;P:example-only;;";
-        wifi_scanned(code, sizeof code - 1);
+        if (tool) os_wifi_code(&phone, code, sizeof code - 1, now);
+        else wifi_scanned(code, sizeof code - 1);
     }
     changes |= scan_from != 0;
     changes = fake_device_tick(now) || changes;
