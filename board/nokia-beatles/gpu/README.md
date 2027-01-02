@@ -108,8 +108,9 @@ January 2027, in the units of its two programs together:
 | 96 | Each one tried from 74 to 94 |
 | 64, as it is now | None, up to 242 |
 
-With 64 the browser drew every shadow of [effects.html](../../../tests/web/effects.html)
-like the processor does.
+With 64 the browser drew every field of [effects.html](../../../tests/web/effects.html)
+right. One looks otherwise than the processor draws it: only the GPU blurs what is
+behind a see-through box.
 
 ## Try a change of Mesa without a phone
 
