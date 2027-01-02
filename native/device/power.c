@@ -11,6 +11,7 @@
 #define _GNU_SOURCE
 #include "internal.h"
 #include "client.h"
+#include "../boot/early.h"
 #include <ctype.h>
 #include <errno.h>
 #include <fcntl.h>
@@ -234,6 +235,8 @@ void power_check(struct device *d)
     lights_screen(d);
     const char *why = why_awake(d);
     state_string(d, "awake_for", why ? why : "");
+    /* The modem reports each satellite reading, which would wake the phone. */
+    location_pause(d, !why);
     if (why) {
         timer_stop(sleep_timer);
         waiting = false;
@@ -320,6 +323,12 @@ static void reset_marker(struct device *d, char *path, size_t size)
 
 static int mark_reset(struct device *d)
 {
+    /* /var is in memory because the data can't be mounted. The early start
+     * then makes a new file system. Otherwise openflip-erase.service acts. */
+    if (!access(DATA_FAILED, F_OK)) {
+        int rc = data_reset_mark(DATA_DEVICE, 1);
+        return rc < 0 ? rc : 0;
+    }
     char path[512];
     reset_marker(d, path, sizeof path);
     int fd = open(path, O_WRONLY | O_CREAT | O_TRUNC | O_CLOEXEC | O_NOFOLLOW, 0600);
@@ -340,6 +349,7 @@ static int stopping(sd_bus_message *m, void *data, sd_bus_error *error)
     if (sd_bus_message_is_method_error(m, NULL) <= 0) return 0;
     note("systemd refused: %s", sd_bus_message_get_error(m)->message);
     /* Or the next ordinary restart would erase the phone. */
+    if (!access(DATA_FAILED, F_OK)) data_reset_mark(DATA_DEVICE, 0);
     char path[512];
     reset_marker(d, path, sizeof path);
     unlink(path);

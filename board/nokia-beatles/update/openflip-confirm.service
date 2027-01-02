@@ -1,0 +1,19 @@
+# A new release stays on trial until it has been healthy for a minute. If it
+# can't get there, openflip-trial.service restarts the phone. The boot loader
+# allows two tries, then starts the old release.
+[Unit]
+Description=Confirm the running OpenFlip release
+ConditionKernelCommandLine=openflip.trial
+Requires=openflip-slots.service
+After=openflip-slots.service
+BindsTo=openflip-health.target
+After=openflip-health.target
+OnFailure=openflip-trial.service
+
+[Service]
+Type=oneshot
+RemainAfterExit=yes
+ExecStart=/usr/bin/openflip-slot confirm 60
+
+[Install]
+WantedBy=multi-user.target

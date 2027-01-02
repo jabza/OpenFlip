@@ -83,6 +83,7 @@ static void start_writing(void)
     phone_draft(who, text);
     ui_editor_open(&editor, text, sizeof text);
     editor.multiline = true;
+    editor.predict = setting(SET_predict);
     // A second press of OK right after the first mustn't send an old draft.
     send_from = os_now() + REPEAT_MS;
     page = WRITE;
@@ -421,7 +422,7 @@ static void draw_write(void)
     y += h + 6;
     ui_editor_hint(&editor, y);
     struct sms_size size = sms_size(text);
-    if (!symbols && !editor.error && (size.parts > 1 || size.room - size.used <= NEARLY_FULL)) {
+    if (!symbols && !editor.error && !*editor.keys && (size.parts > 1 || size.room - size.used <= NEARLY_FULL)) {
         char line[24];
         snprintf(line, sizeof line, "%d/%d %d", size.used, size.room, size.parts);
         // In place of the hint for the symbols, which is known by now.

@@ -2,7 +2,7 @@
 
 Mobile data, Wi-Fi, hotspot, Bluetooth, location and the time on the Nokia 2720 Flip. How the radios start and how to test them is in [Radio bring-up](radio-bringup.md). **Nothing on this page has run on the phone yet**, except that Wi-Fi with this driver and this supplicant joined a network in the [RAM trial](wifi-handset-trial.md).
 
-`openflip-device` owns all of it ([radio.c](../native/device/radio.c), [wifi.c](../native/device/wifi.c), [bluetooth.c](../native/device/bluetooth.c)). The shell and apps use `org.openflip.Device1` through [client.h](../native/device/client.h). On the phone `openflip-device set radio wifi on`, `openflip-device wifi scan` and so on do the same from a terminal.
+`openflip-device` owns all of it ([radio.c](../native/device/radio.c), [wifi.c](../native/device/wifi.c), [bluetooth.c](../native/device/bluetooth.c), [vpn.c](../native/device/vpn.c), [location.c](../native/device/location.c)). The shell and apps use `org.openflip.Device1` through [client.h](../native/device/client.h). On the phone `openflip-device set radio wifi on`, `openflip-device wifi scan` and so on do the same from a terminal.
 
 ## Switches
 
@@ -12,24 +12,50 @@ Each radio reports one state: off, starting, on, joining, online, wrong password
 
 ## Wi-Fi
 
-* 2.4 GHz only. Open networks and WPA2 with a password. Networks that offer WPA2 and WPA3 together work through WPA2. **WPA3 alone does not**: `wcn36xx` has no protected management frames. Company networks (EAP) and WEP are refused.
+* 2.4 GHz only. Open networks, WPA2 and WPA3 with a password. Company networks (EAP) and WEP are refused.
+* **WPA3 is untested on the phone.** It needs protected management frames (802.11w), which mainline's `wcn36xx` does not offer. [Kernel patch 0402](../board/nokia-beatles/handset/patches/0402-wcn36xx-protected-management-frames.patch) lets mac80211 do them in software. Qualcomm's own driver for this chip family has both, so the radio itself is able to.
+* Where a network offers WPA3 and WPA2, the phone tries WPA3 first. If that fails for any reason within 15 seconds, it uses WPA2, as before, and keeps to what worked. A network saved with WPA3 never goes back to WPA2 by itself: forget it and join again. WPA2 leaves 802.11w off, so nothing changes for it.
 * Saved networks are in `/var/lib/openflip/wifi/networks.conf`, readable by root only. A new network is saved only after it accepted the password.
+* Some routers say nothing to a wrong WPA3 password. Where there is WPA3 alone, the phone then reports a failure after 30 seconds and not a wrong password.
 * A wrong password, a network that gives no address (20 seconds) and any other failure (30 seconds) are told apart.
 * The phone looks for saved networks less and less often, and not at all while the screen is dark. The radio sleeps between beacons. In standby the connection ends and comes back after waking.
 * Channels follow the world-wide setting (00) and the country that access points announce. On channels 12 and 13 the phone only listens until it has heard an access point there.
 * Names may hold any bytes. Control characters and bytes that are not UTF-8 are shown as `?`.
 
-## Mobile data
+### Testing WPA3 on the phone
 
-ModemManager connects and says which address the operator gave. `openflip-device` writes that into `/run/systemd/network/50-openflip-mobile.network` and systemd-networkd applies it. Wi-Fi has metric 600 and mobile data 2000, so Wi-Fi goes first whenever it is there. ModemManager never changes routes itself.
+`iw phy | grep CMAC` must name a cipher, or the kernel lacks patch 0402. Join a network that offers WPA3 alone and look at `dmesg`. The lines come in this order. The first one missing is the step that failed.
 
-| Setting | First value | Meaning |
-| --- | --- | --- |
-| `mobile_data` | 1 | connect when registered |
-| `mobile_roaming` | 0 | also on a foreign network |
-| `apn`, `apn_user`, `apn_password` | none | the owner's own access point |
+| Line in `dmesg` | If something else is there |
+| --- | --- |
+| `wlan0: authenticated` | **WPA3 itself (SAE) failed.** `authentication with … timed out`: no answer. `denied authentication (status 15)` or `(status 1)`: wrong password |
+| `wlan0: associated` | `denied association (code=31)`: the router and the phone disagree about **802.11w** |
+| no `deauthenticat…` within ten seconds of it | the handshake failed, most likely over the **802.11w** key for broadcasts |
+| `wcn36xx: first protected management frame: …` | may be missing until the router sends one, for example when it restarts. If it never comes, the firmware drops them: the connection works, perhaps slower |
 
-Without an own access point the phone takes the operator's from the [provider list](https://gitlab.gnome.org/GNOME/mobile-broadband-provider-info) (360 KB, 57 KB compressed), tries its next entry after a refusal and then an empty name, which most LTE networks accept. A failed connection is tried again after 15 seconds, later up to every half hour.
+An address and data come after that and work the same as with WPA2. Then leave it connected for an hour, load a large file and restart the router: the phone should notice and join again. `rejected association temporarily` while joining again is normal.
+
+The supplicant is silent on purpose, since its log has names in it. To hear it until the next restart, with `SME:`, `WPA:` and `CTRL-EVENT-` lines in `journalctl -u openflip-wifi`, turn Wi-Fi off, do this and turn it on:
+
+```sh
+mkdir -p /run/systemd/system/openflip-wifi.service.d
+cat > /run/systemd/system/openflip-wifi.service.d/log.conf <<END
+[Service]
+ExecStart=
+ExecStart=/usr/sbin/wpa_supplicant -i wlan0 -D nl80211 -c /var/lib/openflip/wifi/networks.conf
+END
+systemctl daemon-reload
+```
+
+There `CTRL-EVENT-AUTH-REJECT … auth_type=3` is SAE, and `CTRL-EVENT-ASSOC-REJECT … status_code=31` or `Failed to configure IGTK to the driver` is 802.11w.
+
+## Mobile network
+
+* `openflip-modem.service` starts the modem's processor at boot, because all sound needs it, **with the transmitter off**. The switch `cellular` starts and stops ModemManager. Off and flight mode stop it, and its stop step turns the transmitter off. The processor keeps running. A modem that doesn't start neither fails nor delays the boot. `openflip.modem=0` on the kernel command line leaves it off, and then there is no sound.
+* `openflip-phone` owns the rest: it enables the modem, registers, and keeps the switches for mobile data and roaming and the access point. The device service never connects.
+* Whenever ModemManager has a connected bearer, `openflip-device` writes its address, name servers and packet size into `/run/systemd/network/50-openflip-mobile.network` and systemd-networkd applies it. The file goes away with the connection. Only the first bearer counts, so a second one for MMS isn't used for the internet. If the MMS bearer is the only one, it is.
+* Wi-Fi has metric 600 and mobile data 2000, so Wi-Fi goes first whenever it is there.
+* `cellular` says `starting` until the modem is there, then `on`, and `online` once it is registered or connected.
 
 ## Hotspot
 
@@ -49,16 +75,46 @@ The owner picks a device and pairs. The phone says it has neither display nor ke
 
 `bluetooth_audio` in the state says that a device that can play sound is connected.
 
+## VPN
+
+WireGuard only, one tunnel at a time. A configuration is the text of a `wg-quick` file, at most 4 KB with up to 8 peers. `openflip-device vpn add NAME < file.conf`, then `vpn on NAME`. The switch is kept over a restart.
+
+On the phone it's Settings, Network, VPN ([vpn.c](../native/vpn.c)). **Add from card** lists the `.conf` files right on the memory card that have an `[Interface]` in them. For Proton VPN, sign in at account.protonvpn.com on a computer, choose Downloads, WireGuard configuration, and copy the file to the card. Each file is one server. Delete it from the card afterwards, because it holds the key.
+
+* **Strict.** Every value is checked and printed again. Commands (`PostUp` and the like), `Table`, `FwMark` and unknown settings are refused, with the number of the line. `/var/lib/openflip/vpn` holds the files, readable by root only.
+* **Routes** are those of `wg-quick`: everything that is not the tunnel's own traffic asks the tunnel's routes first, except for devices in the same network, such as the router or a printer. If a tunnel takes all of IPv4 but no IPv6, or the other way round, the other one is unreachable and not open.
+* **Names** go to the tunnel's name server alone if the configuration has one. The Wi-Fi network's own setting for that is taken back meanwhile, which renews the Wi-Fi address once. **Without a `DNS` line the router or the operator still sees which names are asked.**
+* **The server's own name** is asked from the Wi-Fi or mobile network below the tunnel, again after each change of network and every 10 seconds until there is an answer. systemd-networkd never sees the name, because it would ask through the tunnel that needs the answer.
+
+| `vpn` | Meaning |
+| --- | --- |
+| starting | waits for a network |
+| joining | waits for the server |
+| online | the server answered within the last 3 minutes. Not checked again until the network changes |
+| failed | no answer for about 45 seconds. It is still tried, once a minute. Or the kept configuration is broken |
+
+**When the tunnel doesn't work, it stays closed.** In `starting`, `joining` and `failed` the interface and its routes are there, so what belongs into the tunnel waits or fails and doesn't go around it. It's the same while the service restarts. Traffic goes out directly in these cases:
+
+* until the interface exists, which is a moment after the first radio of a start is switched on,
+* after the tunnel was switched off or forgotten, and for a moment when one tunnel replaces another,
+* if the configuration can't be read or the kernel has no WireGuard. `vpn` then says `failed`,
+* for devices on the **hotspot**. They use the mobile network as before, not the tunnel.
+
 ## Location
 
-The modem contains the GPS receiver. ModemManager offers it on each modem as `org.freedesktop.ModemManager1.Modem.Location`: `Setup(sources, signal)`, `GetLocation()` and `InjectAssistanceData()` for the satellite forecast file (XTRA) named in `AssistanceDataServers`. Apps must not get that interface. A location service, which asks the owner first, should
+A program switches it on with `Location(true)` and reads `Position()`. It ends when the program switches it off or goes away, and when the last one has left the receiver is switched off. Only root and the group `openflip` may ask, and they have to ask the owner first. Positions never reach the state, the signals or the journal.
 
-1. require the mobile network switch to be on, since the modem is off otherwise,
-2. call `Setup` with GPS raw (4) and, for a first rough place, 3GPP (1),
-3. fetch the forecast file when online and older than a day, over HTTPS where the server has it,
-4. call `Setup(0, false)` when the last app stops asking, or the receiver drains the battery.
+| Source | Needs | Accuracy |
+| --- | --- | --- |
+| Satellites, the modem's receiver through ModemManager | The mobile network switch. No SIM card, no registration | Estimated from the satellites' geometry (HDOP), 50 m when unknown |
+| The last known place, `/var/lib/openflip/location` | | As it was, with its time |
 
-This service is not written yet. Nothing turns the receiver on today.
+* **No satellites in flight mode** or with the mobile network off: ModemManager doesn't run then. The modem itself may be silent, so this could be changed later.
+* **Satellite forecast** (XTRA). When online, once a day, the service fetches the file that the modem names, usually from Qualcomm. It tries https first. That server sees the phone's internet address and nothing else. A forecast of up to 7 days is used.
+* **No online lookup.** The owner decided against services that turn nearby Wi-Fi and masts into a place. Indoors an app gets the last known place and its age.
+* **Standby ends it.** With a dark screen and nothing that keeps the phone awake, the receiver is switched off until the phone is in use again. Navigation with a dark screen needs an inhibitor.
+
+`location` is `starting` while it looks, `online` with a place from the last minute, and `failed` if there is no receiver.
 
 ## Time
 

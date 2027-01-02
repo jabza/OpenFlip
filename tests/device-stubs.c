@@ -5,6 +5,7 @@
 #define _GNU_SOURCE
 #include "internal.h"
 #include "client.h"
+#include "radio.h"
 #include <errno.h>
 #include <linux/input.h>
 #include <stdarg.h>
@@ -112,6 +113,9 @@ int radio_set(struct device *d, const char *radio, bool on)
     return 0;
 }
 
+const char *radio_network(struct device *d) { return state_get(d, "wifi") == DEVICE_ONLINE ? "wlan0" : NULL; }
+const char *radio_modem(void) { return NULL; }
+
 static unsigned scans;
 int wifi_start(struct device *d) { state_string(d, "wifi_name", ""); return 0; }
 int wifi_scan_start(struct device *d)
@@ -140,6 +144,13 @@ int hotspot_settings(struct device *d, const char *name, const char *password)
 {
     setting_set_string(d, "hotspot_name", name);
     setting_set_string(d, "hotspot_password", password ? password : "");
+    return 0;
+}
+
+int hotspot_read(struct device *d, char name[33], char password[64])
+{
+    if (!setting_string(d, "hotspot_name", name, 33)) strcpy(name, "OpenFlip");
+    if (!setting_string(d, "hotspot_password", password, 64)) strcpy(password, "made up");
     return 0;
 }
 

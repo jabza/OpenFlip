@@ -325,6 +325,7 @@ static void edit(int cursor)
     if (current >= 0) room += notes[current].size;
     ui_editor_open(&editor, text, (room < LONGEST ? room : LONGEST) + 1);
     editor.multiline = true;
+    editor.predict = setting(SET_predict);
     editor.cursor = cursor;
     page = EDIT;
 }
@@ -338,7 +339,7 @@ static bool keep_edited(int64_t now)
 
 static enum app_action edit_key(enum handset_key k, int64_t now)
 {
-    bool signs = editor.symbol >= 0;
+    bool signs = editor.symbol >= 0 || *editor.keys; // Or Up and Down change the word
     int length = (int)strlen(text);
     enum ui_edit did = ui_editor_key(&editor, k, now);
     if (did == UI_EDIT_DONE || did == UI_EDIT_CANCEL) {

@@ -50,7 +50,8 @@ struct ssid { unsigned char bytes[NAME_MAX_BYTES]; size_t size; };
 static struct network {
     struct ssid ssid;
     int signal, id;              /* 0..100, number of the saved entry or -1 */
-    bool seen, secured, personal; /* in the last scan, needs a password, we can give it */
+    bool seen, secured;          /* in the last scan, needs a password */
+    bool wpa2, wpa3;             /* the kinds of password we can give it */
 } networks[MAX_NETWORKS];
 static size_t count;
 
@@ -60,6 +61,8 @@ static struct {
     unsigned looks;
     struct ssid ssid;
     bool secured;
+    bool wpa3, wpa2_next; /* this try is WPA3, WPA2 comes after it */
+    bool switching;       /* events are still those of the try before */
     char password[65];
     sd_event_source *timer;
 } join = {.id = -1};
@@ -430,6 +433,17 @@ static bool has(const char *text, size_t length, const char *word)
     return memmem(text, length, word, strlen(word)) != NULL;
 }
 
+static void join_with(bool wpa3);
+
+static void scan_read(void)
+{
+    /* wpa_supplicant looked for WPA2 in vain, but this is WPA3: a hidden
+     * network that answered now, or a saved one whose router was changed. */
+    const struct network *w = join.active && join.looks && join.id >= 0 ? find(&join.ssid, false) : NULL;
+    if (w && w->wpa3 && !w->wpa2 && join.secured && !join.wpa3) join_with(true);
+    drop_unknown();
+}
+
 static void bss_page(int from, const char *reply)
 {
     int last = -1;
@@ -448,12 +462,13 @@ static void bss_page(int from, const char *reply)
         if (id && level && flags && name && read_ssid(name, n, &ssid) && ssid.bytes[0]) {
             struct network *w = find(&ssid, true);
             if (w) {
-                if (!w->seen) w->signal = w->secured = w->personal = 0;
+                if (!w->seen) w->signal = w->secured = w->wpa2 = w->wpa3 = 0;
                 int signal = percent(atoi(level));
                 if (signal > w->signal) w->signal = signal;
                 w->seen = true;
                 w->secured |= has(flags, f, "WPA") || has(flags, f, "WEP") || has(flags, f, "RSN");
-                w->personal |= has(flags, f, "PSK");
+                w->wpa2 |= has(flags, f, "PSK");
+                w->wpa3 |= has(flags, f, "SAE");
             }
         }
         free(text);
@@ -461,7 +476,7 @@ static void bss_page(int from, const char *reply)
         entry = end + 6;
     }
     if (last >= from) say(bss_page, last + 1, "BSS RANGE=%d- MASK=0x21881", last + 1); /* number, level, flags, name */
-    else drop_unknown();
+    else scan_read();
 }
 
 static void read_scan(void)
@@ -522,7 +537,7 @@ static void read_saved(void)
 
 static void stop_join(void)
 {
-    join.active = false;
+    join.active = join.switching = false;
     cancel(&join.timer);
     explicit_bzero(join.password, sizeof join.password);
 }
@@ -530,6 +545,12 @@ static void stop_join(void)
 static void join_failed(int link)
 {
     if (!join.active) return;
+    if (join.wpa2_next && join.id >= 0) {
+        /* The network offers both. Whatever went wrong with WPA3, even a
+         * password it did not like: WPA2 has the last word. */
+        join_with(false);
+        return;
+    }
     stop_join();
     if (join.fresh && join.id >= 0) say(NULL, 0, "REMOVE_NETWORK %d", join.id);
     join.id = -1;
@@ -589,8 +610,36 @@ static void set_done(int serial, const char *reply)
 static void select_network(void)
 {
     join.looks = 0;
-    after(&join.timer, CLOCK_MONOTONIC, 30 * SECOND, join_late);
+    after(&join.timer, CLOCK_MONOTONIC, (join.wpa2_next ? 15 : 30) * SECOND, join_late);
     say(set_done, join.serial, "SELECT_NETWORK %d", join.id);
+}
+
+/* WPA3 cannot do without protected management frames. The radio's driver
+ * has them only since kernel patch 0402, so WPA2 leaves them off. */
+static void set_security(void)
+{
+    say(set_done, join.serial, "SET_NETWORK %d key_mgmt %s", join.id,
+        !join.secured ? "NONE" : join.wpa3 ? "SAE" : "WPA-PSK");
+    if (join.secured) say(set_done, join.serial, "SET_NETWORK %d ieee80211w %d", join.id, join.wpa3 ? 2 : 0);
+}
+
+static void switched(int serial, const char *reply)
+{
+    (void)reply;
+    if (serial == join.serial) join.switching = false;
+}
+
+/* Try again the other way. The entry already has the password. */
+static void join_with(bool wpa3)
+{
+    join.serial++; /* answers to the first try count no more */
+    join.wpa3 = wpa3;
+    join.wpa2_next = false;
+    join.switching = true;
+    /* Selecting the entry it is busy with would do nothing. */
+    say(switched, join.serial, "DISABLE_NETWORK %d", join.id);
+    set_security();
+    select_network();
 }
 
 static void added(int serial, const char *reply)
@@ -611,7 +660,7 @@ static void added(int serial, const char *reply)
     /* Ask for it by name too. A hidden network answers nothing else. */
     const struct network *w = find(&join.ssid, false);
     if (!w || !w->seen) say(set_done, serial, "SET_NETWORK %d scan_ssid 1", id);
-    say(set_done, serial, "SET_NETWORK %d key_mgmt %s", id, join.secured ? "WPA-PSK" : "NONE");
+    set_security();
     if (join.secured) say_key(set_done, serial, id, join.password);
     explicit_bzero(join.password, sizeof join.password);
     select_network();
@@ -628,8 +677,8 @@ int wifi_join_network(struct device *d, const char *name, const char *password)
     else memcpy(ssid.bytes, name, ssid.size);
     bool given = password && *password, seen = w && w->seen;
     bool secured = seen ? w->secured : given, fresh = given || !w || w->id < 0;
-    if (fresh && seen && secured && !w->personal) {
-        /* WPA3 only, a company login or WEP. This radio cannot do it. */
+    if (fresh && seen && secured && !w->wpa2 && !w->wpa3) {
+        /* A company login or WEP. */
         publish(DEVICE_FAILED);
         return -EOPNOTSUPP;
     }
@@ -647,6 +696,8 @@ int wifi_join_network(struct device *d, const char *name, const char *password)
     join.fresh = fresh;
     join.ssid = ssid;
     join.secured = secured;
+    join.wpa3 = fresh && seen && w->wpa3;
+    join.wpa2_next = join.wpa3 && w->wpa2;
     sta.associated = false;
     cancel(&sta.timer);
     char shown[33];
@@ -865,6 +916,9 @@ static void event(const char *text)
         if (!join.active && (sta.link == DEVICE_ONLINE || sta.link == DEVICE_JOINING || sta.link == DEVICE_NO_ADDRESS))
             publish(DEVICE_ON);
         drop_unknown();
+    } else if (join.switching) {
+        /* One refusal can bring several events. The rest of them must not
+         * end the try that follows. */
     } else if (begins(text, "CTRL-EVENT-NETWORK-NOT-FOUND")) {
         if (!join.active) return;
         if (++join.looks < 4) say(scan_done, 0, "SCAN");
@@ -877,6 +931,16 @@ static void event(const char *text)
         int link = key ? DEVICE_WRONG_PASSWORD : DEVICE_FAILED;
         if (join.active && atoi(rest) == join.id) join_failed(link);
         else if (!join.active && !sta.associated && key) publish(link);
+    } else if ((rest = begins(text, "CTRL-EVENT-AUTH-REJECT "))) {
+        /* WPA3 checks the password before it connects. In the second step a
+         * refusal (15, from some routers 1) means the password. WPA2 never
+         * gets here: its first step has no password. */
+        const char *sae = strstr(rest, " auth_type=3 auth_transaction=");
+        unsigned step, code;
+        if (!sae || sscanf(sae, " auth_type=3 auth_transaction=%u status_code=%u", &step, &code) != 2) return;
+        bool key = step == 2 && (code == 15 || code == 1);
+        if (join.active && (key || join.wpa2_next)) join_failed(key ? DEVICE_WRONG_PASSWORD : DEVICE_FAILED);
+        else if (!join.active && !sta.associated && key) publish(DEVICE_WRONG_PASSWORD);
     }
 }
 
@@ -888,6 +952,8 @@ static void attached(void)
     }
     /* This file decides when to look again, see tick(). */
     say(NULL, 0, "SCAN_INTERVAL 3600");
+    /* Both ways to turn a WPA3 password into a point. Routers want either. */
+    say(NULL, 0, "SET sae_pwe 2");
     publish(DEVICE_ON);
     say(status, 0, "STATUS"); /* joined before this service started */
     read_saved();

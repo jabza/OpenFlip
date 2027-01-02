@@ -146,7 +146,7 @@ Source: OpenFlip. Licence: GPL-2.0, as the files it changes.
 +		else if (voltage < info->voltage_min_design_uv)
  			val->intval = POWER_SUPPLY_HEALTH_DEAD;
 -		else if (bat->vbat_now > info->voltage_max_design_uv)
-+		else if (voltage > info->voltage_max_design_uv)
++		else if (voltage > info->voltage_max_design_uv + 5000)	/* 4.405 V, as in native/power.h */
  			val->intval = POWER_SUPPLY_HEALTH_OVERVOLTAGE;
  		else
  			val->intval = POWER_SUPPLY_HEALTH_GOOD;

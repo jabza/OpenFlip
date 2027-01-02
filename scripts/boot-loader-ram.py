@@ -11,7 +11,7 @@ import runpy
 import struct
 import time
 
-from ram_fastboot import (BRANDED, INSTALLED, LoaderNotReady, OUT, require,
+from ram_fastboot import (BRANDED, INSTALLED, NORMAL, LoaderNotReady, OUT, require,
                           run_loader)
 
 IMAGE = 'OpenFlip-lk2nd.img'
@@ -58,7 +58,7 @@ def main(argv=None):
     if not args.boot:
         return
 
-    run_loader(data, versions=(INSTALLED,), check_split=True)
+    run_loader(data, versions=(INSTALLED, NORMAL), check_split=True)
     print('RAM boot acknowledged. Waiting for the branded Fastboot interface.', flush=True)
     # Both stages use 18d1:d00d. Reopen after USB reset, requiring a distinct
     # version and the original virtual partition sizes. Retry absence only.

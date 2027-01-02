@@ -2,6 +2,7 @@
 // each theme looks. A frame is built from scratch: screens are small, redraws
 // are rare and a screen never has to undo what the last one left behind.
 #include "ui.h"
+#include "words.h"
 #include <lvgl.h>
 #include <stdio.h>
 #include <string.h>
@@ -539,6 +540,13 @@ static int letter_size(const char *c)
     return !lead ? 0 : lead < 0x80 ? 1 : lead < 0xe0 ? 2 : lead < 0xf0 ? 3 : 4;
 }
 
+static void capital(char *c)
+{
+    if (*c >= 'a' && *c <= 'z') *c -= 'a' - 'A';
+    // From U+00E0 on, except for the division sign and y with two dots
+    else if ((unsigned char)c[0] == 0xc3 && (unsigned char)c[1] >= 0xa0 && (unsigned char)c[1] != 0xb7 && (unsigned char)c[1] != 0xbf) c[1] -= 0x20;
+}
+
 // The pending letter in the current case, as a string.
 static void candidate(const struct ui_editor *e, char out[5])
 {
@@ -548,8 +556,7 @@ static void candidate(const struct ui_editor *e, char out[5])
     memcpy(out, at, n);
     out[n] = 0;
     if (e->mode != UI_UPPER && e->mode != UI_ABC_ONCE) return;
-    if (n == 1 && *out >= 'a' && *out <= 'z') *out -= 'a' - 'A';
-    if (n == 2 && (unsigned char)out[0] == 0xc3 && (unsigned char)out[1] >= 0xa0) out[1] -= 0x20;
+    capital(out);
 }
 
 static bool insert(struct ui_editor *e, const char *text)
@@ -586,6 +593,199 @@ static void settle(struct ui_editor *e)
     e->done = e->error ? HS_NONE : key;
 }
 
+// --- One press for each letter ---
+
+enum { SPELL = -1 }; // The last offer: spell the word by tapping
+
+static int letters(const char *word)
+{
+    int n = 0;
+    for (; *word; word += letter_size(word)) ++n;
+    return n;
+}
+
+// The word that is offered as number i. If none has just this length, number 0 is
+// the start of a longer one, and of an unknown word a guess.
+static bool offer(const char *keys, int i, char out[WORD_SIZE])
+{
+    int n = (int)strlen(keys);
+    bool known = words_match(keys, 0, out, WORD_SIZE), whole = known && letters(out) == n;
+    if (i || whole) return words_match(keys, whole ? i : i - 1, out, WORD_SIZE);
+    char some[24];
+    strcpy(some, keys);
+    int have = n;
+    while (!known && --have > 0) {
+        some[have] = 0;
+        known = words_match(some, 0, out, WORD_SIZE);
+    }
+    int at = 0;
+    for (int k = 0; k < have; ++k) at += letter_size(out + at);
+    for (int k = have; k < n; ++k) out[at++] = keys[k] == '1' ? '\'' : *groups[keys[k] - '0'];
+    out[at] = 0;
+    return true;
+}
+
+// Whether the words know this one, so that it can be learned.
+static bool real(const struct ui_editor *e, const char *word) { return e->offer > 0 || (e->offer == 0 && words_match(e->keys, 0, (char[WORD_SIZE]){0}, WORD_SIZE) && letters(word) == (int)strlen(e->keys)); }
+
+static void word_in_hand(const struct ui_editor *e, char out[WORD_SIZE])
+{
+    *out = 0;
+    if (!*e->keys || e->offer == SPELL) return;
+    offer(e->keys, e->offer, out);
+    int n = (int)strlen(e->keys), i = 0;
+    bool all = n > 1 && e->capitals == (1U << n) - 1;
+    for (char *c = out; *c; c += letter_size(c), ++i)
+        if (all || e->capitals >> i & 1) capital(c);
+}
+
+static void drop_word(struct ui_editor *e)
+{
+    *e->keys = 0;
+    e->offer = 0;
+    e->capitals = 0;
+}
+
+static void accept(struct ui_editor *e)
+{
+    char word[WORD_SIZE], plain[WORD_SIZE];
+    word_in_hand(e, word);
+    if (!*word) return drop_word(e);
+    offer(e->keys, e->offer, plain);
+    bool learn = real(e, plain);
+    enum ui_mode mode = e->mode;
+    if (insert(e, word) && learn) words_learn(plain);
+    e->mode = mode; // The case was settled with each key
+    drop_word(e);
+}
+
+static void add_key(struct ui_editor *e, char key)
+{
+    size_t n = strlen(e->keys);
+    if (n >= WORD_KEYS) return;
+    if (e->mode != UI_LOWER) e->capitals |= 1U << n;
+    if (e->mode == UI_ABC_ONCE) e->mode = UI_LOWER;
+    e->keys[n] = key;
+    e->keys[n+1] = 0;
+    e->offer = 0;
+}
+
+static void take_key(struct ui_editor *e)
+{
+    size_t n = strlen(e->keys);
+    bool big = e->capitals >> (n - 1) & 1;
+    e->keys[n-1] = 0;
+    e->capitals &= ~(1U << (n - 1));
+    e->offer = 0;
+    if (n == 1 && big && e->mode == UI_LOWER) e->mode = UI_ABC_ONCE;
+}
+
+// A full stop right behind a word becomes an apostrophe if a letter follows
+// and that makes a word: "it." and then 7 is "it's".
+static bool apostrophe(struct ui_editor *e, char key)
+{
+    char keys[24], word[WORD_SIZE];
+    int n = (int)strlen(e->before), from = e->cursor - (e->pending ? 0 : 1);
+    bool stop = e->pending ? e->pending == HS_DIGIT_1 && !e->choice : from > 0 && e->text[from] == '.';
+    if (!n || !stop || n + 2 > WORD_KEYS) return false;
+    snprintf(keys, sizeof keys, "%.21s1%c", e->before, key);
+    if (!words_match(keys, 0, word, sizeof word) || letters(word) != n + 2) return false;
+    unsigned capitals = 0;
+    for (int i = n; i--;) {
+        do --from; while (from > 0 && ((unsigned char)e->text[from] & 0xc0) == 0x80);
+        char c = e->text[from];
+        if (c >= 'A' && c <= 'Z') capitals |= 1U << i;
+    }
+    if (from < 0) return false;
+    memmove(e->text + from, e->text + e->cursor, strlen(e->text + e->cursor) + 1);
+    e->cursor = from;
+    e->pending = HS_NONE;
+    strcpy(e->keys, keys);
+    e->capitals = capitals;
+    if (e->mode == UI_UPPER) e->capitals |= 3U << n;
+    e->offer = 0;
+    return true;
+}
+
+static void next_offer(struct ui_editor *e, int way)
+{
+    char word[WORD_SIZE];
+    if (way > 0 && e->offer != SPELL) e->offer = offer(e->keys, e->offer + 1, word) ? e->offer + 1 : SPELL;
+    else if (way > 0) e->offer = 0;
+    else if (e->offer != SPELL) --e->offer; // The one before the first is SPELL
+    else while (offer(e->keys, e->offer + 1, word)) ++e->offer;
+}
+
+// The owner spelled a word, and another key than a letter ends it.
+static void end_spelling(struct ui_editor *e)
+{
+    char word[WORD_SIZE];
+    int n = e->cursor - e->start;
+    if (e->spell && n > 0 && n < WORD_SIZE) {
+        memcpy(word, e->text + e->start, (size_t)n);
+        word[n] = 0;
+        if (e->once && *word >= 'A' && *word <= 'Z') *word += 'a' - 'A';
+        words_learn(word);
+    }
+    e->spell = false;
+}
+
+// False if the key also does what it does without prediction.
+static bool word_key(struct ui_editor *e, enum handset_key key)
+{
+    bool letter = key >= HS_DIGIT_2 && key <= HS_DIGIT_9, held = key >= HS_HOLD_2 && key <= HS_HOLD_9;
+    if (e->spell) {
+        bool goes_on = letter || held || key == HS_HASH || (key == HS_RIGHT && e->pending) ||
+                       ((key == HS_BACK || key == HS_RIGHT_SOFT) && e->cursor + !!e->pending > e->start);
+        if (goes_on) return false;
+        commit(e);
+        end_spelling(e);
+        return key == HS_RIGHT;
+    }
+    if (letter && e->offer == SPELL) {
+        e->once = e->capitals & 1 && !(e->capitals & 2);
+        if (e->once) e->mode = UI_ABC_ONCE;
+        drop_word(e);
+        e->spell = true;
+        e->start = e->cursor;
+        return false;
+    }
+    if (letter) {
+        char digit = (char)('0' + key - HS_DIGIT_0);
+        if (*e->keys || !apostrophe(e, digit)) {
+            commit(e);
+            add_key(e, digit);
+        }
+        *e->before = 0;
+        return true;
+    }
+    *e->before = 0;
+    if (!*e->keys) return false;
+    if (held) {
+        // The press added it to the word.
+        take_key(e);
+        accept(e);
+        return false;
+    }
+    switch (key) {
+    case HS_UP: next_offer(e, -1); return true;
+    case HS_DOWN: next_offer(e, 1); return true;
+    case HS_BACK: case HS_RIGHT_SOFT: take_key(e); return true;
+    case HS_HASH: return false; // For the letters that follow
+    case HS_LEFT_SOFT: return false;
+    case HS_DIGIT_1: {
+        char keys[24];
+        strcpy(keys, e->keys);
+        accept(e);
+        strcpy(e->before, keys);
+        return false;
+    }
+    default:
+        accept(e);
+        return key == HS_RIGHT;
+    }
+}
+
 void ui_editor_open(struct ui_editor *e, char *text, int size)
 {
     *e = (struct ui_editor){ .text = text, .size = size, .cursor = (int)strlen(text), .symbol = -1,
@@ -619,6 +819,7 @@ enum ui_edit ui_editor_key(struct ui_editor *e, enum handset_key key, int64_t no
         else return UI_EDIT_IGNORED;
         return UI_EDIT_CHANGED;
     }
+    if (e->predict && word_key(e, key)) return UI_EDIT_CHANGED;
     if (e->pending && key == e->pending && now < e->due) {
         const char *at = groups[key - HS_DIGIT_0];
         for (int i = 0; i <= e->choice; ++i) at += letter_size(at);
@@ -668,8 +869,12 @@ int64_t ui_editor_due(const struct ui_editor *e) { return e->pending ? e->due : 
 
 bool ui_editor_tick(struct ui_editor *e, int64_t now)
 {
-    if (!e->pending || now < e->due) return false;
+    // At the end of all time the caller wants everything that is in hand.
+    bool word = now == INT64_MAX && (*e->keys || e->spell);
+    if (*e->keys && word) accept(e);
+    if (!e->pending || now < e->due) return word;
     settle(e);
+    if (word) end_spelling(e);
     return true;
 }
 
@@ -677,19 +882,22 @@ bool ui_editor_holds(const struct ui_editor *e) { return !e->digits && e->symbol
 
 void ui_editor_draw(const struct ui_editor *e, int y, int h)
 {
+    enum { LONGEST = WORD_SIZE + 8 }; // What is in hand
     static char shown[1024];
-    char pending[5] = {0};
-    if (e->pending) candidate(e, pending);
+    char pending[WORD_SIZE] = {0};
+    bool word = *e->keys;
+    if (word) word_in_hand(e, pending);
+    else if (e->pending) candidate(e, pending);
     if (*pending == '\n') strcpy(pending, "\u2193");
     int at, n = 0;
     if (e->secret) {
-        for (const char *c = e->text; *c && n < (int)sizeof shown - 8; c += letter_size(c)) shown[n++] = '*';
+        for (const char *c = e->text; *c && n < (int)sizeof shown - LONGEST; c += letter_size(c)) shown[n++] = '*';
         at = 0;
         for (int i = 0; i < e->cursor; i += letter_size(e->text + i)) ++at;
         shown[n] = 0;
     } else {
-        n = snprintf(shown, sizeof shown - 8, "%s", e->text);
-        if (n > (int)sizeof shown - 9) n = (int)sizeof shown - 9;
+        n = snprintf(shown, sizeof shown - LONGEST, "%s", e->text);
+        if (n > (int)sizeof shown - LONGEST - 1) n = (int)sizeof shown - LONGEST - 1;
         at = e->cursor < n ? e->cursor : n;
     }
     int extra = (int)strlen(pending), row = ui_height(UI_BODY);
@@ -716,16 +924,29 @@ void ui_editor_draw(const struct ui_editor *e, int y, int h)
     for (int i = 0; i < at; i += letter_size(shown + i)) ++letter;
     lv_point_t from, to;
     lv_label_get_letter_pos(text, letter, &from);
-    lv_label_get_letter_pos(text, letter + !!extra, &to);
+    lv_label_get_letter_pos(text, letter + (uint32_t)letters(pending), &to);
     int room = h - 12, top = e->multiline ? 6 : (h - row)/2, left = 7;
     if (e->multiline && from.y + row > room) top -= from.y + row - room;
-    if (!e->multiline && from.x > inner - 14) left -= from.x - inner + 14;
+    int end = word ? to.x : from.x;
+    if (!e->multiline && end > inner - 14) left -= end - inner + 14;
     lv_obj_set_pos(text, left, top);
     lv_obj_t *cursor = lv_obj_create(field);
     lv_obj_remove_style_all(cursor);
     lv_obj_set_style_bg_opa(cursor, LV_OPA_COVER, 0);
     lv_obj_set_style_bg_color(cursor, lv_color_hex(look->tones[UI_ACCENT]), 0);
-    if (extra) {
+    if (word) {
+        // A line under the word in hand, in red if nobody knows it.
+        bool known = words_match(e->keys, 0, pending, sizeof pending);
+        int w = to.y == from.y ? to.x - from.x : inner - from.x;
+        lv_obj_t *line = lv_obj_create(field);
+        lv_obj_remove_style_all(line);
+        lv_obj_set_style_bg_opa(line, LV_OPA_COVER, 0);
+        lv_obj_set_style_bg_color(line, lv_color_hex(look->tones[known ? UI_ACCENT : UI_ALERT]), 0);
+        lv_obj_set_pos(line, left + from.x, top + from.y + row - 1);
+        lv_obj_set_size(line, w, 2);
+        lv_obj_set_pos(cursor, left + to.x + 1, top + to.y + 1);
+        lv_obj_set_size(cursor, 2, row - 2);
+    } else if (extra) {
         // Invert the letter in hand: it is not final yet.
         int w = to.y == from.y && to.x > from.x ? to.x - from.x : ui_width(UI_BODY, pending);
         lv_obj_set_pos(cursor, left + from.x - 1, top + from.y);
@@ -750,6 +971,41 @@ void ui_editor_draw(const struct ui_editor *e, int y, int h)
     }
 }
 
+// What the keys can mean. The last one is to spell the word, one Up away. It is
+// always in sight if the word is a guess.
+static void draw_offers(const struct ui_editor *e, int y)
+{
+    enum { PAD = 5 };
+    char word[WORD_SIZE];
+    struct ui_editor one = *e;
+    int count = 0, from = 0, room = UI_W - 2*UI_PAD + 2*PAD, h = ui_height(UI_SMALL);
+    while (offer(e->keys, count, word)) ++count;
+    bool guess = !words_match(e->keys, 0, word, sizeof word) || letters(word) != (int)strlen(e->keys);
+    const char *spell = "Spell it";
+    int last = ui_width(UI_SMALL, spell) + 2*PAD;
+    if (guess) room -= last;
+    int chosen = e->offer == SPELL ? count : e->offer;
+    for (int x = UI_PAD - PAD, i = 0; i <= count; ++i) {
+        one.offer = i;
+        word_in_hand(&one, word);
+        const char *text = i < count ? word : spell;
+        int w = ui_width(UI_SMALL, text) + 2*PAD;
+        if (guess && i == count) x = UI_PAD - PAD + room;
+        // Start again further on until the chosen one fits.
+        else if (x + w > UI_PAD - PAD + room) {
+            if (guess && (chosen == count || i > chosen)) { i = count - 1; continue; }
+            if (i > chosen || i == from) return;
+            fill(0, y - 2, UI_W, h + 4, look->tones[UI_BG]);
+            from = i--;
+            x = UI_PAD - PAD;
+            continue;
+        }
+        if (i == chosen) lv_obj_set_style_radius(fill(x, y - 2, w, h + 4, look->tones[UI_SELECT]), look->radius/2, 0);
+        ui_text(x, y, w, UI_CENTRE, UI_SMALL, i == chosen ? UI_ON_SELECT : i < count ? UI_INK : UI_MUTED, text);
+        x += w;
+    }
+}
+
 void ui_editor_hint(const struct ui_editor *e, int y)
 {
     static const char *const modes[] = { "Abc", "abc", "ABC" };
@@ -758,13 +1014,14 @@ void ui_editor_hint(const struct ui_editor *e, int y)
         ui_text(UI_PAD, y, UI_W - 2*UI_PAD, UI_LEFT, UI_SMALL, UI_ALERT, e->error);
         return;
     }
-    ui_text(UI_W - UI_PAD - 80, y, 80, UI_RIGHT, UI_SMALL, UI_MUTED, e->digits ? "* .+-" : "* .,?!");
+    if (*e->keys) return draw_offers(e, y);
+    ui_text(UI_W - UI_PAD - 140, y, 140, UI_RIGHT, UI_SMALL, UI_MUTED, e->digits ? "* .+-" : e->spell ? "Tap each letter" : "* .,?!");
     if (e->digits) return;
     char text[24];
     snprintf(text, sizeof text, "# %s", modes[e->mode]);
-    ui_text(UI_PAD, y, 60, UI_LEFT, UI_SMALL, UI_MUTED, text);
+    ui_text(UI_PAD, y, 80, UI_LEFT, UI_SMALL, UI_MUTED, text);
     if (e->tight) {
-        ui_text(80, y, UI_W - 160, UI_CENTRE, UI_SMALL, UI_MUTED, "Hold 0-9");
+        if (!e->spell) ui_text(80, y, UI_W - 160, UI_CENTRE, UI_SMALL, UI_MUTED, "Hold 0-9");
         return;
     }
     if (y + 2*ui_height(UI_SMALL) + 8 > UI_BOTTOM) return; // A long text needs the room

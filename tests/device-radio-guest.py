@@ -3,9 +3,12 @@
 computer with two simulated radios. Real: the handset kernel with mac80211,
 openflip-device, our units, rules and network files, systemd, networkd,
 resolved, nftables and wpa_supplicant on both ends. Not real: the radio chip,
-the modem and their firmware. About five minutes.
+the modem and their firmware. About ten minutes.
 
     python3 tests/device-radio-guest.py --kernel DIR [--supplicant FILE]
+
+WPA3 is real on both ends too. That says nothing about the phone's own radio,
+which needs kernel patch 0402 for it.
 
 DIR is the output of scripts/handset-kernel.py. The programs come from
 Ubuntu's ARM archive, checked by apt, into WORK/radio-guest. Root, apt,
@@ -112,6 +115,32 @@ $D set radio flight off
 reach "it comes back" 300 is wifi on
 far_side
 reach "and joins by itself" 300 is wifi online
+
+hub() { pkill hostapd; sleep 1; far hostapd -B "/root/$1.conf" >/dev/null; }
+seen() { $D wifi scan; sleep 2; $D wifi list | grep -qF "$1"; }
+kind() { tr -d '\n\t' < /var/lib/openflip/wifi/networks.conf | grep -q "ssid=\"$1\"[^}]*key_mgmt=$2[^}]*ieee80211w=$3"; }
+hub wpa3
+reach "a hub with WPA3 alone is found" 120 seen "New hub"
+echo "wrong password" | $D wifi join "New hub"
+reach "WPA3 tells a wrong password" 160 is wifi wrong-password
+echo "right password" | $D wifi join "New hub"
+reach "WPA3 brings an address" 160 is wifi online
+reach "and is saved as WPA3" 20 kind "New hub" SAE 2
+hub both
+reach "a hub with WPA3 and WPA2 is found" 120 seen "Both"
+echo "right password" | $D wifi join "Both"
+reach "it is joined" 160 is wifi online
+reach "with WPA3" 20 kind "Both" SAE 2
+hub trap
+reach "a hub whose WPA3 is broken is found" 120 seen "Trap"
+echo "right password" | $D wifi join "Trap"
+reach "it is joined all the same" 200 is wifi online
+reach "with WPA2" 20 kind "Trap" WPA-PSK 0
+for name in "New hub" Both Trap; do $D wifi forget "$name"; sleep 1; done
+hub hostapd
+reach "the first network is back" 120 found
+$D wifi join "$NAME" </dev/null
+reach "and joined without asking" 160 is wifi online
 
 ip netns add net
 ip link add wwan0 type veth peer name net0 netns net
@@ -280,6 +309,23 @@ wpa_key_mgmt=WPA-PSK
 rsn_pairwise=CCMP
 wpa_passphrase=right password
 """)
+    # "Trap" says WPA3 with another password than its WPA2, as a hub with a fault would.
+    for name, ssid, keys, more in (("wpa3", "New hub", "SAE", "ieee80211w=2\nsae_password=right password\n"),
+                                   ("both", "Both", "WPA-PSK SAE", "ieee80211w=1\nwpa_passphrase=right password\n"),
+                                   ("trap", "Trap", "WPA-PSK SAE", "ieee80211w=1\nwpa_passphrase=right password\n"
+                                                                   "sae_password=something else\n")):
+        (home / f"{name}.conf").write_text(f"""interface=wlan1
+driver=nl80211
+ssid={ssid}
+hw_mode=g
+channel=6
+ieee80211n=1
+wpa=2
+wpa_key_mgmt={keys}
+rsn_pairwise=CCMP
+sae_pwe=2
+sae_require_mfp=1
+{more}""")
     (home / "station.conf").write_text('network={\n ssid=P"Phone\'s own"\n psk="phone password"\n}\n')
     image = top / "root.ext4"
     image.unlink(missing_ok=True)
