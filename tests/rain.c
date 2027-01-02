@@ -8,12 +8,11 @@
 // The columns and rows that a time takes up.
 static void box(const char *time, int at[4])
 {
-    strcpy(rain_time, time);
     at[0] = at[2] = COLS;
     at[1] = at[3] = -1;
     for (int col = 0; col < COLS; ++col)
         for (int y = -3; y < ROWS; ++y) {
-            if (!in_clock(col, y)) continue;
+            if (!in_clock(time, col, y)) continue;
             if (col < at[0]) at[0] = col;
             if (col > at[1]) at[1] = col;
             if (y < at[2]) at[2] = y;
@@ -30,13 +29,71 @@ static void middle(const char *time, int wide)
     assert(at[2] >= 0 && at[3] < DIGIT_H);
 }
 
-static void step(int top)
+static void step(void)
 {
-    for (int col = 0; col < COLS; ++col) {
-        run_down(col);
-        run_stream(col, top);
-    }
+    for (int col = 0; col < COLS; ++col) run_down(col);
     ++rain_step;
+}
+
+static bool head_at(int col, int row)
+{
+    for (int k = 0; k < STRIPS; ++k) if (strips[col][k].length && strips[col][k].head == row) return true;
+    return false;
+}
+
+// How much of a number is lit, in percent
+static int lit_part(const char *time, int first, int top)
+{
+    int there = 0, bright = 0;
+    for (int col = first; col < first + DIGIT_W; ++col)
+        for (int y = 0; y < DIGIT_H; ++y) {
+            if (!in_clock(time, col, y)) continue;
+            ++there;
+            bright += cells[col][y + top].charge > BRIGHTEST / 2;
+        }
+    return bright * 100 / there;
+}
+
+static const int first[] = {2, 10, 22, 30}; // Columns of the numbers
+
+// Shortly before `next` the numbers that change drop off. Then the rain writes the new ones.
+static void change(const char *next, int top)
+{
+    char old[6];
+    strcpy(old, rain_time);
+    strcpy(rain_next, next);
+    bool all = strlen(old) != strlen(next);
+    clear_numbers(top);
+    int falling = 0;
+    for (int i = 0; i < AHEAD; ++i) {
+        clear_numbers(top); // Once is enough
+        step();
+        for (int col = 0; col < COLS; ++col) for (int y = 0; y < DIGIT_H; ++y) falling += drops[col][y].light > 0 && drops[col][y].speed > 0;
+    }
+    assert(falling > 200);
+    int kept = 0;
+    for (int col = 0; col < COLS; ++col)
+        for (int y = 0; y < DIGIT_H; ++y) {
+            assert(drops[col][y].light <= 0); // All of it is gone in time,
+            if (!in_clock(old, col, y)) continue;
+            int n = -1;
+            for (int k = 0; k < COUNT(first); ++k) if (col >= first[k] && col < first[k] + DIGIT_W) n = k;
+            bool changes = all || (n >= 0 && old[n + (n > 1)] != next[n + (n > 1)]);
+            if (changes) assert(!cells[col][y + top].charge && cells[col][y + top].place != INSIDE);
+            else assert(cells[col][y + top].place == INSIDE), kept += cells[col][y + top].charge > 0; // and the rest stays.
+        }
+    assert(all ? !kept : kept > 60);
+    strcpy(rain_time, next);
+    place_time(next, top);
+    static bool wrote[COLS][ROWS];
+    memset(wrote, 0, sizeof wrote);
+    for (int i = 0; i < 2000 / RAIN_MS; ++i) {
+        step();
+        for (int col = 0; col < COLS; ++col)
+            for (int row = 0; row < ROWS; ++row) wrote[col][row] |= cells[col][row].charge > 0;
+    }
+    for (int col = 0; col < COLS; ++col)
+        for (int row = 0; row < ROWS; ++row) assert(!in_clock(next, col, row - top) || wrote[col][row]);
 }
 
 int main(void)
@@ -48,15 +105,15 @@ int main(void)
 
     strcpy(rain_time, "04:58");
     begin_rain(TOP);
-    static const int first[] = {2, 10, 22, 30}; // Columns of the numbers
-    static int dark[COLS][ROWS], went[COLS][ROWS], waited[COLS];
-    int lit = 0, all = 0, longest = 0, fewest = 100, shortest_wait = ROWS, longest_wait = 0;
+    for (int n = 0; n < COUNT(first); ++n) assert(lit_part("04:58", first[n], TOP) >= 50); // There at once
+    static int dark[COLS][ROWS], went[COLS][ROWS], waited[COLS], passed[COLS][ROWS];
+    int lit = 0, all = 0, longest = 0, fewest = 100, shortest_wait = ROWS, longest_wait = 0, crossed = 0, changed = 0;
     for (int i = 0; i < 9000; ++i) {
         static struct strip before[COLS][STRIPS];
         static struct cell was[COLS][ROWS];
         memcpy(before, strips, sizeof before);
         memcpy(was, cells, sizeof was);
-        step(TOP);
+        step();
         for (int col = 0; col < COLS; ++col) {
             ++waited[col];
             for (int k = 0; k < STRIPS; ++k) {
@@ -74,15 +131,22 @@ int main(void)
                 const struct cell *c = &cells[col][row], *old = &was[col][row];
                 int glow, shown = shine(col, row, &glow);
                 assert(shown >= 0 && shown < HEAD + SWELL);
-                if (!in_clock(col, row - TOP)) {
+                // Only a head changes a letter, and not often.
+                bool head = head_at(col, row);
+                crossed += head;
+                changed += c->sign != old->sign;
+                assert(head || c->sign == old->sign);
+                if (!in_clock("04:58", col, row - TOP)) {
                     assert(!c->charge && c->place != INSIDE);
                     continue;
                 }
                 assert(c->place == INSIDE);
-                // It goes out little by little. Only a passing light brings it back.
+                // Only a head lights it. It stays so for three seconds and goes out little by little.
                 int fall = old->charge - c->charge, own = own_light(c);
-                bool passed = c->charge >= 270;
-                assert(passed || (fall >= 0 && fall <= (old->charge > own ? (old->charge - own) * 3/8 + 1 : OUT)));
+                passed[col][row] = head ? 0 : passed[col][row] + 1;
+                if (head) assert(c->charge == FLASH);
+                else if (passed[col][row] <= STAY && i > STAY) assert(c->charge >= own && fall >= 0);
+                else if (i > STAY) assert(fall == (old->charge < OUT ? old->charge : OUT));
                 bool bright = c->charge > BRIGHTEST / 2;
                 if (bright && i > 30) went[col][row] += dark[col][row] > 0;
                 dark[col][row] = bright ? 0 : dark[col][row] + 1;
@@ -91,15 +155,9 @@ int main(void)
                 ++all;
             }
         }
-        if (i < 30) continue; // The light writes the time first.
         for (int n = 0; n < COUNT(first); ++n) {
-            int there = 0, bright = 0;
-            for (int col = first[n]; col < first[n] + DIGIT_W; ++col)
-                for (int row = 0; row < ROWS; ++row) {
-                    there += cells[col][row].place == INSIDE;
-                    bright += cells[col][row].charge > BRIGHTEST / 2;
-                }
-            if (bright * 100 / there < fewest) fewest = bright * 100 / there;
+            int part = lit_part("04:58", first[n], TOP);
+            if (part < fewest) fewest = part;
         }
     }
     int comes = 9000;
@@ -108,21 +166,19 @@ int main(void)
             if (cells[col][row].place == INSIDE && went[col][row] < comes) comes = went[col][row];
     printf("lit %d%%, each number at least %d%%; a letter out for %d ms at most, and back %d times or more in ten minutes; "
            "a strip every %d to %d ms\n", lit * 100 / all, fewest, longest * RAIN_MS, comes, shortest_wait * RAIN_MS, longest_wait * RAIN_MS);
+    printf("%d%% of the letters change behind a head\n", changed * 100 / crossed);
+    assert(changed * CHANGES < crossed * 11 / 10 && changed * CHANGES > crossed * 8 / 10);
+    fflush(stdout);
     assert(lit * 100 / all >= 85 && lit * 100 / all <= 97 && fewest >= 50); // Parts are gone, but it can be read.
     assert(longest * RAIN_MS < 6000 && comes >= 10);
     assert(longest_wait > 6 * shortest_wait); // It never falls evenly
 
-    // The old minute goes out and the new one is written, both in two seconds.
-    strcpy(rain_time, "04:59");
-    place_time(TOP);
-    static bool wrote[COLS][ROWS];
-    for (int i = 0; i < 30; ++i) {
-        step(TOP);
-        for (int col = 0; col < COLS; ++col)
-            for (int row = 0; row < ROWS; ++row) wrote[col][row] |= cells[col][row].charge > 0;
-    }
-    for (int col = 0; col < COLS; ++col)
-        for (int row = 0; row < ROWS; ++row) assert(in_clock(col, row - TOP) ? wrote[col][row] : !cells[col][row].charge);
+    change("04:59", TOP);
+    change("05:00", TOP);
+    change("9:59", TOP); // Another width, so all of it goes
+    change("10:00", TOP);
+    *rain_next = 0;
+    strcpy(rain_time, "04:58");
 
     static uint16_t frame[240 * 320];
     for (uint32_t now = 0; now < 20000; now += RAIN_MS) rain(frame, now, false);

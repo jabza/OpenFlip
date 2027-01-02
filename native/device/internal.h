@@ -41,6 +41,7 @@ int64_t tunnel_handshake(const char *interface); /* Unix seconds of the last one
 int tunnel_endpoint(const char *interface, const uint8_t key[32], int family, const void *address, uint16_t port);
 
 void battery_refresh(struct device *);
+unsigned battery_next_look(void);                /* seconds a phone asleep may go without one, 0: for ever */
 void storage_refresh(struct device *);
 void lights_refresh(struct device *);           /* a LED, backlight or vibrator came or went */
 void lights_stop(struct device *);

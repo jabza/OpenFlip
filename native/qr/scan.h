@@ -66,26 +66,11 @@ static inline void scan_step(struct scanner *s, void (*wifi)(void *to, const voi
     scan_clear(&result, sizeof result);
 }
 
-// Centre crop the camera's view directly into the current RGB565 framebuffer.
-// Decode at camera resolution. No image files.
+// The camera's view straight into the current RGB565 frame, as wide as the screen
+// and between its bars, as in the Camera tool. No image files.
 static inline void scan_preview(const struct scanner *s, uint16_t *pixels)
 {
-    if (!s->camera) return;
-    unsigned w, h;
-    const uint16_t *color = qr_camera_view(s->camera, &w, &h);
-    const uint8_t *src = color ? NULL : qr_camera_preview(s->camera, &w, &h);
-    if ((!color && !src) || !w || !h) return;
-    unsigned size = w < h ? w : h;
-    for (unsigned y = 0; y < 208; y++) {
-        unsigned row = ((h - size) / 2 + size * y / 208) * w;
-        for (unsigned x = 0; x < 208; x++) {
-            unsigned i = row + (w - size) / 2 + size * x / 208, v = color ? 0 : src[i];
-            unsigned a = x < 104 ? x : 207 - x, b = y < 104 ? y : 207 - y;
-            bool corner = (a < 3 && b < 21) || (b < 3 && a < 21);
-            pixels[(y + 51) * 240 + 16 + x] = corner ? 0x37e9 : color ? color[i] :
-                ((v >> 3) << 11) | ((v >> 2) << 5) | (v >> 3);
-        }
-    }
+    qr_camera_color(s->camera, pixels + 28 * 240, 240, 260);
 }
 
 void scan_content(const struct scanner *s, bool setup);

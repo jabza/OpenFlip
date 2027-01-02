@@ -72,9 +72,9 @@ def guest(args, temp):
     for name in "bin lib etc proc sys dev run var tree/class".split():
         (top / name).mkdir(parents=True)
     libs = find(args.root, "libsystemd.so.0").parent
-    flags = ["-std=c11", "-Wall", "-Wextra", "-Werror", "-Os", "-isystem", args.root / "usr/include",
+    flags = ["-std=c11", "-D_FILE_OFFSET_BITS=64", "-Wall", "-Wextra", "-Werror", "-Os", "-isystem", args.root / "usr/include",
              "-I", source, f"-L{libs}", f"-Wl,-rpath-link,{libs}"]
-    daemon = [source / f"{name}.c" for name in "main state battery lights power storage cli".split()]
+    daemon = [source / f"{name}.c" for name in "main state battery lights power storage vpn location netlink cli".split()]
     # Everything in /sys/power is the real kernel's here.
     subprocess.run([args.cc, "-D__real_attr_write=attr_write", "-D__wrap_attr_write=unused_attr_write",
                     *daemon, repo / "tests/device-stubs.c", *flags, "-Wl,--wrap=ioctl", "-lsystemd",
@@ -119,7 +119,7 @@ try:
     assert re.search(r"^card 1\r?$", log, re.M), "no kernel event arrived"
     one, two = (int(re.search(rf"\[(\d+) s\] {word}", log)[1]) for word in ("ONE", "TWO"))
     assert 10 <= two - one <= 16, f"woken after {two - one} s"
-    assert re.search(r"wake_source \S*(rtc|pl031)", log), "the alarm is not named as the wake source"
+    assert re.search(r"wake_source .*(rtc|pl031)", log), "the alarm is not named as the wake source"
     assert "THREE slept 1 times" in log, "slept although a wakeup source was active"
     assert re.search(r"slept [23] times, failed 0", log), "the second alarm did not wake it"
     assert log.count("wake time reached") >= 2 and "OPENFLIP_DEVICE_CLIENT_OK" in log

@@ -1,8 +1,26 @@
 # Sound on the TA-1168
 
-**Built, and run against an emulated DSP. Untested on the phone.** Nobody has
-heard a sound from it yet. The gains below are careful guesses until somebody
-measures them.
+**The loudspeaker and the microphone work on the phone** (2 January 2027, a RAM
+test without a SIM card), and the earpiece plays. Headphones and calls ran only
+against an emulated DSP. The gains below are careful guesses until somebody measures them.
+
+The phone's own microphone heard this from the loudspeaker, with the phone open on a
+table, in thousandths of full. The tone was 12 dB below full.
+
+| Tone | Heard | Twice and three times it |
+| --- | --- | --- |
+| 300 Hz | 1.6 | 0.1 and 0.1 |
+| 600 Hz | 7.9 | 0.1 and 0.2 |
+| 1 kHz, media at 30, 60 and 100 % | 3.7, 11.6 and 52.4 | up to 0.5 and 1.5 |
+| 1 kHz, ring at 80 % | 22.2 | 0.1 and 0.7 |
+| 2 kHz | 19.2 | 0.0 and 1.0 |
+| 4 kHz | 36.9 | 0.1 and 0.4 |
+| 8 kHz | 22.9 | 0.5 |
+
+So the loudest setting adds 3 % of its own. The earpiece is made for an ear and far
+fainter here: as loud as the loudest call the microphone heard 3.0 of 2 kHz, and 0.4 of
+1 and 3 kHz, where the room had nothing. Whether that is loud enough at the ear, somebody
+has to hear.
 
 ## How sound reaches the ear
 
