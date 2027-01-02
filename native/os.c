@@ -225,6 +225,11 @@ bool os_typing(const struct phone *s)
     return s->page == HOME || (s->page == APP && s->app[0]->typing && s->app[0]->typing());
 }
 
+bool os_bright(const struct phone *s, int64_t now)
+{
+    return s->page == APP && !s->closed && !s->locked && !os_urgent(s) && s->app[0]->bright && s->app[0]->bright(now);
+}
+
 static bool lid(struct phone *s, bool closed, int64_t now)
 {
     static const int minutes[] = { 0, 1, 5, 15 };

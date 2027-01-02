@@ -197,6 +197,21 @@ static void draw_document(const struct document *d, struct media_part *at, uint1
     lv_obj_delete(canvas);
 }
 
+// Looks like the code of a ticket, with the rings in its middle. It says nothing.
+static void draw_code(const struct media_part *at, uint16_t *out)
+{
+    enum { SIDE = 57, EACH = 4 };
+    int left = (at->w - SIDE * EACH) / 2, top = (at->h - SIDE * EACH) / 2;
+    for (int y = 0; y < at->h; ++y)
+        for (int x = 0; x < at->w; ++x) {
+            int u = (x - left + EACH) / EACH - 1, v = (y - top + EACH) / EACH - 1;
+            bool inside = u >= 0 && v >= 0 && u < SIDE && v < SIDE;
+            int a = abs(u - SIDE / 2), b = abs(v - SIDE / 2), ring = a > b ? a : b;
+            unsigned mixed = ((unsigned)(v * SIDE + u + at->page * 7919) * 2654435761u) >> 13;
+            out[y * at->w + x] = inside && (ring < 7 ? ring % 2 == 0 : (mixed ^ mixed >> 7) & 1) ? 0 : 0xFFFF;
+        }
+}
+
 // --- what was asked for ---
 
 static struct media_part want;
@@ -224,6 +239,16 @@ static void look(void)
             snprintf(words + n, sizeof words - n, "%s%s", new ? "\n\n" : i ? " " : "", d->lines[i].text);
         }
         view.text = words;
+        return;
+    }
+    if (want.code) {
+        view.coded = d == &documents[0];
+        if (!view.coded) return;
+        front = !front;
+        draw_code(&want, screens[front]);
+        view.width = want.w;
+        view.height = want.h;
+        view.pixels = screens[front];
         return;
     }
     int n = number_of(want.path), w = 240, h = PAGE_H;

@@ -16,7 +16,8 @@ enum media_what {
     MEDIA_HELLO,     // The first one. The descriptor beside it is the shared memory
     MEDIA_LOOK,      // Draw a part of a page
     MEDIA_TEXT,      // The words of a page as UTF-8
-    MEDIA_THUMB_OF   // The middle of a picture, w by h. Always with its file
+    MEDIA_THUMB_OF,  // The middle of a picture, w by h. Always with its file
+    MEDIA_CODE       // The square code on a page, as of a train ticket, alone on white and as large as it gets
 };
 struct media_ask {
     uint32_t number;
@@ -27,7 +28,7 @@ struct media_ask {
     int32_t x, y, w, h;      // The part, in pixels of the page at this zoom
     char password[MEDIA_PASSWORD];
 };
-// A descriptor beside any of the last three is a new file, and the old one is closed.
+// A descriptor beside any of the last four is a new file, and the old one is closed.
 
 enum media_result { MEDIA_OK, MEDIA_LOCKED, MEDIA_BROKEN, MEDIA_TOO_LARGE, MEDIA_STOPPED };
 struct media_answer {
@@ -38,5 +39,5 @@ struct media_answer {
     int32_t width, height;   // All of the page at this zoom
     int32_t x, y;            // Where the part begins. Moved if it was outside
     int32_t w, h;            // What was drawn, in rows of w pixels
-    int32_t text;            // Bytes, without a zero
+    int32_t text;            // Bytes, without a zero. For a code its fields a side, 0 if there is none
 };

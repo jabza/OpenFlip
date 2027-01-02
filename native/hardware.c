@@ -22,10 +22,20 @@ void hardware_setting(enum setting id, int value)
     else if (id == SET_media_volume) device_volume(os_device, DEVICE_MEDIA, value);
 }
 
+static bool bright;
+
+void hardware_bright(bool on)
+{
+    if (on == bright) return;
+    bright = on;
+    device_brightness(os_device, on ? 14 : setting(SET_brightness));
+}
+
 static void tell_all(void)
 {
     static const enum setting ours[] = { SET_brightness, SET_keypad_light, SET_media_volume };
     for (size_t i = 0; i < sizeof ours / sizeof *ours; ++i) hardware_setting(ours[i], setting(ours[i]));
+    bright = false;
     device_volume(os_device, DEVICE_RING, 100); // The player scales each tone itself
 }
 

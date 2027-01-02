@@ -22,5 +22,6 @@ bool place_get(struct position *out);
 
 bool hardware_tick(int64_t now);         // True if something changed
 void hardware_setting(enum setting id, int value); // Brightness and sound, from the settings' listener
+void hardware_bright(bool on);            // Full light for now, whatever the setting
 bool hardware_empty(void);               // The phone is about to turn itself off
 void hardware_empty_draw(void);

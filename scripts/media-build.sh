@@ -69,7 +69,7 @@ if [[ ! -f $out/libraries.key || $(< "$out/libraries.key") != "$key" ]]; then
     echo "$key" > "$out/libraries.key"
 fi
 "$cc" -std=c11 -D_FILE_OFFSET_BITS=64 -Wall -Wextra -Werror "${flags[@]}" -I"$out/include" -I"$here/native" \
-    "$here/native/media/"{host,check}.c "$out/libmupdf.a" "$out/libmupdf-third.a" "$out/libwebp.a" -Wl,--gc-sections -lm -o "$out/openflip-media.new"
+    "$here/native/media/"{host,check,code}.c "$out/libmupdf.a" "$out/libmupdf-third.a" "$out/libwebp.a" -Wl,--gc-sections -lm -o "$out/openflip-media.new"
 if [[ " ${flags[*]} " != *" -g "* ]]; then "$("$cc" -print-prog-name=strip)" "$out/openflip-media.new"; fi
 mv "$out/openflip-media.new" "$out/openflip-media"
 echo "OPENFLIP_MEDIA_BUILD_OK $(stat -c %s "$out/openflip-media")"

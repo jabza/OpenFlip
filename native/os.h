@@ -91,6 +91,7 @@ void os_wake(struct phone *s);    // Locks if there is a PIN. Call once after th
 void os_hang_up(struct phone *s);
 void os_leave_apps(struct phone *s);
 bool os_typing(const struct phone *s); // Report a held digit as HS_HOLD_n
+bool os_bright(const struct phone *s, int64_t now); // An app wants full light
 
 // Draws into ui_frame(). The Matrix moves only on Home and on the cover.
 void os_draw(const struct phone *s, int64_t now);

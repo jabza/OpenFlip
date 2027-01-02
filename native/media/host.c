@@ -5,6 +5,7 @@
 // lets it do little more than read, calculate and answer. See docs/media.md.
 #define _GNU_SOURCE
 #include "check.h"
+#include "code.h"
 #include "link.h"
 #include <errno.h>
 #include <limits.h>
@@ -386,6 +387,65 @@ static void look(const struct media_ask *q, uint16_t *out, struct media_answer *
     draw_part(fz_make_irect(a->x, a->y, a->x + a->w, a->y + a->h), to, kind == PICTURE ? picture : NULL, out);
 }
 
+// --- the code on a page ---
+
+static fz_pixmap *draw_grey(fz_irect part, fz_matrix to)
+{
+    fz_pixmap *pixels = fz_new_pixmap_with_bbox(ctx, fz_device_gray(ctx), part, NULL, 0);
+    fz_device *device = NULL;
+    fz_var(device);
+    fz_try(ctx) {
+        fz_clear_pixmap_with_value(ctx, pixels, 255);
+        device = fz_new_draw_device(ctx, fz_identity, pixels);
+        fz_run_display_list(ctx, page_list, device, to, fz_rect_from_irect(part), &cookie);
+        fz_close_device(ctx, device);
+    }
+    fz_always(ctx) fz_drop_device(ctx, device);
+    fz_catch(ctx) {
+        fz_drop_pixmap(ctx, pixels);
+        fz_rethrow(ctx);
+    }
+    return pixels;
+}
+
+// Every field gets the same number of pixels, which a scanner reads better than a smooth picture.
+static void draw_code(const uint8_t *fields, int side, const struct media_ask *q, uint16_t *out)
+{
+    int room = q->w < q->h ? q->w : q->h, each = room / (side + 2 * code_edge(fields, side));
+    if (each < 1) each = 1;
+    int left = (q->w - side * each) / 2, top = (q->h - side * each) / 2;
+    for (int y = 0; y < q->h; ++y)
+        for (int x = 0; x < q->w; ++x) {
+            bool inside = x >= left && y >= top && x < left + side * each && y < top + side * each;
+            out[y * q->w + x] = inside && fields[(y - top) / each * side + (x - left) / each] ? 0 : 0xFFFF;
+        }
+}
+
+static void find_code(const struct media_ask *q, uint16_t *out, struct media_answer *a)
+{
+    static uint8_t fields[CODE_MOST * CODE_MOST];
+    struct code_box found[CODE_TRIES];
+    if (kind != DOCUMENT) return;
+    read_page(q->page);
+    if (cookie.abort) return;
+    float scale = CODE_PAGE / (page_part.x1 - page_part.x0), high = (page_part.y1 - page_part.y0) * scale;
+    fz_matrix to = fz_concat(fz_translate(-page_part.x0, -page_part.y0), fz_scale(scale, scale));
+    fz_pixmap *pixels = draw_grey(fz_make_irect(0, 0, CODE_PAGE, clamp((int)high, 1, CODE_PAGE * 4)), to);
+    int count = cookie.abort ? 0 : code_find(pixels->samples, pixels->w, pixels->h, found);
+    fz_drop_pixmap(ctx, pixels);
+    for (int i = 0; i < count && !a->text && !cookie.abort; ++i) {
+        float side = (float)(found[i].x1 - found[i].x0), edge = side * 0.04f, closer = CODE_CLOSE / (side + 2 * edge);
+        fz_matrix near = fz_concat(to, fz_concat(fz_translate(edge - (float)found[i].x0, edge - (float)found[i].y0), fz_scale(closer, closer)));
+        pixels = draw_grey(fz_make_irect(0, 0, CODE_CLOSE, CODE_CLOSE), near);
+        a->text = cookie.abort ? 0 : code_read(pixels->samples, CODE_CLOSE, fields);
+        fz_drop_pixmap(ctx, pixels);
+    }
+    if (!a->text) return;
+    draw_code(fields, a->text, q, out);
+    a->w = a->width = q->w;
+    a->h = a->height = q->h;
+}
+
 // --- the words of a page ---
 
 struct words { char *out; int size, used; };
@@ -600,6 +660,7 @@ static void answer(const struct media_ask *q, bool fresh)
                 a.pages = kind == PICTURE ? 1 : fz_count_pages(ctx, document);
                 if (q->page >= a.pages) a.result = MEDIA_BROKEN;
                 else if (q->what == MEDIA_LOOK) look(q, (uint16_t *)(void *)out, &a);
+                else if (q->what == MEDIA_CODE) find_code(q, (uint16_t *)(void *)out, &a);
                 else words(q, (char *)out, &a);
             }
         }
@@ -616,7 +677,7 @@ static bool sound(const struct media_ask *q)
 {
     bool size = q->w > 0 && q->h > 0 && q->w <= 320 && q->h <= 320 && q->w * q->h * 2 <= MEDIA_SLOT;
     return q->slot < MEDIA_SLOTS && q->page >= 0 && q->zoom && q->zoom <= 16 && !q->password[MEDIA_PASSWORD - 1] &&
-        (q->what == MEDIA_TEXT || ((q->what == MEDIA_LOOK || q->what == MEDIA_THUMB_OF) && size));
+        (q->what == MEDIA_TEXT || ((q->what == MEDIA_LOOK || q->what == MEDIA_THUMB_OF || q->what == MEDIA_CODE) && size));
 }
 
 // The next question, and a descriptor if there is one beside it
