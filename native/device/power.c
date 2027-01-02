@@ -182,6 +182,9 @@ static int configured(struct device *d, const char *path, const char *name, void
 {
     (void)name; (void)data;
     char file[600], text[32];
+    /* The state stays as it was when the phone's own side is taken off a cable. */
+    snprintf(file, sizeof file, "%s/function", path);
+    if (!attr_read(d, file, text, sizeof text) && !*text) return 0;
     snprintf(file, sizeof file, "%s/state", path);
     return !attr_read(d, file, text, sizeof text) && !strcmp(text, "configured");
 }

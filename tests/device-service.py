@@ -152,6 +152,7 @@ class DeviceTest(unittest.TestCase):
             "class/input/event3/device/capabilities/ff": "1 0 0",
             "class/input/event3/device/name": "pm8xxx_vib_ffmemless",
             "class/rtc/rtc0/wakealarm": "", "class/udc/ci_hdrc.0/state": "not attached",
+            "class/udc/ci_hdrc.0/function": "openflip",
             "bus/mmc/devices/mmc0:0001/type": "MMC",
             "power/state": "freeze mem", "power/wakeup_count": 7, "power/pm_wakeup_irq": 57,
             "kernel/irq/57/actions": "gpio-keys",
@@ -472,6 +473,15 @@ class Sleep(DeviceTest):
         phone.spin(seconds=0.5)
         self.assertEqual(self.log().count("kernel: sleep"), count)
         self.put("class/udc/ci_hdrc.0/state", "not attached")
+        self.logged(phone, "kernel: sleep", count + 1)
+        # The phone's side goes, the cable stays, and so does the old state.
+        self.put("class/udc/ci_hdrc.0/state", "configured")
+        self.uevent("power_supply")
+        phone.spin(seconds=0.3)
+        self.assertEqual(self.status()["awake_for"], "USB data")
+        count = self.log().count("kernel: sleep")
+        self.put("class/udc/ci_hdrc.0/function", "")
+        self.uevent("udc")
         self.logged(phone, "kernel: sleep", count + 1)
 
     def test_lid_keeps_keypad_from_waking(self):

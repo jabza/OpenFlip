@@ -123,8 +123,8 @@ network_part() {
 hotspot_part() {
     $D set radio hotspot on > /dev/null 2>&1 || { fail hotspot "refused"; return; }
     from=$(up); until_ok 40 is hotspot on; ok=$? took=$(since "$from")
-    [ $ok = 0 ] && iw dev wlan0 info 2> /dev/null | grep -q 'type AP' && ip addr show dev wlan0 | grep -q 192.168.72. && nft list tables | grep -q hotspot
-    judge $? hotspot "state $(state hotspot) after $took, $(iw dev wlan0 info 2> /dev/null | grep -o 'type .*\|channel [0-9]*' | tr '\n' ' ')"
+    [ $ok = 0 ] && iw dev ap0 info 2> /dev/null | grep -q 'type AP' && ip addr show dev ap0 | grep -q 192.168.72. && nft list tables | grep -q hotspot
+    judge $? hotspot "state $(state hotspot) after $took, $(iw dev ap0 info 2> /dev/null | grep -o 'type .*\|channel [0-9]*' | tr '\n' ' ')"
     from=$(up); $D set radio hotspot off > /dev/null; until_ok 45 online; judge $? wifi-after-hotspot "online after $(since "$from")"
 }
 

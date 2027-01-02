@@ -304,7 +304,7 @@ static int uevents(sd_event_source *source, int fd, uint32_t events, void *data)
 {
     (void)source; (void)events;
     struct device *d = data;
-    bool battery = false, lights = false, storage = false;
+    bool battery = false, lights = false, storage = false, usb = false;
     char text[8192];
     for (;;) {
         struct sockaddr_nl from = {0};
@@ -328,12 +328,13 @@ static int uevents(sd_event_source *source, int fd, uint32_t events, void *data)
         if (!strcmp(subsystem, "power_supply")) battery = true;
         /* A change of these is our own writing. */
         else if (!strcmp(subsystem, "leds") || !strcmp(subsystem, "backlight")) lights |= !change;
+        else if (!strcmp(subsystem, "udc")) usb = true;     /* somebody took the phone off the cable */
         else if (!strcmp(subsystem, "mmc") || !strcmp(subsystem, "block")) storage = true;
     }
     if (battery) battery_refresh(d);
     if (lights) lights_refresh(d);
     if (storage) storage_refresh(d);
-    if (battery || lights) power_check(d);
+    if (battery || lights || usb) power_check(d);
     return 0;
 }
 

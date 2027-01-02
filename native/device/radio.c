@@ -30,9 +30,6 @@
 #define BEARER MM ".Bearer"
 #define NETWORK "org.freedesktop.network1"
 
-#ifndef NETWORK_DIR
-#define NETWORK_DIR "/run/systemd/network"
-#endif
 #define SECOND (UINT64_C(1000000) / hurry) /* the tests run faster */
 
 static const char *const names[DEVICE_RADIOS] = {"wifi", "bluetooth", "cellular", "flight", "hotspot"};
@@ -331,7 +328,7 @@ static bool write_network(const char *interface, const struct address *v4, const
 {
     if (!*interface || strlen(interface) > 15 ||
         interface[strspn(interface, "abcdefghijklmnopqrstuvwxyz0123456789_")]) return false;
-    mkdir(NETWORK_DIR, 0755);
+    public_dir(NETWORK_DIR);
     FILE *f = fopen(MOBILE_FILE ".new", "we");
     if (!f) return false;
     unsigned mtu = v4->mtu ? v4->mtu : v6->mtu;
@@ -341,7 +338,7 @@ static bool write_network(const char *interface, const struct address *v4, const
     bool four = print_address(f, v4, 32), six = print_address(f, v6, 128);
     if (four) fputs("[Route]\nDestination=0.0.0.0/0\nScope=link\nMetric=2000\n", f);
     if (six) fputs("[Route]\nDestination=::/0\nMetric=2000\n", f);
-    bool ok = (four || six) && !ferror(f);
+    bool ok = (four || six) && !ferror(f) && !fchmod(fileno(f), 0644);
     if (fclose(f) || !ok || rename(MOBILE_FILE ".new", MOBILE_FILE)) {
         unlink(MOBILE_FILE ".new");
         return false;
