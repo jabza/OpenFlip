@@ -7,7 +7,8 @@ shell and `openflip-phone` ask it over D-Bus and open no device file of their
 own. If it crashes, systemd starts it again within a second. Clients read
 "unknown" in between.
 
-**Untested on the phone.** The checks below ran on a PC and in QEMU.
+The checks below ran on a PC and in QEMU. [What works](hardware.md) says which parts
+somebody has seen on the phone.
 
 | Part | Where |
 | --- | --- |

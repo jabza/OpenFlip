@@ -280,6 +280,8 @@ def stage(args, version, build):
     overlay(HANDSET / 'rootfs', root)
     if args.test:
         overlay(HANDSET / 'rootfs-test', root)
+        run(args.packages / 'host/bin/arm-linux-gcc', '-std=c11', '-O2', '-static', '-s', ROOT / 'native/probe/speed.c',
+            '-o', root / 'usr/bin/openflip-speed')
         if args.modem:
             (root / 'usr/lib/systemd/system-preset/10-openflip-test.preset').unlink()
     if args.web:

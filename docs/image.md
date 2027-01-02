@@ -12,7 +12,8 @@ The result in `$WORK/handset/set` is what
 [`release-bundle.py`](../scripts/release-bundle.py) signs. It names the commit it
 was built from, so it refuses files that aren't committed.
 
-**Starts in QEMU, not on the phone yet.** See [what is tested](#what-is-tested).
+**Starts in QEMU, and from RAM on the phone.** Nobody has installed it yet. See
+[what is tested](#what-is-tested) and [what works on the phone](hardware.md).
 
 ## What goes in
 
