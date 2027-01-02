@@ -47,7 +47,7 @@ const { chromium } = require('playwright');
   assert.equal(await press('5'), cover, 'The keypad is inside the closed phone');
   assert.equal(await press('f'), tools);
 
-  // The envelope key opens Messages.
+  // The envelope key opens Notices.
   await press('Escape');
   const before = await screen();
   assert.notEqual(await press('s'), before);

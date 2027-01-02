@@ -45,7 +45,7 @@ static const char page[] =
 enum { STEPS = 40, HELD_MS = 6000, QUIET_MS = 300, LOST_MS = 5000, START_MS = 30000 };
 
 static uint16_t picture[WEB_PIXELS];
-static int pictures, link_fd, height;
+static int pictures, link_fd, height, file;
 
 static double now(void)
 {
@@ -128,7 +128,7 @@ static bool next(double wait)
         double left = end - now();
         struct pollfd peer = { .fd = link_fd, .events = POLLIN };
         if (left <= 0 || poll(&peer, 1, (int)left + 1) <= 0) { if (left <= 0) return false; continue; }
-        switch (web_receive(link_fd, picture, &height, text, &size)) {
+        switch (web_receive(link_fd, picture, &height, text, &size, &file)) {
         case WEB_PICTURE: pictures++; return true;
         case WEB_TEXT:
             if (*text == 'r' && send(link_fd, "v" WEB_PAGE_SIZE, sizeof "v" WEB_PAGE_SIZE - 1, MSG_NOSIGNAL) > 0)

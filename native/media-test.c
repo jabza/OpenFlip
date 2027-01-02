@@ -687,6 +687,10 @@ static int64_t sounds(struct phone *s, int64_t now)
     now = wait_ms(s, now, 300);
     frame(s, "files-on-home", now);
     CHECK(s->page == HOME && plays("03 Home before the rain.mp3", PLAY_ON));
+    press(s, ">", now); // Home's right softkey goes back to what plays
+    CHECK(s->app[0] == &files_app);
+    press(s, "e", now);
+    now = wait_ms(s, now, 300);
     os_key(s, HS_CLOSED, now);
     now = wait_ms(s, now, 300);
     frame(s, "cover-playing", now);
@@ -758,6 +762,20 @@ static void kinds(void)
     CHECK(media_kind("all.zip", NULL) == MEDIA_ARCHIVE && media_kind("a.exe", NULL) == MEDIA_NONE);
     CHECK(media_kind("d.pdf.exe", NULL) == MEDIA_NONE && media_kind("jpg", NULL) == MEDIA_NONE && media_kind(NULL, NULL) == MEDIA_NONE);
     CHECK(media_kind("e", "image/webp; name=\"e\"") == MEDIA_PICTURE);
+    static const struct { const char *name, *mime, *out; } names[] = {
+        { "Timetable.pdf", "application/pdf", "Timetable.pdf" }, { "../../etc/Time\x01table", "application/pdf", "Timetable.pdf" },
+        { "C:\\Temp\\a.b", "text/plain; charset=utf-8", "a.b.txt" }, { "report.aspx", "application/PDF", "report.aspx.pdf" },
+        { "photo\u202egpj.exe", "application/octet-stream", "photogpj.exe" }, { "...", NULL, "file" }, { "", "image/png", "file.png" },
+        { "  .hidden. ", "", "hidden" }, { "Gr\u00fc\u00dfe.JPG", "image/jpeg", "Gr\u00fc\u00dfe.JPG" },
+        { "one that is much too long for its room.docx", NULL, "one that is much.docx" },
+        { "\u00e9\u00e9\u00e9\u00e9\u00e9\u00e9\u00e9\u00e9\u00e9\u00e9\u00e9\u00e9.pdf", NULL, "\u00e9\u00e9\u00e9\u00e9\u00e9\u00e9\u00e9\u00e9.pdf" }
+    };
+    for (size_t i = 0; i < sizeof names / sizeof *names; ++i) {
+        char out[22];
+        media_name(out, sizeof out, names[i].name, names[i].mime);
+        if (strcmp(out, names[i].out)) printf("%s: %s\n", names[i].name, out);
+        CHECK(!strcmp(out, names[i].out));
+    }
     CHECK(media_kind("IMG_1.HEIC", NULL) == MEDIA_PICTURE && media_kind("film.mkv", NULL) == MEDIA_FILM && media_kind("x", "audio/mpeg") == MEDIA_SOUND);
     CHECK(media_stem("01 First light.mp3") == 14 && media_stem("Ch. 2 of it") == 11 && media_stem(".ogg") == 4);
 }

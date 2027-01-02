@@ -24,7 +24,7 @@
 //   j N            block ads on this page's site (1) or not (0), and reload it
 //   d WORD         back, forward, reload, stop, clear, window (leave full
 //                  screen), film (make the page's film full screen), subtitles (on
-//                  or off)
+//                  or off), nofile (stop the file that is coming)
 //
 // * and # only reach a page that has something to zoom, such as a map.
 //
@@ -43,7 +43,11 @@
 //                  letter for a field that wasn't known yet, or * or # without
 //                  anything to zoom
 //   q KIND ...     a question, and q alone withdraws it. Kind p is for a site
-//                  that wants to know where the phone is
+//                  that wants to know where the phone is, and kind d for a file that
+//                  it gives: d BYTES TYPE\nNAME\nADDRESS. BYTES is 0 if it doesn't say
+//   g GOT ALL      that file comes, in KB, and ALL is 0 if nobody knows. g-1 if there
+//                  is no room for it, and g-2 if it didn't come
+//   y              it is there, and open. The only packet with a descriptor beside it
 //   x CODE\nURL    the page can't be shown
 //   f N, m N       full screen (1, or 2 for a film that is larger across the screen),
 //                  and sound playing. A QR code of the page also asks for the whole screen

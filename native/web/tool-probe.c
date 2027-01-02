@@ -34,7 +34,7 @@ static const char *exercise(int fd)
     static const enum handset_key keys[] = { HS_DOWN, HS_OK, HS_DIGIT_1, HS_DIGIT_9, HS_DOWN, HS_OK };
     static char text[WEB_TEXT_MAX];
     size_t size;
-    int rows = 0;
+    int rows = 0, file;
     struct pollfd peer = { .fd = fd, .events = POLLIN };
     int64_t start = milliseconds();
     if (start < 0) return "clock";
@@ -48,7 +48,7 @@ static const char *exercise(int fd)
         int rc = poll(&peer, 1, (int)(deadline - now));
         if (!rc || (rc < 0 && errno == EINTR)) continue;
         if (rc < 0 || !(peer.revents & POLLIN)) return "socket";
-        enum web_read_result result = web_receive(fd, frame, &rows, text, &size);
+        enum web_read_result result = web_receive(fd, frame, &rows, text, &size, &file);
         if (result == WEB_WAIT) continue;
         if (result != WEB_PICTURE || rows != WEB_HEIGHT) return "frame";
         // Only the form's WebAssembly result 19 + 23 = 42 paints #008040.

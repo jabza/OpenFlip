@@ -300,7 +300,22 @@ On a PC, full screen, the subtitles and the menu work with a large video site, w
 
 The host uses all this only if it finds the plugin `libgstopenflipfilm.so`. [web-pc.py](../scripts/web-pc.py) builds it for the PC, and [web-layer.sh](../scripts/web-layer.sh) for a phone image with `WPE_PLAYBACK=1`. No phone image with it has been made yet.
 
-The host refuses downloads, file choosers, windows that nobody asked for, HTTP logins and permissions such as camera and notifications.
+The host refuses file choosers, windows that nobody asked for, HTTP logins and permissions such as camera and notifications.
+
+## Files from a website
+
+![Browser asks before it downloads a file, shows how much is there, and Files opens it](images/download.png)
+
+A link to a file asks first, with its name, size and site. Then the page shows how much is there, and [Files](media.md) opens it. The right softkey saves it there, and Back returns to the website. Without that the file is gone once Files closes. The left softkey cancels the download. It goes on with the lid closed, and End stops it.
+
+- A file is what WebKit can't show, what the site says is to be kept, a PDF, and what a page's own script made. Those with an ending that [Files doesn't know](media.md#what-it-opens), such as programs, aren't offered.
+- One comes at a time. After Back at the question, a page can't ask again until the next key. A frame within a page, such as an advertisement, can only ask within ten seconds of a key.
+- The host needs room for the file twice and 32 MB beside that. It looks before it asks and while the file comes, and says so if there isn't enough.
+- The name is the site's. Folders in it, letters that nobody sees and those that turn a line around are taken out, and the ending of its type is added if it has none that says what it is.
+
+The shell can't read the host's folder, and the host can't write to the shell's. So the host keeps what comes in its cache ([download.h](../native/web/download.h)) and sends the finished file as an open descriptor, the only one that the shell ever accepts. The shell makes its own copy on a thread, and the host's is deleted at once.
+
+On a PC with Debian's WebKit 2.54.6, a small website of our own gave a PDF, a Word file, a photo, a song, a table made by a script, a program, one that claimed the largest size there is, one that broke off and one that took nine seconds, with Cancel, with the lid closed, from a window, and from a page that asks again and again. A PDF from w3.org came too, and one from a page of our own inside Trains. None of this has been tried on the phone.
 
 ## Ads and trackers
 
