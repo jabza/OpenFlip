@@ -19,31 +19,42 @@ int fake_media_delay = 40;                // ms until an answer
 enum media_state fake_media_state = MEDIA_SHOWN;
 enum media_kept fake_media_keeps = MEDIA_KEPT;
 const char *fake_media_password;
+int fake_media_letters;
 
-static const char pictures_at[] = "/phone/Pictures/", documents_at[] = "/phone/Documents/", card_at[] = "/media/card/DCIM/";
+static const char pictures_at[] = "/phone/Pictures/", documents_at[] = "/phone/Documents/", card_at[] = "/media/card/DCIM/",
+    music_at[] = "/media/card/Music/", recordings_at[] = "/phone/Music/";
 static const struct { const char *folder, *name; int hours, kilobytes; } made[] = {
     { pictures_at, "Harbour.jpg", 3, 2400 }, { pictures_at, "Hills.jpg", 4, 3100 }, { card_at, "IMG_0231.jpg", 5, 2900 },
     { documents_at, "Train ticket.pdf", 20, 84 }, { card_at, "IMG_0230.jpg", 30, 2800 }, { pictures_at, "Map.png", 31, 480 },
+    { card_at, "VID_0042.mp4", 32, 18400 },
     { documents_at, "Household budget.xlsx", 50, 31 }, { documents_at, "Packing list.txt", 75, 1 },
     { documents_at, "Rental agreement.docx", 90, 1260 }, { documents_at, "Walking club.zip", 120, 5230 },
     { card_at, "IMG_0214.jpg", 170, 3300 }, { card_at, "IMG_0213.jpg", 171, 3000 }, { card_at, "IMG_0209.jpg", 172, 2600 },
     { card_at, "IMG_0198.jpg", 173, 2700 }, { card_at, "The lighthouse keeper.epub", 300, 720 }, { card_at, "IMG_0197.jpg", 900, 2750 },
-    { card_at, "Guitar lesson 4.pdf", 950, 410 }, { card_at, "IMG_0151.jpg", 2000, 3200 }, { card_at, "IMG_0150.jpg", 2001, 3150 },
+    { card_at, "Guitar lesson 4.pdf", 950, 410 }, { recordings_at, "Recording 12.m4a", 960, 5900 },
+    { music_at, "01 First light.mp3", 1100, 4900 }, { music_at, "02 Salt and rope.mp3", 1101, 4500 },
+    { music_at, "03 Home before the rain.mp3", 1102, 6000 }, { card_at, "IMG_0151.jpg", 2000, 3200 }, { card_at, "IMG_0150.jpg", 2001, 3150 },
     { card_at, "IMG_0149.jpg", 2002, 3050 }
 };
-static struct { char path[80]; int64_t when, size; } files[COUNT(made)];
-static int count;
+enum { LETTERS = 90 };
+static struct { char path[80]; int64_t when, size; } files[COUNT(made) + LETTERS];
+static int count, letters;
 static enum media_kind listed;
 static bool listing, filled;
 
 static void fill_list(void)
 {
-    if (filled) return;
-    filled = true;
-    for (count = 0; count < COUNT(made); ++count) {
+    for (; letters; --letters) --count;                  // They are last.
+    for (count = filled ? count : 0; !filled && count < COUNT(made); ++count) {
         snprintf(files[count].path, sizeof files[count].path, "%s%s", made[count].folder, made[count].name);
         files[count].when = -made[count].hours * 3600000LL;
         files[count].size = made[count].kilobytes * 1000LL;
+    }
+    filled = true;
+    for (; letters < fake_media_letters && letters < LETTERS; ++letters, ++count) {
+        snprintf(files[count].path, sizeof files[count].path, "%sLetter %d.pdf", documents_at, letters + 1);
+        files[count].when = -(3000 + letters) * 3600000LL;
+        files[count].size = 90000 + letters;
     }
 }
 
@@ -66,6 +77,7 @@ const struct media_file *media_file(int i)
     if (i < 0 || i >= media_count()) return NULL;
     while (!in_list(at) || i--) ++at;
     int64_t wall = wall_clock(clock_now);
+    wall -= wall % 3600000;                                 // A file's time stays as it is while the clock goes on.
     out = (struct media_file){ .path = files[at].path, .name = strrchr(files[at].path, '/') + 1, .kind = media_kind(files[at].path, NULL),
                                .when = wall ? wall + files[at].when : 0, .size = files[at].size };
     return &out;
@@ -75,6 +87,7 @@ void media_delete(const char *path)
 {
     for (int i = 0; i < count; ++i) {
         if (strcmp(files[i].path, path)) continue;
+        letters -= i >= count - letters;
         memmove(&files[i], &files[i + 1], sizeof files[i] * (size_t)(--count - i));
         return;
     }
@@ -123,6 +136,17 @@ static uint16_t scene(int n, float u, float v, float shape)
     if (far < 0.004f) return mix(light, light, 0);
     uint16_t sky = mix(skies[p][0], skies[p][1], v / horizon);
     return far < 0.03f ? mix(skies[p][1], light, 1 - far / 0.03f) | (sky & 0x0841) : sky;
+}
+
+void fake_media_scene(int n, float aside, int turn, uint16_t *out, int w, int h)
+{
+    for (int y = 0; y < h; ++y)
+        for (int x = 0; x < w; ++x) {
+            float u = ((float)x + 0.5f) / (float)w, v = ((float)y + 0.5f) / (float)h, swap = u;
+            if (turn & 1) u = turn & 2 ? 1 - v : v, v = turn & 2 ? swap : 1 - swap;
+            else if (turn & 2) u = 1 - u, v = 1 - v;
+            out[y * w + x] = scene(n, u + aside, v, turn & 1 ? (float)h / (float)w : (float)w / (float)h);
+        }
 }
 
 static int number_of(const char *path)

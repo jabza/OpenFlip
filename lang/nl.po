@@ -71,7 +71,7 @@ msgstr "%d nieuw"
 msgid "%d new mails"
 msgstr "%d nieuwe mails"
 
-#: tools/files-page.c tools/files-picture.c
+#: tools/files-page.c tools/files-picture.c tools/files-play.c
 msgid "%d of %d"
 msgstr "%d van %d"
 
@@ -466,6 +466,10 @@ msgstr "Bijlage"
 msgid "Auckland"
 msgstr ""
 
+#: tools/files-list.c
+msgid "Audio"
+msgstr "Audio"
+
 #: when.c
 msgid "Aug"
 msgstr "aug"
@@ -486,7 +490,7 @@ msgstr "Automatisch"
 msgid "Azores"
 msgstr "Azoren"
 
-#: bluetooth.c guide.c networks.c notices.c os.c settings-ui.c tools/alarms.c tools/calculator.c tools/calendar.c tools/contacts.c tools/dialler.c tools/files-list.c tools/files-page.c tools/files.c tools/hue.c tools/lookup.c tools/mail-accounts.c tools/mail-write.c tools/mail.c tools/messages.c tools/places.c tools/recents.c tools/spotify-setup.c tools/spotify.c tools/tickets.c tools/timer.c tools/trains.c vpn.c web/app.c
+#: bluetooth.c guide.c networks.c notices.c os.c settings-ui.c tools/alarms.c tools/calculator.c tools/calendar.c tools/contacts.c tools/dialler.c tools/files-list.c tools/files-page.c tools/files-play.c tools/files.c tools/hue.c tools/lookup.c tools/mail-accounts.c tools/mail-write.c tools/mail.c tools/messages.c tools/places.c tools/recents.c tools/spotify-setup.c tools/spotify.c tools/tickets.c tools/timer.c tools/trains.c vpn.c web/app.c
 msgid "Back"
 msgstr "Terug"
 
@@ -1157,6 +1161,10 @@ msgstr "Leeg"
 #: calls.c
 msgid "Ended"
 msgstr "Beëindigd"
+
+#: tools/files-play.c
+msgid "Enlarge"
+msgstr "Vergroten"
 
 #: web/app.c
 msgid "Enter"
@@ -2206,6 +2214,10 @@ msgstr "Geen simkaart"
 msgid "No SIM card. Only emergency calls work."
 msgstr "Geen simkaart. Alleen het noodnummer werkt."
 
+#: tools/files-play.c
+msgid "No sound right now"
+msgstr "Nu geen geluid"
+
 #: tools/mail-page.c tools/mail.c
 msgid "No subject"
 msgstr "Geen onderwerp"
@@ -2468,7 +2480,7 @@ msgstr "Website openen"
 msgid "OpenFlip needs WPA2 Wi-Fi"
 msgstr "OpenFlip heeft WPA2 nodig"
 
-#: tools/files-page.c tools/files-picture.c tools/tickets.c
+#: tools/files-page.c tools/files-picture.c tools/files-play.c tools/tickets.c
 msgid "Opening"
 msgstr "Openen"
 
@@ -2581,11 +2593,11 @@ msgstr "Reiziger"
 msgid "Password"
 msgstr "Wachtwoord"
 
-#: tools/spotify.c tools/timer.c
+#: tools/files-play.c tools/spotify.c tools/timer.c
 msgid "Pause"
 msgstr "Pauze"
 
-#: tools/spotify.c tools/timer.c
+#: tools/files-list.c tools/spotify.c tools/timer.c
 msgid "Paused"
 msgstr "Gepauzeerd"
 
@@ -2661,7 +2673,7 @@ msgstr "Plaats"
 msgid "Places"
 msgstr "Plaatsen"
 
-#: tools/spotify.c
+#: tools/files-play.c tools/spotify.c
 msgid "Play"
 msgstr "Afspelen"
 
@@ -2681,7 +2693,7 @@ msgstr "Hier spelen"
 msgid "Player key"
 msgstr "Speler-sleutel"
 
-#: tools/spotify.c
+#: tools/files-list.c tools/spotify.c
 msgid "Playing"
 msgstr "Speelt"
 
@@ -4037,6 +4049,10 @@ msgstr "Alleen trillen"
 #: settings-ui.c
 msgid "Vibrate too"
 msgstr "Ook trillen"
+
+#: tools/files-list.c
+msgid "Videos"
+msgstr "Video's"
 
 #: zones.h
 msgid "Vienna"

@@ -1,6 +1,6 @@
 # Web tools and the browser host
 
-Uber, Maps and the other web tools are two programs that share one screen. The shell draws the title, the start screen, menus, questions and typing with the same kit as every native tool. A page reaches down to the end of the screen. The right softkey is the menu there and the left one goes to the page's main button, so their names are not on it. A map uses them for its zoom, so Maps keeps a bar that says so: `-` and `+` on the softkeys, and Places on OK. 5 moves it to where the phone is. Beside the steps of a way, OK shows one on the map and the right softkey is the menu (`bar` in [tools.json](../native/web/tools.json)). [The host](../native/web/tool-host.c) runs WPE WebKit and only hands over pictures of the page. Keys move a highlight. [A pointer](#the-pointer) is there for the few things that need one.
+Uber, Maps and the other web tools are two programs that share one screen. The shell draws the title, the start screen, menus, questions and typing with the same kit as every native tool. A page reaches down to the end of the screen. The right softkey is the menu there and the left one goes to the page's main button, so their names are not on it. A map uses them for its zoom, so Maps keeps a bar that says so: `-` and `+` on the softkeys, and Places on OK. 5 moves it to where the phone is. Beside the steps of a way, OK shows one on the map and the right softkey is the menu (`bar` in [tools.json](../native/web/tools.json)). [The host](../native/web/tool-host.c) runs WPE WebKit and only hands over pictures of the page. Keys move a highlight. There is no mouse pointer.
 
 The shell starts the host through a [systemd socket](../board/nokia-beatles/units/openflip-web.socket) when a web tool opens, and it ends with the tool. If the host crashes, hangs or runs out of memory, the shell says so and stays where it was.
 
@@ -30,7 +30,7 @@ An action in tools.json says what it asks for (`ask`): a `place`, what is `near`
 
 ### Trains and tickets
 
-![Choosing a station, the journey, the saved tickets, a ticket's code and its details, and the pointer holding an example slider](images/trains.png)
+![Choosing a station, the journey, its travellers, the saved tickets, a ticket's code and its details](images/trains.png)
 
 Every train company sells the tickets of all the others, at the same price. Trains opens Southern's site for that, because its address can hold the whole journey, it charges no booking fee and it takes PayPal. It also let this browser in without a check. Trainline, which this tool used before, wanted a slider dragged first, and several other companies' sites turned our computer away.
 
@@ -40,7 +40,7 @@ The 2,594 stations are [in the phone](../native/stations-gb.h), busiest first, s
 
 OK on a price takes that train. Left of the price is what the journey is like, with platforms and stops, and right of it are the other fares. Then you choose how to get the ticket, and pay. An **eTicket** comes by mail as a PDF file. Southern has none for a journey across London or with a Travelcard. Those you collect at a machine.
 
-**PayPal** is chosen when the page for paying opens, because Southern then asks for no email address and no card number. PayPal opens over the page, and the eTicket goes to the address of your PayPal account. OK on the card takes that instead.
+**PayPal** is chosen when the page for paying opens, because Southern then asks for no email address and no card number. PayPal opens [over the page](#a-window-over-the-page), and the eTicket goes to the address of your PayPal account. OK on the card takes that instead.
 
 Nothing of this buys anything. You press the buttons that do, on Southern's and PayPal's own pages.
 
@@ -158,7 +158,7 @@ Cloudflare checks the browser before the site opens, [as with Uber](#signing-in-
 - whether the question arrives in the field. Anthropic [describes that](https://claude.com/docs/desktop/deep-links) for its desktop app only, and for [Claude Code](https://code.claude.com/docs/en/web-quickstart#pre-fill-sessions) on the web
 - how the chats and sessions look at this size
 
-Sign in with your email address. Claude sends a link, and [shows a code](https://support.claude.com/en/articles/13189465-log-in-to-your-claude-account) to type on the phone if you open that link on another device. Google's button wants a window of its own, which the host refuses: "Popup was blocked". Apple's wasn't tried.
+Sign in with your email address. Claude sends a link, and [shows a code](https://support.claude.com/en/articles/13189465-log-in-to-your-claude-account) to type on the phone if you open that link on another device. Google's and Apple's buttons want [a window of their own](#a-window-over-the-page), which weren't tried since there is one.
 
 Files and photos can't be added, since the host opens no file chooser. Nothing tells you that Claude has finished while the page is closed.
 
@@ -200,24 +200,26 @@ A key looks at every link of a page. With the 3,900 of a long article that took 
 
 Wikipedia and Browser's search have a style for this screen. An article shows no numbers of footnotes, and the pictures in the box about a city or a person fit. They were cut off at the right edge. A search starts with its first result, without advertising, and each result is one stop instead of three. The search page's own style came from a second server, and the page stayed white until it was there. It is left out now, and so are the small pictures: one request instead of ten. A wide table moves sideways with 4 and 6.
 
-### The pointer
-
-Some things only work by dragging, such as the puzzle with which some shops' guard, DataDome, asks whether you are a person. **Pointer** in the page's menu is for those. It also comes up by itself when the highlight gets to such a puzzle.
-
-| Key | With the pointer |
-| --- | --- |
-| Arrows | Move it. It goes 2 pixels first and faster while you hold the key |
-| OK | Press |
-| Left softkey | Hold, and later let go |
-| Right softkey, Back | Put it away. Another page does that too |
-
-The pages get real mouse events from it, also inside a frame of another site. Only your keys move it.
-
 ### Addresses for email
 
 In a web tool, an empty field for an email address starts with the one you last typed in such a field of any tool. Before the first time it is that of your first account in [Mail](mail.md). The tool's page gets it when a field opens within four seconds after you press OK. Writing there at once replaces it. **Sign out and clear** forgets the last one.
 
 Browser never fills one in and keeps none. A page there could open a field by itself after you press OK on something else, and learn your address.
+
+### A window over the page
+
+A shop opens PayPal in a window and talks with it until you have paid. So a page may open one, with a key that you pressed. It fills the screen, and the page goes on below it, out of sight.
+
+- Its title is the site's real address, such as `paypal.com`, and not what the page calls itself. That's where you type a password. A long address loses its beginning, as its end says who owns it. The same goes for the address over a password field on any page.
+- The page below can't reach into it. What the host's own scripts find down there, such as a cookie box to press or a film to lay over the page, is thrown away. So are its questions and its fields. WebKit doesn't say which page a script's message is from, so each message carries a name that the host compares with the page in front. Only a [ride](#while-a-ride-goes-on) still tells its state from below.
+- It goes where the page may go: anywhere with HTTPS in Browser, and to the tool's own sites in a tool. So a tool whose site takes PayPal lists PayPal's addresses too.
+- Back goes back in the window once you have moved on in it. Else it closes it, which a shop takes as "cancelled". The shop closes it too when it's done, and then its page is back where it was. So does a new address, or a window that can't load.
+- There is one at a time. A link or a window that comes from inside goes on in the same one. Other links for a new window still open in the page itself.
+- It shares the page's process, cookies and limits. Nothing of it is written to the log, and its page is gone when it closes. What stays are PayPal's cookies, until you clear them.
+
+Tried on a PC with PayPal's own kit and its test shop, up to the sign-in: nobody signed in or paid. The shop's page took 48 MB, and 155 MB with PayPal's in front. Afterwards WebKit keeps most of that for the next page. **Not yet tried on the phone.**
+
+A frame as low as a button, which is how PayPal's button or a field for a card's number comes, is pressed as a whole with OK. Before, its content could only be reached with one more Down.
 
 ## What a site learns about the phone
 
@@ -266,7 +268,7 @@ On a PC, full screen, the subtitles and the menu work with a large video site, w
 
 The host uses all this only if it finds the plugin `libgstopenflipfilm.so`. [web-pc.py](../scripts/web-pc.py) builds it for the PC, and [web-layer.sh](../scripts/web-layer.sh) for a phone image with `WPE_PLAYBACK=1`. No phone image with it has been made yet.
 
-The host refuses downloads, file choosers, pop-up windows, HTTP logins and permissions such as camera and notifications.
+The host refuses downloads, file choosers, windows that nobody asked for, HTTP logins and permissions such as camera and notifications.
 
 ## Ads and trackers
 
@@ -325,10 +327,27 @@ The shell asks [the platform](../native/platform.h) for the place and passes it 
 
 Maps opens at the last place that the phone knew. An action's second address, `here`, has `{lat}` and `{lon}` for that. If the phone had no place, or turns out to be more than 300 metres away, the map opens again there, unless a key was pressed in the meantime.
 
+## What pages can use
+
+The engine is WPE WebKit 2.54.6 with our changes ([which](../webkit/README.md)). A page that asked it for 145 things in an emulated phone, on 2 January 2027, found today's CSS and JavaScript, WebAssembly with SIMD, garbage collection and JSPI, workers, WebSockets, IndexedDB, WebP, SVG, web fonts, and films in H.264, VP9 and VP8 with AAC, Opus or MP3.
+
+| Left out | Where |
+| --- | --- |
+| Camera, microphone and calls, passkeys, payment, gamepads, VR, speech | The engine is built without them |
+| DRM films, AV1, HEVC, Web Audio, recording, AVIF and JPEG XL | The same |
+| WebGL, WebGPU, PDF, spell check, hyphenation, inspector, remote control, profilers | The same |
+| Service workers, push, notifications, the opener policy | [Each costs a process](browser-memory.md) |
+| Pages that a site wants fetched before you open them | Data and memory for what may never be opened |
+| Reports of clicks on ads, pop-ups by themselves, reading the clipboard | The host refuses them |
+| WebKit's own gliding, and keeping the last page in memory | The host, as both cost more than they bring. After a key it [glides by itself](#moving-around-a-page) in a few steps |
+
+Shared workers, a site's own speed measurements and a layer for each scrolling box stay on. Without them Wikipedia, Google, YouTube and Uber needed as much work and memory as with them.
+
 ## Service
 
 - The unit runs as its own user without capabilities. WebKit's process sandbox stays on. The host refuses to start as root, with an inspector, or with the sandbox switched off.
 - `StateDirectory` and `CacheDirectory` are private and hold one folder per tool. Without them no online tool starts.
+- In its cache folder a tool keeps what the page's process would otherwise work out at each opening: programs for the GPU (`gpu`, at most 4 MB) and the page's scripts in the form that WebKit runs (`scripts`, at most 48 MB, until the phone starts again). Only that tool's page can read or write them. Browser keeps no scripts, as many sites would share them.
 - Nothing that a page shows, no address and no console message goes to a log.
 - [Browser memory](browser-memory.md) has the limits and how long a hidden page stays.
 
@@ -354,4 +373,4 @@ journalctl -f -o cat | grep OPENFLIP_WEB_DIARY
 
 [The host on a PC](../webkit/README.md#run-the-host-on-a-pc) opens real sites without a phone. In the ARM guest, `bash scripts/web-qemu.sh offline` opens a local form, types 19 and presses its button. The form adds 23 with WebAssembly and turns green for 42. The [saved Wikipedia page](../scripts/portal-snapshot.py) checks a large page without a network.
 
-The real host opened Southern's site on a PC on 2 January 2027, by keys: from the address that the phone makes, through trains, journeys and ways to get the ticket to the page for paying. Addresses with a return, a railcard and a child opened the right trains too. With [PayPal's window](https://github.com/jabza/openflip/pull/81) it went on to PayPal's page to sign in, twice, and Back led to Southern's again. All processes together took 442 MB at their peak before PayPal and 505 MB with it. **Nobody signed in, paid or had a real ticket sent**, and paying by card wasn't tried. [Its test](../tests/web/trains.cjs) has the parts of those pages that our files rely on. The ticket's reader has only met made-up eTickets, and no gate has read a code from the screen yet. The pointer dragged an example slider in a frame of another site in the real host on a PC. On the phone, booking is **not tested yet**, and neither is whether PayPal fits in its memory beside Southern.
+The real host opened Southern's site on a PC on 2 January 2027, by keys: from the address that the phone makes, through trains, journeys and ways to get the ticket to the page for paying. Addresses with a return, a railcard and a child opened the right trains too. Pay with PayPal led to its page to sign in, twice, and Back to Southern's again. All processes together took 442 MB at their peak before PayPal and 505 MB with it. **Nobody signed in, paid or had a real ticket sent**, and paying by card wasn't tried. [Its test](../tests/web/trains.cjs) has the parts of those pages that our files rely on. The ticket's reader has only met made-up eTickets, and no gate has read a code from the screen yet. On the phone, booking is **not tested yet**, and neither is whether PayPal fits in its memory beside Southern.

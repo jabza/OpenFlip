@@ -59,6 +59,8 @@ static void tickets(int today)
 
     // Anything else isn't one, and nothing that's too long, too much or cut off goes wrong.
     static const char *const others[] = { "", "x", "1\t2", "80\t100\t27\tALL - DAY", "80\t100\t27\tXXX - YYY 12 Jan 2027", "80\t100\t27\tYRK" };
+    // Nor do places that no page has
+    CHECK(!ticket_read(&t, "0\t-2147483648\t2147483647\t12 Jan 2027 YRK - LDS\n99999999\t1\t27\tYRK - LDS\n80\t100\t0\tYRK - LDS\n80\t100\t-27\tYRK - LDS"));
     for (int i = 0; i < (int)(sizeof others / sizeof *others); ++i) CHECK(!ticket_read(&t, others[i]) && !*t.from && !t.trains);
     static char many[24000];
     size_t n = (size_t)snprintf(many, sizeof many, "80\t1\t27\tYRK - LDS 99 Foo 2027\n80\t2\t1\tItinerary\n");

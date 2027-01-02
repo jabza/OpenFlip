@@ -7,6 +7,7 @@
 #include "bytes.h"
 #include "check.h"
 #include "code.h"
+#include "film.h"
 #include "link.h"
 #include "media.h"
 #include <errno.h>
@@ -17,6 +18,8 @@
 #include <malloc.h>
 #include <math.h>
 #include <poll.h>
+#include <pthread.h>
+#include <sched.h>
 #include <signal.h>
 #include <stddef.h>
 #include <stdio.h>
@@ -25,6 +28,7 @@
 #include <fcntl.h>
 #include <sys/mman.h>
 #include <sys/prctl.h>
+#include <sys/resource.h>
 #include <sys/socket.h>
 #include <sys/syscall.h>
 #include <unistd.h>
@@ -37,6 +41,8 @@ enum {
     LINE = STDIN_FILENO,          // systemd hands over the connection here
     MEMORY_MOST = 96 << 20,       // for all that MuPDF takes
     MEMORY_KEPT = 24 << 20,       // of which fonts and pictures may stay for the next page
+    ALL_MOST = 128 << 20,         // with what FFmpeg takes, which doesn't count
+    STACK = 1 << 20,              // of its threads
     FILE_MOST = 32 << 20,         // of one that is read as a whole. A PDF, a book or an archive isn't
     PIECE = 12000,                // of a text, for one page
     SIDE_MOST = 30000,
@@ -58,6 +64,7 @@ static fz_document *document;
 static bool locked;
 static int letters_zoom;          // How large the letters of a book are now
 static struct book *book;
+static struct film_facts film;
 static fz_archive *parts;
 static enum charset charset;
 static const unsigned short *old_letters;
@@ -187,6 +194,8 @@ static void forget(void)
     book_drop(ctx, book);
     fz_drop_archive(ctx, parts);
     fz_drop_buffer(ctx, unpacked);
+    film_close();
+    film = (struct film_facts){0};
     picture = NULL;
     document = NULL;
     book = NULL;
@@ -239,6 +248,38 @@ static fz_image *read_webp(fz_buffer *from)
         WebPDemuxReleaseIterator(&first);
         WebPDemuxDelete(parts);
         fz_drop_pixmap(ctx, pixels);
+    }
+    fz_catch(ctx) fz_rethrow(ctx);
+    return image;
+}
+
+// What phones keep as one frame of a film
+static bool is_still(const uint8_t *p, size_t n)
+{
+    static const char brands[][5] = { "heic", "heix", "heim", "heis", "hevc", "mif1" };
+    for (size_t i = 0; n > 12 && i < sizeof brands / sizeof *brands; ++i) if (!memcmp(p + 4, "ftyp", 4) && !memcmp(p + 8, brands[i], 4)) return true;
+    return false;
+}
+
+static fz_image *read_still(void)
+{
+    int w, h;
+    uint8_t *bytes = still_read(file, file_size, WEBP_MOST, &cookie.abort, &w, &h);
+    fz_pixmap *pixels = NULL;
+    fz_image *image = NULL;
+    if (!bytes) fz_throw(ctx, FZ_ERROR_FORMAT, "still");
+    taken += malloc_usable_size(bytes);   // From now on it's MuPDF's, as if it had asked for it
+    fz_var(bytes);
+    fz_var(pixels);
+    fz_try(ctx) {
+        pixels = fz_new_pixmap_with_data(ctx, fz_device_rgb(ctx), w, h, NULL, 0, w * 3, bytes);
+        pixels->flags |= FZ_PIXMAP_FLAG_FREE_SAMPLES;
+        bytes = NULL;
+        image = fz_new_image_from_pixmap(ctx, pixels, NULL);
+    }
+    fz_always(ctx) {
+        fz_drop_pixmap(ctx, pixels);
+        fz_free(ctx, bytes);
     }
     fz_catch(ctx) fz_rethrow(ctx);
     return image;
@@ -471,6 +512,20 @@ static bool is_picture(const uint8_t *p, size_t n, bool plain)
     return n > 12 && !memcmp(p, "RIFF", 4) && !memcmp(p + 8, "WEBP", 4);
 }
 
+static bool open_film(void)
+{
+    if (!film_open(file, file_size, &cookie.abort, &film)) return false;
+    form = film.sight ? MEDIA_AS_FILM : MEDIA_AS_SOUND;
+    fz_buffer *cover = NULL;
+    fz_var(cover);
+    fz_try(ctx) {
+        if (!film.sight && film.cover_size) picture = read_picture(cover = fz_new_buffer_from_copied_data(ctx, film.cover, film.cover_size));
+    }
+    fz_always(ctx) fz_drop_buffer(ctx, cover);
+    fz_catch(ctx) fz_ignore_error(ctx); // Then it has none
+    return true;
+}
+
 // What it is decides its beginning. A name only tells texts apart. False if it's of a
 // kind that isn't known here.
 static bool open_file(const struct media_ask *q)
@@ -500,7 +555,11 @@ static bool open_file(const struct media_ask *q)
         fz_catch(ctx) fz_rethrow(ctx);
         form = MEDIA_AS_LIST;
     } else if (plain || !n) open_text(q, head, n);
-    else return false;
+    else if (unpacked) return false;
+    else if (is_still(head, n)) {
+        picture = read_still();
+        form = MEDIA_AS_PICTURE;
+    } else return open_film();
     return true;
 }
 
@@ -626,7 +685,7 @@ static void look(const struct media_ask *q, uint16_t *out, struct media_answer *
 {
     struct table *table = NULL;
     fz_rect box;
-    bool turned = q->turn & 1, is_image = form == MEDIA_AS_PICTURE;
+    bool turned = q->turn & 1, is_image = picture;
     if (is_image) {
         int w, h;
         upright(picture, &w, &h);
@@ -1004,6 +1063,40 @@ static fz_image *camera_thumb(int w, int h)
     return image;
 }
 
+// The first picture of a film, just large enough
+static fz_image *read_scene(int w, int h)
+{
+    struct film_facts f;
+    static uint16_t scene[240 * 320];
+    int64_t when;
+    fz_image *image = NULL;
+    fz_pixmap *pixels = NULL;
+    bool any = film_open(file, file_size, &cookie.abort, &f) && f.sight;
+    float scale = any ? fmaxf((float)w / (float)f.w, (float)h / (float)f.h) : 1;
+    w = any ? clamp((int)ceilf((float)f.w * scale), w, 240) : w;
+    h = any ? clamp((int)ceilf((float)f.h * scale), h, 320) : h;
+    any = any && film_see(scene, &w, &h, 0, 0, &when);
+    film_close();
+    if (!any) fz_throw(ctx, FZ_ERROR_FORMAT, "film");
+    fz_var(pixels);
+    fz_var(image);
+    fz_try(ctx) {
+        pixels = fz_new_pixmap(ctx, fz_device_rgb(ctx), w, h, NULL, 0);
+        for (int y = 0; y < h; ++y)
+            for (int x = 0; x < w; ++x) {
+                unsigned p = scene[y * w + x];
+                uint8_t *to = pixels->samples + y * pixels->stride + 3 * x;
+                to[0] = (uint8_t)((p >> 11) * 255 / 31);
+                to[1] = (uint8_t)((p >> 5 & 63) * 255 / 63);
+                to[2] = (uint8_t)((p & 31) * 255 / 31);
+            }
+        image = fz_new_image_from_pixmap(ctx, pixels, NULL);
+    }
+    fz_always(ctx) fz_drop_pixmap(ctx, pixels);
+    fz_catch(ctx) fz_rethrow(ctx);
+    return image;
+}
+
 static void thumb(const struct media_ask *q, uint16_t *out, struct media_answer *a)
 {
     fz_image *image = camera_thumb(q->w, q->h);
@@ -1016,8 +1109,14 @@ static void thumb(const struct media_ask *q, uint16_t *out, struct media_answer 
                 refused = true;
                 fz_throw(ctx, FZ_ERROR_LIMIT, "file");
             }
-            whole = read_part(0, (size_t)file_size);
-            image = read_picture(whole);
+            uint8_t head[16];
+            size_t n = read_at(head, sizeof head, 0);
+            if (is_still(head, n)) image = read_still();
+            else if (!is_picture(head, n, false)) image = read_scene(q->w, q->h);
+            else {
+                whole = read_part(0, (size_t)file_size);
+                image = read_picture(whole);
+            }
         }
         int w, h;
         upright(image, &w, &h);
@@ -1049,6 +1148,45 @@ static int count_pages(void)
     }
 }
 
+static void play(const struct media_ask *q, uint8_t *out, struct media_answer *a)
+{
+    int64_t when = q->x;
+    int w = q->w, h = q->h;
+    bool any = true;
+    if (q->what == MEDIA_GO) when = film_go(q->x, q->y);
+    else if (q->what == MEDIA_HEAR) a->text = 4 * film_hear((int16_t *)(void *)out, q->room, &when);
+    else any = film_see((uint16_t *)(void *)out, &w, &h, q->turn == MEDIA_ACROSS ? film.w > film.h : q->turn, q->x, &when);
+    if (q->what == MEDIA_SEE) a->w = any ? w : 0, a->h = any ? h : 0;
+    a->x = (int32_t)when;
+}
+
+// The first picture of a film, or what lies around a song
+static void front(const struct media_ask *q, uint16_t *out, struct media_answer *a)
+{
+    a->length = film.length > INT32_MAX ? 0 : (int32_t)film.length;
+    a->sound = film.sound;
+    a->sight = film.sight;
+    fz_strlcpy(a->title, film.title, sizeof a->title);
+    fz_strlcpy(a->by, film.by, sizeof a->by);
+    if (film.sight) {
+        struct media_ask see = { .what = MEDIA_SEE, .turn = q->turn, .w = q->w, .h = q->h };
+        play(&see, (uint8_t *)out, a);
+        a->width = film.w;
+        a->height = film.h;
+        a->x = 0;
+        film_go(0, false);
+    } else if (picture) {
+        struct media_ask cover = *q;
+        if (q->room > 0 && q->room < q->w) cover.w = (int16_t)q->room;
+        if (q->room > 0 && q->room < q->h) cover.h = (int16_t)q->room;
+        fz_try(ctx) look(&cover, out, a);
+        fz_catch(ctx) {                       // The sound may be fine
+            fz_ignore_error(ctx);
+            a->w = a->h = 0;
+        }
+    }
+}
+
 static void answer(const struct media_ask *q, int beside)
 {
     struct media_answer a = { .number = q->number, .result = MEDIA_OK, .page = q->page };
@@ -1065,7 +1203,10 @@ static void answer(const struct media_ask *q, int beside)
         }
         if (q->what == MEDIA_THUMB_OF) thumb(q, (uint16_t *)(void *)out, &a);
         else if (state != MEDIA_OK) a.result = (uint8_t)state;
-        else if (q->what == MEDIA_TAKE) take_out(q->page, beside, (int64_t)q->room * 1024, &a);
+        else if (q->what >= MEDIA_GO) {
+            if (form < MEDIA_AS_SOUND) a.result = MEDIA_STRANGE;
+            else play(q, out, &a);
+        } else if (q->what == MEDIA_TAKE) take_out(q->page, beside, (int64_t)q->room * 1024, &a);
         else {
             if (locked && *q->password) locked = !fz_authenticate_password(ctx, document, q->password);
             if (locked) a.result = MEDIA_LOCKED;
@@ -1076,6 +1217,7 @@ static void answer(const struct media_ask *q, int beside)
                 if (a.page >= a.pages) a.result = MEDIA_BROKEN;
                 else if (form == MEDIA_AS_TEXT) text_piece(a.page, (char *)out, &a);
                 else if (form == MEDIA_AS_LIST) names((char *)out, &a);
+                else if (form >= MEDIA_AS_SOUND) front(q, (uint16_t *)(void *)out, &a);
                 else if (q->what == MEDIA_LOOK) look(q, (uint16_t *)(void *)out, &a);
                 else if (q->what == MEDIA_CODE) find_code(q, (uint16_t *)(void *)out, &a);
                 else page_words((char *)out, &a, q->what == MEDIA_LINES_OF);
@@ -1095,7 +1237,7 @@ static bool sound(const struct media_ask *q)
 {
     bool size = q->w > 0 && q->h > 0 && q->w <= 320 && q->h <= 320 && q->w * q->h * 2 <= MEDIA_SLOT;
     return q->slot < MEDIA_SLOTS && q->page >= 0 && q->zoom && q->zoom <= 16 && !q->password[MEDIA_PASSWORD - 1] &&
-        !q->language[sizeof q->language - 1] && (q->what == MEDIA_TAKE || ((q->what == MEDIA_LOOK || q->what == MEDIA_TEXT || q->what == MEDIA_LINES_OF || q->what == MEDIA_CODE || q->what == MEDIA_THUMB_OF) && size));
+        !q->language[sizeof q->language - 1] && (q->what == MEDIA_TAKE || q->what == MEDIA_GO || (q->what == MEDIA_HEAR && q->room > 0 && q->room <= MEDIA_SLOT / 4) || ((q->what == MEDIA_LOOK || q->what == MEDIA_SEE || q->what == MEDIA_TEXT || q->what == MEDIA_LINES_OF || q->what == MEDIA_CODE || q->what == MEDIA_THUMB_OF) && size));
 }
 
 // The next question, and a descriptor if there is one beside it
@@ -1129,7 +1271,8 @@ static void arrived(int signal)
 }
 
 // From here on the kernel refuses everything but this. No files, no network, no
-// programs, no other processes. It writes only to what the shell hands over for that.
+// programs, no other processes, only threads. It writes only to what the shell hands
+// over for that.
 static bool confine(void)
 {
 #if defined(__arm__)
@@ -1142,6 +1285,7 @@ static bool confine(void)
     static const int fine[] = {
         __NR_recvmsg, __NR_sendto, __NR_close, __NR_pread64, __NR_write, __NR_brk, __NR_munmap, __NR_mremap, __NR_madvise, __NR_futex,
         __NR_clock_gettime, __NR_rt_sigreturn, __NR_exit, __NR_exit_group,
+        __NR_mprotect, __NR_rt_sigprocmask, __NR_set_robust_list, __NR_rseq,
 #ifdef __NR_mmap2
         __NR_mmap2, __NR__llseek, __NR_clock_gettime64, __NR_send, __NR_sigreturn,
 #else
@@ -1156,17 +1300,21 @@ static bool confine(void)
 #endif
     };
     enum { COUNT = sizeof fine / sizeof *fine };
-    struct sock_filter rules[COUNT + 6] = {
+    struct sock_filter rules[COUNT + 9] = {
         BPF_STMT(BPF_LD | BPF_W | BPF_ABS, offsetof(struct seccomp_data, arch)),
         BPF_JUMP(BPF_JMP | BPF_JEQ | BPF_K, ARCH, 1, 0),
         BPF_STMT(BPF_RET | BPF_K, SECCOMP_RET_KILL_PROCESS),
         BPF_STMT(BPF_LD | BPF_W | BPF_ABS, offsetof(struct seccomp_data, nr)),
     };
     for (int i = 0; i < COUNT; ++i)
-        rules[4 + i] = (struct sock_filter)BPF_JUMP(BPF_JMP | BPF_JEQ | BPF_K, (unsigned)fine[i], (uint8_t)(COUNT - i), 0);
-    rules[COUNT + 4] = (struct sock_filter)BPF_STMT(BPF_RET | BPF_K, SECCOMP_RET_ERRNO | EPERM);
-    rules[COUNT + 5] = (struct sock_filter)BPF_STMT(BPF_RET | BPF_K, SECCOMP_RET_ALLOW);
-    struct sock_fprog program = { COUNT + 6, rules };
+        rules[4 + i] = (struct sock_filter)BPF_JUMP(BPF_JMP | BPF_JEQ | BPF_K, (unsigned)fine[i], (uint8_t)(COUNT + 3 - i), 0);
+    // The C library tries clone3() first, and this one only if the kernel doesn't know that.
+    rules[COUNT + 4] = (struct sock_filter)BPF_JUMP(BPF_JMP | BPF_JEQ | BPF_K, __NR_clone, 0, 2);
+    rules[COUNT + 5] = (struct sock_filter)BPF_STMT(BPF_LD | BPF_W | BPF_ABS, offsetof(struct seccomp_data, args));
+    rules[COUNT + 6] = (struct sock_filter)BPF_JUMP(BPF_JMP | BPF_JSET | BPF_K, CLONE_THREAD, 1, 0);
+    rules[COUNT + 7] = (struct sock_filter)BPF_STMT(BPF_RET | BPF_K, SECCOMP_RET_ERRNO | ENOSYS);
+    rules[COUNT + 8] = (struct sock_filter)BPF_STMT(BPF_RET | BPF_K, SECCOMP_RET_ALLOW);
+    struct sock_fprog program = { COUNT + 9, rules };
     return !prctl(PR_SET_NO_NEW_PRIVS, 1, 0, 0, 0) && !prctl(PR_SET_SECCOMP, SECCOMP_MODE_FILTER, &program);
 }
 
@@ -1194,6 +1342,14 @@ int main(int argc, char **argv)
     struct sigaction on = { .sa_handler = arrived, .sa_flags = SA_RESTART };
     if (sigaction(SIGIO, &on, NULL) || fcntl(LINE, F_SETOWN, getpid()) ||
         fcntl(LINE, F_SETFL, (fcntl(LINE, F_GETFL) | O_ASYNC) & ~O_NONBLOCK)) return 1;
+    // FFmpeg asks the processor what it can do, and starts threads that draw.
+    pthread_attr_t threads;
+    if (pthread_attr_init(&threads) || pthread_attr_setstacksize(&threads, STACK) || pthread_setattr_default_np(&threads)) return 1;
+    mallopt(M_ARENA_MAX, 1);
+    film_begin();
+#ifndef __SANITIZE_ADDRESS__
+    if (setrlimit(RLIMIT_DATA, &(struct rlimit){ ALL_MOST, ALL_MOST })) return 1;
+#endif
     // The tests on a PC look deeper than that allows, and an emulator of single
     // programs can't do it at all.
     if (!(argc == 2 && !strcmp(argv[1], "--unconfined")) && !confine()) return 1;

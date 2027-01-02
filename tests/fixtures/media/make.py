@@ -1,18 +1,24 @@
-"""Makes the files beside it, which tests/media.py reads: pip install pillow piexif pypdf cryptography zxing-cpp
+"""Makes the files beside it, which tests/media.py reads: pip install pillow piexif pypdf cryptography pillow-heif zxing-cpp
 
 The old Word, Excel and PowerPoint files are the new ones, saved again by LibreOffice.
+Films and sounds come from ffmpeg.
 
 The colours say which part is which. An upright photo.jpg is blue above and red below,
 and the small picture in its head is green above, so that it shows which of them was read.
+A film is blue above red for a second, and then green above red. Its sound is a tone that
+goes an octave up at the same time.
 """
+import array
 import gzip
 import io
 import math
 from pathlib import Path
 import subprocess
 import tempfile
+import wave
 import zipfile
 import piexif
+import pillow_heif
 from PIL import Image
 from pypdf import PdfReader, PdfWriter
 import zxingcpp
@@ -287,6 +293,52 @@ def old():
     (HERE / 'talk.ppt').unlink()
 
 
+def phone_photo():
+    """As an iPhone stores it: in tiles, lying on its side, with a note to turn it"""
+    image = Image.new('RGB', (600, 400), BLUE)
+    image.paste(RED, (300, 0, 600, 400))
+    pillow_heif.register_heif_opener()
+    pillow_heif.options.GRID_TILE_SIZE = 128
+    out = io.BytesIO()
+    image.save(out, 'HEIF', quality=40)
+    whole = out.getvalue()
+    at = whole.index(b'pixi')                 # In the place of something that nobody needs
+    (HERE / 'phone.heic').write_bytes(whole[:at] + b'irot' + bytes([3]) + whole[at + 5:])
+
+
+def films():
+    rate, seconds, fps, size = 48000, 2, 10, (128, 96)
+    tone = array.array('h', (round(8000 * math.sin(2 * math.pi * 440 * (1 + (i >= rate)) * i / rate)) for i in range(rate * seconds)))
+    frames = b''.join(halves(size, BLUE if i < fps else GREEN, RED).tobytes() for i in range(fps * seconds))
+    with tempfile.TemporaryDirectory() as folder:
+        sound, raw, cover = (Path(folder) / name for name in ('tone.wav', 'frames', 'cover.png'))
+        with wave.open(str(sound), 'wb') as out:
+            out.setnchannels(1)
+            out.setsampwidth(2)
+            out.setframerate(rate)
+            out.writeframes(tone.tobytes())
+        raw.write_bytes(frames)
+        halves((64, 64), GREEN, RED).save(cover)
+        picture, heard = ['-f', 'rawvideo', '-pix_fmt', 'rgb24', '-s', '128x96', '-r', str(fps), '-i', raw], ['-i', sound]
+
+        def made(name, *how):
+            subprocess.run(['ffmpeg', '-v', 'error', '-y', *how, '-fflags', '+bitexact', '-flags:v', '+bitexact', '-flags:a', '+bitexact', HERE / name], check=True)
+        said = ['-metadata', 'title=Evening', '-metadata', 'artist=Ann']
+        for name, sight, hearing in (
+                ('film.mp4', 'libx264 -pix_fmt yuv420p -g 5', 'aac -b:a 24k'), ('film.mkv', 'libx265 -pix_fmt yuv420p -x265-params log-level=error', 'flac -ar 8000'),
+                ('film.webm', 'libvpx-vp9 -b:v 30k', 'libopus -b:a 12k'), ('film.avi', 'mpeg4 -b:v 60k', 'libmp3lame -b:a 32k'),
+                ('film.3gp', 'h263 -b:v 60k', 'aac -b:a 24k'), ('film.wmv', 'wmv2 -b:v 60k', 'wmav2 -b:a 32k'),
+                ('film.mpg', 'mpeg1video -r 25 -b:v 60k', 'mp2 -b:a 32k'), ('film.mov', 'mjpeg -pix_fmt yuvj420p', 'pcm_alaw -ar 8000')):
+            made(name, *picture, *heard, '-c:v', *sight.split(), '-c:a', *hearing.split())
+        made('silent.webm', *picture, '-c:v', 'libvpx', '-b:v', '30k')
+        made('turned.mp4', '-display_rotation', '-90', '-i', HERE / 'film.mp4', '-c', 'copy')
+        for name, hearing in (('song.m4a', 'aac -b:a 24k'), ('song.ogg', 'libvorbis -b:a 32k -ar 16000'), ('song.opus', 'libopus -b:a 12k'),
+                              ('song.wma', 'wmav2 -b:a 32k'), ('song.aac', 'aac -b:a 24k'), ('song.wav', 'adpcm_ima_wav -ar 8000')):
+            made(name, *heard, *said, '-c:a', *hearing.split())
+        for name, hearing in (('song.mp3', 'libmp3lame -b:a 32k'), ('song.flac', 'flac -ar 8000')):
+            made(name, *heard, '-i', cover, *said, '-map', '0', '-map', '1', '-c:v', 'png', '-disposition:v', 'attached_pic', '-c:a', *hearing.split())
+
+
 word()
 excel()
 powerpoint()
@@ -295,3 +347,5 @@ books()
 texts()
 archives()
 old()
+phone_photo()
+films()

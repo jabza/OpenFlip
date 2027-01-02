@@ -18,14 +18,15 @@ enum { FILES = 64, PAGES_TRIED = 4, LIT_MS = 5*60000, NO_CODE = -1, FAILED = -2,
 // The first page with a code of each file that was looked through and its journey, as that takes the phone a while.
 // Without a journey `from` is empty.
 static struct {
-    uint32_t next;
+    uint32_t next;                        // 0 if nothing was kept yet
     struct known { uint32_t file; int32_t day; int16_t page, leave; char from[4], to[4]; } file[FILES];
 } known;
 
 static enum { LIST, CODE, MORE, REMOVE } page;
 static struct ui_list list;
 static struct row { int file; const struct known *is; } rows[FILES]; // Places in the list of files
-static int unknown;                       // The next to look through, or -1
+static uint32_t around[FILES];            // The files that count: the newest PDF files there are
+static int arounds, unknown;              // unknown is the next to look through, or -1
 static char chosen[MEDIA_PATH];
 static struct media_part part;
 static int64_t since, lit_until;
@@ -51,9 +52,18 @@ static const struct known *known_of(uint32_t file)
     return NULL;
 }
 
+static bool counts(uint32_t file)
+{
+    for (int i = 0; i < arounds; ++i) if (around[i] == file) return true;
+    return false;
+}
+
+// In the place of a file that is gone. There always is one, as this file has none yet.
 static void learn(uint32_t file, int has, const struct ticket *t)
 {
-    struct known *k = &known.file[known.next++ % FILES];
+    struct known *k = known.file;
+    while (k < known.file + FILES - 1 && counts(k->file)) ++k;
+    known.next = 1;
     *k = (struct known){ .file = file, .page = (int16_t)has };
     if (t) {
         snprintf(k->from, sizeof k->from, "%.3s", t->from);
@@ -76,13 +86,13 @@ static bool sooner(const struct known *a, const struct known *b, int today)
 static void follow(int today)
 {
     if (media_listed() != MEDIA_DOCUMENT) media_list(MEDIA_DOCUMENT);
-    list.count = 0;
+    list.count = arounds = 0;
     unknown = -1;
-    for (int i = 0; i < media_count() && list.count < FILES; ++i) {
+    for (int i = 0; i < media_count() && arounds < FILES; ++i) {
         const struct media_file *f = media_file(i);
         const char *dot = strrchr(f->name, '.');
         if (!dot || strcasecmp(dot, ".pdf")) continue;
-        const struct known *k = known_of(mark(f));
+        const struct known *k = known_of(around[arounds++] = mark(f));
         if (!k && unknown < 0) unknown = i;
         if (!k || k->page < 0) continue;
         int at = list.count++;

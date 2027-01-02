@@ -36,6 +36,7 @@ uint16_t *ui_frame(void);            // RGB565, 240 x 320 or 240 x 240
 // One frame. The title takes the left of the status bar. NULL shows the mark.
 void ui_begin(bool cover, const char *title);
 void ui_title(const char *title);    // A page within an app renames the bar
+void ui_title_site(const char *site); // The end of a long one says who owns it
 void ui_end(void);
 void ui_splash(const char *caption, int x, bool cursor);   // The whole start frame
 // These three translate their texts. Only a detail may be the owner's own words,
@@ -76,6 +77,9 @@ void ui_ring(int x, int y, int w, int h);  // Around the chosen one of several p
 // One in the middle of the whole screen. With bars, the status bar and the softkeys
 // lie over it. Without them there is only the picture, so don't draw any keys.
 void ui_full(int w, int h, const uint16_t *rgb565, bool bars);
+// Over the top of such a picture: a line of text with a thin bar below it. Across, both
+// lie like a film that is turned to the right.
+void ui_over(const char *text, bool paused, int value, int max, bool across);
 int ui_page_end(void);               // UI_BOTTOM, or UI_H below a picture without bars
 // An empty, offline or unavailable screen. Detail may be NULL.
 void ui_empty(enum ui_icon icon, const char *title, const char *detail);

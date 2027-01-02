@@ -10,10 +10,11 @@
 #include <stdint.h>
 
 enum { MEDIA_PATH = 512 };                // Bytes with the terminator. Longer ones are left out
-enum media_kind { MEDIA_NONE, MEDIA_PICTURE, MEDIA_DOCUMENT, MEDIA_ARCHIVE, MEDIA_ALL };
+enum media_kind { MEDIA_NONE, MEDIA_PICTURE, MEDIA_FILM, MEDIA_SOUND, MEDIA_DOCUMENT, MEDIA_ARCHIVE, MEDIA_ALL };
 // By the name's ending, or by the type that a mail or a message gives. Either may be
 // NULL. What the file really is only shows when it's opened.
 enum media_kind media_kind(const char *name, const char *mime);
+int media_stem(const char *name);         // Bytes of a name without its ending
 
 // --- Files ---
 
@@ -31,7 +32,7 @@ int media_count(void);
 const struct media_file *media_file(int i);
 void media_delete(const char *path);      // Also takes it from the list
 
-// Copies a file to the phone's Pictures or Documents under a free name. The path may
+// Copies a file to the phone's Pictures, Videos, Music or Documents under a free name. The path may
 // go away once it's done. False if it couldn't begin.
 bool media_keep(const char *path);
 enum media_kept { MEDIA_IDLE, MEDIA_KEEPING, MEDIA_KEPT, MEDIA_NO_ROOM, MEDIA_NOT_KEPT };
@@ -54,7 +55,8 @@ enum media_form {
     MEDIA_AS_BOOK,                        // Each page is as large as the part. Zoom makes the letters larger
     MEDIA_AS_TABLE,                       // As wide as it is, even at zoom 1. Each of its pages is one table
     MEDIA_AS_TEXT,                        // In `text`. A long one comes in pages
-    MEDIA_AS_LIST                         // The files in an archive, in `text`: number, tab, name and line end
+    MEDIA_AS_LIST,                        // The files in an archive, in `text`: number, tab, name and line end
+    MEDIA_AS_SOUND, MEDIA_AS_FILM         // media/play.h plays them. This is the cover, if there is one, or the first picture
 };
 
 // A part of a page

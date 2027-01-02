@@ -33,6 +33,9 @@ libraries that nothing here uses. [`unused-libraries.py`](../scripts/unused-libr
 takes out each one whose name stands in no other file that stays: 65 with 11 MB
 in January 2027.
 
+The root has 109 MB, packed with [lz4](speed.md#the-browsers-first-opening). That's also about
+what the phone downloads for an update.
+
 It stops when a library, a program of a unit or an account is missing, when a
 program is setuid, and when something looks like firmware or a key. **No image
 holds the phone's firmware or calibration.** The phone reads its own.
@@ -41,7 +44,7 @@ holds the phone's firmware or calibration.** The phone reads its own.
 
 [One preset](../board/nokia-beatles/handset/rootfs/usr/lib/systemd/system-preset/30-openflip.preset)
 lists it: the shell, the device service, compressed swap, the web socket, the
-socket for [pictures and documents](media.md), the
+socket for [Files](media.md), the
 modem's processor for sound, and the erasing of data after a reset. Half a minute
 later the browser's files are [read once](speed.md#the-browsers-first-opening). The phone
 service and the message bus follow from those. The [mail service](mail.md) and

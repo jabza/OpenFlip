@@ -8,7 +8,7 @@
 
 // The order of the lines in a file says little, so this goes by their places.
 #define COUNT(a) ((int)(sizeof(a) / sizeof((a)[0])))
-enum { LINES = 160 };
+enum { LINES = 160, FAR = 99999 };            // A page is 1000 wide
 struct line { int x, y, h; char text[96]; };
 static struct line line[LINES];
 static int lines;
@@ -17,10 +17,19 @@ static void read_lines(const char *s)
 {
     for (lines = 0; *s && lines < LINES; s += strcspn(s, "\n"), s += *s == '\n') {
         struct line *l = &line[lines];
-        int at = 0;
-        if (sscanf(s, "%d\t%d\t%d\t%n", &l->x, &l->y, &l->h, &at) < 3 || !at) continue;
-        size_t n = strcspn(s + at, "\n") + 1;
-        text_copy(l->text, n < sizeof l->text ? n : sizeof l->text, s + at);
+        long place[3];
+        bool fine = true;
+        // The numbers come from the program that reads files, so they may be anything.
+        for (int i = 0; i < 3 && fine; ++i) {
+            char *end;
+            place[i] = strtol(s, &end, 10);
+            fine = end > s && *end == '\t' && place[i] > (i < 2 ? -FAR : 0) && place[i] < FAR;
+            s = end + fine;
+        }
+        if (!fine) continue;
+        l->x = (int)place[0], l->y = (int)place[1], l->h = (int)place[2];
+        size_t n = strcspn(s, "\n") + 1;
+        text_copy(l->text, n < sizeof l->text ? n : sizeof l->text, s);
         if (*l->text) ++lines;
     }
 }

@@ -1355,6 +1355,7 @@ static const char *domain(const char *site)
 
 // The name of the tool on its own pages, and the title of any other. A page
 // picks that itself, so a password field shows who really gets the password.
+// That is `site`. It's also there without a title, as in a window over a page.
 const char *web_app_heading(char site[static 40])
 {
     bool own = !*address_site(url, site, 40);
@@ -1389,7 +1390,8 @@ static void note_draw(int64_t now)
 static void page_draw(int64_t now)
 {
     char site[40], line[80];
-    ui_title(web_app_heading(site));
+    const char *heading = web_app_heading(site);
+    (heading == site ? ui_title_site : ui_title)(heading);
     if (!painted) {
         snprintf(line, sizeof line, T("Opening %s"), name());
         ui_empty(tool ? tool->icon : UI_ICON_BROWSER, line, site);
@@ -1444,7 +1446,8 @@ static void draw(int64_t now)
 {
     char site[40];
     // The menu always has the real address.
-    if (over != NOTHING || !on_page) ui_title(over == MENU && on_page && *address_site(url, site, sizeof site) ? site : name());
+    if (over == MENU && on_page && *address_site(url, site, sizeof site)) ui_title_site(site);
+    else if (over != NOTHING || !on_page) ui_title(name());
     switch (over) {
     case ENTRY: entry_draw(); return;
     case MENU:
