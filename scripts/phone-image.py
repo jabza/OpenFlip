@@ -1,23 +1,35 @@
 """Build a temporary Android v0 container for an authorised ARM Linux loader.
 This is a RAM handoff test, not a stock firmware image.
+
+With --handset SET DEST it takes the folder that `handset-root.py set --test`
+made, and copies the system beside the image.
 """
 import csv
 import hashlib
+import json
 from pathlib import Path
+import shutil
 import struct
 import subprocess
 import sys
 
 boot_probe = sys.argv[1:2] == ['--boot-probe']
-source, ram, dest = map(Path, sys.argv[2:] if boot_probe else sys.argv[1:])
-kernel = (source / 'vmlinuz').read_bytes()
-dtb = source / 'qcom-msm8905-nokia-beatles.dtb'
+handset = sys.argv[1:2] == ['--handset']
+if handset:
+    source, dest = map(Path, sys.argv[2:])
+    ram = source / 'initramfs.gz'
+else:
+    source, ram, dest = map(Path, sys.argv[2:] if boot_probe else sys.argv[1:])
+kernel = (source / ('zImage' if handset else 'vmlinuz')).read_bytes()
+dtb = source / ('board.dtb' if handset else 'qcom-msm8905-nokia-beatles.dtb')
 tree = dtb.read_bytes()
 initrd = ram.read_bytes()
 page = 2048
 cmdline = b'quiet splash rdinit=/init ro loglevel=3 vt.global_cursor_default=0'
 # A persistent diagnostic must not reboot in a loop on a kernel panic.
 cmdline += b' panic=0' if boot_probe else b' panic=10'
+if handset:
+    cmdline = json.loads((source / 'build.json').read_text())['cmdline'].encode('ascii')
 # The original header's ramdisk and tags locations overlap this larger kernel.
 # A loader may relocate the components. Its final placement needs checking too.
 ram_base = 0x80000000
@@ -29,6 +41,9 @@ ramdisk_addr = ram_base + 64 * 1024**2
 def require(ok, message):
     if not ok:
         sys.exit(message)
+
+
+require(len(cmdline) < 512 and (not handset or b' openflip.ram=' in cmdline), 'Wrong kernel command line')
 
 
 def prop(node, key, expected, fmt='x'):
@@ -75,9 +90,15 @@ runtime_end = kernel_addr + symbols['_end'] - symbols['_text']
 require(runtime_end + len(pad(payload)) <= dt_addr, 'Kernel overlaps device tree')
 require(dt_addr + len(pad(tree)) <= ramdisk_addr, 'Device tree overlaps ramdisk')
 reserved = subprocess.check_output(['fdtget', '-l', dtb, '/reserved-memory'], text=True)
-first_reserved = min(int(subprocess.check_output(
-    ['fdtget', '-t', 'x', dtb, '/reserved-memory/' + node, 'reg'],
-    text=True).split()[0], 16) for node in reserved.split())
+# A region without a fixed place starts somewhere in its alloc-ranges.
+def lowest(node):
+    path = '/reserved-memory/' + node
+    names = subprocess.check_output(['fdtget', '-p', dtb, path], text=True).split()
+    return int(subprocess.check_output(['fdtget', '-t', 'x', dtb, path, 'reg' if 'reg' in names else 'alloc-ranges'],
+                                       text=True).split()[0], 16)
+
+
+first_reserved = min(map(lowest, reserved.split()))
 require(ramdisk_addr + len(pad(initrd)) <= first_reserved, 'Ramdisk reaches reserved RAM')
 header = bytearray(page)
 struct.pack_into('<8s10I16s', header, 0, b'ANDROID!', len(payload), kernel_addr,
@@ -116,6 +137,8 @@ require(temp.read_bytes() == image, 'Output verification failed')
 temp.replace(file)
 sha = hashlib.sha256(image).hexdigest()
 (dest / 'SHA256SUMS').write_text(f'{sha}  {file.name}\n')
+if handset:
+    shutil.copyfile(source / 'root.squashfs', dest / 'root.squashfs')
 print(f'{file.name}  {len(image)} bytes  SHA256 {sha}')
 print(f'RAM layout: kernel through {runtime_end:#x} exclusive, DTB {dt_addr:#x}, initrd {ramdisk_addr:#x}')
 print('Check the actual loader handoff. Stock loader compatibility and phone boot remain untested.')

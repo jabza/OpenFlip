@@ -346,7 +346,9 @@ static struct update_client *updates;
 static void ask_update(enum update_request request) { update_client_send(updates, request); }
 #endif
 
-static int session(bool trial, bool quick, const char *socket_path)
+// A lasting session is the installed phone: no time limit, no test marks on the
+// screens, and USB is left alone. A trial is a test that Home can end.
+static int session(bool trial, bool quick, bool lasting, const char *socket_path)
 {
     // Only the RAM init on the verified Nokia board produces this summary.
     char storage[64] = {0};
@@ -383,7 +385,7 @@ static int session(bool trial, bool quick, const char *socket_path)
 #endif
     unsigned duration = quick ? QUICK_SECONDS : TEST_SECONDS;
 #ifdef OPENFLIP_WEB_RAM
-    const bool wiki_trial = socket_path && !trial;
+    const bool wiki_trial = socket_path && !trial && !lasting;
 #ifdef OPENFLIP_WIFI
     const bool online = wiki_trial && !access("/openflip-online", F_OK);
 #else
@@ -404,7 +406,7 @@ static int session(bool trial, bool quick, const char *socket_path)
         s.page = HOME;
     }
 #endif
-    const int64_t deadline = trial ? INT64_MAX : start + duration * 1000;
+    const int64_t deadline = trial || lasting ? INT64_MAX : start + duration * 1000;
     int64_t next_frame = 0, next_report = 0, next_clock_poll = 0, rain_start = -1;
     int64_t next_power = 0;
     char power[POWER_REPORT_SIZE] = {0};
@@ -589,7 +591,7 @@ static int session(bool trial, bool quick, const char *socket_path)
             else next_frame = os_next(&s, now); // Otherwise input or data changes redraw.
         }
         if (now >= next_report) {
-            if (serial < 0) serial = open_monitor();
+            if (serial < 0 && !lasting) serial = open_monitor();
             unsigned fps10 = rate_tenths(frames, last_frame - first_frame);
             char diagnostics[288] = {0}, memory[128] = {0};
             if (now >= next_power) {
@@ -660,7 +662,7 @@ static int session(bool trial, bool quick, const char *socket_path)
                 max_gap_ms, missed_reports, cover_state, managed, clock_synced, frames, fps10,
                 draw_max_ms, compressed_usr, release,
                 radio, power, diagnostics, memory, storage[0] ? "OPENFLIP_STORAGE " : "", storage,
-                keys, switches, trial ? TRIAL_REMAINING : duration - (unsigned)(age / 1000));
+                keys, switches, trial || lasting ? TRIAL_REMAINING : duration - (unsigned)(age / 1000));
             if (serial >= 0 && size > 0 && size < (int)sizeof sample && !try_report(serial, sample, size) &&
                 missed_reports < REPORT_MAX)
                 missed_reports++;
@@ -1178,10 +1180,11 @@ int main(int argc, char **argv)
     bool dump = argc == 2 && !strcmp(argv[1], "--frames");
     bool web_handset = argc == 2 && !strcmp(argv[1], "--web-handset");
     bool web_trial = argc == 2 && !strcmp(argv[1], "--web-trial");
-    bool with_web = web_handset || web_trial;
+    bool lasting = argc == 2 && !strcmp(argv[1], "--phone");
+    bool with_web = web_handset || web_trial || lasting;
     bool trial = web_trial || (argc == 2 && !strcmp(argv[1], "--trial"));
     bool quick = argc == 2 && !strcmp(argv[1], "--quick");
-    bool live = trial || quick || web_handset || (argc == 2 && !strcmp(argv[1], "--handset"));
+    bool live = trial || quick || web_handset || lasting || (argc == 2 && !strcmp(argv[1], "--handset"));
     bool setup = false;
 #ifdef OPENFLIP_WIFI
     bool first_run = argc == 2 && !strcmp(argv[1], "--first-run");
@@ -1192,7 +1195,7 @@ int main(int argc, char **argv)
     keys = argc > 2 && !strcmp(argv[1], "--keys");
 #endif
     if (!live && !setup && !dump && !keys && !(argc == 2 && !strcmp(argv[1], "--self-test"))) {
-        fprintf(stderr, "Usage: openflip-shell --self-test | --frames | --handset | --quick | --trial | --web-trial | --web-handset\n");
+        fprintf(stderr, "Usage: openflip-shell --self-test | --frames | --phone | --handset | --quick | --trial | --web-trial | --web-handset\n");
         return 2;
     }
     ui_init();
@@ -1207,7 +1210,7 @@ int main(int argc, char **argv)
 #ifdef OPENFLIP_WIFI
     os_draw_scanner = draw_scanner;
 #endif
-    if (live) return session(trial, quick, with_web ? WEB_SOCKET_PATH : NULL);
+    if (live) return session(trial, quick, lasting, with_web ? WEB_SOCKET_PATH : NULL);
     if (getppid() == 1 && !access("/run/systemd/system", F_OK)) puts("OPENFLIP_SYSTEMD_OK");
     CHECK(handset_self_test() == 0);
     check_web();

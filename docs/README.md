@@ -15,17 +15,22 @@ New here? Read the [README](../README.md), then the [architecture guide](archite
 
 - [RAM-boot quick start](ram-boot.md): run a build on a prepared TA-1168 without touching its storage
 - [First boot](handset-boot.md): identifying, backing up and booting the phone
+- [The phone's image](image.md): what goes in, and how to build and test it
+- [The start of the phone](boot.md): the system, the owner's data and a factory reset
 - [Preservation](preservation.md): what must stay on the phone, and the private backup
 - [Wi-Fi and first run](wifi-handset-trial.md)
 - [Web apps on the phone](web-handset-trial.md)
 
 ## Phone hardware
 
+- [What works](hardware.md): every part of the phone, and how far it is tested
+- [Device service](device-service.md): battery, lights, sound, radios, VPN, location and sleep for the other programs
+- [Battery life and sleep](power.md), [battery gauge](battery-gauge.md)
 - [Cover display driver](cover-driver.md)
-- [Battery gauge](battery-gauge.md)
 - [Radio bring-up](radio-bringup.md) and [radio kernel](radio-kernel.md)
 - [Sound](handset-audio.md)
 - [Wi-Fi and modem packages](connectivity.md)
+- [Video decoder](video-decoder.md)
 - [Adreno 304 graphics](../board/nokia-beatles/gpu/README.md)
 - [One kernel for emulator and phone](kernel-parity.md)
 - [Speed](speed.md): what we set and how to measure it on the phone

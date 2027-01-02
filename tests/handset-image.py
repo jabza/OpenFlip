@@ -1,0 +1,238 @@
+"""Start the phone's real system in QEMU: every program and unit of the image.
+
+usage: python3 tests/handset-image.py HANDSET [--ram] [--keep DIR]
+
+HANDSET is the folder of scripts/handset-kernel.py and scripts/handset-root.py
+after `handset-root.py root`. The kernel, early start, dm-verity, systemd, the
+services and the screens are the real ones, on a made-up disk with the phone's
+partition map. Only one unit is added, which looks around and reports. QEMU has
+none of the phone's chips. So this finds programs, units, accounts and rules
+that don't fit together, and nothing about the hardware.
+
+--ram sends the test system of `handset-root.py set --test` over Linux's own
+dummy USB controller instead, collects the report of scripts/send-root.py and
+waits for the end after ten minutes.
+"""
+import argparse
+from pathlib import Path
+import re
+import runpy
+import shutil
+import socket
+import subprocess
+import sys
+import tempfile
+import threading
+import time
+from hashlib import sha256
+
+ROOT = Path(__file__).resolve().parents[1]
+sys.path[:0] = [str(ROOT / 'scripts')]
+import slot_store as slots
+EARLY = runpy.run_path(str(ROOT / 'tests/early-init.py'), run_name='early')
+INITRAMFS, run, check = EARLY['INITRAMFS'], EARLY['run'], EARLY['check']
+SENDER = EARLY['SENDER']
+RELEASE = 100000099    # 1.0.0
+UNIT = '''[Unit]
+Description=Look around
+After=openflip-health.target
+DefaultDependencies=no
+[Service]
+ExecStart=/bin/sh /usr/libexec/openflip/qemu-check.sh
+StandardOutput=tty
+StandardError=tty
+TTYPath=/dev/ttyAMA0
+'''
+CHECK = r'''
+say() { echo "TEST $1=$2"; }
+state() { systemctl is-active "$1"; }
+bus() { busctl --system call org.openflip.Device1 /org/openflip/Device1 org.openflip.Device1 "$@" 2>&1 | tr -d '\n'; }
+sleep 12
+say screen ready
+sleep 3
+say system "$(systemctl is-system-running)"
+say failed "$(systemctl --failed --no-legend --plain | cut -d' ' -f1 | tr '\n' ' ')"
+for unit in openflip-health.target openflip.service openflip-device.service openflip-phone.service dbus.service \
+    openflip-swap.service systemd-journald.service systemd-udevd.service; do say "$unit" "$(state $unit)"; done
+say fb "$(cat /sys/class/graphics/fb0/virtual_size)"
+say id "$(cat /etc/machine-id)"
+say swap "$(grep -c zram0 /proc/swaps)"
+say device "$(bus GetState | cut -c1-60)"
+say journal "$(ls /var/log/journal | tr '\n' ' ')"
+say sockets "$(ss -lntuH 2>/dev/null || netstat -lntu | tail -n +3 | tr '\n' ';')"
+say memory "$(awk '/MemTotal|MemAvailable/ { printf "%s ", $2 }' /proc/meminfo)"
+say ran "$(systemctl list-units --no-legend --plain --state=active | wc -l)"
+say kept "$(cat /var/lib/openflip/test-mark 2>/dev/null)"
+say timers "$(systemctl list-timers --no-legend --plain --all | awk '{ print $(NF-1) }' | tr '\n' ' ')"
+echo TEST_LIST
+systemctl list-units --no-legend --plain --state=active --type=service,mount,socket | cut -c1-90
+journalctl -b -p warning --no-pager -o cat | sort | uniq -c | sort -rn | head -40
+echo TEST_LIST_END
+case "$(cat /proc/cmdline)" in
+*test.do=crash*)
+    kill -9 "$(systemctl show -P MainPID openflip.service)"
+    sleep 4
+    say health_after "$(state openflip-health.target)"
+    say shell_after "$(state openflip.service)" ;;
+*test.do=erase*)
+    echo mine > /var/lib/openflip/test-mark
+    mkdir -p /var/lib/openflip/firmware && echo fw > /var/lib/openflip/firmware/x
+    bus FactoryReset; sleep 20 ;;
+*test.do=mark*)
+    say firmware "$(cat /var/lib/openflip/firmware/x 2>/dev/null)" ;;
+esac
+sync
+echo TEST_DONE
+systemctl poweroff
+'''
+
+
+class Image:
+    """Names that the Phone class of early-init.py uses."""
+
+    def __init__(self, handset, directory):
+        self.dir, self.kernel = directory, handset
+        tree = directory / 'root'
+        run('cp', '-a', '--reflink=auto', handset / 'system', tree)
+        (tree / 'usr/libexec/openflip/qemu-check.sh').write_text(CHECK)
+        (tree / 'usr/lib/systemd/system/openflip-qemu.service').write_text(UNIT)
+        wants = tree / 'etc/systemd/system/multi-user.target.wants'
+        (wants / 'openflip-modem.service').unlink()    # waits 90 seconds for the modem's partitions
+        (wants / 'openflip-qemu.service').symlink_to('/usr/lib/systemd/system/openflip-qemu.service')
+        run('mksquashfs', tree, directory / 'root.squashfs', '-noappend', '-no-progress', '-quiet', '-all-root', '-no-xattrs',
+            '-comp', 'zstd', '-Xcompression-level', '3', '-b', '128K', stdout=subprocess.DEVNULL)
+        shutil.rmtree(tree)
+        bundle = runpy.run_path(str(ROOT / 'scripts/release-bundle.py'))
+        self.image, self.words = bundle['root_image']((directory / 'root.squashfs').read_bytes())
+        INITRAMFS['compile_init'](directory / 'init', INITRAMFS['build_epoch']())
+        (directory / 'initramfs').write_bytes(INITRAMFS['archive']({'init': (directory / 'init').read_bytes()}))
+
+
+def record(phone):
+    """What the installation writes: this release in slot A, and nothing in B."""
+    root = sha256(phone.build.image).digest()
+    entry = RELEASE, 4096, len(phone.build.image), sha256(bytes(4096)).digest(), root
+    block = slots.State(1, RELEASE, 0, slots.ABSENT, 0, (entry, None)).encode()
+    with phone.disk.open('r+b') as disk:
+        for copy in (0, 1):
+            disk.seek(slots.REGIONS['state', copy][0])
+            disk.write(block)
+
+
+def start(phone, words='', picture=None):
+    build = phone.build
+    monitor = build.dir / 'monitor'
+    monitor.unlink(missing_ok=True)
+    qemu = subprocess.Popen([str(part) for part in (
+        'qemu-system-arm', '-M', 'virt', '-cpu', 'cortex-a7', '-smp', '2', '-m', '512M', '-display', 'none', '-serial', 'stdio',
+        '-monitor', f'unix:{monitor},server,nowait', '-no-reboot', '-nic', 'none', '-kernel', build.kernel / 'zImage',
+        '-initrd', build.dir / 'initramfs', '-append',
+        f'console=ttyAMA0 rdinit=/init ro loglevel=6 openflip.slot=a openflip.release={RELEASE} openflip.modem=0 video=Virtual-1:240x320 {build.words} {words}',
+        '-drive', f'file={phone.disk},format=raw,if=none,id=emmc,discard=unmap', '-device', 'virtio-blk-device,drive=emmc',
+        '-device', 'virtio-rng-device', *SCREEN)],
+        stdin=subprocess.DEVNULL, stdout=subprocess.PIPE, stderr=subprocess.STDOUT)
+    clock = threading.Timer(300, qemu.kill)
+    clock.start()
+    found, text = {}, []
+    begun = time.monotonic()
+    try:
+        for raw in qemu.stdout:
+            line = raw.decode(errors='replace').rstrip()
+            text.append(f'{time.monotonic() - begun:6.1f} {line}')
+            if match := re.search(r'\bTEST (\S+?)=(.*)', line):
+                found[match[1]] = match[2]
+            if match := re.search(r'OPENFLIP_BOOT (\d+) (\S+) (\S+)', line):
+                found['ms'], found['slot'], found['state'] = match.groups()
+            if 'TEST screen=ready' in line and picture:
+                with socket.socket(socket.AF_UNIX) as link:
+                    link.connect(str(monitor))
+                    link.sendall(f'screendump {picture}\n'.encode())
+                    time.sleep(1)
+            for word, key in (('reboot: Restarting system', 'restart'), ('reboot: Power down', 'off'), ('TEST_DONE', 'done')):
+                if word in line:
+                    found[key] = True
+    finally:
+        clock.cancel()
+        qemu.kill()
+        qemu.wait()
+        with phone.log.open('a') as log:
+            log.write('\n'.join((f'--- {words}', *text, '')))
+    found['text'] = '\n'.join(text)
+    return found
+
+
+def ram(handset, scratch):
+    """The RAM test as on the phone: transfer, shell on the cable, end after ten minutes, nothing written."""
+    build = EARLY['Build'](handset, handset / 'system', ROOT / 'native/boot', scratch)
+    build.squashfs = (handset / 'set-test/root.squashfs').read_bytes()
+    phone = EARLY['Phone'](build, 'image')
+    phone.data(blocks=16384)
+    phone.devices, phone.more, phone.limit = SCREEN, 'video=Virtual-1:240x320 openflip.modem=0', 900
+    answers, said = {}, scratch / 'report.txt'
+
+    def chat(port):
+        answers.update(SENDER['Report'](port, said, lambda line: None).follow())
+
+    before = phone.digest()
+    seen, _, problem = EARLY['over_usb'](phone, chat=chat)
+    for line, answer in answers.items():
+        print(f'--- {line}\n{(answer or "NO ANSWER").strip()}')
+    check(not problem and seen.get('slot') == 'ram', (problem, seen['text'][-3000:]))
+    check(len(answers) == len({*SENDER['FIRST'], *SENDER['LAST']}) and None not in answers.values(), 'a question has no answer')
+    check(answers[SENDER['STATE'][3]].split()[-4:] == ['active'] * 4, answers[SENDER['STATE'][3]])
+    check('OPENFLIP_GUARD time 600 s' in seen['text'] and seen.get('restart'), seen['text'][-3000:])
+    changed = sorted(at for at, _ in before.items() ^ phone.digest().items())
+    check(not changed, f'the disk was changed at {changed[:8]}')
+    print('OPENFLIP_RAM_IMAGE_OK')
+
+
+SCREEN = ('-global', 'virtio-mmio.force-legacy=false', '-device', 'virtio-keyboard-device',
+          '-device', 'virtio-gpu-device,xres=240,yres=320,edid=off')
+
+
+def main():
+    parser = argparse.ArgumentParser(description=__doc__, formatter_class=argparse.RawDescriptionHelpFormatter)
+    parser.add_argument('handset', type=Path)
+    parser.add_argument('--ram', action='store_true', help='the ten-minute test system over USB')
+    parser.add_argument('--keep', type=Path, help='folder for the log and a picture of the screen')
+    args = parser.parse_args()
+    with tempfile.TemporaryDirectory(prefix='openflip-image-') as scratch:
+        if args.ram:
+            ram(args.handset.resolve(), Path(scratch))
+            return
+        build = Image(args.handset.resolve(), Path(scratch))
+        phone = EARLY['Phone'](build, 'image')
+        phone.data(blocks=16384)
+        record(phone)
+        picture = Path(scratch) / 'screen.ppm'
+        try:
+            first = start(phone, picture=picture)
+            check(first.get('done') and first.get('off'), 'the first start did not finish\n' + first['text'][-6000:])
+            check(first['state'] == 'grown' and first['slot'] == 'a', first['text'])
+            for name in ('openflip-health.target', 'openflip.service', 'openflip-device.service', 'openflip-phone.service',
+                         'openflip-swap.service', 'dbus.service'):
+                check(first[name] == 'active', f'{name} is {first[name]}')
+            check(not first['failed'].strip() and first['system'] in ('running', 'starting'), f"{first['system']}: {first['failed']}")
+            check(re.fullmatch('[0-9a-f]{32}', first['id']) and first['id'] in first['journal'], first['id'])
+            check(first['swap'] == '1' and 'error' not in first['device'].lower(), first['device'])
+            check(not first['sockets'].strip(), f"something listens on the network: {first['sockets']}")
+            second = start(phone, 'test.do=crash')
+            check(second.get('done') and second['id'] == first['id'] and second['state'] == 'ok', second['text'][-3000:])
+            check(second['health_after'] == 'inactive' and second['shell_after'] == 'active',
+                  f"after a crash: {second['health_after']}, {second['shell_after']}")
+            third = start(phone, 'test.do=erase')
+            check(third.get('restart'), 'the phone did not restart for the reset\n' + third['text'][-3000:])
+            fourth = start(phone, 'test.do=mark')
+            check(fourth.get('done') and not fourth['kept'] and fourth['firmware'] == 'fw' and fourth['id'] != first['id'],
+                  fourth['text'][-3000:])
+        finally:
+            if args.keep:
+                args.keep.mkdir(parents=True, exist_ok=True)
+                for path in (phone.log, picture):
+                    if path.exists():
+                        shutil.copy(path, args.keep)
+        print(f"OPENFLIP_IMAGE_OK early start {first['ms']} ms, {first['ran']} units, memory {first['memory']}KiB")
+
+
+if __name__ == '__main__':
+    main()

@@ -17,6 +17,7 @@
 #include <stdlib.h>
 #include <sys/mman.h>
 #include <sys/mount.h>
+#include <sys/random.h>
 #include <sys/reboot.h>
 #include <sys/socket.h>
 #include <sys/stat.h>
@@ -30,6 +31,7 @@
 #define RAM_LIMIT (120U << 20)
 #define EXT4_IOC_RESIZE_FS _IOW('f', 16, uint64_t)    /* fs/ext4/ext4.h */
 #define SYSTEMD "/usr/lib/systemd/systemd"
+#define GAUGE "/sys/class/power_supply/pm8916-bms-vm/voltage_now"
 
 static int64_t now_ms(void)
 {
@@ -225,11 +227,59 @@ static void data_directories(void)
     if (symlink("/run", "/var/run") || symlink("/run/lock", "/var/lock")) { /* there already */ }
 }
 
+/* The system is read-only, so /etc/machine-id is an empty file. Without a
+ * lasting one every start would begin a new journal folder that nobody ever
+ * empties. It's random, and a start that is about to erase the owner's data
+ * draws a new one. */
+static void machine_id(void)
+{
+    static const char path[] = "/var/lib/openflip/machine-id", fresh[] = "/var/lib/openflip/.machine-id";
+    char text[64];
+    ssize_t n = slurp(path, text, sizeof text);
+    if (n != 33 || strspn(text, "0123456789abcdef") != 32 || !access("/var/lib/openflip/factory-reset", F_OK)) {
+        unsigned char random[16];
+        int fd = -1;
+        if (getrandom(random, sizeof random, 0) == sizeof random)
+            fd = open(fresh, O_WRONLY | O_CREAT | O_TRUNC | O_CLOEXEC | O_NOFOLLOW, 0444);
+        for (unsigned i = 0; i < sizeof random; ++i) snprintf(text + i * 2, 3, "%02x", random[i]);
+        text[32] = '\n';
+        bool whole = fd >= 0 && write(fd, text, 33) == 33 && !fsync(fd);
+        if (fd >= 0) close(fd);
+        if (!whole || rename(fresh, path)) return;
+    }
+    /* A copy, or /var could not be unmounted when the phone turns off. */
+    int fd = open("/run/machine-id", O_WRONLY | O_CREAT | O_TRUNC | O_CLOEXEC, 0444);
+    bool copied = fd >= 0 && write(fd, text, 33) == 33;
+    if (fd >= 0) close(fd);
+    if (!copied || mount("/run/machine-id", "/etc/machine-id", NULL, MS_BIND, NULL)) note("<4>OPENFLIP_ID %s", strerror(errno));
+}
+
 /* ---- a test system over USB ---- */
 
 #define GADGET "/sys/kernel/config/usb_gadget/openflip"
 
 /* The port that scripts/send-root.py looks for. It stays for a test console. */
+/* A RAM test stops when the battery leaves 3.400 to 4.405 V or when nothing
+ * can be measured, also while the system is still on its way. Afterwards
+ * openflip-test-guard.service does the same. One wrong reading isn't enough:
+ * the gauge's first ones can be off. openflip.gauge=none is for QEMU. */
+static bool gauge_needed;
+
+static void ram_guard(void)
+{
+    static int64_t next, good;
+    static int bad;
+    char text[32];
+    if (!gauge_needed || now_ms() < next) return;
+    next = now_ms() + 2000;
+    long uv = slurp(GAUGE, text, sizeof text) > 0 ? strtol(text, NULL, 10) : 0;
+    if (uv >= 3400000 && uv <= 4405000) {
+        good = now_ms();
+        bad = 0;
+    } else if (uv > 0 && ++bad >= 3) fail("battery", ERANGE);
+    if (now_ms() - good > 90000) fail("battery", ENODATA);
+}
+
 static int ram_port(void)
 {
     char udc[256] = "";
@@ -267,6 +317,7 @@ static int ram_port(void)
 static bool ready(int fd, short events, int64_t end)
 {
     struct pollfd p = {.fd = fd, .events = events};
+    ram_guard();
     int64_t left = end - now_ms();
     int rc = left > 0 ? poll(&p, 1, (int)left) : 0;
     if (rc > 0 && p.revents != events) usleep(50000);    /* no cable */
@@ -345,6 +396,7 @@ static int ram_receive(int tty, int image, const char *wanted, uint32_t bytes)
     unsigned tenth = 0;
     int64_t end = now_ms() + 150000;
     for (uint32_t got = 0; got < bytes;) {
+        ram_guard();
         if (now_ms() >= end) return -ETIMEDOUT;
         size_t need = bytes - got > sizeof data ? sizeof data : bytes - got;
         ssize_t n = read(tty, data, need);
@@ -434,6 +486,8 @@ int main(void)
     if (!slot == !ram) fail("cmdline", EINVAL);    /* exactly one of them */
     int rc;
     if (ram) {
+        const char *gauge = word(cmdline, "openflip.gauge=");
+        gauge_needed = !gauge || strncmp(gauge, "none", 4);
         if ((rc = ram_root(ram))) fail("ram", -rc);
     } else {
         if ((rc = slot_root(root))) fail("slot", -rc);
@@ -462,6 +516,7 @@ int main(void)
         state = failed;
     }
     data_directories();
+    machine_id();
     note("<5>OPENFLIP_BOOT %lld %.*s %s", (long long)now_ms(), ram ? 3 : 1, ram ? "ram" : slot, state);
     execl(SYSTEMD, "systemd", (char *)NULL);
     fail("systemd", errno);

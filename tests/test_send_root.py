@@ -61,6 +61,39 @@ class SendRoot(unittest.TestCase):
                     sender['load_root'](path)
         self.assertEqual(sender['command_line'](PAYLOAD), f'openflip.ram={sha256(PAYLOAD).hexdigest()},{len(PAYLOAD)}')
 
+    def test_report(self):
+        """A shell that echoes, with a line of the guard in between, and a phone that leaves at the end."""
+        class Shell:
+            def __init__(self, asked=0):
+                self.queue, self.asked = b'', asked
+
+            def read(self, size):
+                if not self.queue and self.asked > len(sender['FIRST']) + len(sender['LAST']):
+                    raise OSError('gone')
+                data, self.queue = self.queue[:7], self.queue[7:]
+                return data
+
+            def write(self, data):
+                line = data.decode().strip()
+                self.queue += line.encode() + b'\r\n'
+                if line:
+                    self.asked += 1
+                    self.queue += b'OPENFLIP_GUARD 560 s, 3900 mV\r\n' + (
+                        b'590.12 800.00' if 'uptime' in line else b'\x1b[32mfine\x1b[0m') + b'\r\nEND0\r\n'
+                self.queue += b'openflip# '
+                return len(data)
+
+        shown = []
+        with TemporaryDirectory() as directory:
+            path = Path(directory) / 'report.txt'
+            answers = sender['Report'](Shell(), path, shown.append).follow(settle=0)
+            kept = path.read_text()
+        self.assertEqual(set(answers), {*sender['FIRST'], *sender['LAST']})
+        self.assertTrue(all('fine' in answer or '590.12' in answer for answer in answers.values()), answers)
+        self.assertIn('fine', shown)
+        self.assertEqual(kept.count('END0'), len(sender['FIRST']) + len(sender['LAST']) + 1)
+        self.assertIn('left the cable', shown[-1])
+
 
 if __name__ == '__main__':
     unittest.main()

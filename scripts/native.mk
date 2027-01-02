@@ -18,7 +18,7 @@ FAKE := $(wildcard native/*-test.c) native/platform-fake.c native/phone/fake.c n
 SRC := $(filter-out native/wifi-%.c native/platform%.c native/%-test.c,$(wildcard native/*.c)) \
        $(wildcard native/tools/*.c native/ui/*.c) native/phone/match.c native/web/app.c \
        native/update/client.c native/update/fake.c native/update/label.c
-FLAGS := -std=c11 -Wall -Wextra -Werror -Os -I$(LVGL) -I$(WORK) -Inative \
+FLAGS := -std=c11 -D_FILE_OFFSET_BITS=64 -Wall -Wextra -Werror -Os -I$(LVGL) -I$(WORK) -Inative \
          -DLV_CONF_INCLUDE_SIMPLE -DLV_LVGL_H_INCLUDE_SIMPLE
 ifeq ($(WEB_RAM),1)
 SRC += native/probe/voltage.c

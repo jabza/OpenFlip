@@ -418,6 +418,9 @@ int handset_open(void)
     struct fb_var_screeninfo v;
     if (ioctl(fb, FBIOGET_FSCREENINFO, &f) || ioctl(fb, FBIOGET_VSCREENINFO, &v) ||
         !configure(&f, &v)) goto fail;
+    // Without a text console nothing has set the screen's mode yet: it stays
+    // dark until somebody asks for a picture.
+    if (ioctl(fb, FBIOBLANK, FB_BLANK_UNBLANK)) goto fail;
     if (prepare_buffer()) goto fail;
     ready = true;
     return 0;

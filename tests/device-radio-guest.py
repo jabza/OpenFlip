@@ -257,7 +257,7 @@ def assemble(top, files, kernel, supplicant):
     shutil.copytree(HANDSET / "rootfs", guest, symlinks=True, dirs_exist_ok=True)
     shutil.copy(ROOT / "native/device/org.openflip.Device1.conf", guest / "usr/share/dbus-1/system.d")
     (top / "audio.c").write_text(AUDIO)
-    sources = [p for p in sorted((ROOT / "native/device").glob("*.c")) if p.name not in ("audio.c", "client-stub.c")]
+    sources = [p for p in sorted((ROOT / "native/device").glob("*.c")) if p.name not in ("audio.c", "client-stub.c", "fake.c")]
     run("arm-linux-gnueabihf-gcc", "-std=c11", "-O2", "-Wall", "-Wextra", "-I", ROOT / "native/device",
         "-isystem", files / "usr/include", *sources, top / "audio.c", "-o", guest / "usr/bin/openflip-device",
         "-L", files / LIB, f"-Wl,-rpath-link,{files / LIB}", "-lsystemd")

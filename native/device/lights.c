@@ -244,7 +244,7 @@ void lights_refresh(struct device *d)
         brightness(d, setting_get(d, "brightness", now));
     }
     if (!*keypad) state_int(d, "keypad_light", DEVICE_UNKNOWN);
-    else if (strcmp(keypad, old_keypad)) lights_set(d, "keypad_light", setting_get(d, "keypad_light", 0));
+    else if (strcmp(keypad, old_keypad)) lights_set(d, "keypad_light", setting_get(d, "keypad_light", 1));
     /* Whoever asked for the torch is gone when it, or this service, is new. */
     if (!*torch) {
         torch_on = false;
