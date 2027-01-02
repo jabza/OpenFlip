@@ -26,6 +26,8 @@ CPUWeight=200
 OOMScoreAdjust=-900
 # Battery, sleep and sound never wait for compressed memory.
 MemorySwapMax=0
+# As in openflip.service.
+MemoryLow=8M
 NoNewPrivileges=yes
 
 [Install]

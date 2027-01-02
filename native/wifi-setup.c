@@ -468,10 +468,12 @@ static int run(struct setup *s)
         int64_t now = now_ms();
         int wait = s->pending ? (s->due > now ? (int)(s->due - now) : 0) : -1;
         if ((s->page == WELCOME || s->page == READY) && offset) wait = 25;
-        if (s->scanner.camera) wait = 80;
+        // The camera says when there's a new picture. Else look by the clock.
+        int camera = qr_camera_fd(s->scanner.camera);
+        if (s->scanner.camera) wait = camera < 0 ? 80 : 1000;
         handset_digit_holds((s->page == NAME || s->page == PASSWORD) &&
                             s->symbol < 0);
-        enum handset_key key = handset_poll(wait);
+        enum handset_key key = handset_poll_with_fd(wait, camera);
         now = now_ms();
         if (s->pending && now >= s->due) commit(s);
         if (key == HS_CLOSED && s->first_run) {

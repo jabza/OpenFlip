@@ -16,6 +16,18 @@ u64 openflip_beatles_hall(void);
 
 #define MAIN_BYTES (240 * 320 * 2)
 
+/* The main panel's SPI clock for pictures. At 25 MHz a full one takes 49 ms.
+ * Bananarchy saw 50 MHz disturb this panel once the light's pulses got wide,
+ * above BRIGHT, so there is a speed for each side of that. Both stay at 25 MHz
+ * until somebody has looked at the picture: see docs/speed.md. The chip makes
+ * 25, 33.3, 40 and 50 MHz and takes the next higher one. */
+#define BRIGHT 10
+static uint screen_hz = 25000000, screen_hz_bright = 25000000;
+module_param(screen_hz, uint, 0644);
+module_param(screen_hz_bright, uint, 0644);
+MODULE_PARM_DESC(screen_hz, "SPI clock of the main panel up to brightness 10");
+MODULE_PARM_DESC(screen_hz_bright, "SPI clock of the main panel above brightness 10");
+
 struct beatles_cover {
 	struct mipi_dbi_dev *panel;
 	struct panel_mipi_dbi_commands *inner, *outer;
@@ -67,6 +79,17 @@ static int beats_init(struct mipi_dbi *dbi, struct panel_mipi_dbi_commands *cmds
 	return 0;
 }
 
+/* Commands stay at 10 MHz or less whatever this says. Nobody measured the
+ * cover panel, so it keeps the speed of the board description. */
+static void beats_speed(struct beatles_cover *c, bool outer)
+{
+	uint hz = READ_ONCE(screen_hz);
+
+	if (c->panel->backlight->props.brightness > BRIGHT)
+		hz = READ_ONCE(screen_hz_bright);
+	c->panel->dbi.spi->max_speed_hz = outer ? 25000000 : clamp(hz, 16000000U, 50000000U);
+}
+
 static int beats_send(struct beatles_cover *c, bool outer)
 {
 	struct mipi_dbi *dbi = &c->panel->dbi;
@@ -75,6 +98,7 @@ static int beats_send(struct beatles_cover *c, bool outer)
 
 	if ((outer && !beats_closed(c)) || gpiod_get_value_cansleep(c->mux) != outer)
 		return -EIO;
+	beats_speed(c, outer);
 	ret = mipi_dbi_command(dbi, MIPI_DCS_SET_COLUMN_ADDRESS, 0, 0, 0, 239);
 	if (ret)
 		return ret;
@@ -385,10 +409,12 @@ static void beats_update(struct drm_simple_display_pipe *pipe, struct drm_plane_
 	mutex_lock(&c->route_lock);
 	if (!c->gone && c->powered && c->route == INNER && pipe->crtc.state->active &&
 	    gpiod_get_value_cansleep(c->mux) == 0) {
-		if (c->repaint)
+		if (c->repaint) {
 			beats_restore(c, pipe->plane.state);
-		else
+		} else {
+			beats_speed(c, false);
 			mipi_dbi_pipe_update(pipe, old);
+		}
 	}
 	mutex_unlock(&c->route_lock);
 }
@@ -528,6 +554,7 @@ static void beats_unregister(struct drm_device *drm)
 	if (p->pipe.funcs != &beats_pipe)
 		return;
 	c = p->driver_private;
+	p->dbi.spi->max_speed_hz = 25000000; /* as beats_prepare expects it */
 	if (c->registered) {
 		misc_deregister(&c->misc);
 		c->registered = false;

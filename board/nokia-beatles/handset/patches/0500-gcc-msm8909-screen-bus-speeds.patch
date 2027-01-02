@@ -1,0 +1,27 @@
+From: OpenFlip <openflip@localhost>
+Subject: [PATCH] clk: qcom: gcc-msm8909: two SPI speeds between 25 and 50 MHz
+
+A display on SPI shows at most as many pictures as the bus carries. 240x320
+pixels of 16 bits take 49 ms at 25 MHz. The Nokia 2720 Flip's panel was
+disturbed at 50 MHz while its backlight was bright, and the table had nothing
+in between.
+
+Divide GPLL0's 800 MHz by 12 or 10 and then by 2, in the same way as the
+25 MHz entry. Nothing changes for a device that asks for 25 or 50 MHz. One
+that asks for 26 to 40 MHz got 50 before, as the clock takes the next higher
+entry. No device in our tree does.
+
+Untested on the phone. Source: OpenFlip. Licence: GPL-2.0, as the file.
+---
+diff --git a/drivers/clk/qcom/gcc-msm8909.c b/drivers/clk/qcom/gcc-msm8909.c
+--- a/drivers/clk/qcom/gcc-msm8909.c
++++ b/drivers/clk/qcom/gcc-msm8909.c
+@@ -338,6 +338,8 @@ static const struct freq_tbl ftbl_blsp_spi_apps_clk_src[] = {
+ 	F(16000000, P_GPLL0, 10, 1, 5),
+ 	F(19200000, P_XO, 1, 0, 0),
+ 	F(25000000, P_GPLL0, 16, 1, 2),
++	F(33333333, P_GPLL0, 12, 1, 2),
++	F(40000000, P_GPLL0, 10, 1, 2),
+ 	F(50000000, P_GPLL0, 16, 0, 0),
+ 	{ }
+ };
