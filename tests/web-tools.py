@@ -52,6 +52,11 @@ reject([dict(wiki, origins=[o for o in wiki["origins"] if "//pl." not in o])])
 # A field can also just take words.
 reject([dict(youtube, actions=[dict(youtube["actions"][0], shape="row")])])
 reject([dict(youtube, actions=[dict(youtube["actions"][0], url="https://m.youtube.com/results?search_query={to}")])])
+# Only words can be left out of what the start screen offers again.
+claude = by_id["claude"]
+assert '.url = "https://claude.ai/new?q={text}", .once = true }' in header
+reject([dict(claude, actions=[claude["actions"][0], dict(claude["actions"][1], once=True)])])
+reject([dict(claude, actions=[dict(claude["actions"][0], once=False)])])
 # The field is first, and ways are last. They need somebody to ask for a place.
 field, walk, around = maps["actions"][1], maps["actions"][4], maps["actions"][2]
 assert field["shape"] == "field" and walk["shape"] == "way" and around["ask"] == "near"

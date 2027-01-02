@@ -19,6 +19,7 @@ struct web_action {
     bool start;                 // url begins at a place. The phone asks for one if it doesn't know where it is
     const char *go;             // with a screen in between that shows both places, and a button with this on it
     bool account;               // only for somebody who is signed in
+    bool once;                  // the start screen doesn't offer these words again
 };
 
 // What fits some of a tool's sites to the phone, from native/web/sites

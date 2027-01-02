@@ -494,7 +494,7 @@ static void front_draw(void)
         enum ui_tone ink = on ? UI_ON_SELECT : UI_MUTED;
         if (on) ui_select(UI_PAD - 6, y + 3, UI_W - 2*UI_PAD + 12, FIELD_H - 5);
         else ui_box(UI_PAD - 6, y + 3, UI_W - 2*UI_PAD + 12, FIELD_H - 5, UI_LINE);
-        ui_icon(UI_PAD, y + (FIELD_H - 24)/2, UI_M, UI_ICON_SEARCH, ink);
+        ui_icon(UI_PAD, y + (FIELD_H - 24)/2, UI_M, items[0].action->once ? UI_ICON_ASSISTANT : UI_ICON_SEARCH, ink);
         ui_text(UI_PAD + 32, y + (FIELD_H - ui_height(UI_BODY))/2, UI_W - 2*UI_PAD - 34, UI_LEFT, UI_BODY, ink, T(items[0].action->label));
         y += FIELD_H;
     }
@@ -503,7 +503,7 @@ static void front_draw(void)
     if (front.count) ui_list_draw_in(&front, 1, y, UI_BOTTOM, front_row, NULL);
     else ui_text(0, 150, UI_W, UI_CENTRE, UI_BODY, UI_MUTED, T("No bookmarks yet"));
     bool unset = items[selected].what == ITEM_SPOT && !spot_at(items[selected].index);
-    ui_keys("Back", unset ? "Set" : field && !selected ? "Search" : "Open", "Options");
+    ui_keys("Back", unset ? "Set" : field && !selected && !items[0].action->once ? "Search" : "Open", "Options");
 }
 
 static double apart(const struct position *a, double latitude, double longitude)
@@ -683,14 +683,14 @@ static void own_ask(int i, enum handset_key first)
     lookup_place(i == SPOT_HOME ? N_("Home|place") : N_("Work|place"), first, own_chosen);
 }
 
-// The title of an article, or what to search for
+// The title of an article, what to search for, or a question
 static void words_chosen(const char *these)
 {
-    char go[200];
+    char go[FIELD_MAX];
     const struct web_action *a = tool->actions;
     while (a->ask != WEB_ARTICLE && a->ask != WEB_WORDS) ++a;
     COPY(go, these);
-    words_keep(go);
+    if (!a->once) words_keep(go);
     for (char *c = go; a->ask == WEB_ARTICLE && *c; ++c) if (*c == ' ') *c = '_';
     action_go(a, go, NULL, NULL);
 }
@@ -861,7 +861,10 @@ static void entry_done(void)
     char address[WEB_URL_MAX];
     if (tool) {
         const char *these = text + strspn(text, " ");
-        if (*these) words_chosen(these);
+        struct address_fill with = { .language = lang_code(), .text = these };
+        if (!*these) return;
+        if (address_fill(address, sizeof address, entry->url, &with)) words_chosen(these);
+        else editor.error = N_("This is too long");
     } else if (address_typed(address, sizeof address, text)) {
         opened = -1;
         page_open(address);
@@ -873,7 +876,7 @@ static void entry_draw(void)
     ui_title(T(entry->label));
     ui_editor_draw(&editor, UI_TOP + 12, 40);
     ui_editor_hint(&editor, UI_TOP + 60);
-    ui_keys("Back", "Search", UI_ERASE);
+    ui_keys("Back", entry->once ? "Open" : "Search", UI_ERASE);
 }
 
 static void pointer_send(char what)

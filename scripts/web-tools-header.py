@@ -1,8 +1,8 @@
 """Compile the web tools in native/web/tools.json, and the scripts and styles they need, into C.
 
 Actions are the rows of a tool's start screen: first the field, if there is one, then rows. What an
-action asks for before it opens comes from the phone's own screens: words to search for, an article,
-a place or what is near, or a journey by train. Tickets are on the phone itself and have no address. Its address takes the answer, as native/web/tool.h says. With a second address in
+action asks for before it opens comes from the phone's own screens: words, an article,
+a place or what is near, or a journey by train. Tickets are on the phone itself and have no address. The start screen offers words again later, unless the action has "once". Its address takes the answer, as native/web/tool.h says. With a second address in
 "here", it can start from where the phone is. If the only one has the place to start from in it, the phone asks
 for that where it doesn't know it. A journey has one in "back" too, for there and back. "go" is a button, on a screen that shows where from and where to before. Ways are for the page of a place. A direct tool opens its
 first action at once and has its start screen behind it. A site that changes its page by
@@ -50,7 +50,8 @@ def target(url, origins):
 
 def action(row, origins):
     shape, ask = row.get("shape", "row"), row.get("ask", "open")
-    if (set(row) - {"shape", "ask", "label", "url", "here", "back", "account", "go"} or row.get("account", True) is not True or
+    if (set(row) - {"shape", "ask", "label", "url", "here", "back", "account", "go", "once"} or
+            row.get("account", True) is not True or row.get("once", True) is not True or "once" in row and ask != "words" or
             shape not in SHAPES or ask not in ASKS or
             (shape == "field") != (ask in ("words", "article", "place", "train")) or shape == "way" and ask != "open" or
             ("back" in row) != (ask == "train") or ("url" in row) == (ask == "tickets")):
@@ -70,7 +71,7 @@ def action(row, origins):
     fields = [f".shape = WEB_{shape.upper()}", f".ask = WEB_{ask.upper()}", f".label = {literal(row['label'])}"]
     fields += [f".{key} = {literal(row[key])}" for key in ("url", "here", "back") if key in row]
     fields += [f".go = {literal(row['go'])}"] if "go" in row else []
-    fields += [f".{flag} = true" for flag, on in (("account", "account" in row), ("start", set(re.findall("{(.*?)}", row.get("url", ""))) & HERE)) if on]
+    fields += [f".{flag} = true" for flag, on in (("account", "account" in row), ("once", "once" in row), ("start", set(re.findall("{(.*?)}", row.get("url", ""))) & HERE)) if on]
     return "{ " + ", ".join(fields) + " }"
 
 

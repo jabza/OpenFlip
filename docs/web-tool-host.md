@@ -15,6 +15,7 @@ The shell starts the host through a [systemd socket](../board/nokia-beatles/unit
 | Trainline | Where to, the last journeys, Tickets, Your bookings | `thetrainline.com`, for trains in Great Britain. [Below](#trains-and-tickets). |
 | Wikipedia | Search articles, the last four, Today, Random | In the phone's language. |
 | YouTube | Search videos, the last four searches, Following, Watch later, History. Sign in in place of those three | Searching and watching need no account. [Its own style](#youtube). |
+| Claude | Ask Claude, Chats, Claude Code, Projects | `claude.ai` with your own account. Everything runs at Anthropic. [What to know](#claude). |
 | Browser | Address or search, bookmarks | Any HTTPS site. Searches with DuckDuckGo. |
 
 Every tool has its own cookies and storage. A tool goes only to the sites in its list. For a link to any other site it asks, and then opens it in Browser, which doesn't know the tool's sign-in.
@@ -25,7 +26,7 @@ What a tool needs first is asked on the phone's own screens, so its page opens o
 
 [places.c](../native/tools/places.c) keeps Home, Work and the last six places once for every tool. A row that says Set asks for the place. Options changes or removes one, and **Sign out and clear** also takes the last places or articles. Nothing of this leaves the phone.
 
-An action in tools.json says what it asks for (`ask`): a `place`, what is `near`, an `article`, `words` or a `train`. `tickets` opens the phone's own list. [tool.h](../native/web/tool.h) lists the marks that its address may hold for the answer, such as `{tolat}`. A `way` is a row on the page of a place. An address with `{lat}`, `{lon}` or `{from}` in it starts somewhere, and the phone asks for that if it can't tell where it is. With `go`, a screen shows both places first. [address.h](../native/web/address.h) fills an address in, and encodes everything that comes from outside.
+An action in tools.json says what it asks for (`ask`): a `place`, what is `near`, an `article`, `words` or a `train`. `tickets` opens the phone's own list. Words come back on the start screen for next time, unless the action says `once`. [tool.h](../native/web/tool.h) lists the marks that its address may hold for the answer, such as `{tolat}`. A `way` is a row on the page of a place. An address with `{lat}`, `{lon}` or `{from}` in it starts somewhere, and the phone asks for that if it can't tell where it is. With `go`, a screen shows both places first. [address.h](../native/web/address.h) fills an address in, and encodes everything that comes from outside.
 
 ### Trains and tickets
 
@@ -118,6 +119,20 @@ YouTube sends each list and each film as one answer, and its own script draws ev
 The start page opens while you still type, and YouTube then goes on to the results without loading again. On a PC they were there 1.5 seconds after OK.
 
 Google shows its form to sign in. Nobody has signed in there with this browser yet, and Google may refuse it. YouTube sometimes answers "Video unavailable" to a computer in a data centre, in Browser as well. That was so for about half of the films in the tests.
+
+### Claude
+
+Anthropic lets [only its own site and apps](https://code.claude.com/docs/en/legal-and-compliance) use a Claude plan. So this tool is that site, without a style or script of ours yet. **Ask Claude** hands your question to a new chat, and the start screen doesn't keep it. Claude Code and Projects are its sessions in the cloud.
+
+Cloudflare checks the browser before the site opens, [as with Uber](#signing-in-to-uber). On a PC it passed by itself in three of five tries, and wanted a box ticked in the other two. The page to sign in then opens, and the keys reach all of it. Nobody has signed in with this browser yet, so these are open until somebody does on the phone:
+
+- how long the check takes there, and whether the chats fit in memory
+- whether the question arrives in the field. Anthropic [describes that](https://claude.com/docs/desktop/deep-links) for its desktop app only, and for [Claude Code](https://code.claude.com/docs/en/web-quickstart#pre-fill-sessions) on the web
+- how the chats and sessions look at this size
+
+Sign in with your email address. Claude sends a link, and [shows a code](https://support.claude.com/en/articles/13189465-log-in-to-your-claude-account) to type on the phone if you open that link on another device. Google's button wants a window of its own, which the host refuses: "Popup was blocked". Apple's wasn't tried.
+
+Files and photos can't be added, since the host opens no file chooser. Nothing tells you that Claude has finished while the page is closed.
 
 ## Moving around a page
 

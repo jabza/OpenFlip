@@ -1148,6 +1148,22 @@ static void check_web(void)
         CHECK(*web_got() == 'v' && *web_got() == 'z' && !strcmp(web_got(), "ohttps://m.youtube.com/feed/subscriptions"));
         web_stop();
         close(web_peer);
+
+        // A question to Claude isn't offered again, and one that an address can't hold stays in the field.
+        s = (struct phone){ .page = TOOLS, .selection = tool_find("claude") };
+        CHECK(!TICK(200) && KEY(HS_OK) && !TICK(1) && web.fd >= 0);
+        ACCEPT();
+        CHECK(!strcmp(web_got(), "claude") && web_say("r", now) == WEB_SAME && os_next(&s, now) && !*web_got());
+        CHECK(KEY(HS_OK) && KEY(HS_DIGIT_2));
+        for (int i = 0; i < 700; ++i) CHECK(KEY(HS_RIGHT) && KEY(HS_DIGIT_0));
+        CHECK(KEY(HS_DIGIT_3) && KEY(HS_OK) && !*web_got());
+        for (int i = 0; i < 700; ++i) CHECK(KEY(HS_BACK));
+        CHECK(KEY(HS_DIGIT_3) && KEY(HS_OK));
+        CHECK(*web_got() == 'v' && *web_got() == 'z' && !strcmp(web_got(), "ohttps://claude.ai/new?q=a%20d"));
+        CHECK(web_paint(1, WEB_PAGE_H, now) == WEB_SCREEN && KEY(HS_BACK) && KEY(HS_DOWN) && KEY(HS_OK));
+        CHECK(*web_got() == 'v' && *web_got() == 'z' && !strcmp(web_got(), "ohttps://claude.ai/recents"));
+        web_stop();
+        close(web_peer);
     }
 
     // A journey from the phone's own form is an address for Trainline.
