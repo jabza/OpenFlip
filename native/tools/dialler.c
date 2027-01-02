@@ -5,6 +5,7 @@
 #include "contacts.h"
 #include "lang.h"
 #include "phone/phone.h"
+#include "recents.h"
 #include "text.h"
 #include <string.h>
 
@@ -55,16 +56,16 @@ static void open(int64_t now)
     (void)now;
     *number = 0;
     chosen = 0;
+    recents_open();
 }
+
+static void show(const char *number) { recents_show(number); }
 
 static enum app_action key(enum handset_key k, int64_t now)
 {
     search();
-    if (type(number, k)) chosen = 0;
-    else if (k == HS_BACK) return APP_BACK;
-    else if ((k == HS_CALL || k == HS_LEFT_SOFT) && !*number) app_show("recents", "");
-    else if (k == HS_RIGHT_SOFT && !*number) app_show("contacts", "");
-    else if (!*number) return APP_IGNORED;
+    if ((*number || recents_list()) && type(number, k)) chosen = 0;
+    else if (!*number) return recents_key(k, now);
     else if (k == HS_OK || k == HS_CALL) return calls_dial(chosen ? matches[chosen - 1].number : number, now) ? APP_BACK : APP_DRAW;
     else if (k == HS_LEFT_SOFT && *writes_to()) app_show("messages", writes_to());
     else if (k == HS_RIGHT_SOFT && chosen) app_show("contacts", matches[chosen - 1].number);
@@ -77,7 +78,8 @@ static enum app_action key(enum handset_key k, int64_t now)
 static void row(int i, struct ui_row *out, void *ctx)
 {
     (void)ctx;
-    *out = (struct ui_row){ .icon = UI_ICON_PERSON, .text = matches[i].name, .detail = matches[i].number };
+    out->text = matches[i].name;
+    out->detail = calls_number(matches[i].number);
 }
 
 // The kit's list always has a selection. Until Down is pressed the number is
@@ -87,23 +89,19 @@ static void draw_quiet(void)
     int body = ui_height(UI_BODY), small = ui_height(UI_SMALL), step = setting(SET_large_text) ? 65 : 52;
     for (int i = 0; i < found; ++i) {
         int y = MATCHES_Y + i*step, top = y + (step - body - small - 2)/2;
-        ui_icon(UI_PAD, y + (step - 24)/2, UI_M, UI_ICON_PERSON, UI_INK);
-        ui_text(UI_PAD + 34, top, UI_W - 2*UI_PAD - 34, UI_LEFT, UI_BODY, UI_INK, matches[i].name);
-        ui_text(UI_PAD + 34, top + body + 2, UI_W - 2*UI_PAD - 34, UI_LEFT, UI_SMALL, UI_MUTED, matches[i].number);
+        ui_text(UI_PAD, top, UI_W - 2*UI_PAD, UI_LEFT, UI_BODY, UI_INK, matches[i].name);
+        ui_text(UI_PAD, top + body + 2, UI_W - 2*UI_PAD, UI_LEFT, UI_SMALL, UI_MUTED, calls_number(matches[i].number));
     }
 }
 
 static void draw(int64_t now)
 {
-    (void)now;
     const struct call_trouble *trouble = calls_trouble();
-    search();
     if (!*number) {
-        ui_empty(UI_ICON_PHONE, trouble ? trouble->what : "A number or a name",
-                 trouble ? T("Emergency calls work.") : NULL);
-        ui_keys("Recents", NULL, "Contacts");
+        recents_draw(now);
         return;
     }
+    search();
     bool emergency = phone_emergency(number);
     draw_number(NUMBER_Y, number);
     ui_text(0, STATE_Y, UI_W, UI_CENTRE, UI_SMALL, UI_MUTED,
@@ -115,9 +113,9 @@ static void draw(int64_t now)
     ui_keys(*writes_to() ? "Message" : NULL, "Call", chosen ? "Contact" : "Save|contact");
 }
 
-static bool typing(void) { return true; } // 0 held is +
+static bool typing(void) { return *number || recents_list(); } // 0 held is +
 
-const struct app phone_app = { .name = N_("Phone"), .open = open, .key = key, .draw = draw, .typing = typing };
+const struct app phone_app = { .name = N_("Phone"), .open = open, .key = key, .draw = draw, .typing = typing, .show = show };
 
 // --- On a locked phone -------------------------------------------------------
 
@@ -148,5 +146,5 @@ void emergency_draw(void)
     draw_number(140, urgent);
     ui_para(2*UI_PAD, 180, UI_W - 4*UI_PAD, UI_CENTRE, UI_SMALL, refused ? UI_ALERT : UI_MUTED,
             refused ? T("This isn't an emergency number.") : T("Type 112, 911 or 999, then press Call."));
-    ui_keys("Back", *urgent ? "Call" : NULL, *urgent ? "Delete" : NULL);
+    ui_keys("Back", *urgent ? "Call" : NULL, *urgent ? UI_ERASE : NULL);
 }

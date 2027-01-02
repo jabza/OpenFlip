@@ -75,7 +75,7 @@ bool notices_tick(const struct phone *s, int64_t now)
     struct phone_event e;
     while (phone_event(&e)) {
         struct notice n = {0};
-        COPY(n.title, *e.name ? e.name : *e.number ? e.number : T("Private number"));
+        COPY(n.title, *e.name ? e.name : *e.number ? calls_number(e.number) : T("Private number"));
         COPY(n.arg, e.number);
         if (e.kind == PHONE_SMS_ARRIVED) {
             COPY(n.tool, "messages");
@@ -83,7 +83,7 @@ bool notices_tick(const struct phone *s, int64_t now)
             if (!s->call) alert_play(ALERT_MESSAGE);
             show(&n);
         } else if (e.kind == PHONE_CALL_MISSED) {
-            COPY(n.tool, "recents");
+            COPY(n.tool, "phone");
             COPY(n.text, T("Missed call"));
             show(&n);
         } else {
@@ -115,7 +115,7 @@ bool notices_news(void)
 
 static enum ui_icon sign(const struct notice *n)
 {
-    if (!strcmp(n->tool, "recents")) return UI_ICON_CALL_MISSED;
+    if (!strcmp(n->tool, "phone")) return UI_ICON_CALL_MISSED;
     if (!strcmp(n->key, "battery")) return UI_ICON_BATTERY;
     const struct tool *t = *n->tool ? tool_at(tool_find(n->tool)) : NULL;
     return !strcmp(n->tool, "messages") ? UI_ICON_MESSAGES : t ? t->icon : UI_ICON_BELL;
@@ -127,9 +127,9 @@ bool notices_banner(const struct phone *s, int y, int h, int64_t now)
     // A locked or closed phone may lie on a table, so it doesn't show the text.
     bool open = !s->closed && !s->locked;
     bool named = open || setting(s->closed ? SET_cover_names : SET_lock_notices);
-    bool person = !strcmp(banner.tool, "messages") || !strcmp(banner.tool, "recents");
+    bool person = !strcmp(banner.tool, "messages") || !strcmp(banner.tool, "phone");
     char line[sizeof banner.title + sizeof banner.text + 2];
-    if (person && !named) COPY(line, !strcmp(banner.tool, "recents") ? T("Missed call") : T("New message"));
+    if (person && !named) COPY(line, !strcmp(banner.tool, "phone") ? T("Missed call") : T("New message"));
     else if (open && *banner.text) snprintf(line, sizeof line, "%s: %s", banner.title, banner.text);
     else COPY(line, banner.title);
     ui_fill(0, y, UI_W, h, UI_BG);
@@ -177,9 +177,9 @@ static void collect(void)
             if (same) { ++same->times; continue; }
             if (!(same = add(CALL, calls[i].when))) break;
             same->id = calls[i].id;
-            COPY(same->n.title, *calls[i].name ? calls[i].name : *calls[i].number ? calls[i].number : T("Private number"));
+            COPY(same->n.title, *calls[i].name ? calls[i].name : *calls[i].number ? calls_number(calls[i].number) : T("Private number"));
             COPY(same->n.arg, calls[i].number);
-            COPY(same->n.tool, "recents");
+            COPY(same->n.tool, "phone");
         }
     struct conversation talks[10];
     waiting = phone_unread();
@@ -190,7 +190,7 @@ static void collect(void)
             struct item *t = add(TEXT, talks[i].when);
             if (!t) break;
             t->times = talks[i].unread;
-            COPY(t->n.title, *talks[i].name ? talks[i].name : talks[i].number);
+            COPY(t->n.title, *talks[i].name ? talks[i].name : calls_number(talks[i].number));
             // A draft hides the text that it answers.
             COPY(t->n.text, talks[i].draft || !*talks[i].text ? T("New message") : talks[i].text);
             COPY(t->n.arg, talks[i].number);
@@ -278,13 +278,13 @@ static void draw(int64_t now)
     collect();
     int64_t today = wall_clock(now);
     if (!list.count) {
-        ui_empty(UI_ICON_BELL, "Nothing waiting", T("Missed calls, messages and reminders show up here."));
+        ui_empty(UI_ICON_BELL, "Nothing waiting", NULL);
         ui_keys("Back", NULL, NULL);
         return;
     }
     ui_list_draw(&list, 2, row, &today);
     bool all = items[list.selected].kind == ALL;
-    ui_keys("Back", all ? "Clear" : *items[list.selected].n.tool ? "Open" : NULL, all ? NULL : "Clear");
+    ui_keys("Back", all ? "Clear all" : *items[list.selected].n.tool ? "Open" : NULL, all ? NULL : "Clear");
 }
 
 const struct app notices_app = { .name = N_("Notices"), .open = open_notices, .key = key, .draw = draw };

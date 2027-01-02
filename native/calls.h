@@ -22,3 +22,5 @@ bool calls_dial(const char *number, int64_t now);
 void calls_note(int64_t now);         // That reason, for a few seconds
 bool calls_note_clear(void);          // True if there was one
 int64_t calls_note_due(int64_t now);  // When it goes, or APP_IDLE
+// A number for the screen, spaced as people write it. Good for the next few calls.
+const char *calls_number(const char *number);

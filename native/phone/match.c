@@ -1,6 +1,7 @@
 // Names and numbers as a keypad sees them. No Linux or bus calls, so the phone
 // service, the shell, the PC build and the browser all use this file.
 #include "phone.h"
+#include <stdio.h>
 #include <string.h>
 
 // Next character as a small letter without its accent, or a digit. Everything
@@ -36,14 +37,26 @@ static int key(int c)
     return c >= 'a' && c <= 'z' ? "22233344455566677778889999"[c - 'a'] : c;
 }
 
-// Spaces and punctuation need no key, so 627 finds O'Brien.
-static bool begins(const char *digits, const char *name)
+// Spaces and punctuation need no key, so 627 finds O'Brien. Returns what follows
+// in the name, or NULL if it begins with something else.
+static const char *begins(const char *digits, const char *name)
 {
     while (*digits) {
         int c = letter(&name);
-        if (c != ' ' && key(c) != *digits++) return false;
+        if (c != ' ' && key(c) != *digits++) return NULL;
     }
-    return true;
+    return name;
+}
+
+// The first word that begins so, and the end of what the digits stand for.
+static const char *word_of(const char *digits, const char *name, const char **end)
+{
+    int previous = ' ', c;
+    for (const char *word = name, *next = name; (c = letter(&next)); word = next) {
+        if (previous == ' ' && c != ' ' && (*end = begins(digits, word))) return word;
+        previous = c;
+    }
+    return NULL;
 }
 
 static bool dialled(char c) { return (c >= '0' && c <= '9') || (c && strchr("+*#", c)); }
@@ -51,17 +64,20 @@ static bool dialled(char c) { return (c >= '0' && c <= '9') || (c && strchr("+*#
 bool phone_matches(const char *digits, const char *name, const char *number)
 {
     if (!digits || !*digits) return true;
-    int previous = ' ', c;
-    for (const char *word = name, *next = name; (c = letter(&next)); word = next) {
-        if (previous == ' ' && c != ' ' && begins(digits, word)) return true;
-        previous = c;
-    }
+    const char *end;
+    if (word_of(digits, name, &end)) return true;
     for (; *number; ++number) {
         const char *d = digits, *n = number;
         for (; *d && *n && (*n == *d || !dialled(*n)); ++n) d += *n == *d;
         if (!*d) return true;
     }
     return false;
+}
+
+void phone_matched(const char *digits, const char *name, char out[PHONE_NAME])
+{
+    const char *end, *word = word_of(digits, name, &end);
+    snprintf(out, PHONE_NAME, "%.*s", word ? (int)(end - word) : PHONE_NAME, word ? word : digits);
 }
 
 // Strips punctuation and the "+" or "00" of an international number.
@@ -103,6 +119,23 @@ bool phone_same_number(const char *a, const char *b)
     const struct number *full = first ? &x : &y, *local = first ? &y : &x;
     if (*full->digits == '0' && !full->international) return false;
     return ends(full, local->digits) || (*local->digits == '0' && ends(full, local->digits + 1));
+}
+
+// British numbers have ten digits after the 0 or +44.
+void phone_spaced(const char *number, bool british, char out[PHONE_NUMBER])
+{
+    struct number n = reduce(number);
+    const char *d = n.digits, *front = "";
+    bool own = british && !n.international && n.length == 11 && *d == '0';
+    bool abroad = n.international && n.length == 12 && !strncmp(d, "44", 2), american = n.international && n.length == 11 && *d == '1';
+    snprintf(out, PHONE_NUMBER, "%s", number);
+    if (n.name || strchr(number, ' ') || !(own || abroad || american)) return;
+    d += abroad ? 2 : 1;
+    front = own ? "0" : abroad ? "+44 " : "+1 ";
+    if (!american && *d == '2') snprintf(out, PHONE_NUMBER, "%s%.2s %.4s %s", front, d, d + 2, d + 6);
+    else if (american || strchr("389", *d) || (*d == '1' && (d[1] == '1' || d[2] == '1')))
+        snprintf(out, PHONE_NUMBER, "%s%.3s %.3s %s", front, d, d + 3, d + 6);
+    else snprintf(out, PHONE_NUMBER, "%s%.4s %s", front, d, d + 4);
 }
 
 bool phone_dialable(const char *number, char clean[PHONE_NUMBER])

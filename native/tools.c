@@ -2,7 +2,9 @@
 // one of them: Home's right softkey opens it.
 #include "lang.h"
 #include "os.h"
+#include "platform.h"
 #include <stddef.h>
+#include <stdio.h>
 #include <string.h>
 #include "web/tool.h"
 #include "web-tools.h"
@@ -13,7 +15,6 @@ static const struct tool native[] = {
     APP_TOOL("phone", PHONE, phone_app),
     APP_TOOL("messages", MESSAGES, messages_app),
     APP_TOOL("contacts", CONTACTS, contacts_app),
-    APP_TOOL("recents", RECENTS, recents_app),
     APP_TOOL("alarms", ALARM, alarms_app),
     APP_TOOL("calendar", CALENDAR, calendar_app),
     APP_TOOL("notes", NOTES, notes_app),
@@ -29,13 +30,16 @@ static const struct tool native[] = {
 };
 // An id that this build doesn't have is skipped. Web tools that aren't listed
 // follow at the end, so a new one shows up without a change here.
+// People first, then time and notes, getting about, reading and listening, and
+// what the phone itself can do. Settings is last, so Up goes straight to it.
 static const char *const order[] = {
-    "phone", "messages", "contacts", "whatsapp", "browser", "uber", "maps", "trainline", "natwest",
-    "alarms", "calendar", "settings", "camera", "torch", "hue", "notes", "calculator", "timer", "stopwatch", "recents",
-    "wikipedia", "youtube", "spotify", "qr"
+    "phone", "messages", "whatsapp", "contacts", "calendar", "alarms", "timer", "stopwatch", "notes", "calculator",
+    "maps", "trainline", "uber", "browser", "wikipedia", "youtube", "spotify", "natwest",
+    "camera", "qr", "torch", "hue"
 };
 static struct tool tools[COUNT(native) + COUNT(web_tools)];
 static int count;
+_Static_assert(COUNT(native) + COUNT(web_tools) <= TOOLS_MAX, "room for all tools");
 
 static void add(const char *id)
 {
@@ -60,8 +64,9 @@ int tool_count(void)
 {
     if (!count) {
         for (int i = 0; i < COUNT(order); ++i) add(order[i]);
-        for (int i = 0; i < COUNT(native); ++i) add(native[i].id);
+        for (int i = 0; i < COUNT(native); ++i) if (strcmp(native[i].id, "settings")) add(native[i].id);
         for (int i = 0; i < COUNT(web_tools); ++i) add(web_tools[i].id);
+        add("settings");
     }
     return count;
 }
@@ -73,4 +78,47 @@ int tool_find(const char *id)
     for (int i = 0; i < tool_count(); ++i)
         if (!strcmp(tools[i].id, id)) return i;
     return -1;
+}
+
+// Kept by name, as an update may bring new tools or move them.
+static char left_out[TOOLS_MAX][16];
+static bool loaded;
+
+static int place(const char *id)
+{
+    if (!loaded) {
+        loaded = true;
+        int size = store_load("tools", left_out, sizeof left_out);
+        if (size < 0) size = 0;
+        memset((char *)left_out + size, 0, sizeof left_out - (size_t)size);
+        for (int i = 0; i < TOOLS_MAX; ++i) left_out[i][sizeof *left_out - 1] = 0;
+    }
+    int i = 0;
+    while (i < TOOLS_MAX && strcmp(left_out[i], id)) ++i;
+    return i;
+}
+
+bool tool_stays(int index)
+{
+    const char *id = tool_at(index)->id;
+    return !strcmp(id, "phone") || !strcmp(id, "messages") || !strcmp(id, "settings");
+}
+
+bool tool_listed(int index) { return tool_stays(index) || place(tool_at(index)->id) == TOOLS_MAX; }
+
+void tool_list(int index, bool on)
+{
+    if (tool_stays(index) || on == tool_listed(index)) return;
+    int i = place(on ? tool_at(index)->id : "");
+    if (i == TOOLS_MAX) return;
+    memset(left_out[i], 0, sizeof *left_out);
+    if (!on) snprintf(left_out[i], sizeof *left_out, "%s", tool_at(index)->id);
+    store_save("tools", left_out, sizeof left_out);
+}
+
+int tools_listed(int *out)
+{
+    int n = 0;
+    for (int i = 0; i < tool_count(); ++i) if (tool_listed(i)) out[n++] = i;
+    return n;
 }

@@ -308,7 +308,7 @@ static void light_row(int i, struct ui_row *out, void *ctx)
     static struct hue_light l;
     l = i < extra() ? together() : lights[i - extra()];
     bool here = l.state == HUE_CONNECTED;
-    *out = (struct ui_row){ .icon = UI_ICON_BRIGHTNESS, .text = l.name, .dim = !here,
+    *out = (struct ui_row){ .icon = UI_ICON_NONE, .text = l.name, .dim = !here,
                             .detail = here && i < extra() ? how_many() : describe(&l),
                             .mark = !here ? UI_NO_MARK : l.on ? UI_ON : UI_OFF };
 }
@@ -330,8 +330,7 @@ static void list_draw(void)
     ui_list_draw_in(&list, 2, UI_TOP, y, light_row, NULL);
     if (l.state == HUE_CONNECTED && l.dims) {
         ui_fill(0, y, UI_W, 1, UI_LINE);
-        ui_bar(UI_PAD, y + 9, UI_W - 2*UI_PAD, 10, l.on ? l.brightness : 0, 100);
-        ui_text(UI_PAD, y + 24, UI_W - 2*UI_PAD, UI_CENTRE, UI_SMALL, UI_MUTED, T("1 to 9 dim, 0 is full"));
+        ui_bar(UI_PAD, y + (STRIP_H - 10)/2, UI_W - 2*UI_PAD, 10, l.on ? l.brightness : 0, 100);
     }
     ui_keys("Back", l.state == HUE_AWAY ? "Help" : l.state == HUE_UNPAIRED ? "Add" : verb(&l), l.id == ALL ? "Add" : "More");
 }
@@ -368,28 +367,20 @@ static void light_draw(void)
     dials.count = dials_of(&l, all);
     if (l.state == HUE_CONNECTING) ui_empty(UI_ICON_BRIGHTNESS, describe(&l), NULL);
     else if (!dials.count) ui_empty(UI_ICON_BRIGHTNESS, describe(&l), NULL);
-    else {
-        ui_list_draw(&dials, 2, dial_row, &l);
-        int y = UI_BOTTOM - ui_height(UI_SMALL) - 10;
-        ui_text(UI_PAD, y, UI_W - 2*UI_PAD, UI_CENTRE, UI_SMALL, UI_MUTED, T("Left and Right set it"));
-    }
+    else ui_list_draw(&dials, 2, dial_row, &l);
     ui_keys("Back", verb(&l), NULL);
 }
 
 static void option_row(int i, struct ui_row *out, void *ctx)
 {
     (void)ctx;
-    static const struct ui_row rows[] = {
-        { .icon = UI_ICON_ADD, .text = N_("Add a light") }, { .icon = UI_ICON_EDIT, .text = N_("Rename") },
-        { .icon = UI_ICON_DELETE, .text = N_("Forget") }
-    };
-    *out = rows[i];
-    out->text = T(out->text);
+    static const char *const names[] = { N_("Add a light"), N_("Rename"), N_("Forget") };
+    out->text = T(names[i]);
 }
 
 static void found_row(int i, struct ui_row *out, void *ctx)
 {
-    *out = (struct ui_row){ .icon = UI_ICON_BRIGHTNESS, .text = ((const struct hue_light *)ctx)[i].name };
+    out->text = ((const struct hue_light *)ctx)[i].name;
 }
 
 static void search_draw(void)
@@ -455,7 +446,7 @@ static void draw(int64_t now)
         ui_title(T("Rename"));
         ui_editor_draw(&editor, UI_TOP + 12, 120);
         ui_editor_hint(&editor, UI_TOP + 140);
-        ui_keys("Cancel", "Save", "Delete");
+        ui_keys("Cancel", "Save", UI_ERASE);
         break;
     case FORGET: {
         char question[HUE_NAME + 10];

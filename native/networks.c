@@ -244,7 +244,7 @@ static void draw(int64_t now)
         ui_title(page == NAME ? T("Network name") : name);
         ui_editor_draw(&editor, UI_TOP + 12, 120);
         ui_editor_hint(&editor, UI_TOP + 140);
-        ui_keys("Cancel", page == NAME ? "Next" : "Join", "Delete");
+        ui_keys("Cancel", page == NAME ? "Next" : "Join", UI_ERASE);
         return;
     }
     if (page == FORGET) {

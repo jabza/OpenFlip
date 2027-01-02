@@ -216,19 +216,28 @@ static void dialler(void)
         CHECK(calls() && !strcmp(call->number, "112"));
         now = hang_up(&s, now);
     }
-    // An empty field: Call goes to Recents, Back to Home.
+    // Without a number these are the calls of the past, and a digit starts one.
     now = start(&s);
-    now = keys(&s, "1bc", now);
-    CHECK(s.app[0] == &recents_app);
-    press(&s, "b<", now);
-    CHECK(s.app[0] == &recents_app);
+    press(&s, "1", now);
+    frame(&s, "dial-one", now);
+    CHECK(phone_missed() == 1); // Not seen yet
+    press(&s, "b", now);
+    unsigned calls_before = frame(&s, "dial-empty", now);
+    CHECK(s.app[0] == &phone_app && !phone_missed());
+    press(&s, "5", now);
+    CHECK(frame(&s, "dial-five", now) != calls_before);
     press(&s, "b>", now);
     CHECK(s.app[0] == &contacts_app);
-    press(&s, "b5<", now);
+    press(&s, "b<", now);
     CHECK(s.app[0] == &messages_app);
     press(&s, "b", now);
-    CHECK(s.app[0] == &phone_app);
-    press(&s, "bb", now);
+    CHECK(s.app[0] == &phone_app && frame(&s, "dial-empty", now) == calls_before);
+    // Not on the page of a call, where a digit would do something unseen.
+    press(&s, "o", now);
+    CHECK(!os_typing(&s) && !os_key(&s, HS_DIGIT_5, now));
+    press(&s, "b", now);
+    CHECK(os_typing(&s));
+    press(&s, "b", now);
     CHECK(s.page == HOME);
 }
 
@@ -336,12 +345,13 @@ static void recents(void)
     CHECK(phone_missed() == 1);
     now = keys(&s, "c", now);
     now = wait_ms(&s, now, 100);
-    CHECK(s.app[0] == &recents_app && !phone_missed() && !ui_status.missed);
     frame(&s, "recents", now);
+    now = wait_ms(&s, now, 100);
+    CHECK(s.app[0] == &phone_app && !phone_missed() && !ui_status.missed);
     press(&s, "<", now);
     CHECK(s.app[0] == &messages_app);
     press(&s, "b", now);
-    CHECK(s.app[0] == &recents_app);
+    CHECK(s.app[0] == &phone_app);
     // The row keeps its person when a newer call arrives above it.
     press(&s, "d", now);
     now = incoming(&s, "07700 900888", now);
@@ -355,13 +365,13 @@ static void recents(void)
     press(&s, "ddo", now);
     CHECK(s.app[0] == &contacts_app);
     press(&s, "b", now);
-    CHECK(s.app[0] == &recents_app);
+    CHECK(s.app[0] == &phone_app);
     int count = phone_record_count();
     press(&s, "dob", now);
     CHECK(phone_record_count() == count);
     press(&s, "oo", now);
     CHECK(phone_record_count() == count - 1);
-    press(&s, ">", now);
+    press(&s, "ouo", now);
     frame(&s, "recents-clear", now);
     press(&s, "o", now);
     CHECK(!phone_record_count());
@@ -393,7 +403,7 @@ static void sim_codes(void)
     now = keys(&s, "c", now);
     fake_phone_sim(PHONE_SIM_LOCKED);
     now = wait_ms(&s, now, 100);
-    CHECK(s.app[0] == &recents_app && os_key(&s, HS_DOWN, now));
+    CHECK(s.app[0] == &phone_app && os_key(&s, HS_DOWN, now));
     press(&s, "b", now);
     unsigned asked = frame(&s, "sim-pin", now);
     CHECK(!os_rains(&s) && !os_typing(&s));
