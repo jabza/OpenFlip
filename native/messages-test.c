@@ -425,7 +425,7 @@ static void visiting(struct phone *s)
 {
     fake_phone_text("07700 900142", "Where are you?");
     now = wait_ms(s, now, 6000);
-    CHECK(os_key(s, HS_RIGHT_SOFT, now) && s->app[0] == &notices_app);
+    CHECK(os_key(s, HS_MESSAGES, now) && s->app[0] == &notices_app);
     keys(s, "o");
     CHECK(s->app[0] == &messages_app && s->app[1] == &notices_app);
     frame(s, "texts-from-notices", now);

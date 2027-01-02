@@ -820,6 +820,11 @@ msgctxt "call"
 msgid "Camera"
 msgstr "Câmara"
 
+#: os.c
+msgctxt "softkey"
+msgid "Camera"
+msgstr "Câmara"
+
 #: web/app.c
 msgid "Can take 3 minutes"
 msgstr "Pode levar 3 min"
@@ -2350,6 +2355,11 @@ msgstr "STQQSSD"
 msgid "Mumbai"
 msgstr "Bombaim"
 
+#: os.c
+msgctxt "softkey"
+msgid "Music"
+msgstr "Música"
+
 #: calls.c tools/messages.c
 msgid "Mute"
 msgstr "Silenciar"
@@ -2789,7 +2799,7 @@ msgstr "Nada de novo"
 msgid "Notice and sound"
 msgstr "Aviso e som"
 
-#: notices.c os.c
+#: notices.c
 msgid "Notices"
 msgstr "Avisos"
 

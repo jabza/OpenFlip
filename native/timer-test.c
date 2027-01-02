@@ -123,7 +123,7 @@ void timer_test(void)
     int notices = notice_count();
     restart(10 * MINUTE);
     CHECK(!s.popup && !fake_wake && notice_count() == notices + 1);
-    type(">o"); // Notices opens where it came from.
+    type("no"); // Notices opens where it came from.
     CHECK(s.app[0] == &clock_app);
     notice_clear("timer");
 
