@@ -157,9 +157,12 @@ bool phone_update(int64_t now);
 int phone_wait(struct pollfd *peer, int timeout, int64_t now);
 
 // Shared by both backends.
+// A name fits with one press for each of its letters, and also with as many as a text takes: 9675 and 99966677755 are York.
 bool phone_matches(const char *digits, const char *name, const char *number);
 // The letters of the name that the keys stand for, or the digits if it isn't the name.
 void phone_matched(const char *digits, const char *name, char out[PHONE_NAME]);
+void phone_unmatch(char *digits, const char *name); // Without the last one of those letters
+enum { PHONE_TYPED = 48 };               // For the digits
 bool phone_same_number(const char *a, const char *b);
 // With the spaces that people write, if it came without any. Knows Britain and North America.
 void phone_spaced(const char *number, bool british, char out[PHONE_NUMBER]);

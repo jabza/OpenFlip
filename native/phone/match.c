@@ -37,24 +37,34 @@ static int key(int c)
     return c >= 'a' && c <= 'z' ? "22233344455566677778889999"[c - 'a'] : c;
 }
 
-// Spaces and punctuation need no key, so 627 finds O'Brien. Returns what follows
-// in the name, or NULL if it begins with something else.
-static const char *begins(const char *digits, const char *name)
+// How often to tap it for this letter, as in a text
+static int taps(int c) { return c >= 'a' && c <= 'z' ? "12312312312312312341231234"[c - 'a'] - '0' : 1; }
+
+// Spaces and punctuation need no key, so 627 finds O'Brien, and 0 is one of them. Returns what follows in the name, or
+// NULL if it begins with something else. `last` is where the last letter starts in the digits.
+static const char *begins(const char *digits, const char *name, bool tapped, const char **last)
 {
     while (*digits) {
         int c = letter(&name);
-        if (c != ' ' && key(c) != *digits++) return NULL;
+        if (!c) return digits[strspn(digits, "0")] ? NULL : name;
+        if (c == ' ' && *digits != '0') continue;
+        *last = digits;
+        if (c == ' ') ++digits;
+        else for (int n = tapped ? taps(c) : 1; n && *digits; --n) if (key(c) != *digits++) return NULL;
     }
     return name;
 }
 
-// The first word that begins so, and the end of what the digits stand for.
-static const char *word_of(const char *digits, const char *name, const char **end)
+// The first word that begins so, and the end of what the digits stand for. They are one press for each letter. If no
+// word fits that, they are as many as it takes to reach the letter.
+static const char *word_of(const char *digits, const char *name, const char **end, const char **last)
 {
-    int previous = ' ', c;
-    for (const char *word = name, *next = name; (c = letter(&next)); word = next) {
-        if (previous == ' ' && c != ' ' && (*end = begins(digits, word))) return word;
-        previous = c;
+    for (int tapped = 0; tapped < 2; ++tapped) {
+        int previous = ' ', c;
+        for (const char *word = name, *next = name; (c = letter(&next)); word = next) {
+            if (previous == ' ' && c != ' ' && (*end = begins(digits, word, tapped, last))) return word;
+            previous = c;
+        }
     }
     return NULL;
 }
@@ -64,8 +74,8 @@ static bool dialled(char c) { return (c >= '0' && c <= '9') || (c && strchr("+*#
 bool phone_matches(const char *digits, const char *name, const char *number)
 {
     if (!digits || !*digits) return true;
-    const char *end;
-    if (word_of(digits, name, &end)) return true;
+    const char *end, *last;
+    if (word_of(digits, name, &end, &last)) return true;
     for (; *number; ++number) {
         const char *d = digits, *n = number;
         for (; *d && *n && (*n == *d || !dialled(*n)); ++n) d += *n == *d;
@@ -76,8 +86,15 @@ bool phone_matches(const char *digits, const char *name, const char *number)
 
 void phone_matched(const char *digits, const char *name, char out[PHONE_NAME])
 {
-    const char *end, *word = word_of(digits, name, &end);
+    const char *end, *last, *word = word_of(digits, name, &end, &last);
     snprintf(out, PHONE_NAME, "%.*s", word ? (int)(end - word) : PHONE_NAME, word ? word : digits);
+}
+
+void phone_unmatch(char *digits, const char *name)
+{
+    size_t n = strlen(digits);
+    const char *end, *last;
+    if (n) digits[word_of(digits, name, &end, &last) ? (size_t)(last - digits) : n - 1] = 0;
 }
 
 // Strips punctuation and the "+" or "00" of an international number.

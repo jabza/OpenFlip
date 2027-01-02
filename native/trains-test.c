@@ -107,6 +107,13 @@ void trains_test(void)
     press(&s, "o975", 0);               // York as a timetable has it
     frame(&s, "trains-from", 0);
     press(&s, "o", 0);
+    // Or as many presses as in a text, right on the form: "Leeds" again, a letter too many and away with it, and York by its code.
+    press(&s, "uuuuu555333337777999", 0);
+    frame(&s, "trains-nothing", 0);
+    press(&s, ">>>", 0);
+    frame(&s, "trains-tapped", 0);
+    press(&s, "ou", 0);
+    press(&s, "99977755odddddd", 0);
     frame(&s, "trains", 0);
     press(&s, "o", 0);
     CHECK(times == 1 && went("YRK", "LDS", today, 13*60 + 7, 0, 0) && got.who.adults == 1 && !got.who.children && !*got.who.card);

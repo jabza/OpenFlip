@@ -16,7 +16,7 @@ enum { WINDOW = 8, FILTER_H = 34, FIELD_H = 36 };
 
 // --- The list ----------------------------------------------------------------
 
-struct finder { char filter[16]; struct ui_list list; };
+struct finder { char filter[PHONE_TYPED]; struct ui_list list; };
 static struct finder people, chooser; // The Tool's own, and the one that others borrow
 static struct contact window[WINDOW];
 static int window_from, window_size;
@@ -45,7 +45,7 @@ static enum app_action finder_key(struct finder *f, enum handset_key k)
     if (k >= HS_DIGIT_0 && k <= HS_DIGIT_9 && n < sizeof f->filter - 1) {
         f->filter[n] = (char)('0' + k - HS_DIGIT_0);
         f->filter[n + 1] = 0;
-    } else if (k == HS_BACK && n) f->filter[n - 1] = 0;
+    } else if (k == HS_BACK && n) phone_unmatch(f->filter, f->list.count ? at(f, f->list.selected)->name : "");
     else if (k == HS_BACK || k == HS_LEFT || k == HS_LEFT_SOFT) return APP_BACK;
     else return ui_list_key(&f->list, k) ? APP_DRAW : APP_IGNORED;
     f->list.selected = 0;
