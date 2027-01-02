@@ -17,9 +17,41 @@ static ssize_t try_send(int fd, const struct msghdr *packet, int flags)
     if (n > (ssize_t)largest) largest = (size_t)n;
     return n;
 }
+#include "../../native/web/address.h"
 #include "../../native/web/client.h"
 #include <assert.h>
 #include <stdio.h>
+
+// A place becomes text in an address, and can't add anything else to it.
+static void addresses(void)
+{
+    char url[WEB_URL_MAX];
+    struct spot at = { 51.508, -0.1276, "", "" };
+    struct address_fill with = { "fr", "\"Heroes\" (album)/2", &at, &at };
+    assert(address_fill(url, sizeof url, "https://{lang}.wikipedia.org/wiki/{text}", &with));
+    assert(!strcmp(url, "https://fr.wikipedia.org/wiki/%22Heroes%22%20%28album%29%2F2"));
+    strcpy(at.name, "Caf\u00e9 \"A\"");
+    strcpy(at.address, "1\\2");
+    assert(address_fill(url, sizeof url, "{to}|{tolat}|{lon}|{from}|{odd}", &with) && !strcmp(url, "Caf%C3%A9%20-A-%2C%201-2|51.508000|-0.127600|1-2|"));
+    with.to = with.here = NULL;
+    assert(address_fill(url, sizeof url, "{to}{from}{text}", &with) && !strncmp(url, "%22Heroes", 9));
+    // Uber Eats: every length of the address, so every end that Base64 has.
+    with.here = &at;
+    for (int i = 0; i < 7; ++i) {
+        snprintf(at.address, sizeof at.address, "%.*s", i, "ab \"\u00e9");
+        assert(address_fill(url, sizeof url, "{feed}", &with));
+        g_autofree char *word = g_uri_unescape_string(url, NULL);
+        gsize size = 0;
+        g_autofree guchar *bytes = g_base64_decode(word, &size);
+        g_autofree char *text = g_strndup((char *)bytes, size), *json = g_uri_unescape_string(text, NULL), *again = g_base64_encode(bytes, size);
+        char plain[sizeof at.address];
+        snprintf(plain, sizeof plain, "%s", at.address);
+        for (char *c = plain; *c; ++c) if (*c == '"') *c = '-';
+        g_autofree char *want = g_strdup_printf("{\"address\":\"%s\",\"latitude\":51.508000,\"longitude\":-0.127600}", plain);
+        if (i != 5) assert(json && !strcmp(json, want));    // half a letter
+        assert(!strcmp(again, word));
+    }
+}
 
 static void packet(int fd, const void *bytes, size_t n)
 {
@@ -67,7 +99,12 @@ static void policies(void)
         assert(profile == &web_tools[i] && allowed(profile->url) && !allowed("about:blank"));
         for (int j = 0; j < profile->action_count; ++j) {
             const struct web_action *a = &profile->actions[j];
-            assert(allowed(a->url) && (!a->here || (profile->location && allowed(a->here))));
+            char url[WEB_URL_MAX];
+            static const struct spot from = { 51.5, -0.1, "", "2 \"High\" Street\\" }, to = { -33.9, 151.2, "Caf\u00e9 & #1", "?" };
+            const struct address_fill with = { "de", "A/B?c=d&\"e\" f", &from, &to };
+            assert(address_fill(url, sizeof url, a->url, &with) && allowed(url) && !strpbrk(url, "{}\" \\"));
+            assert(!a->here || (profile->location && address_fill(url, sizeof url, a->here, &with) && allowed(url) && !strpbrk(url, "{}\" \\")));
+            assert(!a->here || !address_fill(url, 60, a->here, &with));
         }
     }
     profile = lookup((const uint8_t *)"maps", 4);
@@ -290,6 +327,7 @@ static void waiting(void)
 int main(int argc, char **argv)
 {
     assert(argc == 2 && FRAME_SIZE == 153600);
+    addresses();
     policies();
     identities();
     places_for();

@@ -1,9 +1,12 @@
 """Compile the web tools in native/web/tools.json, and the script and styles they need, into C.
 
-Actions fill the native front screen: fields first, then tiles in pairs, then rows. A direct tool
-opens its first action and keeps the others in its menu. One with location may know where the phone is. Its actions can have a second address
-in "here", with {lat} and {lon} for that place and {text} for what was typed. Zoom is the
-percentage at which the site's layout for phones fits 240 pixels. Origins are complete, without wildcards, and IDs never change."""
+Actions are the rows of a tool's start screen: first the field, if there is one, then rows. What an
+action asks for before it opens comes from the phone's own screens: an article, a place or what
+is near. Its address takes the answer, as native/web/tool.h says. With a second address in
+"here", it can start from where the phone is. Ways are for the page of a place. A direct tool opens its
+first action at once and has its start screen behind it. One with location may know where the phone is.
+Zoom is the percentage at which the site's layout for phones fits 240 pixels. Origins are complete,
+without wildcards, and IDs never change."""
 import json
 from pathlib import Path
 import re
@@ -11,8 +14,12 @@ import re
 ROOT = Path(__file__).parent.parent
 STYLES = ROOT / "native/web/styles"
 ICONS = ROOT / "native/ui/icons.h"
-SHAPES = ["field", "tile", "row"]
-FLAGS = ["media", "direct", "location", "bar"]
+SHAPES = ["field", "row", "way"]
+# What each of them puts into the address.
+ASKS = {"open": set(), "article": {"text"}, "place": {"tolat", "tolon", "to"}, "near": set()}
+ALWAYS, HERE = {"lang"}, {"lat", "lon", "from", "feed"}
+FLAGS = ["media", "direct", "location", "bar", "alike"]
+LANGUAGES = ["en", *sorted(p.stem for p in (ROOT / "lang").glob("*.po"))]
 KNOWN = {"id", "name", "symbol", "url", "origins", "zoom", "actions", *FLAGS}
 
 
@@ -26,28 +33,28 @@ def target(url, origins):
     # Built-in launch targets only. Runtime navigation still needs host policy.
     origin, slash, path = url[8:].partition("/")
     if (not slash or "https://" + origin not in origins or not url.startswith("https://")
-            or not re.fullmatch(r"[\w./%:@,-]*(\?[\w=&.,+-]+)?(#[\w=/.-]+)?", path, re.ASCII)
+            or not re.fullmatch(r"[\w./%:@,-]*(\?[\w=&.,+;%-]+)?(#[\w=/.-]+)?", path, re.ASCII)
             or any(part in (".", "..") for part in path.split("/"))):
         raise ValueError(f"Invalid launch target: {url!r}")
     return origin
 
 
-def action(row, origins, icons):
-    known = {"shape", "icon", "label", "url", "parameter", "prompt", "from", "here"}
-    shape, parameter = row["shape"], row.get("parameter")
-    if (set(row) - known or shape not in SHAPES or row["icon"] not in icons or
-            shape == "field" and not parameter or
-            "from" in row and not parameter or
-            "here" in row and ("{lat}" not in row["here"] or "{lon}" not in row["here"] or
-                               row["here"].count("{text}") != bool(parameter)) or
-            any(not re.fullmatch("[a-z_]+", row[key]) for key in ("parameter", "from") if key in row)):
+def action(row, origins):
+    shape, ask = row.get("shape", "row"), row.get("ask", "open")
+    if (set(row) - {"shape", "ask", "label", "url", "here"} or shape not in SHAPES or ask not in ASKS or
+            (shape == "field") != (ask in ("article", "place")) or shape == "way" and ask != "open"):
         raise ValueError(f"Invalid action: {row}")
-    target(row["url"], origins)
-    if "here" in row:
-        target(re.sub("{(lat|lon|text)}", "0", row["here"]), origins)
-    fields = [f".shape = WEB_{shape.upper()}", f".icon = UI_ICON_{row['icon'].upper()}",
-              f".label = {literal(row['label'])}", f".url = {literal(row['url'])}"]
-    fields += [f".{key} = {literal(row[key])}" for key in ("parameter", "prompt", "from", "here") if key in row]
+    fits = ALWAYS | (ASKS["place"] if shape == "way" else ASKS[ask])
+    for key in ("url", "here"):
+        names = set(re.findall("{(.*?)}", row.get(key, "")))
+        if names - fits - (HERE if key == "here" else set()) or key == "here" in row and not names & HERE:
+            raise ValueError(f"Invalid action: {row}")
+        # {lang} is part of a host. Each language has to be among the tool's sites.
+        for lang in LANGUAGES if "lang" in names else [""]:
+            if key in row:
+                target(re.sub("{.*?}", "0", row[key].replace("{lang}", lang)), origins)
+    fields = [f".shape = WEB_{shape.upper()}", f".ask = WEB_{ask.upper()}", f".label = {literal(row['label'])}"]
+    fields += [f".{key} = {literal(row[key])}" for key in ("url", "here") if key in row]
     return "{ " + ", ".join(fields) + " }"
 
 
@@ -71,16 +78,20 @@ def compile_registry(tools, icons):
         key, name, origins, actions = tool["id"], tool["name"], tool["origins"], tool["actions"]
         zoom, symbol = tool["zoom"], tool["symbol"]
         flags = {name: tool.get(name, False) for name in FLAGS}
-        order = [SHAPES.index(a["shape"]) for a in actions]
-        # One field, pairs of tiles and rows. More would not fit on the screen.
+        shapes = [a.get("shape", "row") for a in actions]
+        # The start screen has the field first. A direct tool has it after what it opens.
+        order = [SHAPES.index(shape) for shape in shapes[flags["direct"]:]]
+        asks = {a.get("ask", "open") for a in actions}
         if (not re.fullmatch("[a-z][a-z0-9-]{0,22}", key) or key in ids or name in names or
                 not isinstance(origins, list) or
                 any(not re.fullmatch(r"https://(?:[a-z0-9-]+\.)+[a-z]+", o) for o in origins) or
                 not isinstance(zoom, int) or not 50 <= zoom <= 200 or symbol not in icons or
                 any(not isinstance(flag, bool) for flag in flags.values()) or set(tool) - KNOWN or
                 any("here" in a for a in actions) and not flags["location"] or
-                flags["direct"] and (len(actions) > 5 or "parameter" in actions[0]) or
-                not actions or order != sorted(order) or order.count(0) > 1 or order.count(1) % 2):
+                flags["direct"] and (not actions or set(actions[0]) - {"label", "url", "here"}) or
+                not actions or order != sorted(order) or order.count(0) > 1 or
+                # A place that was found has a page with ways, or goes to the action that asks for places.
+                "near" in asks and "way" not in shapes or "way" in shapes and "place" not in asks):
             raise ValueError(f"Invalid web tool: {key}")
         ids.add(key)
         names.add(name)
@@ -92,7 +103,7 @@ def compile_registry(tools, icons):
             f"      .style = {style(key)},",
             "      .origins = (const char *const[]){" + ", ".join(map(literal, origins)) + ", NULL},",
             f"      .action_count = {len(actions)}, .actions = (const struct web_action[]){{",
-            *(f"        {action(a, origins, icons)}," for a in actions),
+            *(f"        {action(a, origins)}," for a in actions),
             "    } },",
         ]
     return "\n".join([*result, "};"])

@@ -9,8 +9,8 @@ The [host](../native/web/tool-host.c) handles **one active view** per connection
 | Action | Web trial behaviour |
 | --- | --- |
 | Boot or use native phone functions | WPE starts only on demand. |
-| Open a web tool | Its front screen shows at once. A socket-activated host starts behind it. |
-| Go back to the front screen | The page waits, hidden, for as long as the tool is open and memory allows. |
+| Open a web tool | Its start screen shows at once. A socket-activated host starts behind it. |
+| Go back to the start screen | The page waits, hidden, for as long as the tool is open and memory allows. |
 | Leave the tool, or press End | Hide the page for up to 15 seconds if memory allows. |
 | Reopen the same tool in time | Show the page if it survived. Its last frame belongs only to that page. |
 | Select another web tool | Drop the first connection and open the new profile. No second page is kept. |

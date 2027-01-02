@@ -2,6 +2,7 @@
 // host checks every address again before it asks the network for anything.
 #pragma once
 #include "link.h"
+#include "../tools/places.h"
 #include <ctype.h>
 #include <stdio.h>
 #include <string.h>
@@ -36,24 +37,78 @@ static inline bool address_query(char *out, size_t size, const char *url, const 
     return true;
 }
 
-// Puts a place and typed words into an address from tools.json. False if they
-// don't fit.
-static inline bool address_here(char *out, size_t size, const char *pattern, double latitude, double longitude, const char *text)
+// What an address from tools.json may take. See tool.h. A place that isn't there
+// leaves its marks empty.
+struct address_fill { const char *language, *text; const struct spot *here, *to; };
+
+// Adds text as a part of an address.
+static inline void address_add(char *out, size_t size, size_t *n, const char *text)
 {
-    char words[WEB_URL_MAX], *query = words;
-    if (!address_query(words, sizeof words, "", "", text)) return false;
-    query += 2;                                     // ?=
-    size_t n = 0;
-    while (*pattern && n < size) {
-        int more = 1;
-        const char *end = *pattern == '{' ? strchr(pattern, '}') : NULL;
-        if (!strncmp(pattern, "{text}", 6)) more = snprintf(out + n, size - n, "%s", query);
-        else if (end) more = snprintf(out + n, size - n, "%.6f", pattern[2] == 'a' ? latitude : longitude);
-        else out[n] = *pattern;
-        pattern = (end ? end : pattern) + 1;
-        n += (size_t)more;
+    for (const unsigned char *c = (const unsigned char *)text; *c; ++c) {
+        if (*n + 4 > size) { *n = size; return; }
+        if (isalnum(*c) || strchr("-._~", *c)) out[(*n)++] = (char)*c;
+        else *n += (size_t)snprintf(out + *n, size - *n, "%%%02X", *c);
     }
-    if (n >= size) return false;
+}
+
+// Uber's addresses hold JSON. A quote would end the string that the name is in.
+static inline void address_plain(char *text)
+{
+    for (; *text; ++text) if (*text == '"' || *text == '\\' || (unsigned char)*text < ' ') *text = '-';
+}
+
+// Uber Eats packs the place into one word: JSON with its signs encoded, in Base64.
+static inline void address_feed(char *out, size_t size, size_t *n, const struct spot *at)
+{
+    static const char sign[] = "ABCDEFGHIJKLMNOPQRSTUVWXYZabcdefghijklmnopqrstuvwxyz0123456789+/";
+    char json[900], text[900], word[1300];
+    char plain[sizeof at->address];
+    size_t m = 0, w = 0;
+    strcpy(plain, at->address);
+    address_plain(plain);
+    address_add(text, sizeof text, &m, plain);
+    if (m >= sizeof text) m = 0;
+    text[m] = 0;
+    int length = snprintf(json, sizeof json, "%%7B%%22address%%22%%3A%%22%s%%22%%2C%%22latitude%%22%%3A%.6f%%2C%%22longitude%%22%%3A%.6f%%7D",
+                          text, at->latitude, at->longitude);
+    if (length < 0 || (size_t)length >= sizeof json) { *n = size; return; }
+    for (int i = 0; i < length; i += 3) {
+        unsigned bits = (unsigned)(unsigned char)json[i] << 16;
+        if (i + 1 < length) bits |= (unsigned)(unsigned char)json[i + 1] << 8;
+        if (i + 2 < length) bits |= (unsigned char)json[i + 2];
+        for (int j = 0; j < 4; ++j) word[w++] = i + j > length ? '=' : sign[bits >> (18 - 6*j) & 63];
+    }
+    word[w] = 0;
+    address_add(out, size, n, word);
+}
+
+// Fills in an address from tools.json. False if it gets too long.
+static inline bool address_fill(char *out, size_t size, const char *pattern, const struct address_fill *with)
+{
+    static const struct spot nowhere;
+    const struct spot *here = with->here ? with->here : &nowhere, *to = with->to ? with->to : &nowhere;
+    char line[sizeof to->name + sizeof to->address + 2];
+    size_t n = 0;
+    while (*pattern && n + 1 < size) {
+        size_t mark = *pattern == '{' ? strcspn(pattern, "}") + 1 : 0;
+        #define MARK(name) (mark == sizeof name - 1 && !strncmp(pattern, name, mark))
+        if (!mark) { out[n++] = *pattern++; continue; }
+        *line = 0;
+        if (MARK("{lat}")) snprintf(line, sizeof line, "%.6f", here->latitude);
+        else if (MARK("{lon}")) snprintf(line, sizeof line, "%.6f", here->longitude);
+        else if (MARK("{tolat}")) snprintf(line, sizeof line, "%.6f", to->latitude);
+        else if (MARK("{tolon}")) snprintf(line, sizeof line, "%.6f", to->longitude);
+        else if (MARK("{from}")) snprintf(line, sizeof line, "%s", here->address);
+        else if (MARK("{to}")) snprintf(line, sizeof line, "%s%s%s", to->name, *to->address ? ", " : "", to->address);
+        address_plain(line);
+        if (MARK("{lang}")) address_add(out, size, &n, with->language);
+        else if (MARK("{text}")) address_add(out, size, &n, with->text ? with->text : "");
+        else if (MARK("{feed}")) address_feed(out, size, &n, here);
+        else address_add(out, size, &n, line);
+        #undef MARK
+        pattern += mark;
+    }
+    if (n + 1 >= size || *pattern) return false;
     out[n] = 0;
     return true;
 }

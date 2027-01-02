@@ -4,6 +4,7 @@
 #include "test.h"
 #include "words.h"
 #include "device/fake.h"
+#include "find/fake.h"
 #include "hardware.h"
 #include "home.h"
 #include "hue/hue.h"
@@ -14,7 +15,9 @@
 #include "phone/fake.h"
 #include "platform.h"
 #include "settings.h"
+#include "tools/places.h"
 #include "update/fake.h"
+#include "web/app.h"
 #include <lvgl.h>
 #include <stdio.h>
 #include <stdlib.h>
@@ -305,7 +308,7 @@ static void web(void)
     // Four keys, as a map has them
     ui_begin(false, "Maps");
     ui_icon((UI_W - 36)/2, 130, UI_L, UI_ICON_MAP, UI_ACCENT);
-    ui_keys4("-", "Menu", "5", "Here", "+");
+    ui_keys4("-", "Places", "5", "Here", "+");
     ui_end();
     hash(&s, "web-keys");
     press(&s, "o", 0);
@@ -325,6 +328,99 @@ static void web(void)
     press(&s, "bb", 0);
     CHECK(s.page == TOOLS && !web_intent(&s).open);
     puts("OPENFLIP_WEB_TOOLS_OK");
+}
+
+// An answer comes at the second look.
+static void look_up(struct phone *s, int64_t now)
+{
+    CHECK(os_next(s, now) == now + 200 && os_next(s, now + 200) == now + 200);
+}
+
+// Uber's start screen goes to places that the owner has been to, and keeps them
+// for Maps as well.
+static void places(void)
+{
+    struct device_position here = { .latitude = 51.508, .longitude = -0.1276, .accuracy = 20, .time = wall_clock(0) / 1000 };
+    struct phone s = { .page = TOOLS, .selection = tool_find("uber") };
+    press(&s, "odo", 0);            // Home, which isn't set yet
+    press(&s, "43", 1000);
+    frame(&s, "lookup-words", 1000);
+    press(&s, "o", 3000);
+    frame(&s, "lookup-wait", 3000);
+    look_up(&s, 3000);
+    fake_device_place(&here);
+    frame(&s, "lookup-places", 4000);
+    press(&s, "do", 4000);
+    CHECK(s.app[0] == &web_app && !web_intent(&s).shown && spot_at(SPOT_HOME) && !strcmp(spot_at(SPOT_HOME)->name, "National Gallery"));
+    press(&s, "u8o", 5000);         // a letter starts the search at once
+    look_up(&s, 7000);
+    press(&s, "o", 8000);
+    CHECK(web_intent(&s).shown && !strcmp(spot_at(SPOT_LAST)->name, "Trafalgar Square"));
+    press(&s, "b", 9000);
+    CHECK(s.app[0] == &web_app && !web_intent(&s).shown);
+    frame(&s, "web-uber-own", 9000);
+    press(&s, "o", 10000);          // Home is the first row that is set
+    CHECK(web_intent(&s).shown && !spot_at(SPOT_LAST + 1));
+    press(&s, "b>", 11000);
+    frame(&s, "web-uber-options", 11000);
+    press(&s, "do", 12000);         // Remove
+    CHECK(!spot_at(SPOT_HOME) && spot_at(SPOT_LAST));
+    press(&s, "b", 13000);
+    CHECK(s.page == TOOLS);
+
+    // Maps: what is near, and what to do there. None of it waits for the map.
+    s.selection = tool_find("maps");
+    press(&s, "oo", 14000);
+    CHECK(s.app[0] == &web_app && !web_intent(&s).shown);
+    frame(&s, "web-maps-places", 14000);
+    press(&s, "do", 15000);
+    frame(&s, "lookup-near", 15000);
+    press(&s, "do", 16000);
+    look_up(&s, 16500);
+    press(&s, "o", 17000);
+    frame(&s, "spot", 17000);
+    press(&s, "<", 17000);
+    frame(&s, "lookup-near-found", 17000);
+    press(&s, "bbb", 17000);
+    CHECK(web_intent(&s).shown);
+    press(&s, "b", 18000);
+    CHECK(s.page == TOOLS);
+
+    // Wikipedia keeps the articles that were opened.
+    s.selection = tool_find("wikipedia");
+    press(&s, "o5o", 16000);
+    look_up(&s, 18000);
+    frame(&s, "lookup-articles", 18000);
+    press(&s, "dob", 19000);
+    frame(&s, "web-wikipedia-own", 20000);
+    press(&s, "udo", 21000);
+    CHECK(web_intent(&s).shown);
+    press(&s, "bb", 22000);
+
+    // No connection, and then one.
+    s.selection = tool_find("uber");
+    press(&s, "o2o", 30000);
+    fake_find(false);
+    look_up(&s, 32000);
+    frame(&s, "lookup-failed", 32000);
+    fake_find(true);
+    press(&s, "o", 33000);
+    look_up(&s, 33000);
+    press(&s, "b<b", 34000);
+    here.time -= 3600;              // too old to say what is near
+    fake_device_place(&here);
+    s.selection = tool_find("maps");
+    spots_forget();
+    press(&s, "oodddo", 40000);
+    press(&s, "o", 42000);
+    CHECK(os_next(&s, 42000) == 42200);
+    frame(&s, "lookup-where", 42000);
+    CHECK(os_next(&s, 90000) == 90000);
+    frame(&s, "lookup-lost", 90000);
+    press(&s, "bbbb", 90000);
+    fake_device_place(NULL);
+    CHECK(s.page == TOOLS && !spot_at(SPOT_LAST));
+    puts("OPENFLIP_PLACES_OK");
 }
 
 static void power(void)
@@ -1001,6 +1097,7 @@ void os_test(bool frames)
     launcher();
     own_tools();
     web();
+    places();
     power();
     lock();
     preferences();
