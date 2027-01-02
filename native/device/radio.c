@@ -1,8 +1,8 @@
-/* Which radio services run, mobile data and the time of day.
+/* Which radio services run, the mobile network's address and the time of day.
  *
- * Nothing transmits until somebody asked for it with SetRadio. The units
- * pull in the modem, its storage service and the Wi-Fi and Bluetooth
- * processor, and let go of them in the reverse order. Errors name neither
+ * Nothing transmits until somebody asked for it with SetRadio. The modem's
+ * processor runs all the time, because sound needs it, with its transmitter
+ * off. Errors name neither
  * the network, the SIM nor an address. */
 #define _GNU_SOURCE
 #include "internal.h"
@@ -32,9 +32,6 @@
 
 #ifndef NETWORK_DIR
 #define NETWORK_DIR "/run/systemd/network"
-#endif
-#ifndef PROVIDERS
-#define PROVIDERS "/usr/share/mobile-broadband-provider-info/serviceproviders.xml"
 #endif
 #define SECOND (UINT64_C(1000000) / hurry) /* the tests run faster */
 
@@ -124,8 +121,8 @@ static void unit_lost(struct unit *u)
     sd_event_now(self->event, CLOCK_BOOTTIME, &now);
     u->up = false;
     u->tell(self, DEVICE_FAILED);
-    /* Stopping it also releases the processor behind it, which then starts
-     * from nothing. */
+    /* Stopping it takes what hangs on it away and, for the modem, turns the
+     * transmitter off. */
     request(u, false);
     if (!u->crashes || now - u->first_crash > 3600 * SECOND) {
         u->crashes = 0;
@@ -222,110 +219,55 @@ int radio_set(struct device *d, const char *radio, bool on)
     return 0;
 }
 
-/* ---- mobile data ---- */
+/* ---- mobile network ----
+ * openflip-phone owns the modem: it enables it, registers, and connects with
+ * the right access point if the owner wants mobile data. This part only
+ * gives the address of a connected bearer to systemd-networkd. */
 
-enum { MODEM_FAILED = -1, MODEM_DISABLED = 3, MODEM_REGISTERED = 8 }; /* MMModemState */
-struct apn { char name[101], user[65], password[65]; };
+enum { MODEM_FAILED = -1, MODEM_REGISTERED = 8 }; /* MMModemState */
+enum { BEARER_ATTACH = 2 };     /* MM_BEARER_TYPE_DEFAULT_ATTACH carries no data of ours */
 static struct {
-    char path[96], sim[96], bearer[96], operator_id[8];
+    char path[96], bearer[96], interface[16]; /* bearer: the one in the file, or empty */
     int state;
-    bool running, online, waiting;
-    unsigned tries, choice; /* failures in a row, which access point of the list */
-    sd_bus_slot *call;      /* one question at a time, dropped with the modem */
-    sd_event_source *again, *lost;
+    bool running;
+    sd_event_source *lost;
 } cell;
-static void cell_step(void);
 
-static int ask(const char *path, const char *interface, const char *method, sd_bus_message_handler_t done,
-               const char *types, const char *a, const char *b)
+const char *radio_modem(void)
 {
-    return sd_bus_call_method_async(self->bus, &cell.call, MM, path, interface, method, done, NULL, types, a, b);
+    return cell.running && cell.path[0] ? cell.path : NULL;
 }
 
-static bool answered(sd_bus_message *m)
+const char *radio_network(struct device *d)
 {
-    cell.call = sd_bus_slot_unref(cell.call);
-    return !sd_bus_message_is_method_error(m, NULL);
+    return state_get(d, "wifi") == DEVICE_ONLINE ? "wlan0" : cell.bearer[0] ? cell.interface : NULL;
 }
 
-/* The element text or attribute is plain data we ship. Only &amp; occurs. */
-static void unescape(char *s)
-{
-    for (char *p; (p = strstr(s, "&amp;")); s = p + 1) memmove(p + 1, p + 5, strlen(p + 5) + 1);
-}
-
-static bool attribute(const char *tag, const char *name, char *out, size_t size)
-{
-    char key[16];
-    int n = snprintf(key, sizeof key, " %s=\"", name);
-    const char *p = strstr(tag, key), *end = p ? strchr(p + n, '"') : NULL;
-    if (!end || (size_t)(end - p - n) >= size) return false;
-    memcpy(out, p + n, end - p - n);
-    out[end - p - n] = 0;
-    unescape(out);
-    return true;
-}
-
-/* The n-th internet access point of this operator. Small operators share
- * a number with the network they rent, so the caller tries the next one. */
-static bool find_apn(const char *file, const char *operator_id, unsigned n, struct apn *out)
-{
-    FILE *f = *operator_id ? fopen(file, "re") : NULL;
-    if (!f) return false;
-    char *line = NULL, mcc[4], mnc[4], text[65];
-    size_t room = 0;
-    bool match = false, inside = false, internet = false, found = false;
-    while (!found && getline(&line, &room, f) > 0) {
-        char *tag = strchr(line, '<');
-        if (!tag) continue;
-        if (!strncmp(tag, "<gsm", 4)) match = false;
-        else if (!strncmp(tag, "<network-id", 11)) {
-            size_t k = 0;
-            if (attribute(tag, "mcc", mcc, sizeof mcc) && attribute(tag, "mnc", mnc, sizeof mnc))
-                k = strlen(mcc);
-            if (k && !strncmp(operator_id, mcc, k) && !strcmp(operator_id + k, mnc)) match = true;
-        } else if (match && !strncmp(tag, "<apn", 4)) {
-            memset(out, 0, sizeof *out);
-            inside = attribute(tag, "value", out->name, sizeof out->name);
-            internet = false;
-        } else if (inside && strstr(tag, "<usage type=\"internet\"")) internet = true;
-        else if (inside && sscanf(tag, "<username>%64[^<]", text) == 1) strcpy(out->user, text);
-        else if (inside && sscanf(tag, "<password>%64[^<]", text) == 1) strcpy(out->password, text);
-        else if (inside && !strncmp(tag, "</apn", 5)) {
-            found = internet && !n--;
-            inside = false;
-        }
-    }
-    free(line);
-    fclose(f);
-    unescape(out->user);
-    unescape(out->password);
-    return found;
-}
-
-static int network_reloaded(sd_bus_message *m, void *data, sd_bus_error *error)
-{
-    (void)m; (void)error;
-    if (data && cell.online) state_int(self, "cellular", DEVICE_ONLINE);
-    return 0;
-}
-
-static void reload_network(bool up)
+static void network_changed(void)
 {
     sd_bus_call_method_async(self->bus, NULL, NETWORK, "/org/freedesktop/network1", NETWORK ".Manager",
-                             "Reload", network_reloaded, up ? &cell : NULL, NULL);
+                             "Reload", NULL, NULL, NULL);
+    vpn_check(self);
+    location_check(self);
+}
+
+static void cell_state(void)
+{
+    if (!cell.running) return;
+    state_int(self, "cellular", !cell.path[0] ? DEVICE_STARTING :
+                                cell.state == MODEM_FAILED ? DEVICE_FAILED :
+                                cell.bearer[0] || cell.state >= MODEM_REGISTERED ? DEVICE_ONLINE : DEVICE_ON);
 }
 
 #define MOBILE_FILE NETWORK_DIR "/50-openflip-mobile.network"
 
 static void data_down(void)
 {
-    if (!cell.online) return;
-    cell.online = false;
+    if (!cell.bearer[0]) return;
     cell.bearer[0] = 0;
     /* The file of the same name in /usr/lib has no address. */
     unlink(MOBILE_FILE);
-    reload_network(false);
+    network_changed();
 }
 
 struct address { char address[INET6_ADDRSTRLEN], dns[3][INET6_ADDRSTRLEN]; unsigned prefix, mtu, method; };
@@ -392,161 +334,69 @@ static bool write_network(const char *interface, const struct address *v4, const
     return true;
 }
 
-static int try_again(sd_event_source *s, uint64_t now, void *data)
-{
-    (void)s; (void)now; (void)data;
-    cancel(&cell.again);
-    cell.waiting = false;
-    cell_step();
-    return 0;
-}
-
-static void back_off(void)
-{
-    /* 15 s, 30 s, then up to half an hour. A lost network is not an error
-     * the owner can mend, so it never becomes DEVICE_FAILED. */
-    unsigned shift = cell.tries < 7 ? cell.tries : 7;
-    cell.tries++;
-    cell.waiting = true;
-    after(&cell.again, (15 * SECOND) << shift, try_again, NULL);
-}
-
+/* Every answer names one bearer by its path, which comes along as data. */
 static int bearer_read(sd_bus_message *m, void *data, sd_bus_error *error)
 {
-    (void)data; (void)error;
+    (void)error;
     struct address v4 = {0}, v6 = {0};
-    const char *key, *interface = "";
+    const char *path = data, *key, *interface = "";
+    uint32_t type = 0;
     int connected = 0, r = -EIO;
-    if (!answered(m) || sd_bus_message_enter_container(m, 'a', "{sv}") < 0) goto out;
+    bool ours = !strcmp(path, cell.bearer);
+    char before[1024], after[1024];
+    if (!radio_modem()) return 0;
+    if (sd_bus_message_is_method_error(m, NULL) || sd_bus_message_enter_container(m, 'a', "{sv}") < 0) goto out;
     while ((r = sd_bus_message_enter_container(m, 'e', "sv")) > 0) {
         if ((r = sd_bus_message_read(m, "s", &key)) < 0) goto out;
         if (!strcmp(key, "Interface")) r = sd_bus_message_read(m, "v", "s", &interface);
         else if (!strcmp(key, "Connected")) r = sd_bus_message_read(m, "v", "b", &connected);
+        else if (!strcmp(key, "BearerType")) r = sd_bus_message_read(m, "v", "u", &type);
         else if (!strcmp(key, "Ip4Config")) r = read_address(m, &v4, AF_INET);
         else if (!strcmp(key, "Ip6Config")) r = read_address(m, &v6, AF_INET6);
         else r = sd_bus_message_skip(m, "v");
         if (r < 0 || (r = sd_bus_message_exit_container(m)) < 0) goto out;
     }
 out:
-    if (r < 0 || !connected || !write_network(interface, &v4, &v6)) {
-        back_off();
-    } else {
-        cell.online = true;
-        cell.tries = 0;
-        reload_network(true);
+    if (r < 0 || !connected || type == BEARER_ATTACH) {
+        if (ours) data_down();
+    } else if (ours || !cell.bearer[0]) { /* the first one counts, a second may be for MMS */
+        file_read(MOBILE_FILE, before, sizeof before);
+        if (write_network(interface, &v4, &v6)) {
+            snprintf(cell.bearer, sizeof cell.bearer, "%s", path);
+            snprintf(cell.interface, sizeof cell.interface, "%s", interface);
+            file_read(MOBILE_FILE, after, sizeof after);
+            if (!ours || strcmp(before, after)) network_changed();
+        } else data_down();
     }
-    cell_step();
+    cell_state();
     return 0;
 }
 
-static int data_connected(sd_bus_message *m, void *data, sd_bus_error *error)
+static void ask_bearer(const char *path)
 {
-    (void)data; (void)error;
-    const char *bearer;
-    if (answered(m) && sd_bus_message_read(m, "o", &bearer) >= 0) {
-        snprintf(cell.bearer, sizeof cell.bearer, "%s", bearer);
-        if (ask(cell.bearer, PROPERTIES, "GetAll", bearer_read, "s", BEARER, NULL) >= 0) return 0;
-    } else cell.choice++;
-    back_off();
-    cell_step();
-    return 0;
-}
-
-static int connect_data(void)
-{
-    struct apn apn = {0};
-    sd_bus_message *m = NULL;
-    /* The owner's own access point, else the SIM's operator, else an empty
-     * name, which leaves the choice to the network. */
-    if (setting_string(self, "apn", apn.name, sizeof apn.name) && apn.name[0]) {
-        if (!setting_string(self, "apn_user", apn.user, sizeof apn.user)) apn.user[0] = 0;
-        if (!setting_string(self, "apn_password", apn.password, sizeof apn.password)) apn.password[0] = 0;
-    } else if (!find_apn(PROVIDERS, cell.operator_id, cell.choice, &apn)) {
-        memset(&apn, 0, sizeof apn);
-        cell.choice = -1; /* after this one, the first of the list again */
+    sd_bus_slot *slot = NULL;
+    char *copy = strdup(path);
+    if (!copy || sd_bus_call_method_async(self->bus, &slot, MM, path, PROPERTIES, "GetAll", bearer_read, copy,
+                                          "s", BEARER) < 0) {
+        free(copy);
+        return;
     }
-    int r = sd_bus_message_new_method_call(self->bus, &m, MM, cell.path, MODEM ".Simple", "Connect");
-    if (r >= 0) r = sd_bus_message_open_container(m, 'a', "{sv}");
-    if (r >= 0) r = sd_bus_message_append(m, "{sv}{sv}{sv}", "apn", "s", apn.name,
-        "ip-type", "u", 4u /* MM_BEARER_IP_FAMILY_IPV4V6 */,
-        "allow-roaming", "b", setting_get(self, "mobile_roaming", 0) == 1);
-    if (r >= 0 && apn.user[0])
-        r = sd_bus_message_append(m, "{sv}{sv}", "user", "s", apn.user, "password", "s", apn.password);
-    if (r >= 0) r = sd_bus_message_close_container(m);
-    if (r >= 0) r = sd_bus_call_async(self->bus, &cell.call, m, data_connected, NULL, 200 * UINT64_C(1000000));
-    sd_bus_message_unref(m);
-    explicit_bzero(&apn, sizeof apn);
-    return r;
-}
-
-static int sim_read(sd_bus_message *m, void *data, sd_bus_error *error)
-{
-    (void)data; (void)error;
-    const char *id = "";
-    if (!answered(m) || sd_bus_message_read(m, "v", "s", &id) < 0) id = "";
-    /* "-" means asked and unknown, which still allows an empty name. */
-    bool plain = strlen(id) >= 5 && strlen(id) <= 6 && !id[strspn(id, "0123456789")];
-    snprintf(cell.operator_id, sizeof cell.operator_id, "%s", plain ? id : "-");
-    cell_step();
-    return 0;
-}
-
-static int enabled(sd_bus_message *m, void *data, sd_bus_error *error)
-{
-    (void)data; (void)error;
-    if (answered(m)) return 0; /* its new state is on the way */
-    back_off();
-    cell_step();
-    return 0;
-}
-
-static int disconnected(sd_bus_message *m, void *data, sd_bus_error *error)
-{
-    (void)data; (void)error;
-    answered(m);
-    cell_step();
-    return 0;
-}
-
-static void cell_step(void)
-{
-    if (!cell.running) return;
-    bool data = setting_get(self, "mobile_data", 1) == 1;
-    if (!cell.path[0]) state_int(self, "cellular", DEVICE_STARTING);
-    else if (cell.state == MODEM_FAILED) state_int(self, "cellular", DEVICE_FAILED);
-    else if (!cell.online) state_int(self, "cellular", cell.call && cell.state >= MODEM_REGISTERED ?
-                                                       DEVICE_JOINING : DEVICE_ON);
-    if (!cell.path[0] || cell.call || cell.waiting) return;
-    int r = 0;
-    if (cell.state == MODEM_DISABLED)
-        r = sd_bus_call_method_async(self->bus, &cell.call, MM, cell.path, MODEM, "Enable", enabled, NULL, "b", 1);
-    else if (cell.state < MODEM_REGISTERED) return; /* also a SIM that waits for its PIN */
-    else if (cell.online && !data) {
-        data_down();
-        r = ask(cell.path, MODEM ".Simple", "Disconnect", disconnected, "o", "/", NULL);
-    } else if (cell.online || !data) return;
-    else if (!cell.operator_id[0] && cell.sim[1])
-        r = ask(cell.sim, PROPERTIES, "Get", sim_read, "ss", MM ".Sim", "OperatorIdentifier");
-    else {
-        r = connect_data();
-        if (r >= 0) state_int(self, "cellular", DEVICE_JOINING);
-    }
-    if (r < 0) back_off();
+    sd_bus_slot_set_destroy_callback(slot, free);
+    sd_bus_slot_set_floating(slot, true);
+    sd_bus_slot_unref(slot);
 }
 
 static void forget_modem(void)
 {
     data_down();
-    cancel(&cell.again);
     cancel(&cell.lost);
-    sd_bus_slot_unref(cell.call);
     bool running = cell.running;
     memset(&cell, 0, sizeof cell);
     cell.running = running;
 }
 
-/* After a crash the modem starts again without a data port and a chosen
- * SIM. Starting ModemManager again repeats both steps. */
+/* After a crash the kernel starts the modem again, but without a data port
+ * and a chosen SIM. Starting ModemManager again repeats both steps. */
 static int modem_gone(sd_event_source *s, uint64_t now, void *data)
 {
     (void)s; (void)now; (void)data;
@@ -567,11 +417,12 @@ static int read_modem(sd_bus_message *m, const char *path, const char *interface
         if ((r = sd_bus_message_read(m, "s", &key)) < 0) return r;
         if (ours && !strcmp(interface, MODEM) && !strcmp(key, "State"))
             r = sd_bus_message_read(m, "v", "i", &cell.state);
-        else if (ours && !strcmp(interface, MODEM) && !strcmp(key, "Sim")) {
-            if ((r = sd_bus_message_read(m, "v", "o", &text)) >= 0 && strcmp(cell.sim, text)) {
-                snprintf(cell.sim, sizeof cell.sim, "%s", text);
-                cell.operator_id[0] = 0;
-            }
+        else if (ours && !strcmp(interface, MODEM) && !strcmp(key, "Bearers")) {
+            r = sd_bus_message_enter_container(m, 'v', "ao");
+            if (r >= 0) r = sd_bus_message_enter_container(m, 'a', "o");
+            while (r >= 0 && (r = sd_bus_message_read(m, "o", &text)) > 0) ask_bearer(text);
+            if (r >= 0) r = sd_bus_message_exit_container(m);
+            if (r >= 0) r = sd_bus_message_exit_container(m);
         } else r = sd_bus_message_skip(m, "v");
         if (r >= 0) r = sd_bus_message_exit_container(m);
     }
@@ -606,7 +457,8 @@ static int read_object(sd_bus_message *m)
     if (modem) {
         sd_bus_call_method_async(self->bus, NULL, MM, cell.path, MODEM ".Time", "GetNetworkTime",
                                  time_read, NULL, NULL);
-        cell_step();
+        cell_state();
+        location_check(self);
     }
     return r;
 }
@@ -636,7 +488,8 @@ static int modem_removed(sd_bus_message *m, void *data, sd_bus_error *error)
     if (sd_bus_message_read(m, "o", &path) < 0 || strcmp(path, cell.path)) return 0;
     forget_modem();
     after(&cell.lost, 20 * SECOND, modem_gone, NULL);
-    cell_step();
+    cell_state();
+    location_check(self);
     return 0;
 }
 
@@ -648,21 +501,17 @@ static int modem_changed(sd_bus_message *m, void *data, sd_bus_error *error)
     if (!strcmp(path, cell.path)) {
         read_modem(m, path, interface);
         if (cell.state < MODEM_REGISTERED) data_down();
-        cell_step();
-    } else if (!strcmp(path, cell.bearer) && !strcmp(interface, BEARER)) {
-        int connected = 1;
+        cell_state();
+    } else if (!strcmp(interface, BEARER)) {
+        bool news = false; /* its counters change all the time, those are not */
         if (sd_bus_message_enter_container(m, 'a', "{sv}") < 0) return 0;
         while (sd_bus_message_enter_container(m, 'e', "sv") > 0) {
             if (sd_bus_message_read(m, "s", &key) < 0) return 0;
-            if (strcmp(key, "Connected")) sd_bus_message_skip(m, "v");
-            else sd_bus_message_read(m, "v", "b", &connected);
+            news |= !strcmp(key, "Connected") || !strcmp(key, "Ip4Config") || !strcmp(key, "Ip6Config");
+            sd_bus_message_skip(m, "v");
             sd_bus_message_exit_container(m);
         }
-        if (!connected && cell.online) {
-            data_down();
-            back_off();
-            cell_step();
-        }
+        if (news) ask_bearer(path);
     }
     return 0;
 }
@@ -681,43 +530,11 @@ static void cellular_unit(struct device *d, int link)
     cell.running = link == DEVICE_ON;
     if (!cell.running) state_int(d, "cellular", link);
     else {
-        cell_step();
+        cell_state();
         /* It looks for its ports first. One that finds none is no use. */
         after(&cell.lost, 120 * SECOND, modem_gone, NULL);
         sd_bus_call_method_async(d->bus, NULL, MM, MM_PATH, OBJECTS, "GetManagedObjects", modem_list, NULL, NULL);
     }
-}
-
-static void data_settings_changed(void)
-{
-    cancel(&cell.again);
-    cell.waiting = false;
-    cell.tries = cell.choice = 0;
-    cell_step();
-}
-
-int mobile_data(struct device *d, bool on, bool roaming)
-{
-    setting_set(d, "mobile_data", on);
-    setting_set(d, "mobile_roaming", roaming);
-    data_settings_changed();
-    return 0;
-}
-
-int mobile_apn(struct device *d, const char *apn, const char *user, const char *password)
-{
-    const char *const text[] = {apn, user, password};
-    for (int i = 0; i < 3; i++) {
-        size_t n = strlen(text[i]);
-        if (n > (i ? 64 : 100)) return -EINVAL;
-        for (size_t k = 0; k < n; k++)
-            if ((unsigned char)text[i][k] < (i ? ' ' : '!') || text[i][k] == 0x7f) return -EINVAL;
-    }
-    setting_set_string(d, "apn", apn);
-    setting_set_string(d, "apn_user", user);
-    setting_set_string(d, "apn_password", password);
-    data_settings_changed();
-    return 0;
 }
 
 /* ---- time of day ----

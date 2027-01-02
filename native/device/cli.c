@@ -24,6 +24,9 @@ static const char usage[] =
     "  inhibit [WHY]                           until Ctrl-C\n"
     "  wifi scan | list | join NAME | forget NAME      password on standard input\n"
     "  hotspot NAME                                    password on standard input\n"
+    "  hotspot                                         shows its name and password\n"
+    "  vpn list | add NAME | on NAME | off NAME | forget NAME     add: the .conf on standard input\n"
+    "  location                                places until Ctrl-C\n"
     "  bluetooth scan on|off | list | pair|connect|disconnect|forget ADDRESS\n"
     "  power-off | restart | factory-reset --yes\n";
 
@@ -60,7 +63,7 @@ static void print_value(const char *key, int value)
     static const char *const routes[] = {"speaker", "earpiece", "headset", "bluetooth"};
     static const char *const links[] = {"off", "starting", "on", "joining", "online",
                                         "wrong-password", "no-address", "failed"};
-    static const char *const radios[] = {"wifi", "bluetooth", "cellular", "hotspot", NULL};
+    static const char *const radios[] = {"wifi", "bluetooth", "cellular", "hotspot", "vpn", "location", NULL};
     bool link = false;
     for (unsigned i = 0; radios[i]; ++i) link |= !strcmp(key, radios[i]);
     if (value == DEVICE_UNKNOWN) printf("%s unknown\n", key);
@@ -170,6 +173,49 @@ static int with_password(const char *member, const char *name)
     return rc;
 }
 
+static int vpn_add_file(const char *name)
+{
+    char text[4200];
+    size_t n = fread(text, 1, sizeof text - 1, stdin);
+    text[n] = 0;
+    int rc = DO("VpnAdd", "ss", name, text);
+    explicit_bzero(text, sizeof text);
+    return rc;
+}
+
+static int print_pairs(const char *member)
+{
+    sd_bus_message *m = NULL;
+    const char *name, *password;
+    int on, rc = ask(&m, member, "");
+    if (rc) return rc;
+    if (!strcmp(member, "HotspotSettings")) {
+        if (sd_bus_message_read(m, "ss", &name, &password) > 0) printf("name %s\npassword %s\n", name, password);
+    } else if (sd_bus_message_enter_container(m, 'a', "(sb)") >= 0)
+        while (sd_bus_message_read(m, "(sb)", &name, &on) > 0) printf("%s%s\n", name, on ? "  [on]" : "");
+    sd_bus_message_unref(m);
+    return 0;
+}
+
+static int locate(void)
+{
+    if (ask(NULL, "Location", "b", 1)) return 1;
+    for (;; sleep(2)) {
+        sd_bus_message *m = NULL;
+        double latitude, longitude, accuracy;
+        int64_t when;
+        int valid;
+        if (ask(&m, "Position", "")) return 1;
+        if (sd_bus_message_read(m, "bdddx", &valid, &latitude, &longitude, &accuracy, &when) > 0) {
+            if (valid) printf("%.5f %.5f within %.0f m, %lld s old\n", latitude, longitude, accuracy,
+                              (long long)time(NULL) - (long long)when);
+            else puts("no place yet");
+        }
+        fflush(stdout);
+        sd_bus_message_unref(m);
+    }
+}
+
 static int hold(const char *why)
 {
     sd_bus_message *reply = NULL;
@@ -210,6 +256,14 @@ static int run(int n, char **a)
     if (IS(2, "route")) return DO("AudioRoute", "s", a[1]);
     if (IS(2, "call-audio")) return DO("CallAudio", "s", a[1]);
     if (IS(2, "hotspot")) return with_password("SetHotspot", a[1]);
+    if (IS(1, "hotspot")) return print_pairs("HotspotSettings");
+    if (IS(2, "vpn") && SUB("list")) return print_pairs("VpnList");
+    if (IS(3, "vpn")) {
+        if (SUB("add")) return vpn_add_file(a[2]);
+        if (SUB("forget")) return DO("VpnForget", "s", a[2]);
+        if (onoff(a[1], &on)) return DO("VpnSwitch", "sb", a[2], on);
+    }
+    if (IS(1, "location")) return locate();
     if (IS(2, "vibrate") && number(a[1], 60000, &x)) return DO("Vibrate", "uuu", (unsigned)x, 0u, 1u);
     if (IS(4, "vibrate") && number(a[1], 60000, &x) && number(a[2], 60000, &y) && number(a[3], 10000, &z))
         return DO("Vibrate", "uuu", (unsigned)x, (unsigned)y, (unsigned)z);

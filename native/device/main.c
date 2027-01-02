@@ -3,6 +3,7 @@
 #define _GNU_SOURCE
 #include "internal.h"
 #include "client.h"
+#include "radio.h"
 #include <errno.h>
 #include <getopt.h>
 #include <linux/netlink.h>
@@ -158,10 +159,13 @@ static int wifi_scan(sd_bus_message *m, void *data, sd_bus_error *error)
 static int list(sd_bus_message *m, void *data, sd_bus_error *error)
 {
     (void)error;
-    bool wifi = !strcmp(sd_bus_message_get_member(m), "WifiNetworks");
+    const char *member = sd_bus_message_get_member(m);
     sd_bus_message *reply = NULL;
     int rc = sd_bus_message_new_method_return(m, &reply);
-    if (rc >= 0) rc = wifi ? wifi_networks(data, reply) : bluetooth_devices(data, reply);
+    if (rc >= 0) rc = !strcmp(member, "WifiNetworks") ? wifi_networks(data, reply) :
+                      !strcmp(member, "VpnList") ? vpn_list(data, reply) :
+                      !strcmp(member, "Position") ? location_position(data, m, reply) :
+                      bluetooth_devices(data, reply);
     if (rc >= 0) rc = sd_bus_send(NULL, reply, NULL);
     sd_bus_message_unref(reply);
     return rc < 0 ? rc : 1;
@@ -185,6 +189,46 @@ static int set_hotspot(sd_bus_message *m, void *data, sd_bus_error *error)
     return done(m, hotspot_settings(data, name, *password ? password : NULL));
 }
 
+static int hotspot_show(sd_bus_message *m, void *data, sd_bus_error *error)
+{
+    (void)error;
+    char name[33], password[64];
+    sd_bus_message *reply = NULL;
+    int rc = hotspot_read(data, name, password);
+    if (rc >= 0) rc = sd_bus_message_new_method_return(m, &reply);
+    if (rc >= 0) rc = sd_bus_message_sensitive(reply);
+    if (rc >= 0) rc = sd_bus_message_append(reply, "ss", name, password);
+    if (rc >= 0) rc = sd_bus_send(NULL, reply, NULL);
+    sd_bus_message_unref(reply);
+    explicit_bzero(password, sizeof password);
+    return rc < 0 ? rc : 1;
+}
+
+static int add_vpn(sd_bus_message *m, void *data, sd_bus_error *error)
+{
+    const char *name, *config;
+    char why[96];
+    int rc = sd_bus_message_read(m, "ss", &name, &config);
+    if (rc < 0) return rc;
+    rc = vpn_add(data, name, config, why);
+    return rc == -EINVAL ? refused(error, why) : done(m, rc);
+}
+
+static int switch_vpn(sd_bus_message *m, void *data, sd_bus_error *error)
+{
+    (void)error;
+    const char *name;
+    int on, rc = sd_bus_message_read(m, "sb", &name, &on);
+    return done(m, rc < 0 ? rc : vpn_switch(data, name, on));
+}
+
+static int set_location(sd_bus_message *m, void *data, sd_bus_error *error)
+{
+    (void)error;
+    int on, rc = sd_bus_message_read(m, "b", &on);
+    return done(m, rc < 0 ? rc : location_want(data, m, on));
+}
+
 static int bt_scan(sd_bus_message *m, void *data, sd_bus_error *error)
 {
     (void)error;
@@ -192,13 +236,14 @@ static int bt_scan(sd_bus_message *m, void *data, sd_bus_error *error)
     return done(m, rc < 0 ? rc : bluetooth_scan(data, on));
 }
 
-/* WifiForget, BluetoothPair, BluetoothForget and BluetoothConnect. */
+/* WifiForget, VpnForget, BluetoothPair, BluetoothForget and BluetoothConnect. */
 static int by_name(sd_bus_message *m, void *data, sd_bus_error *error)
 {
     const char *member = sd_bus_message_get_member(m), *name;
     int on, rc = sd_bus_message_read(m, "s", &name);
     if (rc < 0) return rc;
     if (!strcmp(member, "WifiForget")) return done(m, wifi_forget_network(data, name));
+    if (!strcmp(member, "VpnForget")) return done(m, vpn_forget(data, name));
     if (strlen(name) != 17) return refused(error, "address: 00:11:22:33:44:55");
     if (!strcmp(member, "BluetoothPair")) return done(m, bluetooth_pair(data, name));
     if (!strcmp(member, "BluetoothForget")) return done(m, bluetooth_forget(data, name));
@@ -233,6 +278,13 @@ static const sd_bus_vtable table[] = {
     SECRET("WifiJoin", "ss", "", wifi_join),
     METHOD("WifiForget", "s", "", by_name),
     SECRET("SetHotspot", "ss", "", set_hotspot),
+    SECRET("HotspotSettings", "", "ss", hotspot_show),
+    METHOD("VpnList", "", "a(sb)", list),
+    SECRET("VpnAdd", "ss", "", add_vpn),
+    METHOD("VpnSwitch", "sb", "", switch_vpn),
+    METHOD("VpnForget", "s", "", by_name),
+    METHOD("Location", "b", "", set_location),
+    METHOD("Position", "", "bdddx", list),
     METHOD("BluetoothScan", "b", "", bt_scan),
     METHOD("BluetoothDevices", "", "a(ssbbb)", list),
     METHOD("BluetoothPair", "s", "", by_name),
@@ -241,6 +293,8 @@ static const sd_bus_vtable table[] = {
     SD_BUS_SIGNAL("Changed", "a{sv}", 0),
     SD_BUS_SIGNAL("WifiNetworksChanged", "", 0),
     SD_BUS_SIGNAL("BluetoothDevicesChanged", "", 0),
+    SD_BUS_SIGNAL("VpnChanged", "", 0),
+    SD_BUS_SIGNAL("PositionChanged", "", 0),
     SD_BUS_VTABLE_END
 };
 
@@ -333,12 +387,15 @@ static int serve(int argc, char **argv)
     static const struct { const char *name; int (*start)(struct device *); } modules[] = {
         {"settings", state_start}, {"battery", battery_start}, {"lights", lights_start},
         {"storage", storage_start}, {"audio", audio_start}, {"radio", radio_start},
-        {"wifi", wifi_start}, {"bluetooth", bluetooth_start}, {"power", power_start},
+        {"wifi", wifi_start}, {"bluetooth", bluetooth_start}, {"vpn", vpn_start},
+        {"location", location_start}, {"power", power_start},
     };
     int rc = sd_event_default(&d.event);
     if (rc >= 0) rc = sd_event_set_signal_exit(d.event, true);
     if (rc >= 0) rc = sd_bus_open_system(&d.bus);
     if (rc >= 0) rc = sd_bus_set_exit_on_disconnect(d.bus, true);
+    /* The last request, which turns the satellite receiver off, still has to go out. */
+    if (rc >= 0) rc = sd_bus_set_close_on_exit(d.bus, false);
     if (rc >= 0) rc = sd_bus_attach_event(d.bus, d.event, SD_EVENT_PRIORITY_NORMAL);
     if (rc >= 0) rc = sd_bus_add_object_vtable(d.bus, NULL, DEVICE_PATH, DEVICE, table, &d);
     if (rc < 0) {
@@ -358,6 +415,7 @@ static int serve(int argc, char **argv)
     if (rc >= 0) rc = sd_event_loop(d.event);
     if (rc < 0) note("stopped: %s", strerror(-rc));
     lights_stop(&d);
+    location_stop(&d);
     settings_flush(&d);
     sd_bus_flush_close_unref(d.bus);
     sd_event_unref(d.event);

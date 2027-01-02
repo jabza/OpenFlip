@@ -1,0 +1,30 @@
+# A root shell without a password for whoever holds the cable. Only for a test
+# system that runs in RAM. handset/rootfs-test must never go into a release.
+[Unit]
+Description=Test console on USB
+# The early start made the port before systemd ran, so there's no device to
+# wait for. A pulled cable ends the shell, and a new one starts.
+ConditionKernelCommandLine=openflip.ram
+DefaultDependencies=no
+Conflicts=shutdown.target
+Before=shutdown.target
+StartLimitIntervalSec=0
+
+[Service]
+ExecStart=-/bin/sh -i
+StandardInput=tty-force
+StandardOutput=tty
+StandardError=tty
+TTYPath=/dev/ttyGS0
+TTYReset=yes
+TTYVHangup=yes
+# An interactive shell ignores SIGTERM.
+KillSignal=SIGHUP
+TimeoutStopSec=2s
+Environment=HOME=/root TERM=vt100 PS1="openflip# "
+WorkingDirectory=/
+Restart=always
+RestartSec=1s
+
+[Install]
+WantedBy=multi-user.target

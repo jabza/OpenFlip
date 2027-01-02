@@ -9,6 +9,7 @@ import ctypes as c
 import grp
 import os
 from pathlib import Path
+import pwd
 import re
 import select
 import socket
@@ -53,6 +54,15 @@ class Bluetooth(c.Structure):
                 ("connected", c.c_bool), ("audio", c.c_bool)]
 
 
+class Vpn(c.Structure):
+    _fields_ = [("name", c.c_char * 33), ("on", c.c_bool)]
+
+
+class Position(c.Structure):
+    _fields_ = [(name, c.c_double) for name in "latitude longitude accuracy".split()] + [
+        ("time", c.c_int64)]
+
+
 class Pollfd(c.Structure):
     _fields_ = [("fd", c.c_int), ("events", c.c_short), ("revents", c.c_short)]
 
@@ -63,8 +73,8 @@ def setUpModule():
     unittest.addModuleCleanup(temp.cleanup)
     BUILD = Path(temp.name)
     EXE = BUILD / "openflip-device"
-    daemon = [SOURCE / f"{name}.c" for name in "main state battery lights power storage cli".split()]
-    subprocess.run(["gcc", *WARN, *CHECK, *daemon, ROOT / "tests/device-stubs.c",
+    daemon = [SOURCE / f"{name}.c" for name in "main state battery lights power storage vpn location netlink cli".split()]
+    subprocess.run(["gcc", *WARN, *CHECK, f'-DNETWORK_DIR="{BUILD}/network"', *daemon, ROOT / "tests/device-stubs.c",
                     "-Wl,--wrap=attr_write,--wrap=ioctl", "-lsystemd", "-o", EXE], check=True)
     for name, extra in ("client", ["-lsystemd"]), ("client-stub", []):
         subprocess.run(["gcc", *WARN, *CHECK, SOURCE / f"{name}.c", ROOT / "tests/device-client.c",
@@ -75,9 +85,10 @@ def setUpModule():
     API.device_open.restype = c.c_void_p
     for name in "update poll close brightness keypad_light torch vibrate volume call_audio mic_mute radio " \
                 "wake_at power_off restart factory_reset wifi_scan wifi_list wifi_join wifi_forget hotspot " \
-                "bluetooth_scan bluetooth_list bluetooth_pair bluetooth_connect inhibit".split():
+                "bluetooth_scan bluetooth_list bluetooth_pair bluetooth_connect inhibit hotspot_read vpn_list vpn_add " \
+                "vpn_switch vpn_forget location position".split():
         function = getattr(API, "device_" + name)
-        function.restype = {"wifi_list": c.c_size_t, "bluetooth_list": c.c_size_t, "poll": c.c_int,
+        function.restype = {"wifi_list": c.c_size_t, "vpn_list": c.c_size_t, "bluetooth_list": c.c_size_t, "poll": c.c_int,
                             "inhibit": c.c_int, "close": None}.get(name, c.c_bool)
     API.device_wake_at.argtypes = [c.c_void_p, c.c_int64]
 
@@ -697,6 +708,8 @@ class Policy(DeviceTest):
             for rule in ET.parse(source).findall("policy"):
                 if rule.get("group") == "openflip":
                     rule.set("group", "games")
+                if rule.get("user") == "openflip-phone":
+                    rule.set("user", "games")
                 tree.append(rule)
         ET.ElementTree(tree).write(self.root / "bus.conf")
         bus = subprocess.Popen(["dbus-daemon", "--nofork", "--print-address", "--config-file",
@@ -704,8 +717,8 @@ class Policy(DeviceTest):
         self.addCleanup(lambda: (bus.kill(), bus.wait(), bus.stdout.close()))
         self.assertTrue(bus.stdout.readline())
 
-    def allowed(self, group, command):
-        user = ["setpriv", "--reuid=65534", "--regid=65534",
+    def allowed(self, group, command, user=65534):
+        user = ["setpriv", f"--reuid={user}", "--regid=65534",
                 *([f"--groups={grp.getgrnam(group).gr_gid}"] if group else ["--clear-groups"])]
         out = subprocess.run([*user, EXE, *command.split()], text=True, capture_output=True,
                              input="", timeout=10)
@@ -720,13 +733,19 @@ class Policy(DeviceTest):
                     "wake-at off"]
         sound = ["status", "set volume media 20", "route speaker"]
         private = ["set radio wifi off", "wifi scan", "wifi list", "wifi join Home", "wifi forget Home",
-                   "hotspot Phone", "bluetooth list", "bluetooth scan on", "power-off", "restart",
+                   "hotspot Phone", "hotspot", "vpn list", "vpn add x", "bluetooth list", "bluetooth scan on", "power-off", "restart",
                    "factory-reset --yes"]
         for group, yes in (None, []), ("audio", sound), ("games", sound + everyday):
             for command in sound + everyday + private:
                 self.assertEqual(self.allowed(group, command), command in yes, (group, command))
         self.assertFalse((self.root / "factory-reset").exists())
+        # The phone service alone may also switch radios, nothing else of root's.
+        for command in private:
+            self.assertEqual(self.allowed("games", command, pwd.getpwnam("games").pw_uid),
+                             command.startswith("set radio"), command)
         for command in private[:-1]:
+            if command == "vpn add x":      # allowed, but that is no configuration
+                continue
             self.assertEqual(self.cli(*command.split(), input="").returncode, 0, command)
         self.assertTrue(phone.s.connected)
 

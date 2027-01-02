@@ -1,7 +1,9 @@
 #pragma once
-/* What main.c, state.c, battery.c, lights.c, power.c and storage.c share
+/* What main.c, state.c, battery.c, lights.c, power.c, storage.c, vpn.c,
+ * location.c and netlink.c share
  * among themselves. Everything another module may use is in module.h. */
 #include "module.h"
+#include <sys/types.h>
 
 #define DEVICE "org.openflip.Device1"
 #define DEVICE_PATH "/org/openflip/Device1"
@@ -23,6 +25,17 @@ int attr_int(struct device *, const char *path, int fallback);
 int state_start(struct device *);               /* reads the kept settings */
 int state_append(struct device *, sd_bus_message *reply); /* a{sv} */
 void settings_flush(struct device *);
+
+/* Files of their own, complete before they take the old one's name. kept:
+ * also on the flash. group: may read it, 0 for root alone. */
+int file_write(const char *path, const void *data, size_t size, unsigned group, bool kept);
+ssize_t file_read(const char *path, char *out, size_t size); /* ends it with a 0, -EFBIG if it doesn't fit */
+void kept_path(struct device *, const char *name, char out[512]); /* beside the service's own folder */
+
+/* netlink.c: what systemd-networkd does not tell. 0 or -errno. */
+int link_delete(const char *interface);
+int64_t tunnel_handshake(const char *interface); /* Unix seconds of the last one, 0 for none */
+int tunnel_endpoint(const char *interface, const uint8_t key[32], int family, const void *address, uint16_t port);
 
 void battery_refresh(struct device *);
 void storage_refresh(struct device *);
