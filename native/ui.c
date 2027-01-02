@@ -223,6 +223,12 @@ void ui_select(int x, int y, int w, int h)
     lv_obj_set_style_radius(fill(x, y, w, h, look->tones[UI_SELECT]), look->radius, 0);
 }
 
+void ui_notches(int y)
+{
+    enum { R = 7 };
+    for (int i = 0; i < 2; ++i) lv_obj_set_style_radius(fill(i * UI_W - R, y - R, 2*R, 2*R, look->tones[UI_BG]), LV_RADIUS_CIRCLE, 0);
+}
+
 static lv_obj_t *outline(int x, int y, int w, int h, enum ui_tone tone)
 {
     lv_obj_t *obj = box(x, y, w, h);

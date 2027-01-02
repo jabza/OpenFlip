@@ -96,7 +96,9 @@
 .payment-wrapper .order-summary-narrow__totals__payment-header { display: none !important; }
 .payment-wrapper .order-summary-narrow__totals :is(.row, .row > *) { margin: 0 !important; padding: 0 !important; }
 .payment-wrapper .main-column > .margin-bottom--sm { display: none !important; }
-.payment-wrapper .payment-order__controls--mobile .action-btn { margin: 6px 0 0 !important; }
+.payment-wrapper .payment-order__controls--mobile { position: fixed !important; left: 0; right: 0; bottom: 0; z-index: 9; padding: 6px 8px !important; background: #fff; }
+.payment-wrapper .payment-order__controls--mobile .action-btn { width: 100% !important; height: 36px !important; min-height: 0 !important; margin: 0 !important; padding: 0 !important; }
+.brand-southern:has(.payment-wrapper) { padding-bottom: 52px; }
 .payment-wrapper .order-summary-narrow__totals > .row * { font-size: 14px !important; line-height: 18px !important; }
 .payment-wrapper .order-summary-narrow__totals { margin: 0 !important; padding: 0 !important; }
 .payment-wrapper .payment-terms { margin: 4px 0 !important; padding: 0 !important; font-size: 12px !important; line-height: 16px !important; }

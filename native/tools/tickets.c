@@ -206,35 +206,43 @@ static void time_text(char *out, int size, int minute)
     if (minute >= 0) when_time(out, size, when_moment(ticket.day, minute));
 }
 
-// The head of the pass, in place of the status bar
-static void head_draw(int pages)
+// From, to and a train between them, and below that when it leaves, the date and when it arrives, as passes have it on
+// other phones. In place of the status bar. Returns the y below.
+static int head_draw(int pages, bool names)
 {
-    char left[64], right[32] = "";
-    const int y = (HEAD - ui_height(UI_BOLD) - ui_height(UI_SMALL)) / 2, below = y + ui_height(UI_BOLD);
-    ui_fill(0, 0, UI_W, HEAD, UI_SELECT);
-    if (*ticket.from) {
-        struct tm date = when_date(ticket.day);
-        int x = UI_PAD;
-        ui_text(x, y, UI_W, UI_LEFT, UI_BOLD, UI_ON_SELECT, ticket.from);
-        x += ui_width(UI_BOLD, ticket.from) + 6;
-        ui_icon(x, y + (ui_height(UI_BOLD) - 16) / 2, UI_S, UI_ICON_TRAIN, UI_ON_SELECT);
-        x += 22;
-        ui_text(x, y, UI_W - x, UI_LEFT, UI_BOLD, UI_ON_SELECT, ticket.to);
-        x += ui_width(UI_BOLD, ticket.to) + 8;
-        if (ticket.day) when_date_text(right, sizeof right, WHEN_DAY, &date);
-        ui_text(x, y + ui_height(UI_BOLD) - ui_height(UI_SMALL) - 1, UI_W - UI_PAD - x, UI_RIGHT, UI_SMALL, UI_ON_SELECT, right);
-        time_text(left, sizeof left, ticket.leave);
-        size_t n = strlen(left);
-        snprintf(left + n, sizeof left - n, "%s%s", n ? "  " : "", *ticket.seat ? ticket.seat : ticket.kind);
+    char left[16] = "", right[16] = "", middle[48] = "";
+    const int bold = ui_height(UI_BOLD), small = ui_height(UI_SMALL), w = UI_W - 2*UI_PAD;
+    int y = names ? 6 : (HEAD - bold - small) / 2, high = names ? 2*y + bold + 2*small : HEAD;
+    ui_fill(0, 0, UI_W, high, UI_SELECT);
+    if (!*ticket.from) {
+        ui_text(UI_PAD, y, w, UI_LEFT, UI_BOLD, UI_ON_SELECT, files_name(part.path));
     } else {
-        ui_text(UI_PAD, y, UI_W - 2*UI_PAD, UI_LEFT, UI_BOLD, UI_ON_SELECT, files_name(part.path));
-        *left = 0;
+        int from = UI_PAD + ui_width(UI_BOLD, ticket.from) + 8, to = UI_W - UI_PAD - ui_width(UI_BOLD, ticket.to) - 8;
+        if (names) {
+            const char *start = station_name(ticket.from), *end = station_name(ticket.to);
+            int second = ui_width(UI_SMALL, end), most = ui_width(UI_SMALL, start) > w/2 - 4 ? w/2 - 4 : w - ui_width(UI_SMALL, start) - 8;
+            if (second > most) second = most;
+            ui_text(UI_PAD, y, w - second - 8, UI_LEFT, UI_SMALL, UI_ON_SELECT, start);
+            ui_text(UI_W - UI_PAD - second - 1, y, second + 1, UI_RIGHT, UI_SMALL, UI_ON_SELECT, end);
+            y += small;
+        }
+        ui_text(UI_PAD, y, UI_W, UI_LEFT, UI_BOLD, UI_ON_SELECT, ticket.from);
+        ui_text(to + 8, y, UI_W, UI_LEFT, UI_BOLD, UI_ON_SELECT, ticket.to);
+        ui_fill(from, y + bold/2, UI_W/2 - 14 - from, 2, UI_ON_SELECT);
+        ui_fill(UI_W/2 + 14, y + bold/2, to - UI_W/2 - 14, 2, UI_ON_SELECT);
+        ui_icon(UI_W/2 - 8, y + (bold - 16)/2 + 1, UI_S, UI_ICON_TRAIN, UI_ON_SELECT);
+        time_text(left, sizeof left, ticket.leave);
+        time_text(right, sizeof right, ticket.trains ? ticket.train[ticket.trains - 1].arrive : -1);
     }
-    *right = 0;
-    if (pages > 1) snprintf(right, sizeof right, T("%d of %d"), good + 1, pages);
-    int w = ui_width(UI_SMALL, right);
-    ui_text(UI_PAD, below, UI_W - 2*UI_PAD - w - (w ? 8 : 0), UI_LEFT, UI_SMALL, UI_ON_SELECT, left);
-    ui_text(UI_W - UI_PAD - w - 1, below, w + 1, UI_RIGHT, UI_SMALL, UI_ON_SELECT, right);
+    y += bold;
+    struct tm date = when_date(ticket.day);
+    if (ticket.day) when_date_text(middle, sizeof middle, WHEN_DAY, &date);
+    size_t n = strlen(middle);
+    if (pages > 1) snprintf(middle + n, sizeof middle - n, "%s%d/%d", n ? "  " : "", good + 1, pages);
+    ui_text(UI_PAD, y, w, UI_LEFT, UI_SMALL, UI_ON_SELECT, left);
+    ui_text(UI_PAD, y, w, UI_CENTRE, UI_SMALL, UI_ON_SELECT, middle);
+    ui_text(UI_PAD, y, w, UI_RIGHT, UI_SMALL, UI_ON_SELECT, right);
+    return high;
 }
 
 static void code_draw(int64_t now)
@@ -260,7 +268,7 @@ static void code_draw(int64_t now)
     v = media_view();
     // While the next one comes, the last one stays.
     if (there && v->state == MEDIA_SHOWN && v->pixels && (v->part.code || v->part.lines) && !strcmp(v->part.path, part.path)) {
-        head_draw(v->pages);
+        head_draw(v->pages, false);
         ui_image(0, HEAD, UI_W, UI_W, v->pixels);
     } else {
         ui_title(files_name(part.path));
@@ -295,7 +303,9 @@ static enum app_action code_key(enum handset_key k)
 
 // --- what else it says ---
 
-static struct { const char *label, *text, *more; } said[24];
+// Up to three fields side by side, each below its name. Without a name it's a station of the journey, and `more` its train.
+enum { ROOM = UI_W - 2*UI_PAD - 4, GAP = 12, WIDE = 48 };
+static struct said { struct { const char *label, *text; } field[3]; const char *more; } said[20];
 static int says, top, seen;               // Up to `seen`, without it, fit on the screen
 static char kept[1600];
 static size_t used;
@@ -312,51 +322,76 @@ static const char *keep(const char *format, ...)
     return to;
 }
 
-static void say(const char *label, const char *text, const char *more)
+static int field_width(const char *label, const char *text)
 {
-    if (*text && says < (int)(sizeof said / sizeof *said)) said[says].label = label, said[says].text = text, said[says++].more = more;
+    int a = label ? ui_width(UI_SMALL, label) : 0, b = ui_width(UI_BOLD, text);
+    return (a > b ? a : b) + 1;
+}
+
+// Beside the last one if there's room, or in a new row. Nothing if it isn't on the ticket.
+static void say(bool beside, const char *label, const char *text)
+{
+    int i = 0, x = 0;
+    if (!*text || says == (int)(sizeof said / sizeof *said)) return;
+    if (!says) beside = false;
+    for (; beside && i < 3 && said[says - 1].field[i].text; ++i) x += field_width(said[says - 1].field[i].label, said[says - 1].field[i].text) + GAP;
+    if (!beside || i == 3 || x + field_width(label, text) > ROOM) memset(&said[says++], 0, sizeof *said), i = 0;
+    said[says - 1].field[i].label = label;
+    said[says - 1].field[i].text = text;
 }
 
 static void gather(void)
 {
-    char time[16], date[40];
+    char time[16], coach[8], seat[16];
+    bool several = ticket.trains > 1;
+    memset(said, 0, sizeof said);
     says = 0;
     used = 0;
-    for (int i = 0; i < ticket.trains; ++i) {
+    if (!several && sscanf(ticket.seat, "Coach %7[^ ,]%*[ ,]Seat%*[s ]%15[^\n]", coach, seat) == 2) {
+        say(false, T("Coach"), keep("%s", coach));
+        say(true, T("Seat"), keep("%s", seat));
+        say(true, T("Passenger"), ticket.who);
+    } else {
+        if (!several) say(false, T("Seat"), ticket.seat);
+        say(false, T("Passenger"), ticket.who);
+    }
+    say(false, T("Ticket"), ticket.kind);
+    say(false, T("Route"), ticket.route);
+    if (ticket.trains == 1) say(false, T("Train"), ticket.train[0].name);
+    for (int i = 0; i < ticket.trains && several; ++i) {
         const struct ticket_train *t = &ticket.train[i];
         time_text(time, sizeof time, t->leave);
-        say(NULL, keep("%s  %s", time, t->from), keep("%s%s%s", t->name, *t->name && *t->seat ? "\n" : "", t->seat));
+        say(false, NULL, keep("%s  %s", time, t->from));
+        said[says - 1].more = keep("%s%s%s", t->name, *t->name && *t->seat ? "\n" : "", t->seat);
         time_text(time, sizeof time, t->arrive);
-        say(NULL, keep("%s  %s", time, t->to), NULL);
+        say(false, NULL, keep("%s  %s", time, t->to));
     }
-    if (!ticket.trains) {
-        say(T("From|station"), station_name(ticket.from), NULL);
-        say(T("To|station"), station_name(ticket.to), NULL);
-        say(T("Seat"), ticket.seat, NULL);
-    }
-    if (ticket.day) {
-        struct tm day = when_date(ticket.day);
-        when_date_text(date, sizeof date, WHEN_YEAR, &day);
-        say(T("Date"), keep("%s", date), NULL);
-    }
-    say(T("Ticket"), ticket.kind, NULL);
-    say(T("Route"), ticket.route, NULL);
-    say(T("Passenger"), ticket.who, NULL);
-    say(T("Ticket number"), ticket.number, NULL);
+    say(false, T("Ticket number"), ticket.number);
 }
 
 static int more_draw(int i, int y, bool draw)
 {
-    const int w = UI_W - 2*UI_PAD - 4;
-    if (said[i].label) {
-        if (draw) ui_text(UI_PAD, y, w, UI_LEFT, UI_SMALL, UI_MUTED, said[i].label);
-        y += ui_height(UI_SMALL);
+    const int small = ui_height(UI_SMALL);
+    int fields = 0, high = 0, used_up = 0, x = UI_PAD;
+    for (; fields < 3 && said[i].field[fields].text; ++fields) used_up += field_width(said[i].field[fields].label, said[i].field[fields].text);
+    int gap = fields > 1 ? (ROOM - used_up) / (fields - 1) : 0;
+    if (gap > WIDE) gap = WIDE;
+    for (int k = 0; k < fields; ++k) {
+        const char *label = said[i].field[k].label, *text = said[i].field[k].text;
+        int at = y, w = fields == 1 ? ROOM : field_width(label, text);
+        if (label) {
+            if (draw) ui_text(x, at, w, UI_LEFT, UI_SMALL, UI_MUTED, label);
+            at += small;
+        }
+        if (draw) ui_para(x, at, w, UI_LEFT, UI_BOLD, UI_INK, text);
+        at += ui_para_height(w, UI_BOLD, text);
+        if (at - y > high) high = at - y;
+        x += w + gap;
     }
-    if (draw) ui_para(UI_PAD, y, w, UI_LEFT, said[i].label ? UI_BODY : UI_BOLD, UI_INK, said[i].text);
-    y += ui_para_height(w, said[i].label ? UI_BODY : UI_BOLD, said[i].text);
+    y += high;
     if (said[i].more && *said[i].more) {
-        if (draw) ui_para(UI_PAD, y, w, UI_LEFT, UI_SMALL, UI_MUTED, said[i].more);
-        y += ui_para_height(w, UI_SMALL, said[i].more);
+        if (draw) ui_para(UI_PAD, y, ROOM, UI_LEFT, UI_SMALL, UI_MUTED, said[i].more);
+        y += ui_para_height(ROOM, UI_SMALL, said[i].more);
     }
     return y + 6;
 }
@@ -364,10 +399,10 @@ static int more_draw(int i, int y, bool draw)
 static void details_draw(void)
 {
     gather();
-    head_draw(media_view()->pages);
-    int y = HEAD + 6;
+    int start = head_draw(media_view()->pages, true), y = start + 10;
+    ui_notches(start);
     for (seen = top; seen < says && more_draw(seen, y, false) <= UI_BOTTOM + 4; ++seen) y = more_draw(seen, y, true);
-    if (top || seen < says) ui_scroll(HEAD, UI_BOTTOM, top, seen - top, says);
+    if (top || seen < says) ui_scroll(start + 8, UI_BOTTOM, top, seen - top, says);
     ui_keys("PDF", "Code", NULL);
 }
 

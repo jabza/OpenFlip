@@ -71,7 +71,7 @@ msgstr "Nowe: %d"
 msgid "%d new mails"
 msgstr "Nowe maile: %d"
 
-#: tools/files-page.c tools/files-picture.c tools/tickets.c
+#: tools/files-page.c tools/files-picture.c
 msgid "%d of %d"
 msgstr "%d z %d"
 
@@ -874,6 +874,10 @@ msgstr "Zegar ustawiony"
 msgid "Close"
 msgstr "Zamknij"
 
+#: tools/tickets.c
+msgid "Coach"
+msgstr "Wagon"
+
 #: tools/spotify-setup.c tools/tickets.c
 msgid "Code"
 msgstr "Kod"
@@ -950,7 +954,7 @@ msgstr ""
 msgid "Data abroad"
 msgstr "Dane za granicą"
 
-#: tools/calendar.c tools/tickets.c tools/trains.c
+#: tools/calendar.c tools/trains.c
 msgid "Date"
 msgstr "Data"
 
@@ -1369,7 +1373,7 @@ msgctxt "place"
 msgid "From"
 msgstr "Skąd"
 
-#: tools/tickets.c tools/trains.c
+#: tools/trains.c
 msgctxt "station"
 msgid "From"
 msgstr "Z"
@@ -3840,10 +3844,14 @@ msgctxt "place"
 msgid "To"
 msgstr "Dokąd"
 
-#: tools/tickets.c tools/trains.c
+#: tools/trains.c
 msgctxt "station"
 msgid "To"
 msgstr "Do"
+
+#: tools/tickets.c
+msgid "Train"
+msgstr "Pociąg"
 
 #: tools/trains.c web/tools.json, a name
 msgid "Trains"

@@ -71,7 +71,7 @@ msgstr "%d nieuw"
 msgid "%d new mails"
 msgstr "%d nieuwe mails"
 
-#: tools/files-page.c tools/files-picture.c tools/tickets.c
+#: tools/files-page.c tools/files-picture.c
 msgid "%d of %d"
 msgstr "%d van %d"
 
@@ -874,6 +874,10 @@ msgstr "Klok ingesteld"
 msgid "Close"
 msgstr "Sluiten"
 
+#: tools/tickets.c
+msgid "Coach"
+msgstr "Rijtuig"
+
 #: tools/spotify-setup.c tools/tickets.c
 msgid "Code"
 msgstr "Code"
@@ -950,7 +954,7 @@ msgstr ""
 msgid "Data abroad"
 msgstr "Data buitenland"
 
-#: tools/calendar.c tools/tickets.c tools/trains.c
+#: tools/calendar.c tools/trains.c
 msgid "Date"
 msgstr "Datum"
 
@@ -1369,7 +1373,7 @@ msgctxt "place"
 msgid "From"
 msgstr "Van"
 
-#: tools/tickets.c tools/trains.c
+#: tools/trains.c
 msgctxt "station"
 msgid "From"
 msgstr "Van"
@@ -3065,7 +3069,7 @@ msgstr "Zoekt"
 
 #: tools/tickets.c
 msgid "Seat"
-msgstr "Zitplaats"
+msgstr "Stoel"
 
 #: web/tools.json
 msgid "See rides"
@@ -3840,10 +3844,14 @@ msgctxt "place"
 msgid "To"
 msgstr "Naar"
 
-#: tools/tickets.c tools/trains.c
+#: tools/trains.c
 msgctxt "station"
 msgid "To"
 msgstr "Naar"
+
+#: tools/tickets.c
+msgid "Train"
+msgstr "Trein"
 
 #: tools/trains.c web/tools.json, a name
 msgid "Trains"
