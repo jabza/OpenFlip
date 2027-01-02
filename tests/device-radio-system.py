@@ -60,8 +60,10 @@ case "$*" in
     *--uim-change-provisioning*) sed "s/GW:   session doesn't exist/GW:   slot '2', application '2'/" \
         "$SIDE/card" > "$SIDE/card.new"; mv "$SIDE/card.new" "$SIDE/card" ;;
     *--dpm-open-port*) mkdir -p "$OPENFLIP_SYS/class/net/wwan0" ;;
-    *--dms-get-operating-mode) printf "[qrtr://0] Operating mode retrieved:\\n\\tMode: 'online'\\n\\tHW restricted: 'no'\\n" ;;
-    *--dms-set-operating-mode=*) [ ! -e "$SIDE/loud" ] || exit 1 ;;
+    *--dms-get-operating-mode) printf "[qrtr://0] Operating mode retrieved:\\n\\tMode: '$(cat "$SIDE/mode")'\\n\\tHW restricted: 'no'\\n" ;;
+    *--dms-set-operating-mode=*) [ ! -e "$SIDE/loud" ] || exit 1
+        [ ! -s "$SIDE/slow" ] || { sed -i 1d "$SIDE/slow"; exit 0; }
+        printf %s "${*##*=}" > "$SIDE/mode" ;;
 esac
 """
 
@@ -81,6 +83,7 @@ class Script(unittest.TestCase):
         (self.rproc / "state").write_text("offline\n")
         (self.sys / "class/net/wlan0/address").write_text("00:00:00:00:00:00\n")
         (self.side / "card").write_text(CARD % "session doesn't exist")
+        (self.side / "mode").write_text("online")
         self.log.write_text("")
         self.tool("qmicli", QMICLI)
         for name in ("modprobe", "ip", "iw", "nft"):
@@ -190,6 +193,31 @@ END
         self.assertIn("answer", self.run_step("modem-start", good=False))
         shutil.rmtree(self.sys / "bus")
         self.assertIn("no modem processor", self.run_step("modem-start", good=False))
+
+    def test_flight_mode_makes_sure_that_the_modem_is_silent(self):
+        self.tool("systemctl", '#!/bin/sh\necho "systemctl $*" >> "$LOG"\nexit 1\n')
+        asked, told = ("qmicli --silent -d qrtr://0 --dms-" + word for word in ("get-operating-mode", "set-operating-mode=low-power"))
+        self.run_step("modem-quiet")                         # its processor is off
+        self.assertEqual(self.lines(), [])
+        (self.rproc / "state").write_text("running\n")
+        self.run_step("modem-quiet")
+        self.assertEqual(self.lines(), [asked, told, asked])
+        self.log.write_text("")
+        self.run_step("modem-quiet")                         # it is silent already
+        self.assertEqual(self.lines(), [asked])
+        # It takes a while, or doesn't listen the first two times.
+        (self.side / "mode").write_text("online")
+        (self.side / "slow").write_text("\n\n")
+        self.run_step("modem-quiet")
+        self.assertEqual((self.side / "mode").read_text(), "low-power")
+        self.assertEqual(self.lines("systemctl"), [])
+        # It never does, or doesn't answer.
+        for fault in ("loud", "mute"):
+            (self.side / "mode").write_text("online")
+            (self.side / fault).touch()
+            self.log.write_text("")
+            self.run_step("modem-quiet")
+            self.assertEqual(self.lines("systemctl"), ["systemctl --no-block --job-mode=fail restart openflip-modem.service"])
 
     def test_data_channel_and_card_are_chosen_without_a_pin(self):
         self.run_step("modem-ready")

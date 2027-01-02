@@ -1,6 +1,7 @@
 #define _POSIX_C_SOURCE 200809L
 #include "app.h"
 #include "address.h"
+#include "ride.h"
 #include "../hardware.h"
 #include "../find/find.h"
 #include "../lang.h"
@@ -99,6 +100,10 @@ static struct { char text[120]; double latitude, longitude; bool asked; int trie
 
 static const struct web_action search_action = { .shape = WEB_FIELD, .ask = WEB_WORDS, .label = N_("Search or address") };
 static const struct web_action login_action = { .label = N_("Sign in") };
+
+// The page that told of the ride that goes on. It stays open, out of sight when the tool is left.
+static struct { const struct web_tool *tool; char url[WEB_URL_MAX]; } ride;
+static bool riding(const struct web_tool *t) { return t && t == ride.tool && live_now(t->id); }
 
 static const char *name(void) { return tool ? T(tool->name) : T("Browser"); }
 static bool direct(void) { return tool && tool->direct; }
@@ -224,7 +229,7 @@ static int page_height(void) { return full ? WEB_HEIGHT : bar() ? WEB_SHORT_H : 
 
 static void page_ask(void)
 {
-    if (!ready || !on_page || asked) return;
+    if (!ready || asked || (!on_page && !(riding(tool) && *url))) return;
     size_page(PART);
     send_number('z', zoom());
     asked = send_text('o', url);
@@ -309,6 +314,14 @@ static void switch_tool(const struct web_tool *next)
     street.tries = 0;
 }
 
+// Back to the page of the ride, from wherever the tools have gone meanwhile.
+static void ride_return(void)
+{
+    if (tool != ride.tool) switch_tool(ride.tool);
+    if (strcmp(url, ride.url)) page_open(ride.url);
+    on_page = true;
+}
+
 void web_app_choose(const struct web_tool *next)
 {
     // The same tool may still have its page, if it was left a moment ago.
@@ -321,6 +334,7 @@ void web_app_choose(const struct web_tool *next)
     front.first = 0;
     selected = front_start();
     if (direct()) action_open(tool->actions, HS_NONE);
+    if (riding(next)) ride_return();
 }
 
 static void front_show(void)
@@ -429,6 +443,7 @@ static void items_build(void)
     for (const struct web_action *a = tool->actions + direct(); a < tool->actions + tool->action_count; ++a) {
         if (a->shape == WEB_WAY) continue;
         if (!out || !a->account || a->shape == WEB_FIELD) item_add(ITEM_ACTION, a, 0);
+        if (a == tool->actions && riding(tool)) item_add(ITEM_RESUME, NULL, 0);
         if (out && a->account && !login) {
             item_add(ITEM_ACTION, &login_action, 0);
             login = true;
@@ -446,12 +461,12 @@ static void items_build(void)
 
 static bool has_field(void) { return item_count && items[0].what == ITEM_ACTION && items[0].action->shape == WEB_FIELD; }
 
-// The first of the owner's own rows, as that is the most likely one. Before all, to sign in.
+// The first of the owner's own rows, as that is the most likely one. Before all, a ride that goes on or to sign in.
 static int front_start(void)
 {
     items_build();
     for (int i = 0; tool && i < item_count; ++i)
-        if ((items[i].action == &login_action && locked()) || items[i].what == ITEM_WORDS || items[i].what == ITEM_TRAIN || (items[i].what == ITEM_SPOT && spot_at(items[i].index))) return i;
+        if (items[i].what == ITEM_RESUME || (items[i].action == &login_action && locked()) || items[i].what == ITEM_WORDS || items[i].what == ITEM_TRAIN || (items[i].what == ITEM_SPOT && spot_at(items[i].index))) return i;
     return 0;
 }
 
@@ -464,7 +479,7 @@ static void front_row(int i, struct ui_row *out, void *ctx)
     switch (item.what) {
     case ITEM_ACTION: out->text = T(item.action->label); break;
     case ITEM_RESUME:
-        out->text = *title ? title : address_site(url, site, sizeof site);
+        out->text = tool ? live_now(tool->id)->title : *title ? title : address_site(url, site, sizeof site);
         out->tag = T("Open");
         break;
     case ITEM_BOOKMARK: out->text = bookmarks[item.index].title; break;
@@ -734,7 +749,10 @@ static void choose(struct item item)
 {
     switch (item.what) {
     case ITEM_ACTION: action_open(item.action, HS_NONE); break;
-    case ITEM_RESUME: on_page = true; break;
+    case ITEM_RESUME:
+        if (tool) ride_return();
+        on_page = true;
+        break;
     case ITEM_BOOKMARK: opened = -1; page_open(bookmarks[item.index].url); break;
     case ITEM_SPOT: {
         const struct spot *s = spot_at(item.index);
@@ -829,7 +847,7 @@ static int64_t street_tick(int64_t now)
 // again, so a phone without the memory doesn't try for ever.
 static int64_t ahead_tick(int64_t now)
 {
-    if (!tool || !tool->ahead || on_page || *url || !ready || over != NOTHING) return APP_IDLE;
+    if (!tool || !tool->ahead || on_page || *url || !ready || over != NOTHING || riding(tool)) return APP_IDLE;
     if (trip.action && (signed_out() || !trip_from())) return APP_IDLE;
     // The street comes a moment after the place. Without it the page would begin twice.
     if (trip.action && !trip.chosen && !*street.text && street.tries <= FIND_TRIES) return now + PLACE_MS;
@@ -962,6 +980,7 @@ static void tool_forget(void)
         if (a->ask == WEB_PLACE) spots_forget();
         else if (a->ask == WEB_TRAIN) trains_forget();
     account_set(false);
+    if (tool) live_end(tool->id);
 }
 
 static void forget(struct item item)
@@ -1568,6 +1587,9 @@ static void closed(void)
     over = NOTHING;
     from.set = false;
     *here.site = 0;
+    if (!riding(ride.tool)) return;
+    ride_return();
+    on_page = false;
 }
 
 const struct app web_app = { .name = "Web", .key = key, .draw = draw, .next = next, .typing = typing, .close = closed };
@@ -1577,7 +1599,7 @@ struct web_want web_app_want(void)
 {
     // A page that took the browser down may do so again, so the owner decides.
     bool open = over != PROBLEM || ready;
-    return (struct web_want){ .open = open, .shown = on_page && over != PROBLEM, .tool = tool };
+    return (struct web_want){ .open = open, .shown = on_page && over != PROBLEM, .stays = riding(tool), .tool = tool };
 }
 
 uint16_t *web_app_page(void) { return page; }
@@ -1648,6 +1670,37 @@ static bool message_field(char *body)
     return first || (moved && field.typing);
 }
 
+// The ride goes on, or it is over. True if the screen changed.
+static bool ride_news(const char *said)
+{
+    // Once the notice is hidden the page goes. It may still have said something before.
+    if (!tool || !web_intent(os_phone()).open) return false;
+    struct live_notice n = {0};
+    COPY(n.tool, tool->id);
+    enum ride state = ride_read(said, &n);
+    bool was = riding(tool);
+    if (state == RIDE_ON) {
+        ride.tool = tool;
+        // A page that opened early has not said where it is.
+        snprintf(ride.url, sizeof ride.url, "%s", *url ? url : *ahead.url ? ahead.url : tool->url);
+        // The owner has just booked it, or looks at it again. After that each stage is news.
+        bool changed = live_show(&n, was && strcmp(live_now(tool->id)->title, n.title));
+        if (!was && !on_page) selected = front_start();
+        return changed;
+    }
+    if (state == RIDE_UNCLEAR || !was) return false;
+    live_end(tool->id);
+    if (!on_page) selected = front_start();
+    if (state != RIDE_CANCELLED) return true;
+    struct notice off = { .key = "ride", .when = wall_clock(os_now()) };
+    COPY(off.title, name());
+    COPY(off.text, T("Ride cancelled"));
+    COPY(off.tool, tool->id);
+    notice_post(&off);
+    notices_sound();
+    return true;
+}
+
 bool web_app_message(const char *packet, size_t size, int64_t now)
 {
     static char copy[WEB_TEXT_MAX + 1];
@@ -1670,6 +1723,7 @@ bool web_app_message(const char *packet, size_t size, int64_t now)
         selected = front_start();
         return over == NOTHING;
     }
+    if (*copy == 'l') return ride_news(body);
     if (!on_page && !strchr("umqvcn", *copy)) return false;
     switch (*copy) {
     case 'p':

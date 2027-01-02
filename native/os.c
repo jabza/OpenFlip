@@ -65,8 +65,9 @@ void app_go(const struct app *app) { requested = app; }
 void app_show(const char *tool, const char *arg)
 {
     const struct tool *t = tool_at(tool_find(tool));
-    if (!t || t->kind != TOOL_APP) return;
-    requested = t->app;
+    if (!t || (t->kind != TOOL_APP && t->kind != TOOL_WEB)) return;
+    if (t->kind == TOOL_WEB) web_app_choose(t->web);
+    requested = t->kind == TOOL_WEB ? &web_app : t->app;
     COPY(place, arg);
 }
 
@@ -95,7 +96,7 @@ bool os_tick(struct phone *s, int64_t now)
     changed |= sim_tick();
     for (int i = 0; i < COUNT(background); ++i) if (background[i].tick) background[i].tick(now);
     changed |= notices_due(now) != line; // One of them posted something
-    changed |= notices_tick(s, now);
+    changed |= notices_tick(now);
     spotify_hush(s->call || s->popup || notices_tone(now) != APP_IDLE);
     if (popup_over) {
         if (s->popup == popup_over) s->popup = NULL;
@@ -224,15 +225,18 @@ void os_wifi_code(struct phone *s, const void *data, size_t size, int64_t now)
 
 struct web_intent web_intent(const struct phone *s)
 {
-    struct web_intent intent = {0};
+    struct web_want want = web_app_want();
+    struct web_intent intent = { .open = want.stays && want.open, .stays = want.stays, .tool = want.stays ? want.tool : NULL };
     for (int i = 0; s->page == APP && i < COUNT(s->app) && s->app[i]; ++i) {
         if (s->app[i] != &web_app) continue;
-        struct web_want want = web_app_want();
-        intent = (struct web_intent){ .open = want.open, .tool = want.tool,
-            .shown = want.shown && !i && !s->closed && !s->locked && !os_urgent(s) };
+        intent.open = want.open;
+        intent.tool = want.tool;
+        intent.shown = want.shown && !i && !s->closed && !s->locked && !os_urgent(s);
     }
     return intent;
 }
+
+bool os_awake(void) { return phone && web_intent(phone).stays; }
 
 void os_ring(struct phone *s) { if (!s->call) s->call = RINGING; }
 void os_wake(struct phone *s)
@@ -449,8 +453,8 @@ void os_rain_start(int64_t now)
 }
 
 // The line of alerts sits on top of the moving streams. Put it back each time.
-static uint16_t strip[UI_W * (ALERTS_H + CALLING_H)];
-static int strip_y, strip_h;
+static uint16_t strip[UI_W * (ALERTS_H + LIVE_H + CALLING_H)];
+static int strip_y, strip_h, lowest;
 
 void os_rain(const struct phone *s, int64_t now)
 {
@@ -484,33 +488,34 @@ static void tool_row(int i, struct ui_row *out, void *ctx)
 }
 
 // A line over the lower end of the screen. What lies under it on Home stays as well.
-static void draw_strip(int y)
+static void draw_strip(int y, int h)
 {
-    ui_fill(0, y, UI_W, CALLING_H, UI_BG);
+    ui_fill(0, y, UI_W, h, UI_BG);
     ui_fill(0, y, UI_W, 1, UI_LINE);
     strip_y = y;
-    if (strip_h < CALLING_H) strip_h = CALLING_H;
+    if (strip_h < h) strip_h = h;
 }
 
 static void draw_home(const struct phone *s, int64_t now)
 {
     bool matrix = os_rains(s);
-    if (!matrix) home_clock(s->closed ? 52 : 86, now);
-    else clock_text(rain_time, sizeof rain_time, now);
+    if (matrix) clock_text(rain_time, sizeof rain_time, now);
     int bottom = s->closed ? UI_COVER_H : UI_BOTTOM;
-    bool alerts = home_alerts(bottom);
-    strip_h = alerts ? ALERTS_H : 0;
-    // What plays, above the alerts
-    if (music()) {
+    lowest = strip_h = home_alerts(bottom) ? ALERTS_H : 0;
+    strip_h += notices_live(bottom - strip_h);
+    if (!lowest) lowest = strip_h;
+    // What plays, above that. The cover has no room for all three below its clock.
+    if (music() && !(s->closed && strip_h > LIVE_H)) {
         const struct spotify_item *item = &spotify_now()->item;
         char line[2*SPOTIFY_NAME + 4];
         snprintf(line, sizeof line, "%s \u00b7 %s", item->name, item->by);
         strip_h += CALLING_H;
-        draw_strip(bottom - strip_h);
+        draw_strip(bottom - strip_h, CALLING_H);
         ui_icon(UI_PAD, strip_y + 6, UI_M, UI_ICON_SPOTIFY, UI_ACCENT);
         ui_text(UI_PAD + 32, strip_y + (CALLING_H - ui_height(UI_SMALL))/2 + 1, UI_W - 2*UI_PAD - 32, UI_LEFT, UI_SMALL, UI_INK, line);
     }
     strip_y = bottom - strip_h;
+    if (!matrix) home_clock(s->closed ? 52 : strip_h > ALERTS_H + LIVE_H ? 66 : 86, now);
     if (s->closed) return;
     // The other themes have the date below the clock. One that isn't set shows that itself.
     char date[28] = "";
@@ -527,20 +532,23 @@ static int note_bottom(const struct phone *s)
     return s->page == APP && s->app[0] == &web_app && !s->call && !s->popup && !s->locked && web_app_tall() ? UI_H : ui_page_end();
 }
 
+// A note takes the place of the lowest line, and leaves the others.
+static int note_h(void) { return lowest ? lowest : CALLING_H; }
+
 static void draw_volume(const struct phone *s)
 {
-    int y = note_bottom(s) - CALLING_H, level = setting(volume_of);
-    draw_strip(y);
-    ui_icon(UI_PAD, y + 7, UI_M, !level ? UI_ICON_MUTE : volume_of == SET_media_volume ? UI_ICON_SPOTIFY : UI_ICON_VOLUME, UI_ACCENT);
-    ui_bar(UI_PAD + 34, y + 13, UI_W - 2*UI_PAD - 34, 12, level, 100);
+    int h = note_h(), y = note_bottom(s) - h, level = setting(volume_of);
+    draw_strip(y, h);
+    ui_icon(UI_PAD, y + (h - 24)/2 + 1, UI_M, !level ? UI_ICON_MUTE : volume_of == SET_media_volume ? UI_ICON_SPOTIFY : UI_ICON_VOLUME, UI_ACCENT);
+    ui_bar(UI_PAD + 34, y + (h - 12)/2 + 1, UI_W - 2*UI_PAD - 34, 12, level, 100);
     strip_y = note_bottom(s) - strip_h;
 }
 
 static void draw_banner(const struct phone *s, int64_t now)
 {
-    int y = note_bottom(s) - CALLING_H;
-    if (!notices_banner(s, y, CALLING_H, now)) return;
-    if (strip_h < CALLING_H) strip_h = CALLING_H;
+    int h = note_h(), y = note_bottom(s) - h;
+    if (!notices_banner(s, y, h, now)) return;
+    if (strip_h < h) strip_h = h;
     strip_y = note_bottom(s) - strip_h;
 }
 
@@ -608,7 +616,7 @@ void os_draw(const struct phone *s, int64_t now)
     last_now = now;
     ui_theme(setting(SET_theme), setting(SET_large_text));
     fill_status(s);
-    strip_h = 0;
+    strip_h = lowest = 0;
     const char *title = NULL;
     if (!s->closed && s->popup) title = s->popup->name;
     else if (!s->closed && !s->call && !s->locked && !s->leaving)

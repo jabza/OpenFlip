@@ -47,7 +47,7 @@ msgctxt "new"
 msgid "%d mail"
 msgstr "%d mail"
 
-#: tools/calendar.c
+#: tools/calendar.c web/ride.h
 msgid "%d min"
 msgstr "%d min"
 
@@ -1102,6 +1102,14 @@ msgstr "Concepten"
 msgid "Drive there"
 msgstr "Met de auto"
 
+#: web/ride.h
+msgid "Driver coming"
+msgstr "Onderweg"
+
+#: web/ride.h
+msgid "Driver is here"
+msgstr "Chauffeur is er"
+
 #: tones.c
 msgid "Drop"
 msgstr "Druppel"
@@ -1265,6 +1273,10 @@ msgstr "Plaats zoeken"
 #: tools/trains.c
 msgid "Find trains"
 msgstr "Treinen zoeken"
+
+#: web/ride.h
+msgid "Finding a driver"
+msgstr "Chauffeur zoeken"
 
 #: update/label.c
 msgid "Finishing update"
@@ -1445,6 +1457,10 @@ msgstr ""
 #: wifi-setup.c
 msgid "Hidden Wi-Fi isn't supported"
 msgstr "Verborgen wifi kan niet"
+
+#: notices.c
+msgid "Hide"
+msgstr "Verberg"
 
 #: os.c
 msgid "HIGH VOLTAGE"
@@ -1690,6 +1706,10 @@ msgstr "Taal"
 #: settings-ui.c
 msgid "Large text"
 msgstr "Grote tekst"
+
+#: notices.c
+msgid "Last known at %s"
+msgstr "Laatst bekend: %s"
 
 #: sim.c
 msgid "Last try, then the SIM asks for its PUK."
@@ -2391,6 +2411,10 @@ msgstr "Aan"
 msgid "On hold"
 msgstr "In de wacht"
 
+#: web/ride.h
+msgid "On your way"
+msgstr "Je rijdt"
+
 #: tools/alarms.c
 msgid "Once"
 msgstr "Eenmalig"
@@ -2897,6 +2921,10 @@ msgstr "Reveille"
 #: zones.h
 msgid "Reykjavik"
 msgstr ""
+
+#: web/app.c
+msgid "Ride cancelled"
+msgstr "Rit geannuleerd"
 
 #: zones.h
 msgid "Riga"

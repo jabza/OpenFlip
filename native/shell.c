@@ -238,6 +238,7 @@ enum {
     WEB_START_MS = 30000,       // from connect to the host's first word
     WEB_WARM_MS = 15000,        // a page waits this long after its tool closed
     WEB_PAUSE_MS = 120000,      // and this long behind a call, the lock or the lid
+    WEB_AGAIN_MS = 60000,       // until a page that has to stay opens again, if it was lost out of sight
     WEB_TRIES = 5
 };
 static struct web_link {
@@ -245,7 +246,7 @@ static struct web_link {
     const struct web_tool *tool;
     char hello[WEB_HELLO_MAX];
     bool ready, hidden, rested;
-    int64_t deadline, retry_at, close_at;
+    int64_t deadline, retry_at, close_at, again_at;
     int tries;
 } web = { .fd = -1 };
 
@@ -284,8 +285,10 @@ static bool web_update(const struct phone *s, const char *path, bool dark, int64
             if (!want.open) web_stop();
             return false;
         }
-        // Wait for a place, but not while nobody is looking.
-        if (s->closed || os_urgent(s) || s->locked || dark) return false;
+        // Wait for a place, but not while nobody is looking. Then there's no time to wake for either.
+        web.retry_at = 0;
+        if (!want.stays || shown || now >= web.again_at) web.again_at = 0;
+        if (web.again_at || (!want.stays && (s->closed || os_urgent(s) || s->locked || dark))) return false;
         web.tool = want.tool;
         web.hidden = false;
         web.deadline = now + WEB_START_MS;
@@ -308,8 +311,8 @@ static bool web_update(const struct phone *s, const char *path, bool dark, int64
         }
     }
     // The start screen of an open tool keeps its page for as long as the host
-    // has the memory. Otherwise it goes after a while.
-    bool away = !want.open || s->closed || os_urgent(s) || s->locked || dark;
+    // has the memory. Otherwise it goes after a while, unless it has a ride to follow.
+    bool away = !want.open || (!want.stays && (s->closed || os_urgent(s) || s->locked || dark));
     if (!away) web.close_at = 0;
     else if (!web.close_at) web.close_at = now + (want.open ? WEB_PAUSE_MS : WEB_WARM_MS);
     else if (now >= web.close_at) {
@@ -329,6 +332,7 @@ static bool page_keeps_lit(const struct phone *s, bool asleep)
 static int64_t web_wake(int64_t wake)
 {
     if (web.fd < 0 && web.retry_at && web.tries < WEB_TRIES && web.retry_at < wake) wake = web.retry_at;
+    if (web.fd < 0 && web.again_at && web.tries < WEB_TRIES && web.again_at < wake) wake = web.again_at;
     if (web.fd >= 0 && !web.ready && web.deadline < wake) wake = web.deadline;
     if (web.fd >= 0 && web.close_at && web.close_at < wake) wake = web.close_at;
     return wake;
@@ -365,6 +369,7 @@ static enum web_change web_read(int64_t now)
             web.retry_at = now + (200 << tries);
             return WEB_SAME;
         }
+        web.again_at = now + WEB_AGAIN_MS;
         return web_app_lost(hidden) ? WEB_SCREEN : WEB_SAME;
     }
     }
@@ -477,8 +482,8 @@ static int session(bool trial, bool quick, bool lasting, const char *socket_path
     bool cached = false, cover_ready = false;
     int64_t cover_until = 0, last_key = monotonic_ms(), last_press = last_key;
     bool asleep = false;
-    int awake = -1; // While a screen is lit, the phone must not suspend
-    int64_t next_hold = 0, leave_by = 0;
+    int awake = -1, runs = -1; // While a screen is lit or something goes on, the phone must not suspend
+    int64_t next_hold = 0, next_run_hold = 0, leave_by = 0;
     unsigned cover_state = 0;
     bool managed = getppid() == 1 && !access("/run/systemd/system", F_OK);
     struct statfs usr;
@@ -576,7 +581,7 @@ static int session(bool trial, bool quick, bool lasting, const char *socket_path
         }
         // Both screens went dark above, before the phone may sleep.
         bool lit = s.closed ? cover_ready && cover_until : !asleep;
-        if (!lit && awake >= 0) {
+        if (awake >= 0 && (!lit || !os_hardware.connected)) {
             close(awake);
             awake = -1;
         }
@@ -666,6 +671,14 @@ static int session(bool trial, bool quick, bool lasting, const char *socket_path
         if (lit && awake < 0 && os_hardware.connected && now >= next_hold) {
             awake = device_inhibit(os_device, "screen");
             next_hold = now + 5000;
+        }
+        bool running = os_awake();
+        if (running && runs < 0 && os_hardware.connected && now >= next_run_hold) {
+            runs = device_inhibit(os_device, "background");
+            next_run_hold = now + 5000;
+        } else if (runs >= 0 && (!running || !os_hardware.connected)) {
+            close(runs);
+            runs = -1;
         }
         if (now >= next_report) {
             if (serial < 0 && !lasting) serial = open_monitor();
@@ -861,6 +874,7 @@ static int session(bool trial, bool quick, bool lasting, const char *socket_path
     handset_draw(NULL);
     handset_close();
     if (awake >= 0) close(awake);
+    if (runs >= 0) close(runs);
     device_close(os_device);
     os_device = NULL;
     if (serial >= 0) {
@@ -1336,6 +1350,52 @@ static void check_web(void)
     CHECK(TICK(1) && web.fd < 0);
     close(web_peer);
 
+    // One that is lost behind the lid waits for the owner, without a wake time that has passed. So does a
+    // host that ends before its first word.
+    s = (struct phone){ .page = TOOLS, .selection = tool_find("maps") };
+    CHECK(KEY(HS_OK) && !TICK(1) && web.fd >= 0);
+    ACCEPT();
+    CHECK(web_say("r", now) == WEB_SAME && KEY(HS_CLOSED) && !TICK(1) && web.hidden);
+    close(web_peer);
+    web_read(now);
+    CHECK(web.fd < 0 && !TICK(1) && web_wake(APP_IDLE) > now && !TICK(2 * WEB_AGAIN_MS) && web.fd < 0 && web_wake(APP_IDLE) > now);
+    CHECK(KEY(HS_OPENED) && !TICK(1) && web.fd >= 0 && KEY(HS_CLOSED));
+    ACCEPT();
+    close(web_peer);
+    CHECK(web_read(now) == WEB_SAME && web.fd < 0 && !TICK(1) && web_wake(APP_IDLE) > now && !TICK(5000) && web.fd < 0 && web_wake(APP_IDLE) > now);
+    CHECK(KEY(HS_OPENED) && !TICK(1) && web.fd >= 0);
+    ACCEPT();
+    close(web_peer);
+    web_stop();
+
+    // The page of a ride stays, behind the lid and after the tool was left.
+    s = (struct phone){ .page = TOOLS, .selection = tool_find("uber") };
+    CHECK(KEY(HS_OK) && !TICK(1) && web.fd >= 0);
+    ACCEPT();
+    CHECK(web_say("r", now) == WEB_SAME && web_say("i1", now) == WEB_SCREEN && KEY(HS_UP) && KEY(HS_OK) && !TICK(1) && web_paint(1, WEB_PAGE_H, now) == WEB_SCREEN);
+    #define RIDE_PAGE "https://m.uber.com/go/trip"
+    CHECK(web_say("u00\n" RIDE_PAGE "\nUber", now) == WEB_SAME && web_say("lcoming 4\nAB12 CDE", now) == WEB_SCREEN);
+    CHECK(web_say("lcoming 4\nAB12 CDE", now) == WEB_SAME && KEY(HS_END) && KEY(HS_CLOSED) && !TICK(1) && web.hidden);
+    while (*web_got()) {}
+    CHECK(!TICK(20 * WEB_PAUSE_MS) && web.fd >= 0 && web_say("lcoming 3\nAB12 CDE", now) == WEB_SCREEN);
+    // The same page is there at once. If it has gone elsewhere, leaving the tool takes it back.
+    CHECK(KEY(HS_OPENED) && os_open(&s, tool_find("uber"), now) && !TICK(1) && (uint8_t)*web_got() == WEB_SHOW && !*web_got());
+    CHECK(web_say("u10\nhttps://m.uber.com/go/home\nUber", now) == WEB_SAME && KEY(HS_END));
+    CHECK(*web_got() == 'v' && *web_got() == 'z' && !strcmp(web_got(), "o" RIDE_PAGE) && !TICK(1) && (uint8_t)*web_got() == WEB_HIDE);
+    // Lost out of sight, it opens again by itself after a minute, and while somebody looks at once.
+    close(web_peer);
+    CHECK(web_read(now) == WEB_SCREEN && web.fd < 0 && !TICK(1) && web_wake(APP_IDLE) == now - 1 + WEB_AGAIN_MS);
+    CHECK(!TICK(WEB_AGAIN_MS - 2) && web.fd < 0 && !TICK(1) && web.fd >= 0);
+    ACCEPT();
+    CHECK(web_met("uber") && web_say("r", now) == WEB_SAME && *web_got() == 'v' && *web_got() == 'z' && !strcmp(web_got(), "o" RIDE_PAGE));
+    close(web_peer);
+    CHECK(web_read(now) == WEB_SCREEN && web.fd < 0 && os_open(&s, tool_find("uber"), now) && !TICK(1) && web.fd >= 0);
+    ACCEPT();
+    CHECK(web_met("uber") && web_say("r", now) == WEB_SAME && web_say("ldone", now) == WEB_SCREEN && web_say("i0", now) == WEB_SAME);
+    while (*web_got()) {}
+    CHECK(KEY(HS_END) && !TICK(1) && !TICK(WEB_WARM_MS - 1) && web.fd >= 0 && TICK(1) && web.fd < 0 && !TICK(WEB_AGAIN_MS) && web.fd < 0);
+    close(web_peer);
+
     // Errors: a stuck host, a bad packet, a crash and a charger fault.
     s = (struct phone){ .page = TOOLS, .selection = tool_find("browser") };
     CHECK(KEY(HS_OK) && !TICK(1) && web.fd >= 0 && !web.tool);
@@ -1402,6 +1462,7 @@ static bool pass(struct phone *s, int64_t now)
 //   text=07700900142 are an incoming call and a text. end=1 ends a call at the
 //   other side as busy, route=2 plugs in a headset, radio=0 turns the radio off
 //   and signal=-1 loses the network.
+//   ride='coming 4 AB12 CDE' is what the page of an open web tool says about one, see web/ride.h.
 //   place=53.4794,-2.2453 is where the phone is. in=uber signs somebody in there, as far as the shell knows.
 //   web=PATH joins a real browser host. From there +n waits in real time.
 static const char *web_host;
@@ -1468,6 +1529,13 @@ static int press_keys(char **word)
         else if (!strncmp(*word, "place=", 6)) {
             struct device_position place = { .accuracy = 20, .time = wall_clock(now) / 1000 };
             if (sscanf(value + 1, "%lf,%lf", &place.latitude, &place.longitude) == 2) fake_device_place(&place);
+        }
+        else if (!strncmp(*word, "ride=", 5)) {
+            char said[120], stage[12] = "";
+            int minutes = -1, used = 0;
+            sscanf(value + 1, "%11s %d %n", stage, &minutes, &used);
+            snprintf(said, sizeof said, "l%s %d\n%s", stage, minutes, value + 1 + used);
+            if (web_app_message(said, strlen(said), now)) pass(&s, now);
         }
         else if (!strncmp(*word, "in=", 3)) {
             char name[24];
