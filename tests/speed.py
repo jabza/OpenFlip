@@ -122,7 +122,9 @@ class Speed(unittest.TestCase):
             (cls.out / f"video{index}").mkdir()
             (cls.out / f"video{index}/name").write_text(name + "\n")
         subprocess.run(["gcc", "-std=gnu11", "-Wall", "-Wextra", "-Werror", "-O2", "-g", "-fsanitize=address,undefined",
-                        ROOT / "native/probe/speed.c", cls.out / "screen.c", "-Wl,--wrap=open,--wrap=ioctl",
+                        ROOT / "native/probe/speed.c", cls.out / "screen.c",
+                        # With large files open() is open64().
+                        "-Wl,--wrap=open,--wrap=open64,--defsym=__wrap_open64=__wrap_open,--wrap=ioctl",
                         f'-DVIDEO_CLASS="{cls.out}/"',
                         "-o", cls.out / "speed"], check=True)
         (cls.out / "large").write_bytes(bytes(3 << 20))

@@ -274,7 +274,7 @@ The engine is WPE WebKit 2.54.6 with our changes ([which](../webkit/README.md)).
 | Service workers, push, notifications, the opener policy | [Each costs a process](browser-memory.md) |
 | Pages that a site wants fetched before you open them | Data and memory for what may never be opened |
 | Reports of clicks on ads, pop-ups by themselves, reading the clipboard | The host refuses them |
-| Gliding, and keeping the last page in memory | The host: a picture costs more than a step, and a page more than loading it again |
+| WebKit's own gliding, and keeping the last page in memory | The host, as both cost more than they bring. After a key it [glides by itself](#moving-around-a-page) in a few steps |
 
 Shared workers, a site's own speed measurements and a layer for each scrolling box stay on. Without them Wikipedia, Google, YouTube and Uber needed as much work and memory as with them.
 
