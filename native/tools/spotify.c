@@ -142,7 +142,7 @@ static void choose(struct level *l)
         char list[SPOTIFY_LIST];
         snprintf(list, sizeof list, "%s%s", kinds[more].list, l->list + 4);
         push(list, T(kinds[more].name), NULL);
-    } else if (!selected(&item)) return;
+    } else if (!selected(&item) || !*item.uri) return;
     else if (plays(item.kind)) play(follows(l->list) ? l->list : NULL, &item, place(l));
     else push(item.uri, item.name, &item);
 }
@@ -246,7 +246,7 @@ static enum app_action list_key(enum handset_key k)
     else if (k == HS_RIGHT_SOFT && !depth) spotify_setup_account();
     else if (k == HS_RIGHT_SOFT) {
         playing = false;
-        if (!selected(&chosen) || !open_more()) return APP_IGNORED;
+        if (!selected(&chosen) || !*chosen.uri || !open_more()) return APP_IGNORED;
     } else if (k != HS_OK && k != HS_RIGHT) return APP_IGNORED;
     else if (!l->at.count && spotify_list_trouble(l->list)) spotify_again(l->list);
     else if (!l->at.count) return APP_IGNORED;
@@ -413,6 +413,7 @@ static void list_row(int i, struct ui_row *out, void *ctx)
         out->icon = UI_ICON_SEARCH;
         out->text = T(kinds[at - n].name);
     } else if (!spotify_row(l->list, at, &item)) out->text = "\u2026", out->dim = true;
+    else if (!*item.name) out->text = T("Not available"), out->dim = true;
     else {
         const struct spotify_now *p = spotify_now();
         out->text = item.name;

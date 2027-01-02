@@ -93,10 +93,10 @@ bool os_tick(struct phone *s, int64_t now)
     s->call = calls_state();
     int64_t line = notices_due(now);
     changed |= sim_tick();
-    spotify_hush(s->call || s->popup);
     for (int i = 0; i < COUNT(background); ++i) if (background[i].tick) background[i].tick(now);
     changed |= notices_due(now) != line; // One of them posted something
     changed |= notices_tick(s, now);
+    spotify_hush(s->call || s->popup || notices_tone(now) != APP_IDLE);
     if (popup_over) {
         if (s->popup == popup_over) s->popup = NULL;
         popup_over = NULL;
@@ -120,7 +120,8 @@ bool os_tick(struct phone *s, int64_t now)
 
 int64_t os_due(int64_t now)
 {
-    int64_t due = notices_due(now);
+    int64_t due = notices_due(now), tone = notices_tone(now);
+    if (tone < due) due = tone;
     for (int i = 0; i < COUNT(background); ++i) {
         int64_t next = background[i].next ? background[i].next(now) : APP_IDLE;
         if (next < due) due = next;
@@ -336,6 +337,12 @@ bool os_key(struct phone *s, enum handset_key key, int64_t now)
     if (key == HS_CLOSED || key == HS_OPENED) return lid(s, key == HS_CLOSED, now);
     if (key == HS_TORCH) {
         os_torch(!ui_status.torch); // Everywhere, also while the phone is closed or locked
+        return true;
+    }
+    if (key == HS_MEDIA) {
+        const struct spotify_now *p = spotify_now();
+        if (s->call || s->popup || p->state == SPOTIFY_NOTHING || p->elsewhere) return false;
+        spotify_pause(p->state != SPOTIFY_PAUSED);
         return true;
     }
     if (key == HS_SIDE) return false; // Until it is held it only lights a dark screen

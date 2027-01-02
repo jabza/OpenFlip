@@ -17,6 +17,7 @@
 #include "phone/fake.h"
 #include "platform.h"
 #include "settings.h"
+#include "spotify/spotify.h"
 #include "tools/places.h"
 #include "update/fake.h"
 #include "web/app.h"
@@ -107,6 +108,7 @@ int64_t wait_ms(struct phone *s, int64_t now, int ms)
         hue_update(now);
         media_update(now, s->closed);
         mail_update(now);
+        spotify_update(now);
         fake_device_tick(now);
         os_tick(s, now);
     }
@@ -1130,6 +1132,7 @@ void os_test(bool frames)
     messages_test();
     hue_test();
     mail_test();
+    spotify_test();
     if (media_test) media_test();
     cellular_test();
     zone_hint_test();

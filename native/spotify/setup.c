@@ -54,8 +54,8 @@ static const char head[] =
     "input{font:inherit;width:100%;box-sizing:border-box;padding:.6em;margin:.5em 0}button{font:inherit;font-weight:600;padding:.6em 1.4em}"
     "code{background:#8883;padding:.15em .4em;border-radius:.3em;overflow-wrap:anywhere}.wrong{color:#d33;font-weight:600}</style>";
 
-static void say(char *page, const char *format, ...) __attribute__((format(printf, 2, 3)));
-static void say(char *page, const char *format, ...)
+static void page_add(char *page, const char *format, ...) __attribute__((format(printf, 2, 3)));
+static void page_add(char *page, const char *format, ...)
 {
     size_t n = strlen(page);
     va_list args;
@@ -63,7 +63,7 @@ static void say(char *page, const char *format, ...)
     vsnprintf(page + n, PAGE - n, format, args);
     va_end(args);
 }
-static void say_link(char *page, const char *url)
+static void page_link(char *page, const char *url)
 {
     size_t n = strlen(page);
     for (; *url && n + 6 < PAGE; ++url) {
@@ -85,26 +85,26 @@ static void write_step(char *page, int step)
     char url[1024];
     switch (step) {
     case SPOTIFY_KEY:
-        say(page, "<p>Spotify's own player makes the sound, and it wants a key of yours. Open <a target=_blank rel=noreferrer href='https://developer.spotify.com/dashboard/soloist'>"
+        page_add(page, "<p>Spotify's own player makes the sound, and it wants a key of yours. Open <a target=_blank rel=noreferrer href='https://developer.spotify.com/dashboard/soloist'>"
             "Soloist API Key</a> at Spotify, sign in with your Premium account, generate a key and copy it. The key is only yours: don't pass it on.");
-        say(page, field, step, "Soloist API key");
+        page_add(page, field, step, "Soloist API key");
         break;
     case SPOTIFY_APP:
-        say(page, "<p>This lets the phone search and show your playlists. Open <a target=_blank rel=noreferrer href='https://developer.spotify.com/dashboard/create'>"
+        page_add(page, "<p>This lets the phone search and show your playlists. Open <a target=_blank rel=noreferrer href='https://developer.spotify.com/dashboard/create'>"
             "Create app</a> at Spotify and fill in:<ul><li style='border:0;padding:0'>App name and description: whatever you like<li style='border:0;padding:0'>Redirect URI: "
             "<code>http://127.0.0.1:8888/openflip</code><li style='border:0;padding:0'>Which API: Web API</ul><p>Save it, and copy the Client ID from its page. The secret isn't needed.");
-        say(page, field, step, "Client ID");
+        page_add(page, field, step, "Client ID");
         break;
     case SPOTIFY_PERMIT:
         web_permit_address(url, sizeof url);
-        say(page, "<p>Open <a target=_blank rel=noreferrer href='");
-        say_link(page, url);
-        say(page, "'>Spotify's question</a> and agree. The browser then says that it can't open the page. <b>That's as it should be.</b> "
+        page_add(page, "<p>Open <a target=_blank rel=noreferrer href='");
+        page_link(page, url);
+        page_add(page, "'>Spotify's question</a> and agree. The browser then says that it can't open the page. <b>That's as it should be.</b> "
             "Copy the whole address of that page, which begins with <code>http://127.0.0.1:8888</code>, and put it in here.");
-        say(page, field, step, "http://127.0.0.1:8888/openflip?code=\xe2\x80\xa6");
+        page_add(page, field, step, "http://127.0.0.1:8888/openflip?code=\xe2\x80\xa6");
         break;
     case SPOTIFY_CHOOSE:
-        say(page, "<p>Open Spotify on a phone or a computer in this Wi-Fi and play something. Tap its sign for devices and choose <b>" SPOTIFY_DEVICE "</b>. "
+        page_add(page, "<p>Open Spotify on a phone or a computer in this Wi-Fi and play something. Tap its sign for devices and choose <b>" SPOTIFY_DEVICE "</b>. "
             "It can take a minute until it's in the list.");
         break;
     }
@@ -116,28 +116,28 @@ static void write_page(char *page)
     int step = 0;
     char state[40];
     while (step < SPOTIFY_STEPS && now.done[step]) ++step;
-    say(page, "%s<h1>Spotify on your OpenFlip phone</h1>", head);
+    page_add(page, "%s<h1>Spotify on your OpenFlip phone</h1>", head);
     if (now.trouble) {
         static const char *const troubles[] = {
             [SPOTIFY_FINE] = "", [SPOTIFY_OFFLINE] = "The phone can't reach Spotify.", [SPOTIFY_BUSY] = "Spotify asks for a break. Try again in some minutes.",
             [SPOTIFY_REFUSED] = "Spotify had a problem. Try again.", [SPOTIFY_NO_PREMIUM] = "This account doesn't have Spotify Premium.",
             [SPOTIFY_OLD] = "The player is too old.", [SPOTIFY_SILENT] = "The player doesn't start on the phone.", [SPOTIFY_FULL] = "The phone is full. It needs 60 MB for the player."
         };
-        say(page, "<p class=wrong>%s", troubles[now.trouble]);
+        page_add(page, "<p class=wrong>%s", troubles[now.trouble]);
     }
-    if (s.wrong) say(page, "<p class=wrong>%s", s.wrong);
-    if (step == SPOTIFY_STEPS) say(page, "<p>It's ready. You can close this page.");
+    if (s.wrong) page_add(page, "<p class=wrong>%s", s.wrong);
+    if (step == SPOTIFY_STEPS) page_add(page, "<p>It's ready. You can close this page.");
     else {
-        say(page, "<ol>");
+        page_add(page, "<ol>");
         for (int i = 0; i < SPOTIFY_STEPS; ++i) {
-            say(page, "<li%s><h2>%d. %s%s</h2>", i > step ? " class=later" : "", i + 1, names[i], now.done[i] ? " \xe2\x9c\x93" : "");
+            page_add(page, "<li%s><h2>%d. %s%s</h2>", i > step ? " class=later" : "", i + 1, names[i], now.done[i] ? " \xe2\x9c\x93" : "");
             if (i == step) write_step(page, i);
         }
-        say(page, "</ol>");
+        page_add(page, "</ol>");
     }
-    if (now.percent >= 0) say(page, "<p>The phone is getting the player from Spotify: %d %%", now.percent);
+    if (now.percent >= 0) page_add(page, "<p>The phone is getting the player from Spotify: %d %%", now.percent);
     stamp(state, sizeof state);
-    say(page, "<script>setInterval(()=>fetch('/%s/now').then(r=>r.ok?r.text():'').then(t=>{let i=document.querySelector('input');if(t&&t!='%s'&&!(i&&i.value))location.replace('/%s')}).catch(()=>{}),2000)</script>",
+    page_add(page, "<script>setInterval(()=>fetch('/%s/now').then(r=>r.ok?r.text():'').then(t=>{let i=document.querySelector('input');if(t&&t!='%s'&&!(i&&i.value))location.replace('/%s')}).catch(()=>{}),2000)</script>",
         s.code, state, s.code);
 }
 
@@ -207,7 +207,7 @@ static void answer(struct guest *g, const char *body)
             return reply(g, "303 See Other", where, "text/plain", "");
         }
         char page[PAGE] = "";
-        say(page, "%s<h1>Spotify on your OpenFlip phone</h1><form><p>The phone shows a code of six digits:<input name=c required inputmode=numeric pattern='[0-9]{6}' maxlength=6 autocomplete=off autofocus><button>Next</button></form>", head);
+        page_add(page, "%s<h1>Spotify on your OpenFlip phone</h1><form><p>The phone shows a code of six digits:<input name=c required inputmode=numeric pattern='[0-9]{6}' maxlength=6 autocomplete=off autofocus><button>Next</button></form>", head);
         reply(g, "200 OK", "", "text/html", page);
     } else if (!strncmp(path, "favicon.ico", 11)) reply(g, "404 Not Found", "", "text/plain", "");
     else if (n < 6 || strncmp(path, s.code, 6) || (n > 6 && path[6] != '/')) {
@@ -216,7 +216,7 @@ static void answer(struct guest *g, const char *body)
         if (++s.guesses >= ENOUGH) timer(&s.looks, 0, looks);
         if (++s.tries >= TRIES) new_code(), s.joined = false, changed();
         char page[PAGE] = "";
-        say(page, "%s<h1>Spotify on your OpenFlip phone</h1><p class=wrong>That isn't the code on the phone.<p><a href='/'>Try again</a>", head);
+        page_add(page, "%s<h1>Spotify on your OpenFlip phone</h1><p class=wrong>That isn't the code on the phone.<p><a href='/'>Try again</a>", head);
         reply(g, "403 Forbidden", "", "text/html", page);
     } else if (post) {
         take(body);

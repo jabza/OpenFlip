@@ -186,7 +186,7 @@ def build(folder, port):
     native = ROOT / "native"
     for name, files in (("service", [*(native / "spotify" / f"{one}.c" for one in ("build", "json", "library", "net", "player", "service", "setup", "web"))]),
                         ("shell", [ROOT / "tests/spotify/shell.c", native / "spotify/link.c", native / "spotify/json.c", native / "when.c", native / "lang.c", native / "lang-words.c"])):
-        subprocess.run([CC, "-std=gnu11", "-Wall", "-Wextra", "-Werror", "-O1", "-g", *SANITIZE, "-D_TIME_BITS=64", "-D_FILE_OFFSET_BITS=64", *defines,
+        subprocess.run([CC, "-std=c11", "-Wall", "-Wextra", "-Werror", "-O1", "-g", *SANITIZE, "-D_TIME_BITS=64", "-D_FILE_OFFSET_BITS=64", *defines,
                         f"-I{native}", f"-I{native}/spotify", *files, *flags, "-o", folder / name], check=True)
         if EMULATOR:
             (folder / name).rename(folder / f"{name}.there")

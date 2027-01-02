@@ -47,7 +47,7 @@ static struct {
     int64_t held;           // Where it waits
     char list[SPOTIFY_LIST];
     int place;
-    struct { char name[SPOTIFY_LIST]; int64_t due; bool here, failed; } lists[LISTS];
+    struct { char name[SPOTIFY_LIST]; int64_t due; bool here; enum spotify_trouble failed; } lists[LISTS];
     int list_count;
     char queued[SPOTIFY_NAME];
 } f;
@@ -170,11 +170,12 @@ bool spotify_row(const char *list, int i, struct spotify_item *out)
     look(list, i, out);
     return true;
 }
-enum spotify_trouble spotify_list_trouble(const char *list) { return f.lists[list_of(list)].failed ? f.trouble : SPOTIFY_FINE; }
+enum spotify_trouble spotify_list_trouble(const char *list) { return f.lists[list_of(list)].failed; }
 void spotify_again(const char *list)
 {
     int i = list_of(list);
-    f.lists[i].here = f.lists[i].failed = false;
+    f.lists[i].here = false;
+    f.lists[i].failed = SPOTIFY_FINE;
     f.lists[i].due = f.now + ANSWER_MS;
 }
 
@@ -278,7 +279,7 @@ bool spotify_update(int64_t now)
     f.changed = false;
     for (int i = 0; i < f.list_count; ++i) if (!f.lists[i].here && now >= f.lists[i].due) {
         f.lists[i].here = changed = true;
-        f.lists[i].failed = f.trouble != SPOTIFY_FINE;
+        f.lists[i].failed = f.trouble;
     }
     struct spotify_now *p = &f.play;
     if (f.cover_at && now >= f.cover_at) {

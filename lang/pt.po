@@ -393,10 +393,6 @@ msgstr "Outro fornecedor"
 msgid "Answer"
 msgstr "Atender"
 
-#: tools/spotify-setup.c
-msgid "App number"
-msgstr ""
-
 #: tools/mail-accounts.c
 msgid "App password"
 msgstr "Senha de app"
@@ -817,6 +813,10 @@ msgstr "Limpar dados"
 #: web/app.c
 msgid "Clear browsing data?"
 msgstr "Limpar os dados?"
+
+#: tools/spotify-setup.c
+msgid "Client ID"
+msgstr ""
 
 #: home.c
 msgid "Clock not set"
@@ -2153,7 +2153,7 @@ msgstr "Nenhum"
 msgid "Not allowed"
 msgstr "Não permitido"
 
-#: update/label.c
+#: tools/spotify.c update/label.c
 msgid "Not available"
 msgstr "Indisponível"
 
@@ -2279,10 +2279,6 @@ msgstr "E-mails mais antigos"
 #: bluetooth.c networks.c settings-ui.c
 msgid "On"
 msgstr "Ligado"
-
-#: tools/spotify-setup.c
-msgid "On a computer or another phone on the same Wi-Fi, scan this or open"
-msgstr ""
 
 #: calls.c
 msgid "On hold"
@@ -2531,7 +2527,7 @@ msgid "Play"
 msgstr ""
 
 #: tools/spotify-setup.c
-msgid "Play a song in the Spotify app on that phone or computer. Then tap its sign for devices and choose %s."
+msgid "Play a song in Spotify there, tap its sign for devices and choose %s."
 msgstr ""
 
 #: tools/spotify.c
@@ -2875,6 +2871,10 @@ msgstr "Ler código QR"
 #: tools/mail-accounts.c
 msgid "Scan this with another device, or open the page there, and type the code."
 msgstr "Leia isto com outro dispositivo, ou abra lá a página, e escreva o código."
+
+#: tools/spotify-setup.c
+msgid "Scan this with another phone on this Wi-Fi, or open it on a computer"
+msgstr ""
 
 #: guide.c settings-ui.c
 msgid "Screen lock"
