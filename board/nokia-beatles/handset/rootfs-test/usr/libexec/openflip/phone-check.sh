@@ -183,7 +183,7 @@ heard() {
     od -An -v -td2 -w2 | awk -v f="$1" "$WAVE"' BEGIN { for (h = 1; h < 4; h++) k[h] = f * h < 20000 ? 2 * cosine(turn(f * h)) : 0 }
         NR > 38400 && n < 24000 { n++; for (h = 1; h < 4; h++) { d = $1 + k[h] * b[h] - c[h]; c[h] = b[h]; b[h] = d } q += $1 * $1; m += $1 }
         END { if (n < 24000) { print "0 0 0 0"; exit }
-              for (h = 1; h < 4; h++) printf "%.1f ", 1.4142 * root(b[h] * b[h] + c[h] * c[h] - k[h] * b[h] * c[h]) / n / 32.768
+              for (h = 1; h < 4; h++) printf "%.2f ", 1.4142 * root(b[h] * b[h] + c[h] * c[h] - k[h] * b[h] * c[h]) / n / 32.768
               printf "%.1f\n", root(q / n - m * m / n / n) / 32.768 }'
 }
 # listen DEVICE HERTZ: plays it, or nothing for "quiet". Sets h1, h2, h3 and all.
@@ -239,8 +239,32 @@ modem_part() {
     done
     until_ok 30 grep -q msm8916 /proc/asound/cards; judge $? sound-card "$(grep -c '\[' /proc/asound/cards) found" || why
     sound_part
+    data_part
+}
+# The way for mobile data up to the modem, which throws it away: it has no network and its
+# transmitter is off. Something goes out every second until the end, also right before sleep.
+channel() { cat /sys/bus/platform/drivers/bam-dmux/*/power/"$1" 2> /dev/null; }
+# The driver counts no packets, but its DMA channel interrupts once for each.
+sent() { awk '/ 61 Level +bam_dma/ { for (i = 2; $i ~ /^[0-9]+$/; i++) n += $i } END { print n + 0 }' /proc/interrupts; }
+data_part() {
+    $Q --dpm-open-port=hw-data-ep-type=bam-dmux,hw-data-ep-iface-number=1,hw-data-rx-id=1,hw-data-tx-id=1 > /dev/null 2>&1
+    until_ok 10 test -e /sys/class/net/wwan0; judge $? data-channel "wakes the phone: $(channel wakeup)"
+    [ -e /sys/class/net/wwan0 ] || return
+    ip link set wwan0 up && ip addr add 192.0.2.2/32 dev wwan0 && ip route add 192.0.2.1 dev wwan0
+    before=$(sent); ping -c 3 -W 1 192.0.2.1 > /dev/null 2>&1
+    [ "$(sent)" -ge $((before + 3)) ]; judge $? data-out "$(($(sent) - before)) packets to the modem"
+    until_ok 5 sh -c 'grep -q suspended /sys/bus/platform/drivers/bam-dmux/*/power/runtime_status'; judge $? data-rests "$(channel runtime_status) after the last one"
+    systemd-run -q --collect --unit=phone-check-data ping -q -i 1 192.0.2.1
+}
+data_end() {
+    [ -e /sys/class/net/wwan0 ] || return
+    systemctl stop phone-check-data; sleep 3
+    before=$(sent); ping -c 3 -W 1 192.0.2.1 > /dev/null 2>&1
+    [ "$(sent)" -ge $((before + 3)) ]; judge $? data-after-sleep "$(($(sent) - before)) packets to the modem, $(dmesg | grep -c 'bam-dmux.*\(imed out\|ailed\)') complaints, then $(sleep 2; channel runtime_status)"
+    ip link set wwan0 down
 }
 modem_end() {
+    data_end
     silent modem-silent-after && systemctl stop openflip-modem
     partitions | cmp -s - /run/phone-check.partitions; judge $? calibration "the modem's partitions are as before"
     rm -f /run/phone-check.partitions
@@ -250,25 +274,32 @@ sound_part() {
     until_ok 10 is route speaker; judge $? route "$(state route), headset $(state headset), media $(state volume_media) %, ring $(state volume_ring) %"
     listen quiet 1000; quiet=$h1; say "     the room: $h1 of 1 kHz, $all in all, out of 1000"
     least=$(awk -v q="$quiet" 'BEGIN { print q * 5 + 1 }') heard_any=
-    for to in default ring earpiece; do
-        way=$to; [ $to = earpiece ] && { way=default; $D route earpiece > /dev/null; sleep 0.5; }
-        listen $way 1000
+    for to in default ring; do
+        listen $to 1000
         more "$h1" "$least"; judge $? "sound-$to" "the microphone heard $h1 of 1 kHz, $h2 of 2, $h3 of 3, $all in all"
         more "$h1" "$least" && heard_any=yes
     done
-    $D route off > /dev/null; sleep 0.5
     [ "$heard_any" ] || { amixer -c 0 contents 2> /dev/null | grep -A2 -iE "'(RX|SPK|EAR|MultiMedia|DEC|ADC|PRI_MI2S|TERT)" | grep -vE '^--' | paste - - - | sed 's/numid=[0-9]*,iface=MIXER,//' | cut -c1-150 | while read -r line; do say "     $line"; done; why; return; }
     for hertz in 300 600 2000 4000 8000; do
         listen default $hertz; say "     loudspeaker, $hertz Hz: $h1, twice it $h2, three times $h3, $all in all"
     done
     old=$(state volume_media)
     for volume in 30 60 100; do
-        $D volume media $volume > /dev/null; listen default 1000
+        $D set volume media $volume > /dev/null; listen default 1000
         say "     loudspeaker, media at $volume %: $h1 of 1 kHz, $h2 of 2, $h3 of 3, $all in all"
         [ $volume = 30 ] && low=$h1
     done
     more "$h1" "$low"; judge $? volume "$low at 30 %, $h1 at 100 %"
-    $D volume media "$old" > /dev/null
+    $D set volume media "$old" > /dev/null
+    # The earpiece is made for an ear, and the microphone is at the other end of the phone.
+    # So it plays as loud as the loudest call, at the pitch that such small ones do best.
+    listen quiet 2000; quiet=$h1
+    $D route earpiece > /dev/null; sleep 0.5
+    amixer -q -c 0 cset name='RX1 Digital Volume' 84
+    { sleep 1; head -qn1 /sys/kernel/debug/asoc/*/*/dapm/EAR* /sys/kernel/debug/asoc/*/*/dapm/HPH[LR]\ DAC; } > /run/phone-check.ear 2> /dev/null &
+    listen default 2000
+    more "$h1" "$(awk -v q="$quiet" 'BEGIN { print q * 5 + 0.3 }')"; judge $? sound-earpiece "the microphone heard $h1 of 2 kHz, and $quiet without it. On: $(sed -n 's/: On.*//p' /run/phone-check.ear | tr '\n' ',')"
+    rm -f /run/phone-check.ear; $D route off > /dev/null
 }
 
 sleeps() { journalctl -b -u openflip-device --no-pager -o cat 2> /dev/null | grep '^slept'; }
@@ -304,7 +335,7 @@ finish() { log_part; say "PHONE_CHECK_DONE $passed passed, $failed failed, $skip
 if [ "$what" != asleep ]; then : > $out; fi
 if [ "$what" = modem ]; then
     modem_part
-    systemctl is-active -q openflip-modem || { finish; exit; }
+    systemctl is-active -q openflip-modem || { rm -f /run/phone-check.partitions; finish; exit; }
 fi
 if [ "$what" = all ] || [ "$what" = quick ]; then
     system_part; battery_part; lights_part; camera_part

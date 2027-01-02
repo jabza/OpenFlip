@@ -22,8 +22,10 @@ tried it on the phone. Change a row only with the date and commit of the test.
 | Key lights, brightness | | Phone ¹. Off together with the screen ² | [Device service](device-service.md) |
 | Torch, vibrator | | Phone: torch ³ by the side button, also with the phone closed ⁴. Vibrator ⁴ | [Device service](device-service.md) |
 | Sleep, wake by lid, key, alarm, call | | Phone ⁴: slept for three minutes and woke by the lid, and by the side button for cover and torch. ⁵ It slept until the clock's alarm, two minutes later. ⁸ It sleeps with a cable in, once its side of USB is off. Call: computer | [Battery life](power.md) |
-| Loudspeaker, earpiece, headphones, microphone | | Computer | [Sound](handset-audio.md) |
-| Modem, calls, texts, mobile data | | Computer | [Radio](radio-bringup.md) |
+| Loudspeaker, microphone | | Phone ⁹: tones, ring tones and volume, heard by people and by its own microphone | [Sound](handset-audio.md) |
+| Earpiece, headphones | | Computer. Nobody has listened to the earpiece yet, and it is too faint for the phone's own microphone ⁹ | [Sound](handset-audio.md) |
+| Modem | | Phone ⁹, without a SIM card and with its transmitter off: starts in 2.7 seconds, lets the phone sleep, and its calibration stayed the same. It needed two changes by hand that are in the system since. Stopping it made the kernel panic, which is mended in the emulator | [Radio](radio-bringup.md) |
+| Calls, texts, mobile data | | Computer. Phone ⁹: packets for mobile data reach the modem | [Radio](radio-bringup.md) |
 | Bluetooth headphones, Hue lights | | Phone ⁶ ⁷ ⁸: on within a second, and finds devices, with Wi-Fi beside it. Pairing, sound and lights: computer | [Connections](connectivity.md), [Lights](hue.md) |
 | Location by satellites | | Computer | [Connections](connectivity.md) |
 | VPN | | Phone ⁸: makes a tunnel, and nothing goes around one without a server. ⁷ It did nothing before. A real server: emulator | [Connections](connectivity.md) |
@@ -58,6 +60,10 @@ and the device service, each within 4 seconds.
 
 ⁸ A RAM test on 2 January 2027 with commit `6f481d0`, without a browser and with the modem
 off. The phone tried itself: 34 parts passed and none failed.
+
+⁹ A RAM test on 2 January 2027 with commit `914a4bd`, without a browser, without a SIM card
+and with the modem's transmitter off. 15 parts passed. Of the four that failed, three were
+faults of the test, and the fourth is the earpiece.
 
 ## The first tests of the image
 
@@ -166,8 +172,8 @@ sh /usr/libexec/openflip/phone-check.sh modem
 
 In about five minutes it starts the modem three times, and stops it at once if there is a
 SIM card or the transmitter isn't off. It plays tones from the loudspeaker and the earpiece,
-hears them with the phone's own microphone, sleeps for a while with the modem on, and
-compares the modem's partitions with how they were. For the sleep the cable goes quiet. Put the phone down open, in a quiet room. Nobody has to be there.
+hears them with the phone's own microphone, sends a few packets on the way for mobile data,
+which end in the modem, sleeps for a while with the modem on, and compares the modem's partitions with how they were. For the sleep the cable goes quiet. Put the phone down open, in a quiet room. Nobody has to be there.
 
 Then follow the [radio tests](radio-bringup.md#tests-on-the-phone) from step 4 and the
 [sound tests](handset-audio.md).
