@@ -46,7 +46,7 @@ One processor (WCNSS, WCN3620 radio) serves both. Loading `qcom_wcnss_pil` start
 
 ### Kernel
 
-[0401](../board/nokia-beatles/handset/patches/0401-wcn36xx-ignore-5-ghz-scan-packets-on-wcn3620.patch) keeps mac80211 from warning about 5 GHz packets that a WCN3620 cannot have received. [0102](../board/nokia-beatles/handset/patches/0102-qcom-smd-sleep-and-wake.patch) lets a message from the modem wake the phone. The pinned board description already enables both processors, so the radios need no overlay.
+[0401](../board/nokia-beatles/handset/patches/0401-wcn36xx-ignore-5-ghz-scan-packets-on-wcn3620.patch) keeps mac80211 from warning about 5 GHz packets that a WCN3620 cannot have received. [0102](../board/nokia-beatles/handset/patches/0102-qcom-smd-sleep-and-wake.patch) lets a message from the modem wake the phone. In the sound test of 2 January 2027 stopping the modem made the kernel panic, because that patch's wakeup source was removed twice. Every power off and every crash of the modem would have ended like that. The patch now puts the wakeup source away first. The pinned board description already enables both processors, so the radios need no overlay.
 
 **Left out: memshare.** Some modems ask Linux for memory for GPS with the QMI service of the same name. The reference system has working GPS on this phone without it, and it is 1,100 lines outside mainline plus 2 MiB of memory. If GPS never gets a fix, take msm8916-mainline a47a49e5fe0b with binding 4bdf3f3e1d1a.
 
@@ -57,6 +57,7 @@ One processor (WCNSS, WCN3620 radio) serves both. Loading `qcom_wcnss_pil` start
 | `python3.12 -B tests/device-radio.py` | the service with made-up neighbours: nothing on until asked, kept choices, flight mode, wrong password, no address, saved and hostile network names, hotspot, pairing, data, time |
 | `python3.12 -B tests/device-radio-system.py` | `radio.sh` with made-up tools, valid units, nothing enabled at boot, partition names, D-Bus access |
 | `python3 tests/device-radio-guest.py --kernel DIR` | the real service, units, network files, rules and programs in an emulated ARM computer with the handset kernel and two simulated radios (`mac80211_hwsim`): a wrong and a right password, an address, flight mode, joining again, mobile data next to Wi-Fi, and another device on the hotspot |
+| `python3 tests/modem-stop.py --kernel zImage --root DIR` | the real kernel with made-up shared memory: the modem's channels and their wakeup source go and come back, three times |
 | `python3 scripts/handset-kernel.py` | the patch applies and every option survives |
 
 ## Tests on the phone
