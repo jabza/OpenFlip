@@ -9,7 +9,7 @@ const KEY = Object.fromEntries(('NONE UP DOWN LEFT RIGHT OK BACK LEFT_SOFT RIGHT
 const KEYBOARD = { ArrowUp: 'UP', ArrowDown: 'DOWN', ArrowLeft: 'LEFT', ArrowRight: 'RIGHT', Enter: 'OK',
   Backspace: 'BACK', Escape: 'END', q: 'LEFT_SOFT', e: 'RIGHT_SOFT', a: 'CALL', '*': 'STAR', '#': 'HASH',
   '+': 'VOLUME_UP', '=': 'VOLUME_UP', '-': 'VOLUME_DOWN', t: 'SIDE', s: 'MESSAGES' };
-const HOLD_MS = 450, TORCH_MS = 700, NEVER = 1e14;
+const HOLD_MS = 450, TORCH_MS = 700, POWER_MS = 3000, NEVER = 1e14;
 const canvas = $('screen'), context = canvas.getContext('2d');
 let phone, memory, timer, asleep, off, lastKey;
 
@@ -214,16 +214,15 @@ function down(name, button) {
   if (held.has(name) || !phone) return;
   button?.classList.add('pressed');
   const digit = /^\d$/.test(name) && !off && phone.typing();
-  const light = name === 'SIDE' && setTimeout(() => press('TORCH'), TORCH_MS);
+  const more = name === 'SIDE' ? ['TORCH', TORCH_MS] : name === 'END' && !off ? ['POWER', POWER_MS] : digit && ['HOLD_' + name, HOLD_MS];
   for (const other of held.values()) clearTimeout(other.hold); // Only the last key can be held
-  held.set(name, { button, light, hold: digit && setTimeout(() => press('HOLD_' + name), HOLD_MS) });
+  held.set(name, { button, hold: more && setTimeout(() => press(more[0]), more[1]) });
   press(name);
 }
 function up(name) {
   const key = held.get(name);
   if (!key) return;
   held.delete(name);
-  clearTimeout(key.light);
   key.button?.classList.remove('pressed');
   clearTimeout(key.hold);
 }

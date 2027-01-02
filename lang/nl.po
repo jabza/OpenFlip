@@ -593,7 +593,7 @@ msgstr "Bellen en sms'en"
 msgid "Calls aren't ready yet. Try again in a moment."
 msgstr "Bellen kan nog niet. Probeer het zo nog eens."
 
-#: os.c settings-ui.c
+#: settings-ui.c
 msgid "Calls, messages and alarms stop until you turn it on again."
 msgstr "Geen gesprekken, berichten en wekkers tot je hem weer aanzet."
 
@@ -653,7 +653,7 @@ msgstr "Locatie onbekend"
 msgid "Canary Islands"
 msgstr "Canarische Eil."
 
-#: networks.c settings-ui.c tools/alarms.c tools/calendar.c tools/contacts.c tools/hue.c tools/mail-accounts.c tools/pdf.c web/app.c
+#: networks.c os.c settings-ui.c tools/alarms.c tools/calendar.c tools/contacts.c tools/hue.c tools/mail-accounts.c tools/pdf.c web/app.c
 msgid "Cancel"
 msgstr "Annuleren"
 
@@ -757,7 +757,7 @@ msgstr "Kinderen, 5-15"
 msgid "Chip"
 msgstr "Chip"
 
-#: guide.c settings-ui.c tools/calendar.c tools/contacts.c tools/gallery.c tools/hue.c tools/lookup.c tools/mail-accounts.c tools/mail-write.c tools/mail.c tools/messages.c tools/places.c tools/recents.c tools/trains.c web/app.c
+#: guide.c os.c settings-ui.c tools/calendar.c tools/contacts.c tools/gallery.c tools/hue.c tools/lookup.c tools/mail-accounts.c tools/mail-write.c tools/mail.c tools/messages.c tools/places.c tools/recents.c tools/trains.c web/app.c
 msgid "Choose"
 msgstr "Kiezen"
 
@@ -1484,10 +1484,6 @@ msgstr ""
 
 #: networks.c
 msgid "Join"
-msgstr "Verbinden"
-
-#: settings-ui.c
-msgid "Join hotspot"
 msgstr "Verbinden"
 
 #: networks.c wifi-setup.c
@@ -2483,7 +2479,7 @@ msgstr "Postkantoor"
 msgid "Power off"
 msgstr "Uitschakelen"
 
-#: os.c settings-ui.c
+#: settings-ui.c
 msgid "Power off?"
 msgstr "Uitschakelen?"
 
@@ -2624,7 +2620,7 @@ msgstr "Allen antwoorden"
 msgid "Reset"
 msgstr "Reset"
 
-#: settings-ui.c
+#: os.c settings-ui.c
 msgid "Restart"
 msgstr "Herstarten"
 
@@ -2780,10 +2776,6 @@ msgstr "Opnieuw"
 #: networks.c
 msgid "Scan QR code"
 msgstr "QR-code scannen"
-
-#: tools/mail-accounts.c
-msgid "Scan this with another device, or open the page there, and type the code."
-msgstr "Scan dit met een ander apparaat, of open daar de pagina, en typ de code."
 
 #: guide.c settings-ui.c
 msgid "Screen lock"
@@ -3273,8 +3265,8 @@ msgid "The phone is full."
 msgstr "De telefoon is vol."
 
 #: tools/mail-accounts.c
-msgid "The phone needs its own password from Google. Scan this with another device and make one."
-msgstr "De telefoon heeft een eigen wachtwoord van Google nodig. Scan dit met een ander apparaat en maak er een."
+msgid "The phone needs its own password from Google. Scan the code on the next page with another device and make one."
+msgstr "De telefoon heeft een eigen wachtwoord van Google nodig. Scan de code op de volgende pagina met een ander apparaat en maak er een."
 
 #: tools/hue.c
 msgid "The phone reaches the lights with it."

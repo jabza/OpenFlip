@@ -593,7 +593,7 @@ msgstr "Llamadas y SMS"
 msgid "Calls aren't ready yet. Try again in a moment."
 msgstr "Las llamadas aún no están listas. Inténtalo en un momento."
 
-#: os.c settings-ui.c
+#: settings-ui.c
 msgid "Calls, messages and alarms stop until you turn it on again."
 msgstr "No habrá llamadas, mensajes ni alarmas hasta que lo enciendas."
 
@@ -653,7 +653,7 @@ msgstr "No sé dónde estás"
 msgid "Canary Islands"
 msgstr "Canarias"
 
-#: networks.c settings-ui.c tools/alarms.c tools/calendar.c tools/contacts.c tools/hue.c tools/mail-accounts.c tools/pdf.c web/app.c
+#: networks.c os.c settings-ui.c tools/alarms.c tools/calendar.c tools/contacts.c tools/hue.c tools/mail-accounts.c tools/pdf.c web/app.c
 msgid "Cancel"
 msgstr "Cancelar"
 
@@ -757,7 +757,7 @@ msgstr "Niños, 5 a 15"
 msgid "Chip"
 msgstr "Chip"
 
-#: guide.c settings-ui.c tools/calendar.c tools/contacts.c tools/gallery.c tools/hue.c tools/lookup.c tools/mail-accounts.c tools/mail-write.c tools/mail.c tools/messages.c tools/places.c tools/recents.c tools/trains.c web/app.c
+#: guide.c os.c settings-ui.c tools/calendar.c tools/contacts.c tools/gallery.c tools/hue.c tools/lookup.c tools/mail-accounts.c tools/mail-write.c tools/mail.c tools/messages.c tools/places.c tools/recents.c tools/trains.c web/app.c
 msgid "Choose"
 msgstr "Elegir"
 
@@ -1485,10 +1485,6 @@ msgstr "Johannesburgo"
 #: networks.c
 msgid "Join"
 msgstr "Conectar"
-
-#: settings-ui.c
-msgid "Join hotspot"
-msgstr "Conectarse"
 
 #: networks.c wifi-setup.c
 msgid "Join this network?"
@@ -2483,7 +2479,7 @@ msgstr "Correos"
 msgid "Power off"
 msgstr "Apagar"
 
-#: os.c settings-ui.c
+#: settings-ui.c
 msgid "Power off?"
 msgstr "¿Apagar?"
 
@@ -2624,7 +2620,7 @@ msgstr "Responder a todos"
 msgid "Reset"
 msgstr "A cero"
 
-#: settings-ui.c
+#: os.c settings-ui.c
 msgid "Restart"
 msgstr "Reiniciar"
 
@@ -2780,10 +2776,6 @@ msgstr "Otra vez"
 #: networks.c
 msgid "Scan QR code"
 msgstr "Escanear código QR"
-
-#: tools/mail-accounts.c
-msgid "Scan this with another device, or open the page there, and type the code."
-msgstr "Escanea esto con otro dispositivo, o abre la página allí, y escribe el código."
 
 #: guide.c settings-ui.c
 msgid "Screen lock"
@@ -3273,8 +3265,8 @@ msgid "The phone is full."
 msgstr "El teléfono está lleno."
 
 #: tools/mail-accounts.c
-msgid "The phone needs its own password from Google. Scan this with another device and make one."
-msgstr "El teléfono necesita su propia clave de Google. Escanea esto con otro dispositivo y crea una."
+msgid "The phone needs its own password from Google. Scan the code on the next page with another device and make one."
+msgstr "El teléfono necesita su propia clave de Google. Escanea el código de la página siguiente con otro dispositivo y crea una."
 
 #: tools/hue.c
 msgid "The phone reaches the lights with it."

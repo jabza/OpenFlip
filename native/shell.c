@@ -793,10 +793,6 @@ static int session(bool trial, bool quick, bool lasting, const char *socket_path
             s.page = HOME;
             os_wake(&s);
             next_frame = 0;
-            if (trial && (key == HS_END || key == HS_POWER)) {
-                s.end_guard = monotonic_ms() + 400;
-                continue;
-            }
         }
         // Between two letters the time of the press counts, not that of a redraw.
         int64_t at = os_typing(&s) && handset_key_ms() > now ? handset_key_ms() : monotonic_ms();
@@ -1414,7 +1410,7 @@ static int press_keys(char **word)
         [HS_RIGHT_SOFT] = "menu-right", [HS_END] = "end", [HS_CALL] = "call",
         [HS_CLOSED] = "close", [HS_OPENED] = "open", [HS_STAR] = "*", [HS_HASH] = "#",
         [HS_VOLUME_UP] = "vol+", [HS_VOLUME_DOWN] = "vol-", [HS_TORCH] = "torch",
-        [HS_SIDE] = "side", [HS_MESSAGES] = "messages"
+        [HS_SIDE] = "side", [HS_POWER] = "power", [HS_MESSAGES] = "messages"
     };
     struct phone s = { .page = HOME };
     int64_t now = 1000;

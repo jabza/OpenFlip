@@ -6,6 +6,7 @@
 #include "phone/phone.h"
 #include "words.h"
 #include <lvgl.h>
+#include <src/libs/qrcode/qrcodegen.h>
 #include <stdio.h>
 #include <string.h>
 #include "mark.h"
@@ -287,15 +288,20 @@ void ui_icon(int x, int y, enum ui_size size, enum ui_icon id, enum ui_tone tone
     icon(x, y, size, id, look->tones[tone]);
 }
 
-void ui_qr(int x, int y, int size, const char *text)
+int ui_qr(const char *text)
 {
-    fill(x, y, size, size, 0xffffff);
+    enum { QUIET = 2 }; // Dots that stay white around it
+    fill(0, 0, UI_W, UI_W, 0xffffff);
+    int version = qrcodegen_getMinFitVersion(qrcodegen_Ecc_MEDIUM, strlen(text));
+    if (version <= 0) return UI_W;
+    int dots = qrcodegen_version2size(version), size = UI_W / (dots + 2*QUIET) * dots;
     lv_obj_t *code = lv_qrcode_create(lv_screen_active());
-    lv_qrcode_set_size(code, size - 16);
+    lv_qrcode_set_size(code, size);
     lv_qrcode_set_dark_color(code, lv_color_hex(0));
     lv_qrcode_set_light_color(code, lv_color_hex(0xffffff));
     lv_qrcode_update(code, text, strlen(text));
-    lv_obj_set_pos(code, x + 8, y + 8);
+    lv_obj_set_pos(code, (UI_W - size)/2, (UI_W - size)/2);
+    return UI_W + (large ? 0 : 3);
 }
 
 static lv_image_dsc_t pictures[16];
@@ -688,6 +694,8 @@ static void mark(int right, int middle, enum ui_mark m, uint32_t ink, uint32_t u
     } else if (m == UI_CHOSEN) icon(right - 24, middle - 12, UI_M, UI_ICON_CHECK, ink);
     else if (m == UI_MORE) icon(right - 20, middle - 12, UI_M, UI_ICON_MORE, ink);
 }
+
+int ui_list_top(int count) { return UI_BOTTOM - count * (large ? 43 : 37); }
 
 void ui_list_draw_in(struct ui_list *l, int lines, int top, int bottom,
                      void (*row)(int i, struct ui_row *out, void *ctx), void *ctx)
