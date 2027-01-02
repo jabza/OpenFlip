@@ -150,7 +150,7 @@ struct Sound { track: u32, base: TimeBase, ear: Ear, channels: usize, rate: u32,
 struct Sight { film: Index, next: usize, chip: Box<dyn Chip> }
 
 pub struct Player { ask: Sender<Ask>, pub film: bool }
-type OpenChip = fn(i32, i32) -> Option<Box<dyn Chip>>;
+pub type OpenChip = fn(i32, i32) -> Option<Box<dyn Chip>>;
 pub fn venus(w: i32, h: i32) -> Option<Box<dyn Chip>> { Venus::open(w, h).map(|v| Box::new(v) as Box<dyn Chip>) }
 
 fn ms(base: TimeBase, t: symphonia::core::units::Timestamp) -> i64 { base.calc_time_saturating(t).as_millis() as i64 }
@@ -359,7 +359,40 @@ impl Work {
     }
 }
 
-/// A film's size and a picture of its start aren't always in the message.
+/// Some moments of a film in this size, one every so often, and the first at once. For
+/// the small picture in a chat and the short films to choose from.
+pub fn stills(path: &Path, w: usize, h: usize, count: usize, every: i64, chip: OpenChip) -> Vec<Vec<u16>> {
+    let (mut all, end) = (vec![], Instant::now() + Duration::from_secs(4));
+    let Some(film) = Index::open(path) else { return all };
+    let Some(mut chip) = chip(film.width as i32, film.height as i32) else { return all };
+    let view = View { width: w, height: h, zoom: 1, x: 50, y: 50, turned: false };
+    let (mut next, mut flushed, mut sample, mut coded) = (0, false, vec![], vec![]);
+    while all.len() < count && Instant::now() < end {
+        while next < film.samples.len() && chip.room() {
+            let s = &film.samples[next];
+            if s.size > 4 << 20 || !film.read(next, &mut sample) { return all; }
+            film.annex.write(&sample, s.key, &mut coded);
+            if !chip.put(&coded, s.when) { return all; }
+            next += 1;
+        }
+        if next == film.samples.len() && !std::mem::replace(&mut flushed, true) { chip.end(); }
+        match chip.take() {
+            Took::Picture(when) => {
+                if when / 1000 >= all.len() as i64 * every { let mut out = vec![0; w * h]; chip.draw(&view, film.turn, &mut out); all.push(out); }
+                chip.drop_picture();
+            }
+            Took::Nothing => std::thread::sleep(Duration::from_millis(3)),
+            Took::End | Took::Failed => break,
+        }
+    }
+    all
+}
+/// How a film stands upright, and how long it is
+pub fn measure(path: &Path) -> Option<(usize, usize, i64)> {
+    let f = Index::open(path)?;
+    Some(if f.turn % 2 == 1 { (f.height, f.width, f.length) } else { (f.width, f.height, f.length) })
+}
+
 #[cfg(test)]
 pub fn length(path: &Path) -> Option<i64> {
     let f = open(path)?;
@@ -397,7 +430,7 @@ pub mod tests {
     use std::sync::Mutex;
 
     pub fn made(name: &str, how: &[&str]) -> PathBuf {
-        let path = std::env::temp_dir().join(format!("openflip-wa-{}-{name}", std::process::id()));
+        let path = std::env::temp_dir().join(format!("openflip-fc-{}-{name}", std::process::id()));
         let ok = Command::new("ffmpeg").args(["-v", "error", "-y"]).args(how).arg(&path).status().is_ok_and(|s| s.success());
         assert!(ok, "ffmpeg is needed for this test");
         path
@@ -492,6 +525,17 @@ pub mod tests {
     }
 
     #[test]
+    fn some_moments_of_a_film() {
+        fn chip(_: i32, _: i32) -> Option<Box<dyn Chip>> { Some(Box::new(Fake { waiting: vec![], over: false, puts: Default::default() })) }
+        let path = made("stills.mp4", &FILM);
+        assert_eq!(measure(&path).map(|m| (m.0, m.1)), Some((320, 180)));
+        assert_eq!(stills(&path, 108, 80, 1, 0, chip), [vec![7; 108 * 80]]);
+        assert_eq!(stills(&path, 20, 10, 30, 125, chip).len(), 24);
+        assert!(stills(&path, 20, 10, 30, 125, nothing).is_empty());
+        let _ = std::fs::remove_file(path);
+    }
+
+    #[test]
     fn a_film_without_a_chip_is_its_sound_and_rubbish_is_nothing() {
         let path = made("sound.mp4", &FILM);
         let view = View { width: 240, height: 320, zoom: 1, x: 50, y: 50, turned: false };
@@ -508,7 +552,7 @@ pub mod tests {
 
     #[test]
     fn a_voice_message_can_be_heard_elsewhere() {
-        let path = std::env::temp_dir().join(format!("openflip-wa-{}-mine.ogg", std::process::id()));
+        let path = std::env::temp_dir().join(format!("openflip-fc-{}-mine.ogg", std::process::id()));
         let mut v = Voice::new(&path).unwrap();
         for i in 0..100 { let f: Vec<i16> = (0..FRAME).map(|k| (((i * FRAME + k) as f32 * 0.05).sin() * if i < 50 { 300.0 } else { 9000.0 }) as i16).collect(); assert!(v.add(&f)); }
         let (ms, bars) = v.end();

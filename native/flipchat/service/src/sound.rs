@@ -142,7 +142,7 @@ impl Packer {
         let mut error = 0;
         let e = unsafe { opus_encoder_create(48000, 1, VOICE, &mut error) };
         if e.is_null() || error != 0 { return None; }
-        // As FlipChat itself: 24 kbit/s, and half of the usual effort for this processor
+        // As others send them: 24 kbit/s, and half of the usual effort for this processor
         unsafe { opus_encoder_ctl(e, 4002, 24000 as c_int); opus_encoder_ctl(e, 4010, 4 as c_int); }
         Some(Packer(e))
     }

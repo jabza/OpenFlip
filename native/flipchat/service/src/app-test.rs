@@ -1,46 +1,73 @@
-// The whole service, but without FlipChat. The test plays both ends: what comes
-// from the web, and a shell on the socket.
+// The whole service, but without a network. The test plays both ends: Signal and
+// Telegram, and a shell on the socket.
 use super::*;
+use crate::net::{Got, Way};
 use crate::shell::tests::Screen;
 use std::os::fd::{AsRawFd, OwnedFd};
-use wacore::types::events::*;
-use wacore::types::message::MessageInfo;
-use waproto::protobuf::MessageField as Field;
+use std::sync::mpsc::{Receiver, channel};
 
-const ME: &str = "447700900001@s.flipchat.net";
-const ADA: &str = "447700900123@s.flipchat.net";
-const ADA_HIDDEN: &str = "111222333@lid";
-const GROUP: &str = "120363000000000001@g.us";
+const ADA: &str = "s:ada";
+const ADA_HIDDEN: &str = "s:PNI:ada";
+const ADA_NUMBER: &str = "+447700900123";
+const GROUP: &str = "g:0a0b";
+const T_ADA: &str = "t:5";
+const T_GROUP: &str = "t:-100";
 
-struct Phone { dir: PathBuf, notes: mpsc::UnboundedSender<Note>, past: mpsc::Sender<Past>, screen: Screen, service: Option<std::thread::JoinHandle<()>>, heard: Vec<String> }
+type Started = (Net, Voice, mpsc::UnboundedReceiver<Ask>);
+struct Line { voice: Voice, asks: mpsc::UnboundedReceiver<Ask> }
+struct Phone { dir: PathBuf, notes: mpsc::UnboundedSender<Note>, screen: Screen, started: Receiver<Started>, lines: [Option<Line>; 2], service: Option<std::thread::JoinHandle<()>>, heard: Vec<String> }
 
-fn jid(s: &str) -> Jid { s.parse().unwrap() }
-fn when(s: i64) -> wacore::Timestamp { wacore::Timestamp::from_secs(s).unwrap() }
-fn words(text: &str) -> wa::Message { let mut m = wa::Message::default(); m.conversation = Some(text.into()); m }
+fn said(wid: &str, sender: &str, at: i64) -> New { New { wid: wid.into(), sender: sender.into(), order: at, at, text: wid.into(), ..New::default() } }
+
+fn service(dir: &Path) -> (mpsc::UnboundedSender<Note>, Receiver<Started>, std::thread::JoinHandle<()>) {
+    let (notes, noted) = mpsc::unbounded_channel();
+    let (start, started) = channel();
+    let (ready, is_ready) = channel();
+    let (d, n) = (dir.to_path_buf(), notes.clone());
+    let service = std::thread::spawn(move || {
+        tokio::runtime::Builder::new_current_thread().enable_all().build().unwrap().block_on(async move {
+            let starter: Starter = Box::new(move |net, dir, voice| { assert!(dir.is_dir()); let (tx, rx) = mpsc::unbounded_channel(); start.send((net, voice, rx)).unwrap(); tx });
+            let app = App::new(&d, Shell::open(Some(&d.join("socket"))).unwrap(), n, starter).unwrap();
+            ready.send(()).unwrap();
+            app.run(noted).await;
+        })
+    });
+    is_ready.recv().unwrap();
+    (notes, started, service)
+}
 
 impl Phone {
     fn new(name: &str) -> Phone {
-        let dir = std::env::temp_dir().join(format!("openflip-wa-{name}-{}", std::process::id()));
+        let dir = std::env::temp_dir().join(format!("openflip-fc-{name}-{}", std::process::id()));
         let _ = std::fs::remove_dir_all(&dir);
         std::fs::create_dir_all(&dir).unwrap();
-        let (notes, noted) = mpsc::unbounded_channel();
-        let (past, passed) = mpsc::channel(2);
-        let (d, n, p) = (dir.clone(), notes.clone(), past.clone());
-        let (ready, is_ready) = std::sync::mpsc::channel();
-        let service = std::thread::spawn(move || {
-            tokio::runtime::Builder::new_current_thread().enable_all().build().unwrap().block_on(async move {
-                let app = App::new(&d, Shell::open(Some(&d.join("socket"))).unwrap(), n, p).unwrap();
-                ready.send(()).unwrap();
-                app.run(noted, passed).await;
-            })
-        });
-        is_ready.recv().unwrap();
+        let (notes, started, service) = service(&dir);
         let screen = Screen::open(&dir.join("socket"));
-        let mut p = Phone { dir, notes, past, screen, service: Some(service), heard: vec![] };
-        assert!(p.hear("status").starts_with("status\n1\n0\n0\n-1\n0\n"));
+        let mut p = Phone { dir, notes, screen, started, lines: [None, None], service: Some(service), heard: vec![] };
+        assert!(p.hear("account\n0").starts_with("account\n0\n1\n0\n0\n"));
+        assert_eq!(p.hear("status"), "status\n0\n0");
         p
     }
-    fn event(&self, e: Event) { self.notes.send(Note::Event(Arc::new(e))).ok().unwrap(); }
+    fn restart(&mut self) {
+        self.notes.send(Note::Quit).ok().unwrap();
+        for net in NETS { if self.lines[net as usize].is_some() { self.asked(net, |a| matches!(a, Ask::Quit)); self.say(net, Said::Stopped); } }
+        self.service.take().unwrap().join().unwrap();
+        self.lines = [None, None];
+        let (notes, started, service) = service(&self.dir);
+        (self.notes, self.started, self.service, self.screen) = (notes, started, Some(service), Screen::open(&self.dir.join("socket")));
+    }
+    fn say(&self, net: Net, said: Said) { self.lines[net as usize].as_ref().unwrap().voice.say(said); }
+    /// What the service asks a network, up to the first that fits
+    fn asked(&mut self, net: Net, fits: impl Fn(&Ask) -> bool) -> Ask {
+        let end = std::time::Instant::now() + Duration::from_secs(5);
+        while std::time::Instant::now() < end {
+            while let Ok((n, voice, asks)) = self.started.try_recv() { self.lines[n as usize] = Some(Line { voice, asks }); }
+            match self.lines[net as usize].as_mut().and_then(|l| l.asks.try_recv().ok()) { Some(a) if fits(&a) => return a, Some(_) => {} None => std::thread::sleep(Duration::from_millis(5)) }
+        }
+        panic!("The service didn't ask for it");
+    }
+    fn job(&mut self, net: Net) -> Job { let Ask::Do(id, job) = self.asked(net, |a| matches!(a, Ask::Do(..))) else { unreachable!() }; self.say(net, Said::Did(id, true)); job }
+    fn out(&mut self, net: Net) -> net::Out { let Ask::Send(o) = self.asked(net, |a| matches!(a, Ask::Send(_))) else { unreachable!() }; *o }
     /// Everything up to the first that starts so
     fn hear_with(&mut self, start: &str) -> (String, Option<OwnedFd>) {
         let end = std::time::Instant::now() + Duration::from_secs(5);
@@ -56,23 +83,18 @@ impl Phone {
     /// What came up to now doesn't count.
     fn forget(&mut self) { while self.screen.hear(100).is_some() {} self.heard.clear(); }
     fn hear(&mut self, start: &str) -> String { self.hear_with(start).0 }
-    fn linked(&mut self) {
-        self.event(Event::PairingQrCode(PairingQrCode::builder().code("2@abc".into()).timeout(Duration::from_secs(60)).build()));
-        assert_eq!(self.hear("status\n2").split('\n').nth(6), Some("2@abc"));
-        self.event(Event::PairSuccess(PairSuccess::builder().id(jid(ME)).lid(jid("999@lid")).business_name("".into()).platform("android".into()).build()));
-        assert_eq!(self.hear("status\n3").split('\n').nth(8), Some("+447700900001"));
-        self.event(Event::Connected(Connected::builder().build()));
-        self.hear("status\n3\n2");
+    fn joined(&mut self, net: Net) {
+        let n = net as u8;
+        self.screen.say(&format!("join\n{n}\n07700 900001\n234"));
+        self.asked(net, |a| matches!(a, Ask::Join(w) if w == "+447700900001"));
+        self.say(net, Said::In { key: if net == Net::Signal { "s:me".into() } else { "t:1".into() }, name: "Robin".into(), number: "+447700900001".into() });
+        self.say(net, Said::Online(Online::Online));
+        self.hear(&format!("account\n{n}\n3\n2\n0"));
     }
-    fn message(&self, chat: &str, from: &str, id: &str, at: i64, m: wa::Message) {
-        let mut i = MessageInfo::default();
-        (i.source.chat, i.source.sender, i.source.is_group, i.source.is_from_me) = (jid(chat), jid(from), is_group(chat), from == ME);
-        if from == ADA { i.source.sender_alt = Some(jid(ADA_HIDDEN)); }
-        if from == ADA_HIDDEN { i.source.sender_alt = Some(jid(ADA)); }
-        (i.id, i.push_name, i.timestamp) = (id.into(), "Ada".into(), when(at));
+    fn message(&self, chat: &str, new: New) {
         let (done, wait) = oneshot::channel();
-        self.notes.send(Note::Messages(vec![InboundMessage::builder().message(Arc::new(m)).info(Arc::new(i)).build()], Some(done))).ok().unwrap();
-        // FlipChat may forget it now, so it has to be there.
+        self.say(Net::of(chat), Said::Message { chat: chat.into(), new: Box::new(new), old: false, done: Some(done) });
+        // The network may forget it now, so it has to be there.
         assert!(wait.blocking_recv().unwrap());
     }
     fn ask<T: rusqlite::types::FromSql>(&self, sql: &str) -> T {
@@ -80,16 +102,17 @@ impl Phone {
         db.busy_timeout(Duration::from_secs(2)).unwrap();
         db.query_row(sql, [], |r| r.get(0)).unwrap_or_else(|e| panic!("{sql}: {e}"))
     }
-    fn change(&self, sql: &str) { let db = rusqlite::Connection::open(self.dir.join("chats.db")).unwrap(); db.busy_timeout(Duration::from_secs(2)).unwrap(); db.execute_batch(sql).unwrap(); }
     fn until(&self, sql: &str, value: i64) {
-        for _ in 0..200 { if self.ask::<i64>(sql) == value { return; } std::thread::sleep(Duration::from_millis(10)); }
+        for _ in 0..300 { if self.ask::<i64>(sql) == value { return; } std::thread::sleep(Duration::from_millis(10)); }
         panic!("{sql} stays {}", self.ask::<i64>(sql));
     }
 }
 impl Drop for Phone {
     fn drop(&mut self) {
-        let _ = self.notes.send(Note::Quit);
-        if let Some(s) = self.service.take() && s.join().is_err() && !std::thread::panicking() { panic!("The service fell over"); }
+        self.notes.send(Note::Quit).ok();
+        if std::thread::panicking() { return; }
+        for l in self.lines.iter_mut().flatten() { while let Some(a) = l.asks.blocking_recv() { if matches!(a, Ask::Quit | Ask::Leave) { l.voice.say(Said::Stopped); break; } } }
+        if let Some(s) = self.service.take() && s.join().is_err() { panic!("The service fell over"); }
         let _ = std::fs::remove_dir_all(&self.dir);
     }
 }
@@ -102,67 +125,190 @@ fn jpeg(w: u16, h: u16) -> Vec<u8> {
 }
 
 #[test]
+fn joining_step_by_step() {
+    let mut p = Phone::new("join");
+    p.screen.say("join\n1\n12\n234");
+    assert!(p.hear("account\n1\n1\n0\n4").starts_with("account\n1\n1\n0\n4\n")); // That's no number.
+    p.screen.say("join\n1\n07700 900001\n234");
+    p.asked(Net::Telegram, |a| matches!(a, Ask::Online { on: true, .. }));
+    p.asked(Net::Telegram, |a| matches!(a, Ask::Join(n) if n == "+447700900001"));
+    p.hear("account\n1\n2\n1\n0\n0");
+    p.say(Net::Telegram, Said::Joining(Joining { step: Step::Code, way: Way::Text, other: Way::Call, digits: 5, wait: 60, ..Joining::default() }));
+    assert_eq!(p.hear("account\n1\n2\n1\n0\n2"), "account\n1\n2\n1\n0\n2\n1\n2\n5\n60\n-1\n\n\n+447700900001");
+    p.screen.say("other-way\n1");
+    p.asked(Net::Telegram, |a| matches!(a, Ask::OtherWay));
+    p.screen.say("answer\n1\n2\n12345");
+    p.asked(Net::Telegram, |a| matches!(a, Ask::Answer(Step::Code, s) if s == "12345"));
+    p.hear("account\n1\n2\n1\n0\n0");
+    p.say(Net::Telegram, Said::Joining(Joining { step: Step::Password, hint: "The\ncat".into(), trouble: Trouble::Wrong, ..Joining::default() }));
+    assert_eq!(p.hear("account\n1\n2\n1\n4\n4").split('\n').nth(11), Some("The cat"));
+
+    // Another number, once the first try is gone
+    p.screen.say("join\n1\n07700 900002\n234");
+    p.asked(Net::Telegram, |a| matches!(a, Ask::Leave));
+    std::thread::sleep(Duration::from_millis(50));
+    assert!(p.started.try_recv().is_err());
+    p.say(Net::Telegram, Said::Stopped);
+    p.lines[1] = None;
+    p.asked(Net::Telegram, |a| matches!(a, Ask::Join(n) if n == "+447700900002"));
+    p.screen.say("join-stop\n1");
+    p.asked(Net::Telegram, |a| matches!(a, Ask::Leave));
+    p.hear("account\n1\n1\n0\n0");
+    // What the old one still says doesn't count.
+    p.say(Net::Telegram, Said::In { key: "t:1".into(), name: "X".into(), number: String::new() });
+    p.say(Net::Telegram, Said::Stopped);
+    p.lines[1] = None;
+    std::thread::sleep(Duration::from_millis(50));
+    assert_eq!(p.ask::<i64>("SELECT count(*) FROM choice"), 0);
+    p.joined(Net::Telegram);
+}
+
+#[test]
 fn words_come_and_go() {
     let mut p = Phone::new("words");
-    p.linked();
-    p.message(ADA, ADA, "A1", 1000, words("Hello"));
-    assert_eq!(p.hear("event"), "event\n0\n1\n1");
-    p.hear("changed");
-    // From her hidden address, and once more, as after a power cut
-    p.message(ADA_HIDDEN, ADA_HIDDEN, "A2", 1001, words("Are you there?"));
-    p.message(ADA_HIDDEN, ADA_HIDDEN, "A2", 1001, words("Are you there?"));
+    p.joined(Net::Signal);
+    p.say(Net::Signal, Said::Person { key: ADA_HIDDEN.into(), name: String::new(), number: ADA_NUMBER.into(), also: String::new() });
+    p.message(ADA_HIDDEN, said("1000", ADA_HIDDEN, 1000));
+    assert_eq!(p.hear("event"), "event\n0\n1\n1\n0");
+    // Her two addresses are one person. And once more, as after a power cut
+    p.say(Net::Signal, Said::Person { key: ADA.into(), name: "Ada".into(), number: String::new(), also: ADA_HIDDEN.into() });
+    for _ in 0..2 { p.message(ADA, said("1001", ADA, 1001)); }
     assert_eq!((p.ask::<i64>("SELECT count(*) FROM chat"), p.ask::<i64>("SELECT count(*) FROM message"), p.ask::<i64>("SELECT unread FROM chat")), (1, 2, 2));
-    assert_eq!(p.ask::<String>("SELECT push FROM person WHERE number = '+447700900123'"), "Ada");
+    assert_eq!(p.ask::<String>("SELECT name || number FROM person WHERE key = 's:ada'"), format!("Ada{ADA_NUMBER}"));
 
-    p.screen.say("visible\n1\n1");
+    p.screen.say("visible\n1\n1\n1");
     p.screen.say("open\n1");
+    let list = |w: &[&str]| w.iter().map(|w| (ADA.to_string(), w.to_string())).collect::<Vec<_>>();
+    // Nobody hears of it, since the owner never answered her.
+    assert_eq!(p.job(Net::Signal), Job::Read { chat: ADA.into(), list: list(&["1001", "1000"]), visible: false });
     p.until("SELECT unread FROM chat", 0);
-    assert_eq!(p.ask::<String>("SELECT words FROM todo"), "read\n111222333@lid\n\n1\nA2,A1");
-    // One that comes while the chat is in front is read at once, and makes no sound.
-    p.forget();
-    p.message(ADA, ADA, "A3", 1002, words("?"));
-    p.until("SELECT count(*) FROM todo WHERE words LIKE '%A3'", 1);
-    assert_eq!(p.ask::<i64>("SELECT unread FROM chat"), 0);
 
     p.screen.say("draft\n1\nYes, I");
     p.until("SELECT draft = 'Yes, I' FROM chat", 1);
     p.screen.say("send\n1\n2\nYes, I am.\nSorry!");
-    p.until("SELECT count(*) FROM message WHERE state = 1 AND quote = 'A2' AND text = 'Yes, I am.' || char(10) || 'Sorry!'", 1);
+    let o = p.out(Net::Signal);
+    assert_eq!((o.chat.as_str(), o.text.as_str(), o.quote.as_ref().map(|q| (q.wid.as_str(), q.sender.as_str()))), (ADA, "Yes, I am.\nSorry!", Some(("1001", ADA))));
+    assert!(o.wid.parse::<i64>().unwrap() > 1_700_000_000_000);
     assert_eq!(p.ask::<String>("SELECT draft FROM chat"), "");
-    // Her phone has it. And then she has read it.
-    let wid = p.ask::<String>("SELECT wid FROM message WHERE sender = ''");
-    for (kind, state) in [(ReceiptType::Delivered, 3), (ReceiptType::Read, 4), (ReceiptType::Delivered, 4)] {
-        let source = MessageSource { chat: jid(ADA_HIDDEN), sender: jid(ADA_HIDDEN), ..Default::default() };
-        p.event(Event::Receipt(Receipt::builder().source(source).message_ids(vec![wid.as_str().into()]).timestamp(when(1010)).r#type(kind).offline(false).build()));
-        p.until("SELECT state FROM message WHERE sender = ''", state);
+    // No network, so it goes again by itself after a while.
+    p.say(Net::Signal, Said::NotSent { chat: ADA.into(), wid: o.wid.clone(), again: true });
+    p.until("SELECT state FROM message WHERE sender = ''", 1);
+    p.say(Net::Signal, Said::Online(Online::Connecting));
+    p.say(Net::Signal, Said::Online(Online::Online));
+    assert_eq!(p.out(Net::Signal).wid, o.wid);
+    p.say(Net::Signal, Said::Sent { chat: ADA.into(), was: o.wid.clone(), wid: o.wid.clone(), order: 2000, at: 0, source: vec![] });
+    p.until("SELECT state FROM message WHERE sender = ''", 2);
+    // Her phone has it. And then she has read it. Signal doesn't say where.
+    for (state, want) in [(State::Delivered, 3), (State::Read, 4), (State::Delivered, 4)] {
+        p.say(Net::Signal, Said::Receipt { chat: String::new(), wids: vec![o.wid.clone()], who: ADA.into(), state });
+        p.until("SELECT state FROM message WHERE sender = ''", want);
     }
+    // One that comes while the chat is in front is read at once, and makes no sound.
+    p.forget();
+    p.message(ADA, said("3000", ADA, 3000));
+    assert_eq!(p.job(Net::Signal), Job::Read { chat: ADA.into(), list: list(&["3000"]), visible: true });
+    assert_eq!(p.ask::<i64>("SELECT unread FROM chat"), 0);
+    // Other words, twice. The second time she names it by the first change.
+    for (wid, new, text) in [("3000", "3001", "better"), ("3001", "3002", "best")] { p.say(Net::Signal, Said::Edit { chat: ADA.into(), wid: wid.into(), by: ADA.into(), text: text.into(), new: new.into() }); }
+    p.say(Net::Signal, Said::Edit { chat: ADA.into(), wid: "3002".into(), by: "s:eve".into(), text: "worse".into(), new: "3003".into() });
+    p.until("SELECT text = 'best' AND edited FROM message WHERE wid = '3000'", 1);
+    p.screen.say(&format!("react\n{}\n👍", p.ask::<i64>("SELECT id FROM message WHERE wid = '3000'")));
+    let job = p.job(Net::Signal);
+    assert!(matches!(&job, Job::React { target, emoji, was } if target.wid == "3000" && emoji == "👍" && was.is_empty()), "{job:?}");
     // She writes, and stops.
-    let source = MessageSource { chat: jid(ADA), sender: jid(ADA), ..Default::default() };
-    p.event(Event::ChatPresence(ChatPresenceUpdate::builder().source(source.clone()).state(ChatActivity::Typing).build()));
+    p.say(Net::Signal, Said::Writes { chat: ADA.into(), who: ADA_HIDDEN.into(), on: true });
     assert_eq!(p.hear("typing"), format!("typing\n1\n{ADA}"));
-    p.event(Event::ChatPresence(ChatPresenceUpdate::builder().source(source).state(ChatActivity::Idle).build()));
+    p.say(Net::Signal, Said::Writes { chat: ADA.into(), who: ADA.into(), on: false });
     assert_eq!(p.hear("typing"), "typing\n1\n");
     assert!(!p.heard.iter().any(|w| w.starts_with("event")));
 
-    // Gone from the list on the other phone, so gone from here.
-    p.event(Event::LoggedOut(Box::new(LoggedOut::builder().on_connect(false).reason(ConnectFailureReason::LoggedOut).build())));
-    p.hear("status\n1\n0\n1\n");
-    p.hear("event\n4");
+    // Moved to another phone, so gone from here.
+    p.say(Net::Signal, Said::Out(Trouble::Ended));
+    p.hear("account\n0\n1\n0\n1");
+    p.hear("event\n3\n0\n0\n0");
     p.until("SELECT count(*) FROM message", 0);
+    std::thread::sleep(Duration::from_millis(50));
     let file = std::fs::read(p.dir.join("chats.db")).unwrap();
     assert!(!file.windows(5).any(|w| w == b"Sorry") && !file.windows(12).any(|w| w == b"447700900123"));
 }
 
 #[test]
+fn both_networks_side_by_side() {
+    let mut p = Phone::new("both");
+    p.joined(Net::Signal);
+    p.joined(Net::Telegram);
+    // Telegram tells how many are unread.
+    p.say(Net::Telegram, Said::Person { key: T_ADA.into(), name: "Ada L".into(), number: ADA_NUMBER.into(), also: String::new() });
+    p.say(Net::Telegram, Said::Chat(Box::new(Facts { key: T_ADA.into(), listed: true, unread: Some(3), pinned: Some(1), ..Facts::default() })));
+    p.message(T_ADA, said("800", T_ADA, 800));
+    p.hear("event\n0\n1\n1\n1");
+    assert_eq!(p.ask::<i64>("SELECT unread FROM chat"), 3);
+    let page = |list: &[(&str, i64)]| list.iter().map(|(w, at)| said(w, T_ADA, *at)).collect::<Vec<_>>();
+    p.say(Net::Telegram, Said::Page { chat: T_ADA.into(), list: page(&[("800", 800), ("700", 700), ("600", 600)]), newest: true, start: false });
+    p.until("SELECT count(*) FROM message WHERE chat = 1 AND (SELECT older FROM chat WHERE id = 1)", 3);
+    p.screen.say("older\n1");
+    p.asked(Net::Telegram, |a| matches!(a, Ask::Older { chat, before: 600 } if chat == T_ADA));
+
+    // She's on both. One chat is there already, and Signal has to be asked.
+    p.screen.say("find\n07700 900123\n234");
+    p.asked(Net::Signal, |a| matches!(a, Ask::Find(n) if n == ADA_NUMBER));
+    p.say(Net::Signal, Said::Person { key: ADA_HIDDEN.into(), name: String::new(), number: ADA_NUMBER.into(), also: String::new() });
+    p.say(Net::Signal, Said::Found(Ok(Some(ADA_HIDDEN.into()))));
+    assert_eq!(p.hear("found"), "found\n2\n2\n1");
+    p.screen.say("find\n12\n234");
+    assert_eq!(p.hear("found"), "found\n3\n0\n0");
+    p.screen.say("find\n07700 900555\n234");
+    for net in NETS { p.asked(net, |a| matches!(a, Ask::Find(_))); }
+    p.say(Net::Signal, Said::Found(Ok(None)));
+    p.say(Net::Telegram, Said::Found(Err(())));
+    assert_eq!(p.hear("found"), "found\n4\n0\n0");
+
+    // Telegram takes a message and keeps it until it's gone, even if everything begins anew.
+    p.screen.say("send\n1\n0\nHello");
+    let o = p.out(Net::Telegram);
+    assert!(o.wid.starts_with('~'));
+    p.say(Net::Telegram, Said::Took { id: o.id, wid: "801".into() });
+    p.until("SELECT count(*) FROM message WHERE wid = '801' AND state = 1", 1);
+    p.restart();
+    p.asked(Net::Telegram, |a| matches!(a, Ask::Online { .. }));
+    p.say(Net::Telegram, Said::Online(Online::Online));
+    p.asked(Net::Telegram, |a| matches!(a, Ask::Check { wid, .. } if wid == "801"));
+    p.say(Net::Telegram, Said::Sent { chat: T_ADA.into(), was: "801".into(), wid: "900".into(), order: 900, at: 905, source: vec![] });
+    p.until("SELECT count(*) FROM message WHERE wid = '900' AND state = 2 AND rank = 900 AND at = 905", 1);
+    p.say(Net::Telegram, Said::ReadUntil { chat: T_ADA.into(), order: 900 });
+    p.until("SELECT state FROM message WHERE wid = '900'", 4);
+
+    // To the other network, which has to get the file first
+    p.asked(Net::Signal, |a| matches!(a, Ask::Online { .. }));
+    p.say(Net::Signal, Said::Online(Online::Online));
+    let photo = New { kind: Kind::Photo, size: (100, 75), bytes: 1000, small: true, ..said("950", T_ADA, 950) };
+    p.message(T_ADA, photo);
+    let Ask::Fetch { id, to, .. } = p.asked(Net::Telegram, |a| matches!(a, Ask::Fetch { small: true, .. })) else { unreachable!() };
+    std::fs::write(to, jpeg(320, 240)).unwrap();
+    p.say(Net::Telegram, Said::Loaded { id, small: true, got: Got::All });
+    p.hear(&format!("small\n{id}"));
+    assert_eq!(p.ask::<i64>(&format!("SELECT file FROM message WHERE id = {id}")), 0);
+    p.screen.say(&format!("forward\n{id}\n2"));
+    let Ask::Fetch { to, .. } = p.asked(Net::Telegram, |a| matches!(a, Ask::Fetch { small: false, .. })) else { unreachable!() };
+    std::fs::write(to, jpeg(1200, 900)).unwrap();
+    p.say(Net::Telegram, Said::Loaded { id, small: false, got: Got::All });
+    let o = p.out(Net::Signal);
+    assert!(o.here && o.file.exists() && o.forwarded.is_none() && o.kind == Kind::Photo);
+
+    // One leaves, and the other stays.
+    p.screen.say("sign-out\n1");
+    p.asked(Net::Telegram, |a| matches!(a, Ask::Leave));
+    p.until("SELECT count(*) FROM chat", 1);
+    assert_eq!(p.ask::<i64>("SELECT name FROM choice"), 100);
+    assert!(!p.dir.join(format!("files/{id}")).exists() && o.file.exists());
+}
+
+#[test]
 fn pictures_and_sounds() {
     let mut p = Phone::new("media");
-    p.linked();
-    p.screen.say("visible\n1\n0"); // Not on Wi-Fi, so nothing loads by itself
-    let mut photo = wa::message::ImageMessage::default();
-    (photo.width, photo.height, photo.caption, photo.jpeg_thumbnail, photo.mimetype) = (Some(1200), Some(1600), Some("The beach".into()), Some(jpeg(72, 96)), Some("image/jpeg".into()));
-    let mut m = wa::Message::default();
-    m.image_message = Field::some(photo);
-    p.message(ADA, ADA, "P1", 1000, m);
+    p.joined(Net::Signal);
+    p.screen.say("visible\n1\n0\n1"); // Not on Wi-Fi, so nothing loads by itself
+    p.message(ADA, New { kind: Kind::Photo, text: "The beach".into(), size: (94, 126), preview: jpeg(72, 96), source: b"where".into(), ..said("P1", ADA, 1000) });
     p.hear("event");
     p.screen.say("small\n1");
     assert_eq!(p.hear("small"), "small\n1");
@@ -173,12 +319,15 @@ fn pictures_and_sounds() {
     p.screen.say("show\n1\n240\n280\n1\n50\n50\n0");
     let (_, memory) = p.hear_with("screen");
     assert!(p.hear("shown").starts_with("shown\n240\n280\n"));
-    std::fs::write(p.dir.join("files/1"), jpeg(1200, 1600)).unwrap();
-    p.change("UPDATE message SET file = 2");
-    p.screen.say("show\n1\n240\n280\n2\n0\n50\n0");
+    let Ask::Fetch { to, source, .. } = p.asked(Net::Signal, |a| matches!(a, Ask::Fetch { .. })) else { unreachable!() };
+    assert_eq!(source, b"where");
+    std::fs::write(to, jpeg(1200, 1600)).unwrap();
+    p.say(Net::Signal, Said::Loaded { id: 1, small: false, got: Got::All });
+    p.until("SELECT file FROM message", 2);
     p.screen.say("show\n0\n0\n0\n0\n0\n0\n0");
+    p.forget();
     p.screen.say("show\n1\n240\n280\n2\n0\n50\n0");
-    let slot: usize = { p.heard.clear(); p.hear("shown").rsplit('\n').next().unwrap().parse().unwrap() };
+    let slot: usize = p.hear("shown").rsplit('\n').next().unwrap().parse().unwrap();
     let map = unsafe { libc::mmap(std::ptr::null_mut(), crate::screen::BYTES, libc::PROT_READ, libc::MAP_SHARED, memory.unwrap().as_raw_fd(), 0) };
     let pixel = unsafe { *map.cast::<u16>().add(slot * crate::screen::PIXELS + 240 * 140 + 120) };
     assert_eq!(pixel >> 11 & 31, 9, "{pixel:04x}"); // 120 of 420 from the left, at twice the size
@@ -187,34 +336,48 @@ fn pictures_and_sounds() {
     let card = p.dir.join("card.jpg");
     std::fs::write(&card, jpeg(3000, 2000)).unwrap();
     p.screen.give("pick", std::fs::File::open(&card).unwrap().as_raw_fd());
-    assert_eq!(p.hear("picked"), "picked\n1");
+    assert_eq!(p.hear("picked"), "picked\n1\n0");
     p.screen.say("show\n-1\n240\n280\n1\n50\n50\n0");
     p.hear("shown\n240\n280");
-    p.screen.say("photo\n1\nLook");
-    p.until("SELECT count(*) FROM message WHERE sender = '' AND kind = 1 AND state = 1 AND file = 2 AND text = 'Look'", 1);
-    assert_eq!(p.hear("small"), "small\n2");
-    let sent = std::fs::read(p.dir.join("files/2")).unwrap();
-    let made = crate::picture::read(&sent, None).unwrap();
-    assert_eq!((made.w, made.h), (1500, 1000)); // Half of it is large enough and quickly read
-    std::fs::write(&card, "no picture").unwrap();
-    p.screen.give("pick", std::fs::File::open(&card).unwrap().as_raw_fd());
-    assert_eq!(p.hear("picked"), "picked\n0");
+    p.screen.say("picked\n1\n1\nLook");
+    let o = p.out(Net::Signal);
+    assert_eq!((o.kind, o.text.as_str(), o.size, o.here, o.quote.map(|q| q.wid)), (Kind::Photo, "Look", (1500, 1000), true, Some("P1".into())));
+    assert_eq!(p.hear("small\n2"), "small\n2");
+    assert!(o.preview.len() < 4000 && crate::picture::read(&std::fs::read(&o.file).unwrap(), None).unwrap().w == 1500);
+    // A film goes as it is.
+    let film = crate::play::tests::made("app.mp4", &["-f", "lavfi", "-i", "testsrc=size=320x180:rate=25:duration=1", "-c:v", "libx264", "-pix_fmt", "yuv420p"]);
+    p.screen.give("pick", std::fs::File::open(&film).unwrap().as_raw_fd());
+    assert_eq!(p.hear("picked"), "picked\n1\n1");
+    p.screen.say("picked\n1\n0\n");
+    let o = p.out(Net::Signal);
+    assert_eq!((o.kind, o.size, o.seconds, std::fs::read(&o.file).unwrap() == std::fs::read(&film).unwrap()), (Kind::Video, (320, 180), 1, true));
+    let _ = std::fs::remove_file(film);
 
-    // A voice message, heard to its end
-    let mut a = wa::message::AudioMessage::default();
-    (a.ptt, a.seconds) = (Some(true), Some(1));
-    let mut m = wa::Message::default();
-    m.audio_message = Field::some(a);
-    p.message(ADA, ADA, "V1", 1001, m);
-    let voice = crate::play::tests::made("app.ogg", &["-f", "lavfi", "-i", "sine=440:duration=0.6", "-c:a", "libopus"]);
+    // For one look
+    p.screen.say("show\n0\n0\n0\n0\n0\n0\n0");
+    p.message(ADA, New { kind: Kind::Photo, once: true, source: b"once".into(), ..said("O1", ADA, 1001) });
     let id: i64 = p.ask("SELECT max(id) FROM message");
-    std::fs::rename(voice, p.dir.join(format!("files/{id}"))).unwrap();
-    p.change(&format!("UPDATE message SET file = 2 WHERE id = {id}"));
+    p.screen.say(&format!("show\n{id}\n240\n280\n1\n50\n50\n0"));
+    let Ask::Fetch { to, .. } = p.asked(Net::Signal, |a| matches!(a, Ask::Fetch { .. })) else { unreachable!() };
+    std::fs::write(to, jpeg(300, 300)).unwrap();
+    p.say(Net::Signal, Said::Loaded { id, small: false, got: Got::All });
+    p.hear("shown\n240\n280");
+    p.screen.say("show\n0\n0\n0\n0\n0\n0\n0");
+    assert!(matches!(p.job(Net::Signal), Job::Read { .. } | Job::Heard { .. }));
+    p.until(&format!("SELECT file = 3 AND source IS NULL FROM message WHERE id = {id}"), 1);
+    assert!(!p.dir.join(format!("files/{id}")).exists());
+
+    // A voice message, heard once
+    p.message(ADA, New { kind: Kind::Voice, seconds: 1, ..said("V1", ADA, 1002) });
+    let id: i64 = p.ask("SELECT max(id) FROM message");
     p.screen.say(&format!("play\n{id}"));
+    let Ask::Fetch { to, .. } = p.asked(Net::Signal, |a| matches!(a, Ask::Fetch { .. })) else { unreachable!() };
+    let voice = crate::play::tests::made("app.ogg", &["-f", "lavfi", "-i", "sine=440:duration=0.6", "-c:a", "libopus"]);
+    std::fs::rename(voice, to).unwrap();
+    p.say(Net::Signal, Said::Loaded { id, small: false, got: Got::All });
     p.hear(&format!("audio\n{id}\n0\n0\n0\n"));
     p.hear("audio\n0\n");
     p.until("SELECT heard FROM message WHERE wid = 'V1'", 1);
-    assert_eq!(p.ask::<i64>("SELECT count(*) FROM todo WHERE words LIKE 'heard%V1%'"), 1);
 
     // There is no microphone here. On the phone, there is one.
     p.screen.say("record");
@@ -223,83 +386,75 @@ fn pictures_and_sounds() {
 
     // Some room again. But what isn't sent yet stays.
     p.screen.say("tidy");
-    p.until("SELECT count(*) FROM message WHERE file = 2", 1);
-    assert!(p.dir.join("files/2").exists() && !p.dir.join("files/1").exists());
-    p.hear(&format!("status\n3\n2\n0\n0\n{}\n", sent.len()));
+    p.until("SELECT count(*) FROM message WHERE file = 2", 2);
+    assert!(p.dir.join("files/2").exists() && p.dir.join("files/3").exists() && !p.dir.join("files/1").exists());
 }
 
 #[test]
-fn older_messages_and_groups() {
-    let mut p = Phone::new("past");
-    p.linked();
-    let mut c = wa::Conversation::default();
-    (c.id, c.name, c.unread_count, c.pinned) = (GROUP.into(), Some("Sailing".into()), Some(1), Some(5));
-    for (i, (id, text)) in [("N1", "Ahoy"), ("N2", "Who has the boat?")].into_iter().enumerate() {
-        let mut w = wa::WebMessageInfo::default();
-        let mut k = wa::MessageKey::default();
-        (k.id, k.from_me, k.participant, k.remote_jid) = (Some(id.into()), Some(false), Some(ADA_HIDDEN.into()), Some(GROUP.into()));
-        w.key = Field::some(k);
-        (w.message, w.message_timestamp, w.push_name) = (Field::some(words(text)), Some(900 + i as u64), Some("Ada".into()));
-        let mut h = wa::HistorySyncMsg::default();
-        h.message = Field::some(w);
-        c.messages.push(h);
-    }
-    let mut r = wa::HistorySync::default();
-    let mut map = wa::PhoneNumberToLIDMapping::default();
-    (map.pn_jid, map.lid_jid) = (Some(ADA.into()), Some(ADA_HIDDEN.into()));
-    r.phone_number_to_lid_mappings.push(map);
-    for part in [Past::Chat(Box::new(c)), Past::Rest(Box::new(r)), Past::End(40)] { p.past.blocking_send(part).ok().unwrap(); }
-    assert_eq!(p.hear("status\n3\n2\n0\n40").split('\n').nth(4), Some("40"));
-    assert_eq!((p.ask::<i64>("SELECT count(*) FROM message WHERE sender = '447700900123@s.flipchat.net'"), p.ask::<i64>("SELECT unread FROM chat WHERE grp"), p.ask::<String>("SELECT name FROM chat WHERE grp")), (2, 1, "Sailing".into()));
-    assert!(!p.heard.iter().any(|w| w.starts_with("event")));
-    p.past.blocking_send(Past::End(100)).ok().unwrap();
-    p.hear("status\n3\n2\n0\n-1");
-
-    // By default groups make a sound. If the owner doesn't want that, only when somebody means them.
-    p.message(GROUP, ADA_HIDDEN, "N3", 1000, words("Hello?"));
+fn groups_and_who_makes_a_sound() {
+    let mut p = Phone::new("groups");
+    p.joined(Net::Signal);
+    p.say(Net::Signal, Said::Chat(Box::new(Facts { key: GROUP.into(), group: true, name: Some("Sailing".into()), members: Some(vec![(ADA.into(), true), (String::new(), false)]), may_add: Some(true), ..Facts::default() })));
+    p.message(GROUP, said("N3", ADA, 1000));
     p.hear("event\n0");
+    // By default groups make a sound. If the owner doesn't want that, only when somebody means them.
     p.screen.say("choose\n3\n0");
     p.until("SELECT count(*) FROM choice WHERE name = 3 AND value = 0", 1);
     p.forget();
-    p.message(GROUP, ADA_HIDDEN, "N4", 1001, words("Nobody?"));
-    let mut x = wa::message::ExtendedTextMessage::default();
-    let mut i = wa::ContextInfo::default();
-    i.mentioned_jid = vec!["999@lid".into()];
-    (x.text, x.context_info) = (Some("@999 you?".into()), Field::some(i));
-    let mut m = wa::Message::default();
-    m.extended_text_message = Field::some(x);
-    p.message(GROUP, ADA_HIDDEN, "N5", 1002, m);
-    let id: i64 = p.ask("SELECT id FROM message WHERE wid = 'N5'");
-    assert_eq!(p.hear("event"), format!("event\n0\n1\n{id}"));
+    p.message(GROUP, said("N4", ADA, 1001));
+    p.message(GROUP, New { mentions: true, ..said("N5", ADA, 1002) });
+    assert_eq!(p.hear("event"), format!("event\n0\n1\n{}\n0", p.ask::<i64>("SELECT id FROM message WHERE wid = 'N5'")));
     assert_eq!(p.ask::<i64>("SELECT mentioned FROM chat"), 1);
 
-    // A number that one has a chat with is found at once. One that isn't a number never is.
-    p.message(ADA, ADA, "A1", 1003, words("Hi"));
-    p.screen.say("find\n07700 900123\n234");
-    assert_eq!(p.hear("found"), format!("found\n2\n{}", p.ask::<i64>("SELECT id FROM chat WHERE NOT grp")));
-    p.screen.say("find\n12\n234");
-    assert_eq!(p.hear("found"), "found\n3\n0");
+    // Nobody hears from somebody who is blocked, not even in a group.
+    p.say(Net::Signal, Said::Chat(Box::new(Facts { key: "s:eve".into(), ..Facts::default() })));
+    p.until("SELECT count(*) FROM chat", 2);
+    p.screen.say(&format!("mark\n{}\nblock\n1", 2));
+    p.until("SELECT blocked FROM chat WHERE id = 2", 1);
+    p.message(GROUP, said("N6", "s:eve", 1003));
+    p.message("s:eve", said("E1", "s:eve", 1003));
+    assert_eq!(p.ask::<i64>("SELECT count(*) FROM message"), 3);
+
+    // Another member, one fewer, and a new group
+    while !matches!(p.job(Net::Signal), Job::Mark { what: Mark::Block, on: true, .. }) {}
+    p.screen.say("group-add\n1\n234\n07700 900123");
+    assert_eq!(p.job(Net::Signal), Job::Add { chat: GROUP.into(), number: ADA_NUMBER.into() });
+    p.screen.say(&format!("group-remove\n1\n{}", p.ask::<i64>("SELECT id FROM person WHERE key = 's:ada'")));
+    assert_eq!(p.job(Net::Signal), Job::Remove { chat: GROUP.into(), who: ADA.into() });
+    p.screen.say("group\n0\n234\nRowing\n07700 900123\n07700 900124");
+    let Ask::Group { name, numbers } = p.asked(Net::Signal, |a| matches!(a, Ask::Group { .. })) else { unreachable!() };
+    assert_eq!((name.as_str(), numbers.len()), ("Rowing", 2));
+    p.say(Net::Signal, Said::Chat(Box::new(Facts { key: "g:0c".into(), group: true, name: Some(name), ..Facts::default() })));
+    p.say(Net::Signal, Said::Found(Ok(Some("g:0c".into()))));
+    assert_eq!(p.hear("found"), "found\n2\n3\n0");
+
+    // A job that never works is given up. Without a network it waits.
+    p.screen.say("leave\n1");
+    for _ in 0..TRIES {
+        let Ask::Do(id, _) = p.asked(Net::Signal, |a| matches!(a, Ask::Do(..))) else { unreachable!() };
+        p.say(Net::Signal, Said::Did(id, false));
+        for o in [Online::Connecting, Online::Online] { p.say(Net::Signal, Said::Online(o)); }
+    }
+    p.until("SELECT count(*) FROM todo", 0);
+
+    // Telegram's missed call
+    p.joined(Net::Telegram);
+    p.say(Net::Telegram, Said::Chat(Box::new(Facts { key: T_GROUP.into(), group: true, ..Facts::default() })));
+    p.message(T_ADA, New { kind: Kind::Call, video: true, ..said("C1", T_ADA, 1004) });
+    p.hear(&format!("event\n2\n{}", p.ask::<i64>("SELECT id FROM chat WHERE key = 't:5'")));
 }
 
-/// The real one, which shows a code to anybody. Nobody takes it, so no account is part of this.
-/// cargo test real_flipchat -- --ignored --nocapture
 #[test]
-#[ignore = "needs the web"]
-fn the_real_flipchat_gives_a_code() {
-    let mut p = Phone::new("real");
-    p.screen.say("link\n\n234");
-    let end = std::time::Instant::now() + Duration::from_secs(40);
-    let code = loop {
-        assert!(std::time::Instant::now() < end, "No code came: {:?}", p.heard);
-        let Some((w, _)) = p.screen.hear(1000) else { continue };
-        if let Some(c) = w.strip_prefix("status\n2").and_then(|w| w.split('\n').nth(5)).filter(|c| !c.is_empty()) { break c.to_string(); }
-        p.heard.push(w);
-    };
-    println!("{} letters that start with {:?}", code.len(), &code[..2]);
-    assert!(code.split(',').count() >= 4);
-    p.screen.say("nolink");
-    p.hear("status\n1");
-    // Nothing of it stays.
-    std::thread::sleep(Duration::from_millis(1500));
-    assert!(!p.dir.join("session.db").exists());
+fn what_disappears() {
+    let mut p = Phone::new("vanish");
+    p.joined(Net::Signal);
+    p.message(ADA, New { vanish: 1, ..said("D1", ADA, 1000) });
+    p.screen.say("visible\n1\n1\n1");
+    p.screen.say("open\n1");
+    p.until("SELECT ends > 0 FROM message", 1);
+    p.until("SELECT count(*) FROM message", 0);
+    p.screen.say("vanish\n1\n3600");
+    while !matches!(p.job(Net::Signal), Job::Vanish { seconds: 3600, .. }) {}
+    p.screen.say("send\n1\n0\nsoon");
+    assert_eq!(p.out(Net::Signal).vanish, 3600);
 }

@@ -2,20 +2,17 @@
 name = "openflip-flipchat"
 version = "0.0.0"
 edition = "2024"
-license = "GPL-3.0-only"
+license = "AGPL-3.0-only"
 publish = false
-description = "Talks to FlipChat for OpenFlip's own screens"
+description = "Signal and Telegram for OpenFlip's own screens"
 
 [dependencies]
-whatsapp-rust = { version = "=0.9.0", default-features = false, features = ["sqlite-storage", "tokio-transport", "tokio-runtime", "ureq-client", "ring", "passkey"] }
-wacore = { version = "=0.9.0", default-features = false }
-wacore-binary = { version = "=0.9.0", default-features = false }
-waproto = { version = "=0.9.0", default-features = false }
-tokio = { version = "1", default-features = false, features = ["rt", "macros", "time", "net", "sync", "signal"] }
+tokio = { version = "1", default-features = false, features = ["rt", "macros", "time", "net", "sync", "signal", "process", "io-util"] }
 rusqlite = { version = "0.43", default-features = false, features = ["cache"] }
+serde = { version = "1", features = ["derive"] }
+serde_json = "1"
 libc = "0.2"
 log = "0.4"
-async-trait = "0.1"
 # Pictures
 jpeg-decoder = { version = "0.3", default-features = false }
 jpeg-encoder = { version = "0.7", default-features = false }

@@ -2,47 +2,56 @@
 // them be heard. The files stay in a folder that only this service can read. The
 // screens get small pictures as plain pixels in files, and large ones in memory.
 use super::*;
+use crate::net::Got;
 use crate::picture::{self, Picture, View};
-use crate::play::{self, Ask, Player, Recorder, Tell};
+use crate::play::{self, Ask as Tune, Player, Recorder, Tell};
 use crate::screen::Screen;
+use serde::{Deserialize, Serialize};
 use std::collections::VecDeque;
 use std::fs;
-use std::io::{Read, Write};
+use std::io::{Read, Seek, Write};
 use std::os::fd::OwnedFd;
-use wacore::download::{Downloadable, MediaType};
-use waproto::protobuf::MessageField;
-use flipchat_rust::download::{ClientDownloadError, DownloadLimits};
-use flipchat_rust::features::{MediaReuploadRequest, MediaRetryResult};
-use flipchat_rust::{MessageId, MessageRef, UploadOptions};
 
 pub enum Done {
-    /// With the message as it is now, if the file moved
-    Loaded(i64, Got, Option<Vec<u8>>),
     Small(i64, Option<(i64, i64)>),
     Opened(u64, Option<Arc<Picture>>),
     Drawn(u64, usize, usize, usize),
     Said(u64, Tell),
     Recorded(u64, Tell),
-    Picked(Option<Box<picture::Made>>),
+    Picked(u64, Option<Box<Picked>>),
 }
-#[derive(Clone, Copy, PartialEq, Debug)]
-pub enum Got { All, NoAnswer, Gone, NoRoom }
+
+/// What is about to be sent. A film stays in its file.
+pub enum Picked { Photo(picture::Made), Film { w: i64, h: i64, ms: i64, bytes: i64 } }
+
+/// What a network wants to know of a file that was made here. It's kept with the message.
+#[derive(Default, Serialize, Deserialize)]
+pub struct Made { pub size: (i64, i64), #[serde(default)] pub bars: Vec<u8> }
+impl Made {
+    pub fn from(words: &[u8]) -> Made { serde_json::from_slice(words).unwrap_or_default() }
+    fn words(&self) -> Vec<u8> { serde_json::to_vec(self).unwrap_or_default() }
+}
 
 const AT_ONCE: usize = 2;
 const BY_ITSELF: i64 = 3 << 20; // Larger ones wait for the owner
+const SMALLER: u64 = 1 << 20;   // A smaller picture of something
 const LARGEST: u64 = 2 << 30;
 const ROOM: u64 = 48 << 20;     // stays free on the phone
-const SMALL_ONES: usize = 200;  // of up to 42 KB each
-pub const PICKED: i64 = -1;     // A photo from the memory card that isn't sent yet
+const SMALL_ONES: usize = 400;  // of up to 42 KB each
+pub const PICKED: i64 = -1;     // FC_PICK, a photo or film that isn't sent yet
 
 #[derive(Default)]
 struct Audio { message: i64, paused: bool, recording: bool, recorded: bool, ms: i64, length: i64, level: u8 }
 
+/// A file to load, or only the smaller picture of it
+#[derive(Clone, Copy, PartialEq)]
+struct Wish { id: i64, asked: bool, small: bool }
+
 pub struct Media {
     dir: PathBuf, notes: mpsc::UnboundedSender<Note>,
     size: i64,
-    queue: VecDeque<(i64, bool)>,      // And whether the owner asked for it
-    coming: HashSet<i64>,
+    queue: VecDeque<Wish>,
+    coming: HashSet<(i64, bool)>,
     making: HashSet<i64>,              // small pictures
     then_play: i64,
     turn: u64,                         // Of players, recorders and views, so that an old one's words don't count
@@ -55,71 +64,14 @@ pub struct Media {
     drawing: bool, draw_again: bool,
     screen: Option<Arc<Screen>>, given: bool,
     shown: Option<(usize, usize, usize)>,
-    picked: Option<Box<picture::Made>>,
-    pub chip: fn(i32, i32) -> Option<Box<dyn play::Chip>>,
+    picked: Option<Box<Picked>>, pick_turn: u64,
+    pub chip: play::OpenChip,
 }
 
 fn free(dir: &Path) -> u64 {
     let Ok(path) = std::ffi::CString::new(dir.as_os_str().as_encoded_bytes()) else { return 0 };
     let mut s: libc::statvfs = unsafe { std::mem::zeroed() };
     if unsafe { libc::statvfs(path.as_ptr(), &mut s) } < 0 { 0 } else { s.f_bavail as u64 * s.f_frsize as u64 }
-}
-
-/// The part of a message that a file belongs to
-fn part(m: &wa::Message) -> Option<&dyn Downloadable> {
-    if let Some(p) = m.image_message.as_option() { return Some(p); }
-    if let Some(p) = m.video_message.as_option().or(m.ptv_message.as_option()) { return Some(p); }
-    if let Some(p) = m.audio_message.as_option() { return Some(p); }
-    if let Some(p) = m.document_message.as_option() { return Some(p); }
-    if let Some(p) = m.sticker_message.as_option() { return Some(p); }
-    None
-}
-/// Each kind of message has the same fields for its file, but shares no type for them.
-macro_rules! each { ($m:expr, $p:ident => $what:block) => {
-    if let Some($p) = $m.image_message.as_option_mut() $what
-    else if let Some($p) = $m.video_message.as_option_mut() $what
-    else if let Some($p) = $m.ptv_message.as_option_mut() $what
-    else if let Some($p) = $m.audio_message.as_option_mut() $what
-    else if let Some($p) = $m.document_message.as_option_mut() $what
-    else if let Some($p) = $m.sticker_message.as_option_mut() $what
-} }
-/// A tiny picture that came inside the message
-fn preview(m: &wa::Message) -> Option<Vec<u8>> {
-    m.image_message.as_option().and_then(|p| p.jpeg_thumbnail.clone())
-        .or_else(|| m.video_message.as_option().or(m.ptv_message.as_option()).and_then(|p| p.jpeg_thumbnail.clone()))
-        .or_else(|| m.sticker_message.as_option().and_then(|p| p.png_thumbnail.clone())).filter(|p| !p.is_empty())
-}
-
-async fn load(client: &Client, path: &Path, m: &wa::Message, limit: u64) -> Got {
-    let part_path = path.with_extension("part");
-    let Ok(file) = fs::File::create(&part_path) else { return Got::NoRoom };
-    let Some(part) = part(m) else { return Got::Gone };
-    let got = match client.download_to_writer(part, file, DownloadLimits::new(limit + 1024, limit)).await {
-        Ok(_) => if fs::rename(&part_path, path).is_ok() { Got::All } else { Got::NoRoom },
-        Err(e) => {
-            log::warn!("A file didn't come: {e}");
-            let why = if let ClientDownloadError::WriterCleanup { failure, .. } = &e { failure } else { &e };
-            match why {
-                ClientDownloadError::ReferenceRejected(_) | ClientDownloadError::NoHostsAfterRefresh(_) | ClientDownloadError::Preparation(_) => Got::Gone,
-                ClientDownloadError::WriterIo(_) => Got::NoRoom,
-                _ => Got::NoAnswer,
-            }
-        }
-    };
-    let _ = fs::remove_file(part_path);
-    got
-}
-
-/// FlipChat forgets files after a few weeks. The phone that has them can send them once more.
-async fn again(client: &Client, m: &wa::Message, at: &Ref) -> Option<wa::Message> {
-    let key: [u8; 32] = part(m)?.media_key()?.try_into().ok()?;
-    let (chat, sender) = (at.chat.parse::<Jid>().ok()?, at.sender.parse::<Jid>().ok());
-    let target = MessageRef::new(&chat, MessageId::new(&at.id).ok()?, if at.mine { None } else { sender.as_ref() }, at.mine).ok()?;
-    let request = MediaReuploadRequest { target, media_key: &key };
-    match tokio::time::timeout(Duration::from_secs(60), client.media_reupload().request(&request)).await {
-        Ok(Ok(MediaRetryResult::Success { direct_path, .. })) => { let mut m = m.clone(); each!(m, p => { p.direct_path = Some(direct_path); p.url = None; }); Some(m) }
-        _ => None,
-    }
 }
 
 /// Written beside its place first, so that the screens never see half of it
@@ -146,11 +98,14 @@ impl Media {
         }
         Media { dir: dir.into(), notes, size, queue: VecDeque::new(), coming: HashSet::new(), making: HashSet::new(), then_play: 0, turn: 0, player: None, recorder: None,
                 voice: None, audio: Audio::default(), told: true, view: None, view_turn: 0, open: None, drawing: false, draw_again: false, screen: None, given: false,
-                shown: None, picked: None, chip: play::venus }
+                shown: None, picked: None, pick_turn: 0, chip: play::venus }
     }
     pub fn file(&self, id: i64) -> PathBuf { self.dir.join("files").join(id.to_string()) }
     fn small(&self, id: i64) -> PathBuf { self.dir.join("small").join(id.to_string()) }
+    /// The smaller picture that a network had beside the large one
+    fn smaller(&self, id: i64) -> PathBuf { self.small(id).with_extension("got") }
     fn voice_file(&self) -> PathBuf { self.dir.join("files").join("voice.part") }
+    fn picked_file(&self) -> PathBuf { self.dir.join("files").join("picked.part") }
     pub fn size(&self) -> i64 { self.size }
     pub fn busy(&self) -> bool { !self.coming.is_empty() || !self.queue.is_empty() }
 
@@ -166,8 +121,9 @@ impl Media {
         self.drop_voice();
         self.close();
         self.given = false;
-        self.picked = None;
+        self.drop_picked();
     }
+    fn drop_picked(&mut self) { self.picked = None; self.pick_turn += 1; let _ = fs::remove_file(self.picked_file()); }
     fn drop_voice(&mut self) {
         self.recorder = None;
         self.voice = None;
@@ -184,9 +140,9 @@ impl Media {
 
     pub fn drop(&mut self, id: i64) {
         if self.audio.message == id && id != 0 { self.stop_player(); }
-        self.queue.retain(|q| q.0 != id);
+        self.queue.retain(|q| q.id != id);
         if let Ok(m) = fs::metadata(self.file(id)) && fs::remove_file(self.file(id)).is_ok() { self.size -= m.len() as i64; }
-        let _ = fs::remove_file(self.small(id));
+        for p in [self.small(id), self.smaller(id)] { let _ = fs::remove_file(p); }
     }
     pub fn copy(&mut self, from: i64, to: i64) -> bool {
         let _ = fs::hard_link(self.small(from), self.small(to));
@@ -203,14 +159,6 @@ impl Media {
             if but.contains(&id) || fs::remove_file(f.path()).is_err() { self.size += f.metadata().map_or(0, |m| m.len() as i64); }
         }
     }
-    pub fn wipe(&mut self) {
-        self.stop_all();
-        self.queue.clear();
-        self.coming.clear();
-        for d in ["files", "small"] { let d = self.dir.join(d); let _ = fs::remove_dir_all(&d); let _ = fs::create_dir_all(&d); }
-        self.size = 0;
-    }
-
     /// What the screens have to hear about by now
     pub fn tick(&mut self, shell: &mut Shell) {
         if !self.told { self.say_audio(shell); }
@@ -290,59 +238,70 @@ impl Media {
 
 impl App {
     /// A new message's file, or one that comes into view
-    pub(super) fn load(&mut self, id: i64, kind: Kind, bytes: i64, muted: i64) {
+    pub(super) fn load(&mut self, id: i64, kind: Kind, bytes: i64, muted: bool) {
         let all = match self.choice(LOAD) { 0 => true, 1 => self.wifi, _ => false };
-        if all && muted == 0 && bytes <= BY_ITSELF && matches!(kind, Kind::Photo | Kind::Sticker | Kind::Voice) { self.ask(id, false); }
+        let Ok(Some(m)) = self.store.message(id) else { return };
+        if m.once || m.file != File::NotHere as i64 { return; }
+        if m.small && self.choice(LOAD) < 2 && !self.media.smaller(id).exists() { self.wish(Wish { id, asked: false, small: true }); }
+        // Where there's a smaller picture, the large one waits until somebody looks at it.
+        let wanted = matches!(kind, Kind::Voice | Kind::Gif) || (!m.small && matches!(kind, Kind::Photo | Kind::Sticker));
+        if all && !muted && bytes <= BY_ITSELF && wanted { self.wish(Wish { id, asked: false, small: false }); }
     }
-    fn ask(&mut self, id: i64, asked: bool) {
+    pub(super) fn ask(&mut self, id: i64, asked: bool) { self.wish(Wish { id, asked, small: false }); }
+    fn wish(&mut self, w: Wish) {
         let q = &mut self.media.queue;
-        if self.media.coming.contains(&id) { return; }
-        q.retain(|e| e.0 != id);
+        if self.media.coming.contains(&(w.id, w.small)) { return; }
+        q.retain(|e| (e.id, e.small) != (w.id, w.small));
         // What the owner asks for comes before the rest.
-        if asked { q.push_front((id, true)); } else { q.push_back((id, false)); }
+        if w.asked { q.push_front(w); } else { q.push_back(w); }
     }
 
     pub(super) fn loads(&mut self) -> Db<()> {
-        let Some(client) = self.client().cloned() else { return Ok(()) };
-        while self.media.coming.len() < AT_ONCE && let Some((id, asked)) = self.media.queue.pop_front() {
-            let Some(m) = self.store.message(id)?.filter(|m| m.kind.has_file() && m.file != File::Here as i64) else { continue };
-            let Ok(message) = codec::message_decode(&m.proto) else { continue };
-            let bytes = part(&message).and_then(|p| p.file_length()).unwrap_or(0);
+        let mut later = VecDeque::new();
+        while self.media.coming.len() < AT_ONCE && let Some(w) = self.media.queue.pop_front() {
+            let Some(m) = self.store.message(w.id)?.filter(|m| m.kind.has_file() && (w.small || m.file != File::Here as i64)) else { continue };
+            let net = Net::of(&m.key);
+            if !self.account(net).ready() { if self.account(net).link == Link::In { later.push_back(w); } continue; }
             let room = free(&self.dir).saturating_sub(ROOM);
-            if bytes > room || (!asked && bytes > BY_ITSELF as u64) { if asked { self.trouble = Trouble::NoRoom; self.status(); } continue; }
-            self.media.coming.insert(id);
-            self.store.file(id, File::Coming)?;
-            let limit = if asked { LARGEST.min(room) } else { (BY_ITSELF as u64).min(room) };
-            let (client, notes, path, at) = (client.clone(), self.notes.clone(), self.media.file(id), self.at(&m));
-            tokio::spawn(async move {
-                let (mut got, mut moved) = (load(&client, &path, &message, limit).await, None);
-                if got == Got::Gone && let Some(m) = again(&client, &message, &at).await {
-                    got = load(&client, &path, &m, limit).await;
-                    moved = Some(codec::message_to_vec(&m));
-                }
-                let _ = notes.send(Note::Media(Done::Loaded(id, got, moved)));
-            });
+            if m.bytes as u64 > room && !w.small || room == 0 { if w.asked { self.out_of_room(); } continue; }
+            self.media.coming.insert((w.id, w.small));
+            if !w.small { self.store.file(w.id, File::Coming)?; }
+            let most = if w.small { SMALLER } else if w.asked { LARGEST } else { BY_ITSELF as u64 }.min(room);
+            let to = self.part(w.id, w.small);
+            self.account(net).ask(Ask::Fetch { id: w.id, at: self.at(&m), source: m.source, small: w.small, to, most });
         }
+        while let Some(w) = later.pop_back() { self.media.queue.push_front(w); }
+        Ok(())
+    }
+    fn part(&self, id: i64, small: bool) -> PathBuf { self.media.file(id).with_extension(if small { "small" } else { "part" }) }
+
+    /// A network has written the file, or can't.
+    pub(super) fn loaded(&mut self, id: i64, small: bool, got: Got) -> Db<()> {
+        let part = self.part(id, small);
+        let m = self.store.message(id)?;
+        // The message or the whole account can be gone by now.
+        let Some(m) = m.filter(|_| self.media.coming.remove(&(id, small))) else { let _ = fs::remove_file(part); return Ok(()) };
+        let got = if got == Got::All && fs::rename(&part, if small { self.media.smaller(id) } else { self.media.file(id) }).is_err() { Got::NoRoom } else { got };
+        let _ = fs::remove_file(&part);
+        if got == Got::NoRoom { self.full = true; }
+        if small { if got == Got::All { self.small(id)?; if self.media.view.is_some_and(|v| v.0 == id) && m.file != File::Here as i64 { self.open_little(&m); } } return Ok(()); }
+        self.store.file(id, match got { Got::All => File::Here, Got::Gone => File::Lost, _ => File::NotHere })?;
+        for copy in self.store.copies(id)? {
+            self.store.origin(copy, "")?;
+            if got == Got::All && self.media.copy(id, copy) { self.store.file(copy, File::Here)?; self.account_mut(Net::of(&self.store.message(copy)?.map(|m| m.key).unwrap_or_default())).again = Instant::now(); } else { self.failed(copy)?; }
+        }
+        if got == Got::All {
+            self.media.size += fs::metadata(self.media.file(id)).map_or(0, |m| m.len() as i64);
+            if m.kind.seen() && !m.once { self.small(id)?; }
+            if self.media.view.is_some_and(|v| v.0 == id) && !m.kind.moves() { self.open_picture(id)?; }
+            if self.media.then_play == id { self.media.then_play = 0; self.play(id)?; }
+        }
+        self.status();
         Ok(())
     }
 
     pub(super) fn media_done(&mut self, done: Done) -> Db<()> {
         match done {
-            Done::Loaded(id, got, moved) => {
-                // The message or the whole account can be gone by now.
-                if !self.media.coming.remove(&id) { let _ = fs::remove_file(self.media.file(id)); return Ok(()); }
-                let Some(m) = self.store.message(id)? else { let _ = fs::remove_file(self.media.file(id)); return Ok(()) };
-                self.store.file(id, match got { Got::All => File::Here, Got::Gone => File::Lost, _ => File::NotHere })?;
-                if got == Got::NoRoom { self.trouble = Trouble::NoRoom; }
-                if got == Got::All {
-                    self.media.size += fs::metadata(self.media.file(id)).map_or(0, |m| m.len() as i64);
-                    if let Some(proto) = moved { self.store.proto(id, &proto)?; }
-                    if matches!(m.kind, Kind::Photo | Kind::Sticker) { self.small(id)?; }
-                    if self.media.view.is_some_and(|v| v.0 == id) && m.kind != Kind::Video { self.open_picture(id)?; }
-                    if self.media.then_play == id { self.media.then_play = 0; self.play(id)?; }
-                }
-                self.status();
-            }
             Done::Small(id, shape) => {
                 self.media.making.remove(&id);
                 if let Some((w, h)) = shape {
@@ -356,11 +315,11 @@ impl App {
                     None => self.shell.say("shown\n0\n0\n0"),
                 }
             },
-            Done::Picked(made) => {
-                self.shell.say(&format!("picked\n{}", made.is_some() as u8));
+            Done::Picked(turn, made) => if turn == self.media.pick_turn {
+                self.shell.say(&format!("picked\n{}\n{}", made.is_some() as u8, matches!(made.as_deref(), Some(Picked::Film { .. })) as u8));
                 self.media.picked = made;
                 if self.media.view.is_some_and(|v| v.0 == PICKED) { self.open_picture(PICKED)?; }
-            }
+            } else if matches!(made.as_deref(), Some(Picked::Film { .. })) { let _ = fs::remove_file(self.media.picked_file()); },
             light => self.media.said(light),
         }
         Ok(())
@@ -368,18 +327,31 @@ impl App {
 
     /// The small picture that stands in the chat
     fn small(&mut self, id: i64) -> Db<()> {
-        let Some(m) = self.store.message(id)?.filter(|m| matches!(m.kind, Kind::Photo | Kind::Sticker | Kind::Video)) else { return Ok(()) };
+        let Some(m) = self.store.message(id)?.filter(|m| m.kind.seen() && !m.once) else { return Ok(()) };
         if !self.media.making.insert(id) { return Ok(()); }
-        let whole = (m.file == File::Here as i64 && m.kind != Kind::Video).then(|| self.media.file(id));
-        let (path, dir, notes, want) = (self.media.small(id), self.dir.join("small"), self.notes.clone(), (m.width, m.height));
+        let here = m.file == File::Here as i64;
+        let smaller = self.media.smaller(id);
+        if !here && m.small && !smaller.exists() && self.choice(LOAD) < 2 { self.wish(Wish { id, asked: false, small: true }); }
+        let whole = here.then(|| self.media.file(id));
+        let (path, dir, notes, want, chip) = (self.media.small(id), self.dir.join("small"), self.notes.clone(), (m.width, m.height), self.media.chip);
         tokio::task::spawn_blocking(move || {
             let limits = (read::SMALL.0 as u16, read::SMALL.1 as u16);
-            let open = |data: Vec<u8>| picture::read(&data, Some(limits));
-            let inside = || codec::message_decode(&m.proto).ok().and_then(|m| preview(&m)).and_then(open);
-            let shape = whole.as_ref().and_then(|p| fs::read(p).ok()).and_then(open).map(|p| (p, true)).or_else(|| inside().map(|p| (p, false))).and_then(|(p, real)| {
+            let open = |p: &Path| fs::read(p).ok().and_then(|data| picture::read(&data, Some(limits)));
+            let sticker = m.kind == Kind::Sticker;
+            let still = || {
+                let film = whole.as_ref().filter(|_| m.kind.moves())?;
+                let (w, h, _) = play::measure(film)?;
+                let (w, h) = read::fit(w as i64, h as i64);
+                write_small(&path, play::stills(film, w as usize, h as usize, 1, 0, chip).first()?).then_some((w, h))
+            };
+            let real = whole.as_deref().filter(|_| !m.kind.moves()).and_then(open).or_else(|| open(&smaller));
+            let shape = real.map(|p| (p, true)).or_else(|| if m.kind.moves() && whole.is_some() { None } else { picture::preview(&m.preview).map(|p| (p, false)) }).and_then(|(p, real)| {
                 // The message says how large the picture is, but only the picture knows.
-                let (w, h) = if real || want.0 == 0 { picture::shape(&p, m.kind == Kind::Sticker) } else { want };
+                let (w, h) = if (real && !m.kind.moves()) || want.0 == 0 { picture::shape(&p, sticker) } else { want };
                 write_small(&path, &p.small(w as usize, h as usize)).then_some((w, h))
+            }).or_else(still).or_else(|| {
+                let (p, (w, h)) = (picture::preview(&m.preview)?, want);
+                (w > 0 && write_small(&path, &p.small(w as usize, h as usize))).then_some((w, h))
             });
             prune(&dir);
             let _ = notes.send(Note::Media(Done::Small(id, shape)));
@@ -387,24 +359,32 @@ impl App {
         Ok(())
     }
 
+    /// Something to look at until the large one comes
+    fn open_little(&mut self, m: &Message) {
+        let data = fs::read(self.media.smaller(m.id)).ok().and_then(|d| picture::read(&d, None)).or_else(|| picture::preview(&m.preview));
+        if let Some(p) = data { self.media.open = Some((m.id, false, Arc::new(p))); self.media.draw(); }
+    }
+
     fn open_picture(&mut self, id: i64) -> Db<()> {
         let (notes, turn) = (self.notes.clone(), self.media.view_turn);
         // All that the largest zoom can show. A photo from a good camera has ten times as much.
         let most = Some((960, 1280));
         if id == PICKED {
-            let Some(jpeg) = self.media.picked.as_ref().map(|p| p.jpeg.clone()) else { return Ok(()) };
-            tokio::task::spawn_blocking(move || notes.send(Note::Media(Done::Opened(turn, picture::read(&jpeg, most).map(Arc::new)))));
+            match self.media.picked.as_deref() {
+                Some(Picked::Photo(p)) => {
+                    let jpeg = p.jpeg.clone();
+                    tokio::task::spawn_blocking(move || notes.send(Note::Media(Done::Opened(turn, picture::read(&jpeg, most).map(Arc::new)))));
+                }
+                // It plays at once, so that one sees what is sent.
+                Some(Picked::Film { ms, .. }) => { let (ms, path) = (*ms, self.media.picked_file()); self.media.audio.length = ms; self.media.start_player(PICKED, path, 0, true); }
+                None => {}
+            }
             return Ok(());
         }
         let Some(m) = self.store.message(id)? else { return Ok(()) };
-        let here = m.file == File::Here as i64 && m.kind != Kind::Video;
-        if !here {
-            // Something to look at until it comes
-            if let Some(p) = codec::message_decode(&m.proto).ok().and_then(|m| preview(&m)).and_then(|p| picture::read(&p, None)) {
-                self.media.open = Some((id, false, Arc::new(p)));
-                self.media.draw();
-            }
-            self.ask(id, true);
+        if m.file != File::Here as i64 || m.kind.moves() {
+            self.open_little(&m);
+            if m.file != File::Here as i64 && m.file != File::Lost as i64 { self.ask(id, true); }
             return Ok(());
         }
         let path = self.media.file(id);
@@ -412,29 +392,41 @@ impl App {
         Ok(())
     }
 
+    /// The one look at something is over when it's closed.
+    pub(super) fn looked(&mut self) -> Db<()> {
+        let Some((id, _)) = self.media.view.filter(|v| v.0 > 0) else { return Ok(()) };
+        let Some(m) = self.store.message(id)?.filter(|m| m.once && m.file == File::Here as i64 && !m.sender.is_empty()) else { return Ok(()) };
+        self.media.drop(id);
+        self.store.seen_once(id)?;
+        let visible = self.choice(RECEIPTS) != 0;
+        self.todo(Job::Heard { target: self.at(&m), visible })
+    }
+
     fn show(&mut self, id: i64, view: View) -> Db<()> {
-        if id == 0 || view.width == 0 || view.height == 0 || view.width * view.height > crate::screen::PIXELS { self.media.close(); return Ok(()); }
         let same = self.media.view.is_some_and(|v| v.0 == id);
+        if !same { self.looked()?; }
+        if id == 0 || view.width == 0 || view.height == 0 || view.width * view.height > crate::screen::PIXELS { self.media.close(); return Ok(()); }
         if !same { self.media.close(); }
         self.media.view = Some((id, view));
-        if let Some((_, p)) = self.media.player.as_ref().filter(|p| p.1.film && self.media.audio.message == id) { p.ask(Ask::View(Some(view))); return Ok(()); }
+        if let Some((_, p)) = self.media.player.as_ref().filter(|p| p.1.film && self.media.audio.message == id) { p.ask(Tune::View(Some(view))); return Ok(()); }
         if same && self.media.open.is_some() { self.media.draw(); } else { self.open_picture(id)?; }
         Ok(())
     }
 
     fn play(&mut self, id: i64) -> Db<()> {
         if self.media.audio.recording { return Ok(()); }
-        if let Some((_, p)) = &self.media.player && self.media.audio.message == id { p.ask(Ask::Pause(!self.media.audio.paused)); return Ok(()); }
+        if let Some((_, p)) = &self.media.player && self.media.audio.message == id { p.ask(Tune::Pause(!self.media.audio.paused)); return Ok(()); }
         self.media.stop_player();
         if id == 0 {
             if self.media.voice.is_some() { let path = self.media.voice_file(); self.media.start_player(0, path, 0, false); }
             return Ok(());
         }
-        let Some(m) = self.store.message(id)?.filter(|m| matches!(m.kind, Kind::Voice | Kind::Sound | Kind::Video)) else { return Ok(()) };
+        if id == PICKED { return self.open_picture(PICKED); }
+        let Some(m) = self.store.message(id)?.filter(|m| matches!(m.kind, Kind::Voice | Kind::Sound | Kind::Video | Kind::Gif)) else { return Ok(()) };
         if m.file != File::Here as i64 { self.media.then_play = id; self.ask(id, true); return Ok(()); }
         let path = self.media.file(id);
         self.media.audio.length = m.seconds * 1000;
-        self.media.start_player(id, path, 0, m.kind == Kind::Video);
+        self.media.start_player(id, path, 0, m.kind.moves());
         if m.kind == Kind::Voice && !m.sender.is_empty() && self.store.heard(id)? {
             let visible = self.choice(RECEIPTS) != 0;
             self.todo(Job::Heard { target: self.at(&m), visible })?;
@@ -442,89 +434,72 @@ impl App {
         Ok(())
     }
 
-    /// A photo from the memory card, which the shell opened for it
-    pub(super) fn pick(&mut self, file: Option<OwnedFd>) {
-        let (notes, file) = (self.notes.clone(), file.map(fs::File::from));
-        self.media.picked = None;
+    /// A photo or film from the phone, which the shell opened for it
+    fn pick(&mut self, file: Option<OwnedFd>) {
+        self.media.drop_picked();
+        let (notes, file, turn, to) = (self.notes.clone(), file.map(fs::File::from), self.media.pick_turn, self.media.picked_file());
+        let room = free(&self.dir).saturating_sub(ROOM);
         tokio::task::spawn_blocking(move || {
-            let mut data = vec![];
-            let whole = file.is_some_and(|f| f.take(40 << 20).read_to_end(&mut data).is_ok());
-            let _ = notes.send(Note::Media(Done::Picked(if whole { picture::to_send(&data).map(Box::new) } else { None })));
+            let look = || {
+                let mut file = file?;
+                let mut start = [0; 12];
+                file.read_exact(&mut start).ok()?;
+                file.rewind().ok()?;
+                if &start[4..8] != b"ftyp" {
+                    let mut data = vec![];
+                    file.take(40 << 20).read_to_end(&mut data).ok()?;
+                    return picture::to_send(&data).map(Picked::Photo);
+                }
+                if file.metadata().ok()?.len() > room { return None; }
+                let bytes = std::io::copy(&mut file, &mut fs::File::create(&to).ok()?).ok()? as i64;
+                let (w, h, ms) = play::measure(&to)?;
+                Some(Picked::Film { w: w as i64, h: h as i64, ms, bytes })
+            };
+            let _ = notes.send(Note::Media(Done::Picked(turn, look().map(Box::new))));
         });
     }
 
-    pub(super) fn photo(&mut self, chat: i64, caption: &str) -> Db<()> {
-        let Some(made) = self.media.picked.take() else { return Ok(()) };
-        let mut p = wa::message::ImageMessage::default();
-        p.mimetype = Some("image/jpeg".into());
-        (p.width, p.height, p.file_length) = (Some(made.w as u32), Some(made.h as u32), Some(made.jpeg.len() as u64));
-        if !caption.trim().is_empty() { p.caption = Some(caption.trim().into()); }
-        p.jpeg_thumbnail = Some(made.preview.clone());
-        let mut m = wa::Message::default();
-        m.image_message = MessageField::some(p);
-        self.send_file(chat, m, |path| fs::write(path, &made.jpeg).is_ok())
+    fn send_picked(&mut self, chat: i64, answers: i64, caption: &str) -> Db<()> {
+        let Some(picked) = self.media.picked.take() else { return Ok(()) };
+        self.media.stop_player();
+        let text = read::words(caption.trim_start());
+        match *picked {
+            Picked::Photo(p) => {
+                let size = (p.w as i64, p.h as i64);
+                let n = New { kind: Kind::Photo, text, bytes: p.jpeg.len() as i64, size: read::fit(size.0, size.1), preview: p.preview, source: Made { size, bars: vec![] }.words(), ..New::default() };
+                self.send_file(chat, answers, n, |path| fs::write(path, &p.jpeg).is_ok())
+            }
+            Picked::Film { w, h, ms, bytes } => {
+                let n = New { kind: Kind::Video, text, bytes, seconds: (ms + 500) / 1000, size: read::fit(w, h), source: Made { size: (w, h), bars: vec![] }.words(), ..New::default() };
+                let from = self.media.picked_file();
+                self.send_file(chat, answers, n, |path| fs::rename(&from, path).is_ok())
+            }
+        }
     }
 
-    pub(super) fn voice(&mut self, chat: i64) -> Db<()> {
+    fn send_voice(&mut self, chat: i64) -> Db<()> {
         let Some((ms, bars)) = self.media.voice.take() else { return Ok(()) };
         self.media.stop_player();
         let from = self.media.voice_file();
-        let mut a = wa::message::AudioMessage::default();
-        a.mimetype = Some("audio/ogg; codecs=opus".into());
-        (a.ptt, a.seconds, a.waveform) = (Some(true), Some(((ms + 500) / 1000).max(1) as u32), Some(bars));
-        a.file_length = fs::metadata(&from).ok().map(|m| m.len());
-        let mut m = wa::Message::default();
-        m.audio_message = MessageField::some(a);
-        let done = self.send_file(chat, m, |path| fs::rename(&from, path).is_ok());
+        let bytes = fs::metadata(&from).map_or(0, |m| m.len() as i64);
+        let n = New { kind: Kind::Voice, seconds: ((ms + 500) / 1000).max(1), bytes, source: Made { size: (0, 1), bars }.words(), ..New::default() };
+        let done = self.send_file(chat, 0, n, |path| fs::rename(&from, path).is_ok());
         self.media.drop_voice();
         done
     }
 
-    fn send_file(&mut self, chat: i64, m: wa::Message, place: impl FnOnce(&Path) -> bool) -> Db<()> {
-        let Some(n) = read::read(&m) else { return Ok(()) };
-        let kind = n.kind;
-        let Some(id) = self.put(chat, n, 0)? else { return Ok(()) };
+    fn send_file(&mut self, chat: i64, answers: i64, n: New, place: impl FnOnce(&Path) -> bool) -> Db<()> {
+        let seen = n.kind.seen();
+        let Some(id) = self.put(chat, n, answers)? else { return Ok(()) };
         let path = self.media.file(id);
-        if !place(&path) { self.store.delete(id)?; self.trouble = Trouble::NoRoom; self.status(); return Ok(()); }
+        if !place(&path) { self.store.delete(id)?; self.out_of_room(); return Ok(()); }
         self.media.size += fs::metadata(&path).map_or(0, |m| m.len() as i64);
         self.store.file(id, File::Here)?;
-        if kind == Kind::Photo { self.small(id)?; }
+        if seen { self.small(id)?; }
         Ok(())
     }
 
-    /// Whether FlipChat has the file, so that the message can go
-    pub(super) fn has_address(&self, m: &Message) -> bool {
-        codec::message_decode(&m.proto).ok().is_some_and(|m| part(&m).is_some_and(|p| p.media_key().is_some_and(|k| k.len() == 32)))
-    }
-
-    pub(super) fn upload(&self, client: &Arc<Client>, m: &Message) {
-        let (client, notes, path, id, proto) = (client.clone(), self.notes.clone(), self.media.file(m.id), m.id, m.proto.clone());
-        tokio::spawn(async move {
-            let send = async {
-                let mut m = codec::message_decode(&proto).map_err(|e| e.to_string())?;
-                let kind = part(&m).map(|p| p.app_info()).unwrap_or(MediaType::Document);
-                let data = tokio::task::spawn_blocking(move || fs::read(path)).await.map_err(|e| e.to_string())?.map_err(|e| e.to_string())?;
-                let up = client.upload(data, kind, UploadOptions::default()).await.map_err(|e| e.to_string())?;
-                each!(m, p => {
-                    (p.url, p.direct_path) = (Some(up.url), Some(up.direct_path));
-                    (p.media_key, p.file_enc_sha256, p.file_sha256) = (Some(up.media_key.to_vec()), Some(up.file_enc_sha256.to_vec()), Some(up.file_sha256.to_vec()));
-                    (p.file_length, p.media_key_timestamp) = (Some(up.file_length), Some(up.media_key_timestamp));
-                });
-                if let Some(a) = m.audio_message.as_option_mut() { a.streaming_sidecar = up.streaming_sidecar; }
-                Ok(codec::message_to_vec(&m))
-            };
-            let _ = notes.send(Note::Uploaded(id, send.await));
-        });
-    }
-    pub(super) fn uploaded(&mut self, id: i64, result: Result<Vec<u8>, String>) -> Db<()> {
-        self.uploading.remove(&id);
-        match result {
-            Ok(proto) => { self.again = Instant::now(); self.store.proto(id, &proto) }
-            Err(e) => { log::warn!("A file didn't go: {e}"); if self.online == Online::Online { self.failed(id) } else { Ok(()) } }
-        }
-    }
-
-    pub(super) fn media_command(&mut self, word: &str, rest: &str) -> Db<()> {
+    pub(super) fn media_command(&mut self, word: &str, rest: &str, file: Option<OwnedFd>) -> Db<()> {
         let n = |i: usize| rest.split('\n').nth(i).and_then(|s| s.parse::<i64>().ok()).unwrap_or(0);
         let u = |i: usize| n(i).clamp(0, 4096) as usize;
         match word {
@@ -532,8 +507,11 @@ impl App {
             "fetch" => self.ask(n(0), true),
             "show" => self.show(n(0), View { width: u(1), height: u(2), zoom: u(3).clamp(1, 8), x: u(4).min(100), y: u(5).min(100), turned: n(6) != 0 })?,
             "play" => self.play(n(0))?,
-            "seek" => if let Some((_, p)) = &self.media.player { p.ask(Ask::From(n(0))); self.media.audio.ms = n(0).max(0); },
+            "seek" => if let Some((_, p)) = &self.media.player { p.ask(Tune::From(n(0))); self.media.audio.ms = n(0).max(0); },
             "play-stop" => { self.media.then_play = 0; self.media.stop_player(); }
+            "pick" => self.pick(file),
+            "picked" => self.send_picked(n(0), n(1), rest.splitn(3, '\n').nth(2).unwrap_or(""))?,
+            "voice" => self.send_voice(n(0))?,
             "record" => {
                 self.media.stop_player();
                 self.media.drop_voice();

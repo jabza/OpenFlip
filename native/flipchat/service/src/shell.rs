@@ -165,7 +165,7 @@ pub mod tests {
 
     #[tokio::test]
     async fn packets_come_whole_and_a_new_shell_takes_over() {
-        let path = std::env::temp_dir().join(format!("openflip-wa-shell-{}", std::process::id()));
+        let path = std::env::temp_dir().join(format!("openflip-fc-shell-{}", std::process::id()));
         let mut shell = Shell::open(Some(&path)).unwrap();
         let screen = Screen::open(&path);
         assert!(matches!(shell.next().await, Heard::Came));

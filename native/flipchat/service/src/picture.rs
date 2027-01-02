@@ -67,6 +67,41 @@ fn png(data: &[u8]) -> Option<Picture> {
     Some(Picture { w: f.width as usize, h: f.height as usize, n, data })
 }
 
+/// A few waves of colour in a line of letters, as Signal sends them ahead of a picture.
+/// From the description at blurha.sh.
+pub fn blurhash(words: &str) -> Option<Picture> {
+    const LETTERS: &[u8] = b"0123456789ABCDEFGHIJKLMNOPQRSTUVWXYZabcdefghijklmnopqrstuvwxyz#$%*+,-.:;=?@[]^_{|}~";
+    let value = |from: usize, n: usize| words.as_bytes().get(from..from + n)?.iter().try_fold(0u32, |v, c| Some(v * 83 + LETTERS.iter().position(|l| l == c)? as u32));
+    let size = value(0, 1)?;
+    let (across, down) = (size as usize % 9 + 1, size as usize / 9 + 1);
+    if words.len() != 4 + 2 * across * down { return None; }
+    let most = (value(1, 1)? + 1) as f32 / 166.0;
+    let light = |v: u32| { let v = v as f32 / 255.0; if v <= 0.04045 { v / 12.92 } else { ((v + 0.055) / 1.055).powf(2.4) } };
+    let first = value(2, 4)?;
+    let mut waves = vec![[light(first >> 16), light(first >> 8 & 255), light(first & 255)]];
+    for i in 1..across * down {
+        let v = value(4 + i * 2, 2)?;
+        waves.push([v / 361, v / 19 % 19, v % 19].map(|q| { let f = (q as f32 - 9.0) / 9.0; f.abs() * f * most }));
+    }
+    let (w, h) = (32, 24);
+    let mut data = Vec::with_capacity(w * h * 3);
+    for y in 0..h { for x in 0..w {
+        let mut sum = [0f32; 3];
+        for (i, wave) in waves.iter().enumerate() {
+            let turn = |n: usize, at: usize, all: usize| (std::f32::consts::PI * n as f32 * at as f32 / all as f32).cos();
+            let share = turn(i % across, x, w) * turn(i / across, y, h);
+            for k in 0..3 { sum[k] += wave[k] * share; }
+        }
+        data.extend(sum.map(|v| { let v = v.clamp(0.0, 1.0); ((if v <= 0.0031308 { v * 12.92 } else { 1.055 * v.powf(1.0 / 2.4) - 0.055 }) * 255.0 + 0.5) as u8 }));
+    } }
+    Some(Picture { w, h, n: 3, data })
+}
+
+/// What came inside a message, for the time until its picture is there
+pub fn preview(data: &[u8]) -> Option<Picture> {
+    match data.strip_prefix(b"blurhash:") { Some(words) => blurhash(std::str::from_utf8(words).ok()?), None => read(data, None) }
+}
+
 /// Where the picture goes. Turned, its top is at the right edge of the screen,
 /// as films are in the browser.
 #[derive(Clone, Copy, Debug, PartialEq)]
@@ -143,7 +178,7 @@ fn colour(sum: [u32; 4], all: u32, holes: bool, x: usize, y: usize) -> u16 {
 
 pub struct Made { pub jpeg: Vec<u8>, pub preview: Vec<u8>, pub w: usize, pub h: usize }
 
-/// A photo of the owner's, in the size that FlipChat sends them, and the blurred
+/// A photo of the owner's, in the size that the others get it, and the blurred
 /// little one that the others see while it loads.
 pub fn to_send(data: &[u8]) -> Option<Made> {
     let whole = read(data, None)?;
@@ -279,6 +314,17 @@ mod tests {
         assert_eq!((m.w, m.h), (100, 200));
         let p = read(&m.jpeg, None).unwrap().small(100, 200);
         assert!(red(p[20 * 100 + 50]) && blue(p[180 * 100 + 50]));
+    }
+
+    #[test]
+    fn waves_of_colour() {
+        // The example of blurha.sh
+        let p = blurhash("LEHV6nWB2yk8pyo0adR*.7kCMdnj").unwrap();
+        assert_eq!((p.w, p.h, p.data.len()), (32, 24, 32 * 24 * 3));
+        let (top, bottom) = (p.at(16, 1), p.at(16, 22));
+        assert!(top[2] > 150 && top[0] > 120 && bottom[0] < top[0], "{top:?} {bottom:?}");
+        assert!(blurhash("").is_none() && blurhash("LEHV6nWB2yk8pyo0adR*.7kCMdn").is_none() && blurhash("L\u{e9}HV6nWB2yk8pyo0adR*.7kCMdn").is_none());
+        assert!(preview(b"blurhash:00OZZy").is_none_or(|p| p.w == 32));
     }
 
     #[test]

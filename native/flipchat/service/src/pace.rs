@@ -12,7 +12,7 @@ pub const SOMETIMES: i64 = 1;
 pub const OPEN: i64 = 2;
 
 pub const EVERY: Duration = Duration::from_secs(15 * 60);
-const FIND: Duration = Duration::from_secs(45);     // For a network, and then for FlipChat
+const FIND: Duration = Duration::from_secs(45);     // For a network, and then for its messages
 const CAUGHT_UP: Duration = Duration::from_secs(8); // What came since the last time is there
 const TALK: Duration = Duration::from_secs(5 * 60); // The answer comes while the phone is still at hand
 const DARK: Duration = Duration::from_secs(20);

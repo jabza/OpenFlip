@@ -1,4 +1,4 @@
-// Contacts often keep a number as it's dialled at home. FlipChat wants it with
+// Contacts often keep a number as it's dialled at home. The networks want it with
 // the country's code, and the network that the phone is in says which that is.
 
 /// The network's country, what is dialled before a number from there, and what
@@ -23,7 +23,7 @@ const COUNTRIES: &[(u16, &str, &str)] = &[
     (730, "56", ""), (732, "57", ""), (734, "58", "0"), (736, "591", "0"), (740, "593", "0"), (744, "595", "0"), (748, "598", "0"),
 ];
 
-/// Digits with the country's code and nothing else, as FlipChat wants them.
+/// Digits with the country's code and nothing else, as the networks want them.
 pub fn whole(written: &str, mcc: u16) -> Option<String> {
     let digits: String = written.chars().filter(char::is_ascii_digit).collect();
     let abroad = written.trim_start().starts_with('+');
@@ -46,6 +46,12 @@ pub fn whole(written: &str, mcc: u16) -> Option<String> {
         }
     };
     good(full)
+}
+
+/// As somebody wrote it, without what is only for the eye
+pub fn plain(written: &str) -> String {
+    let digits: String = written.chars().filter(char::is_ascii_digit).collect();
+    if written.trim_start().starts_with('+') { format!("+{digits}") } else { digits }
 }
 
 fn good(full: String) -> Option<String> {
