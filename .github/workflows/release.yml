@@ -1,4 +1,4 @@
-# Build, sign and publish one OpenFlip release. Started by hand, from main only.
+# Build, sign and publish one OpenFlip release. Started by hand.
 # docs/releases.md explains the steps and who can start them.
 name: Release
 run-name: ${{ inputs.publish && 'Release' || 'Trial build' }} ${{ inputs.version }}
@@ -16,16 +16,21 @@ permissions: {}
 concurrency: release
 env:
   VERSION: ${{ inputs.version }}
+  # The same in every job: Buildroot's output only works where it was built.
+  WORK: /home/runner/openflip
+  WPE_PLAYBACK: 1
 
+# The browser takes hours and seldom changes. So its libraries and what its compiler
+# made are kept for the next run. GitHub drops them after a week without one.
 jobs:
-  build:
-    if: github.ref == 'refs/heads/main'
+  test:
     runs-on: ubuntu-24.04
-    timeout-minutes: 350
+    timeout-minutes: 30
     permissions:
       contents: read
     steps:
-      - uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7.0.1
+      - &checkout
+        uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7.0.1
         with:
           persist-credentials: false
       - name: Check the version
@@ -40,33 +45,124 @@ jobs:
               exit 1
             fi
           done < /tmp/tags
-      - name: Install the build tools
-        run: |
-          sudo rm -rf /usr/local/lib/android /usr/share/dotnet /opt/ghc /usr/local/.ghcup
-          sudo apt-get update
-          sudo apt-get install -y --no-install-recommends bc bison bzip2 cmake cpio curl device-tree-compiler \
-            file flex gcc-arm-linux-gnueabihf libc6-dev-armhf-cross libssl-dev patch perl qemu-user rsync \
-            squashfs-tools unzip wget xz-utils gcc-arm-none-eabi
-      - uses: actions/cache@55cc8345863c7cc4c66a329aec7e433d2d1c52a9 # v6.1.0
+      - uses: ./.github/actions/builder
         with:
-          path: ~/openflip/dl
-          key: downloads-${{ hashFiles('scripts/fetch.sh', 'configs/**') }}
-          restore-keys: downloads-
-      - name: Test
-        run: |
+          downloads: test
+      - run: |
           make test
           python3 -B -m unittest discover -s tests -p 'test_*.py'
+
+  browser-libraries:
+    needs: test
+    runs-on: ubuntu-24.04
+    timeout-minutes: 350
+    permissions:
+      contents: read
+    outputs:
+      key: ${{ steps.key.outputs.key }}
+    steps:
+      - *checkout
+      - id: key
+        run: echo "key=libraries-${{ hashFiles('Makefile', 'configs/openflip_defconfig', 'configs/wpe-*', 'scripts/fetch.sh') }}" >> "$GITHUB_OUTPUT"
+      - id: kept
+        uses: actions/cache@55cc8345863c7cc4c66a329aec7e433d2d1c52a9 # v6.1.0
+        with:
+          path: ~/openflip/wpe-sdk-playback
+          key: ${{ steps.key.outputs.key }}
+      - if: ${{ !steps.kept.outputs.cache-hit }}
+        uses: ./.github/actions/builder
+        with:
+          downloads: browser
+      - if: ${{ !steps.kept.outputs.cache-hit }}
+        run: |
+          make wpe-runtime-base WORK="$WORK"
+          bash scripts/release-sources.sh "$WORK" --browser "$WORK/wpe-sdk-playback/sources.tar"
+          rm -rf "$WORK/wpe-sdk-playback/"{build,images}
+      - uses: actions/upload-artifact@043fb46d1a93c77aae656e7c1c64a875d1fc6a0a # v7.0.1
+        with:
+          name: browser-sources
+          path: ~/openflip/wpe-sdk-playback/sources.tar
+          compression-level: 0
+          retention-days: 7
+
+  browser:
+    needs: browser-libraries
+    runs-on: ubuntu-24.04
+    timeout-minutes: 350
+    permissions:
+      contents: read
+    steps:
+      - *checkout
+      - uses: ./.github/actions/builder
+        with:
+          downloads: browser
+      - uses: actions/cache/restore@55cc8345863c7cc4c66a329aec7e433d2d1c52a9 # v6.1.0
+        with:
+          path: ~/openflip/wpe-sdk-playback
+          key: ${{ needs.browser-libraries.outputs.key }}
+          fail-on-cache-miss: true
+      # Saved also when the time runs out, so that the next run gets further.
+      - uses: actions/cache/restore@55cc8345863c7cc4c66a329aec7e433d2d1c52a9 # v6.1.0
+        with:
+          path: ~/openflip/ccache
+          key: browser-${{ github.run_id }}-${{ github.run_attempt }}
+          restore-keys: browser-
+      - name: Build the browser
+        timeout-minutes: 310
+        env:
+          CCACHE_DIR: /home/runner/openflip/ccache
+          CCACHE_MAXSIZE: 4G
+          CMAKE_C_COMPILER_LAUNCHER: ccache
+          CMAKE_CXX_COMPILER_LAUNCHER: ccache
+        run: |
+          WPE_TOOLCHAIN="$WORK/wpe-sdk-playback/host/share/buildroot/toolchainfile.cmake" make wpe WORK="$WORK"
+          ccache -s
+      - if: always()
+        uses: actions/cache/save@55cc8345863c7cc4c66a329aec7e433d2d1c52a9 # v6.1.0
+        with:
+          path: ~/openflip/ccache
+          key: browser-${{ github.run_id }}-${{ github.run_attempt }}
+      - name: Put it into one folder
+        run: |
+          bash scripts/web-layer.sh "$WORK" "$WORK/web-layer"
+          tar -C "$WORK" -cf web-layer.tar web-layer
+      - uses: actions/upload-artifact@043fb46d1a93c77aae656e7c1c64a875d1fc6a0a # v7.0.1
+        with:
+          name: browser
+          path: web-layer.tar
+          retention-days: 7
+
+  build:
+    needs: browser
+    runs-on: ubuntu-24.04
+    timeout-minutes: 350
+    permissions:
+      contents: read
+    steps:
+      - *checkout
+      - uses: ./.github/actions/builder
+        with:
+          downloads: system
+      - uses: actions/download-artifact@3e5f45b2cfb9172054b4087a40e8e0b5a5461e7c # v8.0.1
+        with:
+          pattern: browser*
+          merge-multiple: true
+          path: /home/runner/browser
       - name: Build the phone system
-        run: make release-set WORK="$HOME/openflip" VERSION="$VERSION" OUT="$PWD/out/release-set"
+        run: |
+          mkdir -p "$WORK"
+          tar -C "$WORK" -xf /home/runner/browser/web-layer.tar
+          make release-set WORK="$WORK" VERSION="$VERSION" WEB="$WORK/web-layer"
       - name: Package it without a key
-        run: python3 scripts/release-bundle.py prepare out/release-set out/prepared --version "$VERSION"
+        run: python3 scripts/release-bundle.py prepare "$WORK/handset/set" out/prepared --version "$VERSION"
       - name: Build the boot loader and collect all source
         run: |
-          cache=$(bash scripts/phone-loader.sh "$HOME/openflip" --fetch | tail -1)
+          cache=$(bash scripts/phone-loader.sh "$WORK" --fetch | tail -1)
           bash scripts/phone-normal-loader.sh "$cache"
           mkdir out/prepared/publish
           cp out/nokia-beatles/normal-loader/OpenFlip-lk2nd-normal.img out/prepared/publish/
-          bash scripts/release-sources.sh "$HOME/openflip" "$cache" "out/prepared/publish/openflip-sources-$VERSION.tar"
+          bash scripts/release-sources.sh "$WORK" "$cache" "out/prepared/publish/openflip-sources-$VERSION.tar" \
+            /home/runner/browser/sources.tar
       - uses: actions/upload-artifact@043fb46d1a93c77aae656e7c1c64a875d1fc6a0a # v7.0.1
         with:
           name: prepared
@@ -75,7 +171,9 @@ jobs:
           retention-days: 7
 
   # A separate job, so nothing that was downloaded for the build runs near the key.
+  # Only main can sign. From another branch everything before this can be tried.
   sign:
+    if: github.ref == 'refs/heads/main'
     needs: build
     runs-on: ubuntu-24.04
     timeout-minutes: 20
