@@ -27,8 +27,9 @@ and the files have mode 0600. They aren't encrypted.
 `Pictures` and `Documents` in the same place hold [what was saved there](media.md#where-the-files-are).
 
 Other Tools add files of their own with `store_save()`. Contacts, texts and the
-call log are in the [phone service's file](phone-service.md#records), and web
-apps keep theirs in `/var/lib/openflip-web`.
+call log are in the [phone service's file](phone-service.md#records), mails and the events of other
+calendars in the [mail service's](mail.md#how-it-works), and web apps keep theirs
+in `/var/lib/openflip-web`.
 
 A file is written under another name, synced and then renamed. So after a crash
 or a pulled battery there's the old one or the new one, never half of one. If
