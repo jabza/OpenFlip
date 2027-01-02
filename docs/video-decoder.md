@@ -55,7 +55,7 @@ phone switches itself off. Nothing on the phone is changed: the test mounts
 
 The decoder and its IOMMU are off when this kernel starts. The test switches
 them on one after the other ([`node-on.c`](../native/probe/node-on.c)) once the
-computer reads along, and it waits until each line has arrived before it goes on.
+computer answers, and it waits until each line has arrived before it goes on.
 So the last line names the step that hung. The power chip's watchdog restarts a
 hanging phone after 30 seconds.
 

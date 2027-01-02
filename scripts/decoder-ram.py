@@ -43,7 +43,7 @@ def load(directory):
 
 def follow(port, show, now=time.monotonic):
     """All lines once. The phone repeats the report at its end for a late reader."""
-    lines, pending = [], bytearray()
+    lines, pending, told = [], bytearray(), False
     start = heard = now()
     while now() - start < TOTAL and now() - heard < QUIET:
         try:
@@ -58,6 +58,9 @@ def follow(port, show, now=time.monotonic):
             row, _, pending = pending.partition(b'\n')
             match = LINE.fullmatch(row.strip(b'\r\0 '))
             text = match and match[1].decode('ascii')
+            if text and not told:
+                port.write(b'GO\n')    # the test starts once somebody reads along
+                told = True
             if text == 'off':
                 return lines, True
             if text and text not in lines:

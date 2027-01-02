@@ -3,16 +3,18 @@
 usage: python3 tests/decoder-guest.py HANDSET [scenario ...]
 
 HANDSET is the finished output of scripts/handset-kernel.py. The kernel, /init,
-the V4L2 client and the log are the ones for the phone. vicodec stands in for
+the V4L2 client and the reader on the computer are the ones for the phone. vicodec stands in for
 Venus. It is a stateful decoder too, but software, and its format is FWHT. The
 disk has the phone's partition map and a made-up venus.mbn.
 
 Not shown here: Venus, its firmware, TrustZone, the IOMMU and USB.
 """
 import argparse
+import os
 from pathlib import Path
 import re
 import runpy
+import select
 import shutil
 import struct
 import subprocess
@@ -24,6 +26,7 @@ sys.path[:0] = [str(ROOT / 'scripts')]
 import slot_store as sim
 
 IMAGE = runpy.run_path(str(ROOT / 'scripts/decoder-image.py'))
+PC = runpy.run_path(str(ROOT / 'scripts/decoder-ram.py'))
 run = IMAGE['run']
 # vicodec starts at 640x360.
 CLIPS = {
@@ -138,19 +141,51 @@ class Build:
         everything |= {f'clips/{key}': data for key, data in (self.clips | (clips or {})).items()}
         ramdisk = self.dir / f'{name}.gz'
         ramdisk.write_bytes(IMAGE['archive'](everything))
-        found = subprocess.run([
+        phone = Phone([
             *self.machine, '-dtb', self.dtb, '-kernel', self.handset / 'zImage', '-initrd', ramdisk,
             '-append', 'rdinit=/init ro loglevel=3 panic=-1 console=ttyAMA0', '-no-reboot',
-            '-drive', f'file={disk},if=none,format=raw,id=d', '-device', 'virtio-blk-device,drive=d'],
-            stdin=subprocess.DEVNULL, capture_output=True, text=True, timeout=240, errors='replace')
-        (self.dir / f'{name}.log').write_text(found.stdout + found.stderr)
+            '-drive', f'file={disk},if=none,format=raw,id=d', '-device', 'virtio-blk-device,drive=d'])
+        shown, complete = PC['follow'](phone, lambda text: None)
+        phone.close()
+        (self.dir / f'{name}.log').write_bytes(phone.all)
+        check(complete, f'No end, see {self.dir}/{name}.log')
         check(disk_bytes(disk) == before, 'The test wrote to the disk')
-        lines = [line.split(' ', 2)[2] for line in found.stdout.replace('\r', '').split('\n')
-                 if re.match(r'OPENFLIP_DECODER \d+ .', line)]
-        check(lines and 'end' in lines, f'No end, see {self.dir}/{name}.log')
+        lines = [line.split(' ', 1)[1] for line in re.findall(r'OPENFLIP_DECODER (\d+ .*?)\r*\n', phone.all.decode(errors='replace'))]
+        # The reader has to see all that the phone said.
+        check({line.split(' ', 1)[1] for line in shown} == set(lines), 'The reader missed something')
+        while lines[1].startswith('hello'):    # until the reader answered
+            del lines[0]
         half = lines.index('end') + 1
         check(lines[:half] == lines[half:2 * half], 'The second copy of the log differs')
         return lines[:half]
+
+
+class Phone:
+    """The guest's console in place of the serial port."""
+
+    def __init__(self, command):
+        self.vm = subprocess.Popen([str(word) for word in command], stdin=subprocess.PIPE, stdout=subprocess.PIPE,
+                                   stderr=subprocess.DEVNULL)
+        self.all = b''
+
+    def read(self, size):
+        if not select.select([self.vm.stdout], [], [], 0.1)[0]:
+            return b''
+        data = os.read(self.vm.stdout.fileno(), size)
+        if not data:
+            raise OSError('QEMU ended')
+        self.all += data
+        return data
+
+    def write(self, data):
+        self.vm.stdin.write(data)
+        self.vm.stdin.flush()
+
+    def close(self):
+        try:
+            self.vm.wait(10)
+        finally:
+            self.vm.kill()
 
 
 def disk_bytes(disk):

@@ -29,6 +29,7 @@
 #include <sys/syscall.h>
 #include <sys/sysmacros.h>
 #include <sys/wait.h>
+#include <termios.h>
 #include <time.h>
 #include <unistd.h>
 
@@ -336,6 +337,9 @@ static _Noreturn void work(void)
 {
     char text[32], path[160];
     struct power_snapshot power = power_read();
+    /* The first reading can be a little high. */
+    for (int i = 0; i < 20 && (power.voltage_uv < BATTERY_MIN_UV || power_above_design(&power)); ++i, usleep(250000))
+        power = power_read();
     if (power.voltage_uv == POWER_UNKNOWN) say("battery unknown");
     else {
         say("battery %d mV", power.voltage_uv / 1000);
@@ -416,8 +420,9 @@ static void line_out(const char *kind, const char *text)
     transmit(line);
 }
 
-/* Everything the kernel says from here on. Nothing of it names this phone. */
-static void kernel_lines(int kmsg)
+/* What the kernel says. Before the test only what belongs to it, and then all.
+ * Nothing of that names this phone. */
+static void kernel_lines(int kmsg, bool all)
 {
     char text[1024];
     ssize_t n;
@@ -427,7 +432,8 @@ static void kernel_lines(int kmsg)
         text[n] = 0;
         char *message = strchr(text, ';');
         /* ext4 names the file system, which is different on every phone */
-        if (!message || strstr(message, "EXT4-fs") || ++count > 300) continue;
+        if (!message || strstr(message, "EXT4-fs") ||
+            (!all && !strstr(message, "venus") && !strstr(message, "iommu")) || ++count > 300) continue;
         message[1 + strcspn(message + 1, "\n")] = 0;
         line_out("kernel ", message + 1);
     }
@@ -447,6 +453,32 @@ static _Noreturn void finish(void)
     sync();
     reboot(RB_POWER_OFF);
     for (;;) pause();
+}
+
+/* The program on the computer answers GO. Without one the test runs all the
+ * same and repeats its report at the end. */
+static void wait_for_reader(int watchdog)
+{
+    struct termios raw;
+    if (!tcgetattr(port, &raw)) {
+        cfmakeraw(&raw);
+        raw.c_cflag |= CLOCAL | CREAD;
+        tcsetattr(port, TCSANOW, &raw);
+    }
+    char last = 0, c;
+    for (long end = seconds() + LISTEN_S; seconds() < end;) {
+        line_out("", watchdog < 0 ? "hello 1, no watchdog" : "hello 1");
+        struct pollfd p = {.fd = port, .events = POLLIN};
+        for (int i = 0; i < 10; ++i) {
+            if (watchdog >= 0 && write(watchdog, "", 1) < 0) { /* it restarts then */ }
+            if (poll(&p, 1, 100) > 0 && p.revents != POLLIN) usleep(100000);
+            while (read(port, &c, 1) == 1) {
+                if (last == 'G' && c == 'O') return;
+                last = c;
+            }
+        }
+        recorded = 0;
+    }
 }
 
 static int open_port(void)
@@ -489,13 +521,10 @@ int main(void)
     if (watchdog >= 0) ioctl(watchdog, WDIOC_SETTIMEOUT, &(int){30});
     if ((port = open_port()) < 0) finish();
 
-    /* The first lines wait for the program on the computer. */
-    line_out("", watchdog < 0 ? "hello 1, no watchdog" : "hello 1");
-    for (long end = seconds() + LISTEN_S; !sent(10) && seconds() < end;)
-        if (watchdog >= 0 && write(watchdog, "", 1) < 0) { /* it restarts then */ }
+    wait_for_reader(watchdog);
 
     int kmsg = open("/dev/kmsg", O_RDONLY | O_NONBLOCK | O_CLOEXEC), lines[2], answers[2];
-    if (kmsg >= 0) lseek(kmsg, 0, SEEK_END);
+    if (kmsg >= 0) kernel_lines(kmsg, false);
     if (pipe2(lines, O_CLOEXEC) || pipe2(answers, O_CLOEXEC)) finish();
     pid_t child = fork();
     if (child < 0) finish();
@@ -511,9 +540,9 @@ int main(void)
     long start = seconds(), heard = start;
     for (bool open_ended = true; open_ended;) {
         struct pollfd p[2] = {{.fd = lines[0], .events = POLLIN}, {.fd = kmsg, .events = POLLIN}};
-        if (watchdog >= 0 && write(watchdog, "", 1) < 0) { /* as above */ }
+        if (watchdog >= 0 && write(watchdog, "", 1) < 0) { /* it restarts then */ }
         poll(p, kmsg >= 0 ? 2 : 1, 500);
-        if (kmsg >= 0) kernel_lines(kmsg);
+        if (kmsg >= 0) kernel_lines(kmsg, true);
         if (p[0].revents) {
             ssize_t n = read(lines[0], text, sizeof text);
             if (n <= 0) open_ended = false;
@@ -526,7 +555,7 @@ int main(void)
                 line[used] = 0;
                 if (!used) continue;
                 used = 0;
-                if (kmsg >= 0) kernel_lines(kmsg);
+                if (kmsg >= 0) kernel_lines(kmsg, true);
                 line_out("", line);
                 sent(10);
                 if (write(answers[1], "", 1) != 1) open_ended = false;
@@ -542,7 +571,7 @@ int main(void)
     int status;
     if (waitpid(child, &status, WNOHANG) == child && WIFSIGNALED(status)) line_out("", "fail the test itself crashed");
     usleep(300000);
-    if (kmsg >= 0) kernel_lines(kmsg);
+    if (kmsg >= 0) kernel_lines(kmsg, true);
     line_out("", "end");
     /* Once more in one piece, for a reader that came late. */
     sent(50);

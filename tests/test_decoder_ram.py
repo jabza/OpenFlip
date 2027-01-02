@@ -14,7 +14,7 @@ class Phone:
     """Gives the bytes in small parts. Then nothing, or the cable is out."""
 
     def __init__(self, data, gone=False):
-        self.data, self.gone, self.time = data, gone, 0
+        self.data, self.gone, self.time, self.written = data, gone, 0, b''
 
     def read(self, size):
         self.time += 0.1
@@ -22,6 +22,10 @@ class Phone:
         if not part and self.gone:
             raise OSError('gone')
         return part
+
+    def write(self, data):
+        self.written += data
+        return len(data)
 
     def now(self):
         return self.time
@@ -36,6 +40,7 @@ class DecoderRam(unittest.TestCase):
         phone, shown = Phone(data, gone), []
         lines, complete = tool['follow'](phone, shown.append, phone.now)
         self.assertEqual(lines, shown)
+        self.assertEqual(phone.written, b'GO\n')
         return lines, complete, tool['verdict'](lines, complete)
 
     def test_shows_each_line_once(self):
