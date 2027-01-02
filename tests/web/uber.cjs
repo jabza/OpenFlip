@@ -61,6 +61,7 @@ const html = body => ({ contentType: 'text/html', body: `<!DOCTYPE html><meta ch
       pictures: all.filter(({ type }) => type === 'img').map(({ props: { src, style } }) => [src, style.left, style.top, style.width]),
       way: all.find(({ type }) => type === 'polyline').props.points.split(' ').map(at => at.split(',').map(Number)),
       marks: all.map(({ props }) => /translate\((.*)px, (.*)px\)/.exec(props.style?.transform)).filter(Boolean).map(([, ...at]) => at.map(Number)),
+      ground: all.find(({ props }) => props.className === 'openflip-ground').props.children.flat().map(({ type }) => type),
       source: all.find(({ type }) => type === 'small').props.children[0],
       metres: part(46045).A({ geometry: { coordinates: [from, to] } }),
       line: [line.decode('_p~iF~ps|U_ulLnnqC_mqNvxq`@'), line.encode([[38.5, -120.2], [40.7, -120.95], [43.252, -126.453]])],
@@ -75,6 +76,7 @@ const html = body => ({ contentType: 'text/html', body: `<!DOCTYPE html><meta ch
   assert.ok(Math.abs(drawn.marks[0][1] - drawn.marks[1][1]) > 50, 'as large as it fits, in whole steps');
   // OpenStreetMap's pictures cover all of it, each dot on one of the screen's
   const { pictures } = drawn, size = 256 / 0.75;
+  assert.deepEqual(drawn.ground, pictures.map(() => 'img'));       // these are in greys, and nothing else is
   assert.ok(pictures.every(([src, , , width]) => /^https:\/\/tile\.openstreetmap\.org\/\d+\/\d+\/\d+\.png$/.test(src) && width === size));
   for (const [x, y] of [[0, 0], [239, 0], [0, 159], [239, 159]])
     assert.equal(pictures.filter(([, left, top]) => left <= x && x < left + size && top <= y && y < top + size).length, 1);

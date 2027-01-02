@@ -55,7 +55,8 @@
             style: { position: "absolute", left: x * SIDE - left, top: y * SIDE - top, width: SIDE, height: SIDE, maxWidth: "none" } }));
         }
         const metre = 512 * 2 ** zoom / (40075017 * Math.cos(at.latitude * Math.PI / 180)), shape = shapes(project, metre);
-        return make("div", { ref: box, className: "openflip-map", style: { position: "absolute", inset: 0, overflow: "hidden" } }, pictures,
+        return make("div", { ref: box, className: "openflip-map", style: { position: "absolute", inset: 0, overflow: "hidden" } },
+          make("div", { key: "ground", className: "openflip-ground" }, pictures),
           make("svg", { key: "ways", style: { position: "absolute", width: "100%", height: "100%" } }, (layers ?? []).flatMap(({ id, props }) =>
             (props.data ?? []).map((one, i) => React.cloneElement(shape[props.type]?.(one) ?? make("g"), { key: id + i })))),
           [children].flat().map((child, i) => make(React.Fragment, { key: i }, typeof child === "function" ? child({ viewport }) : child)),

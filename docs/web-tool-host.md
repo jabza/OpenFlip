@@ -141,7 +141,7 @@ A script of a site can also say what comes after a tap, or where the highlight s
 
 ### Uber's map
 
-Uber draws the ground of its map in 3D, with 1.4 MB of code for it. [The page for rides took twice the memory](browser-memory.md#uber) with it. So that one file is never fetched. The site's script gives the page small parts with the same numbers instead: the ground is pictures from OpenStreetMap, and the way is a line on them. Where the cars are, which way they face, the places and what of the map to show are still Uber's own code.
+Uber draws the ground of its map in 3D, with 1.4 MB of code for it. [The page for rides took twice the memory](browser-memory.md#uber) with it. So that one file is never fetched. The site's script gives the page small parts with the same numbers instead: the ground is pictures from OpenStreetMap, shown in greys, and the way is a line on them. Where the cars are, which way they face, the places and what of the map to show are still Uber's own code.
 
 While you choose a ride the map has the way, the cars near you and how soon one can be there. The names of the two places are left out, because you have just said them and they covered half of it. Once a ride is booked the map has your car, how far it is, and where it goes next.
 
