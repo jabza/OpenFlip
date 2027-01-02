@@ -338,10 +338,6 @@ msgstr "Suono sveglia"
 msgid "Alarm volume"
 msgstr "Vol. sveglia"
 
-#: tools/alarms.c
-msgid "Alarms"
-msgstr "Sveglie"
-
 #: tools/spotify.c
 msgid "Album"
 msgstr "Album"
@@ -421,6 +417,10 @@ msgstr "Frecce"
 #: tools/spotify.c
 msgid "Artist"
 msgstr "Artista"
+
+#: web/tools.json
+msgid "Ask Claude"
+msgstr "Chiedi a Claude"
 
 #: tools/calendar.c
 msgid "At %s"
@@ -630,7 +630,7 @@ msgstr "Chiamate e SMS"
 msgid "Calls aren't ready yet. Try again in a moment."
 msgstr "Le chiamate non sono ancora pronte. Riprova tra un momento."
 
-#: os.c settings-ui.c
+#: settings-ui.c
 msgid "Calls, messages and alarms stop until you turn it on again."
 msgstr "Niente chiamate, messaggi e sveglie finché non lo riaccendi."
 
@@ -641,6 +641,10 @@ msgstr "Fotocamera"
 #: networks.c os.c wifi-setup.c
 msgid "Camera unavailable"
 msgstr "Fotocamera non disponibile"
+
+#: web/app.c
+msgid "Can take 3 minutes"
+msgstr "Anche 3 minuti"
 
 #: tools/calculator.c
 msgid "Can't divide by 0"
@@ -678,7 +682,7 @@ msgstr "Impossibile mostrare la pagina"
 msgid "Can't show this picture"
 msgstr "Impossibile mostrare l'immagine"
 
-#: tools/lookup.c
+#: tools/lookup.c web/app.c
 msgid "Can't tell where you are"
 msgstr "Posizione sconosciuta"
 
@@ -686,7 +690,7 @@ msgstr "Posizione sconosciuta"
 msgid "Canary Islands"
 msgstr "Canarie"
 
-#: networks.c settings-ui.c tools/alarms.c tools/calendar.c tools/contacts.c tools/hue.c tools/mail-accounts.c tools/pdf.c web/app.c
+#: networks.c os.c settings-ui.c tools/alarms.c tools/calendar.c tools/contacts.c tools/hue.c tools/mail-accounts.c tools/pdf.c web/app.c
 msgid "Cancel"
 msgstr "Annulla"
 
@@ -742,6 +746,10 @@ msgstr "Carica il telefono"
 msgid "Charger"
 msgstr "Caricat."
 
+#: web/tools.json
+msgid "Chats"
+msgstr "Chat"
+
 #: settings-ui.c
 msgid "Check"
 msgstr "Cerca"
@@ -782,13 +790,17 @@ msgstr ""
 msgid "Chip"
 msgstr "Chip"
 
-#: guide.c settings-ui.c tools/calendar.c tools/contacts.c tools/gallery.c tools/hue.c tools/lookup.c tools/mail-accounts.c tools/mail-write.c tools/mail.c tools/messages.c tools/places.c tools/recents.c tools/spotify-setup.c tools/spotify.c web/app.c
+#: guide.c os.c settings-ui.c tools/calendar.c tools/contacts.c tools/gallery.c tools/hue.c tools/lookup.c tools/mail-accounts.c tools/mail-write.c tools/mail.c tools/messages.c tools/places.c tools/recents.c tools/spotify-setup.c tools/spotify.c web/app.c
 msgid "Choose"
 msgstr "Scegli"
 
+#: web/app.c
+msgid "Choose a place"
+msgstr "Scegli un luogo"
+
 #: tools/spotify-setup.c
 msgid "Choose this phone"
-msgstr "Scegli questo telefono"
+msgstr "Scegli il telefono"
 
 #: settings-ui.c
 msgid "City"
@@ -797,6 +809,14 @@ msgstr "Città"
 #: tones.c
 msgid "Classic"
 msgstr "Classico"
+
+#: web/tools.json, a name
+msgid "Claude"
+msgstr ""
+
+#: web/tools.json
+msgid "Claude Code"
+msgstr "Claude Code"
 
 #: notices.c tools/calculator.c web/app.c
 msgid "Clear"
@@ -817,6 +837,10 @@ msgstr "Cancellare i dati?"
 #: tools/spotify-setup.c
 msgid "Client ID"
 msgstr "Client ID"
+
+#: tools/alarms.c
+msgid "Clock"
+msgstr "Orologio"
 
 #: home.c
 msgid "Clock not set"
@@ -1194,7 +1218,7 @@ msgstr "feb"
 msgid "Fiji"
 msgstr "Figi"
 
-#: web/tools.json
+#: tools/lookup.c web/tools.json
 msgid "Find a place"
 msgstr "Cerca un luogo"
 
@@ -1223,8 +1247,8 @@ msgid "Follow the steps in the browser there."
 msgstr "Segui lì i passaggi nel browser."
 
 #: web/tools.json
-msgid "Food"
-msgstr "Cibo"
+msgid "Following"
+msgstr "Iscrizioni"
 
 #: guide.c
 msgid "For the browser and updates. Calls and texts work without it."
@@ -1277,6 +1301,11 @@ msgstr "Venerdì"
 
 #: tools/mail-write.c
 msgctxt "mail"
+msgid "From"
+msgstr "Da"
+
+#: web/app.c
+msgctxt "place"
 msgid "From"
 msgstr "Da"
 
@@ -1372,6 +1401,10 @@ msgstr "Wi-Fi nascosto non va"
 msgid "HIGH VOLTAGE"
 msgstr "SOVRATENSIONE"
 
+#: web/tools.json
+msgid "History"
+msgstr "Cronologia"
+
 #: zones.h
 msgid "Hobart"
 msgstr ""
@@ -1396,7 +1429,7 @@ msgstr "Tieni premuto il tasto laterale per la torcia. Il tasto Fine riporta sem
 msgid "Home network"
 msgstr "Rete di casa"
 
-#: web/app.c
+#: tools/lookup.c web/app.c
 msgctxt "place"
 msgid "Home"
 msgstr "Casa"
@@ -1533,10 +1566,6 @@ msgstr ""
 msgid "Join"
 msgstr "Connetti"
 
-#: settings-ui.c
-msgid "Join hotspot"
-msgstr "Connettiti"
-
 #: networks.c wifi-setup.c
 msgid "Join this network?"
 msgstr "Connettersi a questa rete?"
@@ -1643,7 +1672,7 @@ msgstr "Luci"
 
 #: tools/spotify.c
 msgid "Liked songs"
-msgstr "Brani che ti piacciono"
+msgstr "Preferiti"
 
 #: zones.h
 msgid "Lima"
@@ -1685,7 +1714,7 @@ msgstr "Ricerca. Metti il tuo in modalità associazione."
 msgid "Looking for lights"
 msgstr "Ricerca luci"
 
-#: tools/lookup.c
+#: tools/lookup.c web/app.c
 msgid "Looking for where you are"
 msgstr "Ricerca della posizione"
 
@@ -1902,6 +1931,10 @@ msgstr "Nomi fuori"
 #: tools/lookup.c
 msgid "Near a window it's easier."
 msgstr "Vicino a una finestra è più facile."
+
+#: tools/lookup.c
+msgid "Near where"
+msgstr "Vicino a dove"
 
 #: tools/lookup.c web/tools.json
 msgid "Nearby"
@@ -2205,6 +2238,10 @@ msgstr "Non impostato"
 msgid "Nothing"
 msgstr "Niente"
 
+#: web/app.c
+msgid "Nothing came yet"
+msgstr "Ancora niente"
+
 #: tools/lookup.c tools/spotify.c
 msgid "Nothing found"
 msgstr "Nessun risultato"
@@ -2313,7 +2350,7 @@ msgctxt "light"
 msgid "On"
 msgstr "Accesa"
 
-#: notices.c os.c settings-ui.c tools/calendar.c tools/contacts.c tools/gallery.c tools/mail-accounts.c tools/mail.c tools/messages.c tools/pdf.c tools/recents.c tools/spotify.c web/app.c
+#: notices.c os.c settings-ui.c tools/alarms.c tools/calendar.c tools/contacts.c tools/gallery.c tools/mail-accounts.c tools/mail.c tools/messages.c tools/pdf.c tools/recents.c tools/spotify.c web/app.c
 msgid "Open"
 msgstr "Apri"
 
@@ -2578,7 +2615,7 @@ msgstr "Ufficio postale"
 msgid "Power off"
 msgstr "Spegni"
 
-#: os.c settings-ui.c
+#: settings-ui.c
 msgid "Power off?"
 msgstr "Spegnere?"
 
@@ -2609,6 +2646,10 @@ msgstr "Numero privato"
 #: settings-ui.c
 msgid "Profile"
 msgstr "Profilo"
+
+#: web/tools.json
+msgid "Projects"
+msgstr "Progetti"
 
 #: tools/lookup.c
 msgid "Pub"
@@ -2645,7 +2686,7 @@ msgstr "Pronta"
 
 #: tools/spotify.c
 msgid "Recently played"
-msgstr "Ascoltati di recente"
+msgstr "Recenti"
 
 #: tools/hue.c
 msgid "Red"
@@ -2719,7 +2760,7 @@ msgstr "Rispondi a tutti"
 msgid "Reset"
 msgstr "Azzera"
 
-#: settings-ui.c
+#: os.c settings-ui.c
 msgid "Restart"
 msgstr "Riavvia"
 
@@ -2868,14 +2909,6 @@ msgstr "Di nuovo"
 msgid "Scan QR code"
 msgstr "Scansiona codice QR"
 
-#: tools/mail-accounts.c
-msgid "Scan this with another device, or open the page there, and type the code."
-msgstr "Scansiona con un altro dispositivo, o apri lì la pagina, e scrivi il codice."
-
-#: tools/spotify-setup.c
-msgid "Scan this with another phone on this Wi-Fi, or open it on a computer"
-msgstr "Inquadra con un altro telefono su questo Wi-Fi, o apri su un computer"
-
 #: guide.c settings-ui.c
 msgid "Screen lock"
 msgstr "Blocco"
@@ -2900,9 +2933,17 @@ msgstr "Cerca voci"
 msgid "Search or address"
 msgstr "Cerca o indirizzo"
 
+#: web/tools.json
+msgid "Search videos"
+msgstr "Cerca video"
+
 #: networks.c settings-ui.c tools/gallery.c tools/lookup.c tools/pdf.c tools/spotify.c
 msgid "Searching"
 msgstr "Ricerca"
+
+#: web/tools.json
+msgid "See rides"
+msgstr "Vedi le corse"
 
 #: web/app.c
 msgid "Select"
@@ -2970,8 +3011,8 @@ msgid "Set time"
 msgstr "Imposta ora"
 
 #: tools/spotify-setup.c
-msgid "Set up Spotify"
-msgstr "Configura Spotify"
+msgid "Set up"
+msgstr "Configura"
 
 #: settings-ui.c
 msgid "Settings"
@@ -3015,9 +3056,9 @@ msgstr "Casuale"
 
 #: tools/spotify.c
 msgid "Shuffle play"
-msgstr "Riproduzione casuale"
+msgstr "Casuale"
 
-#: tools/mail-accounts.c
+#: tools/mail-accounts.c web/app.c
 msgid "Sign in"
 msgstr "Accedi"
 
@@ -3138,12 +3179,12 @@ msgid "Spell it"
 msgstr "Lettera"
 
 #: tools/spotify-setup.c
-msgid "Spotify asks for a break"
-msgstr "Spotify chiede una pausa"
+msgid "Spotify asks every six months. Scan the next page with a phone on this Wi-Fi, or open its address on a computer."
+msgstr "Spotify lo chiede ogni sei mesi. Inquadra la pagina seguente con un telefono su questo Wi-Fi, o apri l'indirizzo su un computer."
 
 #: tools/spotify-setup.c
-msgid "Spotify asks for it every six months. You need a computer or another phone on the same Wi-Fi."
-msgstr "Spotify lo chiede ogni sei mesi. Serve un computer o un altro telefono sullo stesso Wi-Fi."
+msgid "Spotify asks for a break"
+msgstr "Spotify chiede una pausa"
 
 #: tools/spotify-setup.c
 msgid "Spotify had a problem"
@@ -3229,7 +3270,7 @@ msgstr "Alba"
 msgid "Supermarket"
 msgstr "Supermercato"
 
-#: calls.c
+#: calls.c web/app.c
 msgid "Swap"
 msgstr "Scambia"
 
@@ -3395,8 +3436,8 @@ msgid "The phone is full."
 msgstr "Il telefono è pieno."
 
 #: tools/mail-accounts.c
-msgid "The phone needs its own password from Google. Scan this with another device and make one."
-msgstr "Il telefono vuole una sua password di Google. Scansiona con un altro dispositivo e creane una."
+msgid "The phone needs its own password from Google. Scan the code on the next page with another device and make one."
+msgstr "Il telefono vuole una sua password di Google. Scansiona il codice della pagina seguente con un altro dispositivo e creane una."
 
 #: tools/hue.c
 msgid "The phone reaches the lights with it."
@@ -3443,12 +3484,20 @@ msgid "The SIM is locked. Only emergency calls work."
 msgstr "La SIM è bloccata. Funzionano solo le chiamate di emergenza."
 
 #: web/app.c
+msgid "The site checks the browser"
+msgstr "Il sito verifica il browser"
+
+#: web/app.c
 msgid "The site couldn't prove who it is, so nothing was sent."
 msgstr "Il sito non ha potuto provare la sua identità. Nulla è stato inviato."
 
 #: web/app.c
 msgid "The site is slow, or the connection dropped."
 msgstr "Il sito è lento o la connessione è caduta."
+
+#: web/app.c
+msgid "The site takes long. Try again, or go back to change something."
+msgstr "Il sito è lento. Riprova, o torna indietro per cambiare qualcosa."
 
 #: web/app.c
 msgid "The site's certificate has other dates than this phone."
@@ -3497,6 +3546,10 @@ msgstr "Questo evento è stato annullato."
 #: tools/mail.c
 msgid "This is spam"
 msgstr "È spam"
+
+#: web/app.c
+msgid "This is too long"
+msgstr "È troppo lungo"
 
 #: networks.c wifi-setup.c
 msgid "This isn't a Wi-Fi code"
@@ -3607,6 +3660,10 @@ msgid "Top left"
 msgstr "Alto sin."
 
 #: web/app.c
+msgid "Top left: full screen"
+msgstr "Alto sin.: schermo intero"
+
+#: web/app.c
 msgid "Top, end"
 msgstr "Inizio, fine"
 
@@ -3616,6 +3673,11 @@ msgstr ""
 
 #: tools/mail-write.c
 msgctxt "mail"
+msgid "To"
+msgstr "A"
+
+#: web/app.c
+msgctxt "place"
 msgid "To"
 msgstr "A"
 
@@ -3646,6 +3708,11 @@ msgstr "Riprova tra qualche minuto."
 #: tools/mail-accounts.c tools/spotify-setup.c
 msgid "Try again later."
 msgstr "Riprova più tardi."
+
+#: tools/lookup.c
+msgctxt "key"
+msgid "Try again"
+msgstr "Riprova"
 
 #: when.c
 msgid "Tue"
@@ -3823,6 +3890,10 @@ msgstr "Calore"
 msgid "Warsaw"
 msgstr "Varsavia"
 
+#: web/tools.json
+msgid "Watch later"
+msgstr "Guarda più tardi"
+
 #: networks.c
 msgid "Weak"
 msgstr "Debole"
@@ -3855,11 +3926,15 @@ msgstr "Quando apro Mail"
 msgid "When mail comes"
 msgstr "Quando arriva posta"
 
+#: tools/lookup.c
+msgid "Where from"
+msgstr "Da dove parti"
+
 #: web/tools.json
 msgid "Where to"
 msgstr "Dove vai"
 
-#: web/app.c
+#: tools/lookup.c web/app.c
 msgid "Where you are"
 msgstr "La tua posizione"
 
@@ -3891,7 +3966,7 @@ msgstr "Con IMAP"
 msgid "Word prediction"
 msgstr "Suggerimenti"
 
-#: web/app.c
+#: tools/lookup.c web/app.c
 msgctxt "place"
 msgid "Work"
 msgstr "Lavoro"
@@ -3949,8 +4024,8 @@ msgid "You can't reply to this sender."
 msgstr "Non si può rispondere a questo mittente."
 
 #: tools/spotify-setup.c
-msgid "You need Spotify Premium, and a computer or another phone on the same Wi-Fi. It takes about ten minutes, once."
-msgstr "Servono Spotify Premium e un computer o un altro telefono sullo stesso Wi-Fi. Ci vogliono circa dieci minuti, una volta sola."
+msgid "You need Spotify Premium. Scan the next page with a phone on this Wi-Fi, or open its address on a computer."
+msgstr "Serve Spotify Premium. Inquadra la pagina seguente con un telefono su questo Wi-Fi, o apri l'indirizzo su un computer."
 
 #: web/app.c
 msgid "You'll have to sign in again. Nothing is deleted from your account."
@@ -3971,6 +4046,10 @@ msgstr "Il tuo PIN attuale"
 #: web/tools.json
 msgid "Your trips"
 msgstr "Le tue corse"
+
+#: web/tools.json, a name
+msgid "YouTube"
+msgstr ""
 
 #: tools/gallery.c
 msgid "Zoom in"

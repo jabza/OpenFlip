@@ -10,9 +10,11 @@ The shell starts the host through a [systemd socket](../board/nokia-beatles/unit
 
 | Tool | Opens with | Notes |
 | --- | --- | --- |
-| Uber | Where to, Home, Work, the last two places, Food, Your trips | `m.uber.com` and `ubereats.com`. A trip opens with its start and its end filled in, and Food with the address where you are. |
-| Maps | The map around the phone | [OpenStreetMap](https://www.openstreetmap.org/). OK opens its start screen: Find a place, Home, Work, the last two places, Nearby, Map. A place has a page with Show on map, Walk there, Drive there and Uber there. Ways start where the phone is. It knows no traffic, trains or buses. |
+| Uber | Where to, Home, Work, the last two places, Your trips. Before all that, Sign in | Rides only, on `m.uber.com/go`. [The phone asks where from and where to](#where-from-and-where-to), and the site opens with both filled in. |
+| Maps | The map around the phone | [OpenStreetMap](https://www.openstreetmap.org/). OK opens its start screen: Find a place, Home, Work, the last two places, Nearby, Map. A place has a page with Show on map, Walk there, Drive there and Uber there. Ways start where the phone is, or where you say if it doesn't know. Nearby can look around another place as well. It knows no traffic, trains or buses. |
 | Wikipedia | Search articles, the last four, Today, Random | In the phone's language. |
+| YouTube | Search videos, the last four searches, Following, Watch later, History. Sign in in place of those three | Searching and watching need no account. [Its own style](#youtube). |
+| Claude | Ask Claude, Chats, Claude Code, Projects | `claude.ai` with your own account. Everything runs at Anthropic. [What to know](#claude). |
 | Browser | Address or search, bookmarks | Any HTTPS site. Searches with DuckDuckGo. |
 
 Every tool has its own cookies and storage. A tool goes only to the sites in its list. For a link to any other site it asks, and then opens it in Browser, which doesn't know the tool's sign-in.
@@ -23,7 +25,7 @@ What a tool needs first is asked on the phone's own screens, so its page opens o
 
 [places.c](../native/tools/places.c) keeps Home, Work and the last six places once for every tool. A row that says Set asks for the place. Options changes or removes one, and **Sign out and clear** also takes the last places or articles. Nothing of this leaves the phone.
 
-An action in tools.json says what it asks for (`ask`): a `place`, what is `near`, or an `article`. [tool.h](../native/web/tool.h) lists the marks that its address may hold for the answer, such as `{tolat}`. A `way` is a row on the page of a place. [address.h](../native/web/address.h) fills an address in, and encodes everything that comes from outside.
+An action in tools.json says what it asks for (`ask`): a `place`, what is `near`, an `article`, or `words`. Words come back on the start screen for next time, unless the action says `once`. [tool.h](../native/web/tool.h) lists the marks that its address may hold for the answer, such as `{tolat}`. A `way` is a row on the page of a place. An address with `{lat}`, `{lon}` or `{from}` in it starts somewhere, and the phone asks for that if it can't tell where it is. With `go`, a screen shows both places first. [address.h](../native/web/address.h) fills an address in, and encodes everything that comes from outside.
 
 ### Looking something up
 
@@ -40,28 +42,79 @@ Nominatim allows one question a second and none while you are still typing, so a
 
 A page for a ride needs most of its time for code that is the same for every ride. So while the highlight rests on a row, for 0.6 seconds, the shell has the host open the page that is probably next, out of sight. For a row without a question that is its own page. For Where to, Home and Work it is the page that the tool names in `ahead`.
 
-If that is the page you choose, it is there at once. If it is another one of the same site that begins as `leads` says, [ahead.js](../native/web/ahead.js) has the open page go on to it, the way its own links do. A page that doesn't follow within a second is loaded as usual. Nobody hears of an early page that fails, and it never takes the place of one that you have open. The site learns that its first page was opened, and for Food where you are, a little before you press OK.
+If that is the page you choose, it is there at once. If it is another one of the same site that begins as `leads` says, [ahead.js](../native/web/ahead.js) has the open page go on to it, the way its own links do. A page that doesn't follow within a second is loaded as usual. Nobody hears of an early page that fails, and it never takes the place of one that you have open. The site learns that its first page was opened a little before you press OK.
 
 | On a PC, from OK to | Before | Now |
 | --- | --- | --- |
 | the first picture of the rides | 3.3 s | 0.1 s |
 | all rides | 3.4 s | 1 s |
-| the places for Food | about 3 s | 0.3 s |
+| Uber's sign-in form | 2 s | 0.1 s |
 
-With only 0.8 seconds on the start screen the rides take 1.8 to 2.3 seconds. Times on the phone are still to be measured.
+With only 0.8 seconds on the start screen the rides take 1.8 to 2.3 seconds. Times on the phone are still to be measured. [ahead.h](../native/web/ahead.h) has the rules, and [its test](../tests/web/tool-host.c) plays them without WebKit.
+
+### Where from and where to
+
+Uber needs a start before it looks for rides. Without one its page shows grey lines and "Loading" for ever. So a place that you choose leads to a screen of the phone's own first, with From, To and See rides. From is where the phone is, and its street once OpenStreetMap has told that. If the phone can't tell where it is, it asks: a name, Home, Work or one of the last places. The same list comes with OK on From. The right softkey swaps the two. Next to To stands how far it is, in the colour of a warning above 300 km, because a place of the same name in another country looks right otherwise.
+
+While you look at this screen the rides load behind it. In the PC lab, with made-up prices, they were on the screen 0.3 seconds after See rides. Back on the rides comes here again. OK returns to the same rides, and after a change it gets others.
+
+Names are looked for around you first: where the phone was last, else Home or another place of yours, else the city of the phone's time zone. So "Kings Cross station" is the one in London. Without that the first answer was in Houston. A result that is far away says its country.
+
+### When a page has nothing to show
+
+Some pages come and still lack what they are for, like a list of rides without rides. The script of a site says so with the attribute `data-openflip-empty` on `<html>`. It holds a title and, on a second line, more words, or nothing if the site gives no reason. The host passes it on as message `n`, and the phone shows it with **Try again**. Back leads to the two places. Uber's script does this at once when Uber says what is wrong, and after 30 seconds without a ride or a word.
+
+### Signing in to Uber
+
+Without an account Uber shows no prices and no rides. So while nobody is signed in, the start screen has **Sign in** as its first choice, and that page is the early one. A place goes there first too: `login` in tools.json is the address that Uber's own pages use for it, and it takes where to go on to. An action marked `account` needs that, and a row with the mark only shows once somebody is signed in. A place that you choose before you sign in is still the ride that you see afterwards. Every page of Uber says whether somebody is signed in. [Its script](../native/web/sites/m.uber.com.js) passes that on, the host sends it to the shell as message `i`, and the row goes or comes back. **Sign out and clear** brings it back as well.
+
+Somebody who comes to the form from the list of rides first gets a check by Cloudflare, "Performing security verification". It found nothing wrong with the phone. It ended by itself, but took 2.5 minutes there, under a text that looks like a refusal. On a PC the form came without the check each time when it was the first page of Uber to open, and with it each time after another one. That is why signing in comes first. Uber decides this and can change it any day, so the check has a place in the browser too:
+
+- The host knows such a page by its header `cf-mitigated: challenge`. A line at the foot of the screen says what is going on and counts the time. The page stays in view, as it may want a box ticked, and its headings are smaller so that the box fits.
+- The check starts over with every page that opens. So a place that you choose meanwhile waits until it is through.
+- Once passed, Cloudflare leaves the browser alone for a good while.
+
+Nothing here answers the check for you or hides from it.
 
 ## A page that fits
 
-[sites](../native/web/sites) has a style, a script or both for a site, in files with the site's name: `m.uber.com.css` is for that host and `wikipedia.org.css` for every host that ends in it. They go to the tools that list the site, and not to Browser. A script runs in the page itself, before the page's own. It has to leave the page as it was if it doesn't find what it looks for, because sites change.
+[sites](../native/web/sites) has a style, a script or both for a site, in files with the site's name: `m.uber.com.css` is for that host and `wikipedia.org.css` for every host that ends in it. They go to the tools that list the site. Browser takes the styles of Wikipedia and of its own search, and no script ([web-tools-header.py](../scripts/web-tools-header.py) has the list). A script runs in the page itself, before the page's own. It has to leave the page as it was if it doesn't find what it looks for, because sites change.
 
 | Page | What is different |
 | --- | --- |
-| [Rides](../native/web/sites/m.uber.com.css) | No map, and [no code for it](../native/web/sites/m.uber.com.js) while a ride is chosen. Four rides fit on the screen, where one or two did. Once you choose one, the highlight goes to the button that asks for it. |
-| [Food](../native/web/sites/www.ubereats.com.css) | [One list](../native/web/sites/www.ubereats.com.js): each place once, in the short form that the page has too, 20 at a time. The address, the menu and the search take 74 pixels, where they took 115. |
-| A restaurant | No large picture. The name and the search scroll away, and its kinds of food stay. |
+| [Rides](../native/web/sites/m.uber.com.css) | No map, and [no code for it](../native/web/sites/m.uber.com.js). Four rides fit on the screen, where one or two did. The highlight starts on the ride that Uber suggests. Once you choose one, it goes to the button that asks for it. A second OK within 0.8 seconds does nothing there, so nobody orders a ride by pressing twice. |
 | [Signing in](../native/web/sites/auth.uber.com.css) | The form and its button fit on one screen. |
 
-A script of a site can also say what comes after a tap, with the attribute `data-keypad-next` on that thing.
+| [YouTube](../native/web/sites/m.youtube.com.css) | See below. |
+| [Wikipedia](../native/web/sites/wikipedia.org.css), [Browser's search](../native/web/sites/html.duckduckgo.com.css) | See [reading](#reading). |
+
+A style can also say how the keys treat a part of the page, with the property `--openflip-keys`. `none` is for what isn't worth a stop, such as a second link to the same page. `read` is for [running text](#reading).
+
+A script of a site can also say what comes after a tap, or where the highlight starts, with the attribute `data-keypad-next` on that thing.
+
+### YouTube
+
+YouTube's page for phones shows one result and a bit on this screen, and under a film its buttons and comments. Here five results fit, each with a small picture, its title, whose it is and how old. A film stands at the top, and below it are its title and what to see next. OK on the title shows what the maker wrote, and hides it again. Shorts, comments, chapters, the films that lie over the end of another, and YouTube's own bars are left out. With an account there are also Subscribe and the menu with Save and Like.
+
+YouTube sends each list and each film as one answer, and its own script draws everything in there. So [the script](../native/web/sites/m.youtube.com.js) takes out what isn't shown before YouTube's sees it, rather than hide it afterwards. The pictures of the rows are the smallest that YouTube has. On a PC the browser took 229 MiB at its peak for a search and a film, where Browser took 297 with the same pages.
+
+The start page opens while you still type, and YouTube then goes on to the results without loading again. On a PC they were there 1.5 seconds after OK.
+
+Google shows its form to sign in. Nobody has signed in there with this browser yet, and Google may refuse it. YouTube sometimes answers "Video unavailable" to a computer in a data centre, in Browser as well. That was so for about half of the films in the tests.
+
+### Claude
+
+Anthropic lets [only its own site and apps](https://code.claude.com/docs/en/legal-and-compliance) use a Claude plan. So this tool is that site, without a style or script of ours yet. **Ask Claude** hands your question to a new chat, and the start screen doesn't keep it. Claude Code and Projects are its sessions in the cloud.
+
+Cloudflare checks the browser before the site opens, [as with Uber](#signing-in-to-uber). On a PC it passed by itself in three of five tries, and wanted a box ticked in the other two. The page to sign in then opens, and the keys reach all of it. Nobody has signed in with this browser yet, so these are open until somebody does on the phone:
+
+- how long the check takes there, and whether the chats fit in memory
+- whether the question arrives in the field. Anthropic [describes that](https://claude.com/docs/desktop/deep-links) for its desktop app only, and for [Claude Code](https://code.claude.com/docs/en/web-quickstart#pre-fill-sessions) on the web
+- how the chats and sessions look at this size
+
+Sign in with your email address. Claude sends a link, and [shows a code](https://support.claude.com/en/articles/13189465-log-in-to-your-claude-account) to type on the phone if you open that link on another device. Google's button wants a window of its own, which the host refuses: "Popup was blocked". Apple's wasn't tried.
+
+Files and photos can't be added, since the host opens no file chooser. Nothing tells you that Claude has finished while the page is closed.
 
 ## Moving around a page
 
@@ -91,6 +144,12 @@ Keys may come faster than a page can follow. The host therefore passes them on o
 
 A script of a page can run for many seconds, and nothing else happens in the page then. After two seconds without a reaction to a key the shell says "Page busy. Back ends it." Back then ends the browser and doesn't wait for the page. It also does that if the last Back got no answer within 0.7 seconds. End always goes Home.
 
+### Reading
+
+An article has a link in every line, and Down went to each of them: 60 presses for seven screens of Wikipedia's article on Linux. So in running text Up and Down turn a page, 85 % of a screen, and Left and Right go through the links, also over the edge of the screen. A paragraph counts as such with 200 letters outside its links, on any site. Only the innermost block counts, so a list of results or comments is still a list. Headings, buttons and short lines still take Up and Down. Seven screens of that article are eight presses now.
+
+Wikipedia and Browser's search have a style for this screen. An article shows no numbers of footnotes, and the pictures in the box about a city or a person fit. They were cut off at the right edge. A search starts with its first result, without advertising, and each result is one stop instead of three. The search page's own style came from a second server, and the page stayed white until it was there. It is left out now, and so are the small pictures: one request instead of ten. A wide table moves sideways with 4 and 6.
+
 ## What a site learns about the phone
 
 WebKit calls itself `like Android 4.4` on small screens and a Linux PC elsewhere. Google turns the first away as too old, and YouTube sends its large desktop page to the second. OpenFlip says what it is: `Mozilla/5.0 (Linux; armv7l) AppleWebKit/… Version/60.5 Mobile Safari/605.1.15`. `CHASSIS=handset` in [machine-info](../board/armv7/overlay/etc/machine-info) tells WebKit that it runs on a phone.
@@ -107,7 +166,7 @@ Each picture costs the processor about as much as a good deal of script, so the 
 
 ## Films
 
-Only Browser plays films. There is no tool for YouTube. Its mobile site works in Browser, and needs the [playback build](../webkit/README.md). The host tells YouTube's pages that it plays only H.264 up to 240p and 30 pictures a second ([youtube.js](../native/web/youtube.js)), which is what the phone's video decoder and screen can use.
+YouTube and Browser play films. That needs the [playback build](../webkit/README.md). The host tells YouTube's pages that it plays only H.264 up to 240p and 30 pictures a second ([youtube.js](../native/web/youtube.js)), which is what the phone's video decoder and screen can use.
 
 WebKit paints every picture of a film together with the page, on the thread that also runs the page's script. YouTube's page keeps that thread busy for seconds on this phone, and its films stood still just as long. So a film takes [a way of its own](../native/web/film.h). WebKit leaves the video's box clear, a [GStreamer sink](../native/web/film-sink.c) in the web process scales each picture to that box and puts it into a file in memory, and the host lays it behind the page. The site's buttons, shades and subtitles look as they do when WebKit paints the film itself. [film.js](../native/web/film.js) tells where the box is.
 
@@ -121,7 +180,7 @@ One film shows at a time, the one that started last. Other videos on the page st
 
 On a PC with gst-libav 1.28.10, such as Debian's, a jump within a film or a link with a start time often ends in an error ("Failed to send data for decoding"). That version throws away pictures that it has yet to decode. The phone's 1.24.13 doesn't, and came through the same pictures in an emulator. Look at this again before taking a newer one.
 
-A site's own buttons on a film are made for a finger and hide while it runs. So **Full screen** and **Subtitles** are in the page's menu. In full screen OK stops the film or lets it go on, Left and Right jump 10 seconds, and the time shows at the top for a moment. Back leaves. A film that is wider than tall lies across the screen, 320 × 180 instead of 240 × 135, and the phone is turned with its keys to the right. The page is then 320 × 240, and the host turns the finished picture. The film gets the whole screen together with what the site lays over it, such as its own subtitles. The browser shows the subtitles that come with the film, if it has any, in the phone's language first. Full screen and its keys work with a film in a frame of another site too. Subtitles are 17 dots high there, and 13 on the page.
+A site's own buttons on a film are made for a finger and hide while it runs. So the keys work the film. The top left key shows it on the full screen and back, and the first film says so for four seconds. On the page, OK stops a film or lets it go on if the film or nothing is highlighted. **Full screen** and **Subtitles** are in the page's menu too. In full screen OK stops the film or lets it go on, Left and Right jump 10 seconds, and the time shows at the top for a moment. Back leaves. A film that is wider than tall lies across the screen, 320 × 180 instead of 240 × 135, and the phone is turned with its keys to the right. The page is then 320 × 240, and the host turns the finished picture. The film gets the whole screen together with what the site lays over it, such as its own subtitles. The browser shows the subtitles that come with the film, if it has any, in the phone's language first. YouTube draws its own, so its script answers for them. Full screen and its keys work with a film in a frame of another site too. Subtitles are 17 dots high there, and 13 on the page.
 
 On a PC, full screen, the subtitles and the menu work with a large video site, with 20 pictures a second. A jump ended the film there with an error: GStreamer's wrapper of FFmpeg throws away pictures that it still decodes. Our WebKit mends that from `df83bb77` on. The phone's own decoder has another wrapper, without this fault. None of this has been tried on the phone.
 
@@ -182,5 +241,15 @@ python3 -B tests/web/keypad.py     # key, tap and text events, with the WPE head
 ```
 
 `openflip-shell --self-test` checks the shell's side against a pretend host: opening, typing, questions, calls, the lid, crashes and timeouts.
+
+A site can go wrong in ways that only the phone shows, or only an account. [diary.js](../tests/web/diary.js) then writes down what the page does: script errors, requests with their path and status, and which parts are on it. It leaves out every text, every address after the `?`, and every number in a path. It is a file for a test and not part of the image. Without it the host prints nothing. As root:
+
+```sh
+mkdir -p /run/systemd/system/openflip-web@.service.d
+cp diary.js /run/diary.js
+printf '[Service]\nEnvironment=OPENFLIP_WEB_DIARY=/run/diary.js\nStandardError=journal\n' > /run/systemd/system/openflip-web@.service.d/diary.conf
+systemctl daemon-reload    # from the next web tool that opens, until the phone restarts
+journalctl -f -o cat | grep OPENFLIP_WEB_DIARY
+```
 
 [The host on a PC](../webkit/README.md#run-the-host-on-a-pc) opens real sites without a phone. In the ARM guest, `bash scripts/web-qemu.sh offline` opens a local form, types 19 and presses its button. The form adds 23 with WebAssembly and turns green for 42. The [saved Wikipedia page](../scripts/portal-snapshot.py) checks a large page without a network.

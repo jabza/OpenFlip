@@ -57,6 +57,8 @@ bool place_get(struct position *out)
     return true;
 }
 
+bool place_lost(void) { return os_hardware.location == DEVICE_FAILED; }
+
 bool hardware_tick(int64_t now)
 {
     ticked = now;

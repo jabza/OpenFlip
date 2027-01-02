@@ -13,7 +13,7 @@
 #define COUNT(a) ((int)(sizeof(a) / sizeof((a)[0])))
 #define APP_PASSWORDS "https://myaccount.google.com/apppasswords"
 
-static enum { LIST, KINDS, ADDRESS, HELP, PASSWORD, SERVERS, SERVER, WAIT, CODE, FAILED, ONE, NAME, CALENDARS, SURE, EVERY, NEWS } page;
+static enum { LIST, KINDS, ADDRESS, HELP, SCAN, PASSWORD, SERVERS, SERVER, WAIT, CODE, FAILED, ONE, NAME, CALENDARS, SURE, EVERY, NEWS } page;
 static struct mail_account all[MAIL_ACCOUNTS], one;
 static int count;
 static struct ui_list list, kinds, rows, choice, servers, calendars;
@@ -106,7 +106,7 @@ static enum app_action password_key(enum handset_key k, int64_t now)
     enum ui_edit did = ui_editor_key(&editor, k, now);
     if (did == UI_EDIT_CANCEL) {
         forget();
-        if (kind == MAIL_GOOGLE) page = HELP;
+        if (kind == MAIL_GOOGLE) page = SCAN;
         else type(ADDRESS, address, sizeof address);
     } else if (did == UI_EDIT_DONE) {
         int letters = 0;
@@ -283,8 +283,13 @@ static enum app_action key(enum handset_key k, int64_t now)
     case KINDS: return kinds_key(k);
     case ADDRESS: return address_key(k, now);
     case HELP:
-        if (k == HS_OK) type(PASSWORD, password, sizeof password);
+        if (k == HS_OK) page = SCAN;
         else if (is_back(k)) type(ADDRESS, address, sizeof address);
+        else return APP_IGNORED;
+        return APP_DRAW;
+    case SCAN:
+        if (k == HS_OK) type(PASSWORD, password, sizeof password);
+        else if (is_back(k)) page = HELP;
         else return APP_IGNORED;
         return APP_DRAW;
     case PASSWORD: return password_key(k, now);
@@ -392,27 +397,25 @@ static void draw_field(const char *title, const char *centre, const char *more)
 
 static void draw_help(void)
 {
-    enum { QR = 108 };
-    int w = UI_W - 2*UI_PAD, y = UI_TOP + 6;
     ui_title("Google");
-    y = ui_para(UI_PAD, y, w, UI_LEFT, UI_SMALL, UI_INK,
-                T("The phone needs its own password from Google. Scan this with another device and make one.")) + 6;
-    ui_qr((UI_W - QR) / 2, y, QR, APP_PASSWORDS);
-    y = ui_text(0, y + QR + 4, UI_W, UI_CENTRE, UI_SMALL, UI_ACCENT, "myaccount.google.com/") ;
+    ui_empty(UI_ICON_LOCK, "App password", T("The phone needs its own password from Google. Scan the code on the next page with another device and make one."));
+    ui_keys("Back", "Next", NULL);
+}
+
+static void draw_scan(void)
+{
+    int y = ui_qr(APP_PASSWORDS);
+    y = ui_text(0, y, UI_W, UI_CENTRE, UI_SMALL, UI_ACCENT, "myaccount.google.com/");
     ui_text(0, y, UI_W, UI_CENTRE, UI_SMALL, UI_ACCENT, "apppasswords");
     ui_keys("Back", "Next", NULL);
 }
 
 static void draw_code(void)
 {
-    enum { QR = 108 };
     struct mail_sign_in s = mail_signing();
-    int w = UI_W - 2*UI_PAD, y = UI_TOP + 6;
     const char *site = strstr(s.url, "://");
-    ui_title("Outlook");
-    y = ui_para(UI_PAD, y, w, UI_LEFT, UI_SMALL, UI_INK, T("Scan this with another device, or open the page there, and type the code.")) + 6;
-    ui_qr((UI_W - QR) / 2, y, QR, s.url);
-    y = ui_text(0, y + QR + 4, UI_W, UI_CENTRE, UI_SMALL, UI_ACCENT, site ? site + (strncmp(site, "://www.", 7) ? 3 : 7) : s.url) + 6;
+    int y = ui_qr(s.url);
+    y = ui_text(0, y, UI_W, UI_CENTRE, UI_SMALL, UI_ACCENT, site ? site + (strncmp(site, "://www.", 7) ? 3 : 7) : s.url);
     ui_text(0, y, UI_W, UI_CENTRE, UI_BOLD, UI_INK, s.code);
     ui_keys("Cancel", NULL, NULL);
 }
@@ -456,6 +459,7 @@ static void draw(int64_t now)
         break;
     case ADDRESS: draw_field(kind == MAIL_GOOGLE ? T("Google address") : T("Mail address"), "Next", kind == MAIL_GOOGLE ? T("You can leave out @gmail.com.") : NULL); break;
     case HELP: draw_help(); break;
+    case SCAN: draw_scan(); break;
     case PASSWORD:
         draw_field(kind == MAIL_GOOGLE ? T("App password") : T("Password"), "Sign in", kind == MAIL_GOOGLE ? T("The 16 letters that Google showed. Spaces don't matter.") : NULL);
         break;

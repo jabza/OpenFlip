@@ -93,21 +93,19 @@ static void draw_welcome(void)
     enum spotify_trouble trouble = spotify_trouble();
     if (now == SPOTIFY_UNKNOWN && trouble) ui_empty(UI_ICON_WARNING, spotify_trouble_title(trouble), spotify_trouble_detail(trouble));
     else if (now == SPOTIFY_UNKNOWN) ui_empty(UI_ICON_SPOTIFY, "Starting", NULL);
-    else if (now == SPOTIFY_SIGN_IN) ui_empty(UI_ICON_KEY, "Sign in again", T("Spotify asks for it every six months. You need a computer or another phone on the same Wi-Fi."));
-    else ui_empty(UI_ICON_SPOTIFY, "Set up Spotify", T("You need Spotify Premium, and a computer or another phone on the same Wi-Fi. It takes about ten minutes, once."));
+    else if (now == SPOTIFY_SIGN_IN) ui_empty(UI_ICON_KEY, "Sign in again", T("Spotify asks every six months. Scan the next page with a phone on this Wi-Fi, or open its address on a computer."));
+    else ui_empty(UI_ICON_SPOTIFY, "Set up", T("You need Spotify Premium. Scan the next page with a phone on this Wi-Fi, or open its address on a computer."));
     ui_keys("Back", now == SPOTIFY_UNKNOWN ? NULL : "Start", NULL);
 }
 
 static void draw_address(const struct spotify_setup *s)
 {
     char url[64], code[32];
-    int x = UI_PAD, w = UI_W - 2*UI_PAD, y = UI_TOP + 8, size = setting(SET_large_text) ? 104 : 120;
     snprintf(url, sizeof url, "http://%s/%s", s->address, s->code);
     snprintf(code, sizeof code, "%s %.3s %s", T("Code"), s->code, s->code + 3);
-    ui_qr((UI_W - size) / 2, y, size, url);
-    y = ui_para(x, y + size + 8, w, UI_CENTRE, UI_SMALL, UI_MUTED, T("Scan this with another phone on this Wi-Fi, or open it on a computer"));
-    y = ui_text(x, y + 6, w, UI_CENTRE, UI_BOLD, UI_INK, s->address);
-    ui_text(x, y + 4, w, UI_CENTRE, UI_BOLD, UI_ACCENT, code);
+    int y = ui_qr(url);
+    y = ui_text(0, y, UI_W, UI_CENTRE, UI_BOLD, UI_INK, s->address);
+    ui_text(0, y, UI_W, UI_CENTRE, UI_BOLD, UI_ACCENT, code);
 }
 
 static const char *const steps[SPOTIFY_STEPS] = { N_("Player key"), N_("Client ID"), N_("Permission"), N_("Choose this phone") };
