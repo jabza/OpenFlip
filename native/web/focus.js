@@ -265,35 +265,6 @@
         return false;
     }
 
-    // YouTube's Shorts fill the page, one at a time. YouTube moves a column of them when it
-    // gets a real arrow key. Scrolled by script it would stand between two. So Up and Down go
-    // to the page, until Right has marked a button beside the film or Left its name below it.
-    // The other arrow leads back to the film.
-    const BESIDE = "reel-action-bar-view-model", BELOW = "yt-reel-metapanel-view-model";
-    const within = (e, name) => [...up(e)].some(p => p.localName === name);
-    const side = e => within(e, BESIDE) ? 1 : within(e, BELOW) ? -1 : 0;        // 0 is the bar at the top
-    const youtube = /(^|\.)youtube\.com$/.test(location.hostname);
-    const shorts = () => youtube && location.pathname.startsWith("/shorts/");
-    const reel = () => shorts() && [0.5, 0.75].every(y => within(under(innerWidth / 2, innerHeight * y), "shorts-carousel"));
-    const here = () => current?.isConnected && point(current) ? current : null;
-    function pick(dx, dy) {
-        settle();
-        const from = here(), at = from && side(from);
-        if (!from && dy) return false;
-        const seen = things().filter(({ e }) => e !== from && point(e));
-        const to = !from ? seen.find(({ e }) => side(e) === dx)
-            : seen.filter(({ e }) => !at || side(e) === at || dy && !side(e)).map(c => ({ ...c, d: distance(box(from), c.r, dx, dy) }))
-                .filter(c => c.d < Infinity).sort((a, b) => a.d - b.d)[0];
-        if (to) return choose(to.e);
-        if (from && dx === at) return true;
-        mark(null);
-        return !dy;
-    }
-
-    // The shade behind YouTube's comments, menus and questions has a hidden button that closes
-    // them. Neither Escape nor Back does.
-    const shade = () => youtube && [...document.querySelectorAll("ytw-scrim")].findLast(e => box(e) && e.checkVisibility())?.querySelector("button");
-
     // Some fields for a telephone number look like any other to the keypad.
     function dial(e) {
         if (e.localName !== "input" || e.type !== "text" || e.inputMode) return;
@@ -334,14 +305,8 @@
     // A film that fills the screen has the keys for itself: see film.js.
     const film = step => globalThis.openflipFilm?.key(step);
     globalThis.openflip = {
-        move(dx, dy) {
-            const short = reel();
-            // With something open over a Short, a real arrow key would still go to the next one.
-            return !(short && dy) && film(dx + dy) || (short ? pick : move)(dx, dy) || !short && shorts();
-        },
-        opened: () => !!shade(),
-        shut() { const e = shade(); e?.click(); return !!e; },
-        target: () => film(0) || reel() && !here() && globalThis.openflipFilm?.pause() || target(),
+        move: (dx, dy) => film(dx + dy) || move(dx, dy),
+        target: () => film(0) || target(),
         landed, drag, locate, filled: () => !inside && filled()
     };
 })();

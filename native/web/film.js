@@ -6,19 +6,16 @@
 // buttons for that are made for a finger, and hide while the film runs.
 (() => {
     "use strict";
-    const TAG = "openflip-film ", EVERY = 250, WORDS = "openflip-subtitles", FULL = "openflip-full";
+    const TAG = "openflip-film ", EVERY = 250, FULL = "openflip-full";
     const JUMP = 10, SHOWN = 2500, LOOK = 2000;
     let source = null, inner = "", sent = "", timer = 0, words = 1, looked = 0;
 
-    // 1 without subtitles, 2 if they are off and 3 if they are on. YouTube's player
-    // has a way of its own, so youtube.js answers for it.
+    // 1 without subtitles, 2 if they are off and 3 if they are on.
     function subtitles(turn) {
         looked = Date.now();
         // One dot of the screen, for the size of the letters in film_follow(). WebKit forgets
         // a page's zoom for letters that are measured in vmin. A frame can be narrower.
         document.documentElement.style.setProperty("--openflip-dot", Math.max(1, Math.min(innerWidth, innerHeight) / 240) + "px");
-        source.dispatchEvent(new Event(turn ? WORDS + "-turn" : WORDS, { bubbles: true }));
-        if (source.hasAttribute(WORDS)) return +source.getAttribute(WORDS);
         const all = [...source.textTracks].filter(t => t.kind === "subtitles" || t.kind === "captions");
         const on = all.filter(t => t.mode === "showing"), short = t => t.language.slice(0, 2);
         if (!turn) return !all.length ? 1 : on.length ? 3 : 2;
@@ -136,8 +133,7 @@
     // What the film is full of: itself, and what the site lays over it, such as its
     // subtitles. That is everything around it that is no larger.
     function player(film) {
-        const own = film.closest(".html5-video-player");       // YouTube's has room beside a narrow film
-        if (own || film.localName !== "video") return own || film;
+        if (film.localName !== "video") return film;
         const r = film.getBoundingClientRect();
         let whole = film;
         for (let e = film; (e = e.parentElement || e.getRootNode().host) && e !== document.body;) {
@@ -189,8 +185,6 @@
             run("fill", 0);
             return true;
         },
-        // False if there is no film.
-        pause: () => !!source?.isConnected && (run("pause", 0), true),
         // The keys while a film fills the screen. OK stops it or lets it go on, and the
         // arrows jump. False if they belong to the page.
         key(step) {

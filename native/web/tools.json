@@ -74,7 +74,6 @@
     ],
     "zoom": 75,
     "media": true,
-    "escape": true,
     "actions": [
       {
         "shape": "field", "icon": "search", "label": "Search videos",

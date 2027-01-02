@@ -3,8 +3,7 @@
 The MSM8905 has one Venus core. Linux drives it as a V4L2 memory-to-memory
 decoder, which GStreamer finds by itself. The handset kernel contains the
 driver, but the decoder is **switched off** in the device tree until the whole
-test below has passed on the phone. At 240p, which is all that YouTube gets here,
-it has: the right pictures, 326 of them a second, and sleep in between.
+test below has passed on the phone. Only a jump in a film is still open.
 
 The first run, on 2 January 2027, got as far as the IOMMU. Nokia's firmware was
 there, and TrustZone told the size of its page table without an error. Then the

@@ -1,7 +1,7 @@
 <!doctype html><meta name=viewport content="width=device-width"><title>Film</title><body style="margin:0;font:12px sans-serif">
 <video id=v style="width:240px;height:135px;display:block" playsinline></video><button id=b style="width:200px">Play</button><p id=q style="margin:4px;white-space:pre-wrap"></p>
 <script>
-// Feeds a film as YouTube's player does: pieces of 5 s, each quality with its own head, and after 6 s a jump of 10.
+// Feeds a film as large video sites do: pieces of 5 s, each quality with its own head, and after 6 s a jump of 10.
 // ?how=plain jumps in what is there, before and after also throw that away first or then and go on with then=lo.
 // The page tells its state every 2 s. Make the clips like this, lo.mp4 with 256x110 and 80k, and the sound the same way:
 //   ffmpeg -f lavfi -i testsrc2=size=426x182:rate=24:duration=60 -c:v libx264 -profile:v main -bf 2 -b:v 200k -g 120 -sc_threshold 0

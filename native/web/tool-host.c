@@ -776,21 +776,13 @@ static void film_full(GObject *view, GAsyncResult *result, gpointer data)
     if (!value || !jsc_value_is_boolean(value) || !jsc_value_to_boolean(value)) tell(g_strdup("f1"));
 }
 
-static void shut(GObject *view, GAsyncResult *result, gpointer data)
-{
-    (void)data;
-    g_autoptr(JSCValue) value = webkit_web_view_evaluate_javascript_finish(WEBKIT_WEB_VIEW(view), result, NULL);
-    if (!value || !jsc_value_is_boolean(value) || !jsc_value_to_boolean(value)) type("\x1b");
-}
-
 static bool perform(const char *word)
 {
     if (!strcmp(word, "back")) webkit_web_view_go_back(web);
     else if (!strcmp(word, "forward")) webkit_web_view_go_forward(web);
     else if (!strcmp(word, "reload")) webkit_web_view_reload(web);
     else if (!strcmp(word, "stop")) webkit_web_view_stop_loading(web);
-    else if (!strcmp(word, "escape"))       // some pages only have a button for it
-        webkit_web_view_evaluate_javascript(web, "openflip.shut?.()", -1, WORLD, NULL, NULL, shut, NULL);
+    else if (!strcmp(word, "escape")) type("\x1b");
     else if (!strcmp(word, "window")) wpe_toplevel_unfullscreen(wpe_view_get_toplevel(surface()));
     else if (!strcmp(word, "film"))
         webkit_web_view_call_async_javascript_function(web, "return openflipFilm.full()", -1, NULL, WORLD, NULL, NULL, film_full, NULL);
@@ -1282,25 +1274,9 @@ static void film_follow(WebKitWebView *view)
         "video[openflip-full]{position:fixed!important;inset:0!important;width:100%!important;height:100%!important;min-width:0!important;"
         "min-height:0!important;max-width:none!important;max-height:none!important;margin:0!important;border:0!important;"
         "padding:0!important;background:#000!important;transform:none!important;object-fit:contain!important}"
-        "video[openflip-full]::cue{font-size:calc(17*var(--openflip-dot,1px))!important}"
-        // A Short has a size for a larger screen and would be cut off at the right.
-        ".page-shorts .html5-main-video{left:0!important;top:0!important;width:100%!important;height:100%!important;object-fit:contain!important}"
-        // A faint shadow behind its title and buttons. On the phone's GPU it smeared all of them.
-        ".ytReelPlayerOverlayViewModelMetadataContainer,.ytReelPlayerOverlayViewModelMetadataContainer *{filter:none!important}"
-        // YouTube's own subtitles would be 5 dots high here. Larger ones need other lines than it made.
-        ".caption-window.ytp-caption-window-bottom,.caption-window.ytp-caption-window-rollup"
-        "{left:2%!important;width:96%!important;max-width:none!important;height:auto!important;margin-left:0!important}"
-        ".caption-window.ytp-caption-window-bottom:not(.ytp-caption-window-rollup){text-align:center!important}"
-        // Those that roll keep every line and push the old ones out of a box for two or three.
-        ".caption-window .captions-text{transform:none!important}"
-        ".ytp-caption-window-rollup .caption-visual-line:not(:nth-last-child(-n+2)){display:none!important}"
-        ".ytp-caption-window-container{left:0!important;width:100%!important}"
-        // On a Short they start below the logo and end before the buttons.
-        ".page-shorts .html5-video-player:not([openflip-full]) .caption-window.ytp-caption-window-top{top:50px!important;width:72%!important}"
-        ".caption-window .caption-visual-line,.caption-window .ytp-caption-segment{display:inline!important;white-space:normal!important}"
-        ".caption-window .ytp-caption-segment:last-child::after{content:' '}"
-        ".caption-window .ytp-caption-segment{font-size:calc(13*var(--openflip-dot,1px))!important}"
-        "[openflip-full] .caption-window .ytp-caption-segment{font-size:calc(17*var(--openflip-dot,1px))!important}",
+        // WebKit's own size for subtitles would be 5 dots on the page.
+        "video::cue{font-size:calc(13*var(--openflip-dot,1px))!important}"
+        "video[openflip-full]::cue{font-size:calc(17*var(--openflip-dot,1px))!important}",
         WEBKIT_USER_CONTENT_INJECT_ALL_FRAMES, WEBKIT_USER_STYLE_LEVEL_USER, NULL, NULL);
     WebKitUserScript *script = webkit_user_script_new_for_world(web_film_script, WEBKIT_USER_CONTENT_INJECT_ALL_FRAMES,
         WEBKIT_USER_SCRIPT_INJECT_AT_DOCUMENT_START, WORLD, NULL, NULL);

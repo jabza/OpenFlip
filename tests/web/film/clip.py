@@ -1,4 +1,4 @@
-# A film whose pictures carry their number as 10 bars. 426x240, H.264 with B-frames like YouTube's.
+# A film whose pictures carry their number as 10 bars. 426x240, H.264 with B-frames.
 import subprocess, sys
 import numpy as np
 W, H, N, FPS = 426, 240, 300, 30
