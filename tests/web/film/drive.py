@@ -9,9 +9,10 @@
 A step is [seconds after the last one, what the shell sends]: [2] is the key Down, [5] is OK, text is a
 command as in link.h, and null ends it. Needs what web-pc.py needs, film.test in /etc/hosts for this computer, and
 the certificate among the trusted ones. WebKit's sandbox doesn't start in a chroot, so give a Debian in a folder a
-root of its own (pivot_root). FILM=off shows films as WebKit does it alone. cases.html?case= has plain, cover, fill,
-letter, controls, poster, frame, shadow, two, gone, black, over, which has buttons and shades over the film, and mse,
-which feeds it in pieces as YouTube does.
+root of its own (pivot_root). ZOOM=75 draws the page smaller. FILM=off shows films as WebKit does it alone. cases.html?case= has plain, cover, fill,
+letter, controls, poster, frame, shadow, two, gone, black, over, which has buttons and shades over the film, words with
+subtitles, player, which has a line of its own over the film, and mse, which feeds it in pieces. jump.html also jumps. The
+commands dfilm, dsubtitles and dwindow make the film full screen, turn subtitles on or off, and leave again.
 
 To watch it, make a pipe, run this beside it and pass the pipe as VIEW:
     mkfifo live; gst-launch-1.0 filesrc location=live do-timestamp=true ! rawvideoparse format=rgb16 width=240 height=320 \\
@@ -35,7 +36,7 @@ def main(tool, url, steps):
     a.send(tool.encode())
     start = time.monotonic()
     a.settimeout(0.02)
-    frames, texts = [], []
+    frames, texts, picture = [], [], bytearray()
     steps = list(steps)
     ready, due = False, None
     page = open(OUT + "/frames.bin", "wb")
@@ -45,7 +46,11 @@ def main(tool, url, steps):
             data = a.recv(1 << 18)
             if not data: break
             now = time.monotonic() - start
-            if len(data) in (W * 292 * 2, W * 320 * 2):
+            if data[0] == 0:                # a part of a picture: struct web_part in link.h
+                top = int.from_bytes(data[2:4], "little") * W * 2
+                picture[top:] = data[4:]
+                if not data[1]: continue
+                data = bytes(picture)
                 frames.append((now, len(data)))
                 page.write(data)
                 if view:
@@ -55,8 +60,8 @@ def main(tool, url, steps):
                 text = data.decode("utf-8", "replace")
                 texts.append((now, text))
                 if text == "r":
-                    a.send(b"v240x292"); a.send(("o" + url).encode()); ready = True; due = now + steps[0][0]
-                if text[0] == "f": a.send(b"v240x320" if text[1] == "1" else b"v240x292")
+                    a.send(b"v240x292"); a.send(b"z" + os.environ.get("ZOOM", "100").encode()); a.send(("o" + url).encode()); ready = True; due = now + steps[0][0]
+                if text[0] == "f": a.send({"0": b"v240x292", "1": b"v240x320", "2": b"v320x240"}[text[1]])
         except TimeoutError: pass
         except ConnectionError: break
         if ready and time.monotonic() - start >= due:

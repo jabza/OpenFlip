@@ -28,6 +28,9 @@ struct picture {
 struct decode_options {
     bool verify;                /* compare every picture */
     unsigned restart_at;        /* like a jump in the player: stop after so many pictures, start again */
+    unsigned restarts;          /* so many jumps, each after one picture less than the last. 0 is one */
+    bool pictures_first;        /* start that queue before the one with the data, as GStreamer does */
+    unsigned buffers;           /* at least so many for pictures */
     void (*show)(void *, const struct picture *);
     void *context;
     void (*alive)(void);        /* called while it works */

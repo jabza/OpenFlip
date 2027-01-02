@@ -303,7 +303,10 @@ def stage(args, version, build):
     write(root / 'etc/os-release', f'NAME=OpenFlip\nID=openflip\nVERSION_ID={version}\nPRETTY_NAME="OpenFlip {version}"\n'
                                    f'BUILD_ID={build}\nHOME_URL=https://github.com/jabza/OpenFlip\n')
     for name, to in (('etc/resolv.conf', '../run/systemd/resolve/stub-resolv.conf'), ('usr/lib/os-release', '../../etc/os-release'),
-                     ('etc/mtab', '../proc/self/mounts')):
+                     ('etc/mtab', '../proc/self/mounts'),
+                     # The phone's own, and never in an image. See web-video.sh.
+                     ('usr/lib/firmware/venus.mbn', '/var/lib/openflip/firmware/venus.mbn')):
+        (root / name).parent.mkdir(parents=True, exist_ok=True)
         (root / name).unlink(missing_ok=True)
         (root / name).symlink_to(to)
     (root / UNITS / 'default.target').unlink(missing_ok=True)

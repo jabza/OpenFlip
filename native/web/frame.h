@@ -17,12 +17,27 @@
 enum { WEB_HIDE = 0xf0, WEB_SHOW = 0xf1 };
 enum { WEB_WIDTH = 240, WEB_HEIGHT = 320, WEB_PIXELS = WEB_WIDTH * WEB_HEIGHT };
 
-static inline void web_copy_row(uint16_t *dst, uint8_t *clear, const uint8_t *row)
+// A film across the screen has a page of 320 x 240. Every other page is taller, so
+// its rows tell how wide it is.
+static inline int web_width(int rows) { return rows == WEB_WIDTH ? WEB_HEIGHT : WEB_WIDTH; }
+
+// Turns such a page for the screen: its top goes to the right, where the phone's top
+// is on the left of who holds it, and the keys on the right.
+static inline void web_turn(uint16_t dst[static WEB_PIXELS], const uint16_t src[static WEB_PIXELS])
+{
+    enum { BLOCK = 16 };        // so that the rows written to stay in the cache
+    for (int top = 0; top < WEB_WIDTH; top += BLOCK)
+        for (int x = 0; x < WEB_HEIGHT; ++x)
+            for (int y = top; y < top + BLOCK; ++y)
+                dst[x * WEB_WIDTH + WEB_WIDTH - 1 - y] = src[y * WEB_HEIGHT + x];
+}
+
+static inline void web_copy_row(uint16_t *dst, uint8_t *clear, const uint8_t *row, size_t width)
 {
     size_t x = 0;
 #ifdef __ARM_NEON
     // What the GPU drew isn't cached, so read it once and in large pieces.
-    for (; x + 16 <= WEB_WIDTH; x += 16) {
+    for (; x + 16 <= width; x += 16) {
         uint8x16x4_t p = vld4q_u8(row + 4 * x);
         uint16x8_t low = vshll_n_u8(vget_low_u8(p.val[2]), 8), high = vshll_n_u8(vget_high_u8(p.val[2]), 8);
         low = vsriq_n_u16(low, vshll_n_u8(vget_low_u8(p.val[1]), 8), 5);
@@ -32,7 +47,7 @@ static inline void web_copy_row(uint16_t *dst, uint8_t *clear, const uint8_t *ro
         if (clear) vst1q_u8(clear + x, vmvnq_u8(p.val[3]));
     }
 #endif
-    for (; x < WEB_WIDTH; ++x) {
+    for (; x < width; ++x) {
         const uint8_t *p = row + 4 * x;
         dst[x] = (uint16_t)((p[2] & 0xf8) << 8 | (p[1] & 0xfc) << 3 | p[0] >> 3);
         if (clear) clear[x] = 255 - p[3];
@@ -42,13 +57,14 @@ static inline void web_copy_row(uint16_t *dst, uint8_t *clear, const uint8_t *ro
 static inline bool web_copy_rows(uint16_t *dst, uint8_t *clear, size_t pixels, const uint8_t *src,
                                  size_t bytes, int width, int height, size_t stride, int rows)
 {
-    if (!dst || !src || rows < 2 || rows > WEB_HEIGHT || pixels < (size_t)rows * WEB_WIDTH ||
-        width != WEB_WIDTH || height != rows || stride < WEB_WIDTH * 4 ||
-        bytes < WEB_WIDTH * 4 || stride > (bytes - WEB_WIDTH * 4) / (rows - 1))
+    size_t across = (size_t)web_width(rows);
+    if (!dst || !src || rows < 2 || rows > WEB_HEIGHT || pixels < (size_t)rows * across ||
+        width != (int)across || height != rows || stride < across * 4 ||
+        bytes < across * 4 || stride > (bytes - across * 4) / (size_t)(rows - 1))
         return false;
 
     for (size_t y = 0; y < (size_t)rows; ++y)
-        web_copy_row(dst + y * WEB_WIDTH, clear ? clear + y * WEB_WIDTH : NULL, src + y * stride);
+        web_copy_row(dst + y * across, clear ? clear + y * across : NULL, src + y * stride, across);
     return true;
 }
 

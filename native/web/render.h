@@ -111,7 +111,7 @@ static inline bool web_read_shared(WPEBuffer *buffer, uint16_t *dst, uint8_t *cl
 static inline bool web_read_frame(WPEBuffer *buffer, bool dma, uint16_t *dst, uint8_t *clear, size_t pixels, int rows)
 {
     int width = wpe_buffer_get_width(buffer), height = wpe_buffer_get_height(buffer);
-    if (width != WEB_WIDTH || height != rows || rows < 2 || rows > WEB_HEIGHT) return false;
+    if (width != web_width(rows) || height != rows || rows < 2 || rows > WEB_HEIGHT) return false;
     if (dma) return WPE_IS_BUFFER_DMA_BUF(buffer) && web_read_shared(buffer, dst, clear, pixels, width, height, rows);
     if (!WPE_IS_BUFFER_SHM(buffer)) return false;
     WPEBufferSHM *shm = WPE_BUFFER_SHM(buffer);

@@ -22,12 +22,22 @@ struct axis {
 
 struct colours { uint8_t y, rv, bu, gy, gu, gv; uint16_t r, g, b; };
 
+struct lines { int width, number[TAPS]; size_t pitch; uint8_t *data; };
+
 struct film_scaler {
     struct film_scale how;
+    struct lines lines[3];                  // the last rows of each plane
     struct axis x, y, colour_x, colour_y;
     struct colours colours;
     uint8_t *wide, *row, *part[2], *u, *v;  // rows before and after going across
 };
+
+static bool lines_make(struct lines *l, int width)
+{
+    l->width = width;
+    l->pitch = ((size_t)width + ROOM + 63) & ~(size_t)63;
+    return (l->data = calloc(TAPS, l->pitch));
+}
 
 static void axis_free(struct axis *a) { free(a->from); free(a->weight); }
 
@@ -79,7 +89,7 @@ static struct colours colours_for(bool hd, bool full)
                              (uint16_t)(128 * (t[4] + t[5]) - black * t[3]), (uint16_t)(black * t[0] + 128 * t[2]) };
 }
 
-// The weighted sum of some rows. Writes up to 15 bytes more than asked.
+// The weighted sum of some rows. Reads and writes up to 15 bytes more than asked.
 static inline __attribute__((always_inline)) void blend(uint8_t *out, const uint8_t *const *row, const uint8_t *weight, int rows, int count)
 {
 #if NEON
@@ -103,32 +113,34 @@ static inline __attribute__((always_inline)) void blend(uint8_t *out, const uint
 #endif
 }
 
-// Row y of the scaled picture, still as wide as the film. The film's own memory
-// may end with its last row, so the last bytes of a row go through a copy.
-static void down(const struct axis *a, int y, const uint8_t *plane, int stride, int width, uint8_t *out)
+// A row of the film, from a copy. A decoder's memory isn't cached and each row is needed
+// for two or three rows of the screen. It may also end with the last row's last byte.
+static const uint8_t *fetch(struct lines *l, int y, const uint8_t *plane, int stride)
+{
+    uint8_t *at = l->data + (size_t)(y % TAPS) * l->pitch;
+    if (l->number[y % TAPS] != y) memcpy(at, plane + (ptrdiff_t)y * stride, (size_t)l->width);
+    l->number[y % TAPS] = y;
+    return at;
+}
+
+// Row y of the scaled picture, still as wide as the film.
+static void down(const struct axis *a, int y, struct lines *l, const uint8_t *plane, int stride, uint8_t *out)
 {
     const uint8_t *weight = a->weight + y * a->taps, *row[TAPS];
-    uint8_t used[TAPS] = { 0 }, tail[TAPS][16];
-    int rows = 0, whole = width & ~15;
+    uint8_t used[TAPS] = { 0 };
+    int rows = 0;
     for (int k = 0; k < a->taps; k++) {
         if (!weight[k]) continue;
-        row[rows] = plane + (ptrdiff_t)(a->from[y] + k) * stride;
+        row[rows] = fetch(l, a->from[y] + k, plane, stride);
         used[rows++] = weight[k];
     }
     switch (rows) {
-    case 1: blend(out, row, used, 1, whole); break;
-    case 2: blend(out, row, used, 2, whole); break;
-    case 3: blend(out, row, used, 3, whole); break;
-    case 4: blend(out, row, used, 4, whole); break;
-    default: blend(out, row, used, rows, whole);
+    case 1: blend(out, row, used, 1, l->width); break;
+    case 2: blend(out, row, used, 2, l->width); break;
+    case 3: blend(out, row, used, 3, l->width); break;
+    case 4: blend(out, row, used, 4, l->width); break;
+    default: blend(out, row, used, rows, l->width);
     }
-    if (whole == width) return;
-    for (int k = 0; k < rows; k++) {
-        memset(tail[k], 0, sizeof tail[k]);
-        memcpy(tail[k], row[k] + whole, (size_t)(width - whole));
-        row[k] = tail[k];
-    }
-    blend(out + whole, row, used, rows, width - whole);
 }
 
 // Writes up to 7 bytes more than asked, and reads up to TAPS more.
@@ -257,7 +269,9 @@ struct film_scaler *film_scaler_new(const struct film_scale *how)
     s->row = calloc(1, out);
     s->u = calloc(1, out);
     s->v = calloc(1, out);
-    if (s->wide && s->part[0] && s->part[1] && s->row && s->u && s->v &&
+    int colour = how->pairs ? 2 * half_width : half_width;
+    if (lines_make(&s->lines[0], how->width) && lines_make(&s->lines[1], colour) && lines_make(&s->lines[2], colour) &&
+        s->wide && s->part[0] && s->part[1] && s->row && s->u && s->v &&
         axis_make(&s->x, how->left, how->across, how->width, how->out_width) &&
         axis_make(&s->y, how->top, how->down, how->height, how->out_height) &&
         axis_make(&s->colour_x, how->left / 2, how->across / 2, half_width, (how->out_width + 1) / 2) &&
@@ -273,6 +287,7 @@ void film_scaler_free(struct film_scaler *s)
     axis_free(&s->y);
     axis_free(&s->colour_x);
     axis_free(&s->colour_y);
+    for (int i = 0; i < 3; i++) free(s->lines[i].data);
     free(s->wide);
     free(s->part[0]);
     free(s->part[1]);
@@ -286,17 +301,18 @@ void film_scaler_run(struct film_scaler *s, const uint8_t *const plane[3], const
 {
     const struct film_scale *how = &s->how;
     int half = (how->width + 1) / 2;
+    for (int i = 0; i < 3 * TAPS; i++) s->lines[i / TAPS].number[i % TAPS] = -1;
     for (int y = 0; y < how->out_height; y++) {
         if (!(y & 1)) {
             if (how->pairs) {
-                down(&s->colour_y, y / 2, plane[1], stride[1], 2 * half, s->wide);
+                down(&s->colour_y, y / 2, &s->lines[1], plane[1], stride[1], s->wide);
                 part_colours(s->wide, half, s->part[0], s->part[1]);
             } else for (int k = 0; k < 2; k++)
-                down(&s->colour_y, y / 2, plane[1 + k], stride[1 + k], half, s->part[k]);
+                down(&s->colour_y, y / 2, &s->lines[1 + k], plane[1 + k], stride[1 + k], s->part[k]);
             across(&s->colour_x, s->part[0], s->u);
             across(&s->colour_x, s->part[1], s->v);
         }
-        down(&s->y, y, plane[0], stride[0], how->width, s->wide);
+        down(&s->y, y, &s->lines[0], plane[0], stride[0], s->wide);
         across(&s->x, s->wide, s->row);
         paint(&s->colours, s->row, s->u, s->v, y, how->out_width, out + (size_t)y * (size_t)how->out_width);
     }

@@ -2402,6 +2402,10 @@ msgstr "Parar"
 msgid "Storage is full"
 msgstr "Memória cheia"
 
+#: web/app.c
+msgid "Subtitles"
+msgstr "Legendas"
+
 #: settings-ui.c
 msgid "Suggested"
 msgstr "Sugerida"

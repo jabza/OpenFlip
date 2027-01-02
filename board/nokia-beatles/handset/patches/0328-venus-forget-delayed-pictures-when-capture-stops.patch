@@ -1,0 +1,61 @@
+From 0000000000000000000000000000000000000000 Mon Sep 17 00:00:00 2001
+From: OpenFlip <openflip@localhost>
+Date: Sat, 2 Jan 2027 05:50:00 +0000
+Subject: [PATCH] media: qcom: venus: Forget delayed pictures when capture
+ stops
+
+When a program queues a picture that the firmware still uses as a reference,
+the driver puts it on inst->delayed_process and hands it over once the
+firmware lets go. Stopping the capture queue gave all pictures back to the
+program but left them on that list. After a seek the driver hands over every
+picture, and then those on the list for a second time:
+
+  sys error (session id:dead, data1:1, data2:678c0)
+  SFR message from FW: Err_Fatal - Z:\b\venus\utils\src\vbuffer.c:600:
+
+Seen on a Nokia 2720 Flip (MSM8905, VIDEO.VE.3.0-00056), one picture after
+the seek. If the program frees the pictures instead, as it does for a new
+size, the list points to freed memory.
+
+Empty the list when the capture queue stops. Qualcomm's own driver does the
+same before a flush, in msm_comm_flush_dynamic_buffers(). The firmware drops
+its references before it answers the flush.
+
+Source: OpenFlip
+---
+ drivers/media/platform/qcom/venus/vdec.c | 13 +++++++++++--
+ 1 file changed, 11 insertions(+), 2 deletions(-)
+
+diff --git a/drivers/media/platform/qcom/venus/vdec.c b/drivers/media/platform/qcom/venus/vdec.c
+--- a/drivers/media/platform/qcom/venus/vdec.c
++++ b/drivers/media/platform/qcom/venus/vdec.c
+@@ -1316,16 +1316,25 @@
+ static void vdec_stop_streaming(struct vb2_queue *q)
+ {
+ 	struct venus_inst *inst = vb2_get_drv_priv(q);
++	struct venus_buffer *buf, *n;
+ 	int ret = -EINVAL;
+ 
+ 	vdec_pm_get_put(inst);
+ 
+ 	mutex_lock(&inst->lock);
+ 
+-	if (q->type == V4L2_BUF_TYPE_VIDEO_CAPTURE_MPLANE)
++	if (q->type == V4L2_BUF_TYPE_VIDEO_CAPTURE_MPLANE) {
+ 		ret = vdec_stop_capture(inst);
+-	else
++
++		/*
++		 * These waited for the firmware to drop its reference. They go
++		 * back to userspace now, which queues them again or frees them.
++		 */
++		list_for_each_entry_safe(buf, n, &inst->delayed_process, ref_list)
++			list_del_init(&buf->ref_list);
++	} else {
+ 		ret = vdec_stop_output(inst);
++	}
+ 
+ 	venus_helper_buffers_done(inst, q->type, VB2_BUF_STATE_ERROR);
+ 
+-- 
+2.43.0

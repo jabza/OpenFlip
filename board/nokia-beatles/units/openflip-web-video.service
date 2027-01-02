@@ -1,0 +1,10 @@
+# The browser asks for this each time it opens, and waits for it. See web-video.sh.
+[Unit]
+Description=Let the browser decode films in hardware
+ConditionPathExists=/sys/firmware/devicetree/base/soc@0/video-codec@1d00000
+
+[Service]
+Type=oneshot
+RemainAfterExit=yes
+ExecStart=/usr/libexec/openflip/web-video.sh
+TimeoutStartSec=15s

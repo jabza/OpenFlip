@@ -1,9 +1,11 @@
 #!/usr/bin/env python3
 """Build the RAM image that tries the hardware video decoder once.
 
-usage: python3 scripts/decoder-image.py [--work DIR] [--trace] --out DIR
+usage: python3 scripts/decoder-image.py [--work DIR] [--trace] [--on] --out DIR
 
-With --trace the decoder's driver says what each of its first steps answered.
+With --trace the decoder's driver says what each of its first steps answered,
+and what it and the firmware say to each other when a film changes its size.
+With --on the decoder is on from the start, as in the phone's system.
 
 Needs the finished build of scripts/handset-kernel.py in WORK/handset, the
 panel files of scripts/phone-sources.py in WORK/phone, and ffmpeg with libx264
@@ -28,7 +30,7 @@ ROOT = Path(__file__).resolve().parents[1]
 INITRAMFS = runpy.run_path(str(ROOT / 'scripts/handset-initramfs.py'))
 IMAGE = 'OpenFlip-nokia-beatles-decoder.img'
 CMDLINE = 'quiet splash rdinit=/init ro loglevel=3 vt.global_cursor_default=0 panic=10'
-PROGRAM = ('native/probe/decoder.c', 'native/probe/v4l2-decode.c', 'native/boot/slot-root.c', 'native/power.c')
+PROGRAM = ('native/probe/decoder.c', 'native/probe/v4l2-decode.c', 'native/web/film-scale.c', 'native/boot/slot-root.c', 'native/power.c')
 MODULES = ('venus_core', 'venus_dec')
 PANELS = ('nokia,beatles-gc9305-panel.bin', 'nokia,beatles-gc9305-ext-panel.bin')
 AUD = b'\0\0\0\1\x09'
@@ -161,7 +163,7 @@ def module_files(modules, options={}):
 
 def compile_programs(folder):
     compiler = os.environ.get('CROSS_COMPILE', 'arm-linux-gnueabihf-') + 'gcc'
-    run(compiler, *INITRAMFS['FLAGS'], *(ROOT / name for name in PROGRAM), '-o', folder / 'init')
+    run(compiler, *INITRAMFS['FLAGS'], *(ROOT / name for name in PROGRAM), '-o', folder / 'init', '-lm')
     run(compiler, *INITRAMFS['FLAGS'], ROOT / 'native/probe/serial.c', '-o', folder / 'serial')
     return {'init': (folder / 'init').read_bytes(), 'bin/openflip-serial': (folder / 'serial').read_bytes()}
 
@@ -175,15 +177,13 @@ def archive(files):
           for name, data in files.items())]), 9, mtime=0)
 
 
-def board(source, output):
+def board(source, output, on):
     """Only the decoder's memory is on from the start. The test switches on the
-    IOMMU and then the decoder, once its log reaches the computer."""
+    IOMMU and then the decoder, once its log reaches the computer. Or all of it
+    is on, as in the phone's system."""
     shutil.copy(source, output)
-    run('fdtput', '-t', 's', output, '/reserved-memory/venus', 'status', 'okay')
     for node in ('/soc@0/iommu@1e20000', '/soc@0/video-codec@1d00000'):
-        state = run('fdtget', '-t', 's', output, node, 'status', capture_output=True, text=True).stdout.strip()
-        if state != 'disabled':
-            raise SystemExit(f'{node} is {state}')
+        run('fdtput', '-t', 's', output, node, 'status', 'okay' if on else 'disabled')
     name = run('fdtget', '-t', 's', output, '/soc@0/video-codec@1d00000', 'firmware-name', capture_output=True,
                text=True).stdout.strip()
     if name != 'venus.mbn':
@@ -195,6 +195,7 @@ def main():
     parser.add_argument('--work', type=Path, default=Path(os.environ.get('WORK', Path.home() / '.cache/openflip')))
     parser.add_argument('--out', type=Path, required=True)
     parser.add_argument('--trace', action='store_true')
+    parser.add_argument('--on', action='store_true', help='the decoder is on from the start, as in the phone\'s system')
     args = parser.parse_args()
     handset = args.work.resolve() / 'handset'
     with tempfile.TemporaryDirectory() as scratch:
@@ -212,7 +213,7 @@ def main():
         (source / 'initramfs.gz').write_bytes(archive(files))
         shutil.copy(handset / 'zImage', source)
         shutil.copy(handset / 'kernel/System.map', source)
-        board(handset / 'openflip-beatles.dtb', source / 'board.dtb')
+        board(handset / 'openflip-beatles.dtb', source / 'board.dtb', args.on)
         image = runpy.run_path(str(ROOT / 'scripts/release-bundle.py'))['boot_image'](source, CMDLINE)
     args.out.mkdir(parents=True, exist_ok=True)
     (args.out / IMAGE).write_bytes(image)
