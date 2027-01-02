@@ -41,7 +41,7 @@ The bars over a picture go after three seconds, and any key but Back brings them
 
 Enlarged, a wide video lies across the screen, with the phone's keys to the right of whoever holds it. An upright one stays upright. The time shows for a moment after each key, and for as long as it's paused. When a video is over, its page is at the beginning again.
 
-Sound goes on with Files left and the phone closed, and the next song of the folder follows. Home and the front screen show it, a headset's button pauses it, and the volume keys work with the phone closed. Opening Files goes back to what plays. A call, an alarm or a message's tone pauses it until that's over. Spotify and Files take turns: the one that began last is heard. A video stops when its page is left, and waits while the phone is closed. An attachment's sound stops with its page too.
+Sound goes on with Files left and the phone closed, and the next song of the folder follows. Home and the front screen show it, a headset's button pauses it, and the volume keys work with the phone closed. Opening Files goes back to what plays. A call, an alarm or a message's tone pauses it until that's over. Spotify and Files take turns: the one that began last is heard. A video stops when its page is left, and waits while the phone is closed. An attachment's sound stops with its page too. If the phone can't play sound, a video goes on without it, and a song pauses after half a minute so that the phone can sleep.
 
 An archive shows its files as a list. One of them opens like any other, also an archive in an archive, and Save keeps it. Closing the archive removes what was taken out.
 
@@ -67,7 +67,7 @@ A file is recognised by what is in it. Its name only helps where that says nothi
 
 In `Pictures`, `Videos`, `Music` and `Documents` in the shell's folder, `/var/lib/openflip/shell`. Saving puts a copy there under a free name, such as `photo 2.jpg`. It stops before the phone has less than 32 MB left.
 
-On a card, mounted at `/media/card`, Files looks five folders deep for up to 4,000 files that it can open. It leaves out hidden folders and those that systems keep for themselves. Nothing mounts a card yet.
+On a card, mounted at `/media/card`, Files looks five folders deep for up to 4,000 files that it can open. It leaves out hidden folders and those that systems keep for themselves. The phone [mounts a card](device-service.md#lights-memory-card-off) with FAT or exFAT by itself.
 
 What comes out of an archive lies in the hidden folder `.opened` beside them, and only as long as the archive is open.
 
@@ -125,7 +125,7 @@ make shots MEDIA=1 STATE_DIRECTORY=folder KEYS='tool=files =list ok =picture'
 | Damaged sound, video and HEIC files | 51,000 changed copies on a PC with memory checks in all of the code, FFmpeg's too, without a memory error |
 | Memory for sound and video | On a PC, in the confined program: 7 MB for an MP3 file, 27 MB for a 720p video with H.264, 52 MB for a large HEIC photo |
 | Sound, video and HEIC on the phone, and how large a video it can keep up with | **Not yet** |
-| A memory card on the phone | **Not yet**. Nothing mounts one |
+| A memory card on the phone | **Not yet** |
 
 On the phone, from pictures of the screen about every 0.45 s:
 

@@ -20,7 +20,8 @@ enum {
     FIRST = SOUND_RATE / 5, CHUNK = SOUND_RATE / 2, AHEAD = SOUND_RATE * 3 / 2,
     HEAR_SLOT = 2,                        // The pictures have the other two
     SONG_MS = 10 * 60 * 1000, SONGS = 500, GAP_MS = 10000,
-    REST_MS = 10 * 60 * 1000              // A longer pause needs no process that waits
+    REST_MS = 10 * 60 * 1000,             // A longer pause needs no process that waits
+    SILENT_MS = 30000, LISTEN_MS = 1000   // A song that nobody hears pauses, and looks that often until then
 };
 
 static struct media_line line = { .fd = -1, .memory = -1 };
@@ -37,6 +38,7 @@ static char **songs;
 static int song_count, song_at;
 
 static int64_t paused_at = -1, resume;    // Since when, and where it goes on after a long pause
+static int64_t silent_at = -1;            // Since when a song isn't heard
 static int64_t go_to = -1;                // Asked for, and not sent yet
 static bool onward;
 static int64_t base;                      // ms at the sound's count 0
@@ -435,6 +437,13 @@ bool play_update(int64_t now, bool nobody_sees)
     }
     now_plays.silent = now_plays.sound && !sound_works();
     if (now_plays.silent && card && now_plays.film) without_sound();
+    // Its clock stands still, and it would keep the phone awake until the battery is empty.
+    if (!now_plays.silent || now_plays.film || !going()) silent_at = -1;
+    else if (silent_at < 0) silent_at = now;
+    else if (now - silent_at >= SILENT_MS) {
+        play_pause(true);
+        return true;
+    }
     changed |= turn_page();
     bool quiet = !card || (sound_over && given <= sound_heard());
     if (quiet && card && !sight_over) without_sound();
@@ -464,6 +473,7 @@ int play_wait(struct pollfd *peer, int timeout, int64_t now)
         // Until there's room for more sound, or the last of it was heard
         int64_t sound = !card ? sight_over ? 0 : INT32_MAX : (given - sound_heard() - (sound_over ? 0 : AHEAD)) * 1000 / SOUND_RATE + 5;
         if (busy != QUIET) sound = INT32_MAX;
+        else if (now_plays.silent && sound < LISTEN_MS) sound = LISTEN_MS;
         if (picture < 0) picture = 0;
         if (sound < 0) sound = 0;
         if (now + picture < due) due = now + picture;

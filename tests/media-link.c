@@ -386,6 +386,18 @@ static void songs(void)
     CHECK(play_wait(&peer, 77, clock_ms()) == 77 && peer.fd < 0 && p->state == PLAY_PAUSED && llabs(play_position() - 1200) < 100);
     play_pause(false);
     CHECK(comes(PLAY_ON, 1200) && play_position() < 1700 && song("2 Second.ogg"));
+    // Without a loudspeaker a song's clock stands still. It pauses by itself, so that the phone can sleep.
+    extern bool sound_fake_missing;
+    sound_fake_missing = true;
+    until(never, 300);
+    CHECK(p->state == PLAY_ON && p->silent && play_busy() && play_wait(&peer, 5000, clock_ms()) > 500);
+    play_update(clock_ms() + 29 * 1000, true);
+    CHECK(play_busy());
+    play_update(clock_ms() + 31 * 1000, true);
+    CHECK(p->state == PLAY_PAUSED && !play_busy());
+    sound_fake_missing = false;
+    play_pause(false);
+    CHECK(comes(PLAY_ON, 1200) && !p->silent && song("2 Second.ogg"));
     open_one(folder, "10 Last.m4a", true);
     CHECK(comes(PLAY_ON, 0));
     play_go(1700);

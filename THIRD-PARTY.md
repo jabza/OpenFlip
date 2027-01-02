@@ -62,4 +62,4 @@ OpenFlip contains no other firmware of Nokia, Qualcomm or KaiOS. The phone uses 
 
 ## When you distribute an image
 
-An image combines all of the above. Whoever publishes one must also offer the exact source it was built from, including WebKit and its changes, and include the license texts. `make legal-info` in Buildroot's output directory collects most of this. LVGL, quirc, the kernel and WebKit are built separately and have to be added.
+An image combines all of the above. Whoever publishes one must also offer the exact source it was built from, including WebKit and its changes, and include the license texts. `make legal-info` in Buildroot's output directory collects most of this. LVGL, quirc, MuPDF, libwebp, FFmpeg, the kernel and WebKit are built separately and have to be added, which [`scripts/release-sources.sh`](scripts/release-sources.sh) does.
