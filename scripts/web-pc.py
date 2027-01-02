@@ -28,7 +28,17 @@ def build():
     (OUT / "host-form.h").write_text(json.dumps(form) + "\n")
     flags = shlex.split(subprocess.check_output(["pkg-config", "--cflags", "--libs", *PACKAGES], text=True))
     subprocess.run(["cc", "-std=c11", "-O1", "-g", "-Wall", "-Wextra", "-DOPENFLIP_PLAYBACK", f"-I{OUT}",
-                    ROOT / "native/web/tool-host.c", ROOT / "native/web/keypad.c", *flags, "-o", OUT / "host"], check=True)
+                    *(ROOT / "native/web" / name for name in ("tool-host.c", "keypad.c", "film.c")), *flags, "-lm",
+                    "-o", OUT / "host"], check=True)
+    (OUT / "plugins").mkdir(exist_ok=True)
+    flags = shlex.split(subprocess.check_output(["pkg-config", "--cflags", "--libs", "gstreamer-video-1.0"], text=True))
+    subprocess.run(["cc", "-std=gnu11", "-O2", "-g", "-Wall", "-Wextra", "-shared", "-fPIC", ROOT / "native/web/film-sink.c", ROOT / "native/web/film-scale.c",
+                    *flags, "-o", OUT / "plugins/libgstopenflipfilm.so"], check=True)
+    (OUT / "blocker").mkdir(exist_ok=True)
+    flags = shlex.split(subprocess.check_output(["pkg-config", "--cflags", "--libs", "wpe-web-process-extension-2.0"], text=True))
+    subprocess.run(["cc", "-std=c11", "-O2", "-g", "-Wall", "-Wextra", "-shared", "-fPIC", ROOT / "native/web/blocker.c",
+                    *flags, "-o", OUT / "blocker/blocker.so"], check=True)
+    subprocess.run([sys.executable, "-B", ROOT / "scripts/web-blocklist.py", OUT / "blocker/blocklist"], check=True)
 
 
 def serve(path):
@@ -37,6 +47,8 @@ def serve(path):
     for name, folder in (("HOME", "run"), ("XDG_RUNTIME_DIR", "run"), ("STATE_DIRECTORY", "state"), ("CACHE_DIRECTORY", "cache")):
         (OUT / folder).mkdir(mode=0o700, exist_ok=True)
         env[name] = str(OUT / folder)
+    env["OPENFLIP_WEB_BLOCKER"] = str(OUT / "blocker")
+    env["GST_PLUGIN_PATH_1_0"] = str(OUT / "plugins")
     Path(path).unlink(missing_ok=True)
     with socket.socket(socket.AF_UNIX, socket.SOCK_SEQPACKET) as listener:
         listener.bind(path)

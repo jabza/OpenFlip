@@ -70,7 +70,9 @@ frames: shell
 test:
 	python3 -B tests/web-tools.py
 	python3 -B tests/web/tool-host.py
+	python3 -B tests/web/blocklist.py
 	node tests/web/focus.cjs
+	node tests/web/sites.cjs
 
 # The same shell for the PC. Needs only a C compiler, CMake and libsystemd.
 .PHONY: pc shots

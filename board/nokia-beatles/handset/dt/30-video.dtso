@@ -122,8 +122,9 @@
 				interconnect-names = "video-mem", "cpu-cfg";
 				iommus = <&apps_iommu 5>;
 				memory-region = <&venus_mem>;
-				/* The phone's own file, from its modem partition */
-				firmware-name = "venus.mdt";
+				/* The maker's signed file. KaiOS keeps it in its system
+				 * partition, as /etc/firmware/venus.mbn. */
+				firmware-name = "venus.mbn";
 				status = "disabled";
 			};
 		};

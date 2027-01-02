@@ -86,15 +86,21 @@ def main():
                         help="build the HTML video test around this clip (requires the playback engine)")
     parser.add_argument("--link", "--output", type=Path, metavar="BINARY",
                         help="also link against a completed WPE build and write BINARY")
+    parser.add_argument("--film", type=Path, metavar="PLUGIN",
+                        help="also build the GStreamer plugin that hands films to the Web Tool host")
+    parser.add_argument("--blocker", type=Path, metavar="FOLDER",
+                        help="also build the ad blocker and its table for the Web Tool host (requires --link)")
     args = parser.parse_args()
+    if args.blocker and not args.link:
+        parser.error("--blocker needs --link")
     if args.tool and args.media:
         parser.error("Choose --tool or --media")
     source, build = pinned_build(parser)
     config = (build / "cmakeconfig.h").read_text().splitlines()
     playback = all(f"#define {key} 1" in config for key in
                    ("USE_GSTREAMER", "ENABLE_VIDEO", "ENABLE_MEDIA_SOURCE"))
-    if args.media and not playback:
-        parser.error("--media needs the playback engine")
+    if (args.media or args.film) and not playback:
+        parser.error("--media and --film need the playback engine")
     for feature in ("2022_GLIB_API", "WPE_PLATFORM_HEADLESS", "BUBBLEWRAP_SANDBOX", "WEBASSEMBLY"):
         if f"#define ENABLE_{feature} 1" not in config:
             parser.error(f"WPE needs ENABLE_{feature}")
@@ -137,10 +143,7 @@ def main():
     env = dict(os.environ, PKG_CONFIG_SYSROOT_DIR=str(sysroot), PKG_CONFIG_PATH="",
                PKG_CONFIG_LIBDIR=os.pathsep.join(map(str, pcdirs)))
 
-    def pkg(option):
-        deps = ["gio-2.0", "libsoup-3.0"]
-        if args.tool:
-            deps.append("libsystemd")
+    def pkg(option, deps=("gio-2.0", "libsoup-3.0", *(["libsystemd"] if args.tool else []))):
         return shlex.split(subprocess.check_output([pkg_config, option, *deps],
                                                    env=env, text=True))
 
@@ -155,7 +158,7 @@ def main():
             manifest = subprocess.check_output([sys.executable, "-B", ROOT / "scripts/web-tools-header.py"],
                                                cwd=ROOT)
             (temp / "web-tools.h").write_bytes(manifest)
-            sources = [web / "tool-host.c", web / "keypad.c"]
+            sources = [web / "tool-host.c", web / "keypad.c", web / "film.c"]
         elif args.media:
             clip = base64.b64encode(args.media.read_bytes()).decode("ascii")
             media = (ROOT / "tests/web/media-page.html").read_text(encoding="utf-8").replace("@CLIP@", clip)
@@ -176,11 +179,25 @@ def main():
         if args.link:
             command.extend([*sources, f"-L{build}/lib", f"-L{libs}", f"-Wl,-rpath-link,{build}/lib",
                             f"-Wl,-rpath-link,{libs}", f"-Wl,-rpath-link,{sysroot}/lib",
-                            "-lWPEWebKit-2.0", *pkg("--libs"), "-o", args.link])
+                            "-lWPEWebKit-2.0", *pkg("--libs"), "-lm", "-o", args.link])
             subprocess.run(command, check=True)
         else:
             for unit in sources:
                 subprocess.run([*command, unit, "-c", "-o", temp / (unit.stem + ".o")], check=True)
+        if args.film:
+            film = ["gstreamer-video-1.0"]
+            subprocess.run([cc, f"--sysroot={sysroot}", "-mcpu=cortex-a7", "-mfpu=neon-vfpv4", "-mfloat-abi=hard", "-mthumb",
+                            "-std=gnu11", "-O2", "-s", "-Wall", "-Wextra", "-Werror", "-D_FILE_OFFSET_BITS=64", "-shared", "-fPIC",
+                            *["-I" + str(path) for path in extra_includes], *pkg("--cflags", film),
+                            web / "film-sink.c", web / "film-scale.c", f"-L{libs}", f"-Wl,-rpath-link,{libs}",
+                            f"-Wl,-rpath-link,{sysroot}/lib", *pkg("--libs", film), "-lm", "-o", args.film], check=True)
+            print("OPENFLIP_WPE_FILM_LINK_OK")
+        if args.blocker:
+            args.blocker.mkdir(parents=True, exist_ok=True)
+            subprocess.run([*command[:command.index(sources[0])], "-s", "-shared", "-fPIC", web / "blocker.c",
+                            *command[command.index(sources[-1]) + 1:-1], args.blocker / "blocker.so"], check=True)
+            subprocess.run([sys.executable, "-B", ROOT / "scripts/web-blocklist.py", args.blocker / "blocklist"], check=True)
+            print("OPENFLIP_WPE_BLOCKER_LINK_OK")
         host = "TOOL" if args.tool else "MEDIA" if args.media else "HOST"
         phase = "LINK" if args.link else "COMPILE"
         print(f"OPENFLIP_WPE_{host}_{phase}_OK")
