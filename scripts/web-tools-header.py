@@ -117,5 +117,5 @@ def icon_names(header=ICONS):
 if __name__ == "__main__":
     tools = json.loads((ROOT / "native/web/tools.json").read_text(encoding="utf-8"))
     print(compile_registry(tools, icon_names()))
-    print(script("focus"))
-    print(script("youtube"))
+    for name in ("focus", "youtube", "whatsapp"):
+        print(script(name))

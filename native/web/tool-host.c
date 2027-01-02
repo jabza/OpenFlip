@@ -769,14 +769,22 @@ static void add_focus(WebKitWebView *view)
     webkit_user_script_unref(script);
 }
 
-// Also in Browser, and where another site shows a YouTube film in a frame.
-static void add_youtube(WebKitWebView *view)
+// Two sites need a word before they start. YouTube's also goes to Browser, and to
+// its films in frames of other sites.
+static void add_site_scripts(WebKitWebView *view)
 {
-    static const char *const only[] = { "https://*.youtube.com/*", "https://*.youtube-nocookie.com/*", NULL };
-    WebKitUserScript *script = webkit_user_script_new(web_youtube_script, WEBKIT_USER_CONTENT_INJECT_ALL_FRAMES,
-        WEBKIT_USER_SCRIPT_INJECT_AT_DOCUMENT_START, only, NULL);
-    webkit_user_content_manager_add_script(webkit_web_view_get_user_content_manager(view), script);
-    webkit_user_script_unref(script);
+    static const char *const youtube[] = { "https://*.youtube.com/*", "https://*.youtube-nocookie.com/*", NULL };
+    static const char *const whatsapp[] = { "https://web.whatsapp.com/*", NULL };
+    WebKitUserScript *script[] = {
+        webkit_user_script_new(web_youtube_script, WEBKIT_USER_CONTENT_INJECT_ALL_FRAMES,
+                               WEBKIT_USER_SCRIPT_INJECT_AT_DOCUMENT_START, youtube, NULL),
+        webkit_user_script_new_for_world(web_whatsapp_script, WEBKIT_USER_CONTENT_INJECT_TOP_FRAME,
+                                         WEBKIT_USER_SCRIPT_INJECT_AT_DOCUMENT_START, WORLD, whatsapp, NULL)
+    };
+    for (gsize i = 0; i < G_N_ELEMENTS(script); i++) {
+        webkit_user_content_manager_add_script(webkit_web_view_get_user_content_manager(view), script[i]);
+        webkit_user_script_unref(script[i]);
+    }
 }
 
 static gboolean input(gint fd, GIOCondition condition, gpointer data)
@@ -1320,7 +1328,7 @@ int main(int argc, char **argv)
         "web-context", context, "network-session", session, "settings", settings, NULL);
     web = view;
     add_focus(view);
-    add_youtube(view);
+    add_site_scripts(view);
     if (profile->style && online()) {
         // The page can't see or change it, and no other site gets it.
         g_autofree char *pages = g_strconcat(profile->origins[0], "/*", NULL);

@@ -672,7 +672,7 @@ static void problem_draw(void)
         { 'c', UI_ICON_CLOCK, "Check the clock", "The site's certificate has other dates than this phone." },
         { 'm', UI_ICON_STORAGE, "Out of memory", "This page needs more than the phone has." },
         { 'k', UI_ICON_INFO, "Can't show this", "The phone has nothing that opens this kind of file." },
-        { 'e', UI_ICON_WARNING, "The page stopped", "It closed unexpectedly." },
+        { 'e', UI_ICON_WARNING, "The page stopped", "It may need more memory than is free." },
         { 0, UI_ICON_WARNING, "Browser didn't start", "Try again in a moment." }
     };
     int i = 0;
@@ -1066,7 +1066,9 @@ const struct app web_app = { .name = "Web", .key = key, .draw = draw, .next = ne
 // The host's side.
 struct web_want web_app_want(void)
 {
-    return (struct web_want){ .open = true, .shown = on_page && over != PROBLEM, .tool = tool };
+    // A page that took the browser down may do so again, so the owner decides.
+    bool open = over != PROBLEM || ready;
+    return (struct web_want){ .open = open, .shown = on_page && over != PROBLEM, .tool = tool };
 }
 
 uint16_t *web_app_page(void) { return page; }
