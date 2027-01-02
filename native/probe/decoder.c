@@ -11,6 +11,7 @@
 #include <dirent.h>
 #include <errno.h>
 #include <fcntl.h>
+#include <limits.h>
 #include <linux/fb.h>
 #include <linux/fs.h>
 #include <linux/watchdog.h>
@@ -39,21 +40,21 @@ enum { SYSTEM_SECTORS = 1638400, FIRMWARE_LIMIT = 4 << 20 };
 enum { STUCK_S = 20, TOTAL_S = 110, LISTEN_S = 120 };
 
 static const struct board {
-    const char *compatible, *nodes[2], *bound, *device, *decoder;
+    const char *compatible, *nodes[2], *decoder;
 } boards[] = {
     {
         "nokia,beatles",
         {"/soc@0/iommu@1e20000", "/soc@0/video-codec@1d00000"},
-        "/sys/bus/platform/drivers/qcom-iommu/1e20000.iommu",
-        "/sys/bus/platform/devices/1d00000.video-codec", "qcom-venus-decoder",
+        "qcom-venus-decoder",
     }, {
         "linux,dummy-virt",
         {"/openflip-first", "/openflip-second"},
-        "/sys/bus/platform/devices/openflip-first",
-        "/sys/bus/platform/devices/openflip-second", "stateful-decoder",
+        "stateful-decoder",
     },
 };
 static const struct board *board;
+enum { DEVICE = 300 };    /* a path in /sys */
+static char device[DEVICE];    /* the decoder */
 
 static long seconds(void)
 {
@@ -174,22 +175,53 @@ static void load_all(void)
     }
 }
 
-static bool wait_for(const char *path, int tenths)
+/* Linux names a device after its address only if the node has a `reg`, which the
+ * IOMMU's hasn't. So look for the node itself. */
+static bool device_of(const char *node, char path[DEVICE])
 {
-    for (int i = 0; access(path, F_OK); ++i) {
-        if (i >= tenths) return false;
-        alive();
-        usleep(100000);
+    char from[DEVICE], to[PATH_MAX];
+    struct dirent *item;
+    bool found = false;
+    DIR *dir = opendir("/sys/bus/platform/devices");
+    while (dir && !found && (item = readdir(dir))) {
+        snprintf(from, sizeof from, "/sys/bus/platform/devices/%s/of_node", item->d_name);
+        ssize_t n = readlink(from, to, sizeof to - 1);
+        if (n < 0) continue;
+        to[n] = 0;
+        const char *base = strstr(to, "/devicetree/base/");
+        if ((found = base && !strcmp(base + 16, node)))
+            snprintf(path, DEVICE, "/sys/bus/platform/devices/%s", item->d_name);
     }
-    return true;
+    if (dir) closedir(dir);
+    return found;
+}
+
+static bool has_driver(const char *device)
+{
+    char path[DEVICE + 8];
+    snprintf(path, sizeof path, "%s/driver", device);
+    return !access(path, F_OK);
+}
+
+/* A device that waits for another one says nothing in the log. */
+static const char *why_not(const char *device)
+{
+    char path[DEVICE + 24], text[4];
+    if (!*device) return "no device for its node";
+    snprintf(path, sizeof path, "%s/waiting_for_supplier", device);
+    bool waits = slurp(path, text, sizeof text) > 0 && *text == '1';
+    return waits ? "waits for another device" : has_driver(device) ? "no video device" : "its driver gave up";
 }
 
 static int start_decoder(void)
 {
-    char node[32], path[160], text[128];
+    char node[32], iommu[DEVICE] = "", text[128];
     if (!put("/sys/module/node_on/parameters/path", board->nodes[0])) stop("iommu", strerror(errno));
-    if (!wait_for(board->bound, 30)) stop("iommu", "no driver took it");
-    say("ok iommu");
+    for (int i = 0; !device_of(board->nodes[0], iommu) || !has_driver(iommu); ++i, usleep(100000)) {
+        if (i >= 50) stop("iommu", why_not(iommu));
+        alive();
+    }
+    say("ok iommu %s", strrchr(iommu, '/') + 1);
     load_all();
     say("step decoder");
     if (!put("/sys/module/node_on/parameters/path", board->nodes[1])) stop("decoder", strerror(errno));
@@ -198,14 +230,8 @@ static int start_decoder(void)
         alive();
         fd = decoder_open(board->decoder, node);
     }
-    if (fd < 0) {
-        /* A device that waits for another one says nothing in the log. */
-        snprintf(path, sizeof path, "%s/waiting_for_supplier", board->device);
-        bool waits = slurp(path, text, sizeof text) > 0 && *text == '1';
-        snprintf(path, sizeof path, "%s/driver", board->device);
-        stop("decoder", waits ? "waits for another device" : access(path, F_OK) ? "its driver gave up" :
-             "no video device");
-    }
+    device_of(board->nodes[1], device);
+    if (fd < 0) stop("decoder", why_not(device));
     say("ok decoder %s", node);
     decoder_formats(fd, true, text, sizeof text);
     say("codecs %s", text);
@@ -335,7 +361,7 @@ static void play(int fd, const char *name)
 
 static _Noreturn void work(void)
 {
-    char text[32], path[160];
+    char text[32], path[DEVICE + 24];
     struct power_snapshot power = power_read();
     /* The first reading can be a little high. */
     for (int i = 0; i < 20 && (power.voltage_uv < BATTERY_MIN_UV || power_above_design(&power)); ++i, usleep(250000))
@@ -357,7 +383,7 @@ static _Noreturn void work(void)
 
     /* Most failures of such a core are in the sleep between two films. */
     close(fd);
-    snprintf(path, sizeof path, "%s/power/runtime_status", board->device);
+    snprintf(path, sizeof path, "%s/power/runtime_status", device);
     text[0] = 0;
     for (int i = 0; i < 60 && strncmp(text, "suspended", 9) && strncmp(text, "unsupported", 11); ++i, usleep(100000)) {
         alive();

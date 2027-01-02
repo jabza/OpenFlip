@@ -1152,6 +1152,8 @@ static void film_end(void)
 // Only with the plugin. Without it WebKit paints films itself.
 static void film_start(WebKitWebContext *context)
 {
+    // YouTube keeps its page busy for seconds. With WPE's own 0.2 seconds of film ready the film stops meanwhile.
+    g_setenv("WPE_MSE_QUEUE_SECONDS", "10", FALSE);
     static const char *const folders[] = { "GST_PLUGIN_PATH_1_0", "GST_PLUGIN_SYSTEM_PATH_1_0" };
     bool there = false;
     for (size_t i = 0; i < G_N_ELEMENTS(folders) && !there; i++) {
