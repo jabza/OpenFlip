@@ -106,6 +106,8 @@ int setting_get(struct device *d, const char *key, int fallback) { (void)d; retu
 void setting_set(struct device *d, const char *key, int v) { (void)d; *entry(settings, 8, key, v) = v; }
 static int notes;
 void note(const char *format, ...) { va_list a; va_start(a, format); vprintf(format, a); va_end(a); puts(""); notes++; }
+static int losses; /* radio.c would start the modem again */
+void radio_sound_lost(void) { losses++; }
 int timer_arm(struct device *d, sd_event_source **s, unsigned ms, sd_event_time_handler_t f) { (void)d; (void)s; due = f; due_at = now() + ms / 1000.0; return 0; }
 static struct device d = {.dev = "/dev"};
 static int state(const char *key) { return state_get(&d, key); }
@@ -488,14 +490,28 @@ int main(void)
     CHECK(!audio_call(&d, "earpiece"));
     snd_ctl_close(other);
     fflush(stdout);
+    pid_t paused = fork(); /* a film that somebody paused */
+    if (!paused) {
+        become(BROWSER, true);
+        sandbox(BROWSER);
+        if (!pcm("default", SND_PCM_STREAM_PLAYBACK, 2, 48000)) _exit(1);
+        for (;;) pause();
+    }
+    turn(300);
+    CHECK(!losses);
     if (!(child = fork())) {
         for (int i = 3; i < 64; i++) close(i);
         write_to(DSP "running", "0");
         _exit(0);
     }
+    waitpid(media, &status, 0);
+    turn(3000);
+    CHECK(losses == 1);
+    /* The kernel waits for that film, so radio.sh ends it. */
+    CHECK(!waitpid(child, &status, WNOHANG) && !waitpid(paused, &status, WNOHANG));
+    stop(paused);
     for (int i = 0; i < 200 && !(waitpid(child, &status, WNOHANG) > 0); i++) turn(50);
     CHECK(WIFEXITED(status) && !WEXITSTATUS(status));
-    waitpid(media, &status, 0);
     CHECK(state("route") == -1 && state("volume_media") == -1 && state("call_audio") == -1 && !ctl);
     puts("  the DSP is gone");
     write_to(DSP "running", "1");

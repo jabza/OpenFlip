@@ -327,7 +327,15 @@ air_end() {
 modem_end() {
     [ -e /run/phone-check.air ] && { rm /run/phone-check.air; air_end; }
     data_end
-    silent modem-silent-after && systemctl stop openflip-modem
+    if silent modem-silent-after; then
+        # A program that has paused holds on to the sound, and the modem has to stop all the same.
+        aplay -q -D default -t raw -f S16_LE -r 48000 -c 2 /dev/zero 2> /dev/null & paused=$!
+        sleep 1; kill -STOP $paused; from=$(up)
+        systemctl stop openflip-modem; took=$(since "$from")
+        processor=$(cat /sys/bus/platform/devices/4080000.remoteproc/remoteproc/remoteproc*/state)
+        [ "$processor" = offline ]; judge $? modem-stop-paused "the modem is $processor after $took"
+        kill -9 $paused 2> /dev/null; wait $paused 2> /dev/null
+    fi
     partitions | cmp -s - /run/phone-check.partitions; judge $? calibration "the modem's partitions are as before"
     rm -f /run/phone-check.partitions
 }
