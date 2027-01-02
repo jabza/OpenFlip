@@ -29,6 +29,15 @@ python3 -B scripts/web-runtime-audit.py "${audit[@]}" --base "$sdk/target"
 mkdir -p "$usr"/{bin,lib,share} "$layer/etc"
 cp -a "$sdk/target/usr/bin/"{bwrap,xdg-dbus-proxy} "$usr/bin/"
 cp -a "$sdk/target/usr/lib/"*.so* "$usr/lib/"
+if [[ -f $sdk/target/usr/lib/gbm/dri_gbm.so ]]; then
+    # For the GPU: the part of Mesa that it loads by name, a check of what the
+    # GPU draws, and the GPU's own program.
+    install -Dm755 "$sdk/target/usr/lib/gbm/dri_gbm.so" "$usr/lib/gbm/dri_gbm.so"
+    read -ra gl <<< "$("$sdk/host/bin/pkg-config" --cflags --libs gbm egl glesv2 libdrm)"
+    "$sdk/host/bin/arm-linux-gcc" -std=c11 -O2 -s -mcpu=cortex-a7 -mfpu=neon-vfpv4 -mfloat-abi=hard -mthumb \
+        -D_FILE_OFFSET_BITS=64 -Wall -Wextra -Werror native/probe/gpu.c native/web/film-scale.c "${gl[@]}" -lm -o "$usr/bin/openflip-gpu"
+    python3 -B scripts/gpu-firmware.py "$layer"
+fi
 if [[ $playback == 1 ]]; then
     cp -a "$sdk/target/usr/share/alsa" "$usr/share/"
     python3 -B - "$sdk/target" "$layer" <<'PY'

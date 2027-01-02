@@ -5,8 +5,9 @@
 Description=Wi-Fi hotspot
 Requires=openflip-wcnss.service
 BindsTo=sys-subsystem-net-devices-wlan0.device
+# Ordered after it in the other unit only, or stopping both is a circle.
 Conflicts=openflip-wifi.service
-After=openflip-wcnss.service sys-subsystem-net-devices-wlan0.device openflip-wifi.service systemd-networkd.service
+After=openflip-wcnss.service sys-subsystem-net-devices-wlan0.device systemd-networkd.service
 Wants=systemd-networkd.service systemd-resolved.service
 
 [Service]

@@ -372,6 +372,17 @@ class Lights(DeviceTest):
         self.put("class/backlight/backlight/bl_power", 0)
         self.until(phone, lambda s: self.get(keypad) == "1")
 
+    def test_processor_is_quick_while_the_screen_is_lit(self):
+        policy = "devices/system/cpu/cpufreq/policy0/"
+        self.put(policy + "cpuinfo_min_freq", 99999)
+        self.put(policy + "scaling_min_freq", 99999)
+        phone = self.start()
+        self.until(phone, lambda s: self.get(policy + "scaling_min_freq") == "790000")
+        self.put("class/backlight/backlight/bl_power", 4)
+        self.until(phone, lambda s: self.get(policy + "scaling_min_freq") == "99999")
+        self.put("class/backlight/backlight/bl_power", 0)
+        self.until(phone, lambda s: self.get(policy + "scaling_min_freq") == "790000")
+
     def events(self):
         data = (self.root / "dev/input/event3").read_bytes()
         size = struct.calcsize("llHHi")

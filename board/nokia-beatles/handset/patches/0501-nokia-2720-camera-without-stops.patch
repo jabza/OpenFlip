@@ -1,0 +1,984 @@
+From: OpenFlip <openflip@localhost>
+Subject: [PATCH] media: msm8905-cam: pictures without stopping the sensor
+
+For every picture the driver stopped the sensor, started it again and waited
+for a whole exposure and readout. Then it made 800x600 RGB24 from uncached
+memory, and only after that the next picture began. A viewfinder showed a few
+pictures per second.
+
+Now the sensor keeps running, at its own 21 pictures per second. A thread
+polls for the end of a picture as before and, in the gap of 14 ms before the
+next one, gives the VFE another of three buffers. It writes the same registers
+in the same order as for a single picture, just without the sensor's stop. A
+picture that the thread was late for is dropped, as the next one may be on top
+of it. The newest whole picture is made into what the program asked for while
+the next one arrives.
+
+The buffers are cached, and RGB565 is new: 240x320, upright, straight from
+the sensor's rows, which is a sixth of the pixels. With V4L2_MODE_HIGHQUALITY
+in VIDIOC_S_PARM an 800x600 grey picture for a QR reader follows it in the
+same buffer. In this format a dim room gets more gain before it gets fewer
+than 15 pictures per second. RGB24 is as it was, and comes faster too.
+
+If the VFE doesn't play along, no picture arrives within a second. Then the
+driver says so and takes them one by one, as before. The parameter `single`
+does the same from the start, to compare.
+
+Untested on the phone. tests/camera-driver.py runs this driver on a simulated
+one. Source: OpenFlip. Licence: GPL-2.0-only, as the file.
+---
+--- a/drivers/media/platform/qcom/msm8905-cam/msm8905-cam-tone.h
++++ b/drivers/media/platform/qcom/msm8905-cam/msm8905-cam-tone.h
+@@ -38,25 +38,32 @@
+ #define CAM_LINES_START		0x0480U /* as in the GC2385's mode table */
+ 
+ /*
+- * Gains are in 1/256 and only used in the tone tables. The sensor's own gain
+- * stays as its mode table sets it.
++ * Gains are in 1/256. CAM_GAIN_MAX is for the one in the tone tables. Before
++ * it comes the sensor's own amplifier, which adds less noise: register 0xb6.
++ * Only its first four steps are used, as 0x20 and 0x22 may stay as they are for
++ * them. Their strength is from the vendors' drivers for this family
++ * (gc2375h.c has the first and the scheme) and doesn't have to be exact: the
++ * next picture shows what came of it.
+  */
+ #define CAM_GAIN_ONE		256U
+-#define CAM_GAIN_MAX		1024U
++#define CAM_GAIN_MAX		1536U
++#define CAM_ANALOG_STEPS	4U
++#define CAM_ANALOG_MAX		732U
++#define CAM_GAIN_TOTAL		(CAM_GAIN_MAX * CAM_ANALOG_MAX / CAM_GAIN_ONE)
+ /* Red and blue against green. Pure white stays white from one upwards. */
+ #define CAM_WB_MAX		640U
+ /* 64 of 1023 is the usual black level of a ten bit sensor */
+ #define CAM_BLACK_MAX		64U
+ 
+-/* Wanted average of the finished picture: 45 percent of 255 */
+-#define CAM_MEAN_TARGET		115U
+-#define CAM_MEAN_SLACK		6U
++/* Wanted average of the finished picture: 51 percent of 255. 45 looked dark. */
++#define CAM_MEAN_TARGET		130U
++#define CAM_MEAN_SLACK		8U
+ /* Anything brighter counts for more, so that white paper doesn't burn out */
+ #define CAM_MEAN_BRIGHT		192U
+ 
+ /* Exposure in 1/16 lines with the gain multiplied in */
+ #define CAM_LIGHT_MIN		(CAM_LINES_MIN * 16U)
+-#define CAM_LIGHT_MAX		(CAM_LINES_MAX * 16U * (CAM_GAIN_MAX / CAM_GAIN_ONE))
++#define CAM_LIGHT_MAX		(CAM_LINES_MAX * 16U * 8U)
+ 
+ /* A sensor takes a new exposure up to two frames late */
+ #define CAM_SETTLE_FRAMES	2U
+@@ -67,6 +74,7 @@
+ 	u32 light;
+ 	u32 lines;	/* exposure for the sensor */
+ 	u32 gain;
++	u32 analog;	/* step of the sensor's amplifier */
+ 	u32 black;
+ 	u32 red, blue;	/* white balance */
+ 	bool balanced;
+@@ -129,6 +137,7 @@
+ 	t->lines = CAM_LINES_START;
+ 	t->light = CAM_LINES_START * 16U;
+ 	t->gain = CAM_GAIN_ONE;
++	t->analog = 0;
+ 	t->black = 0;
+ 	t->red = CAM_GAIN_ONE;
+ 	t->blue = CAM_GAIN_ONE;
+@@ -138,6 +147,25 @@
+ 	cam_tone_frame(t);
+ }
+ 
++/* What the sensor has to be told: both change a picture, so both count as new */
++static inline u32 cam_tone_sensor(const struct cam_tone *t)
++{
++	return t->analog << 16 | t->lines;
++}
++
++/* Share out the light between this exposure, the amplifier and the tables */
++static inline void cam_tone_share(struct cam_tone *t, u32 lines)
++{
++	static const u16 steps[CAM_ANALOG_STEPS] = { 256, 366, 508, CAM_ANALOG_MAX };
++	u32 gain = max(t->light * (CAM_GAIN_ONE / 16U) / lines, CAM_GAIN_ONE);
++
++	t->lines = lines;
++	t->analog = CAM_ANALOG_STEPS - 1U;
++	while (steps[t->analog] > gain)
++		t->analog--;
++	t->gain = min(gain * CAM_GAIN_ONE / steps[t->analog], CAM_GAIN_MAX);
++}
++
+ /* Blanking that leaves room for the exposure */
+ static inline u32 cam_tone_blank(const struct cam_tone *t)
+ {
+@@ -221,7 +249,7 @@
+ /* After a frame: what the next one should be like */
+ static inline void cam_tone_update(struct cam_tone *t)
+ {
+-	u32 mean, ratio, lines, seen = 0, black = 0, floor;
++	u32 mean, ratio, sensor, seen = 0, black = 0, floor;
+ 
+ 	if (!t->samples || !t->weight)
+ 		return;
+@@ -260,11 +288,9 @@
+ 		ratio = clamp((ratio + ratio * ratio / 256U) / 2U, 64U, 1024U);
+ 		t->light = clamp(t->light * ratio / 256U, CAM_LIGHT_MIN, CAM_LIGHT_MAX);
+ 		/* Longer first, which costs pictures per second, then the gain */
+-		lines = min(t->light / 16U, CAM_LINES_MAX);
+-		t->gain = clamp(t->light * (CAM_GAIN_ONE / 16U) / lines,
+-				CAM_GAIN_ONE, CAM_GAIN_MAX);
+-		t->settling = lines != t->lines ? CAM_SETTLE_FRAMES : 0U;
+-		t->lines = lines;
++		sensor = cam_tone_sensor(t);
++		cam_tone_share(t, min(t->light / 16U, CAM_LINES_MAX));
++		t->settling = sensor != cam_tone_sensor(t) ? CAM_SETTLE_FRAMES : 0U;
+ 	}
+ 
+ 	cam_tone_tables(t);
+--- /dev/null
++++ b/drivers/media/platform/qcom/msm8905-cam/msm8905-cam-view.h
+@@ -0,0 +1,93 @@
++/* SPDX-License-Identifier: GPL-2.0-only */
++/*
++ * The MSM8905 rear camera's picture in the size a phone's screen shows it, and
++ * a grey one for a QR reader.
++ *
++ * Both come straight from the sensor's rows. The view needs 240 of the 600
++ * pairs of rows, and a sixth of the pixels that the 800x600 picture has.
++ *
++ * Whole numbers only and no kernel calls, like msm8905-cam-tone.h, so that
++ * OpenFlip's tests/camera-driver.py can run the same code on a computer.
++ */
++#ifndef MSM8905_CAM_VIEW_H
++#define MSM8905_CAM_VIEW_H
++
++#include "msm8905-cam-tone.h"
++
++/* Upright, so its columns are the sensor's rows */
++#define CAM_VIEW_WIDTH		240U
++#define CAM_VIEW_HEIGHT		320U
++#define CAM_VIEW_BYTES		(CAM_VIEW_WIDTH * CAM_VIEW_HEIGHT * 2U)
++
++#define CAM_GREY_WIDTH		800U
++#define CAM_GREY_HEIGHT		600U
++#define CAM_GREY_BYTES		(CAM_GREY_WIDTH * CAM_GREY_HEIGHT)
++#define CAM_GREY_LEVELS		512U
++
++/*
++ * With this exposure a picture takes 1/15 s. In less light a viewfinder is
++ * better off with noise than with fewer pictures.
++ */
++#define CAM_LINES_QUICK		(CAM_ACTIVE_LINES + 1264U - CAM_LINES_MARGIN)
++
++/* After cam_tone_update(): all of the gain before a longer exposure */
++static inline void cam_tone_quick(struct cam_tone *t)
++{
++	u32 lines = clamp(t->light / 16U / (CAM_GAIN_TOTAL / CAM_GAIN_ONE),
++			  CAM_LINES_QUICK, CAM_LINES_MAX);
++
++	if (t->lines <= lines)
++		return;
++	cam_tone_share(t, lines);
++	cam_tone_tables(t);
++}
++
++/* The pair of sensor rows that a column of the view shows */
++static inline u32 cam_view_pair(u32 x)
++{
++	return (5U * x + 2U) / 2U;
++}
++
++/* One column of RGB565, top to bottom. The next one starts at view + 1. */
++static inline void cam_view_column(const struct cam_tone *t, const u8 *r0,
++				   const u8 *r1, u16 *view)
++{
++	u32 y;
++
++	for (y = 0; y < CAM_VIEW_HEIGHT; y++, view += CAM_VIEW_WIDTH) {
++		u32 x = CAM_GREY_WIDTH - 1U - (5U * y + 2U) / 2U;
++		const u8 *a = r0 + x / 2U * 5U, *b = r1 + x / 2U * 5U;
++		u32 i = x % 2U * 2U;
++		u32 red = t->table[0][cam_raw10(b, i + 1U)];
++		u32 green = t->table[1][(cam_raw10(a, i + 1U) + cam_raw10(b, i)) >> 1];
++		u32 blue = t->table[2][cam_raw10(a, i)];
++
++		*view = (red & 0xf8U) << 8 | (green & 0xfcU) << 3 | blue >> 3;
++	}
++}
++
++/* Grey for cam_grey_row() from the sum of two green values' high 8 bits */
++static inline void cam_grey_table(const struct cam_tone *t, u8 *grey)
++{
++	u32 v;
++
++	for (v = 0; v < CAM_GREY_LEVELS; v++)
++		grey[v] = t->table[1][v * 2U + 1U];
++}
++
++/*
++ * One row of the grey picture, from green alone: it has most of the light, and
++ * a QR reader needs no colours. As the sensor sees it, so upside down.
++ */
++static inline void cam_grey_row(const u8 *grey, const u8 *r0, const u8 *r1,
++				u8 *out)
++{
++	u32 x;
++
++	for (x = CAM_GREY_WIDTH / 2U; x--; r0 += 5, r1 += 5) {
++		*out++ = grey[r0[1] + r1[0]];
++		*out++ = grey[r0[3] + r1[2]];
++	}
++}
++
++#endif
+--- a/drivers/media/platform/qcom/msm8905-cam/msm8905-cam.c
++++ b/drivers/media/platform/qcom/msm8905-cam/msm8905-cam.c
+@@ -4,8 +4,13 @@
+  *
+  * A GalaxyCore GC2395, GC2385 or GC2365 two megapixel sensor on one MIPI
+  * CSI-2 lane, through CSIPHY0, CSID0, ISPIF RDI0 and VFE0 into memory. The
+- * picture is scaled to 800x600 RGB24 by the processor, which also looks after
+- * the exposure (msm8905-cam-tone.h). One user at a time.
++ * processor makes the picture from that, and looks after the exposure
++ * (msm8905-cam-tone.h): 800x600 RGB24, or what a viewfinder and a QR reader
++ * need (msm8905-cam-view.h). One user at a time.
++ *
++ * The sensor keeps running, and a thread gives the VFE another buffer in the
++ * gap between two pictures. So the next picture arrives while this one is
++ * being looked at.
+  *
+  * Adapted from the Bananarchy project's driver for its Nokia phones:
+  * https://code.luxferre.top/luxferre/bananarchy/src/commit/8b7d5d1f86a6fc4574086c0bca4f22b355dee8a5/src/msm8905-cam/msm8905-cam.c
+@@ -22,6 +27,8 @@
+ #include <linux/interconnect.h>
+ #include <linux/io.h>
+ #include <linux/kernel.h>
++#include <linux/kthread.h>
++#include <linux/ktime.h>
+ #include <linux/mm.h>
+ #include <linux/module.h>
+ #include <linux/mutex.h>
+@@ -31,15 +38,19 @@
+ #include <linux/pm_runtime.h>
+ #include <linux/poll.h>
+ #include <linux/regulator/consumer.h>
++#include <linux/sched.h>
+ #include <linux/slab.h>
++#include <linux/spinlock.h>
+ #include <linux/videodev2.h>
+ #include <linux/vmalloc.h>
++#include <linux/wait.h>
+ #include <media/v4l2-common.h>
+ #include <media/v4l2-device.h>
+ #include <media/v4l2-fh.h>
+ #include <media/v4l2-ioctl.h>
+ 
+ #include "msm8905-cam-tone.h"
++#include "msm8905-cam-view.h"
+ 
+ #define MSM8905_GCC_PHYS	0x01800000UL
+ #define MSM8905_GCC_SIZE	0x00080000UL
+@@ -49,6 +60,8 @@
+ #define CAM_RAW_STRIDE		2000U
+ /* A frame is 2.4 MB. Nothing tells the VFE where the buffer ends. */
+ #define CAM_RAW_BUF_BYTES	0x00280000U
++/* One is being filled, one is waiting, one is being looked at. Two will do. */
++#define CAM_RAW_BUFS		3
+ 
+ #define CAM_OUT_WIDTH		800U
+ #define CAM_OUT_HEIGHT		600U
+@@ -56,6 +69,16 @@
+ #define CAM_OUT_STRIDE		(CAM_OUT_WIDTH * CAM_OUT_BPP)
+ #define CAM_OUT_FRAME_BYTES	(CAM_OUT_STRIDE * CAM_OUT_HEIGHT)
+ 
++/*
++ * The gap between two pictures is at least CAM_BLANK_MIN lines or 14 ms. Who
++ * comes later than this may find the next picture on top of the last one.
++ */
++#define CAM_LATE_US		8000
++/* No sensor sends 1600x1200 on one lane in less */
++#define CAM_READOUT_US		20000
++/* Longest wait for a picture. In the dark one takes 125 ms. */
++#define CAM_WAIT_MS		1000
++
+ /* One 1600x1200 RAW10 frame written within 1/30 s, in kBps, and some room */
+ #define CAM_BW_AVG		72000
+ #define CAM_BW_PEAK		200000
+@@ -148,6 +171,16 @@
+ 	0x4f048U, 0x4f050U, 0x4f058U, 0x4e01cU, 0x52018U, 0x53018U,
+ };
+ 
++static bool single;
++module_param(single, bool, 0644);
++MODULE_PARM_DESC(single, "Stop the sensor after every picture, for comparison");
++
++struct cam_raw {
++	u8 *data;
++	dma_addr_t dma;
++	u32 set; /* its exposure and gain, or 0 if they were still changing */
++};
++
+ struct msm8905_cam_dev {
+ 	struct device *dev; /* described in the device tree */
+ 	struct platform_device *pdev; /* what userspace sees as the camera */
+@@ -166,11 +199,12 @@
+ 	struct icc_path *icc_path;
+ 
+ 	/* From open to release */
+-	u8 *raw_buf;
+-	dma_addr_t raw_dma;
+-	u8 *rgb_buf;
+-	u8 row_buf[2][CAM_RAW_STRIDE] __aligned(8);
++	struct cam_raw raw[CAM_RAW_BUFS];
++	int num_raw;
++	u8 *out_buf;
+ 	bool owned;
++	bool view; /* RGB565 for a screen, not RGB24 */
++	bool grey; /* and the grey picture after it */
+ 
+ 	bool has_buf;
+ 	bool queued;
+@@ -179,7 +213,17 @@
+ 	bool hw_initialized;
+ 
+ 	struct cam_tone tone;
+-	u32 sensor_lines; /* the exposure it has now */
++	u32 sensor_set; /* the exposure and gain it has now */
++	u8 grey_table[CAM_GREY_LEVELS];
++
++	/* While the sensor keeps running */
++	struct task_struct *film;
++	wait_queue_head_t wait;
++	spinlock_t raw_lock; /* the next two */
++	int newest; /* whole picture that nobody has looked at, or -1 */
++	int busy; /* being looked at, or -1 */
++	u32 wanted; /* the exposure and gain that it should get */
++	int film_err;
+ };
+ 
+ static inline u32 cam_r32(void __iomem *base, u32 off)
+@@ -391,22 +435,25 @@
+ 
+ /*
+  * Exposure 0x03 and 0x04, blanking 0x07 and 0x08, as in gc2145.c and in the
+- * mode tables above. Only while the stream is off.
++ * mode tables above, and the amplifier. Only between two pictures.
+  */
+-static int sensor_expose(struct msm8905_cam_dev *cam)
++static int sensor_expose(struct msm8905_cam_dev *cam, u32 wanted)
+ {
+-	u32 lines = cam->tone.lines, blank = cam_tone_blank(&cam->tone);
++	u32 lines = wanted & 0xffffU;
++	u32 blank = max(lines + CAM_LINES_MARGIN,
++			CAM_ACTIVE_LINES + CAM_BLANK_MIN) - CAM_ACTIVE_LINES;
+ 	int err;
+ 
+-	if (lines == cam->sensor_lines)
++	if (wanted == cam->sensor_set)
+ 		return 0;
+ 	err = sensor_write(cam, 0xfeU, 0x00U) ?:
+ 	      sensor_write(cam, 0x07U, blank >> 8) ?:
+ 	      sensor_write(cam, 0x08U, blank & 0xffU) ?:
+ 	      sensor_write(cam, 0x03U, lines >> 8) ?:
+-	      sensor_write(cam, 0x04U, lines & 0xffU);
++	      sensor_write(cam, 0x04U, lines & 0xffU) ?:
++	      sensor_write(cam, 0xb6U, wanted >> 16);
+ 	if (!err)
+-		cam->sensor_lines = lines;
++		cam->sensor_set = wanted;
+ 	return err;
+ }
+ 
+@@ -488,6 +535,10 @@
+ 	if (!cam->hw_initialized)
+ 		return;
+ 
++	if (cam->film)
++		kthread_stop_put(cam->film);
++	cam->film = NULL;
++
+ 	/* 1. Stop ISPIF and sensor MIPI CSI-2 stream */
+ 	cam_w32(cam->camss_base, ISPIF_BASE + 0x248U, 0xaaaaaaaaU);
+ 	wmb();
+@@ -573,7 +624,7 @@
+ 		}
+ 	}
+ 	cam_tone_reset(&cam->tone);
+-	cam->sensor_lines = 0;
++	cam->sensor_set = 0;
+ 
+ 	/* 5. CSI_CLK_MUX */
+ 	cam_w32(cam->camss_base, 0x0030U, 0x0U);
+@@ -662,40 +713,78 @@
+ }
+ 
+ /* The sensor sits upside down, so the frame is read from its end */
+-static void msm8905_cam_develop(struct msm8905_cam_dev *cam)
++static void msm8905_cam_develop_rgb(struct msm8905_cam_dev *cam, const u8 *raw)
+ {
+-	u8 *r0 = cam->row_buf[0], *r1 = cam->row_buf[1];
+-	u8 *rgb = cam->rgb_buf;
++	u8 *rgb = cam->out_buf;
+ 	u32 y;
+ 
+ 	for (y = CAM_OUT_HEIGHT; y--; rgb += CAM_OUT_STRIDE) {
+-		const u8 *raw = cam->raw_buf + 2U * y * CAM_RAW_STRIDE;
++		const u8 *r0 = raw + 2U * y * CAM_RAW_STRIDE;
++		const u8 *r1 = r0 + CAM_RAW_STRIDE;
+ 
+-		/* The frame is uncached, so fetch whole lines at once */
+-		memcpy(r0, raw, CAM_RAW_STRIDE);
+-		memcpy(r1, raw + CAM_RAW_STRIDE, CAM_RAW_STRIDE);
+ 		cam_tone_row(&cam->tone, r0, r1, rgb, CAM_OUT_WIDTH);
+ 		if (y % CAM_METER_STEP == 0)
+ 			cam_tone_meter(&cam->tone, r0, r1, y, CAM_OUT_WIDTH,
+ 				       CAM_OUT_HEIGHT);
+ 	}
+-	cam_tone_update(&cam->tone);
+ }
+ 
+-static int msm8905_cam_capture(struct msm8905_cam_dev *cam)
++/* All that's made of a pair of rows at once, while the cache has them */
++static void msm8905_cam_develop_view(struct msm8905_cam_dev *cam, const u8 *raw)
+ {
+-	int ret;
+-	int poll_cnt;
+-	u32 irq0;
++	u16 *view = (u16 *)cam->out_buf;
++	u8 *grey = cam->out_buf + CAM_VIEW_BYTES;
++	u32 x = 0, y;
++
++	if (cam->grey)
++		cam_grey_table(&cam->tone, cam->grey_table);
++	for (y = 0; y < CAM_GREY_HEIGHT; y++) {
++		const u8 *r0 = raw + 2U * y * CAM_RAW_STRIDE;
++		const u8 *r1 = r0 + CAM_RAW_STRIDE;
++
++		if (x < CAM_VIEW_WIDTH && y == cam_view_pair(x))
++			cam_view_column(&cam->tone, r0, r1, view + x++);
++		if (cam->grey)
++			cam_grey_row(cam->grey_table, r0, r1,
++				     grey + y * CAM_GREY_WIDTH);
++		if (y % CAM_METER_STEP == 0)
++			cam_tone_meter(&cam->tone, r0, r1, y, CAM_GREY_WIDTH,
++				       CAM_GREY_HEIGHT);
++	}
++}
+ 
+-	/* Ensure sensor MIPI stream and ISPIF/VFE0 are idle before arming next frame */
++/* The processor's turn with the buffer, until the last line gives it back */
++static void msm8905_cam_develop(struct msm8905_cam_dev *cam,
++				struct cam_raw *raw)
++{
++	dma_sync_single_for_cpu(cam->dev, raw->dma, CAM_RAW_BUF_BYTES,
++				DMA_FROM_DEVICE);
++	if (cam->view)
++		msm8905_cam_develop_view(cam, raw->data);
++	else
++		msm8905_cam_develop_rgb(cam, raw->data);
++	dma_sync_single_for_device(cam->dev, raw->dma, CAM_RAW_BUF_BYTES,
++				   DMA_FROM_DEVICE);
++
++	/* Don't correct an exposure twice because its effect isn't here yet */
++	if (cam->film)
++		cam->tone.settling = raw->set != cam_tone_sensor(&cam->tone);
++	cam_tone_update(&cam->tone);
++	if (cam->view)
++		cam_tone_quick(&cam->tone);
++	WRITE_ONCE(cam->wanted, cam_tone_sensor(&cam->tone));
++}
++
++/* No data into the VFE from here on */
++static void msm8905_cam_gate(struct msm8905_cam_dev *cam)
++{
+ 	cam_w32(cam->camss_base, ISPIF_BASE + 0x248U, 0xaaaaaaaaU);
+ 	wmb();
+-	if (sensor_stream(cam, false) || sensor_expose(cam)) {
+-		msm8905_cam_hw_deinit(cam);
+-		return -EIO;
+-	}
+-	usleep_range(600, 900);
++}
++
++/* The gate has been closed for a while. Open it for one picture. */
++static void msm8905_cam_arm(struct msm8905_cam_dev *cam, dma_addr_t dma)
++{
+ 	cam_w32(cam->camss_base, VFE0_BASE + 0x04cU, 0x00000000U);
+ 	cam_w32(cam->camss_base, VFE0_BASE + 0x6fcU, 0x00000000U);
+ 	wmb();
+@@ -717,8 +806,8 @@
+ 	cam_w32(cam->camss_base, ISPIF_BASE + 0x264U, 0x00000001U);
+ 
+ 	/* Program WM0 PING & PONG to the raw frame and arm single frame */
+-	cam_w32(cam->camss_base, VFE0_BASE + 0x050U, cam->raw_dma);
+-	cam_w32(cam->camss_base, VFE0_BASE + 0x054U, cam->raw_dma);
++	cam_w32(cam->camss_base, VFE0_BASE + 0x050U, dma);
++	cam_w32(cam->camss_base, VFE0_BASE + 0x054U, dma);
+ 	cam_w32(cam->camss_base, VFE0_BASE + 0x058U, 0x00000317U);
+ 	cam_w32(cam->camss_base, VFE0_BASE + 0x060U, 0x00000033U);
+ 	cam_w32(cam->camss_base, VFE0_BASE + 0x040U, 0x000000a0U);
+@@ -731,24 +820,53 @@
+ 	cam_w32(cam->camss_base, VFE0_BASE + 0x018U, 0x00000001U);
+ 	cam_w32(cam->camss_base, VFE0_BASE + 0x260U, 0x00000002U);
+ 
+-	/* Enable ISPIF RDI0 on frame boundary and start sensor MIPI stream */
++	/* Enable ISPIF RDI0 on frame boundary */
+ 	cam_w32(cam->camss_base, ISPIF_BASE + 0x248U, 0xfffffdffU);
+ 	wmb();
++}
+ 
+-	ret = sensor_stream(cam, true);
++/*
++ * Poll for WM0 PING_PONG_IRQ (bit 6 = 0x40) with sub-millisecond sleep so we
++ * catch EOF right inside the vertical blanking window before the next frame.
++ * In the dark a frame takes 125 ms, and it may have just begun. -EAGAIN means
++ * that the next one may already be writing over it.
++ */
++static int msm8905_cam_wait(struct msm8905_cam_dev *cam)
++{
++	ktime_t last = ktime_get(), now;
++	int i;
+ 
+-	/*
+-	 * Poll for WM0 PING_PONG_IRQ (bit 6 = 0x40) with sub-millisecond sleep so we
+-	 * catch EOF right inside the vertical blanking window before Frame 2. In the
+-	 * dark a frame takes 125 ms, and it may have just begun.
+-	 */
+-	irq0 = 0;
+-	for (poll_cnt = 0; !ret && poll_cnt < 800; poll_cnt++) {
+-		irq0 = cam_r32(cam->camss_base, VFE0_BASE + 0x02cU);
++	usleep_range(CAM_READOUT_US, CAM_READOUT_US + 1000);
++	for (i = 0; i < 800; i++) {
++		u32 irq0 = cam_r32(cam->camss_base, VFE0_BASE + 0x02cU);
++
++		now = ktime_get();
+ 		if (irq0 & 0x00000040U)
+-			break;
++			return ktime_us_delta(now, last) > CAM_LATE_US ?
++			       -EAGAIN : 0;
++		last = now;
+ 		usleep_range(400, 600);
+ 	}
++	return -ETIMEDOUT;
++}
++
++/* One picture from a sensor that stops before and after it */
++static int msm8905_cam_shoot(struct msm8905_cam_dev *cam, struct cam_raw *raw)
++{
++	int ret;
++
++	/* Ensure sensor MIPI stream and ISPIF/VFE0 are idle before arming next frame */
++	msm8905_cam_gate(cam);
++	if (sensor_stream(cam, false) || sensor_expose(cam, cam_tone_sensor(&cam->tone))) {
++		msm8905_cam_hw_deinit(cam);
++		return -EIO;
++	}
++	usleep_range(600, 900);
++	msm8905_cam_arm(cam, raw->dma);
++
++	ret = sensor_stream(cam, true);
++	if (!ret)
++		ret = msm8905_cam_wait(cam);
+ 
+ 	/*
+ 	 * 1. Gate ISPIF at frame boundary FIRST so VFE0 never receives a partial frame.
+@@ -756,8 +874,7 @@
+ 	 * 3. Wait for VFE0 WM0 / VBIF AXI write bursts to drain completely before
+ 	 *    clearing WM0_CFG and RDI0_CFG.
+ 	 */
+-	cam_w32(cam->camss_base, ISPIF_BASE + 0x248U, 0xaaaaaaaaU);
+-	wmb();
++	msm8905_cam_gate(cam);
+ 	if (sensor_stream(cam, false))
+ 		ret = -EIO;
+ 	usleep_range(800, 1200);
+@@ -768,12 +885,138 @@
+ 	cam_w32(cam->camss_base, VFE0_BASE + 0x018U, 0x00000001U);
+ 	wmb();
+ 
+-	if (ret || !(irq0 & 0x00000040U)) {
++	if (ret && ret != -EAGAIN) {
+ 		msm8905_cam_hw_deinit(cam);
+-		return ret ?: -ETIMEDOUT;
++		return ret;
+ 	}
++	return 0;
++}
++
++/*
++ * Hand over the picture in buffer `cur`, if it's a good one, and find a buffer
++ * for the next. Nobody has to keep up: an older picture that nobody looked at
++ * makes way, and with two buffers this one does if the other is in use.
++ */
++static int msm8905_cam_turn(struct msm8905_cam_dev *cam, int cur, bool good)
++{
++	int i, next = cur;
+ 
+-	msm8905_cam_develop(cam);
++	spin_lock(&cam->raw_lock);
++	if (good) {
++		for (i = 0; i < cam->num_raw; i++)
++			if (i != cur && i != cam->busy)
++				next = i;
++		if (next != cur)
++			cam->newest = cur;
++	}
++	spin_unlock(&cam->raw_lock);
++	if (next != cur)
++		wake_up(&cam->wait);
++	return next;
++}
++
++/* One picture after the other, for as long as the camera is on */
++static int msm8905_cam_film(void *data)
++{
++	struct msm8905_cam_dev *cam = data;
++	u32 changing = CAM_SETTLE_FRAMES;
++	int cur = 0, err;
++
++	/* Late by 8 ms costs a picture. It sleeps nearly all the time. */
++	sched_set_fifo(current);
++
++	msm8905_cam_gate(cam);
++	err = sensor_stream(cam, false) ?:
++	      sensor_expose(cam, READ_ONCE(cam->wanted));
++	usleep_range(600, 900);
++	if (!err) {
++		msm8905_cam_arm(cam, cam->raw[cur].dma);
++		err = sensor_stream(cam, true);
++	}
++
++	while (!err && !kthread_should_stop()) {
++		u32 wanted;
++
++		err = msm8905_cam_wait(cam);
++		msm8905_cam_gate(cam);
++		if (err && err != -EAGAIN)
++			break;
++		cam->raw[cur].set = changing ? 0 : cam->sensor_set;
++		if (changing)
++			changing--;
++
++		/* The VFE finishes its writes, as in msm8905_cam_shoot() */
++		usleep_range(800, 1200);
++		cur = msm8905_cam_turn(cam, cur, !err);
++		err = 0;
++		wanted = READ_ONCE(cam->wanted);
++		if (wanted != cam->sensor_set) {
++			err = sensor_expose(cam, wanted);
++			changing = CAM_SETTLE_FRAMES;
++		}
++		msm8905_cam_arm(cam, cam->raw[cur].dma);
++	}
++
++	WRITE_ONCE(cam->film_err, err);
++	wake_up(&cam->wait);
++	return 0;
++}
++
++/* If this fails, every picture is taken by itself */
++static void msm8905_cam_start_film(struct msm8905_cam_dev *cam)
++{
++	struct task_struct *film;
++
++	if (cam->film || single || cam->num_raw < 2)
++		return;
++	cam->newest = -1;
++	cam->busy = -1;
++	cam->film_err = 0;
++	cam->wanted = cam_tone_sensor(&cam->tone);
++	film = kthread_create(msm8905_cam_film, cam, "msm8905-cam");
++	if (IS_ERR(film))
++		return;
++	cam->film = get_task_struct(film);
++	wake_up_process(film);
++}
++
++static int msm8905_cam_capture(struct msm8905_cam_dev *cam)
++{
++	long left;
++	int ret, i;
++
++	if (cam->film) {
++		left = wait_event_interruptible_timeout(cam->wait,
++				READ_ONCE(cam->newest) >= 0 ||
++				READ_ONCE(cam->film_err),
++				msecs_to_jiffies(CAM_WAIT_MS));
++		if (left < 0)
++			return left;
++		spin_lock(&cam->raw_lock);
++		i = cam->newest;
++		cam->busy = i;
++		cam->newest = -1;
++		spin_unlock(&cam->raw_lock);
++		if (i >= 0) {
++			msm8905_cam_develop(cam, &cam->raw[i]);
++			spin_lock(&cam->raw_lock);
++			cam->busy = -1;
++			spin_unlock(&cam->raw_lock);
++			cam->sequence++;
++			return 0;
++		}
++		dev_warn(cam->dev, "no picture from a running sensor (%d), stopping it after each one\n",
++			 cam->film_err);
++		msm8905_cam_hw_deinit(cam);
++		ret = msm8905_cam_hw_init(cam);
++		if (ret)
++			return ret;
++	}
++
++	ret = msm8905_cam_shoot(cam, &cam->raw[0]);
++	if (ret)
++		return ret;
++	msm8905_cam_develop(cam, &cam->raw[0]);
+ 	cam->sequence++;
+ 	return 0;
+ }
+@@ -791,60 +1034,79 @@
+ static int msm8905_cam_enum_fmt_vid_cap(struct file *file, void *priv,
+ 					struct v4l2_fmtdesc *f)
+ {
+-	if (f->index > 0)
++	if (f->index > 1)
+ 		return -EINVAL;
+-	f->pixelformat = V4L2_PIX_FMT_RGB24;
++	f->pixelformat = f->index ? V4L2_PIX_FMT_RGB565 : V4L2_PIX_FMT_RGB24;
+ 	return 0;
+ }
+ 
+-static void msm8905_cam_fill_pix_format(struct v4l2_pix_format *pix)
++static void msm8905_cam_fill_pix_format(struct v4l2_pix_format *pix, bool view)
+ {
+-	pix->width = CAM_OUT_WIDTH;
+-	pix->height = CAM_OUT_HEIGHT;
+-	pix->pixelformat = V4L2_PIX_FMT_RGB24;
++	pix->width = view ? CAM_VIEW_WIDTH : CAM_OUT_WIDTH;
++	pix->height = view ? CAM_VIEW_HEIGHT : CAM_OUT_HEIGHT;
++	pix->pixelformat = view ? V4L2_PIX_FMT_RGB565 : V4L2_PIX_FMT_RGB24;
+ 	pix->field = V4L2_FIELD_NONE;
+-	pix->bytesperline = CAM_OUT_STRIDE;
+-	pix->sizeimage = CAM_OUT_FRAME_BYTES;
++	pix->bytesperline = view ? CAM_VIEW_WIDTH * 2U : CAM_OUT_STRIDE;
++	/* There's always room for the grey picture after the view */
++	pix->sizeimage = view ? CAM_VIEW_BYTES + CAM_GREY_BYTES :
++				CAM_OUT_FRAME_BYTES;
+ 	pix->colorspace = V4L2_COLORSPACE_SRGB;
+ }
+ 
+ static int msm8905_cam_g_fmt_vid_cap(struct file *file, void *priv,
+ 				     struct v4l2_format *f)
+ {
+-	msm8905_cam_fill_pix_format(&f->fmt.pix);
++	struct msm8905_cam_dev *cam = video_drvdata(file);
++
++	msm8905_cam_fill_pix_format(&f->fmt.pix, cam->view);
+ 	return 0;
+ }
+ 
+ static int msm8905_cam_try_fmt_vid_cap(struct file *file, void *priv,
+ 				       struct v4l2_format *f)
+ {
+-	msm8905_cam_fill_pix_format(&f->fmt.pix);
++	msm8905_cam_fill_pix_format(&f->fmt.pix, f->fmt.pix.pixelformat ==
++						 V4L2_PIX_FMT_RGB565);
+ 	return 0;
+ }
+ 
+ static int msm8905_cam_s_fmt_vid_cap(struct file *file, void *priv,
+ 				     struct v4l2_format *f)
+ {
+-	msm8905_cam_fill_pix_format(&f->fmt.pix);
++	struct msm8905_cam_dev *cam = video_drvdata(file);
++
++	if (cam->has_buf || cam->hw_initialized)
++		return -EBUSY;
++	msm8905_cam_try_fmt_vid_cap(file, priv, f);
++	cam->view = f->fmt.pix.pixelformat == V4L2_PIX_FMT_RGB565;
+ 	return 0;
+ }
+ 
+ static int msm8905_cam_enum_framesizes(struct file *file, void *priv,
+ 				       struct v4l2_frmsizeenum *fsize)
+ {
+-	if (fsize->index > 0 || fsize->pixel_format != V4L2_PIX_FMT_RGB24)
++	bool view = fsize->pixel_format == V4L2_PIX_FMT_RGB565;
++
++	if (fsize->index > 0 ||
++	    (!view && fsize->pixel_format != V4L2_PIX_FMT_RGB24))
+ 		return -EINVAL;
+ 	fsize->type = V4L2_FRMSIZE_TYPE_DISCRETE;
+-	fsize->discrete.width = CAM_OUT_WIDTH;
+-	fsize->discrete.height = CAM_OUT_HEIGHT;
++	fsize->discrete.width = view ? CAM_VIEW_WIDTH : CAM_OUT_WIDTH;
++	fsize->discrete.height = view ? CAM_VIEW_HEIGHT : CAM_OUT_HEIGHT;
+ 	return 0;
+ }
+ 
+ static int msm8905_cam_enum_frameintervals(struct file *file, void *priv,
+ 					   struct v4l2_frmivalenum *fival)
+ {
+-	if (fival->index > 0 || fival->pixel_format != V4L2_PIX_FMT_RGB24 ||
+-	    fival->width != CAM_OUT_WIDTH || fival->height != CAM_OUT_HEIGHT)
++	struct v4l2_frmsizeenum fsize = {
++		.index = fival->index,
++		.pixel_format = fival->pixel_format,
++	};
++
++	if (msm8905_cam_enum_framesizes(file, priv, &fsize) ||
++	    fival->width != fsize.discrete.width ||
++	    fival->height != fsize.discrete.height)
+ 		return -EINVAL;
+ 	fival->type = V4L2_FRMIVAL_TYPE_DISCRETE;
+ 	fival->discrete.numerator = 1;
+@@ -882,22 +1144,35 @@
+ static int msm8905_cam_g_parm(struct file *file, void *priv,
+ 			      struct v4l2_streamparm *sp)
+ {
++	struct msm8905_cam_dev *cam = video_drvdata(file);
++
+ 	if (sp->type != V4L2_BUF_TYPE_VIDEO_CAPTURE)
+ 		return -EINVAL;
+ 	sp->parm.capture.capability = V4L2_CAP_TIMEPERFRAME;
++	sp->parm.capture.capturemode = cam->grey ? V4L2_MODE_HIGHQUALITY : 0;
+ 	sp->parm.capture.readbuffers = 1;
+ 	sp->parm.capture.timeperframe.numerator = 1;
+ 	sp->parm.capture.timeperframe.denominator = 15;
+ 	return 0;
+ }
+ 
++/*
++ * High quality adds the grey picture to the view: 800x600 bytes right after
++ * it, which bytesused then counts. It can change from picture to picture.
++ */
+ static int msm8905_cam_s_parm(struct file *file, void *priv,
+ 			      struct v4l2_streamparm *sp)
+ {
++	struct msm8905_cam_dev *cam = video_drvdata(file);
++
++	if (sp->type != V4L2_BUF_TYPE_VIDEO_CAPTURE)
++		return -EINVAL;
++	cam->grey = cam->view &&
++		    sp->parm.capture.capturemode & V4L2_MODE_HIGHQUALITY;
+ 	return msm8905_cam_g_parm(file, priv, sp);
+ }
+ 
+-/* One buffer, filled while VIDIOC_DQBUF waits */
++/* One buffer, filled by VIDIOC_DQBUF from the newest picture */
+ static int msm8905_cam_reqbufs(struct file *file, void *priv,
+ 			       struct v4l2_requestbuffers *rb)
+ {
+@@ -918,14 +1193,16 @@
+ 				    struct v4l2_buffer *b)
+ {
+ 	b->index = 0;
+-	b->bytesused = CAM_OUT_FRAME_BYTES;
++	b->bytesused = !cam->view ? CAM_OUT_FRAME_BYTES :
++		       CAM_VIEW_BYTES + (cam->grey ? CAM_GREY_BYTES : 0U);
+ 	b->flags = V4L2_BUF_FLAG_MAPPED | V4L2_BUF_FLAG_TIMESTAMP_MONOTONIC;
+ 	if (cam->queued)
+ 		b->flags |= V4L2_BUF_FLAG_QUEUED;
+ 	b->field = V4L2_FIELD_NONE;
+ 	b->memory = V4L2_MEMORY_MMAP;
+ 	b->m.offset = 0;
+-	b->length = CAM_OUT_FRAME_BYTES;
++	b->length = cam->view ? CAM_VIEW_BYTES + CAM_GREY_BYTES :
++				CAM_OUT_FRAME_BYTES;
+ }
+ 
+ static int msm8905_cam_querybuf(struct file *file, void *priv,
+@@ -978,10 +1255,14 @@
+ 				enum v4l2_buf_type i)
+ {
+ 	struct msm8905_cam_dev *cam = video_drvdata(file);
++	int ret;
+ 
+ 	if (i != V4L2_BUF_TYPE_VIDEO_CAPTURE)
+ 		return -EINVAL;
+-	return msm8905_cam_hw_init(cam);
++	ret = msm8905_cam_hw_init(cam);
++	if (!ret)
++		msm8905_cam_start_film(cam);
++	return ret;
+ }
+ 
+ static int msm8905_cam_streamoff(struct file *file, void *priv,
+@@ -1021,7 +1302,7 @@
+ {
+ 	struct msm8905_cam_dev *cam = video_drvdata(file);
+ 
+-	return remap_vmalloc_range(vma, cam->rgb_buf, vma->vm_pgoff);
++	return remap_vmalloc_range(vma, cam->out_buf, vma->vm_pgoff);
+ }
+ 
+ static __poll_t msm8905_cam_poll(struct file *file, poll_table *wait)
+@@ -1031,15 +1312,20 @@
+ 
+ static void msm8905_cam_free(struct msm8905_cam_dev *cam)
+ {
+-	vfree(cam->rgb_buf);
+-	cam->rgb_buf = NULL;
+-	if (cam->raw_buf)
+-		dma_free_coherent(cam->dev, CAM_RAW_BUF_BYTES, cam->raw_buf,
+-				  cam->raw_dma);
+-	cam->raw_buf = NULL;
++	vfree(cam->out_buf);
++	cam->out_buf = NULL;
++	while (cam->num_raw) {
++		struct cam_raw *raw = &cam->raw[--cam->num_raw];
++
++		dma_free_noncoherent(cam->dev, CAM_RAW_BUF_BYTES, raw->data,
++				     raw->dma, DMA_FROM_DEVICE);
++	}
+ }
+ 
+-/* One user at a time. The 4 MB for the frame are only taken while it's open. */
++/*
++ * One user at a time. The 9 MB for the frames are only taken while it's open.
++ * One of the three raw ones is enough to take pictures one by one.
++ */
+ static int msm8905_cam_open(struct file *file)
+ {
+ 	struct msm8905_cam_dev *cam = video_drvdata(file);
+@@ -1050,10 +1336,20 @@
+ 		ret = -EBUSY;
+ 		goto out;
+ 	}
+-	cam->raw_buf = dma_alloc_coherent(cam->dev, CAM_RAW_BUF_BYTES,
+-					  &cam->raw_dma, GFP_KERNEL);
+-	cam->rgb_buf = vmalloc_user(PAGE_ALIGN(CAM_OUT_FRAME_BYTES));
+-	ret = cam->raw_buf && cam->rgb_buf ? v4l2_fh_open(file) : -ENOMEM;
++	while (cam->num_raw < CAM_RAW_BUFS) {
++		struct cam_raw *raw = &cam->raw[cam->num_raw];
++
++		raw->data = dma_alloc_noncoherent(cam->dev, CAM_RAW_BUF_BYTES,
++						  &raw->dma, DMA_FROM_DEVICE,
++						  GFP_KERNEL | __GFP_NOWARN);
++		if (!raw->data)
++			break;
++		dma_sync_single_for_device(cam->dev, raw->dma,
++					   CAM_RAW_BUF_BYTES, DMA_FROM_DEVICE);
++		cam->num_raw++;
++	}
++	cam->out_buf = vmalloc_user(PAGE_ALIGN(CAM_OUT_FRAME_BYTES));
++	ret = cam->num_raw && cam->out_buf ? v4l2_fh_open(file) : -ENOMEM;
+ 	if (ret)
+ 		msm8905_cam_free(cam);
+ 	else
+@@ -1072,6 +1368,8 @@
+ 	msm8905_cam_free(cam);
+ 	cam->has_buf = false;
+ 	cam->queued = false;
++	cam->view = false;
++	cam->grey = false;
+ 	cam->owned = false;
+ 	mutex_unlock(&cam->lock);
+ 	return v4l2_fh_release(file);
+@@ -1103,6 +1401,8 @@
+ 	ret = devm_mutex_init(dev, &cam->lock);
+ 	if (ret)
+ 		return ret;
++	init_waitqueue_head(&cam->wait);
++	spin_lock_init(&cam->raw_lock);
+ 
+ 	cam->camss_base = devm_platform_ioremap_resource(pdev, 0);
+ 	if (IS_ERR(cam->camss_base))

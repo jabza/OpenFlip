@@ -7,7 +7,8 @@ shell and `openflip-phone` ask it over D-Bus and open no device file of their
 own. If it crashes, systemd starts it again within a second. Clients read
 "unknown" in between.
 
-**Untested on the phone.** The checks below ran on a PC and in QEMU.
+The checks below ran on a PC and in QEMU. [What works](hardware.md) says which parts
+somebody has seen on the phone.
 
 | Part | Where |
 | --- | --- |
@@ -72,6 +73,7 @@ set. It can't start a phone that is off.
 
 * Brightness 1 to 14 and the keypad light are kept. The keypad is lit only
   together with the screen. The torch is off after every start and stop.
+* While the screen is lit the processor runs at 799 MHz or more. See [Speed](speed.md).
 * Vibration ends after 30 seconds, whatever was asked for. The kernel ends each
   pulse itself.
 * A card with FAT or exFAT is checked, then mounted at `/media/card` for root

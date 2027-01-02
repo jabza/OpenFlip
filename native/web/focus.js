@@ -82,25 +82,58 @@
         return true;
     }
 
-    function things() {
-        const found = new Set(), roots = [document];
-        for (const root of roots) {
-            for (const e of root.querySelectorAll(CONTROLS)) found.add(e);
-            for (const e of root.querySelectorAll("*")) if (e.shadowRoot) roots.push(e.shadowRoot);
+    // The page and the shadow trees in it. Looking for those means a look at every
+    // element, which takes longest of all, so what was found stays good for a while.
+    let roots = [], counted = 0, until = 0;
+    function trees() {
+        const count = document.getElementsByTagName("*").length;
+        if (count === counted && performance.now() < until) return roots;
+        roots = [document];
+        for (const root of roots) for (const e of root.querySelectorAll("*")) if (e.shadowRoot) roots.push(e.shadowRoot);
+        counted = count;
+        until = performance.now() + 5000;
+        return roots;
+    }
+
+    // What can be tapped, each with its box, no further than ahead from the screen.
+    // Null for what is there but can't be used.
+    function controls(ahead) {
+        const found = new Map();
+        for (const root of trees()) for (const e of root.querySelectorAll(CONTROLS)) {
+            // Ask for the place of a thing in a closed section, and WebKit lays all of it out.
+            if (!e.checkVisibility()) continue;
+            const whole = e.getBoundingClientRect();
+            if (whole.right <= 0 || whole.left >= innerWidth || whole.bottom <= -ahead || whole.top >= innerHeight + ahead) continue;
+            const r = box(e);
+            if (r) found.set(e, usable(e) ? r : null);
         }
-        // Some pages only say with the shape of the pointer that a tap does something.
+        return found;
+    }
+
+    // Some pages only say with the shape of the pointer that a tap does something.
+    // So feel for that, in the gaps between the top and the bottom given here.
+    function feel(found, top, bottom) {
+        const boxes = [...found.values()].filter(r => r);
         for (let y = 12; y < innerHeight; y += 20) for (let x = 20; x < innerWidth; x += innerWidth / 5) {
-            let e = under(x, y), whole = null;
+            if (y < top - 20 || y > bottom + 20 || boxes.some(r => r.left <= x && r.right >= x && r.top <= y && r.bottom >= y)) continue;
+            const e = under(x, y);
+            let whole = null;
             if (!e || getComputedStyle(e).cursor !== "pointer") continue;
             for (const p of up(e)) {
                 if (found.has(p)) { whole = null; break; }
                 if (getComputedStyle(p).cursor === "pointer") whole = p;
                 else break;
             }
-            if (whole) found.add(whole);
+            const r = whole && box(whole);
+            if (!r) continue;
+            found.set(whole, usable(whole) ? r : null);
+            boxes.push(r);
         }
-        return [...found].filter(usable);
+        return found;
     }
+
+    const all = found => [...found].filter(([, r]) => r).map(([e, r]) => ({ e, r }));
+    const things = (ahead = 0) => all(feel(controls(ahead), 0, innerHeight));
 
     // How far r is from o in one direction. Infinity if it isn't on that side.
     function distance(o, r, dx, dy) {
@@ -146,7 +179,7 @@
     const words = e => `${e.localName} ${e.ariaLabel || e.textContent.slice(0, 200)}`;
     function again() {
         if (!current || current.isConnected) return;
-        const same = things().filter(e => words(e) === name && point(e))
+        const same = things().map(({ e }) => e).filter(e => words(e) === name && point(e))
             .sort((a, b) => Math.abs(box(a).top - last?.top) - Math.abs(box(b).top - last?.top))[0];
         if (!same) return;
         mark(same);
@@ -179,12 +212,12 @@
     // True if there is nothing but a map and the buttons on it.
     function filled() {
         const e = surface(), r = e?.getBoundingClientRect();
-        return !!e && r.width * r.height > innerWidth * innerHeight * 0.8 && things().every(c => holds(e, c));
+        return !!e && r.width * r.height > innerWidth * innerHeight * 0.8 && things(Infinity).every(c => holds(e, c.e));
     }
 
     // The button on a map that shows where the phone is.
     function locate() {
-        const e = surface() && things().find(c => /\b(my|your) location\b/i.test(c.ariaLabel || c.title)), p = e && point(e);
+        const e = surface() && things().find(c => /\b(my|your) location\b/i.test(c.e.ariaLabel || c.e.title))?.e, p = e && point(e);
         return p ? `${p.x} ${p.y}` : "";
     }
 
@@ -197,10 +230,8 @@
         if (!(current?.isConnected && point(current)) && filled()) return drag();
         // Go on from where a thing was, if there is another one now. Otherwise it is another page.
         const there = last && { x: last.left + last.width / 2, y: last.top + last.height / 2 };
-        let origin = current && point(current) ? box(current) : current && !current.isConnected && there && things().some(e => {
-            const r = box(e);
-            return r && r.left <= there.x && r.right >= there.x && r.top <= there.y && r.bottom >= there.y;
-        }) ? last : null;
+        let origin = current && point(current) ? box(current) : current && !current.isConnected && there && things().some(({ r }) =>
+            r.left <= there.x && r.right >= there.x && r.top <= there.y && r.bottom >= there.y) ? last : null;
         if (!origin || !current.isConnected) mark(null);
         if (!origin) {
             // Come in from the edge of whatever scrolled last, or of the page.
@@ -211,12 +242,14 @@
         const middle = current || under(innerWidth / 2, innerHeight / 2) || document.body;
         const list = dy ? scroller(middle, dy) : null, page = document.scrollingElement;
         const home = layer(middle), ahead = dy ? innerHeight * FAR : 0, others = [];
-        const near = things().filter(e => e !== current).map(e => ({ e, r: box(e) }))
-            .filter(({ r }) => r && r.right > 0 && r.left < innerWidth && r.bottom > -ahead && r.top < innerHeight + ahead)
-            .map(c => ({ ...c, d: distance(origin, c.r, dx, dy) })).filter(c => c.d < Infinity)
-            .sort((a, b) => a.d - b.d);
+        const ours = e => layer(e) === home && (!list || list === page || holds(list, e));
+        const sort = found => all(found).filter(({ e }) => e !== current)
+            .map(c => ({ ...c, d: distance(origin, c.r, dx, dy) })).filter(c => c.d < Infinity).sort((a, b) => a.d - b.d);
+        // Nothing further away than the nearest of these matters.
+        const found = controls(ahead), reach = dy ? sort(found).find(c => ours(c.e) && point(c.e))?.d ?? innerHeight : 0;
+        const near = sort(feel(found, origin.top - (dy < 0 ? reach : 0), origin.bottom + (dy > 0 ? reach : 0)));
         for (const c of near) {
-            if (layer(c.e) !== home || list && list !== page && !holds(list, c.e)) { others.push(c); continue; }
+            if (!ours(c.e)) { others.push(c); continue; }
             // Scroll past a long text rather than jump over it.
             if (list && c.d > innerHeight * 0.8) break;
             if (reveal(c.e)) return choose(c.e);

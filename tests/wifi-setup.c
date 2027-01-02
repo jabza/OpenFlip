@@ -36,6 +36,7 @@ const uint16_t *qr_camera_view(const struct qr_camera *c, unsigned *w, unsigned 
     (void)c; (void)w; (void)h;
     return NULL;
 }
+int qr_camera_fd(const struct qr_camera *c) { (void)c; return -1; }
 void handset_digit_holds(bool enabled) { holds = enabled; }
 
 static bool has_label(const char *text)
@@ -81,6 +82,12 @@ enum handset_key handset_poll(int timeout)
     if (*sequence >= HS_HOLD_0 && *sequence <= HS_HOLD_9) assert(holds);
     remaining--;
     return *sequence++;
+}
+
+enum handset_key handset_poll_with_fd(int timeout, int fd)
+{
+    assert(fd == -1);
+    return handset_poll(timeout);
 }
 
 int wifi_scan(char names[12][33])

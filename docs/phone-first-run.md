@@ -32,8 +32,8 @@ a second phone at hand.
 | 1 | Start it and look at the status bar | The radio is off. `GetDetail` below starts with `false` |
 | 2 ⚡ | **Settings > Network**, flight mode off | The PIN is asked for. After the right one the operator's name and bars appear within a minute |
 | 3 | Look at the clock | Time and time zone are right |
-| 4 ⚡ | Call it from the second phone, answer with the green key | It rings and vibrates, shows the number, and both sides hear each other |
-| 5 ⚡ | In that call: left key, OK, then the red key | Mute works, the voice moves to the loudspeaker and back, and the call ends on both phones |
+| 4 ⚡ | Call it from the second phone, answer with the Call key | It rings and vibrates, shows the number, and both sides hear each other |
+| 5 ⚡ | In that call: left key, OK, then the End key | Mute works, the voice moves to the loudspeaker and back, and the call ends on both phones |
 | 6 ⚡ | Call again and don't answer | The cover and **Notices** show it, and **Phone** lists it as missed |
 | 7 ⚡ | Send it a text of 200 letters with an ä and an emoji | It arrives once, as one message |
 | 8 ⚡ | Answer that text | It arrives, and the phone shows it as sent |

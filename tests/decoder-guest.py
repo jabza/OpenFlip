@@ -112,7 +112,10 @@ class Build:
         run(*self.machine[:2], f'virt,dumpdtb={dump}', *self.machine[3:], stderr=subprocess.DEVNULL)
         for node in ('openflip-first', 'openflip-second'):
             run('fdtput', '-c', dump, f'/{node}')
-            run('fdtput', '-t', 's', dump, f'/{node}', 'compatible', f'openflip,{node}')
+            # The test waits for a driver of the first one, so that has to be something the kernel knows.
+            run('fdtput', '-t', 's', dump, f'/{node}', 'compatible',
+                'regulator-fixed' if node == 'openflip-first' else f'openflip,{node}')
+            run('fdtput', '-t', 's', dump, f'/{node}', 'regulator-name', node)
             run('fdtput', '-t', 's', dump, f'/{node}', 'status', 'disabled')
         self.dtb = dump
 
@@ -206,6 +209,7 @@ def scenario_pass(build):
     shown = next(line for line in lines if line.startswith('screen '))
     check(int(re.search(r'shown=(\d+)', shown)[1]) > 0, shown)
     check('ok file 658096 bytes' in lines, lines)
+    check('ok iommu openflip-first' in lines, lines)
     return lines
 
 
@@ -223,6 +227,18 @@ def scenario_file(build):
     for firmware, word in ((None, 'fail file no venus.mbn'), (b'x' * 5000, 'fail file not a firmware')):
         lines = build.start(f'file{len(firmware or b"")}', firmware=firmware)
         check(word in lines and not any(line.startswith('step') for line in lines), lines)
+    return lines
+
+
+def scenario_iommu(build):
+    """The first device gets no driver."""
+    good = build.dtb
+    build.dtb = build.dir / 'no-driver.dtb'
+    shutil.copy(good, build.dtb)
+    run('fdtput', '-t', 's', build.dtb, '/openflip-first', 'compatible', 'openflip,nobody')
+    lines = build.start('iommu')
+    build.dtb = good
+    check(lines[-2] == 'fail iommu its driver gave up', lines)
     return lines
 
 

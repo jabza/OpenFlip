@@ -1,0 +1,15 @@
+# Compressed memory as swap, so a large web page finds room. Nothing of it is
+# ever written to the phone's storage.
+[Unit]
+Description=Compressed memory
+DefaultDependencies=no
+ConditionPathExists=/sys/block/zram0/disksize
+Before=sysinit.target
+
+[Service]
+Type=oneshot
+RemainAfterExit=yes
+ExecStart=/bin/sh -ec 'echo 256M > /sys/block/zram0/disksize; mkswap /dev/zram0 >/dev/null; swapon -p 10 /dev/zram0'
+
+[Install]
+WantedBy=sysinit.target

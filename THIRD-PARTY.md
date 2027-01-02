@@ -15,6 +15,7 @@ OpenFlip's own code is [GPL-3.0-only](LICENSE). This page lists what comes from 
 | `native/words-en.c` | The English word lists of [Android's keyboard](https://android.googlesource.com/platform/packages/inputmethods/LatinIME/), © 2014 The Android Open Source Project, shortened by [`scripts/words.py`](scripts/words.py) | Apache-2.0, [its terms](native/words-en.LICENSE.txt) |
 | [`board/nokia-beatles/cover-driver/`](board/nokia-beatles/cover-driver) | Linux kernel code | GPL-2.0, as each file states |
 | [`board/nokia-beatles/gpu/`](board/nokia-beatles/gpu) | Linux patch adapted from [Bananarchy](https://code.luxferre.top/luxferre/bananarchy) | GPL-2.0-only |
+| [`board/nokia-beatles/handset/patches/`](board/nokia-beatles/handset/patches) | Linux patches. Those of others come from the Linux mailing lists, [msm8916-mainline](https://github.com/msm8916-mainline/linux), [msm89x7-mainline](https://github.com/msm89x7-mainline/linux), [Freedreno](https://gitlab.freedesktop.org/freedreno) and [Bananarchy](https://code.luxferre.top/luxferre/bananarchy). Each names its author and where it's from | GPL-2.0, as each changed file states |
 | [`board/nokia-beatles/camera/`](board/nokia-beatles/camera), [`normal-loader/`](board/nokia-beatles/normal-loader), [`wpe-patches/`](board/nokia-beatles/wpe-patches) | Patches to Bananarchy's camera driver, lk2nd and Mesa | The license of the file each one changes |
 
 ## Downloaded by the build
@@ -29,7 +30,9 @@ The browser's ad blocker reads one table made from the filter lists in Debian's 
 | EasyList and EasyPrivacy | © [The EasyList authors](https://easylist.to/) | GPL-3.0-or-later or CC-BY-SA-3.0-or-later |
 | URLhaus filter | [malware-filter](https://gitlab.com/malware-filter/urlhaus-filter), with data of abuse.ch | CC0-1.0 |
 
-OpenFlip contains no Nokia, Qualcomm or KaiOS firmware. The phone uses the radio firmware already on it.
+An image that has the browser also contains `a300_pm4.fw` and `a300_pfp.fw`, the program of the GPU's own small processor. They come from [linux-firmware](https://git.kernel.org/pub/scm/linux/kernel/git/firmware/linux-firmware.git/tree/qcom), © Qualcomm Technologies, whose `LICENSE.qcom` lets everybody pass them on unchanged and lies beside them in the image. [`scripts/gpu-firmware.py`](scripts/gpu-firmware.py) fetches them.
+
+OpenFlip contains no other firmware of Nokia, Qualcomm or KaiOS. The phone uses the radio firmware already on it.
 
 ## When you distribute an image
 

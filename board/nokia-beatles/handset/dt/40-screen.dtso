@@ -1,0 +1,18 @@
+// SPDX-License-Identifier: GPL-2.0
+/dts-v1/;
+/plugin/;
+
+/*
+ * The main panel's sync signal (TE), which beatles-cover.inc waits for before
+ * it sends a picture. The panel's own commands switch the signal on (0x35), and
+ * the pinned tree's pin setting of this node (0x6e) has GPIO24 as an input next
+ * to the panel's reset and D/C. 0x27 is the TLMM.
+ */
+/ {
+	fragment@0 {
+		target-path = "/soc@0/spi@78b9000/display@0";
+		__overlay__ {
+			nokia,screen-sync-gpios = <0x27 24 0>;
+		};
+	};
+};

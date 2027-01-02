@@ -1,0 +1,88 @@
+From: OpenFlip <openflip@localhost>
+Subject: [PATCH] usb: chipidea: udc: go on after a failed transfer
+
+When the controller reported an error for a transfer, the driver left that
+request at the head of the endpoint's queue, marked as failed. Every later
+interrupt stopped at it, so this direction of the endpoint was dead until the
+cable was pulled, without a word in the log. The serial port of the phone died
+that way or a similar one: it went on receiving but sent nothing.
+
+Give a failed request back with its error, as for a good one. u_serial then
+prints "unexpected ttyGS0 status" and carries on. The controller also stops in
+front of the next dTD then. For two revisions of the core the driver already
+starts it again there. Do that for all, for bulk and interrupt endpoints, but
+look again after 10 us: the result may not have reached memory yet, and
+ENDPTSTAT is clear for a moment between two dTDs. Qualcomm's own driver for
+this core (ci13xxx_udc.c) waits 10 us for the first reason.
+
+tests/usb-endpoint.py runs these functions on a computer. Untested on the phone.
+Source: OpenFlip. Licence: GPL-2.0, as the file it changes.
+---
+diff --git a/drivers/usb/chipidea/udc.c b/drivers/usb/chipidea/udc.c
+--- a/drivers/usb/chipidea/udc.c
++++ b/drivers/usb/chipidea/udc.c
+@@ -810,6 +810,26 @@ static int reprime_dtd(struct ci_hdrc *ci, struct ci_hw_ep *hwep,
+ 				hwep->type == USB_ENDPOINT_XFER_CONTROL);
+ }
+ 
++/* Ready to send or receive, or about to be */
++static bool hwep_primed(struct ci_hdrc *ci, int n)
++{
++	return hw_read(ci, OP_ENDPTPRIME, BIT(n)) || hw_read(ci, OP_ENDPTSTAT, BIT(n));
++}
++
++/* What is left of a request that failed. The last one is freed later, since
++ * the hardware could still address it. */
++static void drop_tds(struct ci_hw_ep *hwep, struct ci_hw_req *hwreq)
++{
++	struct td_node *node, *tmpnode;
++
++	list_for_each_entry_safe(node, tmpnode, &hwreq->tds, td) {
++		if (hwep->pending_td)
++			free_pending_td(hwep);
++		hwep->pending_td = node;
++		list_del_init(&node->td);
++	}
++}
++
+ /**
+  * _hardware_dequeue: handles a request at hardware level
+  * @hwep: endpoint
+@@ -834,6 +854,22 @@ static int _hardware_dequeue(struct ci_hw_ep *hwep, struct ci_hw_req *hwreq)
+ 	list_for_each_entry_safe(node, tmpnode, &hwreq->tds, td) {
+ 		tmptoken = le32_to_cpu(node->ptr->token);
+ 		trace_ci_complete_td(hwep, hwreq, node);
++		if ((TD_STATUS_ACTIVE & tmptoken) && !is_isoc &&
++		    hwep->type != USB_ENDPOINT_XFER_CONTROL) {
++			int n = hw_ep_bit(hwep->num, hwep->dir);
++
++			/*
++			 * Either the result is still on its way to memory, or
++			 * the hardware is between two dTDs, or it stopped at a
++			 * failed one and will never get to this one by itself.
++			 */
++			if (!hwep_primed(ci, n)) {
++				udelay(10);
++				tmptoken = le32_to_cpu(READ_ONCE(node->ptr->token));
++				if ((TD_STATUS_ACTIVE & tmptoken) && !hwep_primed(ci, n))
++					reprime_dtd(ci, hwep, node);
++			}
++		}
+ 		if ((TD_STATUS_ACTIVE & tmptoken) != 0) {
+ 			int n = hw_ep_bit(hwep->num, hwep->dir);
+ 
+@@ -1285,8 +1321,13 @@ __acquires(hwep->lock)
+ 	list_for_each_entry_safe(hwreq, hwreqtemp, &hwep->qh.queue,
+ 			queue) {
+ 		retval = _hardware_dequeue(hwep, hwreq);
+-		if (retval < 0)
++		if (retval == -EBUSY || retval == -EINVAL ||
++		    (retval < 0 && hwep->type == USB_ENDPOINT_XFER_CONTROL))
+ 			break;
++		/* A failed request goes back as well. Left here, it would block
++		 * this endpoint until the cable is pulled. */
++		if (retval < 0)
++			drop_tds(hwep, hwreq);
+ 		list_del_init(&hwreq->queue);
+ 		if (hwreq->req.complete != NULL) {
+ 			spin_unlock(hwep->lock);

@@ -1,5 +1,7 @@
 [Unit]
 Description=OpenFlip updates
+# A system in RAM has nothing to update.
+ConditionKernelCommandLine=openflip.slot
 Requires=openflip-slots.service dbus.socket
 After=openflip-slots.service dbus.socket
 

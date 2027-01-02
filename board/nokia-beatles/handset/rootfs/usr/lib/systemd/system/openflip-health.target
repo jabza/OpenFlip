@@ -1,0 +1,12 @@
+# What a phone must be able to do: show its screens, know its battery and take
+# calls. A missing SIM, signal or network doesn't count. openflip-confirm
+# keeps a new release only if this has held for a minute. One crash of these
+# programs ends it, and then the phone goes back to the release before. This
+# target is also what starts them.
+[Unit]
+Description=The phone can be used
+BindsTo=openflip.service openflip-device.service openflip-phone.service
+After=openflip.service openflip-device.service openflip-phone.service
+
+[Install]
+WantedBy=multi-user.target

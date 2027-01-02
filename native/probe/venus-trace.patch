@@ -1,0 +1,256 @@
+Test only: the decoder's driver says what each of its first steps answered. If
+TrustZone refuses the firmware, it tries two other places in memory, which are
+free in the RAM test, and prints TrustZone's own log. For decoder-image.py --trace.
+
+--- core.c
++++ core.c
+@@ -474,10 +474,12 @@
+ 
+ 	ret = venus_reserve_iova_region(dev, &core->iova_state, VENUS_NP_RESERVE_IOVA_START,
+ 					VENUS_NP_RESERVE_IOVA_SIZE);
++	dev_info(dev, "venus_reserve_iova_region: %d\n", ret);
+ 	if (ret)
+ 		goto err_core_put;
+ 
+ 	ret = dma_set_mask_and_coherent(dev, core->res->dma_mask);
++	dev_info(dev, "dma_set_mask_and_coherent: %d\n", ret);
+ 	if (ret)
+ 		goto err_unresv_iova_region;
+ 
+@@ -489,6 +491,7 @@
+ 	init_waitqueue_head(&core->sys_err_done);
+ 
+ 	ret = hfi_create(core, &venus_core_ops);
++	dev_info(dev, "hfi_create: %d\n", ret);
+ 	if (ret)
+ 		goto err_unresv_iova_region;
+ 
+@@ -501,6 +504,7 @@
+ 	venus_assign_register_offsets(core);
+ 
+ 	ret = v4l2_device_register(dev, &core->v4l2_dev);
++	dev_info(dev, "v4l2_device_register: %d\n", ret);
+ 	if (ret)
+ 		goto err_hfi_destroy;
+ 
+@@ -509,30 +513,37 @@
+ 	pm_runtime_enable(dev);
+ 
+ 	ret = pm_runtime_get_sync(dev);
++	dev_info(dev, "pm_runtime_get_sync: %d\n", ret);
+ 	if (ret < 0)
+ 		goto err_runtime_disable;
+ 
+ 	ret = venus_firmware_init(core);
++	dev_info(dev, "venus_firmware_init: %d\n", ret);
+ 	if (ret)
+ 		goto err_runtime_disable;
+ 
+ 	ret = venus_boot(core);
++	dev_info(dev, "venus_boot: %d\n", ret);
+ 	if (ret)
+ 		goto err_firmware_deinit;
+ 
+ 	ret = venus_firmware_cfg(core);
++	dev_info(dev, "venus_firmware_cfg: %d\n", ret);
+ 	if (ret)
+ 		goto err_venus_shutdown;
+ 
+ 	ret = hfi_core_resume(core, true);
++	dev_info(dev, "hfi_core_resume: %d\n", ret);
+ 	if (ret)
+ 		goto err_venus_shutdown;
+ 
+ 	ret = hfi_core_init(core);
++	dev_info(dev, "hfi_core_init: %d\n", ret);
+ 	if (ret)
+ 		goto err_venus_shutdown;
+ 
+ 	ret = venus_firmware_check(core);
++	dev_info(dev, "venus_firmware_check: %d\n", ret);
+ 	if (ret)
+ 		goto err_core_deinit;
+ 
+@@ -547,10 +558,12 @@
+ 		goto err_remove_dynamic_nodes;
+ 
+ 	ret = venus_enumerate_codecs(core, VIDC_SESSION_TYPE_DEC);
++	dev_info(dev, "venus_enumerate_codecs: %d\n", ret);
+ 	if (ret)
+ 		goto err_of_depopulate;
+ 
+ 	ret = venus_enumerate_codecs(core, VIDC_SESSION_TYPE_ENC);
++	dev_info(dev, "venus_enumerate_codecs: %d\n", ret);
+ 	if (ret)
+ 		goto err_of_depopulate;
+ 
+--- firmware.c
++++ firmware.c
+@@ -3,7 +3,10 @@
+  * Copyright (C) 2017 Linaro Ltd.
+  */
+ 
++#include <linux/clk.h>
++#include <linux/delay.h>
+ #include <linux/device.h>
++#include <linux/elf.h>
+ #include <linux/firmware.h>
+ #include <linux/kernel.h>
+ #include <linux/iommu.h>
+@@ -21,6 +24,68 @@
+ #include "firmware.h"
+ #include "hfi_venus_io.h"
+ 
++/* Test only: where to put the firmware if the first place doesn't do. The first is
++ * the modem's memory and the second Wi-Fi's. Neither runs in this test. */
++static const phys_addr_t other_places[] = { 0x88000000, 0x8d500000 };
++static phys_addr_t other_place;
++
++/* What TrustZone says itself. Its address is where Qualcomm's own kernel looks. */
++static void show_tz_log(struct device *dev)
++{
++	void __iomem *where = ioremap(0x08600720, 4), *log;
++	u32 at, head[10], ring, size, i, n = 0;
++	char line[121];
++
++	if (!where)
++		return;
++	msleep(1500);	/* if this read stops the phone, the lines before have arrived */
++	at = readl(where);
++	iounmap(where);
++	dev_info(dev, "tz log at %#x\n", at);
++	if (at < 0x08600000 || (at >= 0x08601000 && at < 0x80000000) || at >= 0xa0000000)
++		return;
++	log = ioremap(at, 0x1000);
++	if (!log)
++		return;
++	for (i = 0; i < ARRAY_SIZE(head); i++)
++		head[i] = readl(log + 4 * i);
++	dev_info(dev, "tz log head %*ph\n", (int)sizeof(head), head);
++	ring = min_t(u32, head[7], 0x1000);
++	size = min_t(u32, head[8], 0x1000 - ring);
++	for (i = 0; i < size; i++) {
++		char c = readb(log + ring + i);
++
++		if (c >= ' ' && c <= '~')
++			line[n++] = c;
++		if (n && (c == '\n' || n == sizeof(line) - 1 || i == size - 1)) {
++			line[n] = 0;
++			dev_info(dev, "tz: %s\n", line);
++			n = 0;
++		}
++	}
++	iounmap(log);
++}
++
++static void show_firmware(struct device *dev, const struct firmware *mdt, void *mem, size_t size)
++{
++	const struct elf32_hdr *ehdr = (void *)mdt->data;
++	const struct elf32_phdr *p = (void *)(mdt->data + ehdr->e_phoff);
++	u32 low = ~0;
++	int i;
++
++	for (i = 0; i < ehdr->e_phnum; i++)
++		if (p[i].p_type == PT_LOAD && (p[i].p_flags & (7 << 24)) != (2 << 24) && p[i].p_memsz)
++			low = min_t(u32, low, p[i].p_paddr);
++	for (i = 0; i < ehdr->e_phnum; i++) {
++		u32 at = p[i].p_paddr - low;
++		bool inside = p[i].p_offset + p[i].p_filesz <= mdt->size && at + p[i].p_filesz <= size;
++
++		dev_info(dev, "part %d type %u from %#x to %#x file %#x memory %#x flags %#x %s\n", i, p[i].p_type,
++			 p[i].p_offset, p[i].p_paddr, p[i].p_filesz, p[i].p_memsz, p[i].p_flags,
++			 !inside ? "elsewhere" : memcmp(mdt->data + p[i].p_offset, mem + at, p[i].p_filesz) ? "differs" : "same");
++	}
++}
++
+ #define VENUS_PAS_ID			9
+ #define VENUS_FW_MEM_SIZE		(6 * SZ_1M)
+ #define VENUS_FW_START_ADDR		0x0
+@@ -117,8 +182,9 @@
+ 		goto err_release_fw;
+ 	}
+ 
+-	*mem_phys = rmem->base;
++	*mem_phys = other_place ?: rmem->base;
+ 	*mem_size = rmem->size;
++	dev_info(dev, "firmware %zu bytes, needs %#zx, goes to %pa\n", mdt->size, fw_size, mem_phys);
+ 
+ 	if (*mem_size < fw_size || fw_size > VENUS_FW_MEM_SIZE) {
+ 		ret = -EINVAL;
+@@ -139,6 +205,9 @@
+ 		ret = qcom_mdt_load_no_init(dev, mdt, fwname, mem_va,
+ 					    *mem_phys, *mem_size, NULL);
+ 
++	dev_info(dev, "loaded: %d\n", ret);
++	if (!other_place)
++		show_firmware(dev, mdt, mem_va, *mem_size);
+ 	memunmap(mem_va);
+ err_release_fw:
+ 	release_firmware(mdt);
+@@ -224,6 +293,7 @@
+ 	const char *fwpath = NULL;
+ 	phys_addr_t mem_phys;
+ 	size_t mem_size;
++	unsigned int tries = 0;
+ 	int ret;
+ 
+ 	if (!IS_ENABLED(CONFIG_QCOM_MDT_LOADER) ||
+@@ -235,8 +305,13 @@
+ 	if (ret)
+ 		fwpath = core->res->fwname;
+ 
++	dev_info(dev, "clocks %lu %lu %lu %lu\n", clk_get_rate(core->clks[0]), clk_get_rate(core->clks[1]),
++		 clk_get_rate(core->clks[2]), clk_get_rate(core->vcodec_clks[0]));
++	dev_info(dev, "wrapper %#x\n", readl(core->wrapper_base + WRAPPER_HW_VERSION));
++again:
+ 	ret = venus_load_fw(core, fwpath, &mem_phys, &mem_size);
+ 	if (ret) {
++		show_tz_log(dev);
+ 		dev_err(dev, "fail to load video firmware\n");
+ 		return -EINVAL;
+ 	}
+@@ -249,6 +324,15 @@
+ 	else
+ 		ret = venus_boot_no_tz(core, mem_phys, mem_size);
+ 
++	dev_info(dev, "authenticated and started: %d\n", ret);
++	if (ret) {
++		dev_info(dev, "shut down: %d\n", qcom_scm_pas_shutdown(VENUS_PAS_ID));
++		if (tries < ARRAY_SIZE(other_places)) {
++			other_place = other_places[tries++];
++			goto again;
++		}
++		show_tz_log(dev);
++	}
+ 	if (ret)
+ 		return ret;
+ 
+--- hfi_msgs.c
++++ hfi_msgs.c
+@@ -261,6 +261,8 @@
+ 	u32 error;
+ 
+ 	error = pkt->error_type;
++	dev_info(core->dev, "init done: error %#x, %u properties, %u bytes\n", error, pkt->num_properties, pkt->hdr.size);
++	print_hex_dump(KERN_INFO, "venus init ", DUMP_PREFIX_OFFSET, 32, 4, packet, min_t(u32, pkt->hdr.size, 1024), false);
+ 	if (error != HFI_ERR_NONE)
+ 		goto done;
+ 
+@@ -277,6 +279,7 @@
+ 	}
+ 
+ 	error = hfi_parser(core, inst, pkt->data, rem_bytes);
++	dev_info(core->dev, "parsed: %#x\n", error);
+ 
+ done:
+ 	core->error = error;
+--- hfi_venus.c
++++ hfi_venus.c
+@@ -500,6 +500,7 @@
+ 
+ 	if (count >= max_tries)
+ 		ret = -ETIMEDOUT;
++	dev_info(dev, "core started: %d, status %#x after %u\n", ret, ctrl_status, count);
+ 
+ 	if (IS_IRIS2(hdev->core) || IS_IRIS2_1(hdev->core) || IS_AR50_LITE(hdev->core)) {
+ 		writel(0x1, cpu_cs_base + CPU_CS_H2XSOFTINTEN_V6);

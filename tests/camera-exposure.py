@@ -26,10 +26,20 @@ def header(patch):
     return "".join(line[1:] + "\n" for line in lines)
 
 
-# The module for the RAM tests and the handset's kernel must behave the same.
+# The module for the RAM tests and the handset's first patch must behave the same.
+# The handset's second one then adds the sensor's amplifier.
 source = header("camera/beatles.patch")
 if source != header("handset/patches/0330-nokia-2720-rear-camera.patch"):
     raise SystemExit(f"{name} differs between the two camera patches")
+
+
+def handset(out):
+    """The file as both of the handset's patches leave it."""
+    for patch in ("0330-nokia-2720-rear-camera.patch", "0501-nokia-2720-camera-without-stops.patch"):
+        subprocess.run(["git", "apply", f"--include=*/{name}", repo / "board/nokia-beatles/handset/patches" / patch],
+                       cwd=out, check=True)
+    return next(out.rglob(name)).read_text()
+
 
 script = (repo / "scripts/qr-build.sh").read_text()
 pin, digest = (re.search(rf"^{key}=(\w+)$", script, re.M)[1] for key in ("pin", "digest"))
@@ -37,7 +47,6 @@ archive = work / f"quirc-{pin}.tar.gz"
 generator = work / "lvgl-9.4.0/src/libs/qrcode"
 with tempfile.TemporaryDirectory(prefix="openflip-camera-") as tmp:
     out = Path(tmp)
-    (out / name).write_text(source)
     cc = ["gcc", "-std=gnu11", "-O2", "-fsanitize=undefined", "-fno-sanitize-recover=all", "-I", out]
     extra = []
     if archive.is_file() and generator.is_dir():
@@ -54,7 +63,12 @@ with tempfile.TemporaryDirectory(prefix="openflip-camera-") as tmp:
         extra.append(repo / "native/qr/decoder.c")
     else:
         print("No quirc or LVGL in WORK, so the QR code isn't read")
-    binary = out / "camera-exposure"
-    subprocess.run([*cc, "-Wall", "-Wextra", "-Werror", repo / "tests/camera-exposure.c", *extra,
-                    "-lm", "-o", binary], check=True)
-    subprocess.run([binary], check=True, timeout=300)
+    with tempfile.TemporaryDirectory(prefix="openflip-camera-") as tree:
+        kinds = {"RAM tests": source, "handset": handset(Path(tree))}
+    for kind, text in kinds.items():
+        print(kind, flush=True)
+        (out / name).write_text(text)
+        binary = out / "camera-exposure"
+        subprocess.run([*cc, "-Wall", "-Wextra", "-Werror", repo / "tests/camera-exposure.c", *extra,
+                        "-lm", "-o", binary], check=True)
+        subprocess.run([binary], check=True, timeout=300)

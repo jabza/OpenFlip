@@ -1140,8 +1140,8 @@ msgid "Hold the phone close to the light and try again."
 msgstr "Avvicina il telefono alla luce e riprova."
 
 #: guide.c
-msgid "Hold Volume up for the torch. The End key brings you Home from anywhere."
-msgstr "Tieni premuto Volume su per la torcia. Il tasto Fine riporta sempre alla schermata iniziale."
+msgid "Hold the side button for the torch. The End key brings you Home from anywhere."
+msgstr "Tieni premuto il tasto laterale per la torcia. Il tasto Fine riporta sempre alla schermata iniziale."
 
 #: web/tools.json
 msgid "Home"

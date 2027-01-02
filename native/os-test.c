@@ -162,6 +162,7 @@ static void home(void)
     setting_set(SET_rain, 1);
 
     // The torch works anywhere and leaves the page as it is.
+    CHECK(!os_key(&s, HS_SIDE, 4300) && !fake_device.torch);
     CHECK(os_key(&s, HS_TORCH, 5000) && fake_device.torch == 1 && ui_status.torch && s.page == HOME);
     s.closed = true;
     CHECK(os_key(&s, HS_TORCH, 6000) && !fake_device.torch && s.closed);
@@ -169,6 +170,11 @@ static void home(void)
     CHECK(os_open(&s, tool_find("torch"), 7000) && fake_device.torch == 1);
     frame(&s, "torch", 7000);
     CHECK(os_key(&s, HS_OK, 7100) && !fake_device.torch && os_key(&s, HS_END, 8000) && s.page == HOME);
+
+    // The envelope opens Messages from Home and Tools. In a tool it would lose what isn't saved.
+    CHECK(os_key(&s, HS_MESSAGES, 8100) && s.page == APP && !os_key(&s, HS_MESSAGES, 8200));
+    CHECK(os_key(&s, HS_END, 8700) && s.page == HOME && os_key(&s, HS_OK, 8800) && s.page == TOOLS);
+    CHECK(os_key(&s, HS_MESSAGES, 8900) && s.page == APP && os_key(&s, HS_END, 9400) && s.page == HOME);
 
     // Every shortcut, and back to Home.
     press(&s, "o", 0);
