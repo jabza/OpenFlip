@@ -1,6 +1,18 @@
 // Exercise the production transport and manifest without starting a browser.
+#define _GNU_SOURCE
 #define OPENFLIP_TOOL_HOST_TEST
+#include <sys/socket.h>
+// The kernel refuses a packet while its memory is full.
+static int refusals, refusal;
+static ssize_t try_send(int fd, const void *data, size_t size, int flags);
+#define send try_send
 #include "../../native/web/tool-host.c"
+#undef send
+static ssize_t try_send(int fd, const void *data, size_t size, int flags)
+{
+    if (refusals && refusals--) { errno = refusal; return -1; }
+    return send(fd, data, size, flags);
+}
 #include <assert.h>
 #include <stdio.h>
 
@@ -182,6 +194,26 @@ static void protocol(void)
     const ssize_t page = WEB_PAGE_H * WEB_WIDTH * (ssize_t)sizeof *frame;
     assert(receive(peer, got, sizeof(got)) == page && !memcmp(got, frame, (size_t)page));
     assert(receive(peer, got, sizeof(got)) == -1 && errno == EAGAIN);
+
+    // Full memory delays a picture and a text, and ends nothing.
+    const int full[] = { ENOBUFS, ENOMEM };
+    for (size_t i = 0; i < G_N_ELEMENTS(full); ++i) {
+        refusal = full[i];
+        refusals = 3;
+        say(fd, g_strdup("p50"));
+        frame[0] = (uint16_t)(0x3300 + i);
+        publish(fd, WEB_PAGE_H);
+        assert(!stopped && output_watch && receive(peer, got, sizeof got) == -1);
+        while (output_watch) g_main_context_iteration(NULL, TRUE);
+        assert(!stopped && !refusals && receive(peer, got, sizeof got) == 3 && !memcmp(got, "p50", 3));
+        assert(receive(peer, got, sizeof got) == page && !memcmp(got, frame, (size_t)page));
+    }
+    // So does a shell that has no room for the picture left when memory comes back.
+    for (queued = 0; !output_watch && queued < 16; queued += !output_watch) publish(fd, WEB_HEIGHT);
+    refusals = 1;
+    for (unsigned i = 0; i < queued; i++) assert(receive(peer, got, sizeof got) == FRAME_SIZE);
+    while (output_watch) g_main_context_iteration(NULL, TRUE);
+    assert(!stopped && !refusals && receive(peer, got, sizeof got) == FRAME_SIZE);
 
     // A long text ends at a whole character.
     GString *rows = g_string_new("qa");

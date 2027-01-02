@@ -175,27 +175,38 @@ static uint16_t frame[WEB_PIXELS];
 static int frame_rows;          // waiting to be sent, 0 if none
 static GQueue texts = G_QUEUE_INIT;
 static guint output_watch;
+static bool starved;            // the kernel had no memory for the last packet
+enum { STARVED_MS = 40 };
 #define DISCONNECTED (G_IO_HUP | G_IO_ERR | G_IO_NVAL)
+
+static int reason;              // errno of what ended the host early
 
 static void stop(bool error)
 {
+    if (error && !failed) reason = errno;
     failed |= error;
     stopped = true;
     g_main_loop_quit(loop);
 }
 
-// 1 if it left, 0 if the shell is busy and -1 if it has gone.
+// The phone's memory is nearly full while a large page loads. The kernel then
+// refuses a packet, which says nothing about the one who reads it.
+static bool no_memory(int error) { return error == ENOBUFS || error == ENOMEM; }
+
+// 1 if it left, 0 if the shell is busy or the memory full and -1 if it has gone.
 static int transmit(int fd, const void *data, size_t size)
 {
     ssize_t n;
     do n = send(fd, data, size, MSG_NOSIGNAL | MSG_DONTWAIT);
     while (n < 0 && errno == EINTR);
     if (n == (ssize_t)size) return 1;
-    if (n < 0 && (errno == EAGAIN || errno == EWOULDBLOCK)) return 0;
+    starved = n < 0 && no_memory(errno);
+    if (starved || (n < 0 && (errno == EAGAIN || errno == EWOULDBLOCK))) return 0;
     stop(n >= 0 || (errno != EPIPE && errno != ECONNRESET));
     return -1;
 }
 
+static gboolean send_later(gpointer fd);
 static gboolean send_waiting(gint fd, GIOCondition condition, gpointer unused)
 {
     (void)unused;
@@ -210,8 +221,9 @@ static gboolean send_waiting(gint fd, GIOCondition condition, gpointer unused)
         sent = transmit(fd, frame, (size_t)frame_rows * WEB_WIDTH * sizeof *frame);
         if (sent > 0) frame_rows = 0;
     }
-    if (!stopped && !sent) return G_SOURCE_CONTINUE;
-    output_watch = 0;
+    if (!stopped && !sent && !starved) return G_SOURCE_CONTINUE;
+    // The socket says it has room all the while, so a clock has to ask again.
+    output_watch = !stopped && !sent ? g_timeout_add(STARVED_MS, send_later, GINT_TO_POINTER(fd)) : 0;
     return G_SOURCE_REMOVE;
 }
 
@@ -221,6 +233,13 @@ static void flush(int fd)
 {
     if (!stopped && !output_watch && send_waiting(fd, G_IO_OUT, NULL) == G_SOURCE_CONTINUE)
         output_watch = g_unix_fd_add(fd, G_IO_OUT | DISCONNECTED, send_waiting, NULL);
+}
+
+static gboolean send_later(gpointer fd)
+{
+    output_watch = 0;
+    flush(GPOINTER_TO_INT(fd));
+    return G_SOURCE_REMOVE;
 }
 
 static void publish(int fd, int rows)
@@ -267,6 +286,7 @@ static char *agent_for(const char *webkit, const char *machine)
 #ifndef OPENFLIP_TOOL_HOST_TEST
 #include "keypad.h"
 #include <systemd/sd-daemon.h>
+#include <systemd/sd-journal.h>
 #include <systemd/sd-login.h>
 #include <stdio.h>
 #include "render.h"
@@ -295,7 +315,8 @@ static WebKitBackForwardListItem *first; // where the tool opened this page
 static gboolean heartbeat(gpointer unused)
 {
     (void)unused;
-    if (sd_notify(0, "WATCHDOG=1") <= 0) stop(true);
+    int told = sd_notify(0, "WATCHDOG=1");
+    if (told <= 0 && !no_memory(-told)) stop(true);     // without memory, systemd counts on
     return G_SOURCE_CONTINUE;
 }
 
@@ -1034,6 +1055,7 @@ static gboolean input(gint fd, GIOCondition condition, gpointer data)
     }
     if (valid) return G_SOURCE_CONTINUE;
     input_watch = 0;
+    if (n > 0) errno = EPROTO;
     stop(n != 0);
     return G_SOURCE_REMOVE;
 }
@@ -1763,6 +1785,7 @@ int main(int argc, char **argv)
     g_clear_object(&first);
     g_clear_object(&view);
     g_main_loop_unref(loop);
+    if (failed) sd_journal_print(LOG_ERR, "The browser host gave up: %s", g_strerror(reason));
     return failed ? 1 : gpu_failed ? GPU_FAILED : 0;
 }
 #endif
