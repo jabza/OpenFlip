@@ -253,6 +253,7 @@ static int ctl_ready(sd_event_source *source, int fd, uint32_t events, void *dat
     if ((rc < 0 && rc != -EAGAIN) || events & (EPOLLERR | EPOLLHUP)) {
         card_close();
         card_lost(data);
+        radio_sound_lost();
     } else if (moved) card_changed(data);
     return 0;
 }

@@ -1,7 +1,7 @@
 # One process for as long as a picture or a page is open. It gets open files from the
 # shell, and has given up files, network and everything else before it reads one.
 [Unit]
-Description=OpenFlip pictures and PDF pages
+Description=OpenFlip pictures and documents
 CollectMode=inactive-or-failed
 
 [Service]

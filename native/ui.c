@@ -633,6 +633,7 @@ void ui_empty(enum ui_icon id, const char *title, const char *detail)
     int bottom = on_cover ? UI_COVER_H : UI_BOTTOM, w = UI_W - 4*UI_PAD;
     int text = ui_para_height(w, UI_BODY, title), more = detail ? ui_para_height(w, UI_SMALL, detail) + 8 : 0;
     int y = UI_TOP + (bottom - UI_TOP - 36 - 14 - text - more) / 2;
+    if (!on_cover && y < UI_TOP + 6) y = UI_TOP + 6; // A detail that is too long gets smaller letters below.
     ui_icon((UI_W - 36) / 2, y, UI_L, id, UI_ACCENT);
     y = ui_para(2*UI_PAD, y + 50, w, UI_CENTRE, UI_BODY, UI_INK, title);
     if (detail) ui_para(2*UI_PAD, y + 8, w, UI_CENTRE, UI_SMALL, UI_MUTED, detail);
@@ -684,13 +685,71 @@ static void mark(int right, int middle, enum ui_mark m, uint32_t ink, uint32_t u
     else if (m == UI_MORE) icon(right - 20, middle - 12, UI_M, UI_ICON_MORE, ink);
 }
 
-int ui_list_top(int count) { return UI_BOTTOM - count * (large ? 43 : 37); }
+int ui_list_step(int lines) { return lines > 1 ? (large ? 65 : 52) : (large ? 43 : 37); }
+
+void ui_list_row(int y, int lines, struct ui_row r, bool on, bool rule, bool scroll)
+{
+    int step = ui_list_step(lines), right = UI_W - (scroll ? 7 : 0);
+    uint32_t under = look->tones[on ? UI_SELECT : UI_BG];
+    uint32_t ink = look->tones[on ? UI_ON_SELECT : r.dim ? UI_MUTED : UI_INK];
+    uint32_t soft = look->tones[on ? UI_ON_SELECT : UI_MUTED];
+    if (on && look->pill) {
+        lv_obj_set_style_radius(fill(4, y + 1, right - 8, step - 2, under), look->radius, 0);
+        soft = 0xc4c4c4;
+    } else if (on) fill(0, y, right, step, under);
+    else if (look->rules && lines > 1 && rule)
+        fill(UI_PAD, y + step - 1, right - 2*UI_PAD, 1, look->tones[UI_LINE]);
+    int x = UI_PAD, edge = right - UI_PAD;
+    if (r.icon != UI_ICON_NONE) {
+        icon(x, y + (step - 24)/2, UI_M, r.icon, ink);
+        x += 34;
+    }
+    if (r.mark != UI_NO_MARK && r.mark != UI_NOT_CHOSEN) {
+        mark(edge, y + step/2, r.mark, ink, under);
+        edge -= r.mark == UI_MORE ? 24 : r.mark == UI_CHOSEN ? 28 : 38;
+    }
+    int body = ui_height(UI_BODY), small = ui_height(UI_SMALL);
+    int ty = lines > 1 && r.detail ? y + (step - body - small - 2)/2 : y + (step - body)/2;
+    if (r.tag && *r.tag) {
+        int w = ui_width(UI_SMALL, r.tag), limit = (edge - x) * 3/5;
+        const lv_font_t *font = font_of(UI_SMALL);
+        bool was = large;
+        // Large text may be too much for both. Then the tag is small, and maybe the text.
+        if (large && edge - x - w - 8 < ui_width(r.strong || on ? UI_BOLD : UI_BODY, r.text)) {
+            large = false;
+            font = font_of(UI_SMALL);
+            w = ui_width(UI_SMALL, r.tag);
+        }
+        large = was;
+        if (w > limit) w = limit;
+        label(edge - w, ty + (body - font->line_height)/2 + 1, w + 1, font->line_height, UI_RIGHT, font, soft, r.tag,
+              LV_LABEL_LONG_MODE_DOTS);
+        edge -= w + 8;
+    }
+    if (r.max > 0) {
+        bar(edge - 72, y + step/2 - 6, 72, 12, r.level, r.max, ink);
+        edge -= 80;
+    }
+    label(x, ty, edge - x, body, UI_LEFT, font_of(r.strong || on ? UI_BOLD : UI_BODY), ink, r.text,
+          LV_LABEL_LONG_MODE_DOTS);
+    if (lines > 1 && r.detail)
+        label(x, ty + body + 2, (r.mark ? edge : right - UI_PAD) - x, small, UI_LEFT, font_of(UI_SMALL), soft,
+              r.detail, LV_LABEL_LONG_MODE_DOTS);
+}
+
+void ui_scroll(int top, int bottom, int first, int visible, int count)
+{
+    int h = bottom - top, size = h * visible / count;
+    fill(UI_W - 4, top, 1, h, look->tones[UI_LINE]);
+    fill(UI_W - 5, top + (h - size) * first / (count - visible), 3, size, look->tones[UI_ACCENT]);
+}
+
+int ui_list_top(int count) { return UI_BOTTOM - count * ui_list_step(1); }
 
 void ui_list_draw_in(struct ui_list *l, int lines, int top, int bottom,
                      void (*row)(int i, struct ui_row *out, void *ctx), void *ctx)
 {
-    int step = lines > 1 ? (large ? 65 : 52) : (large ? 43 : 37);
-    int visible = (bottom - top) / step;
+    int step = ui_list_step(lines), visible = (bottom - top) / step;
     if (l->count < 1 || visible < 1) return;
     if (l->selected >= l->count) l->selected = l->count - 1;
     if (l->selected < -1) l->selected = 0;
@@ -701,63 +760,12 @@ void ui_list_draw_in(struct ui_list *l, int lines, int top, int bottom,
     if (l->first > l->count - visible) l->first = l->count - visible;
     if (l->first < 0) l->first = 0;
     bool scroll = l->count > visible;
-    int right = UI_W - (scroll ? 7 : 0);
     for (int i = l->first; i < l->count && i < l->first + visible; ++i) {
         struct ui_row r = { .icon = UI_ICON_NONE };
         row(i, &r, ctx);
-        bool on = i == l->selected;
-        int y = top + (i - l->first) * step;
-        uint32_t under = look->tones[on ? UI_SELECT : UI_BG];
-        uint32_t ink = look->tones[on ? UI_ON_SELECT : r.dim ? UI_MUTED : UI_INK];
-        uint32_t soft = look->tones[on ? UI_ON_SELECT : UI_MUTED];
-        if (on && look->pill) {
-            lv_obj_set_style_radius(fill(4, y + 1, right - 8, step - 2, under), look->radius, 0);
-            soft = 0xc4c4c4;
-        } else if (on) fill(0, y, right, step, under);
-        else if (look->rules && lines > 1 && i + 1 < l->count && i + 1 != l->selected)
-            fill(UI_PAD, y + step - 1, right - 2*UI_PAD, 1, look->tones[UI_LINE]);
-        int x = UI_PAD, edge = right - UI_PAD;
-        if (r.icon != UI_ICON_NONE) {
-            icon(x, y + (step - 24)/2, UI_M, r.icon, ink);
-            x += 34;
-        }
-        if (r.mark != UI_NO_MARK && r.mark != UI_NOT_CHOSEN) {
-            mark(edge, y + step/2, r.mark, ink, under);
-            edge -= r.mark == UI_MORE ? 24 : r.mark == UI_CHOSEN ? 28 : 38;
-        }
-        int body = ui_height(UI_BODY), small = ui_height(UI_SMALL);
-        int ty = lines > 1 && r.detail ? y + (step - body - small - 2)/2 : y + (step - body)/2;
-        if (r.tag && *r.tag) {
-            int w = ui_width(UI_SMALL, r.tag), limit = (edge - x) * 3/5;
-            const lv_font_t *font = font_of(UI_SMALL);
-            bool was = large;
-            // Large text may be too much for both. Then the tag is small, and maybe the text.
-            if (large && edge - x - w - 8 < ui_width(r.strong || on ? UI_BOLD : UI_BODY, r.text)) {
-                large = false;
-                font = font_of(UI_SMALL);
-                w = ui_width(UI_SMALL, r.tag);
-            }
-            large = was;
-            if (w > limit) w = limit;
-            label(edge - w, ty + (body - font->line_height)/2 + 1, w + 1, font->line_height, UI_RIGHT, font, soft, r.tag,
-                  LV_LABEL_LONG_MODE_DOTS);
-            edge -= w + 8;
-        }
-        if (r.max > 0) {
-            bar(edge - 72, y + step/2 - 6, 72, 12, r.level, r.max, ink);
-            edge -= 80;
-        }
-        label(x, ty, edge - x, body, UI_LEFT, font_of(r.strong || on ? UI_BOLD : UI_BODY), ink, r.text,
-              LV_LABEL_LONG_MODE_DOTS);
-        if (lines > 1 && r.detail)
-            label(x, ty + body + 2, (r.mark ? edge : right - UI_PAD) - x, small, UI_LEFT, font_of(UI_SMALL), soft,
-                  r.detail, LV_LABEL_LONG_MODE_DOTS);
+        ui_list_row(top + (i - l->first) * step, lines, r, i == l->selected, i + 1 < l->count && i + 1 != l->selected, scroll);
     }
-    if (scroll) {
-        int h = bottom - top, size = h * visible / l->count;
-        fill(UI_W - 4, top, 1, h, look->tones[UI_LINE]);
-        fill(UI_W - 5, top + (h - size) * l->first / (l->count - visible), 3, size, look->tones[UI_ACCENT]);
-    }
+    if (scroll) ui_scroll(top, bottom, l->first, visible, l->count);
 }
 
 void ui_list_draw(struct ui_list *l, int lines, void (*row)(int i, struct ui_row *out, void *ctx), void *ctx)

@@ -33,7 +33,9 @@ Switching the mobile network off stops ModemManager and turns the transmitter of
 
 No program here sends, repeats or stores a SIM PIN. A locked card stays in the state "on" until the phone service unlocks it with what the owner typed.
 
-If the modem crashes, the kernel starts it again, but without its data channel. `openflip-device` notices that the modem is gone, stops the whole chain and starts it again, at most three times an hour.
+If the modem crashes, the kernel starts it again, but without its data channel and without a word about its transmitter. The sound card goes with the modem, which tells `openflip-device`. If systemd still takes `openflip-modem` for running two seconds later, `openflip-device` restarts it, and ModemManager with it, at most three times an hour. If only ModemManager loses the modem, it restarts that alone.
+
+The kernel lets a modem stop only when the last program has let go of its sound card. A program that plays notices that the card is gone, but one that has paused, such as a film in the browser, doesn't. Until somebody closed that page, there would be no modem and no calls. So stopping the modem ends such a program after three seconds. The page then says that it ended, and can be loaded again.
 
 **Sound needs this processor too.** The audio DSP is part of the modem. So `openflip-modem.service` runs in flight mode too, and the transmitter stays off until ModemManager turns it on. Between the start of the processor and step 4 the firmware decides by itself whether it transmits. Measure this (test 4 below).
 

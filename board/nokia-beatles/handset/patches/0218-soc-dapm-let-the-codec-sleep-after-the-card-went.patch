@@ -1,0 +1,31 @@
+From: OpenFlip <openflip@localhost>
+Subject: [PATCH] ASoC: dapm: let the codec sleep after the card went
+
+DAPM keeps a codec awake (pm_runtime_get_sync) from the moment it leaves
+SND_SOC_BIAS_OFF until it is back there. snd_soc_dapm_shutdown() takes it back
+there when a card is taken apart, but never let go of the device. A card that
+went while something played, as when the modem crashed, left its codec awake
+until the next boot, and with it a clock of the audio DSP.
+
+An emulated DSP (tests/audio-guest.py) that stops in a call and comes back
+showed this, and shows that it is mended.
+Source: OpenFlip. Licence: GPL-2.0, as the file it changes.
+---
+diff --git a/sound/soc/soc-dapm.c b/sound/soc/soc-dapm.c
+--- a/sound/soc/soc-dapm.c
++++ b/sound/soc/soc-dapm.c
+@@ -4882,9 +4882,13 @@
+ 	for_each_card_dapms(card, dapm) {
+ 		if (dapm != &card->dapm) {
+ 			soc_dapm_shutdown_dapm(dapm);
+-			if (dapm->bias_level == SND_SOC_BIAS_STANDBY)
++			if (dapm->bias_level == SND_SOC_BIAS_STANDBY) {
+ 				snd_soc_dapm_set_bias_level(dapm,
+ 							    SND_SOC_BIAS_OFF);
++				/* dapm_pre_sequence_async() took it */
++				if (dapm->dev)
++					pm_runtime_put(dapm->dev);
++			}
+ 		}
+ 	}
+ 

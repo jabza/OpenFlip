@@ -84,9 +84,39 @@ modem_start() {
     echo "radio: the modem began in mode $(echo "$began" | sed -n "s/.*Mode: '\(.*\)'.*/\1/p")" >&2
 }
 
+# The sound card goes with the modem, and the kernel waits until every program
+# has let go of it. One that plays notices that the card is gone. One that has
+# paused, such as a film in the browser, doesn't, and until it ends there would
+# be no modem and no calls. So it ends here. The sound devices have number 116.
+free_sound() {
+    sleep 3
+    while :; do
+        # shellcheck disable=SC2010,SC2012 # only numbers are read, never a name
+        for pid in $(ls -lL "${OPENFLIP_PROC:-/proc}"/[0-9]*/fd 2>/dev/null | awk '
+            /^\/.*\/fd:$/ { split($0, part, "/"); pid = part[length(part) - 1]; next }
+            /^c/ && $5 == "116," && !seen[pid]++ { print pid }'); do
+            echo "radio: a program kept the sound of a stopped modem, ending it" >&2
+            kill -9 "$pid" 2>/dev/null || true
+        done
+        sleep 1
+    done
+}
+
 modem_stop() {
     processor || return 0
-    if [ "$(cat "$state")" = running ]; then echo stop > "$state" || fail "the modem did not stop"; fi
+    case $(cat "$state") in running | crashed) ;; *) return 0 ;; esac
+    free_sound &
+    helper=$!
+    # After a crash the kernel starts it again by itself. Stop it after that.
+    n=0
+    while [ "$(cat "$state")" = crashed ] && [ $n -lt 15 ]; do
+        sleep 1
+        n=$((n + 1))
+    done
+    good=true
+    if [ "$(cat "$state")" = running ]; then echo stop > "$state" || good=false; fi
+    kill $helper 2>/dev/null || true
+    $good || fail "the modem did not stop"
 }
 
 # "ready", or "SLOT ID" of the first card whose application nobody chose yet.

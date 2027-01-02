@@ -1,4 +1,4 @@
-// The phone's own pictures and documents, and those on the memory card. A card can
+// The phone's own files, and those on the memory card. A card can
 // be slow or full, so one thread does all of this, one job after the other, and
 // ends when there is none left.
 #define _GNU_SOURCE
@@ -18,14 +18,15 @@
 #include "files.h"
 
 enum { JOBS = 4, FILES_MOST = 4000, ENTRIES_MOST = 20000, DEEP_MOST = 5, NAME_MOST = 120, SPARE_MB = 32 };
-static const char *const folders[] = { [MEDIA_PICTURE] = "Pictures", [MEDIA_PDF] = "Documents", [MEDIA_NONE] = "Documents" };
+static const char pictures[] = "Pictures", documents[] = "Documents", opened[] = ".opened";
+static const char *folder_of(const char *name) { return media_kind(name, NULL) == MEDIA_PICTURE ? pictures : documents; }
 
 struct listing {
     enum media_kind kind;
     int count, room;
     struct media_file *files;
 };
-static struct job { enum { LIST, KEEP, DELETE } what; enum media_kind kind; char path[MEDIA_PATH]; } jobs[JOBS];
+static struct job { enum { LIST, KEEP, DELETE, CLEAN } what; enum media_kind kind; int until; char path[MEDIA_PATH]; } jobs[JOBS];
 static int waiting;                       // The first one is being done
 static pthread_mutex_t lock = PTHREAD_MUTEX_INITIALIZER;
 static struct listing *ready;             // From the thread, until the shell takes it
@@ -33,6 +34,7 @@ static enum media_kept kept;
 static int event = -1;
 static struct listing *shown;             // Only the shell's
 static enum media_kind listed;
+static int places, cleaned;               // How many files came out of archives, and went again
 
 const char *media_home(void)
 {
@@ -60,8 +62,8 @@ static bool inside(const char *path, const char *folder)
 bool media_ours(const char *path)
 {
     char own[300];
-    for (int i = MEDIA_PICTURE; i <= MEDIA_PDF; ++i) {
-        snprintf(own, sizeof own, "%s/%s", media_home(), folders[i]);
+    for (int i = 0; i < 2; ++i) {
+        snprintf(own, sizeof own, "%s/%s", media_home(), i ? documents : pictures);
         if (inside(path, own)) return true;
     }
     return inside(path, media_card());
@@ -87,7 +89,7 @@ static void add(struct listing *l, const char *path, const struct stat *info)
     }
     char *copy = strdup(path);
     if (!copy) return;
-    l->files[l->count++] = (struct media_file){ .path = copy, .name = strrchr(copy, '/') + 1, .size = info->st_size,
+    l->files[l->count++] = (struct media_file){ .path = copy, .name = strrchr(copy, '/') + 1, .kind = media_kind(copy, NULL), .size = info->st_size,
         .when = (int64_t)info->st_mtim.tv_sec * 1000 + info->st_mtim.tv_nsec / 1000000 };
 }
 
@@ -105,7 +107,7 @@ static void look(struct listing *l, char *path, int deep, int *entries)
         struct stat info;
         if (skipped(e->d_name) || at + strlen(e->d_name) + 2 > MEDIA_PATH) continue;
         // FAT and ext4 both tell what a name is without looking at the file.
-        bool fits = media_kind(e->d_name, NULL) == l->kind;
+        bool fits = l->kind == MEDIA_ALL || media_kind(e->d_name, NULL) == l->kind;
         if (e->d_type == DT_REG && !fits) continue;
         if (fstatat(dirfd(dir), e->d_name, &info, AT_SYMLINK_NOFOLLOW)) continue;
         sprintf(path + at, "/%s", e->d_name);
@@ -129,8 +131,10 @@ static struct listing *list(enum media_kind kind)
     int entries = 0;
     if (!l) return NULL;
     l->kind = kind;
-    snprintf(path, sizeof path, "%s/%s", media_home(), folders[kind]);
-    look(l, path, 0, &entries);
+    for (int i = 0; i < 2; ++i) {
+        snprintf(path, sizeof path, "%s/%s", media_home(), i ? documents : pictures);
+        look(l, path, 0, &entries);
+    }
     snprintf(path, sizeof path, "%s", media_card());
     look(l, path, 0, &entries);
     if (l->count) qsort(l->files, (size_t)l->count, sizeof *l->files, newest);
@@ -140,7 +144,7 @@ static struct listing *list(enum media_kind kind)
 // "photo.jpg", then "photo 2.jpg". The ending stays when a long name is cut.
 static void free_name(char *out, size_t size, const char *name, int number)
 {
-    char stem[NAME_MOST], ending[16] = "", count[8] = "";
+    char stem[NAME_MOST], ending[16] = "", count[16] = "";
     const char *dot = strrchr(name, '.');
     while (*name == '.') ++name;
     if (dot > name && strlen(dot) < sizeof ending) strcpy(ending, dot);
@@ -154,7 +158,7 @@ static enum media_kept copy(const char *path)
 {
     static const char part[] = ".part";
     char buffer[65536], name[NAME_MOST + 32];
-    const char *folder = folders[media_kind(path, NULL)];
+    const char *folder = folder_of(path);
     struct stat info;
     struct statvfs disk;
     int home = open(media_home(), O_RDONLY | O_DIRECTORY | O_CLOEXEC), to = -1, out = -1;
@@ -191,6 +195,24 @@ static enum media_kept copy(const char *path)
     return how;
 }
 
+// Each file from an archive is alone in a folder with a number.
+static void clean(int until)
+{
+    int at = open(media_home(), O_RDONLY | O_DIRECTORY | O_CLOEXEC), in = at < 0 ? -1 : openat(at, opened, O_RDONLY | O_DIRECTORY | O_CLOEXEC | O_NOFOLLOW);
+    DIR *all = in < 0 ? NULL : fdopendir(in);
+    for (struct dirent *e; all && (e = readdir(all));) {
+        if (*e->d_name == '.' || (until && atoi(e->d_name) > until)) continue;
+        int one = openat(in, e->d_name, O_RDONLY | O_DIRECTORY | O_CLOEXEC | O_NOFOLLOW);
+        DIR *files = one < 0 ? NULL : fdopendir(one);
+        for (struct dirent *f; files && (f = readdir(files));) if (strcmp(f->d_name, ".") && strcmp(f->d_name, "..")) unlinkat(one, f->d_name, 0);
+        if (files) closedir(files);
+        else if (one >= 0) close(one);
+        unlinkat(in, e->d_name, AT_REMOVEDIR);
+    }
+    if (all) closedir(all);
+    if (at >= 0) close(at);
+}
+
 static void *work(void *unused)
 {
     (void)unused;
@@ -201,6 +223,7 @@ static void *work(void *unused)
         struct listing *fresh = job.what == LIST ? list(job.kind) : NULL;
         enum media_kept how = job.what == KEEP ? copy(job.path) : MEDIA_IDLE;
         if (job.what == DELETE) unlink(job.path);
+        if (job.what == CLEAN) clean(job.until);
         pthread_mutex_lock(&lock);
         if (fresh) {
             drop(ready);
@@ -253,7 +276,7 @@ void media_list(enum media_kind kind)
         shown = NULL;
     }
     listed = kind;
-    give(&(struct job){ .what = LIST, .kind = kind });
+    if (kind != MEDIA_NONE) give(&(struct job){ .what = LIST, .kind = kind });
 }
 enum media_kind media_listed(void) { return listed; }
 bool media_listing(void) { return pending(LIST); }
@@ -293,11 +316,26 @@ enum media_kept media_kept(void)
     return how;
 }
 
-void media_files_close(void)
+int media_place(const char *name, char *path, size_t size, int64_t *room)
 {
-    listed = MEDIA_NONE;
-    drop(shown);
-    shown = NULL;
+    char folder[300], own[NAME_MOST + 32];
+    struct statvfs disk;
+    if (!places) clean(0);                // What an earlier start left
+    snprintf(folder, sizeof folder, "%s/%s", media_home(), opened);
+    mkdir(folder, 0700);
+    *room = statvfs(folder, &disk) ? 0 : (int64_t)disk.f_bavail * (int64_t)disk.f_frsize - ((int64_t)SPARE_MB << 20);
+    const char *slash = strrchr(name, '/');
+    free_name(own, sizeof own, slash ? slash + 1 : name, 1);
+    int n = snprintf(path, size, "%s/%d", folder, ++places);
+    if (*room <= 0 || n + (int)strlen(own) + 2 > (int)size || mkdir(path, 0700)) return -1;
+    snprintf(path + n, size - (size_t)n, "/%s", own);
+    return open(path, O_WRONLY | O_CREAT | O_EXCL | O_CLOEXEC | O_NOFOLLOW, 0600);
+}
+
+void media_untake(void)
+{
+    // Keeping one comes first, if that is still going on.
+    if (cleaned != places && give(&(struct job){ .what = CLEAN, .until = places })) cleaned = places;
 }
 
 bool media_files_update(void)

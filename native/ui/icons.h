@@ -93,5 +93,6 @@ enum ui_icon {
     UI_ICON_MAIL,
     UI_ICON_ATTACHMENT,
     UI_ICON_ASSISTANT,
+    UI_ICON_FILES,
     UI_ICONS
 };
