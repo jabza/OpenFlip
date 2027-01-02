@@ -2,6 +2,11 @@
 // shows, keeps and chooses one.
 #include "test.h"
 #include "media/fake.h"
+#include "media/play.h"
+#include "phone/fake.h"
+#include "settings.h"
+#include "spotify/fake.h"
+#include "spotify/spotify.h"
 #include "tools/files-tool.h"
 #include <string.h>
 
@@ -16,7 +21,13 @@ static int64_t come(struct phone *s, int64_t now)
 static const struct media_view *view(void) { return media_view(); }
 static bool bars(void) { return ui_page_end() == UI_BOTTOM; }
 
-// Opens Files with one kind of them: 1 pictures, 2 documents, 3 archives.
+static bool plays(const char *name, enum playing state)
+{
+    return play_now()->state == state && !strcmp(files_name(play_now()->path), name);
+}
+
+// Opens Files with one kind of them: 1 pictures, 2 films, 3 sounds,
+// 4 documents, 5 archives.
 static int64_t only(struct phone *s, int which, int64_t now)
 {
     CHECK(os_open(s, tool_find("files"), now));
@@ -34,15 +45,15 @@ static int64_t mixed(struct phone *s, int64_t now)
     now = come(s, now);
     now = come(s, now);
     frame(s, "files", now);
-    CHECK(media_listed() == MEDIA_ALL && media_count() == 20);
+    CHECK(media_listed() == MEDIA_ALL && media_count() == 25);
     press(s, "rr", now);
     frame(s, "files-third", now);
     CHECK(!os_key(s, HS_RIGHT, now));       // The end of these. Down goes on
-    press(s, "dd", now);                    // Past the ticket, to the last of two pictures
+    press(s, "ddl", now);                   // Past the ticket, and beside a film
     press(s, "o", now);
     now = come(s, now);
     CHECK(!strcmp(view()->part.path, "/phone/Pictures/Map.png"));
-    press(s, "r", now);                     // The next picture, past all documents
+    press(s, "r", now);                     // The next picture, past the film and all documents
     now = come(s, now);
     frame(s, "files-next-picture", now);
     CHECK(!strcmp(view()->part.path, "/media/card/DCIM/IMG_0214.jpg"));
@@ -56,7 +67,7 @@ static int64_t mixed(struct phone *s, int64_t now)
     press(s, "dddo", now);                  // Four more pictures in two rows, then the book
     now = come(s, now);
     CHECK(!strcmp(files_name(view()->part.path), "The lighthouse keeper.epub") && view()->form == MEDIA_AS_BOOK);
-    press(s, "bddd", now);
+    press(s, "bddddddd", now);
     now = come(s, now);
     now = come(s, now);
     frame(s, "files-end", now);
@@ -183,7 +194,7 @@ static int64_t pictures(struct phone *s, int64_t now)
 
 static int64_t documents(struct phone *s, int64_t now)
 {
-    now = only(s, 2, now);
+    now = only(s, 4, now);
     frame(s, "files-documents", now);
     press(s, "<", now);
     frame(s, "files-show", now);
@@ -254,7 +265,7 @@ static int64_t documents(struct phone *s, int64_t now)
     // It opens there again, also after the tool was closed.
     press(s, "be", now);
     CHECK(media_listed() == MEDIA_NONE);
-    now = only(s, 2, now);
+    now = only(s, 4, now);
     press(s, "dddo", now);
     now = come(s, now);
     CHECK(view()->state == MEDIA_SHOWN && view()->part.page == 10);
@@ -347,7 +358,7 @@ static int64_t documents(struct phone *s, int64_t now)
 // What is in an archive opens like everything else, also another archive.
 static int64_t archive(struct phone *s, int64_t now)
 {
-    now = only(s, 3, now);
+    now = only(s, 5, now);
     CHECK(media_listed() == MEDIA_ARCHIVE && media_count() == 1);
     press(s, "o", now);
     now = come(s, now);
@@ -436,6 +447,15 @@ static int64_t others(struct phone *s, int64_t now)
     press(s, "b", now);
     CHECK(s->app[0] == &mail && !s->app[1]);
 
+    // Its sound stops with the page, since the mail may take the file away.
+    attachment = "/var/lib/openflip-mail/files/12/Recording 12.m4a";
+    press(s, "o", now);
+    now = come(s, now);
+    frame(s, "files-sound-attachment", now);
+    CHECK(plays("Recording 12.m4a", PLAY_ON));
+    press(s, "b", now);
+    CHECK(s->app[0] == &mail && play_now()->state == PLAY_NOTHING);
+
     // No room: it says so and can be tried again.
     fake_media_keeps = MEDIA_NO_ROOM;
     attachment = "/var/lib/openflip-mail/files/12/Timetable.pdf";
@@ -483,6 +503,166 @@ static int64_t others(struct phone *s, int64_t now)
     return now;
 }
 
+// A film ends with its page. It waits while something lies over it, and in the dark.
+static int64_t films(struct phone *s, int64_t now)
+{
+    now = only(s, 2, now);
+    frame(s, "files-films", now);
+    CHECK(media_listed() == MEDIA_FILM && media_count() == 1);
+    press(s, "o", now);
+    now = come(s, now);
+    frame(s, "files-film", now);
+    CHECK(plays("VID_0042.mp4", PLAY_ON) && play_now()->film && bars());
+    now = wait_ms(s, now, 4000);
+    frame(s, "files-film-whole", now);
+    CHECK(!bars() && play_position() > 3500 && play_position() < 4500);
+    press(s, "<", now);                     // Only shows what the keys do
+    os_draw(s, now);
+    CHECK(bars() && play_now()->w > play_now()->h);
+    press(s, "<", now);
+    now = come(s, now);
+    frame(s, "files-film-turned", now);
+    CHECK(play_now()->w < play_now()->h);
+    press(s, "<<<r", now);
+    CHECK(play_position() > 18000 && play_position() < 20000);
+    press(s, "ll", now);
+    CHECK(!play_position());
+    press(s, "5", now);
+    CHECK(play_position() == 24000);
+    press(s, "o", now);
+    now = wait_ms(s, now, 5000);
+    frame(s, "files-film-paused", now);
+    CHECK(plays("VID_0042.mp4", PLAY_PAUSED) && play_position() == 24000 && bars());
+    press(s, "o", now);
+    now = wait_ms(s, now, 500);
+    os_key(s, HS_CLOSED, now);
+    now = wait_ms(s, now, 2000);
+    CHECK(play_now()->state == PLAY_PAUSED && play_position() < 25000);
+    os_key(s, HS_OPENED, now);
+    now = wait_ms(s, now, 300);
+    CHECK(play_now()->state == PLAY_PAUSED);
+    press(s, "o>", now);
+    CHECK(play_now()->state == PLAY_PAUSED); // Behind the options
+    press(s, "bo9", now);
+    now = wait_ms(s, now, 6000);
+    frame(s, "files-film-over", now);
+    CHECK(play_now()->state == PLAY_OVER && play_position() == 48000);
+    press(s, "o", now);
+    now = wait_ms(s, now, 1000);
+    CHECK(play_now()->state == PLAY_ON && play_position() < 1500);
+    press(s, "b", now);
+    CHECK(play_now()->state == PLAY_NOTHING && media_listed() == MEDIA_FILM);
+    press(s, "o", now);
+    now = come(s, now);
+    press(s, "e", now);
+    CHECK(play_now()->state == PLAY_NOTHING);
+    return now;
+}
+
+// Sound goes on without its page, and makes room like all music does.
+static int64_t sounds(struct phone *s, int64_t now)
+{
+    int volume = setting(SET_media_volume), rings = setting(SET_ring_volume);
+    now = only(s, 3, now);
+    CHECK(media_listed() == MEDIA_SOUND && media_count() == 4);
+    press(s, "o", now);
+    now = come(s, now);
+    frame(s, "files-recording", now);
+    CHECK(plays("Recording 12.m4a", PLAY_ON) && !play_now()->song);
+    now = wait_ms(s, now, 3000);
+    press(s, "r", now);                     // A long one has no next
+    CHECK(play_position() > 17000);
+    press(s, "b", now);
+    now = come(s, now);
+    frame(s, "files-sounds", now);
+    CHECK(plays("Recording 12.m4a", PLAY_ON));
+    press(s, "do", now);
+    now = come(s, now);
+    now = wait_ms(s, now, 2000);
+    frame(s, "files-song", now);
+    CHECK(plays("01 First light.mp3", PLAY_ON) && play_now()->song && play_now()->count == 3);
+    press(s, "r", now);
+    now = wait_ms(s, now, 4000);
+    CHECK(plays("02 Salt and rope.mp3", PLAY_ON));
+    press(s, "l", now);                     // First to its beginning
+    now = wait_ms(s, now, 1000);
+    CHECK(plays("02 Salt and rope.mp3", PLAY_ON) && play_position() < 1500);
+    press(s, "9", now);
+    now = wait_ms(s, now, 20000);
+    CHECK(plays("03 Home before the rain.mp3", PLAY_ON));
+    setting_set(SET_media_volume, 50);
+    press(s, "uu", now);
+    frame(s, "files-song-volume", now);
+    CHECK(setting(SET_media_volume) == 60 && setting(SET_ring_volume) == rings);
+    now = wait_ms(s, now, 3000);
+
+    // On Home, outside, and back in Files
+    press(s, "e", now);
+    now = wait_ms(s, now, 300);
+    frame(s, "files-on-home", now);
+    CHECK(s->page == HOME && plays("03 Home before the rain.mp3", PLAY_ON));
+    os_key(s, HS_CLOSED, now);
+    now = wait_ms(s, now, 300);
+    frame(s, "files-outside", now);
+    CHECK(os_key(s, HS_MEDIA, now) && plays("03 Home before the rain.mp3", PLAY_PAUSED));
+    CHECK(!os_key(s, HS_VOLUME_UP, now));
+    CHECK(os_key(s, HS_MEDIA, now) && os_key(s, HS_VOLUME_UP, now) && plays("03 Home before the rain.mp3", PLAY_ON));
+    os_key(s, HS_OPENED, now);
+    fake_phone_ring("555 0142");
+    now = wait_ms(s, now, 700);
+    CHECK(s->call && play_now()->state == PLAY_PAUSED);
+    press(s, "<", now);
+    end_calls(s, now);
+    now = wait_ms(s, now + 9000, 1000);
+    CHECK(play_now()->state == PLAY_ON);
+    CHECK(os_open(s, tool_find("files"), now));
+    now = come(s, now);
+    frame(s, "files-song-again", now);
+
+    // What begins last is heard. The other waits, also for the button on the cable.
+    fake_spotify_start();
+    spotify_play(SPOTIFY_LIKED, NULL, 0);
+    now = wait_ms(s, now, 1500);
+    CHECK(spotify_now()->state == SPOTIFY_PLAYS && play_now()->state == PLAY_PAUSED);
+    press(s, "o", now);
+    now = wait_ms(s, now, 1500);
+    CHECK(spotify_now()->state == SPOTIFY_PAUSED && play_now()->state == PLAY_ON);
+    CHECK(os_key(s, HS_MEDIA, now) && play_now()->state == PLAY_PAUSED && spotify_now()->state == SPOTIFY_PAUSED);
+    fake_spotify_empty();
+
+    // Once the last one is over, it's quiet.
+    press(s, "o9", now);
+    now = wait_ms(s, now, 26000);
+    frame(s, "files-song-over", now);
+    CHECK(plays("03 Home before the rain.mp3", PLAY_OVER));
+    press(s, "b", now);
+    now = come(s, now);
+    CHECK(play_now()->state == PLAY_NOTHING);
+
+    // The one that is deleted stops.
+    press(s, "o", now);
+    now = come(s, now);
+    int count = media_count();
+    CHECK(play_now()->state == PLAY_ON);
+    press(s, ">", now);
+    press(s, "do", now);
+    os_draw(s, now);
+    press(s, "o", now);
+    now = come(s, now);
+    CHECK(media_count() == count - 1 && play_now()->state == PLAY_NOTHING);
+
+    // A damaged one says so, and the next one can still be heard.
+    fake_media_state = MEDIA_UNREADABLE;
+    press(s, "o", now);
+    now = come(s, now);
+    frame(s, "files-sound-damaged", now);
+    CHECK(play_now()->state == PLAY_FAILED);
+    fake_media_state = MEDIA_SHOWN;
+    press(s, "be", now);
+    setting_set(SET_media_volume, volume);
+    return now;
+}
+
 static void kinds(void)
 {
     CHECK(media_kind("a.JPG", NULL) == MEDIA_PICTURE && media_kind("b.jpeg", NULL) == MEDIA_PICTURE);
@@ -491,6 +671,8 @@ static void kinds(void)
     CHECK(media_kind("all.zip", NULL) == MEDIA_ARCHIVE && media_kind("a.exe", NULL) == MEDIA_NONE);
     CHECK(media_kind("d.pdf.exe", NULL) == MEDIA_NONE && media_kind("jpg", NULL) == MEDIA_NONE && media_kind(NULL, NULL) == MEDIA_NONE);
     CHECK(media_kind("e", "image/webp; name=\"e\"") == MEDIA_PICTURE);
+    CHECK(media_kind("IMG_1.HEIC", NULL) == MEDIA_PICTURE && media_kind("film.mkv", NULL) == MEDIA_FILM && media_kind("x", "audio/mpeg") == MEDIA_SOUND);
+    CHECK(media_stem("01 First light.mp3") == 14 && media_stem("Ch. 2 of it") == 11 && media_stem(".ogg") == 4);
 }
 
 void media_test(void)
@@ -502,5 +684,7 @@ void media_test(void)
     now = mixed(&s, now);
     now = archive(&s, now);
     now = pictures(&s, now);
+    now = films(&s, now);
+    now = sounds(&s, now);
     documents(&s, now);
 }

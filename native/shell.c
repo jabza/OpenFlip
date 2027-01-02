@@ -9,7 +9,7 @@
 #include "hue/hue.h"
 #include "mail/mail.h"
 #include "spotify/spotify.h"
-#include "media.h"
+#include "media/play.h"
 #include "phone/phone.h"
 #include <fcntl.h>
 #include <sys/ioctl.h>
@@ -476,8 +476,8 @@ static int session(bool trial, bool quick, bool lasting, const char *socket_path
     bool cached = false, cover_ready = false;
     int64_t cover_until = 0, last_key = monotonic_ms(), last_press = last_key;
     bool asleep = false;
-    int awake = -1; // While a screen is lit, the phone must not suspend
-    int64_t next_hold = 0, leave_by = 0;
+    int awake = -1, runs = -1; // While a screen is lit or something goes on, the phone must not suspend
+    int64_t next_hold = 0, next_run_hold = 0, leave_by = 0;
     unsigned cover_state = 0;
     bool managed = getppid() == 1 && !access("/run/systemd/system", F_OK);
     struct statfs usr;
@@ -492,6 +492,7 @@ static int session(bool trial, bool quick, bool lasting, const char *socket_path
         news |= mail_update(now);
         news |= spotify_update(now);
         news |= media_update(now, asleep || s.closed);
+        news |= play_update(now, asleep || s.closed);
         if (os_tick(&s, now) || news) {
             cached = false;
             next_frame = 0;
@@ -555,9 +556,10 @@ static int session(bool trial, bool quick, bool lasting, const char *socket_path
             cover_until = 0;
             if (handset_off()) { result = 1; break; }
         }
-        // The inner screen goes dark when nobody presses a key. A viewfinder and
-        // a page that plays keep it on.
-        bool busy = s.closed || os_urgent(&s) || page_keeps_lit(&s, asleep) || s.page == CAMERA || s.page == SPLASH || scanner_open(&s);
+        // The inner screen goes dark when nobody presses a key. A viewfinder, a film
+        // and a page that plays keep it on.
+        bool busy = s.closed || os_urgent(&s) || page_keeps_lit(&s, asleep) || s.page == CAMERA || s.page == SPLASH || scanner_open(&s) ||
+                    (!asleep && play_busy() && play_now()->film);
 #ifdef OPENFLIP_WIFI
         busy |= wifi_code_open(&s);
 #endif
@@ -663,6 +665,14 @@ static int session(bool trial, bool quick, bool lasting, const char *socket_path
             awake = device_inhibit(os_device, "screen");
             next_hold = now + 5000;
         }
+        bool running = os_awake();
+        if (running && runs < 0 && os_hardware.connected && now >= next_run_hold) {
+            runs = device_inhibit(os_device, "background");
+            next_run_hold = now + 5000;
+        } else if (!running && runs >= 0) {
+            close(runs);
+            runs = -1;
+        }
         if (now >= next_report) {
             if (serial < 0 && !lasting) serial = open_monitor();
             unsigned fps10 = rate_tenths(frames, last_frame - first_frame);
@@ -750,7 +760,7 @@ static int session(bool trial, bool quick, bool lasting, const char *socket_path
         if (wake > deadline) wake = deadline;
         wake = web_wake(wake);
         int wait;
-        struct pollfd peers[7 + MEDIA_PEERS] = { { .fd = -1 }, { .fd = -1 }, { .fd = -1 }, { .fd = -1 }, { .fd = -1 }, { .fd = -1 }, { .fd = -1 } };
+        struct pollfd peers[8 + MEDIA_PEERS] = { { .fd = -1 }, { .fd = -1 }, { .fd = -1 }, { .fd = -1 }, { .fd = -1 }, { .fd = -1 }, { .fd = -1 }, { .fd = -1 } };
         wait = phone_wait(&peers[0], poll_delay(os_due(now) < wake ? os_due(now) : wake, monotonic_ms()), monotonic_ms());
 #ifndef OPENFLIP_NO_SYSTEM_BUS
         wait = update_client_poll(updates, &peers[1], wait);
@@ -759,12 +769,13 @@ static int session(bool trial, bool quick, bool lasting, const char *socket_path
         wait = device_poll(os_device, &peers[3], wait);
         wait = mail_wait(&peers[5], wait, monotonic_ms());
         wait = spotify_wait(&peers[6], wait, monotonic_ms());
-        wait = media_wait(&peers[7], wait, monotonic_ms());
+        wait = play_wait(&peers[7], wait, monotonic_ms());
+        wait = media_wait(&peers[8], wait, monotonic_ms());
         handset_digit_holds(os_typing(&s));
 #ifdef OPENFLIP_WIFI
         peers[4] = (struct pollfd){ .fd = qr_camera_fd(camera_running()), .events = POLLIN };
 #endif
-        enum handset_key key = handset_poll_with_peers(wait, web.fd, peers, 7 + MEDIA_PEERS);
+        enum handset_key key = handset_poll_with_peers(wait, web.fd, peers, 8 + MEDIA_PEERS);
 #ifdef OPENFLIP_WIFI
         if (camera_news()) next_frame = 0;
 #endif
@@ -857,6 +868,7 @@ static int session(bool trial, bool quick, bool lasting, const char *socket_path
     handset_draw(NULL);
     handset_close();
     if (awake >= 0) close(awake);
+    if (runs >= 0) close(runs);
     device_close(os_device);
     os_device = NULL;
     if (serial >= 0) {
@@ -1347,7 +1359,7 @@ static bool pass(struct phone *s, int64_t now)
     media_wait(peers, -1, now);
     poll(peers, MEDIA_PEERS, 200);
 #endif
-    bool changed = media_update(now, s->closed) | music;
+    bool changed = media_update(now, s->closed) | play_update(now, s->closed) | music;
     fake_device_tick(now);
     changed |= os_tick(s, now);
     os_next(s, now);
@@ -1369,6 +1381,7 @@ static int64_t web_wait(struct phone *s, int ms)
         phone_update(now);
         hue_update(now);
         media_update(now, s->closed);
+        play_update(now, s->closed);
         os_tick(s, now);
         web_update(s, web_host, false, now);
         os_next(s, now);

@@ -114,6 +114,8 @@ ICONS = {
     "attachment": ("attachment", "paperclip"),
     "assistant": ("sparkles", "sparkles"),
     "files": ("folder", "folder"),
+    "music": ("music", "music"),
+    "film": ("clapperboard", "clapperboard"),
 }
 BASE = 0xE000
 # Hand-drawn on the same 12 x 12 cells where the set has no match.

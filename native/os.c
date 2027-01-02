@@ -7,7 +7,7 @@
 #include "mail-news.h"
 #include "mail/mail.h"
 #include "lock.h"
-#include "media.h"
+#include "media/play.h"
 #include "networks.h"
 #include "notices.h"
 #include "platform.h"
@@ -27,7 +27,7 @@
 #include "mark.h"
 #include "rain.h"
 
-enum { VOLUME_MS = 1500, CALLING_H = 36 };
+enum { VOLUME_MS = 1500, CALLING_H = 36, RUNNING_MOST = 2 };
 void (*os_draw_scanner)(void);
 static const struct app *requested, *popup, *popup_over;
 static struct ui_list tools;
@@ -70,14 +70,72 @@ void app_show(const char *tool, const char *arg)
     COPY(place, arg);
 }
 
-// What goes on without a screen of its own.
-static const struct { void (*tick)(int64_t now); int64_t (*next)(int64_t now); } background[] = {
-    { timer_tick, timer_next },
-    { events_tick, events_due },
-    { words_tick, words_due },
-    { mail_tick, mail_due },
-    { alarms_tick, alarms_next }, // Last, so that its popup wins
+// --- Music: from Spotify, or a file ---
+
+static bool spotify_plays(void)
+{
+    const struct spotify_now *p = spotify_now();
+    return !p->elsewhere && (p->state == SPOTIFY_PLAYS || p->state == SPOTIFY_LOADING);
+}
+static bool music(void) { return play_busy() || spotify_plays(); }
+
+// What began last is heard, and the button on a headset's cable is for that one.
+static bool spotify_last;
+static void music_turns(void)
+{
+    static bool files_before, spotify_before;
+    bool files = play_busy(), spotify = spotify_plays(), file_new = files && !files_before, spotify_new = spotify && !spotify_before;
+    files_before = files;
+    spotify_before = spotify;
+    if (file_new || spotify_new) spotify_last = spotify_new;
+    if (!files || !spotify) return;
+    if (spotify_new) play_pause(true);
+    else if (file_new) spotify_pause(true);
+}
+
+static bool music_button(void)
+{
+    const struct spotify_now *p = spotify_now();
+    bool there = p->state != SPOTIFY_NOTHING && !p->elsewhere;
+    enum playing file = play_now()->state;
+    if (file != PLAY_NOTHING && file != PLAY_FAILED && !(spotify_last && there)) play_pause(play_busy());
+    else if (there) spotify_pause(p->state != SPOTIFY_PAUSED);
+    else return false;
+    return true;
+}
+
+static bool spotify_runs(struct running *out)
+{
+    const struct spotify_item *item = &spotify_now()->item;
+    out->icon = UI_ICON_SPOTIFY;          // Its service keeps the phone awake
+    snprintf(out->text, sizeof out->text, "%s \u00b7 %s", item->name, item->by);
+    return spotify_plays();
+}
+static bool file_runs(struct running *out)
+{
+    const struct play_now *p = play_now();
+    *out = (struct running){ .icon = UI_ICON_MUSIC, .awake = true };
+    snprintf(out->text, sizeof out->text, "%s%s%s", p->title, *p->by ? " \u00b7 " : "", p->by);
+    return play_busy();
+}
+
+// What goes on without a screen of its own. Home and the cover have a line for each that `runs`.
+static const struct { void (*tick)(int64_t now); int64_t (*next)(int64_t now); bool (*runs)(struct running *out); } background[] = {
+    { NULL, NULL, spotify_runs },
+    { NULL, NULL, file_runs },
+    { timer_tick, timer_next, NULL },
+    { events_tick, events_due, NULL },
+    { words_tick, words_due, NULL },
+    { mail_tick, mail_due, NULL },
+    { alarms_tick, alarms_next, NULL }, // Last, so that its popup wins
 };
+
+bool os_awake(void)
+{
+    struct running r = {0};
+    for (int i = 0; i < COUNT(background); ++i) if (background[i].runs && background[i].runs(&r) && r.awake) return true;
+    return false;
+}
 
 void os_popup(const struct app *app) { popup = app; }
 void os_popup_done(const struct app *app) { popup_over = app; }
@@ -96,7 +154,10 @@ bool os_tick(struct phone *s, int64_t now)
     for (int i = 0; i < COUNT(background); ++i) if (background[i].tick) background[i].tick(now);
     changed |= notices_due(now) != line; // One of them posted something
     changed |= notices_tick(s, now);
-    spotify_hush(s->call || s->popup || notices_tone(now) != APP_IDLE);
+    bool hush = s->call || s->popup || notices_tone(now) != APP_IDLE;
+    spotify_hush(hush);
+    play_hush(hush);
+    music_turns();
     if (popup_over) {
         if (s->popup == popup_over) s->popup = NULL;
         popup_over = NULL;
@@ -286,12 +347,6 @@ static void volume(enum setting which, int way, int64_t now)
 }
 void os_media_volume(int way, int64_t now) { volume(SET_media_volume, way, now); }
 
-static bool music(void)
-{
-    const struct spotify_now *p = spotify_now();
-    return !p->elsewhere && (p->state == SPOTIFY_PLAYS || p->state == SPOTIFY_LOADING);
-}
-
 static int listed[TOOLS_MAX]; // What is in Tools, by its place for tool_at()
 
 static void look_at_tools(const struct phone *s)
@@ -359,12 +414,7 @@ bool os_key(struct phone *s, enum handset_key key, int64_t now)
         os_torch(!ui_status.torch); // Everywhere, also while the phone is closed or locked
         return true;
     }
-    if (key == HS_MEDIA) {
-        const struct spotify_now *p = spotify_now();
-        if (s->call || s->popup || p->state == SPOTIFY_NOTHING || p->elsewhere) return false;
-        spotify_pause(p->state != SPOTIFY_PAUSED);
-        return true;
-    }
+    if (key == HS_MEDIA) return !s->call && !s->popup && music_button();
     if (key == HS_SIDE) return false; // Until it is held it only lights a dark screen
     bool noted = calls_note_clear();
     bool louder = key == HS_VOLUME_UP, sound = louder || key == HS_VOLUME_DOWN;
@@ -444,7 +494,7 @@ void os_rain_start(int64_t now)
 }
 
 // The line of alerts sits on top of the moving streams. Put it back each time.
-static uint16_t strip[UI_W * (ALERTS_H + CALLING_H)];
+static uint16_t strip[UI_W * (ALERTS_H + RUNNING_MOST*CALLING_H)];
 static int strip_y, strip_h;
 
 void os_rain(const struct phone *s, int64_t now)
@@ -495,15 +545,15 @@ static void draw_home(const struct phone *s, int64_t now)
     int bottom = s->closed ? UI_COVER_H : UI_BOTTOM;
     bool alerts = home_alerts(bottom);
     strip_h = alerts ? ALERTS_H : 0;
-    // What plays, above the alerts
-    if (music()) {
-        const struct spotify_item *item = &spotify_now()->item;
-        char line[2*SPOTIFY_NAME + 4];
-        snprintf(line, sizeof line, "%s \u00b7 %s", item->name, item->by);
+    // What goes on in the background, above the alerts
+    for (int i = 0, lines = 0; i < COUNT(background) && lines < RUNNING_MOST; ++i) {
+        struct running r = {0};
+        if (!background[i].runs || !background[i].runs(&r)) continue;
+        ++lines;
         strip_h += CALLING_H;
         draw_strip(bottom - strip_h);
-        ui_icon(UI_PAD, strip_y + 6, UI_M, UI_ICON_SPOTIFY, UI_ACCENT);
-        ui_text(UI_PAD + 32, strip_y + (CALLING_H - ui_height(UI_SMALL))/2 + 1, UI_W - 2*UI_PAD - 32, UI_LEFT, UI_SMALL, UI_INK, line);
+        ui_icon(UI_PAD, strip_y + 6, UI_M, r.icon, UI_ACCENT);
+        ui_text(UI_PAD + 32, strip_y + (CALLING_H - ui_height(UI_SMALL))/2 + 1, UI_W - 2*UI_PAD - 32, UI_LEFT, UI_SMALL, UI_INK, r.text);
     }
     strip_y = bottom - strip_h;
     if (s->closed) return;
@@ -526,7 +576,7 @@ static void draw_volume(const struct phone *s)
 {
     int y = note_bottom(s) - CALLING_H, level = setting(volume_of);
     draw_strip(y);
-    ui_icon(UI_PAD, y + 7, UI_M, !level ? UI_ICON_MUTE : volume_of == SET_media_volume ? UI_ICON_SPOTIFY : UI_ICON_VOLUME, UI_ACCENT);
+    ui_icon(UI_PAD, y + 7, UI_M, !level ? UI_ICON_MUTE : volume_of == SET_media_volume ? UI_ICON_MUSIC : UI_ICON_VOLUME, UI_ACCENT);
     ui_bar(UI_PAD + 34, y + 13, UI_W - 2*UI_PAD - 34, 12, level, 100);
     strip_y = note_bottom(s) - strip_h;
 }

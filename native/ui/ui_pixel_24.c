@@ -177,7 +177,10 @@ static const uint8_t bitmap[] = {
     15,15,0,3,252,0,15,15,3,192,60,15,0,12,192,0,51,0,48,204,0,195,48,12,
     195,0,51,12,0,48,48,0,192,192,0,63,0,3,240,0,192,255,204,15,252,192,0,60,
     0,3,192,0,60,0,3,192,0,60,0,3,192,0,60,0,3,192,0,60,0,3,63,255,
-    195,255,252,
+    195,255,252,0,255,0,63,192,48,12,12,3,3,0,192,192,48,48,12,12,3,63,15,207,
+    195,252,51,15,12,195,195,48,240,204,51,192,240,240,60,63,255,195,255,252,204,12,60,192,
+    195,195,3,60,48,51,255,255,255,255,255,192,0,60,0,3,192,0,60,0,3,192,0,60,
+    0,3,192,0,60,0,3,63,255,195,255,252,
 };
 static const lv_font_fmt_txt_glyph_dsc_t glyphs[] = {
     {0},
@@ -272,9 +275,11 @@ static const lv_font_fmt_txt_glyph_dsc_t glyphs[] = {
     {.bitmap_index = 4046, .adv_w = 384, .box_w = 14, .box_h = 18, .ofs_x = 4, .ofs_y = 4},
     {.bitmap_index = 4078, .adv_w = 384, .box_w = 22, .box_h = 22, .ofs_x = 0, .ofs_y = 2},
     {.bitmap_index = 4139, .adv_w = 384, .box_w = 20, .box_h = 16, .ofs_x = 2, .ofs_y = 4},
+    {.bitmap_index = 4179, .adv_w = 384, .box_w = 18, .box_h = 16, .ofs_x = 2, .ofs_y = 4},
+    {.bitmap_index = 4215, .adv_w = 384, .box_w = 20, .box_h = 18, .ofs_x = 2, .ofs_y = 4},
 };
 static const lv_font_fmt_txt_cmap_t maps[] = {
-    {.range_start = 57344, .range_length = 91, .glyph_id_start = 1, .type = LV_FONT_FMT_TXT_CMAP_FORMAT0_TINY},
+    {.range_start = 57344, .range_length = 93, .glyph_id_start = 1, .type = LV_FONT_FMT_TXT_CMAP_FORMAT0_TINY},
 };
 static const lv_font_fmt_txt_dsc_t data = {
     .glyph_bitmap = bitmap, .glyph_dsc = glyphs, .cmaps = maps, .cmap_num = 1, .bpp = 1

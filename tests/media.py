@@ -34,10 +34,10 @@ import zlib
 ROOT = Path(__file__).resolve().parents[1]
 FILES = ROOT / 'tests/fixtures/media'
 # As in native/media/link.h
-ASK, ANSWER, SLOT = struct.Struct('<IBBBBBB6siiiiii64s'), struct.Struct('<IBBBxiiiiiiiii48s'), 240 * 320 * 2
-HELLO, LOOK, TEXT, THUMB, TAKE = range(5)
+ASK, ANSWER, SLOT = struct.Struct('<IBBBBBB6siiiiii64s'), struct.Struct('<IBBBxiiiiiiiiiiBB48s48sxx'), 240 * 320 * 2
+HELLO, LOOK, TEXT, THUMB, TAKE, GO, HEAR, SEE = range(8)
 OK, LOCKED, BROKEN, TOO_LARGE, STOPPED, STRANGE = range(6)
-PICTURE, PAGES, BOOK, TABLE, WORDS, LIST = range(6)
+PICTURE, PAGES, BOOK, TABLE, WORDS, LIST, SOUND, FILM = range(8)
 # What native/media/kind.c says about these endings
 HINTS = {'.csv': 1, '.md': 2, '.html': 3, '.vcf': 4, '.ics': 4, '.cbz': 5, '.py': 6}
 SAID = 'Zażółć gęślą jaźń, Größe, façade'
@@ -77,10 +77,11 @@ class Host:
             return None
         if not packet:
             return None
-        names = 'number result closer form page pages width height x y w h text title'.split()
+        names = 'number result closer form page pages width height x y w h text length sound sight title by'.split()
         answer = dict(zip(names, ANSWER.unpack(packet)))
         assert answer['number'] == self.number, 'An answer to another question'
-        answer['title'] = answer['title'].split(b'\0')[0].decode()
+        for name in ('title', 'by'):
+            answer[name] = answer[name].split(b'\0')[0].decode(errors='replace')
         return answer
 
     def colour(self, answer, x, y, slot=0):
@@ -90,6 +91,14 @@ class Host:
         r, g, b = (value >> 11) * 8, (value >> 5 & 63) * 4, (value & 31) * 8
         return 'white' if min(r, g, b) > 200 else 'black' if max(r, g, b) < 60 else \
             max((r, 'red'), (g, 'green'), (b, 'blue'))[1]
+
+    def heard(self, most=9600):
+        """The next sound: when it begins, how many samples, and how high it is in Hz"""
+        a = self.ask(HEAR, slot=2, room=most)
+        assert a and a['result'] == OK and a['text'] <= most * 4, a
+        left = struct.unpack_from(f'<{a["text"] // 2}h', self.memory, 2 * SLOT)[::2]
+        rises = sum(1 for i, j in zip(left, left[1:]) if i < 0 <= j)
+        return a['x'], len(left), round(rises * 48000 / max(1, len(left)), -1)
 
     def page_words(self, path, **how):
         """All that the pages of a document say"""
@@ -151,12 +160,67 @@ def formats(command, folder):
     tables(host)
     texts(host, folder)
     archives(host, folder)
+    playing(host)
     assert host.ask(LOOK, photo)['result'] == OK
     status = Path(f'/proc/{host.process.pid}/status').read_text()
     if '--unconfined' not in command:
         assert 'Seccomp:\t2' in status and 'NoNewPrivs:\t1' in status
     assert host.end() == 0
     print('OPENFLIP_MEDIA_FORMATS_OK')
+
+
+def playing(host):
+    for name in ('film.mp4', 'film.mkv', 'film.webm', 'film.avi', 'film.3gp', 'film.wmv', 'film.mpg', 'film.mov', 'silent.webm', 'turned.mp4'):
+        a = host.ask(LOOK, FILES / name)
+        turned, silent = name == 'turned.mp4', name == 'silent.webm'
+        assert a['result'] == OK and a['form'] == FILM and a['sight'] and a['sound'] != silent, (name, a)
+        size = (240, 320) if turned else (240, 165) if name == 'film.3gp' else (240, 180) # H.263 has oblong dots
+        assert (a['w'], a['h']) == size and abs(a['length'] - 2000) < 250, (name, a)
+        above, below = ((.9, .5), (.1, .5)) if turned else ((.5, .1), (.5, .9))
+        assert (host.colour(a, *above), host.colour(a, *below)) == ('blue', 'red'), name
+        # A picture that is over is left out, so these are the ones of their time.
+        for at, colour in ((500, 'blue'), (1500, 'green')):
+            a = host.ask(SEE, x=at, slot=1)
+            assert a['result'] == OK and a['w'] and at - 150 < a['x'] < at + 250, (name, at, a)
+            assert (host.colour(a, *above, 1), host.colour(a, *below, 1)) == (colour, 'red'), (name, at)
+        while (a := host.ask(SEE, x=a['x'] + 1, slot=1))['w']:
+            pass
+        a = host.ask(GO, x=0)
+        assert a['x'] < 150 and host.colour(host.ask(SEE, x=0, turn=2), .5 if not turned else .1, .9 if not turned else .5) == 'blue', (name, a)
+        if silent:
+            assert host.heard()[1] == 0
+            continue
+        host.ask(GO, x=0)
+        (when, count, _), (_, _, high) = host.heard(), host.heard() # It may begin with an encoder's silence
+        assert when < 150 and count == 9600 and abs(high - 440) < 30, (name, when, count, high)
+        a = host.ask(GO, x=1500, y=1)
+        when, count, _ = host.heard()
+        assert abs(when - a['x']) < 130 and a['x'] <= 1750 and count == 9600, (name, a, when, count)
+        high = host.heard()[2]                # MP3 needs some of what came before, and is silent without
+        assert abs(high - 880) < 40, (name, high)
+    for name in ('song.mp3', 'song.m4a', 'song.ogg', 'song.opus', 'song.flac', 'song.wma', 'song.aac', 'song.wav'):
+        a = host.ask(LOOK, FILES / name, room=50)
+        assert a['result'] == OK and a['form'] == SOUND and a['sound'] and not a['sight'], (name, a)
+        assert abs(a['length'] - 2000) < 200 or name == 'song.aac', (name, a)
+        assert (a['title'], a['by']) == ('Evening', 'Ann') or name in ('song.aac', 'song.wav'), (name, a)
+        cover = name in ('song.mp3', 'song.flac')
+        assert (a['w'], a['h']) == ((50, 50) if cover else (0, 0)) and (not cover or host.colour(a, .5, .1) == 'green'), (name, a)
+        total, end, tones = 0, 0, []
+        while (piece := host.heard())[1]:
+            assert abs(piece[0] - end) < 80 or not total, (name, piece, end)
+            total, end = total + piece[1], piece[0] + piece[1] // 48
+            tones.append(piece[2])
+        assert abs(total - 96000) < 6000 and abs(tones[1] - 440) < 30 and abs(tones[-2] - 880) < 40, (name, total, tones)
+        a = host.ask(GO, x=1200, y=1)
+        assert abs(a['x'] - 1200) < 250 and abs((host.heard(), host.heard())[1][2] - 880) < 40, (name, a)
+    # In tiles, and with a note to turn it
+    a = host.ask(LOOK, FILES / 'phone.heic')
+    assert a['result'] == OK and a['form'] == PICTURE and (a['w'], a['h']) == (213, 320), a
+    assert (host.colour(a, .5, .1), host.colour(a, .5, .9)) == ('blue', 'red')
+    a = host.ask(LOOK, zoom=4, x=0, y=9999)
+    assert a['h'] == 320 and host.colour(a, .5, .5) == 'red', a
+    a = host.ask(THUMB, FILES / 'film.mp4', slot=2, w=76, h=76)
+    assert a['result'] == OK and host.colour(a, .5, .1, 2) == 'blue', a
 
 
 def documents(host):
@@ -389,8 +453,13 @@ def damaged(command, folder, rounds, seed, more):
         host = host or Host(command, errors)
         # Mostly its own hint, and sometimes another
         hint = dice.randrange(7) if dice.random() < .1 else HINTS.get(source.suffix, 0)
+        plays = False
         for what, how in ((LOOK, {}), (LOOK, {'zoom': 4, 'x': 200, 'y': 200, 'turn': i & 3}), (TEXT, {'slot': 2}), (LOOK, {'zoom': 2, 'page': 1, 'h': 260}),
-                          (TAKE, {}), (THUMB, {'slot': 2, 'w': 76, 'h': 76})):
+                          (TAKE, {}), (HEAR, {'slot': 2, 'room': 24000}), (SEE, {'x': 300}), (GO, {'x': dice.randrange(3000), 'y': i & 1}),
+                          (SEE, {'x': 1500, 'turn': i & 3}), (HEAR, {'slot': 2, 'room': 38400}), (HEAR, {'slot': 2, 'room': 38400}),
+                          (THUMB, {'slot': 2, 'w': 76, 'h': 76})):
+            if what >= GO and not plays:
+                continue
             if what == TAKE:
                 if data[:2] != b'PK':
                     continue
@@ -399,6 +468,7 @@ def damaged(command, folder, rounds, seed, more):
                     a = host.ask(TAKE, **how)
             else:
                 a = host.ask(what, victim if what == THUMB or not how else None, password=b'open it', hint=hint, **how)
+            plays |= bool(a) and a['form'] in (SOUND, FILM)
             counts[a['result'] if a else 'ended'] = counts.get(a['result'] if a else 'ended', 0) + 1
             if a:
                 continue
@@ -418,7 +488,7 @@ def damaged(command, folder, rounds, seed, more):
 def shell_side(work, host, folder):
     program = folder / 'media-link'
     subprocess.run(['cc', '-std=c11', '-Wall', '-Wextra', '-Werror', '-g', '-O1', '-fsanitize=address,undefined', '-DOPENFLIP_PC',
-                    f'-I{ROOT}/native', ROOT / 'tests/media-link.c', *(ROOT / 'native/media' / f'{n}.c' for n in ('view', 'files', 'kind')),
+                    f'-I{ROOT}/native', ROOT / 'tests/media-link.c', *(ROOT / 'native/media' / f'{n}.c' for n in ('view', 'line', 'play', 'sound-fake', 'files', 'kind')),
                     '-pthread', '-o', program], check=True)
     home, card = folder / 'home', folder / 'card'
     for path in (home, card):
