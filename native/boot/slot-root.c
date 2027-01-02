@@ -177,7 +177,7 @@ int slot_map(const char *name, const char *type, const char *params, uint64_t se
 int slot_root(char path[32])
 {
     struct slot_boot boot;
-    char device[16], params[256], lower[32];
+    char device[16], params[320], lower[32];
     if (!slot_boot_read(&boot)) return -EINVAL;
     int rc;
     /* The eMMC probes asynchronously. */
@@ -192,9 +192,11 @@ int slot_root(char path[32])
     if (rc) return rc;
     /* The hash tree follows the last data block directly. A damaged trial
      * restarts at once, which leads back to the old release. A confirmed root
-     * only fails the read, because restarting would never end. */
+     * only fails the read, because restarting would never end.
+     * Under memory pressure the same program pages are read again and again.
+     * Each block is hashed only once per start, so these reads stay cheap. */
     snprintf(params, sizeof params, "1 %s %s 4096 4096 %u %u sha256 %s %s%s", lower, lower,
              boot.blocks, boot.blocks, boot.hash, boot.salt,
-             boot.trial ? " 1 restart_on_corruption" : "");
+             boot.trial ? " 2 restart_on_corruption check_at_most_once" : " 1 check_at_most_once");
     return slot_map("openflip-root", "verity", params, (uint64_t)boot.blocks * 8, true, path);
 }
