@@ -41,7 +41,8 @@ for any serial terminal at 115200 baud once the script has ended.
 
 ### 1. It runs
 
-Nobody presses anything for ten minutes.
+Nobody presses anything until the script says that the first report is done, about
+two minutes after the transfer. Step 2 can follow in the same ten minutes.
 
 | Look at | It passes if |
 | --- | --- |
