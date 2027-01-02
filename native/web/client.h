@@ -5,6 +5,7 @@
 #include "link.h"
 #include "../handset.h"
 #include <errno.h>
+#include <stdio.h>
 #include <string.h>
 #include <sys/socket.h>
 #include <sys/un.h>
@@ -13,10 +14,17 @@
 #define WEB_SOCKET_PATH "/run/openflip-web.sock"
 #define WEB_FRAME_BYTES (WEB_PIXELS * sizeof(uint16_t))
 
-static inline int web_connect(const char *path, const char *id)
+// The first packet. Zone and language may be NULL.
+static inline void web_hello(char out[static WEB_HELLO_MAX], const char *id, const char *zone, const char *language, bool layouts)
+{
+    snprintf(out, WEB_HELLO_MAX, "%s%s%s%s%s%s", id, zone ? "\nz" : "", zone ? zone : "", language ? "\nl" : "", language ? language : "",
+             layouts ? "" : "\np");
+}
+
+static inline int web_connect(const char *path, const char *hello)
 {
     struct sockaddr_un peer = { .sun_family = AF_UNIX };
-    if (!path || !id || !*id || strlen(path) >= sizeof(peer.sun_path) || strlen(id) > 32)
+    if (!path || !hello || !*hello || strlen(path) >= sizeof(peer.sun_path) || strlen(hello) >= WEB_HELLO_MAX)
         return -1;
     memcpy(peer.sun_path, path, strlen(path) + 1);
     int fd = socket(AF_UNIX, SOCK_SEQPACKET | SOCK_NONBLOCK | SOCK_CLOEXEC, 0);
@@ -24,7 +32,7 @@ static inline int web_connect(const char *path, const char *id)
     // AF_UNIX reports a full listen queue immediately. Never queue an intent
     // for replay after a lid close or while a phone call is in progress.
     if (connect(fd, (struct sockaddr *)&peer, sizeof(peer)) ||
-        send(fd, id, strlen(id), MSG_NOSIGNAL | MSG_DONTWAIT) != (ssize_t)strlen(id)) {
+        send(fd, hello, strlen(hello), MSG_NOSIGNAL | MSG_DONTWAIT) != (ssize_t)strlen(hello)) {
         close(fd);
         return -1;
     }

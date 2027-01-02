@@ -29,6 +29,7 @@
     X(vibrate, 1, 0, 1)             /* together with sound */ \
     X(key_tones, 0, 0, 1) \
     X(predict, 0, 0, 1)             /* one press for each letter */ \
+    X(web_layouts, 1, 0, 1)         /* fit websites to this screen */ \
     X(lock_after, 0, 0, 3)          /* closed for 0, 1, 5 or 15 minutes */ \
     X(lock_notices, 1, 0, 1)        /* counts of what is waiting */ \
     X(mail_every, 30, 0, 180)       /* minutes between two checks. 0 only when Mail opens */ \

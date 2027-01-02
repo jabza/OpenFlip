@@ -439,6 +439,7 @@ static const struct item sound[] = {
 static const struct item display[] = {
     { .text = N_("Theme"), .kind = CHOICE, .id = SET_theme, .more = &theme },
     { .text = N_("Large text"), .kind = TOGGLE, .id = SET_large_text },
+    { .text = N_("Site layouts"), .kind = TOGGLE, .id = SET_web_layouts },
     { .text = N_("Matrix rain"), .kind = TOGGLE, .id = SET_rain, .blocked = not_matrix },
     { .text = N_("Brightness"), .kind = LEVEL, .id = SET_brightness, .more = &brightness },
     { .text = N_("Keypad light"), .kind = TOGGLE, .id = SET_keypad_light },

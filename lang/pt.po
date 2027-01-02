@@ -2896,6 +2896,10 @@ msgstr "PIN do SIM"
 msgid "Singapore"
 msgstr "Singapura"
 
+#: settings-ui.c
+msgid "Site layouts"
+msgstr "Páginas adaptadas"
+
 #: web/app.c
 msgid "Site not found"
 msgstr "Site não encontrado"
