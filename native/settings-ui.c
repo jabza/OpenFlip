@@ -323,7 +323,6 @@ static void clock_draw(void)
         ui_text(left[i], y[i] + (40 - ui_height(UI_BOLD))/2, width[i], UI_CENTRE, UI_BOLD, i == field ? UI_ON_SELECT : UI_INK, part);
     }
     ui_text(114, 84 + (40 - ui_height(UI_BOLD))/2, 12, UI_CENTRE, UI_BOLD, UI_INK, ":");
-    ui_text(0, 226, UI_W, UI_CENTRE, UI_SMALL, UI_MUTED, T("Type it, or use Up and Down"));
     ui_keys("Cancel", "Save", NULL);
 }
 

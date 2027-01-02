@@ -1196,20 +1196,7 @@ void ui_editor_hint(const struct ui_editor *e, int y)
 {
     static const char *const modes[] = { "Abc", "abc", "ABC" };
     if (e->symbol >= 0) return;
-    if (e->error) {
-        ui_text(UI_PAD, y, UI_W - 2*UI_PAD, UI_LEFT, UI_SMALL, UI_ALERT, T(e->error));
-        return;
-    }
-    if (*e->keys) return draw_offers(e, y);
-    ui_text(UI_W - UI_PAD - 140, y, 140, UI_RIGHT, UI_SMALL, UI_MUTED, e->digits ? "* .+-" : e->spell ? T("Tap each letter") : "* .,?!");
-    if (e->digits) return;
-    char text[24];
-    snprintf(text, sizeof text, "# %s", modes[e->mode]);
-    ui_text(UI_PAD, y, 80, UI_LEFT, UI_SMALL, UI_MUTED, text);
-    if (e->tight) {
-        if (!e->spell) ui_text(80, y, UI_W - 160, UI_CENTRE, UI_SMALL, UI_MUTED, T("Hold 0-9"));
-        return;
-    }
-    if (y + 2*ui_height(UI_SMALL) + 8 > UI_BOTTOM) return; // A long text needs the room
-    ui_text(UI_PAD, y + ui_height(UI_SMALL) + 8, UI_W - 2*UI_PAD, UI_LEFT, UI_SMALL, UI_MUTED, T("Hold a key for its number"));
+    if (e->error) ui_text(UI_PAD, y, UI_W - 2*UI_PAD, UI_LEFT, UI_SMALL, UI_ALERT, T(e->error));
+    else if (*e->keys) draw_offers(e, y);
+    else if (!e->digits) ui_text(UI_PAD, y, 80, UI_LEFT, UI_SMALL, UI_MUTED, modes[e->mode]);
 }
