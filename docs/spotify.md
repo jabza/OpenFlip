@@ -16,7 +16,7 @@ Once, in about ten minutes. Have a computer or another phone in the same Wi-Fi.
 2. Open the address on the other device. A page there leads through the rest, and the phone shows how far you are. The page is in English only.
 3. **Player key.** Spotify makes one for your account on its page for developers. It's only yours, so don't pass it on.
 4. **Client ID.** On the same site, make an app entry with the redirect address that our page shows. This is what lets the phone search.
-5. **Permission.** Spotify asks whether your app may see your library. The browser then can't open the next page, which is right. Copy its address back into ours.
+5. **Permission.** Spotify asks whether your app may see your library. The browser then goes to `127.0.0.1`, which is your own computer. Nothing is there, and that's right: Spotify's answer is in the address itself. Copy the whole address into our page, and the phone has it.
 6. **Choose this phone.** Play something in Spotify on the other device, tap its sign for devices and choose OpenFlip.
 
 Spotify wants step 5 again every six months, and the phone says so. Account, Disconnect deletes the keys, the sign-in and the player from the phone.
