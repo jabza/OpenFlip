@@ -487,7 +487,7 @@ void fake_mail_start(void)
     s = add_mail(b, MAIL_INBOX, 52*MINUTE, "Priya Shah", "priya@studio.example", "Plan for the spring issue",
         "Hello all,\n\nlet's go through the plan for the spring issue and decide who writes what.\n\nPriya");
     s->unread = s->mail.many = true;
-    COPY(s->mail.to, "alex@work.example, ben.okafor@example.org");
+    COPY(s->mail.to, "Alex <alex@work.example>, Ben <ben.okafor@example.org>");
     int day = when_today(wall_clock(f.now)) + 2;
     s->mail.invite = (struct mail_invite){ .any = true, .start = when_moment(day, 14*60), .end = when_moment(day, 15*60),
                                            .title = "Plan for the spring issue", .place = "Room 2, second floor" };
