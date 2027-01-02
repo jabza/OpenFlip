@@ -1,0 +1,118 @@
+From: OpenFlip <openflip@localhost>
+Subject: [PATCH] pm8916_lbc: let the phone run from its battery with a cable in
+
+How much the phone uses can't be seen while a cable feeds it, and a test that
+runs by itself needs the cable before and after. charge_behaviour has two
+values now: auto, and force-discharge, which takes nothing from the cable.
+
+There's no switch between charger and battery in this chip. Without the
+charger's current the battery feeds the phone, which is how Qualcomm's
+qpnp-linear-charger.c stops charging as well, and this driver already does in
+a cold or hot battery. It only ever charges less. It ends with the cable, so
+nobody can forget it.
+
+tests/battery-temp.py runs it on made-up registers. Not tried on the phone.
+Source: OpenFlip. Licence: GPL-2.0, as the file it changes.
+---
+diff --git a/drivers/power/supply/pm8916_lbc.c b/drivers/power/supply/pm8916_lbc.c
+--- a/drivers/power/supply/pm8916_lbc.c
++++ b/drivers/power/supply/pm8916_lbc.c
+@@ -85,6 +85,7 @@
+ 	unsigned int reg[4];
+ 	bool online;
+ 	bool full;
++	bool on_battery;		/* cable in, but nothing taken from it */
+ 	unsigned int charge_voltage_max;
+ 	unsigned int charge_voltage_safe;
+ 	unsigned int charge_current_max;
+@@ -153,7 +154,7 @@
+ 			goto error;
+ 		chg->zone_set = chg->zone;
+ 	}
+-	if (chg->zone == OF_BATT_COLD || chg->zone == OF_BATT_HOT)
++	if (chg->zone == OF_BATT_COLD || chg->zone == OF_BATT_HOT || chg->on_battery)
+ 		return 0;
+ 
+ 	ret = regmap_write(chg->regmap, chg->reg[LBC_CHGR] + PM8916_LBC_CHGR_CHG_CTRL,
+@@ -326,6 +327,24 @@
+ }
+ 
+ /*
++ * There's no switch between charger and battery: without its current the
++ * battery feeds the phone. For measuring that with the cable in. It ends with
++ * the cable, so that nobody forgets it.
++ */
++static int pm8916_lbc_charger_on_battery(struct pm8916_lbc_charger *chg, bool on)
++{
++	int ret;
++
++	mutex_lock(&chg->lock);
++	chg->on_battery = on && chg->online;
++	chg->zone_set = OF_BATT_ZONES;	/* off first, in either case */
++	ret = pm8916_lbc_charger_configure(chg);
++	mutex_unlock(&chg->lock);
++	power_supply_changed(chg->charger);
++	return ret;
++}
++
++/*
+  * The charger reports the end of charge once. It is over when charging starts
+  * again or the cable goes. The same rule is in Qualcomm's qpnp-linear-charger.c.
+  */
+@@ -389,6 +408,11 @@
+ 		val->intval = chg->charge_current_max;
+ 		return 0;
+ 
++	case POWER_SUPPLY_PROP_CHARGE_BEHAVIOUR:
++		val->intval = chg->on_battery ? POWER_SUPPLY_CHARGE_BEHAVIOUR_FORCE_DISCHARGE :
++						POWER_SUPPLY_CHARGE_BEHAVIOUR_AUTO;
++		return 0;
++
+ 	default:
+ 		return -EINVAL;
+ 	};
+@@ -408,6 +432,9 @@
+ 		ret = pm8916_lbc_charger_configure(chg);
+ 		mutex_unlock(&chg->lock);
+ 		return ret;
++	case POWER_SUPPLY_PROP_CHARGE_BEHAVIOUR:
++		return pm8916_lbc_charger_on_battery(chg, val->intval ==
++						     POWER_SUPPLY_CHARGE_BEHAVIOUR_FORCE_DISCHARGE);
+ 	default:
+ 		return -EINVAL;
+ 	}
+@@ -418,6 +445,7 @@
+ {
+ 	switch (psp) {
+ 	case POWER_SUPPLY_PROP_CONSTANT_CHARGE_CURRENT:
++	case POWER_SUPPLY_PROP_CHARGE_BEHAVIOUR:
+ 		return true;
+ 	default:
+ 		return false;
+@@ -431,6 +459,7 @@
+ 	POWER_SUPPLY_PROP_ONLINE,
+ 	POWER_SUPPLY_PROP_CONSTANT_CHARGE_VOLTAGE_MAX,
+ 	POWER_SUPPLY_PROP_CONSTANT_CHARGE_CURRENT,
++	POWER_SUPPLY_PROP_CHARGE_BEHAVIOUR,
+ };
+ 
+ static irqreturn_t pm8916_lbc_charger_state_changed_irq(int irq, void *data)
+@@ -446,6 +475,9 @@
+ 	chg->online = !!(tmp & PM8916_LBC_USB_USBIN_VALID);
+ 	extcon_set_state_sync(chg->edev, EXTCON_USB, chg->online);
+ 
++	if (!chg->online && chg->on_battery)
++		pm8916_lbc_charger_on_battery(chg, false);
++
+ 	/* Plugging in or out counts as a wake event, also while falling asleep. */
+ 	pm_wakeup_event(chg->dev, 0);
+ 	if (chg->online && chg->adc)
+@@ -536,6 +568,8 @@
+ 	.get_property = pm8916_lbc_charger_get_property,
+ 	.set_property = pm8916_lbc_charger_set_property,
+ 	.property_is_writeable = pm8916_lbc_charger_property_is_writeable,
++	.charge_behaviours = BIT(POWER_SUPPLY_CHARGE_BEHAVIOUR_AUTO) |
++			     BIT(POWER_SUPPLY_CHARGE_BEHAVIOUR_FORCE_DISCHARGE),
+ 	.no_thermal = true,
+ };
+ 
