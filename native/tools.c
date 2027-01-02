@@ -1,5 +1,5 @@
 // What Tools offers, and in which order. Seven fit on the screen. Notices isn't
-// one of them: Home's right softkey opens it.
+// one of them: the envelope key opens it.
 #include "lang.h"
 #include "os.h"
 #include "platform.h"

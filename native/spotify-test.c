@@ -166,6 +166,20 @@ static int64_t others(struct phone *s, int64_t now)
     s->page = HOME;
     now = later(s, now, 500);
     frame(s, "spotify-on-home", now);
+    // Home's right softkey is for the music until it stops.
+    now = go(s, ">", now);
+    frame(s, "spotify-from-home", now);
+    CHECK(s->app[0] == &spotify_app);
+    now = go(s, "e", now);
+    spotify_pause(true);
+    now = later(s, now, 500);
+    unsigned quiet = frame(s, "spotify-paused-home", now);
+    now = go(s, ">", now);
+    CHECK(s->page == CAMERA);
+    now = go(s, "e", now);
+    spotify_pause(false);
+    now = later(s, now, 500);
+    CHECK(spotify_now()->state == SPOTIFY_PLAYS && frame(s, "spotify-paused-home", now) != quiet);
     fake_phone_ring("555 0142");
     now = wait_ms(s, now, 700);
     CHECK(s->call && fake_spotify_hushed() && spotify_now()->state == SPOTIFY_PAUSED);

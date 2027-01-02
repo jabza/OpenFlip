@@ -662,6 +662,11 @@ msgstr "Cámara"
 msgid "Camera unavailable"
 msgstr "Cámara no disponible"
 
+#: os.c
+msgctxt "softkey"
+msgid "Camera"
+msgstr "Cámara"
+
 #: web/app.c
 msgid "Can take 3 minutes"
 msgstr "Puede tardar 3 min"
@@ -2029,6 +2034,11 @@ msgstr "LMXJVSD"
 msgid "Mumbai"
 msgstr "Bombay"
 
+#: os.c
+msgctxt "softkey"
+msgid "Music"
+msgstr "Música"
+
 #: calls.c
 msgid "Mute"
 msgstr "Silenciar"
@@ -2396,7 +2406,7 @@ msgstr "Nada pendiente"
 msgid "Notice and sound"
 msgstr "Aviso y sonido"
 
-#: notices.c os.c
+#: notices.c
 msgid "Notices"
 msgstr "Avisos"
 
