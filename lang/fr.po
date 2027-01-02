@@ -2336,7 +2336,7 @@ msgstr "Pas de carte SIM. Seuls les appels d'urgence passent."
 
 #: os.c tools/files-play.c
 msgid "No sound right now"
-msgstr "Pas de son pour l'instant"
+msgstr "Son indisponible"
 
 #: tools/mail-page.c tools/mail.c
 msgid "No subject"
