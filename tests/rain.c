@@ -35,7 +35,8 @@ static bool head_at(int col, int row)
     return false;
 }
 
-// How much of a number is lit, in percent
+// How much of a number can be seen, in percent
+enum { SEEN = 70 };
 static int lit_part(const char *time, int first, int top)
 {
     int there = 0, bright = 0;
@@ -43,17 +44,12 @@ static int lit_part(const char *time, int first, int top)
         for (int y = 0; y < DIGIT_H; ++y) {
             if (!in_clock(time, col, y)) continue;
             ++there;
-            bright += cells[col][y + top].charge > BRIGHTEST / 2;
+            bright += cells[col][y + top].charge > SEEN;
         }
     return bright * 100 / there;
 }
 
 static const int first[] = {2, 10, 22, 30}; // Columns of the numbers
-
-static bool gone(struct cell in[COLS][ROWS], int col, int row)
-{
-    return col >= 0 && col < COLS && in[col][row].place == INSIDE && in[col][row].charge < own_light(&in[col][row]);
-}
 
 // Shortly before `next` the numbers that change drop off. Then the rain writes the new ones.
 static void change(const char *next, int top)
@@ -141,16 +137,12 @@ int main(void)
                     continue;
                 }
                 assert(c->place == INSIDE);
-                // Only a head lights it. It stays so for a while and decays little by little, but not
-                // beside a letter that did already.
-                int fall = old->charge - c->charge, own = own_light(c);
+                // Only a head lights it. Then it fades evenly.
                 passed[col][row] = head ? 0 : passed[col][row] + 1;
-                if (head) assert(c->charge == FLASH);
-                else if (!old->charge) assert(!c->charge && i < WRITTEN);
-                else if (passed[col][row] <= STAY) assert(c->charge >= own && fall >= 0);
-                else if (c->charge >= own) assert(!fall && (gone(cells, col - 1, row) || gone(was, col + 1, row)));
-                else assert(fall == (old->charge < EMBER + OUT ? old->charge - EMBER : OUT) && !gone(cells, col - 1, row) && !gone(cells, col + 1, row));
-                bool bright = c->charge > BRIGHTEST / 2;
+                int left = passed[col][row] < LIFE ? LIFE - passed[col][row] : 0;
+                if (!head && !old->charge) assert(!c->charge && i < WRITTEN);
+                else assert(c->charge == EMBER + (FLASH - EMBER) * left / LIFE);
+                bool bright = c->charge > SEEN;
                 if (bright && i > 30) went[col][row] += dark[col][row] > 0;
                 dark[col][row] = bright ? 0 : dark[col][row] + 1;
                 if (dark[col][row] > longest) longest = dark[col][row];
