@@ -19,6 +19,7 @@
 #include <sys/utsname.h>
 #include <unistd.h>
 
+#include "blocker.h"
 #include "browser.h"
 #include "film.h"
 #include "../keys.h"
@@ -291,11 +292,84 @@ static WPEView *surface(void) { return webkit_web_view_get_wpe_view(web); }
 static bool online(void) { return profile != &offline; }
 static void tell(char *text) { if (online()) say(STDIN_FILENO, text); else g_free(text); }
 
+// Ads and trackers are dropped by blocker.c inside the page's process. The owner
+// can let a site have them. That site then goes into a file beside its cookies.
+static struct { char *folder, *file; GPtrArray *sites; int told; } blocker = { .told = -1 };
+
+static char *owned_site(const char *uri)
+{
+    g_autoptr(GUri) parsed = uri ? g_uri_parse(uri, SOUP_HTTP_URI_FLAGS, NULL) : NULL;
+    const char *host = parsed ? g_uri_get_host(parsed) : NULL, *base = host ? soup_tld_get_base_domain(host, NULL) : NULL;
+    return g_strdup(base ? base : host);
+}
+
+static bool blocks(const char *site)
+{
+    return !g_ptr_array_find_with_equal_func(blocker.sites, site, g_str_equal, NULL);
+}
+
+static GVariant *blocker_sites(void)
+{
+    return g_variant_new_strv((const char *const *)blocker.sites->pdata, blocker.sites->len);
+}
+
+static void blocker_start(WebKitWebContext *context, gpointer data)
+{
+    (void)data;
+    g_autofree char *table = g_build_filename(blocker.folder, BLOCKER_TABLE, NULL);
+    webkit_web_context_set_web_process_extensions_directory(context, blocker.folder);
+    webkit_web_context_set_web_process_extensions_initialization_user_data(context,
+        g_variant_new("(s@as)", table, blocker_sites()));
+}
+
+static void blocker_open(WebKitWebContext *context, const char *data_dir)
+{
+    const char *folder = g_getenv("OPENFLIP_WEB_BLOCKER");
+    g_autofree char *table = g_build_filename(folder ? folder : BLOCKER_FOLDER, BLOCKER_TABLE, NULL), *text = NULL;
+    if (!data_dir || !g_file_test(table, G_FILE_TEST_IS_REGULAR)) return;
+    blocker.folder = g_path_get_dirname(table);
+    blocker.file = g_build_filename(data_dir, "ads-allowed", NULL);
+    blocker.sites = g_ptr_array_new_with_free_func(g_free);
+    if (g_file_get_contents(blocker.file, &text, NULL, NULL)) {
+        g_auto(GStrv) lines = g_strsplit(text, "\n", 0);
+        for (char **line = lines; *line; line++)
+            if (**line && blocker.sites->len < 1000 && g_str_is_ascii(*line)) g_ptr_array_add(blocker.sites, g_strdup(*line));
+    }
+    g_signal_connect(context, "initialize-web-process-extensions", G_CALLBACK(blocker_start), NULL);
+}
+
+static void blocker_save(void)
+{
+    g_autoptr(GString) text = g_string_new(NULL);
+    for (guint i = 0; i < blocker.sites->len; i++) g_string_append_printf(text, "%s\n", (char *)blocker.sites->pdata[i]);
+    g_file_set_contents(blocker.file, text->str, text->len, NULL);
+    webkit_web_context_send_message_to_all_extensions(webkit_web_view_get_context(web),
+                                                      webkit_user_message_new(BLOCKER_SITES, blocker_sites()));
+}
+
+static bool blocker_set(bool on)
+{
+    g_autofree char *site = owned_site(webkit_web_view_get_uri(web));
+    guint at;
+    if (!blocker.sites) return false;
+    if (!site || blocks(site) == on) return true;
+    if (!on) g_ptr_array_add(blocker.sites, g_strdup(site));
+    else if (g_ptr_array_find_with_equal_func(blocker.sites, site, g_str_equal, &at)) g_ptr_array_remove_index(blocker.sites, at);
+    blocker_save();
+    webkit_web_view_reload(web);
+    return true;
+}
+
 static void tell_page(void)
 {
     const char *uri = webkit_web_view_get_uri(web), *title = webkit_web_view_get_title(web);
     WebKitBackForwardListItem *now = webkit_back_forward_list_get_current_item(webkit_web_view_get_back_forward_list(web));
     if (!committed || !uri || !browser_address(uri) || profile == &saved) return;
+    if (blocker.sites) {
+        g_autofree char *site = owned_site(uri);
+        int now_on = site && blocks(site);
+        if (now_on != blocker.told) tell(g_strdup_printf("j%d", blocker.told = now_on));
+    }
     g_autofree char *cut = title ? g_utf8_substring(title, 0, MIN(g_utf8_strlen(title, -1), 120)) : NULL;
     tell(g_strdup_printf("u%d%d\n%s\n%s", now != first && webkit_web_view_can_go_back(web),
                          webkit_web_view_can_go_forward(web), uri, cut ? cut : ""));
@@ -568,6 +642,10 @@ static bool perform(const char *word)
         webkit_website_data_manager_clear(
             webkit_network_session_get_website_data_manager(webkit_web_view_get_network_session(web)),
             WEBKIT_WEBSITE_DATA_ALL, 0, NULL, cleared, NULL);
+        if (blocker.sites) {
+            g_ptr_array_set_size(blocker.sites, 0);
+            blocker_save();
+        }
     } else return false;
     return true;
 }
@@ -607,6 +685,9 @@ static bool command(const char *text)
         answer((int)number);
         return true;
     case 'd': return perform(value);
+    case 'j':
+        if (*end || (number != 0 && number != 1)) return false;
+        return blocker_set(number);
     case 'g': return place_set(value);
     default: return false;
     }
@@ -1473,6 +1554,8 @@ int main(int argc, char **argv)
     stay_small(settings);
     g_autoptr(WebKitWebContext) context = new_context();
     if (profile == &browser || profile->media) film_start(context);
+    g_autofree char *data_dir = profile_dir(getenv("STATE_DIRECTORY"));
+    blocker_open(context, data_dir);
     g_autoptr(WebKitWebView) view = g_object_new(WEBKIT_TYPE_WEB_VIEW, "display", display,
         "web-context", context, "network-session", session, "settings", settings, NULL);
     web = view;

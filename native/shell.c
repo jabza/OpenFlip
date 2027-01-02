@@ -979,6 +979,16 @@ static void check_web(void)
     now += 800;
     CHECK(KEY(HS_BACK) && s.page == APP && !TICK(1) && web.fd < 0);
     close(web_peer);
+    // A host that can block ads adds a row for this site to the page's menu.
+    web_app_start("https://example.org/");
+    CHECK(!TICK(200) && web.fd >= 0);
+    ACCEPT();
+    CHECK(!strcmp(web_got(), "browser") && web_say("r", now) == WEB_SAME && web_say("j1", now) == WEB_SAME &&
+          web_paint(1, WEB_PAGE_H, now) == WEB_SCREEN);
+    while (*web_got()) {}
+    CHECK(KEY(HS_RIGHT_SOFT) && KEY(HS_UP) && KEY(HS_UP) && KEY(HS_UP) && KEY(HS_UP) && KEY(HS_OK) && !strcmp(web_got(), "j0"));
+    web_stop();
+    close(web_peer);
     for (int menu = 0; menu < 2; ++menu) {
         web_app_start("https://example.org/");
         CHECK(!TICK(200) && web.fd >= 0);

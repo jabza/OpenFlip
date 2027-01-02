@@ -1,0 +1,137 @@
+"""What the ad blocker's table blocks and what it leaves alone, without a browser.
+
+    python3 tests/web/blocklist.py            a small list of our own
+    python3 tests/web/blocklist.py TABLE      also some well known names in the real table"""
+from pathlib import Path
+import runpy
+import subprocess
+import sys
+import tempfile
+
+ROOT = Path(__file__).resolve().parents[2]
+compile_lists = runpy.run_path(str(ROOT / "scripts/web-blocklist.py"))["compile_lists"]
+IMAGE, STYLE, FRAME, OTHER = 1, 2, 4, 8
+
+LIST = r"""
+[Adblock Plus 2.0]
+! A comment
+||ads.example^
+||cdn.example^$third-party
+||sub.ads.example^
+tracker.example
+||shop.example/pixel/*^id=
+||video.example/ad.$script
+@@||ads.example/needed.js$script
+@@||tracker.example^$domain=friend.example|other.example
+||only.example^$domain=news.example|~sport.news.example
+||pictures.example^$image
+||frames.example^$subdocument
+||sounds.example^$media
+||windows.example^$popup
+||bad.example^$all
+/banner/*/728x90.
+&adunit=
+-sponsor.js|
+|https://start.example/x
+||www.wild.*/count?
+||must.example^$important
+@@||must.example^
+||gone.example^
+||gone.example^$badfilter
+||own.example^$1p
+||cookies.example/a$csp=script-src 'none'
+news.example##.advert
+/^https?:\/\/[a-z]{9}\.example\//
+!#if env_firefox
+||firefox.example^
+!#else
+||phone.example^
+!#endif
+"""
+CASES = [
+    # blocked, site, kind, address
+    (1, "a.test", OTHER, "https://ads.example/x.js"),
+    (1, "a.test", OTHER, "https://deep.er.ads.example:8443/"),
+    (1, "ads.example", OTHER, "https://ads.example/x.js"),
+    (0, "a.test", OTHER, "https://badads.example/x.js"),
+    (0, "a.test", OTHER, "https://ads.example.org/x.js"),
+    (0, "a.test", OTHER, "https://a.test/?from=https://ads.example/"),
+    (1, "a.test", OTHER, "https://cdn.example/x.js"),
+    (0, "www.cdn.example", OTHER, "https://cdn.example/x.js"),
+    (1, "a.test", OTHER, "https://tracker.example/"),
+    (0, "www.friend.example", OTHER, "https://tracker.example/"),
+    (1, "a.test", OTHER, "https://shop.example/pixel/7/go?id=3"),
+    (1, "a.test", OTHER, "https://shop.example/pixel/7/go&id=3"),
+    (0, "a.test", OTHER, "https://shop.example/pixel/7/gold=3"),
+    (1, "a.test", OTHER, "https://video.example/ad.js"),
+    (0, "a.test", IMAGE, "https://video.example/ad.png"),
+    (0, "a.test", OTHER, "https://ads.example/needed.js"),
+    (1, "www.news.example", OTHER, "https://only.example/"),
+    (0, "sport.news.example", OTHER, "https://only.example/"),
+    (0, "a.test", OTHER, "https://only.example/"),
+    (1, "a.test", IMAGE, "https://pictures.example/"),
+    (0, "a.test", OTHER, "https://pictures.example/"),
+    (1, "a.test", FRAME, "https://frames.example/"),
+    (0, "a.test", OTHER, "https://frames.example/"),
+    (0, "a.test", OTHER, "https://sounds.example/"),
+    (0, "a.test", FRAME, "https://windows.example/"),
+    (1, "a.test", STYLE, "https://bad.example/"),
+    (1, "a.test", IMAGE, "https://a.test/banner/big/728x90.png"),
+    (0, "a.test", IMAGE, "https://a.test/banner/728x90.png"),
+    (0, "a.test", IMAGE, "https://a.test/banners/big/728x90.png"),
+    (1, "a.test", OTHER, "https://a.test/get?x=1&adunit=2"),
+    (1, "a.test", OTHER, "https://a.test/top-sponsor.js"),
+    (0, "a.test", OTHER, "https://a.test/top-sponsor.js?1"),
+    (1, "a.test", OTHER, "https://start.example/x1"),
+    (0, "a.test", OTHER, "https://a.test/https://start.example/x1"),
+    (1, "a.test", OTHER, "https://www.wild.co.uk/count?1"),
+    (1, "a.test", OTHER, "https://must.example/"),
+    (0, "a.test", OTHER, "https://gone.example/"),
+    (1, "own.example", OTHER, "https://own.example/"),
+    (0, "a.test", OTHER, "https://own.example/"),
+    (0, "a.test", OTHER, "https://cookies.example/a"),
+    (0, "a.test", OTHER, "https://abcdefghi.example/"),
+    (1, "a.test", OTHER, "https://phone.example/"),
+    (0, "a.test", OTHER, "https://firefox.example/"),
+    (0, "a.test", IMAGE, "data:image/png;base64,ads.example"),
+    (0, "a.test", OTHER, "https:///"),
+]
+REAL = [
+    (1, "www.bbc.co.uk", OTHER, "https://securepubads.g.doubleclick.net/tag/js/gpt.js"),
+    (1, "www.thetrainline.com", OTHER, "https://www.google-analytics.com/analytics.js"),
+    (1, "www.independent.co.uk", OTHER, "https://ib.adnxs.com/ut/v3/prebid"),
+    (0, "web.whatsapp.com", OTHER, "https://static.whatsapp.net/rsrc.php/v4/a.js"),
+    (0, "www.openstreetmap.org", IMAGE, "https://tile.openstreetmap.org/16/32744/21793.png"),
+    (0, "m.uber.com", OTHER, "https://m.uber.com/go/graphql"),
+    (0, "m.youtube.com", OTHER, "https://rr1---sn-aigl6nek.googlevideo.com/videoplayback?expire=1"),
+    (0, "en.wikipedia.org", IMAGE, "https://upload.wikimedia.org/wikipedia/commons/a/a9/example.jpg"),
+    (0, "www.onlinebanking.natwest.com", OTHER, "https://www.onlinebanking.natwest.com/app.js"),
+]
+
+
+def owner(host):
+    parts = host.split(".")
+    return parts[-3:] if parts[-2:] == ["co", "uk"] else parts[-2:]
+
+
+def ask(program, table, cases):
+    lines = []
+    for _, site, kind, url in cases:
+        host = url.split("://")[-1].split("/")[0].split(":")[0]
+        lines.append(f"{site} {kind} {int(owner(site) != owner(host))} {url.lower()}\n")
+    answers = subprocess.run([program, table], input="".join(lines), text=True, stdout=subprocess.PIPE, check=True)
+    for case, answer in zip(cases, answers.stdout.split(), strict=True):
+        assert int(answer) == case[0], case
+
+
+with tempfile.TemporaryDirectory(prefix="openflip-blocklist-") as tmp:
+    program, table = Path(tmp, "blocklist-test"), Path(tmp, "blocklist")
+    subprocess.run(["cc", "-std=c11", "-O1", "-g", "-Wall", "-Wextra", "-Werror", "-fsanitize=address,undefined",
+                    ROOT / "tests/web/blocklist.c", "-o", program], check=True)
+    data, counts = compile_lists([LIST])
+    table.write_bytes(data)
+    assert counts == {"hosts": 5, "rules": 15, "lost": 0}, counts
+    ask(program, table, CASES)
+    for real in sys.argv[1:]:
+        ask(program, real, REAL)
+print("OPENFLIP_BLOCKLIST_OK")
