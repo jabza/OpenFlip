@@ -5,7 +5,6 @@ TA-1168 board and the inner panel before accepting the Android v0 payload.
 """
 import argparse
 from hashlib import sha256
-import lzma
 import re
 import struct
 import zlib
@@ -25,6 +24,7 @@ CAPTURE_DT = '6cd92f86d8c6b3f092d8278956d1af889eeddeb5a4cefc656215c3fff8ff6255'
 HANDSET_DT = '54b3e82596d008a048baad70a972662b400cb1d89fe723b7dafe3b14bb7904b6'
 HANDSET_WORDS = re.compile(
     r'quiet rdinit=/init ro loglevel=3 vt\.global_cursor_default=0 panic=5 openflip\.ram=([0-9a-f]{64}),(\d+)( openflip\.modem=0)?')
+LZ4 = b'\x02\x21\x4c\x18'
 COVER_FIRMWARE = {
     b'lib/firmware/nokia,beatles-gc9305-panel.bin':
         '8e546da152d43234e80affcfe9f99c6f16a52e4d8fa7d8a5b3408cc7beb13fcb',
@@ -42,6 +42,41 @@ def inflate(data, limit, *, embedded=False):
     require(decoder.eof and len(raw) <= limit and (embedded or not decoder.unused_data),
             'Invalid or oversized cover-driver stream')
     return raw
+
+
+def lz4(data, limit):
+    """Unpack what the kernel's build makes with `lz4 -l`. Python has no module for it."""
+    out, at = bytearray(), 4
+
+    def length(short):
+        nonlocal at
+        more = 255 if short == 15 else 0
+        while more == 255:
+            more = data[at]
+            at += 1
+            short += more
+        return short
+
+    while True:
+        end, first = at + 4 + int.from_bytes(data[at:at+4], 'little'), len(out)
+        at += 4
+        require(end <= len(data), 'Broken lz4 data')
+        while True:
+            kind = data[at]
+            at += 1
+            count = length(kind >> 4)
+            out += data[at:at+count]
+            at += count
+            if at >= end:
+                break
+            back = int.from_bytes(data[at:at+2], 'little')
+            at += 2
+            count, start = length(kind & 15) + 4, len(out) - back
+            require(back and start >= first and len(out) + count <= limit, 'Broken or oversized lz4 data')
+            out += (out[start:start+count] * (count // back + 1))[:count]
+        if at != end or len(out) - first < 8 << 20:     # every block but the last holds 8 MiB
+            require(at == end, 'Broken lz4 data')
+            return bytes(out)
 
 
 def ram_files(raw):
@@ -132,10 +167,10 @@ def validate_handset(payload, ramdisk, words, root, modem):
     require(48 < end < len(payload) and sha256(payload[end:]).hexdigest() == HANDSET_DT, 'Expected the pinned handset DTB')
     # The unpacker in front of the compressed kernel holds the same magic.
     start, kernel = -1, b''
-    while not kernel and (start := payload.find(b'\xfd7zXZ\0', start + 1, end)) >= 0:
+    while not kernel and (start := payload.find(LZ4, start + 1, end)) >= 0:
         try:
-            kernel = lzma.LZMADecompressor(memlimit=256 << 20).decompress(payload[start:end], 32 << 20)
-        except lzma.LZMAError:
+            kernel = lz4(payload[start:end], 32 << 20)
+        except (ValueError, IndexError):
             pass
     require(b'Linux version 6.18.71-openflip ' in kernel, 'Expected the 6.18.71 handset kernel')
     files = ram_files(inflate(ramdisk, 16 << 20))

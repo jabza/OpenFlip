@@ -70,7 +70,7 @@ On Debian or Ubuntu install standard [Buildroot host tools](https://buildroot.or
 ```sh
 sudo apt install build-essential bash bc bison bzip2 cmake cpio curl device-tree-compiler \
   file flex g++ gcc-arm-linux-gnueabihf libc6-dev-armhf-cross git gzip libssl-dev \
-  make patch perl python3 qemu-system-arm qemu-user rsync sed tar unzip wget xz-utils
+  lz4 make patch perl python3 qemu-system-arm qemu-user rsync sed tar unzip wget xz-utils
 bash scripts/dev.sh audit
 bash scripts/dev.sh early JOBS=6
 bash scripts/dev.sh smoke JOBS=6

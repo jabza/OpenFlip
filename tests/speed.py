@@ -32,6 +32,10 @@ int __wrap_open(const char *path, int flags, ...)
     if (!strcmp(path, "/dev/dri/card0")) return __real_open("/dev/null", flags);
     if (!strcmp(path, "/dev/dri/card1")) return memory = memfd_create("screen", 0);
     if (!strcmp(path, "/dev/video7")) return camera = memfd_create("camera", 0);
+    if (!strcmp(path, "/dev/mmcblk0")) {
+        int fd = memfd_create("storage", 0);
+        return ftruncate(fd, 600 << 20) ? -1 : fd;
+    }
     return __real_open(path, flags);
 }
 // The handset's camera driver: RGB565 with a grey picture on request, or RGB24.
@@ -131,7 +135,8 @@ class Speed(unittest.TestCase):
     def test_numbers(self):
         out = self.run_it("large")
         for line in (r"measured +\d+ MHz", r"memory copy +\d+ MiB/s", r"memory, one random read +\d+ ns",
-                     r"swap ", r"swappiness +\d+", r"storage, in a row +[\d.]+ MiB/s"):
+                     r"swap ", r"swappiness +\d+", r"files, in a row +[\d.]+ MiB/s",
+                     r"storage itself, 1 MiB at a time +[\d.]+ MiB/s", r"storage itself, 4 KiB here and there +[\d.]+ MiB/s, [\d.]+ ms each"):
             self.assertRegex(out, line)
 
     def test_screen(self):

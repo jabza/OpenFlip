@@ -23,6 +23,7 @@ Run [openflip-speed](#measure-it) before and after a change.
 | Secure connections | Certificates read once, early and from one file, and ChaCha20 before AES ([below](#secure-connections)) | The first page waited for 121 certificates, which were taken apart twice |
 | Browser | Compiled with clang for speed ([why](../webkit/README.md#the-compiler)) | 1.3 to 5.3 times fewer instructions to draw the same picture |
 | The same | clang also knows from real pages what WebKit does most ([how](https://github.com/jabza/webkit-wpe-arm32/blob/main/arm32/docs/BROWSING.md)) | A long article takes 10% fewer instructions, a map 9%, and 9 MiB less of WebKit is in memory. On the phone the first page after a start came after 2.5 seconds instead of 2.8, and a page of photos and shadows needed 102 MiB at most instead of 109 and 133 |
+| The system and the kernel | Packed with lz4 instead of zstd and xz ([why](#the-browsers-first-opening)) | Unpacking took most of the time of a program's first start |
 | Browser's files | Read once, half a minute after the start ([below](#the-browsers-first-opening)) | The first page after a start took 2.5 seconds on the phone, later ones 0.7 |
 | Browser's pictures | Drawn by the GPU, if it passes its [check](../board/nokia-beatles/gpu/README.md#in-the-browser) | Up to 100 times fewer instructions for photos and gradients, about half for text |
 | Camera | Runs without stops, and the kernel makes the 240 x 320 view itself ([below](#the-camera)) | It was stopped and started for every picture |
@@ -164,8 +165,14 @@ reads them once, half a minute after the start, when nothing else wants the proc
 That's 94 MiB, unpacked, in about three seconds. Nobody misses that memory: the kernel
 takes it back first when a program asks. With less than 200 MB free nothing is read.
 
-lz4 unpacks five times as fast as zstd (229 against 43 MiB a second on one core) but is a quarter
-larger, and the storage is the slower part. So the system stays packed with zstd.
+All of that was unpacking, as a test system lies in the phone's memory. So the system is now
+packed with lz4 instead of zstd. On the phone one core unpacks 229 MiB of it a second instead
+of 43, which is 0.55 ms instead of 2.9 for the 128 KiB that the kernel reads at a time. That's
+what a program waits for at its first start, and each time when memory is short and the kernel
+has dropped it. The price is size: 109 MB instead of 86, also for each update. Reading the
+additional 13 KB would only eat up the gain if the storage gave less than 6 MB a second.
+
+The kernel itself is packed with lz4 as well, instead of xz: 6.6 MB instead of 4.5.
 
 ## The camera
 
@@ -241,7 +248,7 @@ screen and the network.
 
 | Run | Shows |
 | --- | --- |
-| `openflip-speed` | Clock as measured, time to full speed after a rest with and without our lower limit, memory, compressed memory and storage. About 15 seconds |
+| `openflip-speed` | Clock as measured, time to full speed after a rest with and without our lower limit, memory, compressed memory, the system's files and the storage itself. In a RAM test the files lie in memory, so only the last one says something about the storage. About 20 seconds |
 | `openflip-speed camera` | Pictures a second, each for 5 seconds: as the Camera page uses it, as the QR scanner does, and large ones without and with the stops between them. It tells how bright they are, not what is on them |
 | `openflip-speed screen` | A test picture for 5 seconds each: 50 MHz with two pixels in a word, as the phone has it, then with one, then the same at 40 MHz. First at brightness 10, then at 14. The white number is the clock in MHz, the yellow one the brightness. Then the shell's picture comes back |
 | `openflip-web-speed` | The browser with the processor drawing, then with the GPU: how long until the page is there, from a key to its picture, the processor's time for it, pictures a second and memory. Close the browser first. `gpu` or `processor` behind it does only one |
