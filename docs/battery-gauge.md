@@ -41,7 +41,8 @@ is looser than the 25 mV for `voltage_now`, which drops a reading whenever the l
 changes at the wrong moment.
 
 None of this writes to the charger. The 4.375 V setting, the 540 mA limit, the safety
-timer and the 4.400 V check are as before.
+timer and the 4.400 V check are as before. What a cold or warm battery gets is
+[in Battery life](power.md#heat).
 
 ### What was tested
 

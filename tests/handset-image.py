@@ -6,9 +6,10 @@ HANDSET is the folder of scripts/handset-kernel.py and scripts/handset-root.py
 after `handset-root.py root`. The kernel, early start, dm-verity, systemd, the
 services and the screens are the real ones, on a made-up disk with the phone's
 partition map. Only one unit is added, which looks around and reports. QEMU has
-none of the phone's chips. An image with a browser also has to show a page through
-the real socket, unit and sandbox. So this finds programs, units, accounts and rules
-that don't fit together, and nothing about the hardware.
+none of the phone's chips, only the name of its camera: udev has to load the driver
+for it, which then finds no hardware. An image with a browser also has to show a
+page through the real socket, unit and sandbox. So this finds programs, units,
+accounts and rules that don't fit together, and nothing about the hardware.
 
 --ram sends the test system of `handset-root.py set --test` over Linux's own
 dummy USB controller instead, collects the report of scripts/send-root.py and
@@ -63,6 +64,7 @@ say journal "$(ls /var/log/journal | tr '\n' ' ')"
 say sockets "$(ss -lntuH 2>/dev/null || netstat -lntu | tail -n +3 | tr '\n' ';')"
 say memory "$(awk '/MemTotal|MemAvailable/ { printf "%s ", $2 }' /proc/meminfo)"
 say ran "$(systemctl list-units --no-legend --plain --state=active | wc -l)"
+say camera "$(grep -c '^msm8905_cam ' /proc/modules)"
 say kept "$(cat /var/lib/openflip/test-mark 2>/dev/null)"
 say timers "$(systemctl list-timers --no-legend --plain --all | awk '{ print $(NF-1) }' | tr '\n' ' ')"
 echo TEST_LIST
@@ -120,6 +122,7 @@ class Image:
         bundle = runpy.run_path(str(ROOT / 'scripts/release-bundle.py'))
         self.image, self.words = bundle['root_image']((directory / 'root.squashfs').read_bytes())
         INITRAMFS['compile_init'](directory / 'init', INITRAMFS['build_epoch']())
+        self.board = directory / 'board.dtb'
         (directory / 'initramfs').write_bytes(INITRAMFS['archive']({'init': (directory / 'init').read_bytes()}))
 
 
@@ -138,13 +141,18 @@ def start(phone, words='', picture=None):
     build = phone.build
     monitor = build.dir / 'monitor'
     monitor.unlink(missing_ok=True)
+    machine = ('-cpu', 'cortex-a7', '-smp', '2', '-m', '512M', '-display', 'none', '-nic', 'none',
+               '-drive', f'file={phone.disk},format=raw,if=none,id=emmc,discard=unmap', '-device', 'virtio-blk-device,drive=emmc',
+               '-device', 'virtio-rng-device', *SCREEN)
+    if not build.board.exists():
+        run('qemu-system-arm', '-M', f'virt,dumpdtb={build.board}', *machine, stderr=subprocess.DEVNULL)
+        run('fdtput', '-c', build.board, '/camera')
+        run('fdtput', '-t', 's', build.board, '/camera', 'compatible', 'nokia,beatles-camera')
     qemu = subprocess.Popen([str(part) for part in (
-        'qemu-system-arm', '-M', 'virt', '-cpu', 'cortex-a7', '-smp', '2', '-m', '512M', '-display', 'none', '-serial', 'stdio',
-        '-monitor', f'unix:{monitor},server,nowait', '-no-reboot', '-nic', 'none', '-kernel', build.kernel / 'zImage',
+        'qemu-system-arm', '-M', 'virt', *machine, '-dtb', build.board, '-serial', 'stdio',
+        '-monitor', f'unix:{monitor},server,nowait', '-no-reboot', '-kernel', build.kernel / 'zImage',
         '-initrd', build.dir / 'initramfs', '-append',
-        f'console=ttyAMA0 rdinit=/init ro loglevel=6 openflip.slot=a openflip.release={RELEASE} openflip.modem=0 video=Virtual-1:240x320 {build.words} {words}',
-        '-drive', f'file={phone.disk},format=raw,if=none,id=emmc,discard=unmap', '-device', 'virtio-blk-device,drive=emmc',
-        '-device', 'virtio-rng-device', *SCREEN)],
+        f'console=ttyAMA0 rdinit=/init ro loglevel=6 openflip.slot=a openflip.release={RELEASE} openflip.modem=0 video=Virtual-1:240x320 {build.words} {words}')],
         stdin=subprocess.DEVNULL, stdout=subprocess.PIPE, stderr=subprocess.STDOUT)
     clock = threading.Timer(300, qemu.kill)
     clock.start()
@@ -230,6 +238,7 @@ def main():
             check(not first['failed'].strip() and first['system'] in ('running', 'starting'), f"{first['system']}: {first['failed']}")
             check(re.fullmatch('[0-9a-f]{32}', first['id']) and first['id'] in first['journal'], first['id'])
             check(first['swap'] == '1 [zstd]' and 'error' not in first['device'].lower(), first['device'])
+            check(first['camera'] == '1', "udev did not load the camera's driver")
             check((first['lit'], first['dark']) == ('On', 'Off'), f"the screen is {first['lit']}, after 30 seconds {first['dark']}")
             check(not first['sockets'].strip(), f"something listens on the network: {first['sockets']}")
             second = start(phone, 'test.do=crash')

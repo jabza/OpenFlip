@@ -105,7 +105,9 @@ static const char *battery_tag(void)
 {
     static char out[40];
     if (ui_status.battery < 0) return T("Unknown");
-    snprintf(out, sizeof out, ui_status.charging ? T("%d%%, charging") : "%d%%", ui_status.battery);
+    int stop = os_hardware.charge_stop;
+    snprintf(out, sizeof out, stop == 2 ? T("%d%%, too warm") : stop == 1 ? T("%d%%, too cold") :
+             ui_status.charging ? T("%d%%, charging") : "%d%%", ui_status.battery);
     return out;
 }
 static const char *clock_tag(void)

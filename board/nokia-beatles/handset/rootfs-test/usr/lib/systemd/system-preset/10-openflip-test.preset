@@ -1,2 +1,3 @@
 # openflip.modem=0 would stop it as well, but only after its partitions are there.
+# Without that, in an image made with --modem, somebody starts it by hand.
 disable openflip-modem.service
