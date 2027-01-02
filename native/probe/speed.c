@@ -372,8 +372,8 @@ static double busy(void)
 
 static int screen_test(double each)
 {
-    /* The first one is how it was before the driver waited for the panel. */
-    static const struct { unsigned mhz; bool sync, pairs; } ways[] = {{25, 0, 0}, {25, 1, 0}, {40, 1, 0}, {40, 1, 1}, {50, 1, 0}, {50, 1, 1}};
+    /* The first one is the driver's own. At 40 MHz the lowest rows break. */
+    static const struct { unsigned mhz; bool pairs; } ways[] = {{50, 1}, {50, 0}, {40, 1}, {40, 0}};
     static const unsigned lights[] = {10, 14};
     glob_t light = {0};
     if (glob("/sys/class/backlight/*/brightness", 0, NULL, &light)) printf("no backlight to set\n");
@@ -391,7 +391,7 @@ static int screen_test(double each)
         for (unsigned s = 0; s < sizeof ways / sizeof *ways && !stop; ++s) {
             long hz = ways[s].mhz * 1000000L;
             if (light.gl_pathc) borrow(light.gl_pathv[0], lights[l]);
-            bool set = borrow(SCREEN_HZ, hz) && borrow(SCREEN_HZ "_bright", hz) && borrow(SCREEN_SYNC, ways[s].sync) && borrow(SCREEN_PAIRS, ways[s].pairs);
+            bool set = borrow(SCREEN_HZ, hz) && borrow(SCREEN_HZ "_bright", hz) && borrow(SCREEN_SYNC, 1) && borrow(SCREEN_PAIRS, ways[s].pairs);
             double end = now() + each, sent = 0;
             unsigned frames = 0;
             busy();
@@ -409,8 +409,8 @@ static int screen_test(double each)
             double all = now() - start;
             char bus[16];
             double cpu = busy() * 100 / all;
-            printf("light %-2u %u MHz%s%s%s: %.1f ms a picture, %.1f a second, one core %.0f%% busy", lights[l], ways[s].mhz,
-                   ways[s].sync ? "" : " without sync", ways[s].pairs ? ", two pixels at once" : "", set ? "" : " (NOT SET)",
+            printf("light %-2u %u MHz%s%s: %.1f ms a picture, %.1f a second, one core %.0f%% busy", lights[l], ways[s].mhz,
+                   ways[s].pairs ? ", two pixels at once" : "", set ? "" : " (NOT SET)",
                    sent / frames, frames * 1e3 / all, cpu);
             if (text(SCREEN_US, bus, sizeof bus)) printf(", %.1f ms of it on the bus", atoi(bus) / 1e3);
             printf("\n");

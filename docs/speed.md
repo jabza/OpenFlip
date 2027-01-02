@@ -14,7 +14,7 @@ Run [openflip-speed](#measure-it) before and after a change.
 | Processor | At least 998 MHz while a screen is lit, free while dark ([lights.c](../native/device/lights.c)) | From its idle 100 MHz the kernel needed 29 ms on the phone to reach full speed after a rest, and 71 at worst. All steps up to 998 MHz run at one voltage, so the slow ones save little. The first version said 799 |
 | Memory | Follows the processor: each speed asks for its own memory bandwidth | 19 MHz at the slowest step and 533 MHz at 998 MHz and above. A processor held at its slowest also has the slowest memory |
 | Kernel's tick | 250 a second instead of 100 | A waiting program gets a busy processor after 4 ms instead of 10 |
-| Processor's changes of speed | 3 ms apart at least ([10-power.dtso](../board/nokia-beatles/handset/dt/10-power.dtso)), and [no request to the power manager twice](../board/nokia-beatles/handset/patches/0109-icc-rpm-say-nothing-twice.patch) | Each one waits for answers about the memory's speed. With the camera on, that took 9% of a core |
+| Processor's changes of speed | 3 ms apart at least ([10-power.dtso](../board/nokia-beatles/handset/dt/10-power.dtso)), and [no request to the power manager twice](../board/nokia-beatles/handset/patches/0110-icc-rpm-say-nothing-twice.patch) | Each one waits for answers about the memory's speed. With the camera on, that took 9% of a core |
 | Buses inside the chip | The screen's bus and the storage say what they need ([50-bus-speeds.dtso](../board/nokia-beatles/handset/dt/50-bus-speeds.dtso)) | Ten seconds after the start the bus they use fell to 19 MHz, unless a cable was in |
 | Screen's bus | 50 MHz instead of 25 and two pixels in a word, `screen_hz`, `screen_hz_bright` and `screen_pairs` ([why](#the-screens-bus)) | At 25 MHz a full picture takes 57 ms |
 | Screen's memory | Cached ([patch](../board/nokia-beatles/handset/patches/0502-panel-mipi-dbi-cached-pictures.patch)) | The processor reads every picture once. On the phone that saved only about 0.3 ms |
@@ -174,7 +174,7 @@ screen and the network.
 | --- | --- |
 | `openflip-speed` | Clock as measured, time to full speed after a rest with and without our lower limit, memory, compressed memory and storage. About 15 seconds |
 | `openflip-speed camera` | Pictures a second, each for 5 seconds: as the Camera page uses it, as the QR scanner does, and large ones without and with the stops between them. It tells how bright they are, not what is on them |
-| `openflip-speed screen` | A test picture for 5 seconds without the sync and then with it, at 25, 40 and 50 MHz, the last two also with two pixels in a word. First at brightness 10, then at 14. The white number is the clock in MHz, the yellow one the brightness. Then the shell's picture comes back |
+| `openflip-speed screen` | A test picture for 5 seconds each: 50 MHz with two pixels in a word, as the phone has it, then with one, then the same at 40 MHz. First at brightness 10, then at 14. The white number is the clock in MHz, the yellow one the brightness. Then the shell's picture comes back |
 | `openflip-web-speed` | The browser with the processor drawing, then with the GPU: how long until the page is there, from a key to its picture, the processor's time for it, pictures a second and memory. Close the browser first. `gpu` or `processor` behind it does only one |
 | `openflip-gpu speed` | The same page's worth of layers, a film's picture and the way back to memory, each by the GPU and by the processor. Part of the browser's folder |
 
