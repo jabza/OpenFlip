@@ -17,12 +17,14 @@ LV_FONT_DECLARE(ui_ink_16b)
 LV_FONT_DECLARE(ui_ink_20)
 LV_FONT_DECLARE(ui_ink_20b)
 LV_FONT_DECLARE(ui_ink_24b)
+LV_FONT_DECLARE(ui_ink_32)
 LV_FONT_DECLARE(ui_ink_64)
 LV_FONT_DECLARE(ui_sans_14)
 LV_FONT_DECLARE(ui_sans_17)
 LV_FONT_DECLARE(ui_sans_17b)
 LV_FONT_DECLARE(ui_sans_21)
 LV_FONT_DECLARE(ui_sans_21b)
+LV_FONT_DECLARE(ui_sans_30)
 LV_FONT_DECLARE(ui_sans_68)
 LV_FONT_DECLARE(ui_pixel_12)
 LV_FONT_DECLARE(ui_pixel_24)
@@ -44,16 +46,16 @@ struct theme {
 static const struct theme themes[UI_THEMES] = {
     [UI_MATRIX] = { "Matrix",
         {0xbcffba, 0x31ff48, 0x66cf6d, 0xff3a32, 0x14581c, 0x06220a, 0x000000, 0x31ff48, 0x000000},
-        {{&ui_ink_16, &ui_ink_20, &ui_ink_20b, &ui_ink_64}, {&ui_ink_20, &ui_ink_24b, &ui_ink_24b, &ui_ink_64}},
+        {{&ui_ink_16, &ui_ink_20, &ui_ink_20b, &ui_ink_64, &ui_ink_32}, {&ui_ink_20, &ui_ink_24b, &ui_ink_24b, &ui_ink_64, &ui_ink_32}},
         {&ui_pixel_12, &ui_pixel_24, &ui_pixel_36}, 0, true, true, false },
     // Two colours only. Muted and accent text differ by weight and place.
     [UI_ONE_BIT] = { "One Bit",
         {0x000000, 0x000000, 0x000000, 0x000000, 0x000000, 0xefece2, 0xefece2, 0x000000, 0xefece2},
-        {{&ui_ink_16, &ui_ink_20, &ui_ink_20b, &ui_ink_64}, {&ui_ink_20, &ui_ink_24b, &ui_ink_24b, &ui_ink_64}},
+        {{&ui_ink_16, &ui_ink_20, &ui_ink_20b, &ui_ink_64, &ui_ink_32}, {&ui_ink_20, &ui_ink_24b, &ui_ink_24b, &ui_ink_64, &ui_ink_32}},
         {&ui_pixel_12, &ui_pixel_24, &ui_pixel_36}, 0, false, true, false },
     [UI_MINIMAL] = { "Minimal",
         {0xf4f4f4, 0xffffff, 0x9a9a9a, 0xff8a7a, 0x2c2c2c, 0x202020, 0x101010, 0x2e2e2e, 0xffffff},
-        {{&ui_sans_14, &ui_sans_17, &ui_sans_17b, &ui_sans_68}, {&ui_sans_17, &ui_sans_21, &ui_sans_21b, &ui_sans_68}},
+        {{&ui_sans_14, &ui_sans_17, &ui_sans_17b, &ui_sans_68, &ui_sans_30}, {&ui_sans_17, &ui_sans_21, &ui_sans_21b, &ui_sans_68, &ui_sans_30}},
         {&ui_line_16, &ui_line_24, &ui_line_36}, 9, false, false, true },
 };
 static const struct theme *look = &themes[0];

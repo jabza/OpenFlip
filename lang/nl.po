@@ -164,6 +164,11 @@ msgstr "1 min."
 msgid "1 song"
 msgstr "1 nummer"
 
+#: tools/calculator.c
+msgctxt "a long number"
+msgid "1,234"
+msgstr "1.234"
+
 #: tools/calendar.c
 msgid "10 min"
 msgstr "10 min"
@@ -1527,7 +1532,7 @@ msgstr "Verberg"
 msgid "HIGH VOLTAGE"
 msgstr "OVERSPANNING"
 
-#: web/tools.json
+#: tools/calculator.c web/tools.json
 msgid "History"
 msgstr "Geschiedenis"
 

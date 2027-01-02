@@ -1,5 +1,5 @@
-// A calculator for the keypad. What was typed stays on one line, and the large
-// number below is what it comes to so far.
+// A calculator for the keypad. What is typed is large, with what it comes to so far
+// below it. After = the answer is the large one. Earlier sums stand above, as on paper.
 #include "app.h"
 #include "lang.h"
 #include "ui.h"
@@ -95,6 +95,10 @@ static char line[LINE + 1];  // With + - * / and a % after a number
 static struct number last;   // The answer that the line starts with, in full
 static int carried;          // How many characters stand for it, or 0
 static bool done;            // = was pressed
+
+// Earlier sums, the newest last
+static struct past { char line[LINE + 1], answer[20]; struct number last; int carried; } past[30];
+static int pasts;
 
 static bool sign(char c) { return c && strchr("+-*/", c); }
 
@@ -212,8 +216,9 @@ static bool put_sign(char c)
 {
     if (done && !carry()) return false;
     if (end() == '.') drop();
-    if (sign(end())) drop(); // The last one counts
-    return (*line || c == '-') && put(c);
+    bool other = sign(end()); // The last one counts
+    if (other) drop();
+    return ((*line || c == '-') && put(c)) || other;
 }
 
 static bool put_percent(void)
@@ -223,27 +228,76 @@ static bool put_percent(void)
     return isdigit((unsigned char)end()) && put('%');
 }
 
+// A sign or a % after the first number. Without one there is nothing to work out.
+static const char *work(void) { return *line ? strpbrk(line + 1, "+-*/%") : NULL; }
+
+static void remember(void)
+{
+    struct past now = { .last = last, .carried = carried };
+    struct number v = answer();
+    number_text(v, now.answer);
+    if (wrong || !work()) return;
+    strcpy(now.line, line);
+    if (pasts && !strcmp(past[pasts - 1].line, line) && !strcmp(past[pasts - 1].answer, now.answer)) return;
+    if (pasts == (int)(sizeof past / sizeof *past)) memmove(past, past + 1, sizeof *past * (size_t)--pasts);
+    past[pasts++] = now;
+}
+
 static bool equals(void)
 {
     if (!*line) return false;
     if (!done) {
         if (end() == '.' || sign(end())) drop();
         done = *line;
-        return true;
+    } else {
+        // Once more with the last sign and number.
+        char again[LINE + 1] = "";
+        for (const char *c = line + 1; *c; ++c) if (sign(*c)) strcpy(again, c);
+        if (!*again || !carry()) return false;
+        strcat(line, again);
+        done = true;
     }
-    // Once more with the last sign and number.
-    char again[LINE + 1] = "";
-    for (const char *c = line + 1; *c; ++c) if (sign(*c)) strcpy(again, c);
-    if (!*again || !carry()) return false;
-    strcat(line, again);
-    return done = true;
+    remember();
+    return true;
 }
 
 // --- the screen ---
+static bool looking;        // At the earlier sums
+static struct ui_list list; // Of them
+
+static void open(int64_t now)
+{
+    (void)now;
+    looking = false;
+}
+
+static bool look_back(void)
+{
+    list = (struct ui_list){ .count = pasts, .selected = pasts - 1 };
+    return looking = pasts;
+}
+
+// Below the newest is the page with the new sum again.
+static enum app_action look_key(enum handset_key k)
+{
+    const struct past *p = &past[list.selected];
+    if (k == HS_OK || k == HS_RIGHT) { // As it was after its =
+        strcpy(line, p->line);
+        last = p->last;
+        carried = p->carried;
+        done = true;
+    } else if (k != HS_BACK && k != HS_LEFT && k != HS_LEFT_SOFT && (k != HS_DOWN || list.selected < pasts - 1))
+        return ui_list_key(&list, k) ? APP_DRAW : APP_IGNORED;
+    looking = false;
+    return APP_DRAW;
+}
+
 static enum app_action key(enum handset_key k, int64_t now)
 {
     (void)now;
-    bool changed = false;
+    bool changed = false, digit = k >= HS_DIGIT_0 && k <= HS_DIGIT_9;
+    if (looking && !digit && k != HS_STAR) return look_key(k);
+    looking = false; // Typing goes on with the new sum
     switch (k) {
     case HS_LEFT_SOFT: return APP_BACK;
     case HS_BACK:
@@ -252,74 +306,162 @@ static enum app_action key(enum handset_key k, int64_t now)
         drop();
         changed = true;
         break;
-    case HS_RIGHT_SOFT: changed = *line; clear(); break;
-    case HS_UP: changed = put_sign('+'); break;
+    case HS_RIGHT_SOFT:
+        changed = *line;
+        if (done) clear();
+        else if (*line) drop();
+        break;
+    case HS_UP: changed = *line ? put_sign('+') : look_back(); break; // Nothing to add to
     case HS_DOWN: changed = put_sign('-'); break;
     case HS_LEFT: changed = put_sign('/'); break;
     case HS_RIGHT: changed = put_sign('*'); break;
     case HS_STAR: changed = put_point(); break;
     case HS_HASH: changed = put_percent(); break;
     case HS_OK: changed = equals(); break;
-    default: if (k >= HS_DIGIT_0 && k <= HS_DIGIT_9) changed = put_digit((char)('0' + k - HS_DIGIT_0));
+    default: if (digit) changed = put_digit((char)('0' + k - HS_DIGIT_0));
     }
     return changed ? APP_DRAW : APP_IGNORED;
 }
 
-static const char *printed(char c)
+enum { PRINTED = 3*LINE + 32, ROWS = 8, GAP = 4 };
+enum { LEFT = 4, WIDE = UI_W - LEFT - UI_PAD }; // All ends at the right, so a long one may begin nearer to the edge
+enum { KEY_W = 32, KEY_H = 20, KEYS_Y = UI_BOTTOM - 3*KEY_H - 8, ANSWER_Y = KEYS_Y - 10 }; // The last is its foot
+
+// A sum or an answer as people write it, with the long numbers in groups of three.
+// A row may end at each \n, which is before a sign, if rows is true.
+static void print(char out[PRINTED], const char *sum, bool rows)
 {
-    return c == '*' ? "\u00d7" : c == '/' ? "\u00f7" : c == '-' ? "\u2013" : c == '+' ? "+" : c == '.' ? T(".|decimal point") : NULL;
+    int n = 0, left = 0; // Digits that are left before the point
+    for (const char *c = sum; *c; ++c) {
+        if (isdigit((unsigned char)*c)) {
+            bool first = c == sum || sign(c[-1]);
+            if (first) left = (int)strspn(c, "0123456789");
+            if (!first && left > 0 && left % 3 == 0) out[n++] = T("1,234|a long number")[1];
+            --left;
+            out[n++] = *c;
+        } else if (*c == '.') {
+            left = 0;
+            out[n++] = *T(".|decimal point");
+        } else {
+            if (rows && c > sum && sign(*c)) out[n++] = '\n';
+            n += sprintf(out + n, "%s", *c == '*' ? "\u00d7" : *c == '/' ? "\u00f7" : *c == '-' ? "\u2212" : *c == '+' ? "+" : "%");
+        }
+    }
+    out[n] = 0;
 }
 
-// Too long a line loses its start, since the typing goes on at the end.
-static void draw_line(int y)
+// The number of rows, or more than there can be if a number is wider than one.
+static int wrap(enum ui_font font, const char *text, char rows[ROWS][PRINTED])
 {
-    char all[3*LINE + 4] = "", shown[sizeof all + 3];
-    int n = 0, w = UI_W - 2*UI_PAD;
-    for (const char *c = line; *c; ++c) n += snprintf(all + n, sizeof all - n, printed(*c) ? "%s" : "%.1s", printed(*c) ? printed(*c) : c);
-    if (done) snprintf(all + n, sizeof all - n, " =");
-    strcpy(shown, all);
-    for (const char *from = all; ui_width(UI_BOLD, shown) > w;) {
-        do ++from; while ((*from & 0xc0) == 0x80);
-        snprintf(shown, sizeof shown, "...%s", from);
+    int n = 0;
+    bool wide = false;
+    **rows = 0;
+    while (*text) {
+        char longer[PRINTED];
+        int part = (int)strcspn(text, "\n"), had = (int)strlen(rows[n]);
+        snprintf(longer, sizeof longer, "%.*s%.*s", had, rows[n], part, text);
+        bool next = had && ui_width(font, longer) > WIDE && n < ROWS - 1;
+        strcpy(rows[next ? ++n : n], next ? longer + had : longer);
+        wide |= ui_width(font, rows[n]) > WIDE;
+        text += part + (text[part] == '\n');
     }
-    ui_text(UI_PAD, y, w, UI_RIGHT, UI_BOLD, UI_MUTED, shown);
+    return wide ? ROWS + 1 : n + 1;
 }
 
-// The cross of keys, with what each one types.
-static void draw_cross(int y)
+// Ends at y. Returns where it begins.
+static int draw_sum(int y)
 {
-    enum { CELL = 32 };
-    static const struct { int x, y; const char *text; } cells[] = {
-        { 1, 0, "+" }, { 0, 1, "\u00f7" }, { 2, 1, "\u00d7" }, { 1, 2, "\u2013" }, { 1, 1, "=" }
-    };
-    int left = (UI_W - 3*CELL) / 2, down = (CELL - ui_height(UI_BOLD)) / 2;
-    for (int i = 0; i < 5; ++i) {
-        int cx = left + cells[i].x * CELL, cy = y + cells[i].y * CELL;
-        ui_box(cx, cy, CELL, CELL, UI_LINE);
-        ui_text(cx, cy + down, CELL, UI_CENTRE, UI_BOLD, UI_ACCENT, cells[i].text);
+    char text[PRINTED], rows[ROWS][PRINTED] = {0};
+    print(text, *line ? line : "0", true);
+    if (done) strcat(text, " =");
+    // The largest that has room for it: two rows, and then as many as fit.
+    enum ui_font font = done ? UI_BODY : UI_SUM;
+    int n = wrap(font, text, rows), room = y - UI_TOP - GAP;
+    if (font == UI_SUM && n > 2) n = wrap(font = UI_BOLD, text, rows);
+    if (n * ui_height(font) > room) n = wrap(font = UI_SMALL, text, rows);
+    if (n > ROWS) n = ROWS;
+    int high = ui_height(font);
+    int top = y - n*high;
+    for (int i = 0; i < n; ++i) ui_text(LEFT, top + i*high, WIDE, UI_RIGHT, font, done || !*line ? UI_MUTED : UI_INK, rows[i]);
+    return top;
+}
+
+// As many as there is room for, up to three. Too long a one loses its start.
+static void draw_past(int y)
+{
+    int high = ui_height(UI_SMALL) + GAP, newest = pasts - 1;
+    if (done && pasts && !strcmp(past[newest].line, line)) --newest; // That is the one below
+    for (int i = newest; i >= 0 && i > newest - 3 && (y -= high) >= UI_TOP + GAP; --i) {
+        char sum[PRINTED], result[PRINTED], text[2*PRINTED + 4], shown[sizeof text + 4];
+        print(sum, past[i].line, false);
+        print(result, past[i].answer, false);
+        snprintf(text, sizeof text, "%s = %s", sum, result);
+        strcpy(shown, text);
+        for (const char *from = text; ui_width(UI_SMALL, shown) > UI_W - 2*UI_PAD;) {
+            do ++from; while ((*from & 0xc0) == 0x80);
+            snprintf(shown, sizeof shown, "...%s", from);
+        }
+        ui_text(UI_PAD, y, UI_W - 2*UI_PAD, UI_RIGHT, UI_SMALL, UI_MUTED, shown);
     }
+}
+
+// What the arrows type, where they are. The centre key has its = right below.
+static void draw_arrows(void)
+{
+    static const struct { int x, y; const char *text; } arrows[] = { { 1, 0, "+" }, { 0, 1, "\u00f7" }, { 2, 1, "\u00d7" }, { 1, 2, "\u2212" } };
+    int left = (UI_W - 3*KEY_W) / 2, down = (KEY_H - ui_height(UI_SUM)) / 2;
+    for (int i = 0; i < 4; ++i) {
+        int x = left + arrows[i].x * KEY_W, y = KEYS_Y + arrows[i].y * KEY_H;
+        if (!i && !*line && pasts) ui_icon(x + (KEY_W - 16)/2, y + 2, UI_S, UI_ICON_RECENTS, UI_ACCENT);
+        else ui_text(x, y + down, KEY_W, UI_CENTRE, UI_SUM, UI_ACCENT, arrows[i].text);
+    }
+    ui_box(left + KEY_W + 8, KEYS_Y + KEY_H + 2, KEY_W - 16, KEY_H - 4, UI_LINE);
     // Beside its lower arm, where the keypad has them too.
-    int w = left + CELL/2, words = y + 3*CELL - ui_height(UI_SMALL), signs = words - ui_height(UI_BOLD);
+    int w = left + KEY_W/2, words = KEYS_Y + 3*KEY_H - ui_height(UI_SMALL), signs = words - ui_height(UI_BOLD);
     ui_text(0, signs, w, UI_CENTRE, UI_BOLD, UI_ACCENT, "*");
     ui_text(0, words, w, UI_CENTRE, UI_SMALL, UI_MUTED, T("point"));
     ui_text(UI_W - w, signs, w, UI_CENTRE, UI_BOLD, UI_ACCENT, "#");
     ui_text(UI_W - w, words, w, UI_CENTRE, UI_SMALL, UI_MUTED, T("percent"));
 }
 
+static void past_row(int i, struct ui_row *out, void *ctx)
+{
+    static char texts[2][PRINTED]; // The kit copies them
+    (void)ctx;
+    print(texts[0], past[i].answer, false);
+    print(texts[1], past[i].line, false);
+    out->text = texts[0];
+    out->detail = texts[1];
+}
+
 static void draw(int64_t now)
 {
     (void)now;
-    char text[20];
+    if (looking) {
+        ui_title(T("History"));
+        ui_list_draw(&list, 2, past_row, NULL);
+        ui_keys("Back", "Open", NULL);
+        return;
+    }
+    char text[20], shown[PRINTED], equal[PRINTED + 2];
     number_text(answer(), text);
-    for (char *c = text; *c; ++c) if (*c == '.') *c = *T(".|decimal point");
-    draw_line(UI_TOP + 12);
-    int y = UI_TOP + 50, h = ui_height(UI_DIGITS), w = UI_W - 2*UI_PAD;
-    enum ui_font font = ui_width(UI_DIGITS, text) <= w ? UI_DIGITS : UI_BOLD;
-    if (!wrong) ui_text(UI_PAD, y + h - ui_height(font), w, UI_RIGHT, font, UI_INK, text);
-    else if (done) ui_text(UI_PAD, y + h - ui_height(UI_BOLD), w, UI_RIGHT, UI_BOLD, UI_ALERT, T(wrong));
-    draw_cross(UI_BOTTOM - 104);
-    ui_keys("Back", "=", *line ? "Clear" : NULL);
+    print(shown, text, false);
+    const char *sum = work();
+    int y = ANSWER_Y;
+    if (done) {
+        enum ui_font font = wrong ? UI_BOLD : ui_width(UI_DIGITS, shown) <= WIDE ? UI_DIGITS : ui_width(UI_SUM, shown) <= WIDE ? UI_SUM : UI_BOLD;
+        y -= ui_height(font);
+        ui_text(LEFT, y, WIDE, UI_RIGHT, font, wrong ? UI_ALERT : UI_INK, wrong ? T(wrong) : shown);
+    } else {
+        y -= ui_height(UI_BOLD);
+        snprintf(equal, sizeof equal, "= %s", shown);
+        // Not before there are two numbers
+        if (!wrong && sum && (sum[1] || *sum == '%')) ui_text(LEFT, y, WIDE, UI_RIGHT, UI_BOLD, UI_MUTED, equal);
+    }
+    draw_past(draw_sum(y - GAP) - 2*GAP);
+    draw_arrows();
+    ui_keys("Back", "=", !*line ? NULL : done ? "Clear" : "Delete");
 }
 
-// The line and its answer stay for the next visit.
-const struct app calculator_app = { .name = N_("Calculator"), .key = key, .draw = draw };
+// The sums stay for the next visit, until the phone is turned off.
+const struct app calculator_app = { .name = N_("Calculator"), .open = open, .key = key, .draw = draw };

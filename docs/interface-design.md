@@ -91,6 +91,16 @@ The camera that reads one fills the page between the bars, as in the Camera tool
 
 ![Clock with an alarm, a running timer, New York and Tokyo in Matrix, the list of cities in One Bit, and setting the clock in Minimal](images/clock.png)
 
+## Calculator
+
+- What is typed is large, with what it comes to so far below it. After = the answer takes the large place and the sum gets smaller. A long sum goes on in another row, each of which begins with a sign.
+- The arrows are + − × and ÷, and the page shows them where they are on the phone. \* is the decimal point and # the percent sign.
+- Long numbers have the separators of the language that is set: 1,234.5 in English, 1.234,5 in German and 1 234,5 in French.
+- The right softkey is Delete, and Clear after =. The Back key also takes one sign away, even after =, and leaves when nothing is left. The left softkey leaves at once. The sum stays for the next visit.
+- The last three sums stand above, like on a paper roll. On an empty line there is nothing to add to, so Up goes to the last 30 instead, and a clock takes the place of the + there. Opening one brings it back as it was after =, to go on with its answer or to change it. They are forgotten when the phone is turned off.
+
+![A sum being typed in Matrix, its answer in One Bit, and the earlier sums and a long sum in Minimal](images/calculator.png)
+
 ## Calls
 
 A call covers everything, also with the phone closed or locked. The page below is as it was afterwards.
