@@ -206,7 +206,8 @@ static void begin(const struct spotify_item *item)
     int i = tune ? atoi(strrchr(item->uri, ':') + 1) % COUNT(songs) : 0;
     COPY(p->album, tune ? songs[i].album : item->by);
     snprintf(p->album_uri, sizeof p->album_uri, tune ? "spotify:album:%d" : "spotify:show:%d", tune ? album_of(songs[i].album) : 0);
-    snprintf(p->artist_uri, sizeof p->artist_uri, tune ? "spotify:artist:%d" : "", album_of(songs[i].album));
+    *p->artist_uri = 0;
+    if (tune) snprintf(p->artist_uri, sizeof p->artist_uri, "spotify:artist:%d", album_of(songs[i].album));
 }
 static bool refused(void)
 {
