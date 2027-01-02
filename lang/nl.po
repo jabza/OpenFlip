@@ -2282,7 +2282,7 @@ msgstr "Openen"
 msgid "Opening %s"
 msgstr "%s openen"
 
-#: os.c ui.c
+#: networks.c os.c
 msgid "Opening camera"
 msgstr "Camera wordt geopend"
 
@@ -2973,6 +2973,10 @@ msgstr "Simpincode"
 #: zones.h
 msgid "Singapore"
 msgstr ""
+
+#: settings-ui.c
+msgid "Site layouts"
+msgstr "Weblay-outs"
 
 #: web/app.c
 msgid "Site not found"

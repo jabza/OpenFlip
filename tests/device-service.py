@@ -588,6 +588,28 @@ class Sleep(DeviceTest):
         self.start()
         self.until(shell, lambda s: s.connected and abs((self.alarm() or 0) - 900) < 10)
 
+    def test_battery_is_looked_at_in_sleep(self):
+        """More often the less there is. The alarm's clock runs on in sleep."""
+        def look():
+            for info in Path(f"/proc/{self.process.pid}/fdinfo").iterdir():
+                text = info.read_text()
+                if re.search(r"clockid: [79]\n", text) and (left := re.search(r"it_value: \((\d+), (\d+)\)", text)):
+                    return (int(left[1]) + int(left[2]) / 1e9) * HURRY
+            return None
+        self.dark()
+        for percent, minutes in (90, 180), (30, 90), (17, 30), (12, 30), (4, 10):
+            with self.subTest(percent):
+                self.put(self.battery + "capacity", percent)
+                phone = self.start()
+                self.until(phone, lambda s: abs((look() or 0) / 60 - minutes) < 3)
+                self.stop()
+        self.put(self.battery + "capacity", 9)
+        phone = self.start()
+        self.until(phone, lambda s: look())
+        self.put(self.battery + "voltage_now", 3250000)     # empty, and a second look has to say so too
+        self.uevent("power_supply")
+        self.until(phone, lambda s: (look() or 999) < 180)
+
     def test_no_clock_to_wake_by(self):
         (self.root / "sys/class/rtc/rtc0/wakealarm").unlink()
         self.dark()

@@ -1,7 +1,7 @@
 // Made by scripts/lang.py from lang/*.po. Don't edit.
 #include "lang-words.h"
 
-const int lang_words = 963;
+const int lang_words = 964;
 const char *const lang_keys[] = {
     " %d day",
     " %d days",
@@ -736,6 +736,7 @@ const char *const lang_keys[] = {
     "Silenced",
     "Silent",
     "Singapore",
+    "Site layouts",
     "Site not found",
     "Sites forget you on this phone. Your bookmarks stay.",
     "Skip",
@@ -1701,6 +1702,7 @@ static const char *const de[] = {
     "Stumm",
     "Lautlos",
     "Singapur",
+    "Web-Layouts",
     "Seite nicht gefunden",
     "Die Seiten vergessen dich auf diesem Handy. Deine Lesezeichen bleiben.",
     "Später",
@@ -2666,6 +2668,7 @@ static const char *const es[] = {
     "Silenciado",
     "Silencio",
     "Singapur",
+    "Diseño web",
     "Sitio no encontrado",
     "Los sitios te olvidan en este teléfono. Tus favoritos se quedan.",
     "Omitir",
@@ -3631,6 +3634,7 @@ static const char *const fr[] = {
     "Silencieux",
     "Silencieux",
     "Singapour",
+    "Pages adaptées",
     "Site introuvable",
     "Les sites vous oublient sur ce téléphone. Vos favoris restent.",
     "Passer",
@@ -4596,6 +4600,7 @@ static const char *const it[] = {
     "Silenziato",
     "Silenzioso",
     NULL,
+    "Layout dei siti",
     "Sito non trovato",
     "I siti ti dimenticano su questo telefono. I preferiti restano.",
     "Salta",
@@ -5561,6 +5566,7 @@ static const char *const nl[] = {
     "Stil",
     "Stil",
     NULL,
+    "Weblay-outs",
     "Site niet gevonden",
     "Sites vergeten je op deze telefoon. Je bladwijzers blijven.",
     "Overslaan",
@@ -6526,6 +6532,7 @@ static const char *const pl[] = {
     "Wyciszone",
     "Cichy",
     "Singapur",
+    "Układ stron",
     "Nie ma takiej strony",
     "Strony zapomną Cię na tym telefonie. Zakładki zostaną.",
     "Pomiń",
@@ -7491,6 +7498,7 @@ static const char *const pt[] = {
     "Silenciado",
     "Silêncio",
     "Singapura",
+    "Páginas adaptadas",
     "Site não encontrado",
     "Os sites esquecem-no neste telemóvel. Os favoritos ficam.",
     "Saltar",

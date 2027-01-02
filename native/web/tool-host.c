@@ -16,7 +16,6 @@
 #include <sys/socket.h>
 #include <sys/stat.h>
 #include <sys/syscall.h>
-#include <sys/utsname.h>
 #include <unistd.h>
 
 #include "blocker.h"
@@ -29,16 +28,18 @@
 #include "tool.h"
 #include "web-tools.h"
 
-enum { ID_LIMIT = 32, COMMAND_MAX = 4096, FRAME_SIZE = WEB_PIXELS * sizeof(uint16_t) };
+enum { COMMAND_MAX = 4096, FRAME_SIZE = WEB_PIXELS * sizeof(uint16_t) };
 static const struct web_tool browser = { .id = "browser", .url = "about:blank", .sites = browser_sites, .site_count = G_N_ELEMENTS(browser_sites) };
 static const struct web_tool offline = { .id = "offline" };
 // A copy of one page for test images without a network. It has no address.
 static const struct web_tool saved = { .id = "saved", .url = "about:blank" };
 static const struct web_tool *profile;
+// What the shell said about the phone and its owner, "" if nothing.
+static struct { char zone[40], language[3]; bool plain; } phone;
 
 static const struct web_tool *lookup(const uint8_t *packet, size_t length)
 {
-    if (!length || length > ID_LIMIT) return NULL;
+    if (!length) return NULL;
     if (length == strlen(browser.id) && !memcmp(packet, browser.id, length))
         return &browser;
     if (length == strlen(offline.id) && !memcmp(packet, offline.id, length))
@@ -48,6 +49,33 @@ static const struct web_tool *lookup(const uint8_t *packet, size_t length)
         if (strlen(web_tools[i].id) == length && !memcmp(packet, web_tools[i].id, length))
             return &web_tools[i];
     return NULL;
+}
+
+// The first packet: see link.h.
+static const struct web_tool *greet(const char *hello)
+{
+    g_auto(GStrv) lines = g_strsplit(hello, "\n", -1);
+    memset(&phone, 0, sizeof phone);
+    for (char **line = lines; *line && *++line;) {
+        const char *is = *line + 1;
+        if (**line == 'z' && *is && strlen(is) < sizeof phone.zone &&
+            !is[strspn(is, G_CSET_A_2_Z G_CSET_a_2_z G_CSET_DIGITS "_+-/")]) strcpy(phone.zone, is);
+        else if (**line == 'l' && strlen(is) == 2 && !is[strspn(is, G_CSET_a_2_z)]) strcpy(phone.language, is);
+        else if (!strcmp(*line, "p")) phone.plain = true;
+        else return NULL;
+    }
+    return *lines ? lookup((const uint8_t *)*lines, strlen(*lines)) : NULL;
+}
+
+// What pages are told the owner reads, best first. English alone would be the American
+// one to most sites, with its dates and miles.
+static void languages(const char *out[static 3], const char *code, const char *zone)
+{
+    bool english = !*code || !strcmp(code, "en");
+    bool states = g_str_has_prefix(zone, "America/") || !strcmp(zone, "Pacific/Honolulu");
+    out[0] = english ? states ? "en-US" : "en-GB" : code;
+    out[1] = "en";
+    out[2] = NULL;
 }
 
 // These are canonical WebKit document URLs. Match the entire authority,
@@ -147,9 +175,11 @@ static const struct web_tool *handshake(int fd)
     struct pollfd p = { .fd = fd, .events = POLLIN };
     if (poll(&p, 1, 5000) != 1 || !(p.revents & POLLIN) ||
         (p.revents & (POLLERR | POLLHUP | POLLNVAL))) return NULL;
-    uint8_t id[ID_LIMIT];
-    ssize_t n = receive(fd, id, sizeof id);
-    return n > 0 ? lookup(id, (size_t)n) : NULL;
+    char hello[WEB_HELLO_MAX];
+    ssize_t n = receive(fd, (uint8_t *)hello, sizeof hello - 1);
+    if (n <= 0 || memchr(hello, 0, (size_t)n)) return NULL;
+    hello[n] = 0;
+    return greet(hello);
 }
 
 // A hidden page may stay if the rest of the phone has enough memory without it.
@@ -277,18 +307,6 @@ static void say(int fd, char *text)
         }
     g_queue_push_tail(&texts, text);
     flush(fd);
-}
-
-// WebKit calls every phone "like Android 4.4", and Google turns that one away
-// as too old. Say what this is instead: a phone with Linux and WebKit.
-static char *agent_for(const char *webkit, const char *machine)
-{
-    const char *engine = strstr(webkit, ") ");
-    if (!engine) return NULL;
-    g_autoptr(GString) agent = g_string_new(engine + 2);
-    g_string_replace(agent, " Mobile ", " ", 0);
-    g_string_replace(agent, " Safari/", " Mobile Safari/", 1);
-    return g_strdup_printf("Mozilla/5.0 (Linux; %s) %s", machine, agent->str);
 }
 
 #ifndef OPENFLIP_TOOL_HOST_TEST
@@ -1228,12 +1246,13 @@ static void add_youtube_script(WebKitWebView *view)
 }
 
 // A page can't see or change its style. Its script is part of it, as if the site had sent it.
+// The owner can turn the styles off. A tool keeps its scripts then, as its screens need them.
 static void fit_sites(WebKitWebView *view)
 {
     WebKitUserContentManager *content = webkit_web_view_get_user_content_manager(view);
     for (int i = 0; i < profile->site_count; ++i) {
         const struct web_site *site = profile->sites + i;
-        if (site->style) {
+        if (site->style && !phone.plain) {
             WebKitUserStyleSheet *sheet = webkit_user_style_sheet_new(site->style, WEBKIT_USER_CONTENT_INJECT_TOP_FRAME,
                                                                       WEBKIT_USER_STYLE_LEVEL_USER, site->pages, NULL);
             webkit_user_content_manager_add_style_sheet(content, sheet);
@@ -1874,7 +1893,11 @@ static WebKitWebContext *new_context(void)
     webkit_memory_pressure_settings_set_conservative_threshold(memory, 0.5);
     webkit_memory_pressure_settings_set_kill_threshold(memory, 10);
     webkit_memory_pressure_settings_set_poll_interval(memory, 10);
-    WebKitWebContext *context = g_object_new(WEBKIT_TYPE_WEB_CONTEXT, "memory-pressure-settings", memory, NULL);
+    WebKitWebContext *context = g_object_new(WEBKIT_TYPE_WEB_CONTEXT, "memory-pressure-settings", memory,
+                                             "time-zone-override", *phone.zone ? phone.zone : NULL, NULL);
+    const char *reads[3];
+    languages(reads, phone.language, phone.zone);
+    webkit_web_context_set_preferred_languages(context, reads);
     webkit_web_context_set_cache_model(context, WEBKIT_CACHE_MODEL_DOCUMENT_BROWSER);
     places = webkit_web_context_get_geolocation_manager(context);
     g_signal_connect(places, "start", G_CALLBACK(place_wanted), NULL);
@@ -1955,16 +1978,6 @@ static void choose_features(WebKitSettings *settings)
     webkit_feature_list_unref(all);
 }
 
-static void identify(WebKitSettings *settings)
-{
-    struct utsname name;
-    if (uname(&name)) return;
-    g_autofree char *agent = agent_for(webkit_settings_get_user_agent(settings), name.machine);
-    if (!agent) return;
-    webkit_settings_set_user_agent(settings, agent);
-    // WebKit's own list of sites would go before this.
-}
-
 int main(int argc, char **argv)
 {
     (void)argv;
@@ -2004,7 +2017,6 @@ int main(int argc, char **argv)
     webkit_settings_set_media_playback_requires_user_gesture(settings, TRUE);
     webkit_settings_set_media_playback_allows_inline(settings, TRUE);
 #endif
-    identify(settings);
     webkit_settings_set_enable_tabs_to_links(settings, TRUE);
     webkit_settings_set_javascript_can_open_windows_automatically(settings, FALSE);
     webkit_settings_set_javascript_can_access_clipboard(settings, FALSE);

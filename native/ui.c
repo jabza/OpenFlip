@@ -638,17 +638,6 @@ void ui_empty(enum ui_icon id, const char *title, const char *detail)
     if (detail) ui_para(2*UI_PAD, y + 8, w, UI_CENTRE, UI_SMALL, UI_MUTED, detail);
 }
 
-void ui_viewfinder(void)
-{
-    enum { X = 16, Y = 51, SIZE = 208, LONG = 21, THICK = 3 };
-    ui_empty(UI_ICON_CAMERA, "Opening camera", NULL);
-    for (int i = 0; i < 4; ++i) {
-        bool right = i & 1, low = i & 2;
-        ui_fill(right ? X + SIZE - LONG : X, low ? Y + SIZE - THICK : Y, LONG, THICK, UI_ACCENT);
-        ui_fill(right ? X + SIZE - THICK : X, low ? Y + SIZE - LONG : Y, THICK, LONG, UI_ACCENT);
-    }
-}
-
 void ui_confirm(enum ui_icon id, const char *question, const char *detail)
 {
     ui_empty(id, question, detail);

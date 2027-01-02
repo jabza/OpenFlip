@@ -23,6 +23,27 @@ static WPEBufferFormats *web_formats(WPEDisplay *display)
     return wpe_buffer_formats_builder_end(builder);
 }
 
+// Without a screen WebKit tells pages that theirs is as large as the view, 240 wide, while
+// the page itself is 320 wide. So there is one, in the pages' own pixels: the panel of this
+// phone, 43 by 57 mm, at 75 percent.
+typedef struct { WPEScreen parent; } WebScreen;
+typedef struct { WPEScreenClass parent; } WebScreenClass;
+G_DEFINE_TYPE(WebScreen, web_screen, WPE_TYPE_SCREEN)
+static void web_screen_class_init(WebScreenClass *class) { (void)class; }
+static void web_screen_init(WebScreen *screen)
+{
+    wpe_screen_set_size(WPE_SCREEN(screen), 320, 427);
+    wpe_screen_set_physical_size(WPE_SCREEN(screen), 43, 57);
+}
+static guint web_screens(WPEDisplay *display) { (void)display; return 1; }
+static WPEScreen *web_screen(WPEDisplay *display, guint index)
+{
+    static WPEScreen *only;
+    (void)display;
+    if (!only) only = g_object_new(web_screen_get_type(), "id", 1, NULL);
+    return index ? NULL : only;
+}
+
 // Only the local launcher can select a render node. Leave KMS and both
 // displays with the native shell. A new process without this setting uses SHM.
 static inline WPEDisplay *web_display(const char *node)
@@ -35,7 +56,12 @@ static inline WPEDisplay *web_display(const char *node)
         if (!*number || number[strspn(number, "0123456789")]) return NULL;
         display = wpe_display_headless_new_for_device(node, NULL);
     } else display = wpe_display_headless_new();
-    if (display) WPE_DISPLAY_GET_CLASS(display)->get_preferred_buffer_formats = web_formats;
+    if (display) {
+        WPEDisplayClass *class = WPE_DISPLAY_GET_CLASS(display);
+        class->get_preferred_buffer_formats = web_formats;
+        class->get_n_screens = web_screens;
+        class->get_screen = web_screen;
+    }
     return display;
 }
 

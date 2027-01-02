@@ -9,10 +9,12 @@ usage: install-phone.py prepare BUNDLE LOADER OUT --keyring CERT --backup FOLDER
 
 prepare checks the signature and unpacks the release. LOADER is the
 OpenFlip-lk2nd-normal.img that came with it. FOLDER is the phone's own backup
-from scripts/copy-firmware.py. The video decoder's firmware is copied from there,
-because write overwrites the only one on the phone. So OUT is private: it must
-not be given to anybody. With --no-backup instead, the processor has to decode
-all video. write fills the system and cache
+from scripts/copy-firmware.py, and prepare checks all of it: OpenFlip runs the
+modem, which writes to its own calibration, and only a backup brings that back.
+The video decoder's firmware is copied from there as well, because write
+overwrites the only one on the phone. So OUT is private: it must not be given to
+anybody. With --no-backup there is no way back for the calibration, and the
+processor has to decode all video. write fills the system and cache
 partitions, then starts OpenFlip with the new boot loader in RAM. The installed
 loader stays, so a failed first start changes nothing that the phone needs to
 start again. --erase-kaios also starts an empty userdata, so everything that was
@@ -23,7 +25,7 @@ Nothing here touches the modem, calibration, recovery or the partition table.
 See docs/releases.md.
 """
 import argparse
-from hashlib import file_digest, sha256
+from hashlib import sha256
 import json
 from pathlib import Path
 import runpy
@@ -67,12 +69,16 @@ def read_file(image, name):
     return subprocess.run(['debugfs', '-R', f'cat {name}', image], capture_output=True).stdout
 
 
+def check_backup(folder, parts=None):
+    """Every partition of the backup, with its size and checksum."""
+    copier = runpy.run_path(str(ROOT / 'scripts/copy-firmware.py'))
+    found = copier['verify'](folder, parts or copier['plan']())
+    print(f'The backup is complete: {", ".join(found)}')
+
+
 def video_firmware(backup, data):
     """Put the phone's own firmware for the video decoder into the new /var."""
     system = backup / 'system.bin'
-    sums = dict(reversed(line.split()) for line in (backup / 'SHA256SUMS').read_text('ascii').splitlines())
-    with system.open('rb') as file:
-        require(file_digest(file, 'sha256').hexdigest() == sums.get(system.name), f'{system} is damaged')
     found = read_file(system, VENUS[0])
     require(found.startswith(b'\x7fELF') and BLOCK < len(found) < 4 * MIB, f'No {VENUS[0]} in {system}')
     with tempfile.TemporaryDirectory() as scratch:
@@ -119,6 +125,8 @@ def check_loader(data):
 
 def prepare(bundle, loader, out, keyring, backup):
     image = check_loader(loader.read_bytes())
+    if backup:
+        check_backup(backup)
     release = runpy.run_path(str(ROOT / 'scripts/release-bundle.py'))
     found = release['verify'](bundle, keyring)
     release['rauc'](keyring, 'extract', bundle, out)
@@ -200,7 +208,7 @@ def main(argv=None):
     parser.add_argument('--keyring', type=Path)
     source = parser.add_mutually_exclusive_group()
     source.add_argument('--backup', type=Path, help="this phone's folder from scripts/copy-firmware.py")
-    source.add_argument('--no-backup', action='store_true', help='go without the video decoder')
+    source.add_argument('--no-backup', action='store_true', help='go without the video decoder, and without a way back for the calibration')
     consent = parser.add_mutually_exclusive_group()
     consent.add_argument('--erase-kaios', action='store_true', help='erase everything on the phone, also its userdata')
     consent.add_argument('--keep-data', action='store_true', help='the phone already runs OpenFlip')
@@ -211,8 +219,9 @@ def main(argv=None):
         if not args.keyring:
             parser.error('prepare needs --keyring')
         if not args.backup and not args.no_backup:
-            parser.error("the installation overwrites the phone's only copy of its video decoder's firmware. Give the "
-                         'backup of this phone with --backup, or do without the decoder with --no-backup')
+            parser.error("the installation overwrites the phone's only copy of its video decoder's firmware, and OpenFlip's "
+                         'modem writes to the calibration. Give the backup of this phone with --backup, or go without '
+                         'the decoder and a way back with --no-backup')
         prepare(*args.paths, args.keyring, args.backup)
     elif args.command == 'check':
         normal_loader(*args.paths)
