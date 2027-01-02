@@ -108,7 +108,7 @@ def main():
         (build / "Kbuild").write_text("obj-m := audio-dsp.o\nccflags-y := -I$(srctree)/drivers/rpmsg\n")
         subprocess.run(["make", "-s", "-C", handset / "kernel", f"M={build}", "ARCH=arm",
                         "CROSS_COMPILE=" + os.environ.get("CROSS_COMPILE", CROSS), "modules"], check=True)
-        machine = ["qemu-system-arm", "-cpu", "cortex-a7", "-smp", "1", "-m", "256", "-nographic"]
+        machine = ["qemu-system-arm", "-cpu", "cortex-a7", "-smp", "1", "-m", "512", "-nographic"]
         subprocess.run([*machine, "-M", f"virt,dumpdtb={tmp / 'virt.dtb'}"], check=True, capture_output=True)
         devices = device_tree(handset / "openflip-beatles.dtb", tmp / "virt.dtb", tmp / "guest.dtb")
         order = modules(handset, root, devices)

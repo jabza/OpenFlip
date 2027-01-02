@@ -2,7 +2,7 @@
 
 [OpenFlip](../README.md) · [Files of the shell](phone-platform.md) · [Image](image.md) · [Interface](interface-design.md)
 
-Files in Tools shows what is on the phone and on the memory card, newest first, and plays its sound and video. Pictures and videos lie three in a row, and everything else has a line with its name. Mail opens attachments with it, and any other tool can do the same.
+Files in Tools shows what is on the phone and on the memory card, newest first, and plays its sound and video. Pictures and videos lie three in a row, and everything else has a line with its name. Mail opens attachments with it, Browser opens what it downloads, and any other tool can do the same.
 
 What was tested, and where, is [below](#what-is-tested).
 
@@ -41,7 +41,7 @@ Both get the whole screen. The bars over a picture go after three seconds, and a
 
 Enlarged, a wide video lies across the screen, with the phone's keys to the right of whoever holds it. An upright one stays upright. The time shows for a moment after each key, and for as long as it's paused. When a video is over, its page is at the beginning again.
 
-Sound goes on with Files left and the phone closed, and the next song of the folder follows. Home and the front screen show it, a headset's button pauses it, and the volume keys work with the phone closed. Opening Files goes back to what plays. A call, an alarm or a message's tone pauses it until that's over. Spotify and Files take turns: the one that began last is heard. A video stops when its page is left, and waits while the phone is closed. An attachment's sound stops with its page too. If the phone can't play sound, a video goes on without it, and a song pauses after half a minute so that the phone can sleep.
+Sound goes on with Files left and the phone closed, and the next song of the folder follows. Home and the front screen show it, a tap of the side button or a headset's button pauses it, and the volume keys work with the phone closed. Opening Files goes back to what plays. A call, an alarm or a message's tone pauses it until that's over. Spotify and Files take turns: the one that began last is heard. A video stops when its page is left, and waits while the phone is closed. An attachment's sound stops with its page too. If the phone can't play sound, a video goes on without it, and a song pauses after half a minute so that the phone can sleep.
 
 An archive shows its files as a list. One of them opens like any other, also an archive in an archive, and Save keeps it. Closing the archive removes what was taken out.
 
@@ -82,7 +82,17 @@ media_pick(chosen);                                 // Choose a picture in Files
 media_pick_file(chosen);                            // Or any file
 ```
 
-The path has to stay readable for the shell while the file is open. Back returns to the tool. Files offers Save unless the file is already in one of the folders above. If it doesn't know the kind it says so and still can save it. Sound and video play in the same way, and [play.h](../native/media/play.h) tells what does. A service that has no access to the shell's folder should be given an open file, not a path.
+`struct media_part` with `code` set asks for the code on a page instead of the page, and with `lines` for its words, each line with its place. [Tickets](web-tool-host.md#the-ticket) uses both. `app_show("files", "PATH\nPAGE")` opens a file on a page.
+
+The path has to stay readable for the shell while the file is open. Back returns to the tool. Files offers Save unless the file is already in one of the folders above. If it doesn't know the kind it says so and still can save it. Sound and video play in the same way, and [play.h](../native/media/play.h) tells what does. A service that has no access to the shell's folder should be given an open file, not a path. The other way round, `media_adopt(file, name)` takes a copy of a file that another program opened, as Browser does with [what it downloads](web-tool-host.md#files-from-a-website).
+
+## Codes
+
+A train ticket has an Aztec code about 4 cm wide, with up to 100 small squares a side. A page as wide as this screen leaves one or two pixels for a square, and no gate reads that. So `openflip-media` looks for the code on the page ([code.c](../native/media/code.c)), draws that part again much larger, and reads which squares are dark. It sends back only these. The shell draws each with the same whole number of pixels, with white around it.
+
+It finds Aztec and QR codes on the first four pages of a file, and then wherever you turn to. It doesn't know what a code says.
+
+What a ticket says comes from the words on the same page. The program sends each line with where it is and how high its letters are, in thousandths of the page's width. [ticket.c](../native/tools/ticket.c) in the shell knows an eTicket's layout and picks out the stations, times, seat and the rest. It takes them as plain text with a limit for each.
 
 ## Why it's a program of its own
 
@@ -113,6 +123,7 @@ make shots MEDIA=1 STATE_DIRECTORY=folder KEYS='tool=files =list ok =picture'
 | --- | --- |
 | Every kind of file, turning, zoom, pages, text and passwords | On a PC, in the confined program and in one with memory checks. The ARM build in an emulator too |
 | Damaged files | 16,000 changed copies of files of every kind, without a memory error. Earlier rounds had found two mistakes, both mended |
+| Codes | On a PC: 13 made-up tickets, Aztec and QR. Every code was found, and another program (zxing) read the same out of what the screen shows. No real ticket and no gate yet |
 | Files that ask for gigabytes, or never end | Refused, or stopped by the shell. The program never took more than 99 MB |
 | The filter | On an ARM kernel in QEMU: the program opens one file of every kind, and the kernel reports it as confined |
 | Lists, saving, deleting, a program that dies or hangs | The shell's side of the link, on a PC and on that ARM kernel |

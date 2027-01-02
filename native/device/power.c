@@ -30,6 +30,7 @@
 
 enum {
     GRACE_MS = 3000,            /* ModemManager to openflip-phone to us, with room to spare */
+    PACKET_MS = 1000,           /* a program that got a packet from Wi-Fi has nobody else to tell */
     BUSY_MS = 1000, WAIT_MAX_MS = 60000,
     BOOT_S = 120,               /* the shell may still be starting */
     HOLDS = 64, WAKES = 16
@@ -41,7 +42,7 @@ static struct wake { char who[64]; int64_t when; } wakes[WAKES];
 static unsigned wake_count;
 static sd_event_source *sleep_timer, *wake_timer, *look_timer;
 static char count[24];          /* of step 1, empty while the sources were busy */
-static unsigned failures;
+static unsigned failures, grace = GRACE_MS;
 static bool waiting, can_sleep, wake_works, going_down;
 
 static uint64_t clock_ms(clockid_t id)
@@ -232,7 +233,7 @@ static void wait_grace(struct device *d)
     read_count(d);
     if (busy && *count) failures = 0;   /* the source came to rest */
     /* One that never does must not make this a busy loop. */
-    unsigned ms = (*count ? GRACE_MS : BUSY_MS) << (failures < 3 ? 0 : failures < 9 ? failures - 2 : 6);
+    unsigned ms = (*count ? grace : BUSY_MS) << (failures < 3 ? 0 : failures < 9 ? failures - 2 : 6);
     waiting = timer_arm(d, &sleep_timer, ms < WAIT_MAX_MS ? ms : WAIT_MAX_MS, fall_asleep) >= 0;
     /* Requests that are already in the socket are heard first. */
     if (waiting) sd_event_source_set_priority(sleep_timer, SD_EVENT_PRIORITY_NORMAL + 20);
@@ -249,6 +250,7 @@ void power_check(struct device *d)
         timer_stop(sleep_timer);
         waiting = false;
         failures = 0;
+        grace = GRACE_MS;
     } else if (!waiting) wait_grace(d);
 }
 
@@ -358,6 +360,7 @@ static int fall_asleep(sd_event_source *source, uint64_t now, void *data)
     int rc = *count ? attr_write(d, "power/wakeup_count", count) : -EBUSY;
     if (rc < 0) {
         if (++failures == 8) note("sleep: wake events keep coming");
+        grace = GRACE_MS;
         wait_grace(d);
         return 0;
     }
@@ -367,6 +370,7 @@ static int fall_asleep(sd_event_source *source, uint64_t now, void *data)
     uint64_t slept = clock_ms(CLOCK_BOOTTIME) - began;
     if (rc < 0) {
         ++failures;
+        grace = GRACE_MS;
         note("sleep: %s", strerror(-rc));
     } else {
         char name[96];
@@ -374,6 +378,8 @@ static int fall_asleep(sd_event_source *source, uint64_t now, void *data)
         wake_source(d, since, name, sizeof name);
         note("slept %llu s, woken by %s", (unsigned long long)slept / 1000, name);
         state_string(d, "wake_source", name);
+        /* Somebody in the same network may send often, and mostly to no effect. */
+        grace = strstr(name, "wcn36xx_rx") ? PACKET_MS : GRACE_MS;
         battery_refresh(d);
     }
     power_check(d);

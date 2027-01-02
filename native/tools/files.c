@@ -5,6 +5,7 @@
 #include "media/play.h"
 #include "text.h"
 #include <stdio.h>
+#include <stdlib.h>
 
 #define COUNT(a) ((int)(sizeof(a) / sizeof((a)[0])))
 enum { NOTE_MS = 2500 };
@@ -182,10 +183,15 @@ static void open(int64_t now)
     if (play_now()->state == PLAY_ON) files_to_player(files_playing(), false, now);
 }
 
-static void show(const char *path)
+// A path, and after a line end the page to start with
+static void show(const char *what)
 {
+    char path[MEDIA_PATH];
+    size_t n = strcspn(what, "\n");
+    text_copy(path, n + 1 < sizeof path ? n + 1 : sizeof path, what);
     single = true;
     open_file(path, false, opened);
+    if (what[n]) files_page_turn(atoi(what + n + 1));
 }
 
 static void close(void)

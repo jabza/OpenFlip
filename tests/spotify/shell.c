@@ -47,6 +47,21 @@ static void state(void)
     printf("}\n");
 }
 
+// Each way it was since the last question, as the screen would have shown it, and a
+// "<" whenever the time jumped back.
+static char seen[64], last;
+static void look(void)
+{
+    static int64_t was;
+    int64_t at = spotify_position(monotonic());
+    size_t n = strlen(seen);
+    if (at < was - 1000 && n + 2 < sizeof seen) seen[n++] = '<';
+    was = at;
+    char now = (char)('0' + spotify_now()->state);
+    if (now != last && n + 1 < sizeof seen) seen[n] = now;
+    last = now;
+}
+
 static void obey(char *line)
 {
     char *word[5] = {0};
@@ -56,6 +71,7 @@ static void obey(char *line)
     int n = atoi(a);
 #define IS(name) !strcmp(what, name)
     if (IS("state")) state();
+    else if (IS("seen")) printf("\"%s\"\n", seen), memset(seen, 0, sizeof seen), last = 0;
     else if (IS("open")) spotify_open(n);
     else if (IS("setup")) spotify_setup_open(n);
     else if (IS("play")) {
@@ -92,6 +108,7 @@ int main(void)
         int wait = spotify_wait(&p[1], 1000, now);
         poll(p, 2, wait);
         spotify_update(monotonic());
+        look();
         if (!p[0].revents) continue;
         ssize_t n = read(0, line + size, sizeof line - 1 - size);
         if (n <= 0) return 0;
@@ -99,6 +116,7 @@ int main(void)
         for (char *end; (end = strchr(line, '\n'));) {
             *end = 0;
             obey(line);
+            look();
             size -= (size_t)(end + 1 - line);
             memmove(line, end + 1, size + 1);
         }

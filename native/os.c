@@ -83,13 +83,19 @@ static bool spotify_plays(void)
 static bool music(void) { return play_busy() || spotify_plays(); }
 
 // What began last is heard, and the button on a headset's cable is for that one.
-static bool spotify_last;
+// So is the one on the side, while it plays and for some minutes afterwards. Later
+// somebody who taps it wants to see the time, and no music.
+enum { MUSIC_TAP_MS = 5 * 60000 };
+static bool spotify_last, music_was;
+static int64_t music_at = -MUSIC_TAP_MS;
 static void music_turns(void)
 {
     static bool files_before, spotify_before;
     bool files = play_busy(), spotify = spotify_plays(), file_new = files && !files_before, spotify_new = spotify && !spotify_before;
     files_before = files;
     spotify_before = spotify;
+    if (files || spotify || music_was) music_at = last_now;
+    music_was = files || spotify;
     if (file_new || spotify_new) spotify_last = spotify_new;
     if (!files || !spotify) return;
     if (spotify_new) play_pause(true);
@@ -326,6 +332,11 @@ bool os_typing(const struct phone *s)
     return s->page == HOME || (s->page == APP && s->app[0]->typing && s->app[0]->typing());
 }
 
+bool os_bright(const struct phone *s, int64_t now)
+{
+    return s->page == APP && !s->closed && !s->locked && !os_urgent(s) && s->app[0]->bright && s->app[0]->bright(now);
+}
+
 static bool lid(struct phone *s, bool closed, int64_t now)
 {
     static const int minutes[] = { 0, 1, 5, 15 };
@@ -355,7 +366,6 @@ static void volume(enum setting which, int way, int64_t now)
     volume_of = which;
     volume_until = now + VOLUME_MS;
 }
-void os_media_volume(int way, int64_t now) { volume(SET_media_volume, way, now); }
 
 static int listed[TOOLS_MAX]; // What is in Tools, by its place for tool_at()
 
@@ -424,8 +434,9 @@ bool os_key(struct phone *s, enum handset_key key, int64_t now)
         os_torch(!ui_status.torch); // Everywhere, also while the phone is closed or locked
         return true;
     }
-    if (key == HS_MEDIA) return !s->call && !s->popup && music_button();
-    if (key == HS_SIDE) return false; // Until it is held it only lights a dark screen
+    if (key == HS_TAP && !music() && now - music_at >= MUSIC_TAP_MS) return false;
+    if (key == HS_MEDIA || key == HS_TAP) return !s->call && !s->popup && music_button();
+    if (key == HS_SIDE) return false; // It lights a dark screen. Held or let go it's another key
     bool noted = calls_note_clear();
     bool louder = key == HS_VOLUME_UP, sound = louder || key == HS_VOLUME_DOWN;
     // Outside there are only the volume keys. They silence a call, answer an alarm

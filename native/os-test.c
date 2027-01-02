@@ -418,6 +418,17 @@ static void web(void)
     CHECK(web_app_message("qp", 2, 0));
     frame(&s, "web-location", 0);   // a site asks where the phone is
     press(&s, "b", 0);
+    static const char file[] = "qd412000 application/pdf\nBoarding pass\nhttps://www.example.org/", part[] = "g180 412";
+    CHECK(web_app_message(file, sizeof file - 1, 0));
+    frame(&s, "web-file-question", 0);
+    press(&s, "o", 0);
+    CHECK(web_app_message(part, sizeof part - 1, 0) && web_intent(&s).stays);
+    frame(&s, "web-file", 0);
+    CHECK(web_app_message("g-1", 3, 0) && !web_intent(&s).stays);
+    frame(&s, "web-file-full", 0);
+    CHECK(web_app_message("g-2", 3, 0));
+    frame(&s, "web-file-failed", 0);
+    press(&s, "b5o", 0);            // It was the page itself, so that is gone. Opened again:
     CHECK(web_intent(&s).shown);
     s.closed = true;
     CHECK(web_intent(&s).open && !web_intent(&s).shown);
@@ -1289,6 +1300,7 @@ void os_test(bool frames)
     spotify_test();
     if (media_test) media_test();
     cellular_test();
+    trains_test();
     zone_hint_test();
     words_test();
     predict();

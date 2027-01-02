@@ -76,6 +76,7 @@ void ui_image(int x, int y, int w, int h, const uint16_t *rgb565);
 // the colour UI_CLEAR let the page through, in every theme.
 enum { UI_CLEAR = 0x0821 };
 void ui_tint(int w, int h, uint16_t *rgb565);
+void ui_notches(int y);              // In both edges, as where a ticket is torn
 void ui_ring(int x, int y, int w, int h);  // Around the chosen one of several pictures
 // One in the middle of the whole screen. With bars, the status bar and the softkeys
 // lie over it. Without them there is only the picture, so don't draw any keys.

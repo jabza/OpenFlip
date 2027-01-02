@@ -97,7 +97,7 @@ if [[ ! -f $out/libraries.key || $(< "$out/libraries.key") != "$key" ]]; then
     echo "$key" > "$out/libraries.key"
 fi
 "$cc" -std=c11 -D_FILE_OFFSET_BITS=64 -Wall -Wextra -Werror "${flags[@]}" -I"$out/include" -I"$here/native" \
-    "$here/native/media/"{host,check,kind,page,office,odf,rich,old,sheet,book,cells,letters,tar,film}.c "$out/libmupdf.a" "$out/libmupdf-third.a" "$out/libwebp.a" \
+    "$here/native/media/"{host,check,code,kind,page,office,odf,rich,old,sheet,book,cells,letters,tar,film}.c "$out/libmupdf.a" "$out/libmupdf-third.a" "$out/libwebp.a" \
     "$out/libav"{format,codec}.a "$out/libsw"{resample,scale}.a "$out/libavutil.a" -pthread -Wl,--gc-sections -lm -o "$out/openflip-media.new"
 if [[ " ${flags[*]} " != *" -g "* ]]; then "$("$cc" -print-prog-name=strip)" "$out/openflip-media.new"; fi
 mv "$out/openflip-media.new" "$out/openflip-media"

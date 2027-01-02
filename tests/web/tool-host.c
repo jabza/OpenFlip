@@ -23,12 +23,19 @@ static ssize_t try_send(int fd, const struct msghdr *packet, int flags)
 #include <assert.h>
 #include <stdio.h>
 
+// native/when.c has the phone's languages as well. native/trains-test.c looks at the dates.
+struct tm when_date(int number)
+{
+    (void)number;
+    return (struct tm){ .tm_year = 127, .tm_mday = 2 };
+}
+
 // A place becomes text in an address, and can't add anything else to it.
 static void addresses(void)
 {
     char url[WEB_URL_MAX];
     struct spot at = { 51.508, -0.1276, "", "" };
-    struct address_fill with = { "fr", "\"Heroes\" (album)/2", &at, &at };
+    struct address_fill with = { .language = "fr", .text = "\"Heroes\" (album)/2", .here = &at, .to = &at };
     assert(address_fill(url, sizeof url, "https://{lang}.wikipedia.org/wiki/{text}", &with));
     assert(!strcmp(url, "https://fr.wikipedia.org/wiki/%22Heroes%22%20%28album%29%2F2"));
     strcpy(at.name, "Caf\u00e9 \"A\"");
@@ -169,11 +176,12 @@ static void packet(int fd, const void *bytes, size_t n)
 static uint16_t seen[WEB_PIXELS];
 static char read_text[WEB_TEXT_MAX];
 static size_t text_size;
+static int read_file;
 static int look(int peer)
 {
     for (;;) {
         int rows = 0;
-        switch (web_receive(peer, seen, &rows, read_text, &text_size)) {
+        switch (web_receive(peer, seen, &rows, read_text, &text_size, &read_file)) {
         case WEB_PICTURE: return rows;
         case WEB_TEXT: return 0;
         case WEB_WAIT: if (recv(peer, NULL, 0, MSG_PEEK | MSG_DONTWAIT) < 0) return -1; break;
@@ -223,8 +231,12 @@ static void policies(void)
             const struct web_action *a = &profile->actions[j];
             char url[WEB_URL_MAX];
             static const struct spot from = { 51.5, -0.1, "", "2 \"High\" Street\\" }, to = { -33.9, 151.2, "Caf\u00e9 & #1", "?" };
-            const struct address_fill with = { "de", "A/B?c=d&\"e\" f", &from, &to };
+            static const struct journey there = { .from = "YRK", .to = "LDS", .who = { .adults = 4, .children = 5, .cards = 9, .card = "NEW" } };
+            const struct address_fill with = { "de", "A/B?c=d&\"e\" f", &from, &to, &there };
+            assert(!a->url == (a->ask == WEB_TICKETS) && !a->back == (a->ask != WEB_TRAIN));
+            if (!a->url) continue;
             assert(address_fill(url, sizeof url, a->url, &with) && allowed(url) && !strpbrk(url, "{}\" \\"));
+            assert(!a->back || (address_fill(url, sizeof url, a->back, &with) && allowed(url) && !strpbrk(url, "{}\" \\")));
             assert(!a->here || (profile->location && address_fill(url, sizeof url, a->here, &with) && allowed(url) && !strpbrk(url, "{}\" \\")));
             assert(!a->here || !address_fill(url, 60, a->here, &with));
             assert(!a->go || (a->start && a->ask == WEB_PLACE));
@@ -426,7 +438,7 @@ static void protocol(void)
     for (size_t i = 0; i < G_N_ELEMENTS(bad_part); ++i) {
         int rows;
         packet(fd, &bad_part[i], sizeof bad_part[i] - (i == 3));
-        assert(web_receive(peer, seen, &rows, read_text, &text_size) == WEB_ERROR && errno == EPROTO);
+        assert(web_receive(peer, seen, &rows, read_text, &text_size, &read_file) == WEB_ERROR && errno == EPROTO);
         assert(recv(peer, read_text, sizeof read_text, 0) > 0);
     }
 
@@ -436,6 +448,24 @@ static void protocol(void)
     say(fd, g_string_free(rows, FALSE));
     assert(!look(peer) && text_size > WEB_TEXT_MAX - 2 && text_size <= WEB_TEXT_MAX &&
            g_utf8_validate(read_text, (gssize)text_size, NULL));
+
+    // Text y brings an open file, and every other packet that does ends the connection. So does y alone.
+    int file = open("/dev/null", O_RDONLY | O_CLOEXEC), lowest = file;
+    assert(file >= 0);
+    say_file(fd, file);
+    assert(heard(peer, "y") && read_file > 2 && fcntl(read_file, F_GETFD) == FD_CLOEXEC && fetched < 0);
+    close(read_file);
+    assert(transmit(fd, &(struct iovec){ "p50", 3 }, 1, fd) == 1);
+    assert(web_receive(peer, seen, &(int){0}, read_text, &text_size, &read_file) == WEB_ERROR && errno == EPROTO && read_file < 0);
+    packet(fd, "y", 1);
+    assert(web_receive(peer, seen, &(int){0}, read_text, &text_size, &read_file) == WEB_ERROR && errno == EPROTO && read_file < 0);
+    assert((file = open("/dev/null", O_RDONLY | O_CLOEXEC)) == lowest);       // Nothing stayed open
+    close(file);
+
+    // A file needs its size twice and 32 MB, and a site may say any size.
+    guint64 mb = 1 << 20;
+    assert(file_fits(53 * mb, 10 * mb) && !file_fits(52 * mb, 10 * mb) && file_fits(33 * mb, 0) && !file_fits(mb, 0));
+    assert(!file_fits(500 * mb, INT64_MAX) && !file_fits(500 * mb, (guint64)1 << 63) && !file_fits(500 * mb, UINT64_MAX));
 
     close(peer);
     assert(!receive(fd, &key, 1));

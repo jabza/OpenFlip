@@ -18,6 +18,12 @@ ExecStart=/bin/sh /usr/libexec/openflip/radio.sh modem-start
 ExecStopPost=/bin/sh /usr/libexec/openflip/radio.sh modem-stop
 TimeoutStartSec=90
 TimeoutStopSec=30
+# Without it there is neither sound nor calls. So after a start that failed it
+# tries again, first after five seconds and in the end every ten minutes.
+Restart=on-failure
+RestartSec=5
+RestartSteps=5
+RestartMaxDelaySec=10min
 
 [Install]
 WantedBy=multi-user.target

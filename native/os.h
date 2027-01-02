@@ -71,7 +71,6 @@ struct running { enum ui_icon icon; char text[200]; bool awake; };
 bool os_awake(void);                       // Something goes on, and the phone must not fall asleep
 bool os_noted(void);                       // a banner or the volume lies over the screen
 void os_torch(bool on);                    // Also ui_status.torch
-void os_media_volume(int way, int64_t now); // Louder or softer, and shows it
 int64_t os_now(void);                      // The time of the last key or draw
 // What the owner confirmed in Settings or the power question. The shell acts.
 enum os_power { OS_STAY_ON, OS_POWER_OFF, OS_RESTART, OS_ERASE };
@@ -97,6 +96,7 @@ void os_wake(struct phone *s);    // Locks if there is a PIN. Call once after th
 void os_hang_up(struct phone *s);
 void os_leave_apps(struct phone *s);
 bool os_typing(const struct phone *s); // Report a held digit as HS_HOLD_n
+bool os_bright(const struct phone *s, int64_t now); // An app wants full light
 
 // Draws into ui_frame(). The Matrix moves only on Home and on the cover.
 void os_draw(const struct phone *s, int64_t now);
