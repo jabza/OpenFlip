@@ -2232,7 +2232,7 @@ msgstr "Abriendo"
 msgid "Opening %s"
 msgstr "Abriendo %s"
 
-#: os.c ui.c
+#: networks.c os.c
 msgid "Opening camera"
 msgstr "Abriendo la cámara"
 
@@ -2895,6 +2895,10 @@ msgstr "PIN de la SIM"
 #: zones.h
 msgid "Singapore"
 msgstr "Singapur"
+
+#: settings-ui.c
+msgid "Site layouts"
+msgstr "Diseño web"
 
 #: web/app.c
 msgid "Site not found"

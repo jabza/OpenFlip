@@ -16,7 +16,6 @@
 #include <sys/socket.h>
 #include <sys/stat.h>
 #include <sys/syscall.h>
-#include <sys/utsname.h>
 #include <unistd.h>
 
 #include "blocker.h"
@@ -29,16 +28,18 @@
 #include "tool.h"
 #include "web-tools.h"
 
-enum { ID_LIMIT = 32, COMMAND_MAX = 4096, FRAME_SIZE = WEB_PIXELS * sizeof(uint16_t) };
+enum { COMMAND_MAX = 4096, FRAME_SIZE = WEB_PIXELS * sizeof(uint16_t) };
 static const struct web_tool browser = { .id = "browser", .url = "about:blank", .sites = browser_sites, .site_count = G_N_ELEMENTS(browser_sites) };
 static const struct web_tool offline = { .id = "offline" };
 // A copy of one page for test images without a network. It has no address.
 static const struct web_tool saved = { .id = "saved", .url = "about:blank" };
 static const struct web_tool *profile;
+// What the shell said about the phone and its owner, "" if nothing.
+static struct { char zone[40], language[3]; bool plain; } phone;
 
 static const struct web_tool *lookup(const uint8_t *packet, size_t length)
 {
-    if (!length || length > ID_LIMIT) return NULL;
+    if (!length) return NULL;
     if (length == strlen(browser.id) && !memcmp(packet, browser.id, length))
         return &browser;
     if (length == strlen(offline.id) && !memcmp(packet, offline.id, length))
@@ -48,6 +49,33 @@ static const struct web_tool *lookup(const uint8_t *packet, size_t length)
         if (strlen(web_tools[i].id) == length && !memcmp(packet, web_tools[i].id, length))
             return &web_tools[i];
     return NULL;
+}
+
+// The first packet: see link.h.
+static const struct web_tool *greet(const char *hello)
+{
+    g_auto(GStrv) lines = g_strsplit(hello, "\n", -1);
+    memset(&phone, 0, sizeof phone);
+    for (char **line = lines; *line && *++line;) {
+        const char *is = *line + 1;
+        if (**line == 'z' && *is && strlen(is) < sizeof phone.zone &&
+            !is[strspn(is, G_CSET_A_2_Z G_CSET_a_2_z G_CSET_DIGITS "_+-/")]) strcpy(phone.zone, is);
+        else if (**line == 'l' && strlen(is) == 2 && !is[strspn(is, G_CSET_a_2_z)]) strcpy(phone.language, is);
+        else if (!strcmp(*line, "p")) phone.plain = true;
+        else return NULL;
+    }
+    return *lines ? lookup((const uint8_t *)*lines, strlen(*lines)) : NULL;
+}
+
+// What pages are told the owner reads, best first. English alone would be the American
+// one to most sites, with its dates and miles.
+static void languages(const char *out[static 3], const char *code, const char *zone)
+{
+    bool english = !*code || !strcmp(code, "en");
+    bool states = g_str_has_prefix(zone, "America/") || !strcmp(zone, "Pacific/Honolulu");
+    out[0] = english ? states ? "en-US" : "en-GB" : code;
+    out[1] = "en";
+    out[2] = NULL;
 }
 
 // These are canonical WebKit document URLs. Match the entire authority,
@@ -147,9 +175,11 @@ static const struct web_tool *handshake(int fd)
     struct pollfd p = { .fd = fd, .events = POLLIN };
     if (poll(&p, 1, 5000) != 1 || !(p.revents & POLLIN) ||
         (p.revents & (POLLERR | POLLHUP | POLLNVAL))) return NULL;
-    uint8_t id[ID_LIMIT];
-    ssize_t n = receive(fd, id, sizeof id);
-    return n > 0 ? lookup(id, (size_t)n) : NULL;
+    char hello[WEB_HELLO_MAX];
+    ssize_t n = receive(fd, (uint8_t *)hello, sizeof hello - 1);
+    if (n <= 0 || memchr(hello, 0, (size_t)n)) return NULL;
+    hello[n] = 0;
+    return greet(hello);
 }
 
 // A hidden page may stay if the rest of the phone has enough memory without it.
@@ -279,18 +309,6 @@ static void say(int fd, char *text)
     flush(fd);
 }
 
-// WebKit calls every phone "like Android 4.4", and Google turns that one away
-// as too old. Say what this is instead: a phone with Linux and WebKit.
-static char *agent_for(const char *webkit, const char *machine)
-{
-    const char *engine = strstr(webkit, ") ");
-    if (!engine) return NULL;
-    g_autoptr(GString) agent = g_string_new(engine + 2);
-    g_string_replace(agent, " Mobile ", " ", 0);
-    g_string_replace(agent, " Safari/", " Mobile Safari/", 1);
-    return g_strdup_printf("Mozilla/5.0 (Linux; %s) %s", machine, agent->str);
-}
-
 #ifndef OPENFLIP_TOOL_HOST_TEST
 #include "keypad.h"
 #include <systemd/sd-daemon.h>
@@ -389,9 +407,20 @@ static void blocker_open(WebKitWebContext *context, const char *data_dir)
     g_signal_connect(context, "initialize-web-process-extensions", G_CALLBACK(blocker_start), NULL);
 }
 
+// The name of the page's site if the lists count there, and how long its .com is.
+static char *listed_site(const char *uri, size_t *ending)
+{
+    g_autoptr(GUri) parsed = blocker.sites && uri ? g_uri_parse(uri, SOUP_HTTP_URI_FLAGS, NULL) : NULL;
+    const char *host = parsed ? g_uri_get_host(parsed) : NULL, *base = host ? soup_tld_get_base_domain(host, NULL) : NULL;
+    const char *dot = base && blocks(base) ? strchr(base, '.') : NULL;
+    *ending = dot ? strlen(dot) : 0;
+    return g_strdup(dot ? host : "");
+}
+
 static void hide_collect(const char *selector, void *data)
 {
     GHashTable **rules = data;      // what to hide, and what not
+    if (*selector == '=') return;   // see answer_ahead()
     bool not = *selector == '-';
     g_hash_table_add(rules[not], (char *)selector + not);
 }
@@ -399,18 +428,17 @@ static void hide_collect(const char *selector, void *data)
 // What the lists hide on this one site, such as the box that an ad leaves empty.
 static void hide_ads(const char *uri)
 {
-    g_autoptr(GUri) parsed = blocker.sites && uri ? g_uri_parse(uri, SOUP_HTTP_URI_FLAGS, NULL) : NULL;
-    const char *host = parsed ? g_uri_get_host(parsed) : NULL, *base = host ? soup_tld_get_base_domain(host, NULL) : NULL;
-    const char *site = base && blocks(base) ? host : "";
+    size_t ending;
+    g_autofree char *site = listed_site(uri, &ending);
     if (!blocker.sites || !g_strcmp0(site, blocker.site)) return;
     WebKitUserContentManager *content = webkit_web_view_get_user_content_manager(web);
     g_free(blocker.site);
     blocker.site = g_strdup(site);
     if (blocker.sheet) webkit_user_content_manager_remove_style_sheet(content, blocker.sheet);
     g_clear_pointer(&blocker.sheet, webkit_user_style_sheet_unref);
-    if (!*site || !strchr(base, '.')) return;
+    if (!*site) return;
     GHashTable *rules[] = { g_hash_table_new(g_str_hash, g_str_equal), g_hash_table_new(g_str_hash, g_str_equal) };
-    blocklist_hides(&blocker.list, site, strlen(strchr(base, '.')), hide_collect, rules);
+    blocklist_hides(&blocker.list, site, ending, hide_collect, rules);
     g_autoptr(GString) css = g_string_new(NULL);
     GHashTableIter all;
     const char *selector;
@@ -447,6 +475,38 @@ static void clean_youtube(void)
 }
 
 #define WORLD "openflip"        // where the host's own scripts run, out of the page's sight
+
+static void answer_collect(const char *text, void *data)
+{
+    if (*text == '=') g_string_append_printf(data, "%s,", text + 1);
+}
+
+// Many sites don't even ask if they find what their own "no" leaves behind, a cookie or an entry in the page's
+// storage. The lists know it for some of them. What is there already stays as it is.
+static void answer_ahead(const char *uri)
+{
+    static char *last;
+    static WebKitUserScript *script;
+    WebKitUserContentManager *content = webkit_web_view_get_user_content_manager(web);
+    size_t ending;
+    g_autofree char *site = listed_site(uri, &ending);
+    if (!g_strcmp0(site, last)) return;
+    g_free(last);
+    last = g_strdup(site);
+    if (script) webkit_user_content_manager_remove_script(content, script);
+    g_clear_pointer(&script, webkit_user_script_unref);
+    g_autoptr(GString) answers = g_string_new(NULL);
+    if (*site) blocklist_hides(&blocker.list, site, ending, answer_collect, answers);
+    if (!answers->len) return;
+    g_autofree char *code = g_strdup_printf(
+        "for (const [kind, name, value] of [%s]) try {"
+        " if (kind === 'l') localStorage.getItem(name) ?? localStorage.setItem(name, value);"
+        " else if (!document.cookie.split('; ').some(c => c.startsWith(name + '='))) document.cookie = `${name}=${value};path=/;max-age=31536000`;"
+        " } catch {}", answers->str);
+    script = webkit_user_script_new_for_world(code, WEBKIT_USER_CONTENT_INJECT_TOP_FRAME,
+                                              WEBKIT_USER_SCRIPT_INJECT_AT_DOCUMENT_START, WORLD, NULL, NULL);
+    webkit_user_content_manager_add_script(content, script);
+}
 
 // Says no to cookies, on the same sites. Called before a page begins, because
 // a script can't join one that has.
@@ -779,12 +839,21 @@ static void film_full(GObject *view, GAsyncResult *result, gpointer data)
     if (!value || !jsc_value_is_boolean(value) || !jsc_value_to_boolean(value)) tell(g_strdup("f1"));
 }
 
+static bool code_open;      // a QR code of the page fills the screen: see code.js
+static void code_gone(void)
+{
+    if (code_open) tell(g_strdup("f0"));
+    code_open = false;
+}
+
 static bool perform(const char *word)
 {
     if (!strcmp(word, "back")) webkit_web_view_go_back(web);
     else if (!strcmp(word, "forward")) webkit_web_view_go_forward(web);
     else if (!strcmp(word, "reload")) webkit_web_view_reload(web);
     else if (!strcmp(word, "stop")) webkit_web_view_stop_loading(web);
+    else if (!strcmp(word, "window") && code_open)
+        webkit_web_view_evaluate_javascript(web, "openflipCode.close()", -1, WORLD, NULL, NULL, NULL, NULL);
     else if (!strcmp(word, "window")) wpe_toplevel_unfullscreen(wpe_view_get_toplevel(surface()));
     else if (!strcmp(word, "film"))
         webkit_web_view_call_async_javascript_function(web, "return openflipFilm.full()", -1, NULL, WORLD, NULL, NULL, film_full, NULL);
@@ -1090,6 +1159,24 @@ static void site_says(WebKitUserContentManager *content, JSCValue *value, gpoint
     else if (page_lacks) ahead_useless();
 }
 
+// Some sites take only a real press on their "no". consent.js found the button, and says where.
+static void consent_press(WebKitUserContentManager *content, JSCValue *value, gpointer unused)
+{
+    (void)content; (void)unused;
+    if (hidden || ahead.quiet || !jsc_value_is_array(value)) return;
+    g_autoptr(JSCValue) x = jsc_value_object_get_property_at_index(value, 0), y = jsc_value_object_get_property_at_index(value, 1);
+    double zoom = webkit_web_view_get_zoom_level(web);
+    web_keypad_tap(surface(), jsc_value_to_double(x) * zoom, jsc_value_to_double(y) * zoom, milliseconds());
+}
+
+// A QR code of the page fills the screen, or no longer does.
+static void code_says(WebKitUserContentManager *content, JSCValue *value, gpointer unused)
+{
+    (void)content; (void)unused;
+    code_open = jsc_value_to_boolean(value);
+    tell(g_strdup(code_open ? "f1" : "f0"));
+}
+
 static void add_focus(WebKitWebView *view)
 {
     // Many sites hide where the focus is. Without a pointer that is all there
@@ -1102,6 +1189,14 @@ static void add_focus(WebKitWebView *view)
         WEBKIT_USER_SCRIPT_INJECT_AT_DOCUMENT_START, WORLD, NULL, NULL);
     g_signal_connect(content, "script-message-received::site", G_CALLBACK(site_says), NULL);
     webkit_user_content_manager_register_script_message_handler(content, "site", WORLD);
+    WebKitUserScript *code = webkit_user_script_new_for_world(web_code_script, WEBKIT_USER_CONTENT_INJECT_TOP_FRAME,
+        WEBKIT_USER_SCRIPT_INJECT_AT_DOCUMENT_END, WORLD, NULL, NULL);
+    g_signal_connect(content, "script-message-received::code", G_CALLBACK(code_says), NULL);
+    webkit_user_content_manager_register_script_message_handler(content, "code", WORLD);
+    webkit_user_content_manager_add_script(content, code);
+    webkit_user_script_unref(code);
+    g_signal_connect(content, "script-message-received::press", G_CALLBACK(consent_press), NULL);
+    webkit_user_content_manager_register_script_message_handler(content, "press", WORLD);
     webkit_user_content_manager_add_style_sheet(content, sheet);
     webkit_user_content_manager_add_script(content, script);
     webkit_user_style_sheet_unref(sheet);
@@ -1143,12 +1238,13 @@ static void add_youtube_script(WebKitWebView *view)
 }
 
 // A page can't see or change its style. Its script is part of it, as if the site had sent it.
+// The owner can turn the styles off. A tool keeps its scripts then, as its screens need them.
 static void fit_sites(WebKitWebView *view)
 {
     WebKitUserContentManager *content = webkit_web_view_get_user_content_manager(view);
     for (int i = 0; i < profile->site_count; ++i) {
         const struct web_site *site = profile->sites + i;
-        if (site->style) {
+        if (site->style && !phone.plain) {
             WebKitUserStyleSheet *sheet = webkit_user_style_sheet_new(site->style, WEBKIT_USER_CONTENT_INJECT_TOP_FRAME,
                                                                       WEBKIT_USER_STYLE_LEVEL_USER, site->pages, NULL);
             webkit_user_content_manager_add_style_sheet(content, sheet);
@@ -1513,6 +1609,7 @@ static gboolean decide(WebKitWebView *view, WebKitPolicyDecision *decision,
         if (top && !allowed(uri)) offer(uri);
         else if (top && !readable) problem('k', NULL);
         else if (top) {
+            answer_ahead(uri);
             decline_cookies(uri);
             checks(webkit_response_policy_decision_get_response(response));
         }
@@ -1575,6 +1672,7 @@ static void loaded(WebKitWebView *view, WebKitLoadEvent event, gpointer data)
         if (ahead_checked()) return;
         hide_ads(uri);
         film_end();
+        code_gone();
         if (!first) g_set_object(&first, webkit_back_forward_list_get_current_item(webkit_web_view_get_back_forward_list(view)));
         tell_page();
     } else if (event == WEBKIT_LOAD_FINISHED) {
@@ -1787,7 +1885,11 @@ static WebKitWebContext *new_context(void)
     webkit_memory_pressure_settings_set_conservative_threshold(memory, 0.5);
     webkit_memory_pressure_settings_set_kill_threshold(memory, 10);
     webkit_memory_pressure_settings_set_poll_interval(memory, 10);
-    WebKitWebContext *context = g_object_new(WEBKIT_TYPE_WEB_CONTEXT, "memory-pressure-settings", memory, NULL);
+    WebKitWebContext *context = g_object_new(WEBKIT_TYPE_WEB_CONTEXT, "memory-pressure-settings", memory,
+                                             "time-zone-override", *phone.zone ? phone.zone : NULL, NULL);
+    const char *reads[3];
+    languages(reads, phone.language, phone.zone);
+    webkit_web_context_set_preferred_languages(context, reads);
     webkit_web_context_set_cache_model(context, WEBKIT_CACHE_MODEL_DOCUMENT_BROWSER);
     places = webkit_web_context_get_geolocation_manager(context);
     g_signal_connect(places, "start", G_CALLBACK(place_wanted), NULL);
@@ -1868,16 +1970,6 @@ static void choose_features(WebKitSettings *settings)
     webkit_feature_list_unref(all);
 }
 
-static void identify(WebKitSettings *settings)
-{
-    struct utsname name;
-    if (uname(&name)) return;
-    g_autofree char *agent = agent_for(webkit_settings_get_user_agent(settings), name.machine);
-    if (!agent) return;
-    webkit_settings_set_user_agent(settings, agent);
-    // WebKit's own list of sites would go before this.
-}
-
 int main(int argc, char **argv)
 {
     (void)argv;
@@ -1917,7 +2009,6 @@ int main(int argc, char **argv)
     webkit_settings_set_media_playback_requires_user_gesture(settings, TRUE);
     webkit_settings_set_media_playback_allows_inline(settings, TRUE);
 #endif
-    identify(settings);
     webkit_settings_set_enable_tabs_to_links(settings, TRUE);
     webkit_settings_set_javascript_can_open_windows_automatically(settings, FALSE);
     webkit_settings_set_javascript_can_access_clipboard(settings, FALSE);

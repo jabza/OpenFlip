@@ -78,13 +78,15 @@ Nothing here answers the check for you or hides from it.
 
 ## A page that fits
 
-[sites](../native/web/sites) has a style, a script or both for a site, in files with the site's name: `m.uber.com.css` is for that host and `wikipedia.org.css` for every host that ends in it. They go to the tools that list the site. Browser takes the styles of Wikipedia and of its own search, and no script ([web-tools-header.py](../scripts/web-tools-header.py) has the list). A script runs in the page itself, before the page's own. It has to leave the page as it was if it doesn't find what it looks for, because sites change.
+[sites](../native/web/sites) has a style, a script or both for a site, in files with the site's name: `m.uber.com.css` is for that host and `wikipedia.org.css` for every host that ends in it. They go to the tools that list the site. Browser takes every style too, so a site looks the same there as in its tool. What only makes sense next to the phone's own screens is in a file of its own, such as `m.youtube.com.tool.css`, and stays with the tool: YouTube's search is left out there, but Browser needs it. Browser gets no script. **Site layouts** in Settings, Display turns all the styles off. An open page then loads again the way the site made it, and the tools keep their scripts.
+
+A script runs in the page itself, before the page's own. It has to leave the page as it was if it doesn't find what it looks for, because sites change.
 
 | Page | What is different |
 | --- | --- |
 | [Rides](../native/web/sites/m.uber.com.css) | No map, and [no code for it](../native/web/sites/m.uber.com.js). Four rides fit on the screen, where one or two did. The highlight starts on the ride that Uber suggests. Once you choose one, it goes to the button that asks for it. A second OK within 0.8 seconds does nothing there, so nobody orders a ride by pressing twice. |
 | [Signing in](../native/web/sites/auth.uber.com.css) | The form and its button fit on one screen. |
-
+| [Maps](../native/web/sites/www.openstreetmap.org.css) | The list of places above the map, and a way with its next steps. On the map, buttons to zoom, for the kind of map, for what its colours mean and for where the phone is. [In the tool](../native/web/sites/www.openstreetmap.org.tool.css) the phone has the search and the zoom, so the bar at the top and the other buttons go. |
 | [YouTube](../native/web/sites/m.youtube.com.css) | See below. |
 | [Wikipedia](../native/web/sites/wikipedia.org.css), [Browser's search](../native/web/sites/html.duckduckgo.com.css) | See [reading](#reading). |
 
@@ -97,6 +99,8 @@ A script of a site can also say what comes after a tap, or where the highlight s
 YouTube's page for phones shows one result and a bit on this screen, and under a film its buttons and comments. Here five results fit, each with a small picture, its title, whose it is and how old. A film stands at the top, and below it are its title and what to see next. OK on the title shows what the maker wrote, and hides it again. Shorts, comments, chapters, the films that lie over the end of another, and YouTube's own bars are left out. With an account there are also Subscribe and the menu with Save and Like.
 
 YouTube sends each list and each film as one answer, and its own script draws everything in there. So [the script](../native/web/sites/m.youtube.com.js) takes out what isn't shown before YouTube's sees it, rather than hide it afterwards. The pictures of the rows are the smallest that YouTube has. On a PC the browser took 229 MiB at its peak for a search and a film, where Browser took 297 with the same pages.
+
+In Browser the rows are as small, and what YouTube sends stays. Its two bars took a quarter of the screen all the time. They are at the top of the page now and scroll away with it.
 
 The start page opens while you still type, and YouTube then goes on to the results without loading again. On a PC they were there 1.5 seconds after OK.
 
@@ -152,13 +156,22 @@ Wikipedia and Browser's search have a style for this screen. An article shows no
 
 ## What a site learns about the phone
 
-WebKit calls itself `like Android 4.4` on small screens and a Linux PC elsewhere. Google turns the first away as too old, and YouTube sends its large desktop page to the second. OpenFlip says what it is: `Mozilla/5.0 (Linux; armv7l) AppleWebKit/… Version/60.5 Mobile Safari/605.1.15`. `CHASSIS=handset` in [machine-info](../board/armv7/overlay/etc/machine-info) tells WebKit that it runs on a phone.
+A site sees what any WebKit on a Linux phone shows it, and nothing that is only OpenFlip's:
+
+| What | What it says |
+| --- | --- |
+| The browser's name | WebKit's own for a phone, unchanged: `Mozilla/5.0 (Linux; like Android 4.4) AppleWebKit/605.1.15 (KHTML, like Gecko) Version/60.5 Mobile Safari/605.1.15`. `CHASSIS=handset` in [machine-info](../board/armv7/overlay/etc/machine-info) tells WebKit that it runs on a phone. WebKit uses another name for a few sites that it knows to turn this one away, as it does everywhere. |
+| The language | The one in Settings, and English after it. English is `en-GB`, or `en-US` if the clock shows an American city. |
+| The time zone | The city of the clock, as `Europe/London`. So times on a page are those of the phone. |
+| The screen | 320 x 427, which is this screen in a page's own pixels. |
+
+For a while the host sent a name of its own with `armv7l` in it, and we know of no other browser that does. With WebKit's name for a PC, YouTube and Bing send their large pages, and Facebook and PayPal an error. That was 50 addresses, each asked once with all three names from a PC in January 2027. Google's search and sign-in page opened with the phone's name. The time zone was always UTC before, the language American English, and the screen 240 x 292 although the page itself is 320 wide.
 
 The host doesn't work around a site that asks for a captcha or refuses to sign in.
 
 ## What they say to each other
 
-[link.h](../native/web/link.h) describes every message. One packet on the sequential-packet socket is one message. The first is the tool's ID. After that the shell sends keys and short commands, such as an address or typed text. The host sends pictures of the page as RGB565, 240 × 292, 240 × 260 above a bar or 240 × 320 in full screen, and short texts: the address, the progress, the field in use, a question or an error.
+[link.h](../native/web/link.h) describes every message. One packet on the sequential-packet socket is one message. The first is the tool's ID, with the phone's time zone, the language and whether sites keep their own layout. After that the shell sends keys and short commands, such as an address or typed text. The host sends pictures of the page as RGB565, 240 × 292, 240 × 260 above a bar or 240 × 320 in full screen, and short texts: the address, the progress, the field in use, a question or an error.
 
 Neither side trusts the other. The host checks each address against the tool again, and ends the session after a message that it doesn't know. The shell ignores pictures of any other size and text that is too long. The shell checks at most one frame that waits, so a busy page can't pile them up.
 
@@ -209,13 +222,29 @@ YouTube names a film and its ads in one answer from one server. [A few lines of 
 
 The lists come from Debian's package, pinned in the script, and get newer when the pin does.
 
+A site may ask a firm such as DataDome or Sift whether a robot or a thief is at the other end. EasyPrivacy counts those as trackers, and a browser that leaves them out gets no answer to the site. Then the site refuses the sign-in or the payment. So they are the one exception that we make to the lists.
+
 ### Cookies
 
-A site that asks about cookies gets a no. [consent.js](../native/web/consent.js) runs beside each page and presses "Reject all", or whatever the site calls it, in the phone's eight languages. Where the no is only in the settings, it opens them, turns everything off and saves. A line that only wants an OK is hidden. The boxes of the services that most sites use stay out of sight until that is done, for 8 seconds at most.
+Most questions about cookies never appear. The blocker's table also holds two public lists against them, the EasyList Cookie List and uBlock's own. They leave out the script that would ask, or hide its box. For 2,000 sites they also know what the site's own "no" leaves behind, a cookie or an entry in its storage. The host puts that there before the page starts, so the site has its answer already. Only a clear no counts: what says yes, pretends a subscription or can't be read stays out. The lists aren't in Debian's package, so [a shortened copy](../native/web/cookie-notices.txt) is kept here. [cookie-notices.py](../scripts/cookie-notices.py) renews it.
 
-It never presses a yes, and nothing that costs money. So "accept or subscribe", as some newspapers ask, stays for the owner. It also leaves alone what only looks alike, such as a call to decline or terms to agree to. [The test](../tests/web/consent.cjs) has an example of each. A few sites take only a real press, such as nu.nl, and keep their box too.
+A site that still asks gets a no. [consent.js](../native/web/consent.js) runs beside each page and presses "Reject all", or whatever the site calls it, in the phone's eight languages. It finds the box by its name or by its place over the page. Where the no is only in the settings, it opens them, turns everything off and saves. A line that only wants an OK is hidden. If the button ignores a script, the host presses it once the way OK does. The boxes of the services that most sites use stay out of sight until that is done, for 8 seconds at most.
+
+It never presses a yes, and nothing that costs money. So "accept or subscribe", as some newspapers ask, stays for the owner. It also leaves alone what only looks alike, such as a call to decline or terms to agree to. [The test](../tests/web/consent.cjs) has an example of each.
+
+Of 131 sites that are common in Britain and its neighbours, 70 let a PC of ours in on 2 January 2027, seen as 320 pixels wide. Before these lists, the script had to press a button on 34 of them, three times a wrong one, and four more kept their question. Now it presses on six, and only the newspapers' "accept or pay" stays. This was Chromium with our script and table, and eight of the sites in our own browser on a PC.
 
 **Block ads** switches this as well. The answer is one of the site's cookies, and goes with **Clear**.
+
+## QR codes
+
+A QR code on a page fills the screen once it comes into view, 240 dots wide, because a reader can't make out a small one. So does an Aztec code, as on train tickets. [code.js](../native/web/code.js) reads its dots and draws them anew, dark on white with a margin, so it has hard edges whatever the site did to it. If the site changes the code, the large one follows. If the site takes it away, as after a sign-in, the page comes back.
+
+Back, OK or an arrow gives the page back, and the code doesn't jump up again on that page. It is then a stop for the arrows, and OK on it makes it large again. The screen stays on meanwhile, as with a film in full screen. A film that fills the screen keeps it, and a code found meanwhile waits.
+
+Looking for codes doesn't hold up the keys. A thousand pixels of each picture are enough to pass over most photos, and there is a pause after every picture.
+
+A picture from another server can't be read. It is enlarged as it is, if its name says that it is a code. Codes made of table cells, codes inside frames and barcodes with lines stay as the site shows them.
 
 ## Where the phone is
 

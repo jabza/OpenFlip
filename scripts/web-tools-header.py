@@ -14,7 +14,9 @@ Zoom is the percentage at which the site's layout for phones fits 240 pixels. Or
 without wildcards, and IDs never change.
 
 What fits a site to the phone is in native/web/sites, in files with its name: m.uber.com.css for that host,
-and wikipedia.org.css for all that end in it. A script runs in the page itself, before its own."""
+and wikipedia.org.css for all that end in it. Browser takes each of these styles too. What only makes sense next
+to the tool's own screens, such as leaving out the site's search, is in m.youtube.com.tool.css, and Browser
+doesn't have it. A script runs in the page itself, before its own, and is for the tool alone."""
 import json
 from pathlib import Path
 import re
@@ -85,25 +87,35 @@ def code(path):
     return "\n".join(line for line in lines if line and not line.startswith("//"))
 
 
+def part(site, kind):
+    path = SITES / (site + kind)
+    return {".css": style, ".js": code}[path.suffix](path) if path.exists() else ""
+
+
+def fitted():
+    """The sites in native/web/sites, without the end that says what each file is."""
+    sites = {re.sub(r"(\.tool)?\.css$|\.js$", "", path.name) for path in SITES.iterdir()}
+    if wrong := [site for site in sites if not re.fullmatch(r"(?:[a-z0-9-]+\.)+[a-z]+", site)]:
+        raise ValueError(f"Not the name of a site: {wrong}")
+    return sorted(sites)
+
+
 def fits(origins):
     """What native/web/sites has for these: {site: (its origins, style, script)}"""
     result = {}
-    for path in sorted(SITES.iterdir()):
-        its = [o for o in origins if o == "https://" + path.stem or o.endswith("." + path.stem)]
+    for site in fitted():
+        its = [o for o in origins if o == "https://" + site or o.endswith("." + site)]
         if its:
-            row = result.setdefault(path.stem, [its, "NULL", "NULL"])
-            row[1 + [".css", ".js"].index(path.suffix)] = json.dumps({".css": style, ".js": code}[path.suffix](path))
+            css, js = " ".join(filter(None, (part(site, ".css"), part(site, ".tool.css")))), part(site, ".js")
+            result[site] = its, *(json.dumps(text) if text else "NULL" for text in (css, js))
     return result
 
 
-# Styles that Browser takes along: its own search, and a site that a search often leads to. A style can only hide and
-# move things. Browser gets no script, as that runs in the page.
-BROWSER = {"html.duckduckgo.com": "https://html.duckduckgo.com/*", "wikipedia.org": "https://*.wikipedia.org/*"}
-
-
+# Browser takes every style along, for the same pages. A style can only hide and move things. Browser gets no script,
+# as that runs in the page.
 def browser_sites():
-    rows = ("    { .pages = (const char *const[]){" + literal(pages) + ", NULL},\n"
-            f"      .style = {json.dumps(style(SITES / (site + '.css')))} }}," for site, pages in BROWSER.items())
+    rows = ("    { .pages = (const char *const[]){" + literal(f"https://*.{site}/*") + ", NULL},\n"
+            f"      .style = {json.dumps(part(site, '.css'))} }}," for site in fitted() if part(site, ".css"))
     return "\n".join(["static const struct web_site browser_sites[] __attribute__((unused)) = {", *rows, "};"])
 
 
@@ -179,6 +191,6 @@ if __name__ == "__main__":
     tools = json.loads((ROOT / "native/web/tools.json").read_text(encoding="utf-8"))
     print(compile_registry(tools, icon_names()))
     print(browser_sites())
-    for name in ("focus", "youtube", "youtube-ads", "film", "consent", "ahead"):
+    for name in ("focus", "youtube", "youtube-ads", "film", "code", "consent", "ahead"):
         print(script(name))
     print(f"static const char web_consent_style[] __attribute__((unused)) = {json.dumps(consent_style())};")

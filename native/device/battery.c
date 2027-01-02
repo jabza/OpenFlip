@@ -19,7 +19,9 @@ enum {
     FLOOR_UV = 3300000,                 /* 0.1 V below the cell's design minimum */
     FLOOR_CLEAR_UV = 3400000,
     SANE_MIN_UV = 2500000, SANE_MAX_UV = 5000000,
-    CONFIRM_MS = 60000, WARN_MS = 30000
+    CONFIRM_MS = 60000, WARN_MS = 30000,
+    WORST_S = 360,                      /* one percent in six minutes is more than sleep ever took */
+    OFTEN_S = 1800, SELDOM_S = 10800
 };
 
 struct reading { bool battery, cable_known, cable; int percent, microvolts, deci_c; char status[16], level[16], health[16]; };
@@ -155,6 +157,18 @@ void battery_refresh(struct device *d)
     state_int(d, "battery_low", latch(d, "battery_low", LOW, powered));
     state_int(d, "battery_critical", latch(d, "battery_critical", CRITICAL, powered));
     state_int(d, "battery_empty", r.battery ? empty_since != 0 : DEVICE_UNKNOWN);
+}
+
+/* Nobody watches the battery of a phone asleep. Without a look now and then it
+ * would run down to where the PMIC cuts the power, with no warning before. */
+unsigned battery_next_look(void)
+{
+    if (shown == DEVICE_UNKNOWN && microvolts == DEVICE_UNKNOWN) return 0;
+    if (drained_since) return 2 * CONFIRM_MS / 1000;
+    if (shown == DEVICE_UNKNOWN) return OFTEN_S;
+    if (shown <= CRITICAL) return OFTEN_S / 3;
+    unsigned spare = shown > LOW ? (unsigned)(shown - LOW) * WORST_S : 0;
+    return spare < OFTEN_S ? OFTEN_S : spare < SELDOM_S ? spare : SELDOM_S;
 }
 
 int battery_start(struct device *d)

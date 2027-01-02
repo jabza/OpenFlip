@@ -1,0 +1,62 @@
+From: OpenFlip <openflip@localhost>
+Subject: [PATCH] ASoC: qdsp6: q6asm-dai: take the buffers from memory of their own
+
+The sound card appears when the modem's processor starts, and takes 512 KiB in
+one piece for each of its three streams. With a web page open the phone had no
+such piece left ("can't create pcm MultiMedia1 :-12"), and stayed without any
+sound until the modem's next start.
+
+Use the device's reserved memory, if the device tree gives it some. A buffer of
+512 KiB is 2.7 seconds of sound. 128 KiB, 0.7 seconds, do for every program
+here, and let all three fit into 512 KiB.
+
+The compressed stream of MultiMedia4 wants 8 MiB and gets none of this. Nothing
+on the phone uses it.
+Source: OpenFlip. Licence: GPL-2.0, as the file it changes.
+---
+diff --git a/sound/soc/qcom/qdsp6/q6asm-dai.c b/sound/soc/qcom/qdsp6/q6asm-dai.c
+--- a/sound/soc/qcom/qdsp6/q6asm-dai.c
++++ b/sound/soc/qcom/qdsp6/q6asm-dai.c
+@@ -7,6 +7,7 @@
+ #include <linux/err.h>
+ #include <linux/module.h>
+ #include <linux/of.h>
++#include <linux/of_reserved_mem.h>
+ #include <linux/platform_device.h>
+ #include <linux/slab.h>
+ #include <sound/soc.h>
+@@ -26,7 +27,7 @@
+ 
+ #define PLAYBACK_MIN_NUM_PERIODS    2
+ #define PLAYBACK_MAX_NUM_PERIODS   8
+-#define PLAYBACK_MAX_PERIOD_SIZE    65536
++#define PLAYBACK_MAX_PERIOD_SIZE    16384
+ #define PLAYBACK_MIN_PERIOD_SIZE    128
+ #define CAPTURE_MIN_NUM_PERIODS     2
+ #define CAPTURE_MAX_NUM_PERIODS     8
+@@ -1292,6 +1293,11 @@
+ 	return 0;
+ }
+ 
++static void q6asm_dai_release_memory(void *dev)
++{
++	of_reserved_mem_device_release(dev);
++}
++
+ static int q6asm_dai_probe(struct platform_device *pdev)
+ {
+ 	struct device *dev = &pdev->dev;
+@@ -1312,6 +1318,13 @@
+ 
+ 	dev_set_drvdata(dev, pdata);
+ 
++	/* Without a memory-region it shares with everybody, as before. */
++	rc = of_reserved_mem_device_init(dev);
++	if (!rc)
++		rc = devm_add_action_or_reset(dev, q6asm_dai_release_memory, dev);
++	if (rc && rc != -ENODEV)
++		return rc;
++
+ 	rc = of_q6asm_parse_dai_data(dev, pdata);
+ 	if (rc)
+ 		return rc;

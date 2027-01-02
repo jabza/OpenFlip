@@ -1,0 +1,6 @@
+/* The phone has the name, a search field and Back of its own. What is left is the list or the film. */
+ytm-mobile-topbar-renderer, ytm-pivot-bar-renderer, ytm-chip-cloud-renderer { display: none !important; }
+ytm-app, ytm-app:has(> ytm-pivot-bar-renderer), ytm-watch { padding-top: 0 !important; padding-bottom: 0 !important; }
+/* The film stays at the top, where the bar was. */
+#player-container-id { position: fixed !important; }
+#player-container-id, .player-size { top: 0 !important; margin-top: 0 !important; }

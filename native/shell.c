@@ -30,6 +30,8 @@
 #include "os-test.h"
 #include "platform.h"
 #include "settings.h"
+#include "home.h"
+#include "lang.h"
 #include "tools/places.h"
 
 enum { TEST_SECONDS = 300, QUICK_SECONDS = 45, TRIAL_REMAINING = 999, REPORT_MAX = 999999 };
@@ -43,7 +45,7 @@ enum { TEST_SECONDS = 300, QUICK_SECONDS = 45, TRIAL_REMAINING = 999, REPORT_MAX
 static struct scanner qr_tool, wifi_code;
 // The centre key freezes the visible view in RAM only. Release the sensor
 // during review and erase this copy on Back, a lid close or an interruption.
-enum { CAMERA_TOP = 28, CAMERA_HEIGHT = 256 };
+enum { CAMERA_TOP = UI_TOP, CAMERA_HEIGHT = UI_BOTTOM - UI_TOP };
 static struct {
     struct qr_camera *source;
     enum { CAMERA_IDLE, CAMERA_OPENING, CAMERA_LIVE, CAMERA_REVIEW, CAMERA_ERROR } state;
@@ -239,6 +241,7 @@ enum {
 static struct web_link {
     int fd;
     const struct web_tool *tool;
+    char hello[WEB_HELLO_MAX];
     bool ready, hidden, rested;
     int64_t deadline, retry_at, close_at;
     int tries;
@@ -262,10 +265,14 @@ static bool web_update(const struct phone *s, const char *path, bool dark, int64
     bool shown = want.shown && !dark;
     if (!path || power_above_design(&s->power)) want.open = shown = false;
     bool ended = web_app_ended();
-    if (web.fd >= 0 && (ended || (want.open && want.tool != web.tool))) {
+    char hello[WEB_HELLO_MAX];
+    web_hello(hello, want.tool ? want.tool->id : "browser", home_zone_name(setting(SET_time_zone)), lang_code(), setting(SET_web_layouts));
+    if (web.fd >= 0 && (ended || (want.open && strcmp(hello, web.hello)))) {
+        bool changed = !ended && want.tool == web.tool;     // in Settings, so the same page loads again
         // systemd needs a moment to release its only place.
         web_stop();
         web.retry_at = now + 150;
+        if (changed) return web_app_lost(true);
     }
     if (web.fd < 0) {
         // After the last try, only a new request from the owner starts over.
@@ -280,7 +287,8 @@ static bool web_update(const struct phone *s, const char *path, bool dark, int64
         web.tool = want.tool;
         web.hidden = false;
         web.deadline = now + WEB_START_MS;
-        web.fd = web_connect(path, want.tool ? want.tool->id : "browser");
+        strcpy(web.hello, hello);
+        web.fd = web_connect(path, hello);
         if (web.fd >= 0) return false;
         web.retry_at = now + (200 << web.tries++);
         return web.tries == WEB_TRIES && web_app_lost(false);
@@ -861,6 +869,14 @@ static const char *web_got(void)
     return n ? packet : "closed";
 }
 
+// The first packet, for this tool?
+static bool web_met(const char *id)
+{
+    const char *hello = web_got();
+    size_t n = strlen(id);
+    return !strncmp(hello, id, n) && !strcmp(hello + n, setting(SET_web_layouts) ? "\nzEurope/London\nlen" : "\nzEurope/London\nlen\np");
+}
+
 static enum web_change web_say(const char *text, int64_t now)
 {
     CHECK(send(web_peer, text, strlen(text), MSG_DONTWAIT) == (ssize_t)strlen(text));
@@ -906,7 +922,7 @@ static void check_web(void)
     CHECK(KEY(HS_OK) && s.page == APP && !web_update(&s, NULL, false, now) && web.fd < 0);
     CHECK(!TICK(1) && web.fd >= 0 && web.tool == tool_at(s.selection)->web);
     ACCEPT();
-    CHECK(!strcmp(web_got(), "uber") && !*web_got());
+    CHECK(web_met("uber") && !*web_got());
     CHECK(web_say("r", now) == WEB_SAME && web.ready && !*web_got());
     CHECK(!TICK(1) && web.hidden && (uint8_t)*web_got() == WEB_HIDE);
     // Your trips, the last row, opens one address, with the size and zoom first.
@@ -987,8 +1003,18 @@ static void check_web(void)
     close(web_peer);
     CHECK(!TICK(200) && web.fd >= 0);
     ACCEPT();
-    CHECK(!strcmp(web_got(), "browser") && web_say("r", now) == WEB_SAME);
+    CHECK(web_met("browser") && web_say("r", now) == WEB_SAME);
     CHECK(*web_got() == 'v' && *web_got() == 'z' && !strcmp(web_got(), "ohttps://example.com/x"));
+    // Without the styles for sites it's another host, and the same page comes again.
+    for (int on = 0; on <= 1; ++on) {
+        setting_set(SET_web_layouts, on);
+        CHECK(TICK(1) && web.fd < 0);
+        close(web_peer);
+        CHECK(!TICK(200) && web.fd >= 0);
+        ACCEPT();
+        CHECK(web_met("browser") && web_say("r", now) == WEB_SAME);
+        CHECK(*web_got() == 'v' && *web_got() == 'z' && !strcmp(web_got(), "ohttps://example.com/x"));
+    }
     // Back at the start of its history returns to the tool it came from.
     CHECK(KEY(HS_BACK) && !TICK(1) && web.fd < 0);
     close(web_peer);
@@ -1013,7 +1039,7 @@ static void check_web(void)
         s = (struct phone){ .page = TOOLS, .selection = tool_find("maps") };
         CHECK(KEY(HS_OK) && !TICK(1) && web.fd >= 0);
         ACCEPT();
-        CHECK(!strcmp(web_got(), "maps") && web_say("r", now) == WEB_SAME && *web_got() == 'v' && *web_got() == 'z');
+        CHECK(web_met("maps") && web_say("r", now) == WEB_SAME && *web_got() == 'v' && *web_got() == 'z');
         CHECK(!strcmp(web_got(), "ohttps://www.openstreetmap.org/") && os_next(&s, now) && !*web_got());
         fake_device_place(&place);
         CHECK(os_next(&s, now += 30000) && !strcmp(web_got(), "g53.479400 -2.245300 30"));
@@ -1056,7 +1082,7 @@ static void check_web(void)
             close(web_peer);
             CHECK(!TICK(200) && web.fd >= 0);
             ACCEPT();
-            CHECK(!strcmp(web_got(), "uber") && web_say("r", now) == WEB_SAME && !*web_got());
+            CHECK(web_met("uber") && web_say("r", now) == WEB_SAME && !*web_got());
             // It shows where from and where to, and has the rides come meanwhile. Here it's the other way round.
             CHECK(KEY(HS_RIGHT_SOFT) && !web_intent(&s).shown);
             os_next(&s, now += 30);
@@ -1089,7 +1115,7 @@ static void check_web(void)
         s = (struct phone){ .page = TOOLS, .selection = tool_find("uber") };
         CHECK(!TICK(200) && KEY(HS_OK) && !TICK(1) && web.fd >= 0);
         ACCEPT();
-        CHECK(!strcmp(web_got(), "uber") && web_say("r", now) == WEB_SAME && os_next(&s, now) && !*web_got());
+        CHECK(web_met("uber") && web_say("r", now) == WEB_SAME && os_next(&s, now) && !*web_got());
         os_next(&s, now += 600);
         CHECK(*web_got() == 'v' && *web_got() == 'z' && !strcmp(web_got(), "w" UBER_IN) && !web_intent(&s).shown);
         CHECK(KEY(HS_DOWN) && os_next(&s, now += 600) && !*web_got() && KEY(HS_UP) && KEY(HS_OK) && web_intent(&s).shown);
@@ -1107,7 +1133,7 @@ static void check_web(void)
         web_app_choose(NULL);
         CHECK(!TICK(200) && KEY(HS_OK) && !TICK(1) && web.fd >= 0);
         ACCEPT();
-        CHECK(!strcmp(web_got(), "uber") && web_say("r", now) == WEB_SAME && os_next(&s, now) && !*web_got());
+        CHECK(web_met("uber") && web_say("r", now) == WEB_SAME && os_next(&s, now) && !*web_got());
         os_next(&s, now += 600);
         CHECK(*web_got() == 'v' && *web_got() == 'z' && !strcmp(web_got(), "whttps://m.uber.com/go/home") && os_next(&s, now += 600) && !*web_got());
         // The last row opens what it says.
@@ -1124,7 +1150,7 @@ static void check_web(void)
         s = (struct phone){ .page = TOOLS, .selection = tool_find("youtube") };
         CHECK(!TICK(200) && KEY(HS_OK) && !TICK(1) && web.fd >= 0);
         ACCEPT();
-        CHECK(!strcmp(web_got(), "youtube") && web_say("r", now) == WEB_SAME && os_next(&s, now) && !*web_got());
+        CHECK(web_met("youtube") && web_say("r", now) == WEB_SAME && os_next(&s, now) && !*web_got());
         os_next(&s, now += 600);
         CHECK(*web_got() == 'v' && *web_got() == 'z' && !strcmp(web_got(), "whttps://m.youtube.com/"));
         CHECK(KEY(HS_DIGIT_2) && KEY(HS_RIGHT) && KEY(HS_DIGIT_0) && KEY(HS_DIGIT_3) && KEY(HS_OK) && web_intent(&s).shown);
@@ -1142,7 +1168,7 @@ static void check_web(void)
         s = (struct phone){ .page = TOOLS, .selection = tool_find("claude") };
         CHECK(!TICK(200) && KEY(HS_OK) && !TICK(1) && web.fd >= 0);
         ACCEPT();
-        CHECK(!strcmp(web_got(), "claude") && web_say("r", now) == WEB_SAME && os_next(&s, now) && !*web_got());
+        CHECK(web_met("claude") && web_say("r", now) == WEB_SAME && os_next(&s, now) && !*web_got());
         CHECK(KEY(HS_OK) && KEY(HS_DIGIT_2));
         for (int i = 0; i < 700; ++i) CHECK(KEY(HS_RIGHT) && KEY(HS_DIGIT_0));
         CHECK(KEY(HS_DIGIT_3) && KEY(HS_OK) && !*web_got());
@@ -1166,7 +1192,7 @@ static void check_web(void)
     web_app_start("https://login.example.org/in");
     CHECK(!TICK(1) && web.fd >= 0);
     ACCEPT();
-    CHECK(!strcmp(web_got(), "browser") && web_say("r", now) == WEB_SAME);
+    CHECK(web_met("browser") && web_say("r", now) == WEB_SAME);
     CHECK(*web_got() == 'v' && *web_got() == 'z' && *web_got() == 'o' && !strcmp(web_app_heading(site), "login.example.org"));
     CHECK(web_say("u00\nhttps://login.example.org/in\nYour Bank", now) == WEB_SCREEN);
     CHECK(!strcmp(web_app_heading(site), "Your Bank") && web_paint(1, WEB_PAGE_H, now) == WEB_SCREEN);
@@ -1194,7 +1220,7 @@ static void check_web(void)
     web_app_start("https://example.org/");
     CHECK(!TICK(200) && web.fd >= 0);
     ACCEPT();
-    CHECK(!strcmp(web_got(), "browser") && web_say("r", now) == WEB_SAME && web_say("j1", now) == WEB_SAME &&
+    CHECK(web_met("browser") && web_say("r", now) == WEB_SAME && web_say("j1", now) == WEB_SAME &&
           web_paint(1, WEB_PAGE_H, now) == WEB_SCREEN);
     while (*web_got()) {}
     CHECK(KEY(HS_RIGHT_SOFT) && KEY(HS_UP) && KEY(HS_UP) && KEY(HS_UP) && KEY(HS_UP) && KEY(HS_OK) && !strcmp(web_got(), "j0"));
@@ -1220,7 +1246,7 @@ static void check_web(void)
         web_app_start("https://example.org/");
         CHECK(!TICK(200) && web.fd >= 0);
         ACCEPT();
-        CHECK(!strcmp(web_got(), "browser") && web_say("r", now) == WEB_SAME && web_paint(1, WEB_PAGE_H, now) == WEB_SCREEN);
+        CHECK(web_met("browser") && web_say("r", now) == WEB_SAME && web_paint(1, WEB_PAGE_H, now) == WEB_SCREEN);
         if (menu) CHECK(KEY(HS_RIGHT_SOFT) && KEY(HS_UP) && KEY(HS_OK) && s.page == TOOLS);
         else CHECK(web_say("h1", now) == WEB_SCREEN && KEY(HS_BACK) && s.page == APP);
         CHECK(!TICK(1) && web.fd < 0);
@@ -1246,7 +1272,7 @@ static void check_web(void)
     // Opening the lid loads the same page again.
     CHECK(KEY(HS_OPENED) && !TICK(1) && web.fd >= 0);
     ACCEPT();
-    CHECK(!strcmp(web_got(), "maps") && web_say("r", now) == WEB_SAME && *web_got() == 'v' && *web_got() == 'z');
+    CHECK(web_met("maps") && web_say("r", now) == WEB_SAME && *web_got() == 'v' && *web_got() == 'z');
     CHECK(page_keeps_lit(&s, false) && !strncmp(web_got(), "ohttps://www.openstreetmap.org/", 31));
     CHECK(web_say("p100", now) == WEB_SCREEN && web_paint(1, WEB_SHORT_H, now) == WEB_SCREEN && !page_keeps_lit(&s, false));
     // Back leaves, and the page comes back at once.
@@ -1283,7 +1309,7 @@ static void check_web(void)
     s = (struct phone){ .page = HOME, .power = { .present = 1, .voltage_uv = 4200000 } };
     CHECK(open_trial(&s, path, now) && !TICK(1) && web_app_opening());
     ACCEPT();
-    CHECK(!strcmp(web_got(), "wikipedia"));
+    CHECK(web_met("wikipedia"));
     close(web_peer);
     puts("OPENFLIP_WIKI_LAUNCH_OK");
 #endif
