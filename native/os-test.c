@@ -607,7 +607,7 @@ static void first_start(void)
     os_key(&s, HS_END, now);
     press(&s, "o", now + 3000);
     frame(&s, "guide-wifi", now);
-    press(&s, "odd", now);
+    press(&s, "oddd", now);
     frame(&s, "guide-networks", now);
     press(&s, "o12345678o", now);
     now = wait_ms(&s, now + 5000, 2000); // Joined, it goes back by itself
@@ -633,6 +633,101 @@ static void first_start(void)
     puts("OPENFLIP_GUIDE_OK");
 }
 
+// The second row of Wi-Fi reads a QR code. It asks before it joins.
+static void scan_wifi(struct phone *s, int64_t now)
+{
+    static const struct { const char *code, *name; bool secured; } codes[] = {
+        { "WIFI:T:WPA;S:Upstairs;P:synthetic1;;", "Upstairs", true },
+        { "WIFI:T:nopass;S:Library guest;P:;;", "Library guest", false },
+        { "WIFI:S:Caf\u00e9;P:synthetic1;H:true;;", "Caf\u00e9", true }, // A hidden one
+        { "WIFI:T:WPA2-EAP;S:Office;P:synthetic1;;", NULL, false },
+        { "WIFI:T:WPA;S:Caf\xe9;P:synthetic1;;", NULL, false },
+        { "WIFI:T:WPA;S:Upstairs;P:short;;", NULL, false },
+        { "https://example.invalid/", NULL, false },
+    };
+    press(s, "uuo", now);
+    CHECK(wifi_scanning() && frame(s, "wifi-scan", now));
+    press(s, "b", now);
+    CHECK(!wifi_scanning() && s->page == APP);
+    wifi_scanned(codes[0].code, strlen(codes[0].code)); // Too late
+    for (size_t i = 0; i < sizeof codes / sizeof *codes; ++i) {
+        char was[33];
+        press(s, "o", now);
+        CHECK(wifi_scanning());
+        snprintf(was, sizeof was, "%s", fake_device.wifi_name);
+        wifi_scanned(codes[i].code, strlen(codes[i].code));
+        CHECK(!wifi_scanning() && !strcmp(fake_device.wifi_name, was)); // Not before the owner says so
+        frame(s, i == 0 ? "wifi-code" : i == 3 ? "wifi-code-login" : i == 4 ? "wifi-code-name" : i == 5 ? "wifi-code-password" : "wifi-code-other", now);
+        if (!codes[i].name) {
+            press(s, "o", now);
+            CHECK(wifi_scanning());
+            press(s, "b", now);
+            continue;
+        }
+        press(s, "<", now);
+        CHECK(wifi_scanning());
+        wifi_scanned(codes[i].code, strlen(codes[i].code));
+        press(s, "o", now);
+        CHECK(fake_device.wifi == DEVICE_JOINING && !strcmp(fake_device.wifi_name, codes[i].name));
+        now = wait_ms(s, now, 2000);
+        CHECK(os_hardware.wifi == (i < 2 ? DEVICE_ONLINE : DEVICE_FAILED)); // The third isn't there
+        os_draw(s, now);
+        press(s, i < 2 ? "u" : "", now);
+    }
+    press(s, "o", now);
+    wifi_scanned(NULL, 0);
+    frame(s, "wifi-no-camera", now);
+    press(s, "b", now);
+    device_wifi_forget(os_device, "Library guest");
+    device_wifi_forget(os_device, "Upstairs");
+}
+
+// Scan code in Tools asks the same, and turns Wi-Fi on for it.
+static void scan_tool(void)
+{
+    static const char code[] = "WIFI:T:WPA;S:Upstairs;P:synthetic1;;";
+    struct phone s = { .page = TOOLS };
+    int64_t now = wait_ms(&s, 1000, 100);
+    CHECK(os_open(&s, tool_find("qr"), now) && s.page == TOOL);
+    s.camera = VIEW_LIVE;
+    frame(&s, "scan-code", now);
+    os_wifi_code(&s, "WIFI:S:x;;", 10, now);
+    CHECK(s.page == APP && !wifi_scanning());
+    press(&s, "o", now); // Scan again
+    CHECK(s.page == TOOL);
+    os_wifi_code(&s, code, sizeof code - 1, now);
+    press(&s, "b", now);
+    CHECK(s.page == TOOL && fake_device.wifi != DEVICE_JOINING);
+    // Flight mode and the hotspot come first.
+    static const enum device_radio first[] = { DEVICE_FLIGHT, DEVICE_HOTSPOT };
+    os_wifi_code(&s, code, sizeof code - 1, now);
+    for (int i = 0; i < 2; ++i) {
+        radio_set(first[i], true);
+        now = wait_ms(&s, now, 2000);
+        press(&s, "o", now);
+        CHECK(fake_device.wifi == DEVICE_OFF);
+        frame(&s, i ? "wifi-code-hotspot" : "wifi-code-flight", now);
+        radio_set(first[i], false);
+        now = wait_ms(&s, now, 5000);
+    }
+    radio_set(DEVICE_WIFI, false);
+    now = wait_ms(&s, now, 2000);
+    CHECK(os_hardware.wifi == DEVICE_OFF);
+    press(&s, "o", now);
+    CHECK(fake_device.radio[DEVICE_WIFI] == 1);
+    frame(&s, "wifi-starting", now);
+    for (int i = 0; i < 50; ++i) {
+        now = wait_ms(&s, now, 100);
+        os_next(&s, now);
+    }
+    CHECK(os_hardware.wifi == DEVICE_ONLINE && !strcmp(os_hardware.wifi_name, "Upstairs"));
+    press(&s, "bb", now); // The scanner, then Tools
+    CHECK(s.page == TOOLS);
+    device_wifi_forget(os_device, "Upstairs");
+    device_wifi_join(os_device, "Home", NULL);
+    wait_ms(&s, now, 2000);
+}
+
 static void networks(void)
 {
     struct phone s = { .page = HOME };
@@ -645,7 +740,7 @@ static void networks(void)
     os_device = fake_device_start();
     now = wait_ms(&s, now + 5000, 100);
     CHECK(!strcmp(wifi_tag(), "Home"));
-    press(&s, "dd", now);
+    press(&s, "ddd", now);
     frame(&s, "wifi", now);
     // A wrong password can be corrected. The right one connects.
     press(&s, "o", now);
@@ -669,7 +764,8 @@ static void networks(void)
     now = wait_ms(&s, now + 2000, 100);
     struct device_wifi list[8];
     CHECK(device_wifi_list(os_device, list, 8) == 5 && !list[0].joined && !strcmp(list[0].name, "Home"));
-    press(&s, "uuo", now);
+    scan_wifi(&s, now);
+    press(&s, "uo", now);
     now = wait_ms(&s, now + 2000, 100);
     CHECK(!radio_on(DEVICE_WIFI) && !strcmp(wifi_tag(), "Off"));
     frame(&s, "wifi-off", now);
@@ -733,6 +829,9 @@ static void networks(void)
     CHECK(!radio_on(DEVICE_FLIGHT) && !strcmp(wifi_tag(), "Home"));
     press(&s, "e", now);
     CHECK(ui_status.wifi > 0);
+
+    scan_tool();
+    now += 30000;
 
     // Before the device service answers, the battery is unknown, not empty.
     struct device_state known = fake_device;

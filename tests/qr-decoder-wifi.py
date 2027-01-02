@@ -12,7 +12,7 @@ with tempfile.TemporaryDirectory(prefix="openflip-qr-wifi-") as tmp:
 #include "qr/wifi.h"
 #include <stdio.h>
 
-int main(void)
+int main(int argc, char **argv)
 {
     unsigned char input[2048];
     char name[33], password[64];
@@ -23,7 +23,8 @@ int main(void)
     // The reason is the last byte of the name buffer, which a name never fills.
     unsigned char reason = input[32];
     input[32] = 0;
-    if (qr_wifi_read(input + 97, n - 97, name, password) != reason || memcmp(name, input, 33) || memcmp(password, input + 33, 64))
+    (void)argv;
+    if (qr_wifi_read_for(argc > 1, input + 97, n - 97, name, password) != reason || memcmp(name, input, 33) || memcmp(password, input + 33, 64))
         return 1;
     if (qr_wifi_parse(NULL, SIZE_MAX, name, password) || *name || *password) return 1;
     if (qr_wifi_parse(input, SIZE_MAX, name, password)) return 1;
@@ -33,11 +34,11 @@ int main(void)
 
     OK, OTHER, TYPE, HIDDEN, NAME, PASSWORD = range(6)
 
-    def run(payload, name, phrase, reason):
+    def run(payload, name, phrase, reason, *how):
         # On refusal both buffers must be completely zeroed, including any
         # secret parsed before a bad field. The program never prints the data.
         record = name.ljust(32, b"\0") + bytes([reason]) + phrase.ljust(64, b"\0") + payload
-        result = subprocess.run([test], input=record, capture_output=True, timeout=3)
+        result = subprocess.run([test, *how], input=record, capture_output=True, timeout=3)
         assert result.returncode == 0 and not result.stdout and not result.stderr, payload
 
     def check(payload, name=b"test", phrase=b"12345678"):
@@ -95,4 +96,20 @@ int main(void)
                   rb'a\"#unsafe', rb'12345678\"#', b"1234;5678"):
         refuse(good.replace(b"12345678", value), PASSWORD)
     refuse(good.replace(b"P:12345678;", b""), PASSWORD)
+    # The phone's Wi-Fi service also joins open and hidden networks.
+    for payload, name, phrase in (
+            (good, b"test", b"12345678"), (good.replace(b"WPA", b"SAE"), b"test", b"12345678"),
+            (b"WIFI:T:nopass;S:test;;", b"test", b""), (b"WIFI:T:nopass;S:test;P:;;", b"test", b""),
+            (b"WIFI:S:test;P:left over;T:nopass;;", b"test", b""), (good[:-1] + b"H:true;;", b"test", b"12345678"),
+            (rb'WIFI:T:WPA;S:test;P:12345678\"#;;', b"test", b'12345678"#'),
+            ("WIFI:T:WPA;S:Caf\u00e9 \u65e5\u672c;P:12345678;;".encode(), "Caf\u00e9 \u65e5\u672c".encode(), b"12345678")):
+        run(payload, name, phrase, OK, "any")
+    for payload, reason in (
+            (b"https://example.invalid/", OTHER), (good.replace(b"WPA", b"WEP"), TYPE), (good.replace(b"WPA", b"WPA2-EAP"), TYPE),
+            (b"WIFI:S:test;;", PASSWORD), (b"WIFI:T:WPA;S:test;P:;;", PASSWORD), (b"WIFI:T:nopass;;", NAME),
+            # Cut off, overlong, half of a pair, and past the last character
+            (good.replace(b"test", b"\xc3"), NAME), (good.replace(b"test", b"\xc0\xaf"), NAME),
+            (good.replace(b"test", b"\xed\xa0\x80"), NAME), (good.replace(b"test", b"\xf4\x90\x80\x80"), NAME),
+            (good.replace(b"12345678", "p\u00e4ssword".encode()), PASSWORD)):
+        run(payload, b"", b"", reason, "any")
 print("OPENFLIP_QR_WIFI_OK")
