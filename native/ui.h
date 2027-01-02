@@ -39,6 +39,9 @@ void ui_end(void);
 void ui_splash(const char *caption, int x, bool cursor);   // The whole start frame
 // What the left softkey, the centre key and the right softkey do. The centre
 // key always acts on the selection. NULL leaves a place empty.
+// The same with a fourth, which has no softkey and starts with its own key, as in
+// "5 Here". Signs such as + and - stand for what fits on no softkey in words.
+void ui_keys_four(const char *left, const char *centre, const char *right, const char *fourth);
 void ui_note(const char *text);      // A short remark over the end of the page
 void ui_keys(const char *left, const char *centre, const char *right);
 

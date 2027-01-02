@@ -273,6 +273,7 @@ static gint64 touched;      // when the owner did something last
 static void hurry(void);
 static struct web_keypad keypad;
 static guint slow_timer, input_watch, budget_timer, field_timer;
+static int filled = -1;                 // what the shell was told last: a map fills the page
 static WebKitBackForwardListItem *first; // where the tool opened this page
 
 // Only the GLib thread that owns the shell socket can signal liveness.
@@ -579,6 +580,7 @@ static bool command(const char *text)
     case 'o':
         g_clear_object(&first);
         painted = false;
+        filled = -1;
         if (profile == &saved) {
             webkit_web_view_load_html(web, portal, NULL);
             return true;
@@ -587,7 +589,7 @@ static bool command(const char *text)
         webkit_web_view_load_uri(web, value);
         return true;
     case 'v':
-        if (strcmp(value, "240x260") && strcmp(value, "240x320")) return false;
+        if (strcmp(value, WEB_PAGE_SIZE) && strcmp(value, WEB_SHORT_SIZE) && strcmp(value, "240x320")) return false;
         height = atoi(strchr(value, 'x') + 1);
         // False if it has this size already, as for each page after the first.
         wpe_toplevel_resize(wpe_view_get_toplevel(surface()), WEB_WIDTH, height);
@@ -649,8 +651,64 @@ static gboolean drag_on(gpointer unused)
     return G_SOURCE_REMOVE;
 }
 
+// A script of the page can run for many seconds, and nothing else happens then.
+// The shell says so and lets Back end the page. WebKit watches what goes to the
+// page by itself, and this watches the steps of the highlight.
+enum { HUNG_MS = 2000 };
+static guint hung_timer;
+static bool hung;
+static void tell_hung(bool now)
+{
+    if (hung != now) tell(g_strdup_printf("h%d", hung = now));
+}
+
+static gboolean step_late(gpointer unused)
+{
+    (void)unused;
+    hung_timer = 0;
+    tell_hung(true);
+    return G_SOURCE_REMOVE;
+}
+
+static void responsive(GObject *view, GParamSpec *property, gpointer data)
+{
+    (void)property; (void)data;
+    tell_hung(!webkit_web_view_get_is_web_process_responsive(WEBKIT_WEB_VIEW(view)));
+}
+
+// A tool with a bar says what its keys do, and that depends on what the page
+// shows. Results come a while after the address changes, so look a few times.
+static guint look_timer;
+static int looks;
+static void looked(GObject *view, GAsyncResult *result, gpointer data)
+{
+    (void)data;
+    g_autoptr(JSCValue) value = webkit_web_view_evaluate_javascript_finish(WEBKIT_WEB_VIEW(view), result, NULL);
+    if (!value || !jsc_value_is_boolean(value) || filled == jsc_value_to_boolean(value)) return;
+    tell(g_strdup_printf("b%d", filled = jsc_value_to_boolean(value)));
+}
+
+static gboolean look(gpointer unused)
+{
+    (void)unused;
+    if (!hidden) webkit_web_view_evaluate_javascript(web, "openflip.filled()", -1, WORLD, NULL, NULL, looked, NULL);
+    if (--looks > 0) return G_SOURCE_CONTINUE;
+    look_timer = 0;
+    return G_SOURCE_REMOVE;
+}
+
+static void look_soon(int times)
+{
+    if (!profile->bar) return;
+    looks = MAX(looks, times);
+    if (!look_timer) look_timer = g_timeout_add(600, look, NULL);
+}
+
 static void stepped(GObject *view, GAsyncResult *result, gpointer data)
 {
+    look_soon(2);
+    g_clear_handle_id(&hung_timer, g_source_remove);
+    tell_hung(false);
     enum handset_key key = GPOINTER_TO_INT(data);
     g_autoptr(JSCValue) value = webkit_web_view_evaluate_javascript_finish(WEBKIT_WEB_VIEW(view), result, NULL);
     g_autofree char *answer = value && jsc_value_is_string(value) ? jsc_value_to_string(value) : NULL;
@@ -712,6 +770,7 @@ static void step_next(void)
         else if (letter || key >= (int)G_N_ELEMENTS(script) || !script[key]) key_press(key);
         else {
             steps.busy = true;
+            if (!hung_timer) hung_timer = g_timeout_add(HUNG_MS, step_late, NULL);
             webkit_web_view_evaluate_javascript(web, script[key], -1, WORLD, NULL, NULL, stepped, GINT_TO_POINTER(key));
         }
     }
@@ -739,6 +798,24 @@ static void add_focus(WebKitWebView *view)
     webkit_user_content_manager_add_script(content, script);
     webkit_user_style_sheet_unref(sheet);
     webkit_user_script_unref(script);
+}
+
+// Two sites need a word before they start. YouTube's also goes to Browser, and to
+// its films in frames of other sites.
+static void add_site_scripts(WebKitWebView *view)
+{
+    static const char *const youtube[] = { "https://*.youtube.com/*", "https://*.youtube-nocookie.com/*", NULL };
+    static const char *const whatsapp[] = { "https://web.whatsapp.com/*", NULL };
+    WebKitUserScript *script[] = {
+        webkit_user_script_new(web_youtube_script, WEBKIT_USER_CONTENT_INJECT_ALL_FRAMES,
+                               WEBKIT_USER_SCRIPT_INJECT_AT_DOCUMENT_START, youtube, NULL),
+        webkit_user_script_new_for_world(web_whatsapp_script, WEBKIT_USER_CONTENT_INJECT_TOP_FRAME,
+                                         WEBKIT_USER_SCRIPT_INJECT_AT_DOCUMENT_START, WORLD, whatsapp, NULL)
+    };
+    for (gsize i = 0; i < G_N_ELEMENTS(script); i++) {
+        webkit_user_content_manager_add_script(webkit_web_view_get_user_content_manager(view), script[i]);
+        webkit_user_script_unref(script[i]);
+    }
 }
 
 static gboolean input(gint fd, GIOCondition condition, gpointer data)
@@ -788,6 +865,7 @@ static void playing(WebKitWebView *view, GParamSpec *property, gpointer data)
 static void changed(WebKitWebView *view, GParamSpec *property, gpointer data)
 {
     (void)view; (void)property; (void)data;
+    look_soon(6);
     tell_page();
 }
 
@@ -958,6 +1036,7 @@ static void loaded(WebKitWebView *view, WebKitLoadEvent event, gpointer data)
         if (!first) g_set_object(&first, webkit_back_forward_list_get_current_item(webkit_web_view_get_back_forward_list(view)));
         tell_page();
     } else if (event == WEBKIT_LOAD_FINISHED) {
+        look_soon(6);
         g_clear_handle_id(&slow_timer, g_source_remove);
         tell_page();
     }
@@ -1147,12 +1226,14 @@ static gboolean deny_notification(WebKitWebView *view, WebKitNotification *notif
 static WebKitWebContext *new_context(void)
 {
     g_autoptr(WebKitMemoryPressureSettings) memory = webkit_memory_pressure_settings_new();
-    // What is in compressed memory doesn't count here. Tidying up costs time, and
-    // the page then decodes its pictures again, so it starts late.
+    // Tidying up costs time, and the page then decodes its pictures again, so it
+    // starts late. WebKit never ends a page for its size: WhatsApp needs more than
+    // most, and the service has the last word. Strict goes first, or WebKit
+    // refuses the other one.
     webkit_memory_pressure_settings_set_memory_limit(memory, 280);
-    webkit_memory_pressure_settings_set_conservative_threshold(memory, 0.5);
     webkit_memory_pressure_settings_set_strict_threshold(memory, 0.75);
-    webkit_memory_pressure_settings_set_kill_threshold(memory, 1.0);
+    webkit_memory_pressure_settings_set_conservative_threshold(memory, 0.5);
+    webkit_memory_pressure_settings_set_kill_threshold(memory, 0);
     webkit_memory_pressure_settings_set_poll_interval(memory, 10);
     WebKitWebContext *context = g_object_new(WEBKIT_TYPE_WEB_CONTEXT, "memory-pressure-settings", memory, NULL);
     webkit_web_context_set_cache_model(context, WEBKIT_CACHE_MODEL_DOCUMENT_BROWSER);
@@ -1200,6 +1281,22 @@ static bool service_environment(void)
         return false;
     if (null > STDERR_FILENO) close(null);
     return true;
+}
+
+// Each of these starts one more web process beside the page's, and a tool has one
+// page and no windows. Service workers keep copies for offline use and wake for
+// notifications, which the host refuses. The opener policy parts a page from the
+// window that opened it.
+static void stay_small(WebKitSettings *settings)
+{
+    static const char *const off[] = { "ServiceWorkers", "CrossOriginOpenerPolicy", NULL };
+    WebKitFeatureList *all = webkit_settings_get_all_features();
+    for (gsize i = 0; i < webkit_feature_list_get_length(all); i++) {
+        WebKitFeature *feature = webkit_feature_list_get(all, i);
+        if (g_strv_contains(off, webkit_feature_get_identifier(feature)))
+            webkit_settings_set_feature_enabled(settings, feature, FALSE);
+    }
+    webkit_feature_list_unref(all);
 }
 
 static void identify(WebKitSettings *settings)
@@ -1258,11 +1355,13 @@ int main(int argc, char **argv)
     if (!web_acceleration(settings, dma)) return 1;
     // Visited pages are fetched again instead of being kept in memory.
     webkit_settings_set_enable_page_cache(settings, FALSE);
+    stay_small(settings);
     g_autoptr(WebKitWebContext) context = new_context();
     g_autoptr(WebKitWebView) view = g_object_new(WEBKIT_TYPE_WEB_VIEW, "display", display,
         "web-context", context, "network-session", session, "settings", settings, NULL);
     web = view;
     add_focus(view);
+    add_site_scripts(view);
     if (profile->style && online()) {
         // The page can't see or change it, and no other site gets it.
         g_autofree char *pages = g_strconcat(profile->origins[0], "/*", NULL);
@@ -1291,6 +1390,7 @@ int main(int argc, char **argv)
     g_signal_connect(view, "notify::estimated-load-progress", G_CALLBACK(progress), &profile);
     g_signal_connect(view, "notify::is-loading", G_CALLBACK(progress), &profile);
     g_signal_connect(view, "notify::is-playing-audio", G_CALLBACK(playing), &profile);
+    g_signal_connect(view, "notify::is-web-process-responsive", G_CALLBACK(responsive), NULL);
     g_signal_connect(view, "notify::uri", G_CALLBACK(changed), &profile);
     g_signal_connect(view, "notify::title", G_CALLBACK(changed), &profile);
     g_signal_connect(view, "enter-fullscreen", G_CALLBACK(full_screen), GINT_TO_POINTER(1));
@@ -1317,6 +1417,8 @@ int main(int argc, char **argv)
     g_clear_handle_id(&input_watch, g_source_remove);
     g_clear_handle_id(&output_watch, g_source_remove);
     g_clear_handle_id(&slow_timer, g_source_remove);
+    g_clear_handle_id(&hung_timer, g_source_remove);
+    g_clear_handle_id(&look_timer, g_source_remove);
     g_clear_handle_id(&pace_timer, g_source_remove);
     g_clear_object(&held);
     answer(-1);

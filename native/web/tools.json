@@ -29,7 +29,7 @@
     "name": "Wikipedia",
     "symbol": "wikipedia",
     "url": "https://www.wikipedia.org/",
-    "origins": ["https://www.wikipedia.org", "https://en.wikipedia.org", "https://en.m.wikipedia.org"],
+    "origins": ["https://en.wikipedia.org", "https://www.wikipedia.org", "https://en.m.wikipedia.org"],
     "zoom": 75,
     "actions": [
       {
@@ -91,6 +91,7 @@
     "url": "https://www.openstreetmap.org/",
     "origins": ["https://www.openstreetmap.org"],
     "zoom": 75,
+    "bar": true,
     "direct": true,
     "location": true,
     "actions": [

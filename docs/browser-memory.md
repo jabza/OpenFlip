@@ -24,9 +24,18 @@ the page. These are provisional limits for the 512 MiB target. The shell has
 deadlines of its own. There is no idle web host at startup and no promise of
 background WhatsApp notifications.
 
-WebKit itself tidies up when a page reaches 140 MiB, harder at 210 MiB, and
-ends the page at 280 MiB. The shell then says that the page needed more
-memory than the phone has, and offers to open it again.
+WebKit itself tidies up when a page reaches 140 MiB, and harder at 210 MiB. It
+doesn't end a page for its size. The limits of the service do.
+
+Two features of WebKit are off, because each starts one more web process beside
+the page's: service workers and the opener policy (`stay_small` in the host).
+A tool has one page, no windows, no offline use and no web notifications. On a PC
+WhatsApp's linking page went from 391 to 315 MiB with them off, all processes
+together. What then remains is the page's own script and data.
+
+The RAM test image has its whole system in memory and may have no compressed
+memory. There a page gets 256 MiB and nothing more, so that it ends before the
+phone stops.
 
 Hiding uses `wpe_view_set_visible`. This keeps JavaScript and site state in
 the same process, and the site may continue doing background work. The

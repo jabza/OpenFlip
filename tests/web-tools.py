@@ -17,7 +17,7 @@ assert '.id = "uber", .name = "Uber", .icon = UI_ICON_UBER' in header
 for tool in tools:
     assert all(f'"{url}"' in header for url in [tool["url"], *tool["origins"]])
     assert all(f'.label = "{action["label"]}"' in header for action in tool["actions"])
-assert "globalThis.openflip" in generator["script"]() and "\\n//" not in generator["script"]()
+assert "globalThis.openflip" in generator["script"]("focus") and "\\n//" not in generator["script"]("focus")
 
 
 def reject(entries, atlas=icons):

@@ -47,6 +47,10 @@ echo 'ofweb:x:988:' >> "$target/etc/group"
 # Sound goes straight to ALSA. Its devices belong to this group.
 sed -i -E '/^audio:/{s/:$/:ofweb/;t;s/$/,ofweb/}' "$target/etc/group"
 install -m 0644 board/nokia-beatles/units/openflip-web.socket "$units/"
+# This system lives in memory itself, and its kernel may have no compressed memory.
+# So a page gets less here, or it stops the whole phone.
+mkdir -p "$units/openflip-web@.service.d"
+printf '[Service]\nMemoryMax=256M\nMemorySwapMax=0\n' > "$units/openflip-web@.service.d/ram.conf"
 # A small systemd boot with no basic.target or general services.
 sed -i '/^\[Unit\]/a DefaultDependencies=no' "$units"/openflip-web{.socket,@.service}
 sed -i '/^DefaultDependencies=no/a Requires=openflip-web.socket\nAfter=openflip-web.socket' \

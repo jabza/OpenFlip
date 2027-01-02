@@ -11,6 +11,7 @@
 enum {
     BOOKMARKS = 24, ZOOMS = 16, ROWS = 400, TITLE_MAX = 96, FIELD_MAX = 1000,
     BAR_H = 60, GRID_H = 110,     // typing below a page, and the symbols under it
+    TYPING_H = UI_BOTTOM - UI_TOP - BAR_H, // what is left of the page then
     ENTER_MS = 400,
     SETTLE_MS = 900,              // the page's own changes wait this long while typing
     PLACE_MS = 1000, PLACE_NEW = 60000, NEAR_M = 300
@@ -18,7 +19,7 @@ enum {
 enum over { NOTHING, ENTRY, MENU, QUESTION, PROBLEM, NOTE, KEYS, CLEAR };
 enum { ACTIONS = 8 };
 enum command { M_SEARCH, M_ACTION, M_FRONT = M_ACTION + ACTIONS, M_BOOKMARK, M_RELOAD, M_FORWARD, M_ZOOM, M_FULL,
-               M_KEYS, M_CLEAR, M_FORGET, M_COUNT };
+               M_KEYS, M_CLEAR, M_FORGET, M_CLOSE, M_COUNT };
 struct bookmark { char url[512], title[64]; };
 struct zoom { char id[24]; int percent; };
 
@@ -26,10 +27,15 @@ static uint16_t page[WEB_PIXELS];
 static int page_rows;
 static const struct web_tool *tool;     // NULL is Browser
 static bool on_page, painted, loading, ready, asked, full, playing, can_back, can_forward;
+static bool map;                        // the page is one, so the bar belongs to it
 static enum over over;
 static int progress, drawn_progress, selected, opened;
 static char url[WEB_URL_MAX], title[TITLE_MAX];
 static struct { bool sent, moved; uint16_t seen[30*32]; } escape;
+// A page that hangs, by the host's word or because Back got no answer. Giving up
+// ends the host with it.
+enum { BACK_MS = 700, STUCK_H = 32 };
+static struct { bool stuck, ended; int64_t back_at; } grip;
 static struct { bool set; const struct web_tool *tool; char url[WEB_URL_MAX]; } from;
 
 // Lists: the front screen, the menu and the rows of a question.
@@ -176,11 +182,15 @@ static void field_close(void)
     field.bottom = -1;
 }
 
+static bool bar(void) { return tool && tool->bar; }
+
 static void size_page(bool whole)
 {
     full = whole;
-    send_text('v', whole ? "240x320" : "240x260");
+    send_text('v', whole ? "240x320" : bar() ? WEB_SHORT_SIZE : WEB_PAGE_SIZE);
 }
+
+static int page_height(void) { return full ? WEB_HEIGHT : bar() ? WEB_SHORT_H : WEB_PAGE_H; }
 
 static void page_ask(void)
 {
@@ -196,7 +206,9 @@ static void page_open(const char *address)
     *title = 0;
     on_page = loading = true;
     painted = asked = full = can_back = can_forward = false;
-    escape.sent = false;
+    escape.sent = grip.stuck = false;
+    grip.back_at = 0;
+    map = bar();
     here.touched = false;
     progress = drawn_progress = 0;
     over = NOTHING;
@@ -212,6 +224,8 @@ void web_app_start(const char *address)
 
 static void page_drop(void)
 {
+    grip.stuck = false;
+    grip.back_at = 0;
     on_page = painted = loading = asked = full = playing = can_back = can_forward = false;
     *url = 0;
     opened = -1;
@@ -248,20 +262,33 @@ static void look_at_page(uint16_t out[static 30*32])
     for (int i = 0; i < 30*32; ++i) out[i] = page[(i / 30 * 8 + 4)*WEB_WIDTH + i % 30 * 8 + 4];
 }
 
-// True if there is nothing to go back to but the list of tools.
-static bool page_back(void)
+static void page_end(void)
 {
+    from.set = false;
+    page_drop();
+    grip.ended = true;
+}
+
+// True if there is nothing to go back to but the list of tools.
+static bool page_back(int64_t now)
+{
+    if (grip.stuck || (grip.back_at && now - grip.back_at >= BACK_MS)) {
+        page_end();
+        return direct();
+    }
     if (full) {
         send_text('d', "window");
         size_page(false);
     } else if (can_back) {
         field_close();
+        if (!grip.back_at) grip.back_at = now;
         send_text('d', "back");
     } else if (tool && tool->escape && painted && (!escape.sent || escape.moved)) {
         // Close the chat that is open. If nothing closes, Back leaves.
         escape.sent = true;
         escape.moved = false;
         look_at_page(escape.seen);
+        grip.back_at = now;
         send_text('d', "escape");
     } else if (from.set) {
         // A link opened Browser. Return to the tool that it came from.
@@ -492,6 +519,7 @@ static void menu_build(void)
     }
     commands[n++] = M_KEYS;
     if (!on_page || direct()) commands[n++] = M_CLEAR;
+    if (on_page) commands[n++] = M_CLOSE;
     menu.count = n;
 }
 
@@ -519,13 +547,14 @@ static void menu_row(int i, struct ui_row *out, void *ctx)
     case M_KEYS: out->icon = UI_ICON_KEYBOARD; out->text = "Keys"; break;
     case M_CLEAR: out->icon = UI_ICON_DELETE; out->text = tool ? "Sign out and clear" : "Clear browsing data"; break;
     case M_FORGET: out->icon = UI_ICON_CLOSE; out->text = "Remove bookmark"; break;
+    case M_CLOSE: out->icon = UI_ICON_CLOSE; out->text = "Close"; break;
     default:
         out->icon = tool->actions[commands[i] - M_ACTION].icon;
         out->text = tool->actions[commands[i] - M_ACTION].label;
     }
 }
 
-static bool menu_key(enum handset_key key)
+static bool menu_key(enum handset_key key, bool *leave)
 {
     menu_build();
     if (ui_list_key(&menu, key)) return true;
@@ -545,6 +574,7 @@ static bool menu_key(enum handset_key key)
     case M_KEYS: over = KEYS; break;
     case M_CLEAR: over = CLEAR; break;
     case M_FORGET: bookmark_drop(item_at(selected).index); --selected; break;
+    case M_CLOSE: page_end(); *leave = true; break;
     default: choose(item_at(c - M_ACTION));
     }
     return true;
@@ -648,7 +678,7 @@ static void problem_draw(void)
         { 'c', UI_ICON_CLOCK, "Check the clock", "The site's certificate has other dates than this phone." },
         { 'm', UI_ICON_STORAGE, "Out of memory", "This page needs more than the phone has." },
         { 'k', UI_ICON_INFO, "Can't show this", "The phone has nothing that opens this kind of file." },
-        { 'e', UI_ICON_WARNING, "The page stopped", "It closed unexpectedly." },
+        { 'e', UI_ICON_WARNING, "The page stopped", "It may need more memory than is free." },
         { 0, UI_ICON_WARNING, "Browser didn't start", "Try again in a moment." }
     };
     int i = 0;
@@ -657,7 +687,7 @@ static void problem_draw(void)
     ui_keys("Back", problem == 'k' ? NULL : problem == 't' ? "Wait" : "Try again", problem == 't' ? "Retry" : NULL);
 }
 
-static bool problem_key(enum handset_key key, bool *leave)
+static bool problem_key(enum handset_key key, int64_t now, bool *leave)
 {
     if (key == HS_BACK || key == HS_LEFT_SOFT) {
         over = NOTHING;
@@ -665,7 +695,7 @@ static bool problem_key(enum handset_key key, bool *leave)
         if (!can_back || !painted) {
             on_page = painted = false;
             *leave = direct();
-        } else page_back();
+        } else page_back(now);
         return true;
     }
     if (problem == 't' && key == HS_OK) { over = NOTHING; return true; }
@@ -790,21 +820,25 @@ static bool field_key(enum handset_key key, int64_t now)
 static int bar_top(void)
 {
     if (editor.symbol >= 0) return UI_BOTTOM - GRID_H - BAR_H;
-    return field.bottom > WEB_PAGE_H - BAR_H ? UI_TOP : UI_BOTTOM - BAR_H;
+    return field.bottom > TYPING_H ? UI_TOP : UI_BOTTOM - BAR_H;
 }
 
 static bool page_key(enum handset_key key, int64_t now, bool *leave)
 {
-    if (key == HS_BACK || key == HS_LEFT_SOFT) {
+    if (key == HS_BACK || (key == HS_LEFT_SOFT && (!map || full || !painted || field.typing || grip.stuck))) {
         if (field.typing) return field_key(key, now);
-        *leave = page_back();
+        *leave = page_back(now);
         return true;
     }
     if (!painted) return false;
     escape.sent = false;
     here.touched = true;
     if (field.typing) return field_key(key, now);
-    if (key == HS_RIGHT_SOFT) {
+    if (map && !full && (key == HS_LEFT_SOFT || key == HS_RIGHT_SOFT)) {
+        page_send(key == HS_RIGHT_SOFT ? HS_HASH : HS_STAR);
+        return false;
+    }
+    if (key == HS_RIGHT_SOFT || (map && !full && key == HS_OK)) {
         over = MENU;
         menu.selected = menu.first = 0;
         return true;
@@ -858,12 +892,22 @@ static void page_draw(void)
     if (full) return;
     if (loading) ui_fill(0, UI_TOP - 2, UI_W * progress / 100, 2, UI_ACCENT);
     drawn_progress = progress;
+    if (grip.stuck && !field.typing) {
+        ui_fill(0, UI_H - STUCK_H, UI_W, STUCK_H, UI_BG);
+        ui_fill(0, UI_H - STUCK_H, UI_W, 1, UI_LINE);
+        ui_text(UI_PAD, UI_H - STUCK_H + 7, UI_W - 2*UI_PAD, UI_CENTRE, UI_SMALL, UI_INK, "Page busy. Back ends it.");
+        return;
+    }
+    // Back, Select and Menu do what they do everywhere, so the page gets their
+    // row. A map needs more keys than that, and shows which.
     if (!field.typing) {
-        ui_keys("Back", field.focused ? "Write" : "Select", "Menu");
+        if (bar() && map) ui_keys_four("-", "Menu", "+", "5 Here");
+        else if (bar()) ui_keys(NULL, "Open", "Menu");
         return;
     }
     int y = bar_top();
     ui_fill(0, y, UI_W, BAR_H, UI_BG);
+    ui_fill(0, UI_BOTTOM, UI_W, UI_H - UI_BOTTOM, UI_BG);
     ui_fill(0, y > UI_TOP ? y : y + BAR_H - 1, UI_W, 1, UI_LINE);
     ui_editor_draw(&editor, y + 4, 32);
     ui_editor_hint(&editor, y + 40);
@@ -933,9 +977,9 @@ static enum app_action key(enum handset_key k, int64_t now)
         changed |= edit != UI_EDIT_IGNORED;
         break;
     }
-    case MENU: changed = menu_key(k); break;
+    case MENU: changed = menu_key(k, &leave); break;
     case QUESTION: changed = question_key(k); break;
-    case PROBLEM: changed = problem_key(k, &leave); break;
+    case PROBLEM: changed = problem_key(k, now, &leave); break;
     case NOTE: case KEYS: case CLEAR:
         if (!back && (k != HS_OK || over == KEYS)) break;
         changed = true;
@@ -1037,7 +1081,9 @@ const struct app web_app = { .name = "Web", .key = key, .draw = draw, .next = ne
 // The host's side.
 struct web_want web_app_want(void)
 {
-    return (struct web_want){ .open = true, .shown = on_page && over != PROBLEM, .tool = tool };
+    // A page that took the browser down may do so again, so the owner decides.
+    bool open = over != PROBLEM || ready;
+    return (struct web_want){ .open = open, .shown = on_page && over != PROBLEM, .tool = tool };
 }
 
 uint16_t *web_app_page(void) { return page; }
@@ -1045,10 +1091,18 @@ bool web_app_awake(void) { return on_page && (playing || (full && painted) || (l
 
 bool web_app_opening(void) { return on_page && !painted && over != PROBLEM; }
 
+bool web_app_ended(void)
+{
+    bool ended = grip.ended;
+    grip.ended = false;
+    return ended;
+}
+
 bool web_app_picture(int height)
 {
     bool first = !painted;
     if (!on_page || !asked) return false;
+    grip.back_at = 0;
     page_rows = height;
     painted = true;
     if (escape.sent && !escape.moved) {
@@ -1061,18 +1115,22 @@ bool web_app_picture(int height)
     return first || over != NOTHING;
 }
 
+// True if the page goes down to the end of the screen, where others have their keys.
+bool web_app_tall(void) { return on_page && painted && over == NOTHING && !field.typing && (full || !bar()); }
+
 bool web_app_blit(uint16_t *frame)
 {
-    if (!on_page || !painted || over != NOTHING || page_rows != (full ? WEB_HEIGHT : WEB_PAGE_H)) return false;
+    if (!on_page || !painted || over != NOTHING || page_rows != page_height()) return false;
     if (full) {
         memcpy(frame, page, sizeof page);
         return true;
     }
-    int top = 0, bottom = WEB_PAGE_H;
+    int top = 0, bottom = page_height();
+    if (grip.stuck && !field.typing && bottom > UI_H - STUCK_H - UI_TOP) bottom = UI_H - STUCK_H - UI_TOP;
     if (field.typing) {
         int bar = bar_top() - UI_TOP;
-        if (bar) bottom = bar;
-        else top = BAR_H;
+        bottom = bar ? bar : UI_BOTTOM - UI_TOP;
+        if (!bar) top = BAR_H;
     }
     memcpy(frame + (UI_TOP + top)*UI_W, page + top*UI_W, (size_t)(bottom - top) * UI_W * sizeof *page);
     return true;
@@ -1091,7 +1149,7 @@ static bool message_field(char *body)
     const char *line = body + used + 1;
     size_t size = strlen(line);
     if (size >= sizeof reported || caret < 0 || (size_t)caret > size || ((unsigned char)line[caret] & 0xc0) == 0x80) return false;
-    bool moved = (bottom > WEB_PAGE_H - BAR_H) != (field.bottom > WEB_PAGE_H - BAR_H), first = !field.focused;
+    bool moved = (bottom > TYPING_H) != (field.bottom > TYPING_H), first = !field.focused;
     field.bottom = bottom;
     field.kind = letter;
     field.secret = letter == 's';
@@ -1117,6 +1175,7 @@ bool web_app_message(const char *packet, size_t size, int64_t now)
         page_ask();
         return false;
     }
+    grip.back_at = 0;
     if (!on_page && *copy != 'u' && *copy != 'm' && *copy != 'q') return false;
     switch (*copy) {
     case 'p':
@@ -1191,6 +1250,8 @@ bool web_app_message(const char *packet, size_t size, int64_t now)
         else if (*body == '0' && full) size_page(false);
         return true;
     case 'm': playing = *body == '1'; return false;
+    case 'b': map = *body == '1'; return over == NOTHING && bar() && !full;
+    case 'h': grip.stuck = *body == '1'; return over == NOTHING;
     default: return false;
     }
 }
@@ -1198,7 +1259,8 @@ bool web_app_message(const char *packet, size_t size, int64_t now)
 bool web_app_lost(bool expected)
 {
     bool was_ready = ready;
-    ready = asked = playing = full = can_back = can_forward = painted = false;
+    ready = asked = playing = full = can_back = can_forward = painted = grip.stuck = false;
+    grip.back_at = 0;
     memset(page, 0, sizeof page);
     field_close();
     if (!on_page) return true;

@@ -14,6 +14,6 @@
 /* Then only the code, or the number that replaces it. This phone can't use the
    app for a Mac, and a new account starts on the other phone. */
 #app:has([data-testid^="link-device"])
-  div:has([data-testid="wa-wordmark"], [data-testid^="download-native"], [data-testid="wa-web-landing-promo-get-start"]):not(:has([data-testid^="link-device"])) {
+  div:has([data-testid="wa-wordmark"], [data-testid^="download-native"], [data-testid^="wa-web-landing-promo"]):not(:has([data-testid^="link-device"])) {
   display: none !important;
 }

@@ -34,6 +34,10 @@ def snapshot(project):
          "board/nokia-beatles", "board/armv7/overlay/etc/machine-info", "native", "scripts", "simulator", "tests", "webkit/revision", "webkit/lean.cmake"], cwd=ROOT)
     for name in filter(None, names.split(b"\0")):
         rel = Path(os.fsdecode(name))
+        # The installed system has a build of its own, with links that only make
+        # sense in its root.
+        if rel.is_relative_to("board/nokia-beatles/handset"):
+            continue
         src = ROOT / rel
         if not src.exists():
             continue

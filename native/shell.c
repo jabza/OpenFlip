@@ -218,7 +218,8 @@ static bool web_update(const struct phone *s, const char *path, bool dark, int64
     struct web_intent want = web_intent(s);
     bool shown = want.shown && !dark;
     if (!path || power_above_design(&s->power)) want.open = shown = false;
-    if (web.fd >= 0 && want.open && want.tool != web.tool) {
+    bool ended = web_app_ended();
+    if (web.fd >= 0 && (ended || (want.open && want.tool != web.tool))) {
         // systemd needs a moment to release its only place.
         web_stop();
         web.retry_at = now + 150;
@@ -268,6 +269,13 @@ static bool web_update(const struct phone *s, const char *path, bool dark, int64
     return false;
 }
 
+// A page that loads or plays keeps the screen on. It never turns it on: the one
+// that was dropped in the dark loads again when the owner comes back.
+static bool page_keeps_lit(const struct phone *s, bool asleep)
+{
+    return !asleep && web_intent(s).shown && web_app_awake();
+}
+
 static int64_t web_wake(int64_t wake)
 {
     if (web.fd < 0 && web.retry_at && web.tries < WEB_TRIES && web.retry_at < wake) wake = web.retry_at;
@@ -288,7 +296,9 @@ static enum web_change web_read(int64_t now)
     case WEB_WAIT: return WEB_SAME;
     case WEB_PICTURE:
         if (web_app_picture(rows)) return WEB_SCREEN;
-        return !web.hidden && web_app_blit(pixels) ? WEB_PAGE : WEB_SAME;
+        if (web.hidden) return WEB_SAME;
+        if (os_noted() && web_app_tall()) return WEB_SCREEN; // The page would cover it
+        return web_app_blit(pixels) ? WEB_PAGE : WEB_SAME;
     case WEB_TEXT:
         if (!web.ready) {
             web.ready = true;
@@ -476,7 +486,7 @@ static int session(bool trial, bool quick, bool lasting, const char *socket_path
         }
         // The inner screen goes dark when nobody presses a key. A viewfinder and
         // a page that plays keep it on.
-        bool busy = s.closed || os_urgent(&s) || (web_intent(&s).shown && web_app_awake()) || s.page == CAMERA || s.page == SPLASH || scanner_open(&s);
+        bool busy = s.closed || os_urgent(&s) || page_keeps_lit(&s, asleep) || s.page == CAMERA || s.page == SPLASH || scanner_open(&s);
         if (busy) last_key = now;
         if (!asleep && now - last_key >= setting(SET_screen_off) * 1000LL) {
             if (handset_draw(NULL)) { result = 1; break; }
@@ -812,18 +822,24 @@ static void check_web(void)
     CHECK(web_say("r", now) == WEB_SAME && web.ready && !*web_got());
     CHECK(!TICK(1) && web.hidden && (uint8_t)*web_got() == WEB_HIDE);
     // Trip opens one address, with the size and zoom first.
-    CHECK(KEY(HS_OK) && !strcmp(web_got(), "v240x260") && !strcmp(web_got(), "z75"));
+    CHECK(KEY(HS_OK) && !strcmp(web_got(), "v" WEB_PAGE_SIZE) && !strcmp(web_got(), "z75"));
     CHECK(!strcmp(web_got(), "ohttps://m.uber.com/go/home") && !*web_got());
     CHECK(!TICK(1) && (uint8_t)*web_got() == WEB_SHOW);
     CHECK(!KEY(HS_DOWN) && !*web_got());               // nothing to steer yet
     CHECK(web_paint(0x5a5a, WEB_PAGE_H, now) == WEB_SCREEN);
     live_frame(&s, now);
-    CHECK(pixels[UI_TOP*UI_W] == 0x5a5a && pixels[UI_BOTTOM*UI_W - 1] == 0x5a5a && pixels[UI_W*UI_H - 1] != 0x5a5a);
+    CHECK(pixels[UI_TOP*UI_W] == 0x5a5a && pixels[UI_W*UI_H - 1] == 0x5a5a && pixels[UI_TOP*UI_W - 1] != 0x5a5a);
     uint16_t bar = pixels[UI_W*(UI_TOP - 2)];
     CHECK(web_paint(0x1234, WEB_PAGE_H, now) == WEB_PAGE);
     CHECK(pixels[UI_TOP*UI_W] == 0x1234 && pixels[UI_W*(UI_TOP - 2)] == bar);
     CHECK(!KEY(HS_DOWN) && *web_got() == HS_DOWN);
     CHECK(KEY(HS_TORCH) && s.page == APP && !*web_got());           // the shell keeps this key
+    // The volume stays on top of a page that keeps drawing.
+    CHECK(KEY(HS_VOLUME_UP));
+    live_frame(&s, now);
+    CHECK(pixels[UI_W*UI_H - 1] != 0x1234 && web_paint(0x1234, WEB_PAGE_H, now) == WEB_SCREEN);
+    live_frame(&s, now += 10000);
+    CHECK(pixels[UI_W*UI_H - 1] == 0x1234 && web_paint(0x1234, WEB_PAGE_H, now) == WEB_PAGE);
     // Back shows the front screen. The page waits there without a reload.
     CHECK(KEY(HS_LEFT_SOFT) && s.page == APP && !TICK(1) && (uint8_t)*web_got() == WEB_HIDE);
     CHECK(web_paint(0x4321, WEB_PAGE_H, now) == WEB_SAME && pixels[UI_TOP*UI_W] == 0x1234);
@@ -897,7 +913,7 @@ static void check_web(void)
         CHECK(os_next(&s, now += 30000) && !strcmp(web_got(), "g53.479400 -2.245300 30"));
         CHECK(*web_got() == 'v' && *web_got() == 'z');
         CHECK(!strcmp(web_got(), "ohttps://www.openstreetmap.org/?mlat=53.479400&mlon=-2.245300#map=16/53.479400/-2.245300") && !*web_got());
-        CHECK(web_paint(1, WEB_PAGE_H, now) == WEB_SCREEN);
+        CHECK(web_paint(1, WEB_SHORT_H, now) == WEB_SCREEN);
         // A few steps are no news. A street further is, and never moves the map.
         place.latitude += 0.00005;
         fake_device_place(&place);
@@ -914,8 +930,13 @@ static void check_web(void)
         CHECK(!KEY(HS_HASH) && *web_got() == HS_HASH);
         snprintf(said, sizeof said, "k%d 0", HS_HASH);
         CHECK(web_say(said, now) == WEB_SAME && !strcmp(web_got(), "z85"));
+        // The bar: both softkeys zoom, and OK is the menu. Over a list of places
+        // OK opens one, and the right softkey is the menu.
+        CHECK(!KEY(HS_LEFT_SOFT) && *web_got() == HS_STAR && !KEY(HS_RIGHT_SOFT) && *web_got() == HS_HASH);
+        CHECK(web_say("b0", now) == WEB_SCREEN && !KEY(HS_OK) && *web_got() == HS_OK);
+        CHECK(KEY(HS_RIGHT_SOFT) && KEY(HS_BACK) && !*web_got() && web_say("b1", now) == WEB_SCREEN);
         // Walk, to "w", and with no other start from here.
-        CHECK(KEY(HS_RIGHT_SOFT) && KEY(HS_DOWN) && KEY(HS_DOWN) && KEY(HS_OK) && KEY(HS_DIGIT_9) && KEY(HS_OK) && KEY(HS_OK));
+        CHECK(KEY(HS_OK) && KEY(HS_DOWN) && KEY(HS_DOWN) && KEY(HS_OK) && KEY(HS_DIGIT_9) && KEY(HS_OK) && KEY(HS_OK));
         snprintf(said, sizeof said, "ohttps://www.openstreetmap.org/directions?engine=fossgis_osrm_foot&from=%.6f,%.6f&to=w",
                  place.latitude, place.longitude);
         CHECK(*web_got() == 'v' && *web_got() == 'z' && !strcmp(web_got(), said));
@@ -949,8 +970,26 @@ static void check_web(void)
         fake_device_place(NULL);
     }
     clock_show(0, 0);
-    web_stop();
+    // Back ends a page that hangs, if the host says so or if nothing happens.
+    CHECK(web_say("h1", now) == WEB_SCREEN && web_say("h0", now) == WEB_SCREEN);
+    CHECK(web_say("u10\nhttps://login.example.org/2\nYour Bank", now) == WEB_SAME && KEY(HS_BACK) && !strcmp(web_got(), "dback"));
+    now += 400;
+    CHECK(KEY(HS_BACK) && !strcmp(web_got(), "dback") && web_say("p10", now) == WEB_SCREEN);
+    CHECK(KEY(HS_BACK) && !strcmp(web_got(), "dback"));
+    now += 800;
+    CHECK(KEY(HS_BACK) && s.page == APP && !TICK(1) && web.fd < 0);
     close(web_peer);
+    for (int menu = 0; menu < 2; ++menu) {
+        web_app_start("https://example.org/");
+        CHECK(!TICK(200) && web.fd >= 0);
+        ACCEPT();
+        CHECK(!strcmp(web_got(), "browser") && web_say("r", now) == WEB_SAME && web_paint(1, WEB_PAGE_H, now) == WEB_SCREEN);
+        if (menu) CHECK(KEY(HS_RIGHT_SOFT) && KEY(HS_UP) && KEY(HS_OK) && s.page == TOOLS);
+        else CHECK(web_say("h1", now) == WEB_SCREEN && KEY(HS_BACK) && s.page == APP);
+        CHECK(!TICK(1) && web.fd < 0);
+        close(web_peer);
+    }
+    web_stop();
 
     // A call, the lid and the lock only hide a page, for a while.
     s = (struct phone){ .page = TOOLS, .selection = tool_find("whatsapp") };
@@ -965,11 +1004,15 @@ static void check_web(void)
     CHECK(KEY(HS_CLOSED) && !TICK(1) && web.hidden && !TICK(WEB_PAUSE_MS - 1) && web.fd >= 0);
     CHECK(TICK(1) && web.fd < 0 && !TICK(1000) && web.fd < 0);
     close(web_peer);
+    // It waits for the owner, and doesn't light the screen to load again.
+    CHECK(web_app_awake() && !page_keeps_lit(&s, true));
     // Opening the lid loads the same page again.
     CHECK(KEY(HS_OPENED) && !TICK(1) && web.fd >= 0);
     ACCEPT();
     CHECK(!strcmp(web_got(), "whatsapp") && web_say("r", now) == WEB_SAME && *web_got() == 'v' && *web_got() == 'z');
+    CHECK(page_keeps_lit(&s, false));
     CHECK(!strcmp(web_got(), "ohttps://web.whatsapp.com/") && web_paint(1, WEB_PAGE_H, now) == WEB_SCREEN);
+    CHECK(!page_keeps_lit(&s, false));
     // End goes Home. The page is there for a moment, in case it was a mistake.
     CHECK(KEY(HS_END) && s.page == HOME && !TICK(1) && web.hidden && !TICK(WEB_WARM_MS - 1) && web.fd >= 0);
     CHECK(TICK(1) && web.fd < 0);
