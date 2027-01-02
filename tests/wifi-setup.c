@@ -77,7 +77,7 @@ int handset_draw(const uint16_t *frame)
 
 enum handset_key handset_poll(int timeout)
 {
-    assert(remaining && timeout >= -1 && timeout <= TAP_MS);
+    assert(remaining && timeout >= -1 && timeout <= KEY_TAP_MS);
     if (*sequence >= HS_HOLD_0 && *sequence <= HS_HOLD_9) assert(holds);
     remaining--;
     return *sequence++;
@@ -113,7 +113,7 @@ static void test_editor(void)
 {
     struct setup s = {0};
     bool covered[128] = {false};
-    for (int mode = LOWER; mode <= NUMBER; ++mode) {
+    for (int mode = LOWER; mode <= UPPER; ++mode) {
         for (int digit = 0; digit < 10; ++digit) {
             change_page(&s, NAME);
             s.mode = mode;
@@ -123,6 +123,15 @@ static void test_editor(void)
                 covered[(unsigned char)(s.pending ? candidate(&s) : s.name[0])] = true;
             }
         }
+    }
+    // Held, a key gives its digit in place of the letter from the press.
+    for (int digit = 0; digit < 10; ++digit) {
+        change_page(&s, NAME);
+        s.name[0] = 0;
+        edit(&s, HS_DIGIT_0 + digit, 0);
+        edit(&s, HS_HOLD_0 + digit, KEY_HOLD_MS);
+        assert(!s.pending && strlen(s.name) == 1);
+        covered[(unsigned char)s.name[0]] = true;
     }
     for (int i = 0; i < SYMBOLS; ++i) {
         change_page(&s, NAME);
@@ -139,7 +148,7 @@ static void test_editor(void)
     assert(s.page == NAME && s.error);
     edit(&s, HS_DIGIT_2, 0);
     edit(&s, HS_DIGIT_2, 100);
-    edit(&s, HS_DIGIT_2, 100 + TAP_MS);
+    edit(&s, HS_DIGIT_2, 100 + KEY_TAP_MS);
     assert(!strcmp(s.name, "b") && candidate(&s) == 'a');
     edit(&s, HS_BACK, 1000);
     assert(!s.pending && !strcmp(s.name, "b"));
@@ -288,8 +297,8 @@ int main(void)
     lv_display_set_buffers(display, pixels, NULL, sizeof pixels, LV_DISPLAY_RENDER_MODE_FULL);
     enum handset_key manual[] = {
         HS_DOWN, HS_OK, HS_DIGIT_2, HS_HASH, HS_DIGIT_2, HS_DIGIT_2, HS_STAR, HS_OK, HS_OK,
-        HS_HASH, HS_HASH, HS_DIGIT_1, HS_DIGIT_2, HS_DIGIT_3, HS_DIGIT_4,
-        HS_DIGIT_5, HS_DIGIT_6, HS_DIGIT_7, HS_DIGIT_8, HS_OK, HS_OK
+        HS_HOLD_1, HS_HOLD_2, HS_HOLD_3, HS_HOLD_4,
+        HS_HOLD_5, HS_HOLD_6, HS_HOLD_7, HS_HOLD_8, HS_OK, HS_OK
     };
     scan_result = -1;
     fail_once = true;
@@ -298,8 +307,8 @@ int main(void)
     scan_result = 12;
     fail_once = false;
     enum handset_key listed[] = {
-        HS_RIGHT_SOFT, HS_UP, HS_UP, HS_OK, HS_HASH, HS_HASH, HS_DIGIT_1,
-        HS_DIGIT_2, HS_DIGIT_3, HS_DIGIT_4, HS_DIGIT_5, HS_DIGIT_6, HS_DIGIT_7, HS_DIGIT_8, HS_OK
+        HS_RIGHT_SOFT, HS_UP, HS_UP, HS_OK, HS_HOLD_1,
+        HS_HOLD_2, HS_HOLD_3, HS_HOLD_4, HS_HOLD_5, HS_HOLD_6, HS_HOLD_7, HS_HOLD_8, HS_OK
     };
     play(listed, sizeof listed / sizeof *listed, 0);
     assert(scans == 2 && joins == 1);
