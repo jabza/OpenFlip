@@ -63,7 +63,21 @@ uint32_t film_size(const struct film_box *box)
     return film_wanted(box->fit, width, height);
 }
 
-bool film_lay(const struct film *film, const struct film_box *box, uint16_t *screen, int rows)
+void film_clear(const uint16_t *page, uint8_t *clear, size_t pixels)
+{
+    static bool clears;
+    for (size_t i = 0; !clears && i < pixels; i++) clears = clear[i];
+    for (size_t i = 0; !clears && i < pixels; i++) clear[i] = page[i] ? 0 : 255;
+}
+
+// What is clear in a page is black already, and the rest dark by as much as it is clear.
+static inline uint16_t behind(uint16_t page, uint16_t film, unsigned clear)
+{
+    clear += clear >> 7;        // so that 255 is all of it
+    return (uint16_t)(page + ((film >> 11) * clear >> 8 << 11) + ((film >> 5 & 63) * clear >> 8 << 5) + ((film & 31) * clear >> 8));
+}
+
+bool film_lay(const struct film *film, const struct film_box *box, uint16_t *screen, const uint8_t *clear, int rows)
 {
     uint32_t count = atomic_load_explicit(&film->count, memory_order_acquire);
     const struct film_picture *from = &film->picture[count % FILM_PICTURES];
@@ -86,15 +100,27 @@ bool film_lay(const struct film *film, const struct film_box *box, uint16_t *scr
     for (int y = y0; y < y1; y++) {
         const uint16_t *in = from->pixels + (size_t)((y - top) * (int)h / height) * w;
         uint16_t *out = screen + y * WEB_WIDTH;
+        const uint8_t *through = clear + y * WEB_WIDTH;
         int x = x0;
 #ifdef __ARM_NEON
         for (; width == (int)w && x + 8 <= x1; x += 8) {
-            uint16x8_t page = vld1q_u16(out + x);
-            vst1q_u16(out + x, vbslq_u16(vceqq_u16(page, vdupq_n_u16(0)), vld1q_u16(in + x - left), page));
+            uint64_t eight;
+            memcpy(&eight, through + x, sizeof eight);
+            if (!eight) continue;
+            uint16x8_t pixels = vld1q_u16(in + x - left);
+            if (eight != UINT64_MAX) {
+                uint8x8_t some = vld1_u8(through + x);
+                uint16x8_t part = vaddl_u8(some, vshr_n_u8(some, 7));
+                uint16x8_t red = vshrq_n_u16(vmulq_u16(vshrq_n_u16(pixels, 11), part), 8);
+                uint16x8_t green = vshrq_n_u16(vmulq_u16(vandq_u16(vshrq_n_u16(pixels, 5), vdupq_n_u16(63)), part), 8);
+                uint16x8_t blue = vshrq_n_u16(vmulq_u16(vandq_u16(pixels, vdupq_n_u16(31)), part), 8);
+                pixels = vaddq_u16(vaddq_u16(vshlq_n_u16(red, 11), vshlq_n_u16(green, 5)), vaddq_u16(blue, vld1q_u16(out + x)));
+            }
+            vst1q_u16(out + x, pixels);
         }
 #endif
         for (; x < x1; x++)
-            if (!out[x]) out[x] = in[column[x]];
+            if (through[x]) out[x] = behind(out[x], in[column[x]], through[x]);
     }
     return true;
 }

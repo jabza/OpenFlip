@@ -6,6 +6,8 @@
 
 // name, default, lowest, highest. Never rename one. Order doesn't matter.
 #define SETTINGS(X) \
+    X(guided, 0, 0, 1)              /* the first start is over */ \
+    X(language, 0, 0, 99)           /* a number from lang.h */ \
     X(theme, 0, 0, 2) \
     X(large_text, 0, 0, 1) \
     X(rain, 1, 0, 1)                /* behind the clock in Matrix */ \

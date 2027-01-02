@@ -1,4 +1,6 @@
-// What Tools offers, and in which order. Seven fit on the screen.
+// What Tools offers, and in which order. Seven fit on the screen. Notices isn't
+// one of them: Home's right softkey opens it.
+#include "lang.h"
 #include "os.h"
 #include <stddef.h>
 #include <string.h>
@@ -8,7 +10,6 @@
 #define COUNT(a) ((int)(sizeof(a) / sizeof((a)[0])))
 #define APP_TOOL(key, sign, a) { .id = key, .icon = UI_ICON_##sign, .app = &a }
 static const struct tool native[] = {
-    APP_TOOL("notices", BELL, notices_app),
     APP_TOOL("phone", PHONE, phone_app),
     APP_TOOL("messages", MESSAGES, messages_app),
     APP_TOOL("contacts", CONTACTS, contacts_app),
@@ -22,14 +23,14 @@ static const struct tool native[] = {
     APP_TOOL("torch", TORCH, torch_app),
     APP_TOOL("hue", BRIGHTNESS, hue_app),
     APP_TOOL("settings", SETTINGS, settings_app),
-    { .id = "browser", .name = "Browser", .icon = UI_ICON_BROWSER, .kind = TOOL_BROWSER },
-    { .id = "camera", .name = "Camera", .icon = UI_ICON_CAMERA, .kind = TOOL_CAMERA },
-    { .id = "qr", .name = "Scan code", .icon = UI_ICON_QR, .kind = TOOL_QR },
+    { .id = "browser", .name = N_("Browser"), .icon = UI_ICON_BROWSER, .kind = TOOL_BROWSER },
+    { .id = "camera", .name = N_("Camera"), .icon = UI_ICON_CAMERA, .kind = TOOL_CAMERA },
+    { .id = "qr", .name = N_("Scan code"), .icon = UI_ICON_QR, .kind = TOOL_QR },
 };
 // An id that this build doesn't have is skipped. Web tools that aren't listed
 // follow at the end, so a new one shows up without a change here.
 static const char *const order[] = {
-    "notices", "phone", "messages", "contacts", "whatsapp", "browser", "uber", "maps", "trainline", "natwest",
+    "phone", "messages", "contacts", "whatsapp", "browser", "uber", "maps", "trainline", "natwest",
     "alarms", "calendar", "settings", "camera", "torch", "hue", "notes", "calculator", "timer", "stopwatch", "recents",
     "wikipedia", "youtube", "spotify", "qr"
 };

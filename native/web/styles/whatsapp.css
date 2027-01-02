@@ -17,3 +17,14 @@
   div:has([data-testid="wa-wordmark"], [data-testid^="download-native"], [data-testid^="wa-web-landing-promo"]):not(:has([data-testid^="link-device"])) {
   display: none !important;
 }
+/* The code, its name and the way without a code fit on one screen then. So nothing
+   has to be scrolled, and the first press on an arrow finds that way. */
+div:has(> #link-device-instructions-list),
+[data-testid="link_device_qr_help_link"],
+[data-testid="link_device_qr_phone_number_shortcut_link"],
+#app div:has([data-testid="link-device-qr-code"]) + div:not(:has([data-testid="link_device_qr_phone_number_link"])) {
+  display: none !important;
+}
+#app div:has([data-testid="link-device-qr-code"]) { padding-block: 0 !important; row-gap: 10px !important; }
+[data-testid="link-device-qr-code"] { margin-block: 14px 4px !important; }
+[data-testid="link_device_qr_phone_number_link"] > div { padding-inline-start: 0 !important; }

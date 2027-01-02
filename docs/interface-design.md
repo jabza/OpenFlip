@@ -17,9 +17,11 @@ The outside display is 240 × 240 and has no softkeys. It shows the time, one li
 ## Keys mean the same everywhere
 
 - **Centre** acts on the selection. Its label is always in the middle.
-- **Left softkey** and **Back** go back. In a list, so does Left. Right opens.
+- **Back**, the phone's own key, always goes back. In a list, so does Left. Right opens.
+- **Left softkey** is the second action of a screen, such as Change, Message or Today. It says Back only where nothing better fits. It never deletes, and it never turns into Back while it is being pressed.
 - **Volume up**, held for 0.7 seconds, switches the torch. It works on every screen, during a call, and with the phone locked or closed. A short press still shows or changes the volume. The status bar shows a light while the torch is on.
-- **Right softkey** has at most one extra action, such as Delete.
+- **Right softkey** has at most one extra action, such as New or Delete. New is always here.
+- **A fourth key** is for the few tools that need one, such as a map (`ui_keys4`). The first three sit above their keys. The fourth shows its own key first, as in "5 Here".
 - **End** goes Home from anywhere. It never deletes or sends.
 - **A letter** appears when its key goes down. Press the key again within half a second for its next letter. Any other key goes on at once, and so does Right.
 - **Hold a digit** in a text field to turn the letter into the number. **#** changes between small letters and capitals, and nothing else.
@@ -28,7 +30,7 @@ The outside display is 240 × 240 and has no softkeys. It shows the time, one li
 
 ## Home and Tools
 
-Home is the time. One line below it says what is waiting, and the line is absent when nothing is. Four keys open what the owner picks in Settings, Keys. Tools is one flat list of names, in a fixed order.
+Home is the time. One line below it says what is waiting, and the line is absent when nothing is. Up, Left and Right open what the owner picks in Settings, Keys. The right softkey always opens Notices, which isn't in Tools. Tools is one flat list of names, in a fixed order.
 
 ## Calls
 
@@ -57,11 +59,25 @@ SOS on the lock screen opens a dialler for emergency numbers only. It never unlo
 
 | Theme | Look |
 | --- | --- |
-| Matrix | Green on black, pixel type and icons. The clock is made of the falling letters. |
+| Matrix | Green on black, pixel type and icons. The clock is made of the falling letters: each strip starts at the very top and writes its part of the time, which fades until the next strip writes it again. |
 | One Bit | Ink on paper, two colours and no grey, pixel type and icons. |
 | Minimal | White on near black, Inter and thin icons. |
 
 Large text in Settings, Display works in all three. Colours are named by their job (`UI_ACCENT`, `UI_ALERT`), never by value.
+
+## First start
+
+A new phone asks for its language first. Then it offers the mobile network, Wi-Fi, a city for the clock and a PIN, one page each. Every page but the first can be skipped or changed later in Settings, and Call works all the time. What can go on by itself does: a page that is already answered says so.
+
+## Languages
+
+English, German, Spanish, French, Italian, Dutch, Polish and Portuguese. A language changes every screen at once, with its dates, decimal marks, calendar and the accented letters on the keys. These come right after the plain letters. Word prediction knows only English so far.
+
+![The last page of the first start in Portuguese, Display settings in German, the calendar in Spanish, recent calls in French and the lock settings in Polish](images/languages.png)
+
+Write a text in English where it is shown, and mark it: `T("Open")` translates while drawing, `N_("Open")` marks one in a table. `T("Open|network")` says which meaning. Softkeys, notes, questions and empty screens do it by themselves. Then run `python3 scripts/lang.py`, which adds the text to `lang/*.po`, and translate it there. `tests/languages.sh` draws all screens in all languages and names what is cut off. Names, messages and what the owner types are never translated.
+
+Languages are longer than English, often by half. The softkeys share their row by need, a long title takes the room of the signs beside it, and large text shrinks before it is cut.
 
 ## Words
 
@@ -69,7 +85,9 @@ Labels are one or two plain words. A message says what happened and what to do n
 
 ## Radios
 
-Wi-Fi, Bluetooth and the hotspot have a page each, with the switch in the first row. Wi-Fi and Bluetooth list what is around below it, and the row that the owner is on stays selected while the list changes. The row in Settings, Network says how it is: "Off", the network's name or "Failed". Flight mode dims the other switches and says why.
+Wi-Fi, Bluetooth and the hotspot have a page each, with the switch in the first row. Wi-Fi and Bluetooth list what is around below it, and the row that the owner is on stays selected while the list changes. Wi-Fi also joins with a QR code, such as the one on a router, and asks before it does. Scan code in Tools asks the same when it reads one, and turns Wi-Fi on for it. The row in Settings, Network says how it is: "Off", the network's name or "Failed". Flight mode dims the other switches and says why.
+
+![Scan QR code in the Wi-Fi list, the viewfinder with a made-up picture, and the question before joining](images/wifi-code.png)
 
 ## Settings take effect at once
 

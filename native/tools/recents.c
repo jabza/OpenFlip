@@ -2,6 +2,7 @@
 #include "app.h"
 #include "calls.h"
 #include "contacts.h"
+#include "lang.h"
 #include "phone/phone.h"
 #include "platform.h"
 #include "settings.h"
@@ -17,8 +18,8 @@ static struct call_record chosen; // Stays chosen while newer calls arrive above
 static enum { LIST, CALL_PAGE, REMOVE, CLEAR } page;
 
 static const struct kind { enum ui_icon icon; const char *name; } kinds[] = {
-    [RECORD_OUT] = { UI_ICON_CALL_OUT, "Outgoing" }, [RECORD_IN] = { UI_ICON_CALL_IN, "Incoming" },
-    [RECORD_MISSED] = { UI_ICON_CALL_MISSED, "Missed" }, [RECORD_DECLINED] = { UI_ICON_CLOSE, "Declined" }
+    [RECORD_OUT] = { UI_ICON_CALL_OUT, N_("Outgoing") }, [RECORD_IN] = { UI_ICON_CALL_IN, N_("Incoming") },
+    [RECORD_MISSED] = { UI_ICON_CALL_MISSED, N_("Missed") }, [RECORD_DECLINED] = { UI_ICON_CLOSE, N_("Declined") }
 };
 
 static const struct call_record *at(int i)
@@ -52,7 +53,7 @@ static void look(void)
 
 static const char *who(const struct call_record *c)
 {
-    return *c->name ? c->name : *c->number ? c->number : "Private number";
+    return *c->name ? c->name : *c->number ? c->number : T("Private number");
 }
 
 static void open(int64_t now)
@@ -105,17 +106,19 @@ static void action_row(int i, struct ui_row *out, void *ctx)
     (void)ctx;
     bool known = *chosen.name;
     const struct ui_row rows[] = {
-        [CALL] = { .icon = UI_ICON_PHONE, .text = "Call" }, [MESSAGE] = { .icon = UI_ICON_MESSAGES, .text = "Message" },
-        [PERSON] = { .icon = known ? UI_ICON_PERSON : UI_ICON_ADD, .text = known ? "Contact" : "Add to contacts" },
-        [DELETE] = { .icon = UI_ICON_DELETE, .text = "Delete" }
+        [CALL] = { .icon = UI_ICON_PHONE, .text = T("Call") }, [MESSAGE] = { .icon = UI_ICON_MESSAGES, .text = T("Message") },
+        [PERSON] = { .icon = known ? UI_ICON_PERSON : UI_ICON_ADD, .text = known ? T("Contact") : T("Add to contacts") },
+        [DELETE] = { .icon = UI_ICON_DELETE, .text = T("Delete") }
     };
     *out = rows[actions[i]];
 }
 
 static void call_draw(int64_t now)
 {
-    static const char *const keys[] = { [CALL] = "Call", [MESSAGE] = "Write", [PERSON] = "Open", [DELETE] = "Delete" };
-    char day[24], text[40], length[12] = "";
+    static const char *const keys[] = {
+        [CALL] = N_("Call"), [MESSAGE] = N_("Write"), [PERSON] = N_("Open"), [DELETE] = N_("Delete")
+    };
+    char day[48], text[12], length[12] = "";
     int step = setting(SET_large_text) ? 43 : 37, w = UI_W - 2*UI_PAD;
     chosen = *at(list.selected); // The name may be new
     collect();
@@ -123,7 +126,7 @@ static void call_draw(int64_t now)
     when_time(text, sizeof text, chosen.when);
     strcat(strcat(day, " "), text);
     if (chosen.seconds) when_length(length, sizeof length, chosen.seconds);
-    ui_title(kinds[chosen.kind].name);
+    ui_title(T(kinds[chosen.kind].name));
     int y = ui_text(UI_PAD, UI_TOP + 8, w, UI_LEFT, UI_BOLD, UI_INK, who(&chosen));
     if (*chosen.name) y = ui_text(UI_PAD, y + 2, w, UI_LEFT, UI_SMALL, UI_MUTED, chosen.number);
     ui_text(UI_PAD, y + 4, w, UI_LEFT, UI_SMALL, UI_MUTED, day);
@@ -136,10 +139,11 @@ static void call_draw(int64_t now)
 
 static enum app_action list_key(enum handset_key k, int64_t now)
 {
-    if (k == HS_BACK || k == HS_LEFT || k == HS_LEFT_SOFT) return APP_BACK;
+    if (k == HS_BACK || k == HS_LEFT || (k == HS_LEFT_SOFT && !list.count)) return APP_BACK;
     if (!list.count) return APP_IGNORED;
     if (ui_list_key(&list, k)) choose(list.selected);
     else if (k == HS_CALL) calls_dial(chosen.number, now);
+    else if (k == HS_LEFT_SOFT && *chosen.number) app_show("messages", chosen.number);
     else if (k == HS_RIGHT_SOFT) page = CLEAR;
     else if (k == HS_OK || k == HS_RIGHT) {
         menu = (struct ui_list){0};
@@ -161,7 +165,7 @@ static void list_draw(int64_t now)
     int64_t today = wall_clock(now);
     if (list.count) ui_list_draw(&list, 2, call_row, &today);
     else ui_empty(UI_ICON_RECENTS, "No calls yet", NULL);
-    ui_keys("Back", list.count ? "Open" : NULL, list.count ? "Clear" : NULL);
+    ui_keys(!list.count ? "Back" : *at(list.selected)->number ? "Message" : NULL, list.count ? "Open" : NULL, list.count ? "Clear" : NULL);
 }
 
 // --- The Tool ----------------------------------------------------------------
@@ -187,10 +191,10 @@ static void draw(int64_t now)
     if (page == LIST) list_draw(now);
     else if (page == CALL_PAGE) call_draw(now);
     else {
-        if (page == CLEAR) ui_confirm(UI_ICON_DELETE, "Clear all calls?", "This can't be undone. Contacts and messages stay.");
-        else ui_confirm(UI_ICON_DELETE, "Delete this call?", "This can't be undone.");
+        if (page == CLEAR) ui_confirm(UI_ICON_DELETE, "Clear all calls?", T("This can't be undone. Contacts and messages stay."));
+        else ui_confirm(UI_ICON_DELETE, "Delete this call?", T("This can't be undone."));
         ui_keys("Back", page == CLEAR ? "Clear" : "Delete", NULL);
     }
 }
 
-const struct app recents_app = { .name = "Recents", .open = open, .key = key, .draw = draw, .show = show };
+const struct app recents_app = { .name = N_("Recents"), .open = open, .key = key, .draw = draw, .show = show };

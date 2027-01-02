@@ -75,9 +75,13 @@ Each picture costs the processor about as much as a good deal of script, so the 
 
 ## Films
 
-WebKit paints every picture of a film together with the page, on the thread that also runs the page's script. YouTube's page keeps that thread busy for seconds on this phone, and its films stood still just as long. So a film takes [a way of its own](../native/web/film.h). WebKit leaves the video's box black, a [GStreamer sink](../native/web/film-sink.c) in the web process scales each picture to that box and puts it into a file in memory, and the host lays it over the page where the box is black. Buttons and subtitles of the site stay on top, but what should be half transparent there isn't. [film.js](../native/web/film.js) tells where the box is.
+WebKit paints every picture of a film together with the page, on the thread that also runs the page's script. YouTube's page keeps that thread busy for seconds on this phone, and its films stood still just as long. So a film takes [a way of its own](../native/web/film.h). WebKit leaves the video's box clear, a [GStreamer sink](../native/web/film-sink.c) in the web process scales each picture to that box and puts it into a file in memory, and the host lays it behind the page. The site's buttons, shades and subtitles look as they do when WebKit paints the film itself. [film.js](../native/web/film.js) tells where the box is.
 
-On a PC, with a page whose script never leaves more than 20 ms free in 1.5 seconds, a film went from 3 to 20 pictures a second, which is all that the screen takes. A film that arrives in pieces, as on YouTube, got to 11: WebKit itself keeps only 0.2 seconds of it ready. With more it got to 20 too. That change is in our WebKit and not yet in a build. [drive.py](../tests/web/film/drive.py) repeats these checks. Nothing of this has run on the phone or with YouTube itself yet.
+Other builds of WebKit, such as Debian's, leave the box black and not clear. With them the host takes what is black for the film's place. Shades over the film are lost then, and letters look ragged over a bright picture.
+
+On a PC, with a page whose script never leaves more than 20 ms free in 1.5 seconds, a film went from 3 to 20 pictures a second, which is all that the screen takes. A film that arrives in pieces, as on YouTube, got to 11: WebKit itself keeps only 0.2 seconds of it ready. With more it got to 20 too. That change and the clear box are in our WebKit and not yet in a build. Both were tried in a copy of Debian's WebKit with the same steps patched in. [drive.py](../tests/web/film/drive.py) repeats these checks.
+
+YouTube itself played on a PC without its GPU. At full speed it reached 19.6 pictures a second with and without all this. Held to 15% of one core it reached 14.3 instead of 12, still with Debian's WebKit. Nothing of this has run on the phone yet.
 
 One film shows at a time, the one that started last. Other videos on the page stay black. In a file that isn't fed in pieces, WebKit doesn't learn the film's size, so a page that sets none gives it a wide box. Counted in an emulator, the phone's processor needs about 0.9 million instructions to scale a picture of 426 × 240 ([film-scale.c](../native/web/film-scale.c)), where GStreamer's own converter needs 5.4 million. Laying it over the page takes little beside that.
 
@@ -89,7 +93,7 @@ The host refuses downloads, file choosers, pop-up windows, HTTP logins and permi
 
 Every web tool and Browser leave out ads, trackers and known malware, by the lists of [uBlock Origin](https://github.com/gorhill/uBlock): EasyList, EasyPrivacy, its own filters and URLhaus. **Block ads** in the page's menu turns that off or on for the site, and the page loads again. The choice is kept with the tool's other data, and goes with **Clear**.
 
-uBlock Origin itself doesn't run in WPE, and its script would cost more than this phone has. So [web-blocklist.py](../scripts/web-blocklist.py) turns the lists into one table of 1.7 MB while the browser is built. [blocker.c](../native/web/blocker.c), a small library in the page's own process, looks up [each request](../native/web/blocklist.h) there before it leaves. A lookup takes about 4 microseconds on a PC. The page itself is never blocked, only what it loads.
+uBlock Origin itself doesn't run in WPE, and its script would cost more than this phone has. So [web-blocklist.py](../scripts/web-blocklist.py) turns the lists into one table of 2.3 MB while the browser is built. [blocker.c](../native/web/blocker.c), a small library in the page's own process, looks up [each request](../native/web/blocklist.h) there before it leaves. A lookup takes about 4 microseconds on a PC. The page itself is never blocked, only what it loads.
 
 Of 2,653 requests that 15 sites made, the table blocks 966. Brave's [adblock-rust](https://github.com/brave/adblock-rust), with the same lists, decided the same for every one of them. On a PC held to a quarter of one core for 75 seconds:
 
@@ -100,7 +104,11 @@ Of 2,653 requests that 15 sites made, the table blocks 966. Brave's [adblock-rus
 
 The phone allows a page 320 MiB and some compressed memory beside that. Trainline has fewer trackers: 70 requests and 321 MiB became 56 and 290.
 
-What uBlock Origin also does, and this doesn't: it hides the empty boxes, and it changes scripts inside pages. Filters for that stay out of the table. The lists come from Debian's package, pinned in the script, and get newer when the pin does.
+Some ads come from the site itself, or leave an empty box behind. The table also holds what the lists hide on single sites, and the host gives the page a style sheet with that when it opens. What they hide on every site stays out: 14,000 rules for each page would cost more than the boxes do. So a box with the word "Advertisement" can remain.
+
+YouTube names a film and its ads in one answer from one server. [A few lines of script](../native/web/youtube-ads.js) take the ads out of it before the player sees them. This hasn't been tried with a real film yet, and YouTube may notice one day. Otherwise uBlock Origin's changes to scripts inside pages are left out.
+
+The lists come from Debian's package, pinned in the script, and get newer when the pin does.
 
 ## Where the phone is
 

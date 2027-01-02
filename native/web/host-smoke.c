@@ -208,7 +208,7 @@ static void rendered(WPEView *surface, WPEBuffer *buffer, gpointer data)
     // A pending frame can predate our initial resize.
     int width = wpe_buffer_get_width(buffer), height = wpe_buffer_get_height(buffer);
     if (width != WEB_WIDTH || height != WEB_HEIGHT) return;
-    if (!web_read_frame(buffer, dma, frame, WEB_PIXELS, WEB_HEIGHT)) {
+    if (!web_read_frame(buffer, dma, frame, NULL, WEB_PIXELS, WEB_HEIGHT)) {
         fail("buffer-layout");
         return;
     }

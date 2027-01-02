@@ -25,7 +25,7 @@ struct phone {
     bool trial, quick;
     int64_t end_guard;
     const struct app *app[4];   // Foreground first. Back returns to the next.
-    enum page app_origin;
+    enum page app_origin, tool_origin; // tool_origin is for the camera and Scan code
     const char *notice;         // Replaces the status icons during tests
     struct power_snapshot power;
     const struct app *popup;    // A ringing alarm, above all but a call
@@ -45,6 +45,9 @@ int tool_count(void);
 int tool_find(const char *id);  // -1 if this build doesn't have it
 // Opens it as if it were chosen in Tools. Back returns to where it came from.
 bool os_open(struct phone *s, int index, int64_t now);
+
+// A Wi-Fi code that Scan code read. Asks whether to join, and Back returns there.
+void os_wifi_code(struct phone *s, const void *data, size_t size, int64_t now);
 
 // What the open web tool needs from the browser host. Derived each time and
 // never queued, so a call, the lid, the lock or Back always wins over a page
