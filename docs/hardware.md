@@ -9,17 +9,18 @@ tried it on the phone. Change a row only with the date and commit of the test.
 | Part | Lab kernel | Handset image | More |
 | --- | --- | --- | --- |
 | Starts, all services run | | Phone ¹, in 10 seconds | [Image](image.md) |
-| Main screen, keypad, lid | Phone | Phone ¹. The side button, End and the envelope do what they should ³ | |
+| Main screen, keypad, lid | Phone | Phone ¹, moving pictures in one piece at 30 a second ⁴. The side button, End and the envelope do what they should ³ | |
 | Cover screen | Phone | Phone ² | [Cover driver](cover-driver.md) |
 | USB cable, serial port | Phone | Phone ¹ ². It stopped after some minutes in ¹ | [RAM boot](ram-boot.md) |
 | eMMC, partitions | Phone, read-only | Phone ¹, read-only | [Start](boot.md) |
+| Battery temperature, and charging by it | | Computer | [Heat](power.md#heat) |
 | Battery voltage and percent | Phone, voltage | Phone ¹: 98 percent at 4.35 V. Nobody has compared the percentage yet | [Gauge](battery-gauge.md) |
 | Charging | Phone | Computer | [Gauge](battery-gauge.md) |
 | Wi-Fi | Phone, WPA2 | Phone ¹ ², WPA2. Finds networks at the first start ² ³, online again 5 seconds after off and on ². WPA3 and hotspot: computer | [Connections](connectivity.md) |
-| Camera | Phone | Phone ²: 15.7 pictures a second, with a cut in the picture, changed since ⁴. With the browser in the image its driver didn't load by itself ³, changed since ⁴ | [Speed](speed.md) |
+| Camera | Phone | Phone ²: 15.7 pictures a second, and ⁴ without the cut that the picture had before | [Speed](speed.md) |
 | QR codes | Phone | Computer | [QR reader](../native/qr/README.md) |
 | Key lights, brightness | | Phone ¹. Off together with the screen ² | [Device service](device-service.md) |
-| Torch, vibrator | | Torch: phone ³, by the side button. Vibrator: computer | [Device service](device-service.md) |
+| Torch, vibrator | | Phone: torch ³ by the side button, vibrator ⁴ | [Device service](device-service.md) |
 | Sleep, wake by lid, key, alarm, call | | Computer | [Battery life](power.md) |
 | Loudspeaker, earpiece, headphones, microphone | | Computer | [Sound](handset-audio.md) |
 | Modem, calls, texts, mobile data | | Computer | [Radio](radio-bringup.md) |
@@ -28,7 +29,7 @@ tried it on the phone. Change a row only with the date and commit of the test.
 | VPN | | Computer | [Connections](connectivity.md) |
 | Memory card | | Computer | [Device service](device-service.md) |
 | Browser | | Phone ³: the search page 2.8 seconds after Go, drawn by the processor. WhatsApp signs in and then needs more memory than there is | [Browser memory](browser-memory.md) |
-| Graphics chip | | Built, the browser uses it after a check. Not run on a phone yet | [Adreno 304](../board/nokia-beatles/gpu/README.md) |
+| Graphics chip | | Phone ⁴: passed its check and drew the browser's pages. YouTube stopped after two seconds for another reason | [Adreno 304](../board/nokia-beatles/gpu/README.md) |
 | Video decoder | | Built, switched off | [Video decoder](video-decoder.md) |
 | FM radio, second SIM | | No | |
 
@@ -41,9 +42,8 @@ modem off.
 ³ A RAM test on 2 January 2027 with commit `db75064`, with the browser `92a099d` and the
 modem off.
 
-⁴ Changed since, and no image with it has run on the phone yet. The system keeps its own
-libraries when the browser comes in, so drivers load by themselves. The screen's driver
-measures the panel's refresh and the bus.
+⁴ A RAM test on 2 January 2027 with commit `1e471e6`, with the browser `d0980cc` and the
+modem off. The camera's driver loaded by itself.
 
 ## The first tests of the image
 
