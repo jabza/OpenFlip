@@ -62,8 +62,11 @@ static void finder_draw(struct finder *f, const char *left, const char *open, co
     look(f);
     int top = UI_TOP;
     if (*f->filter) {
+        char typed[PHONE_NAME]; // In the letters of the name that it fits
+        COPY(typed, f->filter);
+        if (f->list.count) phone_matched(f->filter, at(f, f->list.selected)->name, typed);
         ui_icon(UI_PAD, top + (FILTER_H - 24)/2, UI_M, UI_ICON_SEARCH, UI_ACCENT);
-        ui_text(UI_PAD + 34, top + (FILTER_H - ui_height(UI_BOLD))/2, UI_W - 2*UI_PAD - 34, UI_LEFT, UI_BOLD, UI_ACCENT, f->filter);
+        ui_text(UI_PAD + 34, top + (FILTER_H - ui_height(UI_BOLD))/2, UI_W - 2*UI_PAD - 34, UI_LEFT, UI_BOLD, UI_ACCENT, typed);
         top += FILTER_H;
         ui_fill(0, top - 1, UI_W, 1, UI_LINE);
     }
@@ -108,9 +111,8 @@ static enum { LIST, PERSON, EDIT, REMOVE } page, first; // Back leaves from the 
 static struct contact who;
 static struct ui_list actions;
 enum { CALL, MESSAGE, CHANGE, DELETE };
-static const struct { enum ui_icon icon; const char *text, *key; } action[] = {
-    [CALL] = { UI_ICON_PHONE, N_("Call"), N_("Call") }, [MESSAGE] = { UI_ICON_MESSAGES, N_("Message"), N_("Write") },
-    [CHANGE] = { UI_ICON_EDIT, N_("Edit"), N_("Edit") }, [DELETE] = { UI_ICON_DELETE, N_("Delete"), N_("Delete") }
+static const char *const action[] = {
+    [CALL] = N_("Call"), [MESSAGE] = N_("Message"), [CHANGE] = N_("Edit"), [DELETE] = N_("Delete")
 };
 
 static void meet(const struct contact *c)
@@ -220,7 +222,7 @@ static void edit_draw(void)
     ui_editor_hint(&editor, y + 2*step - 4);
     // Last, so that its symbols lie over the rest.
     field_draw(y, T("Name"), draft.name, !on_number);
-    ui_keys("Cancel", on_number ? "Save" : "Next", "Delete");
+    ui_keys("Cancel", on_number ? "Save" : "Next", UI_ERASE);
 }
 
 // --- The Tool ----------------------------------------------------------------
@@ -298,19 +300,17 @@ static enum app_action key(enum handset_key k, int64_t now)
 static void action_row(int i, struct ui_row *out, void *ctx)
 {
     (void)ctx;
-    out->icon = action[i].icon;
-    out->text = T(action[i].text);
+    out->text = T(action[i]);
 }
 
 static void person_draw(void)
 {
     int step = setting(SET_large_text) ? 43 : 37, top = UI_BOTTOM - COUNT(action)*step;
-    int y = UI_TOP + (top - UI_TOP - ui_height(UI_BOLD) - ui_height(UI_BODY) - 6)/2;
     phone_contact(who.id, &who); // Somebody else may have changed it
-    y = ui_text(UI_PAD, y, UI_W - 2*UI_PAD, UI_LEFT, UI_BOLD, UI_INK, who.name);
-    ui_text(UI_PAD, y + 6, UI_W - 2*UI_PAD, UI_LEFT, UI_BODY, UI_MUTED, who.number);
+    ui_title(who.name);
+    ui_text(UI_PAD, UI_TOP + (top - UI_TOP - ui_height(UI_BOLD))/2, UI_W - 2*UI_PAD, UI_LEFT, UI_BOLD, UI_INK, calls_number(who.number));
     ui_list_draw_in(&actions, 1, top, UI_BOTTOM, action_row, NULL);
-    ui_keys("Back", action[actions.selected].key, NULL);
+    ui_keys("Back", "Choose", NULL);
 }
 
 static void draw(int64_t now)

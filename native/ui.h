@@ -44,6 +44,7 @@ void ui_note(const char *text);      // A short remark over the end of the page
 // What the left softkey, the centre key and the right softkey do. The centre
 // key always acts on the selection. NULL leaves a place empty.
 void ui_keys(const char *left, const char *centre, const char *right);
+#define UI_ERASE "\b"                // The sign for the last letter or digit, unlike Delete
 // For a tool that needs a fourth. That one is on another key, which is shown before it.
 // "+" and "-" are drawn as signs.
 void ui_keys4(const char *left, const char *centre, const char *key, const char *extra, const char *right);
@@ -84,6 +85,8 @@ struct ui_row {
 struct ui_list { int count, selected, first; };  // selected -1 draws no highlight
 // True if the key moved the selection. Both ends wrap. Never takes OK.
 bool ui_list_key(struct ui_list *list, enum handset_key key);
+// In a long list, a digit goes to the next row that starts with one of its letters.
+bool ui_list_jump(struct ui_list *list, enum handset_key key, const char *(*name)(int i));
 // Seven single or five double rows fill the screen. The callback fills in row i.
 void ui_list_draw(struct ui_list *list, int lines, void (*row)(int i, struct ui_row *out, void *ctx), void *ctx);
 // The same between two heights, below a heading of the screen's own.

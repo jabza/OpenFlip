@@ -13,7 +13,7 @@
 #include <stdio.h>
 #include <string.h>
 
-enum { VERSION = 1, RECENT = 4, MINUTE = 60000, RING = 5*MINUTE, DRIFT = 2000 };
+enum { VERSION = 1, RECENT = 4, MINUTE = 60000, RING = 5*MINUTE, DRIFT = 2000, DIGITS_Y = 110 };
 #define FIRST { 300, 600, 900, 180 }
 enum state { READY, RUNNING, PAUSED };
 
@@ -232,29 +232,45 @@ static enum app_action key(enum handset_key k, int64_t now)
     return APP_DRAW;
 }
 
-int timer_digits(int y, int hours, int minutes, int seconds)
+int timer_digits(int y, int hours, int minutes, int seconds, const char *tenths)
 {
     char large[8], small[8] = "";
     snprintf(large, sizeof large, "%02d:%02d", minutes % 100, seconds % 100);
     if (hours) snprintf(small, sizeof small, "%dh", hours % 1000);
-    int side = hours ? ui_width(UI_BOLD, small) + 6 : 0, w = ui_width(UI_DIGITS, large), x = (UI_W - side - w) / 2;
+    int side = hours ? ui_width(UI_BOLD, small) + 6 : 0, tail = tenths ? ui_width(UI_BOLD, tenths) + 4 : 0;
+    int w = ui_width(UI_DIGITS, large), x = (UI_W - side - w - tail) / 2;
     int below = ui_text(x + side, y, w + 1, UI_LEFT, UI_DIGITS, UI_INK, large);
     ui_text(x, below - ui_height(UI_BOLD) - 4, side, UI_LEFT, UI_BOLD, UI_ACCENT, small);
+    if (tenths) ui_text(x + side + w + 4, below - ui_height(UI_BOLD) - 4, tail, UI_LEFT, UI_BOLD, UI_MUTED, tenths);
     return below;
+}
+
+// The times that Up and Down go to, above and below the chosen one.
+static void neighbour(int y, int way)
+{
+    char text[16];
+    int s = saved.recent[(pick + way + RECENT) % RECENT];
+    when_length(text, sizeof text, s);
+    if (s < 600) snprintf(text, sizeof text, "%02d:%02d", s / 60, s % 60); // As wide as the others
+    ui_text(0, y, UI_W, UI_CENTRE, UI_BODY, UI_MUTED, text);
 }
 
 static void draw(int64_t now)
 {
     if (saved.state == READY) {
         int s = chosen();
-        if (typed) timer_digits(96, typed / 10000, typed / 100 % 100, typed % 100);
-        else timer_digits(96, s / 3600, s / 60 % 60, s % 60);
-        ui_keys("Back", "Start", typed ? "Delete" : NULL);
+        if (typed) timer_digits(DIGITS_Y, typed / 10000, typed / 100 % 100, typed % 100, NULL);
+        else {
+            int below = timer_digits(DIGITS_Y, s / 3600, s / 60 % 60, s % 60, NULL);
+            neighbour(DIGITS_Y - ui_height(UI_BODY) - 16, 1);
+            neighbour(below + 16, -1);
+        }
+        ui_keys("Back", "Start", typed ? UI_ERASE : NULL);
         return;
     }
     // A second counts until it is over, so that 0:00 is the end.
     int s = (int)((remaining(now) + 999) / 1000);
-    int y = timer_digits(96, s / 3600, s / 60 % 60, s % 60) + 18;
+    int y = timer_digits(DIGITS_Y, s / 3600, s / 60 % 60, s % 60, NULL) + 18;
     ui_bar(2*UI_PAD, y, UI_W - 4*UI_PAD, 14, (int)(remaining(now) / 100), (int)(saved.length / 100));
     char at[12], text[40] = "";
     when_time(at, sizeof at, saved.end);

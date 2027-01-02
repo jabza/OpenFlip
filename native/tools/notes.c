@@ -331,6 +331,26 @@ static void edit(int cursor)
     page = EDIT;
 }
 
+// Writing at the end of a list. The centre key then goes to the next item, and
+// it's done if that stays empty.
+static bool adds_item(void)
+{
+    int end = (int)strlen(text), at = end;
+    if (editor.pending == HS_DIGIT_0 && editor.choice) return false; // A line break in hand
+    while (at && text[at-1] != '\n') --at;
+    return editor.symbol < 0 && editor.cursor == end && is_item(text + at) && end + 3 < editor.size &&
+           (text[at+2] || editor.pending || *editor.keys);
+}
+
+static void add_item(void)
+{
+    ui_editor_tick(&editor, INT64_MAX);
+    if (editor.cursor + 3 >= editor.size) return;
+    strcpy(text + editor.cursor, "\n- ");
+    editor.cursor += 3;
+    editor.mode = UI_ABC_ONCE;
+}
+
 // Leaving is enough to keep the text, with the letter that is still in hand.
 static bool keep_edited(int64_t now)
 {
@@ -342,6 +362,10 @@ static enum app_action edit_key(enum handset_key k, int64_t now)
 {
     bool signs = editor.symbol >= 0 || *editor.keys; // Or Up and Down change the word
     int length = (int)strlen(text);
+    if (k == HS_OK && adds_item()) {
+        add_item();
+        return APP_DRAW;
+    }
     enum ui_edit did = ui_editor_key(&editor, k, now);
     if (did == UI_EDIT_DONE || did == UI_EDIT_CANCEL) {
         bool kept = keep_edited(now);
@@ -368,26 +392,28 @@ static void draw_edit(void)
     int skip = cursor_row(rows - 1);
     view.text += skip;
     view.cursor -= skip;
-    ui_title(current < 0 ? T("New note") : T("Edit note"));
+    ui_title(current >= 0 ? T("Edit note") : is_item(text) ? T("New list") : T("New note"));
     ui_editor_draw(&view, UI_TOP + 8, rows*step + 10);
     ui_editor_hint(&editor, UI_BOTTOM - 8 - ui_height(UI_SMALL));
-    ui_keys("Back", "Done", "Delete");
+    ui_keys("Back", adds_item() ? "Next" : "Done", UI_ERASE);
 }
 
 // --- the list ---
 static enum app_action list_key(enum handset_key k, int64_t now)
 {
-    if (k == HS_BACK || k == HS_LEFT || k == HS_LEFT_SOFT) return APP_BACK;
+    bool fresh = k == HS_RIGHT_SOFT || k == HS_LEFT_SOFT;
+    if (k == HS_BACK || k == HS_LEFT) return APP_BACK;
     if (ui_list_key(&list, k)) return APP_DRAW;
     if ((k == HS_OK || k == HS_RIGHT) && count) {
         current = list.selected;
         strcpy(text, notes[current].text);
         read_note();
-    } else if (k == HS_RIGHT_SOFT && (count == NOTES || FULL - used < LITTLE)) say("Notes are full. Delete one first.", now);
-    else if (k == HS_RIGHT_SOFT) {
+    } else if (fresh && (count == NOTES || FULL - used < LITTLE)) say("Notes are full. Delete one first.", now);
+    else if (fresh) {
         current = -1;
-        *text = 0;
-        edit(0);
+        strcpy(text, k == HS_LEFT_SOFT ? "- " : ""); // One that can be ticked off
+        edit((int)strlen(text));
+        editor.mode = UI_ABC_ONCE;
     } else return APP_IGNORED;
     return APP_DRAW;
 }
@@ -413,8 +439,8 @@ static void draw_list(int64_t now)
 {
     int64_t wall = wall_clock(now);
     if (count) ui_list_draw(&list, 2, list_row, &wall);
-    else ui_empty(UI_ICON_NOTES, "No notes", T("Begin a line with - and a space to make a list that you can tick off."));
-    ui_keys("Back", count ? "Open" : NULL, "New");
+    else ui_empty(UI_ICON_NOTES, "No notes", NULL);
+    ui_keys("New list", count ? "Open" : NULL, "New");
 }
 
 // --- the app ---
