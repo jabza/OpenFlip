@@ -73,7 +73,7 @@ void timer_test(void)
     type(">>o");
     pass(10 * MINUTE);
     CHECK(!fake_wake && os_next(&s, now) == APP_IDLE);
-    frame(&s, "timer-paused", now);
+    frame(&s, "timer-added", now);
     type("o");
     CHECK(left() == 150 * SECOND - 400);
     os_key(&s, HS_CLOSED, now);
