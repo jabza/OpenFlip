@@ -144,6 +144,10 @@ def hiding(line, styles):
         selector, declaration = style[1], style[2]
     if PROCEDURE.search(selector) or re.search(r"[{}\\]|/\*", selector):
         return
+    # Such short names come from a machine and mean something else after the site's next
+    # change. uBlock Origin's lists follow within days, these are as old as the system.
+    if re.fullmatch(r"(?:\.[\w-]{1,3})+", selector):
+        return
     for site in found[1].split(","):
         hide = (found[2] == "##") != (site[0] == "~")
         if re.fullmatch(r"(?:[a-z0-9_-]+\.)+(?:\*|[a-z0-9-]+)", site.lstrip("~")):

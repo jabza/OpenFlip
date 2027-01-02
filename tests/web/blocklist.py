@@ -50,6 +50,7 @@ news.example##+js(set, ads, false)
 news.example##^script:has-text(ads)
 news.example##body:style(overflow: auto !important)
 news.example##.a{color:red}
+news.example##.dw.ec
 ##.everywhere
 ~news.example##.elsewhere
 @@||plain.example^$elemhide
