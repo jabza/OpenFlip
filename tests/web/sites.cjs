@@ -46,7 +46,7 @@ const types = {
   assert.deepEqual(await page.evaluate(() => new Promise(done => {
     document.querySelector('div').setPlaybackQualityRange = (...range) => done(range);
     document.querySelector('video').dispatchEvent(new Event('loadstart'));
-  })), ['tiny', 'small']);
+  })), ['small', 'small']);
   // Subtitles for the page's menu: 1 if the film has none, 2 if they are off, 3 if on.
   const subtitles = (id, tracks, turn) => page.evaluate(([id, tracks, turn]) => {
     const video = document.querySelector('video'), player = video.parentElement;

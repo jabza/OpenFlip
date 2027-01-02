@@ -30,10 +30,11 @@
     if (!video || film(video.contentType) && small(video.width, video.height, +video.framerate)) return old.call(this, wanted);
     return Promise.resolve({ supported: false, smooth: false, powerEfficient: false, configuration: wanted });
   });
-  // The player measures its speed and may still go up. It has a call for the limit.
+  // The player measures its speed and may still go up, and it starts with 144p, which is
+  // a blur here. It has a call for the limits.
   document.addEventListener('loadstart', event => {
     const player = event.target.closest && event.target.closest('.html5-video-player');
-    if (player && typeof player.setPlaybackQualityRange === 'function') player.setPlaybackQualityRange('tiny', 'small');
+    if (player && typeof player.setPlaybackQualityRange === 'function') player.setPlaybackQualityRange('small', 'small');
   }, true);
   // For film.js, which can't call the player: are there subtitles, and turn them on or off.
   let shown, some;
