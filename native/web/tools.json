@@ -77,24 +77,5 @@
         "prompt": "Where to? A town, street or postcode."
       }
     ]
-  },
-  {
-    "id": "trainline",
-    "name": "Trainline",
-    "symbol": "train",
-    "url": "https://www.thetrainline.com/",
-    "origins": [
-      "https://www.thetrainline.com", "https://support.thetrainline.com", "https://accounts.google.com",
-      "https://appleid.apple.com", "https://m.facebook.com", "https://www.facebook.com", "https://www.paypal.com"
-    ],
-    "zoom": 75,
-    "actions": [
-      { "shape": "tile", "icon": "search", "label": "Book", "url": "https://www.thetrainline.com/" },
-      {
-        "shape": "tile", "icon": "ticket", "label": "My tickets",
-        "url": "https://www.thetrainline.com/my-account/bookings"
-      },
-      { "shape": "row", "icon": "clock", "label": "Train times", "url": "https://www.thetrainline.com/train-times" }
-    ]
   }
 ]

@@ -406,10 +406,6 @@ msgstr "Bluetooth désactivé"
 msgid "Bogota"
 msgstr "Bogotá"
 
-#: web/tools.json
-msgid "Book"
-msgstr "Réserver"
-
 #: web/app.c
 msgid "Bookmark page"
 msgstr "Ajouter un favori"
@@ -1467,10 +1463,6 @@ msgstr "Muet"
 #: calls.c
 msgid "Muted"
 msgstr "Micro coupé"
-
-#: web/tools.json
-msgid "My tickets"
-msgstr "Mes billets"
 
 #: zones.h
 msgid "Nairobi"
@@ -2672,14 +2664,6 @@ msgstr "Lampe torche"
 
 #: zones.h
 msgid "Toronto"
-msgstr ""
-
-#: web/tools.json
-msgid "Train times"
-msgstr "Horaires"
-
-#: web/tools.json, a name
-msgid "Trainline"
 msgstr ""
 
 #: web/tools.json

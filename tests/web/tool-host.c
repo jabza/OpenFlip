@@ -70,22 +70,22 @@ static void policies(void)
             assert(allowed(a->url) && (!a->here || (profile->location && allowed(a->here))));
         }
     }
-    profile = lookup((const uint8_t *)"trainline", 9);
-    assert(profile && !strcmp(profile->id, "trainline"));
-    assert(allowed(profile->url) && allowed("https://www.thetrainline.com/book?q=1"));
+    profile = lookup((const uint8_t *)"maps", 4);
+    assert(profile && !strcmp(profile->id, "maps"));
+    assert(allowed(profile->url) && allowed("https://www.openstreetmap.org/search?query=1"));
     const char *blocked[] = {
         NULL, "", "about:blank", "javascript:window.alert(1)", "file:///etc/passwd",
-        "http://www.thetrainline.com/", "https://user@www.thetrainline.com/", "https://www.thetrainline.com",
-        "https://www.thetrainline.com:8443/", "https://www.thetrainline.com.other.example/",
-        "https://www.thetrainline.com@other.example/", "https://en.wikipedia.org/"
+        "http://www.openstreetmap.org/", "https://user@www.openstreetmap.org/", "https://www.openstreetmap.org",
+        "https://www.openstreetmap.org:8443/", "https://www.openstreetmap.org.other.example/",
+        "https://www.openstreetmap.org@other.example/", "https://en.wikipedia.org/"
     };
     for (size_t i = 0; i < G_N_ELEMENTS(blocked); i++) assert(!allowed(blocked[i]));
     profile = lookup((const uint8_t *)"uber", 4);
     assert(profile && allowed("https://m.uber.com/go/home") && allowed("https://auth.uber.com/"));
     assert(!allowed("http://m.uber.com/") && !allowed("https://auth.uber.com.example.org/"));
-    assert(!allowed("https://m.uber.com@other.example/") && !allowed("https://www.thetrainline.com/"));
+    assert(!allowed("https://m.uber.com@other.example/") && !allowed("https://www.openstreetmap.org/"));
     profile = lookup((const uint8_t *)"wikipedia", 9);
-    assert(profile && allowed("https://en.wikipedia.org/wiki/Linux") && !allowed("https://www.thetrainline.com/"));
+    assert(profile && allowed("https://en.wikipedia.org/wiki/Linux") && !allowed("https://www.openstreetmap.org/"));
     // The saved copy in a test image has no address of its own.
     profile = lookup((const uint8_t *)"saved", 5);
     assert(profile == &saved && allowed("about:blank") && !allowed("https://en.wikipedia.org/"));
@@ -93,7 +93,7 @@ static void policies(void)
     assert(permitted_key(WEB_SHOW) && permitted_key(WEB_HIDE) && permitted_key(HS_STAR) && permitted_key(HS_HASH));
     profile = lookup((const uint8_t *)"offline", 7);
     assert(profile == &offline && allowed("about:blank"));
-    assert(!allowed("about:blank#redirect") && !allowed("https://www.thetrainline.com/"));
+    assert(!allowed("about:blank#redirect") && !allowed("https://www.openstreetmap.org/"));
     assert(permitted_key(HS_OK) && permitted_key(HS_DIGIT_9) && !permitted_key(WEB_HIDE));
     // Everything else belongs to the shell.
     static const int shells[] = { HS_NONE, HS_BACK, HS_LEFT_SOFT, HS_RIGHT_SOFT, HS_CALL,
@@ -108,8 +108,8 @@ static void places_for(void)
     profile = lookup((const uint8_t *)"maps", 4);
     assert(may_locate("https://www.openstreetmap.org") == ALLOW);
     assert(may_locate("https://example.org") == REFUSE);
-    profile = lookup((const uint8_t *)"trainline", 9);
-    assert(may_locate("https://www.thetrainline.com") == REFUSE);
+    profile = lookup((const uint8_t *)"wikipedia", 9);
+    assert(may_locate("https://en.wikipedia.org") == REFUSE);
     profile = &offline;
     assert(may_locate("https://www.openstreetmap.org") == REFUSE);
     profile = &browser;
@@ -165,15 +165,15 @@ static void protocol(void)
     close(sockets[0]); close(sockets[1]);
     assert(!socketpair(AF_UNIX, SOCK_SEQPACKET, 0, sockets));
     int fd = sockets[0], peer = sockets[1];
-    static const char bad[ID_LIMIT + 1] = "trainline";
-    const char *ids[] = { "Trainline", "trainline\n", "https://www.thetrainline.com/", "unknown" };
+    static const char bad[ID_LIMIT + 1] = "maps";
+    const char *ids[] = { "Maps", "maps\n", "https://www.openstreetmap.org/", "unknown" };
     for (size_t i = 0; i < G_N_ELEMENTS(ids); i++) {
         packet(peer, ids[i], strlen(ids[i]));
         assert(!handshake(fd));
     }
     packet(peer, bad, sizeof(bad));
     assert(!handshake(fd));
-    packet(peer, bad, 10); // Embedded NUL.
+    packet(peer, bad, 5); // Embedded NUL.
     assert(!handshake(fd));
     packet(peer, "offline", 7);
     assert(handshake(fd) == &offline && (fcntl(fd, F_GETFD) & FD_CLOEXEC));
