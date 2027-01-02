@@ -1144,7 +1144,7 @@ msgstr "Beendet"
 
 #: tools/files-play.c
 msgid "Enlarge"
-msgstr "Vergrößern"
+msgstr "Vollbild"
 
 #: web/app.c
 msgid "Enter"

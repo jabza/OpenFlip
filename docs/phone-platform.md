@@ -24,7 +24,7 @@ and the files have mode 0600. They aren't encrypted.
 | `notices` | Notices that weren't cleared |
 | `words` | Words that the owner chose or spelled, the last one first. 400 at most, and none from a password field |
 
-`Pictures` and `Documents` in the same place hold [what was saved there](media.md#where-the-files-are).
+`Pictures`, `Videos`, `Music` and `Documents` in the same place hold [what was saved there](media.md#where-the-files-are).
 
 Other Tools add files of their own with `store_save()`. Contacts, texts and the
 call log are in the [phone service's file](phone-service.md#records), mails and the events of other

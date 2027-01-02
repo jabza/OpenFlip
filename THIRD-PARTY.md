@@ -23,7 +23,7 @@ OpenFlip's own code is [GPL-3.0-only](LICENSE). This page lists what comes from 
 
 Linux, [Buildroot](https://buildroot.org) and its packages, [LVGL](https://github.com/lvgl/lvgl), [quirc](https://github.com/dlbeer/quirc) and [WPE WebKit](https://github.com/jabza/webkit-wpe-arm32) are fetched at pinned versions and keep their own licenses. They aren't stored here.
 
-[`openflip-media`](docs/media.md) is MuPDF and libwebp with files of ours around them, so the program as a whole is under the AGPL, as section 13 of the GPL-3.0 allows. [`scripts/media-build.sh`](scripts/media-build.sh) pins both. An image contains it, and the shell only talks to it over a socket.
+[`openflip-media`](docs/media.md) is MuPDF, libwebp and FFmpeg with files of ours around them, so the program as a whole is under the AGPL, as section 13 of the GPL-3.0 allows. [`scripts/media-build.sh`](scripts/media-build.sh) pins them. An image contains it, and the shell only talks to it over a socket.
 
 | Part | From | License |
 |---|---|---|
@@ -39,6 +39,9 @@ Linux, [Buildroot](https://buildroot.org) and its packages, [LVGL](https://githu
 | The fonts that a PDF may take for granted | Copyright 2016 by (URW)++ Design & Development | OFL-1.1 |
 | Character tables | © Adobe | BSD-3-Clause |
 | libwebp 1.6.0 | © [Google](https://chromium.googlesource.com/webm/libwebp) | BSD-3-Clause |
+| FFmpeg 9.0.3, only its decoders and what goes with them | © [The FFmpeg developers](https://ffmpeg.org) | LGPL-2.1-or-later. Built without its GPL parts |
+
+These licences cover the code and no patents. In some countries others hold patents on H.264, HEVC (also in HEIC photos) and some kinds of AAC, and ask for a licence from whoever sells or spreads a decoder. Whoever distributes an image has to find out what applies there. A decoder that isn't wanted comes out of the lists in [`scripts/media-build.sh`](scripts/media-build.sh), and such files then say that they can't be opened.
 
 The browser's ad blocker reads one table made from the filter lists in Debian's package of [uBlock Origin](https://github.com/gorhill/uBlock) ([`scripts/web-blocklist.py`](scripts/web-blocklist.py)). An image that has the browser contains it.
 
