@@ -20,7 +20,7 @@ The outside display is 240 × 240 and has no softkeys. It shows the time, one li
 - **Back**, the phone's own key, always goes back. In a list, so does Left. Right opens.
 - **Left softkey** is the second action of a screen, such as Change, Message or Today. It says Back only where nothing better fits. It never deletes, and it never turns into Back while it is being pressed.
 - **The side button**, held for 0.7 seconds, switches the torch. It works on every screen, during a call, and with the phone locked or closed. A short press only lights a dark screen, or the cover of the closed phone. The status bar shows a light while the torch is on.
-- **Right softkey** has at most one extra action, such as New or Delete. New is always here. Where text is typed it takes the last letter away, and shows the sign for that (`UI_ERASE`). The word Delete always means a whole thing, such as a message.
+- **Right softkey** has at most one extra action, such as New or Delete. New is always here. Where text or a number is typed it says Delete too, and takes the last letter away. It is a word on every page, never a sign.
 - **A map** uses both softkeys for its zoom, shown as the signs − and +. Options, Keys lists the others.
 - **End** goes Home from anywhere. It never deletes or sends. Held for three seconds it asks: Restart or Power off. The left softkey is Cancel there, and Back, End and the lid cancel too. That also works in front of the lock.
 - **The envelope** opens Messages from Home and Tools. Inside a tool it does nothing, so that nothing unsaved is lost.
@@ -50,6 +50,7 @@ The camera that reads one fills the page between the bars, as in the Camera tool
 ## Lists
 
 - Rows are words. An icon stands before them only where it says something that the words don't, such as which way a call went.
+- The pin means where this phone is, and nothing else. Every page that asks for the place, looks for it or offers it has the pin: `UI_ICON_PIN` in a question or message, `UI_HERE` at the right of a row. Maps has a folded map.
 - A name or title comes first, and the time at its right. What is below it is smaller and dim.
 - The page of a person, a call or a light has that name as its title, then what there is to know, then what can be done.
 - An empty list says so in two or three words. It doesn't say what would be there.

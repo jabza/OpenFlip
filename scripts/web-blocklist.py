@@ -30,8 +30,9 @@ LISTS = ["thirdparties/easylist/easylist.txt", "thirdparties/easylist/easyprivac
          "ublock/filters.min.txt", "ublock/privacy.min.txt", "ublock/badware.min.txt",
          "ublock/unbreak.min.txt", "ublock/quick-fixes.min.txt",
          "thirdparties/urlhaus-filter/urlhaus-filter-online.txt"]
-# The lists against cookie notices aren't in the package. See scripts/cookie-notices.py.
-COOKIES = Path(__file__).resolve().parents[1] / "native/web/cookie-notices.txt"
+# The lists against cookie notices and "Open in app" aren't in the package. See scripts/cookie-notices.py
+# and scripts/app-banners.py.
+KEPT = [Path(__file__).resolve().parents[1] / "native/web" / name for name in ("cookie-notices.txt", "app-banners.txt")]
 # Uber says in such a box why it can't send a car, and the web tools have a style of their own. Claude's page uses
 # the last one for any distance to the bottom, so its buttons could go with the cookie notice.
 OWN = """
@@ -350,7 +351,7 @@ if __name__ == "__main__":
     try:
         work = Path(os.environ.get("WORK", Path.home() / ".cache/openflip"))
         source = Path(sys.argv[2]) if len(sys.argv) == 3 else work / NAME
-        table, counts = compile_lists([*read(package(source)), COOKIES.read_text(encoding="ascii"), OWN])
+        table, counts = compile_lists([*read(package(source)), *(path.read_text(encoding="ascii") for path in KEPT), OWN])
         Path(sys.argv[1]).write_bytes(table)
         print(f"{counts['hosts']:,} names, {counts['rules']:,} other filters and {counts['styles']:,} things to hide in {len(table):,} bytes, "
               f"{counts['lost']} left out without a whole word")
