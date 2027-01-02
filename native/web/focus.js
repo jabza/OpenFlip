@@ -276,7 +276,7 @@
         marked?.removeAttribute(MARK);
         current = e;
         marked = e && shown(e);
-        marked?.setAttribute(MARK, "");
+        marked?.setAttribute(MARK, marked.getClientRects().length > 1 ? "lines" : "");
     }
 
     // A page that redraws itself puts a new element in the place of the old one.
