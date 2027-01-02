@@ -45,6 +45,32 @@ static void swab16_array(u16 *data, size_t count)
 #include "lease.inc"
 #pragma GCC diagnostic pop
 
+struct drm_rect { int x1, y1, x2, y2; };
+struct drm_framebuffer { unsigned width, height; };
+struct drm_plane_state { struct drm_framebuffer *fb; };
+struct drm_shadow_plane_state { struct drm_plane_state base; int data[1], fmtcnv_state; };
+#define to_drm_shadow_plane_state(s) ((struct drm_shadow_plane_state *)(s))
+#define mipi_dbi_buf_copy(dst, src, fb, clip, swap, state) \
+    ((void)(src), (void)(clip), (void)(swap), (void)(state), memset(dst, 0, (fb)->width * (fb)->height * 2), 0)
+struct drm_crtc_state { bool active; };
+struct drm_simple_display_pipe {
+    struct { struct drm_device *dev; struct drm_crtc_state *state; } crtc;
+    struct { struct drm_plane_state *state; } plane;
+};
+static struct mipi_dbi_dev *whole;
+static int resets, offs;    // of the main panel: full starts, and power cuts
+#define drm_to_mipi_dbi_dev(d) ((void)(d), whole)
+#define drm_dev_enter(d, i) ((void)(d), *(i) = 0, true)
+#define drm_dev_exit(i) ((void)(i))
+#define jiffies_to_msecs(j) ((unsigned int)(j))
+#define mipi_dbi_poweron_conditional_reset(p) ((void)(p), inner = ON, ++resets, 0)
+#define mipi_dbi_pipe_disable(p) ((void)(p), light = 0, ++offs)
+#define beats_changed(c, old, state) ((void)(c), (void)(old), (void)(state))
+#pragma GCC diagnostic push
+#pragma GCC diagnostic ignored "-Wunused-parameter"
+#include "paint.inc"
+#pragma GCC diagnostic pop
+
 static struct file stream;
 static struct beatles_cover driver;
 static unsigned opens, closes, queries, sleeps, writes;
@@ -202,5 +228,63 @@ int main(void)
     beats_expire(&driver.expiry.work);
     assert(cover_draw(pixels) < 0);
     assert(!refs && !light && !mux.level && closes == opens - 1);
+
+    /* The main panel wakes up for the cover: no light until the cover has its
+     * picture, and again none when it ends. For itself it lights at once. */
+    struct drm_framebuffer screen_fb = { 240, 320 };
+    struct drm_shadow_plane_state black = { .base.fb = &screen_fb };
+    hall.owner = &keys;
+    hall.lid = &lid;
+    hall.slide = &slide;
+    slide.level = 1;
+    panel.dbi.swap_bytes = false;
+    driver.repaint = true;
+    assert(!cover_open());
+    beats_restore(&driver, &black.base);
+    assert(!light && driver.repaint);
+    assert(!cover_draw(pixels) && light && mux.level);
+    assert(!cover_draw(NULL) && !light && refs);
+    cover_close();
+    assert(!light && !refs && driver.route == INNER && driver.repaint);
+    beats_restore(&driver, &black.base);
+    assert(light && !driver.repaint);
+
+    /* Off and on again. The main panel sleeps, and its light waits for the glass. */
+    struct drm_crtc_state crtc = { true };
+    struct drm_simple_display_pipe pipe = { .crtc.state = &crtc, .plane.state = &black.base };
+    struct panel_mipi_dbi_commands nothing = { fixture, 0 };
+    whole = &panel;
+    panel.driver_private = &driver;
+    driver.inner = &nothing;
+    unsigned long from = jiffies;
+    beats_disable(&pipe);
+    assert(!light && inner == ASLEEP && driver.napping && !driver.powered && !offs);
+    jiffies += 50;
+    beats_enable(&pipe, &crtc, &black.base);
+    assert(light && driver.powered && !driver.napping && !resets && jiffies == from + NAP_MS + SETTLE_MS);
+    /* The cover wakes it as well, and then it sleeps again. */
+    beats_disable(&pipe);
+    jiffies += 5000;
+    assert(!cover_open());
+    beats_enable(&pipe, &crtc, &black.base);
+    assert(!light && !resets && !cover_draw(pixels) && light && mux.level);
+    assert(!cover_draw(NULL));
+    beats_disable(&pipe);
+    cover_close();
+    assert(!light && driver.napping && driver.route == INNER);
+    /* Without that it loses its power and starts from nothing. */
+    beats_enable(&pipe, &crtc, &black.base);
+    screen_nap = false;
+    beats_disable(&pipe);
+    assert(!driver.napping && offs == 1);
+    beats_enable(&pipe, &crtc, &black.base);
+    assert(light && resets == 1);
+    light = 0;
+    driver.repaint = true;
+    beats_update(&pipe, &black.base);
+    assert(light && !driver.repaint);
+    screen_nap = driver.gone = true;
+    beats_disable(&pipe);
+    assert(!driver.napping && offs == 2);
     return 0;
 }

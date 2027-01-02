@@ -68,8 +68,8 @@
 		};
 	};
 
-	/* Venus, off until somebody tries it: see docs/video-decoder.md. These
-	 * three nodes are switched on together or not at all. */
+	/* Venus: see docs/video-decoder.md. These three nodes belong together. Its
+	 * driver loads when somebody first opens the browser. */
 	fragment@3 {
 		target-path = "/reserved-memory";
 		__overlay__ {
@@ -79,7 +79,6 @@
 				alignment = <0x100000>;
 				alloc-ranges = <0x8e000000 0x2000000>;
 				no-map;
-				status = "disabled";
 			};
 		};
 	};
@@ -99,7 +98,6 @@
 				clocks = <0x14 69>, <0x14 57>;
 				clock-names = "iface", "bus";
 				qcom,iommu-secure-id = <17>;
-				status = "disabled";
 
 				/* Only Venus. The camera's context stays as TrustZone left it. */
 				iommu-ctx@5000 {
@@ -125,7 +123,6 @@
 				/* The maker's signed file. KaiOS keeps it in its system
 				 * partition, as /etc/firmware/venus.mbn. */
 				firmware-name = "venus.mbn";
-				status = "disabled";
 			};
 		};
 	};

@@ -1,0 +1,3 @@
+# In a RAM test the kernel refuses every write to the phone's own storage, all
+# partitions included, whoever asks. A memory card stays writable.
+ACTION!="remove", SUBSYSTEM=="block", ENV{DEVTYPE}=="disk", KERNEL=="mmcblk[0-9]", ATTRS{type}=="MMC", ATTR{force_ro}="1"

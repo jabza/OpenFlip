@@ -74,6 +74,14 @@ msgstr "Zostało %d%%. Podłącz ładowarkę."
 msgid "%d%%, charging"
 msgstr "%d%%, ładuje"
 
+#: settings-ui.c
+msgid "%d%%, too cold"
+msgstr "%d%%, za zimna"
+
+#: settings-ui.c
+msgid "%d%%, too warm"
+msgstr "%d%%, za ciepła"
+
 #: when.c
 msgctxt "Fri 01 Jan"
 msgid "%s %02d %s"
@@ -2720,6 +2728,10 @@ msgstr "Zatrzymaj"
 msgid "Storage is full"
 msgstr "Brak miejsca"
 
+#: web/app.c
+msgid "Subtitles"
+msgstr "Napisy"
+
 #: settings-ui.c
 msgid "Suggested"
 msgstr "Sugestia"
@@ -3067,6 +3079,10 @@ msgstr "wt"
 #: tools/alarms.c
 msgid "Tuesday"
 msgstr "Wtorek"
+
+#: tools/whatsapp.c
+msgid "Turn"
+msgstr ""
 
 #: settings-ui.c
 msgid "Turn automatic time off first"

@@ -376,11 +376,18 @@ static void ask_update(enum update_request request) { update_client_send(updates
 #endif
 
 // The cover needs the inner panel to run, black. Without a cover that is off again.
+// Both have the same light. With the driver it waits for the cover's picture, if
+// the driver knows before the inner panel wakes up.
 static int wake_cover(unsigned *state)
 {
+#ifdef OPENFLIP_COVER_DRIVER
+    *state = cover_open();
+    return *state ? handset_off() : handset_draw(NULL);
+#else
     if (handset_draw(NULL)) return -1;
     *state = cover_open();
     return *state ? handset_off() : 0;
+#endif
 }
 
 // A lasting session is the installed phone: no time limit, no test marks on the
@@ -525,6 +532,10 @@ static int session(bool trial, bool quick, bool lasting, const char *socket_path
         }
         if (cover_until && now >= cover_until) {
             cover_state = cover_draw(NULL) ? 3 : 2;
+#ifdef OPENFLIP_COVER_DRIVER
+            // Before the driver gives the light back to the inner panel.
+            if (handset_off()) { result = 1; break; }
+#endif
             cover_close();
             cover_ready = false;
             cover_until = 0;
@@ -1080,6 +1091,17 @@ static void check_web(void)
           web_paint(1, WEB_PAGE_H, now) == WEB_SCREEN);
     while (*web_got()) {}
     CHECK(KEY(HS_RIGHT_SOFT) && KEY(HS_UP) && KEY(HS_UP) && KEY(HS_UP) && KEY(HS_UP) && KEY(HS_OK) && !strcmp(web_got(), "j0"));
+    // A film on the page adds its rows at the top. One that starts or ends while the
+    // menu is open doesn't move what is chosen.
+    CHECK(web_say("v2", now) == WEB_SAME && KEY(HS_RIGHT_SOFT) && KEY(HS_OK) && !strcmp(web_got(), "dfilm"));
+    CHECK(web_say("f1", now) == WEB_SCREEN && !strcmp(web_got(), "v240x320") && web_paint(1, WEB_HEIGHT, now) == WEB_PAGE);
+    CHECK(KEY(HS_RIGHT_SOFT) && KEY(HS_OK) && !strcmp(web_got(), "dsubtitles") && web_say("v3", now) == WEB_SAME);
+    CHECK(KEY(HS_BACK) && !strcmp(web_got(), "dwindow") && !strcmp(web_got(), "v240x292"));
+    CHECK(web_say("f0", now) == WEB_SCREEN && web_say("f2", now) == WEB_SCREEN && !strcmp(web_got(), "v" WEB_TURNED_SIZE));
+    CHECK(KEY(HS_BACK) && !strcmp(web_got(), "dwindow") && !strcmp(web_got(), "v240x292"));
+    CHECK(web_say("v0", now) == WEB_SAME && web_paint(2, WEB_PAGE_H, now) == WEB_PAGE);
+    CHECK(KEY(HS_RIGHT_SOFT) && KEY(HS_UP) && KEY(HS_UP) && KEY(HS_UP) && KEY(HS_UP));
+    CHECK(web_say("v1", now) == WEB_SCREEN && KEY(HS_OK) && !strcmp(web_got(), "j1") && !*web_got());
     web_stop();
     close(web_peer);
     for (int menu = 0; menu < 2; ++menu) {

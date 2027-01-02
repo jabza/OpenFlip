@@ -110,8 +110,8 @@ check(start + size <= 0x90000000 and all(start >= sum(cells(node["reg"])) or sta
       for path, node in tree.items() if path.startswith("/reserved-memory/") and "reg" in node), "it is below 0x90000000 and free")
 check("iface" in strings(iommu["clock-names"]) and "bus" in strings(iommu["clock-names"]), "IOMMU clock names")
 
-# Off means off: nothing of Venus runs, and the camera's IOMMU context isn't ours.
-check(all(node["status"] == '"disabled"' for node in (venus, iommu, memory)), "Venus, its IOMMU and its memory are off")
+# All of Venus or nothing, and the camera's IOMMU context isn't ours.
+check(all("status" not in node for node in (venus, iommu, memory)), "Venus, its IOMMU and its memory are on")
 check([path for path in tree if path.startswith(soc + "iommu@1e20000/")] == [soc + "iommu@1e20000/iommu-ctx@5000"], "no camera context in the IOMMU")
 check(all("status" not in node for node in (camera, gpu)), "camera and GPU are on")
 trip = tree["/thermal-zones/gpu-thermal/trips/trip-point0"]

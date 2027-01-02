@@ -56,10 +56,10 @@ static void fit_into(int *width, int *height, int most_width, int most_height)
     *height = (int)fmax(1, fmin(most_height, lround(*height * scale)));
 }
 
-uint32_t film_size(const struct film_box *box)
+uint32_t film_size(const struct film_box *box, int rows)
 {
-    int width = box->width, height = box->height;
-    if (width > WEB_WIDTH || height > WEB_HEIGHT) fit_into(&width, &height, WEB_WIDTH, WEB_HEIGHT);
+    int width = box->width, height = box->height, across = web_width(rows), most = WEB_PIXELS / across;
+    if (width > across || height > most) fit_into(&width, &height, across, most);
     return film_wanted(box->fit, width, height);
 }
 
@@ -83,7 +83,7 @@ bool film_lay(const struct film *film, const struct film_box *box, uint16_t *scr
     const struct film_picture *from = &film->picture[count % FILM_PICTURES];
     // The web process can change these at any time, so use a copy of each.
     uint32_t w = *(const volatile uint32_t *)&from->width, h = *(const volatile uint32_t *)&from->height;
-    if (!count || !w || !h || w > WEB_WIDTH || h > WEB_HEIGHT) return false;
+    if (!count || !w || !h || w > WEB_HEIGHT || h > WEB_PIXELS / w) return false;
 
     // While a paused film or a slow one still has the size of another box.
     int width = (int)w, height = (int)h;
@@ -92,15 +92,16 @@ bool film_lay(const struct film *film, const struct film_box *box, uint16_t *scr
     if (abs(width - (int)w) <= 1 && abs(height - (int)h) <= 1) width = (int)w, height = (int)h;
 
     int left = box->x + (box->width - width) / 2, top = box->y + (box->height - height) / 2;
-    int x0 = left < 0 ? 0 : left, x1 = left + width > WEB_WIDTH ? WEB_WIDTH : left + width;
+    int across = web_width(rows);
+    int x0 = left < 0 ? 0 : left, x1 = left + width > across ? across : left + width;
     int y0 = top < 0 ? 0 : top, y1 = top + height > rows ? rows : top + height;
     if (x0 >= x1) return true;
-    uint8_t column[WEB_WIDTH];
-    for (int x = x0; x < x1; x++) column[x] = (uint8_t)((x - left) * (int)w / width);
+    uint16_t column[WEB_HEIGHT];
+    for (int x = x0; x < x1; x++) column[x] = (uint16_t)((x - left) * (int)w / width);
     for (int y = y0; y < y1; y++) {
         const uint16_t *in = from->pixels + (size_t)((y - top) * (int)h / height) * w;
-        uint16_t *out = screen + y * WEB_WIDTH;
-        const uint8_t *through = clear + y * WEB_WIDTH;
+        uint16_t *out = screen + y * across;
+        const uint8_t *through = clear + y * across;
         int x = x0;
 #ifdef __ARM_NEON
         for (; width == (int)w && x + 8 <= x1; x += 8) {

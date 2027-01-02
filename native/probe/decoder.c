@@ -7,6 +7,7 @@
 #define _GNU_SOURCE
 #include "../boot/slot-root.h"
 #include "../power.h"
+#include "../web/film-scale.h"
 #include "v4l2-decode.h"
 #include <dirent.h>
 #include <errno.h>
@@ -35,9 +36,10 @@
 #include <unistd.h>
 
 #define TAG "OPENFLIP_DECODER "
+#define LOUD "/sys/module/venus_core/parameters/loud"   /* only with --trace */
 #define RELEASE "6.18.71-openflip"
 enum { SYSTEM_SECTORS = 1638400, FIRMWARE_LIMIT = 4 << 20 };
-enum { STUCK_S = 20, TOTAL_S = 110, LISTEN_S = 120 };
+enum { STUCK_S = 20, TOTAL_S = 170, LISTEN_S = 120 };
 
 static const struct board {
     const char *compatible, *nodes[2], *decoder;
@@ -216,7 +218,8 @@ static const char *why_not(const char *device)
 static int start_decoder(void)
 {
     char node[32], iommu[DEVICE] = "", text[128];
-    if (!put("/sys/module/node_on/parameters/path", board->nodes[0])) stop("iommu", strerror(errno));
+    /* Both are on from the start with decoder-image.py --on. */
+    if (!put("/sys/module/node_on/parameters/path", board->nodes[0]) && errno != EEXIST) stop("iommu", strerror(errno));
     for (int i = 0; !device_of(board->nodes[0], iommu) || !has_driver(iommu); ++i, usleep(100000)) {
         if (i >= 50) stop("iommu", why_not(iommu));
         alive();
@@ -224,7 +227,7 @@ static int start_decoder(void)
     say("ok iommu %s", strrchr(iommu, '/') + 1);
     load_all();
     say("step decoder");
-    if (!put("/sys/module/node_on/parameters/path", board->nodes[1])) stop("decoder", strerror(errno));
+    if (!put("/sys/module/node_on/parameters/path", board->nodes[1]) && errno != EEXIST) stop("decoder", strerror(errno));
     int fd = -1;
     for (int i = 0; fd < 0 && i < 100; ++i, usleep(100000)) {
         alive();
@@ -359,6 +362,64 @@ static void play(int fd, const char *name)
     close(s.fd);
 }
 
+/* What the browser does with each picture: native/web/film-scale.c takes it from the
+ * decoder's memory, which isn't cached, to the screen's size. And the same from a
+ * copy, to see what that memory costs. */
+struct scaling { struct film_scaler *how; uint8_t *copy; long long there, copied, alike; unsigned pictures; };
+
+static long long microseconds(void)
+{
+    struct timespec now = {0};
+    clock_gettime(CLOCK_MONOTONIC, &now);
+    return now.tv_sec * 1000000LL + now.tv_nsec / 1000;
+}
+
+static void scale(void *context, const struct picture *p)
+{
+    enum { WIDTH = 320, HEIGHT = 180 };
+    static uint16_t out[WIDTH * HEIGHT];
+    struct scaling *s = context;
+    const int stride[3] = {(int)p->stride, (int)p->stride, 0};
+    const unsigned luma = p->stride * p->height, chroma = p->stride * ((p->height + 1) / 2);
+    if (!s->how) {
+        s->how = film_scaler_new(&(struct film_scale){(int)p->width, (int)p->height, 0, 0, p->width, p->height, WIDTH, HEIGHT, true, false, false});
+        s->copy = malloc(luma + chroma);
+        if (!s->how || !s->copy) return;
+    }
+    long long start = microseconds();
+    film_scaler_run(s->how, (const uint8_t *const[3]){p->luma, p->chroma, NULL}, stride, out);
+    long long scaled = microseconds();
+    memcpy(s->copy, p->luma, luma);
+    memcpy(s->copy + luma, p->chroma, chroma);
+    long long copied = microseconds();
+    film_scaler_run(s->how, (const uint8_t *const[3]){s->copy, s->copy + luma, NULL}, stride, out);
+    s->alike += microseconds() - copied;
+    s->copied += copied - scaled;
+    s->there += scaled - start;
+    ++s->pictures;
+}
+
+/* After the firmware has crashed, the driver starts it again. Until then it takes no film. */
+static void recover(int *fd)
+{
+    long long start = microseconds();
+    char node[32];
+    for (int i = 0; i < 30; ++i, usleep(500000)) {
+        alive();
+        const unsigned before = failures;
+        close(*fd);
+        if ((*fd = decoder_open(board->decoder, node)) < 0) continue;
+        run_clip(*fd, "240p", "recovery", &(struct decode_options){.verify = true, .alive = alive});
+        if (failures == before) {
+            say("ok recovery after %lld ms", (microseconds() - start) / 1000);
+            return;
+        }
+        failures = before;
+    }
+    say("bad recovery");
+    ++failures;
+}
+
 static _Noreturn void work(void)
 {
     char text[32], path[DEVICE + 24];
@@ -376,9 +437,18 @@ static _Noreturn void work(void)
     say("step iommu");
     int fd = start_decoder();
     const struct decode_options check = {.verify = true, .alive = alive}, fast = {.alive = alive},
-                                jump = {.verify = true, .restart_at = 20, .alive = alive};
+                                jump = {.verify = true, .restart_at = 20, .alive = alive},
+                                jumps = {.verify = true, .restart_at = 20, .restarts = 12, .alive = alive},
+                                first = {.verify = true, .restart_at = 20, .restarts = 12, .pictures_first = true, .alive = alive};
     run_clip(fd, "240p", "check", &check);
-    if (failures) stop("240p", "the first clip is wrong");    /* the rest wouldn't say more */
+    put(LOUD, "N");
+    if (failures) {             /* the rest wouldn't say more, but this tells them apart */
+        const struct decode_options more = {.verify = true, .buffers = 24, .alive = alive};
+        run_clip(fd, "240p", "buffers", &more);
+        run_clip(fd, "360p", "check", &check);
+        run_clip(fd, "vp8", "check", &check);
+        stop("240p", "the first clip is wrong");
+    }
     run_clip(fd, "240p", "fast", &fast);
 
     /* Most failures of such a core are in the sleep between two films. */
@@ -395,13 +465,39 @@ static _Noreturn void work(void)
     run_clip(fd, "240p", "again", &check);
 
     play(fd, "240p-long");
+    struct scaling s = {0};
+    run_clip(fd, "240p", "scale", &(struct decode_options){.show = scale, .context = &s, .alive = alive});
+    if (s.pictures) say("scale us=%lld copy=%lld from_copy=%lld", s.there / s.pictures, s.copied / s.pictures, s.alike / s.pictures);
     run_clip(fd, "360p", "check", &check);
     run_clip(fd, "360p", "fast", &fast);
     run_clip(fd, "720p", "check", &check);
     run_clip(fd, "720p", "fast", &fast);
     run_clip(fd, "vp8", "check", &check);
+    unsigned before = failures;
     run_clip(fd, "change", "check", &check);
+    if (failures != before) recover(&fd);
+    unsigned changed = failures;
+    put(LOUD, "Y");
     run_clip(fd, "240p", "jump", &jump);
+    put(LOUD, "N");
+    if (failures != changed) recover(&fd);
+    changed = failures;
+    run_clip(fd, "240p", "jumps", &jumps);
+    if (failures != changed) recover(&fd);
+    /* VP8 has a decoder of its own in there. */
+    run_clip(fd, "vp8", "jumps", &jumps);
+    /* GStreamer's order. vicodec announces its size again then, and starts over. */
+    if (board == boards) run_clip(fd, "240p", "jumps-gst", &first);
+    /* With --trace the driver has a switch for what crashed the firmware until patch 0327. */
+    if (failures == before && put("/sys/module/venus_dec/parameters/go_on", "Y")) {
+        run_clip(fd, "change", "crash", &check);
+        put("/sys/module/venus_dec/parameters/go_on", "N");
+        if (failures == before) say("skip recovery: no crash");
+        else {
+            failures = before;
+            recover(&fd);
+        }
+    }
     close(fd);
     say("%s", failures ? "fail some clips" : "pass");
     _exit(failures ? 1 : 0);
@@ -410,7 +506,7 @@ static _Noreturn void work(void)
 /* ---- PID 1: the log, the watchdog and the end ---- */
 
 static int port = -1;
-static char record[24576];
+static char record[200000];
 static size_t recorded;
 
 /* The gadget's queue only empties while a program on the computer reads. */
@@ -447,7 +543,8 @@ static void line_out(const char *kind, const char *text)
 }
 
 /* What the kernel says. Before the test only what belongs to it, and then all.
- * Nothing of that names this phone. */
+ * Nothing of that names this phone. The computer drops lines that it has already,
+ * so each gets a number. */
 static void kernel_lines(int kmsg, bool all)
 {
     char text[1024];
@@ -459,10 +556,32 @@ static void kernel_lines(int kmsg, bool all)
         char *message = strchr(text, ';');
         /* ext4 names the file system, which is different on every phone */
         if (!message || strstr(message, "EXT4-fs") ||
-            (!all && !strstr(message, "venus") && !strstr(message, "iommu")) || ++count > 300) continue;
+            (!all && !strstr(message, "venus") && !strstr(message, "iommu")) || ++count > 9000) continue;
         message[1 + strcspn(message + 1, "\n")] = 0;
-        line_out("kernel ", message + 1);
+        char kind[24];
+        snprintf(kind, sizeof kind, "kernel %u ", count);
+        line_out(kind, message + 1);
     }
+}
+
+/* If the kernel crashed the last time, it left its last words in memory. */
+static void last_crash(void)
+{
+    static char text[16384];
+    char path[300];
+    mount("pstore", "/sys/fs/pstore", "pstore", MS_NOSUID | MS_NODEV | MS_NOEXEC, NULL);
+    DIR *dir = opendir("/sys/fs/pstore");
+    for (struct dirent *item; dir && (item = readdir(dir));) {
+        if (strncmp(item->d_name, "dmesg-ramoops", 13)) continue;
+        snprintf(path, sizeof path, "/sys/fs/pstore/%s", item->d_name);
+        if (slurp(path, text, sizeof text) > 0) {
+            char *save;
+            for (char *line = strtok_r(text, "\n", &save); line; line = strtok_r(NULL, "\n", &save))
+                if (!strstr(line, "serialno")) line_out("crash ", line);
+        }
+        unlink(path);
+    }
+    if (dir) closedir(dir);
 }
 
 static void say_where(pid_t child)
@@ -548,6 +667,7 @@ int main(void)
     if ((port = open_port()) < 0) finish();
 
     wait_for_reader(watchdog);
+    last_crash();
 
     int kmsg = open("/dev/kmsg", O_RDONLY | O_NONBLOCK | O_CLOEXEC), lines[2], answers[2];
     if (kmsg >= 0) kernel_lines(kmsg, false);
