@@ -23,11 +23,14 @@ New here? Read the [README](../README.md), then the [architecture guide](archite
 
 ## Phone hardware
 
+- [What works](hardware.md): every part of the phone, and how far it is tested
+- [Device service](device-service.md): battery, lights, sound, radios, VPN, location and sleep for the other programs
+- [Battery life and sleep](power.md), [battery gauge](battery-gauge.md)
 - [Cover display driver](cover-driver.md)
-- [Battery gauge](battery-gauge.md)
 - [Radio bring-up](radio-bringup.md) and [radio kernel](radio-kernel.md)
 - [Sound](handset-audio.md)
 - [Wi-Fi and modem packages](connectivity.md)
+- [Video decoder](video-decoder.md)
 - [Adreno 304 graphics](../board/nokia-beatles/gpu/README.md)
 - [One kernel for emulator and phone](kernel-parity.md)
 - [Measurements under stock software](handset-tests.md)
