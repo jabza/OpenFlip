@@ -177,8 +177,11 @@ int main(void)
 
     static uint16_t frame[240 * 320];
     for (uint32_t now = 0; now < 20000; now += RAIN_MS) rain(frame, now, false);
+    memset(frame, 0, sizeof frame);
     for (uint32_t now = 20000; now < 40000; now += RAIN_MS) rain(frame, now, true); // The phone closes
-    assert(shown_top == (30 - DIGIT_H) / 2);
+    assert(shown_top == 3);
+    for (int i = 0; i < 240 * 30; ++i) assert(!frame[i]); // Nothing over the status bar
+    for (int i = 240 * 238; i < 240 * 320; ++i) assert(!frame[i]); // or below the outside display
     raining = false; // A key lights the outside display again: the time is there at once
     rain(frame, 400000, true);
     for (int n = 0; n < COUNT(first); ++n) assert(lit_part("04:58", first[n], shown_top) >= 45);
