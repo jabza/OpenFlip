@@ -326,14 +326,14 @@ static bool home_key(struct phone *s, enum handset_key key, int64_t now)
 }
 
 // The end key, held, asks this.
-static const char *const leave_names[] = { N_("Restart"), N_("Power off"), N_("Cancel") };
+static const char *const leave_names[] = { N_("Restart"), N_("Power off") };
 static struct ui_list leave_list;
 
 static bool leave_key(struct phone *s, enum handset_key key)
 {
     if (ui_list_key(&leave_list, key)) return true;
-    if (key == HS_OK && leave_list.selected < 2) os_power = leave_list.selected ? OS_POWER_OFF : OS_RESTART;
-    else if (key != HS_OK && key != HS_BACK && key != HS_LEFT_SOFT && key != HS_LEFT && key != HS_END) return false;
+    if (key == HS_OK) os_power = leave_list.selected ? OS_POWER_OFF : OS_RESTART;
+    else if (key != HS_BACK && key != HS_LEFT_SOFT && key != HS_LEFT && key != HS_END) return false;
     s->leaving = false;
     return true;
 }
