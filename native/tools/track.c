@@ -92,7 +92,7 @@ static struct live {                      // Of the leg that goes on, and of the
     struct stop stop[STOPS];
     int stops;
 } live[2];
-static struct { char platform[8]; int late; bool off, lands, missed; } told;  // What the owner heard of this leg
+static struct { char platform[8]; int late; bool off, lands, missed, refused; } told;  // What the owner heard of this leg
 static struct choice { int leave, now, arrive; bool off; char platform[8], company[40], ends[40]; } choice[CHOICES];
 static int choices;
 static char from[4], to[4];               // Of those
@@ -227,6 +227,7 @@ static void words(struct live_notice *n)
         else if (!last && *w->platform) snprintf(late, sizeof late, T("Platform %s"), w->platform);
         clock_at(&saved.trip, v->arrive, n->tag);
     }
+    if (refused) COPY(late, T("Key refused"));
     sentence(n->text, sizeof n->text, rest, late);
 }
 
@@ -249,6 +250,8 @@ static void say(int64_t now)
         told.lands |= v->arrive > NOBODY_KNOWS && v->arrive - at <= LANDS;
         told.missed = missed;
     }
+    if (refused) tell = !told.refused;
+    told.refused = refused;
     live_show(&n, tell && !quiet);
     quiet = false;
 }
@@ -265,7 +268,7 @@ static void follow(const struct trip *t, bool by_hand)
     begin(1);
     memset(&told, 0, sizeof told);
     quiet = by_hand;
-    offline = false;
+    offline = refused = false;              // Each journey tries the key anew
     ask_at = 0;
     after_at = 0;
     if (asked == LEG || asked == LEG_AFTER) find_trains(""), asked = NOTHING;
@@ -326,6 +329,7 @@ static bool move_on(int64_t now)
     // What the page already said of this train isn't news.
     COPY(told.platform, live[0].platform);
     told.late = late_by(live[0].leave, leg(0)->leave);
+    told.refused = refused;
     after_at = 0;
     return false;
 }
@@ -340,7 +344,15 @@ static void answered(int64_t now)
     woken_until = 0;
     offline = state != FIND_DONE;
     refused = !offline && *answer == 'R';
-    if (offline || refused) return;
+    if (offline) return;
+    if (refused) {
+        // From here on the clock has to do. What was known gets old.
+        if (!saved.trip.legs) return;
+        begin(0);
+        begin(1);
+        say(now);
+        return;
+    }
     if (what == BOARD) {
         take_board(answer);
         return;
@@ -407,7 +419,7 @@ void track_tick(int64_t now)
     if (before && llabs(wall - now - before) > 5000) {
         tickets_at = 0;
         ask_at = 0;
-        if (saved.trip.legs && *key) woken_until = now + WOKEN_MS;
+        if (saved.trip.legs && *key && !refused) woken_until = now + WOKEN_MS;
     }
     before = wall - now;
     if (asked) answered(now);
@@ -427,6 +439,7 @@ void track_tick(int64_t now)
         if (second) after_at = 2;
         if ((!second || !ask_leg(1, now)) && !ask_leg(0, now)) ask_at = now;
     }
+    if (refused && !asked && now >= ask_at + NEAR_MS) ask_at = now, say(now);
     wake(now);
 }
 
@@ -434,7 +447,8 @@ int64_t track_next(int64_t now)
 {
     if (asked) return now + LOOK_MS;
     if (!saved.trip.legs) return tickets_at;
-    if (!*key || refused) return now + MINUTE;
+    if (!*key) return now + NEAR_MS;
+    if (refused) return ask_at + NEAR_MS;
     int64_t due = ask_at ? ask_at + pace(now) : now;
     return !online() ? now + NEAR_MS : due > now ? due : now;
 }
@@ -495,6 +509,7 @@ static void open(int64_t now)
 {
     (void)now;
     load();
+    if (refused) refused = false, ask_at = 0; // Perhaps the key is good by now, since the approval takes days
     top = 0;
     moved = false;
     trouble = NULL;
@@ -818,8 +833,8 @@ static void key_draw(void)
     int y = ui_list_top(2);
     ui_title(T("Live train times"));
     ui_para(UI_PAD, UI_TOP + 8, UI_W - 2*UI_PAD, UI_LEFT, UI_SMALL, trouble ? UI_ALERT : UI_INK,
-            trouble ? T(trouble) : T("From National Rail, with a free key of your own: subscribe to Live Departure Board on raildata.org.uk, and "
-                                     "save the key here as a text file."));
+            trouble ? T(trouble) : T("From National Rail. Subscribe for free to Live Arrival and Departure Boards on raildata.org.uk, and save "
+                                     "the key here as a text file."));
     ui_list_draw_in(&ways, 1, y, UI_BOTTOM, key_row, NULL);
     ui_keys("Back", "Choose", NULL);
 }

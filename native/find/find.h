@@ -8,8 +8,8 @@
 //   n   the nearest of a kind, such as cafe. The words are OpenStreetMap's own
 //   a   the address of the phone's own place. No words
 //   w   articles of Wikipedia whose title begins like the words
-//   t   trains in Great Britain, from National Rail's Live Departure Board, for native/tools/train-live.c. The words are
-//       "d FROM TO 09:05 OFFSET WINDOW KEY": trains that leave FROM for TO, OFFSET minutes from now and WINDOW minutes
+//   t   trains in Great Britain, from National Rail's Live Arrival and Departure Boards, for native/tools/track.c. The
+//       words are "d FROM TO 09:05 OFFSET WINDOW KEY": trains that leave FROM for TO, OFFSET minutes from now and WINDOW minutes
 //       on. With "a" those that arrive at TO. The time is when the wanted one leaves FROM by the timetable, or "-".
 //       KEY is the owner's own, and goes only there
 // The answer is one packet too. Its first line is "ok" or "no", without a
@@ -19,7 +19,7 @@
 // platform at the station that was asked, "x" if it's cancelled or "b" for a bus, the company, where it goes, and why
 // it's late. The wanted one has its stops after it: "S", code, name, time, expected time, "1" if it was there. An
 // expected time is "09:12", "?" if nobody knows, or "x" if it doesn't stop there.
-// A single "R" means that National Rail refused, as it does with a wrong key.
+// A single "R" means that National Rail refused the key.
 #pragma once
 #include <stdbool.h>
 #include <stddef.h>

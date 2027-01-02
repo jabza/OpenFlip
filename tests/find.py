@@ -23,10 +23,12 @@ answer = answers.pop(0) if answers else None
 json.dump(answers, open(home + "/answers", "w"))
 open(home + "/header", "w").write(sys.stdin.read())
 if answer is None:
+    sys.stdout.write("000")
     sys.exit(6)
-if answer == "refused":
+if isinstance(answer, int):
+    sys.stdout.write(str(answer))
     sys.exit(22)
-sys.stdout.write(answer)
+sys.stdout.write(answer + "200")
 """
 NOTHING, BUSY, FAILED, DONE = range(4)
 
@@ -145,7 +147,7 @@ def train(**more):
 
 def check_trains(find):
     def ask(words, answer):
-        (find.folder / "answers").write_text(json.dumps([answer if answer is None or isinstance(answer, str) else json.dumps(answer)]))
+        (find.folder / "answers").write_text(json.dumps([json.dumps(answer) if isinstance(answer, (dict, list)) else answer]))
         (find.folder / "asked").write_text("")
         find.lib.find_trains(words.encode())
         text = ctypes.c_char_p()
@@ -171,7 +173,7 @@ def check_trains(find):
         ["S", "MAN", "Manchester Piccadilly", "10:15", "10:21", ""], ["S", "LDS", "Leeds", "11:12", "11:15", ""], ["S", "YRK", "York", "11:37", "?", ""],
         ["T", "10:30", "10:30", "13:00", "13:00", "", "b", "TransPennine Express", "Newcastle", ""]], rows
     (args,) = asked
-    assert args[-1].endswith("/GetDepBoardWithDetails/MAN?numRows=10&filterCrs=YRK&filterType=to&timeOffset=-5") and args[-1].startswith("https://api1.raildata.org.uk/")
+    assert args[-1].endswith("/GetArrDepBoardWithDetails/MAN?numRows=10&filterCrs=YRK&filterType=to&timeOffset=-5") and args[-1].startswith("https://api1.raildata.org.uk/")
     assert "timeWindow=40" in args and not any("Made-up" in a for a in args) and (find.folder / "header").read_text() == "x-apikey: Made-up_key1\n"
     # On the way: where it was, and the platform where it arrives
     board = {"locationName": "York", "crs": "YRK", "trainServices": [train(sta="11:37", eta="11:41", platform="5", previousCallingPoints=[
@@ -182,9 +184,13 @@ def check_trains(find):
         ["T", "10:15", "10:22", "11:37", "11:41", "5", "", "TransPennine Express", "Newcastle", ""],
         ["S", "MAN", "Manchester Piccadilly", "10:15", "10:22", "1"], ["S", "HUD", "Huddersfield", "10:48", "10:53", "1"],
         ["S", "LDS", "Leeds", "11:12", "11:16", ""], ["S", "YRK", "York", "11:37", "11:41", ""]], rows
-    assert "/GetArrBoardWithDetails/YRK?" in asked[0][-1] and "filterCrs=MAN&filterType=from" in asked[0][-1]
+    assert "/GetArrDepBoardWithDetails/YRK?" in asked[0][-1] and "filterCrs=MAN&filterType=from" in asked[0][-1]
     assert ask("d MAN YRK - 0 120 k", {"crs": "MAN", "trainServices": None})[:2] == (DONE, [])
-    assert ask("d MAN YRK - 0 120 k", "refused")[:2] == (DONE, [["R"]])
+    # Only these two are about the key. With any other trouble it's worth asking again.
+    for code in (401, 403):
+        assert ask("d MAN YRK - 0 120 k", code)[:2] == (DONE, [["R"]])
+    for code in (400, 404, 429, 500, 503):
+        assert ask("d MAN YRK - 0 120 k", code)[0] == FAILED
     for answer in (None, "", "{}", "[]", '{"crs":'):
         assert ask("d MAN YRK - 0 120 k", answer)[0] == FAILED, answer
     for odd in ({"crs": "M", "trainServices": [1, "x", {}, {"subsequentCallingPoints": [{"callingPoint": {"crs": "YRK"}}]}]},

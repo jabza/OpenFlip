@@ -204,13 +204,27 @@ void track_test(void)
     static const char *const odd[] = { "", "T", "T\n", "S\n", "T\t14:38\n", "T\t14:38\t99:99\t::::\tx\t\n", "S\tx\ty\t14:38\t?\t1\n", "\n\n\n", "T\t14:38\t14:39\t15:19\t\t\t\t\t\t\nS\n" };
     for (int i = 0; i < (int)(sizeof odd / sizeof *odd); ++i) feed(&s, odd[i]);
     frame(&s, "home-train-odd", now);
-    // A key that is refused is asked no more, and the page says it.
-    feed(&s, "R\n");
+    // A feed in trouble is asked again.
+    fake_trains(NULL);
+    fake_find(false);
+    clock_to(14*60 + 20);
+    go(&s, 1000);
     *fake_trains_asked = 0;
     go(&s, 200000);
-    CHECK(!*fake_trains_asked && track_trip());
+    CHECK(*fake_trains_asked && track_trip());
+    fake_find(true);
+    // A key that is refused isn't asked about again until the page opens. The phone says so once, and the clock has to do.
+    fake_alert = ALERT_NONE;
+    feed(&s, "R\n");
+    CHECK(says("Next train|To Leeds \u00b7 Key refused|14:38") && fake_alert == ALERT_MESSAGE);
+    *fake_trains_asked = 0;
+    fake_alert = ALERT_NONE;
+    go(&s, 200000);
+    CHECK(!*fake_trains_asked && track_trip() && !live_old("trains") && fake_alert == ALERT_NONE);
     CHECK(os_open(&s, tool_find("trains"), now));
     press(&s, "o", now);
+    go(&s, 1000);
+    CHECK(*fake_trains_asked && fake_alert == ALERT_NONE);
     frame(&s, "journey-refused", now);
     press(&s, ">", now);                    // Stop
     CHECK(!track_trip() && !live_now("trains"));

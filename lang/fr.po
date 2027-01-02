@@ -1410,8 +1410,8 @@ msgid "From %s"
 msgstr "De %s"
 
 #: tools/track.c
-msgid "From National Rail, with a free key of your own: subscribe to Live Departure Board on raildata.org.uk, and save the key here as a text file."
-msgstr "De National Rail. Abonne-toi gratuitement à Live Departure Board sur raildata.org.uk et garde la clé ici dans un fichier texte."
+msgid "From National Rail. Subscribe for free to Live Arrival and Departure Boards on raildata.org.uk, and save the key here as a text file."
+msgstr "De National Rail. Abonne-toi (gratuit) à Live Arrival and Departure Boards sur raildata.org.uk et garde la clé dans un fichier texte."
 
 #: tools/mail-write.c
 msgctxt "mail"

@@ -132,7 +132,7 @@ static const char *words(const char *p, char *out, size_t size)
 // ---- The network ----
 
 static char loaded[LOADED_MAX + 1];
-static bool refused;                        // There was an answer, and it was no
+static bool refused;                        // The key is no good. Any other trouble is as no connection
 
 // A GET of a fixed address, for JSON. The words are a value of its query, encoded by curl. A header may hold a key, so it
 // goes through a pipe and not where every program can read it.
@@ -148,7 +148,8 @@ static bool load_with(const char *header, const char *address, const char *query
         prctl(PR_SET_PDEATHSIG, SIGKILL);
         if (!sent || getppid() != parent || dup2(pipes[1], 1) < 0 || dup2(head[0], 0) < 0) _exit(126);
         execlp("curl", "curl", "--disable", "--silent", "--fail", "--proto", "=https", "--connect-timeout", "8", "--max-time", "12",
-               "--max-filesize", "262144", "--user-agent", "OpenFlip/1.0", "--header", "@-", "--get", "--data-urlencode", query, "--globoff", address, NULL);
+               "--max-filesize", "262144", "--user-agent", "OpenFlip/1.0", "--header", "@-", "--write-out", "%{http_code}",
+               "--get", "--data-urlencode", query, "--globoff", address, NULL);
         _exit(127);
     }
     close(pipes[1]);
@@ -158,10 +159,12 @@ static bool load_with(const char *header, const char *address, const char *query
     while (size < LOADED_MAX && (n = read(pipes[0], loaded + size, LOADED_MAX - size)) > 0) size += (size_t)n;
     close(pipes[0]);
     loaded[size] = 0;
-    int status;
+    // The last three digits are how the server answered.
+    int status, code = size < 3 ? 0 : atoi(loaded + size - 3);
+    loaded[size -= size < 3 ? size : 3] = 0;
     bool ended = waitpid(pid, &status, 0) == pid && WIFEXITED(status) && !WEXITSTATUS(status);
-    refused = !ended && WIFEXITED(status) && WEXITSTATUS(status) == 22;
-    return ended && size < LOADED_MAX && strlen(loaded) == size && past(loaded, 0); // whole, and JSON
+    refused = code == 401 || code == 403;
+    return ended && size + 3 < LOADED_MAX && strlen(loaded) == size && past(loaded, 0); // whole, and JSON
 }
 
 static bool load(const char *address, const char *query) { return load_with("", address, query); }
@@ -311,8 +314,8 @@ static bool trains(const char *ask)
     if (sscanf(ask, "%c %3[A-Z] %3[A-Z] %5s %d %d %128[A-Za-z0-9_-]%c", &what, from, to, wanted, &offset, &window, key, &rest) != 7) return false;
     if ((what != 'd' && what != 'a') || abs(offset) > 119 || window < 1 || window > 120) return false;
     bool leaves = what == 'd';
-    snprintf(url, sizeof url, "https://api1.raildata.org.uk/1010-live-departure-board-dep1_2/LDBWS/api/20220120/Get%sBoardWithDetails/%s"
-             "?numRows=10&filterCrs=%s&filterType=%s&timeOffset=%d", leaves ? "Dep" : "Arr", leaves ? from : to, leaves ? to : from,
+    snprintf(url, sizeof url, "https://api1.raildata.org.uk/1010-live-arrival-and-departure-boards-arr-and-dep1_1/LDBWS/api/20220120/"
+             "GetArrDepBoardWithDetails/%s?numRows=10&filterCrs=%s&filterType=%s&timeOffset=%d", leaves ? from : to, leaves ? to : from,
              leaves ? "to" : "from", offset);
     snprintf(query, sizeof query, "timeWindow=%d", window);
     snprintf(header, sizeof header, "x-apikey: %s\n", key);

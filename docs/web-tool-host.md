@@ -56,9 +56,9 @@ OK shows one the way a phone's wallet does: from where to where and when, and un
 
 The right softkey **Live** on a ticket follows its trains: the platform, how late it is, why, every stop with its time, and the change to the next train. An hour before a ticket's train leaves it begins by itself. Until you arrive it is a [live notice](interface-design.md#live-notices), and the first row of Trains' start screen. The phone lights up and names it when the platform is known or changes, when the train gets late or is cancelled, before you get off, and if you would miss the next train. OK shows the other trains on the same way, and OK on one of them follows that one instead.
 
-The times come from [National Rail's feed](https://raildata.org.uk), Live Departure Board, which covers Great Britain. It wants a key, and every owner needs one of their own, because a key in this repository would be everybody's. It is free:
+The times come from [National Rail's feed](https://raildata.org.uk), Live Arrival and Departure Boards, which covers Great Britain. It wants a key, and every owner needs one of their own, because a key in this repository would be everybody's. It is free:
 
-1. On a computer, sign up at [raildata.org.uk](https://raildata.org.uk/registerPartner) and subscribe to **Live Departure Board**. National Rail says that the approval takes up to three working days.
+1. On a computer, sign up at [raildata.org.uk](https://raildata.org.uk/registerPartner) and subscribe to **Live Arrival and Departure Boards**. Live Departure Board alone isn't enough, since its key knows nothing of arrivals. National Rail says that the approval takes up to three working days.
 2. Put the Consumer key into a text file on the phone or its memory card.
 3. Choose that file under **Live**. You can type the key there too.
 
@@ -66,7 +66,9 @@ The key stays on the phone, and **Sign out and clear** in Trains removes it. Wit
 
 [track.c](../native/tools/track.c) asks every 30 seconds while the journey is open, every minute from a quarter of an hour before a train leaves or arrives, and else every two and a half minutes. In your pocket the phone sleeps in between. It wakes 30, 15, 8 and 3 minutes before each departure and arrival, and waits up to 20 seconds for an answer. It can't know of a change before it wakes for the next one of those, so look at the boards in the station as well.
 
-None of this has met the real feed, since that needs somebody's key. The tests answer with trains that are made up, in the form that National Rail documents.
+If National Rail refuses the key, the notice says so once. From there the clock has to do, and the phone asks again when you open the journey. With any other trouble of the feed or the network it keeps asking, and shows what it last knew.
+
+None of this has met the real feed, since that needs somebody's key. Its address and the name of the product are the ones that other open programs use. The tests answer with trains that are made up, in the form that National Rail documents.
 
 ### Looking something up
 
