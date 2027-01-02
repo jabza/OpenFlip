@@ -1,7 +1,8 @@
 #!/usr/bin/env bash
-# Build openflip-talk for the phone. It is in Rust, and its libraries come as
-# source from crates.io with the digests of Cargo.lock, and from Signal and Whisperfish
-# by their commits. Fetching is an explicit setup step. Everything else runs offline.
+# Build openflip-talk and openflip-calls for the phone. They are in Rust, and their
+# libraries come as source from crates.io with the digests of Cargo.lock, and from Signal
+# and Whisperfish by their commits. Fetching is an explicit setup step. Everything else
+# runs offline. The one for calls also needs what scripts/webrtc-build.sh makes.
 #
 #     bash scripts/talk-build.sh --source      # what a build on a PC needs, once
 set -euo pipefail
@@ -12,34 +13,38 @@ fi
 rust=1.100.1
 target=armv7-unknown-linux-gnueabihf
 here=$(dirname "$(dirname "$(realpath -e "$0")")")
-crate=$here/native/talk/service
+talk=$here/native/talk
 
-# The library for Signal, with our patches
-signal=e9c7fdb66bbeb7fac3f117059cbff4e4168d0888
-source_signal()
+# A library with our patches: for which program, its name, from where, and the commit
+source_of()
 {
-    local to=$crate/libsignal-service stamp
-    stamp="$signal $(cat "$crate"/patches/*.patch | sha256sum)"
+    local crate=$talk/$1 to=$talk/$1/$2 stamp
+    stamp="$4 $(cat "$crate"/patches/*.patch | sha256sum)"
     [[ $(cat "$to/.openflip" 2> /dev/null) == "$stamp" ]] && return
     rm -rf "$to"
     git init --quiet "$to"
-    git -C "$to" fetch --quiet --depth 1 https://github.com/whisperfish/libsignal-service-rs "$signal"
+    git -C "$to" fetch --quiet --depth 1 "$3" "$4"
     git -C "$to" checkout --quiet --detach FETCH_HEAD
     git -C "$to" apply "$crate"/patches/*.patch
     rm -rf "$to"/{.git,examples,AGENTS.md}
     echo "$stamp" > "$to/.openflip"
 }
-if [[ $1 == --source ]]; then source_signal; echo OPENFLIP_TALK_SOURCE_OK; exit 0; fi
+sources()
+{
+    source_of service libsignal-service https://github.com/whisperfish/libsignal-service-rs e9c7fdb66bbeb7fac3f117059cbff4e4168d0888
+    source_of calls ringrtc https://github.com/signalapp/ringrtc 60446f058984e3ae954f8b93914995e907ced2d4 # v2.79.0
+}
+if [[ $1 == --source ]]; then sources; echo OPENFLIP_TALK_SOURCE_OK; exit 0; fi
 work=$(realpath -e "$1")
 command -v rustup > /dev/null || { echo 'Needs rustup, from https://rustup.rs or your distribution' >&2; exit 1; }
 export CARGO_HOME=$work/cargo
 mkdir -p "$CARGO_HOME"
 if [[ $2 == --fetch ]]; then
-    source_signal
+    sources
     rustup toolchain install "$rust" --profile minimal --target "$target" --no-self-update > /dev/null
     # Some of them also run on the builder.
     host=$(rustc "+$rust" -vV | sed -n 's/^host: //p')
-    cargo "+$rust" fetch --quiet --locked --target "$target" --target "$host" --manifest-path "$crate/Cargo.toml"
+    for crate in service calls; do cargo "+$rust" fetch --quiet --locked --target "$target" --target "$host" --manifest-path "$talk/$crate/Cargo.toml"; done
     echo "OPENFLIP_TALK_SOURCE_OK"
     exit 0
 fi
@@ -64,9 +69,18 @@ set(CMAKE_CXX_COMPILER "$cxx")
 set(CMAKE_ASM_COMPILER "$cc")
 EOF
 name=${target//-/_}
-env "CC_$name=$cc" "CXX_$name=$cxx" "AR_$name=$("$cc" -print-prog-name=ar)" "CFLAGS_$name=$c" "CXXFLAGS_$name=$c" \
-    "CMAKE_TOOLCHAIN_FILE_$name=$out/phone.cmake" "BINDGEN_EXTRA_CLANG_ARGS_$name=--sysroot=$("$cc" -print-sysroot)" \
-    "CARGO_TARGET_${name^^}_RUSTFLAGS=${flags[*]}" SQLITE3_LIB_DIR="$libraries" CARGO_TARGET_DIR="$out/target" \
-    cargo "+$rust" build --quiet --release --locked --offline --target "$target" --manifest-path "$crate/Cargo.toml"
-cp "$out/target/$target/release/openflip-talk" "$out/openflip-talk"
-echo "OPENFLIP_TALK_BUILD_OK $(stat -c %s "$out/openflip-talk")"
+build()
+{
+    env "CC_$name=$cc" "CXX_$name=$cxx" "AR_$name=$("$cc" -print-prog-name=ar)" "CFLAGS_$name=$c" "CXXFLAGS_$name=$c" \
+        "CMAKE_TOOLCHAIN_FILE_$name=$out/phone.cmake" "BINDGEN_EXTRA_CLANG_ARGS_$name=--sysroot=$("$cc" -print-sysroot)" \
+        "CARGO_TARGET_${name^^}_RUSTFLAGS=${flags[*]}" SQLITE3_LIB_DIR="$libraries" CARGO_TARGET_DIR="$out/target" OUTPUT_DIR="$out/webrtc" \
+        cargo "+$rust" build --quiet --release --locked --offline --target "$target" --manifest-path "$talk/$1/Cargo.toml"
+    cp "$out/target/$target/release/$2" "$out/$2"
+    echo "OPENFLIP_TALK_BUILD_OK $2 $(stat -c %s "$out/$2")"
+}
+build service openflip-talk
+webrtc=$work/webrtc/arm/libwebrtc.a
+[[ -f $webrtc ]] || { echo "Without calls, since there is no $webrtc. See scripts/webrtc-build.sh" >&2; exit 0; }
+mkdir -p "$out/webrtc/release/obj"
+ln -sf "$webrtc" "$out/webrtc/release/obj/libwebrtc.a"
+build calls openflip-calls

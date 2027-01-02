@@ -1,0 +1,452 @@
+From 0000000000000000000000000000000000000000 Mon Sep 17 00:00:00 2001
+From: Claude <noreply@anthropic.com>
+Date: Sat, 2 Jan 2027 15:40:55 +0000
+Subject: [PATCH] Let the application bring its own sound
+
+A phone has one microphone and one way out, which something else chooses. That
+needs no cubeb, and a test can use files.
+---
+ src/rust/Cargo.toml                           |   7 +-
+ src/rust/src/lib.rs                           |   3 +-
+ .../src/webrtc/audio_device_module_plain.rs   | 383 ++++++++++++++++++
+ 3 files changed, 386 insertions(+), 7 deletions(-)
+ create mode 100644 src/rust/src/webrtc/audio_device_module_plain.rs
+
+diff --git a/src/rust/Cargo.toml b/src/rust/Cargo.toml
+index 99074c1..9df0445 100644
+--- a/src/rust/Cargo.toml
++++ b/src/rust/Cargo.toml
+@@ -12,7 +12,7 @@ description = "A Rust interface for WebRTC"
+ license = "AGPL-3.0-only"
+ 
+ [lib]
+-crate-type = ["cdylib", "staticlib", "lib"]
++crate-type = ["lib"]
+ 
+ [[bin]]
+ name = "direct"
+@@ -97,9 +97,6 @@ chrono = {version = "0.4.42", optional = true }
+ call_protobuf = { path = "../../protobuf", package = "ringrtc-protobuf" }
+ mrp = { path = "../../mrp" }
+ 
+-# Optional, needed by "native" feature
+-cubeb = {  version = "0.39.0", features = ["no-private-apis-in-coreaudio"], optional = true }
+-cubeb-core = {  version = "0.39.0", features = ["no-private-apis-in-coreaudio"], optional = true }
+ 
+ [target.'cfg(windows)'.dependencies]
+ # Only needed by native feature on windows
+@@ -113,7 +110,7 @@ sysinfo = { version = "0.37.2", default-features = false, features = ["system"]
+ default = []
+ sim = []
+ electron = ["neon", "native"]
+-native = ["cubeb", "cubeb-core", "windows"]
++native = []
+ prebuilt_webrtc = ["native"]
+ prebuilt_webrtc_sim = ["native", "simnet"]
+ simnet = ["injectable_network"]
+diff --git a/src/rust/src/lib.rs b/src/rust/src/lib.rs
+index c3a377f..845fbe8 100644
+--- a/src/rust/src/lib.rs
++++ b/src/rust/src/lib.rs
+@@ -107,11 +107,10 @@ pub mod webrtc {
+     pub mod arc;
+     pub use arc::Arc;
+     #[cfg(feature = "native")]
++    #[path = "audio_device_module_plain.rs"]
+     pub mod audio_device_module;
+     #[cfg(feature = "native")]
+     pub mod audio_device_module_callbacks;
+-    #[cfg(feature = "native")]
+-    pub mod audio_device_module_utils;
+     pub mod ice_gatherer;
+     #[cfg(feature = "injectable_network")]
+     pub mod injectable_network;
+diff --git a/src/rust/src/webrtc/audio_device_module_plain.rs b/src/rust/src/webrtc/audio_device_module_plain.rs
+new file mode 100644
+index 0000000..a9a880f
+--- /dev/null
++++ b/src/rust/src/webrtc/audio_device_module_plain.rs
+@@ -0,0 +1,383 @@
++//
++// Copyright 2026 The OpenFlip authors
++// SPDX-License-Identifier: AGPL-3.0-only
++//
++
++//! Takes the place of audio_device_module.rs where the application brings its own
++//! sound. There is one microphone and one way out, and the application chooses them.
++
++use std::{
++    ffi::{c_uchar, c_void},
++    sync::{
++        Arc, OnceLock,
++        atomic::{AtomicBool, AtomicU32, Ordering},
++    },
++    thread::JoinHandle,
++    time::{Duration, Instant},
++};
++
++use anyhow::anyhow;
++
++use crate::{
++    webrtc,
++    webrtc::{
++        ffi::audio_device_module::{Rust_needMorePlayData, Rust_recordedDataIsAvailable},
++        peer_connection_factory::{AudioDevice, AudioDeviceList, AudioDeviceObserver},
++    },
++};
++
++/// 10 ms of sound at a time, from one microphone and for one loudspeaker
++pub trait Input {
++    /// Waits for the next 10 ms. Says how many ms ago they began, or None if it broke.
++    fn read(&mut self, samples: &mut [i16]) -> Option<u32>;
++}
++pub trait Output {
++    /// Waits until there is need for more. Says in how many ms that will be heard, or None if it broke.
++    fn wait(&mut self) -> Option<u32>;
++    fn write(&mut self, samples: &[i16]) -> bool;
++}
++pub trait Sound: Send + Sync {
++    fn rate(&self) -> u32;
++    fn input(&self) -> Option<Box<dyn Input>>;
++    fn output(&self) -> Option<Box<dyn Output>>;
++}
++/// Set by the application before it makes its first PeerConnectionFactory
++pub static SOUND: OnceLock<Box<dyn Sound>> = OnceLock::new();
++
++const PIECE: Duration = Duration::from_millis(10);
++const AGAIN: Duration = Duration::from_secs(1);
++
++// Stays in sync with AudioLayer in webrtc
++#[repr(C)]
++#[derive(Clone, Copy, Debug, PartialEq, Eq)]
++#[allow(dead_code)]
++pub enum AudioLayer {
++    PlatformDefaultAudio,
++}
++
++#[derive(Debug)]
++struct Running {
++    stop: Arc<AtomicBool>,
++    thread: Option<JoinHandle<()>>,
++}
++impl Running {
++    fn start(name: &str, work: impl FnOnce(&AtomicBool) + Send + 'static) -> Option<Running> {
++        let stop = Arc::new(AtomicBool::new(false));
++        let told = stop.clone();
++        let thread = std::thread::Builder::new()
++            .name(name.into())
++            .spawn(move || work(&told))
++            .ok()?;
++        Some(Running {
++            stop,
++            thread: Some(thread),
++        })
++    }
++}
++impl Drop for Running {
++    fn drop(&mut self) {
++        self.stop.store(true, Ordering::Relaxed);
++        if let Some(t) = self.thread.take() {
++            let _ = t.join();
++        }
++    }
++}
++
++/// Keeps time where there is no sound card, or it broke
++struct Clock(Instant);
++impl Clock {
++    fn wait(&mut self) {
++        self.0 += PIECE;
++        let now = Instant::now();
++        if self.0 > now {
++            std::thread::sleep(self.0 - now);
++        } else if now - self.0 > AGAIN {
++            self.0 = now;
++        }
++    }
++}
++
++fn play(transport: usize, delay: &AtomicU32, stop: &AtomicBool) {
++    let Some(sound) = SOUND.get() else { return };
++    let rate = sound.rate();
++    let mut samples = vec![0i16; rate as usize / 100];
++    let (mut card, mut tried, mut clock) = (sound.output(), Instant::now(), Clock(Instant::now()));
++    while !stop.load(Ordering::Relaxed) {
++        if card.is_none() && tried.elapsed() > AGAIN {
++            (card, tried) = (sound.output(), Instant::now());
++        }
++        match card.as_mut().map(|c| c.wait()) {
++            Some(Some(ms)) => delay.store(ms, Ordering::Relaxed),
++            Some(None) => {
++                card = None;
++                continue;
++            }
++            None => clock.wait(),
++        }
++        let (mut got, mut elapsed, mut ntp) = (0usize, 0i64, 0i64);
++        let failed = unsafe {
++            Rust_needMorePlayData(
++                transport,
++                samples.len(),
++                2,
++                1,
++                rate,
++                samples.as_mut_ptr() as *mut c_void,
++                &mut got,
++                &mut elapsed,
++                &mut ntp,
++            )
++        };
++        if failed != 0 {
++            got = 0;
++        }
++        samples[got.min(rate as usize / 100)..].fill(0);
++        if let Some(c) = &mut card
++            && !c.write(&samples)
++        {
++            card = None;
++        }
++    }
++}
++
++fn record(transport: usize, delay: &AtomicU32, stop: &AtomicBool) {
++    let Some(sound) = SOUND.get() else { return };
++    let rate = sound.rate();
++    let mut samples = vec![0i16; rate as usize / 100];
++    let (mut card, mut tried, mut clock) = (sound.input(), Instant::now(), Clock(Instant::now()));
++    while !stop.load(Ordering::Relaxed) {
++        if card.is_none() && tried.elapsed() > AGAIN {
++            (card, tried) = (sound.input(), Instant::now());
++        }
++        let ago = match card.as_mut().map(|c| c.read(&mut samples)) {
++            Some(Some(ms)) => ms,
++            Some(None) => {
++                card = None;
++                continue;
++            }
++            None => {
++                clock.wait();
++                samples.fill(0);
++                0
++            }
++        };
++        let mut level = 0u32;
++        unsafe {
++            Rust_recordedDataIsAvailable(
++                transport,
++                samples.as_ptr() as *const c_void,
++                samples.len(),
++                2,
++                1,
++                rate,
++                delay.load(Ordering::Relaxed) + ago,
++                0,
++                0,
++                false,
++                &mut level,
++                -1,
++            )
++        };
++    }
++}
++
++fn put<T>(to: webrtc::ptr::Borrowed<T>, value: T) -> i32 {
++    let to = to.as_ptr() as *mut T;
++    if to.is_null() {
++        return -1;
++    }
++    unsafe { to.write(value) };
++    0
++}
++
++#[derive(Debug, Default)]
++pub struct AudioDeviceModule {
++    transport: usize,
++    ready: bool,
++    delay: Arc<AtomicU32>,
++    may_play: bool,
++    may_record: bool,
++    playing: Option<Running>,
++    recording: Option<Running>,
++}
++
++// What WebRTC asks, by way of audio_device_module_callbacks.rs
++#[allow(clippy::unused_self)]
++impl AudioDeviceModule {
++    pub fn new() -> anyhow::Result<Self> {
++        Ok(Self::default())
++    }
++    pub fn active_audio_layer(&self, _: webrtc::ptr::Borrowed<AudioLayer>) -> i32 {
++        -1
++    }
++    pub fn init(&mut self, transport: usize) -> i32 {
++        (self.transport, self.ready) = (transport, true);
++        0
++    }
++    pub fn terminate(&mut self) -> i32 {
++        (self.playing, self.recording, self.ready) = (None, None, false);
++        0
++    }
++    pub fn initialized(&self) -> bool {
++        self.ready
++    }
++    pub fn playout_devices(&self) -> i16 {
++        1
++    }
++    pub fn recording_devices(&self) -> i16 {
++        1
++    }
++    fn name(name: webrtc::ptr::Borrowed<c_uchar>, guid: webrtc::ptr::Borrowed<c_uchar>) -> i32 {
++        put(name, 0) | put(guid, 0)
++    }
++    pub fn playout_device_name(
++        &self,
++        _: u16,
++        name: webrtc::ptr::Borrowed<c_uchar>,
++        guid: webrtc::ptr::Borrowed<c_uchar>,
++    ) -> i32 {
++        Self::name(name, guid)
++    }
++    pub fn recording_device_name(
++        &self,
++        _: u16,
++        name: webrtc::ptr::Borrowed<c_uchar>,
++        guid: webrtc::ptr::Borrowed<c_uchar>,
++    ) -> i32 {
++        Self::name(name, guid)
++    }
++    pub fn playout_is_available(&self, to: webrtc::ptr::Borrowed<bool>) -> i32 {
++        put(to, true)
++    }
++    pub fn init_playout(&mut self) -> i32 {
++        self.may_play = true;
++        0
++    }
++    pub fn playout_is_initialized(&self) -> bool {
++        self.may_play
++    }
++    pub fn recording_is_available(&self, to: webrtc::ptr::Borrowed<bool>) -> i32 {
++        put(to, true)
++    }
++    pub fn init_recording(&mut self) -> i32 {
++        self.may_record = true;
++        0
++    }
++    pub fn recording_is_initialized(&self) -> bool {
++        self.may_record
++    }
++    pub fn start_playout(&mut self) -> i32 {
++        if self.playing.is_none() {
++            let (transport, delay) = (self.transport, self.delay.clone());
++            self.playing = Running::start("call-out", move |stop| play(transport, &delay, stop));
++        }
++        if self.playing.is_some() { 0 } else { -1 }
++    }
++    pub fn stop_playout(&mut self) -> i32 {
++        (self.playing, self.may_play) = (None, false);
++        0
++    }
++    pub fn playing(&self) -> bool {
++        self.playing.is_some()
++    }
++    pub fn start_recording(&mut self) -> i32 {
++        if self.recording.is_none() {
++            let (transport, delay) = (self.transport, self.delay.clone());
++            self.recording = Running::start("call-in", move |stop| record(transport, &delay, stop));
++        }
++        if self.recording.is_some() { 0 } else { -1 }
++    }
++    pub fn stop_recording(&mut self) -> i32 {
++        (self.recording, self.may_record) = (None, false);
++        0
++    }
++    pub fn recording(&self) -> bool {
++        self.recording.is_some()
++    }
++    pub fn init_speaker(&self) -> i32 {
++        0
++    }
++    pub fn speaker_is_initialized(&self) -> bool {
++        self.ready
++    }
++    pub fn init_microphone(&self) -> i32 {
++        0
++    }
++    pub fn microphone_is_initialized(&self) -> bool {
++        self.ready
++    }
++    pub fn playout_delay(&self, to: webrtc::ptr::Borrowed<u16>) -> i32 {
++        put(to, self.delay.load(Ordering::Relaxed) as u16)
++    }
++}
++
++/// There are no such controls. The phone has its own.
++macro_rules! without {
++    ($($available:ident $set:ident($value:ty) $get:ident($read:ty);)*) => { impl AudioDeviceModule { $(
++        pub fn $available(&self, to: webrtc::ptr::Borrowed<bool>) -> i32 { put(to, false) }
++        pub fn $set(&self, _: $value) -> i32 { -1 }
++        pub fn $get(&self, _: webrtc::ptr::Borrowed<$read>) -> i32 { -1 }
++    )* } };
++}
++without! {
++    speaker_volume_is_available set_speaker_volume(u32) speaker_volume(u32);
++    microphone_volume_is_available set_microphone_volume(u32) microphone_volume(u32);
++    speaker_mute_is_available set_speaker_mute(bool) speaker_mute(bool);
++    microphone_mute_is_available set_microphone_mute(bool) microphone_mute(bool);
++    stereo_playout_is_available set_stereo_playout(bool) stereo_playout(bool);
++    stereo_recording_is_available set_stereo_recording(bool) stereo_recording(bool);
++}
++impl AudioDeviceModule {
++    pub fn max_speaker_volume(&self, _: webrtc::ptr::Borrowed<u32>) -> i32 {
++        -1
++    }
++    pub fn min_speaker_volume(&self, _: webrtc::ptr::Borrowed<u32>) -> i32 {
++        -1
++    }
++    pub fn max_microphone_volume(&self, _: webrtc::ptr::Borrowed<u32>) -> i32 {
++        -1
++    }
++    pub fn min_microphone_volume(&self, _: webrtc::ptr::Borrowed<u32>) -> i32 {
++        -1
++    }
++}
++
++// What peer_connection_factory.rs offers for a choice of devices
++#[allow(clippy::unused_self)]
++impl AudioDeviceModule {
++    pub fn register_audio_device_callback(
++        &mut self,
++        _: Box<dyn AudioDeviceObserver>,
++    ) -> anyhow::Result<()> {
++        Ok(())
++    }
++    fn only() -> AudioDeviceList {
++        let mut all = AudioDeviceList::new_for_target_os();
++        all.list.push(AudioDevice {
++            name: String::new(),
++            unique_id: String::new(),
++        });
++        all
++    }
++    pub fn get_audio_playout_devices(&self) -> anyhow::Result<AudioDeviceList> {
++        Ok(Self::only())
++    }
++    pub fn get_audio_recording_devices(&self) -> anyhow::Result<AudioDeviceList> {
++        Ok(Self::only())
++    }
++    pub fn set_playout_device_by_id(&self, _: &str, _: u32) -> anyhow::Result<()> {
++        Ok(())
++    }
++    pub fn set_recording_device_by_id(&self, _: &str, _: u32) -> anyhow::Result<()> {
++        Ok(())
++    }
++    pub fn set_input_processing_enabled(&self, _: bool, _: u32) -> anyhow::Result<()> {
++        Err(anyhow!("none"))
++    }
++    pub fn warmup_recording(&self, _: u32) -> anyhow::Result<()> {
++        Err(anyhow!("none"))
++    }
++    pub fn backend_name(&self) -> String {
++        "the application's own".into()
++    }
++}
