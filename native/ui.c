@@ -354,6 +354,12 @@ void ui_full(int w, int h, const uint16_t *rgb565, bool bars)
     lv_obj_move_to_index(obj, 0);
 }
 
+void ui_bare(void)
+{
+    fill(0, 0, UI_W, UI_H, look->tones[UI_BG]);
+    whole = true;
+}
+
 void ui_over(const char *text, bool paused, int value, int max, bool across)
 {
     enum { HIGH = 30, EDGE = 10, SIGN = 12 };

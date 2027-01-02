@@ -504,6 +504,7 @@ void os_rain_start(int64_t now)
 {
     raining = false;
     rain_from = now;
+    seed = (uint32_t)now * 2654435761U | 1;
 }
 
 // The line of alerts sits on top of the moving streams. Put it back each time.

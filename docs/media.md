@@ -6,7 +6,7 @@ Files in Tools shows what is on the phone and on the memory card, newest first, 
 
 What was tested, and where, is [below](#what-is-tested).
 
-![Files with pictures and documents in one list, a Word document, a table, an archive, a picture, and Files in the other two themes](images/media.png)
+![Files with pictures and documents in one list, a letter as a PDF, a table, an archive, a picture, and Files in the other two themes](images/media.png)
 
 ![A video on its page and enlarged, a song, the sounds on the phone, what plays on Home, and the player in the other two themes](images/playing.png)
 
@@ -28,7 +28,7 @@ What was tested, and where, is [below](#what-is-tested).
 | Right softkey | Options, or Save for another tool's file | The same |
 | Digits | | Go to that page |
 
-The bars over a picture go after three seconds, and any key but Back brings them again. A softkey that isn't on the screen only shows itself. A document opens where it was left the last time.
+Both get the whole screen. The bars over a picture go after three seconds, and any key but Back brings them again. A document has none, and only the number of a new page shows in the corner for a moment. The left or right softkey brings the bars there. A softkey that isn't on the screen only shows itself. A document opens where it was left the last time.
 
 | Key | A sound | A video |
 | --- | --- | --- |
