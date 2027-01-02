@@ -19,6 +19,7 @@
 #include "update/fake.h"
 #include "web/app.h"
 #include <poll.h>
+#include <src/libs/qrcode/qrcodegen.h>
 #include <string.h>
 #include <time.h>
 
@@ -110,6 +111,37 @@ CALL("theme") int theme(int chosen)
 }
 CALL("lit") int lit(void) { return setting(phone.closed ? SET_cover_seconds : SET_screen_off); }
 
+// No camera here, so it looks at a card with the code of a made-up network.
+static const char card[] = "WIFI:T:WPA;S:Upstairs;P:example-only;;";
+static int64_t looks_from;
+
+static void look(int64_t now)
+{
+    bool camera = phone.page == CAMERA, looks = (camera || wifi_scanning()) && !phone.closed && !os_urgent(&phone);
+    if (!looks) looks_from = 0;
+    else if (!looks_from) looks_from = now;
+    if (!camera) phone.camera = VIEW_OPENING;
+    else if (looks && phone.camera != VIEW_REVIEW && now - looks_from > 400) phone.camera = VIEW_LIVE;
+    if (!looks || now - looks_from < 2000) return;
+    if (!camera) wifi_scanned(card, sizeof card - 1);
+    else if (phone.camera == VIEW_LIVE) os_camera_code(&phone, card, sizeof card - 1, now);
+}
+
+static void draw_card(void)
+{
+    enum { DOT = 4, MARGIN = 20 };
+    static uint8_t dots[qrcodegen_BUFFER_LEN_FOR_VERSION(5)], space[sizeof dots];
+    if (!*dots) qrcodegen_encodeText(card, space, dots, qrcodegen_Ecc_MEDIUM, 1, 5, qrcodegen_Mask_AUTO, true);
+    int size = qrcodegen_getSize(dots) * DOT, left = (UI_W - size) / 2, top = UI_TOP + 46;
+    for (int y = UI_TOP; y < os_note_top(); ++y)
+        for (int x = 0; x < UI_W; ++x) {
+            bool paper = x >= left - MARGIN && x < left + size + MARGIN && y >= top - MARGIN && y < top + size + MARGIN;
+            bool dot = x >= left && x < left + size && y >= top && y < top + size && qrcodegen_getModule(dots, (x - left) / DOT, (y - top) / DOT);
+            int light = dot ? 40 : paper ? 225 - (x + y) / 16 : 150 - (x + y) / 8;
+            ui_frame()[y * UI_W + x] = (uint16_t)(light >> 3 << 11 | (light * (paper ? 16 : 13) / 16) >> 2 << 5 | (light * (paper ? 15 : 9) / 16) >> 3);
+        }
+}
+
 CALL("key") int key(int k, double now, int again, int press)
 {
     os_again = again;
@@ -117,6 +149,11 @@ CALL("key") int key(int k, double now, int again, int press)
     if (phone.page == SPLASH) {
         phone.page = HOME;
         os_wake(&phone);
+    }
+    if (phone.page == CAMERA && k == HS_OK && !phone.closed && !phone.locked && !os_urgent(&phone)) {
+        if (phone.camera == VIEW_REVIEW) looks_from = 0;
+        phone.camera = phone.camera == VIEW_LIVE ? VIEW_REVIEW : VIEW_OPENING;
+        return true;
     }
     return os_key(&phone, (enum handset_key)k, (int64_t)now);
 }
@@ -143,20 +180,11 @@ CALL("draw") double draw(double at)
     if (rains && !rained) os_rain_start(now);
     rained = rains;
     bool changes = fake_update_tick(now);
-    // No camera here. After a moment it finds the code of a made-up network.
-    static int64_t scan_from;
-    bool tool = phone.page == TOOL;
-    phone.camera = tool ? VIEW_LIVE : VIEW_ABSENT;
-    if ((!tool && !wifi_scanning()) || phone.closed || os_urgent(&phone)) scan_from = 0;
-    else if (!scan_from) scan_from = now;
-    else if (now - scan_from > 2500) {
-        static const char code[] = "WIFI:T:WPA;S:Upstairs;P:example-only;;";
-        if (tool) os_wifi_code(&phone, code, sizeof code - 1, now);
-        else wifi_scanned(code, sizeof code - 1);
-    }
-    changes |= scan_from != 0;
+    look(now);
+    changes |= looks_from != 0;
     changes = fake_device_tick(now) || changes;
     os_draw(&phone, now);
+    if (looks_from && phone.page == CAMERA && phone.camera != VIEW_OPENING) draw_card();
     int64_t next = rains ? now + OS_RAIN_MS : os_next(&phone, now);
     if (changes && next > now + 200) next = now + 200;
     struct pollfd none[MEDIA_PEERS];

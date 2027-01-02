@@ -1643,7 +1643,7 @@ msgstr "Gerusalemme"
 msgid "Johannesburg"
 msgstr ""
 
-#: networks.c
+#: networks.c os.c
 msgid "Join"
 msgstr "Connetti"
 
@@ -2798,13 +2798,9 @@ msgstr "Pub"
 msgid "Purple"
 msgstr "Viola"
 
-#: networks.c
+#: networks.c os.c
 msgid "QR code"
 msgstr "Codice QR"
-
-#: tools.c
-msgid "QR Scanner"
-msgstr "Scanner QR"
 
 #: tools/trains.c
 msgid "Railcard"
@@ -3064,7 +3060,7 @@ msgstr "Prima indica per chi è."
 msgid "Scan"
 msgstr "Scansiona"
 
-#: networks.c os.c
+#: networks.c
 msgid "Scan again"
 msgstr "Di nuovo"
 
@@ -3205,7 +3201,7 @@ msgstr "Condividere la posizione?"
 msgid "Short-short-long"
 msgstr "Bi-bi-biiip"
 
-#: tools/files-list.c
+#: os.c tools/files-list.c
 msgid "Show"
 msgstr "Mostra"
 
@@ -4019,7 +4015,7 @@ msgstr "Attiva"
 msgid "UNPLUG USB"
 msgstr "STACCA L'USB"
 
-#: wifi-setup.c
+#: os.c
 msgid "Unsupported QR code"
 msgstr "Codice QR non supportato"
 
@@ -4167,7 +4163,7 @@ msgstr "Dove vai"
 msgid "White"
 msgstr "Bianco"
 
-#: guide.c networks.c settings-ui.c
+#: guide.c networks.c os.c settings-ui.c
 msgid "Wi-Fi"
 msgstr "Wi-Fi"
 

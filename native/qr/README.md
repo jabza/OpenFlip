@@ -22,12 +22,13 @@ runs the camera. It takes the next picture as soon as the UI has taken the last.
 
 A second thread looks for a code in the newest picture, on the other core,
 while the view goes on. It looks at half the width and height first, with a
-quarter of the pixels, and at all of them if it found nothing there. Closing
-waits for both threads.
+quarter of the pixels, and at all of them if it found nothing there. It starts
+four looks a second at most, and tells a code again as long as it's in view.
+Closing waits for both threads.
 
 | Driver | View | For the reader |
 | --- | --- | --- |
-| Handset's kernel | 240 × 320 RGB565, made by the driver | 800 × 600 grey behind it, asked for only when the reader has time |
+| Handset's kernel | 240 × 320 RGB565, made by the driver | 800 × 600 grey behind it, asked for only when the reader wants one |
 | Module for the RAM tests | Made here from 800 × 600 RGB24, brightened while scanning | Made here as well |
 
 Passing NULL to `qr_camera_step` skips decoding. Missing hardware returns
@@ -45,7 +46,7 @@ A refused code shows its reason, never its contents.
 The RAM client still requires RSN with PSK and CCMP. Hidden, open, enterprise
 and WPA3-only networks are unsupported there.
 
-**QR Scanner** in Tools and **Scan QR code** in Settings, Wi-Fi join through the
+**Camera** in Tools and **Scan QR code** in Settings, Wi-Fi join through the
 phone's own Wi-Fi service, so they also take open and hidden networks and names in any language
 (`qr_wifi_read_for` with `any`). WEP and company logins stay unsupported.
 
@@ -59,7 +60,7 @@ export WORK=/mnt/wsl/openflip-build/work
 bash scripts/qr-build.sh "$WORK" --fetch
 python3 -B tests/qr-decoder-wifi.py
 python3 -B tests/qr-decoder.py
-python3 -B tests/camera-pages.py   # the pages in the shell, after "make pc"
+python3 -B tests/camera-pages.py   # the page in the shell, after "make pc"
 ```
 
 The source archive stays in the real SDK work directory. The offline command

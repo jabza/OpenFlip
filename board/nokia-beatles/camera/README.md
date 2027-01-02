@@ -114,7 +114,7 @@ another phone model are gone.
 
 1. After boot, `lsmod` lists `msm8905_cam` and `/sys/class/video4linux/video*/name`
    says `msm8905-cam`. No sensor is touched yet.
-2. Open the QR scanner. A live picture that is the right way up is a pass.
+2. Open Camera. A live picture that is the right way up is a pass.
    `no known sensor, chip ID -5` in `dmesg` means the sensor didn't answer.
    If so, the first suspect is its supply. The original driver also turned on
    the sound chip's microphone supply, which `beatles.patch` took out.

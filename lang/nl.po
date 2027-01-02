@@ -1643,7 +1643,7 @@ msgstr "Jeruzalem"
 msgid "Johannesburg"
 msgstr ""
 
-#: networks.c
+#: networks.c os.c
 msgid "Join"
 msgstr "Verbinden"
 
@@ -2798,13 +2798,9 @@ msgstr "Kroeg"
 msgid "Purple"
 msgstr "Paars"
 
-#: networks.c
+#: networks.c os.c
 msgid "QR code"
 msgstr "QR-code"
-
-#: tools.c
-msgid "QR Scanner"
-msgstr "QR-scanner"
 
 #: tools/trains.c
 msgid "Railcard"
@@ -3064,7 +3060,7 @@ msgstr "Zeg eerst voor wie het is."
 msgid "Scan"
 msgstr "Scannen"
 
-#: networks.c os.c
+#: networks.c
 msgid "Scan again"
 msgstr "Opnieuw"
 
@@ -3205,7 +3201,7 @@ msgstr "Locatie delen?"
 msgid "Short-short-long"
 msgstr "Kort-kort-lang"
 
-#: tools/files-list.c
+#: os.c tools/files-list.c
 msgid "Show"
 msgstr "Tonen"
 
@@ -4019,7 +4015,7 @@ msgstr "Mic aan"
 msgid "UNPLUG USB"
 msgstr "USB ERUIT"
 
-#: wifi-setup.c
+#: os.c
 msgid "Unsupported QR code"
 msgstr "QR-code niet ondersteund"
 
@@ -4167,7 +4163,7 @@ msgstr "Waarheen"
 msgid "White"
 msgstr "Wit"
 
-#: guide.c networks.c settings-ui.c
+#: guide.c networks.c os.c settings-ui.c
 msgid "Wi-Fi"
 msgstr "Wifi"
 

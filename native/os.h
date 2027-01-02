@@ -11,8 +11,8 @@
 #include "update/client.h"
 
 enum { WIDTH = UI_W, MAIN_H = UI_H, COVER_H = UI_COVER_H };
-enum page { HOME, TOOLS, CAMERA, TOOL, SPLASH, PROBE, APP };
-// What the camera and QR screens have to show. The shell owns the sensor.
+enum page { HOME, TOOLS, CAMERA, QR_TEXT, SPLASH, PROBE, APP }; // QR_TEXT shows what a code in the camera says
+// What the camera has to show. The shell owns the sensor.
 enum viewer { VIEW_ABSENT, VIEW_OPENING, VIEW_LIVE, VIEW_REVIEW, VIEW_ERROR };
 
 struct phone {
@@ -25,7 +25,7 @@ struct phone {
     bool trial, quick;
     bool leaving;               // Asks whether to restart or power off, above all but a call and an alarm
     const struct app *app[4];   // Foreground first. Back returns to the next.
-    enum page app_origin, tool_origin; // tool_origin is for the camera and QR Scanner
+    enum page app_origin, tool_origin; // tool_origin is for the camera
     const char *notice;         // Replaces the status icons during tests
     struct power_snapshot power;
     const struct app *popup;    // A ringing alarm, above all but a call
@@ -36,7 +36,7 @@ struct tool {
     const char *id, *name;
     enum ui_icon icon;
     const struct app *app;      // NULL for the kinds below
-    enum { TOOL_APP, TOOL_WEB, TOOL_BROWSER, TOOL_CAMERA, TOOL_QR } kind;
+    enum { TOOL_APP, TOOL_WEB, TOOL_BROWSER, TOOL_CAMERA } kind;
     const struct web_tool *web;
 };
 // In no order that means something. Returns NULL past the end.
@@ -54,8 +54,9 @@ enum { TOOLS_MAX = 32 };
 // Opens it as if it were chosen in Tools. Back returns to where it came from.
 bool os_open(struct phone *s, int index, int64_t now);
 
-// A Wi-Fi code that QR Scanner read. Asks whether to join, and Back returns there.
-void os_wifi_code(struct phone *s, const void *data, size_t size, int64_t now);
+// The camera read this QR code. A line over the picture says what it is until it's
+// out of view, and the right softkey opens it. True if the screen changed.
+bool os_camera_code(struct phone *s, const void *data, size_t size, int64_t now);
 
 // What the open web tool needs from the browser host. Derived each time and
 // never queued, so a call, the lid, the lock or Back always wins over a page
@@ -71,6 +72,7 @@ const struct phone *os_phone(void);        // For Settings > About
 struct running { enum ui_icon icon; char text[200]; bool awake; };
 bool os_awake(void);                       // Something goes on, and the phone must not fall asleep
 bool os_noted(void);                       // a banner or the volume lies over the screen
+int os_note_top(void);                     // Where that begins, or else where the page ends
 void os_torch(bool on);                    // Also ui_status.torch
 extern bool os_again;                      // The key that os_key() gets was not pressed once more: it's held
 extern unsigned os_press;                  // Which press it is. One that only lit the screen counts too, and never gets here
@@ -113,4 +115,3 @@ int64_t os_next(const struct phone *s, int64_t now);
 // The typed start screen. Returns the ms from its start to its next change.
 int os_splash(int age);
 enum { OS_SPLASH_MS = 1800 };
-extern void (*os_draw_scanner)(void);  // Set by a build with a camera

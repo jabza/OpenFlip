@@ -337,8 +337,32 @@ static void rear_test(void)
     }
 }
 
-// The view goes on while the reader is busy, a code is told once, and the
-// Camera page after a scan gets no stale one.
+// The camera goes on after a code. While that stays in view it's told again, each
+// time with a new picture, but not with every one: a look costs more than the view.
+static void again(void)
+{
+    fail_dq = false;
+    used = RGB_BYTES;
+    struct qr_camera *c = rear_open();
+    struct qr_result out;
+    const uint16_t *last = NULL;
+    int64_t from = now_ms();
+    for (int told = 0; told < 3; ) {
+        unsigned w, h;
+        assert(!last || news(c, 5000));
+        int found = qr_camera_step(c, 0, &out);
+        const uint16_t *now = qr_camera_view(c, &w, &h);
+        assert(found >= 0 && (!found || now != last) && now_ms() - from < 20000);
+        if (found) expect(&out, wifi, sizeof wifi - 1);
+        told += found;
+        last = now;
+        poll(NULL, 0, 5); // the made-up camera takes no time
+    }
+    assert(now_ms() - from >= 2 * LOOK_MS);
+    qr_camera_close(c);
+}
+
+// The view goes on while the reader is busy.
 static void parallel(void)
 {
     fail_dq = false;
@@ -350,7 +374,7 @@ static void parallel(void)
     unsigned views = 0, reads = 0;
     const uint16_t *last = NULL;
     for (int i = 0; i < 40; ++i) {
-        assert(news(c, 5000) || !i);
+        assert(!i || news(c, 5000)); // The first step asks for the first picture
         assert(!qr_camera_step(c, 0, &out));
         unsigned w, h;
         const uint16_t *now = qr_camera_view(c, &w, &h);
@@ -417,6 +441,7 @@ int main(void)
     for (int i = 0; i < 2; ++i) {
         quick = i;
         rear_test();
+        again();
         parallel();
     }
     puts("OPENFLIP_QR_DECODER_OK");
