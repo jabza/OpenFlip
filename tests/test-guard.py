@@ -56,5 +56,27 @@ class Guard(unittest.TestCase):
         self.assertIsNone(self.run_it([(22, 3900000), (202, "-"), (204, 3900000), (206, 3900000), (399, "-"), (401, 3900000)]))
 
 
+class Locked(unittest.TestCase):
+    """The modem's storage only starts once the kernel refuses writes to the eMMC."""
+
+    def locked(self, *disks):
+        with tempfile.TemporaryDirectory(prefix="openflip-locked-") as folder:
+            for at, (kind, ro) in enumerate(disks):
+                disk = Path(folder, f"mmcblk{at}")
+                (disk / "device").mkdir(parents=True)
+                (disk / "device/type").write_text(kind + "\n")
+                (disk / "ro").write_text(f"{ro}\n")
+            return not subprocess.run(["sh", GUARD.with_name("test-locked.sh")], env=dict(os.environ, OPENFLIP_BLOCK=folder),
+                                      capture_output=True, check=False).returncode
+
+    def test_it(self):
+        self.assertTrue(self.locked(("MMC", 1)))
+        self.assertTrue(self.locked(("SD", 0), ("MMC", 1)))
+        self.assertFalse(self.locked(("MMC", 0)))
+        self.assertFalse(self.locked(("MMC", 1), ("MMC", 0)))
+        self.assertFalse(self.locked(("SD", 1)))
+        self.assertFalse(self.locked())
+
+
 if __name__ == "__main__":
     unittest.main()

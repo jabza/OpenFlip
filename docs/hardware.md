@@ -110,8 +110,10 @@ gone without it, so look at the journal afterwards.
 
 ### 5. Modem and sound
 
-**Only with a checked backup of the phone's calibration**, because the modem's
-firmware writes to its own partitions. It needs an image that was built with
-`--modem`, and the owner's go-ahead for exactly this test. Then follow the
+**Only with a checked backup of the phone's calibration**, and the owner's go-ahead
+for exactly this test. On an installed phone the modem's firmware writes to its own
+partitions. In a RAM test it can't: its changes stay in memory and the kernel refuses
+every write to the phone's storage. It needs an image that was built with `--modem`,
+where somebody starts the modem by hand. Then follow the
 [radio tests](radio-bringup.md#tests-on-the-phone) from step 4 and the
 [sound tests](handset-audio.md).

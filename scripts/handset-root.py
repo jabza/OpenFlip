@@ -284,8 +284,6 @@ def stage(args, version, build):
         overlay(HANDSET / 'rootfs-test', root)
         run(args.packages / 'host/bin/arm-linux-gcc', '-std=c11', '-O2', '-static', '-s', ROOT / 'native/probe/speed.c',
             '-o', root / 'usr/bin/openflip-speed')
-        if args.modem:
-            (root / 'usr/lib/systemd/system-preset/10-openflip-test.preset').unlink()
     if args.web:
         require((args.web / 'usr/bin/openflip-web-host').is_file(), f'No web host in {args.web}')
         add_browser(args, root)
@@ -405,7 +403,7 @@ def main():
     parser.add_argument('--web', type=Path, help='the web engine and its host, staged by scripts/web-layer.sh')
     parser.add_argument('--keyring', type=Path, default=KEYRING, help='public certificate that updates must be signed with')
     parser.add_argument('--test', action='store_true', help='a system for a RAM test, never for a release')
-    parser.add_argument('--modem', action='store_true', help='let a RAM test start the modem, which can write its calibration')
+    parser.add_argument('--modem', action='store_true', help='a RAM test in which `systemctl start openflip-modem` works')
     parser.add_argument('--jobs', type=int, default=len(os.sched_getaffinity(0)))
     parser.add_argument('--ccache', type=Path)
     parser.add_argument('--downloads', type=Path)
