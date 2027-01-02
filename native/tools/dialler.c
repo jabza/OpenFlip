@@ -99,7 +99,7 @@ static void draw(int64_t now)
     const struct call_trouble *trouble = calls_trouble();
     search();
     if (!*number) {
-        ui_empty(UI_ICON_PHONE, trouble ? trouble->what : "Type a number or a name",
+        ui_empty(UI_ICON_PHONE, trouble ? trouble->what : "A number or a name",
                  trouble ? T("Emergency calls work.") : NULL);
         ui_keys("Recents", NULL, "Contacts");
         return;

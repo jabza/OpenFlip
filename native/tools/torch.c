@@ -27,7 +27,7 @@ static void draw(int64_t now)
         ui_keys("Back", NULL, NULL);
         return;
     }
-    ui_empty(UI_ICON_TORCH, ui_status.torch ? "On|light" : "Off|light", T("Hold volume up to switch it from anywhere, even with the phone closed."));
+    ui_empty(UI_ICON_TORCH, ui_status.torch ? "On|light" : "Off|light", NULL);
     ui_keys("Back", ui_status.torch ? "Turn off" : "Turn on", NULL);
 }
 
