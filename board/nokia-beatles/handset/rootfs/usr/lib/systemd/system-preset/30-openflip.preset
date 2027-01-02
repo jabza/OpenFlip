@@ -3,6 +3,7 @@
 enable openflip-device.service
 enable openflip-health.target
 enable openflip-erase.service
+enable openflip-find.socket
 enable openflip-swap.service
 enable openflip-web.socket
 enable systemd-pstore.service
