@@ -1,0 +1,10 @@
+[Unit]
+Description=OpenFlip system slots
+DefaultDependencies=no
+ConditionKernelCommandLine=openflip.slot
+Before=rauc.service openflip-update.service openflip-confirm.service
+
+[Service]
+Type=oneshot
+RemainAfterExit=yes
+ExecStart=/usr/bin/openflip-slot attach
