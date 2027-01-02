@@ -117,7 +117,8 @@ Signal changes its protocol now and then and turns old versions away. The tool t
 | Calls | [tests/talk-calls.py](../tests/talk-calls.py), on a PC, and with the phone's build in the emulator: two of them call each other over both engines, with sound, pictures and a relay. Nobody has called a real Signal or Telegram phone |
 | Voice messages, pictures, films and the camera | Real files through the real code, on a PC. The [video chip](../tests/talk-film.c) and the camera are made up |
 | Screens | Every page by its keys, in all languages. In all themes by eye |
-| An image, the phone, an account, battery, memory and calls on the phone | **Not yet** |
+| An image | The system with everything here was built on GitHub, without the browser: 60 MB. Its programs start in the emulator |
+| The phone, an account, battery, memory and calls on the phone | **Not yet** |
 
 ```bash
 make talk-test
