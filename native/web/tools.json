@@ -43,6 +43,23 @@
     ]
   },
   {
+    "id": "trainline",
+    "name": "Trainline",
+    "symbol": "train",
+    "url": "https://www.thetrainline.com/",
+    "origins": ["https://www.thetrainline.com", "https://identity.trainline.com", "https://accounts.google.com", "https://appleid.apple.com"],
+    "zoom": 75,
+    "actions": [
+      {
+        "shape": "field", "ask": "train", "label": "Where to",
+        "url": "https://www.thetrainline.com/book/results?journeySearchType=single&origin=urn%3Atrainline%3Ageneric%3Aloc%3A{origin}gb&destination=urn%3Atrainline%3Ageneric%3Aloc%3A{destination}gb&outwardDate={when}&outwardDateType=departAfter&{who}&lang=en",
+        "back": "https://www.thetrainline.com/book/results?journeySearchType=return&origin=urn%3Atrainline%3Ageneric%3Aloc%3A{origin}gb&destination=urn%3Atrainline%3Ageneric%3Aloc%3A{destination}gb&outwardDate={when}&outwardDateType=departAfter&inwardDate={back}&inwardDateType=departAfter&{who}&lang=en"
+      },
+      { "ask": "tickets", "label": "Tickets" },
+      { "label": "Your bookings", "url": "https://www.thetrainline.com/my-account/bookings" }
+    ]
+  },
+  {
     "id": "maps",
     "name": "Maps",
     "symbol": "map",

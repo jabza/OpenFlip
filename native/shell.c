@@ -30,6 +30,7 @@
 #include "platform.h"
 #include "settings.h"
 #include "tools/places.h"
+#include "tools/trains.h"
 
 enum { TEST_SECONDS = 300, QUICK_SECONDS = 45, TRIAL_REMAINING = 999, REPORT_MAX = 999999 };
 #include "web/app.h"
@@ -548,6 +549,9 @@ static int session(bool trial, bool quick, bool lasting, const char *socket_path
 #ifdef OPENFLIP_WIFI
         busy |= wifi_code_open(&s);
 #endif
+        bool bright = !asleep && os_bright(&s, now);
+        busy |= bright;
+        hardware_bright(bright);
         if (busy) last_key = now;
         if (!asleep && now - last_key >= setting(SET_screen_off) * 1000LL) {
             if (handset_off()) { result = 1; break; }
@@ -1086,6 +1090,38 @@ static void check_web(void)
         web_stop();
         close(web_peer);
     }
+
+    // A journey from the phone's own form is an address for Trainline.
+    store_save("email", "ann@example.org", 15);
+    trains_forget();
+    s = (struct phone){ .page = TOOLS, .selection = tool_find("trainline") };
+    CHECK(KEY(HS_OK) && s.page == APP && KEY(HS_DIGIT_5) && KEY(HS_DIGIT_3) && KEY(HS_DIGIT_3) && KEY(HS_DIGIT_3) && KEY(HS_DIGIT_7) && KEY(HS_OK));
+    CHECK(KEY(HS_DIGIT_9) && KEY(HS_DIGIT_7) && KEY(HS_DIGIT_5) && KEY(HS_OK) && KEY(HS_OK) && !TICK(1) && web.fd >= 0);
+    ACCEPT();
+    CHECK(!strcmp(web_got(), "trainline") && web_say("r", now) == WEB_SAME && *web_got() == 'v' && *web_got() == 'z');
+    const char *results = web_got();
+    CHECK(!strncmp(results, "ohttps://www.thetrainline.com/book/results?journeySearchType=single&", 67) && strstr(results, "loc%3AYRK8263gb&destination=") &&
+          strstr(results, "loc%3ALDS8487gb&outwardDate=2027-01-01T") && strstr(results, "&passengers%5B%5D=1990-01-01&lang=en"));
+    web_say("p100", now);
+    CHECK(web_paint(1, WEB_PAGE_H, now) == WEB_SCREEN && !*web_got());
+    // Its slider asks for the pointer. That moves further the longer an arrow is held, holds on, and goes with the page.
+    CHECK(web_say("i300 20", now) == WEB_SAME && web_say("i30 120", now) == WEB_SCREEN && !strcmp(web_got(), "im 30 120") && !web_app_tall());
+    CHECK(KEY(HS_LEFT_SOFT) && !strcmp(web_got(), "ip 30 120"));
+    CHECK(KEY(HS_RIGHT) && !strcmp(web_got(), "im 32 120") && KEY(HS_RIGHT) && !strcmp(web_got(), "im 36 120"));
+    now += 1000;
+    CHECK(KEY(HS_RIGHT) && !strcmp(web_got(), "im 38 120") && KEY(HS_LEFT_SOFT) && !strcmp(web_got(), "ir 38 120"));
+    CHECK(KEY(HS_OK) && !strcmp(web_got(), "ip 38 120") && !strcmp(web_got(), "ir 38 120"));
+    CHECK(web_say("p10", now) == WEB_SCREEN && !strcmp(web_got(), "il 38 120") && web_app_tall());
+    web_say("p100", now);
+    CHECK(KEY(HS_RIGHT_SOFT) && KEY(HS_BACK) && !*web_got());
+    // An empty field for an address by email starts with the last one. Writing there at once replaces it.
+    CHECK(web_say("em 40 60 0 0\n", now += 5000) == WEB_SCREEN && !*web_got() && KEY(HS_OK) && !strcmp(web_got(), "tann@example.org"));
+    CHECK(KEY(HS_RIGHT_SOFT) && !strcmp(web_got(), "t\b") && KEY(HS_OK) && !strcmp(web_got(), "t\n"));
+    CHECK(store_load("email", said, sizeof said) == 14 && !memcmp(said, "ann@example.or", 14));
+    CHECK(web_say("e", now) == WEB_SCREEN && web_say("em 40 60 0 0\n", now += 5000) == WEB_SCREEN && KEY(HS_HOLD_5) && !strcmp(web_got(), "t5"));
+    web_stop();
+    close(web_peer);
+    store_save("email", "", 0);
 
     // In Browser a page says its title, and its address for a password. Only a
     // site that may know the place hears of it.

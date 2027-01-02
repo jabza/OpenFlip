@@ -2,8 +2,8 @@
 
 Actions are the rows of a tool's start screen: first the field, if there is one, then rows. What an
 action asks for before it opens comes from the phone's own screens: an article, a place or what
-is near. Its address takes the answer, as native/web/tool.h says. With a second address in
-"here", it can start from where the phone is. Ways are for the page of a place. A direct tool opens its
+is near, or a journey by train. Tickets are on the phone itself and have no address. Its address takes the answer, as native/web/tool.h says. With a second address in
+"here", it can start from where the phone is. A journey has one in "back" too, for there and back. Ways are for the page of a place. A direct tool opens its
 first action at once and has its start screen behind it. A site that changes its page by
 itself can name one in "ahead", which the phone opens while people still choose on the start screen, and how
 the pages begin that it can go on to from there in "leads". One with location may know where the phone is.
@@ -21,8 +21,8 @@ SITES = ROOT / "native/web/sites"
 ICONS = ROOT / "native/ui/icons.h"
 SHAPES = ["field", "row", "way"]
 # What each of them puts into the address.
-ASKS = {"open": set(), "article": {"text"}, "place": {"tolat", "tolon", "to"}, "near": set()}
-ALWAYS, HERE = {"lang"}, {"lat", "lon", "from", "feed"}
+ASKS = {"open": set(), "article": {"text"}, "place": {"tolat", "tolon", "to"}, "near": set(), "train": {"origin", "destination", "when", "who"}, "tickets": set()}
+ALWAYS, HERE, BACK = {"lang"}, {"lat", "lon", "from", "feed"}, {"back"}
 FLAGS = ["media", "direct", "location", "bar"]
 LANGUAGES = ["en", *sorted(p.stem for p in (ROOT / "lang").glob("*.po"))]
 KNOWN = {"id", "name", "symbol", "url", "origins", "zoom", "actions", "ahead", "leads", *FLAGS}
@@ -46,20 +46,21 @@ def target(url, origins):
 
 def action(row, origins):
     shape, ask = row.get("shape", "row"), row.get("ask", "open")
-    if (set(row) - {"shape", "ask", "label", "url", "here"} or shape not in SHAPES or ask not in ASKS or
-            (shape == "field") != (ask in ("article", "place")) or shape == "way" and ask != "open"):
+    if (set(row) - {"shape", "ask", "label", "url", "here", "back"} or shape not in SHAPES or ask not in ASKS or
+            (shape == "field") != (ask in ("article", "place", "train")) or shape == "way" and ask != "open" or
+            ("back" in row) != (ask == "train") or ("url" in row) == (ask == "tickets")):
         raise ValueError(f"Invalid action: {row}")
     fits = ALWAYS | (ASKS["place"] if shape == "way" else ASKS[ask])
-    for key in ("url", "here"):
+    for key, more in (("url", set()), ("here", HERE), ("back", BACK)):
         names = set(re.findall("{(.*?)}", row.get(key, "")))
-        if names - fits - (HERE if key == "here" else set()) or key == "here" in row and not names & HERE:
+        if names - fits - more or more and key in row and not names & more:
             raise ValueError(f"Invalid action: {row}")
         # {lang} is part of a host. Each language has to be among the tool's sites.
         for lang in LANGUAGES if "lang" in names else [""]:
             if key in row:
                 target(re.sub("{.*?}", "0", row[key].replace("{lang}", lang)), origins)
     fields = [f".shape = WEB_{shape.upper()}", f".ask = WEB_{ask.upper()}", f".label = {literal(row['label'])}"]
-    fields += [f".{key} = {literal(row[key])}" for key in ("url", "here") if key in row]
+    fields += [f".{key} = {literal(row[key])}" for key in ("url", "here", "back") if key in row]
     return "{ " + ", ".join(fields) + " }"
 
 

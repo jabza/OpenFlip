@@ -1,6 +1,7 @@
 // Gallery and PDF over the made-up files of media/fake.c, and how another tool
 // shows, keeps and chooses one.
 #include "test.h"
+#include "app.h"
 #include "media/fake.h"
 #include "tools/viewer.h"
 #include <string.h>
@@ -212,6 +213,38 @@ static int64_t pdf(struct phone *s, int64_t now)
     return now;
 }
 
+// Trainline's list has the documents with a code for a gate, and opens one as its code alone, at full light.
+static int64_t tickets(struct phone *s, int64_t now)
+{
+    CHECK(os_open(s, tool_find("trainline"), now));
+    press(s, "do", now);
+    CHECK(s->app[0] == &tickets_app);
+    frame(s, "tickets-searching", now += 1000);
+    for (int i = 0; i < 20; ++i) now = come(s, now);    // each page that it looks at is one more wait
+    frame(s, "tickets", now);
+    CHECK(!os_bright(s, now));
+    press(s, "o", now);
+    now = come(s, now);
+    frame(s, "ticket", now);
+    CHECK(view()->coded && view()->part.code && !strcmp(view()->part.path, "/phone/Documents/Train ticket.pdf"));
+    CHECK(os_bright(s, now) && !os_bright(s, now + 600000) && !os_key(s, HS_RIGHT, now) && !os_key(s, HS_LEFT, now));
+    press(s, "<", now);                     // the whole page, and Back is the code again
+    now = come(s, now);
+    CHECK(s->app[1] == &tickets_app && !view()->part.code && !os_bright(s, now));
+    press(s, "b", now);
+    now = come(s, now);
+    CHECK(s->app[0] == &tickets_app && view()->coded && os_bright(s, now));
+    press(s, "b", now);
+    now = come(s, now);
+    press(s, ">", now);
+    frame(s, "ticket-delete", now);
+    press(s, "b", now);
+    now = come(s, now);
+    CHECK(media_count() == 3);
+    press(s, "e", now);
+    return now;
+}
+
 // --- Another tool ---
 
 static const char *attachment;
@@ -307,5 +340,6 @@ void media_test(void)
     kinds();
     now = others(&s, now);
     now = gallery(&s, now);
+    now = tickets(&s, now);
     pdf(&s, now);
 }

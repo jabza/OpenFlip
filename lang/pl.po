@@ -50,7 +50,7 @@ msgstr "Jeszcze %d"
 msgid "%d new"
 msgstr "Nowe: %d"
 
-#: tools/gallery.c tools/pdf.c
+#: tools/gallery.c tools/pdf.c tools/tickets.c
 msgid "%d of %d"
 msgstr "%d z %d"
 
@@ -233,6 +233,10 @@ msgstr "Addis Abeba"
 msgid "Adelaide"
 msgstr ""
 
+#: tools/trains.c
+msgid "Adults"
+msgstr "Dorośli"
+
 #: settings-ui.c
 msgid "After 1 minute"
 msgstr "Po 1 min"
@@ -350,7 +354,7 @@ msgstr "Automatycznie"
 msgid "Azores"
 msgstr "Azory"
 
-#: bluetooth.c guide.c networks.c notices.c os.c settings-ui.c tools/alarms.c tools/calculator.c tools/calendar.c tools/contacts.c tools/dialler.c tools/gallery.c tools/hue.c tools/lookup.c tools/messages.c tools/pdf.c tools/places.c tools/recents.c tools/timer.c tools/torch.c vpn.c web/app.c
+#: bluetooth.c guide.c networks.c notices.c os.c settings-ui.c tools/alarms.c tools/calculator.c tools/calendar.c tools/contacts.c tools/dialler.c tools/gallery.c tools/hue.c tools/lookup.c tools/messages.c tools/pdf.c tools/places.c tools/recents.c tools/tickets.c tools/timer.c tools/torch.c tools/trains.c vpn.c web/app.c
 msgid "Back"
 msgstr "Wstecz"
 
@@ -594,7 +598,7 @@ msgstr "Bankomat"
 msgid "Centre"
 msgstr "Środek"
 
-#: guide.c settings-ui.c tools/alarms.c tools/calendar.c web/app.c
+#: guide.c settings-ui.c tools/alarms.c tools/calendar.c tools/trains.c web/app.c
 msgid "Change"
 msgstr "Zmień"
 
@@ -642,11 +646,15 @@ msgstr "Sprawdzanie"
 msgid "Chicago"
 msgstr ""
 
+#: tools/trains.c
+msgid "Children, 5 to 15"
+msgstr "Dzieci, 5-15"
+
 #: tones.c
 msgid "Chip"
 msgstr "Chip"
 
-#: guide.c settings-ui.c tools/calendar.c tools/contacts.c tools/gallery.c tools/hue.c tools/lookup.c tools/messages.c tools/places.c tools/recents.c web/app.c
+#: guide.c settings-ui.c tools/calendar.c tools/contacts.c tools/gallery.c tools/hue.c tools/lookup.c tools/messages.c tools/places.c tools/recents.c tools/trains.c web/app.c
 msgid "Choose"
 msgstr "Wybierz"
 
@@ -750,7 +758,7 @@ msgstr ""
 msgid "Data abroad"
 msgstr "Dane za granicą"
 
-#: tools/calendar.c
+#: tools/calendar.c tools/trains.c
 msgid "Date"
 msgstr "Data"
 
@@ -770,7 +778,7 @@ msgstr "Odrzuć"
 msgid "Declined"
 msgstr "Odrzucone"
 
-#: tools/alarms.c tools/calendar.c tools/contacts.c tools/gallery.c tools/messages.c tools/pdf.c tools/recents.c web/app.c
+#: tools/alarms.c tools/calendar.c tools/contacts.c tools/gallery.c tools/messages.c tools/pdf.c tools/recents.c tools/tickets.c web/app.c
 msgid "Delete"
 msgstr "Usuń"
 
@@ -814,7 +822,7 @@ msgstr "Usunąć to połączenie?"
 msgid "Delete this event?"
 msgstr "Usunąć to wydarzenie?"
 
-#: tools/pdf.c
+#: tools/pdf.c tools/tickets.c
 msgid "Delete this file?"
 msgstr "Usunąć ten plik?"
 
@@ -846,7 +854,7 @@ msgstr "Rozłącz"
 msgid "Display"
 msgstr "Ekran"
 
-#: settings-ui.c tools/calendar.c web/app.c
+#: settings-ui.c tools/calendar.c tools/trains.c web/app.c
 msgid "Done"
 msgstr "Gotowe"
 
@@ -994,9 +1002,17 @@ msgstr "lut"
 msgid "Fiji"
 msgstr "Fidżi"
 
+#: tools/trains.c
+msgid "Find"
+msgstr "Szukaj"
+
 #: web/tools.json
 msgid "Find a place"
 msgstr "Szukaj miejsca"
+
+#: tools/trains.c
+msgid "Find trains"
+msgstr "Szukaj pociągów"
 
 #: update/label.c
 msgid "Finishing update"
@@ -1062,6 +1078,11 @@ msgstr "pt"
 msgid "Friday"
 msgstr "Piątek"
 
+#: tools/trains.c
+msgctxt "station"
+msgid "From"
+msgstr "Z"
+
 #: web/app.c
 msgid "Full screen"
 msgstr "Pełny ekran"
@@ -1125,6 +1146,10 @@ msgstr "ZA DUŻE NAPIĘCIE"
 #: zones.h
 msgid "Hobart"
 msgstr ""
+
+#: web/app.c
+msgid "Hold"
+msgstr "Trzymaj"
 
 #: web/app.c
 msgid "Hold 2  8"
@@ -1331,9 +1356,17 @@ msgstr "Ostatnia próba. Potem karta SIM poprosi o PUK."
 msgid "Last try, then the SIM is lost."
 msgstr "Ostatnia próba. Potem karta SIM przepadnie."
 
+#: tools/trains.c
+msgid "Later"
+msgstr "Później"
+
 #: web/app.c
 msgid "Leave"
 msgstr "Opuść"
+
+#: tools/trains.c
+msgid "Leave after"
+msgstr "Odjazd po"
 
 #: web/app.c
 msgid "Leave this page?"
@@ -1346,6 +1379,10 @@ msgstr "Rozłączanie"
 #: settings-ui.c
 msgid "Left"
 msgstr "Lewo"
+
+#: web/app.c
+msgid "Let go"
+msgstr "Puść"
 
 #: tools/hue.c
 msgid "Lights"
@@ -1601,7 +1638,7 @@ msgstr "Nowe"
 msgid "Next"
 msgstr "Dalej"
 
-#: web/app.c
+#: tools/trains.c web/app.c
 msgid "No"
 msgstr "Nie"
 
@@ -1693,17 +1730,21 @@ msgstr "Brak karty SIM"
 msgid "No SIM card. Only emergency calls work."
 msgstr "Brak karty SIM. Działają tylko połączenia alarmowe."
 
-#: tools/calendar.c
+#: tools/calendar.c tools/trains.c
 msgid "No such date"
 msgstr "Nie ma takiej daty"
 
-#: tools/calendar.c
+#: tools/calendar.c tools/trains.c
 msgid "No such time"
 msgstr "Nie ma takiej godziny"
 
 #: tools/pdf.c
 msgid "No text on this page"
 msgstr "Brak tekstu na tej stronie"
+
+#: tools/tickets.c
+msgid "No tickets"
+msgstr "Brak biletów"
 
 #: vpn.c
 msgid "No VPN file on the card"
@@ -1725,6 +1766,11 @@ msgstr "Brak"
 
 #: settings-ui.c
 msgctxt "password"
+msgid "None"
+msgstr "Brak"
+
+#: tools/trains.c
+msgctxt "railcard"
 msgid "None"
 msgstr "Brak"
 
@@ -1781,7 +1827,7 @@ msgstr "Nie wysłano: "
 msgid "Nothing"
 msgstr "Nic"
 
-#: tools/lookup.c
+#: tools/lookup.c tools/trains.c
 msgid "Nothing found"
 msgstr "Nic nie znaleziono"
 
@@ -1796,6 +1842,10 @@ msgstr "Alerty"
 #: when.c
 msgid "Nov"
 msgstr "lis"
+
+#: tools/trains.c
+msgid "Now"
+msgstr "Teraz"
 
 #: tools/contacts.c
 msgid "Number"
@@ -1855,7 +1905,7 @@ msgctxt "light"
 msgid "On"
 msgstr "Włączone"
 
-#: notices.c os.c settings-ui.c tools/calendar.c tools/contacts.c tools/gallery.c tools/messages.c tools/pdf.c tools/recents.c web/app.c
+#: notices.c os.c settings-ui.c tools/calendar.c tools/contacts.c tools/gallery.c tools/messages.c tools/pdf.c tools/recents.c tools/tickets.c web/app.c
 msgid "Open"
 msgstr "Otwórz"
 
@@ -1875,7 +1925,7 @@ msgstr "Otwórz stronę"
 msgid "OpenFlip needs WPA2 Wi-Fi"
 msgstr "OpenFlip wymaga WPA2"
 
-#: tools/gallery.c tools/pdf.c
+#: tools/gallery.c tools/pdf.c tools/tickets.c
 msgid "Opening"
 msgstr "Otwieranie"
 
@@ -1936,7 +1986,7 @@ msgstr "Wychodzące"
 msgid "Outside clock"
 msgstr "Zegar na zewn."
 
-#: tools/pdf.c
+#: tools/pdf.c tools/tickets.c
 msgid "Page"
 msgstr "Strona"
 
@@ -1979,6 +2029,10 @@ msgstr "Wstrzymany"
 #: tools/pdf.c
 msgid "PDF"
 msgstr "PDF"
+
+#: tools/tickets.c
+msgid "PDF tickets that are saved on the phone appear here."
+msgstr "Tutaj pojawiają się bilety PDF zapisane w telefonie."
 
 #: tools/viewer.c
 msgid "PDF unavailable"
@@ -2048,6 +2102,10 @@ msgstr "Miejsca"
 msgid "point"
 msgstr "przecinek"
 
+#: web/app.c
+msgid "Pointer"
+msgstr "Wskaźnik"
+
 #: tools/lookup.c
 msgid "Post office"
 msgstr "Poczta"
@@ -2071,6 +2129,10 @@ msgstr "Wyłączy się po 2 minutach"
 #: zones.h
 msgid "Prague"
 msgstr "Praga"
+
+#: web/app.c
+msgid "Press"
+msgstr "Kliknij"
 
 #: os.c
 msgid "Press a key, then close and reopen the lid. Watch the bar above."
@@ -2103,6 +2165,14 @@ msgstr "Kod QR"
 #: tools.c
 msgid "QR Scanner"
 msgstr "Skaner QR"
+
+#: tools/trains.c
+msgid "Railcard"
+msgstr "Railcard"
+
+#: tools/trains.c
+msgid "Railcards"
+msgstr "Karty Railcard"
 
 #: tools/lookup.c
 msgid "Railway station"
@@ -2204,6 +2274,14 @@ msgstr "Powtórz"
 #: networks.c os.c web/app.c
 msgid "Retry"
 msgstr "Ponów"
+
+#: tools/trains.c
+msgid "Return"
+msgstr "Powrót"
+
+#: tools/trains.c
+msgid "Return after"
+msgstr "Powrót po"
 
 #: tones.c
 msgid "Reveille"
@@ -2334,7 +2412,7 @@ msgstr "Szukaj haseł"
 msgid "Search or address"
 msgstr "Szukaj lub adres"
 
-#: networks.c settings-ui.c tools/gallery.c tools/lookup.c tools/pdf.c
+#: networks.c settings-ui.c tools/gallery.c tools/lookup.c tools/pdf.c tools/tickets.c
 msgid "Searching"
 msgstr "Szukanie"
 
@@ -2530,6 +2608,10 @@ msgstr "Włączanie Wi-Fi"
 msgid "Starts"
 msgstr "Początek"
 
+#: tools/trains.c
+msgid "Station"
+msgstr "Stacja"
+
 #: tools/hue.c
 msgid "Still looking"
 msgstr "Nadal szukam"
@@ -2581,6 +2663,11 @@ msgstr "Supermarket"
 #: calls.c
 msgid "Swap"
 msgstr "Zamień"
+
+#: tools/trains.c
+msgctxt "stations"
+msgid "Swap"
+msgstr "Odwróć"
 
 #: tools/hue.c
 msgid "Switch"
@@ -2794,6 +2881,10 @@ msgstr "cz"
 msgid "Thursday"
 msgstr "Czwartek"
 
+#: tools/tickets.c web/tools.json
+msgid "Tickets"
+msgstr "Bilety"
+
 #: settings-ui.c tools/alarms.c tools/calendar.c
 msgid "Time"
 msgstr "Czas"
@@ -2810,7 +2901,7 @@ msgstr "Minutnik"
 msgid "To add it again it has to be freed in the Hue app or reset."
 msgstr "Aby dodać je znowu, trzeba je zwolnić w aplikacji Hue lub zresetować."
 
-#: tools/calendar.c web/tools.json when.c
+#: tools/calendar.c tools/trains.c web/tools.json when.c
 msgid "Today"
 msgstr "Dzisiaj"
 
@@ -2822,7 +2913,7 @@ msgstr "Toalety"
 msgid "Tokyo"
 msgstr "Tokio"
 
-#: when.c
+#: tools/trains.c when.c
 msgid "Tomorrow"
 msgstr "Jutro"
 
@@ -2857,6 +2948,23 @@ msgstr "Latarka"
 #: zones.h
 msgid "Toronto"
 msgstr ""
+
+#: tools/trains.c
+msgctxt "station"
+msgid "To"
+msgstr "Do"
+
+#: web/tools.json, a name
+msgid "Trainline"
+msgstr ""
+
+#: tools/trains.c
+msgid "Trains"
+msgstr "Pociągi"
+
+#: tools/trains.c
+msgid "Travellers"
+msgstr "Podróżni"
 
 #: tools/hue.c tools/lookup.c tools/messages.c web/app.c
 msgid "Try again"
@@ -3050,7 +3158,7 @@ msgstr "Weekendy"
 msgid "Welcome"
 msgstr "Witaj"
 
-#: web/tools.json
+#: tools/trains.c web/tools.json
 msgid "Where to"
 msgstr "Dokąd"
 
@@ -3138,6 +3246,10 @@ msgstr "Trzeba będzie zalogować się ponownie. Nic nie zniknie z Twojego konta
 #: tools/messages.c
 msgid "You: "
 msgstr "Ty: "
+
+#: web/tools.json
+msgid "Your bookings"
+msgstr "Twoje rezerwacje"
 
 #: settings-ui.c
 msgid "Your PIN now"

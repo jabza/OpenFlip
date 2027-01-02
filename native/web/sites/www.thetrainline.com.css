@@ -1,0 +1,81 @@
+/* Trains: four to a screen, where one and a half fitted. Each has its times, the price, how long it takes and how
+   often you change. The stations, the platform and hints about prices are on the train's own page or under Edit search.
+   www.thetrainline.com.js marks a train that stops at another station of the place, and that one keeps its names. */
+[data-test="mobile-container-wrapper"]:has([data-test="change-journey-header-container-wrapper"]) > header { display: none !important; }
+[data-test="mobile-header-wrapper"] { align-items: center !important; }
+[data-test="mobile-header-wrapper"] h1 { white-space: nowrap; font-size: 18px !important; line-height: 24px !important; }
+[data-test="mobile-header-wrapper"] + div { margin: 0 !important; }
+[data-test="change-button"] { min-height: 0 !important; height: 28px !important; padding: 0 8px !important; }
+/* Train and Coach in words, on one line. The site has them in white for its large picture. */
+[data-test="tab-list"] { margin-top: 2px !important; }
+[data-test="tab-list"] button { min-height: 0 !important; padding: 2px 8px 6px !important; }
+[data-test="tab-list"] button > span { height: auto !important; min-height: 0 !important; }
+:is([data-test="tab-train-container"], [data-test="tab-coach-container"]) svg, :is([data-test="tab-train-text"], [data-test="tab-coach-text"]) ~ span { display: none !important; }
+:is([data-test="tab-train-text-container"], [data-test="tab-coach-text-container"]) { padding: 0 !important; }
+:is([data-test="tab-train-text"], [data-test="tab-coach-text"]) * { color: #1d1d3b !important; }
+[data-test="tab-train-text"], [data-test="tab-coach-text"] { display: inline !important; }
+button[data-test^="train-results-"] { min-height: 0 !important; height: 32px !important; }
+[data-test^="column-result-"] { display: block !important; position: relative !important; box-sizing: border-box !important;
+  height: 58px !important; min-height: 0 !important; padding: 6px 12px !important; overflow: hidden !important; }
+[data-test^="column-result-"][data-openflip-names] { height: 76px !important; }
+[data-test^="column-result-"] :is([data-test="platform"], [data-test="search-results-bike-icon"], [data-test="price-prediction-wrapper"],
+  [data-test^="availability-tag"]:not(:has([aria-label^="Cheapest"]))),
+[data-test^="column-result-"]:not([data-openflip-names]) :is([data-test="outbound-station-name"], [data-test="inbound-station-name"]),
+[data-test="mobile-price-ticket-container"] > svg { display: none !important; }
+[data-test^="column-result-"] [data-test="resultEvents"] { position: absolute !important; left: 12px; bottom: 6px; }
+[data-test^="column-result-"] [data-test="resultEvents"], [data-test="resultEvents"] div { min-height: 0 !important; height: 20px !important;
+  margin: 0 !important; padding: 0 !important; border: 0 !important; box-shadow: none !important; background: none !important; }
+[data-test^="column-result-"] [data-test="fastest-label"], [data-test^="column-result-"] > div > [data-test^="availability-tag"] {
+  top: auto !important; bottom: 6px !important; left: 165px !important; right: auto !important; max-width: 60px; overflow: hidden; }
+[data-test^="column-result-"] [data-test^="availability-tag"] p { overflow: hidden; white-space: nowrap; }
+
+/* Tickets of a train: the classes and then the tickets below each other, where both were rows to swipe. What each one
+   allows is spelled out for the chosen one only. */
+body:has([data-test="uk-ticket-options-container"]) :is([data-testid="trainline-shareable/header"], h1[data-test="ticket-options"]),
+[data-test="uk-ticket-options-container"] :is([data-testid="carrier-logo-container"], .swiper-pagination) { display: none !important; }
+[data-test="return-journey-summary"] :is([data-test$="bound-station-name"], [class*="journeyDurationWrapper"]),
+body:has([data-test="uk-ticket-options-container"]) :is([data-test="super-routes"], [data-testid="super-routes"]) { display: none !important; }
+[data-test="uk-ticket-options-container"] { margin-right: 16px !important; }
+[data-test="uk-ticket-options-container"] > :is([class*="Separator"], main) { width: auto !important; margin-top: 4px !important; padding-top: 0 !important; }
+[data-test="return-journey-summary"] { display: block !important; overflow: visible !important; }
+[data-test="return-journey-summary"] > * { width: auto !important; margin: 0 0 4px !important; padding: 0 !important; }
+[data-test="uk-ticket-options-container"] main h2 { margin: 6px 0 4px !important; font-size: 16px !important; line-height: 20px !important; }
+[data-test="uk-ticket-options-container"] main > :has(> .swiper) { width: auto !important; height: auto !important; margin: 0 !important; }
+[data-test="uk-ticket-options-container"] .swiper { width: 100% !important; padding: 0 !important; overflow: visible !important; }
+[data-test="uk-ticket-options-container"] .swiper-wrapper { display: block !important; height: auto !important; transform: none !important; }
+[data-test="uk-ticket-options-container"] .swiper-slide { width: auto !important; height: auto !important; margin: 0 0 4px !important; }
+.swiper-slide :is([role="tab"], [role="button"]:has(#ticket-heading-container)) { box-sizing: border-box; width: 100% !important;
+  height: auto !important; min-height: 0 !important; padding: 6px 10px !important; gap: 0 !important; }
+.swiper-slide [role="tab"][aria-selected="false"] > :not(:first-child), .swiper-slide [role="tab"] [data-test="more-info-button"],
+.swiper-slide [role="button"]:not([class*="selected"]):has(#ticket-heading-container) > :has([data-test="more-info-button"]) { display: none !important; }
+#ticket-heading-container { height: auto !important; min-height: 0 !important; margin: 0 !important; }
+.swiper-slide [role="button"] > div { margin-top: 0 !important; margin-bottom: 0 !important; padding-top: 0 !important; padding-bottom: 0 !important; }
+.swiper-slide [role="button"] > div > :is(svg, div > svg) { width: 16px !important; height: 16px !important; }
+.swiper-slide [role="button"] p { font-size: 13px !important; line-height: 16px !important; }
+[data-test="trip-summary-with-cta-button"] { height: auto !important; min-height: 0 !important; padding: 6px 12px !important; }
+[data-test="cjs-button-continue"] { min-height: 0 !important; height: 36px !important; padding: 0 16px !important; }
+
+/* Insurance: its two answers on one screen. What it covers shows once it is chosen. */
+body:has(#travel-extras-form, #options-form) [data-testid="trainline-shareable/header"] { display: none !important; }
+:is(#travel-extras-form, #options-form) h1 { margin: 8px 0 !important; font-size: 18px !important; line-height: 22px !important; }
+#travel-extras-form [data-testid="panel-layout"] :is(svg#GroupFares, :has(> svg#GroupFares), img),
+#travel-extras-form [data-testid="panel-layout"]:not(:has(input:checked)) :is(section, [data-testid="policy-exclusions-toggler"]),
+#travel-extras-form [data-testid="panel-layout"]:has([data-testid="remove-insurance-button"]) section { display: none !important; }
+#travel-extras-form [data-testid="panel-layout"] { margin: 0 0 6px !important; padding: 8px 4px !important; }
+#travel-extras-form [data-testid="panel-layout"] div { min-height: 0 !important; margin-top: 0 !important; margin-bottom: 0 !important;
+  padding-top: 0 !important; padding-bottom: 0 !important; }
+
+/* Email, seat and how the ticket comes: 620 pixels instead of 1600 */
+#options-form :is([data-testid="carrier-logo-container"], [aria-current="true"] p, button p, [data-test="bike-reservation-input"] p,
+  section[aria-label="Bike space reservation"] svg, [aria-label="Bike space reservation"] h2 + span, [data-test="delivery-option-card-header"] svg,
+  [data-test="delivery-option-card-recommended"], [data-test="how-eticket-works-help-link"],
+  [data-test="radio-button"] > div > div:has(+ div > #delivery-option-card-title), section[aria-label="Bike space reservation"]:not(:has(input))) { display: none !important; }
+#options-form :is(#delivery-option-card-title, #delivery-option-card-description) { margin: 0 !important; }
+#options-form h1 + *, #options-form :is(h2, h3) { margin-top: 0 !important; margin-bottom: 0 !important; }
+#options-form :is(h2, h2 span, h3, h3 span) { font-size: 15px !important; line-height: 20px !important; }
+#options-form section, #options-form section > div, #options-form section > div > div,
+#options-form section :is(div[data-test], [role="group"] > div), #options-form :is(li, li > div, [data-test="delivery-option-card-header"],
+  [data-test="radio-button"], [data-test="seat-reservations-v1"], [data-test="delivery-options-offered"]) { min-height: 0 !important;
+  margin-top: 0 !important; margin-bottom: 0 !important; padding-top: 2px !important; padding-bottom: 2px !important; }
+#options-form section button { height: auto !important; min-height: 32px !important; margin: 0 !important; padding-top: 4px !important; padding-bottom: 4px !important; }
+#options-form [data-test="travel-options-container"] > *, #options-form > * { margin-bottom: 6px !important; }

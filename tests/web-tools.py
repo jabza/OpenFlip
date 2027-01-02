@@ -8,7 +8,7 @@ generator = run_path("scripts/web-tools-header.py")
 compile_registry, icons = generator["compile_registry"], generator["icon_names"]()
 tools = json.loads(Path("native/web/tools.json").read_text(encoding="utf-8"))
 by_id = {tool["id"]: tool for tool in tools}
-wiki, uber, maps = (by_id[key] for key in ("wikipedia", "uber", "maps"))
+wiki, uber, maps, trains = (by_id[key] for key in ("wikipedia", "uber", "maps", "trainline"))
 assert uber["url"] == "https://m.uber.com/"
 header = compile_registry(tools, icons)
 assert '.id = "uber", .name = "Uber", .icon = UI_ICON_UBER' in header
@@ -51,6 +51,14 @@ for actions in ([maps["actions"][0], around, field, walk], [maps["actions"][0], 
                 [field, around, walk], [maps["actions"][0], field, field, walk], [maps["actions"][0], dict(field, shape="row"), walk],
                 [maps["actions"][0], field, dict(walk, ask="near")]):
     reject([dict(maps, actions=actions)])
+# A journey there and back has its own address. Tickets are on the phone and have none.
+way, kept = trains["actions"][:2]
+assert way["ask"] == "train" and kept["ask"] == "tickets" and '.ask = WEB_TICKETS, .label = "Tickets" }' in header
+for bad in ({key: way[key] for key in way if key != "back"}, dict(way, back=way["url"]), dict(way, url=way["back"]),
+            dict(way, url=way["url"] + "&x={text}"), dict(way, back="https://example.org/" + way["back"].partition(".com/")[2])):
+    reject([dict(trains, actions=[bad, kept])])
+reject([dict(trains, actions=[way, dict(kept, url=trains["url"])])])
+reject([dict(maps, actions=[dict(maps["actions"][0], back=maps["url"]), *maps["actions"][1:]])])
 reject([])
 reject([wiki, wiki])
 for key, value in (("id", "browser"), ("id", "offline"), ("id", "Wiki"), ("name", "Browser"), ("zoom", 20),
