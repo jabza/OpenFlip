@@ -4,7 +4,7 @@
 
 Gallery and PDF in Tools show what is on the phone and on the memory card, newest first. Other tools open a file in the same viewers, such as a mail's attachment.
 
-**Nothing here has run on a phone.** What was tested, and where, is [below](#what-is-tested).
+**On the phone only the self-check has run so far.** It passes. Nobody has opened a picture or a PDF there yet. What was tested, and where, is [below](#what-is-tested).
 
 ![Gallery, a picture with and without its bars, a page of a PDF, its text, and Gallery in the other two themes](images/media.png)
 
@@ -81,7 +81,7 @@ make shots MEDIA=1 STATE_DIRECTORY=folder KEYS='tool=gallery =grid ok =picture'
 | Started through its socket | On a PC with systemd's own test tool. `systemd-analyze` finds no fault in the units |
 | Screens | In all themes and languages, also with large text. The phone's build draws them in an emulator |
 | A phone image | In QEMU, with Mail's unmerged work in it and without the browser: `tests/handset-image.py` passes. The self-check below is fine on four starts, 127 to 145 ms, and the socket listens. Nobody opened a picture there, so systemd hasn't started the program for the shell yet |
-| The phone | **Not yet.** `send-root.py --report` asks for the self-check |
+| The phone | The self-check, twice on 2 January 2027 in a RAM image: 69 and 18 ms to start and draw, 2 ms to draw again. So the phone's own kernel accepts the filter. Gallery and PDF themselves: **not yet** |
 
 ```bash
 python3 -B tests/media.py $WORK                     # --rounds 9000 for many damaged files
