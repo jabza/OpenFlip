@@ -50,17 +50,28 @@ for file in "$work"/{quirc-*,mupdf-*,libwebp-*}.tar.gz "$work"/*.deb; do [[ ! -e
 # The Rust libraries of openflip-talk, as crates.io keeps them
 mkdir "$dir/outside-buildroot/crates"
 cp "$work"/cargo/registry/cache/*/*.crate "$dir/outside-buildroot/crates/"
+# Those from Signal and Whisperfish, with our changes, and Telegram's two
+from_git() { tar -C "$1" --exclude=.git --exclude=target --sort=name --owner=0 --group=0 --numeric-owner -czf "$dir/outside-buildroot/$3.tar.gz" "$2"; }
+for repository in libsignal sparsepostquantumratchet; do
+    from_git "$work/cargo/git/checkouts" "$(cd "$work/cargo/git/checkouts" && echo "$repository"-[0-9a-f]*)" "$repository"
+done
+from_git native/talk/service libsignal-service libsignal-service
+from_git native/talk/calls ringrtc ringrtc
+from_git "$work" "$(cd "$work" && echo td-*)" tdlib
+cp "$work"/webrtc/arm/{tgcalls.tar.gz,LICENSE.webrtc} "$dir/outside-buildroot/"
 python3 - "$work/handset/rootfs/host/opt/ext-toolchain/summary.csv" > "$dir/README.md" <<'PY'
-import csv, subprocess, sys
+import csv, re, subprocess, sys
 tools = {row['PACKAGE']: row for row in csv.DictReader(open(sys.argv[1], newline=''))}
 commit = subprocess.check_output(['git', 'rev-parse', 'HEAD'], text=True).strip()
 webkit = open('webkit/revision').read().split()[0]
+webrtc = re.search('^webrtc=(\\w+)', open('scripts/webrtc-build.sh').read(), re.M)[1]
 print(f'''# Source of this OpenFlip release
 
 Built from https://github.com/jabza/OpenFlip/tree/{commit}
 
 - `system` and `browser`: Buildroot's packages with their source, patches and licences
-- `outside-buildroot`: OpenFlip, Linux, LVGL, quirc, MuPDF, libwebp, the Rust libraries of openflip-talk in `crates`, Buildroot itself, and the lk2nd boot loader with its board patch
+- `outside-buildroot`: OpenFlip, Linux, LVGL, quirc, MuPDF, libwebp, the libraries of Messages (crates, libsignal, libsignal-service, RingRTC, SPQR, TDLib and tgcalls), Buildroot itself, and the lk2nd boot loader with its board patch
+- The phone's calls also hold Signal's WebRTC, https://github.com/signalapp/webrtc/tree/{webrtc}, with the change in native/talk/calls/telegram of OpenFlip, and BoringSSL
 - WPE WebKit with its changes: https://github.com/jabza/webkit-wpe-arm32/tree/{webkit}
 ''')
 for name in ('glibc', 'gcc-final'):

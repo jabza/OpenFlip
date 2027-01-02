@@ -90,5 +90,7 @@ buildtools/linux64/gn gen "out/$cpu" > "$at/$cpu.log"
 third_party/ninja/ninja -C "out/$cpu" -j"${JOBS:-$(nproc)}" webrtc >> "$at/$cpu.log" || { grep -E 'error:|^FAILED' -A5 "$at/$cpu.log" | head -40 >&2; exit 1; }
 cp "out/$cpu/obj/libwebrtc.a" "$to/"
 cp LICENSE "$to/LICENSE.webrtc"
+# Whoever gets the phone's image may have this source too. See scripts/release-sources.sh.
+git -C "$at/tgcalls" archive --prefix="tgcalls-$tgcalls/" HEAD | gzip -n > "$to/tgcalls.tar.gz"
 echo "$state" > "$to/state"
 echo "OPENFLIP_WEBRTC_BUILD_OK $cpu $(stat -c %s "$to/libwebrtc.a")"

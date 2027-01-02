@@ -14,8 +14,8 @@ StandardOutput=null
 StandardError=journal
 User=openflip-talk
 Group=openflip-talk
-# To play, to record, and to show films with the chip for them.
-SupplementaryGroups=audio render
+# To play, to record, to show films with the chip for them, and for the cameras.
+SupplementaryGroups=audio render video
 # Chats, pictures and the keys to the account. The group may read them, apart from
 # the keys. Only the shell is in it.
 StateDirectory=openflip-talk
@@ -23,17 +23,16 @@ StateDirectoryMode=0750
 RuntimeDirectory=openflip-talk
 RuntimeDirectoryMode=0700
 UMask=0027
-CPUWeight=50
+CPUWeight=100
 PrivateTmp=yes
 NoNewPrivileges=yes
 CapabilityBoundingSet=
 LimitCORE=0
 LimitNOFILE=256
-TasksMax=48
-# It waits with a few MB. A large photo and the chats of the other phone, which come
-# once after linking, need more for a moment. Not measured on a phone yet.
-MemoryMax=128M
-MemorySwapMax=96M
+TasksMax=256
+# With Telegram's library and a video call in it. Not measured on a phone yet.
+MemoryMax=224M
+MemorySwapMax=128M
 OOMPolicy=kill
 Restart=on-failure
 RestartSec=10s

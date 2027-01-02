@@ -163,7 +163,8 @@ def programs(args):
         run('bash', ROOT / 'scripts/fetch.sh', 'lvgl', args.work)
     run('bash', ROOT / 'scripts/qr-build.sh', args.work, '--fetch')
     run('bash', ROOT / 'scripts/media-build.sh', args.work, '--fetch')
-    run('bash', ROOT / 'scripts/talk-build.sh', args.work, '--fetch')
+    for script in ('talk', 'telegram', *(['webrtc'] if args.calls else [])):
+        run('bash', ROOT / f'scripts/{script}-build.sh', args.work, '--fetch')
     links = {'rootfs': args.packages, 'lvgl-9.4.0': args.work / 'lvgl-9.4.0'}
     for source in args.work.glob('quirc-*.tar.gz'):    # native.mk looks for it beside Buildroot's output
         if source.parent != args.packages.parent:
@@ -181,7 +182,10 @@ def programs(args):
     env = dict(os.environ, OPENFLIP_NATIVE_BINARY=str(build / 'openflip-shell'))
     run('make', '-f', 'scripts/native.mk', f'WORK={build}', 'WIFI_SETUP=1', 'COVER_DRIVER=1', f'-j{args.jobs}', 'shell', 'device', 'mail', 'spotify', cwd=ROOT, env=env)
     run('bash', ROOT / 'scripts/media-build.sh', args.work, build / 'media', args.packages / 'host/bin/arm-linux-gcc')
-    run('bash', ROOT / 'scripts/talk-build.sh', args.work, build / 'talk', args.packages / 'host/bin/arm-linux-gcc')
+    if args.calls:
+        run('bash', ROOT / 'scripts/webrtc-build.sh', args.work, 'arm')
+    for name in ('talk', 'telegram'):
+        run('bash', ROOT / f'scripts/{name}-build.sh', args.work, build / name, args.packages / 'host/bin/arm-linux-gcc')
     print('OPENFLIP_PROGRAMS_OK', flush=True)
 
 
@@ -307,8 +311,13 @@ def stage(args, version, build):
     (root / 'usr/lib/openflip/spotify').mkdir(parents=True)
     shutil.copyfile(native / 'libpulse.so.0', root / 'usr/lib/openflip/spotify/libpulse.so.0')
     (root / 'usr/lib/openflip/spotify/libpulse.so.0').chmod(0o755)
-    for name in ('media', 'talk'):
-        shutil.copyfile(native / name / f'openflip-{name}', root / f'usr/bin/openflip-{name}')
+    for folder, name in (('media', 'media'), ('talk', 'talk'), ('telegram', 'telegram'), ('talk', 'calls')):
+        program = native / folder / f'openflip-{name}'
+        if name == 'calls' and not program.is_file():
+            require(args.test, 'A release needs the calls of Messages: run the programs step with --calls')
+            print('without the calls of Messages', flush=True)
+            continue
+        shutil.copyfile(program, root / f'usr/bin/openflip-{name}')
         (root / f'usr/bin/openflip-{name}').chmod(0o755)
     require(b'/dev/openflip-cover\0' in (root / 'usr/bin/openflip-shell').read_bytes(),
             'The shell was built for the lab kernel: no cover screen')
@@ -431,6 +440,7 @@ def main():
     parser.add_argument('--keyring', type=Path, default=KEYRING, help='public certificate that updates must be signed with')
     parser.add_argument('--test', action='store_true', help='a system for a RAM test, never for a release')
     parser.add_argument('--modem', action='store_true', help='a RAM test in which `systemctl start openflip-modem` works')
+    parser.add_argument('--calls', action='store_true', help='build what carries the calls of Messages too, which takes 13 GB and an hour once')
     parser.add_argument('--jobs', type=int, default=len(os.sched_getaffinity(0)))
     parser.add_argument('--ccache', type=Path)
     parser.add_argument('--downloads', type=Path)
