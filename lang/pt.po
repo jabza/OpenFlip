@@ -1010,6 +1010,10 @@ msgstr "Apagar mensagem"
 msgid "Delete one first. There is room for 12."
 msgstr "Apague primeiro um. Há lugar para 12."
 
+#: web/app.c
+msgid "Delete something in Files first."
+msgstr "Apague primeiro algo em Ficheiros."
+
 #: tools/alarms.c
 msgid "Delete this alarm?"
 msgstr "Apagar este alarme?"
@@ -1082,13 +1086,17 @@ msgstr "Não avisar"
 msgid "Done"
 msgstr "Concluído"
 
-#: settings-ui.c
+#: settings-ui.c web/app.c
 msgid "Download"
 msgstr "Transferir"
 
-#: update/label.c
+#: update/label.c web/app.c
 msgid "Download failed"
 msgstr "Falhou"
+
+#: web/app.c
+msgid "Download this file?"
+msgstr "Transferir este ficheiro?"
 
 #: update/label.c
 msgid "Downloading %d%%"
@@ -2214,7 +2222,7 @@ msgstr "Sem rede. Tente mais tarde."
 msgid "No pictures"
 msgstr "Sem imagens"
 
-#: tools/files.c
+#: tools/files.c web/app.c
 msgid "No room on the phone"
 msgstr "Sem espaço no telemóvel"
 
@@ -3573,6 +3581,10 @@ msgstr "A hora não está certa. Acerte-a primeiro em Definições, Hora."
 #: tools/mail-accounts.c
 msgid "The code is too old"
 msgstr "O código expirou"
+
+#: web/app.c
+msgid "The connection dropped, or the site ended it."
+msgstr "A ligação caiu, ou o site terminou-a."
 
 #: tools/mail.c
 msgid "The file didn't come. Try again."

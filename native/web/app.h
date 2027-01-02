@@ -14,7 +14,7 @@ void web_app_choose(const struct web_tool *tool);
 void web_app_start(const char *url);
 
 // What the tool needs from the host. Derived each time and never queued.
-struct web_want { bool open, shown, stays; const struct web_tool *tool; };   // stays: also after the tool was left
+struct web_want { bool open, shown, stays; const struct web_tool *tool; };   // stays: also out of sight
 struct web_want web_app_want(void);
 
 // The transport calls these. A true result asks for a full redraw.
@@ -24,6 +24,7 @@ const uint16_t *web_app_page(void);                      // the last one
 bool web_app_glide(bool shown, int64_t now);             // a page that a key moves is a step further
 int64_t web_app_glide_due(void);
 bool web_app_message(const char *text, size_t size, int64_t now);
+bool web_app_file(int file);                             // one that it downloaded, open. The caller closes it
 bool web_app_lost(bool expected);                        // the host ended
 // Copy just the page into a frame that is already on the screen. False if
 // something lies over it, or nothing was drawn yet.

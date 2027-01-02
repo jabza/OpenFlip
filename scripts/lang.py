@@ -39,7 +39,7 @@ def quoted(text):
 def sources():
     for path in sorted(NATIVE.rglob("*.c")) + sorted(NATIVE.rglob("*.h")):
         name = path.relative_to(NATIVE).as_posix()
-        if not re.search(r"-test\.|fake|test\.h|^lang|^(ui|probe|device|phone|hue)/|words-en", name):
+        if not re.search(r"-test\.|fake|test\.h|^lang|^(ui|probe|device|phone|hue)/|^web/(tool-host|download)\.|words-en", name):
             yield name, path.read_text(encoding="utf-8")
 
 

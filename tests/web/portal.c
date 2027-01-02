@@ -19,11 +19,11 @@ int main(int argc, char **argv)
     if (fd < 0) return 1;
     struct pollfd p = { .fd = fd, .events = POLLIN };
     for (int i = 0; i < 120; ++i) {
-        int n = poll(&p, 1, 500), rows;
+        int n = poll(&p, 1, 500), rows, file;
         size_t size;
         if (n < 0 || (n && !(p.revents & POLLIN))) break;
         if (!n) continue;
-        enum web_read_result result = web_receive(fd, pixels, &rows, text, &size);
+        enum web_read_result result = web_receive(fd, pixels, &rows, text, &size, &file);
         if (result == WEB_TEXT && *text == 'r') {
             if (!say(fd, "v" WEB_PAGE_SIZE) || !say(fd, "ohttps://www.wikipedia.org/")) break;
         } else if (result == WEB_PICTURE && rows == WEB_PAGE_H && portal_painted(pixels, rows)) {

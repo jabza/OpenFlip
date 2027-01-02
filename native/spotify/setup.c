@@ -99,8 +99,9 @@ static void write_step(char *page, int step)
         web_permit_address(url, sizeof url);
         page_add(page, "<p>Open <a target=_blank rel=noreferrer href='");
         page_link(page, url);
-        page_add(page, "'>Spotify's question</a> and agree. The browser then says that it can't open the page. <b>That's as it should be.</b> "
-            "Copy the whole address of that page, which begins with <code>http://127.0.0.1:8888</code>, and put it in here.");
+        page_add(page, "'>Spotify's question</a> and agree. Spotify then sends the browser to <code>http://127.0.0.1:8888</code>, which means this computer. "
+            "Nothing is there, so the browser says that it can't open the page. <b>That's as it should be:</b> Spotify's answer is in the address itself."
+            "<p>Click on the address at the top of the browser, copy all of it, come back here and paste it. That hands the answer to the phone.");
         page_add(page, field, step, "http://127.0.0.1:8888/openflip?code=\xe2\x80\xa6");
         break;
     case SPOTIFY_CHOOSE:

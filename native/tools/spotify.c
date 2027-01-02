@@ -1,6 +1,6 @@
 // Spotify: what plays, the owner's songs, playlists and podcasts, and a search.
 // Up and Down choose, the centre key plays or opens. On the page of what plays,
-// Left and Right go to the song before and after, and Up and Down are the volume.
+// Left and Right go to the song before and after. The volume has its own keys.
 // Setting it up is in spotify-setup.c.
 #include "app.h"
 #include "lang.h"
@@ -15,7 +15,7 @@
 #include <string.h>
 
 #define COUNT(a) ((int)(sizeof(a) / sizeof((a)[0])))
-enum { LEVELS = 8, NOTE_MS = 2500, JUMP_MS = 15000, COVER_MAX = 160, STRIP_H = 52 };
+enum { LEVELS = 8, NOTE_MS = 2500, JUMP_MS = 15000, REPEAT_MS = 150, FIRST_MS = 300, STEP_MS = 120, SLOW_MS = 1500, END_MS = 5000, COVER_MAX = 160, STRIP_H = 52 };
 
 static enum { LISTS, WORDS, PLAYER, MORE } page;
 // The way to the list on the screen. The first one is the tool's own page.
@@ -266,15 +266,40 @@ static enum app_action words_key(enum handset_key k, int64_t now)
     return edit == UI_EDIT_IGNORED ? APP_IGNORED : APP_DRAW;
 }
 
+// A key that is held comes again after a quarter of a second, and then thirty times a second.
+static struct { enum handset_key key; int64_t last, since, step; } hold;
+static bool held(enum handset_key k, int64_t now, int within)
+{
+    bool same = k == hold.key && now - hold.last < within;
+    if (!same) hold.since = now;
+    hold.key = k;
+    hold.last = now;
+    return same;
+}
+// 15 seconds for a press. Held it takes longer steps after a moment, so that any
+// length is through in about a quarter of a minute.
+static void seek(enum handset_key k, int64_t now)
+{
+    int64_t whole = spotify_now()->item.length * 1000LL, jump = JUMP_MS, far = whole / 120;
+    bool on = held(k, now, REPEAT_MS);
+    if (on && now - hold.step < STEP_MS) return;
+    hold.step = now;
+    if (on && now - hold.since > SLOW_MS && far > jump) jump = far;
+    int64_t to = spotify_position(now) + (k == HS_LEFT ? -jump : jump);
+    // A key that is held too long stops before the end, and doesn't go on to the next one.
+    spotify_seek(whole && to > whole - END_MS ? whole - END_MS : to);
+}
+
 static enum app_action player_key(enum handset_key k, int64_t now)
 {
     const struct spotify_now *p = spotify_now();
     bool episode = p->item.kind == SPOTIFY_EPISODE;
     if (k == HS_BACK || k == HS_LEFT_SOFT) page = LISTS;
-    else if (k == HS_UP || k == HS_DOWN) os_media_volume(k == HS_UP ? 1 : -1, now);
     else if (p->state == SPOTIFY_NOTHING) return APP_IGNORED;
     else if (k == HS_OK) spotify_pause(p->state != SPOTIFY_PAUSED);
-    else if ((k == HS_LEFT || k == HS_RIGHT) && episode) spotify_seek(spotify_position(now) + (k == HS_LEFT ? -JUMP_MS : JUMP_MS));
+    else if ((k == HS_LEFT || k == HS_RIGHT) && episode) seek(k, now);
+    else if (k >= HS_DIGIT_0 && k <= HS_DIGIT_9 && p->seek) spotify_seek(p->item.length * 100LL * (k - HS_DIGIT_0));
+    else if ((k == HS_LEFT || k == HS_RIGHT) && held(k, now, FIRST_MS)) return APP_IGNORED; // One press, one song
     else if (k == HS_LEFT && p->previous) spotify_skip(-1);
     else if (k == HS_RIGHT && p->next) spotify_skip(1);
     else if (k == HS_RIGHT_SOFT) {

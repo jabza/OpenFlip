@@ -2,7 +2,7 @@
 
 [OpenFlip](../README.md) · [Files of the shell](phone-platform.md) · [Image](image.md) · [Interface](interface-design.md)
 
-Files in Tools shows what is on the phone and on the memory card, newest first, and plays its sound and video. Pictures and videos lie three in a row, and everything else has a line with its name. Mail opens attachments with it, and any other tool can do the same.
+Files in Tools shows what is on the phone and on the memory card, newest first, and plays its sound and video. Pictures and videos lie three in a row, and everything else has a line with its name. Mail opens attachments with it, Browser opens what it downloads, and any other tool can do the same.
 
 What was tested, and where, is [below](#what-is-tested).
 
@@ -41,7 +41,7 @@ Both get the whole screen. The bars over a picture go after three seconds, and a
 
 Enlarged, a wide video lies across the screen, with the phone's keys to the right of whoever holds it. An upright one stays upright. The time shows for a moment after each key, and for as long as it's paused. When a video is over, its page is at the beginning again.
 
-Sound goes on with Files left and the phone closed, and the next song of the folder follows. Home and the front screen show it, a headset's button pauses it, and the volume keys work with the phone closed. Opening Files goes back to what plays. A call, an alarm or a message's tone pauses it until that's over. Spotify and Files take turns: the one that began last is heard. A video stops when its page is left, and waits while the phone is closed. An attachment's sound stops with its page too. If the phone can't play sound, a video goes on without it, and a song pauses after half a minute so that the phone can sleep.
+Sound goes on with Files left and the phone closed, and the next song of the folder follows. Home and the front screen show it, a tap of the side button or a headset's button pauses it, and the volume keys work with the phone closed. Opening Files goes back to what plays. A call, an alarm or a message's tone pauses it until that's over. Spotify and Files take turns: the one that began last is heard. A video stops when its page is left, and waits while the phone is closed. An attachment's sound stops with its page too. If the phone can't play sound, a video goes on without it, and a song pauses after half a minute so that the phone can sleep.
 
 An archive shows its files as a list. One of them opens like any other, also an archive in an archive, and Save keeps it. Closing the archive removes what was taken out.
 
@@ -84,7 +84,7 @@ media_pick_file(chosen);                            // Or any file
 
 `struct media_part` with `code` set asks for the code on a page instead of the page, and with `lines` for its words, each line with its place. [Tickets](web-tool-host.md#the-ticket) uses both. `app_show("files", "PATH\nPAGE")` opens a file on a page.
 
-The path has to stay readable for the shell while the file is open. Back returns to the tool. Files offers Save unless the file is already in one of the folders above. If it doesn't know the kind it says so and still can save it. Sound and video play in the same way, and [play.h](../native/media/play.h) tells what does. A service that has no access to the shell's folder should be given an open file, not a path.
+The path has to stay readable for the shell while the file is open. Back returns to the tool. Files offers Save unless the file is already in one of the folders above. If it doesn't know the kind it says so and still can save it. Sound and video play in the same way, and [play.h](../native/media/play.h) tells what does. A service that has no access to the shell's folder should be given an open file, not a path. The other way round, `media_adopt(file, name)` takes a copy of a file that another program opened, as Browser does with [what it downloads](web-tool-host.md#files-from-a-website).
 
 ## Codes
 
