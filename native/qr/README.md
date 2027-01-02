@@ -14,17 +14,24 @@ luma from grayscale, planar or semiplanar YUV, or packed 4:2:2 formats. Polling
 waits at most 100 ms per call, with zero for a nonblocking UI loop. The latest
 preview is tightly packed and borrowed until the next step or close.
 
-The Nokia 2720 path requires the [msm8905-cam module](https://code.luxferre.top/luxferre/bananarchy/src/commit/8b7d5d1f86a6fc4574086c0bca4f22b355dee8a5/src/msm8905-cam).
+The Nokia 2720 path requires the [rear camera's driver](../../board/nokia-beatles/camera/README.md).
 It checks the platform parent, video name, index, device numbers and V4L2
-identity. The module reports ready even while capture can block, so a worker
-handles sensor startup, capture and QR decoding on demand. Closing waits for
-any in-flight capture. A single mapped RGB24 buffer feeds a clockwise rotation
-from 800 × 600 to 600 × 800 grayscale for QR, plus a 240 × 320 RGB565 view.
-The scanner shows that view in colour, brightened towards a mid-grey average.
-Decoding uses the sensor's own levels. Passing NULL to `qr_camera_step` skips
-decoding and leaves the view as captured for `qr_camera_color`. Missing
-hardware returns unavailable. Hardware operation
-still needs verification.
+identity. The driver reports ready even while capture can block, so one thread
+runs the camera. It takes the next picture as soon as the UI has taken the last.
+`qr_camera_fd` becomes readable when there is one, so the UI sleeps until then.
+
+A second thread looks for a code in the newest picture, on the other core,
+while the view goes on. It looks at half the width and height first, with a
+quarter of the pixels, and at all of them if it found nothing there. Closing
+waits for both threads.
+
+| Driver | View | For the reader |
+| --- | --- | --- |
+| Handset's kernel | 240 × 320 RGB565, made by the driver | 800 × 600 grey behind it, asked for only when the reader has time |
+| Module for the RAM tests | Made here from 800 × 600 RGB24, brightened while scanning | Made here as well |
+
+Passing NULL to `qr_camera_step` skips decoding. Missing hardware returns
+unavailable. Hardware operation still needs verification.
 
 The decoder does no network or file I/O. The camera keeps its preview in RAM.
 Never log or save frames or payloads. Clear the result and any derived secrets
@@ -48,6 +55,7 @@ export WORK=/mnt/wsl/openflip-build/work
 bash scripts/qr-build.sh "$WORK" --fetch
 python3 -B tests/qr-decoder-wifi.py
 python3 -B tests/qr-decoder.py
+python3 -B tests/camera-pages.py   # the pages in the shell, after "make pc"
 ```
 
 The source archive stays in the real SDK work directory. The offline command
@@ -57,8 +65,8 @@ The native build links the archive before `-lm`.
 
 The host test covers malformed records and secret clearing. The Cortex-A7
 QEMU test uses the existing LVGL QR generator to create synthetic frames, a
-simulated V4L2 stream and the real decoder. Neither test uses a camera,
-network or user credentials.
+simulated V4L2 stream in the formats of both drivers and the real decoder.
+Neither test uses a camera, network or user credentials.
 
 ## Decoder provenance
 
@@ -68,4 +76,5 @@ at commit `92ebeb5430247769c13c7836e6855fd75b75c850` under the
 The codeload tarball has SHA-256
 `8a4e32f6bcc16486529080e1fcb77ebebb4c66d55da61829bd976f8f3521822b`.
 The build checks the digest before extracting the license, headers and four
-library translation units. It runs no upstream build scripts.
+library translation units. It runs no upstream build scripts. `-O3` with NEON
+and single precision takes a third off the work of `-Os` with doubles.

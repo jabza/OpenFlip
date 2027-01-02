@@ -4,7 +4,9 @@ VExpress A15 has ARMv7 RAM at 0x80000000. Stop when decompression hands
 control to the uncompressed kernel. Never try to start Qualcomm drivers here.
 The private QEMU debug socket is restricted to the temporary directory.
 """
+import lzma
 from pathlib import Path
+import re
 import socket
 import struct
 import subprocess
@@ -34,6 +36,16 @@ def command(sock, payload):
     return reply.decode()
 
 
+def unpack(zimage):
+    """The handset kernel uses XZ. The magic bytes are in its decompressor too, ahead of the data."""
+    for at in (match.start() for match in re.finditer(b'\xfd7zXZ\0', zimage)):
+        try:
+            return lzma.LZMADecompressor().decompress(zimage[at:])
+        except lzma.LZMAError:
+            continue
+    return zlib.decompress(zimage[zimage.index(b'\x1f\x8b\x08'):], 31)
+
+
 def check(image, *, lk2nd=False):
     size, kernel_addr, length, rd_addr, _, _, dt_addr, page = struct.unpack_from('<8I', image, 8)
     if image[:8] != b'ANDROID!' or kernel_addr != 0x80008000 or page != 2048:
@@ -49,7 +61,7 @@ def check(image, *, lk2nd=False):
     initrd = image[rd_off:rd_off+length]
     if len(initrd) != length or not initrd.startswith(b'\x1f\x8b') or tree[:4] != b'\xd0\x0d\xfe\xed':
         raise ValueError('Invalid boot payloads')
-    expanded = zlib.decompress(zimage[zimage.index(b'\x1f\x8b\x08'):], 31)
+    expanded = unpack(zimage)
     # Minimal reset code: r0 is zero at reset, r1 = -1, r2 = FDT, pc = zImage.
     stub = struct.pack('<5I', 0xe3e01000, 0xe59f2000, 0xe59ff000, dt_addr, kernel_addr)
     with tempfile.TemporaryDirectory() as work:

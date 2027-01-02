@@ -60,6 +60,8 @@ class RuntimeAudit(unittest.TestCase):
         (self.root / "usr/lib/libb.so").symlink_to("/usr/lib/libb.so.1")
         for path in PROFILE["DATA"]:
             self.put(path, b"\x00\x01\x00\x00" if path.endswith(".ttf") else b"fixture")
+        self.put(PROFILE["BLOCKER"], image("liba.so"))
+        self.put(PROFILE["BLOCKER_TABLE"], b"fixture")
         self.put("/etc/ssl/certs/ca-certificates.crt", b"-----BEGIN CERTIFICATE-----\n-----END CERTIFICATE-----")
 
     def put(self, name, data, mode=0o755):
@@ -69,8 +71,8 @@ class RuntimeAudit(unittest.TestCase):
         path.chmod(mode)
         return path
 
-    def check(self, *errors, base=False):
-        command = [sys.executable, SCRIPT, self.root]
+    def check(self, *errors, base=False, options=()):
+        command = [sys.executable, SCRIPT, self.root, *options]
         if base:
             command.append("--base")
         result = subprocess.run(command, text=True, capture_output=True)
@@ -135,6 +137,22 @@ class RuntimeAudit(unittest.TestCase):
             with self.subTest(error=error):
                 self.put("/usr/lib/liba.so", payload)
                 self.check(error)
+
+    def test_playback_has_the_film_plugin(self):
+        self.put("/usr/lib/" + WPE, image("liba.so", "libgstreamer-1.0.so.0", soname=WPE))
+        self.put("/usr/lib/libgstreamer-1.0.so.0", image("libc.so.6"))
+        for path in (*PROFILE["PLAYBACK_MODULES"], *PROFILE["PLAYBACK_DATA"]):
+            self.put(path, image("liba.so"))
+        self.check("libgstopenflipfilm.so: missing", options=["--playback"])
+        self.check(base=True, options=["--playback"])
+        self.put(PROFILE["FILM_PLUGIN"], image("liba.so"))
+        self.check(options=["--playback"])
+
+    def test_the_host_has_its_ad_blocker(self):
+        for name in ("BLOCKER", "BLOCKER_TABLE"):
+            (self.root / PROFILE[name].lstrip("/")).unlink()
+        self.check("blocker.so: missing", "blocklist: missing")
+        self.check(base=True)
 
     def test_host_must_link_pinned_abi(self):
         self.put(HOST, image("libc.so.6", interpreter=LOADER))

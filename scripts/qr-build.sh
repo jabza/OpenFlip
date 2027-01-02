@@ -31,7 +31,8 @@ tar -xzf verified.tar.gz --strip-components=1 --no-same-owner \
     "quirc-$pin/LICENSE" "quirc-$pin/lib/"{quirc.h,quirc_internal.h,quirc.c,identify.c,decode.c,version_db.c}
 cc="$work/rootfs/host/bin/arm-linux-gcc"
 ar="$work/rootfs/host/bin/arm-linux-ar"
-"$cc" -std=c11 -Os -Ilib -c lib/{quirc,identify,decode,version_db}.c
+# A third less work than -Os with doubles, for 4 KB more code.
+"$cc" -std=c11 -O3 -mcpu=cortex-a7 -mfpu=neon-vfpv4 -DQUIRC_FLOAT_TYPE=float -DQUIRC_USE_TGMATH -Ilib -c lib/{quirc,identify,decode,version_db}.c
 "$ar" rcsD libquirc.a quirc.o identify.o decode.o version_db.o
 install -m 0644 libquirc.a lib/quirc.h "$out/"
 install -m 0644 LICENSE "$out/quirc.LICENSE"

@@ -22,7 +22,7 @@ VADC_DT = '82121016605fa47a6b08912b0b5603e6099e019e9d212d48cb02a13e4c7c9d4c'
 CAPTURE_DT = '6cd92f86d8c6b3f092d8278956d1af889eeddeb5a4cefc656215c3fff8ff6255'
 # The handset kernel's tree, scripts/handset-kernel.py --dtb-only. A change of
 # the overlays in board/nokia-beatles/handset/dt needs a review and a new pin.
-HANDSET_DT = 'd4cbd1a50e227406eddd06aedfc35228511113fea19a7474e27eea300e3bbd56'
+HANDSET_DT = 'f8deedf54364df11c608f7227fade17c1de0eb472cdc75eac2cd7ff9c38c4bb6'
 HANDSET_WORDS = re.compile(
     r'quiet rdinit=/init ro loglevel=3 vt\.global_cursor_default=0 panic=5 openflip\.ram=([0-9a-f]{64}),(\d+)( openflip\.modem=0)?')
 COVER_FIRMWARE = {

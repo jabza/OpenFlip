@@ -52,7 +52,8 @@ target's root and must start with `/usr/bin/` or `/usr/libexec/`.
 
 - The host directly needs `libWPEWebKit-2.0.so.1`. The audit checks the ARM
   interpreter, the engine, all three processes in `/usr/libexec/wpe-webkit-2.0`
-  and the injected bundle. The pinned profile builds the GPU process even when
+  and the injected bundle. `openflip-web-host` also needs its ad blocker and the
+  table for it in `/usr/lib/openflip-web`. The pinned profile builds the GPU process even when
   the smoke view requests software rendering.
 - The sandbox needs `/usr/bin/bwrap` and `/usr/bin/xdg-dbus-proxy`. The audit
   separately checks the GIO GnuTLS module from `glib-networking`, Fontconfig,
