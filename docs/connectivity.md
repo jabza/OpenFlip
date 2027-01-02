@@ -20,7 +20,7 @@ The **first start since the phone was switched on takes up to half a minute**, b
 * Saved networks are in `/var/lib/openflip/wifi/networks.conf`, readable by root only. A new network is saved only after it accepted the password.
 * Some routers say nothing to a wrong WPA3 password. Where there is WPA3 alone, the phone then reports a failure after 30 seconds and not a wrong password.
 * A wrong password, a network that gives no address (20 seconds) and any other failure (30 seconds) are told apart.
-* The phone looks for saved networks less and less often, and not at all while the screen is dark. The radio sleeps between beacons. In standby the connection ends and comes back after waking.
+* The phone looks for saved networks less and less often, and not at all while the screen is dark, unless something keeps the phone awake, such as a look for [WhatsApp](whatsapp.md#when-messages-arrive) messages. The radio sleeps between beacons. In standby the connection ends and comes back after waking.
 * Channels follow the world-wide setting (00) and the country that access points announce. On channels 12 and 13 the phone only listens until it has heard an access point there.
 * Names may hold any bytes. Control characters and bytes that are not UTF-8 are shown as `?`.
 
