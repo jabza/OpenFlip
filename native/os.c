@@ -5,6 +5,7 @@
 #include "home.h"
 #include "lang.h"
 #include "lock.h"
+#include "networks.h"
 #include "notices.h"
 #include "platform.h"
 #include "settings.h"
@@ -177,9 +178,17 @@ bool os_open(struct phone *s, int index, int64_t now)
         web_app_choose(t->web);
         open_app(s, &web_app, now);
     }
-    else if (t->kind == TOOL_CAMERA) { s->app_origin = s->page; s->page = CAMERA; }
-    else { s->app_origin = s->page; s->page = TOOL; }
+    else {
+        s->tool_origin = s->page;
+        s->page = t->kind == TOOL_CAMERA ? CAMERA : TOOL;
+    }
     return true;
+}
+
+void os_wifi_code(struct phone *s, const void *data, size_t size, int64_t now)
+{
+    open_app(s, &wifi_app, now);
+    wifi_ask(data, size);
 }
 
 struct web_intent web_intent(const struct phone *s)
@@ -347,7 +356,7 @@ bool os_key(struct phone *s, enum handset_key key, int64_t now)
     case APP: return app_key(s, key, now) || noted;
     case CAMERA: case TOOL:
         if (key != HS_BACK && key != HS_LEFT && key != HS_LEFT_SOFT) return false;
-        s->page = s->app_origin;
+        s->page = s->tool_origin;
         return true;
     default: return false;
     }
@@ -466,7 +475,8 @@ static void draw_page(const struct phone *s, int64_t now)
         break;
     case TOOL:
         ui_keys("Back", s->camera == VIEW_LIVE ? NULL : "Scan again", NULL);
-        if (os_draw_scanner) os_draw_scanner();
+        if (s->camera == VIEW_LIVE) ui_viewfinder();
+        else if (os_draw_scanner) os_draw_scanner();
         else ui_empty(t->icon, "Camera unavailable", NULL);
         break;
     case CONFIRM_OFF:

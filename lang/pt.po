@@ -514,7 +514,7 @@ msgstr "Sem chamadas, mensagens nem alarmes até o voltar a ligar."
 msgid "Camera"
 msgstr "Câmara"
 
-#: os.c wifi-setup.c
+#: networks.c os.c wifi-setup.c
 msgid "Camera unavailable"
 msgstr "Câmara indisponível"
 
@@ -522,15 +522,19 @@ msgstr "Câmara indisponível"
 msgid "Can't divide by 0"
 msgstr "Não se divide por 0"
 
+#: networks.c
+msgid "Can't join this kind of network"
+msgstr "Este tipo de rede não é suportado"
+
 #: web/app.c
 msgid "Can't reach the site"
 msgstr "Site inacessível"
 
-#: wifi-setup.c
+#: networks.c wifi-setup.c
 msgid "Can't read the network name"
 msgstr "Nome da rede ilegível"
 
-#: wifi-setup.c
+#: networks.c wifi-setup.c
 msgid "Can't read the password"
 msgstr "Palavra-passe ilegível"
 
@@ -1255,6 +1259,10 @@ msgstr "Ligar"
 msgid "Join hotspot"
 msgstr "Ligar"
 
+#: networks.c wifi-setup.c
+msgid "Join this network?"
+msgstr "Ligar a esta rede?"
+
 #: networks.c
 msgid "Joining"
 msgstr "A ligar"
@@ -1899,7 +1907,7 @@ msgstr "OpenFlip precisa de WPA2"
 msgid "Opening %s"
 msgstr "A abrir %s"
 
-#: os.c
+#: os.c ui.c
 msgid "Opening camera"
 msgstr "A abrir a câmara"
 
@@ -2084,6 +2092,10 @@ msgstr "Perfil"
 msgid "Purple"
 msgstr "Roxo"
 
+#: networks.c
+msgid "QR code"
+msgstr "Código QR"
+
 #: web/tools.json
 msgid "Random"
 msgstr "Ao acaso"
@@ -2169,7 +2181,7 @@ msgstr "Retomar"
 msgid "Retake"
 msgstr "Repetir"
 
-#: os.c web/app.c
+#: networks.c os.c web/app.c
 msgid "Retry"
 msgstr "Repetir"
 
@@ -2258,13 +2270,21 @@ msgctxt "contact"
 msgid "Save"
 msgstr "Guardar"
 
-#: os.c
+#: networks.c
+msgid "Scan"
+msgstr "Ler"
+
+#: networks.c os.c
 msgid "Scan again"
 msgstr "Repetir"
 
 #: tools.c
 msgid "Scan code"
 msgstr "Ler código"
+
+#: networks.c
+msgid "Scan QR code"
+msgstr "Ler código QR"
 
 #: guide.c settings-ui.c
 msgid "Screen lock"
@@ -2469,6 +2489,10 @@ msgstr "Comece pelo indicativo do país"
 #: bluetooth.c networks.c settings-ui.c
 msgid "Starting"
 msgstr "A iniciar"
+
+#: networks.c
+msgid "Starting Wi-Fi"
+msgstr "A ligar o Wi-Fi"
 
 #: tools/calendar.c
 msgid "Starts"
@@ -2706,7 +2730,7 @@ msgstr "Não pode ser anulado. Os contactos e mensagens ficam."
 msgid "This can't be undone. Messages and calls stay."
 msgstr "Não pode ser anulado. As mensagens e chamadas ficam."
 
-#: wifi-setup.c
+#: networks.c wifi-setup.c
 msgid "This isn't a Wi-Fi code"
 msgstr "Não é um código Wi-Fi"
 
@@ -2845,6 +2869,10 @@ msgstr "Desligar"
 #: bluetooth.c guide.c networks.c settings-ui.c tools/alarms.c tools/hue.c tools/torch.c vpn.c
 msgid "Turn on"
 msgstr "Ligar"
+
+#: networks.c
+msgid "Turn the hotspot off first"
+msgstr "Desligue primeiro o hotspot"
 
 #: tools/hue.c
 msgid "Turquoise"
@@ -3045,10 +3073,6 @@ msgstr "Branco"
 #: guide.c networks.c settings-ui.c
 msgid "Wi-Fi"
 msgstr "Wi-Fi"
-
-#: wifi-setup.c
-msgid "Wi-Fi network"
-msgstr "Rede Wi-Fi"
 
 #: web/tools.json, a name
 msgid "Wikipedia"
