@@ -127,7 +127,7 @@ static void policies(void)
     profile = lookup((const uint8_t *)"saved", 5);
     assert(profile == &saved && allowed("about:blank") && !allowed("https://en.wikipedia.org/"));
     assert(permitted_key(HS_UP) && permitted_key(HS_OK) && permitted_key(HS_DIGIT_9) && permitted_key(HS_HOLD_0));
-    assert(permitted_key(WEB_SHOW) && permitted_key(WEB_HIDE) && permitted_key(HS_STAR) && permitted_key(HS_HASH));
+    assert(permitted_key(WEB_SHOW) && permitted_key(WEB_HIDE) && permitted_key(HS_STAR) && permitted_key(HS_HASH) && permitted_key(HS_LEFT_SOFT));
     profile = lookup((const uint8_t *)"offline", 7);
     assert(profile == &offline && allowed("about:blank"));
     assert(!allowed("about:blank#redirect") && !allowed("https://www.openstreetmap.org/"));

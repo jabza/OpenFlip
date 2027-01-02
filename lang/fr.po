@@ -1359,6 +1359,10 @@ msgstr ""
 msgid "Madrid"
 msgstr ""
 
+#: web/app.c
+msgid "Main button"
+msgstr "Bouton principal"
+
 #: zones.h
 msgid "Manila"
 msgstr "Manille"
@@ -2745,6 +2749,10 @@ msgstr "Trop d'essais. Patientez un peu."
 #: os.c settings-ui.c
 msgid "Tools"
 msgstr "Outils"
+
+#: web/app.c
+msgid "Top left"
+msgstr "Haut gauche"
 
 #: web/app.c
 msgid "Top, end"

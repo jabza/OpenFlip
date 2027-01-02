@@ -1002,7 +1002,7 @@ static int bar_top(void)
 
 static bool page_key(enum handset_key key, int64_t now, bool *leave)
 {
-    if (key == HS_BACK || (key == HS_LEFT_SOFT && (!map || full || !painted || field.typing || grip.stuck))) {
+    if (key == HS_BACK || (key == HS_LEFT_SOFT && (full || !painted || field.typing || grip.stuck || (bar() && !map)))) {
         if (field.typing) return field_key(key, now);
         *leave = page_back(now);
         return true;
@@ -1034,7 +1034,8 @@ static bool page_key(enum handset_key key, int64_t now, bool *leave)
         field_open();
         return field_key(key, now) || true;
     }
-    if ((key >= HS_UP && key <= HS_OK) || number || key == HS_STAR || key == HS_HASH) page_send(key);
+    // The left softkey goes to the button at the foot of the page, as Add to order
+    if ((key >= HS_UP && key <= HS_OK) || key == HS_LEFT_SOFT || number || key == HS_STAR || key == HS_HASH) page_send(key);
     field.tapped_at = key == HS_OK ? now : 0;
     return false;
 }
@@ -1080,8 +1081,8 @@ static void page_draw(void)
         ui_text(UI_PAD, UI_H - STUCK_H + 7, UI_W - 2*UI_PAD, UI_CENTRE, UI_SMALL, UI_INK, T("Page busy. Back ends it."));
         return;
     }
-    // Back, Select and Menu do what they do everywhere, so the page gets their
-    // row. A map uses the softkeys for its zoom, and shows that.
+    // The page gets the row of the softkeys. Menu, Keys names them. A map uses them
+    // for its zoom, and shows that.
     if (!field.typing) {
         if (bar() && map) ui_keys("-", "Places", "+");
         else if (bar()) ui_keys("Back", "Open", "Menu");
@@ -1101,12 +1102,14 @@ static void keys_draw(void)
     static const char *const help[][2] = {
         { N_("Arrows"), N_("Move to links") }, { N_("Centre"), N_("Open or write") }, { "2  8", N_("Scroll, move a map") },
         { "4  6", N_("The same sideways") }, { "5", N_("Where you are, on a map") }, { N_("Hold 2  8"), N_("Top, end") },
-        { "*  #", N_("Smaller, larger") }, { N_("Back"), N_("Previous page") }
+        { "*  #", N_("Smaller, larger") }, { N_("Top left"), N_("Main button") }, { N_("Back"), N_("Previous page") }
     };
     ui_title(T("Keys"));
-    for (int i = 0, y = UI_TOP + 10; i < COUNT(help); ++i, y += 29) {
+    for (int i = 0, y = UI_TOP + 10; i < COUNT(help); ++i) {
+        if (bar() && i == COUNT(help) - 2) continue;    // a bar names it
         ui_text(UI_PAD, y, 84, UI_LEFT, UI_BOLD, UI_ACCENT, T(help[i][0]));
         ui_text(UI_PAD + 88, y, UI_W - 2*UI_PAD - 88, UI_LEFT, UI_BODY, UI_INK, T(help[i][1]));
+        y += 27;
     }
     ui_keys("Back", NULL, NULL);
 }

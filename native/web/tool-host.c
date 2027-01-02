@@ -69,7 +69,7 @@ static bool permitted_key(uint8_t key)
 {
     return (key >= HS_UP && key <= HS_OK) || (key >= HS_DIGIT_0 && key <= HS_DIGIT_9) ||
            (key >= HS_HOLD_0 && key <= HS_HOLD_9) ||
-           (profile != &offline && (key == WEB_SHOW || key == WEB_HIDE || key == HS_STAR || key == HS_HASH));
+           (profile != &offline && (key == WEB_SHOW || key == WEB_HIDE || key == HS_LEFT_SOFT || key == HS_STAR || key == HS_HASH));
 }
 
 // Documents a page creates for its own frames. They have no server of their
@@ -984,6 +984,7 @@ static void step_next(void)
     static const char *const script[] = {
         [HS_UP] = "openflip.move(0,-1)", [HS_DOWN] = "openflip.move(0,1)",
         [HS_LEFT] = "openflip.move(-1,0)", [HS_RIGHT] = "openflip.move(1,0)", [HS_OK] = "openflip.target()",
+        [HS_LEFT_SOFT] = "openflip.foot()",
         [HS_DIGIT_2] = "openflip.drag()", [HS_DIGIT_4] = "openflip.drag()", [HS_DIGIT_6] = "openflip.drag()",
         [HS_DIGIT_5] = "openflip.locate()", [HS_DIGIT_8] = "openflip.drag()", [HS_STAR] = "openflip.drag()", [HS_HASH] = "openflip.drag()"
     };
@@ -1019,7 +1020,7 @@ static void add_focus(WebKitWebView *view)
 {
     // Many sites hide where the focus is. Without a pointer that is all there
     // is to go by, so this outline wins over theirs, also inside frames.
-    static const char css[] = "[data-keypad],:focus-visible{outline:3px solid #0a84ff!important;outline-offset:-1px!important}";
+    static const char css[] = "[data-keypad],:focus-visible:not([role=listbox],[role=dialog],[role=menu],main){outline:3px solid #0a84ff!important;outline-offset:-1px!important}";
     WebKitUserContentManager *content = webkit_web_view_get_user_content_manager(view);
     WebKitUserStyleSheet *sheet = webkit_user_style_sheet_new(css, WEBKIT_USER_CONTENT_INJECT_ALL_FRAMES,
                                                               WEBKIT_USER_STYLE_LEVEL_USER, NULL, NULL);
