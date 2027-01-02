@@ -21,7 +21,7 @@ firmware, and Linux knows no other way to switch the whole chip off.
 | Both processors | Each switched off by its own power controller (`standalone-power-collapse`) |
 | Processor clock | The slowest step, 100 MHz, set before sleep |
 | Memory and bus clocks | 19.2 MHz, if no driver holds more |
-| Both displays, their light, the torch, the vibrator | Off. The cover shows nothing. The main display keeps its power and sleeps by itself, to wake up in half the time: [cover driver](cover-driver.md#off-and-on-again) |
+| Both displays, their light, the torch, the vibrator | Off. The cover shows nothing, and the main display has no power. [Sleeping instead](cover-driver.md#off-and-on-again) would let it wake up in half the time |
 | Modem, Wi-Fi processor | Run on by themselves and sleep by their own rules |
 | PMIC: clock, charger, keys | Run on |
 | Shared L2 cache, interrupt controller, core voltage, crystal | **Stay on** |

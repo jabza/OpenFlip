@@ -68,10 +68,13 @@ MODULE_PARM_DESC(screen_us, "How long a full picture is on the bus, in microseco
  * be seen as a flash. */
 #define SETTLE_MS 40
 
-/* The main panel can sleep instead of losing its power. It keeps its settings,
- * needs no reset, and wakes up in about half the time. */
+/* The main panel can sleep instead of losing its power. It keeps its picture,
+ * needs no reset, and wakes up in about half the time. Settings that it got while
+ * it slept turned the picture on its side, so they follow once it's awake. Off
+ * until that was seen on a phone. */
 #define NAP_MS 120		/* from falling asleep until it may wake up */
-static bool screen_nap = true;
+#define AWAKE_MS 120		/* from there until it listens again */
+static bool screen_nap;
 module_param(screen_nap, bool, 0644);
 MODULE_PARM_DESC(screen_nap, "Leave the main panel its power while it's off");
 
@@ -112,7 +115,7 @@ static int beats_line(struct gpio_desc *gpio, int value)
 	return gpiod_get_value_cansleep(gpio) == value ? 0 : -EIO;
 }
 
-static int beats_init(struct mipi_dbi *dbi, struct panel_mipi_dbi_commands *cmds)
+static int beats_init(struct mipi_dbi *dbi, struct panel_mipi_dbi_commands *cmds, bool awake)
 {
 	size_t i = 0;
 
@@ -122,8 +125,9 @@ static int beats_init(struct mipi_dbi *dbi, struct panel_mipi_dbi_commands *cmds
 		int ret;
 
 		if (!op && len == 1) {
-			msleep(cmds->buf[i]);
-		} else {
+			if (!awake)
+				msleep(cmds->buf[i]);
+		} else if (!awake || op != MIPI_DCS_EXIT_SLEEP_MODE) {
 			ret = mipi_dbi_command_stackbuf(dbi, op, cmds->buf + i, len);
 			if (ret)
 				return ret;
@@ -365,7 +369,7 @@ static int beats_wake(struct beatles_cover *c)
 	if (beats_line(c->reset, 0))
 		return -EIO;
 	msleep(10);
-	if (!beats_closed(c) || beats_init(&p->dbi, c->outer))
+	if (!beats_closed(c) || beats_init(&p->dbi, c->outer, false))
 		return -EIO;
 	msleep(80);
 	return beats_closed(c) ? 0 : -EACCES;
@@ -575,6 +579,7 @@ static void beats_enable(struct drm_simple_display_pipe *pipe,
 {
 	struct mipi_dbi_dev *p = drm_to_mipi_dbi_dev(pipe->crtc.dev);
 	struct beatles_cover *c = p->driver_private;
+	bool awake = false;
 	int ret, idx;
 
 	if (!drm_dev_enter(pipe->crtc.dev, &idx))
@@ -590,12 +595,15 @@ static void beats_enable(struct drm_simple_display_pipe *pipe,
 			msleep(NAP_MS - ms);
 		c->napping = false;
 		ret = 0;
+		awake = !mipi_dbi_command(&p->dbi, MIPI_DCS_EXIT_SLEEP_MODE);
+		if (awake)
+			msleep(AWAKE_MS);
 	} else {
 		ret = mipi_dbi_poweron_conditional_reset(p);
 	}
 	if (ret < 0)
 		goto out;
-	if (!ret && beats_init(&p->dbi, c->inner)) {
+	if (!ret && beats_init(&p->dbi, c->inner, awake)) {
 		mipi_dbi_pipe_disable(pipe);
 		goto out;
 	}

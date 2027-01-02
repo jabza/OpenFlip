@@ -63,7 +63,7 @@ static int resets, offs;    // of the main panel: full starts, and power cuts
 #define drm_dev_enter(d, i) ((void)(d), *(i) = 0, true)
 #define drm_dev_exit(i) ((void)(i))
 #define jiffies_to_msecs(j) ((unsigned int)(j))
-#define mipi_dbi_poweron_conditional_reset(p) ((void)(p), inner = ON, ++resets, 0)
+#define mipi_dbi_poweron_conditional_reset(p) ((void)(p), inner = FRESH, ++resets, 0)
 #define mipi_dbi_pipe_disable(p) ((void)(p), light = 0, ++offs)
 #define beats_changed(c, old, state) ((void)(c), (void)(old), (void)(state))
 #pragma GCC diagnostic push
@@ -252,16 +252,19 @@ int main(void)
     /* Off and on again. The main panel sleeps, and its light waits for the glass. */
     struct drm_crtc_state crtc = { true };
     struct drm_simple_display_pipe pipe = { .crtc.state = &crtc, .plane.state = &black.base };
-    struct panel_mipi_dbi_commands nothing = { fixture, 0 };
+    static const u8 start[] = { 0x36, 1, 0, 0x11, 0, 0, 1, 120, 0x29, 0 };
+    struct panel_mipi_dbi_commands settings = { start, sizeof(start) };
     whole = &panel;
     panel.driver_private = &driver;
-    driver.inner = &nothing;
+    driver.inner = &settings;
+    screen_nap = true;
     unsigned long from = jiffies;
     beats_disable(&pipe);
     assert(!light && inner == ASLEEP && driver.napping && !driver.powered && !offs);
     jiffies += 50;
     beats_enable(&pipe, &crtc, &black.base);
-    assert(light && driver.powered && !driver.napping && !resets && jiffies == from + NAP_MS + SETTLE_MS);
+    assert(light && driver.powered && !driver.napping && !resets);
+    assert(inner == ON && !sideways && jiffies == from + NAP_MS + AWAKE_MS + SETTLE_MS);
     /* The cover wakes it as well, and then it sleeps again. */
     beats_disable(&pipe);
     jiffies += 5000;
@@ -278,7 +281,7 @@ int main(void)
     beats_disable(&pipe);
     assert(!driver.napping && offs == 1);
     beats_enable(&pipe, &crtc, &black.base);
-    assert(light && resets == 1);
+    assert(light && resets == 1 && inner == ON && !sideways);
     light = 0;
     driver.repaint = true;
     beats_update(&pipe, &black.base);
