@@ -3,8 +3,13 @@
 The MSM8905 has one Venus core. Linux drives it as a V4L2 memory-to-memory
 decoder, which GStreamer finds by itself. It has passed a test of its own on the
 phone: every picture right up to 720p in H.264 and VP8, through changes of size and
-37 jumps, and asleep between two films. The browser uses it. The whole way from a
-page to the screen hasn't run on the phone yet.
+37 jumps, and asleep between two films. The browser uses it. The first system with
+all of it left out GStreamer's plugin for it, so the processor decoded every film,
+with both cores at 94%. Now it's among those that
+[go into the browser's folder](../scripts/web-runtime-audit.py). With them the
+decoder played a YouTube film on the phone on 2 January 2027: it was at work in all 40 steps
+of two seconds, and the browser's share fell to 62 to 130% of 200. Two things
+haven't been looked at yet: whether the decoder sleeps again after the film, and a jump.
 
 The first run, on 2 January 2027, got as far as the IOMMU. Nokia's firmware was
 there, and TrustZone told the size of its page table without an error. Then the

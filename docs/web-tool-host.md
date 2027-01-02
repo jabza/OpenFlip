@@ -294,10 +294,27 @@ The shell asks [the platform](../native/platform.h) for the place and passes it 
 
 Maps opens at the last place that the phone knew. An action's second address, `here`, has `{lat}` and `{lon}` for that. If the phone had no place, or turns out to be more than 300 metres away, the map opens again there, unless a key was pressed in the meantime.
 
+## What pages can use
+
+The engine is WPE WebKit 2.54.6 with our changes ([which](../webkit/README.md)). A page that asked it for 145 things in an emulated phone, on 2 January 2027, found today's CSS and JavaScript, WebAssembly with SIMD, garbage collection and JSPI, workers, WebSockets, IndexedDB, WebP, SVG, web fonts, and films in H.264, VP9 and VP8 with AAC, Opus or MP3.
+
+| Left out | Where |
+| --- | --- |
+| Camera, microphone and calls, passkeys, payment, gamepads, VR, speech | The engine is built without them |
+| DRM films, AV1, HEVC, Web Audio, recording, AVIF and JPEG XL | The same |
+| WebGL, WebGPU, PDF, spell check, hyphenation, inspector, remote control, profilers | The same |
+| Service workers, push, notifications, the opener policy | [Each costs a process](browser-memory.md) |
+| Pages that a site wants fetched before you open them | Data and memory for what may never be opened |
+| Reports of clicks on ads, pop-ups by themselves, reading the clipboard | The host refuses them |
+| WebKit's own gliding, and keeping the last page in memory | The host, as both cost more than they bring. After a key it [glides by itself](#moving-around-a-page) in a few steps |
+
+Shared workers, a site's own speed measurements and a layer for each scrolling box stay on. Without them Wikipedia, Google, YouTube and Uber needed as much work and memory as with them.
+
 ## Service
 
 - The unit runs as its own user without capabilities. WebKit's process sandbox stays on. The host refuses to start as root, with an inspector, or with the sandbox switched off.
 - `StateDirectory` and `CacheDirectory` are private and hold one folder per tool. Without them no online tool starts.
+- In its cache folder a tool keeps what the page's process would otherwise work out at each opening: programs for the GPU (`gpu`, at most 4 MB) and the page's scripts in the form that WebKit runs (`scripts`, at most 48 MB, until the phone starts again). Only that tool's page can read or write them. Browser keeps no scripts, as many sites would share them.
 - Nothing that a page shows, no address and no console message goes to a log.
 - [Browser memory](browser-memory.md) has the limits and how long a hidden page stays.
 

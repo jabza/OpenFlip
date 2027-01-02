@@ -45,7 +45,7 @@ def main():
         audio = build(sdk, tmp, "arm-audio")
         plugins = tmp / "plugins"
         plugins.mkdir()
-        for name in PLUGINS:
+        for name in (*PLUGINS, "vpx"):     # it makes the film, and the phone doesn't get it
             shutil.copyfile(sdk / "target/usr/lib/gstreamer-1.0" / f"libgst{name}.so",
                             plugins / f"libgst{name}.so")
         env = dict(HOME=scratch, TMPDIR=scratch, XDG_CACHE_HOME=scratch, LC_ALL="C",

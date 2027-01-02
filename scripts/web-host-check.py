@@ -88,6 +88,8 @@ def main():
                         help="also link against a completed WPE build and write BINARY")
     parser.add_argument("--film", type=Path, metavar="PLUGIN",
                         help="also build the GStreamer plugin that hands films to the Web Tool host")
+    parser.add_argument("--plugins", type=Path, metavar="BINARY",
+                        help="also build the program that makes GStreamer's list of its plugins")
     parser.add_argument("--blocker", type=Path, metavar="FOLDER",
                         help="also build the ad blocker and its table for the Web Tool host (requires --link)")
     args = parser.parse_args()
@@ -99,8 +101,8 @@ def main():
     config = (build / "cmakeconfig.h").read_text().splitlines()
     playback = all(f"#define {key} 1" in config for key in
                    ("USE_GSTREAMER", "ENABLE_VIDEO", "ENABLE_MEDIA_SOURCE"))
-    if (args.media or args.film) and not playback:
-        parser.error("--media and --film need the playback engine")
+    if (args.media or args.film or args.plugins) and not playback:
+        parser.error("--media, --film and --plugins need the playback engine")
     for feature in ("2022_GLIB_API", "WPE_PLATFORM_HEADLESS", "BUBBLEWRAP_SANDBOX", "WEBASSEMBLY"):
         if f"#define ENABLE_{feature} 1" not in config:
             parser.error(f"WPE needs ENABLE_{feature}")
@@ -184,13 +186,17 @@ def main():
         else:
             for unit in sources:
                 subprocess.run([*command, unit, "-c", "-o", temp / (unit.stem + ".o")], check=True)
-        if args.film:
-            film = ["gstreamer-video-1.0"]
+        def gstreamer(out, package, *what):
             subprocess.run([cc, f"--sysroot={sysroot}", "-mcpu=cortex-a7", "-mfpu=neon-vfpv4", "-mfloat-abi=hard", "-mthumb",
-                            "-std=gnu11", "-O2", "-s", "-Wall", "-Wextra", "-Werror", "-D_FILE_OFFSET_BITS=64", "-shared", "-fPIC",
-                            *["-I" + str(path) for path in extra_includes], *pkg("--cflags", film),
-                            web / "film-sink.c", web / "film-scale.c", f"-L{libs}", f"-Wl,-rpath-link,{libs}",
-                            f"-Wl,-rpath-link,{sysroot}/lib", *pkg("--libs", film), "-lm", "-o", args.film], check=True)
+                            "-std=gnu11", "-O2", "-s", "-Wall", "-Wextra", "-Werror", "-D_FILE_OFFSET_BITS=64",
+                            *["-I" + str(path) for path in extra_includes], *pkg("--cflags", [package]),
+                            *what, f"-L{libs}", f"-Wl,-rpath-link,{libs}",
+                            f"-Wl,-rpath-link,{sysroot}/lib", *pkg("--libs", [package]), "-lm", "-o", out], check=True)
+
+        if args.plugins:
+            gstreamer(args.plugins, "gstreamer-1.0", web / "plugins.c")
+        if args.film:
+            gstreamer(args.film, "gstreamer-video-1.0", "-shared", "-fPIC", web / "film-sink.c", web / "film-scale.c")
             print("OPENFLIP_WPE_FILM_LINK_OK")
         if args.blocker:
             args.blocker.mkdir(parents=True, exist_ok=True)

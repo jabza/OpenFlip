@@ -104,6 +104,17 @@ class CoverPreflight(unittest.TestCase):
                 boot.main(["--cover-driver", "--boot"])
         self.loader.assert_not_called()
 
+    def test_lz4(self):
+        """The handset kernel's packing, made with `lz4 -l` of a text that repeats itself."""
+        packed = bytes.fromhex("02214c18220000003f61626303000ef00a2c20616e64207468656e20736f6d657468696e6720656c7365")
+        text = b"abc" * 12 + b", and then something else"
+        self.assertEqual(boot.lz4(packed + b"code behind it", 100), text)
+        for broken in (packed[:-3], packed[:9], packed.replace(b"\x03\x00", b"\xff\x00"), packed.replace(b"\x03\x00", b"\0\0")):
+            with self.assertRaises((ValueError, IndexError)):
+                boot.lz4(broken, 100)
+        with self.assertRaises(ValueError):
+            boot.lz4(packed, 20)
+
     def test_corrupt_data(self):
         folder = self.stage(fixture())
         (folder / "SHA256SUMS").write_text("")
