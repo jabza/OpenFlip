@@ -585,6 +585,7 @@ static void answer(const struct media_ask *q, bool fresh)
     struct media_answer a = { .number = q->number, .result = MEDIA_OK };
     uint8_t *out = shared + q->slot * MEDIA_SLOT;
     refused = false;
+    fz_var(a);
     fz_try(ctx) {
         if (fresh) {
             forget();

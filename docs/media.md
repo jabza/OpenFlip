@@ -52,7 +52,7 @@ The path has to stay readable for the shell while the file is open. Back returns
 Files from strangers go through code that reads many formats, and mistakes there are common. So the shell never reads one. `openflip-media` does, as [MuPDF](https://mupdf.com) and [libwebp](https://chromium.googlesource.com/webm/libwebp) with one file around them, [host.c](../native/media/host.c).
 
 1. systemd starts it when the shell connects to `/run/openflip-media.sock`. Only root can.
-2. It gives up everything but the connection: a [seccomp](../native/media/host.c) filter lets it read, write, wait and use memory. It can't open a file, use the network or start a program, and an attempt ends it.
+2. It gives up everything but the connection: a [seccomp](../native/media/host.c) filter lets it read, write, wait and use memory. It can't open a file, use the network or start a program.
 3. The shell sends open files, and shared memory for three screens. It gets pixels back in that memory, or text, and checks their size. It shows nothing else of what the program says.
 4. It ends when the viewer closes, and after five seconds in the dark. A question that takes more than 20 seconds, or 10 for a small picture, ends it too. The shell starts another and says that the file can't be shown.
 
