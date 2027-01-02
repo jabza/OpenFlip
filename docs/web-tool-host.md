@@ -15,7 +15,6 @@ The shell starts the host through a [systemd socket](../board/nokia-beatles/unit
 | Uber | Trip, Food, Your trips, Food orders | `m.uber.com` and `ubereats.com`. Knows where the phone is. |
 | Maps | The map around the phone | [OpenStreetMap](https://www.openstreetmap.org/). Its menu has Find a place, Nearby, Walk and Drive. Directions start where the phone is unless you type another place. It knows no traffic, trains or buses. |
 | Trainline | Book, My tickets, Train times | |
-| YouTube | Search, Home, Following, History, Library | The mobile site. Video needs the [playback build](../webkit/README.md). The host tells YouTube's pages that it plays only H.264 up to 240p and 30 pictures a second ([youtube.js](../native/web/youtube.js)), which is what the phone's video decoder and screen can use. |
 | Wikipedia | Search, Today, Random, Other languages | |
 | Browser | Address or search, bookmarks | Any HTTPS site. Searches with DuckDuckGo. |
 
@@ -64,6 +63,8 @@ Neither side trusts the other. The host checks each address against the tool aga
 Each picture costs the processor about as much as a good deal of script, so the host asks WebKit for few. For a second and a half after a key, and while sound plays, there are up to 20 in a second. A page that loads gets four, and one that moves by itself gets five. A picture that is the same as the last one isn't sent. Scrolling goes there in one step instead of gliding.
 
 ## Films
+
+Only Browser plays films. There is no tool for YouTube. Its mobile site works in Browser, and needs the [playback build](../webkit/README.md). The host tells YouTube's pages that it plays only H.264 up to 240p and 30 pictures a second ([youtube.js](../native/web/youtube.js)), which is what the phone's video decoder and screen can use.
 
 WebKit paints every picture of a film together with the page, on the thread that also runs the page's script. YouTube's page keeps that thread busy for seconds on this phone, and its films stood still just as long. So a film takes [a way of its own](../native/web/film.h). WebKit leaves the video's box clear, a [GStreamer sink](../native/web/film-sink.c) in the web process scales each picture to that box and puts it into a file in memory, and the host lays it behind the page. The site's buttons, shades and subtitles look as they do when WebKit paints the film itself. [film.js](../native/web/film.js) tells where the box is.
 

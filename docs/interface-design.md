@@ -20,20 +20,20 @@ The outside display is 240 × 240 and has no softkeys. It shows the time, one li
 - **Back**, the phone's own key, always goes back. In a list, so does Left. Right opens.
 - **Left softkey** is the second action of a screen, such as Change, Message or Today. It says Back only where nothing better fits. It never deletes, and it never turns into Back while it is being pressed.
 - **The side button**, held for 0.7 seconds, switches the torch. It works on every screen, during a call, and with the phone locked or closed. A short press only lights a dark screen, or the cover of the closed phone. The status bar shows a light while the torch is on.
-- **Right softkey** has at most one extra action, such as New or Delete. New is always here. Where text is typed it takes the last letter away, and shows the sign for that (`UI_ERASE`). The word Delete always means a whole thing, such as a note.
+- **Right softkey** has at most one extra action, such as New or Delete. New is always here. Where text is typed it takes the last letter away, and shows the sign for that (`UI_ERASE`). The word Delete always means a whole thing, such as a message.
 - **A fourth key** is for the few tools that need one, such as a map (`ui_keys4`). The first three sit above their keys. The fourth shows its own key first, as in "5 Here".
 - **End** goes Home from anywhere. It never deletes or sends.
 - **The envelope** opens Messages from Home and Tools. Inside a tool it does nothing, so that nothing unsaved is lost.
 - **A letter** appears when its key goes down. Press the key again within half a second for its next letter. Any other key goes on at once, and so does Right.
 - **Hold a digit** in a text field to turn the letter into the number. **#** changes between small letters and capitals, and nothing else.
-- **Word prediction** takes one press for each letter in notes, messages and the text fields of web pages. Settings, Keys turns it on. Up and Down choose another word, and any other key keeps the one that is underlined. The last choice is to spell it, and a word that was spelled or chosen once comes first from then on. Names, numbers, passwords and web addresses are always tapped.
+- **Word prediction** takes one press for each letter in messages and the text fields of web pages. Settings, Keys turns it on. Up and Down choose another word, and any other key keeps the one that is underlined. The last choice is to spell it, and a word that was spelled or chosen once comes first from then on. Names, numbers, passwords and web addresses are always tapped.
 - Nothing needs a double press or a hidden gesture.
 
 ## Home and Tools
 
 Home is the time. One line below it says what is waiting, and the line is absent when nothing is. Up, Left and Right open what the owner picks in Settings, Keys. The right softkey always opens Notices, which isn't in Tools.
 
-Tools is one flat list of names. It always starts at the top, and the order is fixed, so the fingers learn the way: people, time and notes, getting about, reading and listening, what the phone itself can do, and Settings last, one Up away. A digit goes to the next name that starts with one of its letters. Settings, Tools has a switch for each of them but Phone, Messages and Settings, so a phone shows only what its owner uses. One that is off still opens when something else needs it.
+Tools is one flat list of names. It always starts at the top, and the order is fixed, so the fingers learn the way: people, time, getting about, reading and listening, what the phone itself can do, and Settings last, one Up away. A digit goes to the next name that starts with one of its letters. Settings, Tools has a switch for each of them but Phone, Messages and Settings, so a phone shows only what its owner uses. One that is off still opens when something else needs it.
 
 ## Lists
 
@@ -97,7 +97,7 @@ Labels are one or two plain words. A message says what happened and what to do n
 
 ## Radios
 
-Wi-Fi, Bluetooth and the hotspot have a page each, with the switch in the first row. Wi-Fi and Bluetooth list what is around below it, and the row that the owner is on stays selected while the list changes. Wi-Fi also joins with a QR code, such as the one on a router, and asks before it does. Scan code in Tools asks the same when it reads one, and turns Wi-Fi on for it. The row in Settings, Network says how it is: "Off", the network's name or "Failed". Flight mode dims the other switches and says why.
+Wi-Fi, Bluetooth and the hotspot have a page each, with the switch in the first row. Wi-Fi and Bluetooth list what is around below it, and the row that the owner is on stays selected while the list changes. Wi-Fi also joins with a QR code, such as the one on a router, and asks before it does. QR Scanner in Tools asks the same when it reads one, and turns Wi-Fi on for it. The row in Settings, Network says how it is: "Off", the network's name or "Failed". Flight mode dims the other switches and says why.
 
 ![Scan QR code in the Wi-Fi list, the viewfinder with a made-up picture, and the question before joining](images/wifi-code.png)
 

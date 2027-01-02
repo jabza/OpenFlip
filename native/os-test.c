@@ -185,9 +185,9 @@ static void home(void)
     CHECK(s.page == APP && s.app[0] == &settings_app);
     press(&s, "b", 0);
     CHECK(s.page == HOME && !s.app[0]);
-    home_key_set(HOME_LEFT, "stopwatch");
+    home_key_set(HOME_LEFT, "timer");
     press(&s, "l", 0);
-    CHECK(s.app[0] == &stopwatch_app);
+    CHECK(s.app[0] == &timer_app);
     press(&s, "e", 0);
     home_key_set(HOME_LEFT, "gone-from-this-build");
     CHECK(!os_key(&s, HS_LEFT, 0) && s.page == HOME);
@@ -207,7 +207,7 @@ static void launcher(void)
 {
     struct phone s = { .page = HOME };
     int count = tool_count();
-    CHECK(count > 6 && !tool_at(count) && !tool_at(-1) && tool_find("stopwatch") >= 0);
+    CHECK(count > 6 && !tool_at(count) && !tool_at(-1) && tool_find("timer") >= 0 && tool_find("notes") < 0);
     press(&s, "o", 0);
     CHECK(s.selection == 0);
     unsigned first = frame(&s, "tools", 0);
@@ -224,14 +224,14 @@ static void launcher(void)
 
     // A tool keeps running behind the lid and a call, and returns unchanged.
     s.page = TOOLS;
-    s.selection = tool_find("stopwatch");
+    s.selection = tool_find("timer");
     press(&s, "o", 0);
-    CHECK(s.page == APP && s.app[0] == &stopwatch_app);
-    CHECK(os_key(&s, HS_OK, 1000) && os_next(&s, 1000) == 1100);
+    CHECK(s.page == APP && s.app[0] == &timer_app);
+    CHECK(os_key(&s, HS_OK, 1000) && os_next(&s, 1000) == 2000);
     CHECK(os_key(&s, HS_CLOSED, 1200) && s.closed && !os_key(&s, HS_OK, 1300));
-    CHECK(os_key(&s, HS_OPENED, 1400) && os_next(&s, 1400) == 1500);
+    CHECK(os_key(&s, HS_OPENED, 1400) && os_next(&s, 1400) == 2000);
     CHECK(os_key(&s, HS_OK, 6000));
-    unsigned paused = frame(&s, "stopwatch", 6000);
+    unsigned paused = frame(&s, "timer-paused", 6000);
     CHECK(ring(&s, "07700 900142", 6050) && s.call == RINGING && fake_alert == ALERT_RING);
     frame(&s, "call-in", 6100);
     s.closed = true;
@@ -243,7 +243,7 @@ static void launcher(void)
     end_calls(&s, 6700);
     CHECK(frame(&s, "restored", 6800) == paused);
     press(&s, ">", 7000);
-    CHECK(frame(&s, "stopwatch-zero", 7100) != paused);
+    CHECK(frame(&s, "timer-reset", 7100) != paused);
     press(&s, "<", 7200);
     CHECK(s.page == TOOLS && !s.app[0]);
     press(&s, "b", 7300);
@@ -272,7 +272,7 @@ static void own_tools(void)
     press(&s, "6", 3000);
     CHECK(s.selection == tool_find("messages"));
     press(&s, "6", 3000);
-    CHECK(s.selection == tool_find("notes"));
+    CHECK(s.selection == tool_find("maps"));
     CHECK(!os_key(&s, HS_DIGIT_0, 3000));
     char saved[TOOLS_MAX][16];
     CHECK(store_load("tools", saved, sizeof saved) == (int)sizeof saved && !strcmp(saved[0], "contacts"));
@@ -287,7 +287,7 @@ static void own_tools(void)
 // they are open.
 static void web(void)
 {
-    static const char *const ids[] = { "maps", "uber", "wikipedia", "youtube", "browser" };
+    static const char *const ids[] = { "maps", "uber", "wikipedia", "trainline", "browser" };
     struct phone s = { .page = TOOLS };
     for (int i = 0; i < (int)(sizeof ids / sizeof *ids); ++i) {
         s.selection = tool_find(ids[i]);
@@ -356,14 +356,14 @@ static void lock(void)
     CHECK(!s.locked && s.page == HOME);
     CHECK(!lock_set("123") && !lock_enabled() && lock_set("2468") && lock_enabled());
     s.page = TOOLS;
-    s.selection = tool_find("stopwatch");
+    s.selection = tool_find("timer");
     press(&s, "o", 0);
     CHECK(os_key(&s, HS_CLOSED, 100) && !s.locked && os_key(&s, HS_OPENED, 200) && s.locked);
     frame(&s, "lock", 200);
     press(&s, "13", 300);
     frame(&s, "lock-pin", 300);
     // The app behind the lock neither draws, types nor gets a key.
-    CHECK(s.app[0] == &stopwatch_app && !os_typing(&s) && !os_rains(&s));
+    CHECK(s.app[0] == &timer_app && !os_typing(&s) && !os_rains(&s));
     press(&s, "57", 400);
     CHECK(s.locked);
     frame(&s, "lock-wrong", 1000);
@@ -601,13 +601,15 @@ static void predict(void)
     ui_editor_tick(&e, INT64_MAX);
     CHECK(!strcmp(text, "abc ") && !*e.keys);
 
-    // In a note, Up and Down change the word and not the line.
+    // In a message, Up and Down change the word and not the line.
     struct phone s = { .page = HOME };
     int64_t now = wait_ms(&s, 1000, 100);
     setting_set(SET_predict, 1);
-    store_save("notes", "", 0);
-    os_open(&s, tool_find("notes"), now);
-    press(&s, ">633802808430227", now);
+    os_open(&s, tool_find("messages"), now);
+    press(&s, ">", now);
+    press(&s, "07700900555", now);
+    press(&s, "o", now += 1000);
+    press(&s, "633802808430227", now += 1000);
     frame(&s, "predict", now);
     press(&s, "d", now);
     frame(&s, "predict-next", now);
@@ -617,12 +619,10 @@ static void predict(void)
     frame(&s, "predict-spell", now);
     press(&s, "9999r22r444", now);
     frame(&s, "predict-spelling", now);
-    press(&s, "o", now);
-    char saved[64];
-    int size = store_load("notes", saved, sizeof saved);
-    bool kept = false;
-    for (int i = 0; i + 19 <= size; ++i) kept |= !memcmp(saved + i, "Meet at the bar zbi", 19);
-    CHECK(kept && words_match("924", 0, saved, sizeof saved) && !strcmp(saved, "zbi"));
+    press(&s, "<", now);
+    char saved[PHONE_TEXT];
+    phone_draft("07700900555", saved);
+    CHECK(!strncmp(saved, "Meet at the bar zbi", 19) && words_match("924", 0, saved, sizeof saved) && !strcmp(saved, "zbi"));
     press(&s, "e", now);
     setting_set(SET_predict, 0);
     puts("OPENFLIP_PREDICT_OK");
@@ -723,7 +723,7 @@ static void scan_wifi(struct phone *s, int64_t now)
     device_wifi_forget(os_device, "Upstairs");
 }
 
-// Scan code in Tools asks the same, and turns Wi-Fi on for it.
+// QR Scanner in Tools asks the same, and turns Wi-Fi on for it.
 static void scan_tool(void)
 {
     static const char code[] = "WIFI:T:WPA;S:Upstairs;P:synthetic1;;";
@@ -1014,7 +1014,6 @@ void os_test(bool frames)
     timer_test();
     calculator_test();
     calendar_test();
-    notes_test();
     calls_test();
     messages_test();
     hue_test();

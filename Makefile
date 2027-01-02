@@ -97,7 +97,7 @@ $(PC)/openflip-shell: $(PC_OBJ) $(PC)/lvgl/lib/liblvgl.a
 	$(CC) -fsanitize=address,undefined $^ -lm -lsystemd -o $@
 pc: $(PC)/openflip-shell
 	$< --self-test > $(PC)/self-test.log && tail -n 1 $(PC)/self-test.log
-# make shots KEYS='ok ok +1500 =stopwatch' writes out/shots/stopwatch.png
+# make shots KEYS='ok =tools' writes out/shots/tools.png
 shots: $(PC)/openflip-shell
 	mkdir -p out/shots
 	cd out/shots && rm -f *.rgb565 && $(PC)/openflip-shell --keys $(KEYS)

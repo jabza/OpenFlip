@@ -23,7 +23,6 @@ void alarms_test(void);
 void timer_test(void);
 void calculator_test(void);
 void calendar_test(void);
-void notes_test(void);
 void calls_test(void);
 void messages_test(void);
 void hue_test(void);

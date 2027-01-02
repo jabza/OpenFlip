@@ -38,28 +38,6 @@
     ]
   },
   {
-    "id": "youtube",
-    "name": "YouTube",
-    "symbol": "youtube",
-    "url": "https://m.youtube.com/",
-    "origins": [
-      "https://m.youtube.com", "https://www.youtube.com", "https://accounts.google.com",
-      "https://accounts.youtube.com", "https://consent.youtube.com"
-    ],
-    "zoom": 75,
-    "media": true,
-    "actions": [
-      {
-        "shape": "field", "icon": "search", "label": "Search videos",
-        "url": "https://m.youtube.com/results", "parameter": "search_query"
-      },
-      { "shape": "tile", "icon": "home", "label": "Home", "url": "https://m.youtube.com/" },
-      { "shape": "tile", "icon": "person", "label": "Following", "url": "https://m.youtube.com/feed/subscriptions" },
-      { "shape": "row", "icon": "recents", "label": "History", "url": "https://m.youtube.com/feed/history" },
-      { "shape": "row", "icon": "list", "label": "Library", "url": "https://m.youtube.com/feed/library" }
-    ]
-  },
-  {
     "id": "maps",
     "name": "Maps",
     "symbol": "map",

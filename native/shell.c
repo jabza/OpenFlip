@@ -1167,7 +1167,7 @@ static void pass(struct phone *s, int64_t now)
     os_tick(s, now);
 }
 // Press keys on a virtual clock and save the real screens, for example
-//   --keys ok ok +1500 =stopwatch. +n waits n ms and =name writes a frame.
+//   --keys ok ok +1500 =phone. +n waits n ms and =name writes a frame.
 //   theme=2 changes a setting, sim=1 locks the SIM, and ring=07700900142 and
 //   text=07700900142 are an incoming call and a text. end=1 ends a call at the
 //   other side as busy, route=2 plugs in a headset, radio=0 turns the radio off
