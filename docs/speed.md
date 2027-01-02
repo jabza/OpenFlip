@@ -63,7 +63,10 @@ and it puts back every setting it changed.
 | Run | Shows |
 | --- | --- |
 | `openflip-speed` | Clock as measured, time to full speed after a rest with and without our lower limit, memory, compressed memory and storage. About 15 seconds |
-| `systemctl stop openflip; openflip-speed screen; systemctl start openflip` | A test picture for 5 seconds at each clock, first at brightness 10, then at 14. The white number is the clock in MHz, the yellow one the brightness |
+| `openflip-speed screen` | A test picture for 5 seconds at each clock, first at brightness 10, then at 14. The white number is the clock in MHz, the yellow one the brightness. Then the shell's picture comes back |
+
+Leave the shell running. Stopping it turns a test phone off. Press a key before the
+second run, so that the screen stays lit.
 
 **Look at the test picture.** A clock passes at a brightness if nothing flickers,
 no line jumps and no speck shows in the fine checks, the four colour ramps and

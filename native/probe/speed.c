@@ -2,7 +2,8 @@
  * screen's bus. Needs nothing but the kernel. See docs/speed.md.
  *
  *   openflip-speed [FILE]   about 15 seconds. FILE is a large one to read
- *   openflip-speed screen   a test picture at every bus speed. Stop the shell first
+ *   openflip-speed screen   a test picture at every bus speed. The shell may go on
+ *                           running: its picture comes back at the end
  *
  * It changes the processor's lowest speed, the light and the bus speed for a
  * moment and puts them back, also after Ctrl-C. It writes no file. */
@@ -284,7 +285,7 @@ static bool screen_open(void)
         void *pixels = mmap(NULL, dumb.size, PROT_READ | PROT_WRITE, MAP_SHARED, fd, (off_t)map.offset);
         if (pixels == MAP_FAILED) goto bad;
         memset(pixels, 0, dumb.size);
-        what = "screen in use? Stop the shell first";
+        what = "showing it";
         crtc.fb_id = fb.fb_id;
         if (ioctl(fd, DRM_IOCTL_MODE_SETCRTC, &crtc)) goto bad;
         screen.fd = fd;
