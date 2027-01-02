@@ -152,7 +152,17 @@ REAL = [
 
 # What the lists would hide in a web tool, and must not.
 KEPT = {("m.uber.com", 4): '[data-baseweb="toaster"]', ("auth.uber.com", 4): ".banner--bottom", ("claude.ai", 3): ".bottom-2"}
-
+# The list against "Open in app" may only hide what is about an app, and nothing on the way into an account.
+APP = [
+    (1, "www.site.example##.open-in-app"), (1, 'site.example##a[href^="https://play.google.com/store/"]'), (1, "site.example##.downloadApp"),
+    (1, "site.example##+js(set-cookie, app_banner_seen, 1)"), (1, "||site.example/js/smart-app-banner.js"), (1, "site.example#@#.app-banner"),
+    (0, "site.example##.newsletter"), (0, "site.example##app-offers"), (0, "site.example###app > .box"), (0, "site.example##.happy"),
+    (0, "site.example##.app-cookie-notice"), (0, "site.example##.app-sign-in"), (0, "site.example##.app-price-warning"),
+    (0, "m.youtube.com##.mobile-topbar-header-sign-in-button"), (0, "accounts.google.com##.use-the-app"),
+    (0, 'claude.ai##button[aria-label="Download the Claude app"]'), (0, "site.example##body:style(overflow: auto !important)"),
+]
+# "Open in app" on a phone that has no such app
+GONE = {("www.reddit.com", 3): 'span[data-part="get-app-btn"]', ("m.imdb.com", 3): ".imdb-header__app-button"}
 
 def owner(host):
     parts = host.split(".")
@@ -192,4 +202,12 @@ with tempfile.TemporaryDirectory(prefix="openflip-blocklist-") as tmp:
             table.write_bytes(compile_lists(["".join(f"{site}##{kept}\n" for (site, _), kept in KEPT.items()), OWN])[0])
         for site, kept, answer in zip(KEPT, KEPT.values(), styles(program, real, KEPT), strict=True):
             assert "-" + kept in answer, (site, answer)
+    banners = runpy.run_path(str(ROOT / "scripts/app-banners.py"))["shorten"]
+    for stays, line in APP:
+        assert (line in banners(line)) == stays, line
+    rows = (ROOT / "native/web/app-banners.txt").read_text(encoding="ascii").splitlines()
+    assert len(rows) > 2000 and set(rows[2:]) == set(banners("\n".join(rows[2:]))[1:])
+    for real in sys.argv[1:]:
+        for site, gone, answer in zip(GONE, GONE.values(), styles(program, real, GONE), strict=True):
+            assert gone in answer, (site, answer)
 print("OPENFLIP_BLOCKLIST_OK")

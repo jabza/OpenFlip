@@ -45,7 +45,7 @@ static const char page[] =
 enum { STEPS = 40, HELD_MS = 6000, QUIET_MS = 300, LOST_MS = 5000, START_MS = 30000 };
 
 static uint16_t picture[WEB_PIXELS];
-static int pictures, link_fd, height;
+static int pictures, link_fd, height, file;
 
 static double now(void)
 {
@@ -108,7 +108,7 @@ static void browser(int fd, bool gpu)
     FILE *f = fopen("/etc/openflip-web.env", "re");
     while (f && n < 255 && fgets(line, sizeof line, f)) {
         line[strcspn(line, "\n")] = 0;
-        if (*line >= 'A' && *line <= 'Z' && strncmp(line, "GST_REGISTRY=", 13)) all[n++] = strdup(line);
+        if (*line >= 'A' && *line <= 'Z') all[n++] = strdup(line);
     }
     char me[16];
     snprintf(me, sizeof me, "%d", (int)getpid());
@@ -128,7 +128,7 @@ static bool next(double wait)
         double left = end - now();
         struct pollfd peer = { .fd = link_fd, .events = POLLIN };
         if (left <= 0 || poll(&peer, 1, (int)left + 1) <= 0) { if (left <= 0) return false; continue; }
-        switch (web_receive(link_fd, picture, &height, text, &size)) {
+        switch (web_receive(link_fd, picture, &height, text, &size, &file)) {
         case WEB_PICTURE: pictures++; return true;
         case WEB_TEXT:
             if (*text == 'r' && send(link_fd, "v" WEB_PAGE_SIZE, sizeof "v" WEB_PAGE_SIZE - 1, MSG_NOSIGNAL) > 0)
@@ -209,6 +209,9 @@ static bool measure(bool gpu)
         double all = now() - held;
         printf("  pictures while a key is held     %7.1f a second, the processor is %.0f%% busy of 200%%\n", pictures * 1e3 / all, (used() - busy) * 100 / all);
         printf("  memory, and the most so far      %7.0f MiB, %.0f\n", number(GROUP "memory.current", "") / 1048576, number(GROUP "memory.peak", "") / 1048576);
+        // Files count for whoever read them first, so only the other two can be compared.
+        printf("  of it own, shared with the GPU, files %3.0f MiB, %.0f, %.0f\n", number(GROUP "memory.stat", "anon ") / 1048576,
+               number(GROUP "memory.stat", "shmem ") / 1048576, (number(GROUP "memory.stat", "file ") - number(GROUP "memory.stat", "shmem ")) / 1048576);
     }
     return close_browser(child) && good;
 }

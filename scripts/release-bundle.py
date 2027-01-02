@@ -141,9 +141,12 @@ def bundle_name(version):
 
 def rauc(keyring, *command):
     """Check a bundle by the phone's own rules, such as the certificate purpose."""
-    config = Path(__file__).resolve().parents[1] / 'board/nokia-beatles/update/system.conf'
-    return subprocess.run(['rauc', f'--conf={config}', f'--keyring={keyring}', *command], check=True,
-                          stdout=subprocess.PIPE, text=True).stdout
+    rules = (Path(__file__).resolve().parents[1] / 'board/nokia-beatles/update/system.conf').read_text()
+    with tempfile.TemporaryDirectory() as data:    # rauc makes the phone's folder otherwise, which needs root
+        config = Path(data) / 'system.conf'
+        config.write_text(rules.replace('data-directory=/var/lib/rauc\n', f'data-directory={data}\n'))
+        return subprocess.run(['rauc', f'--conf={config}', f'--keyring={keyring}', *command], check=True,
+                              stdout=subprocess.PIPE, text=True).stdout
 
 
 def verify(bundle, keyring):

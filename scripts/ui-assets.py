@@ -50,7 +50,7 @@ ICONS = {
     "wikipedia": ("book-open", "book-open"),
     "youtube": ("youtube", "si:0xf75e"),
     "spotify": ("music", "si:0xf50c"),
-    "map": ("map-pin", "map-pin"),
+    "map": ("map", "map"),
     "settings": ("sliders", "settings"),
     "wifi": ("wifi", "wifi"),
     "bluetooth": ("=bluetooth", "bluetooth"),
@@ -109,11 +109,13 @@ ICONS = {
     "bank": ("=bank", "landmark"),
     "ticket": ("=ticket", "ticket"),
     "card": ("credit-card", "credit-card"),
-    "erase": ("delete", "delete"),
     "mail": ("mail", "mail"),
     "attachment": ("attachment", "paperclip"),
     "assistant": ("sparkles", "sparkles"),
     "files": ("folder", "folder"),
+    "music": ("music", "music"),
+    "film": ("clapperboard", "clapperboard"),
+    "pin": ("map-pin", "map-pin"),     # Where this phone is, and nothing else
 }
 BASE = 0xE000
 # Hand-drawn on the same 12 x 12 cells where the set has no match.

@@ -50,6 +50,8 @@ say() { echo "TEST $1=$2"; }
 state() { systemctl is-active "$1"; }
 bus() { busctl --system call org.openflip.Device1 /org/openflip/Device1 org.openflip.Device1 "$@" 2>&1 | tr -d '\n'; }
 sleep 12
+# Now, because the questions below can take longer than the screen stays on.
+lit=$(cat /sys/class/drm/card*-*/dpms)
 say screen ready
 sleep 3
 say system "$(systemctl is-system-running)"
@@ -69,7 +71,7 @@ systemctl start openflip-rmtfs; sleep 2
 say rmtfs "$(state openflip-rmtfs) $(systemctl show -P NRestarts openflip-rmtfs) $(ls /run/openflip-rmtfs | wc -l) $(wc -c < /run/openflip-rmtfs/tunning)"
 say camera "$(grep -c '^msm8905_cam ' /proc/modules)"
 say media "$(openflip-media --self-test)"
-say media_socket "$(state openflip-media.socket)"
+say media_socket "$(state openflip-media.socket) $(state openflip-film.socket)"
 # The first question starts the mail service as its own user. Without an account there's nothing to do.
 say mail "$(busctl --system call org.openflip.Mail1 /org/openflip/Mail1 org.openflip.Mail1 Check xiss 0 0 UTC0 UTC 2>&1 | tr -d '\n')"
 say mail_service "$(state openflip-mail.service) $(ls -ld "/proc/$(systemctl show -P MainPID openflip-mail.service)" | awk '{ print $3 }')"
@@ -80,6 +82,22 @@ for call in "Inhibit s mail" GetState; do
         /org/openflip/Device1 org.openflip.Device1 $call 2>&1 | tr -d '\n')"
 done
 say mail_memory "$(systemctl show -P MemoryPeak openflip-mail.service)"
+# Spotify's service is the same kind. Without an account it waits, and then it ends.
+say spotify "$(busctl --system call org.openflip.Spotify1 /org/openflip/Spotify1 org.openflip.Spotify1 Get 2>&1 | tr -d '\n')"
+say spotify_service "$(state openflip-spotify.service) $(ls -ld "/proc/$(systemctl show -P MainPID openflip-spotify.service)" | awk '{ print $3 }')"
+say spotify_folder "$(ls -ld /var/lib/openflip-spotify | awk '{ printf "%s %s:%s ", $1, $3, $4 }')"
+for call in "Inhibit s spotify" GetState; do
+    say "spotify_may_${call%% *}" "$(systemd-run --quiet --wait --pipe --uid=openflip-spotify busctl --system call org.openflip.Device1 \
+        /org/openflip/Device1 org.openflip.Device1 $call 2>&1 | tr -d '\n')"
+done
+say spotify_other "$(systemd-run --quiet --wait --pipe --uid=openflip-find busctl --system call org.openflip.Spotify1 \
+    /org/openflip/Spotify1 org.openflip.Spotify1 Get 2>&1 | tr -d '\n')"
+# Spotify's player comes as this kind of archive, and has to run from there.
+mkdir -p /run/spotify /var/lib/openflip-spotify/test
+printf '#!/bin/sh\necho player\n' > /run/spotify/soloist
+chmod 755 /run/spotify/soloist
+say spotify_archive "$(tar -cf - -C /run/spotify soloist | gzip | gzip -dc | tar -xf - -C /var/lib/openflip-spotify/test soloist 2>&1; /var/lib/openflip-spotify/test/soloist 2>&1)"
+say spotify_memory "$(systemctl show -P MemoryPeak openflip-spotify.service)"
 say kept "$(cat /var/lib/openflip/test-mark /var/lib/openflip-mail/test-mark 2>/dev/null)"
 say timers "$(systemctl list-timers --no-legend --plain --all | awk '{ print $(NF-1) }' | tr '\n' ' ')"
 echo TEST_LIST
@@ -98,6 +116,9 @@ case "$(cat /proc/cmdline)" in
     mkdir -p /var/lib/openflip/firmware && echo fw > /var/lib/openflip/firmware/x
     bus FactoryReset; sleep 20 ;;
 *test.do=web*)
+    # GStreamer's list for every page: made once by root, for all to read.
+    systemctl start openflip-web-early.service
+    say web_films "$(ls -ld /run/openflip-gst /run/openflip-gst/registry.bin 2>&1 | awk '{ printf "%s %s ", $1, $3 }')$(grep -ac libgstopenflipfilm.so /run/openflip-gst/registry.bin)"
     openflip-web-client
     sleep 5
     say web_after "$(systemctl list-units --no-legend --plain 'openflip-web@*' | wc -l)"
@@ -106,7 +127,7 @@ case "$(cat /proc/cmdline)" in
 *test.do=mark*)
     say firmware "$(cat /var/lib/openflip/firmware/x 2>/dev/null)" ;;
 *test.do=dark*)
-    say lit "$(cat /sys/class/drm/card*-*/dpms)"
+    say lit "$lit"
     sleep 30
     say dark "$(cat /sys/class/drm/card*-*/dpms)" ;;
 esac
@@ -132,6 +153,7 @@ class Image:
         alone.mkdir()
         (alone / 'qemu.conf').write_text('[Unit]\nConditionKernelCommandLine=\nStopWhenUnneeded=no\n')
         self.web = (tree / 'usr/bin/openflip-web-host').exists()
+        self.films = (tree / 'usr/bin/openflip-web-plugins').exists()
         if self.web:
             run('arm-linux-gnueabihf-gcc', '-std=gnu11', '-O2', '-Wall', '-Wextra', '-Werror', '-Wno-unused-result', '-static', '-I', ROOT / 'native',
                 ROOT / 'tests/web-client.c', '-o', tree / 'usr/bin/openflip-web-client')
@@ -280,12 +302,19 @@ def main():
             check(not first['failed'].strip() and first['system'] in ('running', 'starting'), f"{first['system']}: {first['failed']}")
             check(re.fullmatch('[0-9a-f]{32}', first['id']) and first['id'] in first['journal'], first['id'])
             check(first['swap'] == '1 [zstd]' and 'error' not in first['device'].lower(), first['device'])
-            check(first['media'].startswith('OPENFLIP_MEDIA_OK') and first['media_socket'] == 'active',
+            check(first['media'].startswith('OPENFLIP_MEDIA_OK') and first['media_socket'] == 'active active',
                   f"pictures and PDF pages: {first['media']}, {first['media_socket']}")
             check(not first['mail'].strip() and first['mail_service'] == 'active openflip-mail', f"mail: {first['mail']}, {first['mail_service']}")
             check(first['mail_folder'].split() == ['drwxr-x---', 'openflip-mail:openflip-mail', '-rw-r-----', 'openflip-mail:openflip-mail'], first['mail_folder'])
             check(first['mail_may_Inhibit'].startswith('h ') and 'denied' in first['mail_may_GetState'].lower(),
                   f"mail's rights: {first['mail_may_Inhibit']}, {first['mail_may_GetState']}")
+            check(not first['spotify'].strip() and first['spotify_service'] == 'active openflip-spotify',
+                  f"Spotify: {first['spotify']}, {first['spotify_service']}")
+            check(first['spotify_folder'].split() == ['drwxr-x---', 'openflip-spotify:openflip-spotify'], first['spotify_folder'])
+            check(first['spotify_may_Inhibit'].startswith('h ') and 'denied' in first['spotify_may_GetState'].lower()
+                  and 'denied' in first['spotify_other'].lower(),
+                  f"Spotify's rights: {first['spotify_may_Inhibit']}, {first['spotify_may_GetState']}, {first['spotify_other']}")
+            check(first['spotify_archive'] == 'player', f"unpacking Spotify's player: {first['spotify_archive']}")
             check(first['rmtfs'] == f'active 0 5 {6144 * 512}', f"the modem's storage service: {first['rmtfs']}")
             check(first['camera'] == '1', "udev did not load the camera's driver")
             check((first['lit'], first['dark']) == ('On', 'Off'), f"the screen is {first['lit']}, after 30 seconds {first['dark']}")
@@ -297,6 +326,8 @@ def main():
             if build.web:
                 browser = start(phone, 'test.do=web')
                 check(browser.get('web', '').startswith('page') and browser['web_after'] == '0', browser['text'][-6000:])
+                if build.films:
+                    check(re.fullmatch(r'drwxr-xr-x root -rw-r--r-- root [1-9]\d*', browser['web_films']), f"GStreamer's list: {browser['web_films']}")
                 print(f"Browser: {browser['web']}, {browser['web_programs']} programs, {int(browser['web_memory']) >> 20} MB")
             third = start(phone, 'test.do=erase')
             check(third.get('restart'), 'the phone did not restart for the reset\n' + third['text'][-3000:])
@@ -309,7 +340,7 @@ def main():
                 for path in (phone.log, picture):
                     if path.exists():
                         shutil.copy(path, args.keep)
-        print(f"OPENFLIP_IMAGE_OK early start {first['ms']} ms, {first['ran']} units, memory {first['memory']}KiB, mail {int(first['mail_memory']) >> 10} KiB")
+        print(f"OPENFLIP_IMAGE_OK early start {first['ms']} ms, {first['ran']} units, memory {first['memory']}KiB, mail {int(first['mail_memory']) >> 10} KiB, Spotify {int(first['spotify_memory']) >> 10} KiB")
 
 
 if __name__ == '__main__':

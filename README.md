@@ -4,7 +4,7 @@
 
 OpenFlip is an open-source Linux operating system for the 2019 Nokia 2720 Flip. It replaces KaiOS with a fast native interface, a current kernel and a real browser engine, so a good piece of old hardware can be a good phone again.
 
-![Four OpenFlip screens: the Matrix home screen, the Tools list in One Bit, the Minimal home screen with a missed call and two new messages, and the cover display](docs/images/screens.png)
+![Four OpenFlip screens: the Matrix home screen, the Tools list in One Bit, the Minimal home screen with its signs for a missed call and a message, and the cover display with the newest notice](docs/images/screens.png)
 
 > [!WARNING]
 > OpenFlip is in development and there is no release to install yet. It can't make calls. Don't flash test builds, and keep another phone for anything that matters.
@@ -13,8 +13,8 @@ OpenFlip is an open-source Linux operating system for the 2019 Nokia 2720 Flip. 
 
 - **A phone first.** Calls, texts and alarms are native. They never wait for a web page, and they keep working if the browser crashes.
 - **Useful, not distracting.** Open the flip, do the thing, close it. No feeds, no app store, nothing competing for your attention.
-- **Enough for modern life.** Uber, Maps and other essentials run from their own websites.
-- **Made for keys.** Everything works with the keypad and one hand. No mouse pointer.
+- **Enough for modern life.** Uber, maps, train tickets and other essentials run from their own websites.
+- **Made for keys.** Everything works with the keypad and one hand. A pointer is only there for the rare web page that wants something dragged.
 - **Old hardware, current software.** Two 1.1 GHz cores and 512 MB of memory are plenty when nothing is wasted.
 - **Yours.** Read it, change it, fix it, keep it running.
 

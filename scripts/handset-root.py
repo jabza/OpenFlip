@@ -4,7 +4,7 @@
 usage: python3 scripts/handset-root.py STEP --work DIR [options]
 
   packages    build the system packages with Buildroot
-  programs    build the shell and the services for calls, mail and the device
+  programs    build the shell and the services for calls, mail, Spotify and the device
   root        choose what reaches the phone and pack root.squashfs
   set         everything above, the kernel and the early start, as one release set
 
@@ -41,6 +41,7 @@ USERS = {
     'systemd-timesync': (974, 974, '/', '/bin/false'), 'openflip-phone': (989, 989, '/', '/bin/false'),
     'ofweb': (988, 988, '/run/openflip-web', '/bin/false'), 'ofmedia': (984, 984, '/', '/bin/false'),
     'openflip-find': (985, 985, '/', '/bin/false'), 'openflip-mail': (983, 983, '/', '/bin/false'),
+    'openflip-spotify': (982, 982, '/', '/bin/false'),
     'nobody': (65534, 65534, '/', '/bin/false'),
 }
 GROUPS = {
@@ -177,7 +178,7 @@ def programs(args):
         '-DCONFIG_LV_BUILD_DEMOS=OFF', '-DCONFIG_LV_USE_THORVG_INTERNAL=OFF', stdout=subprocess.DEVNULL)
     run('cmake', '--build', build / 'lvgl-arm', '--target', 'lvgl', f'-j{args.jobs}', stdout=subprocess.DEVNULL)
     env = dict(os.environ, OPENFLIP_NATIVE_BINARY=str(build / 'openflip-shell'))
-    run('make', '-f', 'scripts/native.mk', f'WORK={build}', 'WIFI_SETUP=1', 'COVER_DRIVER=1', f'-j{args.jobs}', 'shell', 'device', 'mail', cwd=ROOT, env=env)
+    run('make', '-f', 'scripts/native.mk', f'WORK={build}', 'WIFI_SETUP=1', 'COVER_DRIVER=1', f'-j{args.jobs}', 'shell', 'device', 'mail', 'spotify', cwd=ROOT, env=env)
     run('bash', ROOT / 'scripts/media-build.sh', args.work, build / 'media', args.packages / 'host/bin/arm-linux-gcc')
     print('OPENFLIP_PROGRAMS_OK', flush=True)
 
@@ -248,6 +249,8 @@ def check(root, test):
                 bad += [f'{name} needs {lib}' for lib in re.findall(r'\(NEEDED\).*?\[([^\]]+)\]', dynamic) if lib not in libraries]
     if b'liblzma.so' not in (root / 'usr/lib/libkmod.so.2').read_bytes():
         bad.append('udev cannot read the packed kernel modules: this libkmod knows no xz')
+    if not list((root / 'usr/lib/modules').glob('*/modules.dep.bin')):
+        bad.append('no kernel module can load: depmod (Debian package kmod) was missing when the kernel was built')
     users = {line.split(':')[0] for line in (root / 'etc/passwd').read_text().splitlines()}
     groups = {line.split(':')[0] for line in (root / 'etc/group').read_text().splitlines()}
     for unit in [*(root / UNITS).rglob('*.service'), *(root / UNITS).rglob('*.conf')]:
@@ -297,18 +300,23 @@ def stage(args, version, build):
     if args.web:
         require((args.web / 'usr/bin/openflip-web-host').is_file(), f'No web host in {args.web}')
         add_browser(args, root)
-    for name in ('openflip-shell', 'openflip-phone', 'openflip-find', 'openflip-device', 'openflip-mail'):
+    for name in ('openflip-shell', 'openflip-phone', 'openflip-find', 'openflip-device', 'openflip-mail', 'openflip-spotify'):
         shutil.copyfile(native / name, root / 'usr/bin' / name)
         (root / 'usr/bin' / name).chmod(0o755)
+    # Spotify's player finds this one alone. No other program takes it for the real one.
+    (root / 'usr/lib/openflip/spotify').mkdir(parents=True)
+    shutil.copyfile(native / 'libpulse.so.0', root / 'usr/lib/openflip/spotify/libpulse.so.0')
+    (root / 'usr/lib/openflip/spotify/libpulse.so.0').chmod(0o755)
     shutil.copyfile(native / 'media/openflip-media', root / 'usr/bin/openflip-media')
     (root / 'usr/bin/openflip-media').chmod(0o755)
     require(b'/dev/openflip-cover\0' in (root / 'usr/bin/openflip-shell').read_bytes(),
             'The shell was built for the lab kernel: no cover screen')
     bus = root / 'usr/share/dbus-1/system.d'
     for policy in (ROOT / 'native/phone/org.openflip.Phone1.conf', ROOT / 'native/device/org.openflip.Device1.conf',
-                   ROOT / 'native/mail/org.openflip.Mail1.conf'):
+                   ROOT / 'native/mail/org.openflip.Mail1.conf', ROOT / 'native/spotify/org.openflip.Spotify1.conf'):
         shutil.copyfile(policy, bus / policy.name)
-    shutil.copyfile(ROOT / 'native/mail/org.openflip.Mail1.service', bus.parent / 'system-services/org.openflip.Mail1.service')
+    for starts in (ROOT / 'native/mail/org.openflip.Mail1.service', ROOT / 'native/spotify/org.openflip.Spotify1.service'):
+        shutil.copyfile(starts, bus.parent / 'system-services' / starts.name)
     shutil.copyfile(ROOT / 'board/armv7/overlay/etc/machine-info', root / 'etc/machine-info')
     runpy.run_path(str(ROOT / 'scripts/stage-update.py'))['stage'](args.packages, root, args.keyring)
     write(root / 'etc/fstab', '# The early start mounts the system and /var. See docs/boot.md.\n')
@@ -377,8 +385,9 @@ def pack(args, root):
     image = args.out / f'{root.name}.squashfs'
     image.unlink(missing_ok=True)
     env = {name: value for name, value in os.environ.items() if name != 'SOURCE_DATE_EPOCH'}
-    run('mksquashfs', root, image, '-noappend', '-no-progress', '-quiet', '-all-root', '-no-xattrs', '-comp', 'zstd',
-        '-Xcompression-level', '19', '-b', '128K', '-mkfs-time', epoch(), '-all-time', epoch(), env=env, stdout=subprocess.DEVNULL)
+    # zstd would save 22 MB, but the phone unpacks it at a fifth of the speed (docs/speed.md).
+    run('mksquashfs', root, image, '-noappend', '-no-progress', '-quiet', '-all-root', '-no-xattrs', '-comp', 'lz4', '-Xhc',
+        '-b', '128K', '-mkfs-time', epoch(), '-all-time', epoch(), env=env, stdout=subprocess.DEVNULL)
     size = image.stat().st_size
     require(size % 4096 == 0, 'mksquashfs did not pad the image')
     # The hash tree of a release takes about one percent more.

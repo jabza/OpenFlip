@@ -5,18 +5,21 @@
 #include "words.h"
 #include "device/fake.h"
 #include "find/fake.h"
+#include "guide.h"
 #include "hardware.h"
 #include "home.h"
 #include "hue/hue.h"
 #include "lang.h"
 #include "lock.h"
 #include "mail/mail.h"
-#include "media.h"
+#include "media/play.h"
 #include "networks.h"
+#include "notices.h"
 #include "os.h"
 #include "phone/fake.h"
 #include "platform.h"
 #include "settings.h"
+#include "spotify/spotify.h"
 #include "tools/places.h"
 #include "update/fake.h"
 #include "web/app.h"
@@ -65,6 +68,10 @@ static void watch(const char *text, bool cut) { fprintf(texts, "%c%s%c", cut ? '
 
 unsigned frame(const struct phone *s, const char *name, int64_t now)
 {
+    if (os_rains(s)) { // Once it has rained on this display, the time is there at once
+        os_draw(s, now);
+        os_rain_start(now);
+    }
     const char *language = getenv("OPENFLIP_LANGUAGE");
     if (language) {
         if (!texts) CHECK((texts = fopen("texts", "w")));
@@ -77,6 +84,12 @@ unsigned frame(const struct phone *s, const char *name, int64_t now)
     os_draw(s, now);
     setting_set(SET_large_text, large);
     unsigned drawn = hash(s, name);
+    // The left softkey says Back where it has nothing else to do, if there is something to go back to.
+    const char *left = ui_left();
+    if (left && !*left && !s->call && !s->popup && s->app[0] != &guide_app && s->app[0] != &web_app) {
+        fprintf(stderr, "%s has a free left softkey\n", name);
+        CHECK(false);
+    }
     if (language) {
         fflush(texts);
         ui_watch = NULL;
@@ -91,7 +104,7 @@ void press(struct phone *s, const char *keys, int64_t now)
         enum handset_key key = *keys == 'u' ? HS_UP : *keys == 'd' ? HS_DOWN : *keys == 'l' ? HS_LEFT :
             *keys == 'r' ? HS_RIGHT : *keys == 'o' ? HS_OK : *keys == 'b' ? HS_BACK : *keys == 'e' ? HS_END :
             *keys == '<' ? HS_LEFT_SOFT : *keys == '>' ? HS_RIGHT_SOFT : *keys == 'c' ? HS_CALL :
-            *keys == '*' ? HS_STAR : *keys == '#' ? HS_HASH : HS_DIGIT_0 + *keys - '0';
+            *keys == 'n' ? HS_MESSAGES : *keys == '*' ? HS_STAR : *keys == '#' ? HS_HASH : HS_DIGIT_0 + *keys - '0';
         fake_device_tick(now);
         bool taken = os_key(s, key, now);
         if (!taken) fprintf(stderr, "Key %d of \"%s\" does nothing in %s\n", (int)(keys - all) + 1, all, s->app[0] ? s->app[0]->name : "-");
@@ -108,11 +121,30 @@ int64_t wait_ms(struct phone *s, int64_t now, int ms)
         phone_update(now);
         hue_update(now);
         media_update(now, s->closed);
+        play_update(now, s->closed);
         mail_update(now);
+        spotify_update(now);
         fake_device_tick(now);
         os_tick(s, now);
     }
     return now;
+}
+// As the keypad does it: once more after a quarter of a second, then thirty times a second
+int64_t hold_ms(struct phone *s, enum handset_key arrow, int ms, int64_t now)
+{
+    int64_t until = now + ms;
+    now = wait_ms(s, now, 1);
+    ++os_press;
+    os_key(s, arrow, now);
+    now = wait_ms(s, now, 250);
+    for (; now < until; now = wait_ms(s, now, 33)) {
+        os_next(s, now);
+        os_again = true;
+        os_key(s, arrow, now);
+        os_again = false;
+    }
+    os_next(s, now);
+    return wait_ms(s, now, 400);
 }
 
 bool ring(struct phone *s, const char *number, int64_t now)
@@ -176,6 +208,27 @@ static void home_dates(void)
     ui_theme((enum ui_theme_id)theme, setting(SET_large_text));
 }
 
+// Who owns a site is at the end of its name, so that's what stays of a long one.
+static char headed[64];
+static void keep_title(const char *text, bool cut) { snprintf(headed, sizeof headed, "%s%s", cut ? "!" : "", text); }
+static void site_titles(void)
+{
+    static const char *const sites[] = { "paypal.com", "paypal.com.something.example" };
+    int theme = setting(SET_theme);
+    for (int i = 0; i < UI_THEMES * 4; ++i) {
+        ui_theme((enum ui_theme_id)(i / 4), i & 1);
+        ui_begin(false, "Browser");
+        ui_watch = keep_title;
+        ui_title_site(sites[i >> 1 & 1]);
+        ui_watch = NULL;
+        ui_end();
+        bool caps = strstr(headed, "COM") || strstr(headed, "EXAMPLE");
+        if (!(i & 2)) CHECK(!strcmp(headed, caps ? "PAYPAL.COM" : "paypal.com"));
+        else CHECK(!strncmp(headed, "...", 3) && headed[3] != '.' && !strcmp(headed + strlen(headed) - 8, caps ? ".EXAMPLE" : ".example"));
+    }
+    ui_theme((enum ui_theme_id)theme, setting(SET_large_text));
+}
+
 // The lit pixels of a number on Home, from 0 for the first one
 static int number_lit(int n)
 {
@@ -193,31 +246,46 @@ static void home(void)
     CHECK(os_rains(&s) && still != rain);
     ui_status.missed = 1;
     ui_status.unread = 2;
-    CHECK(frame(&s, "home-waiting", 3442) != rain);
-    // The moving streams must never run over the line of alerts.
-    static uint16_t line[ALERTS_H * UI_W];
-    const uint16_t *at = ui_frame() + (UI_BOTTOM - ALERTS_H) * UI_W;
+    CHECK(frame(&s, "home-waiting", 3442) != rain); // Signs in the status bar
+    // The moving streams must never run over the line of what goes on.
+    live_show(&(struct live_notice){ .tool = "uber", .title = "Driver coming", .text = "AB12 CDE" }, false);
+    frame(&s, "home-live", 3442);
+    static uint16_t line[LIVE_H * UI_W];
+    const uint16_t *at = ui_frame() + (UI_BOTTOM - LIVE_H) * UI_W;
     memcpy(line, at, sizeof line);
     for (int i = 1; i < 60; ++i) os_rain(&s, 3442 + i*OS_RAIN_MS);
     CHECK(!memcmp(line, at, sizeof line));
+    live_end("uber");
     s.closed = true;
-    unsigned cover = frame(&s, "cover-waiting", 3442);
     ui_status.missed = ui_status.unread = 0;
-    CHECK(frame(&s, "cover-home", 3442) != cover);
+    frame(&s, "cover-home", 3442);
     s.closed = false;
-    // The last number drops off just before the minute changes, and the rain writes the next one.
-    const int64_t offset = fake_wall_offset, minute = 60000, at_once = minute - 4*OS_RAIN_MS;
+    // When the phone opens the clock begins dark, and the rain writes the time. The last number drops off just before the minute
+    // changes, and the rain writes the next one.
+    const int64_t offset = fake_wall_offset, minute = 120000, at_once = minute - 4*OS_RAIN_MS;
     fake_wall_offset = 1798842600000;
-    os_rain_start(minute - 4000);
-    os_draw(&s, minute - 4000);
+    int64_t at_first = minute - 6000;
+    s.closed = true;
+    os_draw(&s, at_first);
+    s.closed = false;
+    os_draw(&s, at_first);
+    for (int i = 0; i < 4; ++i) CHECK(!number_lit(i));
+    for (; at_first < minute - 3000; at_first += OS_RAIN_MS) os_rain(&s, at_first);
+    for (int i = 0; i < 4; ++i) CHECK(number_lit(i) > 150);
     int there = number_lit(3);
-    for (int64_t now = minute - 4000; now < at_once; now += OS_RAIN_MS) os_rain(&s, now);
-    CHECK(there > 150 && number_lit(3) < there/4 && number_lit(0) > 100);
+    for (int64_t now = at_first; now < at_once; now += OS_RAIN_MS) os_rain(&s, now);
+    CHECK(number_lit(3) < there/4 && number_lit(0) > 100);
     os_draw(&s, minute);
     for (int64_t now = minute; now < minute + 2000; now += OS_RAIN_MS) os_rain(&s, now);
     CHECK(number_lit(3) > 150);
+    os_rain_start(minute + 300000); // Back from a tool it is there at once
+    os_draw(&s, minute + 300000);
+    for (int i = 0; i < 4; ++i) CHECK(number_lit(i) > 150);
     fake_wall_offset = offset;
-    if (!getenv("OPENFLIP_LANGUAGE")) home_dates();
+    if (!getenv("OPENFLIP_LANGUAGE")) {
+        home_dates();
+        site_titles();
+    }
     setting_set(SET_rain, 0);
     CHECK(!os_rains(&s) && frame(&s, "home-still", 3442) != rain);
     setting_set(SET_rain, 1);
@@ -230,10 +298,13 @@ static void home(void)
     s.closed = false;
     CHECK(tool_find("torch") < 0); // So it needs no tool
 
-    // The envelope opens Messages from Home and Tools. In a tool it would lose what isn't saved.
-    CHECK(os_key(&s, HS_MESSAGES, 8100) && s.page == APP && !os_key(&s, HS_MESSAGES, 8200));
+    // The envelope opens Notices from Home and Tools. In a tool it would lose what isn't saved.
+    CHECK(os_key(&s, HS_MESSAGES, 8100) && s.app[0] == &notices_app && !os_key(&s, HS_MESSAGES, 8200));
     CHECK(os_key(&s, HS_END, 8700) && s.page == HOME && os_key(&s, HS_OK, 8800) && s.page == TOOLS);
-    CHECK(os_key(&s, HS_MESSAGES, 8900) && s.page == APP && os_key(&s, HS_END, 9400) && s.page == HOME);
+    CHECK(os_key(&s, HS_MESSAGES, 8900) && s.app[0] == &notices_app && os_key(&s, HS_END, 9400) && s.page == HOME);
+
+    // The right softkey is for the camera while no music plays.
+    CHECK(os_key(&s, HS_RIGHT_SOFT, 9500) && s.page == CAMERA && os_key(&s, HS_BACK, 9600) && s.page == HOME);
 
     // Every shortcut, and back to Home.
     press(&s, "o", 0);
@@ -265,18 +336,26 @@ static void home(void)
 static void launcher(void)
 {
     struct phone s = { .page = HOME };
-    int count = tool_count();
+    int count = tool_count(), listed[TOOLS_MAX];
     CHECK(count > 6 && !tool_at(count) && !tool_at(-1) && tool_find("clock") >= 0 && tool_find("notes") < 0);
+    // By name, in each language
+    CHECK(tools_listed(listed) == count && listed[0] == tool_find("browser") && listed[count-1] == tool_find("youtube"));
+    lang_use(2); // Spanish, where Settings is Ajustes and the camera, Cámara, comes before Contactos
+    int at[TOOLS_MAX];
+    tools_listed(listed);
+    for (int i = 0; i < count; ++i) at[listed[i]] = i;
+    CHECK(listed[0] == tool_find("settings") && at[tool_find("camera")] < at[tool_find("contacts")]);
+    lang_use(setting(SET_language));
+    tools_listed(listed);
     press(&s, "o", 0);
-    CHECK(s.selection == 0);
     unsigned first = frame(&s, "tools", 0);
     press(&s, "d", 0);
-    CHECK(s.selection == 1 && frame(&s, "tools-2", 0) != first);
+    CHECK(s.selection == listed[1]);
+    frame(&s, "tools-2", 0);
     press(&s, "uu", 0);
-    CHECK(s.selection == count - 1);
-    frame(&s, "tools-end", 0);
+    CHECK(s.selection == listed[count-1] && frame(&s, "tools-end", 0) != first);
     press(&s, "dl", 0);
-    CHECK(s.page == HOME && s.selection == 0);
+    CHECK(s.page == HOME && s.selection == listed[0]);
     press(&s, "o", 0);
     CHECK(frame(&s, "tools", 0) == first);
     press(&s, "b", 0);
@@ -284,7 +363,7 @@ static void launcher(void)
     // A tool keeps running behind the lid and a call, and returns unchanged.
     s.page = TOOLS;
     s.selection = tool_find("clock");
-    press(&s, "oo", 0);
+    press(&s, "odo", 0);
     CHECK(s.page == APP && s.app[0] == &timer_app);
     CHECK(os_key(&s, HS_OK, 1000) && os_next(&s, 1000) == 2000);
     CHECK(os_key(&s, HS_CLOSED, 1200) && s.closed && !os_key(&s, HS_OK, 1300));
@@ -303,7 +382,7 @@ static void launcher(void)
     CHECK(frame(&s, "restored", 6800) == paused);
     press(&s, ">", 7000);
     CHECK(frame(&s, "timer-reset", 7100) != paused);
-    press(&s, "<<", 7200);
+    press(&s, "<b", 7200);
     CHECK(s.page == TOOLS && !s.app[0]);
     press(&s, "b", 7300);
     CHECK(s.page == HOME);
@@ -313,30 +392,32 @@ static void launcher(void)
 static void own_tools(void)
 {
     struct phone s = { .page = HOME };
-    int all = tool_count(), listed[TOOLS_MAX], gone = tool_find("contacts");
+    int all = tool_count(), listed[TOOLS_MAX], gone = tool_find("calculator");
     CHECK(tools_listed(listed) == all);
     press(&s, "udddodo", 0);
     frame(&s, "settings-tools", 0);
     CHECK(!tool_listed(gone) && tools_listed(listed) == all - 1);
     press(&s, "eo", 1000);
     frame(&s, "tools-fewer", 1000);
-    press(&s, "dddo", 1000);
+    press(&s, "do", 1000);
     CHECK(s.app[0] == &calendar_app);
     // It still opens when something asks for it. From Home, Tools starts at the top.
     CHECK(os_open(&s, gone, 2000) && s.selection == gone);
     press(&s, "eo", 2000);
-    CHECK(s.page == TOOLS && !s.selection);
+    CHECK(s.page == TOOLS && s.selection < 0);
     // A digit goes to the next name with one of its letters.
     press(&s, "eo", 3000);
     press(&s, "6", 3000);
-    CHECK(s.selection == tool_find("messages"));
+    CHECK(s.selection == tool_find("mail"));
     press(&s, "6", 3000);
     CHECK(s.selection == tool_find("maps"));
+    press(&s, "66", 3000); // Messages, and around
+    CHECK(s.selection == tool_find("mail"));
     CHECK(!os_key(&s, HS_DIGIT_0, 3000));
     char saved[TOOLS_MAX][16];
-    CHECK(store_load("tools", saved, sizeof saved) == (int)sizeof saved && !strcmp(saved[0], "contacts"));
+    CHECK(store_load("tools", saved, sizeof saved) == (int)sizeof saved && !strcmp(saved[0], "calculator"));
     for (int i = 0; i < all; ++i) tool_list(i, false);
-    CHECK(tools_listed(listed) == 3 && listed[2] == tool_find("settings"));
+    CHECK(tools_listed(listed) == 3 && listed[0] == tool_find("messages") && listed[2] == tool_find("settings"));
     for (int i = 0; i < all; ++i) tool_list(i, true);
     CHECK(tools_listed(listed) == all);
     press(&s, "e", 4000);
@@ -370,6 +451,21 @@ static void web(void)
     press(&s, "o", 0);
     CHECK(web_intent(&s).shown);
     frame(&s, "web-opening", 0);
+    CHECK(web_app_message("qp", 2, 0));
+    frame(&s, "web-location", 0);   // a site asks where the phone is
+    press(&s, "b", 0);
+    static const char file[] = "qd412000 application/pdf\nBoarding pass\nhttps://www.example.org/", part[] = "g180 412";
+    CHECK(web_app_message(file, sizeof file - 1, 0));
+    frame(&s, "web-file-question", 0);
+    press(&s, "o", 0);
+    CHECK(web_app_message(part, sizeof part - 1, 0) && web_intent(&s).stays);
+    frame(&s, "web-file", 0);
+    CHECK(web_app_message("g-1", 3, 0) && !web_intent(&s).stays);
+    frame(&s, "web-file-full", 0);
+    CHECK(web_app_message("g-2", 3, 0));
+    frame(&s, "web-file-failed", 0);
+    press(&s, "b5o", 0);            // It was the page itself, so that is gone. Opened again:
+    CHECK(web_intent(&s).shown);
     s.closed = true;
     CHECK(web_intent(&s).open && !web_intent(&s).shown);
     s.closed = false;
@@ -562,7 +658,7 @@ static void lock(void)
     CHECK(!lock_set("123") && !lock_enabled() && lock_set("2468") && lock_enabled());
     s.page = TOOLS;
     s.selection = tool_find("clock");
-    press(&s, "oo", 0);
+    press(&s, "odo", 0);
     CHECK(os_key(&s, HS_CLOSED, 100) && !s.locked && os_key(&s, HS_OPENED, 200) && s.locked);
     frame(&s, "lock", 200);
     press(&s, "13", 300);
@@ -1176,7 +1272,7 @@ static void monkey(int steps)
         os_power = OS_STAY_ON;
         now += dice * 3;
         if (os_next(&s, now) <= now || i % 4 == 0) os_draw(&s, now);
-        CHECK(s.selection >= 0 && s.selection < tool_count());
+        CHECK(s.selection >= -1 && s.selection < tool_count());
         if (s.locked) lock_clear(), s.locked = false;
     }
     CHECK(lv_mem_test() == LV_RESULT_OK);
@@ -1188,7 +1284,7 @@ static void monkey(int steps)
 static void themes(void)
 {
     static const char *const names[] = { "home", "one-bit", "minimal" };
-    struct phone s = { .page = HOME };
+    struct phone s = { .page = HOME, .selection = tool_find("calendar") };
     unsigned before = 0;
     for (int i = 0; i < UI_THEMES; ++i) {
         char name[32];
@@ -1231,14 +1327,18 @@ void os_test(bool frames)
     wake_test();
     alarms_test();
     timer_test();
+    clock_test();
     calculator_test();
     calendar_test();
     calls_test();
     messages_test();
     hue_test();
     mail_test();
+    spotify_test();
     if (media_test) media_test();
     cellular_test();
+    trains_test();
+    if (track_test && media_test) track_test();
     zone_hint_test();
     words_test();
     predict();

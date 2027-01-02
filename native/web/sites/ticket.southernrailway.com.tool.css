@@ -1,0 +1,2 @@
+/* The phone asks for the journey and the return itself, and its account is made on the account's own page. */
+.journey-header__info__amend, .service-list__add-return, .payment-registration-form, .delivery-container a[href="/search"] { display: none !important; }

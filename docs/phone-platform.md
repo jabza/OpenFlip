@@ -24,11 +24,12 @@ and the files have mode 0600. They aren't encrypted.
 | `notices` | Notices that weren't cleared |
 | `words` | Words that the owner chose or spelled, the last one first. 400 at most, and none from a password field |
 
-`Pictures` and `Documents` in the same place hold [what was saved there](media.md#where-the-files-are).
+`Pictures`, `Videos`, `Music` and `Documents` in the same place hold [what was saved there](media.md#where-the-files-are).
 
 Other Tools add files of their own with `store_save()`. Contacts, texts and the
 call log are in the [phone service's file](phone-service.md#records), mails and the events of other
-calendars in the [mail service's](mail.md#how-it-works), and web apps keep theirs
+calendars in the [mail service's](mail.md#how-it-works), what [Spotify](spotify.md#how-it-works) needs in
+`/var/lib/openflip-spotify`, and web apps keep theirs
 in `/var/lib/openflip-web`.
 
 A file is written under another name, synced and then renamed. So after a crash
@@ -65,6 +66,10 @@ It isn't used if it isn't between 2026 and 2100, or came more than 12 hours ago.
 If the shell started again in between, that can be 24.
 If the kernel says that the clock is synchronised, as timesyncd does over Wi-Fi,
 that one is better and stays.
+
+**Set clock**, which Clock opens too, turns Automatic off. Then the shell tells
+`openflip-device`, and neither the operator's time nor timesyncd changes the clock
+until Automatic is on again. See [Connections](connectivity.md#time).
 
 The shell runs as root and keeps one capability, `CAP_SYS_TIME`. It doesn't write
 the battery-backed clock. A time sample over USB only changes what's displayed,

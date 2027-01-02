@@ -27,7 +27,7 @@ const page = '<!DOCTYPE html><meta charset=utf-8><body><section><yt-video-metada
 
 (async () => {
   const browser = await chromium.launch();
-  const tab = await browser.newPage();
+  const tab = await browser.newPage({ reducedMotion: 'reduce' });
   await tab.addInitScript(file('m.youtube.com.js'));
   const open = signed => tab.route('https://tube.test/**', route => route.fulfill({ contentType: 'text/html', body: page +
     `<script>window.ytcfg = { get: name => name === 'LOGGED_IN' ? ${signed} : undefined }</script>` })).then(() => tab.goto('https://tube.test/'));

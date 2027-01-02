@@ -110,7 +110,7 @@ static void reminders(void)
     alert_stop();
 
     // OK on the notice opens the day with the event selected.
-    press(&s, ">", now);
+    press(&s, "n", now);
     frame(&s, "notices-reminders", now);
     press(&s, "do", now);
     CHECK(s.app[0] == &calendar_app && notice_count() == posted + 1);
@@ -265,7 +265,9 @@ static void screens(void)
     frame(&s, "calendar-six-weeks", now);
     press(&s, "<", now += 5000);
     frame(&s, "calendar-today", now);
-    CHECK(!os_key(&s, HS_LEFT_SOFT, now)); // Twice doesn't leave.
+    // Twice doesn't leave. Later it is Back.
+    CHECK(!os_key(&s, HS_LEFT_SOFT, now) && s.page == APP && os_key(&s, HS_LEFT_SOFT, now += 1000) && s.page != APP);
+    os_open(&s, tool_find("calendar"), now += 1000);
     press(&s, "r", now += 5000);
     frame(&s, "calendar-february", now);
     for (int i = 0; i < 1300; ++i) os_key(&s, i < 900 ? HS_HASH : HS_DOWN, now);

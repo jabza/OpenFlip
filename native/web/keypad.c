@@ -25,45 +25,40 @@ void web_keypad_tab(WPEView *view, bool back, uint32_t now)
     if (active(view)) stroke(view, now, KEY_TAB, WPE_KEY_Tab, back);
 }
 
+void web_keypad_point(WPEView *view, char what, double x, double y, uint32_t now)
+{
+    static double before[2];
+    static bool held;
+    if (!active(view)) return;
+    if (what == 'p' || what == 'r') held = what == 'p';
+    WPEModifiers modifiers = held ? WPE_MODIFIER_POINTER_BUTTON1 : 0;
+    WPEEvent *event = what == 'm'
+        ? wpe_event_pointer_move_new(WPE_EVENT_POINTER_MOVE, view, WPE_INPUT_SOURCE_MOUSE, now, modifiers, x, y, x - before[0], y - before[1])
+        : what == 'l' ? wpe_event_pointer_move_new(WPE_EVENT_POINTER_LEAVE, view, WPE_INPUT_SOURCE_MOUSE, now, 0, -1, -1, 0, 0)
+        : wpe_event_pointer_button_new(held ? WPE_EVENT_POINTER_DOWN : WPE_EVENT_POINTER_UP, view, WPE_INPUT_SOURCE_MOUSE, now, modifiers,
+                                       WPE_BUTTON_PRIMARY, x, y, held);
+    before[0] = x;
+    before[1] = y;
+    wpe_view_event(view, event);
+    wpe_event_unref(event);
+}
+
 void web_keypad_tap(WPEView *view, double x, double y, uint32_t now)
 {
-    if (!active(view)) return;
-    WPEEvent *events[] = {
-        wpe_event_pointer_move_new(WPE_EVENT_POINTER_MOVE, view, WPE_INPUT_SOURCE_MOUSE, now, 0, x, y, 0, 0),
-        wpe_event_pointer_button_new(WPE_EVENT_POINTER_DOWN, view, WPE_INPUT_SOURCE_MOUSE, now,
-            WPE_MODIFIER_POINTER_BUTTON1, WPE_BUTTON_PRIMARY, x, y, 1),
-        wpe_event_pointer_button_new(WPE_EVENT_POINTER_UP, view, WPE_INPUT_SOURCE_MOUSE, now, 0,
-            WPE_BUTTON_PRIMARY, x, y, 0),
-        // Nothing stays hovered, as after a finger.
-        wpe_event_pointer_move_new(WPE_EVENT_POINTER_LEAVE, view, WPE_INPUT_SOURCE_MOUSE, now, 0, -1, -1, 0, 0)
-    };
-    for (unsigned i = 0; i < G_N_ELEMENTS(events); ++i) {
-        wpe_view_event(view, events[i]);
-        wpe_event_unref(events[i]);
-    }
+    // Nothing stays hovered, as after a finger.
+    for (const char *step = "mprl"; *step; ++step) web_keypad_point(view, *step, x, y, now);
 }
 
 bool web_keypad_drag(WPEView *view, double x, double y, double dx, double dy, int step, uint32_t now)
 {
-    // Resting before it lifts keeps a map from gliding on.
-    enum { MOVES = 5, REST = 3 };
+    // All the way at once, as the shell moves the picture itself. Resting before it lifts keeps a map from gliding on.
+    enum { MOVE = 1, REST = 3 };
     if (!active(view)) return false;
-    bool down = !step, up = step > MOVES + REST;
-    double part = MIN(step, MOVES) / (double)MOVES, before = MIN(MAX(step - 1, 0), MOVES) / (double)MOVES;
-    x += dx * part;
-    y += dy * part;
-    WPEEvent *event = down || up
-        ? wpe_event_pointer_button_new(up ? WPE_EVENT_POINTER_UP : WPE_EVENT_POINTER_DOWN, view, WPE_INPUT_SOURCE_MOUSE, now,
-                                       up ? 0 : WPE_MODIFIER_POINTER_BUTTON1, WPE_BUTTON_PRIMARY, x, y, down)
-        : wpe_event_pointer_move_new(WPE_EVENT_POINTER_MOVE, view, WPE_INPUT_SOURCE_MOUSE, now, WPE_MODIFIER_POINTER_BUTTON1,
-                                     x, y, dx * (part - before), dy * (part - before));
-    wpe_view_event(view, event);
-    wpe_event_unref(event);
-    if (!up) return true;
-    event = wpe_event_pointer_move_new(WPE_EVENT_POINTER_LEAVE, view, WPE_INPUT_SOURCE_MOUSE, now, 0, -1, -1, 0, 0);
-    wpe_view_event(view, event);
-    wpe_event_unref(event);
-    return false;
+    bool up = step > MOVE + REST;
+    if (step) x += dx, y += dy;
+    web_keypad_point(view, !step ? 'p' : up ? 'r' : 'm', x, y, now);
+    if (up) web_keypad_point(view, 'l', x, y, now);
+    return !up;
 }
 
 static void wheel(WPEView *view, uint32_t now, double x, double y, int dx, int dy)

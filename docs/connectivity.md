@@ -20,7 +20,8 @@ The **first start since the phone was switched on takes up to half a minute**, b
 * Saved networks are in `/var/lib/openflip/wifi/networks.conf`, readable by root only. A new network is saved only after it accepted the password.
 * Some routers say nothing to a wrong WPA3 password. Where there is WPA3 alone, the phone then reports a failure after 30 seconds and not a wrong password.
 * A wrong password, a network that gives no address (20 seconds) and any other failure (30 seconds) are told apart.
-* The phone looks for saved networks less and less often, and not at all while the screen is dark. The radio sleeps between beacons. In standby the connection ends and comes back after waking.
+* The phone looks for saved networks less and less often, and not at all while the screen is dark. The radio sleeps between beacons.
+* **Asleep, the phone stays joined**, so that a message can wake it. `radio.sh wifi-prepare` asks for that with `iw phy … wowlan enable any`, because Linux otherwise leaves the network at each sleep and comes back after it. The radio answers who asks for the phone's address by itself and throws other broadcasts away. Each packet for the phone itself wakes it. [Kernel patch 0404](../board/nokia-beatles/handset/patches/0404-wcn36xx-stay-joined-while-the-host-sleeps.patch) mends what stood in the way. If the radio refuses, the phone leaves the network as before. On the phone it stayed joined through every sleep. It slept for 60 of 75 seconds with nothing sent to it, and for 48 with a ping every 30 seconds, each answered within a quarter of a second.
 * Channels follow the world-wide setting (00) and the country that access points announce. On channels 12 and 13 the phone only listens until it has heard an access point there.
 * Names may hold any bytes. Control characters and bytes that are not UTF-8 are shown as `?`.
 
@@ -55,6 +56,7 @@ There `CTRL-EVENT-AUTH-REJECT … auth_type=3` is SAE, and `CTRL-EVENT-ASSOC-REJ
 
 * `openflip-modem.service` starts the modem's processor at boot, because all sound needs it, **with the transmitter off**. The switch `cellular` starts and stops ModemManager. Off and flight mode stop it, and its stop step turns the transmitter off. The processor keeps running. A modem that doesn't start neither fails nor delays the boot. `openflip.modem=0` on the kernel command line leaves it off, and then there is no sound.
 * `openflip-phone` owns the rest: it enables the modem, registers, and keeps the switches for mobile data and roaming and the access point. The device service never connects.
+* Only `openflip-phone` turns the mobile network on and off. It keeps the owner's choice and turns back what `openflip-device set radio cellular` says. In Settings it goes with flight mode. On the command line: `busctl call org.openflip.Phone1 /org/openflip/Phone1 org.openflip.Phone1 Radio b true`, or `false`.
 * Whenever ModemManager has a connected bearer, `openflip-device` writes its address, name servers and packet size into `/run/systemd/network/50-openflip-mobile.network` and systemd-networkd applies it. The file goes away with the connection. Only the first bearer counts, so a second one for MMS isn't used for the internet. If the MMS bearer is the only one, it is.
 * Wi-Fi has metric 600 and mobile data 2000, so Wi-Fi goes first whenever it is there.
 * `cellular` says `starting` until the modem is there, then `on`, and `online` once it is registered or connected.
@@ -124,6 +126,8 @@ A program switches it on with `Location(true)` and reads `Position()`. It ends w
 ## Time
 
 systemd-timesyncd sets the clock once there is a network, and asks again after ten seconds if the first question fails. Until then the operator's time (NITZ) is used. The phone's own counter cannot be set, so `openflip-device` keeps the difference between counter and time and applies it at the next start. The time zone that an operator sends is not applied.
+
+With Automatic off, `SetTime` makes the owner's time stay. The service then ignores the operator's time, stops timesyncd and leaves the file `/var/lib/openflip/device/clock-by-hand`. While that is there, systemd doesn't start timesyncd with a network. An answer that timesyncd got just before it stopped is put right again. Turning Automatic on deletes the file, and starts timesyncd if Wi-Fi or the mobile network is on. Tested on a PC against a made-up systemd and ModemManager, not on the phone.
 
 ## Packages
 

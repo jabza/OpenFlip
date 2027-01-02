@@ -39,7 +39,7 @@ def quoted(text):
 def sources():
     for path in sorted(NATIVE.rglob("*.c")) + sorted(NATIVE.rglob("*.h")):
         name = path.relative_to(NATIVE).as_posix()
-        if not re.search(r"-test\.|fake|test\.h|^lang|^(ui|probe|device|phone|hue)/|words-en", name):
+        if not re.search(r"-test\.|fake|test\.h|^lang|^(ui|probe|device|phone|hue)/|^web/(tool-host|download)\.|words-en", name):
             yield name, path.read_text(encoding="utf-8")
 
 
@@ -98,7 +98,9 @@ def write_po(head, entries, found):
     out = [f'msgid ""\nmsgstr {quoted(head)}\n'.replace("\\n", '\\n"\n"').replace('\n""\n', "\n")]
     for key in sorted(found, key=lambda k: (k.lower(), k)):
         text, _, context = key.partition("|")
-        out.append("#: " + " ".join(sorted(found[key])) + "\n" + (f"msgctxt {quoted(context)}\n" if context else "") +
+        # A long list changes with every new screen, and then no two branches merge.
+        places = " ".join(sorted(found[key])) if len(found[key]) < 6 else "many"
+        out.append(f"#: {places}\n" + (f"msgctxt {quoted(context)}\n" if context else "") +
                    f"msgid {quoted(text)}\nmsgstr {quoted(entries.get(key, ''))}\n")
     return "\n".join(out)
 
@@ -119,8 +121,9 @@ def problems(code, entries, found):
 def table(found, languages):
     keys = sorted(found, key=lambda k: k.encode())
     out = ["// Made by scripts/lang.py from lang/*.po. Don't edit.", '#include "lang-words.h"', "",
-           f"const int lang_words = {len(keys)};", "const char *const lang_keys[] = {"]
-    out += [f"    {quoted(k)}," for k in keys] + ["};"]
+           "const char *const lang_keys[] = {"]
+    # No number here: two branches that each add a text would always meet in it.
+    out += [f"    {quoted(k)}," for k in keys] + ["};", "const int lang_words = (int)(sizeof lang_keys / sizeof *lang_keys);"]
     for code, head, entries in languages:
         out.append(f"static const char *const {code}[] = {{")
         out += [f"    {quoted(entries[k]) if entries.get(k) else 'NULL'}," for k in keys] + ["};"]

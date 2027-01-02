@@ -7,13 +7,16 @@
 // highlight until it is closed.
 (() => {
     "use strict";
-    const MARK = "data-keypad", FAR = 0.3, STEP = 0.6, READ = 0.85, TEXT = 200;
+    const MARK = "data-keypad", FAR = 0.3, STEP = 0.6, READ = 0.85, PAN = 0.4, TEXT = 200;
     const NAMED = "a[href],area[href],button,input:not([type=hidden]),select,textarea,summary,label,iframe,video," +
         "[contenteditable=''],[contenteditable=true],[onclick],[data-openflip-code]," +
         ["button", "link", "tab", "option", "checkbox", "radio", "switch", "slider", "combobox", "textbox",
             "searchbox", "menuitem", "menuitemcheckbox", "menuitemradio", "treeitem", "gridcell"].map(r => `[role=${r}]`).join();
     const CONTROLS = NAMED + ",[tabindex]";
-    let current = null, marked = null, last = null, name = "", area = null, inside = false, tapped = null;
+    // A check that somebody is there, by DataDome, which PayPal has too: a slider, in a frame that no script of ours gets
+    // into. The owner drags it, with the keys.
+    const SLIDER = /^https:\/\/[^/]+\/captcha\/\?(.*&)?initialCid=/;
+    let current = null, marked = null, last = null, name = "", area = null, inside = false, entered = false, tapped = null;
 
     const parent = e => e.assignedSlot || e.parentElement || e.getRootNode().host || null;
     const holds = (a, b) => { for (; b; b = parent(b)) if (a === b) return true; return false; };
@@ -36,6 +39,17 @@
         return best && best.width >= 4 && best.height >= 4 ? best : null;
     }
 
+    // True if e has been scrolled out of a box that is inside of outer, so that it can't be seen at this point.
+    function cut(e, outer, x, y) {
+        for (const p of up(parent(e))) {
+            if (p === outer) return false;
+            if (getComputedStyle(p).overflow === "visible") continue;
+            const r = p.getBoundingClientRect();
+            if (x < r.left || x > r.right || y < r.top || y > r.bottom) return true;
+        }
+        return false;
+    }
+
     // A point where a tap reaches e, or null if something else is on top of it.
     function point(e, r = box(e)) {
         if (!r) return null;
@@ -50,12 +64,20 @@
             if (holds(e, hit) || hit.control === e || e.control && hit === e.control) return { x, y };
             // The row around it takes the tap, as with a fade drawn over a strip
             // of tabs. Nothing covers it, but it needs a click of its own.
-            if (holds(hit, e)) near = { x, y, click: true };
+            if (holds(hit, e) && !cut(e, hit, x, y)) near = { x, y, click: true };
         }
         return near;
     }
 
     const whole = (e, r = box(e)) => r.top >= 0 && r.bottom <= innerHeight && !!point(e, r);
+
+    // Enough of it that the eye finds the highlight
+    function seen(e) {
+        const r = box(e);
+        return !!r && Math.min(r.bottom, innerHeight) - Math.max(r.top, 0) >= Math.min(r.height * 0.6, innerHeight / 3) && !!point(e, r);
+    }
+
+    const now = () => performance.now();
 
     // Brings e into view from behind the edges or under a bar that stays put.
     function reveal(e) {
@@ -101,14 +123,29 @@
         return roots;
     }
 
+    // A long article has thousands of links, and to ask each for its place takes most of the time of a key. So what was
+    // three screens away isn't asked again for a while, unless the page moved by more than one of them or changed.
+    let far = new WeakSet(), known = {};
+    addEventListener("scroll", e => { if (e.target !== document) known = {}; }, { capture: true, passive: true });
+    function distant() {
+        const { scrollTop: top, scrollHeight: height } = document.scrollingElement;
+        if (height !== known.height || counted !== known.counted || Math.abs(top - known.top) > innerHeight || now() > known.until) {
+            far = new WeakSet();
+            known = { top, height, counted, until: now() + 5000 };
+        }
+        return far;
+    }
+
     // What can be tapped, each with its box, no further than ahead from the screen.
     // Null for what is there but can't be used.
     function controls(ahead) {
-        const found = new Map();
-        for (const root of trees()) for (const e of root.querySelectorAll(CONTROLS)) {
+        const found = new Map(), roots = trees(), skip = distant(), away = innerHeight * 3;
+        for (const root of roots) for (const e of root.querySelectorAll(CONTROLS)) {
+            if (ahead < Infinity && skip.has(e)) continue;
             // Ask for the place of a thing in a closed section, and WebKit lays all of it out.
             if (!e.checkVisibility()) continue;
             const whole = e.getBoundingClientRect();
+            if (whole.bottom < -away || whole.top > innerHeight + away) skip.add(e);
             if (whole.right <= 0 || whole.left >= innerWidth || whole.bottom <= -ahead || whole.top >= innerHeight + ahead) continue;
             const r = box(e);
             if (r) found.set(e, usable(e) ? r : null);
@@ -156,16 +193,77 @@
         return Math.max(0, gap) + aside * 0.5 + Math.abs(d1 - c1) * 0.02;
     }
 
-    function scroller(e, dy) {
-        const room = (s, height) => dy > 0 ? s.scrollTop + height < s.scrollHeight - 1 : s.scrollTop > 0;
+    // What a key scrolls: the innermost box around e that goes on in this direction, or the page.
+    function scroller(e, dy, dx = 0) {
+        const style = dx ? "overflowX" : "overflowY", ahead = dx + dy > 0;
+        const room = (s, size) => dx ? (ahead ? s.scrollLeft + size < s.scrollWidth - 1 : s.scrollLeft > 0)
+            : ahead ? s.scrollTop + size < s.scrollHeight - 1 : s.scrollTop > 0;
         for (const p of up(e)) {
             if (p === document.body || p === document.documentElement) break;
-            if (/auto|scroll/.test(getComputedStyle(p).overflowY) && room(p, p.clientHeight)) return p;
+            if (/auto|scroll/.test(getComputedStyle(p)[style]) && room(p, dx ? p.clientWidth : p.clientHeight)) return p;
             if (getComputedStyle(p).position === "fixed") return null;
         }
         const page = document.scrollingElement;
-        const fixed = /hidden|clip/.test(getComputedStyle(page).overflowY + getComputedStyle(document.body).overflowY);
-        return !fixed && room(page, innerHeight) ? page : null;
+        const fixed = /hidden|clip/.test(getComputedStyle(page)[style] + getComputedStyle(document.body)[style]);
+        return !fixed && room(page, dx ? innerWidth : innerHeight) ? page : null;
+    }
+
+    const center = () => under(innerWidth / 2, innerHeight / 2) || document.body;
+
+    // How high the bars are that stay on the screen, above and below
+    function bars() {
+        const bar = y => {
+            const e = layer(under(innerWidth / 2, y) || document.body);
+            return e && !e.matches(":popover-open") && e.getBoundingClientRect();
+        };
+        const head = bar(1), foot = bar(innerHeight - 2), low = r => r && r.height < innerHeight / 3;
+        return [low(head) ? Math.max(0, head.bottom) : 0, low(foot) ? Math.max(0, innerHeight - foot.top) : 0];
+    }
+    const open = () => bars().reduce((rest, bar) => rest - bar, innerHeight);
+
+    // The edge of a box where a key in this direction comes in
+    function edge(a, dx, dy) {
+        const at = dy > 0 ? a.top : dy < 0 ? a.bottom : dx > 0 ? a.left : a.right;
+        return dy ? { left: a.left, right: a.right, top: at, bottom: at } : { left: at, right: at, top: a.top, bottom: a.bottom };
+    }
+    const screen = () => ({ left: 0, right: innerWidth, top: 0, bottom: innerHeight });
+
+    // The list moved. The highlight stays where it is as long as that can be seen. Then it goes on to what is
+    // nearest to it, so there is always something for OK to open. A frame would keep the keys for itself.
+    function keep(list, dx, dy) {
+        const large = e => box(e).height > innerHeight / 4;
+        if (current?.isConnected && seen(current) && (large(current) || whole(current))) { last = box(current); return; }
+        const inner = list && list !== document.scrollingElement ? list : null, home = layer(inner || center());
+        const from = edge(inner ? inner.getBoundingClientRect() : screen(), dx, dy);
+        const first = found => {
+            const near = all(found).map(c => ({ ...c, d: distance(from, c.r, dx, dy) })).filter(c => c.d < Infinity).sort((a, b) => a.d - b.d)
+                .filter(({ e }) => e.localName !== "iframe" && layer(e) === home && (!inner || holds(inner, e)));
+            return (near.find(({ e }) => whole(e)) || near.find(({ e }) => seen(e)))?.e;
+        };
+        const found = controls(0), next = first(found) || first(feel(found, 0, innerHeight));
+        if (next) {
+            // The edge runs through it. Something as small as a line is shown as a whole.
+            const r = box(next);
+            if (!large(next)) (list || document.scrollingElement).scrollBy({ top: Math.min(r.top, 0) || Math.max(r.bottom - innerHeight, 0), behavior: "instant" });
+            return choose(next);
+        }
+        mark(null);
+        last = null;
+        area = inner;
+    }
+
+    // What loads above the highlight pushes it away, and a page that draws itself anew takes it off. For some
+    // seconds after a key it comes back.
+    let waits = [];
+    function hold() {
+        for (const w of waits) clearTimeout(w);
+        waits = current && !inside ? [300, 1000, 2500].map(ms => setTimeout(() => {
+            again();
+            const r = current?.isConnected && box(current);
+            if (!r || !last || Math.abs(r.top - last.top) < 8) return;
+            if (!seen(current)) reveal(current);
+            last = box(current);
+        }, ms)) : [];
     }
 
     // Many pages draw their own checkbox over an invisible real one. Mark what shows.
@@ -193,7 +291,7 @@
     }
 
     // What a tap makes the next step, or what comes first on a page. The script for a site puts the mark there.
-    const NEXT = "data-keypad-next", EMPTY = "data-openflip-empty";
+    const NEXT = "data-keypad-next", EMPTY = "data-openflip-empty", LIVE = "data-openflip-live";
     let left = null;
     function follow() {
         const e = document.querySelector(`[${NEXT}]`);
@@ -235,16 +333,27 @@
         return text >= TEXT;
     }
 
+    // Brings in the next such link with a line or two after it. In the middle of the screen the line that was being
+    // read would be gone.
+    function roll(e, by) {
+        const r = box(e), list = !whole(e, r) && scroller(e, by), before = list?.scrollTop, room = innerHeight / 5;
+        if (list) {
+            list.scrollBy({ top: by > 0 ? Math.max(0, r.bottom + room - innerHeight) : Math.min(0, r.top - room), behavior: "instant" });
+        }
+        if (reveal(e)) return true;
+        if (list) list.scrollTop = before;
+        return false;
+    }
+
     // The next one of those in the order of the page, up to a screen away. From nowhere, the first or the last in view.
     function turn(by) {
         const links = all(controls(innerHeight)).filter(({ e }) => reads(e)).map(({ e }) => e);
         const at = links.indexOf(current), from = by > 0 ? at + 1 : (at < 0 ? links.length : at) - 1;
-        for (let i = from; i >= 0 && i < links.length; i += by) if (at < 0 ? whole(links[i]) : reveal(links[i])) return choose(links[i]);
+        for (let i = from; i >= 0 && i < links.length; i += by) if (at < 0 ? whole(links[i]) : roll(links[i], by)) return choose(links[i]);
         return false;
     }
 
-    // What a finger would drag from the middle of the page, as on a map, or null
-    // where it would scroll.
+    // What a finger would drag, as on a map, or null where it would scroll.
     function surface() {
         for (const e of up(under(innerWidth / 2, innerHeight / 2))) {
             const s = getComputedStyle(e);
@@ -253,7 +362,12 @@
         }
         return null;
     }
-    const drag = () => surface() ? `${innerWidth / 2} ${innerHeight / 2}` : "";
+    // Where that is, in the middle of the page, and how high the line at the foot is that says who made the map
+    function drag() {
+        if (!surface()) return "";
+        const foot = (under(innerWidth / 2, innerHeight - 4) || document.body).getBoundingClientRect();
+        return `${innerWidth / 2} ${innerHeight / 2} ${foot.height < innerHeight / 4 ? Math.max(0, innerHeight - foot.top) : 0}`;
+    }
 
     // True if there is nothing but a map and the buttons on it.
     function filled() {
@@ -269,11 +383,12 @@
 
     // True if the highlight or the page moved. "tab" asks the host for that key,
     // which is how the keys work inside a frame from another site. A point is
-    // where the host should drag, because a map fills the page.
+    // where the host should drag, because a map fills the page. "pointer" and a
+    // point ask for the owner's pointer there.
     function move(dx, dy) {
         prose = new Map();
         settle();
-        if (inside) return "tab";
+        if (inside) { entered = true; return "tab"; }
         if (!(current?.isConnected && point(current)) && filled()) return drag();
         // Go on from where a thing was, if there is another one now. Otherwise it is another page.
         const there = last && { x: last.left + last.width / 2, y: last.top + last.height / 2 };
@@ -282,14 +397,12 @@
         if (!origin || !current.isConnected) mark(null);
         if (!origin) {
             // Come in from the edge of whatever scrolled last, or of the page.
-            const a = area?.isConnected ? area.getBoundingClientRect() : { left: 0, right: innerWidth, top: 0, bottom: innerHeight };
-            const edge = dy > 0 ? a.top : dy < 0 ? a.bottom : dx > 0 ? a.left : a.right;
-            origin = dy ? { left: a.left, right: a.right, top: edge, bottom: edge } : { left: edge, right: edge, top: a.top, bottom: a.bottom };
+            origin = edge(area?.isConnected ? area.getBoundingClientRect() : screen(), dx, dy);
         }
         const text = current && reads(current);
         if (dx && (text || !current) && turn(dx)) return true;
         if (dx && text) return false;
-        const middle = current || under(innerWidth / 2, innerHeight / 2) || document.body;
+        const middle = current || center();
         const list = dy ? scroller(middle, dy) : null, page = document.scrollingElement;
         const home = layer(middle), ahead = dy ? innerHeight * FAR : 0, others = [];
         const ours = e => layer(e) === home && (!list || list === page || holds(list, e));
@@ -305,13 +418,13 @@
             if (!ours(c.e)) { others.push(c); continue; }
             // Scroll past a long text rather than jump over it.
             if (list && c.d > innerHeight * 0.8) break;
+            // Nor go back for what is just leaving the screen.
+            if (list && !current && (dy > 0 ? c.r.top < 0 : c.r.bottom > innerHeight) && !whole(c.e)) continue;
             if (reveal(c.e)) return choose(c.e);
         }
         if (list) {
-            list.scrollBy({ top: dy * (list === page ? innerHeight : list.clientHeight) * (read ? READ : STEP), behavior: "instant" });
-            if (read) mark(null);
-            last = null;
-            area = list === page ? null : list;
+            list.scrollBy({ top: dy * (list === page ? open() : list.clientHeight) * (read ? READ : STEP), behavior: "instant" });
+            keep(list, 0, dy);
             return true;
         }
         // Bars that stay on the screen come after everything that scrolls.
@@ -320,7 +433,7 @@
     }
 
     // To the button that stays at the foot of the screen, such as "Add to order", and back to
-    // where you were. Without one, to the top of the page.
+    // where you were. False without one, and then the key means Back.
     function foot() {
         settle();
         const low = e => { const r = layer(e)?.getBoundingClientRect(); return r && r.height < innerHeight / 2 && r.bottom > innerHeight - 8; };
@@ -330,10 +443,27 @@
             left = current;
             return choose(button.e);
         }
-        const middle = current || under(innerWidth / 2, innerHeight / 2) || document.body;
-        for (let list; (list = scroller(middle, -1)); ) list.scrollTo({ top: 0, behavior: "instant" });
-        mark(null);
-        last = area = null;
+        return !!button && (end(-1) || true);
+    }
+
+    // The top or the end of the page, and of the list in it
+    function end(dy) {
+        const middle = current?.isConnected ? current : center();
+        let moved = false;
+        for (let list, n = 0; n < 9 && (list = scroller(middle, dy)); ++n, moved = true)
+            list.scrollTo({ top: dy < 0 ? 0 : list.scrollHeight, behavior: "instant" });
+        if (moved) keep(null, 0, -dy);
+        return moved;
+    }
+
+    // 2, 4, 6 and 8 pull a map, and scroll anything else by less than the arrows do. A frame takes them itself.
+    function pan(dx, dy) {
+        const at = drag(), middle = center(), list = !at && middle.localName !== "iframe" && scroller(middle, dy, dx);
+        if (!list) return at;
+        const page = list === document.scrollingElement;
+        list.scrollBy({ left: dx * (page ? innerWidth : list.clientWidth) * PAN, top: dy * (page ? innerHeight : list.clientHeight) * PAN, behavior: "instant" });
+        settle();
+        keep(list, dx, dy);
         return true;
     }
 
@@ -351,8 +481,13 @@
         name = words(e);
         area = null;
         inside = e.localName === "iframe";
+        entered = false;
         if (inside) e.focus();
-        else if (document.activeElement !== e) document.activeElement?.blur?.();
+        if (inside && SLIDER.test(e.src)) {
+            const p = point(e);
+            return `pointer ${p.x} ${p.y}`;
+        }
+        if (!inside && document.activeElement !== e) document.activeElement?.blur?.();
         return true;
     }
 
@@ -360,7 +495,13 @@
     function target() {
         settle();
         if (!inside && !current && filled()) return locate();
-        if (inside || !current?.isConnected) return "";
+        if (!current?.isConnected) return "";
+        if (inside) {
+            // One as low as a button holds just that, such as PayPal's, or the field for a card's number.
+            const p = !entered && box(current)?.height < 100 && point(current);
+            return p ? `${p.x} ${p.y}` : "";
+        }
+        known = {};
         const p = point(current);
         if (p?.click) current.click();
         else if (p) tapped = new Promise(done => {
@@ -375,12 +516,15 @@
     const landed = () => tapped?.then(follow);
 
     // That script runs in the page and this one out of its sight, so attributes are how the two speak. The other
-    // one is for a page that has come without what it's for. Its words say why, and the host tells the shell.
+    // one is for a page that has come without what it's for. Its words say why, and the host tells the shell. The
+    // last one tells of a ride that goes on, and is set again each time the page has looked: see ride.h.
     function hear(changes) {
         if (changes.some(c => c.attributeName === NEXT)) follow();
+        const live = document.documentElement?.getAttribute(LIVE);
+        if (live != null && changes.some(c => c.attributeName === LIVE)) globalThis.webkit?.messageHandlers?.live?.postMessage(live.slice(0, 200));
         if (changes.some(c => c.attributeName === EMPTY)) globalThis.webkit?.messageHandlers?.site?.postMessage(document.documentElement.getAttribute(EMPTY)?.slice(0, 200) ?? null);
     }
-    new MutationObserver(changes => globalThis.openflip.hear(changes)).observe(document, { attributes: true, subtree: true, attributeFilter: [NEXT, EMPTY] });
+    new MutationObserver(changes => globalThis.openflip.hear(changes)).observe(document, { attributes: true, subtree: true, attributeFilter: [NEXT, EMPTY, LIVE] });
 
     // A film that fills the screen has the keys for itself: see film.js. On the page, OK stops it or lets it go
     // on, unless something else is highlighted.
@@ -397,9 +541,17 @@
         globalThis.openflipCode.show(current);
         return true;
     }
+    // The shell moves the page's picture itself, and wants to know how far.
+    const then = act => (...to) => {
+        const lists = [...up(center()), ...up(current), document.scrollingElement].map(p => [p, p.scrollLeft, p.scrollTop]);
+        const done = act(...to), moved = lists.find(([p, x, y]) => p.scrollLeft !== x || p.scrollTop !== y);
+        if (moved) globalThis.webkit?.messageHandlers?.scroll?.postMessage([moved[0].scrollLeft - moved[1], moved[0].scrollTop - moved[2], ...bars()]);
+        hold();
+        return done;
+    };
     globalThis.openflip = {
-        move: (dx, dy) => code() || film(dx + dy) || move(dx, dy),
+        move: then((dx, dy) => code() || film(dx + dy) || move(dx, dy)),
         target: () => code() || film(0) || pause() || enlarge() || target(),
-        landed, hear, foot, drag, locate, filled: () => !inside && filled()
+        landed, hear, foot: then(foot), pan: then(pan), end: then(dy => !drag() && end(dy)), drag, locate, filled: () => !inside && filled()
     };
 })();

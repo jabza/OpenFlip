@@ -5,7 +5,7 @@
 const $ = id => document.getElementById(id);
 // In the order of enum handset_key in native/keys.h.
 const KEY = Object.fromEntries(('NONE UP DOWN LEFT RIGHT OK BACK LEFT_SOFT RIGHT_SOFT END CALL CLOSED OPENED ' +
-  '0 1 2 3 4 5 6 7 8 9 STAR HASH POWER VOLUME_UP VOLUME_DOWN HOLD_0 HOLD_1 HOLD_2 HOLD_3 HOLD_4 HOLD_5 HOLD_6 HOLD_7 HOLD_8 HOLD_9 TORCH SIDE MESSAGES').split(' ').map((name, i) => [name, i]));
+  '0 1 2 3 4 5 6 7 8 9 STAR HASH POWER VOLUME_UP VOLUME_DOWN HOLD_0 HOLD_1 HOLD_2 HOLD_3 HOLD_4 HOLD_5 HOLD_6 HOLD_7 HOLD_8 HOLD_9 TORCH SIDE TAP MESSAGES').split(' ').map((name, i) => [name, i]));
 const KEYBOARD = { ArrowUp: 'UP', ArrowDown: 'DOWN', ArrowLeft: 'LEFT', ArrowRight: 'RIGHT', Enter: 'OK',
   Backspace: 'BACK', Escape: 'END', q: 'LEFT_SOFT', e: 'RIGHT_SOFT', a: 'CALL', '*': 'STAR', '#': 'HASH',
   '+': 'VOLUME_UP', '=': 'VOLUME_UP', '-': 'VOLUME_DOWN', t: 'SIDE', s: 'MESSAGES' };
@@ -141,16 +141,18 @@ function draw() {
   sounds();
   timer = setTimeout(draw, Math.max(0, Math.min(next, phone.calling() ? NEVER : dark, now + 60000) - performance.now()));
 }
-function press(name) {
+let presses = 0;
+function press(name, again) {
+  if (!again) ++presses;
   audio();
   if (off) { if (name === 'END' || name === 'POWER') boot(); return; }
   const lid = name === 'CLOSED' || name === 'OPENED', closed = phone.closed();
-  if (closed && !lid && !/^(VOLUME|SIDE|TORCH)/.test(name)) return; // The keypad is inside
+  if (closed && !lid && !/^(VOLUME|SIDE|TAP|TORCH)/.test(name)) return; // The keypad is inside
   const woke = asleep;
   asleep = false;
   lastKey = performance.now();
   if (!woke || lid) {
-    phone.key(KEY[name], lastKey);
+    phone.key(KEY[name], lastKey, !!again, presses);
     if (!lid && phone.clicks()) play(0, 0);
     const asked = phone.power();
     if (asked) {
@@ -215,8 +217,9 @@ function down(name, button) {
   button?.classList.add('pressed');
   const digit = /^\d$/.test(name) && !off && phone.typing();
   const more = name === 'SIDE' ? ['TORCH', TORCH_MS] : name === 'END' && !off ? ['POWER', POWER_MS] : digit && ['HOLD_' + name, HOLD_MS];
-  for (const other of held.values()) clearTimeout(other.hold); // Only the last key can be held
-  held.set(name, { button, hold: more && setTimeout(() => press(more[0]), more[1]) });
+  for (const other of held.values()) { clearTimeout(other.hold); other.hold = 0; } // Only the last key can be held
+  const key = { button, hold: more && setTimeout(() => { key.hold = 0; press(more[0]); }, more[1]) };
+  held.set(name, key);
   press(name);
 }
 function up(name) {
@@ -225,6 +228,7 @@ function up(name) {
   held.delete(name);
   key.button?.classList.remove('pressed');
   clearTimeout(key.hold);
+  if (name === 'SIDE' && key.hold) press('TAP');
 }
 const letters = ['+', '', 'abc', 'def', 'ghi', 'jkl', 'mno', 'pqrs', 'tuv', 'wxyz'];
 for (const [name, label, small] of [...[1, 2, 3, 4, 5, 6, 7, 8, 9].map(n => [n, n, letters[n]]), ['STAR', '*', ''], [0, 0, '+'], ['HASH', '#', '']]) {
@@ -255,7 +259,15 @@ function message() {
   phone.message();
   pretend();
 }
-const PANEL = { f: lid, i: ring, m: message };
+function ride() {
+  audio();
+  if (off) return;
+  asleep = false;
+  lastKey = performance.now();
+  phone.ride();
+  pretend();
+}
+const PANEL = { f: lid, i: ring, m: message, r: ride };
 addEventListener('keydown', e => {
   if (e.ctrlKey || e.metaKey || e.altKey || !phone) return;
   const key = e.key.length === 1 ? e.key.toLowerCase() : e.key;
@@ -266,7 +278,7 @@ addEventListener('keydown', e => {
   if (PANEL[key]) { if (!e.repeat) PANEL[key](); return; }
   const button = document.querySelector(`[data-key="${name}"]`);
   // Held arrows repeat, as they do on the phone.
-  if (e.repeat && /^(UP|DOWN|LEFT|RIGHT)$/.test(name)) press(name);
+  if (e.repeat && /^(UP|DOWN|LEFT|RIGHT)$/.test(name)) press(name, true);
   else if (!e.repeat) down(name, button);
 });
 addEventListener('keyup', e => {
@@ -277,6 +289,7 @@ addEventListener('blur', () => { for (const name of [...held.keys()]) up(name); 
 $('flip').addEventListener('click', lid);
 $('ring').addEventListener('click', ring);
 $('message').addEventListener('click', message);
+$('ride').addEventListener('click', ride);
 $('restart').addEventListener('click', boot);
 $('reset').addEventListener('click', () => { erase(); boot(); });
 $('sound').addEventListener('change', () => { silence(); played = -1; audio(); if (phone) sounds(); });

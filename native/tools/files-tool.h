@@ -1,6 +1,6 @@
 // The parts of Files. files.c holds them together, files-list.c has the files side by
-// side, files-page.c shows a document or what is in an archive, and files-picture.c a
-// picture.
+// side, files-page.c shows a document or what is in an archive, files-picture.c a
+// picture, and files-play.c plays sounds and films.
 #pragma once
 #include "app.h"
 #include "media.h"
@@ -10,7 +10,7 @@ enum { FILES_PATIENCE = 400 };            // ms before a screen says that it's s
 
 // --- The list, newest first ---
 
-// Pictures that follow each other lie three in a row, and everything else has a row
+// Pictures and films that follow each other lie three in a row, and everything else has a row
 // with its name. What is chosen stays so while the list behind it changes.
 struct files_list {
     enum media_kind kind;
@@ -39,8 +39,17 @@ enum app_action files_picture_key(enum handset_key key, int64_t now);
 void files_picture_draw(int64_t now);
 int64_t files_picture_next(int64_t now);
 
+// With `others` the sounds of its folder follow.
+void files_play_open(const char *path, bool others, int64_t now);
+enum app_action files_play_key(enum handset_key key, int64_t now);
+void files_play_draw(int64_t now);
+int64_t files_play_next(int64_t now);
+void files_play_left(void);               // Its page closes. A film ends then
+const char *files_playing(void);          // Or NULL
+
 void files_page_start(void);              // Nothing is open yet
 void files_page_open(const char *path, int64_t now);
+void files_page_turn(int page);             // From 0, before it's drawn
 enum app_action files_page_key(enum handset_key key, int64_t now); // Back closes what is open last
 void files_page_draw(int64_t now);
 int64_t files_page_next(int64_t now);
@@ -51,8 +60,9 @@ void files_page_end(void);
 // archive, and from a picture to the document that it is. `under` says whether the
 // archive is still open below it.
 void files_to_picture(const char *path, bool under, int64_t now);
+void files_to_player(const char *path, bool under, int64_t now);
 void files_to_page(const char *path, int64_t now);
-void files_options(void);                 // For the file in view, which is the phone's own
+bool files_opens(const char *path, int64_t now); // One out of an archive, unless it's another page
 
 // --- What they share ---
 

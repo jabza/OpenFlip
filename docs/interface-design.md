@@ -12,18 +12,20 @@ Every native screen draws with the kit in [ui.h](../native/ui.h). A screen says 
 | 28 to 287 | The screen. Lists have large rows, and a bar at the side shows how far down you are. |
 | 288 to 319 | What the left softkey, the centre key and the right softkey do. |
 
-The outside display is 240 × 240 and has no softkeys. It shows the time, one line about what is waiting, or a call.
+The outside display is 240 × 240 and has no softkeys. It shows the status bar, the time, one line with the newest notice, what plays, or a call.
 
 ## Keys mean the same everywhere
 
 - **Centre** acts on the selection. Its label is always in the middle. In a list of things to do it says Choose, since the row already says what.
 - **Back**, the phone's own key, always goes back. In a list, so does Left. Right opens.
-- **Left softkey** is the second action of a screen, such as Change, Message or Today. It says Back only where nothing better fits. It never deletes, and it never turns into Back while it is being pressed.
-- **The side button**, held for 0.7 seconds, switches the torch. It works on every screen, during a call, and with the phone locked or closed. A short press only lights a dark screen, or the cover of the closed phone. The status bar shows a light while the torch is on.
-- **Right softkey** has at most one extra action, such as New or Delete. New is always here. Where text is typed it takes the last letter away, and shows the sign for that (`UI_ERASE`). The word Delete always means a whole thing, such as a message.
+- **Left softkey** is the second action of a screen, such as Change, Message or Today. Where there is none it says Back, so it is only empty during a call, on the first page of a new phone and when a timer rings. It never deletes. If Today or −1 min has just turned into Back, a second quick press does nothing.
+- **The side button**, held for 0.7 seconds, switches the torch. It works on every screen, during a call, and with the phone locked or closed. A tap pauses the music of Spotify or Files, and plays it again within five minutes, with the phone open, closed or locked. Without music it only lights a dark screen, or the cover of the closed phone. The status bar shows a light while the torch is on.
+- **The volume keys** are for all the phone plays, on every screen, with the phone locked or closed, and also while nothing plays. The first press shows the level, and the next ones change it. Held, they go on. They never change how loud the phone rings: that is only in Settings, Sound. In a call they change the call, and while something rings they silence it.
+- **Left and Right, held**, go through what plays faster and faster: a song, a podcast or a video, in Spotify and in Files. A short press goes to another song, or a few seconds in something long.
+- **Right softkey** has at most one extra action, such as New or Delete. New is always here. Where text or a number is typed it says Delete too, and takes the last letter away. It is a word on every page, never a sign.
 - **A map** uses both softkeys for its zoom, shown as the signs − and +. Options, Keys lists the others.
 - **End** goes Home from anywhere. It never deletes or sends. Held for three seconds it asks: Restart or Power off. The left softkey is Cancel there, and Back, End and the lid cancel too. That also works in front of the lock.
-- **The envelope** opens Messages from Home and Tools. Inside a tool it does nothing, so that nothing unsaved is lost.
+- **The envelope** opens Notices from Home and Tools. Messages that came in are there too. Inside a tool it does nothing, so that nothing unsaved is lost.
 - **A letter** appears when its key goes down. Press the key again within half a second for its next letter. Any other key goes on at once, and so does Right.
 - **Hold a digit** in a text field to turn the letter into the number. **#** changes between small letters and capitals, and nothing else.
 - **Word prediction** takes one press for each letter in messages and the text fields of web pages. Settings, Keys turns it on. Up and Down choose another word, and any other key keeps the one that is underlined. The last choice is to spell it, and a word that was spelled or chosen once comes first from then on. Names, numbers, passwords and web addresses are always tapped.
@@ -31,9 +33,15 @@ The outside display is 240 × 240 and has no softkeys. It shows the time, one li
 
 ## Home and Tools
 
-Home is the time. One line below it says what is waiting, and the line is absent when nothing is. Up, Left and Right open what the owner picks in Settings, Keys. The right softkey always opens Notices, which isn't in Tools.
+Home is the time. Small signs at the left of the status bar say what is waiting, without a number: a missed call, a message, mail, a bell for anything else, or an update that is ready. They are absent when nothing is. The lock has them too, unless Settings, Lock turns them off. The front screen has a line at its end instead, with the newest notice and how many there are. With **Names outside** off it says "New message" and no name. Up, Left and Right open what the owner picks in Settings, Keys. The right softkey is Camera, or Music while music plays. That goes to Spotify, or to Files for a song of its own. Notices isn't in Tools: the envelope key opens it.
 
-Tools is one flat list of names. It always starts at the top, and the order is fixed, so the fingers learn the way: people, time, getting about, reading and listening, what the phone itself can do, and Settings last, one Up away. A digit goes to the next name that starts with one of its letters. Settings, Tools has a switch for each of them but Phone, Messages and Settings, so a phone shows only what its owner uses. One that is off still opens when something else needs it.
+### Live notices
+
+Something that goes on and ends by itself, such as a ride or a [train journey](web-tool-host.md#the-journey), is a live notice. It has a title, a line below it and a short figure at the right: "Driver coming", the number plate and "4 min". It changes by itself. Notices has all of them at the top, where OK opens the tool and the right softkey hides it. Clear all leaves them. Home, the lock and the front screen show one in two lines at the end: the one that told something last. On the front screen it takes the place of the newest notice, and the number stays. Settings, Lock turns it off there, together with the other notices. With **Names outside** off the front screen keeps the title and the figure, and leaves out the line with the plate or the destination.
+
+Each tool has one at most. A tool calls `live_show` in [notices.h](../native/notices.h) with every word it gets, also if nothing changed, and `live_end` when it is over. With `tell` the phone lights up, sounds like a message and names it for five seconds on other screens. That is for news, such as a driver who has arrived, and not for another minute. After three minutes without a word the line says "Last known at 14:32" and the figure goes, and after an hour the notice goes too.
+
+Tools is one flat list of names, in alphabetical order in the language that is set. It always starts at the top, and Up goes to its end. A digit goes to the next name that starts with one of its letters. Settings, Tools has a switch for each of them but Phone, Messages and Settings, so a phone shows only what its owner uses. One that is off still opens when something else needs it.
 
 ## Codes to scan
 
@@ -44,15 +52,17 @@ The camera that reads one fills the page between the bars, as in the Camera tool
 ## Lists
 
 - Rows are words. An icon stands before them only where it says something that the words don't, such as which way a call went.
+- The pin means where this phone is, and nothing else. Every page that asks for the place, looks for it or offers it has the pin: `UI_ICON_PIN` in a question or message, `UI_HERE` at the right of a row. Maps has a folded map.
 - A name or title comes first, and the time at its right. What is below it is smaller and dim.
 - The page of a person, a call or a light has that name as its title, then what there is to know, then what can be done.
 - An empty list says so in two or three words. It doesn't say what would be there.
 
 ## Pictures and pages
 
-- What is looked at gets the whole screen. The bars over a picture go after three seconds and come back with any key but Back. A page of a document keeps them, since reading needs the page number more often.
+- What is looked at gets the whole screen. The bars over a picture go after three seconds and come back with any key but Back. A page of a document begins without them, since reading needs the room, and its number shows in the corner for a moment when it changes. There only the left and the right softkey bring the bars, and the next press does what they say. The centre key and the arrows act at once.
 - The centre key goes closer, and at the closest it goes back to the whole. Where the text can be laid out anew, its letters get larger instead. Back leaves the closer view first and then the picture. The arrows move what is closer than the screen, and otherwise go to the next one.
-- In Files, pictures are the one thing in a list that shows itself instead of words. They lie three in a row between the names, and a frame shows the chosen one.
+- In Files, pictures and videos are the one thing in a list that shows itself instead of words. They lie three in a row between the names, and a frame shows the chosen one. A small play sign tells a video from a picture.
+- A video begins on its page, with its bars. The top left key enlarges it: a wide one lies across the whole screen on black, as in the browser, and only a line with the time comes over it after a key (`ui_over`).
 - While something is opened, the last picture stays. "Opening" only appears when that takes longer.
 - [Other tools](media.md#for-other-tools) show a file in the same way, and there the right softkey is Save instead of Options.
 
@@ -64,13 +74,22 @@ The camera that reads one fills the page between the bars, as in the Camera tool
 - A new mail asks one thing after the other: to whom, the subject, the text. Then comes one page with all of it, where Send is already chosen. Leaving it in the middle keeps a draft.
 - Events of other calendars look like the phone's own in Calendar. Opened, they show first and change only on request, since others may see it.
 
+## Spotify
+
+- What plays is the first row, with its cover. The rest is a list of words, and a search mixes the best of every kind before it offers more of one.
+- Now playing has the cover, the two names and the time. The arrows are volume and skipping, and the centre key pauses.
+- Home and a closed phone show one line with the song while it plays. It is the lowest, below the newest notice.
+- The setup shows four steps and which one is next. Long keys are typed on another device, never on the keypad.
+
 ## Clock
 
-- One list has the timer first and the alarms below it, in the order of the day. New is always a new alarm.
-- While the timer runs, its row counts down and says when it rings. Centre opens it, and Centre again starts or pauses it.
-- On an alarm, Centre switches it on or off, and Change is the left softkey.
+- The time and date are at the top, as on Home. Below them are Alarms, Timer and the cities. A row says what matters now: the next alarm, the time left, the time there, with the day if that isn't today.
+- Alarms and Timer each have a page of their own. On an alarm, Centre switches it on or off, and Change is the left softkey.
+- Add city is the right softkey, and the list shows each city's time before it's chosen. Opened, a city shows the large time, its date and how far ahead or behind it is. It's deleted there. There is room for 12.
+- Set time is the left softkey. It opens the page Time of Settings, so there is one place for the clock, the phone's own city and 12 hours.
+- Setting the clock by hand turns Automatic off and says so. A page that refuses until another switch is off would be a dead end.
 
-![Clock with no alarms in Matrix, with the timer running above three alarms in One Bit, and the timer in Minimal](images/clock.png)
+![Clock with an alarm, a running timer, New York and Tokyo in Matrix, the list of cities in One Bit, and setting the clock in Minimal](images/clock.png)
 
 ## Calls
 
@@ -99,7 +118,7 @@ SOS on the lock screen opens a dialler for emergency numbers only. It never unlo
 
 | Theme | Look |
 | --- | --- |
-| Matrix | Green on black, pixel type and icons. The clock is made of letters, and only the rain writes it: a letter of the time lights up when the head of a strip crosses it, glows for about two seconds, stays lit for five and fades as a strip does. So parts of the time come and go, but never so many that it can't be read. A number that is about to change drops off, letter by letter from its foot up, and strips already on their way write the next one. Each letter of the time has its own brightness, which swells and sinks a little. A letter changes only when a head crosses it, and then only one in five. Around the numbers the rain is dimmer. Every strip starts at the very top, and all of them fall at the same constant speed, but they are long and short, bright and faint, and come close together or far apart. |
+| Matrix | Green on black, pixel type and icons. The clock is made of letters, and only the rain writes it. It begins dark when the phone starts, opens or closes, and can be read after about two seconds. When a key lights the outside display, or Home comes back, the time is there at once. A letter of the time lights up when the head of a strip crosses it, and then fades evenly for seven seconds until it is hardly brighter than the background. So parts of the time come and go, but it can still be read. A number that is about to change drops off, letter by letter from its foot up, and strips already on their way write the next one. A letter changes only when a head crosses it, and then only one in five. Around the numbers the rain is dimmer. Every strip starts at the very top, and all fall at the same constant speed. They are long and short, bright and faint, and come in showers that pass over a part of the screen while it is quiet elsewhere. |
 | One Bit | Ink on paper, two colours and no grey, pixel type and icons. |
 | Minimal | White on near black, Inter and thin icons. |
 

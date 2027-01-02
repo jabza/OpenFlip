@@ -60,8 +60,10 @@ case "$*" in
     *--uim-change-provisioning*) sed "s/GW:   session doesn't exist/GW:   slot '2', application '2'/" \
         "$SIDE/card" > "$SIDE/card.new"; mv "$SIDE/card.new" "$SIDE/card" ;;
     *--dpm-open-port*) mkdir -p "$OPENFLIP_SYS/class/net/wwan0" ;;
-    *--dms-get-operating-mode) printf "[qrtr://0] Operating mode retrieved:\\n\\tMode: 'online'\\n\\tHW restricted: 'no'\\n" ;;
-    *--dms-set-operating-mode=*) [ ! -e "$SIDE/loud" ] || exit 1 ;;
+    *--dms-get-operating-mode) printf "[qrtr://0] Operating mode retrieved:\\n\\tMode: '$(cat "$SIDE/mode")'\\n\\tHW restricted: 'no'\\n" ;;
+    *--dms-set-operating-mode=*) [ ! -e "$SIDE/loud" ] || exit 1
+        [ ! -s "$SIDE/slow" ] || { sed -i 1d "$SIDE/slow"; exit 0; }
+        printf %s "${*##*=}" > "$SIDE/mode" ;;
 esac
 """
 
@@ -80,7 +82,10 @@ class Script(unittest.TestCase):
             path.mkdir(parents=True)
         (self.rproc / "state").write_text("offline\n")
         (self.sys / "class/net/wlan0/address").write_text("00:00:00:00:00:00\n")
+        (self.sys / "class/net/wlan0/phy80211").mkdir()
+        (self.sys / "class/net/wlan0/phy80211/name").write_text("phy3\n")
         (self.side / "card").write_text(CARD % "session doesn't exist")
+        (self.side / "mode").write_text("online")
         self.log.write_text("")
         self.tool("qmicli", QMICLI)
         for name in ("modprobe", "ip", "iw", "nft"):
@@ -191,6 +196,31 @@ END
         shutil.rmtree(self.sys / "bus")
         self.assertIn("no modem processor", self.run_step("modem-start", good=False))
 
+    def test_flight_mode_makes_sure_that_the_modem_is_silent(self):
+        self.tool("systemctl", '#!/bin/sh\necho "systemctl $*" >> "$LOG"\nexit 1\n')
+        asked, told = ("qmicli --silent -d qrtr://0 --dms-" + word for word in ("get-operating-mode", "set-operating-mode=low-power"))
+        self.run_step("modem-quiet")                         # its processor is off
+        self.assertEqual(self.lines(), [])
+        (self.rproc / "state").write_text("running\n")
+        self.run_step("modem-quiet")
+        self.assertEqual(self.lines(), [asked, told, asked])
+        self.log.write_text("")
+        self.run_step("modem-quiet")                         # it is silent already
+        self.assertEqual(self.lines(), [asked])
+        # It takes a while, or doesn't listen the first two times.
+        (self.side / "mode").write_text("online")
+        (self.side / "slow").write_text("\n\n")
+        self.run_step("modem-quiet")
+        self.assertEqual((self.side / "mode").read_text(), "low-power")
+        self.assertEqual(self.lines("systemctl"), [])
+        # It never does, or doesn't answer.
+        for fault in ("loud", "mute"):
+            (self.side / "mode").write_text("online")
+            (self.side / fault).touch()
+            self.log.write_text("")
+            self.run_step("modem-quiet")
+            self.assertEqual(self.lines("systemctl"), ["systemctl --no-block --job-mode=fail restart openflip-modem.service"])
+
     def test_data_channel_and_card_are_chosen_without_a_pin(self):
         self.run_step("modem-ready")
         chosen = [line for line in self.lines() if "provisioning" in line]
@@ -234,6 +264,7 @@ END
         out = self.run_step("wifi-prepare")
         self.assertEqual(self.lines("ip"), ["ip link set dev wlan0 address 00:11:AA:bb:22:CC"])
         self.assertEqual(out, "")
+        self.assertEqual(self.lines("iw"), ["iw phy phy3 wowlan enable any"])   # or each sleep leaves the network
         config = self.wifi / "networks.conf"
         self.assertEqual(config.stat().st_mode & 0o777, 0o600)
         self.assertIn("update_config=1", config.read_text())
@@ -307,6 +338,10 @@ class System(unittest.TestCase):
         # The sound DSP is in the modem. So this one starts with the phone, its transmitter off.
         self.assertEqual(enabled & {*ours, "rmtfs.service", "wpa_supplicant.service"}, {"openflip-modem.service"})
         self.assertFalse([name for name in enabled if re.match("systemd-(networkd|resolved|timesyncd)", name)])
+        # A network must not start it while the owner sets the clock.
+        self.assertIn("\nConditionPathExists=!/var/lib/openflip/device/clock-by-hand\n",
+                      (UNITS / "systemd-timesyncd.service.d/openflip.conf").read_text())
+        self.assertIn('"%s/clock-by-hand"', (ROOT / "native/device/radio.c").read_text())
         for name in ("rmtfs", "wpa_supplicant"):             # empty means masked
             self.assertEqual((OVERLAY / f"etc/systemd/system/{name}.service").stat().st_size, 0)
 
@@ -320,6 +355,8 @@ class System(unittest.TestCase):
         # It carries the sound and stays, but multi-user.target doesn't wait for it.
         self.assertNotIn("StopWhenUnneeded", text["modem"])
         self.assertRegex(text["modem"], r"(?m)^After=.*multi-user\.target$")
+        # Nobody else would start it again after a start that failed.
+        self.assertIn("Restart=on-failure\n", text["modem"])
         self.assertIn("Conflicts=openflip-hotspot.service", text["wifi"])
         self.assertIn("Conflicts=openflip-wifi.service", text["hotspot"])
         self.assertEqual([name for name in text if "[Install]" in text[name]], ["modem"])

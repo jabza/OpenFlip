@@ -1,6 +1,6 @@
-# The browser asks for this each time it opens, and waits for it. See web-video.sh.
+# The browser asks for this each time it opens, as Files does for a video, and waits for it. See web-video.sh.
 [Unit]
-Description=Let the browser decode films in hardware
+Description=Decode films in hardware
 ConditionPathExists=/sys/firmware/devicetree/base/soc@0/video-codec@1d00000
 
 [Service]

@@ -24,6 +24,7 @@
     "ahead": "https://m.uber.com/go/home",
     "leads": "https://m.uber.com/go/product-selection",
     "login": "https://m.uber.com/go/login-redirect/?previousPathname=",
+    "plain": "https://m.uber.com/go/",
     "origins": [
       "https://m.uber.com", "https://auth.uber.com", "https://riders.uber.com", "https://www.uber.com",
       "https://accounts.google.com", "https://appleid.apple.com"
@@ -58,6 +59,24 @@
       { "label": "Following", "url": "https://m.youtube.com/feed/subscriptions", "account": true },
       { "label": "Watch later", "url": "https://m.youtube.com/playlist?list=WL", "account": true },
       { "label": "History", "url": "https://m.youtube.com/feed/history", "account": true }
+    ]
+  },
+  {
+    "id": "trains",
+    "name": "Trains",
+    "symbol": "train",
+    "url": "https://ticket.southernrailway.com/search",
+    "origins": ["https://ticket.southernrailway.com", "https://checkout.paypal.com", "https://www.paypal.com"],
+    "plain": "https://ticket.southernrailway.com/",
+    "zoom": 75,
+    "actions": [
+      {
+        "shape": "field", "ask": "train", "label": "Where to",
+        "url": "https://ticket.southernrailway.com/journeys-list/{origin}/{destination}/{when}//{who}",
+        "back": "https://ticket.southernrailway.com/journeys-list/{origin}/{destination}/{when}/{back}/{who}"
+      },
+      { "ask": "tickets", "label": "Tickets" },
+      { "label": "Your account", "url": "https://ticket.southernrailway.com/account/etickets" }
     ]
   },
   {

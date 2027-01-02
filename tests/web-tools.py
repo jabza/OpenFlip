@@ -8,7 +8,7 @@ generator = run_path("scripts/web-tools-header.py")
 compile_registry, icons = generator["compile_registry"], generator["icon_names"]()
 tools = json.loads(Path("native/web/tools.json").read_text(encoding="utf-8"))
 by_id = {tool["id"]: tool for tool in tools}
-wiki, uber, maps, youtube = (by_id[key] for key in ("wikipedia", "uber", "maps", "youtube"))
+wiki, uber, maps, youtube, trains = (by_id[key] for key in ("wikipedia", "uber", "maps", "youtube", "trains"))
 assert uber["url"] == "https://m.uber.com/go"
 header = compile_registry(tools, icons)
 assert '.id = "uber", .name = "Uber", .icon = UI_ICON_UBER' in header
@@ -65,6 +65,14 @@ for actions in ([maps["actions"][0], around, field, walk], [maps["actions"][0], 
                 [field, around, walk], [maps["actions"][0], field, field, walk], [maps["actions"][0], dict(field, shape="row"), walk],
                 [maps["actions"][0], field, dict(walk, ask="near")]):
     reject([dict(maps, actions=actions)])
+# A journey there and back has its own address. Tickets are on the phone and have none.
+way, kept = trains["actions"][:2]
+assert way["ask"] == "train" and kept["ask"] == "tickets" and '.ask = WEB_TICKETS, .label = "Tickets" }' in header
+for bad in ({key: way[key] for key in way if key != "back"}, dict(way, back=way["url"]), dict(way, url=way["back"]),
+            dict(way, url=way["url"] + "{text}"), dict(way, back="https://example.org/" + way["back"].partition(".com/")[2])):
+    reject([dict(trains, actions=[bad, kept])])
+reject([dict(trains, actions=[way, dict(kept, url=trains["url"])])])
+reject([dict(maps, actions=[dict(maps["actions"][0], back=maps["url"]), *maps["actions"][1:]])])
 reject([])
 reject([wiki, wiki])
 for key, value in (("id", "browser"), ("id", "offline"), ("id", "Wiki"), ("name", "Browser"), ("zoom", 20),
@@ -90,6 +98,8 @@ reject([dict(uber, ahead="https://example.org/")])
 # Where somebody signs in, on one of the tool's sites, and what for
 assert '.login = "https://m.uber.com/go/login-redirect/?previousPathname=",' in header and header.count(".account = true") == 5
 reject([dict(uber, login="https://example.org/?next=")])
+assert header.count(".plain = ") == 2
+reject([dict(uber, plain="https://example.org/go/")])
 reject([{key: value for key, value in uber.items() if key != "login"}])
 reject([dict(wiki, login="https://www.wikipedia.org/?next=")])
 reject([dict(uber, actions=[dict(uber["actions"][0], account=False)])])
@@ -97,7 +107,7 @@ reject([dict(uber, actions=[dict(uber["actions"][0], account=False)])])
 fits = generator["fits"]
 assert list(fits(["https://www.wikipedia.org", "https://en.wikipedia.org"])) == ["wikipedia.org"] and not fits(["https://notwikipedia.org"])
 style, script = fits(uber["origins"])["m.uber.com"][1:]
-assert "{ display: none !important; }" in style and "/*" not in style and "HTMLScriptElement" in script and "//" not in script
+assert "{ display: none !important; }" in style and "/*" not in style and "HTMLScriptElement" in script and not re.search(r"(^|\s)//", script)
 # Browser takes every style, but nothing that is only for a tool: no script, and not what the phone's own screens replace.
 in_browser, in_tools = generator["browser_sites"](), {site for tool in tools for site in fits(tool["origins"])}
 for site in generator["fitted"]():

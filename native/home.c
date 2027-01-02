@@ -2,11 +2,13 @@
 #include "home.h"
 #include "lang.h"
 #include "os.h"
+#include "phone/phone.h"
 #include "platform.h"
 #include "settings.h"
 #include "when.h"
 #include "zones.h"
 #include <stdio.h>
+#include <stdlib.h>
 #include <string.h>
 #include <time.h>
 
@@ -55,6 +57,20 @@ bool home_zone_place(int id, double *latitude, double *longitude)
     return zone_of(id)->north || zone_of(id)->east;
 }
 const char *home_zone_city(int id) { return T(zone_of(id)->city); }
+
+static unsigned char by_name[COUNT(zones)];
+static int zone_order(const void *a, const void *b)
+{
+    return phone_name_order(T(zones[*(const unsigned char *)a].city), T(zones[*(const unsigned char *)b].city));
+}
+void home_cities_sort(void)
+{
+    for (int i = 0; i < COUNT(zones); ++i) by_name[i] = (unsigned char)i;
+    qsort(by_name, COUNT(zones), sizeof *by_name, zone_order);
+}
+int home_cities(void) { return COUNT(zones); }
+int home_city(int i) { return zones[by_name[i]].id; }
+
 const char *home_zone_rule(int id) { return zone_of(id)->rule; }
 const char *home_zone_name(int id) { return zone_of(id)->name; }
 
@@ -86,39 +102,4 @@ int home_clock(int y, int64_t now)
     y = ui_text(0, y, UI_W, UI_CENTRE, UI_DIGITS, UI_INK, text);
     date_text(text, sizeof text, now);
     return ui_text(0, y + 12, UI_W, UI_CENTRE, UI_BODY, UI_MUTED, text);
-}
-
-bool home_alerts(int bottom)
-{
-    int missed = ui_status.missed, unread = ui_status.unread, mails = ui_status.mails, y = bottom - ALERTS_H;
-    bool update = missed < 1 && unread < 1 && mails < 1 && os_update.state == UPDATE_READY;
-    if (missed < 1 && unread < 1 && mails < 1 && !update) return false;
-    ui_fill(0, y, UI_W, ALERTS_H, UI_BG);
-    ui_fill(0, y, UI_W, 1, UI_LINE);
-    char text[4][32];
-    snprintf(text[0], sizeof *text, T("%d missed"), missed > 99 ? 99 : missed);
-    snprintf(text[1], sizeof *text, T("%d new"), unread > 99 ? 99 : unread);
-    snprintf(text[2], sizeof *text, T("%d mail|new"), mails > 99 ? 99 : mails);
-    snprintf(text[3], sizeof *text, "%s", T("Update ready"));
-    const enum ui_icon icons[] = { UI_ICON_CALL_MISSED, UI_ICON_MESSAGES, UI_ICON_MAIL, UI_ICON_UPDATE };
-    bool shown[] = { missed > 0, unread > 0, mails > 0, update };
-    int total = -16;
-    for (int i = 0; i < COUNT(icons); ++i) if (shown[i]) total += 30 + ui_width(UI_SMALL, text[i]) + 16;
-    if (total > UI_W - 2*UI_PAD) {
-        // All three at once: the signs say what the numbers are.
-        total = -16;
-        for (int i = 0; i < COUNT(icons); ++i) {
-            text[i][strcspn(text[i], " ")] = 0;
-            if (shown[i]) total += 30 + ui_width(UI_SMALL, text[i]) + 16;
-        }
-    }
-    int x = (UI_W - total) / 2;
-    for (int i = 0; i < COUNT(icons); ++i) {
-        if (!shown[i]) continue;
-        int w = ui_width(UI_SMALL, text[i]);
-        ui_icon(x, y + 3, UI_M, icons[i], UI_ACCENT);
-        ui_text(x + 30, y + (ALERTS_H - ui_height(UI_SMALL))/2 + 1, w + 1, UI_LEFT, UI_SMALL, UI_INK, text[i]);
-        x += 30 + w + 16;
-    }
-    return true;
 }

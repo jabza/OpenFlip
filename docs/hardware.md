@@ -21,11 +21,11 @@ tried it on the phone. Change a row only with the date and commit of the test.
 | QR codes | Phone | Computer | [QR reader](../native/qr/README.md) |
 | Key lights, brightness | | Phone ¹. Off together with the screen ² | [Device service](device-service.md) |
 | Torch, vibrator | | Phone: torch ³ by the side button, also with the phone closed ⁴. Vibrator ⁴ | [Device service](device-service.md) |
-| Sleep, wake by lid, key, alarm, call | | Phone ⁴: slept for three minutes and woke by the lid, and by the side button for cover and torch. ⁵ It slept until the clock's alarm, two minutes later. ⁸ It sleeps with a cable in, once its side of USB is off. Call: computer | [Battery life](power.md) |
+| Sleep, wake by lid, key, alarm, call | | Phone ⁴: slept for three minutes and woke by the lid, and by the side button for cover and torch. ⁵ It slept until the clock's alarm, two minutes later. ⁸ It sleeps with a cable in, once its side of USB is off. ¹¹ Joined to Wi-Fi it slept for 60 of 75 seconds without leaving the network, and answered every packet sent to it within a quarter of a second. Call: computer | [Battery life](power.md) |
 | Loudspeaker, microphone | | Phone ⁹: tones, ring tones and volume, heard by people and by its own microphone | [Sound](handset-audio.md) |
 | Earpiece | | Phone ⁹: plays, loud enough and clear at the ear with the loudest call volume | [Sound](handset-audio.md) |
 | Headphones | | Computer | [Sound](handset-audio.md) |
-| Modem | | Phone ⁹, without a SIM card and with its transmitter off: starts in 2.7 seconds, lets the phone sleep, and its calibration stayed the same. It needed two changes by hand that are in the system since, and starts without them. Stopping it made the kernel panic. A later image (`7240572`) stopped it after five minutes without that | [Radio](radio-bringup.md) |
+| Modem | | Phone ¹⁰, without a SIM card and with its transmitter off: starts in 2.7 seconds, lets the phone sleep, and its calibration stayed the same. Stopping it damaged the kernel's memory, and the phone restarted minutes later. Mended: ¹¹ three starts and stops without a complaint from a kernel that checks its memory | [Radio](radio-bringup.md) |
 | Calls, texts, mobile data | | Computer. Phone ⁹: packets for mobile data reach the modem | [Radio](radio-bringup.md) |
 | Bluetooth headphones, Hue lights | | Phone ⁶ ⁷ ⁸: on within a second, and finds devices, with Wi-Fi beside it. Pairing, sound and lights: computer | [Connections](connectivity.md), [Lights](hue.md) |
 | Location by satellites | | Computer | [Connections](connectivity.md) |
@@ -35,6 +35,7 @@ tried it on the phone. Change a row only with the date and commit of the test.
 | Graphics chip | | Phone ⁴: passed its check and drew the browser's pages. YouTube stopped after two seconds for another reason | [Adreno 304](../board/nokia-beatles/gpu/README.md) |
 | Video decoder | Phone: H.264 and VP8 up to 720p, in a test of its own | Switched on, for the browser. Not run in the system yet | [Video decoder](video-decoder.md) |
 | FM radio, second SIM | | No | |
+| Motion sensor | | The phone has none. Nokia's board description names only the two lid switches, and its kernel has no driver for one. So turning the phone can't change the screen | |
 
 ¹ Two RAM tests on 2 January 2027 with commit `5bc282a`, without a browser and with the
 modem off.
@@ -65,6 +66,14 @@ off. The phone tried itself: 34 parts passed and none failed.
 ⁹ A RAM test on 2 January 2027 with commit `914a4bd`, without a browser, without a SIM card
 and with the modem's transmitter off. 15 parts passed. The four that failed were
 faults of the test.
+
+¹⁰ The same with commit `7240572`. 24 parts passed. One failed: a warning of the kernel about
+the codec's clock at the modem's second start. Sound worked. The emulator shows the same
+warning and that it is mended.
+
+¹¹ The same with the system of commit `395f6ba` and a browser, and with the kernel, its modules, the
+device service and the radio scripts of `df1b976`. The kernel checked its memory (`slub_debug=FZPU`). Every part of the modem's
+check passed, and the kernel had nothing to report after seven minutes.
 
 ## The first tests of the image
 
@@ -184,13 +193,13 @@ touch /run/openflip-may-transmit
 sh /usr/libexec/openflip/phone-check.sh air
 ```
 
-In about eight minutes ModemManager finds the modem, the modem looks for masts and says how
-well it hears them, the receiver for satellites counts them, flight mode goes on and off, and
-the phone sleeps beside all of it. Without a card a phone may only listen and make emergency
-calls. The check makes no call and sends nothing, and shows neither the networks' names nor
-the place. It goes on air only after the modem said that every slot is empty. With a card, or
-without an answer about it, it stops the modem (`python3 -B tests/phone-check-air.py` proves
-that with a made-up modem).
+The check turns the mobile network on as Settings does, through the service for calls. In about
+eight minutes ModemManager finds the modem, the modem looks for masts and says how well it hears
+them, the receiver for satellites counts them, flight mode goes on and off, and the phone sleeps
+beside all of it. Without a card a phone may only listen and make emergency calls. The check
+makes no call and sends nothing, and shows neither the networks' names nor the place. It goes on
+air only after the modem said that every slot is empty. With a card, or without an answer about
+it, it stops the modem (`python3 -B tests/phone-check-air.py` proves that with a made-up modem).
 
 With a card the phone joins the network, and that has an effect outside: texts that wait for
 the owner arrive in the test and are gone with it. So tell the owner first.

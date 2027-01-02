@@ -1,20 +1,27 @@
-"""Makes the files beside it, which tests/media.py reads: pip install pillow piexif pypdf cryptography
+"""Makes the files beside it, which tests/media.py reads: pip install pillow piexif pypdf cryptography pillow-heif zxing-cpp
 
 The old Word, Excel and PowerPoint files are the new ones, saved again by LibreOffice.
+Films and sounds come from ffmpeg.
 
 The colours say which part is which. An upright photo.jpg is blue above and red below,
 and the small picture in its head is green above, so that it shows which of them was read.
+A film is blue above red for a second, and then green above red. Its sound is a tone that
+goes an octave up at the same time.
 """
+import array
 import gzip
 import io
 import math
 from pathlib import Path
 import subprocess
 import tempfile
+import wave
 import zipfile
 import piexif
+import pillow_heif
 from PIL import Image
 from pypdf import PdfReader, PdfWriter
+import zxingcpp
 
 HERE = Path(__file__).parent
 BLUE, RED, GREEN, WHITE = (20, 40, 220), (220, 30, 20), (20, 200, 40), (250, 250, 250)
@@ -37,13 +44,31 @@ def photo():
     stored(halves((960, 1280), BLUE, RED)).save(HERE / 'photo.jpg', quality=40, exif=exif)
 
 
-def pdf(pages):
+def code(kind, text, side):
+    """A square code as rectangles, one for each dark field. tests/media.py reads them back."""
+    image = zxingcpp.create_barcode(text, kind).to_image(scale=1)
+    rows, columns, _ = (*image.shape, 1)[:3]
+    dark = [(x, y) for y in range(rows) for x in range(columns) if memoryview(image)[y, x] < 128]
+    left, top = min(x for x, _ in dark), min(y for _, y in dark)
+    size = max(x for x, _ in dark) - left + 1
+    scale = side / size
+    return f'q {scale:.4f} 0 0 {scale:.4f} 60 400 cm ' + ' '.join(f'{x - left} {size - 1 - y + top} 1 1 re' for x, y in dark) + ' f Q '
+
+
+def eticket(text, aztec=180):
+    """One page laid out like a National Rail eTicket. Each text is at x and y from the top, in points. The first ones
+    come last in the file, as nobody promises their order."""
+    words = ' '.join(f'1 0 0 1 {x} {842 - y} Tm /F {size} Tf ({words}) Tj' for x, y, size, words in reversed(text))
+    return f'1 .96 .92 rg 0 0 595 842 re f 1 g 190 590 214 222 re f 0 g BT {words} ET ' + code(zxingcpp.BarcodeFormat.Aztec, 'OPENFLIP TEST, NOT A TICKET ' * 6, aztec).replace('60 400 cm', '207 612 cm')
+
+
+def pdf(pages, codes={}, drawings=None):
     """Enough of a PDF for MuPDF: one line of Helvetica on each page."""
     objects = ['<</Type/Catalog/Pages 2 0 R>>',
                f'<</Type/Pages/Count {len(pages)}/Kids[{" ".join(f"{4 + i * 2} 0 R" for i in range(len(pages)))}]>>',
                '<</Type/Font/Subtype/Type1/BaseFont/Helvetica>>']
     for i, text in enumerate(pages):
-        drawn = f'BT /F 24 Tf 60 700 Td ({text}) Tj 0 -40 Td (It goes on here.) Tj ET 1 0 0 rg 60 100 475 20 re f'
+        drawn = drawings[i] if drawings else f'BT /F 24 Tf 60 700 Td ({text}) Tj 0 -40 Td (It goes on here.) Tj ET {codes.get(i, "")}1 0 0 rg 60 100 475 20 re f'
         objects += [f'<</Type/Page/Parent 2 0 R/MediaBox[0 0 595 842]/Resources<</Font<</F 3 0 R>>>>/Contents {5 + i * 2} 0 R>>',
                     f'<</Length {len(drawn)}>>stream\n{drawn}\nendstream']
     out, at = b'%PDF-1.4\n', []
@@ -64,6 +89,20 @@ clear = small.convert('RGBA')
 clear.paste((0, 0, 0, 0), (0, 32, 96, 64))
 clear.save(HERE / 'clear.png')
 (HERE / 'pages.pdf').write_bytes(pdf([f'Page {i + 1} of the test' for i in range(3)]))
+# The page that every shop sends, with a made-up journey: two trains out, and back with any train.
+(HERE / 'eticket.pdf').write_bytes(pdf(['Out', 'Back'], drawings=[eticket([
+    (262, 246, 12, 'T5TESTTEST1'), (48, 300, 12, '12 Jan 2027'), (380, 300, 12, 'YRK - BTN'), (48, 340, 22, 'York'), (380, 340, 22, 'Brighton'),
+    (48, 384, 9, 'TICKET TYPE'), (48, 400, 12, 'Advance Single'), (380, 384, 9, 'ROUTE'), (380, 400, 12, 'Booked trains only'),
+    (48, 440, 12, 'ADULT'), (48, 480, 12, 'Itinerary - Mandatory Reservations'), (480, 480, 12, '12 January'),
+    (70, 510, 12, 'York'), (70, 530, 12, '09:02'), (70, 550, 12, 'Train to London Kings Cross'), (70, 566, 12, 'LNER'), (380, 566, 12, 'Coach B Seat 21A'),
+    (70, 586, 12, '11:01'), (70, 606, 12, 'London Kings Cross'),
+    (70, 640, 12, 'London St Pancras International'), (70, 660, 12, '11:27'), (70, 680, 12, 'Train to Brighton'), (70, 696, 12, 'Thameslink'),
+    (70, 716, 12, '12:50'), (70, 736, 12, 'Brighton'), (48, 790, 9, 'Bought on 02 Jan 2027')]), eticket([
+    (262, 246, 12, 'T5TESTTEST2'), (48, 300, 12, '14-Jan-2027'), (380, 300, 12, 'Ret: BTN-YRK'), (48, 340, 22, 'Brighton'), (380, 340, 22, 'York'),
+    (48, 384, 9, 'TICKET TYPE'), (48, 400, 12, 'Off-Peak Return'), (380, 384, 9, 'ROUTE'), (380, 400, 12, 'Any permitted'), (48, 440, 12, 'ADULT')])]))
+# As from a railway: the terms, an Aztec code and a QR code. None of it is a real ticket.
+(HERE / 'ticket.pdf').write_bytes(pdf(['Terms', 'Out', 'Back'], {
+    1: code(zxingcpp.BarcodeFormat.Aztec, 'OPENFLIP TEST, NOT A TICKET ' * 6, 180), 2: code(zxingcpp.BarcodeFormat.QRCode, 'OPENFLIP TEST, NOT A TICKET', 90)}))
 writer = PdfWriter(clone_from=PdfReader(HERE / 'pages.pdf'))
 writer.encrypt('open it', algorithm='AES-256')
 writer.write(HERE / 'locked.pdf')
@@ -254,6 +293,52 @@ def old():
     (HERE / 'talk.ppt').unlink()
 
 
+def phone_photo():
+    """As an iPhone stores it: in tiles, lying on its side, with a note to turn it"""
+    image = Image.new('RGB', (600, 400), BLUE)
+    image.paste(RED, (300, 0, 600, 400))
+    pillow_heif.register_heif_opener()
+    pillow_heif.options.GRID_TILE_SIZE = 128
+    out = io.BytesIO()
+    image.save(out, 'HEIF', quality=40)
+    whole = out.getvalue()
+    at = whole.index(b'pixi')                 # In the place of something that nobody needs
+    (HERE / 'phone.heic').write_bytes(whole[:at] + b'irot' + bytes([3]) + whole[at + 5:])
+
+
+def films():
+    rate, seconds, fps, size = 48000, 2, 10, (128, 96)
+    tone = array.array('h', (round(8000 * math.sin(2 * math.pi * 440 * (1 + (i >= rate)) * i / rate)) for i in range(rate * seconds)))
+    frames = b''.join(halves(size, BLUE if i < fps else GREEN, RED).tobytes() for i in range(fps * seconds))
+    with tempfile.TemporaryDirectory() as folder:
+        sound, raw, cover = (Path(folder) / name for name in ('tone.wav', 'frames', 'cover.png'))
+        with wave.open(str(sound), 'wb') as out:
+            out.setnchannels(1)
+            out.setsampwidth(2)
+            out.setframerate(rate)
+            out.writeframes(tone.tobytes())
+        raw.write_bytes(frames)
+        halves((64, 64), GREEN, RED).save(cover)
+        picture, heard = ['-f', 'rawvideo', '-pix_fmt', 'rgb24', '-s', '128x96', '-r', str(fps), '-i', raw], ['-i', sound]
+
+        def made(name, *how):
+            subprocess.run(['ffmpeg', '-v', 'error', '-y', *how, '-fflags', '+bitexact', '-flags:v', '+bitexact', '-flags:a', '+bitexact', HERE / name], check=True)
+        said = ['-metadata', 'title=Evening', '-metadata', 'artist=Ann']
+        for name, sight, hearing in (
+                ('film.mp4', 'libx264 -pix_fmt yuv420p -g 5', 'aac -b:a 24k'), ('film.mkv', 'libx265 -pix_fmt yuv420p -x265-params log-level=error', 'flac -ar 8000'),
+                ('film.webm', 'libvpx-vp9 -b:v 30k', 'libopus -b:a 12k'), ('film.avi', 'mpeg4 -b:v 60k', 'libmp3lame -b:a 32k'),
+                ('film.3gp', 'h263 -b:v 60k', 'aac -b:a 24k'), ('film.wmv', 'wmv2 -b:v 60k', 'wmav2 -b:a 32k'),
+                ('film.mpg', 'mpeg1video -r 25 -b:v 60k', 'mp2 -b:a 32k'), ('film.mov', 'mjpeg -pix_fmt yuvj420p', 'pcm_alaw -ar 8000')):
+            made(name, *picture, *heard, '-c:v', *sight.split(), '-c:a', *hearing.split())
+        made('silent.webm', *picture, '-c:v', 'libvpx', '-b:v', '30k')
+        made('turned.mp4', '-display_rotation', '-90', '-i', HERE / 'film.mp4', '-c', 'copy')
+        for name, hearing in (('song.m4a', 'aac -b:a 24k'), ('song.ogg', 'libvorbis -b:a 32k -ar 16000'), ('song.opus', 'libopus -b:a 12k'),
+                              ('song.wma', 'wmav2 -b:a 32k'), ('song.aac', 'aac -b:a 24k'), ('song.wav', 'adpcm_ima_wav -ar 8000')):
+            made(name, *heard, *said, '-c:a', *hearing.split())
+        for name, hearing in (('song.mp3', 'libmp3lame -b:a 32k'), ('song.flac', 'flac -ar 8000')):
+            made(name, *heard, '-i', cover, *said, '-map', '0', '-map', '1', '-c:v', 'png', '-disposition:v', 'attached_pic', '-c:a', *hearing.split())
+
+
 word()
 excel()
 powerpoint()
@@ -262,3 +347,5 @@ books()
 texts()
 archives()
 old()
+phone_photo()
+films()

@@ -12,9 +12,11 @@ const filler = '<p style="height:900px">Text</p>';
 
 (async () => {
   const browser = await chromium.launch();
-  const page = await browser.newPage({ viewport: { width: 320, height: 346 } });
+  const page = await browser.newPage({ reducedMotion: 'reduce', viewport: { width: 320, height: 346 } });
   await page.addInitScript(script);
-  const load = html => page.setContent(base + html).then(() => page.evaluate(script));
+  // Each page is a new one here, while the window stays. So what the script wanted to do in the last one ends with it.
+  const load = html => page.evaluate(() => { for (let n = setTimeout(() => {}); n > 0; --n) clearTimeout(n); })
+    .then(() => page.setContent(base + html)).then(() => page.evaluate(script));
   // The text of what is highlighted after each arrow. "-" means that nothing moved.
   const go = keys => page.evaluate(keys => keys.split('').map(key => {
     const places = () => [document.scrollingElement, ...document.querySelectorAll('*')].map(e => e.scrollTop).join();
@@ -71,7 +73,7 @@ const filler = '<p style="height:900px">Text</p>';
   await load(`<button id=a></button>${filler}<button id=b style="margin-bottom:60px"></button>
     <div style="position:fixed;bottom:0;left:0;right:0;height:50px;background:#fff"><button id=bar></button></div>`);
   const down = await go('ddddddd');
-  assert.match(down, /^a (scrolled )+b bar/);
+  assert.match(down, /^a (scrolled )+b (scrolled )?bar/);
   assert.ok(await page.evaluate(() => scrollY > 500));
 
   // What opens under a bar moves out from behind it.
@@ -139,18 +141,24 @@ const filler = '<p style="height:900px">Text</p>';
   // A map moves under a finger. What lies under the middle of the page decides.
   const drag = () => page.evaluate(() => openflip.drag());
   await load('<div id=map style="position:fixed;inset:0;touch-action:none"><canvas></canvas></div>');
-  const middle = await page.evaluate(() => `${innerWidth / 2} ${innerHeight / 2}`);
+  const middle = await page.evaluate(() => `${innerWidth / 2} ${innerHeight / 2} 0`);
   assert.equal(await drag(), middle);
   await load(`<div style="position:fixed;inset:0;touch-action:none"><div style="height:100%;overflow:auto">${filler}</div></div>`);
   assert.equal(await drag(), '');
   await load(filler);
   assert.equal(await drag(), '');
 
+  // A link far below such a map isn't on it, also for the second key in a row.
+  await load(`<div id=map style="position:fixed;inset:0;touch-action:none"></div>${filler.repeat(3)}${filler.repeat(3)}<a href="#x">link</a>`);
+  assert.deepEqual(await page.evaluate(() => [openflip.filled(), openflip.filled()]), [false, false]);
+
   // The arrows move a map that fills the page, and OK and 5 find the phone on it.
   const map = (inner, rest = '') => `<div id=map style="position:fixed;inset:0;touch-action:none">${inner}</div>${rest}`;
   const move = () => page.evaluate(() => openflip.move(0, 1)), locate = () => page.evaluate(() => openflip.locate());
   await load(map('<a href="#" id=who>Who made it</a><button aria-label="Show My Location" style="position:absolute;right:0;top:0;width:40px;height:40px"></button>'));
   assert.equal(await move(), middle);
+  await page.evaluate(() => { who.style.cssText = 'position:absolute;bottom:0;left:0;margin:0;width:100%;height:18px'; });
+  assert.equal(await move(), middle.replace(/0$/, '18'));
   const corner = await page.evaluate(() => `${innerWidth - 20} 20`);
   assert.equal(await locate(), corner);
   assert.equal(await page.evaluate(() => openflip.target()), corner);
@@ -162,8 +170,19 @@ const filler = '<p style="height:900px">Text</p>';
   await load('<button id=a></button><iframe id=frame srcdoc="<button>x</button>" style="height:100px"></iframe><button id=b></button>');
   assert.equal(await go('ddd'), 'a frame tab');
   assert.equal(await tap(), '');
+  // One as low as a button is pressed as a whole, unless Tab has gone into it.
+  await load('<iframe id=frame srcdoc="<button onclick=\'parent.frame.title=1\' style=position:fixed;inset:0;width:100%>Pay</button>" style="height:50px;width:200px"></iframe>');
+  assert.equal(await go('d'), 'frame');
+  assert.match(await tap(), /^\d+ \d+$/);
+  await page.waitForFunction(() => frame.title === '1');
+  // A check that somebody is there has a slider in it, and only the owner drags that.
+  await page.route('https://geo.example.org/**', route => route.fulfill({ contentType: 'text/html', body: '<button>x</button>' }));
+  for (const [site, answer] of [['captcha/?a=b&initialCid=1', 'pointer 120 50'], ['captcha/', 'frame'], ['?u=/captcha/?initialCid=1', 'frame']]) {
+    await load(`<iframe id=frame src="https://geo.example.org/${site}" style="display:block;width:240px;height:100px;border:0"></iframe>`);
+    assert.equal(await go('dd'), answer + ' tab', site);
+  }
 
-  // The left softkey goes to the button at the foot and back, or to the top where there is none.
+  // The left softkey goes to the button at the foot and back. Where there is none it's Back, and the page stays as it is.
   const foot = () => page.evaluate(() => openflip.foot() && (document.querySelector('[data-keypad]')?.id || scrollY));
   const bar = '<div style="position:fixed;left:0;right:0;bottom:0;display:flex"><button id=card style="width:90px">Card</button><button id=buy>Buy</button></div>';
   await load(`<button id=a></button><button id=b></button>${filler}${bar}`);
@@ -171,7 +190,9 @@ const filler = '<p style="height:900px">Text</p>';
   assert.deepEqual([await foot(), await foot(), await foot()], ['buy', 'b', 'buy']);
   await load(`<button id=a></button><button id=b></button>${filler}<button id=c></button>`);
   assert.match(await go('ddddd'), /^a b scrolled/);
-  assert.deepEqual([await foot(), await go('d')], [0, 'a']);
+  const where = await page.evaluate(() => scrollY);
+  assert.deepEqual([await foot(), await page.evaluate(() => scrollY)], [false, where]);
+  assert.deepEqual([await page.evaluate(() => openflip.end(-1) && scrollY), await go('d')], [0, 'b']);
 
   // The script of a site can say what comes after a tap. The way back leads to what was tapped.
   await load(`<button id=a onclick="buy.setAttribute('data-keypad-next', '')"></button><button id=b></button>${filler}${bar}`);
@@ -192,6 +213,18 @@ const filler = '<p style="height:900px">Text</p>';
     await rest();
     return [document.querySelector('[data-keypad]').id, ...said.map(text => text?.length ?? text)];
   }), ['b', 0, 200, null]);
+  // And of a ride that goes on, each time the page has looked, and not when it doesn't know any more.
+  assert.deepEqual(await page.evaluate(async () => {
+    const said = [], root = document.documentElement;
+    window.webkit = { messageHandlers: { live: { postMessage: text => said.at(-1).add(text) } } };
+    for (const words of ['coming 4\nAB12 CDE', 'coming 4\nAB12 CDE', '', null]) {
+      said.push(new Set());
+      if (words === null) root.removeAttribute('data-openflip-live');
+      else root.setAttribute('data-openflip-live', words);
+      await new Promise(done => setTimeout(done));
+    }
+    return said.map(all => [...all]);
+  }), [['coming 4\nAB12 CDE'], ['coming 4\nAB12 CDE'], [''], []]);
 
   // Running text is read with Up and Down, a screen at a time, and Left and Right go through its links, also over
   // the edge of the screen. Other things on the way still take Up and Down. Short lines are no such text.
@@ -201,12 +234,53 @@ const filler = '<p style="height:900px">Text</p>';
   await top(`${text('a')}${text('b')}<button id=c></button>${filler}`);
   assert.equal(await go('rrrl'), 'a b - a');
   await top(`${text('a')}${text('b')}<button id=c></button>${filler}`);
-  assert.equal(await go('dr'), 'scrolled b');
+  assert.equal(await go('dlr'), 'b a b');
   assert.equal(await go('dd'), 'c scrolled');
   await top(`<p>Some ${short("a")}</p><p>More ${short("b")}</p>${filler}`);
   assert.equal(await go('dd'), 'a b');
   await top(`<div style="--openflip-keys:read"><p>Some ${short("a")}</p><p>More ${short("b")}</p></div>${filler}${filler}`);
   assert.equal(await go('rrdl'), 'a b scrolled -');
+  // Such a link comes in at the edge, with a line or two after it, so that what was being read stays in sight.
+  await top(`${text('a')}${text('b')}${text('c')}${filler}`);
+  const turn = by => page.evaluate(by => {
+    const before = scrollY;
+    openflip.move(by, 0);
+    const e = document.querySelector('[data-keypad]'), r = e.getBoundingClientRect();
+    return [e.id, Math.sign(scrollY - before), Math.round(by * (by > 0 ? innerHeight - r.bottom : -r.top) / innerHeight * 10)];
+  }, by);
+  await page.evaluate(() => scrollTo(0, 0));
+  assert.equal(await go('r'), 'a');
+  assert.deepEqual(await turn(1), ['b', 1, 2]);
+  await page.evaluate(() => scrollTo(0, b.getBoundingClientRect().top + scrollY - 20));
+  assert.deepEqual(await turn(-1), ['a', -1, 2]);
+  // If it lies under something and can't be shown, the text stays where it is.
+  await top(`${text('a')}<div style="position:relative">${text('b')}<div style="position:absolute;inset:0"></div></div>${filler}`);
+  assert.equal(await go('r'), 'a');
+  assert.deepEqual(await page.evaluate(() => { const before = scrollY; openflip.move(1, 0); return [scrollY - before, document.querySelector('[data-keypad]').id]; }), [0, 'a']);
+
+  // What was scrolled out of its box isn't highlighted any more, and OK doesn't tap it. The box lies in one that
+  // would take a tap in its place, as where YouTube asks about cookies.
+  await load(`<div style="position:fixed;inset:0"><div style="height:140px"></div><div id=box style="height:150px;overflow:auto"><button id=a></button>${filler}<button id=b></button></div></div>`);
+  assert.equal(await go('dd'), 'a scrolled');
+  assert.deepEqual(await page.evaluate(() => [document.querySelector('[data-keypad]'), openflip.target()]), [null, '']);
+
+  // A long page has a great many links, and each key only asks where the near ones are. One that comes nearer is
+  // found, as in a menu that waits far above the page.
+  await load(`<button id=a onclick="menu.style.top='60px'"></button><div id=menu style="position:absolute;top:-9999px;left:210px"><button id=m style="width:90px"></button></div>${'<a href="#x">link</a>'.repeat(900)}`);
+  const asked = () => page.evaluate(() => {
+    const { getBoundingClientRect: get } = Element.prototype;
+    let count = 0;
+    Element.prototype.getBoundingClientRect = function () { ++count; return get.call(this); };
+    openflip.move(0, 1);
+    Element.prototype.getBoundingClientRect = get;
+    return count;
+  });
+  assert.ok(await asked() > 900);
+  assert.ok(await asked() < 300);
+  assert.equal(await go('u'), 'a');
+  await tap();
+  assert.equal(await go('dr'), 'link m');
+
   // A list isn't running text because each of its rows holds a long one: what was found, comments, or an old page
   // that lies in one cell of a table. And many links in one text are counted once.
   const long = 'Words about it. '.repeat(14);
@@ -251,6 +325,68 @@ const filler = '<p style="height:900px">Text</p>';
   }
   assert.equal(await go('dd'), 'scrolled scrolled');
   assert.deepEqual(await still(), [false, true]);
+
+  // After each key that scrolls, something on the screen has the highlight: what had it, as long as it can be seen,
+  // or else what is nearest on the way. It is all there, and OK taps it.
+  const rows = Array.from({ length: 40 }, (_, n) => `<a id=r${n} href="#x">${n}</a>`).join('');
+  const press = (act, ...to) => page.evaluate(([act, to]) => {
+    const list = document.getElementById('list') || document.scrollingElement, places = () => [list.scrollLeft, list.scrollTop, scrollY];
+    const before = places(), answer = openflip[act](...to), at = places(), e = document.querySelector('[data-keypad]'), r = e?.getBoundingClientRect();
+    return { answer, by: at.map((n, i) => Math.round(n - before[i])), on: e?.id, whole: !!r && r.top >= 0 && r.bottom <= innerHeight && !!openflip.target() };
+  }, [act, to]);
+  const far = id => `<p>Some words</p><p style="height:330px"></p><a id=${id} href="#x">${id}</a>`;
+  for (const [name, body] of [['a list', rows], ['far apart', 'abcdefgh'.split('').map(far).join('')], ['a text', 'abcdefgh'.split('').map(text).join('')],
+    ['a list in a box', `<div id=list style="height:200px;overflow:auto">${rows}</div>${filler}`],
+    ['under a bar', `<div style="position:fixed;top:0;left:0;right:0;height:50px;background:#fff"><button id=no>Menu</button></div><p></p>${rows}`]]) {
+    await top(body);
+    await go('d');
+    for (const [act, ...to] of [...Array(14).fill(['move', 0, 1]), ...Array(5).fill(['move', 0, -1]), ...Array(4).fill(['pan', 0, 1]), ...Array(9).fill(['pan', 0, -1])]) {
+      const now = await press(act, ...to);
+      assert.ok(now.whole || now.on === undefined && name === 'far apart', `${name}: ${act} ${to} ${JSON.stringify(now)}`);
+      assert.notEqual(now.on, 'no', name);
+    }
+  }
+  // 8 leaves the highlight where it is until that is gone, and then takes what is at the top, and 2 at the foot.
+  await top(rows);
+  assert.equal(await go('dddd'), 'r0 r1 r2 r3');
+  const pans = [await press('pan', 0, 1), await press('pan', 0, 1), await press('pan', 0, -1), await press('pan', 0, -1)];
+  assert.ok(pans.every(({ answer, by }, i) => answer === true && by[1] === (i < 2 ? 138 : -138)), JSON.stringify(pans));
+  const places = await page.evaluate(() => Object.fromEntries([...document.querySelectorAll('a')].map(a => [a.id, a.offsetTop])));
+  assert.equal(pans[0].on, 'r3');
+  assert.ok(places[pans[1].on] >= 276 && places[pans[1].on] < 276 + 45, pans[1].on);
+  assert.ok(places[pans[3].on] + 40 <= 346 && places[pans[3].on] > 346 - 90 || pans[3].on === pans[2].on, JSON.stringify(pans));
+  // Held, they go to both ends.
+  const ends = [await press('end', 1), await press('end', 1), await press('end', -1)];
+  assert.deepEqual(ends.map(({ answer, on }) => [answer, on]), [[true, 'r39'], [false, 'r39'], [true, 'r0']]);
+  // Sideways, a wide table, and nothing if there is nothing that goes there. A frame has the keys for itself, and a map is pulled.
+  await top(`<div style="height:120px"></div><div id=list style="overflow-x:auto;width:300px"><div style="width:900px;height:200px"></div></div>${filler}`);
+  assert.deepEqual([await press('pan', 1, 0), await press('pan', -1, 0), await press('pan', -1, 0)].map(({ answer, by }) => [answer, by[0]]), [[true, 120], [true, -120], ['', 0]]);
+  await top(`<iframe srcdoc="x" style="height:340px;width:300px"></iframe>${filler}`);
+  assert.deepEqual((await press('pan', 0, 1)).by, [0, 0, 0]);
+  await load(map('', filler));
+  assert.deepEqual([(await press('pan', 0, 1)).answer, (await press('end', 1)).answer], [middle, false]);
+
+  // The shell hears how far the page went, and which rows are under bars that stayed.
+  await top(`<div style="position:fixed;top:0;left:0;right:0;height:50px;background:#fff">Bar</div><p style="height:60px"></p>${rows}
+    <div style="position:fixed;bottom:0;left:0;right:0;height:30px;background:#fff">Foot</div>`);
+  const heard = await page.evaluate(() => {
+    const all = [];
+    window.webkit = { messageHandlers: { scroll: { postMessage: m => all.push(m.map(Math.round)) } } };
+    openflip.pan(0, 1);
+    openflip.move(0, 1);
+    openflip.end(-1);
+    delete window.webkit;
+    return all;
+  });
+  assert.deepEqual([heard[0], heard.at(-1).slice(2), heard.every(m => m[1])], [[0, 138, 50, 30], [50, 30], true]);
+
+  // What loads above pushes the highlight off the screen, and it comes back. A page that is drawn anew keeps it.
+  await top(`<div id=box></div>${rows}`);
+  await go('dddd');
+  await page.evaluate(() => { box.style.height = '900px'; });
+  await page.waitForFunction(() => { const r = r3.getBoundingClientRect(); return r.top >= 0 && r.bottom <= innerHeight; }, null, { timeout: 2000 });
+  await page.evaluate(() => { document.body.innerHTML = document.body.innerHTML.replace(/data-keypad(="")?/g, ''); });
+  await page.waitForFunction(() => document.querySelector('[data-keypad]')?.id === 'r3', null, { timeout: 3000 });
 
   await browser.close();
   console.log('OPENFLIP_WEB_FOCUS_OK');

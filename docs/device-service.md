@@ -27,6 +27,7 @@ true. `openflip-device status` shows the first thing in the way as `awake_for`.
 
 * No program holds an inhibitor (`device_inhibit`). It ends when its
   descriptor closes, so also when the program crashes.
+  The shell holds one for the screen, and one for what goes on without it, such as the page of a ride.
 * The screen is dark: the backlight's `bl_power` is not 0 or its brightness is.
   Inner screen and cover share this light.
 * No call audio, no torch, no vibration.
@@ -37,7 +38,8 @@ true. `openflip-device status` shows the first thing in the way as `awake_for`.
 Then the service reads `wakeup_count`, waits three seconds and writes the same
 number back. The kernel refuses it if a key, the modem or anything else woke
 the phone in the meantime, and the three seconds start again. A program that
-was woken by a call has that long to take an inhibitor. After every wake the
+was woken by a call has that long to take an inhibitor. After a packet from Wi-Fi it's one
+second, as the program that gets it has nobody else to tell. After every wake the
 journal has one line: how long it slept and which interrupt ended it.
 
 The kernel doesn't announce a dark screen. So the shell holds an inhibitor
@@ -102,7 +104,8 @@ set. It can't start a phone that is off.
 | group `audio` | Read the state, volume, output, inhibit |
 | everybody else, such as web content | Nothing, not even the signals |
 
-`/var/lib/openflip/device/settings` has the kept settings, with the hotspot's
+`/var/lib/openflip/device/clock-by-hand` is there while the owner sets the clock
+([Time](connectivity.md#time)). `/var/lib/openflip/device/settings` has the kept settings, with the hotspot's
 password, which root alone can read back with `HotspotSettings`. VPN
 configurations are in `/var/lib/openflip/vpn`, the last place in
 `/var/lib/openflip/location`. Only root can read any of them. Passwords come over the bus or from standard
@@ -133,6 +136,7 @@ Run each line as root. Keep `journalctl -fu openflip-device` open beside it.
 | Pull and plug the cable with `openflip-device watch` running | `cable` and `charging` change within a second or two |
 | `openflip-device set brightness 1`, then `14` | The screen follows. After a restart it's still 14 |
 | `openflip-device set torch on`, then `systemctl restart openflip-device` | The torch goes out |
+| Wi-Fi on, `openflip-device set clock by-hand`, then `date -s 12:00` | It stays at 12:00, also after Wi-Fi off and on and after a restart. `set clock networks` puts it right within a minute |
 | `openflip-device vibrate 200 200 3` | Three short pulses |
 | No cable to a computer, lid closed | `slept N s, woken by irq N gpio_keys` after opening it |
 | `openflip-device wake-at +120`, close the lid | It wakes after two minutes, `woken by irq N pm8xxx_rtc_alarm` |
@@ -141,6 +145,6 @@ Run each line as root. Keep `journalctl -fu openflip-device` open beside it.
 | Put in a card, copy a file, pull the card out while it's open | `card 1` with sizes, then `card 0`. `/media/card` is empty and nothing hangs |
 | `openflip-device vpn add test < wg.conf`, `vpn on test`, Wi-Fi on | `vpn online` within 15 seconds, and `curl https://ifconfig.me` shows the server's address |
 | The same with a wrong server address in the file | `vpn failed`, and `curl` gets no answer at all |
-| `openflip-device set radio cellular on`, then `openflip-device location` under the open sky | A place within a few minutes, and `location off` in `status` after Ctrl-C |
+| Mobile network on ([how](connectivity.md#mobile-network)), then `openflip-device location` under the open sky | A place within a few minutes, and `location off` in `status` after Ctrl-C |
 | Close the lid with `location` running | It still sleeps, and there are no wakes by `smd-edge` every second |
 | Leave it closed overnight | Count the `slept` lines and compare the battery. Many short sleeps point to a noisy wake source |

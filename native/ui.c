@@ -223,6 +223,12 @@ void ui_select(int x, int y, int w, int h)
     lv_obj_set_style_radius(fill(x, y, w, h, look->tones[UI_SELECT]), look->radius, 0);
 }
 
+void ui_notches(int y)
+{
+    enum { R = 7 };
+    for (int i = 0; i < 2; ++i) lv_obj_set_style_radius(fill(i * UI_W - R, y - R, 2*R, 2*R, look->tones[UI_BG]), LV_RADIUS_CIRCLE, 0);
+}
+
 static lv_obj_t *outline(int x, int y, int w, int h, enum ui_tone tone)
 {
     lv_obj_t *obj = box(x, y, w, h);
@@ -338,7 +344,7 @@ void ui_ring(int x, int y, int w, int h)
 
 void ui_full(int w, int h, const uint16_t *rgb565, bool bars)
 {
-    if (!bars) fill(0, 0, UI_W, UI_H, look->tones[UI_BG]);
+    if (!bars) fill(0, 0, UI_W, UI_H, 0);
     lv_obj_t *obj = image((UI_W - w) / 2, (UI_H - h) / 2, w, h, rgb565);
     whole = !bars;
     if (!bars || !obj) return;
@@ -346,6 +352,31 @@ void ui_full(int w, int h, const uint16_t *rgb565, bool bars)
     lv_obj_move_to_index(fill(0, UI_BOTTOM, UI_W, UI_H - UI_BOTTOM, look->tones[UI_BG]), 0);
     lv_obj_move_to_index(fill(0, 0, UI_W, UI_TOP, look->tones[UI_BG]), 0);
     lv_obj_move_to_index(obj, 0);
+}
+
+void ui_bare(void)
+{
+    fill(0, 0, UI_W, UI_H, look->tones[UI_BG]);
+    whole = true;
+}
+
+void ui_over(const char *text, bool paused, int value, int max, bool across)
+{
+    enum { HIGH = 30, EDGE = 10, SIGN = 12 };
+    int w = across ? UI_H : UI_W, line = ui_height(UI_BOLD), x = EDGE;
+    lv_obj_t *over = fill(across ? UI_W : 0, 0, w, HIGH, 0), *part;
+    lv_obj_set_style_bg_opa(over, LV_OPA_70, 0);
+    for (int i = 0; paused && i < 2; ++i) lv_obj_set_parent(fill(x + i * 6, 6, 3, 13, 0xffffff), over);
+    if (paused) x += SIGN + 6;
+    part = label(x, (HIGH - 4 - line) / 2, w - x - EDGE, line, UI_LEFT, font_of(UI_BOLD), 0xffffff, text, LV_LABEL_LONG_MODE_DOTS);
+    lv_obj_set_parent(part, over);
+    lv_obj_set_parent(part = fill(EDGE, HIGH - 6, w - 2*EDGE, 3, 0xffffff), over);
+    lv_obj_set_style_bg_opa(part, LV_OPA_40, 0);
+    if (max > 0) lv_obj_set_parent(fill(EDGE, HIGH - 6, (w - 2*EDGE) * (value < max ? value : max) / max, 3, 0xffffff), over);
+    if (!across) return;
+    lv_obj_set_style_transform_pivot_x(over, 0, 0);
+    lv_obj_set_style_transform_pivot_y(over, 0, 0);
+    lv_obj_set_style_transform_rotation(over, 900, 0);
 }
 
 int ui_page_end(void) { return whole ? UI_H : UI_BOTTOM; }
@@ -440,6 +471,16 @@ void ui_title(const char *title)
     if (ui_watch) ui_watch(title, too_long(font, title, w, LV_LABEL_LONG_MODE_DOTS));
 }
 
+void ui_title_site(const char *site)
+{
+    char text[64], capitals[64];
+    int from = 0, length = (int)strlen(site);
+    do snprintf(text, sizeof text, "%s%s", from ? "..." : "", site + from + (from ? strspn(site + from, ".") : 0));
+    while (title_label && ++from < length &&
+           too_long(look->fonts[0][UI_BOLD], cased(capitals, sizeof capitals, text), beside.edge[0] - UI_PAD, LV_LABEL_LONG_MODE_DOTS));
+    ui_title(text);
+}
+
 static void status_bar(const char *title)
 {
     title_label = NULL;
@@ -503,9 +544,17 @@ static void status_bar(const char *title)
                 fill(8 + from, 7 + y, n, 1, look->tones[UI_ACCENT]);
                 from += n - 1;
             }
+        // The last signs at the right give way to these.
+        int size = look->icons[UI_S]->line_height, at = 8 + LOGO_WIDTH + 8, n = beside.count;
+        beside.edge[n] = x;
+        while (n && at + s->waiting_count * (size + 5) > beside.edge[n]) lv_obj_add_flag(beside.sign[--n], LV_OBJ_FLAG_HIDDEN);
+        for (int i = 0; i < s->waiting_count && at + size <= beside.edge[n]; ++i, at += size + 5)
+            ui_icon(at, 14 - size/2, UI_S, s->waiting[i], UI_ACCENT);
     }
     if (look->rules) fill(0, UI_TOP - 2, UI_W, 1, look->tones[UI_LINE]);
 }
+
+static const char *left_key;
 
 void ui_begin(bool cover, const char *title)
 {
@@ -513,6 +562,7 @@ void ui_begin(bool cover, const char *title)
     on_cover = cover;
     picture_count = 0;
     whole = false;
+    left_key = NULL;
     if (lv_display_get_vertical_resolution(display) != h) lv_display_set_resolution(display, UI_W, h);
     lv_obj_t *root = lv_screen_active();
     lv_obj_clean(root);
@@ -550,7 +600,7 @@ static const lv_font_t *centre_font(void)
 // Signs in place of a word. The fonts' own plus and minus are too thin and small.
 static int sign_width(const char *text)
 {
-    return *text == *UI_ERASE ? 24 : (*text == '+' || *text == '-') && !text[1] ? 15 : 0;
+    return (*text == '+' || *text == '-') && !text[1] ? 15 : 0;
 }
 
 static int key_width(const char *text)
@@ -562,7 +612,6 @@ static void side_key(int x, int w, enum ui_align align, const char *text)
 {
     int y = (UI_BOTTOM + UI_H) / 2, sign = sign_width(text);
     if (!sign) ui_text(x, UI_BOTTOM + (UI_H - UI_BOTTOM - ui_height(UI_SMALL)) / 2, w, align, UI_SMALL, UI_ACCENT, text);
-    else if (*text == *UI_ERASE) ui_icon(x, y - 11, UI_M, UI_ICON_ERASE, UI_ACCENT);
     else {
         ui_fill(x, y - 1, sign, 3, UI_ACCENT);
         if (*text == '+') ui_fill(x + sign/2 - 1, y - sign/2, 3, sign, UI_ACCENT);
@@ -575,6 +624,7 @@ static void keys(const char *left, const char *centre, const char *right, bool i
     enum { EDGE = 8, GAP = 6, SIDE = 76, ROOM = UI_W - 2*EDGE };
     bool was = large, small = false;
     char text[3][48];
+    left_key = left ? left : centre || right ? "" : NULL;
     left = !left ? "" : sign_width(left) ? left : cased(text[0], sizeof *text, T(left));
     centre = !centre ? "" : is_key ? cased(text[1], sizeof *text, T(centre)) : centre;
     right = !right ? "" : sign_width(right) ? right : cased(text[2], sizeof *text, T(right));
@@ -615,6 +665,7 @@ static void keys(const char *left, const char *centre, const char *right, bool i
           LV_LABEL_LONG_MODE_DOTS);
 }
 
+const char *ui_left(void) { return left_key; }
 void ui_keys(const char *left, const char *centre, const char *right) { keys(left, centre, right, true); }
 void ui_keys_around(const char *left, const char *text, const char *right) { keys(left, text, right, false); }
 
@@ -651,13 +702,13 @@ bool ui_list_key(struct ui_list *l, enum handset_key key)
     return true;
 }
 
-bool ui_list_jump(struct ui_list *l, enum handset_key key, const char *(*name)(int i))
+bool ui_list_jump(struct ui_list *l, enum handset_key key, bool by_letter, const char *(*name)(int i))
 {
     if (l->count < 1 || key < HS_DIGIT_2 || key > HS_DIGIT_9) return false;
     int last = phone_letter(name(l->selected));
     for (int i = 1; i <= l->count; ++i) {
         int at = (l->selected + i) % l->count, first = phone_letter(name(at));
-        if (first != last && phone_letter_key(first) == '0' + (int)(key - HS_DIGIT_0)) {
+        if ((!by_letter || first != last) && phone_letter_key(first) == '0' + (int)(key - HS_DIGIT_0)) {
             l->selected = at;
             return true;
         }
@@ -683,6 +734,7 @@ static void mark(int right, int middle, enum ui_mark m, uint32_t ink, uint32_t u
         fill(on ? x + 16 : x + 4, y + 4, 10, 8, on ? under : ink);
     } else if (m == UI_CHOSEN) icon(right - 24, middle - 12, UI_M, UI_ICON_CHECK, ink);
     else if (m == UI_MORE) icon(right - 20, middle - 12, UI_M, UI_ICON_MORE, ink);
+    else if (m == UI_HERE) icon(right - 22, middle - 12, UI_M, UI_ICON_PIN, ink);
 }
 
 int ui_list_step(int lines) { return lines > 1 ? (large ? 65 : 52) : (large ? 43 : 37); }
@@ -706,7 +758,7 @@ void ui_list_row(int y, int lines, struct ui_row r, bool on, bool rule, bool scr
     }
     if (r.mark != UI_NO_MARK && r.mark != UI_NOT_CHOSEN) {
         mark(edge, y + step/2, r.mark, ink, under);
-        edge -= r.mark == UI_MORE ? 24 : r.mark == UI_CHOSEN ? 28 : 38;
+        edge -= r.mark == UI_MORE ? 24 : r.mark == UI_CHOSEN || r.mark == UI_HERE ? 28 : 38;
     }
     int body = ui_height(UI_BODY), small = ui_height(UI_SMALL);
     int ty = lines > 1 && r.detail ? y + (step - body - small - 2)/2 : y + (step - body)/2;
@@ -721,7 +773,8 @@ void ui_list_row(int y, int lines, struct ui_row r, bool on, bool rule, bool scr
             w = ui_width(UI_SMALL, r.tag);
         }
         large = was;
-        if (w > limit) w = limit;
+        int spare = edge - x - 8 - ui_width(r.strong || on ? UI_BOLD : UI_BODY, r.text); // Beside a short text
+        if (w > limit) w = w < spare ? w : spare > limit ? spare : limit;
         label(edge - w, ty + (body - font->line_height)/2 + 1, w + 1, font->line_height, UI_RIGHT, font, soft, r.tag,
               LV_LABEL_LONG_MODE_DOTS);
         edge -= w + 8;

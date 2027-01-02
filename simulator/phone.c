@@ -5,16 +5,19 @@
 #include "home.h"
 #include "hue/hue.h"
 #include "mail/fake.h"
-#include "media.h"
+#include "media/play.h"
 #include "networks.h"
+#include "notices.h"
 #include "os.h"
 #include "platform.h"
 #include "settings.h"
+#include "spotify/fake.h"
 #include "tones.h"
 #include "ui.h"
 #include "brand.h"
 #include "phone/fake.h"
 #include "update/fake.h"
+#include "web/app.h"
 #include <poll.h>
 #include <string.h>
 #include <time.h>
@@ -61,6 +64,7 @@ CALL("start") void start(double now)
     phone.power = (struct power_snapshot){ .present = 1, .capacity = 74, .voltage_uv = 3900000 };
     fake_phone_start(started);
     fake_mail_start();
+    fake_spotify_start();
 }
 CALL("battery") void battery(int percent, int plugged)
 {
@@ -74,6 +78,24 @@ CALL("battery") void battery(int percent, int plugged)
 }
 CALL("signal") void signal_level(int percent) { fake_phone_signal(percent); }
 CALL("message") void message(void) { fake_phone_text("07700 900142", "Are you on your way?"); }
+// A ride with Uber, whose page can't come here. Each call is its next step.
+CALL("ride") void ride(void)
+{
+    static const char *const says[] = { "lsearch -1\nKing's Cross station", "lcoming 4\nAB12 CDE · Grey Toyota Prius",
+        "lcoming 2\nAB12 CDE · Grey Toyota Prius", "lhere -1\nAB12 CDE · Grey Toyota Prius", "lriding 12\nKing's Cross station",
+        "lriding 5\nKing's Cross station", "ldone" };
+    static int step;
+    if (!live_now("uber")) {
+        os_open(&phone, tool_find("uber"), os_now());
+        step = 0;
+    }
+    if (!web_intent(&phone).open || strcmp(web_intent(&phone).tool->id, "uber")) return; // Another one is open
+    web_app_message(says[step], strlen(says[step]), os_now());
+    if (!step++) {
+        os_leave_apps(&phone);
+        phone.page = HOME;
+    }
+}
 CALL("ring") void ring(void) { fake_phone_ring("07700 900142"); }
 CALL("closed") int closed(void) { return phone.closed; }
 CALL("calling") int calling(void) { return phone.call; }
@@ -88,8 +110,10 @@ CALL("theme") int theme(int chosen)
 }
 CALL("lit") int lit(void) { return setting(phone.closed ? SET_cover_seconds : SET_screen_off); }
 
-CALL("key") int key(int k, double now)
+CALL("key") int key(int k, double now, int again, int press)
 {
+    os_again = again;
+    os_press = (unsigned)press;
     if (phone.page == SPLASH) {
         phone.page = HOME;
         os_wake(&phone);
@@ -111,7 +135,9 @@ CALL("draw") double draw(double at)
     phone_update(now);
     hue_update(now);
     mail_update(now);
+    spotify_update(now);
     media_update(now, phone.closed);
+    play_update(now, phone.closed);
     os_tick(&phone, now);
     bool rains = os_rains(&phone);
     if (rains && !rained) os_rain_start(now);
@@ -134,7 +160,7 @@ CALL("draw") double draw(double at)
     int64_t next = rains ? now + OS_RAIN_MS : os_next(&phone, now);
     if (changes && next > now + 200) next = now + 200;
     struct pollfd none[MEDIA_PEERS];
-    int wait = media_wait(none, mail_wait(none, hue_wait(none, phone_wait(none, -1, now), now), now), now);
+    int wait = play_wait(none, media_wait(none, spotify_wait(none, mail_wait(none, hue_wait(none, phone_wait(none, -1, now), now), now), now), now), now);
     if (wait >= 0 && next > now + wait) next = now + wait;
     if (os_due(now) < next) next = os_due(now);
     return next == APP_IDLE ? 1e15 : (double)next;

@@ -15,7 +15,9 @@
 #include <sys/resource.h>
 #include <sys/socket.h>
 #include <sys/stat.h>
+#include <sys/statvfs.h>
 #include <sys/syscall.h>
+#include <sys/utsname.h>
 #include <unistd.h>
 
 #include "blocker.h"
@@ -26,6 +28,7 @@
 #include "frame.h"
 #include "link.h"
 #include "tool.h"
+#include "plugins.h"
 #include "web-tools.h"
 
 enum { COMMAND_MAX = 4096, FRAME_SIZE = WEB_PIXELS * sizeof(uint16_t) };
@@ -91,6 +94,21 @@ static bool allowed(const char *uri)
         if (!strncmp(uri, *origin, n) && uri[n] == '/') return true;
     }
     return false;
+}
+
+// Uber looks for "Android 4.4" in WebKit's name for a phone, and sends the page for browsers of 2013: 11 MB of script
+// instead of 7. Its sign-in then also leaves out the code to scan with another phone. So the pages that a tool names,
+// and where they lead, get the name that WebKit has on any other Linux, with "Mobile" in it.
+static bool plain_page(const char *uri)
+{
+    return uri && profile->plain && g_str_has_prefix(uri, profile->plain);
+}
+
+// NULL if it isn't a name as WebKit's
+static char *plain_name(const char *webkit, const struct utsname *system)
+{
+    const char *begin = webkit ? strchr(webkit, '(') : NULL, *end = begin ? strchr(begin, ')') : NULL;
+    return end ? g_strdup_printf("%.*sX11; %s %s%s", (int)(begin + 1 - webkit), webkit, system->sysname, system->machine, end) : NULL;
 }
 
 static bool permitted_key(uint8_t key)
@@ -182,12 +200,20 @@ static const struct web_tool *handshake(int fd)
     return greet(hello);
 }
 
+// Twice, since the shell copies the file. Messages and settings need some room too. The
+// size is the site's word, and can be any number.
+static bool file_fits(guint64 room, guint64 size)
+{
+    guint64 spare = (guint64)32 << 20;
+    return room > spare && (room - spare) / 2 > size;
+}
+
 // A hidden page may stay if the rest of the phone has enough memory without it.
 // With compressed memory the kernel moves the page aside when something needs the
-// room, so its own size doesn't count.
-static bool may_wait(guint64 bytes, unsigned available_kib, unsigned swap_kib)
+// room, so its own size doesn't count. Nor does it while the page follows a ride.
+static bool may_wait(guint64 bytes, unsigned available_kib, unsigned swap_kib, bool follows)
 {
-    if (swap_kib >= 64 * 1024) return bytes && available_kib >= 64 * 1024;
+    if (follows || swap_kib >= 64 * 1024) return bytes && available_kib >= 64 * 1024;
     return bytes && bytes < 160 * 1024 * 1024 && available_kib >= 128 * 1024;
 }
 
@@ -207,6 +233,7 @@ static const uint16_t *ready = frame;
 static int frame_rows, frame_top; // waiting to be sent, 0 if none, and how much of it has left
 static GQueue texts = G_QUEUE_INIT;
 static guint output_watch;
+static int fetched = -1;        // goes with text y
 static bool starved;            // the kernel had no memory for the last packet
 enum { STARVED_MS = 40 };
 #define DISCONNECTED (G_IO_HUP | G_IO_ERR | G_IO_NVAL)
@@ -226,9 +253,16 @@ static void stop(bool error)
 static bool no_memory(int error) { return error == ENOBUFS || error == ENOMEM; }
 
 // 1 if it left, 0 if the shell is busy or the memory full and -1 if it has gone.
-static int transmit(int fd, struct iovec *data, size_t count)
+static int transmit(int fd, struct iovec *data, size_t count, int beside)
 {
     struct msghdr packet = { .msg_iov = data, .msg_iovlen = count };
+    union { struct cmsghdr head; char room[CMSG_SPACE(sizeof(int))]; } extra = {0};
+    if (beside >= 0) {
+        packet.msg_control = &extra;
+        packet.msg_controllen = sizeof extra;
+        extra.head = (struct cmsghdr){ .cmsg_level = SOL_SOCKET, .cmsg_type = SCM_RIGHTS, .cmsg_len = CMSG_LEN(sizeof(int)) };
+        memcpy(CMSG_DATA(&extra.head), &beside, sizeof(int));
+    }
     ssize_t n;
     do n = sendmsg(fd, &packet, MSG_NOSIGNAL | MSG_DONTWAIT);
     while (n < 0 && errno == EINTR);
@@ -247,14 +281,16 @@ static gboolean send_waiting(gint fd, GIOCondition condition, gpointer unused)
     if (condition & DISCONNECTED) stop((condition & G_IO_NVAL) != 0);
     while (!stopped && sent > 0 && !g_queue_is_empty(&texts)) {
         char *text = g_queue_peek_head(&texts);
-        sent = transmit(fd, &(struct iovec){ text, strlen(text) }, 1);
-        if (sent > 0) g_free(g_queue_pop_head(&texts));
+        sent = transmit(fd, &(struct iovec){ text, strlen(text) }, 1, *text == 'y' ? fetched : -1);
+        if (sent <= 0) break;
+        if (*text == 'y') close(fetched), fetched = -1;
+        g_free(g_queue_pop_head(&texts));
     }
     while (!stopped && sent > 0 && frame_rows) {
         int rows = MIN(frame_rows - frame_top, WEB_PART_ROWS);
         struct web_part part = { .last = frame_top + rows == frame_rows, .top = (uint16_t)frame_top };
         sent = transmit(fd, (struct iovec[]){ { &part, sizeof part },
-                                              { (void *)(ready + frame_top * WEB_WIDTH), (size_t)rows * WEB_WIDTH * sizeof *frame } }, 2);
+                                              { (void *)(ready + frame_top * WEB_WIDTH), (size_t)rows * WEB_WIDTH * sizeof *frame } }, 2, -1);
         if (sent <= 0) break;
         frame_top += rows;
         if (part.last) frame_rows = frame_top = 0;
@@ -299,7 +335,7 @@ static void say(int fd, char *text)
         while (size && ((guchar)text[size] & 0xc0) == 0x80) --size;
         text[size] = 0;
     }
-    for (GList *old = texts.head; strchr("puem", *text) && old; old = old->next)
+    for (GList *old = texts.head; strchr("puemg", *text) && old; old = old->next)
         if (*(char *)old->data == *text) {
             g_free(old->data);
             old->data = text;
@@ -307,6 +343,16 @@ static void say(int fd, char *text)
         }
     g_queue_push_tail(&texts, text);
     flush(fd);
+}
+
+// An open file. It closes once it's sent.
+static void say_file(int fd, int file)
+{
+    if (fetched >= 0) close(file);              // One is on its way.
+    else {
+        fetched = file;
+        say(fd, g_strdup("y"));
+    }
 }
 
 #ifndef OPENFLIP_TOOL_HOST_TEST
@@ -334,6 +380,14 @@ static struct web_keypad keypad;
 static guint slow_timer, input_watch, budget_timer, field_timer;
 static int filled = -1;                 // what the shell was told last: a map fills the page
 static WebKitBackForwardListItem *first; // where the tool opened this page
+// A page may open a window, which is `web` then. The page goes on below it, out of sight.
+static struct {
+    WebKitWebView *view;
+    WebKitBackForwardListItem *first;
+    gint64 opened;
+    uint16_t *picture;      // the last one that it drew, in rows. It only draws again when something changes
+    int rows;
+} below;
 
 // Only the GLib thread that owns the shell socket can signal liveness.
 // A network wait or an idle screen should not require a fresh frame.
@@ -568,8 +622,9 @@ static void tell_page(void)
         int now_on = site && blocks(site);
         if (now_on != blocker.told) tell(g_strdup_printf("j%d", blocker.told = now_on));
     }
-    g_autofree char *cut = title ? g_utf8_substring(title, 0, MIN(g_utf8_strlen(title, -1), 120)) : NULL;
-    tell(g_strdup_printf("u%d%d\n%s\n%s", now != first && webkit_web_view_can_go_back(web),
+    // In a window somebody may type a password or pay. Without a title the shell heads it with its site. Back closes it.
+    g_autofree char *cut = title && !below.view ? g_utf8_substring(title, 0, MIN(g_utf8_strlen(title, -1), 120)) : NULL;
+    tell(g_strdup_printf("u%d%d\n%s\n%s", below.view || (now != first && webkit_web_view_can_go_back(web)),
                          webkit_web_view_can_go_forward(web), uri, cut ? cut : ""));
 }
 
@@ -600,12 +655,18 @@ static void ask(char *text, void (*done)(int))
     if (ahead.quiet) answer(-1);
 }
 
+#include "download.h"
+
 // What WebKit tells an input method is enough to mirror the focused line in
-// the phone's own editor. No script runs, and passwords stay in the page.
-typedef struct { WebKitInputMethodContext parent; } KeypadInput;
+// the phone's own editor. No script runs, and passwords stay in the page. A page
+// and the window over it each have a field of their own, and the phone has the
+// one in front.
+struct field { bool in; char kind, *line; int top, bottom, caret; bool more; };
+typedef struct { WebKitInputMethodContext parent; struct field field; } KeypadInput;
 typedef struct { WebKitInputMethodContextClass parent; } KeypadInputClass;
 G_DEFINE_TYPE(KeypadInput, keypad_input, WEBKIT_TYPE_INPUT_METHOD_CONTEXT)
-static struct { char kind, *line; int top, bottom, caret; bool more; } field;
+static struct field *field;
+static struct field *field_of(WebKitInputMethodContext *context) { return &((KeypadInput *)context)->field; }
 enum { LINE_BEFORE = 400, LINE_AFTER = 200 };
 
 static void step_next(void);
@@ -615,8 +676,8 @@ static gboolean tell_field(gpointer unused)
     (void)unused;
     field_timer = 0;
     if (!keypad.field) tell(g_strdup("e"));
-    else tell(g_strdup_printf("e%c %d %d %d %d\n%s", field.kind, field.top, field.bottom, field.caret, field.more,
-                              field.line ? field.line : ""));
+    else tell(g_strdup_printf("e%c %d %d %d %d\n%s", field->kind, field->top, field->bottom, field->caret, field->more,
+                              field->line ? field->line : ""));
     step_next();
     return G_SOURCE_REMOVE;
 }
@@ -630,70 +691,87 @@ static void field_changed(void)
 static void describe(WebKitInputMethodContext *context)
 {
     WebKitInputHints hints = webkit_input_method_context_get_input_hints(context);
+    struct field *own = field_of(context);
     switch (webkit_input_method_context_get_input_purpose(context)) {
-    case WEBKIT_INPUT_PURPOSE_PASSWORD: field.kind = 's'; break;
+    case WEBKIT_INPUT_PURPOSE_PASSWORD: own->kind = 's'; break;
+    case WEBKIT_INPUT_PURPOSE_EMAIL: own->kind = 'm'; break;
     case WEBKIT_INPUT_PURPOSE_NUMBER: case WEBKIT_INPUT_PURPOSE_DIGITS: case WEBKIT_INPUT_PURPOSE_PHONE:
-        field.kind = 'n'; break;
+        own->kind = 'n'; break;
     case WEBKIT_INPUT_PURPOSE_FREE_FORM:
-        field.kind = hints & WEBKIT_INPUT_HINT_LOWERCASE ? 't' : 'T'; break; // as other phones do
-    default: field.kind = 't';
+        own->kind = hints & WEBKIT_INPUT_HINT_LOWERCASE ? 't' : 'T'; break; // as other phones do
+    default: own->kind = 't';
     }
+    if (own == field && keypad.field) field_changed();
 }
 
 static void focused(WebKitInputMethodContext *context)
 {
-    keypad.field = true;
-    g_clear_pointer(&field.line, g_free);
-    field.caret = field.more = 0;
+    struct field *own = field_of(context);
+    own->in = true;
+    g_clear_pointer(&own->line, g_free);
+    own->caret = own->more = 0;
+    if (own == field) keypad.field = true;
     describe(context);
-    field_changed();
 }
 
-static void unfocused(WebKitInputMethodContext *context)
+static void field_left(void)
 {
-    (void)context;
     keypad.field = false;
-    g_clear_pointer(&field.line, g_free);
     // Say so at once. The next field may follow within a moment.
     g_clear_handle_id(&field_timer, g_source_remove);
     tell_field(NULL);
 }
 
+static void unfocused(WebKitInputMethodContext *context)
+{
+    struct field *own = field_of(context);
+    own->in = false;
+    g_clear_pointer(&own->line, g_free);
+    if (own == field) field_left();
+}
+
 static void caret_moved(WebKitInputMethodContext *context, int x, int y, int width, int rows)
 {
-    (void)context; (void)x; (void)width;
-    if (field.top == y && field.bottom == y + rows) return;
-    field.top = y;
-    field.bottom = y + rows;
-    if (keypad.field) field_changed();
+    (void)x; (void)width;
+    struct field *own = field_of(context);
+    if (own->top == y && own->bottom == y + rows) return;
+    own->top = y;
+    own->bottom = y + rows;
+    if (own == field && keypad.field) field_changed();
 }
 
 static void surrounding(WebKitInputMethodContext *context, const char *text, guint length, guint caret, guint selection)
 {
-    (void)context; (void)selection;
-    if (!keypad.field || field.kind == 's' || caret > length || !g_utf8_validate(text, length, NULL)) return;
+    (void)selection;
+    struct field *own = field_of(context);
+    if (!own->in || own->kind == 's' || caret > length || !g_utf8_validate(text, length, NULL)) return;
     const char *at = text + caret, *from = at, *to = at, *end = text + length;
     while (from > text && from[-1] != '\n' && at - from < LINE_BEFORE) --from;
     while (to < end && *to != '\n' && *to && to - at < LINE_AFTER) ++to;
     while (from < at && ((guchar)*from & 0xc0) == 0x80) ++from;
     while (to < end && to > at && ((guchar)*to & 0xc0) == 0x80) --to;
-    g_free(field.line);
-    field.line = g_strndup(from, (gsize)(to - from));
-    field.caret = (int)(at - from);
-    field.more = from > text;
-    field_changed();
+    g_free(own->line);
+    own->line = g_strndup(from, (gsize)(to - from));
+    own->caret = (int)(at - from);
+    own->more = from > text;
+    if (own == field && keypad.field) field_changed();
 }
 
 static void purpose_changed(WebKitInputMethodContext *context, GParamSpec *pspec, gpointer data)
 {
     (void)pspec; (void)data;
-    if (!keypad.field) return;
-    describe(context);
-    field_changed();
+    if (field_of(context)->in) describe(context);
+}
+
+static void keypad_input_finalize(GObject *input)
+{
+    g_free(((KeypadInput *)input)->field.line);
+    G_OBJECT_CLASS(keypad_input_parent_class)->finalize(input);
 }
 
 static void keypad_input_class_init(KeypadInputClass *klass)
 {
+    G_OBJECT_CLASS(klass)->finalize = keypad_input_finalize;
     klass->parent.notify_focus_in = focused;
     klass->parent.notify_focus_out = unfocused;
     klass->parent.notify_cursor_area = caret_moved;
@@ -708,6 +786,7 @@ static void keypad_input_init(KeypadInput *input)
 
 // A hidden view may survive a short trip elsewhere. Check the aggregate
 // service charge, including WebKit's child processes.
+static bool follows;            // a ride goes on, and the page knows how
 static bool warm_budget(void)
 {
     g_autofree char *group = NULL;
@@ -725,7 +804,7 @@ static bool warm_budget(void)
         sscanf(row, "SwapFree: %u kB", &swap_kib);
     }
     fclose(info);
-    return may_wait(bytes, available_kib, swap_kib);
+    return may_wait(bytes, available_kib, swap_kib, follows || fetch.item);
 }
 
 // WebKit gives the page one key event at a time, the next when it is done with
@@ -769,7 +848,7 @@ static gboolean check_budget(gpointer unused)
     return G_SOURCE_REMOVE;
 }
 
-static void film_want(void);
+static void film_want(void), picture_back(void);
 static void show(bool visible)
 {
     if (hidden == !visible) return;
@@ -779,6 +858,7 @@ static void show(bool visible)
     webkit_web_view_set_is_muted(web, hidden);
 #endif
     wpe_view_set_visible(surface(), visible);
+    picture_back();
     film_want();
     g_clear_handle_id(&budget_timer, g_source_remove);
     if (hidden) budget_timer = g_timeout_add_seconds(3, check_budget, NULL);
@@ -846,9 +926,14 @@ static void code_gone(void)
     code_open = false;
 }
 
+static void close_window(void);
 static bool perform(const char *word)
 {
-    if (!strcmp(word, "back")) webkit_web_view_go_back(web);
+    if (!strcmp(word, "back")) {
+        WebKitBackForwardListItem *now = webkit_back_forward_list_get_current_item(webkit_web_view_get_back_forward_list(web));
+        if (below.view && (now == first || !webkit_web_view_can_go_back(web))) close_window();
+        else webkit_web_view_go_back(web);
+    }
     else if (!strcmp(word, "forward")) webkit_web_view_go_forward(web);
     else if (!strcmp(word, "reload")) webkit_web_view_reload(web);
     else if (!strcmp(word, "stop")) webkit_web_view_stop_loading(web);
@@ -857,9 +942,11 @@ static bool perform(const char *word)
     else if (!strcmp(word, "window")) wpe_toplevel_unfullscreen(wpe_view_get_toplevel(surface()));
     else if (!strcmp(word, "film"))
         webkit_web_view_call_async_javascript_function(web, "return openflipFilm.full()", -1, NULL, WORLD, NULL, NULL, film_full, NULL);
+    else if (!strcmp(word, "nofile")) fetch_end(false);
     else if (!strcmp(word, "subtitles"))
         webkit_web_view_evaluate_javascript(web, "openflipFilm.subtitles()", -1, WORLD, NULL, NULL, NULL, NULL);
     else if (!strcmp(word, "clear")) {
+        close_window();
         committed = painted = false;
         webkit_web_view_load_html(web, "", NULL);
         webkit_website_data_manager_clear(
@@ -875,7 +962,20 @@ static bool perform(const char *word)
 
 static void progress(WebKitWebView *view, GParamSpec *property, gpointer data);
 
-static void page_load(const char *uri) { webkit_web_view_load_uri(web, uri); }
+
+static bool plain;              // the name that the page knows this browser by. See plain_page.
+static void page_load(const char *uri)
+{
+    if (plain != plain_page(uri)) {
+        static struct utsname system;
+        static char *name;
+        WebKitSettings *settings = webkit_web_view_get_settings(web);
+        plain = !plain;
+        if (!name && !uname(&system)) name = plain_name(webkit_settings_get_user_agent(settings), &system);
+        webkit_settings_set_user_agent(settings, plain ? name : NULL);
+    }
+    webkit_web_view_load_uri(web, uri);
+}
 static bool page_loading(void) { return webkit_web_view_is_loading(web); }
 
 static bool page_empty(void)
@@ -902,7 +1002,7 @@ static void page_show(void)
 static bool page_leads(const char *uri)
 {
     const char *from = webkit_web_view_get_uri(web);
-    return profile->leads && committed && !page_lacks && from && g_str_has_prefix(uri, profile->leads) &&
+    return profile->leads && committed && !page_lacks && plain == plain_page(uri) && from && g_str_has_prefix(uri, profile->leads) &&
            !strncmp(from, uri, (size_t)(strchr(uri + strlen("https://"), '/') - uri) + 1);
 }
 
@@ -933,7 +1033,9 @@ static bool command(const char *text)
     if (strchr("ovzd", *text)) shown_rows = 0;
     switch (*text) {
     case 'o':
+        close_window();
         g_clear_object(&first);
+        fetch.refused = 0;
         painted = false;
         filled = -1;
         if (profile == &saved) {
@@ -959,6 +1061,12 @@ static bool command(const char *text)
         webkit_web_view_set_zoom_level(web, number / 100.0);
         return true;
     case 't': type(value); return true;
+    case 'i': {
+        int x, y;
+        if (!*value || !strchr("mprl", *value) || sscanf(value + 1, "%d %d", &x, &y) != 2 || x < 0 || y < 0 || x >= WEB_WIDTH || y >= height) return false;
+        web_keypad_point(surface(), *value, x, y, milliseconds());
+        return true;
+    }
     case 'a':
         if (*end || number < -1) return false;
         answer((int)number);
@@ -1036,7 +1144,7 @@ static gboolean step_late(gpointer unused)
 static void responsive(GObject *view, GParamSpec *property, gpointer data)
 {
     (void)property; (void)data;
-    tell_hung(!webkit_web_view_get_is_web_process_responsive(WEBKIT_WEB_VIEW(view)));
+    if (view == G_OBJECT(web)) tell_hung(!webkit_web_view_get_is_web_process_responsive(WEBKIT_WEB_VIEW(view)));
 }
 
 // A tool with a bar says what its keys do, which depends on what the page shows.
@@ -1075,8 +1183,8 @@ static void stepped(GObject *view, GAsyncResult *result, gpointer data)
     enum handset_key key = GPOINTER_TO_INT(data);
     g_autoptr(JSCValue) value = webkit_web_view_evaluate_javascript_finish(WEBKIT_WEB_VIEW(view), result, NULL);
     g_autofree char *answer = value && jsc_value_is_string(value) ? jsc_value_to_string(value) : NULL;
-    double x, y, zoom = webkit_web_view_get_zoom_level(WEBKIT_WEB_VIEW(view));
-    bool point = answer && sscanf(answer, "%lf %lf", &x, &y) == 2;
+    double x, y, foot = 0, zoom = webkit_web_view_get_zoom_level(WEBKIT_WEB_VIEW(view));
+    bool point = answer && sscanf(answer, "%lf %lf %lf", &x, &y, &foot) >= 2;
     if (hidden) ;
     else if (key == HS_STAR || key == HS_HASH) {
         if (point) web_keypad_wheel(surface(), x * zoom, y * zoom, key == HS_HASH, milliseconds());
@@ -1091,6 +1199,7 @@ static void stepped(GObject *view, GAsyncResult *result, gpointer data)
         else if (key == HS_DIGIT_2 || key == HS_UP) drag.dy = WEB_WIDTH / 3;
         else drag.dy = -WEB_WIDTH / 3;
         drag.step = 0;
+        tell(g_strdup_printf("s%d %d 0 %d", -(int)drag.dx, -(int)drag.dy, (int)lround(CLAMP(foot * zoom, 0, height))));
         g_timeout_add(16, drag_on, NULL);
         return;
     }
@@ -1101,13 +1210,16 @@ static void stepped(GObject *view, GAsyncResult *result, gpointer data)
                                                        NULL, WORLD, NULL, NULL, landed, NULL);
         return;
     }
+    else if (answer && sscanf(answer, "pointer %lf %lf", &x, &y) == 2) tell(g_strdup_printf("d%.0f %.0f", x * zoom, y * zoom));
     else if (answer && !strcmp(answer, "tab")) {
         web_keypad_tab(surface(), key == HS_UP || key == HS_LEFT, milliseconds());
         stroked(1);
     }
     // Nothing to go to. The page may still know what to do, as a map does.
-    else if (!value || !jsc_value_is_boolean(value) || !jsc_value_to_boolean(value))
-        key_press(key);
+    else if (!value || !jsc_value_is_boolean(value) || !jsc_value_to_boolean(value)) {
+        if (key == HS_LEFT_SOFT) tell_key(key, 0);
+        else key_press(key);
+    }
     step_done();
 }
 
@@ -1117,8 +1229,9 @@ static void step_next(void)
         [HS_UP] = "openflip.move(0,-1)", [HS_DOWN] = "openflip.move(0,1)",
         [HS_LEFT] = "openflip.move(-1,0)", [HS_RIGHT] = "openflip.move(1,0)", [HS_OK] = "openflip.target()",
         [HS_LEFT_SOFT] = "openflip.foot()",
-        [HS_DIGIT_2] = "openflip.drag()", [HS_DIGIT_4] = "openflip.drag()", [HS_DIGIT_6] = "openflip.drag()",
-        [HS_DIGIT_5] = "openflip.locate()", [HS_DIGIT_8] = "openflip.drag()", [HS_STAR] = "openflip.drag()", [HS_HASH] = "openflip.drag()"
+        [HS_DIGIT_2] = "openflip.pan(0,-1)", [HS_DIGIT_4] = "openflip.pan(-1,0)", [HS_DIGIT_6] = "openflip.pan(1,0)",
+        [HS_DIGIT_8] = "openflip.pan(0,1)", [HS_HOLD_2] = "openflip.end(-1)", [HS_HOLD_8] = "openflip.end(1)",
+        [HS_DIGIT_5] = "openflip.locate()", [HS_STAR] = "openflip.drag()", [HS_HASH] = "openflip.drag()"
     };
     while (steps.count) {
         int key = steps.keys[0].key;
@@ -1149,9 +1262,8 @@ static void press(enum handset_key key)
 }
 
 // A site's own script says that the page has come without what it's for, or that this is no longer so
-static void site_says(WebKitUserContentManager *content, JSCValue *value, gpointer unused)
+static void site_says(JSCValue *value)
 {
-    (void)content; (void)unused;
     if (profile == &browser || !profile->site_count) return;    // what any page says isn't the phone's word
     g_free(page_lacks);
     page_lacks = jsc_value_is_string(value) ? jsc_value_to_string(value) : NULL;
@@ -1159,20 +1271,42 @@ static void site_says(WebKitUserContentManager *content, JSCValue *value, gpoint
     else if (page_lacks) ahead_useless();
 }
 
-// Some sites take only a real press on their "no". consent.js found the button, and says where.
-static void consent_press(WebKitUserContentManager *content, JSCValue *value, gpointer unused)
+// The ride that the page follows, or an empty text if there is none
+static void live_says(JSCValue *value)
 {
-    (void)content; (void)unused;
+    if (profile == &browser || !profile->site_count) return;
+    g_autofree char *said = jsc_value_to_string(value);
+    follows = *said != 0;
+    char *line = g_strconcat("l", said, NULL);
+    if (online()) say(STDIN_FILENO, line);      // also from a page that nobody has asked for yet
+    else g_free(line);
+}
+
+// Some sites take only a real press on their "no". consent.js found the button, and says where.
+static void consent_press(JSCValue *value)
+{
     if (hidden || ahead.quiet || !jsc_value_is_array(value)) return;
     g_autoptr(JSCValue) x = jsc_value_object_get_property_at_index(value, 0), y = jsc_value_object_get_property_at_index(value, 1);
     double zoom = webkit_web_view_get_zoom_level(web);
     web_keypad_tap(surface(), jsc_value_to_double(x) * zoom, jsc_value_to_double(y) * zoom, milliseconds());
 }
 
-// A QR code of the page fills the screen, or no longer does.
-static void code_says(WebKitUserContentManager *content, JSCValue *value, gpointer unused)
+// How far a key scrolled the page, for the shell to move the picture: see glide.h. Further than a screen is a jump.
+static void scrolled(JSCValue *value)
 {
-    (void)content; (void)unused;
+    if (hidden || !jsc_value_is_array(value)) return;
+    double by[4];       // across, down, and the bars above and below
+    for (guint i = 0; i < G_N_ELEMENTS(by); ++i) {
+        g_autoptr(JSCValue) one = jsc_value_object_get_property_at_index(value, i);
+        by[i] = jsc_value_to_double(one) * webkit_web_view_get_zoom_level(web);
+        if (!(fabs(by[i]) < (i ? height : web_width(height)))) return;
+    }
+    tell(g_strdup_printf("s%d %d %d %d", (int)lround(by[0]), (int)lround(by[1]), (int)lround(by[2]), (int)lround(by[3])));
+}
+
+// A QR code of the page fills the screen, or no longer does.
+static void code_says(JSCValue *value)
+{
     code_open = jsc_value_to_boolean(value);
     tell(g_strdup(code_open ? "f1" : "f0"));
 }
@@ -1181,22 +1315,18 @@ static void add_focus(WebKitWebView *view)
 {
     // Many sites hide where the focus is. Without a pointer that is all there
     // is to go by, so this outline wins over theirs, also inside frames.
-    static const char css[] = "[data-keypad],:focus-visible:not([role=listbox],[role=dialog],[role=menu],main){outline:3px solid #0a84ff!important;outline-offset:-1px!important}";
+    static const char css[] = "[data-keypad],:focus-visible:not([role=listbox],[role=dialog],[role=menu],main){outline:3px solid #0a84ff!important;outline-offset:-1px!important}"
+        // WebKit's bar beside a page fades out over a second, which took 20 pictures for each key that scrolled.
+        "::-webkit-scrollbar{display:none!important}";
     WebKitUserContentManager *content = webkit_web_view_get_user_content_manager(view);
     WebKitUserStyleSheet *sheet = webkit_user_style_sheet_new(css, WEBKIT_USER_CONTENT_INJECT_ALL_FRAMES,
                                                               WEBKIT_USER_STYLE_LEVEL_USER, NULL, NULL);
     WebKitUserScript *script = webkit_user_script_new_for_world(web_focus_script, WEBKIT_USER_CONTENT_INJECT_TOP_FRAME,
         WEBKIT_USER_SCRIPT_INJECT_AT_DOCUMENT_START, WORLD, NULL, NULL);
-    g_signal_connect(content, "script-message-received::site", G_CALLBACK(site_says), NULL);
-    webkit_user_content_manager_register_script_message_handler(content, "site", WORLD);
     WebKitUserScript *code = webkit_user_script_new_for_world(web_code_script, WEBKIT_USER_CONTENT_INJECT_TOP_FRAME,
         WEBKIT_USER_SCRIPT_INJECT_AT_DOCUMENT_END, WORLD, NULL, NULL);
-    g_signal_connect(content, "script-message-received::code", G_CALLBACK(code_says), NULL);
-    webkit_user_content_manager_register_script_message_handler(content, "code", WORLD);
     webkit_user_content_manager_add_script(content, code);
     webkit_user_script_unref(code);
-    g_signal_connect(content, "script-message-received::press", G_CALLBACK(consent_press), NULL);
-    webkit_user_content_manager_register_script_message_handler(content, "press", WORLD);
     webkit_user_content_manager_add_style_sheet(content, sheet);
     webkit_user_content_manager_add_script(content, script);
     webkit_user_style_sheet_unref(sheet);
@@ -1205,9 +1335,8 @@ static void add_focus(WebKitWebView *view)
 
 // To find out why a site goes wrong on the phone: tests/web/diary.js, which says no more than it has to. Only
 // somebody with root can ask for it, and the service throws away what the host prints unless they change that too.
-static void diary_says(WebKitUserContentManager *content, JSCValue *value, gpointer unused)
+static void diary_says(JSCValue *value)
 {
-    (void)content; (void)unused;
     g_autofree char *line = jsc_value_to_string(value);
     g_printerr("OPENFLIP_WEB_DIARY %s\n", g_strdelimit(line, "\r\n", ' '));
 }
@@ -1220,8 +1349,6 @@ static void add_diary(WebKitWebView *view)
     WebKitUserContentManager *content = webkit_web_view_get_user_content_manager(view);
     WebKitUserScript *script = webkit_user_script_new_for_world(text, WEBKIT_USER_CONTENT_INJECT_TOP_FRAME,
         WEBKIT_USER_SCRIPT_INJECT_AT_DOCUMENT_START, WORLD, NULL, NULL);
-    g_signal_connect(content, "script-message-received::diary", G_CALLBACK(diary_says), NULL);
-    webkit_user_content_manager_register_script_message_handler(content, "diary", WORLD);
     webkit_user_content_manager_add_script(content, script);
     webkit_user_script_unref(script);
 }
@@ -1292,6 +1419,7 @@ static void progress(WebKitWebView *view, GParamSpec *property, gpointer data)
 {
     (void)property; (void)data;
     static int told = -1;
+    if (view != web) return;
     if (ahead.quiet) { told = -1; return; }
     int percent = webkit_web_view_is_loading(view) ? MIN((int)(webkit_web_view_get_estimated_load_progress(view) * 100), 99) : 100;
     if (percent == told || (percent < 100 && percent > told && percent - told < 5)) return;
@@ -1302,12 +1430,13 @@ static void progress(WebKitWebView *view, GParamSpec *property, gpointer data)
 static void playing(WebKitWebView *view, GParamSpec *property, gpointer data)
 {
     (void)property; (void)data;
-    tell(g_strdup_printf("m%d", webkit_web_view_is_playing_audio(view)));
+    if (view == web) tell(g_strdup_printf("m%d", webkit_web_view_is_playing_audio(view)));
 }
 
 static void changed(WebKitWebView *view, GParamSpec *property, gpointer data)
 {
-    (void)view; (void)property; (void)data;
+    (void)property; (void)data;
+    if (view != web) return;
     look_soon(6);
     tell_page();
 }
@@ -1365,7 +1494,8 @@ static void leave_gpu(void)
 
 static void rendered(WPEView *view, WPEBuffer *buffer, gpointer data)
 {
-    (void)view; (void)data;
+    (void)view;
+    if (data != web) return;
     int w = wpe_buffer_get_width(buffer), h = wpe_buffer_get_height(buffer);
     if (w != web_width(height) || h != height || hidden || ahead.quiet) return;
     static uint8_t clear[WEB_PIXELS];
@@ -1420,9 +1550,8 @@ static void film_want(void)
     if (film) atomic_store(&film->wanted, film_box.fit && !hidden ? film_size(&film_box, height) : 0);
 }
 
-static void film_placed(WebKitUserContentManager *content, JSCValue *value, gpointer unused)
+static void film_placed(JSCValue *value)
 {
-    (void)content; (void)unused;
     g_autofree char *place = jsc_value_to_string(value);
     // An empty one ends the film, and the page is whole again.
     int words = 0, wide = 0;
@@ -1484,12 +1613,66 @@ static void film_follow(WebKitWebView *view)
         WEBKIT_USER_CONTENT_INJECT_ALL_FRAMES, WEBKIT_USER_STYLE_LEVEL_USER, NULL, NULL);
     WebKitUserScript *script = webkit_user_script_new_for_world(web_film_script, WEBKIT_USER_CONTENT_INJECT_ALL_FRAMES,
         WEBKIT_USER_SCRIPT_INJECT_AT_DOCUMENT_START, WORLD, NULL, NULL);
-    g_signal_connect(content, "script-message-received::film", G_CALLBACK(film_placed), NULL);
-    webkit_user_content_manager_register_script_message_handler(content, "film", WORLD);
     webkit_user_content_manager_add_style_sheet(content, sheet);
     webkit_user_content_manager_add_script(content, script);
     webkit_user_style_sheet_unref(sheet);
     webkit_user_script_unref(script);
+}
+
+// What our own scripts tell the host. A window has the same content manager as the page below it, because WebKit
+// takes that from the page that opens it, and WebKit doesn't say which of the two a message is from. So the script
+// that comes first puts the document's name on each one. Once there was a window the host asks the view in front
+// for that name, and throws away what another one said: a shop could otherwise press a button in PayPal's window,
+// or lay a film over it. Only a ride goes on below a window. How far a page scrolled is the answer to a key, which
+// only the one in front gets, and it has to be there before the picture.
+static const struct word { const char *name; void (*act)(JSCValue *); enum { FRONT, BOTTOM, ANY } from; } words[] = {
+    { "site", site_says, FRONT }, { "live", live_says, BOTTOM }, { "press", consent_press, FRONT },
+    { "code", code_says, FRONT }, { "film", film_placed, FRONT }, { "scroll", scrolled, ANY }, { "diary", diary_says, ANY }
+};
+struct said { const struct word *word; JSCValue *value; char *page; };
+
+static WebKitWebView *speaker(const struct word *word) { return word->from == BOTTOM && below.view ? below.view : web; }
+
+static void said_by(GObject *view, GAsyncResult *result, gpointer data)
+{
+    struct said *said = data;
+    g_autoptr(JSCValue) page = webkit_web_view_evaluate_javascript_finish(WEBKIT_WEB_VIEW(view), result, NULL);
+    g_autofree char *name = page ? jsc_value_to_string(page) : NULL;
+    if (view == G_OBJECT(speaker(said->word)) && !g_strcmp0(name, said->page)) said->word->act(said->value);
+    g_object_unref(said->value);
+    g_free(said->page);
+    g_free(said);
+}
+
+static void heard(WebKitUserContentManager *content, JSCValue *value, gpointer data)
+{
+    (void)content;
+    const struct word *word = data;
+    g_autoptr(JSCValue) page = jsc_value_object_get_property_at_index(value, 0), what = jsc_value_object_get_property_at_index(value, 1);
+    if (!below.opened || word->from == ANY) {
+        word->act(what);
+        return;
+    }
+    struct said *said = g_new(struct said, 1);
+    *said = (struct said){ word, g_steal_pointer(&what), jsc_value_to_string(page) };
+    webkit_web_view_evaluate_javascript(speaker(word), "openflipPage", -1, WORLD, NULL, NULL, said_by, said);
+}
+
+// Before any other script, as that one names the document for them.
+static void listen_to(WebKitWebView *view)
+{
+    static const char name[] = "{ const all = UserMessageHandler.prototype, post = all.postMessage, page = globalThis.openflipPage = String(Math.random());"
+                               " all.postMessage = function (what) { return post.call(this, [page, what]); }; }";
+    WebKitUserContentManager *content = webkit_web_view_get_user_content_manager(view);
+    WebKitUserScript *script = webkit_user_script_new_for_world(name, WEBKIT_USER_CONTENT_INJECT_TOP_FRAME,
+        WEBKIT_USER_SCRIPT_INJECT_AT_DOCUMENT_START, WORLD, NULL, NULL);
+    webkit_user_content_manager_add_script(content, script);
+    webkit_user_script_unref(script);
+    for (size_t i = 0; i < G_N_ELEMENTS(words); ++i) {
+        g_autofree char *signal = g_strconcat("script-message-received::", words[i].name, NULL);
+        g_signal_connect(content, signal, G_CALLBACK(heard), (gpointer)(words + i));
+        webkit_user_content_manager_register_script_message_handler(content, words[i].name, WORLD);
+    }
 }
 
 // The panel shows about 20 pictures a second, and each one costs the processor
@@ -1521,6 +1704,8 @@ static gboolean present_held(gpointer view)
 static gboolean present_paced(WPEView *view, WPEBuffer *buffer, const WPERectangle *damage,
                               guint count, GError **error)
 {
+    // One from the page below a window, which drew it before it was hidden
+    if (view != surface()) return present(view, buffer, damage, count, error);
     gint64 now = g_get_monotonic_time(), wait = presented + frame_gap(now) - now;
     if (wait <= 0 && !pace_timer) {
         presented = now;
@@ -1598,16 +1783,27 @@ static void account(GObject *view, GAsyncResult *result, gpointer data)
 static gboolean decide(WebKitWebView *view, WebKitPolicyDecision *decision,
                        WebKitPolicyDecisionType type, gpointer data)
 {
-    (void)view; (void)data;
-    bool use = false;
+    (void)data;
+    bool use = false, front = view == web;
     if (type == WEBKIT_POLICY_DECISION_TYPE_RESPONSE) {
         WebKitResponsePolicyDecision *response = WEBKIT_RESPONSE_POLICY_DECISION(decision);
         const char *uri = webkit_uri_request_get_uri(webkit_response_policy_decision_get_request(response));
         bool top = webkit_response_policy_decision_is_main_frame_main_resource(response);
         bool readable = webkit_response_policy_decision_is_mime_type_supported(response);
+        if (online() && (!readable || fetch_meant(webkit_response_policy_decision_get_response(response), top))) {
+            if (fetch_may(top && front)) webkit_policy_decision_download(decision);
+            else webkit_policy_decision_ignore(decision);
+            return TRUE;
+        }
         use = readable && (!top || allowed(uri));
-        if (top && !allowed(uri)) offer(uri);
+        if (!front) ;                   // the page below a window only goes where it may
+        else if (top && !allowed(uri)) offer(uri);
         else if (top && !readable) problem('k', NULL);
+        else if (top && !plain && plain_page(uri)) {
+            // From a site with the other name back to the tool's own page
+            use = false;
+            page_load(uri);
+        }
         else if (top) {
             answer_ahead(uri);
             decline_cookies(uri);
@@ -1618,15 +1814,22 @@ static gboolean decide(WebKitWebView *view, WebKitPolicyDecision *decision,
             WEBKIT_NAVIGATION_POLICY_DECISION(decision));
         const char *uri = webkit_uri_request_get_uri(webkit_navigation_action_get_request(action));
         bool gesture = webkit_navigation_action_is_user_gesture(action);
+        // A file that the page's script made
+        if (online() && gesture && g_str_has_prefix(uri, "blob:")) {
+            webkit_policy_decision_download(decision);
+            return TRUE;
+        }
         if (type == WEBKIT_POLICY_DECISION_TYPE_NEW_WINDOW_ACTION) {
-            // There is one view. Follow a link here rather than dropping it.
-            if (online() && gesture) follow(uri);
+            // Links go on here. A form that wants a window gets one, or what it sends would be lost.
+            if (front && !below.view && !g_strcmp0(webkit_uri_request_get_http_method(webkit_navigation_action_get_request(action)), "POST"))
+                use = gesture && allowed(uri);
+            else if (front && online() && gesture) follow(uri);
         } else if (allowed(uri)) use = true;
         else if (!online()) use = false;
         else if (local_frame(uri)) use = true;
         else if (webkit_navigation_action_get_navigation_type(action) == WEBKIT_NAVIGATION_TYPE_LINK_CLICKED ||
                  g_str_has_prefix(uri, "http://")) {
-            if (gesture || profile == &browser) follow(uri);
+            if (front && (gesture || profile == &browser)) follow(uri);
         } else
             // Sign-in checks and payment forms live in frames from other
             // sites. The response tells a frame from the page itself.
@@ -1655,6 +1858,7 @@ static void loaded(WebKitWebView *view, WebKitLoadEvent event, gpointer data)
     (void)data;
     const char *uri = webkit_web_view_get_uri(view);
     bool blank = !g_strcmp0(uri, "about:blank");
+    if (view != web) return;        // the page below a window
     if (event == WEBKIT_LOAD_STARTED) {
         keypad = (struct web_keypad){0};
         committed = false;
@@ -1673,7 +1877,8 @@ static void loaded(WebKitWebView *view, WebKitLoadEvent event, gpointer data)
         hide_ads(uri);
         film_end();
         code_gone();
-        if (!first) g_set_object(&first, webkit_back_forward_list_get_current_item(webkit_web_view_get_back_forward_list(view)));
+        // Where a window goes by itself, before its owner does anything, is where it begins.
+        if (!first || (below.view && touched < below.opened)) g_set_object(&first, webkit_back_forward_list_get_current_item(webkit_web_view_get_back_forward_list(view)));
         tell_page();
     } else if (event == WEBKIT_LOAD_FINISHED) {
         look_soon(6);
@@ -1686,34 +1891,111 @@ static void loaded(WebKitWebView *view, WebKitLoadEvent event, gpointer data)
     }
 }
 
+static void picture_back(void)
+{
+    if (!below.picture || below.view || hidden) return;
+    if (below.rows == height && !painted) {
+        memcpy(frame, below.picture, sizeof frame);
+        memcpy(shown_frame, frame, sizeof frame);
+        painted = true;
+        shown_rows = film_page = height;
+        publish(STDIN_FILENO, height);
+    }
+    g_clear_pointer(&below.picture, g_free);
+}
+
+// Puts the other view in front, without anything that was only about the one before.
+static void bring(WebKitWebView *view)
+{
+    double zoom = webkit_web_view_get_zoom_level(web);
+    answer(-1);
+    film_end();
+    code_gone();
+    g_clear_handle_id(&slow_timer, g_source_remove);
+    // WebKit draws no more in a view until its last picture was taken.
+    if (pace_timer) {
+        g_source_remove(pace_timer);
+        present_held(surface());
+    }
+    if (keypad.field) field_left();
+    keypad = (struct web_keypad){0};
+    wpe_view_set_visible(surface(), FALSE);
+    web = view;
+    field = field_of(webkit_web_view_get_input_method_context(web));
+    if ((keypad.field = field->in)) field_changed();
+    painted = false;
+    shown_rows = 0;
+    filled = -1;
+    webkit_web_view_set_zoom_level(web, zoom);
+    wpe_toplevel_resize(wpe_view_get_toplevel(surface()), web_width(height), height);
+    wpe_view_set_visible(surface(), !hidden);
+}
+
+static void close_window(void)
+{
+    if (!below.view) return;
+    WebKitWebView *window = web;
+    g_signal_handlers_disconnect_by_data(surface(), window);
+    g_signal_handlers_disconnect_by_data(window, &profile);
+    bring(g_steal_pointer(&below.view));
+    g_clear_object(&first);
+    first = g_steal_pointer(&below.first);
+    committed = !page_empty();
+    hide_ads(webkit_web_view_get_uri(web));
+    progress(web, NULL, NULL);
+    tell_page();
+    picture_back();
+    // It may be one of its own signals that ends it. The page below then hears that its window is closed.
+    g_idle_add_once(g_object_unref, window);
+}
+
+static void window_closed(WebKitWebView *view, gpointer data)
+{
+    (void)data;
+    if (below.view && view == web) close_window();
+}
+
+// So that the shell shows the page below with what went wrong, which is where another try begins.
+static bool window_failed(void)
+{
+    bool window = below.view;
+    close_window();
+    return window;
+}
+
 static gboolean load_failed(WebKitWebView *view, WebKitLoadEvent event, const char *uri,
                             GError *error, gpointer data)
 {
-    (void)view; (void)data;
+    (void)data;
     // What is on the screen already stays. A film with an address of its own gets here while it plays, when
     // its player takes over from the page that loads it.
-    if (event == WEBKIT_LOAD_COMMITTED) return TRUE;
+    if (event == WEBKIT_LOAD_COMMITTED || view != web) return TRUE;
     if (g_error_matches(error, WEBKIT_NETWORK_ERROR, WEBKIT_NETWORK_ERROR_CANCELLED) ||
         g_error_matches(error, WEBKIT_POLICY_ERROR, WEBKIT_POLICY_ERROR_FRAME_LOAD_INTERRUPTED_BY_POLICY_CHANGE)) {
         g_clear_handle_id(&slow_timer, g_source_remove);
         return TRUE;
     }
     if (!online()) stop(true);
-    else problem(error->domain == G_RESOLVER_ERROR ? 'd' : 'n', uri);
+    else problem(error->domain == G_RESOLVER_ERROR ? 'd' : 'n', window_failed() ? NULL : uri);
     return TRUE;
 }
 
 static gboolean tls_failed(WebKitWebView *view, const char *uri, GTlsCertificate *certificate,
                            GTlsCertificateFlags errors, gpointer data)
 {
-    (void)view; (void)certificate; (void)data;
-    problem(errors & (G_TLS_CERTIFICATE_EXPIRED | G_TLS_CERTIFICATE_NOT_ACTIVATED) ? 'c' : 's', uri);
+    (void)certificate; (void)data;
+    if (view != web) return TRUE;
+    problem(errors & (G_TLS_CERTIFICATE_EXPIRED | G_TLS_CERTIFICATE_NOT_ACTIVATED) ? 'c' : 's', window_failed() ? NULL : uri);
     return TRUE;
 }
 
 static void terminated(WebKitWebView *view, WebKitWebProcessTerminationReason reason, gpointer data)
 {
-    (void)view; (void)data;
+    (void)data;
+    // A window shares the page's process as a rule, and then the page reports it too.
+    bool window = below.view && view == web;
+    close_window();
+    if (window) return;
     keypad = (struct web_keypad){0};
     film_end();
     answer(-1);
@@ -1722,17 +2004,47 @@ static void terminated(WebKitWebView *view, WebKitWebProcessTerminationReason re
     else problem(reason == WEBKIT_WEB_PROCESS_EXCEEDED_MEMORY_LIMIT ? 'm' : 'e', NULL);
 }
 
-static gboolean full_screen(WebKitWebView *view, gpointer entering)
+static gboolean full_screen(WebKitWebView *view, gpointer data)
 {
-    (void)view;
-    tell(g_strdup(!GPOINTER_TO_INT(entering) ? "f0" : film_wide ? "f2" : "f1"));
+    (void)data;
+    if (view == web) tell(g_strdup(film_wide ? "f2" : "f1"));
     return FALSE;
 }
 
-static WebKitWebView *deny_window(WebKitWebView *view, WebKitNavigationAction *action, gpointer data)
+static gboolean small_screen(WebKitWebView *view, gpointer data)
 {
-    (void)view; (void)action; (void)data;
-    return NULL;
+    (void)data;
+    if (view == web) tell(g_strdup("f0"));
+    return FALSE;
+}
+
+static void follow_view(WebKitWebView *view);
+
+// Shops open PayPal in a window of its own and talk with it until somebody has paid. Only a press of the owner's
+// opens one, there is one at a time, and it may go where the page may.
+static WebKitWebView *open_window(WebKitWebView *view, WebKitNavigationAction *action, gpointer data)
+{
+    (void)data;
+    const char *uri = webkit_uri_request_get_uri(webkit_navigation_action_get_request(action));
+    bool blank = !uri || !*uri || !strcmp(uri, "about:blank");
+    if (!online() || hidden || view != web || !webkit_navigation_action_is_user_gesture(action)) return NULL;
+    if (below.view || !(blank || allowed(uri))) {
+        if (!blank) follow(uri);
+        return NULL;
+    }
+    WebKitWebView *window = g_object_new(WEBKIT_TYPE_WEB_VIEW, "related-view", view, "settings", webkit_web_view_get_settings(view),
+                                         "user-content-manager", webkit_web_view_get_user_content_manager(view), NULL);
+    follow_view(window);
+    below.first = g_steal_pointer(&first);
+    below.opened = g_get_monotonic_time();
+    below.view = view;
+    g_free(below.picture);
+    below.picture = g_memdup2(shown_frame, sizeof shown_frame);
+    below.rows = shown_rows;
+    bring(window);
+    committed = false;
+    wait_for_answer();
+    return window;
 }
 
 static WebKitPermissionRequest *locating;
@@ -1749,7 +2061,7 @@ static gboolean permission(WebKitWebView *view, WebKitPermissionRequest *request
 {
     (void)data;
     g_autofree char *site = origin(webkit_web_view_get_uri(view));
-    enum consent consent = WEBKIT_IS_GEOLOCATION_PERMISSION_REQUEST(request) ? may_locate(site) : REFUSE;
+    enum consent consent = view == web && WEBKIT_IS_GEOLOCATION_PERMISSION_REQUEST(request) ? may_locate(site) : REFUSE;
     if (consent == ALLOW) webkit_permission_request_allow(request);
     else if (consent == REFUSE) webkit_permission_request_deny(request);
     else {
@@ -1788,12 +2100,6 @@ static gboolean deny_file(WebKitWebView *view, WebKitFileChooserRequest *request
     return TRUE;
 }
 
-static void deny_download(WebKitNetworkSession *session, WebKitDownload *download, gpointer data)
-{
-    (void)session; (void)data;
-    webkit_download_cancel(download);
-}
-
 // Scripts wait for the answer. Closing the question counts as Cancel.
 static WebKitScriptDialog *dialog;
 static void dialog_done(int choice)
@@ -1808,10 +2114,11 @@ static void dialog_done(int choice)
 
 static gboolean script_dialog(WebKitWebView *view, WebKitScriptDialog *next, gpointer data)
 {
-    (void)view; (void)data;
+    (void)data;
     WebKitScriptDialogType type = webkit_script_dialog_get_dialog_type(next);
-    // A prompt needs text that no form asked for. Unanswered, it is a cancel.
-    if (!online() || type == WEBKIT_SCRIPT_DIALOG_PROMPT) return TRUE;
+    // A prompt needs text that no form asked for, and a question from below a window would seem to come from that.
+    // Unanswered, it is a cancel.
+    if (!online() || view != web || type == WEBKIT_SCRIPT_DIALOG_PROMPT) return TRUE;
     char kind = type == WEBKIT_SCRIPT_DIALOG_ALERT ? 'a' : type == WEBKIT_SCRIPT_DIALOG_CONFIRM ? 'c' : 'u';
     const char *message = webkit_script_dialog_get_message(next);
     g_autofree char *cut = message ? g_utf8_substring(message, 0, MIN(g_utf8_strlen(message, -1), 600)) : NULL;
@@ -1843,9 +2150,9 @@ static void options_closed(WebKitOptionMenu *menu, gpointer data)
 
 static gboolean show_options(WebKitWebView *view, WebKitOptionMenu *menu, WebKitRectangle *area, gpointer data)
 {
-    (void)view; (void)area; (void)data;
+    (void)area; (void)data;
     guint count = webkit_option_menu_get_n_items(menu), selected = 0;
-    if (!online() || !count) return FALSE;
+    if (!online() || view != web || !count) return FALSE;
     GString *text = g_string_new(NULL);
     for (guint i = 0; i < count; ++i) {
         WebKitOptionMenuItem *item = webkit_option_menu_get_item(menu, i);
@@ -1868,6 +2175,36 @@ static gboolean deny_notification(WebKitWebView *view, WebKitNotification *notif
 {
     (void)view; (void)notification; (void)data;
     return TRUE;
+}
+
+// What both the page and a window that it opens need
+static void follow_view(WebKitWebView *view)
+{
+    g_autoptr(WebKitInputMethodContext) im = g_object_new(keypad_input_get_type(), NULL);
+    webkit_web_view_set_input_method_context(view, im);
+    g_signal_connect(webkit_web_view_get_wpe_view(view), "buffer-rendered", G_CALLBACK(rendered), view);
+    g_signal_connect(view, "decide-policy", G_CALLBACK(decide), &profile);
+    g_signal_connect(view, "load-changed", G_CALLBACK(loaded), &profile);
+    g_signal_connect(view, "notify::estimated-load-progress", G_CALLBACK(progress), &profile);
+    g_signal_connect(view, "notify::is-loading", G_CALLBACK(progress), &profile);
+    g_signal_connect(view, "notify::is-playing-audio", G_CALLBACK(playing), &profile);
+    g_signal_connect(view, "notify::is-web-process-responsive", G_CALLBACK(responsive), &profile);
+    g_signal_connect(view, "notify::uri", G_CALLBACK(changed), &profile);
+    g_signal_connect(view, "notify::title", G_CALLBACK(changed), &profile);
+    g_signal_connect(view, "enter-fullscreen", G_CALLBACK(full_screen), &profile);
+    g_signal_connect(view, "leave-fullscreen", G_CALLBACK(small_screen), &profile);
+    g_signal_connect(view, "close", G_CALLBACK(window_closed), &profile);
+    g_signal_connect(view, "load-failed", G_CALLBACK(load_failed), &profile);
+    g_signal_connect(view, "load-failed-with-tls-errors", G_CALLBACK(tls_failed), &profile);
+    g_signal_connect(view, "web-process-terminated", G_CALLBACK(terminated), &profile);
+    g_signal_connect(view, "create", G_CALLBACK(open_window), &profile);
+    g_signal_connect(view, "permission-request", G_CALLBACK(permission), &profile);
+    g_signal_connect(view, "query-permission-state", G_CALLBACK(permission_query), &profile);
+    g_signal_connect(view, "authenticate", G_CALLBACK(deny_auth), &profile);
+    g_signal_connect(view, "run-file-chooser", G_CALLBACK(deny_file), &profile);
+    g_signal_connect(view, "script-dialog", G_CALLBACK(script_dialog), &profile);
+    g_signal_connect(view, "show-option-menu", G_CALLBACK(show_options), &profile);
+    g_signal_connect(view, "show-notification", G_CALLBACK(deny_notification), &profile);
 }
 
 // One web service owns about 250 MB. Let each page tidy up well before that,
@@ -1897,18 +2234,48 @@ static WebKitWebContext *new_context(void)
     return context;
 }
 
-// The page's process makes a program for the GPU out of each new effect, which takes this
-// phone's processor many milliseconds. Keep them for the next visit. The sandbox hides
-// every folder but this, and each tool has its own, so one site can't hand another a program.
-static void keep_gpu_programs(WebKitWebContext *context)
+// A folder for what the page's process would otherwise work out anew at each visit. The sandbox
+// hides every other one. Each tool has its own, so one site can't leave another a program.
+static char *keep_work(WebKitWebContext *context, const char *name)
 {
     const char *cache = getenv("CACHE_DIRECTORY");
     g_autofree char *dir = cache && online() ? profile_dir(cache) : NULL;
-    g_autofree char *path = dir ? g_build_filename(dir, "gpu", NULL) : NULL;
-    if (!path || (mkdir(path, 0700) && errno != EEXIST)) return;
-    g_setenv("MESA_SHADER_CACHE_DIR", path, FALSE);
-    g_setenv("MESA_SHADER_CACHE_MAX_SIZE", "4M", FALSE);
+    g_autofree char *path = dir ? g_build_filename(dir, name, NULL) : NULL;
+    if (!path || (mkdir(path, 0700) && errno != EEXIST)) return NULL;
     webkit_web_context_add_path_to_sandbox(context, path, FALSE);
+    return g_steal_pointer(&path);
+}
+
+static void keep_works(WebKitWebContext *context)
+{
+    // A program for each new effect takes this phone's processor many milliseconds.
+    g_autofree char *gpu = dma ? keep_work(context, "gpu") : NULL;
+    if (gpu) {
+        g_setenv("MESA_SHADER_CACHE_DIR", gpu, FALSE);
+        g_setenv("MESA_SHADER_CACHE_MAX_SIZE", "4M", FALSE);
+    }
+    // The page's scripts as WebKit translated them. Browser shows many sites, which would share them.
+    g_autofree char *scripts = profile != &browser ? keep_work(context, "scripts") : NULL;
+    if (scripts) g_setenv("WEBKIT_SCRIPT_BYTECODE_DIR", scripts, FALSE);
+    // WebKit opens the folder of GStreamer's list to the page. So if there is no list yet, its
+    // place mustn't be the one with the host's own files.
+    g_autofree char *dir = g_build_filename(g_get_user_runtime_dir(), "gst", NULL), *list = g_build_filename(dir, "registry.bin", NULL);
+    bool made = !access(PLUGINS_LIST, R_OK);
+    if (!made) mkdir(dir, 0700);
+    g_setenv("GST_REGISTRY", made ? PLUGINS_LIST : list, TRUE);
+}
+
+// What YouTube's own "Reject all" leaves behind. Its question comes with the page, so answer_ahead() would be too late,
+// and covers all of it. Only for a new set of cookies: what is there already stays as it is. This is the cookie as
+// YouTube set it on 2 January 2027. The first number in it is 1 for a no and 2 for a yes.
+#define YOUTUBE_NO "CAESFwgDEgoxMDUwNTA2NDEzGgVlbi1HQiABGgYIgPzg2QY"
+static void decline_youtube(WebKitCookieManager *cookies)
+{
+    if (!allowed("https://m.youtube.com/")) return;
+    SoupCookie *no = soup_cookie_new("SOCS", YOUTUBE_NO, ".youtube.com", "/", 395 * 24 * 3600);
+    soup_cookie_set_secure(no, TRUE);
+    webkit_cookie_manager_add_cookie(cookies, no, NULL, NULL, NULL);
+    soup_cookie_free(no);
 }
 
 static WebKitNetworkSession *new_session(void)
@@ -1922,8 +2289,10 @@ static WebKitNetworkSession *new_session(void)
     WebKitNetworkSession *session = webkit_network_session_new(data_dir, cache_dir);
     if (!session) return NULL;
     g_autofree char *cookies = web_cookie_path(data_dir);
-    webkit_cookie_manager_set_persistent_storage(webkit_network_session_get_cookie_manager(session),
-                                                cookies, WEBKIT_COOKIE_PERSISTENT_STORAGE_SQLITE);
+    WebKitCookieManager *manager = webkit_network_session_get_cookie_manager(session);
+    bool first = !g_file_test(cookies, G_FILE_TEST_EXISTS);
+    webkit_cookie_manager_set_persistent_storage(manager, cookies, WEBKIT_COOKIE_PERSISTENT_STORAGE_SQLITE);
+    if (first) decline_youtube(manager);
     return session;
 }
 
@@ -1951,15 +2320,20 @@ static bool service_environment(void)
     return true;
 }
 
-// Off: each of these starts one more web process beside the page's, and a tool has
+// Off: the first two start one more web process each beside the page's, and a tool has
 // one page and no windows. Service workers keep copies for offline use and wake for
 // notifications, which the host refuses. The opener policy parts a page from the
 // window that opened it.
+// A site may not have pages fetched that nobody has asked for, as that costs data and
+// memory, nor have clicks on its ads reported.
 // On: our engine has WebAssembly's SIMD for this processor, but leaves it off until
 // somebody has timed it on a phone. Pages ask for it and take their faster build.
+// A page that waits behind another screen gets its timers once a second and its
+// animations stand still. Otherwise both would go on at full speed.
 static void choose_features(WebKitSettings *settings)
 {
-    static const char *const off[] = { "ServiceWorkers", "CrossOriginOpenerPolicy", NULL }, *const on[] = { "WasmSIMD", NULL };
+    static const char *const off[] = { "ServiceWorkers", "CrossOriginOpenerPolicy", "SpeculationRulesPrefetch", "PrivateClickMeasurement", NULL };
+    static const char *const on[] = { "WasmSIMD", "HiddenPageDOMTimerThrottling", "HiddenPageCSSAnimationSuspension", NULL };
     WebKitFeatureList *all = webkit_settings_get_all_features();
     for (gsize i = 0; i < webkit_feature_list_get_length(all); i++) {
         WebKitFeature *feature = webkit_feature_list_get(all, i);
@@ -1999,7 +2373,8 @@ int main(int argc, char **argv)
     if (!display || !session) return 1;
     webkit_network_session_set_tls_errors_policy(session, WEBKIT_TLS_ERRORS_POLICY_FAIL);
     webkit_network_session_set_persistent_credential_storage_enabled(session, FALSE);
-    g_signal_connect(session, "download-started", G_CALLBACK(deny_download), NULL);
+    fetch_clean();                              // What an earlier one left
+    g_signal_connect(session, "download-started", G_CALLBACK(fetch_started), NULL);
 
     g_autoptr(WebKitSettings) settings = webkit_settings_new();
 #ifdef OPENFLIP_PLAYBACK
@@ -2024,12 +2399,13 @@ int main(int argc, char **argv)
     choose_features(settings);
     g_autoptr(WebKitWebContext) context = new_context();
     if (profile == &browser || profile->media) film_start(context);
-    if (dma) keep_gpu_programs(context);
+    keep_works(context);
     g_autofree char *data_dir = profile_dir(getenv("STATE_DIRECTORY"));
     blocker_open(context, data_dir);
     g_autoptr(WebKitWebView) view = g_object_new(WEBKIT_TYPE_WEB_VIEW, "display", display,
         "web-context", context, "network-session", session, "settings", settings, NULL);
     web = view;
+    listen_to(view);
     add_focus(view);
     add_youtube_script(view);
     clean_youtube();
@@ -2044,33 +2420,11 @@ int main(int argc, char **argv)
     WPEViewClass *view_class = WPE_VIEW_GET_CLASS(surface);
     present = view_class->render_buffer;
     view_class->render_buffer = present_paced;
-    g_autoptr(WebKitInputMethodContext) im = g_object_new(keypad_input_get_type(), NULL);
-    webkit_web_view_set_input_method_context(view, im);
 
     loop = g_main_loop_new(NULL, FALSE);
     guint guard = guarded ? g_timeout_add((guint)CLAMP(interval / 3000, 1, G_MAXUINT), heartbeat, NULL) : 0;
-    g_signal_connect(surface, "buffer-rendered", G_CALLBACK(rendered), view);
-    g_signal_connect(view, "decide-policy", G_CALLBACK(decide), &profile);
-    g_signal_connect(view, "load-changed", G_CALLBACK(loaded), &profile);
-    g_signal_connect(view, "notify::estimated-load-progress", G_CALLBACK(progress), &profile);
-    g_signal_connect(view, "notify::is-loading", G_CALLBACK(progress), &profile);
-    g_signal_connect(view, "notify::is-playing-audio", G_CALLBACK(playing), &profile);
-    g_signal_connect(view, "notify::is-web-process-responsive", G_CALLBACK(responsive), NULL);
-    g_signal_connect(view, "notify::uri", G_CALLBACK(changed), &profile);
-    g_signal_connect(view, "notify::title", G_CALLBACK(changed), &profile);
-    g_signal_connect(view, "enter-fullscreen", G_CALLBACK(full_screen), GINT_TO_POINTER(1));
-    g_signal_connect(view, "leave-fullscreen", G_CALLBACK(full_screen), GINT_TO_POINTER(0));
-    g_signal_connect(view, "load-failed", G_CALLBACK(load_failed), &profile);
-    g_signal_connect(view, "load-failed-with-tls-errors", G_CALLBACK(tls_failed), &profile);
-    g_signal_connect(view, "web-process-terminated", G_CALLBACK(terminated), &profile);
-    g_signal_connect(view, "create", G_CALLBACK(deny_window), &profile);
-    g_signal_connect(view, "permission-request", G_CALLBACK(permission), &profile);
-    g_signal_connect(view, "query-permission-state", G_CALLBACK(permission_query), &profile);
-    g_signal_connect(view, "authenticate", G_CALLBACK(deny_auth), &profile);
-    g_signal_connect(view, "run-file-chooser", G_CALLBACK(deny_file), &profile);
-    g_signal_connect(view, "script-dialog", G_CALLBACK(script_dialog), &profile);
-    g_signal_connect(view, "show-option-menu", G_CALLBACK(show_options), &profile);
-    g_signal_connect(view, "show-notification", G_CALLBACK(deny_notification), &profile);
+    follow_view(view);
+    field = field_of(webkit_web_view_get_input_method_context(view));
     input_watch = g_unix_fd_add(STDIN_FILENO, G_IO_IN | DISCONNECTED, input, view);
     if (profile == &offline) webkit_web_view_load_html(view, form, NULL);
     else tell(g_strdup("r")); // The shell sends the address when there is one.
@@ -2080,6 +2434,7 @@ int main(int argc, char **argv)
     if (online()) webkit_web_view_evaluate_javascript(view, "0", -1, NULL, NULL, NULL, NULL, NULL);
     if (!stopped) g_main_loop_run(loop);
 
+    close_window();
     g_clear_handle_id(&guard, g_source_remove);
     g_clear_handle_id(&budget_timer, g_source_remove);
     g_clear_handle_id(&field_timer, g_source_remove);
@@ -2093,6 +2448,7 @@ int main(int argc, char **argv)
     g_clear_handle_id(&film_watch, g_source_remove);
     g_clear_object(&held);
     answer(-1);
+    fetch_end(false);
     g_signal_handlers_disconnect_by_data(surface, view);
     g_signal_handlers_disconnect_by_data(view, &profile);
     webkit_web_view_set_input_method_context(view, NULL);

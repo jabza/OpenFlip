@@ -47,7 +47,7 @@ const { chromium } = require('playwright');
   assert.equal(await press('5'), cover, 'The keypad is inside the closed phone');
   assert.equal(await press('f'), tools);
 
-  // The envelope key opens Messages.
+  // The envelope key opens Notices.
   await press('Escape');
   const before = await screen();
   assert.notEqual(await press('s'), before);
@@ -87,6 +87,14 @@ const { chromium } = require('playwright');
   await page.waitForTimeout(600);
   assert.notEqual(await screen(), zero, 'A held 0 becomes a plus');
   await page.keyboard.up('0');
+
+  // A ride shows on Home until it's over.
+  await press('Escape');
+  const calm = await screen(), steps = new Set();
+  for (let i = 0; i < 6; ++i) steps.add(await press('r'));
+  await page.waitForTimeout(5100);
+  assert.ok(steps.size === 6 && !steps.has(calm));
+  assert.equal(await press('r'), calm);
 
   // A message, then a PIN that survives a reload and opens with the right digits only.
   await press('Escape');

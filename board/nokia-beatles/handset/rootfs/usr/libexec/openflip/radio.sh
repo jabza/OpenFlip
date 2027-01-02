@@ -164,9 +164,28 @@ modem_ready() {
     return 0
 }
 
+# The last step of flight mode, when ModemManager has ended. A modem that still
+# transmits after ten seconds or ten tries starts anew, because it begins silent.
+# If it's about to stop anyway, systemd turns that down.
+seconds() { read -r now _ < /proc/uptime; echo "${now%.*}"; }
 modem_quiet() {
     tries=1
-    if find_port; then qmi --dms-set-operating-mode=low-power >/dev/null || true; fi
+    again=0
+    end=$(($(seconds) + 10))
+    while processor && [ "$(cat "$state")" = running ]; do
+        if find_port; then
+            case $began in *low-power*) return 0 ;; esac
+            if qmi --dms-set-operating-mode=low-power >/dev/null && find_port; then
+                case $began in *low-power*) return 0 ;; esac
+            fi
+        fi
+        again=$((again + 1))
+        if [ $again -ge 10 ] || [ "$(seconds)" -ge $end ]; then
+            systemctl --no-block --job-mode=fail restart openflip-modem.service || true
+            return 0
+        fi
+        sleep 1
+    done
 }
 
 # ---- the processor of Wi-Fi and Bluetooth ----
@@ -221,6 +240,9 @@ set_address() {
 
 wifi_prepare() {
     set_address
+    # Or Linux leaves the network at each sleep, and no message would arrive.
+    iw phy "$(cat "$sys/class/net/wlan0/phy80211/name")" wowlan enable any ||
+        echo "radio: Wi-Fi will be off while the phone sleeps" >&2
     mkdir -p "$wifi"
     if [ ! -s "$wifi/networks.conf" ]; then
         cp "$etc/wpa_supplicant/station.conf" "$wifi/networks.conf.new"

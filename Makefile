@@ -83,6 +83,7 @@ test:
 	python3 -B tests/web-tools.py
 	python3 -B tests/web-early.py
 	python3 -B tests/find.py
+	python3 -B tests/speed.py
 	python3 -B tests/web/tool-host.py
 	python3 -B tests/web/blocklist.py
 	node tests/web/focus.cjs
@@ -90,12 +91,13 @@ test:
 	node tests/web/consent.cjs
 	node tests/web/code.cjs
 	node tests/web/uber.cjs
+	node tests/web/trains.cjs
 	node tests/web/youtube.cjs
 
 # The same shell for the PC. Needs only a C compiler, CMake and libsystemd.
 .PHONY: pc shots
 PC := $(WORK)/pc
-PC_SRC := $(wildcard native/*.c native/tools/*.c native/ui/*.c native/update/*.c) native/phone/fake.c native/phone/match.c native/hue/fake.c native/mail/fake.c native/device/fake.c \
+PC_SRC := $(wildcard native/*.c native/tools/*.c native/ui/*.c native/update/*.c) native/phone/fake.c native/phone/match.c native/hue/fake.c native/mail/fake.c native/spotify/fake.c native/device/fake.c \
           native/find/fake.c native/find/lines.c native/web/app.c native/media/kind.c
 PC_SRC := $(filter-out native/wifi-%.c native/platform.c native/platform-alert.c native/update/service.c,$(PC_SRC))
 $(PC)/lvgl/lib/liblvgl.a: native/lv_conf.h | $(LVGL)/CMakeLists.txt
@@ -111,14 +113,14 @@ ifdef MEDIA
 PC_BIN := $(PC)/openflip-shell-media
 PC_OUT := $(PC)/obj-media
 PC_FLAGS := -DOPENFLIP_MEDIA
-PC_SRC := $(filter-out native/media-test.c,$(PC_SRC)) native/media/view.c native/media/files.c
+PC_SRC := $(filter-out native/media-test.c,$(PC_SRC)) native/media/view.c native/media/line.c native/media/play.c native/media/sound-fake.c native/media/files.c
 export OPENFLIP_MEDIA := $(PC)/media/openflip-media
 $(PC_BIN): | $(OPENFLIP_MEDIA)
 $(OPENFLIP_MEDIA): $(wildcard native/media/*.[ch]) $(wildcard scripts/media-build.*)
 	bash scripts/media-build.sh "$(WORK)" --fetch
 	bash scripts/media-build.sh "$(WORK)" "$(@D)" cc -O1 -g -fsanitize=address
 else
-PC_SRC += native/media/fake.c
+PC_SRC += native/media/fake.c native/media/play-fake.c
 endif
 PC_OBJ := $(patsubst native/%.c,$(PC_OUT)/%.o,$(PC_SRC))
 $(PC)/web-tools.h: scripts/web-tools-header.py native/web/tools.json
@@ -136,6 +138,11 @@ pc: $(PC_BIN)
 .PHONY: mail-test
 mail-test:
 	python3 -B tests/mail/mail.py
+# The Spotify service against a made-up Spotify, and the sound of its player. docs/spotify.md says what it needs.
+.PHONY: spotify-test
+spotify-test:
+	python3 -B tests/spotify/spotify.py
+	sh tests/spotify/pulse.sh
 # make shots KEYS='ok =tools' writes out/shots/tools.png
 shots: $(PC_BIN)
 	mkdir -p out/shots

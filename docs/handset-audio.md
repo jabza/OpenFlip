@@ -49,7 +49,7 @@ large pieces. With a web page open the phone had none left, so the card failed
 
 ## Kernel
 
-Patches 0200 to 0217 in
+Patches 0200 to 0220 in
 [handset/patches](../board/nokia-beatles/handset/patches). Each names its source.
 
 | Patch | What |
@@ -63,6 +63,9 @@ Patches 0200 to 0217 in
 | 0215 | On this phone no volume goes above 0 dB, whoever asks |
 | 0216 | The Bluetooth ports, for calls only |
 | 0217 | The buffers come from memory of their own, 128 KiB for each stream instead of 512 |
+| 0218 | The codec can sleep again after the modem went while something played |
+| 0219 | A headset is noticed also after the modem's restart. Before, its interrupt wrote into freed memory |
+| 0220 | The modem stops within a second while something plays, not after twenty |
 
 The GPIO jack patch for the Nokia 800 Tough (`7e7d6b25d8e2`) is not needed.
 
@@ -117,7 +120,7 @@ its two steps (`RX_EAR_CTL`, 0xf19e, bit 5 would add 4.5 dB).
 - **Calls over Bluetooth** need a hands-free gateway that answers the headset
   and opens the voice link. The path from the DSP is ready. `audio.c` takes it
   only while such a link exists, and else uses the earpiece.
-- The headset's button arrives as a key. Nobody handles it yet.
+- The headset's button arrives as a key. It pauses [Spotify](spotify.md) and does nothing else yet.
 - No echo or noise settings are sent to the DSP. Hands-free calls may echo.
 
 ## Checks
@@ -132,7 +135,9 @@ sound part of the phone's device tree, the real drivers, alsa-lib,
 up. It checks mixing, recording, calls, headsets, the sandboxed browser user, a
 DSP that stops answering and one that restarts, all of it with no memory left
 in the kernel's area for devices. It cannot show that the real
-DSP accepts the commands, nor how anything sounds.
+DSP accepts the commands, nor how anything sounds. With a kernel built with
+`CONFIG_KASAN` it also fails when a driver touches freed memory. That found 0115
+and is worth the half hour after every change to what happens when the DSP goes.
 
 On the phone, `sh /usr/libexec/openflip/phone-check.sh modem` comes first, with the
 [owner's go-ahead](hardware.md#5-modem-and-sound). It starts the modem's processor

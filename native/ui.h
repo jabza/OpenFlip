@@ -19,7 +19,9 @@ enum ui_size { UI_S, UI_M, UI_L };   // 12 or 16, 24 and 36 pixels
 struct ui_status {
     int battery, signal, wifi;       // percent, 0..4 bars, 0..3 bars
     bool charging, silent, alarm, bluetooth, flight, torch;
-    int missed, unread, mails;       // Home and cover alerts
+    int missed, unread, mails;       // How many of each wait
+    enum ui_icon waiting[5];         // Signs of what waits, after the mark. Only where there's no title.
+    int waiting_count;
     const char *network;             // "4G", or NULL
     const char *notice;              // Replaces the icons, for warnings and tests
     bool notice_alert;
@@ -36,6 +38,7 @@ uint16_t *ui_frame(void);            // RGB565, 240 x 320 or 240 x 240
 // One frame. The title takes the left of the status bar. NULL shows the mark.
 void ui_begin(bool cover, const char *title);
 void ui_title(const char *title);    // A page within an app renames the bar
+void ui_title_site(const char *site); // The end of a long one says who owns it
 void ui_end(void);
 void ui_splash(const char *caption, int x, bool cursor);   // The whole start frame
 // These three translate their texts. Only a detail may be the owner's own words,
@@ -46,7 +49,7 @@ void ui_note(const char *text);      // A short remark over the end of the page
 // sides are drawn as signs.
 void ui_keys(const char *left, const char *centre, const char *right);
 void ui_keys_around(const char *left, const char *text, const char *right); // The text is no key, and is shown as it is
-#define UI_ERASE "\b"                // The sign for the last letter or digit, unlike Delete
+const char *ui_left(void);           // What the left softkey says now, "" if it is free, or NULL without softkeys
 
 // One line, cut with an ellipsis. Returns the y below it.
 int ui_text(int x, int y, int w, enum ui_align align, enum ui_font font, enum ui_tone tone, const char *text);
@@ -72,17 +75,23 @@ int ui_qr(const char *text);
 // A finished picture, such as a web page. It must stay valid until ui_end().
 // A frame has room for 16 of them.
 void ui_image(int x, int y, int w, int h, const uint16_t *rgb565);
+void ui_notches(int y);              // In both edges, as where a ticket is torn
 void ui_ring(int x, int y, int w, int h);  // Around the chosen one of several pictures
 // One in the middle of the whole screen. With bars, the status bar and the softkeys
 // lie over it. Without them there is only the picture, so don't draw any keys.
 void ui_full(int w, int h, const uint16_t *rgb565, bool bars);
+void ui_bare(void);                  // The whole screen is empty, also where the bars were
+// Over the top of such a picture: a line of text with a thin bar below it. Across, both
+// lie like a film that is turned to the right.
+void ui_over(const char *text, bool paused, int value, int max, bool across);
 int ui_page_end(void);               // UI_BOTTOM, or UI_H below a picture without bars
 // An empty, offline or unavailable screen. Detail may be NULL.
 void ui_empty(enum ui_icon icon, const char *title, const char *detail);
 // A question with its consequence. The centre key confirms.
 void ui_confirm(enum ui_icon icon, const char *question, const char *detail);
 
-enum ui_mark { UI_NO_MARK, UI_ON, UI_OFF, UI_CHOSEN, UI_NOT_CHOSEN, UI_MORE };
+// UI_HERE is the pin for where this phone is. Questions and messages about that have it too, as UI_ICON_PIN.
+enum ui_mark { UI_NO_MARK, UI_ON, UI_OFF, UI_CHOSEN, UI_NOT_CHOSEN, UI_MORE, UI_HERE };
 struct ui_row {
     enum ui_icon icon;               // UI_ICON_NONE starts the text at the edge
     const char *text, *detail, *tag; // detail needs two lines, tag sits right
@@ -94,8 +103,9 @@ struct ui_row {
 struct ui_list { int count, selected, first; };  // selected -1 draws no highlight
 // True if the key moved the selection. Both ends wrap. Never takes OK.
 bool ui_list_key(struct ui_list *list, enum handset_key key);
-// In a long list, a digit goes to the next row that starts with one of its letters.
-bool ui_list_jump(struct ui_list *list, enum handset_key key, const char *(*name)(int i));
+// A digit goes to the next row that starts with one of its letters. In a list so long that it would take too many
+// presses, it goes to the first row of the next letter.
+bool ui_list_jump(struct ui_list *list, enum handset_key key, bool by_letter, const char *(*name)(int i));
 // Seven single or five double rows fill the screen. The callback fills in row i.
 void ui_list_draw(struct ui_list *list, int lines, void (*row)(int i, struct ui_row *out, void *ctx), void *ctx);
 int ui_list_top(int count);          // Where so many single rows begin, if they end at the softkeys

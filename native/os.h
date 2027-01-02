@@ -19,7 +19,7 @@ struct phone {
     enum page page;
     enum call call;
     enum viewer camera;
-    int selection;              // Index for tool_at()
+    int selection;              // Index for tool_at(), or -1 for the first in the list
     bool closed, locked;
     bool emergency;             // The dialler in front of the lock
     bool trial, quick;
@@ -39,13 +39,14 @@ struct tool {
     enum { TOOL_APP, TOOL_WEB, TOOL_BROWSER, TOOL_CAMERA, TOOL_QR } kind;
     const struct web_tool *web;
 };
-// Tools in launcher order. Returns NULL past the end.
+// In no order that means something. Returns NULL past the end.
 const struct tool *tool_at(int index);
 int tool_count(void);
 int tool_find(const char *id);  // -1 if this build doesn't have it
 // Settings, Tools says which ones are in the list. The others still open when
 // something else asks for them.
-int tools_listed(int *out);     // Their places for tool_at(). out has room for TOOLS_MAX.
+int tools_listed(int *out);     // Their places for tool_at(), by name. out has room for TOOLS_MAX.
+int tools_by_name(int *out);    // All of them
 bool tool_listed(int index);
 bool tool_stays(int index);     // Phone, Messages and Settings can't be left out.
 void tool_list(int index, bool on);
@@ -58,14 +59,21 @@ void os_wifi_code(struct phone *s, const void *data, size_t size, int64_t now);
 
 // What the open web tool needs from the browser host. Derived each time and
 // never queued, so a call, the lid, the lock or Back always wins over a page
-// that is loading. Not shown but still open means that it may wait a while.
-struct web_intent { bool open, shown; const struct web_tool *tool; };
+// that is loading. Not shown but still open means that it may wait a while, and
+// stays that it goes on for as long as it takes, such as the page of a ride.
+struct web_intent { bool open, shown, stays; const struct web_tool *tool; };
 struct web_intent web_intent(const struct phone *s);
 
 void os_init(void);                        // Settings and what follows from them
 const struct phone *os_phone(void);        // For Settings > About
+// What plays in the background: a line on Home and the cover, and whether the phone
+// must not fall asleep meanwhile
+struct running { enum ui_icon icon; char text[200]; bool awake; };
+bool os_awake(void);                       // Something goes on, and the phone must not fall asleep
 bool os_noted(void);                       // a banner or the volume lies over the screen
 void os_torch(bool on);                    // Also ui_status.torch
+extern bool os_again;                      // The key that os_key() gets was not pressed once more: it's held
+extern unsigned os_press;                  // Which press it is. One that only lit the screen counts too, and never gets here
 int64_t os_now(void);                      // The time of the last key or draw
 // What the owner confirmed in Settings or the power question. The shell acts.
 enum os_power { OS_STAY_ON, OS_POWER_OFF, OS_RESTART, OS_ERASE };
@@ -91,6 +99,7 @@ void os_wake(struct phone *s);    // Locks if there is a PIN. Call once after th
 void os_hang_up(struct phone *s);
 void os_leave_apps(struct phone *s);
 bool os_typing(const struct phone *s); // Report a held digit as HS_HOLD_n
+bool os_bright(const struct phone *s, int64_t now); // An app wants full light
 
 // Draws into ui_frame(). The Matrix moves only on Home and on the cover.
 void os_draw(const struct phone *s, int64_t now);

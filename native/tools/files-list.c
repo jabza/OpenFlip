@@ -1,5 +1,6 @@
 #include "files-tool.h"
 #include "lang.h"
+#include "media/play.h"
 #include "platform.h"
 #include "text.h"
 #include "when.h"
@@ -9,7 +10,8 @@
 enum { COLUMNS = 3, TILE = 80, SPACE = (TILE - MEDIA_THUMB) / 2, PEEK = (UI_BOTTOM - UI_TOP) % TILE };
 
 static const struct { enum media_kind kind; const char *name; } kinds[] = {
-    { MEDIA_ALL, N_("All files") }, { MEDIA_PICTURE, N_("Pictures") }, { MEDIA_DOCUMENT, N_("Documents") }, { MEDIA_ARCHIVE, N_("Archives") }
+    { MEDIA_ALL, N_("All files") }, { MEDIA_PICTURE, N_("Pictures") }, { MEDIA_FILM, N_("Videos") }, { MEDIA_SOUND, N_("Audio") },
+    { MEDIA_DOCUMENT, N_("Documents") }, { MEDIA_ARCHIVE, N_("Archives") }
 };
 
 const char *files_name(const char *path)
@@ -21,8 +23,7 @@ const char *files_name(const char *path)
 struct ui_row files_row(const char *name, const char *more)
 {
     static char text[200], detail[120];
-    const char *dot = strrchr(name, '.');
-    size_t n = dot && dot > name && strlen(dot) <= 6 && !strchr(dot, ' ') ? (size_t)(dot - name) : strlen(name);
+    size_t n = (size_t)media_stem(name);
     text_copy(text, n + 1 < sizeof text ? n + 1 : sizeof text, name);
     char *to = detail;
     if (name[n]) for (const char *s = name + n + 1; *s; ++s) *to++ = *s >= 'a' && *s <= 'z' ? (char)(*s - 32) : *s;
@@ -32,20 +33,22 @@ struct ui_row files_row(const char *name, const char *more)
 
 // --- Rows ---
 
-static bool picture(int i) { const struct media_file *f = media_file(i); return f && f->kind == MEDIA_PICTURE; }
+static enum media_kind kind(int i) { const struct media_file *f = media_file(i); return f ? f->kind : MEDIA_NONE; }
+static bool picture(int i) { return kind(i) == MEDIA_PICTURE; }
+static bool tiled(int i) { return picture(i) || kind(i) == MEDIA_FILM; }
 
-// The first and the last of the pictures that follow each other around this one.
-static int run_start(int i) { while (picture(i - 1)) --i; return i; }
-static int run_end(int i) { while (picture(i + 1)) ++i; return i; }
+// The first and the last of the tiles that follow each other around this one.
+static int run_start(int i) { while (tiled(i - 1)) --i; return i; }
+static int run_end(int i) { while (tiled(i + 1)) ++i; return i; }
 
-static int row_start(int i) { return picture(i) ? i - (i - run_start(i)) % COLUMNS : i; }
+static int row_start(int i) { return tiled(i) ? i - (i - run_start(i)) % COLUMNS : i; }
 static int row_after(int start)           // Where the row after this one begins
 {
     int n = 1;
-    while (picture(start) && n < COLUMNS && picture(start + n)) ++n;
+    while (tiled(start) && n < COLUMNS && tiled(start + n)) ++n;
     return start + n;
 }
-static int row_height(int start) { return picture(start) ? TILE : ui_list_step(2); }
+static int row_height(int start) { return tiled(start) ? TILE : ui_list_step(2); }
 
 // Up and Down keep the column, also past a row that has none.
 static int in_row(int start, int column)
@@ -107,8 +110,8 @@ enum files_done files_list_key(struct files_list *l, enum handset_key key, int64
         int start = row_start(to), next = key == HS_DOWN ? row_after(start) : start - 1;
         to = in_row(next > last ? 0 : row_start(next < 0 ? last : next), l->column);
     } else if (key == HS_LEFT || key == HS_RIGHT) {
-        // In a row of pictures they move along it. In all others they mean what they do in every list.
-        if (!picture(to)) return key == HS_LEFT ? FILES_LEFT : FILES_TAKEN;
+        // In a row of tiles they move along it. In all others they mean what they do in every list.
+        if (!tiled(to)) return key == HS_LEFT ? FILES_LEFT : FILES_TAKEN;
         int start = run_start(to), end = run_end(to);
         bool whole = !start && end == last;
         to += key == HS_RIGHT ? 1 : -1;
@@ -118,7 +121,7 @@ enum files_done files_list_key(struct files_list *l, enum handset_key key, int64
         l->column = (to - start) % COLUMNS;
     } else {
         struct ui_list names = { .count = count, .selected = to };
-        if (!ui_list_jump(&names, key, name_of)) return FILES_NOTHING;
+        if (!ui_list_jump(&names, key, true, name_of)) return FILES_NOTHING;
         to = names.selected;
     }
     choose(l, to);
@@ -177,6 +180,10 @@ static void tile(int i, int x, int y, bool on)
     if (pixels) ui_image(x, y, MEDIA_THUMB, MEDIA_THUMB, pixels);
     else ui_fill(x, y, MEDIA_THUMB, MEDIA_THUMB, UI_FIELD);
     if (bad) ui_icon(x + (MEDIA_THUMB - 24) / 2, y + (MEDIA_THUMB - 24) / 2, UI_M, UI_ICON_WARNING, UI_MUTED);
+    else if (kind(i) == MEDIA_FILM) {     // In a corner, so that it leaves the picture alone
+        ui_fill(x + 5, y + MEDIA_THUMB - 25, 20, 20, UI_BG);
+        ui_icon(x + 7, y + MEDIA_THUMB - 23, UI_S, UI_ICON_PLAY, UI_INK);
+    }
     if (on) ui_ring(x, y, MEDIA_THUMB, MEDIA_THUMB);
 }
 
@@ -184,6 +191,8 @@ static struct ui_row name_row(const struct media_file *f, int64_t today)
 {
     char more[48], when[24];
     bool large = f->size >= 1000000;
+    const char *playing = files_playing();
+    if (playing && !strcmp(playing, f->path)) return files_row(f->name, play_now()->state == PLAY_ON ? T("Playing") : T("Paused"));
     when_short(when, sizeof when, f->when, today);
     snprintf(more, sizeof more, "%s%s%d %s", when, *when ? ", " : "",
              (int)((f->size + (large ? 500000 : 999)) / (large ? 1000000 : 1000)), large ? "MB" : "KB");
@@ -206,7 +215,7 @@ void files_list_draw(struct files_list *l, int64_t now, const char *centre, cons
         ui_keys("Back", "Choose", NULL);
         return;
     }
-    int count = files_list_follow(l), pictures, number;
+    int count = files_list_follow(l), tiles = 0;
     bool only = l->kind == MEDIA_PICTURE;
     if (!l->fixed && l->kind != MEDIA_ALL) for (int i = 0; i < COUNT(kinds); ++i) if (kinds[i].kind == l->kind) ui_title(T(kinds[i].name));
     if (!count && !media_listing()) ui_empty(only ? UI_ICON_GALLERY : UI_ICON_FILES, only ? "No pictures" : "No files", NULL);
@@ -214,13 +223,13 @@ void files_list_draw(struct files_list *l, int64_t now, const char *centre, cons
     if (count) {
         int step = ui_list_step(2), visible = (UI_BOTTOM - UI_TOP) / step, y = UI_TOP;
         scroll(l, count);
-        files_list_place(l, &number, &pictures);
-        bool bar = !pictures && count > visible; // Pictures take the whole width
+        for (int i = 0; i < count; ++i) tiles += tiled(i);
+        bool bar = !tiles && count > visible; // Tiles take the whole width
         for (int i = l->first, next; i < count && y < UI_BOTTOM; i = next) {
             next = row_after(i);
-            if (picture(i)) for (int k = i; k < next; ++k) tile(k, (k - i) * TILE + SPACE, y + SPACE, k == l->at);
+            if (tiled(i)) for (int k = i; k < next; ++k) tile(k, (k - i) * TILE + SPACE, y + SPACE, k == l->at);
             else ui_list_row(y, 2, name_row(media_file(i), wall_clock(now)), i == l->at,
-                             next < count && next != l->at && !picture(next), bar);
+                             next < count && next != l->at && !tiled(next), bar);
             y += row_height(i);
         }
         if (bar) ui_scroll(UI_TOP, UI_BOTTOM, l->first, visible, count);

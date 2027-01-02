@@ -10,7 +10,8 @@ static gboolean factories(void)
 {
     static const char *const required[] = {
         "playbin3", "uridecodebin3", "decodebin3", "typefind", "qtdemux", "matroskademux",
-        "avdec_h264", "avdec_aac", "opusdec", "vp8dec", "h264parse", "opusparse", "aacparse",
+        "avdec_h264", "avdec_vp9", "avdec_vp8", "avdec_aac", "avdec_mp3float", "opusdec",
+        "h264parse", "opusparse", "aacparse", "mpegaudioparse", "id3demux", "icydemux",
         "videoconvert", "autoaudiosink", "appsrc", "audioconvert", "audioresample", "volume", "alsasink"
     };
     gboolean ok = TRUE;

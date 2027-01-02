@@ -1,0 +1,96 @@
+From: OpenFlip <openflip@localhost>
+Subject: [PATCH] ASoC: qcom: apq8016-sbc, msm8916-wcd-analog: a jack for every
+ card
+
+The headset jack belongs to the sound card and is freed with it. When the
+modem stops, the card goes, and a new one comes with the modem's next start.
+But the machine driver makes the jack only once, and the codec keeps it. So
+from the modem's first stop a plug no longer reached anybody, and its interrupt
+wrote into memory that belonged to somebody else, or ended in an oops in
+snd_jack_report().
+
+Forget the jack when it is freed, so that the next card gets one. Take it from
+the codec before that, and wait for its interrupts.
+
+tests/audio-guest.py puts a plug in while the DSP is gone, and after it has come
+back. Both failed before.
+Source: OpenFlip. Licence: GPL-2.0, as the files it changes.
+---
+diff --git a/sound/soc/codecs/msm8916-wcd-analog.c b/sound/soc/codecs/msm8916-wcd-analog.c
+--- a/sound/soc/codecs/msm8916-wcd-analog.c
++++ b/sound/soc/codecs/msm8916-wcd-analog.c
+@@ -300,6 +300,7 @@
+ 	struct snd_soc_component *component;
+ 	struct regulator_bulk_data supplies[ARRAY_SIZE(supply_names)];
+ 	struct snd_soc_jack *jack;
++	int mbhc_irqs[3];
+ 	bool hphl_jack_type_normally_open;
+ 	bool gnd_jack_type_normally_open;
+ 	/* Voltage threshold when internal current source of 100uA is used */
+@@ -835,6 +836,13 @@
+ static void pm8916_wcd_analog_remove(struct snd_soc_component *component)
+ {
+ 	struct pm8916_wcd_analog_priv *priv = dev_get_drvdata(component->dev);
++	int i;
++
++	/* The interrupts stay, but the jack goes with the card. */
++	WRITE_ONCE(priv->jack, NULL);
++	for (i = 0; i < ARRAY_SIZE(priv->mbhc_irqs); i++)
++		if (priv->mbhc_irqs[i])
++			synchronize_irq(priv->mbhc_irqs[i]);
+ 
+ 	snd_soc_component_update_bits(component, CDC_D_CDC_RST_CTL,
+ 			    RST_CTL_DIG_SW_RST_N_MASK, 0);
+@@ -1305,6 +1313,7 @@
+ 		dev_err(dev, "cannot request mbhc switch irq\n");
+ 		return ret;
+ 	}
++	priv->mbhc_irqs[0] = irq;
+ 
+ 	if (priv->mbhc_btn_enabled) {
+ 		irq = platform_get_irq_byname(pdev, "mbhc_but_press_det");
+@@ -1320,6 +1329,7 @@
+ 			dev_err(dev, "cannot request mbhc button press irq\n");
+ 			return ret;
+ 		}
++		priv->mbhc_irqs[1] = irq;
+ 
+ 		irq = platform_get_irq_byname(pdev, "mbhc_but_rel_det");
+ 		if (irq < 0)
+@@ -1334,6 +1344,7 @@
+ 			dev_err(dev, "cannot request mbhc button release irq\n");
+ 			return ret;
+ 		}
++		priv->mbhc_irqs[2] = irq;
+ 	}
+ 
+ 	dev_set_drvdata(dev, priv);
+diff --git a/sound/soc/qcom/apq8016_sbc.c b/sound/soc/qcom/apq8016_sbc.c
+--- a/sound/soc/qcom/apq8016_sbc.c
++++ b/sound/soc/qcom/apq8016_sbc.c
+@@ -56,6 +56,16 @@
+ 	},
+ };
+ 
++/* The jack goes with the card, when the DSP stops. The next card needs a new one. */
++static void apq8016_sbc_jack_free(struct snd_jack *jack)
++{
++	struct apq8016_sbc_data *pdata = jack->private_data;
++
++	pdata->jack.jack = NULL;
++	pdata->jack.status = 0;
++	pdata->jack_setup = false;
++}
++
+ static int apq8016_dai_init(struct snd_soc_pcm_runtime *rtd, int mi2s)
+ {
+ 	struct snd_soc_dai *codec_dai;
+@@ -118,6 +128,8 @@
+ 		}
+ 
+ 		jack = pdata->jack.jack;
++		jack->private_data = pdata;
++		jack->private_free = apq8016_sbc_jack_free;
+ 
+ 		snd_jack_set_key(jack, SND_JACK_BTN_0, KEY_PLAYPAUSE);
+ 		snd_jack_set_key(jack, SND_JACK_BTN_1, KEY_VOICECOMMAND);

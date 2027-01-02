@@ -7,13 +7,19 @@
 // its own. media/fake.c pretends to do both on the PC and in the browser.
 #pragma once
 #include <stdbool.h>
+#include <stddef.h>
 #include <stdint.h>
 
 enum { MEDIA_PATH = 512 };                // Bytes with the terminator. Longer ones are left out
-enum media_kind { MEDIA_NONE, MEDIA_PICTURE, MEDIA_DOCUMENT, MEDIA_ARCHIVE, MEDIA_ALL };
+enum media_kind { MEDIA_NONE, MEDIA_PICTURE, MEDIA_FILM, MEDIA_SOUND, MEDIA_DOCUMENT, MEDIA_ARCHIVE, MEDIA_ALL };
 // By the name's ending, or by the type that a mail or a message gives. Either may be
 // NULL. What the file really is only shows when it's opened.
 enum media_kind media_kind(const char *name, const char *mime);
+int media_stem(const char *name);         // Bytes of a name without its ending
+// The name of a file from outside, without folders and letters that nobody sees. One
+// without an ending that says what it is gets that of its type, which may be NULL.
+void media_name(char *out, size_t size, const char *name, const char *mime);
+void media_size(char *out, size_t size, int64_t bytes);      // "340 KB" or "1.2 MB"
 
 // --- Files ---
 
@@ -31,7 +37,7 @@ int media_count(void);
 const struct media_file *media_file(int i);
 void media_delete(const char *path);      // Also takes it from the list
 
-// Copies a file to the phone's Pictures or Documents under a free name. The path may
+// Copies a file to the phone's Pictures, Videos, Music or Documents under a free name. The path may
 // go away once it's done. False if it couldn't begin.
 bool media_keep(const char *path);
 enum media_kept { MEDIA_IDLE, MEDIA_KEEPING, MEDIA_KEPT, MEDIA_NO_ROOM, MEDIA_NOT_KEPT };
@@ -54,7 +60,8 @@ enum media_form {
     MEDIA_AS_BOOK,                        // Each page is as large as the part. Zoom makes the letters larger
     MEDIA_AS_TABLE,                       // As wide as it is, even at zoom 1. Each of its pages is one table
     MEDIA_AS_TEXT,                        // In `text`. A long one comes in pages
-    MEDIA_AS_LIST                         // The files in an archive, in `text`: number, tab, name and line end
+    MEDIA_AS_LIST,                        // The files in an archive, in `text`: number, tab, name and line end
+    MEDIA_AS_SOUND, MEDIA_AS_FILM         // media/play.h plays them. This is the cover, if there is one, or the first picture
 };
 
 // A part of a page
@@ -63,6 +70,9 @@ struct media_part {
     int page, zoom, turn;                 // From 0. 1, 2, 4, 8 or 16. Quarter turns to the right
     int x, y, w, h;                       // In pixels at that zoom. At most 240 x 320
     bool words;                           // Only the text of a page as on paper
+    bool lines;                           // Each line of it instead, with its place: x, y and height in thousandths of
+                                          // the page's width, a tab after each, and the words
+    bool code;                            // The square code on it instead, as of a ticket, alone on white
     char password[64];
 };
 enum media_state {
@@ -83,6 +93,7 @@ struct media_view {
     int pages, width, height;             // Of the file, and of the page at this zoom
     const char *title;                    // Of a table, or empty
     bool closer;                          // More zoom shows more
+    bool coded;                           // The code was asked for, and there is one. Else no pixels are new
     const uint16_t *pixels;               // part.w x part.h. Stays until the next draw
     const char *text;
 };
@@ -98,6 +109,10 @@ const uint16_t *media_thumb(const char *path, bool *bad);
 void media_take(int number, const char *name);
 enum media_state media_taken(const char **path); // Shown says that it's there
 void media_untake(void);
+// Copies a file that another program opened to such a place too. The caller closes it.
+// Large says that there's no room for it.
+void media_adopt(int file, const char *name);
+enum media_state media_adopted(const char **path);
 // Forgets what was shown, and the process ends. The list stays.
 void media_close(void);
 

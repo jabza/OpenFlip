@@ -29,11 +29,14 @@ static uint32_t red[32], green[64], blue[32], opaque;
 static uint16_t previous[WIDTH * HEIGHT];
 static bool frame_valid, dark;
 
-/* These keys act at once. Held for some time, they also give another one. */
-enum { TORCH_MS = 700, POWER_MS = 3000 };
+/* These keys act at once. Held for some time, they also give another one. The kernel
+ * repeats only the keys of the matrix, so a held volume key gives itself again here. */
+enum { TORCH_MS = 700, POWER_MS = 3000, VOLUME_MS = 400, VOLUME_AGAIN_MS = 120 };
 static struct { int64_t at; unsigned source; enum handset_key key, gives; } hold;
 static bool digit_holds;
 static int64_t pressed;
+static bool again;     // Not pressed, but still down
+static unsigned presses;
 
 void handset_digit_holds(bool enabled)
 {
@@ -42,6 +45,8 @@ void handset_digit_holds(bool enabled)
 }
 
 int64_t handset_key_ms(void) { return pressed; }
+bool handset_key_again(void) { return again; }
+unsigned handset_presses(void) { return presses; }
 
 static void cancel_source(unsigned source)
 {
@@ -56,11 +61,17 @@ static int key_wait(int wait, int64_t now)
     return wait < 0 || remaining < wait ? (int)remaining : wait;
 }
 
+static bool is_volume(enum handset_key k) { return k == HS_VOLUME_UP || k == HS_VOLUME_DOWN; }
+
 static enum handset_key take_hold(int64_t now)
 {
     if (!hold.at || now < hold.at) return HS_NONE;
     pressed = hold.at;
     hold.at = 0;
+    if (is_volume(hold.gives)) {
+        again = true;
+        hold.at = now + VOLUME_AGAIN_MS;
+    }
     return hold.gives;
 }
 
@@ -71,11 +82,14 @@ static enum handset_key key_event(unsigned source, enum handset_key k, int value
     if (!value && hold.source == source && hold.key == k) {
         // The times of both events count, however late they are read.
         enum handset_key held = take_hold(now);
+        if (k == HS_SIDE && hold.at) held = HS_TAP;
         hold.at = 0;
         return held;
     }
     if (value != 1 && !(value == 2 && k >= HS_UP && k <= HS_RIGHT)) return HS_NONE;
     pressed = now;
+    again = value == 2;
+    presses += !again;
     hold.at = 0; // Another key went down before this one was up
     hold.source = source;
     hold.key = k;
@@ -85,6 +99,9 @@ static enum handset_key key_event(unsigned source, enum handset_key k, int value
     } else if (k == HS_END) {
         hold.at = now + POWER_MS;
         hold.gives = HS_POWER;
+    } else if (is_volume(k)) {
+        hold.at = now + VOLUME_MS;
+        hold.gives = k;
     } else if (digit && digit_holds) {
         hold.at = now + KEY_HOLD_MS;
         hold.gives = HS_HOLD_0 + k - HS_DIGIT_0;
@@ -113,6 +130,7 @@ static enum handset_key keycode(unsigned code, bool gpio_keys)
     case KEY_BACK: return HS_RIGHT_SOFT;
     case KEY_PICKUP_PHONE: return HS_CALL;
     case KEY_CAMERA: return HS_MESSAGES;
+    case KEY_MEDIA: case KEY_PLAYPAUSE: return HS_MEDIA;
     case KEY_VOLUMEUP: return HS_VOLUME_UP;
     case KEY_VOLUMEDOWN: return HS_VOLUME_DOWN;
     case KEY_POWER: return gpio_keys ? HS_SIDE : HS_END;
@@ -483,22 +501,34 @@ int handset_self_test(void)
     e.type = EV_KEY;
     e.code = KEY_ENTER;
     if (event(0, &e) != HS_OK) return 1;
+    if (handset_key_again()) return 1;
+    unsigned press = handset_presses();
     e.value = 2;
     if (event(0, &e) != HS_NONE) return 1;
     e.code = KEY_UP;
-    if (event(0, &e) != HS_UP) return 1;
+    if (event(0, &e) != HS_UP || !handset_key_again() || handset_presses() != press) return 1;
     e.value = 0;
     if (event(0, &e) != HS_NONE || keycode(KEY_POWER, true) != HS_SIDE ||
         keycode(KEY_POWER, false) != HS_END || keycode(KEY_0, false) != HS_DIGIT_0 ||
         keycode(KEY_9, false) != HS_DIGIT_9 || keycode(KEY_VOLUMEUP, true) != HS_VOLUME_UP ||
         keycode(KEY_VOLUMEDOWN, false) != HS_VOLUME_DOWN || keycode(KEY_CAMERA, false) != HS_MESSAGES) return 1;
-    if (key_event(0, HS_VOLUME_UP, 1, 100) != HS_VOLUME_UP || take_hold(9000) || key_event(0, HS_VOLUME_UP, 0, 9001)) return 1;
+    /* A held volume key goes on until it's let go or another one goes down. */
+    if (key_event(0, HS_VOLUME_UP, 1, 100) != HS_VOLUME_UP || again || key_wait(5000, 100) != VOLUME_MS || take_hold(499) ||
+        take_hold(500) != HS_VOLUME_UP || !again || take_hold(619) || take_hold(625) != HS_VOLUME_UP ||
+        key_event(0, HS_VOLUME_UP, 2, 630) || key_event(0, HS_VOLUME_UP, 0, 700) || take_hold(9000)) return 1;
+    if (key_event(0, HS_VOLUME_DOWN, 1, 100) != HS_VOLUME_DOWN || key_event(0, HS_VOLUME_DOWN, 0, 300) || take_hold(9000) ||
+        key_event(0, HS_VOLUME_DOWN, 1, 9100) != HS_VOLUME_DOWN || key_event(0, HS_OK, 1, 9200) != HS_OK || again ||
+        take_hold(9999) || key_event(0, HS_OK, 0, 9999) || key_event(0, HS_VOLUME_DOWN, 0, 9999)) return 1;
     if (key_event(0, HS_DIGIT_2, 1, 100) != HS_DIGIT_2 || take_hold(9000) ||
         key_event(0, HS_DIGIT_2, 0, 101) != HS_NONE) return 1;
     if (key_event(0, HS_SIDE, 1, 1000) != HS_SIDE || key_wait(5000, 1000) != TORCH_MS ||
         take_hold(1699) || key_event(0, HS_SIDE, 2, 1690) || take_hold(1700) != HS_TORCH || take_hold(9000) ||
         key_event(0, HS_SIDE, 0, 9001) || key_event(0, HS_SIDE, 1, 9100) != HS_SIDE ||
-        key_event(0, HS_SIDE, 0, 9300) || take_hold(9900) || key_wait(5000, 9900) != 5000) return 1;
+        key_event(0, HS_SIDE, 0, 9300) != HS_TAP || take_hold(9900) || key_wait(5000, 9900) != 5000) return 1;
+    /* It's no tap once it was the torch, late or not, nor with another key in between. */
+    if (key_event(0, HS_SIDE, 1, 10000) != HS_SIDE || key_event(0, HS_SIDE, 0, 10700) != HS_TORCH ||
+        key_event(0, HS_SIDE, 1, 11000) != HS_SIDE || key_event(0, HS_OK, 1, 11100) != HS_OK ||
+        key_event(0, HS_SIDE, 0, 11200) || key_event(0, HS_OK, 0, 11300)) return 1;
     /* End goes Home at once, and only asks about the power after a while, also if Home takes held digits. */
     if (key_event(0, HS_END, 1, 1000) != HS_END || key_wait(5000, 1000) != POWER_MS || take_hold(3999)) return 1;
     handset_digit_holds(true);

@@ -15,6 +15,7 @@ The [host](../native/web/tool-host.c) handles **one active view** per connection
 | Reopen the same tool in time | Show the page if it survived. Its last frame belongs only to that page. |
 | Select another web tool | Drop the first connection and open the new profile. No second page is kept. |
 | A call, the lock or the closed lid | Hide the page for up to two minutes if memory allows. Keys and both displays stay native. |
+| A [ride goes on](web-tool-host.md#while-a-ride-goes-on) | The page stays, hidden, until it is over, as long as 64 MiB are available. If it ends, it opens again after a minute. |
 | The page is gone when you return | The tool opens its last address again with its stored data. Unsaved text may be lost. |
 
 A dark screen hides the page too.
@@ -50,14 +51,17 @@ the page's: service workers and the opener policy (`choose_features` in the host
 A tool has one page, no windows, no offline use and no web notifications. On a PC
 one large page went from 391 to 315 MiB with them off, all processes together. What then remains is the page's own script and data.
 
+A site can also ask for pages to be fetched before anybody opens them (speculation rules).
+That's off too.
+
 ### Uber
 
 Uber draws its map in 3D, two fingers high. On a PC the page with the list of rides
 needed 411 MiB with it and 224 without, all processes together, and less than half the
-processor time. So tools go without WebGL, and a [style](../native/web/sites/m.uber.com.css)
-closes the gap that the map leaves. The code for the map, 1.4 MB, [stays away too](../native/web/sites/m.uber.com.js)
-while a ride is chosen. That took the processor time from 4.2 to 3.6 seconds. Rides, prices and times come as text. The browser
-still has WebGL.
+processor time. So tools go without WebGL, and the code for the map, 1.4 MB, [stays away too](../native/web/sites/m.uber.com.js).
+That took the processor time from 4.2 to 3.6 seconds. The map now [consists of pictures](web-tool-host.md#ubers-map) instead.
+It adds about 9 MiB at the peak of this page (259 to 264 MiB without it, 266 to 274 with it, three runs each)
+and 0.3 seconds of processor time. The browser still has WebGL.
 
 Cloudflare's check before Uber's sign-in form is the heaviest page of all. On the phone it kept the page's
 main thread busy for 2.5 minutes, with 200 MiB in memory and up to 210 MiB swapped out, on top of the ride
@@ -87,8 +91,11 @@ Data survives a reboot only if the underlying storage persists. Respect session-
 
 The [web service](../board/nokia-beatles/units/openflip-web@.service) sets
 [MemoryMax](https://www.freedesktop.org/software/systemd/man/latest/systemd.resource-control.html)
-to 320 MiB across the entire process group, and lets it put 256 MiB more into
-compressed memory (zram, see below). The shell and the phone service have `MemorySwapMax=0`,
+to 320 MiB across the entire process group, and lets it put 384 MiB more into
+compressed memory (zram, see below). That was 256 until Trainline's page filled it on the
+phone on 2 January 2027, with only 201 to 222 MiB in use beside it. From there on the kernel
+could only take away the browser's program code, and read 150,000 pages of it again within
+minutes. The shell and the phone service have `MemorySwapMax=0`,
 so they never wait for that. There is no `MemoryHigh`. In a run on the phone with
 192 MiB and no swap the kernel passed that line 450 times and the page stood
 still, because all it could take away was the browser's own program code.

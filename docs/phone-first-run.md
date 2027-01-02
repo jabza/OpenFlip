@@ -15,7 +15,7 @@ Needs the shell, and `openflip-device` with the sound card for steps 1 and 2.
 | | Do this | It passes if |
 | --- | --- | --- |
 | 1 | **Clock**, Timer: set one minute, start, close the phone | It rings through the loudspeaker and vibrates, the cover says so, and a key stops both at once |
-| 2 | **Clock**, New: an alarm two minutes ahead, then leave the phone dark | It wakes and rings within a second of the minute |
+| 2 | **Clock**, Alarms, New: an alarm two minutes ahead, then leave the phone dark | It wakes and rings within a second of the minute |
 | 3 | **Messages**: write half a message, press End, open it again | The text is there. After a restart too, if `/var` is on the phone's storage |
 | 4 | **Calculator**, **Calendar**, **Clock**: a few keys each | No key is missed and nothing flickers |
 
@@ -57,6 +57,18 @@ openflip-device status
 runs, the modem is on, the SIM is ready and the phone is in its home network. The
 other numbers are in [phone.h](../native/phone/phone.h). Replies to `GetCalls` and
 the journal of ModemManager contain phone numbers, so leave them out of reports.
+
+## A ride
+
+On a ride that you take anyway. Nobody books one for a test.
+
+| | Do this | It passes if |
+| --- | --- | --- |
+| 1 | Book with Uber, then press End | Home shows "Finding a driver", then the car, its plate and the minutes |
+| 2 | Close the phone and wait | The front screen lights up and the phone sounds when the car is there. The minutes are those of Uber. |
+| 3 | Open Uber from Notices | The ride's page is there at once |
+| 4 | Open Maps for a minute, then press End | Within a minute the notice has new figures again |
+| 5 | After the ride | The notice is gone, and `openflip-device status` no longer says `held: background` |
 
 ## Lights
 

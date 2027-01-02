@@ -16,13 +16,15 @@
 //   z PERCENT      page zoom
 //   t TEXT         type into the focused field. \b deletes, \n is Return,
 //                  \x1c and \x1d move the caret left and right
+//   i DO X Y       the finger that the owner moves by keys, in dots of the page. Do is m to
+//                  move it, p to hold on, r to let go and l when it goes away
 //   a N            answer to the last question, -1 for none
 //   g LAT LON M    where the phone is, give or take M metres. Only for a tool
 //                  that may know, or after a yes to question p
 //   j N            block ads on this page's site (1) or not (0), and reload it
 //   d WORD         back, forward, reload, stop, clear, window (leave full
 //                  screen), film (make the page's film full screen), subtitles (on
-//                  or off)
+//                  or off), nofile (stop the file that is coming)
 //
 // * and # only reach a page that has something to zoom, such as a map.
 //
@@ -35,12 +37,17 @@
 //   p N            loaded percent, 100 when it is done
 //   u BF\nURL\nTITLE   the page. B and F are 1 if it can go back or forward
 //   e              no field has the focus
-//   e KIND TOP BOTTOM CARET MORE\nTEXT   a field, with the line around the caret
+//   e KIND TOP BOTTOM CARET MORE\nTEXT   a field, with the line around the caret. Kind
+//                  m is for an address by email
 //   k KEY AGE      a key for the shell after all, and how many ms ago it came: a
-//                  letter for a field that wasn't known yet, or * or # without
-//                  anything to zoom
+//                  letter for a field that wasn't known yet, * or # without
+//                  anything to zoom, or the left softkey without a button to go to
 //   q KIND ...     a question, and q alone withdraws it. Kind p is for a site
-//                  that wants to know where the phone is
+//                  that wants to know where the phone is, and kind d for a file that
+//                  it gives: d BYTES TYPE\nNAME\nADDRESS. BYTES is 0 if it doesn't say
+//   g GOT ALL      that file comes, in KB, and ALL is 0 if nobody knows. g-1 if there
+//                  is no room for it, and g-2 if it didn't come
+//   y              it is there, and open. The only packet with a descriptor beside it
 //   x CODE\nURL    the page can't be shown
 //   f N, m N       full screen (1, or 2 for a film that is larger across the screen),
 //                  and sound playing. A QR code of the page also asks for the whole screen
@@ -48,12 +55,17 @@
 //                  off and 3 if they are on
 //   j N            whether ads are blocked on the page's site. Not sent without a
 //                  table of them
+//   d X Y          the highlight got to something that wants to be dragged, there
 //   b N            1 while a map fills the page, for a tool with a bar
+//   s DX DY T B    a key made the page scroll by this many dots of the screen, under
+//                  bars that stay, T dots high above and B below. The picture of it follows
 //   h N            1 if the page doesn't react to keys, 0 if it does again
 //   c N            1 while the site checks the browser before it lets anybody in
 //   n 1TEXT, n 0   the page has come without what it's for, such as rides, and no longer
 //                  so. The site's own words on it are a title and then lines, or nothing
 //   i N            1 if somebody is signed in to the tool's site, 0 if nobody is
+//   l STAGE MINUTES\nTEXT   a ride that goes on, and l alone if there is none. It comes again
+//                  each time the site has looked. ride.h has the stages
 #pragma once
 #include <stdbool.h>
 #include <stddef.h>

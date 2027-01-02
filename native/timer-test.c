@@ -30,7 +30,7 @@ static void open_clock(void)
 static void open_timer(void)
 {
     open_clock();
-    type("o");
+    type("do");
     CHECK(s.app[0] == &timer_app);
 }
 
@@ -81,13 +81,17 @@ void timer_test(void)
     type("<");
     CHECK(left() == 90 * SECOND - 400);
     type("<");
-    CHECK(left() == 30 * SECOND - 400 && !os_key(&s, HS_LEFT_SOFT, now));
+    CHECK(left() == 30 * SECOND - 400);
+    // Then it is Back, but not for a quick second press.
+    frame(&s, "timer-last-minute", now);
+    CHECK(!os_key(&s, HS_LEFT_SOFT, now) && os_key(&s, HS_LEFT_SOFT, now + SECOND) && s.app[0] == &clock_app);
+    open_timer();
     type(">>o");
     pass(10 * MINUTE);
     CHECK(!fake_wake && os_next(&s, now) == APP_IDLE);
     frame(&s, "timer-paused", now);
     type("b");
-    CHECK(frame(&s, "clock-paused", now) != row && os_next(&s, now) == APP_IDLE);
+    CHECK(frame(&s, "clock-paused", now) != row && os_next(&s, now) > now + SECOND);
     type("oo");
     CHECK(left() == 150 * SECOND - 400);
     os_key(&s, HS_CLOSED, now);
@@ -119,8 +123,8 @@ void timer_test(void)
     int notices = notice_count();
     restart(10 * MINUTE);
     CHECK(!s.popup && !fake_wake && notice_count() == notices + 1);
-    type(">o"); // Notices opens where it came from.
-    CHECK(s.app[0] == &clock_app);
+    type("no"); // Notices opens where it came from.
+    CHECK(s.app[0] == &timer_app && s.app[1] == &clock_app);
     notice_clear("timer");
 
     // In standby only the wall clock goes on. Set back, it changes nothing.
@@ -143,8 +147,7 @@ void timer_test(void)
     // An alarm comes before it. Then the timer has its turn.
     fake_wall_offset = 1798844400000 - now - MINUTE; // 22:59
     open_clock();
-    type(">2300o");
-    frame(&s, "clock", now);
+    type("o>2300o");
     open_timer();
     type("100o");
     pass(MINUTE);
