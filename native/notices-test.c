@@ -144,7 +144,11 @@ static int64_t ride(struct phone *s, int64_t now)
     notice_clear("ride");
     CHECK(os_open(s, tool_find("uber"), now) && says("search", now, s) && says("", now, s) && notice_count() == 1);
     notice_clear("ride");
-    CHECK(says("here\nAB12 CDE", now, s) && says("riding 12\nKing's Cross station", now, s) && says("done", now, s) && !live_now("uber") && !notice_count());
+    // So did a driver who was there and left alone. Less than a minute is one.
+    CHECK(says("coming 0\nAB12 CDE", now, s) && !strcmp(live_now("uber")->tag, "1 min"));
+    CHECK(says("here\nAB12 CDE", now, s) && says("", now, s) && !live_now("uber") && notice_count() == 1);
+    notice_clear("ride");
+    CHECK(says("here\nAB12 CDE", now, s) && says("riding 12\nKing's Cross station", now, s) && says("", now, s) && !live_now("uber") && !notice_count());
     // Hidden, it is gone with its page.
     CHECK(says("riding 9\nKing's Cross station", now, s));
     press(s, "en", now);
