@@ -2,8 +2,9 @@
 
 The MSM8905 has one Venus core. Linux drives it as a V4L2 memory-to-memory
 decoder, which GStreamer finds by itself. The handset kernel contains the
-driver, but the decoder is **switched off** in the device tree until the test
-below has passed on the phone.
+driver, but the decoder is **switched off** in the device tree until the whole
+test below has passed on the phone. At 240p, which is all that YouTube gets here,
+it has: the right pictures, 326 of them a second, and sleep in between.
 
 The first run, on 2 January 2027, got as far as the IOMMU. Nokia's firmware was
 there, and TrustZone told the size of its page table without an error. Then the
@@ -25,7 +26,15 @@ with the trace on. H.264 gave none, whatever the size or the number of buffers.
 The driver repeats two settings of the session after it has read a film's size.
 The firmware's H.264 half refuses them while the session runs (error 0x1006), and
 the driver ends the film, although the firmware was already decoding its third
-picture. Patch `0327` sends them only at the start. It hasn't run on the phone yet.
+picture. Patch `0327` sends them only at the start.
+
+With it the sixth run decoded H.264 at 240p. Every picture was right, twice and
+with a sleep in between. Without comparing them the decoder did 326 a second. 180
+pictures went to the screen at 30 a second and none was late, with 46% of one
+processor for the whole way. Then, as the 360p clip began, the cable's line went
+silent, 12 seconds after the start. The image had an older kernel, whose USB port
+stops when the buses slow down, about then. Patch `0107` is for that. So whether
+360p works, or hangs the phone, is open until the seventh run.
 
 | | |
 |---|---|
@@ -106,9 +115,21 @@ bit counts as wrong.
 `processor` is the load of both cores together, so 200% is all of it. `fast`
 runs without comparing. Its `fps` is the decoder's own speed.
 
-After a pass, set the three nodes to `okay` in the overlay, let `radio.sh` link
-the saved file and put `video4linux2` among the browser's plugins. The decoder's
-device belongs to the group `video`.
+## In the phone's system
+
+After a pass, set the three nodes to `okay` in the overlay. The rest waits for that:
+
+- Opening the browser starts [openflip-web-video.service](../board/nokia-beatles/units/openflip-web-video.service),
+  and [web-video.sh](../board/nokia-beatles/handset/rootfs/usr/libexec/openflip/web-video.sh)
+  loads the driver. Without the node, the firmware or the driver the processor
+  decodes as before. If the phone hung while the driver started, this system
+  doesn't try again. `tests/web-video.py` goes through these cases.
+- The firmware has to be at `/var/lib/openflip/firmware/venus.mbn`. "Erase
+  everything" leaves it there. The installer must save it before OpenFlip goes over
+  KaiOS. While KaiOS is still there, as in a RAM test, the script copies it itself.
+- The decoder's device belongs to the group `render`, like the GPU. Web pages have
+  that one and not `video`, where the cameras are.
+- The browser needs GStreamer's plugin `video4linux2`. It prefers such a decoder by itself.
 
 ## Tests without a phone
 

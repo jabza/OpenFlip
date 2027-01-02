@@ -22,7 +22,7 @@ firmware() {
     [ -d "$image" ] || image=$factory/modem
     rm -rf "$links"
     mkdir -p "$links/wlan/prima"
-    for file in "$image"/mba.* "$image"/modem.* "$image"/wcnss.* "$image"/venus.*; do
+    for file in "$image"/mba.* "$image"/modem.* "$image"/wcnss.*; do
         if [ -f "$file" ]; then ln -s "$file" "$links/"; fi
     done
     for nv in "$factory/persist" "$factory/persist/wlan/prima"; do

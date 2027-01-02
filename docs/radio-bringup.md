@@ -24,7 +24,7 @@ The steps that are more than one command are in [radio.sh](../board/nokia-beatle
 ### Modem
 
 1. `run-factory-modem.mount` and `run-factory-persist.mount`: partition 22 (vfat) and 29 (ext4, `noload`), read only, below `/run/factory`. A udev rule gives them their names and looks only at the built-in eMMC.
-2. `openflip-firmware`: links to `mba.*`, `modem.*`, `wcnss.*`, `venus.*` and the Wi-Fi calibration in `/run/openflip-firmware`, which `firmware_class.path` points to.
+2. `openflip-firmware`: links to `mba.*`, `modem.*`, `wcnss.*` and the Wi-Fi calibration in `/run/openflip-firmware`, which `firmware_class.path` points to.
 3. `openflip-rmtfs`: serves modemst1, modemst2, fsg and fsc, and no other partition. `/dev/rmtfs` holds links to just these four and systemd lets the process open nothing else. rmtfs 1.3 calls `fdatasync` after every write before it answers the modem. The package's own unit and udev rule, which would offer every partition at boot, are masked.
 4. `openflip-modem`: loads `qcom_q6v5_mss`, starts the processor, waits for QMI over QRTR and turns the transmitter off. If that fails it stops the processor again.
 5. `ModemManager`: before it starts, `radio.sh modem-ready` opens the BAM-DMUX data channel (without `wwan0` ModemManager finds no modem) and, if the firmware left it open, chooses the first SIM card with a phone application. ModemManager then turns the transmitter on.

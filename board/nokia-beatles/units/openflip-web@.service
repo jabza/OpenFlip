@@ -1,7 +1,7 @@
 [Unit]
 Description=OpenFlip foreground Web Tool
-Wants=openflip-web-gpu.service
-After=openflip-web-gpu.service
+Wants=openflip-web-gpu.service openflip-web-video.service
+After=openflip-web-gpu.service openflip-web-video.service
 
 [Service]
 Type=exec
