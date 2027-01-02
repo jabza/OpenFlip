@@ -22,10 +22,10 @@ int qr_decode_gray(const uint8_t *pixels, unsigned width, unsigned height,
 struct qr_camera;
 /* Open only on explicit user action. NULL means no usable capture source. */
 struct qr_camera *qr_camera_open(void);
-/* Pass NULL for the Camera colour view without decoding. On Nokia one thread
- * runs the camera and another reads codes, so the view goes on meanwhile. A
- * zero timeout never waits for them. Returns -1 on error, 1 on decode, 0
- * otherwise. */
+/* Pass NULL for the view without decoding. On Nokia one thread runs the camera
+ * and another looks for a code four times a second, so the view goes on
+ * meanwhile. A code that stays in view is told again after each look. A zero
+ * timeout never waits for them. Returns -1 on error, 1 on decode, 0 otherwise. */
 int qr_camera_step(struct qr_camera *camera, int timeout_ms, struct qr_result *out);
 /* Becomes readable when a step would bring something new, so that a UI can
  * sleep until then. -1 if it can't tell. Only for poll(). */

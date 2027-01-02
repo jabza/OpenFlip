@@ -235,7 +235,7 @@ static void choice(int y, bool focused, const char *text)
     label(20, y + 8, 200, LV_TEXT_ALIGN_CENTER, focused ? BLACK : INK, text);
 }
 
-void scan_content(const struct scanner *s, bool setup)
+static void scan_content(const struct scanner *s)
 {
     static const char *const refused[] = {
         [QR_WIFI_OTHER] = N_("This isn't a Wi-Fi code"), [QR_WIFI_TYPE] = N_("OpenFlip needs WPA2 Wi-Fi"),
@@ -243,7 +243,7 @@ void scan_content(const struct scanner *s, bool setup)
         [QR_WIFI_PASSWORD] = N_("Can't read the password"),
     };
     const char *title = s->status == SCAN_UNAVAILABLE ? N_("Camera unavailable") :
-                        s->status == SCAN_INVALID ? (setup ? refused[s->reason] : N_("Unsupported QR code")) :
+                        s->status == SCAN_INVALID ? refused[s->reason] :
                         s->status == SCAN_NETWORK ? N_("Join this network?") : NULL;
     if (title) label(8, 107, 224, LV_TEXT_ALIGN_CENTER, INK, T(title));
     if (s->status == SCAN_NETWORK) {
@@ -251,18 +251,10 @@ void scan_content(const struct scanner *s, bool setup)
         snprintf(first, sizeof first, "%.28s", s->name);
         label(8, 141, 224, LV_TEXT_ALIGN_CENTER, GREEN, first);
         if (strlen(s->name) > 28) label(8, 160, 224, LV_TEXT_ALIGN_CENTER, GREEN, s->name + 28);
-    } else if (s->status == SCAN_TEXT) {
-        for (unsigned i = 0; i < strlen(s->text); i += 28) {
-            char row[29];
-            snprintf(row, sizeof row, "%.28s", s->text + i);
-            line(62 + i / 28 * 23, INK, row);
-        }
     }
-    if (setup) {
-        if (s->status == SCAN_UNAVAILABLE) choice(190, true, "Choose a network");
-        actions("BACK", s->status == SCAN_NETWORK ? "JOIN" : "",
-                s->status == SCAN_LIVE || s->status == SCAN_UNAVAILABLE ? "" : "RESCAN");
-    }
+    if (s->status == SCAN_UNAVAILABLE) choice(190, true, "Choose a network");
+    actions("BACK", s->status == SCAN_NETWORK ? "JOIN" : "",
+            s->status == SCAN_LIVE || s->status == SCAN_UNAVAILABLE ? "" : "RESCAN");
 }
 
 static void introduction(const struct setup *s)
@@ -390,7 +382,7 @@ static bool draw(struct setup *s)
         actions("BACK", "SELECT", "");
     }
     else if (s->page == NETWORKS) networks(s);
-    else if (s->page == QR_SCAN) scan_content(&s->scanner, true);
+    else if (s->page == QR_SCAN) scan_content(&s->scanner);
     else if (s->page == SCANNING || s->page == JOINING) {
         label(8, 135, 224, LV_TEXT_ALIGN_CENTER, GREEN,
               s->page == SCANNING ? s->radio_ready ? "Scanning..." : "Starting Wi-Fi..." : "Connecting...");
@@ -432,7 +424,7 @@ static const char *start_radio(void)
 static int run(struct setup *s)
 {
     for (;;) {
-        if (s->page == QR_SCAN) scan_step(&s->scanner, NULL, NULL);
+        if (s->page == QR_SCAN) scan_step(&s->scanner);
         if (!draw(s)) return 11;
         if (s->page == SCANNING) {
 #ifdef OPENFLIP_WEB_RAM

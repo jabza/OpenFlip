@@ -22,6 +22,7 @@
 #include "tools/track.h"
 #include "web/app.h"
 #include "words.h"
+#include "qr/wifi.h"
 #include <stdio.h>
 #include <string.h>
 
@@ -29,8 +30,7 @@
 #include "mark.h"
 #include "rain.h"
 
-enum { VOLUME_MS = 1500, CALLING_H = 36 };
-void (*os_draw_scanner)(void);
+enum { VOLUME_MS = 1500, CODE_MS = 2500, CALLING_H = 36 };
 static const struct app *requested, *popup, *popup_over;
 static struct ui_list tools;
 static int64_t volume_until, closed_at;
@@ -41,6 +41,15 @@ struct update_snapshot os_update;
 void (*os_update_send)(enum update_request request);
 static const struct phone *phone;
 static int64_t last_now;
+// The QR code that the camera read last. It may hold a password, so nothing else
+// keeps it, and it's wiped once it isn't shown.
+static struct {
+    enum { NO_CODE, OTHER_CODE, TEXT_CODE, WIFI_CODE } kind;
+    uint8_t data[1024];
+    size_t size;
+    char text[225];             // Or the network's name, empty if it can't be joined
+    int64_t until;
+} code;
 
 const struct phone *os_phone(void) { return phone; }
 bool os_again;
@@ -152,11 +161,26 @@ void os_popup(const struct app *app) { popup = app; }
 void os_popup_done(const struct app *app) { popup_over = app; }
 bool os_urgent(const struct phone *s) { return s->call || s->popup || hardware_empty(); }
 
+// The text of a code, and the one in a kept picture, don't go by themselves.
+static bool code_stays(const struct phone *s) { return s->page == QR_TEXT || (s->page == CAMERA && s->camera == VIEW_REVIEW); }
+
+static bool code_tick(const struct phone *s, int64_t now)
+{
+    if (!code.kind || code_stays(s) || (s->page == CAMERA && now < code.until)) return false;
+    qr_wifi_clear((volatile char *)&code, sizeof code);
+    return true;
+}
+
 bool os_tick(struct phone *s, int64_t now)
 {
     phone = s;
     last_now = now;
     bool changed = hardware_tick(now);
+    changed |= code_tick(s, now);
+    if (volume_until && now >= volume_until) {
+        volume_until = 0;
+        changed = true;
+    }
     changed |= cellular_tick(now);
     changed |= calls_tick(now) || s->call != calls_state();
     s->call = calls_state();
@@ -194,6 +218,7 @@ int64_t os_due(int64_t now)
 {
     int64_t due = notices_due(now), tone = notices_tone(now);
     if (tone < due) due = tone;
+    if (code.kind && phone && !code_stays(phone) && code.until < due) due = code.until;
     for (int i = 0; i < COUNT(background); ++i) {
         int64_t next = background[i].next ? background[i].next(now) : APP_IDLE;
         if (next < due) due = next;
@@ -283,15 +308,45 @@ bool os_open(struct phone *s, int index, int64_t now)
     }
     else {
         s->tool_origin = s->page;
-        s->page = t->kind == TOOL_CAMERA ? CAMERA : TOOL;
+        s->page = CAMERA;
     }
     return true;
 }
 
-void os_wifi_code(struct phone *s, const void *data, size_t size, int64_t now)
+bool os_camera_code(struct phone *s, const void *data, size_t size, int64_t now)
 {
-    open_app(s, &wifi_app, now);
-    wifi_ask(data, size);
+    if (s->page != CAMERA || !size) return false;
+    size_t kept = size < sizeof code.data ? size : sizeof code.data;
+    bool same = code.kind && code.size == size && !memcmp(code.data, data, kept);
+    code.until = now + CODE_MS;
+    if (same) return false;
+    memcpy(code.data, data, kept);
+    code.size = size;
+    char name[33], password[64];
+    enum qr_wifi_reason reason = qr_wifi_read_for(true, data, size, name, password);
+    qr_wifi_clear(password, sizeof password);
+    size_t plain = 0;
+    while (plain < kept && code.data[plain] >= 32 && code.data[plain] <= 126) ++plain;
+    code.kind = reason != QR_WIFI_OTHER ? WIFI_CODE : plain == size && size < sizeof code.text ? TEXT_CODE : OTHER_CODE;
+    if (code.kind == TEXT_CODE) snprintf(code.text, sizeof code.text, "%.*s", (int)size, (const char *)code.data);
+    else snprintf(code.text, sizeof code.text, "%s", reason == QR_WIFI_OK ? name : "");
+    return true;
+}
+
+static bool code_shows(const struct phone *s) { return code.kind && (s->camera == VIEW_LIVE || s->camera == VIEW_REVIEW); }
+
+static bool camera_key(struct phone *s, enum handset_key key, int64_t now)
+{
+    if (key == HS_RIGHT_SOFT && code_shows(s) && code.kind != OTHER_CODE) {
+        if (code.kind == WIFI_CODE) {
+            open_app(s, &wifi_app, now);
+            wifi_ask(code.data, code.size); // Back returns here
+        } else s->page = QR_TEXT;
+        return true;
+    }
+    if (key != HS_BACK && key != HS_LEFT && key != HS_LEFT_SOFT) return false;
+    s->page = s->tool_origin;
+    return true;
 }
 
 struct web_intent web_intent(const struct phone *s)
@@ -520,9 +575,11 @@ bool os_key(struct phone *s, enum handset_key key, int64_t now)
     case HOME: return home_key(s, key, now);
     case TOOLS: return tools_key(s, key, now);
     case APP: return app_key(s, key, now) || noted;
-    case CAMERA: case TOOL:
+    case CAMERA: return camera_key(s, key, now);
+    case QR_TEXT:
         if (key != HS_BACK && key != HS_LEFT && key != HS_LEFT_SOFT) return false;
-        s->page = s->tool_origin;
+        s->page = CAMERA;
+        code.until = now; // If it's still there, the camera reads it again
         return true;
     default: return false;
     }
@@ -589,6 +646,13 @@ static void draw_strip(int y, int h)
     if (strip_h < h) strip_h = h;
 }
 
+static void draw_line(int bottom, enum ui_icon icon, const char *text)
+{
+    draw_strip(bottom - CALLING_H, CALLING_H);
+    ui_icon(UI_PAD, strip_y + 6, UI_M, icon, UI_ACCENT);
+    ui_text(UI_PAD + 32, strip_y + (CALLING_H - ui_height(UI_SMALL))/2 + 1, UI_W - 2*UI_PAD - 32, UI_LEFT, UI_SMALL, UI_INK, text);
+}
+
 static void draw_home(const struct phone *s, int64_t now)
 {
     bool matrix = os_rains(s);
@@ -597,11 +661,7 @@ static void draw_home(const struct phone *s, int64_t now)
     // What plays is the lowest line.
     struct running r = {0};
     int plays = runs(&r) ? CALLING_H : 0;
-    if (plays) {
-        draw_strip(bottom - plays, plays);
-        ui_icon(UI_PAD, strip_y + 6, UI_M, r.icon, UI_ACCENT);
-        ui_text(UI_PAD + 32, strip_y + (CALLING_H - ui_height(UI_SMALL))/2 + 1, UI_W - 2*UI_PAD - 32, UI_LEFT, UI_SMALL, UI_INK, r.text);
-    }
+    if (plays) draw_line(bottom, r.icon, r.text);
     int notice = s->closed ? notices_newest(bottom - plays) : notices_live(bottom - plays);
     lowest = plays ? plays : notice;
     strip_h = plays + notice;
@@ -615,6 +675,7 @@ static void draw_home(const struct phone *s, int64_t now)
 }
 
 bool os_noted(void) { return strip_h > 0; }
+int os_note_top(void) { return strip_h ? strip_y : ui_page_end(); }
 
 // Where a note over the page ends: above the keys, if there are any.
 static int note_bottom(const struct phone *s)
@@ -646,28 +707,37 @@ static void draw_banner(const struct phone *s, int64_t now)
     strip_y = note_bottom(s) - strip_h;
 }
 
+static void draw_camera(const struct phone *s)
+{
+    const char *opens = NULL;
+    if (code_shows(s)) {
+        bool wifi = code.kind == WIFI_CODE;
+        int skip = !wifi && !strncmp(code.text, "https://", 8) ? 8 : 0; // More of the address fits
+        draw_line(UI_BOTTOM, wifi ? UI_ICON_WIFI : UI_ICON_QR,
+                  *code.text ? code.text + skip : wifi ? T("Wi-Fi") : T("Unsupported code"));
+        lowest = CALLING_H;
+        if (code.kind != OTHER_CODE) opens = wifi && *code.text ? N_("Join") : N_("Show");
+    }
+    if (s->camera == VIEW_LIVE) ui_keys("Back", "Capture", opens);
+    else if (s->camera == VIEW_REVIEW) ui_keys("Back", "Retake", opens);
+    else {
+        ui_empty(UI_ICON_CAMERA, s->camera == VIEW_OPENING ? "Opening camera" : "Camera unavailable", NULL);
+        ui_keys("Back", s->camera == VIEW_ERROR ? "Retry" : NULL, NULL);
+    }
+}
+
 static void draw_page(const struct phone *s, int64_t now)
 {
-    const struct tool *t = tool_at(s->selection);
     switch (s->page) {
     case TOOLS:
         look_at_tools(s);
         ui_list_draw(&tools, 1, tool_row, NULL);
         ui_keys("Back", "Open", NULL);
         break;
-    case CAMERA:
-        if (s->camera == VIEW_LIVE) ui_keys("Back", "Capture", NULL);
-        else if (s->camera == VIEW_REVIEW) ui_keys("Back", "Retake", NULL);
-        else {
-            ui_empty(UI_ICON_CAMERA, s->camera == VIEW_OPENING ? "Opening camera" : "Camera unavailable", NULL);
-            ui_keys("Back", s->camera == VIEW_ERROR ? "Retry" : NULL, NULL);
-        }
-        break;
-    case TOOL:
-        ui_keys("Back", s->camera == VIEW_LIVE ? NULL : "Scan again", NULL);
-        if (s->camera == VIEW_LIVE) ui_empty(UI_ICON_CAMERA, "Opening camera", NULL);
-        else if (os_draw_scanner) os_draw_scanner();
-        else ui_empty(t->icon, "Camera unavailable", NULL);
+    case CAMERA: draw_camera(s); break;
+    case QR_TEXT:
+        ui_para(UI_PAD, UI_TOP + 12, UI_W - 2*UI_PAD, UI_LEFT, UI_BODY, UI_INK, code.text);
+        ui_keys("Back", NULL, NULL);
         break;
     case APP: s->app[0]->draw(now); break;
     case PROBE:
@@ -715,7 +785,7 @@ void os_draw(const struct phone *s, int64_t now)
     if (!s->closed && s->popup) title = s->popup->name;
     else if (!s->closed && !s->call && !s->locked && !s->leaving)
         title = s->page == TOOLS ? N_("Tools") : s->page == CAMERA ? N_("Camera") :
-                s->page == APP ? s->app[0]->name : s->page == TOOL ? tool_at(s->selection)->name : NULL;
+                s->page == QR_TEXT ? N_("QR code") : s->page == APP ? s->app[0]->name : NULL;
     ui_begin(s->closed, os_power ? NULL : T(title));
     if (os_power) {
         leaving_draw();

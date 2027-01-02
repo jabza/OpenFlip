@@ -32,7 +32,7 @@ Run [openflip-speed](#measure-it) before and after a change.
 | Browser's files | Read once, half a minute after the start ([below](#the-browsers-first-opening)) | The first page needs half as long then |
 | Browser's pictures | Drawn by the GPU, if it passes its [check](../board/nokia-beatles/gpu/README.md#in-the-browser) | Up to 100 times fewer instructions for photos and gradients, about half for text |
 | Camera | Runs without stops, and the kernel makes the 240 x 320 view itself ([below](#the-camera)) | It was stopped and started for every picture |
-| QR reader | On the second core, a quarter of the pixels first | The view goes on meanwhile |
+| QR reader | On the second core, a quarter of the pixels first, and four looks a second at most | The view goes on meanwhile. Camera looks for codes all the time, and a look costs up to ten times what a view does |
 | Compressed memory | 512 MiB, packed with zstd ([why](browser-memory.md)) | A large page has more room before anything must go |
 
 Checked and left as it was: the kernel has no debugging on, decompresses on both
@@ -255,7 +255,7 @@ screen and the network.
 | Run | Shows |
 | --- | --- |
 | `openflip-speed` | Clock as measured, time to full speed after a rest with and without our lower limit, memory, compressed memory, the system's files and the storage itself. In a RAM test the files lie in memory, so only the last one says something about the storage. About 20 seconds |
-| `openflip-speed camera` | Pictures a second, each for 5 seconds: as the Camera page uses it, as the QR scanner does, and large ones without and with the stops between them. It tells how bright they are, not what is on them |
+| `openflip-speed camera` | Pictures a second, each for 5 seconds: the view alone, the view with a grey picture for codes each time, which Camera asks for four times a second, and large ones without and with the stops between them. It tells how bright they are, not what is on them |
 | `openflip-speed screen` | A test picture for 5 seconds each: 50 MHz with two pixels in a word, as the phone has it, then with one, then the same at 40 MHz. First at brightness 10, then at 14. The white number is the clock in MHz, the yellow one the brightness. Then the shell's picture comes back |
 | `openflip-web-speed` | The browser with the processor drawing, then with the GPU: how long until the page is there, from a key to its picture, the processor's time for it, pictures a second and memory. Close the browser first. `gpu` or `processor` behind it does only one |
 | `openflip-web-speed start` | How long until the browser shows a small page, and how much each of its processes computed and read for it: first with nothing in memory, then again, then when only its files were read before. 15 seconds |

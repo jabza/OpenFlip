@@ -5,13 +5,12 @@
 #include <stdbool.h>
 #include <string.h>
 
-enum scan_status { SCAN_IDLE, SCAN_LIVE, SCAN_UNAVAILABLE, SCAN_INVALID,
-                   SCAN_NETWORK, SCAN_TEXT };
+enum scan_status { SCAN_IDLE, SCAN_LIVE, SCAN_UNAVAILABLE, SCAN_INVALID, SCAN_NETWORK };
 struct scanner {
     struct qr_camera *camera;
     enum scan_status status;
     enum qr_wifi_reason reason;
-    char name[33], password[64], text[225];
+    char name[33], password[64];
 };
 
 static inline void scan_clear(void *data, size_t size)
@@ -33,10 +32,9 @@ static inline void scan_start(struct scanner *s)
     s->status = s->camera ? SCAN_LIVE : SCAN_UNAVAILABLE;
 }
 
-// Shared by setup and Tools. Never send payloads to a logger, URL handler
-// or network service. A successful scan immediately releases the camera.
-// Tools passes `wifi`, which takes a Wi-Fi code and asks whether to join.
-static inline void scan_step(struct scanner *s, void (*wifi)(void *to, const void *data, size_t size), void *to)
+// Never send payloads to a logger, URL handler or network service. A successful
+// scan immediately releases the camera.
+static inline void scan_step(struct scanner *s)
 {
     if (!s->camera) return;
     struct qr_result result = {0};
@@ -50,17 +48,6 @@ static inline void scan_step(struct scanner *s, void (*wifi)(void *to, const voi
         if (found > 0 && n && n < sizeof result.data) {
             s->reason = qr_wifi_read(result.data, n, s->name, s->password);
             if (s->reason == QR_WIFI_OK) s->status = SCAN_NETWORK;
-            if (wifi && s->reason != QR_WIFI_OTHER) {
-                scan_end(s);
-                wifi(to, result.data, n);
-            } else if (wifi && n < sizeof s->text) {
-                size_t i = 0;
-                while (i < n && result.data[i] >= 32 && result.data[i] <= 126) ++i;
-                if (i == n) {
-                    memcpy(s->text, result.data, n);
-                    s->status = SCAN_TEXT;
-                }
-            }
         }
     }
     scan_clear(&result, sizeof result);
@@ -72,5 +59,3 @@ static inline void scan_preview(const struct scanner *s, uint16_t *pixels)
 {
     qr_camera_color(s->camera, pixels + 28 * 240, 240, 260);
 }
-
-void scan_content(const struct scanner *s, bool setup);

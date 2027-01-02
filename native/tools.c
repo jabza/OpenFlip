@@ -25,7 +25,6 @@ static const struct tool native[] = {
     APP_TOOL("settings", SETTINGS, settings_app),
     { .id = "browser", .name = N_("Browser"), .icon = UI_ICON_BROWSER, .kind = TOOL_BROWSER },
     { .id = "camera", .name = N_("Camera"), .icon = UI_ICON_CAMERA, .kind = TOOL_CAMERA },
-    { .id = "qr", .name = N_("QR Scanner"), .icon = UI_ICON_QR, .kind = TOOL_QR },
 };
 static struct tool tools[COUNT(native) + COUNT(web_tools)];
 static int count;

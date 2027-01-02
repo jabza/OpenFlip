@@ -44,7 +44,7 @@ enum { TEST_SECONDS = 300, QUICK_SECONDS = 45, TRIAL_REMAINING = 999, REPORT_MAX
 #include "guide.h"
 #include "networks.h"
 #include "qr/scan.h"
-static struct scanner qr_tool, wifi_code;
+static struct scanner wifi_code;
 // The centre key freezes the visible view in RAM only. Release the sensor
 // during review and erase this copy on Back, a lid close or an interruption.
 enum { CAMERA_TOP = UI_TOP, CAMERA_HEIGHT = UI_BOTTOM - UI_TOP };
@@ -54,11 +54,8 @@ static struct {
     uint16_t frame[CAMERA_HEIGHT * WIDTH];
 } camera;
 
-// The camera or a scanner has a new picture, a code or an error.
-static struct qr_camera *camera_running(void)
-{
-    return camera.source ? camera.source : qr_tool.camera ? qr_tool.camera : wifi_code.camera;
-}
+// The camera or the scanner has a new picture, a code or an error.
+static struct qr_camera *camera_running(void) { return camera.source ? camera.source : wifi_code.camera; }
 
 static bool camera_news(void)
 {
@@ -67,9 +64,9 @@ static bool camera_news(void)
 }
 
 // What a page with a picture shows around it
-static int camera_page(bool viewfinder, bool scanning, bool joining)
+static int camera_page(bool viewfinder, bool joining)
 {
-    return viewfinder ? 1 + camera.state : scanning ? 16 + qr_tool.status : joining ? 32 + wifi_code.status : 0;
+    return viewfinder ? 1 + camera.state : joining ? 16 + wifi_code.status : 0;
 }
 
 static void camera_reset(void)
@@ -78,19 +75,25 @@ static void camera_reset(void)
     scan_clear(&camera, sizeof camera);
 }
 
-static void camera_update(void)
+// True if the line about a code changed, and not only the picture
+static bool camera_update(struct phone *s, int64_t now)
 {
     if (camera.state == CAMERA_IDLE) {
         camera.source = qr_camera_open();
         camera.state = camera.source ? CAMERA_OPENING : CAMERA_ERROR;
     }
-    if (!camera.source) return;
-    if (qr_camera_step(camera.source, 0, NULL) < 0) {
+    if (!camera.source) return false;
+    struct qr_result result = {0};
+    int found = qr_camera_step(camera.source, 0, &result);
+    bool changed = found > 0 && os_camera_code(s, result.data, result.length, now);
+    scan_clear(&result, sizeof result);
+    if (found < 0) {
         camera_reset();
         camera.state = CAMERA_ERROR;
     } else if (qr_camera_color(camera.source, camera.frame, WIDTH, CAMERA_HEIGHT)) {
         camera.state = CAMERA_LIVE;
     }
+    return changed;
 }
 #endif
 #ifdef OPENFLIP_WEB_RAM
@@ -102,17 +105,6 @@ static void camera_update(void)
 #endif
 _Static_assert(sizeof(uint16_t) * WIDTH * MAIN_H == WEB_FRAME_BYTES, "web frame alignment");
 static uint16_t *pixels; // ui_frame(), also the target of web frames
-
-#ifdef OPENFLIP_WIFI
-static void draw_scanner(void) { scan_content(&qr_tool, false); }
-static void tool_wifi(void *phone, const void *data, size_t size) { os_wifi_code(phone, data, size, os_now()); }
-#endif
-
-static bool scanner_open(const struct phone *s)
-{
-    const struct tool *t = tool_at(s->selection);
-    return s->page == TOOL && !s->locked && t && t->kind == TOOL_QR;
-}
 
 #ifdef OPENFLIP_WIFI
 // Wi-Fi reads a code to join a network, in Settings and in the first start.
@@ -133,23 +125,17 @@ static void wifi_code_step(void)
 }
 #endif
 
-// The camera and the scanner own a device, so their keys are handled here.
+// The camera owns a device, so its centre key is handled here.
 static bool handle_key(struct phone *s, enum handset_key key, int64_t now)
 {
 #ifdef OPENFLIP_WIFI
-    if (!s->closed && !s->call && !s->locked && key == HS_OK) {
-        if (s->page == CAMERA) {
-            if (camera.state == CAMERA_LIVE) {
-                qr_camera_close(camera.source);
-                camera.source = NULL;
-                camera.state = CAMERA_REVIEW;
-            } else if (camera.state == CAMERA_REVIEW || camera.state == CAMERA_ERROR) camera_reset();
-            return true;
-        }
-        if (scanner_open(s) && !qr_tool.camera) {
-            scan_start(&qr_tool);
-            return true;
-        }
+    if (!s->closed && !s->call && !s->locked && key == HS_OK && s->page == CAMERA) {
+        if (camera.state == CAMERA_LIVE) {
+            qr_camera_close(camera.source);
+            camera.source = NULL;
+            camera.state = CAMERA_REVIEW;
+        } else if (camera.state == CAMERA_REVIEW || camera.state == CAMERA_ERROR) camera_reset();
+        return true;
     }
 #endif
     return os_key(s, key, now);
@@ -213,7 +199,7 @@ static void live_frame(struct phone *s, int64_t now)
         [CAMERA_IDLE] = VIEW_OPENING, [CAMERA_OPENING] = VIEW_OPENING, [CAMERA_LIVE] = VIEW_LIVE,
         [CAMERA_REVIEW] = VIEW_REVIEW, [CAMERA_ERROR] = VIEW_ERROR
     };
-    s->camera = s->page == CAMERA ? views[camera.state] : qr_tool.camera ? VIEW_LIVE : VIEW_ERROR;
+    s->camera = views[camera.state];
 #endif
     os_draw(s, now);
 }
@@ -571,7 +557,7 @@ static int session(bool trial, bool quick, bool lasting, const char *socket_path
         }
         // The inner screen goes dark when nobody presses a key. A viewfinder, a film
         // and a page that plays keep it on.
-        bool busy = s.closed || os_urgent(&s) || page_keeps_lit(&s, asleep) || s.page == CAMERA || s.page == SPLASH || scanner_open(&s) ||
+        bool busy = s.closed || os_urgent(&s) || page_keeps_lit(&s, asleep) || s.page == CAMERA || s.page == SPLASH ||
                     (!asleep && play_busy() && play_now()->film);
 #ifdef OPENFLIP_WIFI
         busy |= wifi_code_open(&s);
@@ -599,9 +585,6 @@ static int session(bool trial, bool quick, bool lasting, const char *socket_path
         if ((s.closed || s.call) && s.page == CAMERA) s.page = HOME;
         bool viewfinder = visible && !s.closed && !s.call && s.page == CAMERA;
         if (!viewfinder && camera.state != CAMERA_IDLE) camera_reset();
-        bool scanning = visible && !s.closed && !s.call && scanner_open(&s);
-        if (!scanning && qr_tool.status != SCAN_IDLE) scan_end(&qr_tool);
-        if (scanning && qr_tool.status == SCAN_IDLE) scan_start(&qr_tool);
         bool joining = visible && !s.closed && !os_urgent(&s) && wifi_code_open(&s);
         if (!joining && wifi_code.status != SCAN_IDLE) scan_end(&wifi_code);
         if (joining && wifi_code.status == SCAN_IDLE) scan_start(&wifi_code);
@@ -621,10 +604,9 @@ static int session(bool trial, bool quick, bool lasting, const char *socket_path
             bool animation = matrix;
             int64_t minute = wall_clock(now) / 60000;
 #ifdef OPENFLIP_WIFI
-            if (viewfinder) camera_update();
-            if (scanning) scan_step(&qr_tool, tool_wifi, &s);
+            if (viewfinder && camera_update(&s, now)) cached = false;
             if (joining) wifi_code_step();
-            int page = camera_page(viewfinder, scanning, joining);
+            int page = camera_page(viewfinder, joining);
 #else
             const int page = 0;
 #endif
@@ -635,8 +617,7 @@ static int session(bool trial, bool quick, bool lasting, const char *socket_path
             if (web_app_glide_due() < INT64_MAX) web_app_blit(pixels);
 #ifdef OPENFLIP_WIFI
             if (viewfinder && (camera.state == CAMERA_LIVE || camera.state == CAMERA_REVIEW))
-                memcpy(pixels + CAMERA_TOP * WIDTH, camera.frame, sizeof camera.frame);
-            if (scanning) scan_preview(&qr_tool, pixels);
+                memcpy(pixels + CAMERA_TOP * WIDTH, camera.frame, (size_t)(os_note_top() - CAMERA_TOP) * WIDTH * sizeof *pixels);
             if (joining) scan_preview(&wifi_code, pixels);
 #endif
             cached = animation || page;
@@ -780,6 +761,7 @@ static int session(bool trial, bool quick, bool lasting, const char *socket_path
         if (wake > deadline) wake = deadline;
         wake = web_wake(wake);
         int wait;
+        _Static_assert(8 + MEDIA_PEERS <= HANDSET_SERVICES, "the keypad waits for all of them");
         struct pollfd peers[8 + MEDIA_PEERS] = { { .fd = -1 }, { .fd = -1 }, { .fd = -1 }, { .fd = -1 }, { .fd = -1 }, { .fd = -1 }, { .fd = -1 }, { .fd = -1 } };
         wait = phone_wait(&peers[0], poll_delay(os_due(now) < wake ? os_due(now) : wake, monotonic_ms()), monotonic_ms());
 #ifndef OPENFLIP_NO_SYSTEM_BUS
@@ -878,7 +860,6 @@ static int session(bool trial, bool quick, bool lasting, const char *socket_path
     web_stop();
 #ifdef OPENFLIP_WIFI
     camera_reset();
-    scan_end(&qr_tool);
     scan_end(&wifi_code);
 #endif
     phone_close();
@@ -1763,7 +1744,6 @@ int main(int argc, char **argv)
     if (keys) return press_keys(argv + 2);
 #endif
 #ifdef OPENFLIP_WIFI
-    os_draw_scanner = draw_scanner;
 #endif
     if (live) return session(trial, quick, lasting, with_web ? WEB_SOCKET_PATH : NULL);
     if (getppid() == 1 && !access("/run/systemd/system", F_OK)) puts("OPENFLIP_SYSTEMD_OK");

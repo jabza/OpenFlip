@@ -1037,25 +1037,82 @@ static void scan_wifi(struct phone *s, int64_t now)
     device_wifi_forget(os_device, "Upstairs");
 }
 
-// QR Scanner in Tools asks the same, and turns Wi-Fi on for it.
-static void scan_tool(void)
+// Camera reads codes too. A line says what one is, and the right softkey opens it.
+// A network asks the same as above, and turns Wi-Fi on for it.
+static void camera_codes(void)
 {
-    static const char code[] = "WIFI:T:WPA;S:Upstairs;P:synthetic1;;";
+    static const char code[] = "WIFI:T:WPA;S:Upstairs;P:synthetic1;;", link[] = "https://example.invalid/menu?table=12",
+                      login[] = "WIFI:T:WPA2-EAP;S:Office;P:synthetic1;;";
     struct phone s = { .page = TOOLS };
     int64_t now = wait_ms(&s, 1000, 100);
-    CHECK(os_open(&s, tool_find("qr"), now) && s.page == TOOL);
+    CHECK(tool_find("qr") < 0 && os_open(&s, tool_find("camera"), now) && s.page == CAMERA);
     s.camera = VIEW_LIVE;
-    frame(&s, "scan-code", now);
-    os_wifi_code(&s, "WIFI:S:x;;", 10, now);
+    unsigned plain = frame(&s, "camera", now);
+    CHECK(os_note_top() == UI_BOTTOM && !os_key(&s, HS_RIGHT_SOFT, now)); // Nothing to open
+
+    // The line stays while the code is in view and a moment longer, so that a hand may move.
+    CHECK(os_camera_code(&s, link, sizeof link - 1, now) && frame(&s, "camera-code", now) != plain && os_note_top() < UI_BOTTOM);
+    CHECK(!os_camera_code(&s, link, sizeof link - 1, now + 2000) && os_due(now + 2000) == now + 4500);
+    now = wait_ms(&s, now + 2000, 2400);
+    CHECK(frame(&s, "camera", now) != plain);
+    now = wait_ms(&s, now, 200);
+    CHECK(frame(&s, "camera", now) == plain && !os_key(&s, HS_RIGHT_SOFT, now));
+
+    // Its text has a page, which stays. Back goes to the camera and from there to Tools.
+    CHECK(os_camera_code(&s, link, sizeof link - 1, now));
+    press(&s, ">", now);
+    now = wait_ms(&s, now, 10000);
+    CHECK(s.page == QR_TEXT && !os_camera_code(&s, code, sizeof code - 1, now));
+    frame(&s, "camera-code-text", now);
+    press(&s, "b", now);
+    now = wait_ms(&s, now, 100);
+    CHECK(s.page == CAMERA && frame(&s, "camera", now) == plain);
+
+    // So does the code in a picture that was kept, until the next one.
+    CHECK(os_camera_code(&s, link, sizeof link - 1, now));
+    s.camera = VIEW_REVIEW;
+    now = wait_ms(&s, now, 10000);
+    frame(&s, "camera-kept-code", now);
+    CHECK(os_note_top() < UI_BOTTOM);
+    s.camera = VIEW_LIVE;
+    now = wait_ms(&s, now, 100);
+    CHECK(frame(&s, "camera", now) == plain);
+
+    // What isn't plain text only says so. The longest text has room, in large letters too.
+    char most[225];
+    memset(most, 'W', sizeof most);
+    CHECK(os_camera_code(&s, most, sizeof most, now) && !os_key(&s, HS_RIGHT_SOFT, now));
+    frame(&s, "camera-code-other", now);
+    CHECK(os_camera_code(&s, "a\0b", 3, now) && !os_key(&s, HS_RIGHT_SOFT, now));
+    CHECK(os_camera_code(&s, most, sizeof most - 1, now));
+    press(&s, ">", now);
+    frame(&s, "camera-code-long", now);
+    setting_set(SET_large_text, 1);
+    frame(&s, "camera-code-long-large", now);
+    setting_set(SET_large_text, 0);
+    press(&s, "b", now);
+
+    // The volume lies over the line and goes again by itself.
+    now = wait_ms(&s, now, 3000);
+    CHECK(os_key(&s, HS_VOLUME_UP, now) && frame(&s, "camera", now) != plain);
+    now = wait_ms(&s, now, 2000);
+    CHECK(frame(&s, "camera", now) == plain);
+
+    CHECK(os_camera_code(&s, login, sizeof login - 1, now));
+    frame(&s, "camera-code-login", now);
+    press(&s, ">", now);
     CHECK(s.page == APP && !wifi_scanning());
     press(&s, "o", now); // Scan again
-    CHECK(s.page == TOOL);
-    os_wifi_code(&s, code, sizeof code - 1, now);
-    press(&s, "b", now);
-    CHECK(s.page == TOOL && fake_device.wifi != DEVICE_JOINING);
+    CHECK(s.page == CAMERA);
+    CHECK(os_camera_code(&s, code, sizeof code - 1, now));
+    frame(&s, "camera-code-wifi", now);
+    press(&s, ">b", now);
+    CHECK(s.page == CAMERA && fake_device.wifi != DEVICE_JOINING);
+    now = wait_ms(&s, now, 3000);
     // Flight mode and the hotspot come first.
     static const enum device_radio first[] = { DEVICE_FLIGHT, DEVICE_HOTSPOT };
-    os_wifi_code(&s, code, sizeof code - 1, now);
+    CHECK(os_camera_code(&s, code, sizeof code - 1, now));
+    press(&s, ">", now);
     for (int i = 0; i < 2; ++i) {
         radio_set(first[i], true);
         now = wait_ms(&s, now, 2000);
@@ -1076,7 +1133,7 @@ static void scan_tool(void)
         os_next(&s, now);
     }
     CHECK(os_hardware.wifi == DEVICE_ONLINE && !strcmp(os_hardware.wifi_name, "Upstairs"));
-    press(&s, "bb", now); // The scanner, then Tools
+    press(&s, "bb", now); // The camera, then Tools
     CHECK(s.page == TOOLS);
     device_wifi_forget(os_device, "Upstairs");
     device_wifi_join(os_device, "Home", NULL);
@@ -1185,7 +1242,7 @@ static void networks(void)
     press(&s, "e", now);
     CHECK(ui_status.wifi > 0);
 
-    scan_tool();
+    camera_codes();
     now += 30000;
 
     // Before the device service answers, the battery is unknown, not empty.

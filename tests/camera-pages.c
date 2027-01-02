@@ -1,6 +1,6 @@
-// The Camera page and the QR scanner in the real shell, with a made-up camera,
-// keypad and screen. They must show every new picture once, without drawing
-// the page around it again, and sleep in between.
+// The Camera page in the real shell, with a made-up camera, keypad and screen. It
+// must show every new picture once, also while there's a code in it, without
+// drawing the page around it again, and sleep in between.
 #define _GNU_SOURCE
 #include "../native/os.h"
 static bool tick(struct phone *s, int64_t now);
@@ -14,9 +14,10 @@ static bool tick(struct phone *s, int64_t now);
 
 enum { EVERY_MS = 46 }; // the phone's sensor in good light
 
-struct qr_camera { int event; int64_t opened; int number, seen; bool codes; };
+struct qr_camera { int event; int64_t opened; int number, seen; };
 static struct qr_camera only;
-static int opened, closed_again, code_after = -1;
+static int opened, closed_again;
+static bool code; // There is one in front of the camera
 static uint16_t view[320 * 240];
 
 struct qr_camera *qr_camera_open(void)
@@ -46,7 +47,8 @@ int qr_camera_step(struct qr_camera *c, int timeout_ms, struct qr_result *out)
         c->seen = c->number;
         for (int i = 0; i < 320 * 240; ++i) view[i] = (uint16_t)c->number;
     }
-    if (!out || code_after < 0 || c->number < code_after) return 0;
+    assert(out);
+    if (!code || c->number % 5) return 0; // Four looks a second
     memcpy(out->data, "A code", 6);
     out->length = 6;
     return 1;
@@ -63,12 +65,14 @@ int wifi_join(const char *name, const char *password) { (void)name, (void)passwo
 
 // The screen: what it showed, and when something changed on it.
 static uint16_t shown[320 * 240];
-static int draws, whole, filled, waits;
+static int draws, whole, filled, above, waits;
 int handset_open(void) { return 0; }
 void handset_close(void) {}
 int handset_self_test(void) { return 0; }
 void handset_digit_holds(bool on) { (void)on; }
 int64_t handset_key_ms(void) { return monotonic_ms(); }
+bool handset_key_again(void) { return false; }
+unsigned handset_presses(void) { return 1; }
 int handset_draw(const uint16_t *frame)
 {
     if (!frame) return 0;
@@ -76,6 +80,7 @@ int handset_draw(const uint16_t *frame)
     if (memcmp(frame, shown, 28 * 480) || memcmp(frame + 290 * 240, shown + 290 * 240, 30 * 480)) ++whole;
     const uint16_t *body = frame + 28 * 240; // all one colour where the picture is, edge to edge
     if (*body && !memcmp(body, body + 1, 260 * 480 - 2)) ++filled;
+    else if (*body && !memcmp(body, body + 1, 224 * 480 - 2)) ++above; // and here down to the line about a code
     memcpy(shown, frame, sizeof shown);
     return 0;
 }
@@ -91,36 +96,37 @@ static bool tick(struct phone *s, int64_t now)
     moved = false;
     return os_tick(s, now) || changed;
 }
-static const struct step { enum page page; const char *tool; enum handset_key key; int ms; } steps[] = {
-    { HOME, NULL, HS_NONE, 600 },
-    { CAMERA, NULL, HS_NONE, 2000 },
-    { CAMERA, NULL, HS_OK, 1000 },    // keep this picture
-    { CAMERA, NULL, HS_OK, 700 },     // and back to the live one
-    { TOOL, "qr", HS_NONE, 1500 },
-    { HOME, NULL, HS_NONE, 300 },
+static const struct step { const char *name; enum page page; enum handset_key key; bool code; int ms; } steps[] = {
+    { "Home", HOME, HS_NONE, false, 600 },
+    { "camera", CAMERA, HS_NONE, false, 2000 },
+    { "kept picture", CAMERA, HS_OK, false, 1000 },
+    { "camera again", CAMERA, HS_OK, false, 700 },
+    { "camera with a code", CAMERA, HS_NONE, true, 1500 },
+    { "its text", QR_TEXT, HS_RIGHT_SOFT, true, 500 },
+    { "back from that", CAMERA, HS_BACK, false, 700 },
+    { "Home again", HOME, HS_NONE, false, 300 },
 };
 static unsigned at;
 static int64_t until;
-static struct { int draws, whole, filled, waits; } after[sizeof steps / sizeof *steps];
+static struct { int draws, whole, filled, above, waits; } after[sizeof steps / sizeof *steps];
 
 static void check(void)
 {
     for (unsigned i = 0; i < at; ++i)
-        printf("%s %u ms: %d drawn, %d with the page around it, %d filled by the picture, %d waits\n", i[(const char *[]){
-            "Home", "camera", "kept picture", "camera again", "scanner", "Home again" }], steps[i].ms,
-            after[i].draws, after[i].whole, after[i].filled, after[i].waits);
+        printf("%s %d ms: %d drawn, %d with the page around it, %d filled by the picture, %d above a line, %d waits\n", steps[i].name,
+               steps[i].ms, after[i].draws, after[i].whole, after[i].filled, after[i].above, after[i].waits);
     // Each new picture once, and the page around it only when it comes up
-    int films[] = { 1, 3 };
-    for (int i = 0; i < 2; ++i) {
+    int films[] = { 1, 3, 4, 6 };
+    for (int i = 0; i < 4; ++i) {
         int pictures = steps[films[i]].ms / EVERY_MS;
         assert(after[films[i]].draws >= pictures * 3 / 4 && after[films[i]].draws <= pictures + 3);
         assert(after[films[i]].whole <= 2);
     }
-    // The scanner's view is as wide as the camera's, with nothing around or on it
-    for (int i = 1; i < 5; i += 3) assert(after[i].filled >= after[i].draws - 2 && after[i].filled > 10);
-    // A kept picture costs nothing, and a code ends the scan
-    assert(after[2].draws <= 2 && after[2].waits <= 4);
-    assert(after[4].draws <= code_after + 3 && qr_tool.status == SCAN_IDLE && !qr_tool.camera);
+    // Nothing lies on or around the picture but the line about a code, which comes with the first look
+    assert(after[1].filled >= after[1].draws - 2 && !after[1].above && after[6].filled >= after[6].draws - 2 && !after[6].above);
+    assert(after[4].above + after[4].filled == after[4].draws && after[4].filled <= 6);
+    // A kept picture and the text of a code cost nothing
+    for (int i = 2; i < 6; i += 3) assert(after[i].draws <= 2 && after[i].waits <= 4);
     for (unsigned i = 0; i < at; ++i) assert(after[i].waits <= after[i].draws + 6);
     assert(opened == 3 && closed_again == 3);
     puts("OPENFLIP_CAMERA_PAGES_OK");
@@ -139,16 +145,17 @@ enum handset_key handset_poll_with_peers(int ms, int web, const struct pollfd *s
             after[at].draws = draws;
             after[at].whole = whole;
             after[at].filled = filled;
+            after[at].above = above;
+            assert(phone->page == steps[at].page);
             after[at].waits = waits;
             ++at;
         }
         if (at == sizeof steps / sizeof *steps) check();
-        draws = whole = filled = waits = 0;
+        draws = whole = filled = above = waits = 0;
         until = now + steps[at].ms;
+        code = steps[at].code;
         if (steps[at].key != HS_NONE) return steps[at].key;
         phone->page = steps[at].page;
-        if (steps[at].tool) phone->selection = tool_find(steps[at].tool);
-        if (at == 4) code_after = 20;
         moved = true;
         return HS_NONE;
     }
@@ -169,6 +176,5 @@ int main(void)
     assert(mkdtemp(root) && !chdir(root));
     ui_init();
     pixels = ui_frame();
-    os_draw_scanner = draw_scanner;
     return session(true, false, false, NULL);
 }

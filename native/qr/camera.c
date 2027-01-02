@@ -29,6 +29,7 @@
 #endif
 
 enum { BUFFERS = 4, MAX_NODE = 64, MAX_BUFFER = 4 * 1024 * 1024,
+       LOOK_MS = 250, // from one look for a code to the next. The view goes on meanwhile
        RAW_W = 800, RAW_H = 600, GREY_BYTES = RAW_W * RAW_H, RGB_BYTES = GREY_BYTES * 3,
        VIEW_W = 240, VIEW_H = 320, VIEW_BYTES = VIEW_W * VIEW_H * 2 };
 struct qr_camera {
@@ -210,6 +211,7 @@ struct nokia_worker {
     uint16_t *back_color, *color;
     unsigned gain;
     uint8_t tone[256];
+    int64_t look; // when the reader may have another picture. Only for the camera thread
     struct qr_result result;
 };
 
@@ -308,9 +310,11 @@ static bool nokia_frame(struct qr_camera *c, bool decode, bool scan)
     return !b.index && !ioctl(c->fd, VIDIOC_QBUF, &b) && valid;
 }
 
-static void nokia_tell(struct nokia_worker *n)
+static int64_t now_ms(void)
 {
-    if (n->event >= 0) eventfd_write(n->event, 1);
+    struct timespec t;
+    clock_gettime(CLOCK_MONOTONIC, &t);
+    return (int64_t)t.tv_sec * 1000 + t.tv_nsec / 1000000;
 }
 
 static void *nokia_camera(void *arg)
@@ -321,7 +325,9 @@ static void *nokia_camera(void *arg)
     for (;;) {
         while (!n->stop && !n->requested) pthread_cond_wait(&n->changed, &n->lock);
         if (n->stop) break;
-        bool decode = n->decode, scan = decode && n->state == READER_IDLE;
+        int64_t now = now_ms();
+        bool decode = n->decode, scan = decode && n->state == READER_IDLE && now >= n->look;
+        if (scan) n->look = now + LOOK_MS;
         pthread_mutex_unlock(&n->lock);
         bool ok = nokia_frame(c, decode, scan);
         pthread_mutex_lock(&n->lock);
@@ -330,12 +336,13 @@ static void *nokia_camera(void *arg)
         n->failed = !ok;
         if (ok && scan) n->state = READER_GIVEN;
         pthread_cond_broadcast(&n->changed);
-        nokia_tell(n);
+        if (n->event >= 0) eventfd_write(n->event, 1);
     }
     pthread_mutex_unlock(&n->lock);
     return NULL;
 }
 
+// The UI hears of a code with the next picture, so it never draws one twice.
 static void *nokia_reader(void *arg)
 {
     struct nokia_worker *n = arg;
@@ -351,7 +358,6 @@ static void *nokia_reader(void *arg)
         if (n->state == READER_FOUND) {
             n->result = result;
             pthread_cond_broadcast(&n->changed);
-            nokia_tell(n);
         }
         qr_erase(&result, sizeof result);
     }

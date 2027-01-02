@@ -47,7 +47,11 @@ Tools is one flat list of names, in alphabetical order in the language that is s
 
 A QR code is as wide as the screen and covers the status bar, since a small one is hard to read for another phone (`ui_qr`). Two lines fit below it, such as the name and the password of the hotspot. What needs more words goes on the page before.
 
-The camera that reads one fills the page between the bars, as in the Camera tool, without a frame. A code is read anywhere in the picture, so there is no spot to aim at.
+Camera reads them, so there is no tool for that alone. A code is read anywhere in the picture, without a frame or a spot to aim at. A line at the lower end then says what it is: the name of a network, or the text. The centre key still takes the picture. The right softkey is Join or Show, and nothing opens without it, because a page that came by itself would take the press that was meant for the picture. The line goes two and a half seconds after the code is out of view, and stays below a picture that was kept.
+
+Show has the text on a page of its own. A link is only text there. Wi-Fi in Settings has the same view for its own codes.
+
+![A made-up card in Camera with the line about its network, the question before joining, and the text of another code](images/camera-code.png)
 
 ## Lists
 
@@ -146,7 +150,7 @@ Labels are one or two plain words. A message says what happened and what to do n
 
 ## Radios
 
-Wi-Fi, Bluetooth and the hotspot have a page each, with the switch in the first row. Wi-Fi and Bluetooth list what is around below it, and the row that the owner is on stays selected while the list changes. Wi-Fi also joins with a QR code, such as the one on a router, and asks before it does. QR Scanner in Tools asks the same when it reads one, and turns Wi-Fi on for it. The row in Settings, Network says how it is: "Off", the network's name or "Failed". Flight mode dims the other switches and says why.
+Wi-Fi, Bluetooth and the hotspot have a page each, with the switch in the first row. Wi-Fi and Bluetooth list what is around below it, and the row that the owner is on stays selected while the list changes. Wi-Fi also joins with a QR code, such as the one on a router, and asks before it does. Camera asks the same for a code that it reads, and turns Wi-Fi on for it. The row in Settings, Network says how it is: "Off", the network's name or "Failed". Flight mode dims the other switches and says why.
 
 ![Scan QR code in the Wi-Fi list, the viewfinder with a made-up picture, and the question before joining](images/wifi-code.png)
 

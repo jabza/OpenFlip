@@ -1,4 +1,4 @@
-"""Run the shell's camera and scanner pages on this PC, with a made-up camera.
+"""Run the shell's camera page on this PC, with a made-up camera.
 
 Needs the PC build of the shell in $WORK (make pc). No phone and no camera."""
 import os
