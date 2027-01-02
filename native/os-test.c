@@ -324,7 +324,7 @@ static void own_tools(void)
 // they are open.
 static void web(void)
 {
-    static const char *const ids[] = { "maps", "uber", "wikipedia", "youtube", "browser" };
+    static const char *const ids[] = { "maps", "uber", "wikipedia", "youtube", "claude", "browser" };
     struct phone s = { .page = TOOLS };
     for (int i = 0; i < (int)(sizeof ids / sizeof *ids); ++i) {
         s.selection = tool_find(ids[i]);

@@ -61,6 +61,20 @@
     ]
   },
   {
+    "id": "claude",
+    "name": "Claude",
+    "symbol": "assistant",
+    "url": "https://claude.ai/new",
+    "origins": ["https://claude.ai", "https://accounts.google.com", "https://appleid.apple.com"],
+    "zoom": 75,
+    "actions": [
+      { "shape": "field", "ask": "words", "label": "Ask Claude", "url": "https://claude.ai/new?q={text}", "once": true },
+      { "label": "Chats", "url": "https://claude.ai/recents" },
+      { "label": "Claude Code", "url": "https://claude.ai/code" },
+      { "label": "Projects", "url": "https://claude.ai/code/projects/browse" }
+    ]
+  },
+  {
     "id": "maps",
     "name": "Maps",
     "symbol": "map",
