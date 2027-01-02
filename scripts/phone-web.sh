@@ -50,12 +50,15 @@ install -m 0644 board/nokia-beatles/units/openflip-web.socket "$units/"
 # This system lives in memory itself, and its kernel may have no compressed memory.
 # So a page gets less here, or it stops the whole phone.
 mkdir -p "$units/openflip-web@.service.d"
-# The test log also says why a page ended.
+# The test log also says why a page ended. systemd passes the result only to a
+# unit that one service alone can start, and for one of the two outcomes.
 "$sdk/host/bin/arm-linux-gcc" -std=c11 -D_FILE_OFFSET_BITS=64 -Os -Wall -Wextra -Werror \
     native/probe/web-end.c -o "$usr/bin/openflip-web-end"
-printf '[Unit]\nOnSuccess=openflip-web-end.service\nOnFailure=openflip-web-end.service\n[Service]\nMemoryMax=256M\nMemorySwapMax=0\n' \
+printf '[Unit]\nOnSuccess=openflip-web-ok@%%i.service\nOnFailure=openflip-web-bad@%%i.service\n[Service]\nMemoryMax=256M\nMemorySwapMax=0\n' \
     > "$units/openflip-web@.service.d/ram.conf"
-printf '[Unit]\nDefaultDependencies=no\n[Service]\nType=oneshot\nExecStart=/usr/bin/openflip-web-end\n' > "$units/openflip-web-end.service"
+for end in ok bad; do
+    printf '[Unit]\nDefaultDependencies=no\n[Service]\nType=oneshot\nExecStart=/usr/bin/openflip-web-end\n' > "$units/openflip-web-$end@.service"
+done
 # A small systemd boot with no basic.target or general services.
 sed -i '/^\[Unit\]/a DefaultDependencies=no' "$units"/openflip-web{.socket,@.service}
 sed -i '/^DefaultDependencies=no/a Requires=openflip-web.socket\nAfter=openflip-web.socket' \

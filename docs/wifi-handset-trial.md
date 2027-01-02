@@ -109,7 +109,7 @@ py -B scripts/send-web-runtime.py --wifi
 
 Leave the flip open and USB connected. Close other serial monitors. With the
 diagnostic loader present, run the following commands in order and stop if
-any check fails. Never enter a network name or password on the PC.
+any check fails. Enter the network on the phone, or [save it once](#saved-test-network).
 
 ```powershell
 py -B scripts/boot-ram.py --check-loader
@@ -135,6 +135,7 @@ by the monitor.
 | `OPENFLIP_WIFI 3 running phy` | Pronto and wireless device progress |
 | `OPENFLIP_WIFI 4 up errno` | Interface activation |
 | `OPENFLIP_WIFI 7 result 0` | Radio and clock outcome. Zero means ready for a scan |
+| `OPENFLIP_WIFI 10 result 0` | Joining the saved test network. Zero means online. Any other result opens the normal setup |
 | `OPENFLIP_WIFI 9 image_fs calibration_fs metadata nv` | Firmware preparation failure. The first three fields use the [radio status enums](../native/probe/radio-inventory.h). The last is the calibration presence flag |
 | `OPENFLIP_WIFI 6 0 0` | Offline path selected |
 | `OPENFLIP_WIFI 5 result 0` | Setup exit. Zero also covers offline selection |
@@ -142,6 +143,22 @@ by the monitor.
 | `OPENFLIP_VIDEO status verified` | Optional software VP8 test. `0 12` means all 12 generated frames passed |
 | `OPENFLIP_WEB_END result code status` | A page's service ended: systemd's result (`success`, `watchdog`, `oom-kill`, `signal`) and how its host ended |
 | `OPENFLIP_MEMORY current peak available high oom_kills` | Browser cgroup usage, peak and system available memory in KiB, then high-limit events and OOM kills. −1 means unavailable |
+
+### Saved test network
+
+Joining by hand for each run needs the owner. Instead the owner can save one
+network on the PC, once:
+
+```powershell
+py -B scripts/saved_wifi.py
+```
+
+It asks for the name and password, and Windows encrypts both for that user
+account. The file stays in the ignored `private/` folder. Add `--saved-wifi` to
+the last command above. The phone then asks for the network after the clock,
+joins it and opens Home without the setup. The password goes over the cable into
+the phone's memory, and neither side logs it. A guest network is the best
+choice. `--forget` deletes the file. Images for phone storage don't have this code.
 
 ### Pictures of the screen
 

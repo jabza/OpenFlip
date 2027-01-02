@@ -194,8 +194,11 @@ class Screen:
                 chunk(b'IEND', b''))
 
 
-def watch(port, wifi=False, screen=None):
-    """Watch the acknowledged port. The phone gets the PC time, and requests for its picture."""
+def watch(port, wifi=False, screen=None, saved=None):
+    """Watch the acknowledged port. The phone gets the PC time, and requests for its picture.
+
+    saved is the join record of the owner's test network. It is never printed.
+    """
     deadline = time.monotonic() + (3925 if wifi else 85)
     clock_sent = False
     pending = bytearray()
@@ -217,6 +220,9 @@ def watch(port, wifi=False, screen=None):
             if wifi and row == b'OPENFLIP_WIFI_CLOCK' and not clock_sent:
                 write_all(port, f'OPENFLIP_UTC {int(time.time())}\n'.encode('ascii'), deadline)
                 clock_sent = True
+            elif wifi and row == b'OPENFLIP_WIFI_SAVED':
+                write_all(port, saved or b'OPENFLIP_JOIN -\n', deadline)
+                saved = None
             elif wifi and re.fullmatch(rb'OPENFLIP_CAMERA 1 [0-9]{1,4}', row):
                 print(row.decode('ascii'), flush=True)
             elif wifi and re.fullmatch(rb'OPENFLIP_VIDEO (?:0 12|[1-9][0-9]{0,2} 0)', row):
@@ -260,7 +266,7 @@ def open_port(discover, connect, wait):
         time.sleep(0.25)
 
 
-def send(payload, wait, monitor=False, *, wifi=False, screens=None):
+def send(payload, wait, monitor=False, *, wifi=False, screens=None, saved=None):
     if sys.platform != 'win32':
         raise ValueError('--send requires Windows')
     sys.path.insert(0, str(OUT / 'native-edl/.python'))
@@ -272,7 +278,7 @@ def send(payload, wait, monitor=False, *, wifi=False, screens=None):
         transfer(port, payload)
         print('OPENFLIP_WEB_RUNTIME_MOUNTED', flush=True)
         if monitor:
-            watch(port, wifi, Screen(screens) if screens else None)
+            watch(port, wifi, Screen(screens) if screens else None, saved)
 
 
 def main(argv=None):
@@ -282,6 +288,8 @@ def main(argv=None):
     parser.add_argument('--wifi', action='store_true', help='use the isolated WLAN build')
     parser.add_argument('--screens', metavar='FOLDER',
                         help='with --wifi --watch, keep pictures of the screen and press keys. They can show private things.')
+    parser.add_argument('--saved-wifi', action='store_true',
+                        help='with --wifi --watch, join the network that saved_wifi.py keeps for this Windows user')
     parser.add_argument('--wait', type=int, default=60, help='seconds to wait for USB discovery (1-300)')
     args = parser.parse_args(argv)
     if args.watch and not args.send:
@@ -290,12 +298,19 @@ def main(argv=None):
         parser.error('Wi-Fi startup requires --send --watch to set the time for HTTPS')
     if args.screens and not (args.wifi and args.watch):
         parser.error('--screens requires --wifi --send --watch')
+    if args.saved_wifi and not (args.wifi and args.watch):
+        parser.error('--saved-wifi requires --wifi --send --watch')
     if not 1 <= args.wait <= 300:
         parser.error('--wait must be between 1 and 300 seconds')
     payload = load_runtime(BUILD.with_name('wifi') if args.wifi else BUILD)
     print(f'OPENFLIP_WEB_RUNTIME_CHECKED {len(payload)} {sha256(payload).hexdigest()}', flush=True)
     if args.send:
-        send(payload, args.wait, args.watch, wifi=args.wifi, screens=args.screens)
+        saved = None
+        if args.saved_wifi:
+            sys.path.insert(0, str(Path(__file__).resolve().parent))
+            import saved_wifi
+            saved = saved_wifi.load()
+        send(payload, args.wait, args.watch, wifi=args.wifi, screens=args.screens, saved=saved)
 
 
 if __name__ == '__main__':

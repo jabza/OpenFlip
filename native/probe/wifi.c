@@ -1,5 +1,6 @@
 // TA-1168 early init, after the paired read-only runtime is mounted.
 #define _GNU_SOURCE
+#include "saved-wifi.h"
 #include "voltage.h"
 #include "../power.h"
 #include <dirent.h>
@@ -24,7 +25,7 @@
 
 int prepare_checked_wifi(int port);
 
-// No SSIDs, credentials, URLs or commands are accepted over USB.
+// USB takes the time and the owner's saved test network. No URLs or commands.
 static bool sync_utc(int port)
 {
     struct termios raw;
@@ -123,6 +124,41 @@ static int bring_up(int port)
     return 4;
 }
 
+// Join the network that the computer holds, if it has one. 0 once it is online,
+// 20 and the radio's result if only the radio started, else 19.
+static int join_saved(int port)
+{
+    char line[SAVED_WIFI_LINE];
+    size_t length = saved_wifi_ask(port, line);
+    if (!length) return 19;
+    pid_t worker = fork();
+    if (!worker) {
+        alarm(70);
+        int radio = bring_up(port), feed[2], status = 0;
+        dprintf(port, "OPENFLIP_WIFI 7 %d 0\n", radio);
+        if (radio || pipe2(feed, O_CLOEXEC)) _exit(20 + radio);
+        pid_t helper = fork();
+        if (!helper) {
+            if (dup2(feed[0], STDIN_FILENO) < 0) _exit(1);
+            char *args[] = {"/usr/bin/openflip-wifi-connect", NULL}, *env[] = {NULL};
+            execve(args[0], args, env);
+            _exit(1);
+        }
+        close(feed[0]);
+        bool sent = helper > 0 && write(feed[1], line, length) == (ssize_t)length;
+        explicit_bzero(line, sizeof line);
+        close(feed[1]);
+        if (helper > 0) while (waitpid(helper, &status, 0) < 0 && errno == EINTR) {}
+        int code = sent && WIFEXITED(status) ? WEXITSTATUS(status) : 1;
+        dprintf(port, "OPENFLIP_WIFI 10 %d 0\n", code);
+        _exit(code ? 20 : 0);
+    }
+    explicit_bzero(line, sizeof line);
+    int status = 0;
+    if (worker > 0) while (waitpid(worker, &status, 0) < 0 && errno == EINTR) {}
+    return worker > 0 && WIFEXITED(status) ? WEXITSTATUS(status) : 24;
+}
+
 // Show Welcome immediately. The UI can request the radio exactly once, with
 // a single byte over a private socket. Offline boots never read the firmware.
 static _Noreturn void first_run(int port)
@@ -139,6 +175,8 @@ static _Noreturn void first_run(int port)
     if (camera >= 0) close(camera);
     dprintf(port, "OPENFLIP_CAMERA 1 %d\n", error);
 #endif
+    int saved = clock_set ? join_saved(port) : 19;
+    if (!saved) _exit(0);
     int pair[2];
     if (socketpair(AF_UNIX, SOCK_SEQPACKET | SOCK_CLOEXEC, 0, pair)) _exit(8);
     pid_t radio = fork();
@@ -150,7 +188,7 @@ static _Noreturn void first_run(int port)
         if (recv(pair[1], &request, 1, MSG_TRUNC) != 1 || request != 'W') _exit(0);
         alarm(40);
         dprintf(port, "OPENFLIP_WIFI 0 0 0\n");
-        int code = bring_up(port);
+        int code = saved == 19 ? bring_up(port) : saved - 20;   // its modules load once
         if (!code && !clock_set) code = 7;
         dprintf(port, "OPENFLIP_WIFI 7 %d 0\n", code);
         char reply = code ? '0' + code : 'Y';

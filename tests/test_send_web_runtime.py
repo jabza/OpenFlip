@@ -4,6 +4,7 @@ from hashlib import sha256
 from importlib.util import module_from_spec, spec_from_file_location
 from io import StringIO
 from pathlib import Path
+import sys
 from tempfile import TemporaryDirectory
 from types import SimpleNamespace
 import unittest
@@ -13,6 +14,8 @@ SCRIPT = Path(__file__).resolve().parents[1] / 'scripts/send-web-runtime.py'
 spec = spec_from_file_location('sender', SCRIPT)
 sender = module_from_spec(spec)
 spec.loader.exec_module(sender)
+sys.path.insert(0, str(SCRIPT.parent))
+import saved_wifi
 
 PAYLOAD = b'hsqs' + (bytes(range(256)) * 512)[4:]
 DIGEST = sha256(PAYLOAD).hexdigest()
@@ -70,9 +73,9 @@ class RuntimeTests(unittest.TestCase):
         sender.main([])
         self.send.assert_not_called()
         sender.main(['--send', '--wait', '80'])
-        self.send.assert_called_once_with(PAYLOAD, 80, False, wifi=False, screens=None)
+        self.send.assert_called_once_with(PAYLOAD, 80, False, wifi=False, screens=None, saved=None)
         sender.main(['--send', '--watch'])
-        self.send.assert_called_with(PAYLOAD, 60, True, wifi=False, screens=None)
+        self.send.assert_called_with(PAYLOAD, 60, True, wifi=False, screens=None, saved=None)
 
     def test_wifi_only_writes_utc_once(self):
         port = Peer(ready=b'OPENFLIP_WIFI_CLOCK\nOPENFLIP_WIFI_CLOCK\nOPENFLIP_WIFI 5 3 0\n')
@@ -148,6 +151,34 @@ class RuntimeTests(unittest.TestCase):
             with redirect_stdout(StringIO()) as out:
                 sender.watch(Peer(ready=odd + rows + end), wifi=wifi)
             self.assertEqual(out.getvalue(), ((rows if wifi else b'') + end).decode())
+
+    def test_saved_network_is_sent_once_and_never_printed(self):
+        line = saved_wifi.record('Café', 'correct #horse')
+        self.assertEqual(line, b'OPENFLIP_JOIN 436166c3a9 ' + b'correct #horse'.hex().encode() + b'\n')
+        for name, password in (('', 'x' * 8), ('x' * 33, 'x' * 8), ('x', 'short'), ('x', 'x' * 64), ('x', 'pässword')):
+            with self.assertRaises(ValueError):
+                saved_wifi.record(name, password)
+        end = b'OPENFLIP_RAM nokia-beatles modules_failed=0 display=1 key_presses=0 switches=0 remaining=1\n'
+        ask = b'OPENFLIP_WIFI_SAVED\n'
+        for saved, answer in ((line, line + b'OPENFLIP_JOIN -\n'), (None, b'OPENFLIP_JOIN -\n' * 2)):
+            port = Peer(ready=ask * 2 + line + b'OPENFLIP_WIFI 10 0 0\n' + end)
+            with redirect_stdout(StringIO()) as out:
+                sender.watch(port, wifi=True, saved=saved)
+            self.assertEqual(port.written, answer)
+            self.assertEqual(out.getvalue(), 'OPENFLIP_WIFI 10 0 0\n' + end.decode())
+
+    @unittest.skipUnless(sys.platform == 'win32', 'DPAPI')
+    def test_saved_network_is_encrypted(self):
+        file = self.root / 'private/net'
+        with patch.object(saved_wifi, 'FILE', file), patch('builtins.input', return_value='Home'), \
+                patch.object(saved_wifi, 'getpass', return_value='password1'):
+            saved_wifi.main([])
+            self.assertNotIn(b'password1', file.read_bytes())
+            self.assertNotIn(b'password1'.hex().encode(), file.read_bytes())
+            self.assertEqual(saved_wifi.load(), saved_wifi.record('Home', 'password1'))
+            saved_wifi.main(['--forget'])
+            with self.assertRaises(ValueError):
+                saved_wifi.load()
 
     def test_pictures_wait_for_the_session(self):
         end = b'OPENFLIP_RAM nokia-beatles modules_failed=0 display=1 key_presses=0 switches=0 remaining=1\n'
