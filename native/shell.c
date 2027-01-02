@@ -221,7 +221,8 @@ static bool web_update(const struct phone *s, const char *path, bool dark, int64
     struct web_intent want = web_intent(s);
     bool shown = want.shown && !dark;
     if (!path || power_above_design(&s->power)) want.open = shown = false;
-    if (web.fd >= 0 && want.open && want.tool != web.tool) {
+    bool ended = web_app_ended();
+    if (web.fd >= 0 && (ended || (want.open && want.tool != web.tool))) {
         // systemd needs a moment to release its only place.
         web_stop();
         web.retry_at = now + 150;
@@ -983,8 +984,26 @@ static void check_web(void)
         fake_device_place(NULL);
     }
     clock_show(0, 0);
-    web_stop();
+    // Back ends a page that hangs, if the host says so or if nothing happens.
+    CHECK(web_say("h1", now) == WEB_SCREEN && web_say("h0", now) == WEB_SCREEN);
+    CHECK(web_say("u10\nhttps://login.example.org/2\nYour Bank", now) == WEB_SAME && KEY(HS_BACK) && !strcmp(web_got(), "dback"));
+    now += 400;
+    CHECK(KEY(HS_BACK) && !strcmp(web_got(), "dback") && web_say("p10", now) == WEB_SCREEN);
+    CHECK(KEY(HS_BACK) && !strcmp(web_got(), "dback"));
+    now += 800;
+    CHECK(KEY(HS_BACK) && s.page == APP && !TICK(1) && web.fd < 0);
     close(web_peer);
+    for (int menu = 0; menu < 2; ++menu) {
+        web_app_start("https://example.org/");
+        CHECK(!TICK(200) && web.fd >= 0);
+        ACCEPT();
+        CHECK(!strcmp(web_got(), "browser") && web_say("r", now) == WEB_SAME && web_paint(1, WEB_PAGE_H, now) == WEB_SCREEN);
+        if (menu) CHECK(KEY(HS_RIGHT_SOFT) && KEY(HS_UP) && KEY(HS_OK) && s.page == TOOLS);
+        else CHECK(web_say("h1", now) == WEB_SCREEN && KEY(HS_BACK) && s.page == APP);
+        CHECK(!TICK(1) && web.fd < 0);
+        close(web_peer);
+    }
+    web_stop();
 
     // A call, the lid and the lock only hide a page, for a while.
     s = (struct phone){ .page = TOOLS, .selection = tool_find("whatsapp") };

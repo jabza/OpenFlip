@@ -29,4 +29,5 @@ bool web_app_blit(uint16_t *frame);
 const char *web_app_heading(char site[static 40]);
 bool web_app_tall(void);
 bool web_app_awake(void);                                // sound or full screen
+bool web_app_ended(void);                                // once, if its host has to go
 bool web_app_opening(void);                              // no picture of the page yet

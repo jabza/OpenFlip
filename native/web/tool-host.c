@@ -649,8 +649,35 @@ static gboolean drag_on(gpointer unused)
     return G_SOURCE_REMOVE;
 }
 
+// A script of the page can run for many seconds, and nothing else happens then.
+// The shell says so and lets Back end the page. WebKit watches what goes to the
+// page by itself, and this watches the steps of the highlight.
+enum { HUNG_MS = 2000 };
+static guint hung_timer;
+static bool hung;
+static void tell_hung(bool now)
+{
+    if (hung != now) tell(g_strdup_printf("h%d", hung = now));
+}
+
+static gboolean step_late(gpointer unused)
+{
+    (void)unused;
+    hung_timer = 0;
+    tell_hung(true);
+    return G_SOURCE_REMOVE;
+}
+
+static void responsive(GObject *view, GParamSpec *property, gpointer data)
+{
+    (void)property; (void)data;
+    tell_hung(!webkit_web_view_get_is_web_process_responsive(WEBKIT_WEB_VIEW(view)));
+}
+
 static void stepped(GObject *view, GAsyncResult *result, gpointer data)
 {
+    g_clear_handle_id(&hung_timer, g_source_remove);
+    tell_hung(false);
     enum handset_key key = GPOINTER_TO_INT(data);
     g_autoptr(JSCValue) value = webkit_web_view_evaluate_javascript_finish(WEBKIT_WEB_VIEW(view), result, NULL);
     g_autofree char *answer = value && jsc_value_is_string(value) ? jsc_value_to_string(value) : NULL;
@@ -712,6 +739,7 @@ static void step_next(void)
         else if (letter || key >= (int)G_N_ELEMENTS(script) || !script[key]) key_press(key);
         else {
             steps.busy = true;
+            if (!hung_timer) hung_timer = g_timeout_add(HUNG_MS, step_late, NULL);
             webkit_web_view_evaluate_javascript(web, script[key], -1, WORLD, NULL, NULL, stepped, GINT_TO_POINTER(key));
         }
     }
@@ -1321,6 +1349,7 @@ int main(int argc, char **argv)
     g_signal_connect(view, "notify::estimated-load-progress", G_CALLBACK(progress), &profile);
     g_signal_connect(view, "notify::is-loading", G_CALLBACK(progress), &profile);
     g_signal_connect(view, "notify::is-playing-audio", G_CALLBACK(playing), &profile);
+    g_signal_connect(view, "notify::is-web-process-responsive", G_CALLBACK(responsive), NULL);
     g_signal_connect(view, "notify::uri", G_CALLBACK(changed), &profile);
     g_signal_connect(view, "notify::title", G_CALLBACK(changed), &profile);
     g_signal_connect(view, "enter-fullscreen", G_CALLBACK(full_screen), GINT_TO_POINTER(1));
@@ -1347,6 +1376,7 @@ int main(int argc, char **argv)
     g_clear_handle_id(&input_watch, g_source_remove);
     g_clear_handle_id(&output_watch, g_source_remove);
     g_clear_handle_id(&slow_timer, g_source_remove);
+    g_clear_handle_id(&hung_timer, g_source_remove);
     g_clear_handle_id(&pace_timer, g_source_remove);
     g_clear_object(&held);
     answer(-1);

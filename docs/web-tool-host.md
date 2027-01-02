@@ -41,13 +41,15 @@ It replaces WebKit's own spatial navigation. That skips everything inside shadow
 | 5 | Where the phone is, on a map | Letters. Hold for the number. |
 | Hold 2 or 8 | Top or end | The number |
 | * and # | Smaller or larger, or zoom a map | Symbols, and small letters or capitals |
-| Back | Close what is open, or the previous page | Delete |
+| Back | Close what is open, or the previous page. It ends a page that hangs | Delete |
 | Left softkey | The same as Back | Done |
-| Right softkey | Menu: reload, forward, bookmark, sign out and clear | Delete |
+| Right softkey | Menu: reload, forward, bookmark, sign out and clear, close | Delete |
 
 Typing uses the phone's own [editor](../native/ui.h). It sits in a bar under the page, and the page gets every letter as a keystroke. Passwords show as stars and stay out of the messages from the host.
 
 Keys may come faster than a page can follow. The host therefore passes them on one at a time, in order. A number key that follows OK waits until the tap has landed. If that opened a field, the key goes back to the shell, which knows its letter. An arrow key waits until the page has every letter typed before it.
+
+A script of a page can run for many seconds, and nothing else happens in the page then. After two seconds without a reaction to a key the shell says "Page busy. Back ends it." Back then ends the browser and doesn't wait for the page. It also does that if the last Back got no answer within 0.7 seconds. End always goes Home.
 
 ## What a site learns about the phone
 
