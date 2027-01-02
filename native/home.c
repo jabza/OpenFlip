@@ -1,8 +1,10 @@
 #define _POSIX_C_SOURCE 200809L
 #include "home.h"
+#include "lang.h"
 #include "os.h"
 #include "platform.h"
 #include "settings.h"
+#include "when.h"
 #include "zones.h"
 #include <stdio.h>
 #include <string.h>
@@ -46,7 +48,7 @@ static const struct zone *zone_of(int id)
     return first;
 }
 void home_zone(int id) { zone_set(zone_of(id)->rule, zone_of(id)->name); }
-const char *home_zone_city(int id) { return zone_of(id)->city; }
+const char *home_zone_city(int id) { return T(zone_of(id)->city); }
 const char *home_zone_rule(int id) { return zone_of(id)->rule; }
 
 static bool local(struct tm *t, int64_t now)
@@ -66,13 +68,13 @@ void clock_text(char *out, int size, int64_t now)
 void date_text(char *out, int size, int64_t now)
 {
     struct tm t;
-    if (!local(&t, now)) snprintf(out, size, "Clock not set");
-    else strftime(out, (size_t)size, "%a %d %b", &t);
+    if (!local(&t, now)) snprintf(out, size, "%s", T("Clock not set"));
+    else when_date_text(out, size, WHEN_DAY, &t);
 }
 
 int home_clock(int y, int64_t now)
 {
-    char text[28];
+    char text[40];
     clock_text(text, sizeof text, now);
     y = ui_text(0, y, UI_W, UI_CENTRE, UI_DIGITS, UI_INK, text);
     date_text(text, sizeof text, now);
@@ -86,9 +88,10 @@ bool home_alerts(int bottom)
     if (missed < 1 && unread < 1 && !update) return false;
     ui_fill(0, y, UI_W, ALERTS_H, UI_BG);
     ui_fill(0, y, UI_W, 1, UI_LINE);
-    char text[3][20] = { "", "", "Update ready" };
-    snprintf(text[0], sizeof *text, "%d missed", missed > 99 ? 99 : missed);
-    snprintf(text[1], sizeof *text, "%d new", unread > 99 ? 99 : unread);
+    char text[3][32];
+    snprintf(text[0], sizeof *text, T("%d missed"), missed > 99 ? 99 : missed);
+    snprintf(text[1], sizeof *text, T("%d new"), unread > 99 ? 99 : unread);
+    snprintf(text[2], sizeof *text, "%s", T("Update ready"));
     const enum ui_icon icons[] = { UI_ICON_CALL_MISSED, UI_ICON_MESSAGES, UI_ICON_UPDATE };
     bool shown[] = { missed > 0, unread > 0, update };
     int total = -16;

@@ -7,6 +7,7 @@
 #include "hardware.h"
 #include "home.h"
 #include "hue/hue.h"
+#include "lang.h"
 #include "lock.h"
 #include "networks.h"
 #include "os.h"
@@ -49,10 +50,32 @@ static unsigned hash(const struct phone *s, const char *name)
     return hash;
 }
 
+// OPENFLIP_LANGUAGE=3 saves the frames in that language, and the texts in them
+// for scripts/lang.py --fit. The keys still go to screens in English.
+// OPENFLIP_LARGE=1 does it in the large text.
+static FILE *texts;
+static void watch(const char *text, bool cut) { fprintf(texts, "%c%s%c", cut ? '!' : ' ', text, 0); }
+
 unsigned frame(const struct phone *s, const char *name, int64_t now)
 {
+    const char *language = getenv("OPENFLIP_LANGUAGE");
+    if (language) {
+        if (!texts) CHECK((texts = fopen("texts", "w")));
+        fprintf(texts, "#%s%c", name, 0);
+        lang_use(atoi(language));
+        ui_watch = watch;
+    }
+    int large = setting(SET_large_text);
+    if (getenv("OPENFLIP_LARGE")) setting_set(SET_large_text, 1);
     os_draw(s, now);
-    return hash(s, name);
+    setting_set(SET_large_text, large);
+    unsigned drawn = hash(s, name);
+    if (language) {
+        fflush(texts);
+        ui_watch = NULL;
+        lang_use(setting(SET_language));
+    }
+    return drawn;
 }
 
 void press(struct phone *s, const char *keys, int64_t now)
@@ -271,8 +294,9 @@ static void power(void)
 static void lock(void)
 {
     struct phone s = { .page = HOME };
+    setting_set(SET_guided, 1);
     os_wake(&s);
-    CHECK(!s.locked);
+    CHECK(!s.locked && s.page == HOME);
     CHECK(!lock_set("123") && !lock_enabled() && lock_set("2468") && lock_enabled());
     s.selection = tool_find("stopwatch");
     press(&s, "oo", 0);
@@ -524,6 +548,52 @@ static void predict(void)
     puts("OPENFLIP_PREDICT_OK");
 }
 
+// The first start, from the language to Home
+static void first_start(void)
+{
+    struct phone s = { .page = HOME };
+    settings_reset();
+    os_device = fake_device_start();
+    device_wifi_forget(os_device, "Home");
+    phone_radio(false);
+    int64_t now = wait_ms(&s, 1000, 100);
+    os_wake(&s);
+    frame(&s, "guide-language", now);
+    press(&s, "d", now);
+    frame(&s, "guide-german", now);
+    CHECK(!strcmp(T("Back"), "Zur\u00fcck"));
+    press(&s, "uo", now);
+    frame(&s, "guide-mobile", now);
+    press(&s, "c1", now); // A call is possible all the time. It comes back here.
+    os_key(&s, HS_END, now);
+    press(&s, "o", now + 3000);
+    frame(&s, "guide-wifi", now);
+    press(&s, "odd", now);
+    frame(&s, "guide-networks", now);
+    press(&s, "o12345678o", now);
+    now = wait_ms(&s, now + 5000, 2000); // Joined, it goes back by itself
+    frame(&s, "guide-wifi-on", now);
+    press(&s, "o", now);
+    frame(&s, "guide-city", now);
+    press(&s, ">", now);
+    frame(&s, "guide-cities", now);
+    press(&s, "dobo", now);
+    frame(&s, "guide-city-chosen", now);
+    press(&s, "o", now);
+    frame(&s, "guide-pin", now);
+    press(&s, "o", now);
+    frame(&s, "guide-new-pin", now);
+    press(&s, "1234o1234o", now);
+    frame(&s, "guide-ready", now);
+    os_key(&s, HS_END, now); // Not over yet
+    CHECK(lock_enabled() && !setting(SET_guided));
+    press(&s, "o", now);
+    CHECK(setting(SET_guided) && s.page == HOME);
+    lock_clear();
+    settings_reset();
+    puts("OPENFLIP_GUIDE_OK");
+}
+
 static void networks(void)
 {
     struct phone s = { .page = HOME };
@@ -640,7 +710,7 @@ static void updates(void)
 {
     struct phone s = { .page = HOME };
     // Without the service nothing happens. With it, each OK is the next step.
-    press(&s, "udddddd" "oddo", 0);
+    press(&s, "uu" "oddo", 0);
     CHECK(!os_update.known);
     fake_update_start("1.0.0");
     press(&s, "o", 3000);
@@ -660,7 +730,7 @@ static void updates(void)
     press(&s, "e", 31000);
     frame(&s, "home-update", 32000);
     // Never without asking first.
-    press(&s, "udddddd" "odo", 33000);
+    press(&s, "uu" "odo", 33000);
     frame(&s, "settings-restart", 35000);
     CHECK(!os_power);
     press(&s, "b", 36000);
@@ -754,6 +824,7 @@ void os_test(bool frames)
     zone_hint_test();
     words_test();
     predict();
+    first_start();
     themes();
     monkey(4000);
     struct phone s = { .page = PROBE };

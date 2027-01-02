@@ -1,5 +1,6 @@
 // One conversation as a chat. A line at the left is theirs, at the right mine.
 // Only what is in view is read and drawn, outwards from the chosen message.
+#include "lang.h"
 #include "messages.h"
 #include "platform.h"
 #include "text.h"
@@ -44,7 +45,7 @@ static const struct sms *message(int i)
 static const char *words(int i)
 {
     const char *text = message(i)->text;
-    return *text ? text : "Picture message, can't be shown";
+    return *text ? text : T("Picture message, can't be shown");
 }
 
 static bool mine(int i) { return message(i)->state != SMS_RECEIVED; }
@@ -63,12 +64,12 @@ static bool dated(int i)
 static const char *sign(int i)
 {
     static const char *const signs[] = {
-        [SMS_SENDING] = "Sending", [SMS_SENT] = "Sent", [SMS_DELIVERED] = "Delivered", [SMS_FAILED] = "Not sent"
+        [SMS_SENDING] = N_("Sending"), [SMS_SENT] = N_("Sent"), [SMS_DELIVERED] = N_("Delivered"), [SMS_FAILED] = N_("Not sent")
     };
     enum sms_state state = message(i)->state;
-    if (state == SMS_RECEIVED || state == SMS_FAILED) return signs[state];
+    if (state == SMS_RECEIVED || state == SMS_FAILED) return T(signs[state]);
     for (int newer = i - 1; newer >= 0; --newer) if (mine(newer) || i - newer > LOOK_BACK) return NULL;
-    return signs[state];
+    return T(signs[state]);
 }
 
 // --- lines ---

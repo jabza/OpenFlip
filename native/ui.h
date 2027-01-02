@@ -26,6 +26,7 @@ struct ui_status {
 };
 extern struct ui_status ui_status;
 
+extern void (*ui_watch)(const char *text, bool cut); // For the tests: each text, and if its place is too small
 void ui_init(void);                  // Creates the LVGL display once
 void ui_theme(enum ui_theme_id theme, bool large_text);
 const char *ui_theme_name(int theme);
@@ -37,9 +38,11 @@ void ui_begin(bool cover, const char *title);
 void ui_title(const char *title);    // A page within an app renames the bar
 void ui_end(void);
 void ui_splash(const char *caption, int x, bool cursor);   // The whole start frame
+// These three translate their texts. Only a detail may be the owner's own words,
+// so that needs its own T().
+void ui_note(const char *text);      // A short remark over the end of the page
 // What the left softkey, the centre key and the right softkey do. The centre
 // key always acts on the selection. NULL leaves a place empty.
-void ui_note(const char *text);      // A short remark over the end of the page
 void ui_keys(const char *left, const char *centre, const char *right);
 
 // One line, cut with an ellipsis. Returns the y below it.

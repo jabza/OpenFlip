@@ -1,7 +1,9 @@
 #include "os.h"
 #include "cellular.h"
 #include "events.h"
+#include "guide.h"
 #include "home.h"
+#include "lang.h"
 #include "lock.h"
 #include "notices.h"
 #include "platform.h"
@@ -38,6 +40,7 @@ int64_t os_now(void) { return last_now; }
 static void apply(enum setting id, int value)
 {
     if (id == SET_time_zone) home_zone(value);
+    if (id == SET_language) lang_use(value);
     hardware_setting(id, value);
 }
 
@@ -159,6 +162,9 @@ static bool app_key(struct phone *s, enum handset_key key, int64_t now)
     return action != APP_IGNORED || requested;
 }
 
+// The first start stays below whatever it opens.
+static bool guide(const struct phone *s) { return depth(s) && s->app[depth(s) - 1] == &guide_app; }
+
 bool os_open(struct phone *s, int index, int64_t now)
 {
     const struct tool *t = tool_at(index);
@@ -187,6 +193,8 @@ void os_wake(struct phone *s)
     s->locked = lock_enabled();
     s->emergency = false;
     lock_show();
+    // A test image forgets everything, so it would ask each time.
+    if (!setting(SET_guided) && !s->trial && !s->quick) open_app(s, &guide_app, os_now());
 }
 void os_hang_up(struct phone *s) { s->call = IDLE; }
 // The SIM's PIN comes after the phone's own, and only when the owner is at Home
@@ -318,6 +326,10 @@ bool os_key(struct phone *s, enum handset_key key, int64_t now)
         if (s->trial && now < s->end_guard) return false;
         s->end_guard = now + 400;
         bool skipped = sim_front(s) && sim_key(key), home = s->page == HOME && !skipped;
+        if (guide(s)) {
+            leave(s, 1);
+            return true;
+        }
         leave(s, 0);
         s->page = home && s->trial ? CONFIRM_OFF : HOME;
         return true;
@@ -369,15 +381,15 @@ static void fill_status(const struct phone *s)
     ui_status.flight = radio_on(DEVICE_FLIGHT) || (cell.known && !cell.radio);
     ui_status.signal = cell.signal < 0 || !cell.known ? -1 : (cell.signal + 24) / 25;
     ui_status.silent = setting(SET_profile) != 0;
-    ui_status.notice = high ? p->usb_online == 1 ? "UNPLUG USB" : "HIGH VOLTAGE" : s->notice;
+    ui_status.notice = high ? p->usb_online == 1 ? T("UNPLUG USB") : T("HIGH VOLTAGE") : s->notice;
     ui_status.notice_alert = high;
-    ui_status.network = s->page == HOME && sim_locked() ? "SIM locked" : NULL;
+    ui_status.network = s->page == HOME && sim_locked() ? T("SIM locked") : NULL;
 }
 
 static void tool_row(int i, struct ui_row *out, void *ctx)
 {
     (void)ctx;
-    out->text = tool_at(i)->name;
+    out->text = T(tool_at(i)->name);
 }
 
 static void draw_home(const struct phone *s, int64_t now)
@@ -443,12 +455,12 @@ static void draw_page(const struct phone *s, int64_t now)
             else ui_empty(UI_ICON_QR, "Camera unavailable", NULL);
         } else {
             // A failed launch ends here too. Never draw a page that isn't loaded.
-            ui_empty(t->icon, t->name, s->web_open ? "Opening..." : "No connection");
+            ui_empty(t->icon, t->name, s->web_open ? T("Opening") : T("No connection"));
             ui_keys("Back", NULL, NULL);
         }
         break;
     case CONFIRM_OFF:
-        ui_confirm(UI_ICON_POWER, "Power off?", "Calls, messages and alarms stop until you turn it on again.");
+        ui_confirm(UI_ICON_POWER, "Power off?", T("Calls, messages and alarms stop until you turn it on again."));
         ui_keys("Back", "Power off", NULL);
         break;
     case APP: s->app[0]->draw(now); break;
@@ -456,8 +468,8 @@ static void draw_page(const struct phone *s, int64_t now)
         ui_text(0, 60, UI_W, UI_CENTRE, UI_BOLD, UI_INK, "OpenFlip " OPENFLIP_VERSION);
         ui_text(0, 92, UI_W, UI_CENTRE, UI_BODY, UI_ACCENT, "Nokia 2720 Flip");
         ui_para(UI_PAD, 150, UI_W - 2*UI_PAD, UI_CENTRE, UI_BODY, UI_INK,
-                "Press a key, then close and reopen the lid. Watch the bar above.");
-        ui_text(0, 262, UI_W, UI_CENTRE, UI_SMALL, UI_MUTED, "Powers off after 2 minutes");
+                T("Press a key, then close and reopen the lid. Watch the bar above."));
+        ui_text(0, 262, UI_W, UI_CENTRE, UI_SMALL, UI_MUTED, T("Powers off after 2 minutes"));
         break;
     default: break;
     }
@@ -466,9 +478,9 @@ static void draw_page(const struct phone *s, int64_t now)
 // Until the phone goes dark.
 static void leaving_draw(void)
 {
-    if (os_power == OS_ERASE) ui_empty(UI_ICON_WARNING, "Erasing", "The phone starts again as new.");
-    else if (os_power == OS_RESTART) ui_empty(UI_ICON_RESTART, "Restarting", "It takes about half a minute.");
-    else ui_empty(UI_ICON_POWER, "Powering off", "Hold End to turn it on again.");
+    if (os_power == OS_ERASE) ui_empty(UI_ICON_WARNING, "Erasing", T("The phone starts again as new."));
+    else if (os_power == OS_RESTART) ui_empty(UI_ICON_RESTART, "Restarting", T("It takes about half a minute."));
+    else ui_empty(UI_ICON_POWER, "Powering off", T("Hold End to turn it on again."));
 }
 
 void os_draw(const struct phone *s, int64_t now)
@@ -482,9 +494,9 @@ void os_draw(const struct phone *s, int64_t now)
     const char *title = NULL;
     if (!s->closed && s->popup) title = s->popup->name;
     else if (!s->closed && !s->call && !s->locked)
-        title = s->page == TOOLS ? "Tools" : s->page == CAMERA ? "Camera" :
+        title = s->page == TOOLS ? N_("Tools") : s->page == CAMERA ? N_("Camera") :
                 s->page == APP ? s->app[0]->name : s->page == TOOL ? tool_at(s->selection)->name : NULL;
-    ui_begin(s->closed, os_power ? NULL : title);
+    ui_begin(s->closed, os_power ? NULL : T(title));
     if (os_power) {
         leaving_draw();
         ui_end();

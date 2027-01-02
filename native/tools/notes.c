@@ -1,6 +1,7 @@
 // Notes, and lists to tick off. A line that begins with "- " is an open item
 // and one with "x " is done, so the text stays plain.
 #include "app.h"
+#include "lang.h"
 #include "os.h"
 #include "pack.h"
 #include "platform.h"
@@ -263,7 +264,7 @@ static void draw_note(void)
     for (struct row r = {0}; i < top + shown && next_row(&r); ++i)
         if (i >= top) draw_row(&r, y + (i - top)*h);
     if (line >= 0 && s.all <= top + shown)
-        ui_text(UI_PAD, y + (s.all - 1 - top)*h, ROW_W, UI_LEFT, UI_BODY, text[line] ? UI_MUTED : UI_ON_SELECT, "Edit note");
+        ui_text(UI_PAD, y + (s.all - 1 - top)*h, ROW_W, UI_LEFT, UI_BODY, text[line] ? UI_MUTED : UI_ON_SELECT, T("Edit note"));
     if (s.all > shown) {
         int room = UI_BOTTOM - UI_TOP, size = room * shown / s.all;
         ui_fill(UI_W - 4, UI_TOP, 1, room, UI_LINE);
@@ -345,7 +346,7 @@ static enum app_action edit_key(enum handset_key k, int64_t now)
     if (did == UI_EDIT_DONE || did == UI_EDIT_CANCEL) {
         bool kept = keep_edited(now);
         if (editor.cursor > (int)strlen(text)) editor.cursor = (int)strlen(text);
-        if (!kept) editor.error = "Not saved. Try again.";
+        if (!kept) editor.error = N_("Not saved. Try again.");
         else if (*text) read_note();
         else page = LIST;
         return APP_DRAW;
@@ -367,7 +368,7 @@ static void draw_edit(void)
     int skip = cursor_row(rows - 1);
     view.text += skip;
     view.cursor -= skip;
-    ui_title(current < 0 ? "New note" : "Edit note");
+    ui_title(current < 0 ? T("New note") : T("Edit note"));
     ui_editor_draw(&view, UI_TOP + 8, rows*step + 10);
     ui_editor_hint(&editor, UI_BOTTOM - 8 - ui_height(UI_SMALL));
     ui_keys("Back", "Done", "Delete");
@@ -412,7 +413,7 @@ static void draw_list(int64_t now)
 {
     int64_t wall = wall_clock(now);
     if (count) ui_list_draw(&list, 2, list_row, &wall);
-    else ui_empty(UI_ICON_NOTES, "No notes", "Begin a line with - and a space to make a list that you can tick off.");
+    else ui_empty(UI_ICON_NOTES, "No notes", T("Begin a line with - and a space to make a list that you can tick off."));
     ui_keys("Back", count ? "Open" : NULL, "New");
 }
 
@@ -497,5 +498,5 @@ static void close(void) { if (page == EDIT) keep_edited(os_now()); }
 static bool typing(void) { return page == EDIT && ui_editor_holds(&editor); }
 
 const struct app notes_app = {
-    .name = "Notes", .open = open, .close = close, .key = key, .draw = draw, .next = next, .typing = typing
+    .name = N_("Notes"), .open = open, .close = close, .key = key, .draw = draw, .next = next, .typing = typing
 };

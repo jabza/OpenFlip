@@ -1,4 +1,5 @@
 // What Tools offers, and in which order. Seven fit on the screen.
+#include "lang.h"
 #include "os.h"
 #include <stddef.h>
 #include <string.h>
@@ -22,9 +23,9 @@ static const struct tool native[] = {
     APP_TOOL("torch", TORCH, torch_app),
     APP_TOOL("hue", BRIGHTNESS, hue_app),
     APP_TOOL("settings", SETTINGS, settings_app),
-    { .id = "browser", .name = "Browser", .icon = UI_ICON_BROWSER, .kind = TOOL_BROWSER },
-    { .id = "camera", .name = "Camera", .icon = UI_ICON_CAMERA, .kind = TOOL_CAMERA },
-    { .id = "qr", .name = "Scan code", .icon = UI_ICON_QR, .kind = TOOL_QR },
+    { .id = "browser", .name = N_("Browser"), .icon = UI_ICON_BROWSER, .kind = TOOL_BROWSER },
+    { .id = "camera", .name = N_("Camera"), .icon = UI_ICON_CAMERA, .kind = TOOL_CAMERA },
+    { .id = "qr", .name = N_("Scan code"), .icon = UI_ICON_QR, .kind = TOOL_QR },
 };
 // An id that this build doesn't have is skipped. Web tools that aren't listed
 // follow at the end, so a new one shows up without a change here.

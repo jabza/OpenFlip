@@ -30,5 +30,6 @@ int update_client_poll(struct update_client *client, struct pollfd *peer, int ti
 
 // One line for a Settings row, at most 22 characters, and what OK does on it.
 // UPDATE_REFRESH means that OK does nothing right now.
-void update_label(const struct update_snapshot *snapshot, char text[23]);
+enum { UPDATE_LABEL = 64 };
+void update_label(const struct update_snapshot *snapshot, char text[UPDATE_LABEL]);
 enum update_request update_action(const struct update_snapshot *snapshot);

@@ -2,9 +2,11 @@
 #include "timer.h"
 #include "alarms.h"
 #include "app.h"
+#include "lang.h"
 #include "notices.h"
 #include "os.h"
 #include "platform.h"
+#include "text.h"
 #include "ui.h"
 #include "wake.h"
 #include "when.h"
@@ -83,10 +85,11 @@ static void length_text(char *out, int size) { when_length(out, size, (int)(save
 
 static void unanswered(int64_t now)
 {
-    struct notice n = { .key = "timer", .title = "Time is up", .tool = "timer", .when = saved.end };
+    struct notice n = { .key = "timer", .tool = "timer", .when = saved.end };
     char length[16];
     length_text(length, sizeof length);
-    snprintf(n.text, sizeof n.text, "%s timer", length);
+    COPY(n.title, T("Time is up"));
+    snprintf(n.text, sizeof n.text, T("%s timer"), length);
     notice_post(&n);
     stop(now);
 }
@@ -153,7 +156,7 @@ static void popup_draw(int64_t now)
     if (!os_phone()->closed) ui_keys(NULL, "Stop", NULL);
 }
 
-static const struct app popup = { .name = "Timer", .key = popup_key, .draw = popup_draw };
+static const struct app popup = { .name = N_("Timer"), .key = popup_key, .draw = popup_draw };
 
 // --- the page ---
 static int typed;        // As on a microwave: 130 is 1:30, and so is 90
@@ -243,7 +246,7 @@ static void draw(int64_t now)
         int s = chosen();
         int y = typed ? timer_digits(96, typed / 10000, typed / 100 % 100, typed % 100) :
                         timer_digits(96, s / 3600, s / 60 % 60, s % 60);
-        ui_para(2*UI_PAD, y + 18, UI_W - 4*UI_PAD, UI_CENTRE, UI_SMALL, UI_MUTED, "Type a time, or press Up for recent ones");
+        ui_para(2*UI_PAD, y + 18, UI_W - 4*UI_PAD, UI_CENTRE, UI_SMALL, UI_MUTED, T("Type a time, or press Up for recent ones"));
         ui_keys("Back", "Start", typed ? "Delete" : NULL);
         return;
     }
@@ -251,10 +254,10 @@ static void draw(int64_t now)
     int s = (int)((remaining(now) + 999) / 1000);
     int y = timer_digits(96, s / 3600, s / 60 % 60, s % 60) + 18;
     ui_bar(2*UI_PAD, y, UI_W - 4*UI_PAD, 14, (int)(remaining(now) / 100), (int)(saved.length / 100));
-    char at[12], text[24] = "";
+    char at[12], text[40] = "";
     when_time(at, sizeof at, saved.end);
-    if (saved.state == PAUSED) snprintf(text, sizeof text, "Paused");
-    else if (*at) snprintf(text, sizeof text, "Rings at %s", at);
+    if (saved.state == PAUSED) snprintf(text, sizeof text, "%s", T("Paused"));
+    else if (*at) snprintf(text, sizeof text, T("Rings at %s"), at);
     ui_text(0, y + 26, UI_W, UI_CENTRE, UI_SMALL, UI_MUTED, text);
     ui_keys("Back", saved.state == PAUSED ? "Resume" : "Pause", saved.state == PAUSED ? "Reset" : "+1 min");
 }
@@ -273,4 +276,4 @@ static void open(int64_t now)
     typed = pick = 0;
 }
 
-const struct app timer_app = { .name = "Timer", .open = open, .key = key, .draw = draw, .next = next };
+const struct app timer_app = { .name = N_("Timer"), .open = open, .key = key, .draw = draw, .next = next };

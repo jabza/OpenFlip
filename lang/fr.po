@@ -1,0 +1,2670 @@
+msgid ""
+msgstr "Language: fr\n"
+"Content-Type: text/plain; charset=UTF-8\n"
+"X-OpenFlip-Number: 3\n"
+"X-OpenFlip-Name: Français\n"
+
+#: tools/alarms.c
+msgid " %d day"
+msgstr " %d jour"
+
+#: tools/alarms.c
+msgid " %d days"
+msgstr " %d jours"
+
+#: tools/alarms.c
+msgid " %d h"
+msgstr " %d h"
+
+#: tools/alarms.c
+msgid " %d min"
+msgstr " %d min"
+
+#: update/label.c
+msgid "%.12s failed"
+msgstr "%.12s a échoué"
+
+#: when.c
+msgctxt "01 Jan 2027"
+msgid "%02d %s %d"
+msgstr "%02d %s %d"
+
+#: when.c
+msgctxt "01 Jan"
+msgid "%02d %s"
+msgstr "%02d %s"
+
+#: home.c
+msgid "%d missed"
+msgstr "%d manqués"
+
+#: notices.c
+msgid "%d missed calls"
+msgstr "%d appels manqués"
+
+#: tools/calendar.c
+msgid "%d more"
+msgstr "%d de plus"
+
+#: home.c
+msgid "%d new"
+msgstr "%d non lus"
+
+#: tools/hue.c
+msgid "%d of %d on"
+msgstr "%d sur %d allumées"
+
+#: sim.c
+msgid "%d tries left, then the SIM is lost."
+msgstr "Encore %d essais, puis la SIM est perdue."
+
+#: sim.c
+msgid "%d tries left."
+msgstr "Encore %d essais."
+
+#: hardware.c
+msgid "%d%% left. Plug in the charger."
+msgstr "Il reste %d%%. Branchez le chargeur."
+
+#: settings-ui.c
+msgid "%d%%, charging"
+msgstr "%d%%, charge"
+
+#: when.c
+msgctxt "Fri 01 Jan"
+msgid "%s %02d %s"
+msgstr "%s %02d %s"
+
+#: tools/calendar.c
+msgid "%s before"
+msgstr "%s avant"
+
+#: tools/timer.c
+msgid "%s timer"
+msgstr "Minuteur de %s"
+
+#: tools/timer.c
+msgid "+1 min"
+msgstr "+1 min"
+
+#: settings-ui.c tools/calculator.c tools/stopwatch.c
+msgctxt "decimal point"
+msgid "."
+msgstr ","
+
+#: tools/calendar.c
+msgid "1 day"
+msgstr "1 jour"
+
+#: tools/calendar.c
+msgid "1 hour"
+msgstr "1 heure"
+
+#: settings-ui.c
+msgid "1 minute"
+msgstr "1 min"
+
+#: tools/hue.c
+msgid "1 to 9 dim, 0 is full"
+msgstr "1 à 9 varient, 0 au maximum"
+
+#: tools/calendar.c
+msgid "10 min"
+msgstr "10 min"
+
+#: settings-ui.c
+msgid "10 seconds"
+msgstr "10 s"
+
+#: settings-ui.c
+msgid "12-hour clock"
+msgstr "Format 12 h"
+
+#: settings-ui.c
+msgid "15 seconds"
+msgstr "15 s"
+
+#: settings-ui.c
+msgid "2 minutes"
+msgstr "2 min"
+
+#: settings-ui.c
+msgid "20 seconds"
+msgstr "20 s"
+
+#: settings-ui.c
+msgid "3 seconds"
+msgstr "3 s"
+
+#: settings-ui.c
+msgid "30 seconds"
+msgstr "30 s"
+
+#: sim.c
+msgid "4 to 8 digits"
+msgstr "4 à 8 chiffres"
+
+#: settings-ui.c
+msgid "4 to 8 digits. There is no way in without it."
+msgstr "4 à 8 chiffres. Sans lui, impossible d'entrer."
+
+#: settings-ui.c
+msgid "5 minutes"
+msgstr "5 min"
+
+#: settings-ui.c
+msgid "6 seconds"
+msgstr "6 s"
+
+#: tools/messages.c
+msgid "A number or a name"
+msgstr "Un numéro ou un nom"
+
+#: guide.c
+msgid "A PIN keeps your messages and contacts private."
+msgstr "Un PIN protège vos messages et contacts."
+
+#: ui.c
+msgctxt "own letters"
+msgid "abc"
+msgstr "àâçéèêëîïôœùûüæÿ"
+
+#: settings-ui.c
+msgid "About"
+msgstr "À propos"
+
+#: zones.h
+msgid "Accra"
+msgstr ""
+
+#: tools/hue.c vpn.c
+msgid "Add"
+msgstr "Ajouter"
+
+#: tools/hue.c
+msgid "Add a light"
+msgstr "Ajouter une lampe"
+
+#: vpn.c
+msgid "Add from card"
+msgstr "Depuis la carte"
+
+#: tools/hue.c
+msgid "Add it again"
+msgstr "À ajouter de nouveau"
+
+#: tools/messages.c tools/recents.c
+msgid "Add to contacts"
+msgstr "Créer un contact"
+
+#: vpn.c
+msgid "Add VPN"
+msgstr "Ajouter un VPN"
+
+#: tools/hue.c
+msgid "Adding"
+msgstr "Ajout"
+
+#: zones.h
+msgid "Addis Ababa"
+msgstr "Addis-Abeba"
+
+#: zones.h
+msgid "Adelaide"
+msgstr "Adélaïde"
+
+#: settings-ui.c
+msgid "After 1 minute"
+msgstr "Après 1 min"
+
+#: settings-ui.c
+msgid "After 15 minutes"
+msgstr "Après 15 min"
+
+#: settings-ui.c
+msgid "After 5 minutes"
+msgstr "Après 5 min"
+
+#: tools/hue.c
+msgid "Again"
+msgstr "Encore"
+
+#: tools/alarms.c
+msgid "Alarm"
+msgstr "Alarme"
+
+#: tools/alarms.c
+msgid "Alarm missed"
+msgstr "Alarme manquée"
+
+#: settings-ui.c
+msgid "Alarm tone"
+msgstr "Son de l'alarme"
+
+#: settings-ui.c
+msgid "Alarm volume"
+msgstr "Vol. alarme"
+
+#: tools/alarms.c
+msgid "Alarms"
+msgstr "Alarmes"
+
+#: tools/calendar.c
+msgid "All day"
+msgstr "Journée"
+
+#: tools/hue.c
+msgid "All lights"
+msgstr "Toutes"
+
+#: tools/alarms.c
+msgctxt "days"
+msgid "All"
+msgstr "Tous"
+
+#: zones.h
+msgid "Amsterdam"
+msgstr ""
+
+#: zones.h
+msgid "Anchorage"
+msgstr ""
+
+#: calls.c
+msgid "Answer"
+msgstr "Répondre"
+
+#: when.c
+msgid "Apr"
+msgstr "avr"
+
+#: tones.c
+msgid "Arcade"
+msgstr "Arcade"
+
+#: tools/calendar.c
+msgid "At %s"
+msgstr "À %s"
+
+#: networks.c settings-ui.c
+msgid "At least 8 letters or digits"
+msgstr "Au moins 8 caractères"
+
+#: settings-ui.c
+msgid "At once"
+msgstr "Aussitôt"
+
+#: tools/calendar.c
+msgid "At the time"
+msgstr "À l'heure"
+
+#: zones.h
+msgid "Athens"
+msgstr "Athènes"
+
+#: zones.h
+msgid "Auckland"
+msgstr ""
+
+#: when.c
+msgid "Aug"
+msgstr "août"
+
+#: settings-ui.c
+msgid "Auto-lock"
+msgstr "Verrou auto"
+
+#: settings-ui.c
+msgid "Auto-update"
+msgstr "Automatique"
+
+#: settings-ui.c
+msgid "Automatic"
+msgstr "Automatique"
+
+#: zones.h
+msgid "Azores"
+msgstr "Açores"
+
+#: bluetooth.c guide.c networks.c notices.c os.c settings-ui.c tools/alarms.c tools/calculator.c tools/calendar.c tools/contacts.c tools/dialler.c tools/hue.c tools/messages.c tools/notes.c tools/recents.c tools/stopwatch.c tools/timer.c tools/torch.c vpn.c
+msgid "Back"
+msgstr "Retour"
+
+#: zones.h
+msgid "Bangkok"
+msgstr ""
+
+#: settings-ui.c
+msgid "Battery"
+msgstr "Batterie"
+
+#: hardware.c
+msgid "Battery almost empty"
+msgstr "Batterie presque vide"
+
+#: hardware.c
+msgid "Battery empty"
+msgstr "Batterie vide"
+
+#: hardware.c
+msgid "Battery low"
+msgstr "Batterie faible"
+
+#: tones.c
+msgid "Beacon"
+msgstr "Balise"
+
+#: tools/notes.c
+msgid "Begin a line with - and a space to make a list that you can tick off."
+msgstr "Commencez une ligne par - et une espace pour faire une liste à cocher."
+
+#: zones.h
+msgid "Beirut"
+msgstr "Beyrouth"
+
+#: zones.h
+msgid "Belgrade"
+msgstr ""
+
+#: zones.h
+msgid "Berlin"
+msgstr ""
+
+#: settings-ui.c
+msgid "Blocked"
+msgstr "Bloquée"
+
+#: tools/hue.c
+msgid "Blue"
+msgstr "Bleu"
+
+#: bluetooth.c calls.c settings-ui.c
+msgid "Bluetooth"
+msgstr "Bluetooth"
+
+#: tools/hue.c
+msgid "Bluetooth is off"
+msgstr "Bluetooth désactivé"
+
+#: zones.h
+msgid "Bogota"
+msgstr "Bogotá"
+
+#: settings-ui.c tools/hue.c
+msgid "Brightness"
+msgstr "Luminosité"
+
+#: zones.h
+msgid "Brisbane"
+msgstr ""
+
+#: tools.c
+msgid "Browser"
+msgstr "Navigateur"
+
+#: zones.h
+msgid "Brussels"
+msgstr "Bruxelles"
+
+#: zones.h
+msgid "Bucharest"
+msgstr "Bucarest"
+
+#: zones.h
+msgid "Budapest"
+msgstr ""
+
+#: zones.h
+msgid "Buenos Aires"
+msgstr ""
+
+#: calls.c
+msgid "Busy"
+msgstr "Occupé"
+
+#: zones.h
+msgid "Cairo"
+msgstr "Le Caire"
+
+#: tools/calculator.c
+msgid "Calculator"
+msgstr "Calculatrice"
+
+#: tools/calendar.c
+msgid "Calendar"
+msgstr "Calendrier"
+
+#: tools/contacts.c tools/dialler.c tools/messages.c tools/recents.c
+msgid "Call"
+msgstr "Appeler"
+
+#: calls.c
+msgid "Call ended"
+msgstr "Appel terminé"
+
+#: calls.c
+msgid "Call failed"
+msgstr "Échec de l'appel"
+
+#: calls.c
+msgid "Calling"
+msgstr "Appel en cours"
+
+#: tools/messages.c
+msgid "Calls and messages are off. Check flight mode."
+msgstr "Les appels et messages sont coupés. Vérifiez le mode avion."
+
+#: guide.c
+msgid "Calls and texts"
+msgstr "Appels et SMS"
+
+#: calls.c
+msgid "Calls aren't ready yet. Try again in a moment."
+msgstr "Les appels ne sont pas encore prêts. Réessayez dans un instant."
+
+#: os.c settings-ui.c
+msgid "Calls, messages and alarms stop until you turn it on again."
+msgstr "Plus d'appels, de messages ni d'alarmes jusqu'au prochain démarrage."
+
+#: os.c tools.c
+msgid "Camera"
+msgstr "Appareil photo"
+
+#: os.c
+msgid "Camera unavailable"
+msgstr "Appareil photo indisponible"
+
+#: tools/calculator.c
+msgid "Can't divide by 0"
+msgstr "Pas de division par 0"
+
+#: zones.h
+msgid "Canary Islands"
+msgstr "Canaries"
+
+#: networks.c settings-ui.c tools/alarms.c tools/calendar.c tools/contacts.c tools/hue.c
+msgid "Cancel"
+msgstr "Annuler"
+
+#: tools/hue.c
+msgid "Candle"
+msgstr "Bougie"
+
+#: os.c
+msgid "Capture"
+msgstr "Photo"
+
+#: zones.h
+msgid "Caracas"
+msgstr ""
+
+#: zones.h
+msgid "Casablanca"
+msgstr ""
+
+#: guide.c settings-ui.c tools/alarms.c tools/calendar.c
+msgid "Change"
+msgstr "Changer"
+
+#: settings-ui.c
+msgid "Change PIN"
+msgstr "Changer le PIN"
+
+#: update/label.c
+msgid "Charge the phone"
+msgstr "À recharger"
+
+#: settings-ui.c
+msgid "Charger"
+msgstr "Chargeur"
+
+#: settings-ui.c
+msgid "Check"
+msgstr "Chercher"
+
+#: tools/hue.c
+msgid "Check that it has power and is near. If it was reset, forget it and add it again."
+msgstr "Vérifiez qu'elle a du courant et qu'elle est proche. Réinitialisée, il faut l'oublier puis l'ajouter."
+
+#: sim.c update/label.c
+msgid "Checking"
+msgstr "Vérification"
+
+#: zones.h
+msgid "Chicago"
+msgstr ""
+
+#: tones.c
+msgid "Chip"
+msgstr "Puce"
+
+#: guide.c settings-ui.c tools/calendar.c tools/contacts.c tools/hue.c tools/messages.c
+msgid "Choose"
+msgstr "Choisir"
+
+#: settings-ui.c
+msgid "City"
+msgstr "Ville"
+
+#: tones.c
+msgid "Classic"
+msgstr "Classique"
+
+#: notices.c tools/calculator.c tools/recents.c
+msgid "Clear"
+msgstr "Effacer"
+
+#: notices.c
+msgid "Clear all"
+msgstr "Tout effacer"
+
+#: tools/recents.c
+msgid "Clear all calls?"
+msgstr "Effacer tous les appels ?"
+
+#: home.c
+msgid "Clock not set"
+msgstr "Heure non réglée"
+
+#: settings-ui.c
+msgid "Clock set"
+msgstr "Heure réglée"
+
+#: calls.c
+msgid "Codes that end in # don't work yet."
+msgstr "Les codes qui finissent par # ne marchent pas encore."
+
+#: zones.h
+msgid "Colombo"
+msgstr ""
+
+#: tools/hue.c
+msgid "Colour"
+msgstr "Couleur"
+
+#: bluetooth.c
+msgid "Connect"
+msgstr "Connecter"
+
+#: update/label.c
+msgid "Connect to Wi-Fi"
+msgstr "Pas de Wi-Fi"
+
+#: guide.c settings-ui.c
+msgid "Connected"
+msgstr "Connecté"
+
+#: bluetooth.c tools/hue.c vpn.c
+msgid "Connecting"
+msgstr "Connexion"
+
+#: tools/dialler.c tools/messages.c tools/recents.c
+msgid "Contact"
+msgstr "Contact"
+
+#: tools/contacts.c tools/messages.c
+msgid "Contacts"
+msgstr "Contacts"
+
+#: settings-ui.c
+msgid "Contacts, messages, notes, sign-ins and settings are deleted. This can't be undone."
+msgstr "Contacts, messages, notes, connexions et réglages seront supprimés. C'est définitif."
+
+#: tools/hue.c
+msgid "Cool"
+msgstr "Froid"
+
+#: zones.h
+msgid "Copenhagen"
+msgstr "Copenhague"
+
+#: tones.c
+msgid "Cuckoo"
+msgstr "Coucou"
+
+#: zones.h
+msgid "Darwin"
+msgstr ""
+
+#: settings-ui.c
+msgid "Data abroad"
+msgstr "Itinérance"
+
+#: tools/calendar.c
+msgid "Date"
+msgstr "Date"
+
+#: tools/hue.c
+msgid "Daylight"
+msgstr "Lumière du jour"
+
+#: when.c
+msgid "Dec"
+msgstr "déc"
+
+#: calls.c
+msgid "Decline"
+msgstr "Refuser"
+
+#: calls.c tools/recents.c
+msgid "Declined"
+msgstr "Refusé"
+
+#: lock.c networks.c settings-ui.c sim.c tools/alarms.c tools/calendar.c tools/contacts.c tools/dialler.c tools/hue.c tools/messages.c tools/notes.c tools/recents.c tools/timer.c
+msgid "Delete"
+msgstr "Effacer"
+
+#: tools/contacts.c
+msgid "Delete %s?"
+msgstr "Supprimer %s ?"
+
+#: tools/messages.c
+msgid "Delete all"
+msgstr "Tout supprimer"
+
+#: tools/messages.c
+msgid "Delete all messages?"
+msgstr "Supprimer tous les messages ?"
+
+#: tools/messages.c
+msgid "Delete message"
+msgstr "Supprimer"
+
+#: tools/alarms.c
+msgid "Delete one first. There is room for 12."
+msgstr "Supprimez-en une d'abord. Il y a place pour 12."
+
+#: tools/alarms.c
+msgid "Delete this alarm?"
+msgstr "Supprimer cette alarme ?"
+
+#: tools/recents.c
+msgid "Delete this call?"
+msgstr "Supprimer cet appel ?"
+
+#: tools/calendar.c
+msgid "Delete this event?"
+msgstr "Supprimer cet événement ?"
+
+#: tools/messages.c
+msgid "Delete this message?"
+msgstr "Supprimer ce message ?"
+
+#: tools/notes.c
+msgid "Delete this note?"
+msgstr "Supprimer cette note ?"
+
+#: tools/messages-thread.c
+msgid "Delivered"
+msgstr "Distribué"
+
+#: zones.h
+msgid "Denver"
+msgstr ""
+
+#: zones.h
+msgid "Dhaka"
+msgstr "Dacca"
+
+#: bluetooth.c
+msgid "Disconnect"
+msgstr "Déconnecter"
+
+#: settings-ui.c
+msgid "Display"
+msgstr "Écran"
+
+#: settings-ui.c tools/calendar.c tools/notes.c
+msgid "Done"
+msgstr "Terminé"
+
+#: settings-ui.c
+msgid "Download"
+msgstr "Télécharger"
+
+#: update/label.c
+msgid "Download failed"
+msgstr "Échec"
+
+#: update/label.c
+msgid "Downloading %d%%"
+msgstr "Reçu %d%%"
+
+#: tools/messages.c
+msgid "Draft"
+msgstr "Brouillon"
+
+#: tools/messages.c
+msgid "Draft: "
+msgstr "Brouillon : "
+
+#: tones.c
+msgid "Drop"
+msgstr "Goutte"
+
+#: zones.h
+msgid "Dubai"
+msgstr "Dubaï"
+
+#: zones.h
+msgid "Dublin"
+msgstr ""
+
+#: calls.c
+msgid "Earpiece"
+msgstr "Écouteur"
+
+#: tools/contacts.c tools/notes.c
+msgid "Edit"
+msgstr "Modifier"
+
+#: tools/messages.c
+msgid "Edit draft"
+msgstr "Modifier"
+
+#: tools/notes.c
+msgid "Edit note"
+msgstr "Modifier la note"
+
+#: tools/dialler.c
+msgid "Emergency call"
+msgstr "Appel d'urgence"
+
+#: tools/dialler.c
+msgid "Emergency calls work."
+msgstr "Les appels d'urgence passent."
+
+#: tools/dialler.c
+msgid "Emergency number"
+msgstr "Numéro d'urgence"
+
+#: calls.c
+msgid "Ended"
+msgstr "Terminé"
+
+#: tools/contacts.c
+msgid "Enter a name"
+msgstr "Saisissez un nom"
+
+#: tools/contacts.c
+msgid "Enter a number"
+msgstr "Saisissez un numéro"
+
+#: lock.c
+msgid "Enter PIN"
+msgstr "Saisissez le PIN"
+
+#: sim.c
+msgid "Enter the PUK from your provider. "
+msgstr "Saisissez le PUK de votre opérateur. "
+
+#: settings-ui.c
+msgid "Erase"
+msgstr "Effacer"
+
+#: settings-ui.c
+msgid "Erase everything"
+msgstr "Tout effacer"
+
+#: settings-ui.c
+msgid "Erase everything?"
+msgstr "Tout effacer ?"
+
+#: os.c
+msgid "Erasing"
+msgstr "Effacement"
+
+#: tools/calendar.c
+msgid "Event"
+msgstr "Événement"
+
+#: tools/calendar.c
+msgid "Event name"
+msgstr "Nom"
+
+#: tools/calendar.c
+msgid "Every 2 weeks"
+msgstr "Tous les 14 j."
+
+#: tools/alarms.c tools/calendar.c
+msgid "Every day"
+msgstr "Tous les jours"
+
+#: tools/calendar.c
+msgid "Every month"
+msgstr "Tous les mois"
+
+#: tools/calendar.c
+msgid "Every repeat goes too."
+msgstr "Ses répétitions aussi."
+
+#: tools/calendar.c
+msgid "Every week"
+msgstr "Chaque semaine"
+
+#: tools/calendar.c
+msgid "Every year"
+msgstr "Tous les ans"
+
+#: bluetooth.c networks.c settings-ui.c vpn.c
+msgid "Failed"
+msgstr "Échec"
+
+#: when.c
+msgid "Feb"
+msgstr "févr"
+
+#: zones.h
+msgid "Fiji"
+msgstr "Fidji"
+
+#: update/label.c
+msgid "Finishing update"
+msgstr "Finition"
+
+#: settings-ui.c
+msgid "Flight mode"
+msgstr "Mode avion"
+
+#: calls.c
+msgid "Flight mode is on"
+msgstr "Mode avion activé"
+
+#: calls.c
+msgid "Flight mode is on. Turn it off in Settings."
+msgstr "Le mode avion est activé. Désactivez-le dans les Réglages."
+
+#: guide.c
+msgid "For the browser and updates. Calls and texts work without it."
+msgstr "Pour le navigateur et les mises à jour. Les appels et SMS fonctionnent sans."
+
+#: bluetooth.c networks.c tools/hue.c vpn.c
+msgid "Forget"
+msgstr "Oublier"
+
+#: tools/hue.c
+msgid "Forget %s?"
+msgstr "Oublier %s ?"
+
+#: vpn.c
+msgid "Forget one first"
+msgstr "Oubliez-en un d'abord"
+
+#: bluetooth.c
+msgid "Forget this device?"
+msgstr "Oublier cet appareil ?"
+
+#: networks.c
+msgid "Forget this network?"
+msgstr "Oublier ce réseau ?"
+
+#: vpn.c
+msgid "Forget this VPN?"
+msgstr "Oublier ce VPN ?"
+
+#: tools/hue.c
+msgid "Free a light"
+msgstr "Libérer une lampe"
+
+#: when.c
+msgid "Fri"
+msgstr "ven"
+
+#: tools/alarms.c
+msgid "Friday"
+msgstr "Vendredi"
+
+#: update/label.c
+msgid "Get %.18s"
+msgstr "Obtenir %.18s"
+
+#: vpn.c
+msgid "Get a WireGuard file from your VPN provider, such as Proton, and copy it to the memory card."
+msgstr "Obtenez un fichier WireGuard de votre fournisseur VPN, comme Proton, et copiez-le sur la carte mémoire."
+
+#: settings-ui.c tools/calendar.c tools/hue.c
+msgid "Give it a name"
+msgstr "Donnez-lui un nom"
+
+#: tones.c
+msgid "Glass"
+msgstr "Verre"
+
+#: tools/hue.c
+msgid "Green"
+msgstr "Vert"
+
+#: zones.h
+msgid "Halifax"
+msgstr ""
+
+#: zones.h
+msgid "Hanoi"
+msgstr "Hanoï"
+
+#: calls.c
+msgid "Headset"
+msgstr "Casque"
+
+#: guide.c
+msgid "Hello"
+msgstr "Bonjour"
+
+#: tools/hue.c
+msgid "Help"
+msgstr "Aide"
+
+#: zones.h
+msgid "Helsinki"
+msgstr ""
+
+#: os.c
+msgid "HIGH VOLTAGE"
+msgstr "SURTENSION"
+
+#: zones.h
+msgid "Hobart"
+msgstr ""
+
+#: tools/contacts.c
+msgid "Hold 0 for +"
+msgstr "Maintenez 0 pour +"
+
+#: ui.c
+msgid "Hold a key for its number"
+msgstr "Maintenez pour le chiffre"
+
+#: os.c
+msgid "Hold End to turn it on again."
+msgstr "Maintenez Raccrocher pour le rallumer."
+
+#: tools/hue.c
+msgid "Hold the phone close to the light and try again."
+msgstr "Approchez le téléphone de la lampe et réessayez."
+
+#: guide.c
+msgid "Hold Volume up for the torch. The End key brings you Home from anywhere."
+msgstr "Maintenez Volume + pour la lampe. La touche Raccrocher ramène toujours à l'accueil."
+
+#: tools/torch.c
+msgid "Hold volume up to switch it from anywhere, even with the phone closed."
+msgstr "Maintenez Volume + pour l'utiliser partout, même téléphone fermé."
+
+#: settings-ui.c
+msgid "Home network"
+msgstr "Réseau principal"
+
+#: zones.h
+msgid "Hong Kong"
+msgstr ""
+
+#: zones.h
+msgid "Honolulu"
+msgstr ""
+
+#: settings-ui.c
+msgid "Hotspot"
+msgstr "Point d'accès"
+
+#: tools/hue.c
+msgid "In the Hue app: Settings, Voice assistants, Google Home, Make discoverable."
+msgstr "Dans l'app Hue : Réglages, Assistants vocaux, Google Home, Rendre détectable."
+
+#: tools/recents.c
+msgid "Incoming"
+msgstr "Entrant"
+
+#: calls.c
+msgid "Incoming call"
+msgstr "Appel entrant"
+
+#: tools/messages.c
+msgid "Insert"
+msgstr "Insérer"
+
+#: update/label.c
+msgid "Installing %d%%"
+msgstr "Installé %d%%"
+
+#: zones.h
+msgid "Istanbul"
+msgstr ""
+
+#: bluetooth.c
+msgid "It didn't answer. Is it on and close by?"
+msgstr "Pas de réponse. Est-il allumé et proche ?"
+
+#: tools/hue.c
+msgid "It doesn't work on this phone yet."
+msgstr "Il ne marche pas encore sur ce téléphone."
+
+#: tools/hue.c
+msgid "It may belong to another phone. Help says how to free it."
+msgstr "Elle est peut-être liée à un autre téléphone. L'aide dit comment la libérer."
+
+#: tools/alarms.c
+msgid "It rings once the clock is set"
+msgstr "Elle sonnera une fois l'heure réglée"
+
+#: settings-ui.c
+msgid "It takes about a minute. If the new version doesn't start, the old one comes back."
+msgstr "Cela prend une minute. Si la nouvelle version ne démarre pas, l'ancienne revient."
+
+#: os.c settings-ui.c
+msgid "It takes about half a minute."
+msgstr "Cela prend une demi-minute."
+
+#: zones.h
+msgid "Jakarta"
+msgstr ""
+
+#: when.c
+msgid "Jan"
+msgstr "janv"
+
+#: zones.h
+msgid "Jerusalem"
+msgstr "Jérusalem"
+
+#: zones.h
+msgid "Johannesburg"
+msgstr ""
+
+#: networks.c
+msgid "Join"
+msgstr "Connecter"
+
+#: settings-ui.c
+msgid "Join hotspot"
+msgstr "Se connecter"
+
+#: networks.c
+msgid "Joining"
+msgstr "Connexion"
+
+#: when.c
+msgid "Jul"
+msgstr "juil"
+
+#: when.c
+msgid "Jun"
+msgstr "juin"
+
+#: zones.h
+msgid "Kabul"
+msgstr "Kaboul"
+
+#: zones.h
+msgid "Karachi"
+msgstr ""
+
+#: zones.h
+msgid "Kathmandu"
+msgstr "Katmandou"
+
+#: tools/hue.c
+msgid "Keep the phone close to the light."
+msgstr "Gardez le téléphone près de la lampe."
+
+#: settings-ui.c
+msgid "Key tones"
+msgstr "Son des touches"
+
+#: settings-ui.c
+msgid "Keypad light"
+msgstr "Rétroéclairage"
+
+#: settings-ui.c
+msgid "Keys"
+msgstr "Touches"
+
+#: tones.c
+msgid "Knock"
+msgstr "Toc toc"
+
+#: zones.h
+msgid "Kuala Lumpur"
+msgstr ""
+
+#: zones.h
+msgid "Kyiv"
+msgstr "Kyiv"
+
+#: zones.h
+msgid "La Paz"
+msgstr ""
+
+#: tools/alarms.c
+msgid "Label"
+msgstr "Nom"
+
+#: zones.h
+msgid "Lagos"
+msgstr ""
+
+#: settings-ui.c
+msgid "Language"
+msgstr "Langue"
+
+#: settings-ui.c
+msgid "Large text"
+msgstr "Grand texte"
+
+#: sim.c
+msgid "Last try, then the SIM asks for its PUK."
+msgstr "Dernier essai, puis la SIM demande son PUK."
+
+#: sim.c
+msgid "Last try, then the SIM is lost."
+msgstr "Dernier essai, puis la SIM est perdue."
+
+#: bluetooth.c
+msgid "Leaving"
+msgstr "Déconnexion"
+
+#: settings-ui.c
+msgid "Left"
+msgstr "Gauche"
+
+#: tools/hue.c
+msgid "Left and Right set it"
+msgstr "Réglage : gauche, droite"
+
+#: tools/hue.c
+msgid "Lights"
+msgstr "Lampes"
+
+#: zones.h
+msgid "Lima"
+msgstr ""
+
+#: zones.h
+msgid "Lisbon"
+msgstr "Lisbonne"
+
+#: settings-ui.c
+msgid "Lock"
+msgstr "Verrouillage"
+
+#: settings-ui.c
+msgid "Locked"
+msgstr "Verrouillée"
+
+#: zones.h
+msgid "London"
+msgstr "Londres"
+
+#: bluetooth.c
+msgid "Looking for devices. Switch yours to pairing."
+msgstr "Recherche. Mettez le vôtre en mode association."
+
+#: tools/hue.c
+msgid "Looking for lights"
+msgstr "Recherche de lampes"
+
+#: zones.h
+msgid "Los Angeles"
+msgstr ""
+
+#: zones.h
+msgid "Madrid"
+msgstr ""
+
+#: zones.h
+msgid "Manila"
+msgstr "Manille"
+
+#: when.c
+msgid "Mar"
+msgstr "mars"
+
+#: tones.c
+msgid "Marble"
+msgstr "Bille"
+
+#: settings-ui.c
+msgid "Matrix rain"
+msgstr "Pluie Matrix"
+
+#: when.c
+msgid "May"
+msgstr "mai"
+
+#: settings-ui.c
+msgid "Media volume"
+msgstr "Vol. multimédia"
+
+#: zones.h
+msgid "Melbourne"
+msgstr ""
+
+#: tools/contacts.c tools/recents.c
+msgid "Message"
+msgstr "Message"
+
+#: notices.c
+msgid "Message not sent"
+msgstr "Message non envoyé"
+
+#: settings-ui.c
+msgid "Message tone"
+msgstr "Son des SMS"
+
+#: tools/messages.c
+msgid "Messages"
+msgstr "Messages"
+
+#: zones.h
+msgid "Mexico City"
+msgstr "Mexico"
+
+#: tools/recents.c
+msgid "Missed"
+msgstr "Manqué"
+
+#: notices.c
+msgid "Missed call"
+msgstr "Appel manqué"
+
+#: notices.c
+msgid "Missed calls, messages and reminders show up here."
+msgstr "Les appels manqués, messages et rappels s'affichent ici."
+
+#: settings-ui.c
+msgid "Mobile data"
+msgstr "Données mobiles"
+
+#: when.c
+msgid "Mon"
+msgstr "lun"
+
+#: tools/alarms.c
+msgid "Mon-Fri"
+msgstr "Lun-ven"
+
+#: tools/alarms.c
+msgid "Monday"
+msgstr "Lundi"
+
+#: zones.h
+msgid "Montevideo"
+msgstr ""
+
+#: tools/calendar.c
+msgid "Months with * and #"
+msgstr "Mois avec * et #"
+
+#: tools/hue.c
+msgid "More"
+msgstr "Plus"
+
+#: tones.c
+msgid "Morning"
+msgstr "Matin"
+
+#: zones.h
+msgid "Moscow"
+msgstr "Moscou"
+
+#: tools/calendar.c
+msgctxt "from Monday"
+msgid "MTWTFSS"
+msgstr "LMMJVSD"
+
+#: zones.h
+msgid "Mumbai"
+msgstr "Bombay"
+
+#: calls.c
+msgid "Mute"
+msgstr "Muet"
+
+#: calls.c
+msgid "Muted"
+msgstr "Micro coupé"
+
+#: zones.h
+msgid "Nairobi"
+msgstr ""
+
+#: settings-ui.c tools/contacts.c
+msgid "Name"
+msgstr "Nom"
+
+#: settings-ui.c
+msgid "Names outside"
+msgstr "Noms dehors"
+
+#: settings-ui.c
+msgid "Network"
+msgstr "Réseau"
+
+#: networks.c
+msgid "Network name"
+msgstr "Nom du réseau"
+
+#: tools/hue.c
+msgid "Neutral"
+msgstr "Neutre"
+
+#: tools/calendar.c
+msgid "Never"
+msgstr "Jamais"
+
+#: tools/alarms.c tools/calendar.c tools/contacts.c tools/messages.c tools/notes.c
+msgid "New"
+msgstr "Nouveau"
+
+#: tools/alarms.c
+msgid "New alarm"
+msgstr "Nouvelle alarme"
+
+#: tools/contacts.c
+msgid "New contact"
+msgstr "Nouveau contact"
+
+#: tools/calendar.c
+msgid "New event"
+msgstr "Nouvel événement"
+
+#: notices.c tools/messages.c
+msgid "New message"
+msgstr "Nouveau message"
+
+#: tools/notes.c
+msgid "New note"
+msgstr "Nouvelle note"
+
+#: settings-ui.c
+msgid "New PIN"
+msgstr "Nouveau PIN"
+
+#: settings-ui.c
+msgid "New PIN again"
+msgstr "PIN à nouveau"
+
+#: sim.c
+msgid "New SIM PIN"
+msgstr "Nouveau PIN SIM"
+
+#: sim.c
+msgid "New SIM PIN again"
+msgstr "PIN à nouveau"
+
+#: zones.h
+msgid "New York"
+msgstr ""
+
+#: bluetooth.c
+msgctxt "device"
+msgid "New"
+msgstr "Nouveau"
+
+#: guide.c networks.c settings-ui.c tools/calendar.c tools/contacts.c
+msgid "Next"
+msgstr "Suivant"
+
+#: networks.c
+msgid "No address"
+msgstr "Pas d'adresse"
+
+#: tools/alarms.c
+msgid "No alarms"
+msgstr "Pas d'alarmes"
+
+#: tools/hue.c
+msgid "No Bluetooth"
+msgstr "Pas de Bluetooth"
+
+#: tools/recents.c
+msgid "No calls yet"
+msgstr "Pas encore d'appels"
+
+#: os.c
+msgid "No connection"
+msgstr "Pas de connexion"
+
+#: tools/contacts.c
+msgid "No contacts yet"
+msgstr "Pas encore de contacts"
+
+#: tools/calendar.c
+msgid "No events"
+msgstr "Pas d'événements"
+
+#: tools/dialler.c
+msgid "No IMEI available here"
+msgstr "IMEI non disponible"
+
+#: tools/hue.c
+msgid "No lights found"
+msgstr "Aucune lampe trouvée"
+
+#: tools/hue.c
+msgid "No lights yet"
+msgstr "Pas encore de lampes"
+
+#: vpn.c
+msgid "No memory card"
+msgstr "Pas de carte mémoire"
+
+#: tools/messages.c
+msgid "No messages"
+msgstr "Pas de messages"
+
+#: ui.c
+msgid "No more room"
+msgstr "Plus de place"
+
+#: tools/messages.c
+msgid "No network. Try again later."
+msgstr "Pas de réseau. Réessayez plus tard."
+
+#: tools/notes.c
+msgid "No notes"
+msgstr "Pas de notes"
+
+#: calls.c
+msgid "No service"
+msgstr "Pas de réseau"
+
+#: calls.c
+msgid "No service here. Only emergency calls may work."
+msgstr "Pas de réseau ici. Seuls les appels d'urgence peuvent passer."
+
+#: settings-ui.c
+msgid "No SIM"
+msgstr "Pas de SIM"
+
+#: calls.c
+msgid "No SIM card"
+msgstr "Pas de carte SIM"
+
+#: calls.c
+msgid "No SIM card. Only emergency calls work."
+msgstr "Pas de carte SIM. Seuls les appels d'urgence passent."
+
+#: tools/calendar.c
+msgid "No such date"
+msgstr "Cette date n'existe pas"
+
+#: tools/calendar.c
+msgid "No such time"
+msgstr "Cette heure n'existe pas"
+
+#: vpn.c
+msgid "No VPN file on the card"
+msgstr "Pas de fichier VPN sur la carte"
+
+#: tools/contacts.c
+msgid "Nobody found"
+msgstr "Personne trouvé"
+
+#: tools/alarms.c
+msgctxt "days"
+msgid "None"
+msgstr "Aucun"
+
+#: tools/alarms.c
+msgctxt "label"
+msgid "None"
+msgstr "Aucun"
+
+#: settings-ui.c
+msgctxt "password"
+msgid "None"
+msgstr "Aucun"
+
+#: tools/calendar.c
+msgctxt "reminder"
+msgid "None"
+msgstr "Aucun"
+
+#: update/label.c
+msgid "Not available"
+msgstr "Indisponible"
+
+#: hardware.c settings-ui.c tools/torch.c
+msgid "Not available yet"
+msgstr "Pas encore disponible"
+
+#: settings-ui.c
+msgid "Not connected"
+msgstr "Débranché"
+
+#: tools/hue.c
+msgid "Not in use"
+msgstr "Inutilisée"
+
+#: guide.c
+msgid "Not now"
+msgstr "Plus tard"
+
+#: calls.c
+msgid "Not ready yet"
+msgstr "Pas encore prêt"
+
+#: settings-ui.c
+msgid "Not registered"
+msgstr "Non inscrit"
+
+#: tools/calendar.c tools/notes.c
+msgid "Not saved. Try again."
+msgstr "Non enregistré. Réessayez."
+
+#: tools/messages-thread.c
+msgid "Not sent"
+msgstr "Non envoyé"
+
+#: tools/messages.c
+msgid "Not sent: "
+msgstr "Non envoyé : "
+
+#: tools/notes.c
+msgid "Notes"
+msgstr "Notes"
+
+#: tools/notes.c
+msgid "Notes are full. Delete one first."
+msgstr "Les notes sont pleines. Supprimez-en une d'abord."
+
+#: settings-ui.c
+msgid "Nothing"
+msgstr "Rien"
+
+#: notices.c
+msgid "Nothing waiting"
+msgstr "Rien de nouveau"
+
+#: notices.c
+msgid "Notices"
+msgstr "Alertes"
+
+#: when.c
+msgid "Nov"
+msgstr "nov"
+
+#: tools/contacts.c
+msgid "Number"
+msgstr "Numéro"
+
+#: when.c
+msgid "Oct"
+msgstr "oct"
+
+#: tones.c
+msgid "Ode"
+msgstr "Ode"
+
+#: bluetooth.c networks.c settings-ui.c vpn.c
+msgid "Off"
+msgstr "Non"
+
+#: tools/hue.c tools/torch.c
+msgctxt "light"
+msgid "Off"
+msgstr "Éteinte"
+
+#: sim.c
+msgid "OK"
+msgstr "OK"
+
+#: bluetooth.c networks.c settings-ui.c
+msgid "On"
+msgstr "Oui"
+
+#: calls.c
+msgid "On hold"
+msgstr "En attente"
+
+#: tools/alarms.c
+msgid "Once"
+msgstr "Une fois"
+
+#: tools/hue.c
+msgid "One that is used by a phone or a bridge doesn't answer. Help says how to free it."
+msgstr "Une lampe liée à un téléphone ou à un pont ne répond pas. L'aide dit comment la libérer."
+
+#: settings-ui.c
+msgid "Only in English so far"
+msgstr "Seulement en anglais pour l'instant"
+
+#: settings-ui.c
+msgid "Only in the Matrix theme"
+msgstr "Seulement avec le thème Matrix"
+
+#: settings-ui.c
+msgid "Only plain letters and signs"
+msgstr "Lettres sans accent"
+
+#: tools/hue.c tools/torch.c
+msgctxt "light"
+msgid "On"
+msgstr "Allumée"
+
+#: notices.c os.c settings-ui.c tools/calendar.c tools/contacts.c tools/messages.c tools/notes.c tools/recents.c
+msgid "Open"
+msgstr "Ouvrir"
+
+#: os.c
+msgid "Opening"
+msgstr "Ouverture"
+
+#: os.c
+msgid "Opening camera"
+msgstr "Ouverture de l'appareil photo"
+
+#: networks.c
+msgctxt "network"
+msgid "Open"
+msgstr "Ouvert"
+
+#: tools/messages.c
+msgid "Options"
+msgstr "Options"
+
+#: tools/hue.c
+msgid "Or reset it: hold both On and Off of a Hue dimmer switch near it for 10 seconds."
+msgstr "Ou réinitialisez-la : près d'elle, maintenez On et Off d'un variateur Hue 10 secondes."
+
+#: tools/hue.c
+msgid "Orange"
+msgstr "Orange"
+
+#: tones.c
+msgid "Orbit"
+msgstr "Orbite"
+
+#: zones.h
+msgid "Oslo"
+msgstr ""
+
+#: calls.c
+msgid "Other call"
+msgstr "Autre appel"
+
+#: networks.c
+msgid "Other network"
+msgstr "Autre réseau"
+
+#: tools/hue.c
+msgid "Out of reach"
+msgstr "Hors de portée"
+
+#: tools/recents.c
+msgid "Outgoing"
+msgstr "Sortant"
+
+#: settings-ui.c
+msgid "Outside clock"
+msgstr "Horloge dehors"
+
+#: bluetooth.c
+msgid "Pair"
+msgstr "Associer"
+
+#: bluetooth.c
+msgid "Paired"
+msgstr "Associé"
+
+#: bluetooth.c
+msgid "Pairing"
+msgstr "Association"
+
+#: zones.h
+msgid "Paris"
+msgstr ""
+
+#: settings-ui.c
+msgid "Password"
+msgstr "Mot de passe"
+
+#: tools/stopwatch.c tools/timer.c
+msgid "Pause"
+msgstr "Pause"
+
+#: tools/timer.c
+msgid "Paused"
+msgstr "En pause"
+
+#: tools/calculator.c
+msgid "percent"
+msgstr "pour cent"
+
+#: zones.h
+msgid "Perth"
+msgstr ""
+
+#: tools/hue.c
+msgid "Philips Hue lights with Bluetooth work here without a bridge."
+msgstr "Les lampes Philips Hue avec Bluetooth marchent ici sans pont."
+
+#: zones.h
+msgid "Phoenix"
+msgstr ""
+
+#: settings-ui.c tools/dialler.c
+msgid "Phone"
+msgstr "Téléphone"
+
+#: tools/messages.c
+msgid "Picture message"
+msgstr "Message avec image"
+
+#: tools/messages-thread.c
+msgid "Picture message, can't be shown"
+msgstr "Message avec image, impossible à afficher"
+
+#: settings-ui.c
+msgid "PIN removed"
+msgstr "PIN supprimé"
+
+#: guide.c settings-ui.c
+msgid "PIN set"
+msgstr "PIN enregistré"
+
+#: tools/hue.c
+msgid "Pink"
+msgstr "Rose"
+
+#: tools/calculator.c
+msgid "point"
+msgstr "virgule"
+
+#: os.c settings-ui.c
+msgid "Power off"
+msgstr "Éteindre"
+
+#: os.c settings-ui.c
+msgid "Power off?"
+msgstr "Éteindre ?"
+
+#: os.c
+msgid "Powering off"
+msgstr "Extinction"
+
+#: os.c
+msgid "Powers off after 2 minutes"
+msgstr "S'éteint après 2 minutes"
+
+#: zones.h
+msgid "Prague"
+msgstr ""
+
+#: os.c
+msgid "Press a key, then close and reopen the lid. Watch the bar above."
+msgstr "Appuyez sur une touche, puis fermez et rouvrez. Regardez la barre du haut."
+
+#: tools/alarms.c
+msgid "Press right to change"
+msgstr "Touche droite pour modifier"
+
+#: calls.c notices.c tools/messages.c tools/recents.c
+msgid "Private number"
+msgstr "Numéro masqué"
+
+#: settings-ui.c
+msgid "Profile"
+msgstr "Profil"
+
+#: tools/hue.c
+msgid "Purple"
+msgstr "Violet"
+
+#: guide.c
+msgid "Ready"
+msgstr "C'est prêt"
+
+#: settings-ui.c
+msgctxt "SIM"
+msgid "Ready"
+msgstr "Prête"
+
+#: tools/recents.c
+msgid "Recents"
+msgstr "Appels"
+
+#: tools/hue.c
+msgid "Red"
+msgstr "Rouge"
+
+#: settings-ui.c
+msgid "Refused"
+msgstr "Refusé"
+
+#: tools/calendar.c
+msgid "Reminder"
+msgstr "Rappel"
+
+#: settings-ui.c
+msgid "Remove PIN"
+msgstr "Supprimer le PIN"
+
+#: tools/hue.c
+msgid "Rename"
+msgstr "Renommer"
+
+#: tools/alarms.c tools/calendar.c
+msgid "Repeat"
+msgstr "Répéter"
+
+#: tools/messages.c
+msgid "Reply"
+msgstr "Répondre"
+
+#: tools/stopwatch.c tools/timer.c
+msgid "Reset"
+msgstr "À zéro"
+
+#: settings-ui.c
+msgid "Restart"
+msgstr "Redémarrer"
+
+#: settings-ui.c
+msgid "Restart the phone?"
+msgstr "Redémarrer le téléphone ?"
+
+#: update/label.c
+msgid "Restart to update"
+msgstr "À redémarrer"
+
+#: settings-ui.c
+msgid "Restart to update?"
+msgstr "Redémarrer pour mettre à jour ?"
+
+#: os.c
+msgid "Restarting"
+msgstr "Redémarrage"
+
+#: calls.c tools/stopwatch.c tools/timer.c
+msgid "Resume"
+msgstr "Reprendre"
+
+#: os.c
+msgid "Retake"
+msgstr "Reprendre"
+
+#: os.c
+msgid "Retry"
+msgstr "Réessayer"
+
+#: tones.c
+msgid "Reveille"
+msgstr "Réveil"
+
+#: zones.h
+msgid "Reykjavik"
+msgstr ""
+
+#: zones.h
+msgid "Riga"
+msgstr ""
+
+#: settings-ui.c
+msgid "Right"
+msgstr "Droite"
+
+#: settings-ui.c
+msgid "Right softkey"
+msgstr "Touche droite"
+
+#: settings-ui.c
+msgid "Ring volume"
+msgstr "Vol. sonnerie"
+
+#: calls.c
+msgid "Ringing"
+msgstr "Ça sonne"
+
+#: tools/timer.c
+msgid "Rings at %s"
+msgstr "Sonne à %s"
+
+#: tools/alarms.c
+msgid "Rings in"
+msgstr "Sonne dans"
+
+#: settings-ui.c
+msgid "Ringtone"
+msgstr "Sonnerie"
+
+#: zones.h
+msgid "Riyadh"
+msgstr "Riyad"
+
+#: settings-ui.c
+msgid "Roaming"
+msgstr "Itinérance"
+
+#: zones.h
+msgid "Rome"
+msgstr ""
+
+#: tones.c
+msgid "Rooftop"
+msgstr "Terrasse"
+
+#: zones.h
+msgid "Santiago"
+msgstr ""
+
+#: zones.h
+msgid "Sao Paulo"
+msgstr "São Paulo"
+
+#: when.c
+msgid "Sat"
+msgstr "sam"
+
+#: tools/alarms.c
+msgid "Sat-Sun"
+msgstr "Sam-dim"
+
+#: tools/alarms.c
+msgid "Saturday"
+msgstr "Samedi"
+
+#: settings-ui.c tools/alarms.c tools/calendar.c tools/contacts.c tools/hue.c
+msgid "Save"
+msgstr "Enregistrer"
+
+#: networks.c
+msgid "Saved"
+msgstr "Enregistré"
+
+#: tools/dialler.c
+msgctxt "contact"
+msgid "Save"
+msgstr "Ajouter"
+
+#: os.c
+msgid "Scan again"
+msgstr "Encore"
+
+#: tools.c
+msgid "Scan code"
+msgstr "Scanner un code"
+
+#: guide.c settings-ui.c
+msgid "Screen lock"
+msgstr "Verrouillage"
+
+#: settings-ui.c
+msgid "Screen off"
+msgstr "Veille écran"
+
+#: networks.c settings-ui.c
+msgid "Searching"
+msgstr "Recherche"
+
+#: tools/messages.c
+msgid "Send"
+msgstr "Envoyer"
+
+#: tools/messages-thread.c tools/messages.c
+msgid "Sending"
+msgstr "Envoi"
+
+#: tools/messages-thread.c
+msgid "Sent"
+msgstr "Envoyé"
+
+#: zones.h
+msgid "Seoul"
+msgstr "Séoul"
+
+#: when.c
+msgid "Sep"
+msgstr "sept"
+
+#: settings-ui.c
+msgid "Set a PIN"
+msgstr "Créer un PIN"
+
+#: settings-ui.c
+msgid "Set a PIN first"
+msgstr "Créez d'abord un PIN"
+
+#: settings-ui.c
+msgid "Set clock"
+msgstr "Régler l'heure"
+
+#: guide.c
+msgid "Set PIN"
+msgstr "Créer PIN"
+
+#: tools/calendar.c
+msgid "Set time"
+msgstr "Heure"
+
+#: settings-ui.c
+msgid "Settings"
+msgstr "Réglages"
+
+#: zones.h
+msgid "Shanghai"
+msgstr ""
+
+#: tones.c
+msgid "Short-short-long"
+msgstr "Bi-bi-biiip"
+
+#: settings-ui.c
+msgid "Show alerts"
+msgstr "Voir les alertes"
+
+#: settings-ui.c
+msgid "Show join code"
+msgstr "Voir le code"
+
+#: tones.c
+msgid "Signal"
+msgstr "Signal"
+
+#: calls.c
+msgid "Silenced"
+msgstr "Silencieux"
+
+#: settings-ui.c
+msgid "Silent"
+msgstr "Silencieux"
+
+#: settings-ui.c
+msgid "SIM"
+msgstr "SIM"
+
+#: sim.c
+msgid "SIM blocked"
+msgstr "SIM bloquée"
+
+#: calls.c os.c
+msgid "SIM locked"
+msgstr "SIM verrouillée"
+
+#: sim.c
+msgid "SIM PIN"
+msgstr "PIN de la SIM"
+
+#: zones.h
+msgid "Singapore"
+msgstr "Singapour"
+
+#: guide.c sim.c
+msgid "Skip"
+msgstr "Passer"
+
+#: tools/hue.c
+msgid "Sky blue"
+msgstr "Bleu ciel"
+
+#: tools/alarms.c
+msgid "Snooze"
+msgstr "Répéter"
+
+#: tools/alarms.c
+msgid "Snoozed until %s"
+msgstr "Reportée à %s"
+
+#: zones.h
+msgid "Sofia"
+msgstr ""
+
+#: lock.c
+msgid "SOS"
+msgstr "SOS"
+
+#: settings-ui.c tools/alarms.c
+msgid "Sound"
+msgstr "Son"
+
+#: calls.c
+msgid "Speaker"
+msgstr "Haut-parleur"
+
+#: ui.c
+msgid "Spell it"
+msgstr "Épeler"
+
+#: zones.h
+msgid "St. John's"
+msgstr ""
+
+#: guide.c tools/stopwatch.c tools/timer.c
+msgid "Start"
+msgstr "Commencer"
+
+#: bluetooth.c networks.c settings-ui.c
+msgid "Starting"
+msgstr "Démarrage"
+
+#: tools/calendar.c
+msgid "Starts"
+msgstr "Début"
+
+#: tools/hue.c
+msgid "Still looking"
+msgstr "Recherche en cours"
+
+#: zones.h
+msgid "Stockholm"
+msgstr ""
+
+#: tools/alarms.c tools/timer.c
+msgid "Stop"
+msgstr "Arrêter"
+
+#: tools/stopwatch.c
+msgid "Stopwatch"
+msgstr "Chronomètre"
+
+#: update/label.c
+msgid "Storage is full"
+msgstr "Mémoire pleine"
+
+#: settings-ui.c
+msgid "Suggested"
+msgstr "Proposée"
+
+#: when.c
+msgid "Sun"
+msgstr "dim"
+
+#: tools/alarms.c
+msgid "Sunday"
+msgstr "Dimanche"
+
+#: tones.c
+msgid "Sunrise"
+msgstr "Aube"
+
+#: calls.c
+msgid "Swap"
+msgstr "Autre"
+
+#: tools/hue.c
+msgid "Switch"
+msgstr "Basculer"
+
+#: tools/hue.c
+msgid "Switch the light on and hold the phone close to it."
+msgstr "Allumez la lampe et approchez le téléphone."
+
+#: tools/hue.c
+msgid "Switches as soon as it's connected."
+msgstr "Changera dès qu'elle sera connectée."
+
+#: zones.h
+msgid "Sydney"
+msgstr ""
+
+#: settings-ui.c
+msgid "System"
+msgstr "Système"
+
+#: zones.h
+msgid "Taipei"
+msgstr ""
+
+#: zones.h
+msgid "Tallinn"
+msgstr ""
+
+#: ui.c
+msgid "Tap each letter"
+msgstr "Lettre par lettre"
+
+#: zones.h
+msgid "Tashkent"
+msgstr "Tachkent"
+
+#: zones.h
+msgid "Tehran"
+msgstr "Téhéran"
+
+#: tools/hue.c
+msgid "Ten lights is the most"
+msgstr "Dix lampes au maximum"
+
+#: tools/hue.c
+msgid "That didn't work"
+msgstr "Ça n'a pas marché"
+
+#: tools/hue.c
+msgid "That's all"
+msgstr "C'est tout"
+
+#: tools/calendar.c
+msgid "The calendar is full. Delete an old event first."
+msgstr "Le calendrier est plein. Supprimez d'abord un ancien événement."
+
+#: calls.c
+msgid "The call didn't start. Try again."
+msgstr "L'appel n'a pas démarré. Réessayez."
+
+#: settings-ui.c
+msgid "The clock could not be set"
+msgstr "L'heure n'a pas pu être réglée"
+
+#: tools/alarms.c
+msgid "The clock isn't set, so they can't ring yet."
+msgstr "L'heure n'est pas réglée, elles ne peuvent pas encore sonner."
+
+#: tools/alarms.c
+msgid "The clock isn't set. Do that first in Settings, Time."
+msgstr "L'heure n'est pas réglée. Faites-le d'abord dans Réglages, Heure."
+
+#: tools/hue.c
+msgid "The light refused"
+msgstr "La lampe a refusé"
+
+#: guide.c
+msgid "The nearest city sets the time zone."
+msgstr "La ville la plus proche règle le fuseau horaire."
+
+#: calls.c
+msgid "The network refuses this SIM. Ask your provider."
+msgstr "Le réseau refuse cette SIM. Contactez votre opérateur."
+
+#: vpn.c
+msgid "The phone can't read this file"
+msgstr "Le téléphone ne peut pas lire ce fichier"
+
+#: vpn.c
+msgid "The phone can't use this file"
+msgstr "Le téléphone ne peut pas utiliser ce fichier"
+
+#: tools/hue.c
+msgid "The phone reaches the lights with it."
+msgstr "C'est par lui que le téléphone joint les lampes."
+
+#: os.c
+msgid "The phone starts again as new."
+msgstr "Le téléphone redémarre comme neuf."
+
+#: hardware.c
+msgid "The phone turns off in a moment. Plug it in to keep it on."
+msgstr "Le téléphone va s'éteindre. Branchez-le pour qu'il reste allumé."
+
+#: settings-ui.c
+msgid "The PIN could not be saved"
+msgstr "Le PIN n'a pas pu être enregistré"
+
+#: tools/messages.c
+msgid "The SIM card is locked."
+msgstr "La carte SIM est verrouillée."
+
+#: settings-ui.c
+msgid "The SIM doesn't ask for a PIN"
+msgstr "La SIM ne demande pas de PIN"
+
+#: calls.c
+msgid "The SIM is locked. Only emergency calls work."
+msgstr "La SIM est verrouillée. Seuls les appels d'urgence passent."
+
+#: settings-ui.c
+msgid "Theme"
+msgstr "Thème"
+
+#: tools/messages.c
+msgid "There is no SIM card."
+msgstr "Il n'y a pas de carte SIM."
+
+#: tools/alarms.c
+msgid "They also ring when the phone is closed or silent."
+msgstr "Elles sonnent aussi quand le téléphone est fermé ou silencieux."
+
+#: guide.c
+msgid "They need the mobile network. Flight mode turns it off again."
+msgstr "Ils ont besoin du réseau mobile. Le mode avion le coupe à nouveau."
+
+#: calls.c
+msgid "This call came without a number."
+msgstr "Cet appel est arrivé sans numéro."
+
+#: calls.c
+msgid "This can't be called. It isn't a phone number."
+msgstr "Impossible d'appeler. Ce n'est pas un numéro de téléphone."
+
+#: tools/recents.c
+msgid "This can't be undone."
+msgstr "C'est définitif."
+
+#: tools/recents.c
+msgid "This can't be undone. Contacts and messages stay."
+msgstr "C'est définitif. Les contacts et messages restent."
+
+#: tools/contacts.c
+msgid "This can't be undone. Messages and calls stay."
+msgstr "C'est définitif. Les messages et appels restent."
+
+#: tools/dialler.c
+msgid "This isn't an emergency number."
+msgstr "Ce n'est pas un numéro d'urgence."
+
+#: tools/hue.c
+msgid "This phone and the light no longer know each other."
+msgstr "Ce téléphone et la lampe ne se connaissent plus."
+
+#: settings-ui.c sim.c
+msgid "Those were different. Start again."
+msgstr "Ils étaient différents. Recommencez."
+
+#: when.c
+msgid "Thu"
+msgstr "jeu"
+
+#: tools/alarms.c
+msgid "Thursday"
+msgstr "Jeudi"
+
+#: tools/notes.c
+msgid "Tick"
+msgstr "Cocher"
+
+#: settings-ui.c tools/alarms.c tools/calendar.c
+msgid "Time"
+msgstr "Heure"
+
+#: tools/timer.c
+msgid "Time is up"
+msgstr "C'est l'heure"
+
+#: tools/timer.c
+msgid "Timer"
+msgstr "Minuteur"
+
+#: tools/hue.c
+msgid "To add it again it has to be freed in the Hue app or reset."
+msgstr "Pour l'ajouter de nouveau, il faut la libérer dans l'app Hue ou la réinitialiser."
+
+#: tools/calendar.c when.c
+msgid "Today"
+msgstr "Aujourd'hui"
+
+#: zones.h
+msgid "Tokyo"
+msgstr ""
+
+#: when.c
+msgid "Tomorrow"
+msgstr "Demain"
+
+#: tools/calculator.c
+msgid "Too large"
+msgstr "Trop grand"
+
+#: settings-ui.c
+msgid "Too many tries. Wait a little."
+msgstr "Trop d'essais. Patientez un peu."
+
+#: os.c
+msgid "Tools"
+msgstr "Outils"
+
+#: tools/torch.c
+msgid "Torch"
+msgstr "Lampe torche"
+
+#: zones.h
+msgid "Toronto"
+msgstr ""
+
+#: tools/hue.c tools/messages.c
+msgid "Try again"
+msgstr "Réessayer"
+
+#: lock.c
+msgid "Try again in %d min"
+msgstr "Réessayez dans %d min"
+
+#: lock.c
+msgid "Try again in %d s"
+msgstr "Réessayez dans %d s"
+
+#: when.c
+msgid "Tue"
+msgstr "mar"
+
+#: tools/alarms.c
+msgid "Tuesday"
+msgstr "Mardi"
+
+#: settings-ui.c
+msgid "Turn automatic time off first"
+msgstr "Désactivez d'abord l'heure automatique"
+
+#: hardware.c settings-ui.c
+msgid "Turn flight mode off first"
+msgstr "Désactivez d'abord le mode avion"
+
+#: settings-ui.c
+msgid "Turn mobile data on first"
+msgstr "Activez d'abord les données mobiles"
+
+#: bluetooth.c networks.c settings-ui.c tools/alarms.c tools/hue.c tools/torch.c vpn.c
+msgid "Turn off"
+msgstr "Désactiver"
+
+#: bluetooth.c guide.c networks.c settings-ui.c tools/alarms.c tools/hue.c tools/torch.c vpn.c
+msgid "Turn on"
+msgstr "Activer"
+
+#: tools/hue.c
+msgid "Turquoise"
+msgstr "Turquoise"
+
+#: tones.c
+msgid "Two notes"
+msgstr "Deux notes"
+
+#: networks.c
+msgid "Type"
+msgstr "Saisir"
+
+#: tools/calendar.c
+msgid "Type 0503 for 5 March"
+msgstr "0503 pour le 5 mars"
+
+#: tools/dialler.c
+msgid "Type 112, 911 or 999, then press Call."
+msgstr "Tapez 112, 911 ou 999, puis Appeler."
+
+#: tools/dialler.c
+msgid "Type a number or a name"
+msgstr "Tapez un numéro ou un nom"
+
+#: tools/timer.c
+msgid "Type a time, or press Up for recent ones"
+msgstr "Tapez une durée, ou Haut pour les récentes"
+
+#: settings-ui.c tools/alarms.c
+msgid "Type it, or use Up and Down"
+msgstr "Chiffres, ou Haut et Bas"
+
+#: tools/calendar.c
+msgid "Type it, such as 0930"
+msgstr "Tapez-la, comme 0930"
+
+#: networks.c
+msgid "Type the network's name"
+msgstr "Saisissez le nom du réseau"
+
+#: settings-ui.c
+msgid "Unknown"
+msgstr "Inconnu"
+
+#: calls.c
+msgid "Unmute"
+msgstr "Rétablir"
+
+#: os.c
+msgid "UNPLUG USB"
+msgstr "DÉBRANCHEZ"
+
+#: tools/notes.c
+msgid "Untick"
+msgstr "Décocher"
+
+#: settings-ui.c
+msgid "Up"
+msgstr "Haut"
+
+#: tools/alarms.c
+msgid "Up and Down change it"
+msgstr "Changez avec Haut et Bas"
+
+#: update/label.c
+msgid "Up to date"
+msgstr "À jour"
+
+#: settings-ui.c
+msgid "Update"
+msgstr "Version"
+
+#: home.c settings-ui.c
+msgid "Update ready"
+msgstr "Mise à jour prête"
+
+#: update/label.c
+msgid "Update was rejected"
+msgstr "Refusée"
+
+#: zones.h
+msgid "UTC"
+msgstr ""
+
+#: zones.h
+msgid "Vancouver"
+msgstr ""
+
+#: settings-ui.c
+msgid "Vibrate only"
+msgstr "Vibreur seul"
+
+#: settings-ui.c
+msgid "Vibrate too"
+msgstr "Vibrer aussi"
+
+#: zones.h
+msgid "Vienna"
+msgstr "Vienne"
+
+#: zones.h
+msgid "Vilnius"
+msgstr ""
+
+#: settings-ui.c vpn.c
+msgid "VPN"
+msgstr "VPN"
+
+#: tools/hue.c
+msgid "Warm"
+msgstr "Chaud"
+
+#: tools/hue.c
+msgid "Warmth"
+msgstr "Chaleur"
+
+#: zones.h
+msgid "Warsaw"
+msgstr "Varsovie"
+
+#: networks.c
+msgid "Weak"
+msgstr "Faible"
+
+#: when.c
+msgid "Wed"
+msgstr "mer"
+
+#: tools/alarms.c
+msgid "Wednesday"
+msgstr "Mercredi"
+
+#: tools/alarms.c
+msgid "Weekdays"
+msgstr "En semaine"
+
+#: tools/alarms.c
+msgid "Weekends"
+msgstr "Week-end"
+
+#: guide.c
+msgid "Welcome"
+msgstr "Bienvenue"
+
+#: tools/hue.c
+msgid "White"
+msgstr "Blanc"
+
+#: guide.c networks.c settings-ui.c
+msgid "Wi-Fi"
+msgstr "Wi-Fi"
+
+#: zones.h
+msgid "Winnipeg"
+msgstr ""
+
+#: settings-ui.c
+msgid "Word prediction"
+msgstr "Suggestions"
+
+#: tools/contacts.c tools/messages.c tools/recents.c
+msgid "Write"
+msgstr "Écrire"
+
+#: tools/messages.c
+msgid "Write something first."
+msgstr "Écrivez d'abord quelque chose."
+
+#: tools/messages.c
+msgid "Write the first one with New."
+msgstr "Écrivez le premier avec Nouveau."
+
+#: tools/messages.c
+msgid "Write to this number"
+msgstr "Écrire à ce numéro"
+
+#: networks.c
+msgid "Wrong password"
+msgstr "Mot de passe ?"
+
+#: lock.c settings-ui.c
+msgid "Wrong PIN"
+msgstr "PIN incorrect"
+
+#: sim.c
+msgid "Wrong PIN."
+msgstr "PIN incorrect."
+
+#: sim.c
+msgid "Wrong PUK."
+msgstr "PUK incorrect."
+
+#: zones.h
+msgid "Yangon"
+msgstr ""
+
+#: tools/hue.c
+msgid "Yellow"
+msgstr "Jaune"
+
+#: when.c
+msgid "Yesterday"
+msgstr "Hier"
+
+#: tools/messages.c
+msgid "You can't reply to this sender."
+msgstr "Impossible de répondre à cet expéditeur."
+
+#: tools/messages.c
+msgid "You: "
+msgstr "Vous : "
+
+#: settings-ui.c
+msgid "Your PIN now"
+msgstr "Votre PIN actuel"
+
+#: zones.h
+msgid "Zurich"
+msgstr ""

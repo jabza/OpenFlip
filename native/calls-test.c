@@ -425,6 +425,7 @@ static void emergency(void)
     struct phone s;
     int64_t now = start(&s);
     CHECK(lock_set("2468"));
+    setting_set(SET_guided, 1);
     os_wake(&s);
     fake_phone_sim(PHONE_SIM_LOCKED);
     now = wait_ms(&s, now, 100);

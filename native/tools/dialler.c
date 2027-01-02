@@ -3,6 +3,7 @@
 #include "big.h"
 #include "calls.h"
 #include "contacts.h"
+#include "lang.h"
 #include "phone/phone.h"
 #include "text.h"
 #include <string.h>
@@ -90,24 +91,24 @@ static void draw(int64_t now)
     search();
     if (!*number) {
         ui_empty(UI_ICON_PHONE, trouble ? trouble->what : "Type a number or a name",
-                 trouble ? "Emergency calls work." : NULL);
+                 trouble ? T("Emergency calls work.") : NULL);
         ui_keys("Back", NULL, NULL);
         return;
     }
     bool emergency = phone_emergency(number);
     draw_number(NUMBER_Y, number);
     ui_text(0, STATE_Y, UI_W, UI_CENTRE, UI_SMALL, UI_MUTED,
-            emergency ? "Emergency number" : !strcmp(number, "*#06#") ? "No IMEI available here" : trouble ? trouble->what : NULL);
+            emergency ? T("Emergency number") : !strcmp(number, "*#06#") ? T("No IMEI available here") : trouble ? T(trouble->what) : NULL);
     if (chosen) {
         struct ui_list list = { .count = found, .selected = chosen - 1 };
         ui_list_draw_in(&list, 2, MATCHES_Y, UI_BOTTOM, row, NULL);
     } else draw_quiet();
-    ui_keys("Back", "Call", chosen ? "Contact" : "Save");
+    ui_keys("Back", "Call", chosen ? "Contact" : "Save|contact");
 }
 
 static bool typing(void) { return true; } // 0 held is +
 
-const struct app phone_app = { .name = "Phone", .open = open, .key = key, .draw = draw, .typing = typing };
+const struct app phone_app = { .name = N_("Phone"), .open = open, .key = key, .draw = draw, .typing = typing };
 
 // --- On a locked phone -------------------------------------------------------
 
@@ -134,9 +135,9 @@ enum app_action emergency_key(enum handset_key k, int64_t now)
 void emergency_draw(void)
 {
     ui_icon((UI_W - 36)/2, 52, UI_L, UI_ICON_PHONE, UI_ALERT);
-    ui_text(0, 102, UI_W, UI_CENTRE, UI_BOLD, UI_INK, "Emergency call");
+    ui_text(0, 102, UI_W, UI_CENTRE, UI_BOLD, UI_INK, T("Emergency call"));
     draw_number(140, urgent);
     ui_para(2*UI_PAD, 180, UI_W - 4*UI_PAD, UI_CENTRE, UI_SMALL, refused ? UI_ALERT : UI_MUTED,
-            refused ? "This isn't an emergency number." : "Type 112, 911 or 999, then press Call.");
+            refused ? T("This isn't an emergency number.") : T("Type 112, 911 or 999, then press Call."));
     ui_keys("Back", *urgent ? "Call" : NULL, *urgent ? "Delete" : NULL);
 }
