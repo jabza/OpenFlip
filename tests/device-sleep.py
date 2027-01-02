@@ -74,10 +74,11 @@ def guest(args, temp):
     libs = find(args.root, "libsystemd.so.0").parent
     flags = ["-std=c11", "-D_FILE_OFFSET_BITS=64", "-Wall", "-Wextra", "-Werror", "-Os", "-isystem", args.root / "usr/include",
              "-I", source, f"-L{libs}", f"-Wl,-rpath-link,{libs}"]
-    daemon = [source / f"{name}.c" for name in "main state battery lights power storage vpn location netlink cli".split()]
+    daemon = [source / f"{name}.c" for name in "main state battery lights power storage vpn location gps nearby load netlink cli".split()]
+    daemon.append(repo / "native/spotify/json.c")
     # Everything in /sys/power is the real kernel's here.
     subprocess.run([args.cc, "-D__real_attr_write=attr_write", "-D__wrap_attr_write=unused_attr_write",
-                    *daemon, repo / "tests/device-stubs.c", *flags, "-Wl,--wrap=ioctl", "-lsystemd",
+                    *daemon, repo / "tests/device-stubs.c", *flags, "-Wl,--wrap=ioctl", "-lsystemd", "-lm",
                     "-o", top / "bin/openflip-device"], check=True)
     subprocess.run([args.cc, source / "client.c", repo / "tests/device-client.c", *flags, "-lsystemd",
                     "-o", top / "bin/device-client"], check=True)

@@ -1,10 +1,11 @@
-# Wi-Fi as a client. openflip-device talks to its control socket.
+# Wi-Fi as a client. openflip-device talks to its control socket, GeoClue over
+# the bus ("-u"): it asks which routers are in reach.
 [Unit]
 Description=Wi-Fi
 Requires=openflip-wcnss.service
 BindsTo=sys-subsystem-net-devices-wlan0.device
 Conflicts=openflip-hotspot.service
-After=openflip-wcnss.service sys-subsystem-net-devices-wlan0.device openflip-hotspot.service systemd-networkd.service
+After=openflip-wcnss.service sys-subsystem-net-devices-wlan0.device openflip-hotspot.service systemd-networkd.service dbus.service
 Wants=systemd-networkd.service systemd-resolved.service systemd-timesyncd.service
 
 [Service]
@@ -16,7 +17,7 @@ RuntimeDirectory=openflip-wpa
 RuntimeDirectoryMode=0700
 # "+": some calibration files belong to users that only Android knows.
 ExecStartPre=+/bin/sh /usr/libexec/openflip/radio.sh wifi-prepare
-ExecStart=/usr/sbin/wpa_supplicant -qq -i wlan0 -D nl80211 -c /var/lib/openflip/wifi/networks.conf
+ExecStart=/usr/sbin/wpa_supplicant -u -qq -i wlan0 -D nl80211 -c /var/lib/openflip/wifi/networks.conf
 # Its messages name networks.
 StandardOutput=null
 StandardError=null

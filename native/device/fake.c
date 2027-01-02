@@ -111,6 +111,7 @@ struct device_client *fake_device_start(void)
     fake_device.battery = 74;
     for (int i = 0; i < DEVICE_RADIOS; ++i) fake_device.radio[i] = i == DEVICE_WIFI || i == DEVICE_BT || i == DEVICE_CELLULAR;
     fake_device.vpn = DEVICE_OFF;
+    fake_device.location_lookup = 1;
     fake_power = 0;
     memset(jobs, 0, sizeof jobs);
     memcpy(networks, around, sizeof around);
@@ -328,5 +329,15 @@ bool device_position(struct device_client *c, struct device_position *out)
     (void)c;
     if (placed) *out = place;
     return placed;
+}
+bool device_location_lookup(struct device_client *c, bool on)
+{
+    fake_device.location_lookup = on;
+    return c && (only.news = true);
+}
+bool device_location_forget(struct device_client *c)
+{
+    placed = false;
+    return c;
 }
 int device_inhibit(struct device_client *c, const char *why) { (void)c, (void)why; return -1; }

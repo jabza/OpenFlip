@@ -41,7 +41,7 @@ USERS = {
     'systemd-timesync': (974, 974, '/', '/bin/false'), 'openflip-phone': (989, 989, '/', '/bin/false'),
     'ofweb': (988, 988, '/run/openflip-web', '/bin/false'), 'ofmedia': (984, 984, '/', '/bin/false'),
     'openflip-find': (985, 985, '/', '/bin/false'), 'openflip-mail': (983, 983, '/', '/bin/false'),
-    'openflip-spotify': (982, 982, '/', '/bin/false'),
+    'openflip-spotify': (982, 982, '/', '/bin/false'), 'geoclue': (981, 981, '/', '/bin/false'),
     'nobody': (65534, 65534, '/', '/bin/false'),
 }
 GROUPS = {
@@ -77,6 +77,8 @@ DROP = (
     f'{UNITS}/*.wants/systemd-storage-*', f'{UNITS}/*.wants/systemd-creds.socket', f'{UNITS}/*.wants/systemd-ask-password.socket',
     f'{UNITS}/*.wants/systemd-mute-console.socket', f'{UNITS}/*.wants/sys-fs-fuse-connections.mount',
     f'{UNITS}/*.wants/dev-hugepages.mount', f'{UNITS}/*.wants/sys-kernel-debug.mount', f'{UNITS}/*.wants/sys-kernel-tracing.mount',
+    # openflip-device starts the radios. Nobody else does by talking to them.
+    'usr/share/dbus-1/system-services/fi.w1.wpa_supplicant1.service', 'usr/share/dbus-1/system-services/org.freedesktop.ModemManager1.service',
     # These write outside /var and /run, which fails on a read-only system.
     *(f'usr/lib/tmpfiles.d/{name}.conf' for name in ('credstore', 'etc', 'home', 'legacy', 'provision', 'root', 'x11',
       '20-systemd-osc-context', '20-systemd-shell-extra', '20-systemd-ssh-generator', 'journal-nocow')),

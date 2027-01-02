@@ -308,7 +308,7 @@ static struct {
     sd_event_source *lost;
 } cell;
 
-const char *radio_modem(void)
+static const char *radio_modem(void)
 {
     return cell.running && cell.path[0] ? cell.path : NULL;
 }
@@ -625,7 +625,7 @@ static bool counter(int64_t *seconds)
     return *seconds > 0;
 }
 
-static bool synchronised(void)
+bool radio_clock_right(void)
 {
     struct timex t = {0};
     return adjtimex(&t) >= 0 && !(t.status & STA_UNSYNC);
@@ -659,7 +659,7 @@ static void network_time(const char *text)
     struct tm t = {0};
     int hours = 0, minutes = 0;
     char sign = '+';
-    if (synchronised()) return;
+    if (radio_clock_right()) return;
     /* 2027-01-31T12:34:56+01:00, local time with its distance from UTC. */
     int n = sscanf(text, "%4d-%2d-%2dT%2d:%2d:%2d%c%2d:%2d", &t.tm_year, &t.tm_mon, &t.tm_mday,
                    &t.tm_hour, &t.tm_min, &t.tm_sec, &sign, &hours, &minutes);
@@ -695,7 +695,7 @@ static void time_start(void)
 {
     char text[32];
     int64_t count;
-    if (!synchronised() && counter(&count) && setting_string(self, "clock_offset", text, sizeof text)) {
+    if (!radio_clock_right() && counter(&count) && setting_string(self, "clock_offset", text, sizeof text)) {
         /* systemd starts no earlier than the last known time. A counter
          * that lost its battery is behind that and says nothing. */
         int64_t when = count + strtoll(text, NULL, 10);

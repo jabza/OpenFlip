@@ -443,14 +443,15 @@ def setUpModule():
     (BUILD / "audio.c").write_text(AUDIO)
     EXE = BUILD / "openflip-device"
     defines = {"CONTROL_DIR": BUILD / "wpa", "NETWORK_DIR": BUILD / "network",
-               "PERSIST_DIR": BUILD / "persist"}
+               "PERSIST_DIR": BUILD / "persist", "LOCATION_DIR": BUILD / "location"}
     sources = [p for p in sorted(SOURCE.glob("*.c")) if p.name not in ("audio.c", "client-stub.c", "fake.c")]
+    sources.append(SOURCE.parent / "spotify/json.c")
     flags = subprocess.run(["pkg-config", "--cflags", "--libs", "libsystemd"], check=True, text=True,
                            capture_output=True).stdout.split()
     subprocess.run(["gcc", "-std=c11", "-Wall", "-Wextra", "-Werror", "-g", "-O1", "-fsanitize=address,undefined",
                     "-fno-sanitize-recover=undefined", "-I", SOURCE, "-DOPENFLIP_TEST_CLOCK",
                     *(f'-D{key}="{value}"' for key, value in defines.items()),
-                    *sources, BUILD / "audio.c", *EXTRA, "-o", EXE, *flags], check=True)
+                    *sources, BUILD / "audio.c", *EXTRA, "-o", EXE, *flags, "-lm"], check=True)
 
 
 class Radios(unittest.TestCase):

@@ -122,7 +122,7 @@ int radio_set(struct device *d, const char *radio, bool on)
 }
 
 const char *radio_network(struct device *d) { return state_get(d, "wifi") == DEVICE_ONLINE ? "wlan0" : NULL; }
-const char *radio_modem(void) { return NULL; }
+bool radio_clock_right(void) { return false; }
 
 static unsigned scans;
 int wifi_start(struct device *d) { state_string(d, "wifi_name", ""); return 0; }

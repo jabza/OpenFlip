@@ -41,7 +41,7 @@ class State(c.Structure):
         ("wifi_name", c.c_char * 33)] + [(name, c.c_int) for name in (
             "wifi_signal card card_free_mb card_mb data_free_mb data_mb "
             "wake_reason battery_empty vpn").split()] + [
-        ("vpn_name", c.c_char * 33), ("location", c.c_int), ("charge_stop", c.c_int)]
+        ("vpn_name", c.c_char * 33)] + [(name, c.c_int) for name in "location charge_stop location_lookup".split()]
 
 
 class Wifi(c.Structure):
@@ -73,9 +73,10 @@ def setUpModule():
     unittest.addModuleCleanup(temp.cleanup)
     BUILD = Path(temp.name)
     EXE = BUILD / "openflip-device"
-    daemon = [SOURCE / f"{name}.c" for name in "main state battery lights power storage vpn location netlink cli".split()]
-    subprocess.run(["gcc", *WARN, *CHECK, f'-DNETWORK_DIR="{BUILD}/network"', *daemon, ROOT / "tests/device-stubs.c",
-                    "-Wl,--wrap=attr_write,--wrap=ioctl", "-lsystemd", "-o", EXE], check=True)
+    daemon = [SOURCE / f"{name}.c" for name in "main state battery lights power storage vpn location gps nearby load netlink cli".split()]
+    subprocess.run(["gcc", *WARN, *CHECK, f'-DNETWORK_DIR="{BUILD}/network"', f'-DLOCATION_DIR="{BUILD}/location"',
+                    *daemon, ROOT / "native/spotify/json.c", ROOT / "tests/device-stubs.c",
+                    "-Wl,--wrap=attr_write,--wrap=ioctl", "-lsystemd", "-lm", "-o", EXE], check=True)
     for name, extra in ("client", ["-lsystemd"]), ("client-stub", []):
         subprocess.run(["gcc", *WARN, *CHECK, SOURCE / f"{name}.c", ROOT / "tests/device-client.c",
                         *extra, "-o", BUILD / name], check=True)

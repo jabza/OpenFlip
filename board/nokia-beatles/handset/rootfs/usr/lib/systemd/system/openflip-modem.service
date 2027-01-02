@@ -1,5 +1,5 @@
-# The modem processor. ModemManager needs it for the mobile network and GPS,
-# and sound needs it, because the sound DSP is part of it. It starts with the
+# The modem processor. ModemManager needs it for the mobile network, and sound
+# and GPS need it, because the sound DSP and the receiver are part of it. It starts with the
 # phone, its transmitter off. openflip.modem=0 on the kernel command line
 # leaves it off for a test boot, and then there is no sound either.
 [Unit]
