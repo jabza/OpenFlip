@@ -67,8 +67,6 @@ static int accounts(void)
     return s.accounts;
 }
 
-// Chats of the other two have a sign at the end. Texts are the phone's own.
-static enum ui_icon net_sign(const struct talk_chat *c) { return c->net == TALK_SMS ? 0 : chat_net_icon(c->net); }
 static bool by_text(void) { return now_open.net == TALK_SMS; }
 
 // Why a text can't leave
@@ -1223,7 +1221,7 @@ static void list_row(int i, struct ui_row *out, void *used)
     }
     when_short(tag, sizeof tag, c.when, wall_clock(os_now()));
     *out = (struct ui_row){ .icon = UI_ICON_NONE, .text = c.name, .detail = line, .tag = tag, .strong = c.unread,
-                            .sign = net_sign(&c) };
+                            .sign = chat_net_icon(c.net) };
 }
 
 static void draw_list(int64_t now)
@@ -1254,7 +1252,7 @@ static void person_row(int i, struct ui_row *out, void *ctx)
         out->mark = UI_MORE;
     } else if (i < group_count) {
         if (!talk_chats(false, to, groups[i], &c)) return;
-        out->sign = net_sign(&c);
+        out->sign = chat_net_icon(c.net);
         out->text = c.name;
         out->detail = c.group ? T("Group") : calls_number(c.number);
     } else if (phone_contacts(to, i - group_count, &person, 1)) {

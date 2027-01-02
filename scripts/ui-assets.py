@@ -21,7 +21,7 @@ ROOT = Path(__file__).resolve().parents[1]
 OUT = ROOT / "native/ui"
 TERMINUS = "d961c1b781627bf417f9b340693d64fc219e0113ad3a3af1a3424c7aa373ef79"
 
-# name: (pixelarticons, lucide, or "si:" and a Simple Icons code point)
+# name: (pixelarticons, lucide, "si:" and a Simple Icons code point, or "=" and letters)
 ICONS = {
     "phone": ("phone", "phone"),
     "call_in": ("=call_in", "phone-incoming"),
@@ -116,6 +116,7 @@ ICONS = {
     "video_off": ("=video_off", "video-off"),
     "on_signal": ("=on_signal", "si:0xf4a7"),
     "on_telegram": ("=on_telegram", "si:0xf5aa"),
+    "on_sms": ("=on_sms", "=SMS"),
 }
 BASE = 0xE000
 # Hand-drawn on the same 12 x 12 cells where the set has no match.
@@ -141,6 +142,8 @@ ON_SIGNAL = ["....####....", "..##....##..", ".#........#.", ".#........#.", "#.
              "#..........#", "#..........#", ".#........#.", ".#........#.", "#.##....##..", "###.####...."]
 ON_TELEGRAM = ["..........##", ".......#####", "....######.#", ".#######..##", "######...##.", "..###...###.",
                "...#..#####.", "...#.#####..", "...###.###..", "...##...##..", "...#....#...", "............"]
+ON_SMS = ["............", "............", "###.#..#.###", "#...####.#..", "#...####.#..", "###.#..#.###",
+          "..#.#..#...#", "..#.#..#...#", "###.#..#.###", "............", "............", "............"]
 # ASCII, Latin-1, Latin Extended-A, punctuation, currency and arrows.
 TEXT = [(0x20, 0x7E), (0xA0, 0x17F), (0x2013, 0x2014), (0x2018, 0x201A), (0x201C, 0x201E), (0x2020, 0x2022),
         (0x2026, 0x2026), (0x20AC, 0x20AC), (0x2190, 0x2193), (0x2212, 0x2212)]
@@ -196,7 +199,7 @@ def pixel_icon(path):
 
 def drawn(name):
     whole = {"bluetooth": BLUETOOTH, "plane": PLANE, "food": FOOD, "train": TRAIN, "bank": BANK, "ticket": TICKET,
-             "video_off": VIDEO_OFF, "on_signal": ON_SIGNAL, "on_telegram": ON_TELEGRAM}
+             "video_off": VIDEO_OFF, "on_signal": ON_SIGNAL, "on_telegram": ON_TELEGRAM, "on_sms": ON_SMS}
     if name in whole:
         return whole[name]
     sign = {"call_in": CALL_IN, "call_missed": CALL_MISSED}[name]
@@ -314,6 +317,42 @@ def plain(path):
     return target
 
 
+def lettered(path, signs):
+    """A font with one glyph for each word, as wide as its square. Letters this small are
+    easier to read a little taller than they were drawn."""
+    from fontTools.fontBuilder import FontBuilder
+    from fontTools.pens.boundsPen import BoundsPen
+    from fontTools.pens.transformPen import TransformPen
+    from fontTools.pens.ttGlyphPen import TTGlyphPen
+    from fontTools.ttLib import TTFont
+    font = TTFont(path)
+    glyphs, names, em, tall = font.getGlyphSet(), font.getBestCmap(), 1024, 1.3
+    drawn = {".notdef": TTGlyphPen(None).glyph()}
+    for code, word in signs.items():
+        bounds, x, parts = BoundsPen(glyphs), 0, []
+        for c in word:
+            parts.append((glyphs[names[ord(c)]], x))
+            x += glyphs[names[ord(c)]].width
+            parts[-1][0].draw(TransformPen(bounds, (1, 0, 0, 1, parts[-1][1], 0)))
+        left, low, right, high = bounds.bounds
+        scale, pen = em / (right - left), TTGlyphPen(None)
+        for glyph, at in parts:
+            glyph.draw(TransformPen(pen, (scale, 0, 0, scale * tall, (at - left) * scale, em / 2 - (low + high) / 2 * scale * tall)))
+        drawn[f"sign{code:x}"] = pen.glyph()
+    made = FontBuilder(em, isTTF=True)
+    made.setupGlyphOrder(list(drawn))
+    made.setupCharacterMap({code: f"sign{code:x}" for code in signs})
+    made.setupGlyf(drawn)
+    made.setupHorizontalMetrics({name: (em, 0) for name in drawn})
+    made.setupHorizontalHeader(ascent=em, descent=0)
+    made.setupOS2(sTypoAscender=em, sTypoDescender=0, usWinAscent=em, usWinDescent=0)
+    made.setupNameTable({"familyName": "Signs"})
+    made.setupPost()
+    target = Path(tempfile.mkdtemp()) / "signs.ttf"
+    made.save(target)
+    return target
+
+
 def main(npm, archive):
     npm = npm / "node_modules"
     if hashlib.sha256(archive.read_bytes()).hexdigest() != TERMINUS:
@@ -341,13 +380,16 @@ def main(npm, archive):
             f"ui_pixel_{size}", glyphs, size, 0, "Pixelarticons 2.4.2, MIT. See LICENSES.md."), newline="\n")
 
     points = json.loads((npm / "lucide-static/font/codepoints.json").read_text())
-    line, brand = [], []
+    line, brand, words = [], [], {}
     for i, (name, (_, smooth)) in enumerate(ICONS.items()):
         if smooth.startswith("si:"):
             brand.append(f"{smooth[3:]}=>{BASE+i:#x}")
+        elif smooth[0] == "=":
+            words[BASE + i] = smooth[1:]
         else:
             line.append(f"{points[smooth]:#x}=>{BASE+i:#x}")
-    icons = [(plain(npm / "lucide-static/font/lucide.ttf"), line), (npm / "simple-icons-font/font/SimpleIcons.ttf", brand)]
+    icons = [(plain(npm / "lucide-static/font/lucide.ttf"), line), (npm / "simple-icons-font/font/SimpleIcons.ttf", brand),
+             (lettered(npm / "@fontsource/inter/files/inter-latin-700-normal.woff2", words), [f"{c:#x}" for c in words])]
     for size in (16, 24, 36):
         convert(npm, f"ui_line_{size}", size, 4, icons)
         # Both sources draw on a square em. Use it as the line box so that

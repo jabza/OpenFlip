@@ -96,5 +96,6 @@ enum ui_icon {
     UI_ICON_VIDEO_OFF,
     UI_ICON_ON_SIGNAL,
     UI_ICON_ON_TELEGRAM,
+    UI_ICON_ON_SMS,
     UI_ICONS
 };

@@ -24,7 +24,7 @@ const char *chat_net(enum talk_net which)
 }
 enum ui_icon chat_net_icon(enum talk_net which)
 {
-    return which == TALK_SIGNAL ? UI_ICON_ON_SIGNAL : which == TALK_TELEGRAM ? UI_ICON_ON_TELEGRAM : UI_ICON_MESSAGES;
+    return which == TALK_SIGNAL ? UI_ICON_ON_SIGNAL : which == TALK_TELEGRAM ? UI_ICON_ON_TELEGRAM : UI_ICON_ON_SMS;
 }
 
 static void ask_number(enum talk_net which)
