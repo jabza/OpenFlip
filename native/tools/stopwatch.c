@@ -25,10 +25,9 @@ static enum app_action key(enum handset_key k, int64_t now)
 static void draw(int64_t now)
 {
     int tenths = (int)((elapsed + (running ? now - started : 0)) / 100), s = tenths / 10;
-    int y = timer_digits(96, s / 3600, s / 60 % 60, s % 60);
     char text[8];
-    snprintf(text, sizeof text, "%c%d s", *T(".|decimal point"), tenths % 10);
-    ui_text(0, y + 12, UI_W, UI_CENTRE, UI_BODY, UI_MUTED, text);
+    snprintf(text, sizeof text, "%c%d", *T(".|decimal point"), tenths % 10);
+    timer_digits(110, s / 3600, s / 60 % 60, s % 60, text);
     ui_keys("Back", running ? "Pause" : elapsed ? "Resume" : "Start", !running && elapsed ? "Reset" : NULL);
 }
 

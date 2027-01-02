@@ -137,7 +137,7 @@ bool calls_key(enum handset_key key, int64_t now)
 
 static const char *who(const struct phone_call *c)
 {
-    return *c->name ? c->name : *c->number ? c->number : T("Private number");
+    return *c->name ? c->name : *c->number ? calls_number(c->number) : T("Private number");
 }
 
 // What is going on with it. Short enough for the line about the other call.
@@ -228,7 +228,7 @@ void calls_draw(bool closed, int64_t now)
         y = big_para(y + 8, UI_INK, who(c));
         // The keys that were sent matter more than the number, once there are any.
         if (!closed && c->state == CALL_ACTIVE && tones.call == c->id) big_para(y + 8, UI_ACCENT, tones.keys);
-        else if (*c->name) ui_text(UI_PAD, y + 8, UI_W - 2*UI_PAD, UI_CENTRE, UI_SMALL, UI_MUTED, c->number);
+        else if (*c->name) ui_text(UI_PAD, y + 8, UI_W - 2*UI_PAD, UI_CENTRE, UI_SMALL, UI_MUTED, calls_number(c->number));
     }
     if (up(c) && now < volume.until) draw_volume(bottom - SIGNS_H - 8);
     else draw_signs(c, bottom - SIGNS_H - 8);
@@ -270,6 +270,17 @@ const struct call_trouble *calls_trouble(void)
     if (s.registration == 3) return &refused;
     // Home and roaming. 9 and 10 are the same on a network that prefers data.
     return s.registration == 1 || s.registration == 5 || s.registration == 9 || s.registration == 10 ? NULL : &nowhere;
+}
+
+const char *calls_number(const char *number)
+{
+    static char out[8][PHONE_NUMBER];
+    static int turn;
+    struct phone_status s;
+    phone_status(&s);
+    turn = (turn + 1) % COUNT(out);
+    phone_spaced(number, s.country < 0 || s.country == 234 || s.country == 235, out[turn]);
+    return out[turn];
 }
 
 static const char *obstacle(const char *number)

@@ -34,10 +34,10 @@ a second phone at hand.
 | 3 | Look at the clock | Time and time zone are right |
 | 4 ⚡ | Call it from the second phone, answer with the Call key | It rings and vibrates, shows the number, and both sides hear each other |
 | 5 ⚡ | In that call: left key, OK, then the End key | Mute works, the voice moves to the loudspeaker and back, and the call ends on both phones |
-| 6 ⚡ | Call again and don't answer | The cover and **Notices** show it, and **Recents** has it in red |
+| 6 ⚡ | Call again and don't answer | The cover and **Notices** show it, and **Phone** lists it as missed |
 | 7 ⚡ | Send it a text of 200 letters with an ä and an emoji | It arrives once, as one message |
 | 8 ⚡ | Answer that text | It arrives, and the phone shows it as sent |
-| 9 ⚡ | Dial the second phone | Ringing tone, voice, and the length of the call in Recents |
+| 9 ⚡ | Dial the second phone | Ringing tone, voice, and the length of the call in Phone |
 | 10 ⚡ | Mobile data on, Wi-Fi off, open a page | It loads |
 | 11 ⚡ | Close the phone for five minutes, then call it | It wakes and rings before the caller's third tone |
 | 12 | Flight mode on | The bars go and no call comes through |

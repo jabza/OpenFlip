@@ -89,8 +89,7 @@ void when_short(char *out, int size, int64_t when, int64_t today)
     int ago = when_days(when, today);
     struct tm t = local(when);
     if (!ago) when_time(out, size, when);
-    else if (ago == 1) snprintf(out, size, "%s", T("Yesterday"));
-    else if (ago > 1 && ago < 7) snprintf(out, size, "%s", when_weekday(t.tm_wday));
+    else if (ago > 0 && ago < 7) snprintf(out, size, "%s", when_weekday(t.tm_wday));
     else date(out, size, when, today, WHEN_SHORT);
 }
 
