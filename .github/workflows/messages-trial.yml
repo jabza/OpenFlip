@@ -1,5 +1,6 @@
 # Only on the branch that brings Messages, and gone before it's merged: builds the phone's
 # system with Messages, without the browser, and looks whether its programs start.
+# The sound and picture part of calls comes from the last run, if nothing in it changed.
 name: Messages trial
 on:
   push:
