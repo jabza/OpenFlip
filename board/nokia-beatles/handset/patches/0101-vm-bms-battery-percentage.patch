@@ -1,0 +1,523 @@
+From: OpenFlip <openflip@localhost>
+Subject: [PATCH] pm8916_bms_vm: a battery percentage from voltage
+
+The PM8909 measures the battery's voltage and nothing else. Turn it into a
+percentage with the voltage table of the board description. The rules are in
+openflip-gauge.h and docs/battery-gauge.md. tests/battery-model.py runs them.
+
+Only readings that passed the reference check of 0001 count. The value while
+the phone slept or was off comes from the open-circuit register, now with the
+same references instead of a fixed 300 uV per count.
+
+The percentage is kept in the PMIC byte that Qualcomm's qpnp-vm-bms.c uses
+for it, in the same format, so a restart continues with the same number.
+
+Set the normal measuring mode at boot as well. A restart in the middle of
+sleep could leave the sleep mode behind and no reading would ever come.
+
+Nothing here touches the charger. The health check's limit is 4.405 V, as everywhere.
+
+Untested on the phone.
+Source: OpenFlip. Licence: GPL-2.0, as the files it changes.
+---
+diff --git a/drivers/power/supply/openflip-gauge.h b/drivers/power/supply/openflip-gauge.h
+new file mode 100644
+--- /dev/null
++++ b/drivers/power/supply/openflip-gauge.h
+@@ -0,0 +1,168 @@
++/* SPDX-License-Identifier: GPL-2.0-only */
++/*
++ * Battery percentage from voltage alone. The PM8909 cannot measure current.
++ * No registers and no kernel calls here: tests/battery-model.py runs this
++ * file on a PC. It only reads. It never decides anything about charging.
++ *
++ * The cell's voltage sags while the phone draws current and rises while it
++ * charges, so one reading can be far off. Three things keep the number calm:
++ * the highest of the last few readings counts, the percentage moves no
++ * faster than current can really flow, and it only falls on battery power
++ * and only rises on the charger.
++ */
++#ifndef OPENFLIP_GAUGE_H
++#define OPENFLIP_GAUGE_H
++
++enum openflip_gauge_power { OF_GAUGE_DRAIN, OF_GAUGE_CHARGE, OF_GAUGE_FULL };
++
++enum {
++	OF_GAUGE_WINDOW = 4,
++	/* A TA-1168 that was awake read 4.0655 V right after an open-circuit
++	 * 4.1345 V (tests/fixtures/ta-1168-vadc-5a8220e5.txt). Use a little less. */
++	OF_GAUGE_SAG_UV = 60000,
++	/* No correction at the charger's own limit, where current tapers off. */
++	OF_GAUGE_CV_UV = 4375000,
++	/* One percent of 1500 mAh is 15 mAh: 540 mA in 100 s. Charging is the
++	 * same 540 mA at most, but the phone itself lives on a part of it. */
++	OF_GAUGE_FALL_MS = 100000,
++	OF_GAUGE_RISE_MS = 120000,
++};
++
++struct openflip_gauge {
++	int percent;			/* -1: not known yet */
++	int seeded;			/* percent is from boot and was not checked yet */
++	int uv[OF_GAUGE_WINDOW];
++	unsigned int count;
++	unsigned int low;		/* readings in a row at or below empty */
++	enum openflip_gauge_power power;
++	unsigned long long last_ms;	/* time of the last reading */
++	unsigned int wait_ms;		/* awake time since the last step */
++	unsigned int slept_ms;		/* sleep not accounted for yet */
++};
++
++/* Open-circuit microvolts to percent, from the battery's own table. */
++static int openflip_gauge_percent(const void *battery, int uv);
++
++/* What the cell would read at rest. Never used to report a voltage. */
++static inline int openflip_gauge_rest(int uv, int empty_uv, enum openflip_gauge_power power)
++{
++	int span;
++
++	if (power == OF_GAUGE_CHARGE) {
++		span = OF_GAUGE_CV_UV - uv;
++		span = span < 0 ? 0 : span > 200000 ? 200000 : span;
++		return uv - OF_GAUGE_SAG_UV / 1000 * (span / 200);
++	}
++	/* Nothing is added at the empty mark. Be early there, not late. */
++	span = uv - empty_uv;
++	span = span < 0 ? 0 : span > 300000 ? 300000 : span;
++	return uv + OF_GAUGE_SAG_UV / 1000 * (span / 300);
++}
++
++/* ocv and stored are percentages, or negative when not known. The PMIC
++ * measures ocv while the phone is off. A warm restart never was off. */
++static inline void openflip_gauge_boot(struct openflip_gauge *g, int ocv, int stored,
++				       int warm, unsigned long long now_ms)
++{
++	int gap = ocv - stored;
++
++	*g = (struct openflip_gauge) { .percent = ocv, .last_ms = now_ms };
++	if (stored >= 0 && stored <= 100 &&
++	    (warm || ocv < 0 || (gap >= -5 && gap <= 5)))
++		g->percent = stored;
++	g->seeded = g->percent >= 0;
++}
++
++/* Call after sleep, before the next reading. */
++static inline void openflip_gauge_slept(struct openflip_gauge *g, unsigned long long now_ms)
++{
++	g->slept_ms += now_ms - g->last_ms;
++	g->last_ms = now_ms;
++	g->count = 0;
++}
++
++/* One good reading. rested: the PMIC took it at rest, during sleep. */
++static inline void openflip_gauge_sample(struct openflip_gauge *g, const void *battery,
++					 int uv, int empty_uv, enum openflip_gauge_power power,
++					 int rested, unsigned long long now_ms)
++{
++	unsigned int period, steps;
++	int i, best, bound, target, gap;
++
++	g->wait_ms += now_ms - g->last_ms;
++	g->last_ms = now_ms;
++	if (power != g->power) {
++		g->power = power;
++		g->count = 0;
++		g->wait_ms = 0;
++	}
++	g->uv[g->count++ % OF_GAUGE_WINDOW] = uv;
++	best = uv;
++	for (i = 0; i < OF_GAUGE_WINDOW && i < (int)g->count; i++)
++		if (g->uv[i] > best)
++			best = g->uv[i];
++
++	/* A loaded cell holds at least what it reads, a charging one at most. */
++	bound = openflip_gauge_percent(battery, best);
++	target = rested ? bound :
++		 openflip_gauge_percent(battery, openflip_gauge_rest(best, empty_uv, power));
++	if (bound < 0 || target < 0)
++		return;
++	if (power != OF_GAUGE_CHARGE && target < 1)
++		target = 1;
++	if (power == OF_GAUGE_CHARGE && target > 99)
++		target = 99;
++
++	if (g->percent < 0)
++		g->percent = target;
++	else if (g->seeded && !rested && power == OF_GAUGE_CHARGE && bound < g->percent)
++		g->percent = bound;
++	else if (g->seeded && !rested && power != OF_GAUGE_CHARGE && bound > g->percent)
++		g->percent = bound;
++	g->seeded = g->seeded && rested;
++
++	/* Believe "full" only while the cell agrees: it feeds the phone even
++	 * with the cable in, and the charger may not start again. */
++	if (power == OF_GAUGE_FULL && bound >= 80) {
++		g->percent = 100;
++		g->wait_ms = 0;
++		g->slept_ms = 0;
++		return;
++	}
++
++	gap = target - g->percent;
++	if (power == OF_GAUGE_CHARGE) {
++		period = best > OF_GAUGE_CV_UV - 25000 ? 2 * OF_GAUGE_RISE_MS : OF_GAUGE_RISE_MS;
++		if (gap < 0)
++			gap = bound < g->percent ? bound - g->percent : 0;
++	} else {
++		/* An old cell, a wrong start or the steep end: twice as fast. */
++		period = gap <= -10 || target <= 5 ? OF_GAUGE_FALL_MS / 2 : OF_GAUGE_FALL_MS;
++		if (gap > 0)
++			gap = 0;
++	}
++	/* Keep the remainder of a step, but never save up steps while awake. */
++	steps = g->wait_ms >= period;
++	if (steps)
++		g->wait_ms = gap ? (g->wait_ms - period) % period : period;
++	steps += g->slept_ms / period;
++	g->slept_ms = 0;
++	if (gap && steps) {
++		if (steps > 100)
++			steps = 100;
++		if (gap > (int)steps)
++			gap = steps;
++		if (gap < -(int)steps)
++			gap = -(int)steps;
++		g->percent += gap;
++	}
++
++	/* Empty is a voltage, not a guess. It takes two readings in a row, or
++	 * one at rest when the cell was nearly empty before. */
++	if (power == OF_GAUGE_CHARGE || uv > empty_uv)
++		g->low = 0;
++	else if (++g->low > 1 || (rested && g->percent <= 5))
++		g->percent = 0;
++}
++
++#endif
+diff --git a/drivers/power/supply/pm8916_bms_vm.c b/drivers/power/supply/pm8916_bms_vm.c
+--- a/drivers/power/supply/pm8916_bms_vm.c
++++ b/drivers/power/supply/pm8916_bms_vm.c
+@@ -38,6 +38,13 @@
+ #define PM8916_BMS_VM_S3_S7_OCV_DATA0 0x6A
+ #define PM8916_BMS_VM_BMS_FIFO_REG_0_LSB 0xC0
+ 
++/* The PMIC keeps this byte while the phone is off. Same format as Qualcomm's driver. */
++#define PM8916_BMS_VM_SOC_STORAGE 0xB0
++#define PM8916_BMS_VM_SOC_STORAGE_MASK 0xFE
++
++/* In the power-on block of the same PMIC. Nonzero: it restarted without going off. */
++#define PM8916_PON_WARM_RESET_REASON1 0x80A
++
+ /* Using only 1 fifo is broken in hardware */
+ #define PM8916_BMS_VM_FIFO_COUNT 2 /* 2 .. 8 */
+ 
+@@ -45,9 +52,14 @@
+ #define PM8916_BMS_VM_S2_SAMPLE_INTERVAL 10
+ 
+ #include "openflip-bms.h"
++#include "openflip-gauge.h"
+ 
+ struct pm8916_bms_vm_battery {
+ 	struct openflip_bms diag;
++	struct mutex gauge_lock;
++	struct openflip_gauge gauge;
++	struct work_struct ocv_work;
++	u16 ocv_raw;
+ 	struct device *dev;
+ 	struct power_supply *battery;
+ 	struct power_supply_battery_info *info;
+@@ -60,16 +72,140 @@ struct pm8916_bms_vm_battery {
+ 
+ #include "openflip-bms.inc"
+ 
++static int openflip_gauge_percent(const void *battery, int uv)
++{
++	return power_supply_batinfo_ocv2cap((struct power_supply_battery_info *)battery, uv, 25);
++}
++
++/* The charger knows whether current flows. Without it, assume the battery drains. */
++static int pm8916_bms_vm_charger_status(struct power_supply *psy)
++{
++	union power_supply_propval val = { .intval = POWER_SUPPLY_STATUS_UNKNOWN };
++
++	if (power_supply_get_property_from_supplier(psy, POWER_SUPPLY_PROP_STATUS, &val))
++		return POWER_SUPPLY_STATUS_UNKNOWN;
++	return val.intval;
++}
++
++/* Open-circuit code to microvolts with the references of this moment, or 0. */
++static int pm8916_bms_vm_ocv(struct pm8916_bms_vm_battery *bat, u16 raw)
++{
++	struct openflip_bms_sample s = { .raw = raw };
++	struct iio_channel *ch;
++	int uv = 0;
++
++	if (!bat->diag.dev || !raw)
++		return 0;
++	ch = iio_channel_get_all(bat->dev);
++	if (IS_ERR(ch))
++		return 0;
++	if (iio_read_channel_raw(ch, &s.lo) >= 0 &&
++	    iio_read_channel_raw(ch + 1, &s.vb) >= 0 &&
++	    iio_read_channel_raw(ch + 2, &s.hi) >= 0 && openflip_bms_convert(&s) &&
++	    s.estimate_uv >= bat->info->voltage_min_design_uv - 400000 &&
++	    s.estimate_uv <= bat->info->voltage_max_design_uv)
++		uv = s.estimate_uv;
++	iio_channel_release_all(ch);
++	return uv;
++}
++
++/*
++ * voltage_now drops a reading when the ADC disagrees by more than 25 mV. That
++ * happens whenever the load changes, because the ADC measures once and the
++ * gauge averages. The percentage must not stop while the phone is busy, so it
++ * allows more. It needs the ADC's word at every voltage, since a low reading
++ * ends in a power-off.
++ */
++static int pm8916_bms_vm_gauge_reading(struct pm8916_bms_vm_battery *bat)
++{
++	struct openflip_bms_sample s;
++
++	mutex_lock(&bat->diag.lock);
++	s = bat->diag.sample;
++	mutex_unlock(&bat->diag.lock);
++	if (s.source != OF_BMS_FIFO || s.width_us > OF_BMS_CAPTURE_US ||
++	    abs(s.lo - 30976) > 320 || abs(s.hi - 37376) > 320 ||
++	    abs(s.estimate_uv - s.vadc_uv) > 150000 ||
++	    s.estimate_uv < 3000000 || s.estimate_uv > 4500000)
++		return 0;
++	return s.estimate_uv;
++}
++
++static void pm8916_bms_vm_gauge(struct pm8916_bms_vm_battery *bat, int uv, bool rested)
++{
++	enum openflip_gauge_power power = OF_GAUGE_DRAIN;
++	int status = pm8916_bms_vm_charger_status(bat->battery);
++	int before;
++
++	if (status == POWER_SUPPLY_STATUS_CHARGING)
++		power = OF_GAUGE_CHARGE;
++	else if (status == POWER_SUPPLY_STATUS_FULL)
++		power = OF_GAUGE_FULL;
++	/* The cell is not at rest while it charges. */
++	if (rested && power != OF_GAUGE_DRAIN)
++		return;
++
++	mutex_lock(&bat->gauge_lock);
++	before = bat->gauge.percent;
++	openflip_gauge_sample(&bat->gauge, bat->info, uv, bat->info->voltage_min_design_uv,
++			      power, rested, ktime_to_ms(ktime_get_boottime()));
++	if (bat->gauge.percent != before)	/* only for continuity after a restart */
++		regmap_update_bits(bat->regmap, bat->reg + PM8916_BMS_VM_SOC_STORAGE,
++				   PM8916_BMS_VM_SOC_STORAGE_MASK,
++				   (bat->gauge.percent + 1) << 1);
++	mutex_unlock(&bat->gauge_lock);
++}
++
++static void pm8916_bms_vm_gauge_boot(struct pm8916_bms_vm_battery *bat, u16 raw)
++{
++	unsigned int stored = 0, warm = 0;
++	int uv, ocv;
++
++	/* Without the ADC no reading follows, so show no percentage at all. */
++	if (!bat->diag.dev)
++		return;
++	uv = pm8916_bms_vm_ocv(bat, raw);
++	ocv = uv ? openflip_gauge_percent(bat->info, uv) : -1;
++	regmap_read(bat->regmap, bat->reg + PM8916_BMS_VM_SOC_STORAGE, &stored);
++	regmap_read(bat->regmap, PM8916_PON_WARM_RESET_REASON1, &warm);
++	mutex_lock(&bat->gauge_lock);
++	/* 0x00 and 0xff both mean that nothing was stored. */
++	openflip_gauge_boot(&bat->gauge, ocv, (int)(stored >> 1) - 1, warm,
++			    ktime_to_ms(ktime_get_boottime()));
++	mutex_unlock(&bat->gauge_lock);
++	dev_info(bat->dev, "gauge: open-circuit %d uV (%d %%), stored 0x%02x, warm 0x%02x: %d %%\n",
++		 uv, ocv, stored, warm, bat->gauge.percent);
++}
++
++/* A number that no reading confirmed for ten minutes is no longer known. */
++static int pm8916_bms_vm_percent(struct pm8916_bms_vm_battery *bat)
++{
++	int percent;
++
++	mutex_lock(&bat->gauge_lock);
++	percent = bat->gauge.percent;
++	if (ktime_to_ms(ktime_get_boottime()) - bat->gauge.last_ms > 600000)
++		percent = -1;
++	mutex_unlock(&bat->gauge_lock);
++	return percent;
++}
++
+ static int pm8916_bms_vm_battery_get_property(struct power_supply *psy,
+ 					      enum power_supply_property psp,
+ 					      union power_supply_propval *val)
+ {
+ 	struct pm8916_bms_vm_battery *bat = power_supply_get_drvdata(psy);
+ 	struct power_supply_battery_info *info = bat->info;
+-	int supplied, voltage;
++	int supplied, voltage, percent = pm8916_bms_vm_percent(bat);
+ 
+ 	switch (psp) {
+ 	case POWER_SUPPLY_PROP_STATUS:
++		val->intval = pm8916_bms_vm_charger_status(psy);
++		/* The charger finished long ago and the phone drained the cell since. */
++		if (val->intval == POWER_SUPPLY_STATUS_FULL && percent >= 0 && percent < 99)
++			val->intval = POWER_SUPPLY_STATUS_NOT_CHARGING;
++		if (val->intval != POWER_SUPPLY_STATUS_UNKNOWN)
++			return 0;
+ 		supplied = power_supply_am_i_supplied(psy);
+ 
+ 		if (supplied < 0 && supplied != -ENODEV)
+@@ -92,6 +228,25 @@ static int pm8916_bms_vm_battery_get_property(struct power_supply *psy,
+ 			val->intval = POWER_SUPPLY_HEALTH_GOOD;
+ 		return 0;
+ 
++	case POWER_SUPPLY_PROP_CAPACITY:
++		if (percent < 0)
++			return -ENODATA;
++		val->intval = percent;
++		return 0;
++
++	case POWER_SUPPLY_PROP_CAPACITY_LEVEL:
++		if (percent < 0)
++			val->intval = POWER_SUPPLY_CAPACITY_LEVEL_UNKNOWN;
++		else if (!percent)
++			val->intval = POWER_SUPPLY_CAPACITY_LEVEL_CRITICAL;
++		else if (percent <= 15)
++			val->intval = POWER_SUPPLY_CAPACITY_LEVEL_LOW;
++		else if (percent == 100)
++			val->intval = POWER_SUPPLY_CAPACITY_LEVEL_FULL;
++		else
++			val->intval = POWER_SUPPLY_CAPACITY_LEVEL_NORMAL;
++		return 0;
++
+ 	case POWER_SUPPLY_PROP_VOLTAGE_NOW:
+ 		val->intval = openflip_bms_now(bat);
+ 		if (!val->intval)
+@@ -116,6 +271,8 @@ static int pm8916_bms_vm_battery_get_property(struct power_supply *psy,
+ 
+ static enum power_supply_property pm8916_bms_vm_battery_properties[] = {
+ 	POWER_SUPPLY_PROP_STATUS,
++	POWER_SUPPLY_PROP_CAPACITY,
++	POWER_SUPPLY_PROP_CAPACITY_LEVEL,
+ 	POWER_SUPPLY_PROP_VOLTAGE_NOW,
+ 	POWER_SUPPLY_PROP_VOLTAGE_OCV,
+ 	POWER_SUPPLY_PROP_HEALTH,
+@@ -125,7 +282,7 @@ static irqreturn_t pm8916_bms_vm_fifo_update_done_irq(int irq, void *data)
+ {
+ 	struct pm8916_bms_vm_battery *bat = data;
+ 	u16 vbat_data[PM8916_BMS_VM_FIFO_COUNT];
+-	int ret;
++	int ret, uv;
+ 
+ 	ret = regmap_bulk_read(bat->regmap, bat->reg + PM8916_BMS_VM_BMS_FIFO_REG_0_LSB,
+ 			       &vbat_data, PM8916_BMS_VM_FIFO_COUNT * 2);
+@@ -142,22 +299,47 @@ static irqreturn_t pm8916_bms_vm_fifo_update_done_irq(int irq, void *data)
+ 	 * Just use the last measured value for now to report the current
+ 	 * battery voltage.
+ 	 */
+-	if (bat->diag.dev)
++	if (bat->diag.dev) {
+ 		openflip_bms_refresh(&bat->diag, vbat_data[PM8916_BMS_VM_FIFO_COUNT - 1]);
+-	else
++		uv = pm8916_bms_vm_gauge_reading(bat);
++		if (uv)
++			pm8916_bms_vm_gauge(bat, uv, false);
++	} else {
+ 		WRITE_ONCE(bat->vbat_now, vbat_data[PM8916_BMS_VM_FIFO_COUNT - 1] * 300);
++	}
+ 
+ 	power_supply_changed(bat->battery);
+ 
+ 	return IRQ_HANDLED;
+ }
+ 
++/* The ADC takes up to 65 ms, so this must not hold up the resume itself. */
++static void pm8916_bms_vm_ocv_work(struct work_struct *work)
++{
++	struct pm8916_bms_vm_battery *bat = container_of(work, struct pm8916_bms_vm_battery,
++							 ocv_work);
++	int uv = pm8916_bms_vm_ocv(bat, bat->ocv_raw);
++
++	if (!uv)
++		return;
++	bat->last_ocv = uv;
++	pm8916_bms_vm_gauge(bat, uv, true);
++	power_supply_changed(bat->battery);
++}
++
++/* Cable, charge phase or end of charge: tell userspace about the battery too. */
++static void pm8916_bms_vm_external_power_changed(struct power_supply *psy)
++{
++	power_supply_changed(psy);
++}
++
+ static const struct power_supply_desc pm8916_bms_vm_battery_psy_desc = {
+ 	.name = "pm8916-bms-vm",
+ 	.type = POWER_SUPPLY_TYPE_BATTERY,
+ 	.properties = pm8916_bms_vm_battery_properties,
+ 	.num_properties = ARRAY_SIZE(pm8916_bms_vm_battery_properties),
+ 	.get_property = pm8916_bms_vm_battery_get_property,
++	.external_power_changed = pm8916_bms_vm_external_power_changed,
+ };
+ 
+ static int pm8916_bms_vm_battery_probe(struct platform_device *pdev)
+@@ -173,6 +355,11 @@ static int pm8916_bms_vm_battery_probe(struct platform_device *pdev)
+ 		return -ENOMEM;
+ 
+ 	bat->dev = dev;
++	bat->gauge.percent = -1;
++	INIT_WORK(&bat->ocv_work, pm8916_bms_vm_ocv_work);
++	ret = devm_mutex_init(dev, &bat->gauge_lock);
++	if (ret)
++		return ret;
+ 
+ 	bat->regmap = dev_get_regmap(pdev->dev.parent, NULL);
+ 	if (!bat->regmap)
+@@ -215,6 +402,15 @@ static int pm8916_bms_vm_battery_probe(struct platform_device *pdev)
+ 	bat->last_ocv = tmp * 300;
+ 	bat->vbat_now = bat->last_ocv;
+ 
++	/* A restart in the middle of sleep leaves the sleep mode of suspend behind. */
++	ret = regmap_write(bat->regmap, bat->reg + PM8916_SEC_ACCESS, PM8916_SEC_MAGIC);
++	if (ret)
++		goto comm_error;
++	ret = regmap_write(bat->regmap, bat->reg + PM8916_BMS_VM_MODE_CTL,
++			   PM8916_BMS_VM_MODE_NORMAL);
++	if (ret)
++		goto comm_error;
++
+ 	openflip_bms_init(bat, &psy_cfg, tmp);
+ 	psy_cfg.drv_data = bat;
+ 	psy_cfg.fwnode = dev_fwnode(dev);
+@@ -227,6 +423,8 @@ static int pm8916_bms_vm_battery_probe(struct platform_device *pdev)
+ 	if (ret)
+ 		return dev_err_probe(dev, ret, "Unable to get battery info\n");
+ 
++	pm8916_bms_vm_gauge_boot(bat, tmp);
++
+ 	irq = platform_get_irq_byname(pdev, "fifo");
+ 	if (irq < 0)
+ 		return irq;
+@@ -249,6 +447,7 @@ static int pm8916_bms_vm_battery_suspend(struct platform_device *pdev, pm_messag
+ 	struct pm8916_bms_vm_battery *bat = platform_get_drvdata(pdev);
+ 	int ret;
+ 
++	flush_work(&bat->ocv_work);
+ 	openflip_bms_invalidate(&bat->diag);
+ 
+ 	/*
+@@ -282,9 +481,14 @@ static int pm8916_bms_vm_battery_resume(struct platform_device *pdev)
+ 	ret = regmap_bulk_read(bat->regmap,
+ 			       bat->reg + PM8916_BMS_VM_S3_S7_OCV_DATA0, &tmp, 2);
+ 	openflip_bms_invalidate(&bat->diag);
++	mutex_lock(&bat->gauge_lock);
++	openflip_gauge_slept(&bat->gauge, ktime_to_ms(ktime_get_boottime()));
++	mutex_unlock(&bat->gauge_lock);
+ 	if (!ret) {
+ 		bat->last_ocv_time = ktime_get_seconds();
+ 		bat->last_ocv = tmp * 300;
++		bat->ocv_raw = tmp;
++		schedule_work(&bat->ocv_work);
+ 	} else {
+ 		bat->last_ocv_time = -181;
+ 	}

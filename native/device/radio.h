@@ -1,0 +1,17 @@
+#pragma once
+/* Shared only by radio.c, wifi.c, bluetooth.c, vpn.c and location.c. */
+#include "client.h"
+#include "module.h"
+
+/* radio.c starts and stops units. It tells the module what became of its
+ * unit: DEVICE_STARTING, DEVICE_ON (running), DEVICE_FAILED or DEVICE_OFF.
+ * From DEVICE_ON the module publishes its own state. */
+void wifi_unit(struct device *, int link);
+void hotspot_unit(struct device *, int link);
+void bluetooth_unit(struct device *, int link);
+
+/* The password never enters the state. */
+int hotspot_read(struct device *, char name[33], char password[64]);
+
+const char *radio_network(struct device *); /* the interface to the internet, NULL without one */
+const char *radio_modem(void);              /* ModemManager's object, NULL without one */

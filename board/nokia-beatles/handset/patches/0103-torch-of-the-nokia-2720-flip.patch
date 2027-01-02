@@ -1,0 +1,176 @@
+From: OpenFlip <openflip@localhost>
+Subject: [PATCH] leds: torch of the Nokia 2720 Flip
+
+The rear LED's driver chip needs a 150 kHz clock on its enable pin. A steady
+level is its flash mode with full current. pwm-leds on top of a clock would
+offer exactly that as full brightness, so this is a small driver of its own
+that knows on and off.
+
+The clock controller had only 100 and 200 MHz for this pin. The general
+purpose operations work out any rate, as in gcc-sdm845.c, always with half
+the time high.
+
+The pin, rate and ratio are hardware facts from Bananarchy's
+src/leds-msm8905-torch at 8b7d5d1f86a6fc4574086c0bca4f22b355dee8a5
+(https://code.luxferre.top/luxferre/bananarchy). No code is taken from it.
+
+Untested on the phone.
+Source: OpenFlip. Licence: GPL-2.0, as the files it changes.
+---
+diff --git a/drivers/clk/qcom/gcc-msm8909.c b/drivers/clk/qcom/gcc-msm8909.c
+--- a/drivers/clk/qcom/gcc-msm8909.c
++++ b/drivers/clk/qcom/gcc-msm8909.c
+@@ -526,7 +526,7 @@ static struct clk_rcg2 camss_gp1_clk_src = {
+ 		.name = "camss_gp1_clk_src",
+ 		.parent_data = gcc_xo_gpll0_data,
+ 		.num_parents = ARRAY_SIZE(gcc_xo_gpll0_data),
+-		.ops = &clk_rcg2_ops,
++		.ops = &clk_rcg2_gp_ops,
+ 	}
+ };
+ 
+diff --git a/drivers/leds/Kconfig b/drivers/leds/Kconfig
+--- a/drivers/leds/Kconfig
++++ b/drivers/leds/Kconfig
+@@ -390,6 +390,12 @@ config LEDS_PCA9532_GPIO
+ 	  To use a pin as gpio pca9532_type in pca9532_platform data needs to
+ 	  set to PCA9532_TYPE_GPIO.
+ 
++config LEDS_OPENFLIP_TORCH
++	tristate "Torch of the Nokia 2720 Flip (TA-1168)"
++	depends on LEDS_CLASS && OF && COMMON_CLK && PINCTRL
++	help
++	  The rear LED behind a SY7807, clocked by the MSM8909. On and off only.
++
+ config LEDS_GPIO
+ 	tristate "LED Support for GPIO connected LEDs"
+ 	depends on LEDS_CLASS
+diff --git a/drivers/leds/Makefile b/drivers/leds/Makefile
+--- a/drivers/leds/Makefile
++++ b/drivers/leds/Makefile
+@@ -30,6 +30,7 @@ obj-$(CONFIG_LEDS_CPCAP)		+= leds-cpcap.o
+ obj-$(CONFIG_LEDS_CROS_EC)		+= leds-cros_ec.o
+ obj-$(CONFIG_LEDS_DA903X)		+= leds-da903x.o
+ obj-$(CONFIG_LEDS_DA9052)		+= leds-da9052.o
++obj-$(CONFIG_LEDS_OPENFLIP_TORCH)	+= leds-openflip-torch.o
+ obj-$(CONFIG_LEDS_GPIO)			+= leds-gpio.o
+ obj-$(CONFIG_LEDS_GPIO_REGISTER)	+= leds-gpio-register.o
+ obj-$(CONFIG_LEDS_HP6XX)		+= leds-hp6xx.o
+diff --git a/drivers/leds/leds-openflip-torch.c b/drivers/leds/leds-openflip-torch.c
+new file mode 100644
+--- /dev/null
++++ b/drivers/leds/leds-openflip-torch.c
+@@ -0,0 +1,113 @@
++// SPDX-License-Identifier: GPL-2.0-only
++/*
++ * Rear LED of the Nokia 2720 Flip (TA-1168) as a torch.
++ *
++ * A SY7807 drives the LED. A steady high level on its enable pin means camera
++ * flash: full current, cut off by the chip's own timer. 150 kHz on that pin,
++ * high half of the time, means torch. More than half must never be possible,
++ * so this driver knows only on and off. The numbers come from the hardware
++ * notes in Bananarchy's leds-msm8905-torch.c (GPL-2.0), the code does not.
++ */
++
++#include <linux/clk.h>
++#include <linux/leds.h>
++#include <linux/mod_devicetable.h>
++#include <linux/module.h>
++#include <linux/pinctrl/consumer.h>
++#include <linux/platform_device.h>
++#include <linux/property.h>
++
++#define TORCH_HZ 150000
++
++struct openflip_torch {
++	struct led_classdev led;
++	struct clk *clk;
++	struct pinctrl *pins;
++	struct pinctrl_state *off, *on;
++	bool lit;
++};
++
++static int openflip_torch_set(struct led_classdev *led, enum led_brightness value)
++{
++	struct openflip_torch *torch = container_of(led, struct openflip_torch, led);
++	int ret;
++
++	if (!!value == torch->lit)
++		return 0;
++	if (value) {
++		ret = clk_prepare_enable(torch->clk);
++		if (ret)
++			return ret;
++		ret = pinctrl_select_state(torch->pins, torch->on);
++		if (ret) {
++			pinctrl_select_state(torch->pins, torch->off);
++			clk_disable_unprepare(torch->clk);
++			return ret;
++		}
++	} else {
++		/* The pin goes low first. A stopped clock may rest high. */
++		ret = pinctrl_select_state(torch->pins, torch->off);
++		if (ret)
++			return ret;
++		clk_disable_unprepare(torch->clk);
++	}
++	torch->lit = value;
++	return 0;
++}
++
++static int openflip_torch_probe(struct platform_device *pdev)
++{
++	struct device *dev = &pdev->dev;
++	struct led_init_data init = { .fwnode = dev_fwnode(dev) };
++	struct openflip_torch *torch;
++	unsigned long hz;
++	int ret;
++
++	torch = devm_kzalloc(dev, sizeof(*torch), GFP_KERNEL);
++	if (!torch)
++		return -ENOMEM;
++
++	/* The driver core has already selected "default": pin low, LED dark. */
++	torch->pins = devm_pinctrl_get(dev);
++	if (IS_ERR(torch->pins))
++		return dev_err_probe(dev, PTR_ERR(torch->pins), "no pins\n");
++	torch->off = pinctrl_lookup_state(torch->pins, PINCTRL_STATE_DEFAULT);
++	if (IS_ERR(torch->off))
++		return PTR_ERR(torch->off);
++	torch->on = pinctrl_lookup_state(torch->pins, "on");
++	if (IS_ERR(torch->on))
++		return PTR_ERR(torch->on);
++
++	torch->clk = devm_clk_get(dev, NULL);
++	if (IS_ERR(torch->clk))
++		return dev_err_probe(dev, PTR_ERR(torch->clk), "no clock\n");
++	ret = clk_set_rate(torch->clk, TORCH_HZ);
++	if (ret)
++		return dev_err_probe(dev, ret, "cannot set the clock\n");
++	hz = clk_get_rate(torch->clk);
++	if (hz < TORCH_HZ - TORCH_HZ / 20 || hz > TORCH_HZ + TORCH_HZ / 20)
++		return dev_err_probe(dev, -EINVAL, "%lu Hz instead of %d\n", hz, TORCH_HZ);
++
++	torch->led.max_brightness = 1;
++	torch->led.brightness_set_blocking = openflip_torch_set;
++	torch->led.flags = LED_CORE_SUSPENDRESUME;
++	return devm_led_classdev_register_ext(dev, &torch->led, &init);
++}
++
++static const struct of_device_id openflip_torch_of_match[] = {
++	{ .compatible = "openflip,sy7807-torch" },
++	{ }
++};
++MODULE_DEVICE_TABLE(of, openflip_torch_of_match);
++
++static struct platform_driver openflip_torch_driver = {
++	.probe = openflip_torch_probe,
++	.driver = {
++		.name = "openflip-torch",
++		.of_match_table = openflip_torch_of_match,
++	},
++};
++module_platform_driver(openflip_torch_driver);
++
++MODULE_DESCRIPTION("Nokia 2720 Flip torch");
++MODULE_LICENSE("GPL");

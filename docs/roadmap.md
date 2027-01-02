@@ -18,7 +18,7 @@ Use revision `b983661` as the Matrix visual baseline for 1.0.0. The [handset tes
 
 **Storage checkpoint.** The [RAM tests](handset-boot.md#storage-tests) matched the internal eMMC capacity and all 33 partitions through sysfs. The phone returned to the diagnostic loader after the session. A separate run mounted a read-only SquashFS `/usr` from RAM. QEMU booted a complete read-only development root.
 
-**Next milestone.** Qualify the production display path, modem and audio on 6.18. Keep on-device testing in RAM before release. Measure the [A/B slot budgets](updates.md#slot-budgets) with complete images and test an untimed candidate on disposable media. Demonstrate restoration, automatic startup and rollback before relying on persistent storage. Then test charging, wake, network registration and a real two-way call with WebKit stopped.
+**Next milestone.** Qualify the production display path, modem and audio on 6.18. Keep on-device testing in RAM before release. Measure the [A/B slot budgets](slot-store.md#slot-budgets) with complete images and test an untimed candidate on disposable media. Demonstrate restoration, automatic startup and rollback before relying on persistent storage. Then test charging, wake, network registration and a real two-way call with WebKit stopped.
 
 ## What must work
 
@@ -29,7 +29,7 @@ Use revision `b983661` as the Matrix visual baseline for 1.0.0. The [handset tes
 | 3. Keep the phone reachable | Verify charging, battery reporting, keypad, lid, both panels, SIM registration, LTE data, Wi-Fi and two-way audio. Test native dialling, contacts, SMS, alarms, recents and notifications with WPE stopped. Verify the actual carrier's voice path including LTE-only operation where claimed. |
 | 4. Finish Tools | Native Home, Camera, settings, stopwatch and phone functions work by keypad. Closing the lid stops main-display work. Reopening restores selection. Matrix, One Bit and Minimal retain identical controls. Verify saved photos, messages, contacts, settings and drafts across reboots. |
 | 5. Browse with keys | Run the ARMv7 WPE host on demand. Start with [Wikipedia](web-handset-trial.md). Test search, bookmarks, site profiles, sign-in, scrolling, forms, zoom, back and cancellation. Support one active page. Confirm that incoming calls pre-empt a hung browser. No fake mouse. Use [WhatsApp Web](wpe-platform.md#whatsapp-on-the-ta-1168) for ordinary account linking, reading, keypad chat and session recovery on this handset. |
-| 6. Update and recover | Prove the [signed A/B design](updates.md) fits measured eMMC space. Reject tampered, wrong-board and older bundles. Interrupt each stage of a kernel and root update. Automatically recover to the confirmed slot with contacts, SMS and settings intact. |
+| 6. Update and recover | [Works in QEMU](updates.md#what-is-tested). On the phone, prove that a complete system fits the measured eMMC space. Reject tampered, wrong-board and older bundles. Interrupt each stage of a kernel and root update. Automatically recover to the confirmed slot with contacts, SMS and settings intact. |
 | 7. Qualify 1.0.0 | Test the same candidate on real hardware, review the evidence below, document known issues and licensing, sign it and verify its installation and rollback. |
 
 ## Proposed acceptance run

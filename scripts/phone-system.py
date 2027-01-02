@@ -34,6 +34,11 @@ def stage(target, root):
     install('usr/lib/libsystemd.so.0')
     install('usr/lib/libmount.so.1')
     install('usr/lib/libkmod.so.2')
+    # The phone service writes the records and the shell reads them.
+    install('usr/lib/libsqlite3.so.0')
+    # The shell rings. ALSA finds a device by name through these files.
+    install('usr/lib/libasound.so.2')
+    shutil.copytree(target / 'usr/share/alsa', root / 'usr/share/alsa')
     install('usr/lib/ld-linux-armhf.so.3')
     (root / 'lib/ld-linux-armhf.so.3').symlink_to('../usr/lib/ld-linux-armhf.so.3')
     for tool in ['systemd', 'systemd-executor', 'systemd-shutdown']:
@@ -50,9 +55,13 @@ def stage(target, root):
         base = (target / 'etc' / name).read_text().splitlines()
         accounts = [l for l in base if l.startswith(('root:', 'nobody:', 'nogroup:'))]
         accounts.append('dbus:x:81:81:D-Bus:/:/bin/false' if name == 'passwd' else 'dbus:x:81:')
-        # The private status reader must never share its bus grants with the shell.
-        accounts.append('openflip-phone:!:989:989:Phone status:/:/bin/false'
+        # The phone service must never share its bus grants with the shell.
+        accounts.append('openflip-phone:!:989:989:Phone service:/:/bin/false'
                         if name == 'passwd' else 'openflip-phone:x:989:')
+        # Who may ask org.openflip.Device1 for light, sound and more. The bus
+        # only knows the groups in this file, not those of a unit.
+        if name == 'group':
+            accounts.append('openflip:x:987:openflip-phone')
         (root / 'etc' / name).write_text('\n'.join(accounts) + '\n')
     (root / 'etc/machine-id').touch()
     (root / 'etc/hostname').write_text('openflip\n')

@@ -1,6 +1,8 @@
 """Assemble private, local OpenFlip simulation kits. Never flash or publish them."""
 import argparse
 import hashlib
+import subprocess
+import sys
 import tempfile
 import zipfile
 from pathlib import Path
@@ -21,17 +23,12 @@ def checked(base, name):
 
 
 def simulator_files():
-    base = ROOT / "simulator"
-    names = {"index.html", "style.css", "model.js", "ui.js", "browser.js",
-             "brand.js", "GPL-3.0.txt", "fonts/VT323-Regular.ttf", "fonts/OFL.txt",
-             "fonts/ink.js", "fonts/INK-OFL.txt"}
-    # Include additional UI modules, font assets and their notices only.
-    for pattern in ("*.js", "*.css", "*.svg", "fonts/**/*.js", "fonts/**/*.ttf",
-                    "fonts/**/*.woff", "fonts/**/*.woff2",
-                    "fonts/**/*.txt", "fonts/**/LICENSE*", "fonts/**/OFL*"):
-        names.update(p.relative_to(base).as_posix() for p in base.glob(pattern)
-                     if p.is_file() and not p.name.startswith("."))
-    return {name: checked(base, name) for name in sorted(names)}
+    """The phone's screens in one page that opens without a server."""
+    page = OUT / "simulator.html"
+    OUT.mkdir(exist_ok=True)
+    subprocess.run([sys.executable, str(ROOT / "scripts/simulator.py"), "--page", str(page)], check=True)
+    return {"index.html": page, **{f"licences/{Path(name).name}": checked(ROOT, name) for name in
+            ("simulator/GPL-3.0.txt", "simulator/fonts/OFL.txt", "native/ui/LICENSES.md")}}
 
 
 def guest_files(work):

@@ -321,9 +321,9 @@ try {
                 Write-Warning "TA-1168 reports $($voltageMonitor.PeakUV) uV, exceeding the accepted maximum by $excess uV. Disconnect USB and investigate before further powered tests."
             }
             if ($SyncClock -and !$voltageMonitor.PeakUV -and $state.UI -and !$record.Synced -and !$sent) {
-                $now = [DateTimeOffset]::Now
-                $local = $now.ToUnixTimeMilliseconds() + [long]$now.Offset.TotalMilliseconds
-                $port.Write("OF_TIME $local" + [char]10)
+                # UTC. The phone adds the offset of the city in Settings, Time.
+                $now = [DateTimeOffset]::UtcNow.ToUnixTimeMilliseconds()
+                $port.Write("OF_TIME $now" + [char]10)
                 $sent = $true
             }
             Write-Output $record

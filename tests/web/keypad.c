@@ -126,9 +126,9 @@ int main(void)
     count = consumed = 0;
     press(HS_DIGIT_4, 200);
     press(HS_DIGIT_4, 300);
-    assert(count == consumed && !web_keypad_tick(&pad, VIEW, 1049));
-    assert(web_keypad_tick(&pad, VIEW, 1050));
-    pair(43, 'h', 0, 1050);
+    assert(count == consumed && !web_keypad_tick(&pad, VIEW, 799));
+    assert(web_keypad_tick(&pad, VIEW, 800));
+    pair(43, 'h', 0, 800);
     press(HS_DIGIT_4, 1200);
     press(HS_DIGIT_4, 1300);
     press(HS_DIGIT_4, 1400);
@@ -141,22 +141,26 @@ int main(void)
     press(HS_BACK, 2000); // cancel local candidate without deleting page text
     assert(count == consumed && !web_keypad_tick(&pad, VIEW, 3000));
     press(HS_DIGIT_2, 3100);
-    press(HS_HOLD_2, 3600);
-    pair(38, 'A', WPE_MODIFIER_KEYBOARD_SHIFT, 3600);
-    pair(11, '2', 0, 3600);
+    press(HS_HOLD_2, 3550); // The digit replaces the letter of its press
+    pair(11, '2', 0, 3550);
+    press(HS_DIGIT_2, 3600);
+    press(HS_DIGIT_2, 3700);
+    press(HS_HOLD_2, 4150); // Only that of the last one
+    pair(38, 'A', WPE_MODIFIER_KEYBOARD_SHIFT, 4150);
+    pair(11, '2', 0, 4150);
     press(HS_HOLD_0, 4200);
     pair(19, '0', 0, 4200);
     assert(!pad.pending && pad.uppercase && !web_keypad_tick(&pad, VIEW, 5100));
     press(HS_STAR, UINT32_MAX - 249);
-    assert(!web_keypad_tick(&pad, VIEW, 499));
-    assert(web_keypad_tick(&pad, VIEW, 500));
-    pair(17, '*', WPE_MODIFIER_KEYBOARD_SHIFT, 500);
+    assert(!web_keypad_tick(&pad, VIEW, 249));
+    assert(web_keypad_tick(&pad, VIEW, 250));
+    pair(17, '*', WPE_MODIFIER_KEYBOARD_SHIFT, 250);
     for (int i = 0; i < 4; ++i) press(HS_STAR, 600 + 50 * i);
     assert(web_keypad_tick(&pad, VIEW, 1500));
     pair(21, '+', WPE_MODIFIER_KEYBOARD_SHIFT, 1500);
     for (int i = 0; i < 5; ++i) press(HS_DIGIT_2, 2000 + 50 * i);
-    press(HS_DIGIT_2, 2950); // exact deadline starts a fresh character
-    pair(38, 'A', WPE_MODIFIER_KEYBOARD_SHIFT, 2950);
+    press(HS_DIGIT_2, 2700); // exact deadline starts a fresh character
+    pair(38, 'A', WPE_MODIFIER_KEYBOARD_SHIFT, 2700);
     web_keypad_reset(&pad, WEB_KEYPAD_BROWSE);
     assert(!web_keypad_tick(&pad, VIEW, 5000));
 

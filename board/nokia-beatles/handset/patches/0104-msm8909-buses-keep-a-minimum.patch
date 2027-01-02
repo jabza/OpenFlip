@@ -1,0 +1,44 @@
+From: OpenFlip <openflip@localhost>
+Subject: [PATCH] interconnect: qcom: msm8909: keep a minimum speed on the buses
+
+The buses run at full speed from boot until every user has told its needs,
+or until CONFIG_FW_DEVLINK_SYNC_STATE_TIMEOUT stops waiting. Then the kernel
+asks for the sum. On this phone nobody asks for the peripheral and the system
+bus, so their sum is zero and the processors would give up the clock of buses
+they still use for every register access.
+
+Ask for 19.2 MHz at least, as the drivers for most newer chips do. Qualcomm's
+kernel for this chip holds the same minimum (pcnoc_keepalive_a_clk in
+clock-rpm-8909.c). Bananarchy's 0008 kernel patch has the same three lines and
+ran on this phone with Linux 6.12.
+
+Untested on the phone with this kernel.
+Source: OpenFlip. Licence: GPL-2.0, as the files it changes.
+---
+diff --git a/drivers/interconnect/qcom/msm8909.c b/drivers/interconnect/qcom/msm8909.c
+--- a/drivers/interconnect/qcom/msm8909.c
++++ b/drivers/interconnect/qcom/msm8909.c
+@@ -1194,6 +1194,7 @@ static const struct qcom_icc_desc msm8909_bimc = {
+ 	.regmap_cfg = &msm8909_bimc_regmap_config,
+ 	.qos_offset = 0x8000,
+ 	.ab_coeff = 154,
++	.keep_alive = true,
+ };
+ 
+ static struct qcom_icc_node * const msm8909_pcnoc_nodes[] = {
+@@ -1261,6 +1262,7 @@ static const struct qcom_icc_desc msm8909_pcnoc = {
+ 	.bus_clk_desc = &bus_0_clk,
+ 	.regmap_cfg = &msm8909_pcnoc_regmap_config,
+ 	.qos_offset = 0x7000,
++	.keep_alive = true,
+ };
+ 
+ static struct qcom_icc_node * const msm8909_snoc_nodes[] = {
+@@ -1304,6 +1306,7 @@ static const struct qcom_icc_desc msm8909_snoc = {
+ 	.bus_clk_desc = &bus_1_clk,
+ 	.regmap_cfg = &msm8909_snoc_regmap_config,
+ 	.qos_offset = 0x7000,
++	.keep_alive = true,
+ };
+ 
+ static const struct of_device_id msm8909_noc_of_match[] = {

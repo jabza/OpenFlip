@@ -1,0 +1,48 @@
+# Modem, mobile data, Wi-Fi, hotspot and Bluetooth of the handset system.
+# Merge over openflip_defconfig. The units, rules and network files are in
+# board/nokia-beatles/handset/rootfs. Nothing here runs at boot.
+
+# Modem over QRTR. ModemManager without polkit: the D-Bus policy in the
+# overlay keeps everybody but root and the phone service out. qmicli opens
+# the data channel, rmtfs serves the modem's own four partitions.
+BR2_PACKAGE_MODEM_MANAGER=y
+BR2_PACKAGE_MODEM_MANAGER_LIBQRTR=y
+BR2_PACKAGE_LIBQMI=y
+BR2_PACKAGE_RMTFS=y
+BR2_PACKAGE_MOBILE_BROADBAND_PROVIDER_INFO=y
+# BR2_PACKAGE_MODEM_MANAGER_LIBMBIM is not set
+# BR2_PACKAGE_MODEM_MANAGER_ATVIADBUS is not set
+# BR2_PACKAGE_POLKIT is not set
+
+# One program for both sides of Wi-Fi, steered over its control socket.
+# WPA3 needs OpenSSL, which the system has anyway, and kernel patch 0402.
+BR2_PACKAGE_WPA_SUPPLICANT=y
+BR2_PACKAGE_WPA_SUPPLICANT_NL80211=y
+BR2_PACKAGE_WPA_SUPPLICANT_AP_SUPPORT=y
+BR2_PACKAGE_WPA_SUPPLICANT_CTRL_IFACE=y
+BR2_PACKAGE_WPA_SUPPLICANT_WPA3=y
+# BR2_PACKAGE_WPA_SUPPLICANT_WEXT is not set
+# BR2_PACKAGE_WPA_SUPPLICANT_WPS is not set
+# BR2_PACKAGE_WPA_SUPPLICANT_EAP is not set
+# BR2_PACKAGE_WPA_SUPPLICANT_DBUS is not set
+BR2_PACKAGE_IW=y
+BR2_PACKAGE_WIRELESS_REGDB=y
+BR2_PACKAGE_NFTABLES=y
+
+# Headphones and headsets: A2DP, AVRCP. The sound itself is not BlueZ's job.
+BR2_PACKAGE_BLUEZ5_UTILS=y
+BR2_PACKAGE_BLUEZ5_UTILS_PLUGINS_AUDIO=y
+# BR2_PACKAGE_BLUEZ5_UTILS_OBEX is not set
+# BR2_PACKAGE_BLUEZ5_UTILS_CLIENT is not set
+
+# Addresses, names and the time. Started together with the first radio.
+BR2_PACKAGE_SYSTEMD_NETWORKD=y
+BR2_PACKAGE_SYSTEMD_RESOLVED=y
+BR2_PACKAGE_SYSTEMD_TIMESYNCD=y
+BR2_SYSTEM_DHCP=""
+# BR2_PACKAGE_IFUPDOWN_SCRIPTS is not set
+
+# The kernel's modules are packed with xz and some must stay unloaded.
+BR2_PACKAGE_KMOD=y
+BR2_PACKAGE_KMOD_TOOLS=y
+BR2_PACKAGE_XZ=y

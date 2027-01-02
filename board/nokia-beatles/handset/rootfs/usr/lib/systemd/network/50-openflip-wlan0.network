@@ -1,0 +1,25 @@
+# wpa_supplicant brings the device up and joins, this gives it an address.
+[Match]
+Name=wlan0
+
+[Link]
+ActivationPolicy=manual
+RequiredForOnline=no
+
+[Network]
+DHCP=yes
+# Names are asked here alone, not at the mobile operator as well.
+Domains=~.
+LLMNR=no
+MulticastDNS=no
+
+# Mobile data has 2000, so Wi-Fi goes first.
+[DHCPv4]
+RouteMetric=600
+SendHostname=no
+
+[DHCPv6]
+SendHostname=no
+
+[IPv6AcceptRA]
+RouteMetric=600

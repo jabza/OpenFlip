@@ -1,0 +1,248 @@
+From: OpenFlip <openflip@localhost>
+Subject: [PATCH] ASoC: msm8916-wcd-digital: stop the codec clock while nothing
+ plays
+
+The driver turns the codec clock on in its probe and never off. It is a clock
+of the audio DSP, so the DSP and the crystal behind it cannot sleep while the
+phone lies idle.
+
+Use runtime PM. ASoC already holds the device while a stream is open or a path
+is powered. Half a second after the last one both clocks go off. Qualcomm's
+driver also gates this clock between streams and the registers keep their
+values. Mixer changes made in between go to the register cache and are written
+when the clock is back.
+
+The flat cache began with zeros, not with what the chip holds. Writing that
+back would clear for example the 48 kHz rate in RXn_B5_CTL. So read the
+registers once at the start, and name the ones that exist.
+
+When the modem restarts, its DSP offers a new clock. The driver kept the old
+one, so the sound card stayed away until the next boot. Take the clock when
+the card is put together instead. An emulated DSP (tests/audio-guest.py) that
+goes away in a call and comes back showed this, and shows that it is mended.
+
+Untested on the phone.
+Source: OpenFlip. Licence: GPL-2.0, as the files it changes.
+---
+ sound/soc/codecs/msm8916-wcd-digital.c | 130 ++++++++++++++++++++++---
+ 1 file changed, 116 insertions(+), 14 deletions(-)
+
+diff --git a/sound/soc/codecs/msm8916-wcd-digital.c b/sound/soc/codecs/msm8916-wcd-digital.c
+index ebb6f2e84..e79cd9802 100644
+--- a/sound/soc/codecs/msm8916-wcd-digital.c
++++ b/sound/soc/codecs/msm8916-wcd-digital.c
+@@ -9,6 +9,7 @@
+ #include <linux/clk.h>
+ #include <linux/of.h>
+ #include <linux/platform_device.h>
++#include <linux/pm_runtime.h>
+ #include <linux/regmap.h>
+ #include <linux/mfd/syscon.h>
+ #include <sound/soc.h>
+@@ -226,6 +227,7 @@ struct wcd_iir_filter_ctl {
+ 
+ struct msm8916_wcd_digital_priv {
+ 	struct clk *ahbclk, *mclk;
++	struct regmap *regmap;
+ };
+ 
+ static const unsigned long rx_gain_reg[] = {
+@@ -844,10 +846,40 @@ static int msm8916_wcd_digital_get_clks(struct platform_device *pdev,
+ static int msm8916_wcd_digital_component_probe(struct snd_soc_component *component)
+ {
+ 	struct msm8916_wcd_digital_priv *priv = dev_get_drvdata(component->dev);
++	struct device *dev = component->dev;
++	struct clk *mclk, *old = priv->mclk;
++	bool active;
++	int ret = 0;
+ 
+ 	snd_soc_component_set_drvdata(component, priv);
+ 
+-	return 0;
++	/*
++	 * The clock belongs to the DSP. When that restarts, the card is put
++	 * together again, and has to take the new clock in place of the old.
++	 */
++	mclk = devm_clk_get(dev, "mclk");
++	if (IS_ERR(mclk))
++		return PTR_ERR(mclk);
++
++	pm_runtime_disable(dev);
++	active = !pm_runtime_status_suspended(dev);
++	clk_set_rate(mclk, clk_get_rate(old));
++	if (active)
++		ret = clk_prepare_enable(mclk);
++	if (ret) {
++		devm_clk_put(dev, mclk);
++	} else {
++		priv->mclk = mclk;
++		if (active)
++			clk_disable_unprepare(old);
++		devm_clk_put(dev, old);
++		regcache_mark_dirty(priv->regmap);
++		if (active)
++			ret = regcache_sync(priv->regmap);
++	}
++	pm_runtime_enable(dev);
++
++	return ret;
+ }
+ 
+ static int msm8916_wcd_digital_component_set_sysclk(struct snd_soc_component *component,
+@@ -1152,25 +1184,83 @@ static const struct snd_soc_component_driver msm8916_wcd_digital = {
+ 	.num_dapm_widgets	= ARRAY_SIZE(msm8916_wcd_digital_dapm_widgets),
+ 	.dapm_routes		= msm8916_wcd_digital_audio_map,
+ 	.num_dapm_routes	= ARRAY_SIZE(msm8916_wcd_digital_audio_map),
+-	.idle_bias_on		= 1,
+ 	.use_pmdown_time	= 1,
+ 	.endianness		= 1,
+ };
+ 
++/* The registers between these do not exist. From msm8x16_wcd_registers.h */
++static const struct regmap_range msm8916_codec_ranges[] = {
++	regmap_reg_range(0x000, 0x030),
++	regmap_reg_range(0x040, 0x0a4),
++	regmap_reg_range(0x0e0, 0x0f0),
++	regmap_reg_range(0x100, 0x12c),
++	regmap_reg_range(0x140, 0x16c),
++	regmap_reg_range(0x180, 0x1a0),
++	regmap_reg_range(0x1a8, 0x1c8),
++	regmap_reg_range(0x280, 0x294),
++	regmap_reg_range(0x2a0, 0x2b4),
++};
++
++static const struct regmap_access_table msm8916_codec_registers = {
++	.yes_ranges = msm8916_codec_ranges,
++	.n_yes_ranges = ARRAY_SIZE(msm8916_codec_ranges),
++};
++
+ static const struct regmap_config msm8916_codec_regmap_config = {
+ 	.reg_bits = 32,
+ 	.reg_stride = 4,
+ 	.val_bits = 32,
+ 	.max_register = LPASS_CDC_TX2_DMIC_CTL,
++	.rd_table = &msm8916_codec_registers,
++	.wr_table = &msm8916_codec_registers,
++	/* Start the cache with what the chip holds: writing it back must not zero it. */
++	.num_reg_defaults_raw = LPASS_CDC_TX2_DMIC_CTL / 4 + 1,
+ 	.cache_type = REGCACHE_FLAT,
+ };
+ 
++/*
++ * The codec clock comes from the audio DSP and keeps it and its clock source
++ * awake. Registers can only be reached with the clock, and keep their values
++ * without it. Mixer changes made meanwhile wait in the cache.
++ */
++static int msm8916_wcd_digital_runtime_suspend(struct device *dev)
++{
++	struct msm8916_wcd_digital_priv *priv = dev_get_drvdata(dev);
++
++	regcache_cache_only(priv->regmap, true);
++	clk_disable_unprepare(priv->mclk);
++	clk_disable_unprepare(priv->ahbclk);
++	return 0;
++}
++
++static int msm8916_wcd_digital_runtime_resume(struct device *dev)
++{
++	struct msm8916_wcd_digital_priv *priv = dev_get_drvdata(dev);
++	int ret;
++
++	ret = clk_prepare_enable(priv->ahbclk);
++	if (ret)
++		return ret;
++	ret = clk_prepare_enable(priv->mclk);
++	if (ret) {
++		clk_disable_unprepare(priv->ahbclk);
++		/* The DSP did not answer. Any other error would stay for good. */
++		return -EAGAIN;
++	}
++	regcache_cache_only(priv->regmap, false);
++	return regcache_sync(priv->regmap);
++}
++
++static const struct dev_pm_ops msm8916_wcd_digital_pm_ops = {
++	RUNTIME_PM_OPS(msm8916_wcd_digital_runtime_suspend,
++		       msm8916_wcd_digital_runtime_resume, NULL)
++};
++
+ static int msm8916_wcd_digital_probe(struct platform_device *pdev)
+ {
+ 	struct msm8916_wcd_digital_priv *priv;
+ 	struct device *dev = &pdev->dev;
+ 	void __iomem *base;
+-	struct regmap *digital_map;
+ 	int ret;
+ 
+ 	priv = devm_kzalloc(dev, sizeof(*priv), GFP_KERNEL);
+@@ -1181,12 +1271,6 @@ static int msm8916_wcd_digital_probe(struct platform_device *pdev)
+ 	if (IS_ERR(base))
+ 		return PTR_ERR(base);
+ 
+-	digital_map =
+-	    devm_regmap_init_mmio(&pdev->dev, base,
+-				  &msm8916_codec_regmap_config);
+-	if (IS_ERR(digital_map))
+-		return PTR_ERR(digital_map);
+-
+ 	ret = msm8916_wcd_digital_get_clks(pdev, priv);
+ 	if (ret < 0)
+ 		return ret;
+@@ -1203,16 +1287,35 @@ static int msm8916_wcd_digital_probe(struct platform_device *pdev)
+ 		goto err_clk;
+ 	}
+ 
++	/* Reads the registers, so after the clocks. */
++	priv->regmap = devm_regmap_init_mmio(dev, base, &msm8916_codec_regmap_config);
++	if (IS_ERR(priv->regmap)) {
++		ret = PTR_ERR(priv->regmap);
++		goto err_mclk;
++	}
++
+ 	dev_set_drvdata(dev, priv);
+ 
++	pm_runtime_set_autosuspend_delay(dev, 500);
++	pm_runtime_use_autosuspend(dev);
++	pm_runtime_get_noresume(dev);
++	pm_runtime_set_active(dev);
++	pm_runtime_enable(dev);
++
+ 	ret = devm_snd_soc_register_component(dev, &msm8916_wcd_digital,
+ 				      msm8916_wcd_digital_dai,
+ 				      ARRAY_SIZE(msm8916_wcd_digital_dai));
+ 	if (ret)
+-		goto err_mclk;
++		goto err_pm;
+ 
++	pm_runtime_put_autosuspend(dev);
+ 	return 0;
+ 
++err_pm:
++	pm_runtime_disable(dev);
++	pm_runtime_put_noidle(dev);
++	pm_runtime_set_suspended(dev);
++	pm_runtime_dont_use_autosuspend(dev);
+ err_mclk:
+ 	clk_disable_unprepare(priv->mclk);
+ err_clk:
+@@ -1222,10 +1325,8 @@ static int msm8916_wcd_digital_probe(struct platform_device *pdev)
+ 
+ static void msm8916_wcd_digital_remove(struct platform_device *pdev)
+ {
+-	struct msm8916_wcd_digital_priv *priv = dev_get_drvdata(&pdev->dev);
+-
+-	clk_disable_unprepare(priv->mclk);
+-	clk_disable_unprepare(priv->ahbclk);
++	pm_runtime_dont_use_autosuspend(&pdev->dev);
++	pm_runtime_force_suspend(&pdev->dev);
+ }
+ 
+ static const struct of_device_id msm8916_wcd_digital_match_table[] = {
+@@ -1239,6 +1340,7 @@ static struct platform_driver msm8916_wcd_digital_driver = {
+ 	.driver = {
+ 		   .name = "msm8916-wcd-digital-codec",
+ 		   .of_match_table = msm8916_wcd_digital_match_table,
++		   .pm = pm_ptr(&msm8916_wcd_digital_pm_ops),
+ 	},
+ 	.probe = msm8916_wcd_digital_probe,
+ 	.remove = msm8916_wcd_digital_remove,

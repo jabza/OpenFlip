@@ -1,0 +1,184 @@
+From: OpenFlip <openflip@localhost>
+Subject: [PATCH] pm8916_lbc: report the charge phase and wake on a cable
+
+The driver knew only whether a cable is in. The battery driver turned that
+into "Charging", also with a full battery or when the charger had stopped
+because of heat or its timer.
+
+Read the phase from the charger's interrupt status: charging, done, or
+nothing flows. Tell userspace when it changes. The end of charge is a latch,
+with the rule of Qualcomm's qpnp-linear-charger.c: set when the charger says
+done, gone when charging starts again or the cable goes.
+
+Plugging in or out now wakes the phone. power/wakeup of the charger turns
+that off.
+
+Nothing is written to the charger that was not written before. Its voltage,
+currents, safety timer and its failure latch stay alone.
+
+Untested on the phone.
+Source: OpenFlip. Licence: GPL-2.0, as the files it changes.
+---
+diff --git a/drivers/power/supply/pm8916_lbc.c b/drivers/power/supply/pm8916_lbc.c
+--- a/drivers/power/supply/pm8916_lbc.c
++++ b/drivers/power/supply/pm8916_lbc.c
+@@ -14,6 +14,7 @@
+ #include <linux/interrupt.h>
+ #include <linux/extcon-provider.h>
+ #include <linux/mod_devicetable.h>
++#include <linux/pm_wakeirq.h>
+ 
+ /* Two bytes: type + subtype */
+ #define PM8916_PERPH_TYPE 0x04
+@@ -30,6 +31,8 @@
+ #define PM8916_INT_RT_STS 0x10
+ 
+ #define PM8916_LBC_USB_USBIN_VALID BIT(1)
++#define PM8916_LBC_CHGR_FAST_CHG_ON BIT(5)
++#define PM8916_LBC_CHGR_CHG_DONE BIT(7)
+ 
+ #define PM8916_LBC_CHGR_VDD_MAX 0x40
+ #define PM8916_LBC_CHGR_VDD_SAFE 0x41
+@@ -62,6 +65,7 @@ struct pm8916_lbc_charger {
+ 	struct regmap *regmap;
+ 	unsigned int reg[4];
+ 	bool online;
++	bool full;
+ 	unsigned int charge_voltage_max;
+ 	unsigned int charge_voltage_safe;
+ 	unsigned int charge_current_max;
+@@ -120,6 +124,35 @@ static int pm8916_lbc_charger_configure(struct pm8916_lbc_charger *chg)
+ 	return ret;
+ }
+ 
++/*
++ * The charger reports the end of charge once. It is over when charging starts
++ * again or the cable goes. The same rule is in Qualcomm's qpnp-linear-charger.c.
++ */
++static int pm8916_lbc_charger_status(struct pm8916_lbc_charger *chg, bool done)
++{
++	unsigned int tmp;
++	int ret;
++
++	if (!chg->online) {
++		chg->full = false;
++		return POWER_SUPPLY_STATUS_DISCHARGING;
++	}
++	ret = regmap_read(chg->regmap, chg->reg[LBC_CHGR] + PM8916_INT_RT_STS, &tmp);
++	if (ret)
++		return POWER_SUPPLY_STATUS_UNKNOWN;
++	if (tmp & PM8916_LBC_CHGR_CHG_DONE)
++		chg->full = true;
++	else if (tmp & PM8916_LBC_CHGR_FAST_CHG_ON)
++		chg->full = false;
++	else if (done)
++		chg->full = true;
++	if (chg->full)
++		return POWER_SUPPLY_STATUS_FULL;
++	/* Cable in and nothing flows: too hot, too cold, or the safety timer ended. */
++	return tmp & PM8916_LBC_CHGR_FAST_CHG_ON ? POWER_SUPPLY_STATUS_CHARGING :
++						   POWER_SUPPLY_STATUS_NOT_CHARGING;
++}
++
+ static int pm8916_lbc_charger_get_property(struct power_supply *psy,
+ 					   enum power_supply_property psp,
+ 					   union power_supply_propval *val)
+@@ -127,6 +160,10 @@ static int pm8916_lbc_charger_get_property(struct power_supply *psy,
+ 	struct pm8916_lbc_charger *chg = power_supply_get_drvdata(psy);
+ 
+ 	switch (psp) {
++	case POWER_SUPPLY_PROP_STATUS:
++		val->intval = pm8916_lbc_charger_status(chg, false);
++		return 0;
++
+ 	case POWER_SUPPLY_PROP_ONLINE:
+ 		val->intval = chg->online;
+ 		return 0;
+@@ -171,6 +208,7 @@ static int pm8916_lbc_charger_property_is_writeable(struct power_supply *psy,
+ }
+ 
+ static enum power_supply_property pm8916_lbc_charger_properties[] = {
++	POWER_SUPPLY_PROP_STATUS,
+ 	POWER_SUPPLY_PROP_ONLINE,
+ 	POWER_SUPPLY_PROP_CONSTANT_CHARGE_VOLTAGE_MAX,
+ 	POWER_SUPPLY_PROP_CONSTANT_CHARGE_CURRENT,
+@@ -189,11 +227,44 @@ static irqreturn_t pm8916_lbc_charger_state_changed_irq(int irq, void *data)
+ 	chg->online = !!(tmp & PM8916_LBC_USB_USBIN_VALID);
+ 	extcon_set_state_sync(chg->edev, EXTCON_USB, chg->online);
+ 
++	/* Plugging in or out counts as a wake event, also while falling asleep. */
++	pm_wakeup_event(chg->dev, 0);
+ 	power_supply_changed(chg->charger);
+ 
+ 	return IRQ_HANDLED;
+ }
+ 
++static irqreturn_t pm8916_lbc_charger_done_irq(int irq, void *data)
++{
++	struct pm8916_lbc_charger *chg = data;
++
++	pm8916_lbc_charger_status(chg, true);
++	power_supply_changed(chg->charger);
++
++	return IRQ_HANDLED;
++}
++
++static irqreturn_t pm8916_lbc_charger_phase_irq(int irq, void *data)
++{
++	struct pm8916_lbc_charger *chg = data;
++
++	pm8916_lbc_charger_status(chg, false);
++	power_supply_changed(chg->charger);
++
++	return IRQ_HANDLED;
++}
++
++/* These only refresh the status. Charging itself stays with the hardware. */
++static const struct {
++	const char *name;
++	irq_handler_t handler;
++} pm8916_lbc_charger_events[] = {
++	{ "chg_done", pm8916_lbc_charger_done_irq },
++	{ "fast_chg", pm8916_lbc_charger_phase_irq },
++	{ "chg_fail", pm8916_lbc_charger_phase_irq },
++	{ "temp_ok", pm8916_lbc_charger_phase_irq },
++};
++
+ static int pm8916_lbc_charger_probe_dt(struct pm8916_lbc_charger *chg)
+ {
+ 	struct device *dev = chg->dev;
+@@ -251,7 +322,7 @@ static int pm8916_lbc_charger_probe(struct platform_device *pdev)
+ 	struct device *dev = &pdev->dev;
+ 	struct pm8916_lbc_charger *chg;
+ 	struct power_supply_config psy_cfg = {};
+-	int ret, len, irq;
++	int ret, len, irq, event, i;
+ 	unsigned int tmp;
+ 
+ 	chg = devm_kzalloc(dev, sizeof(*chg), GFP_KERNEL);
+@@ -349,6 +420,25 @@ static int pm8916_lbc_charger_probe(struct platform_device *pdev)
+ 	if (ret)
+ 		return ret;
+ 
++	for (i = 0; i < ARRAY_SIZE(pm8916_lbc_charger_events); i++) {
++		event = platform_get_irq_byname_optional(pdev, pm8916_lbc_charger_events[i].name);
++		if (event < 0)
++			continue;
++		ret = devm_request_threaded_irq(dev, event, NULL,
++						pm8916_lbc_charger_events[i].handler, IRQF_ONESHOT,
++						pm8916_lbc_charger_events[i].name, chg);
++		if (ret)
++			return ret;
++	}
++
++	/* A cable wakes the phone, so it can show that it charges. */
++	ret = devm_device_init_wakeup(dev);
++	if (ret)
++		return ret;
++	ret = devm_pm_set_wake_irq(dev, irq);
++	if (ret)
++		return ret;
++
+ 	return 0;
+ 
+ comm_error:

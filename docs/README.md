@@ -8,7 +8,7 @@ New here? Read the [README](../README.md), then the [architecture guide](archite
 - [Roadmap to 1.0.0](roadmap.md): what has to work, and how we test it
 - [Development and testing](development.md): set up, build, emulate and test
 - [Simulator and emulator kits](testing-kit.md): controls and things to try
-- [Interface review](interface-design.md): screens and keypad controls
+- [Interface design](interface-design.md): the grid, the keys and the themes every screen follows
 - [Compared with KaiOS](kaios-comparison.md): what changes for the owner
 
 ## On the phone
@@ -34,7 +34,10 @@ New here? Read the [README](../README.md), then the [architecture guide](archite
 ## Phone service, browser and web apps
 
 - [Phone service](phone-service.md)
+- [Calls, tools and lights on the phone](phone-first-run.md): what to try there, and what counts as a pass
+- [Files, clock and sounds of the shell](phone-platform.md): where its files are and how to erase them
 - [Browser platform](wpe-platform.md) and [engine build](../webkit/README.md)
+- [Lights](hue.md): Philips Hue over Bluetooth, simulated so far
 - [Web app host](web-tool-host.md)
 - [Browser memory](browser-memory.md)
 - [Sandbox kernel settings](web-kernel.md)
@@ -45,5 +48,6 @@ New here? Read the [README](../README.md), then the [architecture guide](archite
 
 ## Updates
 
-- [Signed A/B updates](updates.md)
-- [Slot simulator](slot-store.md)
+- [Signed updates](updates.md)
+- [Making a release and the first installation](releases.md)
+- [Slots and boot records](slot-store.md)

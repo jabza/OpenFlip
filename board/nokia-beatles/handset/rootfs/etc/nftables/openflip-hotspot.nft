@@ -1,0 +1,25 @@
+# Loaded with the hotspot and removed with it. Its devices reach the mobile
+# network and ask this phone for an address and for names, nothing else.
+table inet openflip_hotspot
+delete table inet openflip_hotspot
+table inet openflip_hotspot {
+    chain input {
+        type filter hook input priority filter; policy accept;
+        iifname != "ap0" accept
+        ct state established,related accept
+        udp dport { 53, 67 } accept
+        tcp dport 53 accept
+        icmp type echo-request accept
+        drop
+    }
+    chain forward {
+        type filter hook forward priority filter; policy drop;
+        oifname "wwan*" tcp flags syn tcp option maxseg size set rt mtu
+        ct state established,related accept
+        iifname "ap0" oifname "wwan*" ip saddr 192.168.72.0/24 accept
+    }
+    chain address {
+        type nat hook postrouting priority srcnat; policy accept;
+        oifname "wwan*" ip saddr 192.168.72.0/24 masquerade
+    }
+}

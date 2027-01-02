@@ -1,0 +1,26 @@
+# Wi-Fi as an access point. The chip does one or the other, never both.
+# openflip-device gives the name and the password over the control socket,
+# systemd-networkd hands out addresses (ap0.network).
+[Unit]
+Description=Wi-Fi hotspot
+Requires=openflip-wcnss.service
+BindsTo=sys-subsystem-net-devices-wlan0.device
+Conflicts=openflip-wifi.service
+After=openflip-wcnss.service sys-subsystem-net-devices-wlan0.device openflip-wifi.service systemd-networkd.service
+Wants=systemd-networkd.service systemd-resolved.service
+
+[Service]
+Type=exec
+StateDirectory=openflip/wifi
+StateDirectoryMode=0700
+RuntimeDirectory=openflip-wpa
+RuntimeDirectoryMode=0700
+ExecStartPre=+/bin/sh /usr/libexec/openflip/radio.sh hotspot-start
+ExecStart=/usr/sbin/wpa_supplicant -qq -i ap0 -D nl80211 -c /etc/wpa_supplicant/hotspot.conf
+ExecStopPost=+/bin/sh /usr/libexec/openflip/radio.sh hotspot-stop
+StandardOutput=null
+StandardError=null
+CapabilityBoundingSet=CAP_NET_ADMIN CAP_NET_RAW
+NoNewPrivileges=yes
+ProtectHome=yes
+PrivateTmp=yes

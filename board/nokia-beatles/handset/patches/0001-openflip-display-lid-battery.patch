@@ -1,0 +1,248 @@
+From: OpenFlip <openflip@localhost>
+Subject: [PATCH] OpenFlip board code for the two displays, lid and battery voltage
+
+The edits that scripts/cover-driver-check.py and scripts/parity-source.py make
+for the RAM test kernels, as one patch. The code they call is copied from
+board/nokia-beatles/cover-driver by scripts/handset-kernel.py.
+
+The charger timer stays as the boot firmware set it.
+Source: OpenFlip. Licence: GPL-2.0, as the files it changes.
+---
+--- a/drivers/gpu/drm/tiny/panel-mipi-dbi.c
++++ b/drivers/gpu/drm/tiny/panel-mipi-dbi.c
+@@ -313,6 +313,8 @@
+ 	return 0;
+ }
+ 
++#include "beatles-cover.inc"
++
+ static int panel_mipi_dbi_spi_probe(struct spi_device *spi)
+ {
+ 	struct device *dev = &spi->dev;
+@@ -320,6 +322,7 @@
+ 	struct mipi_dbi_dev *dbidev;
+ 	struct drm_device *drm;
+ 	struct mipi_dbi *dbi;
++	struct beatles_cover *cover;
+ 	struct gpio_desc *dc;
+ 	unsigned int bpp;
+ 	size_t buf_size;
+@@ -376,7 +379,10 @@
+ 		return ret;
+ 
+ 	buf_size = DIV_ROUND_UP(mode.hdisplay * mode.vdisplay * bpp, 8);
+-	ret = mipi_dbi_dev_init_with_formats(dbidev, &panel_mipi_dbi_pipe_funcs,
++	cover = beats_prepare(dbidev, &mode, formats[0]);
++	if (IS_ERR(cover))
++		return PTR_ERR(cover);
++	ret = mipi_dbi_dev_init_with_formats(dbidev, cover ? &beats_pipe : &panel_mipi_dbi_pipe_funcs,
+ 					     formats, ARRAY_SIZE(formats),
+ 					     &mode, 0, buf_size);
+ 	if (ret)
+@@ -389,6 +395,8 @@
+ 		return ret;
+ 
+ 	spi_set_drvdata(spi, drm);
++	if (cover)
++		beats_register(cover);
+ 
+ 	if (bpp == 16)
+ 		drm_client_setup_with_fourcc(drm, DRM_FORMAT_RGB565);
+@@ -402,12 +410,14 @@
+ {
+ 	struct drm_device *drm = spi_get_drvdata(spi);
+ 
++	beats_unregister(drm);
+ 	drm_dev_unplug(drm);
+ 	drm_atomic_helper_shutdown(drm);
+ }
+ 
+ static void panel_mipi_dbi_spi_shutdown(struct spi_device *spi)
+ {
++	beats_unregister(spi_get_drvdata(spi));
+ 	drm_atomic_helper_shutdown(spi_get_drvdata(spi));
+ }
+ 
+--- a/drivers/input/keyboard/gpio_keys.c
++++ b/drivers/input/keyboard/gpio_keys.c
+@@ -408,11 +408,14 @@
+ 	return HRTIMER_NORESTART;
+ }
+ 
++#include "beatles-hall.inc"
++
+ static irqreturn_t gpio_keys_gpio_isr(int irq, void *dev_id)
+ {
+ 	struct gpio_button_data *bdata = dev_id;
+ 
+ 	BUG_ON(irq != bdata->irq);
++	hall_irq(bdata->input->dev.parent, bdata->button->type);
+ 
+ 	if (bdata->button->wakeup) {
+ 		const struct gpio_keys_button *button = bdata->button;
+@@ -929,6 +932,7 @@
+ 	}
+ 
+ 	device_init_wakeup(dev, wakeup);
++	hall_attach(dev, ddata);
+ 
+ 	return 0;
+ }
+@@ -1055,7 +1059,7 @@
+ 		if (input_device_enabled(input))
+ 			gpio_keys_close(input);
+ 	}
+-
++	hall_pause(dev, true);
+ 	return 0;
+ }
+ 
+@@ -1078,6 +1082,7 @@
+ 	}
+ 
+ 	gpio_keys_report_state(ddata);
++	hall_pause(dev, false);
+ 	return 0;
+ }
+ 
+--- a/drivers/power/supply/pm8916_bms_vm.c
++++ b/drivers/power/supply/pm8916_bms_vm.c
+@@ -44,7 +44,10 @@
+ #define PM8916_BMS_VM_S1_SAMPLE_INTERVAL 10
+ #define PM8916_BMS_VM_S2_SAMPLE_INTERVAL 10
+ 
++#include "openflip-bms.h"
++
+ struct pm8916_bms_vm_battery {
++	struct openflip_bms diag;
+ 	struct device *dev;
+ 	struct power_supply *battery;
+ 	struct power_supply_battery_info *info;
+@@ -55,13 +58,15 @@
+ 	unsigned int vbat_now;
+ };
+ 
++#include "openflip-bms.inc"
++
+ static int pm8916_bms_vm_battery_get_property(struct power_supply *psy,
+ 					      enum power_supply_property psp,
+ 					      union power_supply_propval *val)
+ {
+ 	struct pm8916_bms_vm_battery *bat = power_supply_get_drvdata(psy);
+ 	struct power_supply_battery_info *info = bat->info;
+-	int supplied;
++	int supplied, voltage;
+ 
+ 	switch (psp) {
+ 	case POWER_SUPPLY_PROP_STATUS:
+@@ -76,16 +81,21 @@
+ 		return 0;
+ 
+ 	case POWER_SUPPLY_PROP_HEALTH:
+-		if (bat->vbat_now < info->voltage_min_design_uv)
++		voltage = openflip_bms_now(bat);
++		if (!voltage || !info)
++			val->intval = POWER_SUPPLY_HEALTH_UNKNOWN;
++		else if (voltage < info->voltage_min_design_uv)
+ 			val->intval = POWER_SUPPLY_HEALTH_DEAD;
+-		else if (bat->vbat_now > info->voltage_max_design_uv)
++		else if (voltage > info->voltage_max_design_uv + 5000)	/* 4.405 V, as in native/power.h */
+ 			val->intval = POWER_SUPPLY_HEALTH_OVERVOLTAGE;
+ 		else
+ 			val->intval = POWER_SUPPLY_HEALTH_GOOD;
+ 		return 0;
+ 
+ 	case POWER_SUPPLY_PROP_VOLTAGE_NOW:
+-		val->intval = bat->vbat_now;
++		val->intval = openflip_bms_now(bat);
++		if (!val->intval)
++			return -ENODATA;
+ 		return 0;
+ 
+ 	case POWER_SUPPLY_PROP_VOLTAGE_OCV:
+@@ -119,8 +129,10 @@
+ 
+ 	ret = regmap_bulk_read(bat->regmap, bat->reg + PM8916_BMS_VM_BMS_FIFO_REG_0_LSB,
+ 			       &vbat_data, PM8916_BMS_VM_FIFO_COUNT * 2);
+-	if (ret)
++	if (ret) {
++		openflip_bms_invalidate(&bat->diag);
+ 		return IRQ_HANDLED;
++	}
+ 
+ 	/*
+ 	 * The VM-BMS hardware only collects voltage data and the software
+@@ -130,7 +142,10 @@
+ 	 * Just use the last measured value for now to report the current
+ 	 * battery voltage.
+ 	 */
+-	bat->vbat_now = vbat_data[PM8916_BMS_VM_FIFO_COUNT - 1] * 300;
++	if (bat->diag.dev)
++		openflip_bms_refresh(&bat->diag, vbat_data[PM8916_BMS_VM_FIFO_COUNT - 1]);
++	else
++		WRITE_ONCE(bat->vbat_now, vbat_data[PM8916_BMS_VM_FIFO_COUNT - 1] * 300);
+ 
+ 	power_supply_changed(bat->battery);
+ 
+@@ -151,7 +166,7 @@
+ 	struct pm8916_bms_vm_battery *bat;
+ 	struct power_supply_config psy_cfg = {};
+ 	int ret, irq;
+-	unsigned int tmp;
++	u16 tmp;
+ 
+ 	bat = devm_kzalloc(dev, sizeof(*bat), GFP_KERNEL);
+ 	if (!bat)
+@@ -200,6 +215,7 @@
+ 	bat->last_ocv = tmp * 300;
+ 	bat->vbat_now = bat->last_ocv;
+ 
++	openflip_bms_init(bat, &psy_cfg, tmp);
+ 	psy_cfg.drv_data = bat;
+ 	psy_cfg.fwnode = dev_fwnode(dev);
+ 
+@@ -233,6 +249,8 @@
+ 	struct pm8916_bms_vm_battery *bat = platform_get_drvdata(pdev);
+ 	int ret;
+ 
++	openflip_bms_invalidate(&bat->diag);
++
+ 	/*
+ 	 * Due to a hardware quirk the FSM doesn't switch states normally.
+ 	 * Instead we unlock the debug registers and force S3 (Measure OCV/Sleep)
+@@ -259,13 +277,17 @@
+ {
+ 	struct pm8916_bms_vm_battery *bat = platform_get_drvdata(pdev);
+ 	int ret;
+-	unsigned int tmp;
++	u16 tmp;
+ 
+ 	ret = regmap_bulk_read(bat->regmap,
+ 			       bat->reg + PM8916_BMS_VM_S3_S7_OCV_DATA0, &tmp, 2);
+-
+-	bat->last_ocv_time = ktime_get_seconds();
+-	bat->last_ocv = tmp * 300;
++	openflip_bms_invalidate(&bat->diag);
++	if (!ret) {
++		bat->last_ocv_time = ktime_get_seconds();
++		bat->last_ocv = tmp * 300;
++	} else {
++		bat->last_ocv_time = -181;
++	}
+ 
+ 	ret = regmap_write(bat->regmap,
+ 			   bat->reg + PM8916_SEC_ACCESS, PM8916_SEC_MAGIC);
+--- a/drivers/power/supply/pm8916_lbc.c
++++ b/drivers/power/supply/pm8916_lbc.c
+@@ -231,10 +231,7 @@
+ 	if (ret)
+ 		return ret;
+ 
+-	/* Disable charger timeout. */
+-	ret = regmap_write(chg->regmap, chg->reg[LBC_CHGR] + PM8916_LBC_CHGR_TCHG_MAX_EN, 0x00);
+-	if (ret)
+-		return ret;
++	/* OpenFlip: preserve the charger timer as found at handoff. */
+ 
+ 	return ret;
+ }

@@ -17,13 +17,11 @@ tools = work / "tools/usr"
 triplet = subprocess.check_output(["gcc", "-dumpmachine"], text=True).strip()
 with tempfile.TemporaryDirectory(prefix="openflip-wifi-ui-") as tmp:
     binary = Path(tmp) / "wifi-setup"
-    (Path(tmp) / "brand.h").write_bytes(subprocess.check_output(
-        ["python3", "-B", "scripts/brand-header.py"], cwd=repo))
     compile_cmd = [
         work / "rootfs/host/bin/arm-linux-gcc", "-std=c11", "-Os", "-Wall", "-Wextra", "-Werror",
         "-DLV_CONF_INCLUDE_SIMPLE", "-DLV_LVGL_H_INCLUDE_SIMPLE",
-        "-I", tmp, "-I", work / "lvgl-9.4.0", "-I", work, "-I", repo / "native",
-        repo / "tests/wifi-setup.c", repo / "native/ink_16.c", work / "lvgl-arm/lib/liblvgl.a",
+        "-I", work / "lvgl-9.4.0", "-I", work, "-I", repo / "native",
+        repo / "tests/wifi-setup.c", repo / "native/ui/ui_ink_16.c", work / "lvgl-arm/lib/liblvgl.a",
         "-lm", "-o", binary,
     ]
     for variant, flags in (("ram", ["-DOPENFLIP_WEB_RAM"]), ("installed", [])):

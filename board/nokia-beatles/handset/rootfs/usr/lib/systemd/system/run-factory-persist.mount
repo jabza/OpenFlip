@@ -1,0 +1,11 @@
+# This phone's radio calibration and addresses. "noload" leaves an
+# unfinished journal alone instead of writing it back.
+[Unit]
+Description=Factory calibration, read only
+
+[Mount]
+What=/dev/factory/persist
+Where=/run/factory/persist
+Type=ext4
+Options=ro,noload,nosuid,nodev,noexec
+DirectoryMode=0700

@@ -15,6 +15,13 @@ ExecStart=/bin/openflip-shell --handset
 StandardOutput=null
 StandardError=null
 NoNewPrivileges=yes
-CapabilityBoundingSet=
+# Settings, alarms and notes, for the shell alone.
+StateDirectory=openflip/shell
+StateDirectoryMode=0700
+UMask=0077
+# To set the clock. Root keeps no other right.
+CapabilityBoundingSet=CAP_SYS_TIME
+# To read the phone service's records.
+SupplementaryGroups=openflip-phone
 RuntimeMaxSec=315s
 TimeoutStopSec=3s

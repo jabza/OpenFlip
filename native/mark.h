@@ -1,4 +1,4 @@
-// Solid, integer-scaled version of the OpenFlip status mark from brand.h.
+// Solid, integer-scaled version of the status mark.
 #ifndef OPENFLIP_MARK_H
 #define OPENFLIP_MARK_H
 #include <stdint.h>
