@@ -429,7 +429,7 @@ msgstr "Automatycznie"
 msgid "Azores"
 msgstr "Azory"
 
-#: bluetooth.c guide.c networks.c notices.c os.c settings-ui.c tools/alarms.c tools/calculator.c tools/calendar.c tools/contacts.c tools/dialler.c tools/gallery.c tools/hue.c tools/lookup.c tools/mail-accounts.c tools/mail-write.c tools/mail.c tools/messages.c tools/pdf.c tools/places.c tools/recents.c tools/timer.c tools/torch.c vpn.c web/app.c
+#: bluetooth.c guide.c networks.c notices.c os.c settings-ui.c tools/alarms.c tools/calculator.c tools/calendar.c tools/contacts.c tools/dialler.c tools/gallery.c tools/hue.c tools/lookup.c tools/mail-accounts.c tools/mail-write.c tools/mail.c tools/messages.c tools/pdf.c tools/places.c tools/recents.c tools/timer.c vpn.c web/app.c
 msgid "Back"
 msgstr "Wstecz"
 
@@ -2028,7 +2028,7 @@ msgstr "Niedozwolone"
 msgid "Not available"
 msgstr "Niedostępna"
 
-#: hardware.c settings-ui.c tools/torch.c
+#: hardware.c settings-ui.c
 msgid "Not available yet"
 msgstr "Jeszcze niedostępne"
 
@@ -2117,7 +2117,7 @@ msgctxt "account"
 msgid "Off"
 msgstr "Wyłączone"
 
-#: tools/hue.c tools/torch.c
+#: tools/hue.c
 msgctxt "light"
 msgid "Off"
 msgstr "Wyłączone"
@@ -2162,7 +2162,7 @@ msgstr "Tylko zwykłe znaki"
 msgid "Only this time. The others stay."
 msgstr "Tylko ten raz. Pozostałe zostaną."
 
-#: tools/hue.c tools/torch.c
+#: tools/hue.c
 msgctxt "light"
 msgid "On"
 msgstr "Włączone"
@@ -3332,10 +3332,6 @@ msgstr "Lewy górny"
 msgid "Top, end"
 msgstr "Początek, koniec"
 
-#: tools/torch.c
-msgid "Torch"
-msgstr "Latarka"
-
 #: zones.h
 msgid "Toronto"
 msgstr ""
@@ -3393,11 +3389,11 @@ msgstr "Najpierw wyłącz tryb samolotowy"
 msgid "Turn mobile data on first"
 msgstr "Najpierw włącz dane komórkowe"
 
-#: bluetooth.c networks.c settings-ui.c tools/alarms.c tools/hue.c tools/torch.c vpn.c
+#: bluetooth.c networks.c settings-ui.c tools/alarms.c tools/hue.c vpn.c
 msgid "Turn off"
 msgstr "Wyłącz"
 
-#: bluetooth.c guide.c networks.c settings-ui.c tools/alarms.c tools/hue.c tools/torch.c vpn.c
+#: bluetooth.c guide.c networks.c settings-ui.c tools/alarms.c tools/hue.c vpn.c
 msgid "Turn on"
 msgstr "Włącz"
 

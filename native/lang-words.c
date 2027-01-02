@@ -1,7 +1,7 @@
 // Made by scripts/lang.py from lang/*.po. Don't edit.
 #include "lang-words.h"
 
-const int lang_words = 917;
+const int lang_words = 916;
 const char *const lang_keys[] = {
     " %d day",
     " %d days",
@@ -825,7 +825,6 @@ const char *const lang_keys[] = {
     "Tools",
     "Top left",
     "Top, end",
-    "Torch",
     "Toronto",
     "To|mail",
     "Trash",
@@ -1744,7 +1743,6 @@ static const char *const de[] = {
     "Tools",
     "Links oben",
     "Anfang, Ende",
-    "Taschenlampe",
     NULL,
     "An",
     "Papierkorb",
@@ -2663,7 +2661,6 @@ static const char *const es[] = {
     "Menú",
     "Arriba izq.",
     "Inicio, final",
-    "Linterna",
     NULL,
     "Para",
     "Papelera",
@@ -3582,7 +3579,6 @@ static const char *const fr[] = {
     "Outils",
     "Haut gauche",
     "Début, fin",
-    "Lampe torche",
     NULL,
     "À",
     "Corbeille",
@@ -4501,7 +4497,6 @@ static const char *const it[] = {
     "Strumenti",
     "Alto sin.",
     "Inizio, fine",
-    "Torcia",
     NULL,
     "A",
     "Cestino",
@@ -5420,7 +5415,6 @@ static const char *const nl[] = {
     "Tools",
     "Linksboven",
     "Begin, eind",
-    "Zaklamp",
     NULL,
     "Aan",
     "Prullenbak",
@@ -6339,7 +6333,6 @@ static const char *const pl[] = {
     "Narzędzia",
     "Lewy górny",
     "Początek, koniec",
-    "Latarka",
     NULL,
     "Do",
     "Kosz",
@@ -7258,7 +7251,6 @@ static const char *const pt[] = {
     "Menu",
     "Cima esq.",
     "Início, fim",
-    "Lanterna",
     NULL,
     "Para",
     "Lixo",

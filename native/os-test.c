@@ -174,9 +174,7 @@ static void home(void)
     s.closed = true;
     CHECK(os_key(&s, HS_TORCH, 6000) && !fake_device.torch && s.closed);
     s.closed = false;
-    CHECK(os_open(&s, tool_find("torch"), 7000) && fake_device.torch == 1);
-    frame(&s, "torch", 7000);
-    CHECK(os_key(&s, HS_OK, 7100) && !fake_device.torch && os_key(&s, HS_END, 8000) && s.page == HOME);
+    CHECK(tool_find("torch") < 0); // So it needs no tool
 
     // The envelope opens Messages from Home and Tools. In a tool it would lose what isn't saved.
     CHECK(os_key(&s, HS_MESSAGES, 8100) && s.page == APP && !os_key(&s, HS_MESSAGES, 8200));
