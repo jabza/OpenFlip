@@ -49,5 +49,4 @@ bool sync_answer(struct store *s, int64_t mail, enum mail_reply reply, const cha
 
 // smtp.c
 enum smtp_result { SMTP_SENT, SMTP_LATER, SMTP_NEVER, SMTP_SIGN_IN, SMTP_UNSURE };
-enum smtp_result smtp_send(const char *server, const char *user, const char *password, const char *from,
-                           const char *to, const char *mail, size_t size); // No mail only tries the password
+enum smtp_result smtp_send(const char *server, const char *user, const char *password, const struct mime_mail *mail); // None only tries the password

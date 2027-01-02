@@ -26,7 +26,7 @@ enum imap_result imap_open(struct imap *m, const char *server, const char *user,
 void imap_close(struct imap *m);
 enum imap_result imap_do(struct imap *m, imap_reply *reply, void *ctx, const char *format, ...) __attribute__((format(printf, 4, 5)));
 // The command's own text follows once the server asks for it.
-enum imap_result imap_append(struct imap *m, const char *folder, const char *mail, size_t size);
+enum imap_result imap_append(struct imap *m, const char *folder, const struct mime_mail *mail);
 char *imap_quote(char *out, size_t size, const char *name);
 
 const struct node *node_next(const struct imap *m, const struct node *n);  // NULL is fine for both
