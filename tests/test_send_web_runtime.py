@@ -141,9 +141,9 @@ class RuntimeTests(unittest.TestCase):
 
     def test_wifi_report_says_why_a_page_ended(self):
         end = b'OPENFLIP_RAM nokia-beatles modules_failed=0 display=1 key_presses=0 switches=0 remaining=1\n'
-        rows = (b'OPENFLIP_WEB_END watchdog killed KILL 241204 0 0\nOPENFLIP_WEB_END oom-kill killed KILL 262144 31 1\n'
-                b'OPENFLIP_WEB_END success exited 0 -1 -1 -1\n')
-        odd = b'OPENFLIP_WEB_END success exited 0 1 1\nOPENFLIP_WEB_END https://example.org exited 0 1 1 1\n'
+        rows = (b'OPENFLIP_WEB_END watchdog dumped ABRT\nOPENFLIP_WEB_END oom-kill killed KILL\n'
+                b'OPENFLIP_WEB_END success exited 0\n')
+        odd = b'OPENFLIP_WEB_END success exited\nOPENFLIP_WEB_END https://example.org exited 0\n'
         for wifi in (False, True):
             with redirect_stdout(StringIO()) as out:
                 sender.watch(Peer(ready=odd + rows + end), wifi=wifi)

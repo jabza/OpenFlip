@@ -229,7 +229,7 @@ def watch(port, wifi=False, screen=None):
                     raise ValueError('Handset stopped the web trial on a power check')
                 if row.startswith(b'OPENFLIP_WIFI 5 ') and row != b'OPENFLIP_WIFI 5 0 0':
                     raise ValueError('Handset stopped the Wi-Fi trial during startup')
-            elif wifi and re.fullmatch(rb'OPENFLIP_WEB_END(?: [A-Za-z0-9-]{1,16}){3}(?: (?:-1|[0-9]{1,19})){3}', row):
+            elif wifi and re.fullmatch(rb'OPENFLIP_WEB_END(?: [A-Za-z0-9-]{1,16}){3}', row):
                 print(row.decode('ascii'), flush=True)
             elif wifi and re.fullmatch(rb'OPENFLIP_BROWSER(?: -?[0-9]{1,10}){4} (?:-|[a-z]{1,16})', row):
                 print(row.decode('ascii'), flush=True)

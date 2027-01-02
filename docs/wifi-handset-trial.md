@@ -140,7 +140,7 @@ by the monitor.
 | `OPENFLIP_WIFI 5 result 0` | Setup exit. Zero also covers offline selection |
 | `OPENFLIP_BROWSER open painted frames ms tool` | The page that was opened last: whether a browser runs, whether it painted again after the first picture, how often, the milliseconds from opening to the first picture or −1, and its tool. Confirm live content separately |
 | `OPENFLIP_VIDEO status verified` | Optional software VP8 test. `0 12` means all 12 generated frames passed |
-| `OPENFLIP_WEB_END result code status peak limit kills` | A page's service ended: systemd's result (`success`, `watchdog`, `oom-kill`, `signal`), how its host ended, the true memory peak in KiB, how often it met its limit, and OOM kills |
+| `OPENFLIP_WEB_END result code status` | A page's service ended: systemd's result (`success`, `watchdog`, `oom-kill`, `signal`) and how its host ended |
 | `OPENFLIP_MEMORY current peak available high oom_kills` | Browser cgroup usage, peak and system available memory in KiB, then high-limit events and OOM kills. −1 means unavailable |
 
 ### Pictures of the screen
