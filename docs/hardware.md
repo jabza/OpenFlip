@@ -25,7 +25,7 @@ tried it on the phone. Change a row only with the date and commit of the test.
 | Loudspeaker, microphone | | Phone ⁹: tones, ring tones and volume, heard by people and by its own microphone | [Sound](handset-audio.md) |
 | Earpiece | | Phone ⁹: plays, loud enough and clear at the ear with the loudest call volume | [Sound](handset-audio.md) |
 | Headphones | | Computer | [Sound](handset-audio.md) |
-| Modem | | Phone ⁹, without a SIM card and with its transmitter off: starts in 2.7 seconds, lets the phone sleep, and its calibration stayed the same. It needed two changes by hand that are in the system since, and starts without them. Stopping it made the kernel panic. A later image (`7240572`) stopped it after five minutes without that | [Radio](radio-bringup.md) |
+| Modem | | Phone ¹⁰, without a SIM card and with its transmitter off: starts in 2.7 seconds, lets the phone sleep, and its calibration stayed the same. Five starts and four stops without a crash | [Radio](radio-bringup.md) |
 | Calls, texts, mobile data | | Computer. Phone ⁹: packets for mobile data reach the modem | [Radio](radio-bringup.md) |
 | Bluetooth headphones, Hue lights | | Phone ⁶ ⁷ ⁸: on within a second, and finds devices, with Wi-Fi beside it. Pairing, sound and lights: computer | [Connections](connectivity.md), [Lights](hue.md) |
 | Location by satellites | | Computer | [Connections](connectivity.md) |
@@ -65,6 +65,10 @@ off. The phone tried itself: 34 parts passed and none failed.
 ⁹ A RAM test on 2 January 2027 with commit `914a4bd`, without a browser, without a SIM card
 and with the modem's transmitter off. 15 parts passed. The four that failed were
 faults of the test.
+
+¹⁰ The same with commit `7240572`. 24 parts passed. One failed: a warning of the kernel about
+the codec's clock at the modem's second start. Sound worked. The emulator shows the same
+warning and that it is mended.
 
 ## The first tests of the image
 
