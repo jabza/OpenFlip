@@ -132,7 +132,7 @@ impl Signal {
         let Some(line) = self.line() else { self.nudge.notify_one(); return };
         let ping = libsignal_service::proto::WebSocketRequestMessage::new(reqwest::Method::GET).path("/v1/keepalive").build();
         let mut ws = line.id();
-        if matches!(timeout(Duration::from_secs(6), ws.request(ping)).await, Ok(Ok(_))) { return; }
+        if matches!(timeout(Duration::from_secs(6), ws.request(ping)).await, Ok(Ok(_))) { return self.voice.say(Said::There); }
         if self.line().is_some_and(|l| Rc::ptr_eq(&l, &line)) { *self.line.borrow_mut() = None; }
         self.nudge.notify_one();
     }

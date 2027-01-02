@@ -57,7 +57,7 @@ for repository in libsignal sparsepostquantumratchet; do
 done
 from_git native/talk/service libsignal-service libsignal-service
 from_git native/talk/calls ringrtc ringrtc
-from_git "$work" "$(cd "$work" && echo td-*)" tdlib
+from_git "$work" "$(cd "$work" && ls -dt td-*/ | head -n 1)" tdlib
 cp "$work"/webrtc/arm/{tgcalls.tar.gz,LICENSE.webrtc} "$dir/outside-buildroot/"
 python3 - "$work/handset/rootfs/host/opt/ext-toolchain/summary.csv" > "$dir/README.md" <<'PY'
 import csv, re, subprocess, sys

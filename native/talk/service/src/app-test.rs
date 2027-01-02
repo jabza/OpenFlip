@@ -614,6 +614,7 @@ fn calls() {
     assert_eq!(line.hear(), Some(Order::Told { id, fine: true }));
     line.say(&Word::RingsThere);
     p.hear("call\n1\n1\n2");
+    assert_eq!(line.hear(), Some(Order::Rings(true)));
     // Another one calls meanwhile.
     p.message("s:bo", said("2000", "s:bo", 2000));
     p.screen.say("send\n2\n0\nhello");
@@ -624,6 +625,7 @@ fn calls() {
     p.hear("event\n2\n2");
     line.say(&Word::Talks);
     assert_ne!(p.hear("call\n1\n1\n5").rsplit('\n').next(), Some("0"));
+    assert_eq!(line.hear(), Some(Order::Rings(false)));
     // A shell that comes back sees the call and its picture.
     line.0.give(&serde_json::to_string(&Word::Screen { own: false }).unwrap(), std::fs::File::open("/dev/null").unwrap().as_raw_fd());
     assert!(p.hear_with("screen\n1").1.is_some());
@@ -657,6 +659,7 @@ fn calls() {
     p.screen.say("hang-up");
     assert_eq!(line.hear(), Some(Order::HangUp));
     p.hear("call\n2\n1\n7");
+    p.until("SELECT count(*) FROM message WHERE kind = 11 AND sender = 's:ada' AND seconds = 0 AND heard", 1);
     // The next one comes at once, and its process falls over before it rings.
     p.call(hear(ADA, 10, offer(), 0));
     drop(p.carries());
@@ -688,8 +691,10 @@ fn calls_of_telegram() {
     assert_eq!(who, T_ADA);
     call(&p, Called::RingsThere(id));
     p.hear("call\n1\n1\n2");
+    assert_eq!(line.hear(), Some(Order::Rings(true)));
     call(&p, Called::Joins(id));
     p.hear("call\n1\n1\n4");
+    assert_eq!(line.hear(), Some(Order::Rings(false)));
     call(&p, Called::Begin(id, Box::new(agreed.clone())));
     assert_eq!(line.hear(), Some(Order::Begin { agreed: agreed.clone(), little: false }));
     line.say(&Word::Signal(Bytes(vec![1])));
@@ -720,4 +725,35 @@ fn calls_of_telegram() {
     p.hear("call\n2\n1\n7\n0");
     // Telegram writes the chat's lines about them.
     assert_eq!(p.ask::<i64>("SELECT count(*) FROM message"), 1);
+}
+
+#[test]
+fn a_phone_that_sleeps_keeps_its_connections() {
+    let mut p = Phone::new("asleep");
+    let rest = |p: &mut Phone, awake: u8| -> i64 { p.hear(&format!("awake\n{awake}")).split('\n').nth(2).unwrap().parse().unwrap() };
+    for net in NETS { p.joined(net); }
+    assert!(p.heard.iter().any(|w| w == "awake\n1\n0"));
+    // All is there, so it may sleep, and wakes before Signal would hang up.
+    for net in NETS { p.say(net, Said::CaughtUp); }
+    assert!((3..=5).contains(&rest(&mut p, 0)));
+    std::thread::sleep(Duration::from_millis(400));
+    p.screen.say("look");
+    p.asked(Net::Signal, |a| matches!(a, Ask::Look));
+    // An answer within a moment doesn't keep the phone awake. One that takes longer does.
+    p.say(Net::Signal, Said::There);
+    assert!((4..=5).contains(&rest(&mut p, 0)));
+    std::thread::sleep(Duration::from_millis(400));
+    p.screen.say("look");
+    p.asked(Net::Signal, |a| matches!(a, Ask::Look));
+    rest(&mut p, 1);
+    p.say(Net::Signal, Said::There);
+    rest(&mut p, 0);
+    // Telegram's turn comes later.
+    while let Ok(a) = p.lines[1].as_mut().unwrap().asks.try_recv() { assert!(!matches!(a, Ask::Look)); }
+    // The connection broke off. The phone waits for the next one, and for what came meanwhile.
+    p.say(Net::Signal, Said::Online(Online::Connecting));
+    rest(&mut p, 1);
+    p.say(Net::Signal, Said::Online(Online::Online));
+    p.say(Net::Signal, Said::CaughtUp);
+    rest(&mut p, 0);
 }

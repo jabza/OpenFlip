@@ -134,6 +134,7 @@ pub enum Said {
     In { key: String, name: String, number: String },
     Out(Trouble),
     Online(Online),
+    There,                     // The connection is alive, in answer to Ask::Look.
     Trouble(Trouble),
     /// Whether it waits for the owner to solve its puzzle, and sends nothing until then
     Asks(bool),

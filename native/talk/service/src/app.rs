@@ -7,7 +7,7 @@ pub mod media;
 pub mod call;
 use crate::net::{self, Ask, Facts, Job, Joining, Link, Mark, Net, NETS, Online, Ref, Said, Step, Trouble, Voice};
 use crate::number;
-use crate::pace::{self, Pace};
+use crate::pace::{self, Pace, clock};
 use crate::read;
 use crate::shell::{Heard, Shell};
 use crate::store::{Chat, Field, File, Kind, Message, New, Quote, State, Store};
@@ -38,12 +38,17 @@ pub const RECEIPTS: i64 = 1;
 pub const LOAD: i64 = 2;
 pub const GROUPS: i64 = 3;
 const SIGNED_IN: i64 = 100;
-pub const DEFAULTS: [i64; 4] = [pace::SOMETIMES, 1, 1, 1];
+pub const DEFAULTS: [i64; 4] = [pace::ALWAYS, 1, 1, 1];
 
 const TYPING: Duration = Duration::from_secs(15);
 const TRIES: i64 = 4;
 const ASKED: Duration = Duration::from_secs(3600); // The puzzle may no longer be needed then.
 const READ_AT_ONCE: usize = 100;
+/// ms between two signs of life. Signal's server ends a connection after 90 quiet seconds.
+/// Telegram's library says after how many, see telegram/tdlib.patch.
+const BEAT: [i64; 2] = if cfg!(test) { [5_300, 9_000] } else { [85_000, 240_000] };
+const ANSWERS: Duration = Duration::from_millis(1500); // After that the phone stays awake for it,
+const GIVES_UP: Duration = Duration::from_secs(45);    // and for no longer than this.
 
 // enum talk_search
 #[derive(Clone, Copy, PartialEq)] enum Search { Found = 2, NotThere, NoAnswer }
@@ -57,6 +62,8 @@ struct Account {
     loading: i64,
     key: String, name: String, number: String,
     paused: bool, caught_up: bool,
+    beat: i64,                 // when the connection last was alive, by pace::clock()
+    asked: Option<Instant>,    // whether it still is
     sending: HashSet<i64>,
     doing: Option<i64>,
     again: Instant, misses: u32, // when to go on with what waits, and how often that went wrong
@@ -66,7 +73,7 @@ impl Account {
     fn new(signed_in: bool) -> Account {
         let now = Instant::now();
         Account { line: None, turn: 0, stopping: false, next: None, link: if signed_in { Link::In } else { Link::Out }, online: Online::Offline, trouble: Trouble::Fine,
-                  joining: Joining::default(), until: now, loading: -1, key: String::new(), name: String::new(), number: String::new(), paused: false, caught_up: false,
+                  joining: Joining::default(), until: now, loading: -1, key: String::new(), name: String::new(), number: String::new(), paused: false, caught_up: false, beat: 0, asked: None,
                   sending: HashSet::new(), doing: None, again: now, misses: 0, asks: false }
     }
     /// Something didn't get through. It's tried again soon, and then ever less often.
@@ -100,7 +107,7 @@ pub struct App {
     told: Option<Instant>,     // that the owner writes
     find: Option<Find>,
     pace: Pace,
-    rest: (bool, bool),        // What the shell knows of it
+    rest: Option<(bool, Option<i64>)>, // What the shell knows of it
     seen: i64,
     ends: Option<i64>,         // When the next message disappears
     last: i64,                 // The newest name for a message of the owner's
@@ -125,7 +132,7 @@ impl App {
         let media = Media::new(dir, notes.clone());
         Ok(App {
             dir: dir.into(), store, shell, notes, start, accounts, full: false, open: 0, visible: false, lit: false, wifi: true, typing: HashMap::new(), told: None,
-            find: None, pace: Pace::new(Instant::now()), rest: (false, false), seen: 0, ends: None, last: 0, emptied: false, call: None, turns: 0, events: vec![], carrier: Box::new(call::carrier), media,
+            find: None, pace: Pace::new(clock()), rest: None, seen: 0, ends: None, last: 0, emptied: false, call: None, turns: 0, events: vec![], carrier: Box::new(call::carrier), media,
         })
     }
 
@@ -193,7 +200,7 @@ impl App {
         self.status();
         self.media.say_audio(&mut self.shell);
         self.show_call();
-        self.rest = (false, false);
+        self.rest = None;
         for (chat, (who, _)) in &self.typing { self.shell.say(&format!("typing\n{chat}\n{who}")); }
         self.shell.say("changed");
     }
@@ -222,7 +229,7 @@ impl App {
         (a.line, a.turn, a.paused, a.caught_up, a.online) = (Some(line), turn, false, false, Online::Connecting);
         self.ask_online(net, true);
         if self.visible { self.account(net).ask(Ask::Here(true)); }
-        self.pace.look(Instant::now());
+        self.pace.look(clock());
         self.say_account(net);
     }
     fn folder(&self, net: Net) -> Option<PathBuf> {
@@ -359,10 +366,11 @@ impl App {
             Said::Online(online) => {
                 let a = self.account_mut(net);
                 if a.online == online { return Ok(()); }
-                a.online = online;
+                (a.online, a.asked, a.beat) = (online, None, clock());
                 if online == Online::Online { a.trouble = Trouble::Fine; a.now(); } else { a.caught_up = false; }
                 self.say_account(net);
             }
+            Said::There => (self.account_mut(net).asked, self.account_mut(net).beat) = (None, clock()),
             Said::Trouble(t) => { self.account_mut(net).trouble = t; self.say_account(net); }
             Said::Asks(asks) => {
                 let a = self.account_mut(net);
@@ -375,7 +383,7 @@ impl App {
             }
             Said::CaughtUp => {
                 self.account_mut(net).caught_up = true;
-                if self.accounts.iter().all(|a| a.link != Link::In || a.caught_up) { self.pace.caught_up(Instant::now()); }
+                if self.accounts.iter().all(|a| a.link != Link::In || a.caught_up) { self.pace.caught_up(clock()); }
             }
             Said::Loading(percent) => if self.account(net).loading != percent { self.account_mut(net).loading = percent; self.say_account(net); },
             Said::Person { key, name, number, also } => { self.store.learn(&also, &key)?; self.store.person(&key, &name, &number)?; }
@@ -483,7 +491,7 @@ impl App {
         if kind == Kind::Call { if seconds == 0 { self.event(2, c.id, id, c.net()); } return; }
         if front || c.archived && self.muted(c) || self.muted(c) && !mention || c.group && !mention && self.choice(GROUPS) == 0 { return; }
         self.event(0, c.id, id, c.net());
-        if !c.group || mention { self.pace.talks(Instant::now()); }
+        if !c.group || mention { self.pace.talks(clock()); }
     }
 
     fn typing_over(&mut self, chat: i64) { if self.typing.remove(&chat).is_some() { self.shell.say(&format!("typing\n{chat}\n")); } }
@@ -500,9 +508,10 @@ impl App {
             "look" => self.look_now(),
             "visible" => {
                 let wifi = n(1) != 0;
-                let moved = self.wifi != wifi;
+                let (moved, lights) = (self.wifi != wifi, n(2) != 0 && !self.lit);
                 (self.visible, self.wifi, self.lit) = (n(0) != 0, wifi, n(2) != 0);
                 if moved { for net in NETS { if !self.account(net).paused { self.ask_online(net, true); } } }
+                if lights { self.beat(20_000); } // Nobody should have to wait until it notices.
                 if !self.visible { self.leave_chat(); } else { self.status(); }
                 self.media.visible(self.visible);
                 self.here();
@@ -746,7 +755,7 @@ impl App {
         for m in self.store.waiting()? {
             if Net::of(&m.key) != net || self.account(net).sending.contains(&m.id) || m.origin.starts_with('#') || self.media.waits_for(m.id) { continue; }
             let Some(c) = self.store.about(m.chat)? else { continue };
-            self.pace.talks(Instant::now());
+            self.pace.talks(clock());
             self.account_mut(net).sending.insert(m.id);
             let ask = if net == Net::Telegram && !m.wid.starts_with('~') { Ask::Check { chat: m.key, wid: m.wid } } else {
                 let quote = match &m.quote { Some(wid) => self.target(net, &m.key, wid, None)?.map(|q| Quote { wid: q.wid, sender: q.sender, kind: q.kind, text: q.text }), None => None };
@@ -784,7 +793,9 @@ impl App {
     fn next_look(&self) -> Instant {
         let (now, wall) = (Instant::now(), self::now());
         let mut all: Vec<Instant> = self.typing.values().map(|t| t.1).collect();
-        if self.accounts.iter().any(|a| a.link == Link::In) { all.extend(self.pace.next(now)); }
+        let clock = clock();
+        if self.accounts.iter().any(|a| a.link == Link::In) { all.extend(self.pace.next(clock).map(|t| now + Duration::from_millis((t - clock) as u64))); }
+        all.extend(self.accounts.iter().filter_map(|a| a.asked).flat_map(|t| [t + ANSWERS, t + GIVES_UP]).filter(|t| *t > now));
         all.extend(self.accounts.iter().filter(|a| a.link == Link::In && a.again > now).map(|a| a.again));
         // A wall clock can be set, so it looks again after an hour at the latest.
         all.extend(self.call_ends());
@@ -792,34 +803,51 @@ impl App {
         all.into_iter().min().unwrap_or(now + Duration::from_secs(3600)).max(now + Duration::from_millis(5))
     }
 
-    /// The phone was woken for it. What was open before it slept is dead by now, and the
-    /// next try may be far away.
+    /// The phone was woken for it, or a screen went on. A connection that broke off while the
+    /// phone slept doesn't say so, and the next try may be far away.
     fn look_now(&mut self) {
-        self.pace.look(Instant::now());
+        self.rest = None;
+        if self.choice(STAY) == pace::ALWAYS { return self.beat(0); }
+        self.pace.look(clock());
         for a in &mut self.accounts { a.caught_up = false; if !a.paused { a.ask(Ask::Look); } }
+    }
+    /// A sign of life, where one is due or where the last one is that old. The phone's alarm
+    /// may come a little early.
+    fn beat(&mut self, old: i64) {
+        let now = clock();
+        for net in NETS {
+            let a = self.account_mut(net);
+            let old = if old > 0 { old } else { BEAT[net as usize] - 5_000 };
+            if a.ready() && !a.paused && a.asked.is_none_or(|t| t.elapsed() > GIVES_UP) && now - a.beat >= old && a.ask(Ask::Look) { (a.asked, a.beat) = (Some(Instant::now()), now); }
+        }
     }
 
     /// Goes online and off again, and tells the shell whether the phone may sleep.
     fn line(&mut self, now: Instant) {
         let joining = self.accounts.iter().any(|a| a.link == Link::Joining);
-        let works = |a: &Account| a.loading >= 0 || (a.online == Online::Online && (!a.sending.is_empty() || a.doing.is_some()));
+        let works = |a: &Account| a.loading >= 0 || a.asked.is_some_and(|t| t + ANSWERS <= now && now < t + GIVES_UP) || (a.online == Online::Online && (!a.sending.is_empty() || a.doing.is_some()));
         let busy = self.visible || self.calls() || self.find.is_some() || self.media.busy() || self.accounts.iter().any(works);
-        let facts = pace::Now { stay: self.choice(STAY), busy, sounds: self.media.sounds(), lit: self.lit, online: self.accounts.iter().any(Account::ready) };
-        let mut plan = self.pace.plan(now, facts);
-        if !self.accounts.iter().any(|a| a.link == Link::In) { plan = pace::Plan { on: false, awake: facts.sounds, wakes: false }; }
+        let (clock, here) = (clock(), || self.accounts.iter().enumerate().filter(|(_, a)| a.link == Link::In));
+        let facts = pace::Now { stay: self.choice(STAY), busy, sounds: self.media.sounds(), lit: self.lit, some: here().any(|(_, a)| a.ready()), all: here().all(|(_, a)| a.ready() && a.caught_up),
+            beat: here().filter(|(_, a)| a.ready()).map(|(i, a)| a.beat + BEAT[i]).min().unwrap_or(clock) };
+        let none = here().next().is_none();
+        let mut plan = self.pace.plan(clock, facts);
+        if none { plan = pace::Plan { awake: facts.sounds, ..pace::Plan::default() }; }
         // While a code is on its way the screen goes dark, but the phone has to hear of it.
         plan.awake |= joining || self.calls();
         for net in NETS {
             let a = self.account_mut(net);
+            if plan.again && a.link == Link::In && !a.ready() { a.ask(Ask::Look); }
             let on = plan.on || a.link == Link::Joining;
             if a.line.is_none() || on != a.paused { continue; }
             a.paused = !on;
             self.ask_online(net, on);
             self.say_account(net);
         }
-        if self.rest != (plan.awake, plan.wakes) {
-            self.rest = (plan.awake, plan.wakes);
-            self.shell.say(&format!("awake\n{}\n{}", plan.awake as u8, if plan.wakes { pace::EVERY.as_secs() } else { 0 }));
+        let rest = (plan.awake, plan.wakes);
+        if self.rest != Some(rest) {
+            self.rest = Some(rest);
+            self.shell.say(&format!("awake\n{}\n{}", plan.awake as u8, plan.wakes.map_or(0, |t| ((t - clock) / 1000).max(1))));
         }
     }
 }

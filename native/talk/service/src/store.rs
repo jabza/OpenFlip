@@ -103,6 +103,7 @@ CREATE TABLE message(
 CREATE INDEX message_order ON message(chat, rank, id);
 CREATE INDEX message_waiting ON message(id) WHERE state = 1;
 CREATE INDEX message_starred ON message(at) WHERE starred;
+CREATE INDEX message_calls ON message(at) WHERE kind = 11;
 CREATE INDEX message_ends ON message(ends) WHERE ends <> 0;
 CREATE TABLE version(wid TEXT NOT NULL, message INTEGER NOT NULL, PRIMARY KEY(wid, message));
 CREATE TABLE reaction(message INTEGER NOT NULL, who TEXT NOT NULL, emoji TEXT NOT NULL, count INTEGER NOT NULL DEFAULT 1, at INTEGER NOT NULL, PRIMARY KEY(message, who));

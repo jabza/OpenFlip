@@ -220,7 +220,7 @@ static void writing(void)
     UNTIL(!in_list(7).id);
     talk_choose(TALK_GROUPS, 0);
     pass();
-    assert(!talk_choice(TALK_GROUPS) && talk_choice(TALK_STAY) == 1);
+    assert(!talk_choice(TALK_GROUPS) && talk_choice(TALK_STAY) == 0);
 }
 
 static void photo(const char *picture)

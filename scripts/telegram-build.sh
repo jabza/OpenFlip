@@ -11,7 +11,8 @@ here=$(dirname "$(dirname "$(realpath -e "$0")")")
 work=$(realpath -e "$1")
 # 1.8.73. They only tag every few years, and say to use this branch.
 commit=6552583d19aa88d4d623e964d942b0a6e60ba02b
-td=$work/td-$commit
+patch=$here/native/talk/telegram/tdlib.patch
+td=$work/td-$commit-$(sha256sum "$patch" | cut -c1-8)
 if [[ $2 == --fetch ]]; then
     if [[ ! -f $td/CMakeLists.txt ]]; then
         rm -rf "$td.part"
@@ -19,6 +20,7 @@ if [[ $2 == --fetch ]]; then
         git -C "$td.part" fetch --quiet --depth 1 https://github.com/tdlib/td "$commit"
         git -C "$td.part" checkout --quiet --detach FETCH_HEAD
         rm -rf "$td.part/.git"
+        patch -d "$td.part" -p1 --quiet < "$patch"
         mv "$td.part" "$td"
     fi
     echo OPENFLIP_TELEGRAM_SOURCE_OK

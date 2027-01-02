@@ -332,8 +332,8 @@ static bool page_keeps_lit(const struct phone *s, bool asleep)
     return !asleep && ((web_intent(s).shown && web_app_awake()) || (in_front(s, &messages_app) && messages_film()));
 }
 
-// Nothing arrives from Signal and Telegram while the phone sleeps. So its service says when the
-// phone has to stay awake, and when it should wake up to look.
+// A message from Signal or Telegram wakes the phone. Their service says when the phone has
+// to stay awake, and when it should wake up for a sign of life or a look.
 static void talk_rest(const struct phone *s, bool asleep, int64_t now)
 {
     static int hold = -1;

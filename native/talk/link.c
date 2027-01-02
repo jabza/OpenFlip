@@ -86,7 +86,7 @@ static struct {
     int gif_count;
     struct { const uint16_t *pixels; int pictures, each; bool asked; } gif[GIFS];
     struct talk_call call;
-} l = { .fd = -1, .choices = { 1, 1, 1, 1 } };
+} l = { .fd = -1, .choices = { 0, 1, 1, 1 } };
 
 static int64_t wall(void)
 {
@@ -312,7 +312,7 @@ static void read_chats(void)
 static void look(void)
 {
     memset(l.names, 0, sizeof l.names);
-    static const int standard[TALK_CHOICES] = { 1, 1, 1, 1 };
+    static const int standard[TALK_CHOICES] = { 0, 1, 1, 1 };
     memcpy(l.choices, standard, sizeof standard);
     memset(l.in, 0, sizeof l.in);
     sqlite3_stmt *q = ask("SELECT name, value FROM choice", "");
@@ -573,6 +573,15 @@ bool net_message(int64_t chat, int back, struct talk_message *out)
 int net_message_back(int64_t chat, int64_t id)
 {
     return (int)single(ask("SELECT (SELECT count(*) FROM message n WHERE n.chat = m.chat AND (n.rank, n.id) > (m.rank, m.id)) " SEEN " AND m.id = ?", "ii", chat, id), -1);
+}
+int talk_past_calls(void) { return (int)single(ask("SELECT count(*) FROM message WHERE kind = 11", ""), 0); } // TALK_CALL, as its index has it
+bool talk_past_call(int i, int64_t *chat, struct talk_message *out)
+{
+    sqlite3_stmt *q = ask(MESSAGE "WHERE m.kind = 11 ORDER BY m.at DESC, m.id DESC LIMIT 1 OFFSET ?", "i", (int64_t)i);
+    bool found = row(q);
+    if (found) { *chat = number(q, 19); give(q, out); }
+    sqlite3_finalize(q);
+    return found;
 }
 int net_starred_count(void) { return (int)single(ask("SELECT count(*) FROM message WHERE starred", ""), 0); }
 bool net_starred(int i, int64_t *chat, struct talk_message *out)
@@ -1037,8 +1046,7 @@ bool net_update(int64_t now)
     if (l.fd >= 0) pass_waiting();
     if (l.look_at && wall() >= l.look_at) {
         l.look_at = 0;
-        l.awake = l.fd >= 0;                   // Until the service says how long it takes
-        TELL("look");
+        TELL("look");                          // It says at once whether the phone has to stay awake for it.
     }
     // Hundreds of chats arrive one after the other after an account was added.
     if (l.later && now - l.looked_at >= CALM) look();

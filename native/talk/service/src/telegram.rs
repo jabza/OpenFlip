@@ -26,6 +26,7 @@ const CHATS: usize = 100;        // at once
 const MOST: [usize; 2] = [6, 2]; // times that, in the list and in the archive
 const MEMBERS: usize = 200;
 const FOREVER: i64 = 366 * 86400;
+const ANSWERS: Duration = Duration::from_secs(6);
 
 // --- the library ---
 
@@ -50,6 +51,7 @@ enum Later {
     Changed,
     Quoted { chat: i64, wid: i64 },
     Calls(u64),
+    There,
 }
 
 #[derive(Clone)]
@@ -126,6 +128,7 @@ struct Telegram {
     state: String, number: String, joining: Joining, fresh: bool,
     on: bool, wifi: bool,
     leaving: bool, until: Option<Instant>,
+    check: Option<Instant>,    // Until then it should have said that the connection is alive.
     films: String,            // The robot that finds them
     talks: Vec<call::Talk>, turned_away: Vec<i64>, // Calls, and those that came while there was another
 }
@@ -163,7 +166,7 @@ async fn run(program: PathBuf, keys: Option<((i64, String), bool)>, dir: PathBuf
     let mut t = Telegram::new(dir, voice, Td::new(line));
     let mut buffer = vec![];
     loop {
-        let until = t.until.unwrap_or_else(|| Instant::now() + Duration::from_secs(3600));
+        let until = [t.until, t.check].into_iter().flatten().min().unwrap_or_else(|| Instant::now() + Duration::from_secs(3600));
         tokio::select! {
             n = from.read_until(b'\n', &mut buffer) => {
                 if n? == 0 { break; }
@@ -176,7 +179,8 @@ async fn run(program: PathBuf, keys: Option<((i64, String), bool)>, dir: PathBuf
                 if !t.heard(v) { break; }
             }
             ask = asked.recv() => match ask { Some(a) => t.asked(a), None => break },
-            _ = tokio::time::sleep_until(until) => if t.late() { break; },
+            // To name the network again makes new connections.
+            _ = tokio::time::sleep_until(until) => if t.check.take_if(|c| *c <= Instant::now()).is_some() { t.network(); } else if t.late() { break; },
         }
     }
     let _ = child.kill().await;
@@ -195,7 +199,7 @@ fn keys() -> Option<((i64, String), bool)> {
 impl Telegram {
     fn new(dir: PathBuf, voice: Voice, td: Td) -> Telegram {
         Telegram { dir, voice, td, me: 0, users: HashMap::new(), chats: HashMap::new(), groups: HashMap::new(), scopes: [0; 3], state: String::new(), number: String::new(),
-                   joining: Joining::default(), fresh: false, on: true, wifi: true, leaving: false, until: None, films: "gif".into(), talks: vec![], turned_away: vec![] }
+                   joining: Joining::default(), fresh: false, on: true, wifi: true, leaving: false, until: None, check: None, films: "gif".into(), talks: vec![], turned_away: vec![] }
     }
 
     fn parameters(&self, api: &(i64, String), test: bool) {
@@ -309,6 +313,7 @@ impl Telegram {
         match later {
             Later::Nothing => {}
             Later::Task(done) => { let _ = done.send(answer); }
+            Later::There => { self.check = None; if answer.is_ok() { self.voice.say(Said::There); } }
             Later::Joined => if let Err(f) = answer { self.refused(&f); },
             Later::Me => if let Ok(u) = answer {
                 self.me = int(&u["id"]);
@@ -604,7 +609,7 @@ impl Telegram {
             }
             "messageAnimatedEmoji" => New { text: words(&c["emoji"]).into(), ..New::default() },
             "messageDice" => New { text: format!("{} {}", words(&c["emoji"]), int(&c["value"])), ..New::default() },
-            "messageCall" => New { kind: Kind::Call, video: is(&c["is_video"]), seconds: if matches!(kind(&c["discard_reason"]), "callDiscardReasonMissed" | "callDiscardReasonDeclined") { 0 } else { int(&c["duration"]).max(1) }, ..New::default() },
+            "messageCall" => New { kind: Kind::Call, heard: kind(&c["discard_reason"]) == "callDiscardReasonDeclined", video: is(&c["is_video"]), seconds: if matches!(kind(&c["discard_reason"]), "callDiscardReasonMissed" | "callDiscardReasonDeclined") { 0 } else { int(&c["duration"]).max(1) }, ..New::default() },
             "messageGroupCall" => New { kind: Kind::Call, video: is(&c["is_video"]), seconds: if is(&c["was_missed"]) { 0 } else { int(&c["duration"]).max(1) }, ..New::default() },
             // What is over doesn't come back.
             "messageExpiredPhoto" | "messageExpiredVideo" | "messageExpiredVideoNote" | "messageExpiredVoiceNote" => return None,
@@ -644,8 +649,8 @@ impl Telegram {
             }
             Ask::Quit => { self.td.say(json!({"@type": "close"})); self.until = Some(Instant::now() + Duration::from_secs(6)); }
             Ask::Online { on, wifi } => if (on, wifi) != (self.on, self.wifi) { (self.on, self.wifi) = (on, wifi); self.network(); },
-            // To say it again makes new connections.
-            Ask::Look => self.network(),
+            // Any question does. Telegram has to answer this one, and in a few bytes.
+            Ask::Look => { self.check = Some(Instant::now() + ANSWERS); self.td.tell(json!({"@type": "getCountryCode"}), Later::There); }
             Ask::Here(here) => self.td.say(json!({"@type": "setOption", "name": "online", "value": {"@type": "optionValueBoolean", "value": here}})),
             Ask::Open(chat) => {
                 let chat = id(&chat);
