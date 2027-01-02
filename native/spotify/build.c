@@ -74,7 +74,7 @@ static void end(enum spotify_trouble trouble)
     changed();
 }
 
-// Runs a program without a shell. What it prints goes to b.says, if told.
+// What it prints goes to b.says, if told.
 static bool run(const char *const *args, sd_event_child_handler_t then, bool listen)
 {
     int out[2] = { -1, -1 };
@@ -122,7 +122,8 @@ static void progress(int percent) { b.percent = percent; changed(); }
 static void fetched(int status, const char *body, int wait, void *ctx)
 {
     (void)body, (void)wait, (void)ctx;
-    static const char *const unpack[] = { "/usr/bin/tar", "-xzf", ARCHIVE, "-C", FRESH, "--no-same-owner", "soloist", "THIRD_PARTY_LICENSES.txt", NULL };
+    // The phone's tar is BusyBox's, which doesn't know about gzip.
+    static const char *const unpack[] = { "/bin/sh", "-c", "gzip -dc \"$1\" | tar -xf - -C \"$2\" soloist THIRD_PARTY_LICENSES.txt", "sh", ARCHIVE, FRESH, NULL };
     bool good = !close(b.file);
     if (status != 200) end(status ? SPOTIFY_REFUSED : SPOTIFY_OFFLINE);
     else if (!good || mkdir(FRESH, 0700) || !run(unpack, unpacked, false)) end(SPOTIFY_FULL);
