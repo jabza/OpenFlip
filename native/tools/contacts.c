@@ -122,7 +122,7 @@ static void meet(const struct contact *c)
     struct fc_status w;
     int n = 0;
     fc_status(&w);
-    for (int i = 0; i < COUNT(action); ++i) if (i != FLIPCHAT || w.link == FC_LINKED) offered[n++] = i;
+    for (int i = 0; i < COUNT(action); ++i) if (i != FLIPCHAT || w.accounts) offered[n++] = i;
     who = *c;
     actions = (struct ui_list){ .count = n };
     page = PERSON;

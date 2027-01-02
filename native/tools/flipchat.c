@@ -18,13 +18,15 @@
 #include <string.h>
 
 #define COUNT(a) ((int)(sizeof(a) / sizeof((a)[0])))
-enum { NOTE_MS = 3000, REPEAT_MS = 400, TYPING_MS = 4000, EDIT_MS = 15*60*1000, PLACE_NEW = 60000, FOUND = 16, PAN = 25, JUMP_MS = 10000 };
+enum { NOTE_MS = 3000, REPEAT_MS = 400, TYPING_MS = 4000, EDIT_MS = 24*60*60*1000, PLACE_NEW = 60000, FOUND = 16, PAN = 25, JUMP_MS = 10000,
+       INVITED = 32, GIF_MS = 70, GIFS = 4, SEEK_MS = 700 };
 
-static enum { LIST, FIND, ASKING, NOT_THERE, CHAT, WRITE, OPTIONS, SURE, REACT, VOTE, VIEW, RECORD, PLACE,
+static enum { LIST, FIND, ASKING, NOT_THERE, WHERE, GROUP_NAME, CHAT, WRITE, OPTIONS, SEND, SURE, REACT, VOTE, VIEW, SHOOT, GIF, RECORD, PLACE,
               STARRED, INFO, CHOICES, PAGES } page;
 static bool fresh, direct;       // Direct: another Tool opened the chat and gets it back
-static bool archived, linking;
-static bool sends_photo;         // What is written goes below one
+static bool archived, joining;    // joining: an account, in flipchat-join.c
+static bool none;                // No account yet
+static bool sends_photo;         // What is written goes below one, or below a film
 static int64_t chat;             // The one that is open, or chosen in the list
 static struct fc_chat now_open;
 static struct fc_message about;  // What Options, a reaction or a picture is about, also if another one comes
@@ -34,7 +36,9 @@ static char to[FC_NUMBER], text[FC_TEXT];
 static int64_t answering, editing, send_from, typed_at, note_until;
 static const char *note;
 static struct fc_view view;      // The picture on the screen
-static enum { TO_WRITE, TO_FORWARD, TO_SEND_PERSON } purpose;
+static struct ui_list where;
+static int64_t in_both[FC_NETS]; // The chats with whom was looked for
+static enum { TO_WRITE, TO_FORWARD, TO_SEND_PERSON, TO_INVITE } purpose;
 
 static void say(const char *what, int64_t now)
 {
@@ -44,12 +48,26 @@ static void say(const char *what, int64_t now)
 }
 
 static bool noted(int64_t now) { return note && now < note_until; }
-// FlipChat lets everybody change a message for a quarter of an hour.
+// Signal lets everybody change a message for a day, and Telegram for two.
 static bool editable(const struct fc_message *m, int64_t now)
 {
     return !*m->from && m->type == FC_WORDS && m->state != FC_FAILED && m->state != FC_SENDING && wall_clock(now) - m->when < EDIT_MS;
 }
 static bool is_back(enum handset_key k) { return k == HS_BACK || k == HS_LEFT; }
+
+static bool in_use(enum fc_net net)
+{
+    struct fc_account a;
+    fc_account(net, &a);
+    return a.link == FC_IN;
+}
+
+static bool both_used(void)
+{
+    struct fc_status s;
+    fc_status(&s);
+    return s.accounts > 1;
+}
 
 // --- the open chat ---
 
@@ -116,8 +134,9 @@ static void stop_writing(void)
 static void send_text(int64_t now)
 {
     if (sends_photo) {
-        if (fc_picked() != FC_PICKED) return;
-        fc_send_photo(chat, blank() ? "" : text);
+        bool is_film;
+        if (fc_picked(&is_film) != FC_PICKED) return;
+        fc_send_picked(chat, blank() ? "" : text, answering);
         stop_writing();
         page = CHAT;
         chat_end();
@@ -154,26 +173,32 @@ static enum app_action write_key(enum handset_key k, int64_t now)
 // --- what can be done with a message, or with the chat ---
 
 static enum option { REPLY, SAVE, RETRY, FORWARD, STAR, UNSTAR, EDIT, DELETE_ONE, DELETE_ALL_SIDES,
-                     CALL, SEND_PHOTO, SEND_PLACE, SEND_PERSON, DETAILS, MUTE, UNMUTE, PIN, UNPIN, ARCHIVE, UNARCHIVE, CLEAR,
+                     CALL, VIDEO_CALL, SEND_SOMETHING, DETAILS, TWIN, MUTE, UNMUTE, PIN, UNPIN, ARCHIVE, UNARCHIVE, CLEAR,
                      OPTION_COUNT } offered[12];
 static const char *const names[OPTION_COUNT] = {
     [REPLY] = N_("Reply"), [SAVE] = N_("Save"), [RETRY] = N_("Try again"),
     [FORWARD] = N_("Forward|message"), [STAR] = N_("Keep with a star"), [UNSTAR] = N_("Take the star off"), [EDIT] = N_("Edit"),
-    [DELETE_ONE] = N_("Delete here"), [DELETE_ALL_SIDES] = N_("Delete for everyone"), [CALL] = N_("Call"),
-    [SEND_PHOTO] = N_("Send a photo"), [SEND_PLACE] = N_("Send where I am"), [SEND_PERSON] = N_("Send a contact"),
-    [DETAILS] = N_("Details"), [MUTE] = N_("Mute"), [UNMUTE] = N_("Unmute"), [PIN] = N_("Pin to the top"), [UNPIN] = N_("Unpin"),
-    [ARCHIVE] = N_("Archive"), [UNARCHIVE] = N_("Take out of the archive"), [CLEAR] = N_("Delete all messages")
+    [DELETE_ONE] = N_("Delete here"), [DELETE_ALL_SIDES] = N_("Delete for everyone"),
+    [CALL] = N_("Call"), [VIDEO_CALL] = N_("Video call"), [SEND_SOMETHING] = N_("Send something"),
+    [DETAILS] = N_("Details"), [TWIN] = NULL, [MUTE] = N_("Mute"), [UNMUTE] = N_("Unmute"), [PIN] = N_("Pin to the top"), [UNPIN] = N_("Unpin"),
+    [ARCHIVE] = N_("Archive"), [UNARCHIVE] = N_("Take out of the archive"), [CLEAR] = N_("Delete the chat")
 };
+// What can be sent besides words
+static const struct { enum ui_icon icon; const char *text; } things[] = {
+    { UI_ICON_CAMERA, N_("Camera") }, { UI_ICON_GALLERY, N_("From the Gallery") }, { UI_ICON_PLAY, "GIF" },
+    { UI_ICON_MAP, N_("Where I am") }, { UI_ICON_PERSON, N_("A contact") }
+};
+static struct ui_list sends = { .count = COUNT(things) };
 
 static bool has_file(const struct fc_message *m)
 {
     return m->type == FC_PHOTO || m->type == FC_VIDEO || m->type == FC_VOICE || m->type == FC_SOUND || m->type == FC_FILE ||
-           m->type == FC_STICKER;
+           m->type == FC_STICKER || m->type == FC_GIF;
 }
 // Pictures and documents can be opened by the Tools for them, and kept with their files.
 static enum media_kind opens(const struct fc_message *m)
 {
-    if (m->file != FC_HERE) return MEDIA_NONE;
+    if (m->file != FC_HERE || m->once) return MEDIA_NONE;
     return m->type == FC_PHOTO || m->type == FC_STICKER ? MEDIA_PICTURE : m->type == FC_FILE ? media_kind(m->text, NULL) : MEDIA_NONE;
 }
 static bool is_gone(const struct fc_message *m) { return m->type == FC_DELETED || m->type == FC_NEWS; }
@@ -187,7 +212,7 @@ static void open_options(int64_t now)
         if (about.type == FC_NEWS) return;
         if (about.state == FC_FAILED) offered[n++] = RETRY;
         if (real && can_write()) offered[n++] = REPLY;
-        if (real && about.type != FC_ONCE && about.type != FC_UNKNOWN && about.type != FC_POLL) offered[n++] = FORWARD;
+        if (real && !about.once && about.type != FC_UNKNOWN && about.type != FC_POLL) offered[n++] = FORWARD;
         if (real) offered[n++] = about.starred ? UNSTAR : STAR;
         if (opens(&about)) offered[n++] = SAVE;
         if (editable(&about, now)) offered[n++] = EDIT;
@@ -195,13 +220,13 @@ static void open_options(int64_t now)
         offered[n++] = DELETE_ONE;
     } else {
         about.id = 0;
-        if (*now_open.number) offered[n++] = CALL;
-        if (can_write()) {
-            offered[n++] = SEND_PHOTO;
-            offered[n++] = SEND_PLACE;
-            offered[n++] = SEND_PERSON;
+        if (can_write()) offered[n++] = SEND_SOMETHING;
+        if (now_open.callable) {
+            offered[n++] = CALL;
+            offered[n++] = VIDEO_CALL;
         }
         offered[n++] = DETAILS;
+        if (fc_twin(chat)) offered[n++] = TWIN;
         offered[n++] = now_open.muted ? UNMUTE : MUTE;
         offered[n++] = now_open.pinned ? UNPIN : PIN;
         offered[n++] = now_open.archived ? UNARCHIVE : ARCHIVE;
@@ -210,6 +235,9 @@ static void open_options(int64_t now)
     options = (struct ui_list){ .count = n };
     page = OPTIONS;
 }
+
+static int gif_at;               // The chosen one
+static int64_t gif_seek;         // When to look for the words, once no more letters come
 
 static void find_someone(int why)
 {
@@ -231,6 +259,15 @@ static void got_photo(const char *path)
     start_writing(0, false, true);
 }
 
+static void find_gif(void)
+{
+    *to = 0;
+    ui_editor_open(&editor, to, sizeof to);
+    fc_gifs_find("");
+    gif_at = gif_seek = 0;
+    page = GIF;
+}
+
 static void save(int64_t now)
 {
     char path[FC_PATH];
@@ -247,10 +284,9 @@ static void do_option(enum option what, int64_t now)
     case FORWARD: find_someone(TO_FORWARD); break;
     case STAR: case UNSTAR: fc_star(about.id, what == STAR); break;
     case EDIT: start_writing(0, true, false); break;
-    case SEND_PHOTO: media_pick(got_photo); break;
-    case SEND_PLACE: page = PLACE; break;
-    case CALL: calls_dial(now_open.number, now); break;
-    case SEND_PERSON: find_someone(TO_SEND_PERSON); break;
+    case SEND_SOMETHING: sends.selected = 0; page = SEND; break;
+    case CALL: case VIDEO_CALL: fc_dial(chat, what == VIDEO_CALL); break;
+    case TWIN: enter(fc_twin(chat)); break;
     case DETAILS: info_open(chat); page = INFO; break;
     case MUTE: case UNMUTE: fc_mark(chat, FC_MUTE, what == MUTE); break;
     case PIN: case UNPIN: fc_mark(chat, FC_PIN, what == PIN); break;
@@ -265,6 +301,24 @@ static enum app_action options_key(enum handset_key k, int64_t now)
     if (is_back(k)) page = CHAT;
     else if (k == HS_OK || k == HS_RIGHT) do_option(offered[options.selected], now);
     else return APP_IGNORED;
+    return APP_DRAW;
+}
+
+static enum app_action send_key(enum handset_key k, int64_t now)
+{
+    (void)now;
+    if (ui_list_key(&sends, k)) return APP_DRAW;
+    if (is_back(k)) page = OPTIONS;
+    else if (k == HS_OK || k == HS_RIGHT) {
+        page = CHAT;
+        switch (things[sends.selected].icon) {
+        case UI_ICON_CAMERA: fc_camera_open(); page = SHOOT; break;
+        case UI_ICON_GALLERY: media_pick(got_photo); break;
+        case UI_ICON_PLAY: find_gif(); break;
+        case UI_ICON_MAP: page = PLACE; break;
+        default: find_someone(TO_SEND_PERSON);
+        }
+    } else return APP_IGNORED;
     return APP_DRAW;
 }
 
@@ -347,6 +401,8 @@ static int caption_height(void)
     return h > 66 ? 66 : h;
 }
 
+static bool film(void) { return about.type == FC_VIDEO || about.type == FC_GIF; }
+
 static void look_at(void)
 {
     char said[FC_TEXT];
@@ -355,11 +411,10 @@ static void look_at(void)
     COPY(about.text, said);
     view = (struct fc_view){ .message = about.id, .width = UI_W, .height = UI_BOTTOM - UI_TOP - caption_height(), .zoom = 1, .x = 50, .y = 50 };
     fc_show(&view);
-    if (about.type == FC_VIDEO) fc_play(about.id);
+    if (film()) fc_play(about.id);
     page = VIEW;
 }
 
-static bool film(void) { return about.type == FC_VIDEO; }
 static bool is_wide(void) { return about.width > about.height; }
 
 static void close_view(void)
@@ -378,6 +433,7 @@ static enum app_action film_key(enum handset_key k)
         fc_play(about.id);          // Also once more from the start
         return APP_DRAW;
     }
+    if (about.type == FC_GIF && k == HS_LEFT) k = HS_BACK;
     if ((k == HS_LEFT || k == HS_RIGHT) && a.message) fc_play_from(a.ms + (k == HS_LEFT ? -JUMP_MS : JUMP_MS));
     else if ((k == HS_RIGHT_SOFT && is_wide()) || (k == HS_BACK && view.turned)) {
         view.turned = !view.turned;
@@ -401,12 +457,114 @@ static enum app_action view_key(enum handset_key k, int64_t now)
     } else if (view.zoom > 1 && (k == HS_LEFT || k == HS_RIGHT || k == HS_UP || k == HS_DOWN)) {
         *move += k == HS_LEFT || k == HS_UP ? -PAN : PAN;
         *move = *move < 0 ? 0 : *move > 100 ? 100 : *move;
-    } else if (k == HS_RIGHT_SOFT) {
+    } else if (k == HS_RIGHT_SOFT && !about.once) {
         save(now);
         return APP_DRAW;
     } else return APP_IGNORED;
     fc_show(&view);
     return APP_DRAW;
+}
+
+// --- a picture from the camera ---
+
+static void leave_camera(void)
+{
+    view = (struct fc_view){0};
+    fc_show(&view);
+    fc_camera_close();
+}
+
+static enum app_action camera_key(enum handset_key k, int64_t now)
+{
+    (void)now;
+    struct fc_camera c;
+    fc_camera(&c);
+    if (is_back(k) && !c.filming) {
+        leave_camera();
+        page = CHAT;
+    } else if (k == HS_OK && c.filming) fc_camera_film(false);
+    else if (k == HS_OK && c.there) fc_camera_snap();
+    else if (k == HS_RIGHT_SOFT && c.there && !c.filming) fc_camera_film(true);
+    else return APP_IGNORED;
+    return APP_DRAW;
+}
+
+static void draw_camera(void)
+{
+    struct fc_camera c;
+    char time[24];
+    int w, h;
+    fc_camera(&c);
+    when_length(time, sizeof time, c.ms/1000);
+    ui_title(c.filming ? time : T("Camera"));
+    if (c.failed) {
+        ui_empty(UI_ICON_CAMERA, "The camera doesn't answer", T("Another Tool may be using it."));
+        ui_keys(NULL, NULL, NULL);
+        return;
+    }
+    if (view.message != FC_FINDER) {
+        view = (struct fc_view){ .message = FC_FINDER, .width = UI_W, .height = UI_BOTTOM - UI_TOP, .zoom = 1, .x = 50, .y = 50 };
+        fc_show(&view);
+    }
+    const uint16_t *pixels = fc_shown(&w, &h);
+    if (pixels && h <= UI_BOTTOM - UI_TOP) ui_image((UI_W - w)/2, UI_TOP + (UI_BOTTOM - UI_TOP - h)/2, w, h, pixels);
+    else ui_empty(UI_ICON_CAMERA, "Opening camera", NULL);
+    if (c.filming) ui_icon(UI_W - 34, UI_TOP + 8, UI_M, UI_ICON_VIDEO, UI_ALERT);
+    ui_keys(NULL, c.filming ? "Stop" : c.there ? "Photo" : NULL, c.there && !c.filming ? "Video" : NULL);
+}
+
+// --- a GIF ---
+
+static enum app_action gif_key(enum handset_key k, int64_t now)
+{
+    int count;
+    fc_gifs(&count);
+    if (count && (k == HS_LEFT || k == HS_RIGHT || k == HS_UP || k == HS_DOWN)) {
+        int to_ = gif_at + (k == HS_LEFT ? -1 : k == HS_RIGHT ? 1 : k == HS_UP ? -2 : 2);
+        if (k == HS_LEFT && !gif_at) page = CHAT;
+        else if (to_ >= 0 && to_ < count) gif_at = to_;
+        else if (k == HS_DOWN && gif_at/2 < (count - 1)/2) gif_at = count - 1;
+        return APP_DRAW;
+    }
+    if (k == HS_OK) {
+        if (!count) return APP_IGNORED;
+        fc_send_gif(chat, gif_at, 0);
+        page = CHAT;
+        chat_end();
+        return APP_DRAW;
+    }
+    bool empty = !*to;
+    enum ui_edit did = ui_editor_key(&editor, k, now);
+    if (did == UI_EDIT_CANCEL || (empty && k == HS_BACK)) page = CHAT;
+    if (did == UI_EDIT_CHANGED) gif_seek = now + SEEK_MS;
+    return did == UI_EDIT_IGNORED ? APP_IGNORED : APP_DRAW;
+}
+
+static void draw_gifs(int64_t now)
+{
+    static uint16_t pixels[GIFS][FC_GIF_W * FC_GIF_H];
+    enum { X = 8, STEP = FC_GIF_W + 8 };
+    int count, h = ui_height(UI_BODY) + 14, y = UI_TOP + 8;
+    enum fc_search is = fc_gifs(&count);
+    if (gif_seek && now >= gif_seek && editor.pending == HS_NONE) {
+        fc_gifs_find(to);
+        gif_at = gif_seek = 0;
+    }
+    if (gif_at >= count) gif_at = 0;
+    ui_title("GIF");
+    ui_editor_draw(&editor, y, h);
+    if (!*to && editor.pending == HS_NONE) ui_text(20, y + 7, UI_W - 40, UI_LEFT, UI_BODY, UI_MUTED, T("What should it show?"));
+    y += h + 8;
+    int first = gif_at/2 * 2;
+    if (first && first + 2 >= count) first -= 2;
+    for (int i = 0; i < GIFS && first + i < count; ++i) {
+        int x = X + i%2 * STEP, at = y + i/2 * (FC_GIF_H + 8);
+        if (fc_gif(first + i, now, pixels[i])) ui_image(x, at, FC_GIF_W, FC_GIF_H, pixels[i]);
+        else ui_fill(x, at, FC_GIF_W, FC_GIF_H, UI_FIELD);
+        if (first + i == gif_at) ui_ring(x, at, FC_GIF_W, FC_GIF_H);
+    }
+    if (!count) ui_text(0, y + 60, UI_W, UI_CENTRE, UI_BODY, UI_MUTED, is == FC_ASKING ? T("Looking") : is == FC_NO_ANSWER ? T("No connection") : T("Nothing found"));
+    ui_keys(NULL, count ? "Send" : NULL, *to ? UI_ERASE : NULL);
 }
 
 // --- where I am ---
@@ -464,16 +622,17 @@ static enum deed { WRITES, REPLIES, VIEWS, LOADS, PLAYS, PAUSES, VOTES, MAPS, AD
     struct fc_audio a;
     fc_audio(&a);
     if (m->state == FC_FAILED) return RETRIES;
+    if (m->once && m->file == FC_LOST) return NOTHING;
     if (has_file(m) && m->file != FC_HERE) return m->file == FC_NOT_HERE ? LOADS : NOTHING;
     switch (m->type) {
-    case FC_VIDEO: return PLAYS;
+    case FC_VIDEO: case FC_GIF: return PLAYS;
     case FC_PHOTO: case FC_STICKER: return VIEWS;
     case FC_VOICE: case FC_SOUND: return a.message == m->id && !a.paused ? PAUSES : PLAYS;
     case FC_FILE: return opens(m) ? OPENS : NOTHING;
     case FC_PLACE: return MAPS;
     case FC_PERSON: return ADDS;
     case FC_POLL: return VOTES;
-    case FC_CALL: return CALLS;
+    case FC_CALL: return now_open.callable ? CALLS : NOTHING;
     case FC_WORDS: return can_write() ? REPLIES : NOTHING;
     default: return NOTHING;
     }
@@ -500,7 +659,7 @@ static void do_deed(int64_t now)
         if (fc_file(about.id, path)) app_show(opens(&about) == MEDIA_PDF ? "pdf" : "gallery", path);
         break;
     case RETRIES: fc_retry(about.id); break;
-    case CALLS: if (*now_open.number) calls_dial(now_open.number, now); break;
+    case CALLS: fc_dial(chat, about.video); break;
     case VOTES:
         fc_poll(about.id, &asks);
         answers = (struct ui_list){ .count = asks.count };
@@ -526,7 +685,7 @@ static enum app_action chat_key(enum handset_key k, int64_t now)
     if (k == HS_LEFT_SOFT) message = chat_chosen(&about);
     if (is_back(k)) return leave();
     if (k == HS_OK) do_deed(now);
-    else if (k == HS_CALL && *now_open.number) calls_dial(now_open.number, now);
+    else if (k == HS_CALL && now_open.callable) fc_dial(chat, false);
     else if (k == HS_RIGHT_SOFT) open_options(now);
     else if (k == HS_LEFT_SOFT && message && !is_gone(&about) && about.type != FC_CALL) {
         reaction = 0;
@@ -547,16 +706,29 @@ static enum app_action chat_key(enum handset_key k, int64_t now)
 // --- someone to write to ---
 
 static int groups[FOUND], group_count; // Chats that aren't with one of the contacts
+static int before;                // 1 if the row for a new group is above them
+static enum fc_net group_net;
+static char invited[INVITED][FC_NUMBER];
+static int invited_count;
+
+static int invited_at(const char *number)
+{
+    for (int i = 0; i < invited_count; ++i) if (!strcmp(invited[i], number)) return i;
+    return -1;
+}
 
 static void fill_people(void)
 {
     struct fc_chat c;
     char name[PHONE_NAME], clean[PHONE_NUMBER];
     group_count = 0;
-    for (int i = 0; group_count < FOUND && purpose != TO_SEND_PERSON && fc_chats(false, to, i, &c); ++i)
+    bool chats_too = purpose == TO_WRITE || purpose == TO_FORWARD;
+    for (int i = 0; group_count < FOUND && chats_too && fc_chats(false, to, i, &c); ++i)
         if (*to ? c.group || !phone_name(c.number, name) : purpose == TO_FORWARD) groups[group_count++] = i;
     bool all = purpose == TO_FORWARD && !*to;
-    people.count = group_count + (all ? 0 : phone_contact_count(to)) + (*to && purpose == TO_WRITE && phone_dialable(to, clean));
+    before = purpose == TO_WRITE && !*to;
+    people.count = before + group_count + (all ? 0 : phone_contact_count(to)) +
+                   (*to && (purpose == TO_WRITE || purpose == TO_INVITE) && phone_dialable(to, clean));
     if (people.selected >= people.count) people.selected = people.count ? people.count - 1 : 0;
 }
 
@@ -568,17 +740,49 @@ static void arrive(int64_t id)
     chat_end();
 }
 
+static void name_group(void)
+{
+    *text = 0;
+    ui_editor_open(&editor, text, FC_NAME);
+    page = GROUP_NAME;
+}
+
+static void begin_group(enum fc_net net)
+{
+    group_net = net;
+    invited_count = 0;
+    find_someone(TO_INVITE);
+}
+
+static void new_group(void)
+{
+    struct fc_account a;
+    fc_account(FC_SIGNAL, &a);
+    purpose = TO_INVITE;
+    where = (struct ui_list){ .count = FC_NETS };
+    if (both_used()) page = WHERE;
+    else begin_group(a.link == FC_IN ? FC_SIGNAL : FC_TELEGRAM);
+}
+
 static void choose_person(void)
 {
     struct fc_chat c;
     struct contact person;
-    bool known = people.selected >= group_count && phone_contacts(to, people.selected - group_count, &person, 1);
-    if (people.selected < group_count) {
-        if (fc_chats(false, to, groups[people.selected], &c)) arrive(c.id);
+    int i = people.selected - before;
+    bool known = i >= group_count && phone_contacts(to, i - group_count, &person, 1);
+    if (i < 0) new_group();
+    else if (i < group_count) {
+        if (fc_chats(false, to, groups[i], &c)) arrive(c.id);
     } else if (purpose == TO_SEND_PERSON) {
         if (known) fc_send_person(chat, person.name, person.number);
         page = CHAT;
         chat_end();
+    } else if (purpose == TO_INVITE) {
+        const char *number = known ? person.number : to;
+        int at = invited_at(number);
+        if (at >= 0) memmove(invited[at], invited[at + 1], (size_t)(--invited_count - at) * sizeof *invited);
+        else if (invited_count < INVITED) COPY(invited[invited_count++], number);
+        if (*to) find_someone(TO_INVITE);
     } else {
         if (known) COPY(to, person.number);
         fc_find(to);
@@ -595,16 +799,65 @@ static enum app_action find_key(enum handset_key k, int64_t now)
         choose_person();
         return APP_DRAW;
     }
+    if (k == HS_RIGHT_SOFT && !*to && purpose == TO_INVITE && invited_count) {
+        name_group();
+        return APP_DRAW;
+    }
     // Holding 0 gives the plus of a number from abroad. The press wrote the 0.
     if (k == HS_HOLD_0 && !strcmp(to, "0")) {
         *to = '+';
         return APP_DRAW;
     }
-    size_t before = strlen(to);
+    size_t was = strlen(to);
     enum ui_edit did = ui_editor_key(&editor, k, now);
-    if (did == UI_EDIT_CANCEL || (!before && k == HS_BACK)) page = purpose == TO_WRITE ? LIST : CHAT;
-    if (strlen(to) != before) people.selected = 0;
+    if (did == UI_EDIT_CANCEL || (!was && k == HS_BACK)) page = purpose == TO_WRITE || purpose == TO_INVITE ? LIST : CHAT;
+    if (strlen(to) != was) people.selected = 0;
     return did == UI_EDIT_IGNORED ? APP_IGNORED : APP_DRAW;
+}
+
+static enum app_action group_name_key(enum handset_key k, int64_t now)
+{
+    enum ui_edit did = ui_editor_key(&editor, k, now);
+    if (did == UI_EDIT_CANCEL) find_someone(TO_INVITE);
+    if (did == UI_EDIT_DONE && !blank()) {
+        const char *numbers[INVITED];
+        for (int i = 0; i < invited_count; ++i) numbers[i] = invited[i];
+        fc_group(group_net, text, numbers, invited_count);
+        COPY(to, text);
+        page = ASKING;
+    }
+    return did == UI_EDIT_IGNORED ? APP_IGNORED : APP_DRAW;
+}
+
+// --- which network, for a new group or for somebody who is in both ---
+
+static enum app_action where_key(enum handset_key k, int64_t now)
+{
+    (void)now;
+    if (ui_list_key(&where, k)) return APP_DRAW;
+    if (is_back(k)) page = LIST;
+    else if (k != HS_OK && k != HS_RIGHT) return APP_IGNORED;
+    else if (purpose == TO_INVITE) begin_group((enum fc_net)where.selected);
+    else arrive(in_both[where.selected]);
+    return APP_DRAW;
+}
+
+static void where_row(int i, struct ui_row *out, void *ctx)
+{
+    (void)ctx;
+    out->icon = chat_net_icon((enum fc_net)i);
+    out->text = chat_net((enum fc_net)i);
+}
+
+static void draw_where(void)
+{
+    char name[PHONE_NAME];
+    int y = UI_TOP + 12;
+    bool group = purpose == TO_INVITE;
+    ui_title(group ? T("New group") : phone_name(to, name) ? name : calls_number(to));
+    y = ui_para(UI_PAD, y, UI_W - 2*UI_PAD, UI_LEFT, UI_SMALL, UI_MUTED, group ? T("Everybody in it has to be on the same one.") : T("They are on both. Next time it opens the one that you used last.")) + 8;
+    ui_list_draw_in(&where, 1, y, UI_BOTTOM, where_row, NULL);
+    ui_keys(NULL, "Choose", NULL);
 }
 
 static enum app_action asking_key(enum handset_key k, int64_t now)
@@ -619,15 +872,28 @@ static enum app_action asking_key(enum handset_key k, int64_t now)
 // The answer to a question that was asked before
 static void settle(int64_t now)
 {
-    int64_t id;
-    if (page == WRITE && sends_photo && fc_picked() == FC_NO_PHOTO) {
+    struct fc_chat c[FC_NETS] = {0};
+    bool is_film;
+    if (page == SHOOT && fc_picked(&is_film) >= FC_PICKING) {
+        leave_camera();
+        start_writing(0, false, true);
+    }
+    if (page == WRITE && sends_photo && fc_picked(&is_film) == FC_NO_PHOTO) {
         stop_writing();
         say("Can't send this picture", now);
         page = CHAT;
     }
     if (page != ASKING) return;
-    enum fc_search is = fc_found(&id);
-    if (is == FC_FOUND) arrive(id);
+    enum fc_search is = fc_found(in_both);
+    if (is == FC_FOUND) {
+        for (int i = 0; i < FC_NETS; ++i) if (in_both[i]) fc_chat(in_both[i], &c[i]);
+        // In both: where they were written to last, or the owner says it once.
+        int newer = c[1].when > c[0].when;
+        where = (struct ui_list){ .count = FC_NETS };
+        if (!in_both[0] || !in_both[1]) arrive(in_both[!in_both[0]]);
+        else if (c[newer].when) arrive(in_both[newer]);
+        else page = WHERE;
+    }
     else if (is == FC_NOT_THERE) page = NOT_THERE;
     else if (is == FC_NO_ANSWER) {
         say("No connection. Try again later.", now);
@@ -670,8 +936,8 @@ static enum app_action list_key(enum handset_key k, int64_t now)
         follow();
     } else if (k == HS_CALL && chat) {
         struct fc_chat c;
-        if (!fc_chat(chat, &c) || !*c.number) return APP_IGNORED;
-        calls_dial(c.number, now);
+        if (!fc_chat(chat, &c) || !c.callable) return APP_IGNORED;
+        fc_dial(chat, false);
     } else if (k != HS_OK && k != HS_RIGHT) return APP_IGNORED;
     else if (chat) enter(chat);
     else if (has_archive && list.selected == chats) {
@@ -728,13 +994,60 @@ static void draw_starred(int64_t now)
     ui_keys(NULL, stars.count ? "Open" : NULL, NULL);
 }
 
-static enum app_action info_key_(enum handset_key k, int64_t now) { if (!info_key(k, now)) page = CHAT; return APP_DRAW; }
-static enum app_action choices_key_(enum handset_key k, int64_t now) { if (!choices_key(k, now)) page = LIST; return APP_DRAW; }
+static enum app_action info_key_(enum handset_key k, int64_t now)
+{
+    enum info_did did = info_key(k, now);
+    if (did == INFO_LEAVES) page = CHAT;
+    if (did != INFO_WRITES) return APP_DRAW;
+    purpose = TO_WRITE;
+    info_who(to);
+    fc_find(to);
+    page = ASKING;
+    return APP_DRAW;
+}
+
+static enum app_action choices_key_(enum handset_key k, int64_t now)
+{
+    enum choice_did did = choices_key(k, now);
+    if (did == CHOICE_LEAVES) page = LIST;
+    if (did == CHOICE_JOINS) {
+        join_one(choices_net());
+        joining = true;
+    }
+    return APP_DRAW;
+}
+
+// Without any account there is nothing else to see here. True if that has changed.
+static bool joined(void)
+{
+    struct fc_status s;
+    fc_status(&s);
+    bool first = !s.accounts;
+    if (first == none) return false;
+    if (first || joining) page = LIST;
+    none = first;
+    joining = first;
+    list = (struct ui_list){0};
+    chat = 0;
+    if (first) join_open();
+    return true;
+}
+
+// Joined while the steps were on the screen
+static void finish(void)
+{
+    struct fc_account a;
+    if (joined() || !joining || none) return;
+    fc_account(choices_net(), &a);
+    if (a.link != FC_IN) return;
+    joining = false;
+    page = LIST;
+}
 
 static enum app_action key(enum handset_key k, int64_t now)
 {
     static enum app_action (*const keys[PAGES])(enum handset_key, int64_t) = {
-        [LIST] = list_key, [FIND] = find_key, [ASKING] = asking_key, [NOT_THERE] = asking_key, [CHAT] = chat_key, [WRITE] = write_key,
+        [LIST] = list_key, [FIND] = find_key, [WHERE] = where_key, [GROUP_NAME] = group_name_key, [SEND] = send_key, [SHOOT] = camera_key, [GIF] = gif_key, [ASKING] = asking_key, [NOT_THERE] = asking_key, [CHAT] = chat_key, [WRITE] = write_key,
         [OPTIONS] = options_key, [SURE] = sure_key, [REACT] = react_key, [VOTE] = vote_key, [VIEW] = view_key, [RECORD] = record_key,
         [PLACE] = place_key, [STARRED] = starred_key,
         [INFO] = info_key_, [CHOICES] = choices_key_
@@ -742,9 +1055,11 @@ static enum app_action key(enum handset_key k, int64_t now)
     bool said = note != NULL;
     note = NULL;
     fresh = false;
-    if (linking) {
-        enum link_step did = link_key(k, now);
-        return did == LINK_LEAVES ? APP_BACK : did == LINK_IGNORES ? APP_IGNORED : APP_DRAW;
+    finish();
+    if (joining) {
+        enum join_did did = join_key(k, now);
+        if (did == JOIN_LEAVES && !none) joining = false; // Back to the settings
+        return did == JOIN_LEAVES && none ? APP_BACK : did == JOIN_IGNORES ? APP_IGNORED : APP_DRAW;
     }
     settle(now);
     if (chat) fc_chat(chat, &now_open);
@@ -754,7 +1069,7 @@ static enum app_action key(enum handset_key k, int64_t now)
 
 // --- drawing ---
 
-static void list_row(int i, struct ui_row *out, void *today)
+static void list_row(int i, struct ui_row *out, void *both)
 {
     static struct fc_chat c;
     static char line[FC_START + 2*FC_NAME], tag[24], first[FC_NAME], what[FC_START + 32];
@@ -770,28 +1085,31 @@ static void list_row(int i, struct ui_row *out, void *today)
         chat_first_name(first, sizeof first, c.typing);
         snprintf(line, sizeof line, T("%s is writing"), first);
     } else {
-        chat_about(what, sizeof what, c.draft ? FC_WORDS : c.type, c.last);
-        bool own = c.state != FC_RECEIVED;
+        struct fc_message last = { .type = c.type, .state = c.state, .seconds = c.seconds, .video = c.video };
+        chat_about(what, sizeof what, c.draft ? FC_WORDS : c.type, c.type == FC_CALL && !c.draft ? chat_call(&last) : c.last);
+        bool own = c.state != FC_RECEIVED && c.type != FC_CALL;
         // The selected row is bold as well, so unread has a sign of its own.
         snprintf(line, sizeof line, "%s%s%s%s", c.unread ? "\u2022 " : "",
                  c.draft ? T("Draft: ") : c.state == FC_FAILED ? T("Not sent: ") : own ? T("You: ") : *first ? first : "",
                  !c.draft && !own && *first ? ": " : "", what);
     }
-    when_short(tag, sizeof tag, c.when, *(const int64_t *)today);
-    *out = (struct ui_row){ .icon = UI_ICON_NONE, .text = c.name, .detail = line, .tag = tag, .strong = c.unread };
+    when_short(tag, sizeof tag, c.when, wall_clock(os_now()));
+    *out = (struct ui_row){ .icon = UI_ICON_NONE, .text = c.name, .detail = line, .tag = tag, .strong = c.unread,
+                            .sign = *(bool *)both ? chat_net_icon(c.net) : 0 };
 }
 
 static void draw_list(int64_t now)
 {
     struct fc_status s;
     char loading[48];
-    int64_t today = wall_clock(now);
+    (void)now;
+    bool both = both_used(); // Then each chat says where it is.
     fc_status(&s);
     follow();
     snprintf(loading, sizeof loading, T("Loading %d%%"), s.loading);
     ui_title(archived ? T("Archived") : s.online == FC_CONNECTING ? T("Connecting") : s.online == FC_OFFLINE ? T("Offline") :
              s.loading >= 0 ? loading : "FlipChat");
-    ui_list_draw(&list, 2, list_row, &today);
+    ui_list_draw(&list, 2, list_row, &both);
     ui_keys(NULL, "Open", archived ? NULL : "New");
 }
 
@@ -800,29 +1118,49 @@ static void person_row(int i, struct ui_row *out, void *ctx)
     (void)ctx;
     static struct fc_chat c;
     static struct contact person;
-    if (i < group_count) {
+    i -= before;
+    if (i < 0) {
+        out->text = T("New group");
+        out->detail = T("For several people");
+        out->mark = UI_MORE;
+    } else if (i < group_count) {
         if (!fc_chats(false, to, groups[i], &c)) return;
+        out->sign = both_used() ? chat_net_icon(c.net) : 0;
         out->text = c.name;
         out->detail = c.group ? T("Group") : calls_number(c.number);
     } else if (phone_contacts(to, i - group_count, &person, 1)) {
         out->text = person.name;
         out->detail = calls_number(person.number);
+        if (purpose == TO_INVITE) out->mark = invited_at(person.number) >= 0 ? UI_CHOSEN : UI_NOT_CHOSEN;
     } else {
         out->text = to;
-        out->detail = T("Write to this number");
+        out->detail = purpose == TO_INVITE ? T("Add this number") : T("Write to this number");
     }
 }
 
 static void draw_find(void)
 {
     int y = UI_TOP + 8, h = ui_height(UI_BODY) + 14;
-    ui_title(purpose == TO_FORWARD ? T("Forward to") : purpose == TO_SEND_PERSON ? T("Send a contact") : T("New message"));
+    char title[40];
+    if (invited_count) snprintf(title, sizeof title, T("%d chosen"), invited_count);
+    else COPY(title, T("New group"));
+    ui_title(purpose == TO_FORWARD ? T("Forward to") : purpose == TO_SEND_PERSON ? T("Send a contact") : purpose == TO_INVITE ? title : T("New message"));
     fill_people();
     ui_editor_draw(&editor, y, h);
     y += h + 8;
     if (!*to) y = ui_text(UI_PAD, y, UI_W - 2*UI_PAD, UI_LEFT, UI_SMALL, UI_MUTED, T("A number or a name")) + 8;
     ui_list_draw_in(&people, 2, y, UI_BOTTOM, person_row, NULL);
-    ui_keys(NULL, !people.count ? NULL : purpose == TO_WRITE ? "Write" : "Send", *to ? UI_ERASE : NULL);
+    ui_keys(NULL, !people.count ? NULL : purpose == TO_INVITE ? "Choose" : purpose != TO_WRITE ? "Send" : people.selected < before ? "Open" : "Write",
+            *to ? UI_ERASE : purpose == TO_INVITE && invited_count ? "Next" : NULL);
+}
+
+static void draw_group_name(void)
+{
+    int h = ui_height(UI_BODY) + 14;
+    ui_title(T("Name of the group"));
+    ui_editor_draw(&editor, UI_TOP + 12, h);
+    ui_editor_hint(&editor, UI_TOP + 18 + h);
+    ui_keys(NULL, blank() ? NULL : "Start", UI_ERASE);
 }
 
 static void chat_title(void)
@@ -900,10 +1238,25 @@ static void draw_write(int64_t now)
     ui_editor_draw(&shown, y, h);
     if (sends_photo && !*text && editor.pending == HS_NONE) ui_text(20, y + 5, ROOM - 20, UI_LEFT, UI_BODY, UI_MUTED, T("A few words"));
     if (!symbols) ui_editor_hint(&editor, y + h + 4);
-    ui_keys(NULL, symbols ? "Insert" : sends_photo ? fc_picked() == FC_PICKED ? "Send" : NULL : blank() ? NULL : editing ? "Save" : "Send", symbols ? NULL : UI_ERASE);
+    ui_keys(NULL, symbols ? "Insert" : sends_photo ? fc_picked(&(bool){0}) == FC_PICKED ? "Send" : NULL : blank() ? NULL : editing ? "Save" : "Send", symbols ? NULL : UI_ERASE);
 }
 
-static void option_row(int i, struct ui_row *out, void *ctx) { (void)ctx; out->text = T(names[offered[i]]); }
+static void option_row(int i, struct ui_row *out, void *ctx)
+{
+    (void)ctx;
+    static char other[32];
+    enum option is = offered[i];
+    snprintf(other, sizeof other, T("Go to %s"), chat_net(!now_open.net));
+    out->text = is == TWIN ? other : T(names[is]);
+    if (is == SEND_SOMETHING) out->mark = UI_MORE;
+}
+
+static void send_row(int i, struct ui_row *out, void *ctx)
+{
+    (void)ctx;
+    out->icon = things[i].icon;
+    out->text = T(things[i].text);
+}
 
 static void draw_sure(void)
 {
@@ -911,8 +1264,8 @@ static void draw_sure(void)
     enum option is = offered[options.selected];
     chat_about(what, sizeof what, about.type, about.text);
     readable(what);
-    ui_confirm(UI_ICON_DELETE, is == CLEAR ? "Delete all messages?" : is == DELETE_ONE ? "Delete this message?" : "Delete for everyone?",
-               is == CLEAR ? T("Also on your other phone") : is == DELETE_ONE ? T("The others keep it.") : what);
+    ui_confirm(UI_ICON_DELETE, is == CLEAR ? "Delete this chat?" : is == DELETE_ONE ? "Delete this message?" : "Delete for everyone?",
+               is == CLEAR ? now_open.group ? T("You stay in the group.") : T("They keep what you wrote.") : is == DELETE_ONE ? T("The others keep it.") : what);
     ui_keys(NULL, "Delete", NULL);
 }
 
@@ -973,6 +1326,10 @@ static void draw_view(int64_t now)
     if (film()) {
         struct fc_audio a;
         char at[16], all[16];
+        if (about.type == FC_GIF) {
+            ui_keys(NULL, NULL, is_wide() ? "Turn" : NULL);
+            return;
+        }
         fc_audio(&a);
         when_length(at, sizeof at, a.ms/1000);
         when_length(all, sizeof all, about.seconds);
@@ -985,7 +1342,7 @@ static void draw_view(int64_t now)
         ui_keys(NULL, a.message && !a.paused ? "Pause" : "Play", is_wide() ? "Turn" : NULL);
         return;
     }
-    ui_keys(NULL, view.zoom == 4 ? "Whole" : "Zoom", T("Save"));
+    ui_keys(NULL, view.zoom == 4 ? "Whole" : "Zoom", about.once ? NULL : "Save");
 }
 
 static void draw_record(void)
@@ -1005,18 +1362,9 @@ static void draw_record(void)
 
 static void draw(int64_t now)
 {
-    struct fc_status s;
-    fc_status(&s);
-    // Linked while this page waited, or unlinked from the other phone
-    if (linking != (s.link != FC_LINKED)) {
-        linking = s.link != FC_LINKED;
-        if (linking) link_open();
-        page = LIST;
-        list = (struct ui_list){0};
-        chat = 0;
-    }
-    if (linking) {
-        link_draw(now);
+    finish();
+    if (joining) {
+        join_draw(now);
         return;
     }
     settle(now);
@@ -1024,11 +1372,19 @@ static void draw(int64_t now)
     switch (page) {
     case LIST: draw_list(now); break;
     case FIND: draw_find(); break;
-    case ASKING: ui_empty(UI_ICON_SEARCH, "Looking for this number", calls_number(to)); ui_keys(NULL, NULL, NULL); break;
-    case NOT_THERE: ui_empty(UI_ICON_PERSON, "Not on FlipChat", calls_number(to)); ui_keys(NULL, "Send a text", NULL); break;
+    case ASKING:
+        ui_empty(UI_ICON_SEARCH, purpose == TO_INVITE ? "Starting the group" : "Looking for this number", purpose == TO_INVITE ? to : calls_number(to));
+        ui_keys(NULL, NULL, NULL);
+        break;
+    case WHERE: draw_where(); break;
+    case GROUP_NAME: draw_group_name(); break;
+    case NOT_THERE: ui_empty(UI_ICON_PERSON, both_used() ? "Not on Signal or Telegram" : in_use(FC_SIGNAL) ? "Not on Signal" : "Not on Telegram", calls_number(to)); ui_keys(NULL, "Send a text", NULL); break;
     case CHAT: draw_chat(now); break;
     case WRITE: draw_write(now); break;
     case OPTIONS: chat_title(); ui_list_draw(&options, 1, option_row, NULL); ui_keys(NULL, "Choose", NULL); break;
+    case SEND: chat_title(); ui_list_draw(&sends, 1, send_row, NULL); ui_keys(NULL, "Choose", NULL); break;
+    case SHOOT: draw_camera(); break;
+    case GIF: draw_gifs(now); break;
     case SURE: chat_title(); draw_sure(); break;
     case REACT: chat_title(); draw_react(now); break;
     case VOTE: chat_title(); draw_vote(); break;
@@ -1046,9 +1402,15 @@ static void draw(int64_t now)
 static int64_t next(int64_t now)
 {
     int64_t due = noted(now) ? note_until : viewer_next(now);
-    if (linking) return link_next(now);
+    if (joining) return join_next(now);
     if (page == PLACE) return now + 1000;
-    if (page != WRITE) return due;
+    if (page == GIF) {
+        int count;
+        fc_gifs(&count);
+        ui_editor_tick(&editor, now);
+        return count || gif_seek ? now + GIF_MS : due;
+    }
+    if (page != WRITE && page != GROUP_NAME) return due;
     if (ui_editor_tick(&editor, now)) return now;
     int64_t letter = ui_editor_due(&editor);
     return letter && letter < due ? letter : due;
@@ -1065,14 +1427,19 @@ static void open(int64_t now)
     note = NULL;
     fresh = true;
     direct = archived = false;
-    linking = s.link != FC_LINKED;
-    if (linking) link_open();
+    joining = none = !s.accounts;
+    if (none) join_open();
 }
 
 // After open() if this Tool wasn't open yet. Back then returns to the other one.
 static void show(const char *number)
 {
-    if (linking) return;
+    if (!strncmp(number, "signalcaptcha:", 14)) { // The puzzle is solved.
+        join_solved(number);
+        joining = true;
+        return;
+    }
+    if (joining) return;
     stop_writing();
     leave_chat();
     direct |= fresh;
@@ -1090,12 +1457,10 @@ static void show(const char *number)
 
 static void close(void)
 {
-    struct fc_status s;
-    fc_status(&s);
     stop_writing();
+    if (page == SHOOT) leave_camera();
     if (page == RECORD) fc_record_drop();
     if (page == VIEW) fc_show(&(struct fc_view){0});
-    if (s.link == FC_LINKING) fc_link_stop();
     leave_chat();
     chat_close();
     viewer_forget();
@@ -1105,7 +1470,8 @@ static void close(void)
 // With these, holding a key gives its digit, or the plus.
 static bool typing(void)
 {
-    return linking ? link_typing() : page == FIND || page == LIST || page == CHAT || (page == WRITE && ui_editor_holds(&editor));
+    bool writes = page == WRITE || page == GROUP_NAME || page == GIF || page == INFO;
+    return joining ? join_typing() : page == FIND || page == LIST || page == CHAT || (writes && ui_editor_holds(&editor));
 }
 
 bool flipchat_film(void)

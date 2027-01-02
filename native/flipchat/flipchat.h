@@ -16,65 +16,101 @@ enum {
     FC_TEXT = 4096,       // Longer ones are cut when shown
     FC_START = 96,        // The start of a text in a list, a quote or a notice
     FC_EMOJI = 24,
-    FC_CODE = 400
+    FC_HINT = 64
 };
 
-// --- The link to the owner's other phone ---
+// --- The owner's accounts ---
+
+// Each chat belongs to one of these. The screens treat them alike.
+enum fc_net { FC_SIGNAL, FC_TELEGRAM, FC_NETS };
 
 enum fc_link {
     FC_ABSENT,   // The service isn't running
-    FC_UNLINKED,
-    FC_LINKING,  // A code is on its way or waits for the other phone
-    FC_LINKED
+    FC_OUT,
+    FC_JOINING,
+    FC_IN
 };
 enum fc_online { FC_OFFLINE, FC_CONNECTING, FC_ONLINE };
 enum fc_trouble {
     FC_FINE,
-    FC_LOGGED_OUT, // The other phone took this one off its list
+    FC_ENDED,      // The account was signed out from elsewhere, or moved to another phone
     FC_BANNED,
-    FC_PASSKEY,    // The account wants a passkey, which this phone doesn't have
-    FC_OUTDATED,   // FlipChat no longer talks to this version
-    FC_NO_LINK,    // The other phone said no, or nobody took the code in time
-    FC_NO_ROOM     // The phone's storage is full
+    FC_OUTDATED,   // The network no longer talks to this version
+    FC_WRONG,      // What the owner typed in the last step
+    FC_TOO_OFTEN,  // It has to wait for a while
+    FC_NO_CODE,    // Telegram has no way to get a code to this owner
+    FC_NO_NETWORK,
+    FC_NOT_BUILT   // This build has no key for the network
 };
-struct fc_status {
+// What is needed from the owner next, while joining
+enum fc_step {
+    FC_BUSY,       // Nothing
+    FC_HUMAN,      // The page at FC_PUZZLE, solved in the Browser. What it opens then is the answer
+    FC_CODE,       // hint says where it went, if that's an address
+    FC_LOCK_PIN,   // That guards a Signal number
+    FC_PASSWORD,   // Of a Telegram account. hint may say what it is
+    FC_EMAIL,      // An address for the codes
+    FC_FIRST_NAME  // A new account
+};
+enum fc_way { FC_NO_WAY, FC_BY_TEXT, FC_BY_CALL, FC_BY_APP, FC_BY_EMAIL }; // How a code comes
+#define FC_PUZZLE "https://signalcaptchas.org/registration/generate.html"
+struct fc_account {
     enum fc_link link;
     enum fc_online online;
     enum fc_trouble trouble;
-    char code[FC_CODE]; // For a QR code while linking, or empty
-    char typed[12];     // Or eight letters to type on the other phone
-    int loading;        // Percent of the older messages, or -1 when that is over
+    enum fc_step step;
+    enum fc_way way, other;  // How the code comes, and how another one could
+    int digits;              // Of the code, or 0 if that isn't known
+    int wait;                // Seconds until that other way is open
+    char hint[FC_HINT];
+    int loading;             // Percent of the older messages, or -1 when that is over
     char name[FC_NAME], number[FC_NUMBER]; // The owner's own
-    int64_t size;       // Bytes of pictures and sounds on this phone
+};
+void fc_account(enum fc_net net, struct fc_account *out);
+void fc_join(enum fc_net net, const char *number);
+void fc_answer(enum fc_net net, enum fc_step step, const char *said);
+void fc_other_way(enum fc_net net);      // Sends another code
+void fc_join_stop(enum fc_net net);
+void fc_sign_out(enum fc_net net);       // Forgets its chats on this phone too
+
+// All of it together
+struct fc_status {
+    bool there;              // The service runs
+    int accounts;            // How many are in use
+    enum fc_online online;   // Of the one that is worst off
+    int loading;             // As above
+    bool full;               // The phone's storage is
+    int64_t size;            // Bytes of pictures and sounds on this phone
 };
 void fc_status(struct fc_status *out);
-void fc_link(const char *number); // NULL asks for a QR code, a number for letters to type
-void fc_link_stop(void);
-void fc_unlink(void);             // Forgets everything on this phone too
 
 // --- Chats ---
 
 // What a message is. Its text is the caption, or the name of a file, place or person.
 enum fc_type {
     FC_WORDS, FC_PHOTO, FC_VIDEO, FC_STICKER, FC_VOICE, FC_SOUND, FC_FILE, FC_PLACE, FC_PERSON, FC_POLL,
-    FC_CALL,    // One that came while nobody could answer
+    FC_GIF,
+    FC_CALL,    // seconds is 0 if nobody answered
     FC_NEWS,    // A line about the group, such as who joined
     FC_DELETED,
-    FC_ONCE,    // May be seen once, and only on the other phone
     FC_UNKNOWN
 };
 enum fc_state { FC_RECEIVED, FC_SENDING, FC_SENT, FC_DELIVERED, FC_READ, FC_FAILED };
 
 struct fc_chat {
     int64_t id;
+    enum fc_net net;
     char name[FC_NAME], number[FC_NUMBER]; // Number is empty for a group
     char last[FC_START], who[FC_NAME];     // The newest message, and in a group who wrote it
     enum fc_type type;
     enum fc_state state;
+    int seconds;    // Of a call
+    bool video;
     int64_t when;
     int unread;
     bool group, draft, archived, pinned, muted;
-    bool closed;    // Only its admins may write
+    bool closed;    // Only its admins may write, or it's over
+    bool callable;
     bool mentioned; // Somebody called the owner by name
     char typing[FC_NAME]; // Who is writing just now, or empty
 };
@@ -89,24 +125,34 @@ void fc_draft(int64_t chat, char out[FC_TEXT]);
 void fc_draft_save(int64_t chat, const char *text);
 enum fc_mark { FC_ARCHIVE, FC_PIN, FC_MUTE, FC_UNREAD, FC_BLOCK };
 void fc_mark(int64_t chat, enum fc_mark mark, bool on);
-void fc_clear(int64_t chat);      // Its messages, on this phone and the other one
+void fc_clear(int64_t chat);      // Its messages, and the chat from the list
 void fc_leave(int64_t chat);      // A group
 
-// Someone to write to. When FlipChat knows the number, fc_found() gives the chat once.
-// The number has its country code, or is one of the country that the phone is in.
+// Someone to write to. Asks each network in use, and fc_found() then gives the chat
+// with them in each, or 0 where they aren't. The number has its country code, or is one
+// of the country that the phone is in.
 enum fc_search { FC_IDLE, FC_ASKING, FC_FOUND, FC_NOT_THERE, FC_NO_ANSWER };
 void fc_find(const char *number);
-enum fc_search fc_found(int64_t *chat);
+enum fc_search fc_found(int64_t chat[FC_NETS]);
+// The chat with the same person in the other network, or 0
+int64_t fc_twin(int64_t chat);
 
-struct fc_member { char name[FC_NAME], number[FC_NUMBER]; bool admin, me; };
+struct fc_member { int64_t id; char name[FC_NAME], number[FC_NUMBER]; bool admin, me; };
 struct fc_info {
     char about[512];    // What the person or the group says about itself
     int members, vanish; // Seconds after which messages disappear, or 0
     bool blocked, admin;
+    bool may_add, may_name; // What the owner may do with this group
+    char safety[72];    // Signal: 60 digits that both phones show if nobody listens in
 };
 bool fc_info(int64_t chat, struct fc_info *out);
 bool fc_members(int64_t chat, int i, struct fc_member *out);
 void fc_vanish(int64_t chat, int seconds);
+// Groups. A new one comes back from fc_found(), and people are numbers from Contacts.
+void fc_group(enum fc_net net, const char *name, const char *const *numbers, int count);
+void fc_group_name(int64_t chat, const char *name);
+void fc_group_add(int64_t chat, const char *number);
+void fc_group_remove(int64_t chat, int64_t member);
 
 // --- Messages ---
 
@@ -116,6 +162,8 @@ struct fc_message {
     enum fc_type type;
     enum fc_state state;
     bool starred, edited, forwarded, heard;
+    bool once;                // A picture or video that can be seen one time. Then it's FC_LOST
+    bool video;               // Of a call
     char from[FC_NAME];       // Empty if it is the owner's own
     char text[FC_TEXT];
     char quote_from[FC_NAME], quote[FC_START]; // What it answers. Empty if nothing.
@@ -132,13 +180,26 @@ bool fc_message(int64_t chat, int back, struct fc_message *out); // 0 is the new
 int fc_message_back(int64_t chat, int64_t id);                   // Its place now, or -1
 
 void fc_send(int64_t chat, const char *text, int64_t answers);   // 0 if it answers none
-// A photo first goes to the service, which makes it smaller. Then it can be shown,
-// as the message FC_PICK, and sent.
-enum { FC_PICK = -1 };
+// A photo or video first goes to the service, which makes it smaller. Then it can be
+// shown, as the message FC_PICK, and sent. It comes from a file or from the camera.
+enum { FC_PICK = -1, FC_FINDER = -2 };                           // Instead of a message in fc_show()
 enum fc_picked { FC_NOT_PICKED, FC_PICKING, FC_PICKED, FC_NO_PHOTO };
 bool fc_pick(const char *path);
-enum fc_picked fc_picked(void);
-void fc_send_photo(int64_t chat, const char *caption);
+enum fc_picked fc_picked(bool *film);
+void fc_send_picked(int64_t chat, const char *caption, int64_t answers);
+// The camera. Its view is the message FC_FINDER.
+struct fc_camera { bool there, failed, filming; int ms; };
+void fc_camera(struct fc_camera *out);
+void fc_camera_open(void);
+void fc_camera_close(void);
+void fc_camera_snap(void);                                       // Picks what it sees
+void fc_camera_film(bool on);                                    // And what it saw since then
+// Short films without sound. Looks for words, or for what is popular.
+enum fc_search fc_gifs(int *count);
+void fc_gifs_find(const char *words);
+enum { FC_GIF_W = 108, FC_GIF_H = 81 };
+bool fc_gif(int i, int64_t now, uint16_t rgb565[FC_GIF_W * FC_GIF_H]); // The picture for this moment
+void fc_send_gif(int64_t chat, int i, int64_t answers);
 void fc_send_place(int64_t chat, double latitude, double longitude);
 void fc_send_person(int64_t chat, const char *name, const char *number);
 void fc_retry(int64_t message);
@@ -194,6 +255,35 @@ void fc_record_stop(void);            // Keeps it, to listen to or to send
 void fc_record_drop(void);
 void fc_record_send(int64_t chat);
 
+// --- Calls ---
+
+// One at a time. An ended call stays for about two seconds to be read.
+enum fc_call_state { FC_NO_CALL, FC_CALLING, FC_RINGS_THERE, FC_RINGS, FC_JOINS, FC_TALKS, FC_LOST_TOUCH, FC_OVER };
+enum fc_call_end { FC_HUNG_UP, FC_WAS_BUSY, FC_DECLINED, FC_UNANSWERED, FC_NOT_ALLOWED, FC_CALL_FAILED };
+struct fc_call {
+    unsigned id;
+    int64_t chat;
+    enum fc_net net;
+    enum fc_call_state state;
+    enum fc_call_end end;
+    bool video;               // It is, or was meant as, a video call
+    bool camera, muted;       // The owner's own
+    bool their_camera, their_mute;
+    enum phone_route route;
+    int64_t since;            // Monotonic ms when it was answered, 0 before that
+    char name[FC_NAME], number[FC_NUMBER];
+};
+bool fc_call(struct fc_call *out);
+void fc_dial(int64_t chat, bool video);
+void fc_pick_up(bool camera);
+void fc_hang_up(void);        // Also declines
+void fc_mute(bool on);
+void fc_speaker(bool on);
+void fc_call_camera(bool on);
+// The picture that comes, or the small one that goes. NULL if there is none just now.
+enum { FC_OWN_W = 80, FC_OWN_H = 60 };
+const uint16_t *fc_call_view(bool own, int *width, int *height);
+
 // --- Choices, kept by the service ---
 
 enum fc_choice {
@@ -209,8 +299,9 @@ void fc_tidy(void); // Deletes pictures and sounds from this phone. They can be 
 
 // Something that deserves a sound and a notice. False when there is nothing new.
 struct fc_event {
-    enum { FC_ARRIVED, FC_NOT_SENT, FC_RINGS, FC_MISSED, FC_LINK_LOST } kind;
+    enum { FC_ARRIVED, FC_NOT_SENT, FC_MISSED, FC_SIGNED_OUT } kind;
     int64_t chat;
+    enum fc_net net;
     char name[FC_NAME], who[FC_NAME]; // The chat's, and in a group who wrote
     enum fc_type type;
     char text[FC_START];

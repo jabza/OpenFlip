@@ -107,6 +107,7 @@ static const char *sign(int i)
         [FC_FAILED] = N_("Not sent")
     };
     enum fc_state state = message(i)->state;
+    if (message(i)->type == FC_CALL) return NULL;
     if (state == FC_RECEIVED || state == FC_FAILED || state == FC_SENDING) return state ? T(signs[state]) : NULL;
     for (int newer = i - 1; newer > 0; --newer) if (mine(message(newer)) || i - newer > LOOK_BACK) return NULL;
     return T(signs[state]);
@@ -117,10 +118,21 @@ const char *chat_kind(enum fc_type type)
     static const char *const kinds[] = {
         [FC_PHOTO] = N_("Photo"), [FC_VIDEO] = N_("Video"), [FC_STICKER] = N_("Sticker"), [FC_VOICE] = N_("Voice message"),
         [FC_SOUND] = N_("Sound"), [FC_FILE] = N_("File"), [FC_PLACE] = N_("Location"), [FC_PERSON] = N_("Contact"),
-        [FC_POLL] = N_("Poll"), [FC_CALL] = N_("Missed call"), [FC_DELETED] = N_("Deleted message"),
-        [FC_ONCE] = N_("Can be seen once, on your other phone"), [FC_UNKNOWN] = N_("Open this on your other phone")
+        [FC_POLL] = N_("Poll"), [FC_GIF] = "GIF", [FC_CALL] = N_("Call|noun"), [FC_DELETED] = N_("Deleted message"),
+        [FC_UNKNOWN] = N_("FlipChat can't show this")
     };
     return type == FC_WORDS || type == FC_NEWS ? "" : T(kinds[type]);
+}
+
+const char *chat_call(const struct fc_message *m)
+{
+    static char out[48];
+    char time[16];
+    bool own = m->state != FC_RECEIVED;
+    if (!m->seconds) return own ? m->video ? T("Video call, no answer") : T("Call, no answer") : m->video ? T("Missed video call") : T("Missed call");
+    when_length(time, sizeof time, m->seconds);
+    snprintf(out, sizeof out, "%s, %s", m->video ? T("Video call") : T("Call|noun"), time);
+    return out;
 }
 
 void chat_about(char *out, int size, enum fc_type type, const char *text)
@@ -205,10 +217,10 @@ static int lay_picture(const struct fc_message *m, int x, int y)
     reaches(w);
     if (pixels) {
         ui_image(x, from, w, to - from, pixels + (from - y)*w);
-        if (m->type == FC_VIDEO) {
-            char time[16];
+        if (m->type == FC_VIDEO || m->type == FC_GIF) {
+            char time[16] = "GIF";
             int tall = ui_height(UI_SMALL) + 6, at = y + h - tall;
-            when_length(time, sizeof time, m->seconds);
+            if (m->type == FC_VIDEO) when_length(time, sizeof time, m->seconds);
             put_fill(x, at, SIGN + ui_width(UI_SMALL, time) + 8, tall, UI_BG);
             put_icon(x + 3, at, tall, UI_ICON_PLAY, UI_ACCENT);
             put(x + SIGN, at + 3, 60, UI_LEFT, UI_SMALL, UI_INK, time);
@@ -258,11 +270,21 @@ static int lay_poll(const struct fc_message *m, int x, int y)
     return y;
 }
 
+static enum ui_icon call_icon(const struct fc_message *m)
+{
+    return m->video ? UI_ICON_VIDEO : mine(m) ? UI_ICON_CALL_OUT : m->seconds ? UI_ICON_CALL_IN : UI_ICON_CALL_MISSED;
+}
+
 static int lay_body(const struct fc_message *m, int x, int y)
 {
     char more[80], size[16];
     switch (m->type) {
-    case FC_PHOTO: case FC_VIDEO: case FC_STICKER:
+    case FC_PHOTO: case FC_VIDEO: case FC_STICKER: case FC_GIF:
+        if (m->once) {
+            bool seen = m->file == FC_LOST;
+            snprintf(more, sizeof more, seen ? T("%s, seen") : T("%s, to see once"), chat_kind(m->type));
+            return with_icon(x, y, seen ? UI_ICON_HIDDEN : UI_ICON_CAMERA, seen ? UI_MUTED : UI_INK, m->file == FC_COMING ? T("Loading") : more);
+        }
         if (m->width) y = lay_picture(m, x, y);
         else y = with_icon(x, y, UI_ICON_CAMERA, UI_INK, chat_kind(m->type));
         return lines(x, y, ROOM, UI_BODY, UI_INK, m->text);
@@ -275,9 +297,9 @@ static int lay_body(const struct fc_message *m, int x, int y)
         return lines(x + SIGN, y, ROOM - SIGN, UI_SMALL, UI_MUTED, more);
     case FC_PLACE: return with_icon(x, y, UI_ICON_MAP, UI_INK, *m->text ? m->text : chat_kind(m->type));
     case FC_PERSON: return with_icon(x, y, UI_ICON_PERSON, UI_INK, *m->text ? m->text : chat_kind(m->type));
-    case FC_CALL: return with_icon(x, y, UI_ICON_CALL_MISSED, UI_INK, chat_kind(m->type));
+    case FC_CALL: return with_icon(x, y, call_icon(m), UI_INK, chat_call(m));
     case FC_POLL: return lay_poll(m, x, y);
-    case FC_DELETED: case FC_ONCE: case FC_UNKNOWN: return lines(x, y, ROOM, UI_BODY, UI_MUTED, chat_kind(m->type));
+    case FC_DELETED: case FC_UNKNOWN: return lines(x, y, ROOM, UI_BODY, UI_MUTED, chat_kind(m->type));
     default: return lines(x, y, ROOM, UI_BODY, UI_INK, m->text);
     }
 }

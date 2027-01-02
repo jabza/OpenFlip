@@ -34,6 +34,10 @@ msgctxt "01 Jan"
 msgid "%02d %s"
 msgstr "%02d %s"
 
+#: tools/flipchat.c
+msgid "%d chosen"
+msgstr ""
+
 #: home.c
 msgid "%d missed"
 msgstr "%d manqués"
@@ -139,6 +143,14 @@ msgstr "Minuteur de %s"
 msgid "%s wants to know where this phone is."
 msgstr "%s veut savoir où est ce téléphone."
 
+#: tools/flipchat-chat.c
+msgid "%s, seen"
+msgstr ""
+
+#: tools/flipchat-chat.c
+msgid "%s, to see once"
+msgstr ""
+
 #: tools/timer.c
 msgid "+1 min"
 msgstr "+1 min"
@@ -221,6 +233,10 @@ msgid "90 days"
 msgstr "90 jours"
 
 #: tools/flipchat.c
+msgid "A contact"
+msgstr ""
+
+#: tools/flipchat.c
 msgid "A few words"
 msgstr "Quelques mots"
 
@@ -231,6 +247,10 @@ msgstr "Un numéro ou un nom"
 #: guide.c
 msgid "A PIN keeps your messages and contacts private."
 msgstr "Un PIN protège vos messages et contacts."
+
+#: tools/flipchat-join.c
+msgid "A voice reads it to you. The call comes to %s."
+msgstr ""
 
 #: ui.c
 msgctxt "own letters"
@@ -260,6 +280,18 @@ msgstr "Depuis la carte"
 #: tools/hue.c
 msgid "Add it again"
 msgstr "À ajouter de nouveau"
+
+#: tools/flipchat-info.c
+msgid "Add somebody"
+msgstr ""
+
+#: tools/flipchat.c
+msgid "Add this number"
+msgstr ""
+
+#: tools/flipchat-info.c
+msgid "Add to Contacts"
+msgstr ""
 
 #: tools/messages.c tools/recents.c
 msgid "Add to contacts"
@@ -325,10 +357,6 @@ msgstr "Vol. alarme"
 msgid "Alarms"
 msgstr "Alarmes"
 
-#: tools/flipchat-info.c
-msgid "All chats go from this phone. They stay on your other one."
-msgstr "Toutes les discussions quittent ce téléphone. Elles restent sur l'autre."
-
 #: tools/calendar.c
 msgid "All day"
 msgstr "Journée"
@@ -337,14 +365,14 @@ msgstr "Journée"
 msgid "All lights"
 msgstr "Toutes"
 
+#: tools/flipchat-join.c
+msgid "All your chats in one place"
+msgstr ""
+
 #: tools/alarms.c
 msgctxt "days"
 msgid "All"
 msgstr "Tous"
-
-#: tools/flipchat.c
-msgid "Also on your other phone"
-msgstr "Aussi sur votre autre téléphone"
 
 #: tools/flipchat-info.c
 msgid "Always"
@@ -354,10 +382,6 @@ msgstr "Toujours"
 msgid "Always for people"
 msgstr "Les gens : toujours"
 
-#: tools/flipchat-info.c
-msgid "Always. Uses more battery"
-msgstr "Toujours. Use la batterie"
-
 #: zones.h
 msgid "Amsterdam"
 msgstr ""
@@ -366,9 +390,17 @@ msgstr ""
 msgid "Anchorage"
 msgstr ""
 
+#: tools/flipchat.c
+msgid "Another Tool may be using it."
+msgstr ""
+
 #: calls.c
 msgid "Answer"
 msgstr "Répondre"
+
+#: calls.c
+msgid "Answering ends the other call."
+msgstr ""
 
 #: when.c
 msgid "Apr"
@@ -386,13 +418,13 @@ msgstr "Archiver"
 msgid "Archived"
 msgstr "Archivées"
 
+#: tools/flipchat-join.c
+msgid "Are you a person?"
+msgstr ""
+
 #: web/app.c
 msgid "Arrows"
 msgstr "Flèches"
-
-#: tools/flipchat-link.c
-msgid "Asking for a code"
-msgstr "Demande d'un code"
 
 #: tools/calendar.c
 msgid "At %s"
@@ -402,7 +434,7 @@ msgstr "À %s"
 msgid "At least 8 letters or digits"
 msgstr "Au moins 8 caractères"
 
-#: settings-ui.c
+#: settings-ui.c tools/flipchat-info.c
 msgid "At once"
 msgstr "Aussitôt"
 
@@ -558,10 +590,6 @@ msgstr "Arrêt de bus"
 msgid "Busy"
 msgstr "Occupé"
 
-#: tools/flipchat-link.c
-msgid "By number"
-msgstr ""
-
 #: tools/lookup.c
 msgid "Café"
 msgstr ""
@@ -590,6 +618,10 @@ msgstr "Appel terminé"
 msgid "Call failed"
 msgstr "Échec de l'appel"
 
+#: tools/flipchat-chat.c
+msgid "Call, no answer"
+msgstr ""
+
 #: calls.c
 msgid "Calling"
 msgstr "Appel en cours"
@@ -606,25 +638,22 @@ msgstr "Appels et SMS"
 msgid "Calls aren't ready yet. Try again in a moment."
 msgstr "Les appels ne sont pas encore prêts. Réessayez dans un instant."
 
-#: notices.c
-msgid "Calls you"
-msgstr "Vous appelle"
-
 #: os.c settings-ui.c
 msgid "Calls, messages and alarms stop until you turn it on again."
 msgstr "Plus d'appels, de messages ni d'alarmes jusqu'au prochain démarrage."
 
-#: os.c tools.c
+#: tools/flipchat-chat.c
+msgctxt "noun"
+msgid "Call"
+msgstr ""
+
+#: calls.c os.c tools.c tools/flipchat.c
 msgid "Camera"
 msgstr "Appareil photo"
 
 #: networks.c os.c wifi-setup.c
 msgid "Camera unavailable"
 msgstr "Appareil photo indisponible"
-
-#: tools/flipchat-chat.c
-msgid "Can be seen once, on your other phone"
-msgstr "À voir une seule fois, sur votre autre téléphone"
 
 #: tools/calculator.c
 msgid "Can't divide by 0"
@@ -713,6 +742,10 @@ msgstr "Changer"
 #: settings-ui.c
 msgid "Change PIN"
 msgstr "Changer le PIN"
+
+#: tools/flipchat-info.c
+msgid "Change the name"
+msgstr ""
 
 #: tools/flipchat.c
 msgid "Change your message"
@@ -826,9 +859,13 @@ msgstr "Pas de Wi-Fi"
 msgid "Connected"
 msgstr "Connecté"
 
-#: bluetooth.c tools/flipchat.c tools/hue.c vpn.c
+#: bluetooth.c calls.c tools/flipchat.c tools/hue.c vpn.c
 msgid "Connecting"
 msgstr "Connexion"
+
+#: calls.c
+msgid "Connecting again"
+msgstr ""
 
 #: tools/dialler.c tools/flipchat-chat.c tools/flipchat.c tools/messages.c tools/recents.c
 msgid "Contact"
@@ -906,11 +943,7 @@ msgstr "Supprimer les appels"
 msgid "Delete all calls?"
 msgstr "Supprimer tous les appels ?"
 
-#: tools/flipchat.c
-msgid "Delete all messages"
-msgstr "Effacer les messages"
-
-#: tools/flipchat.c tools/messages.c
+#: tools/messages.c
 msgid "Delete all messages?"
 msgstr "Supprimer tous les messages ?"
 
@@ -938,6 +971,10 @@ msgstr "Supprimez-en une d'abord. Il y a place pour 12."
 msgid "Delete pictures and sounds?"
 msgstr "Supprimer images et sons ?"
 
+#: tools/flipchat.c
+msgid "Delete the chat"
+msgstr ""
+
 #: tools/alarms.c
 msgid "Delete this alarm?"
 msgstr "Supprimer cette alarme ?"
@@ -945,6 +982,10 @@ msgstr "Supprimer cette alarme ?"
 #: tools/recents.c
 msgid "Delete this call?"
 msgstr "Supprimer cet appel ?"
+
+#: tools/flipchat.c
+msgid "Delete this chat?"
+msgstr ""
 
 #: tools/calendar.c
 msgid "Delete this event?"
@@ -1033,10 +1074,6 @@ msgstr "Dubaï"
 #: zones.h
 msgid "Dublin"
 msgstr ""
-
-#: calls.c
-msgid "Earpiece"
-msgstr "Écouteur"
 
 #: tools/contacts.c tools/flipchat.c
 msgid "Edit"
@@ -1142,6 +1179,10 @@ msgstr "Tous les ans"
 msgid "Everybody can write again"
 msgstr "Tout le monde peut à nouveau écrire"
 
+#: tools/flipchat.c
+msgid "Everybody in it has to be on the same one."
+msgstr ""
+
 #: bluetooth.c networks.c settings-ui.c vpn.c
 msgid "Failed"
 msgstr "Échec"
@@ -1178,21 +1219,21 @@ msgstr "Mode avion activé"
 msgid "Flight mode is on. Turn it off in Settings."
 msgstr "Le mode avion est activé. Désactivez-le dans les Réglages."
 
-#: tools/flipchat-link.c
-msgid "FlipChat has blocked this account. Ask for a review on your other phone."
-msgstr "FlipChat a bloqué ce compte. Demandez un examen sur votre autre téléphone."
+#: tools/flipchat-chat.c
+msgid "FlipChat can't show this"
+msgstr ""
 
-#: tools/flipchat-link.c
+#: tools/flipchat-join.c
 msgid "FlipChat isn't running"
 msgstr "FlipChat ne fonctionne pas"
-
-#: tools/flipchat-link.c
-msgid "FlipChat wants a newer version of this tool. Look for an update in Settings."
-msgstr "FlipChat demande une version plus récente de cet outil. Cherchez une mise à jour dans Réglages."
 
 #: web/tools.json
 msgid "Food"
 msgstr "Repas"
+
+#: tools/flipchat.c
+msgid "For several people"
+msgstr ""
 
 #: guide.c
 msgid "For the browser and updates. Calls and texts work without it."
@@ -1251,6 +1292,10 @@ msgstr "ven"
 msgid "Friday"
 msgstr "Vendredi"
 
+#: tools/flipchat.c
+msgid "From the Gallery"
+msgstr ""
+
 #: web/app.c
 msgid "Full screen"
 msgstr "Plein écran"
@@ -1274,6 +1319,10 @@ msgstr "Donnez-lui un nom"
 #: tones.c
 msgid "Glass"
 msgstr "Verre"
+
+#: tools/flipchat.c
+msgid "Go to %s"
+msgstr ""
 
 #: tools/hue.c
 msgid "Green"
@@ -1311,6 +1360,10 @@ msgstr ""
 msgid "Hidden Wi-Fi isn't supported"
 msgstr "Wi-Fi masqué non accepté"
 
+#: calls.c
+msgid "Hide me"
+msgstr ""
+
 #: os.c
 msgid "HIGH VOLTAGE"
 msgstr "SURTENSION"
@@ -1318,10 +1371,6 @@ msgstr "SURTENSION"
 #: zones.h
 msgid "Hobart"
 msgstr ""
-
-#: tools/flipchat-link.c
-msgid "Hold 0 for a plus, if it is from another country. Your other phone then asks for eight letters, which show here."
-msgstr "Maintenez 0 pour un plus, s'il vient d'un autre pays. L'autre téléphone demande ensuite huit lettres, affichées ici."
 
 #: web/app.c
 msgid "Hold 2  8"
@@ -1364,6 +1413,10 @@ msgstr "Hôpital"
 msgid "Hotspot"
 msgstr "Point d'accès"
 
+#: tools/flipchat-info.c
+msgid "If Signal shows the same on their phone, nobody is listening in."
+msgstr ""
+
 #: tools/hue.c
 msgid "In the Hue app: Settings, Voice assistants, Google Home, Make discoverable."
 msgstr "Dans l'app Hue : Réglages, Assistants vocaux, Google Home, Rendre détectable."
@@ -1375,6 +1428,10 @@ msgstr "Entrant"
 #: calls.c
 msgid "Incoming call"
 msgstr "Appel entrant"
+
+#: calls.c
+msgid "Incoming video call"
+msgstr ""
 
 #: tools/flipchat.c tools/messages.c
 msgid "Insert"
@@ -1388,6 +1445,14 @@ msgstr "Installé %d%%"
 msgid "Istanbul"
 msgstr ""
 
+#: tools/flipchat-join.c
+msgid "It comes as a text to %s and fills itself in."
+msgstr ""
+
+#: tools/flipchat-join.c
+msgid "It comes as a text to %s."
+msgstr ""
+
 #: bluetooth.c
 msgid "It didn't answer. Is it on and close by?"
 msgstr "Pas de réponse. Est-il allumé et proche ?"
@@ -1395,6 +1460,10 @@ msgstr "Pas de réponse. Est-il allumé et proche ?"
 #: tools/hue.c
 msgid "It doesn't work on this phone yet."
 msgstr "Il ne marche pas encore sur ce téléphone."
+
+#: tools/flipchat-join.c
+msgid "It guards this number. You chose it when you joined Signal."
+msgstr ""
 
 #: tools/hue.c
 msgid "It may belong to another phone. Help says how to free it."
@@ -1416,9 +1485,9 @@ msgstr "Cela prend une minute. Si la nouvelle version ne démarre pas, l'ancienn
 msgid "It takes about half a minute."
 msgstr "Cela prend une demi-minute."
 
-#: tools/flipchat-link.c
-msgid "It took too long, or the other phone said no."
-msgstr "C'était trop long, ou l'autre téléphone a refusé."
+#: tools/flipchat-join.c
+msgid "It went to %s."
+msgstr ""
 
 #: tools/flipchat.c
 msgid "It works best outside."
@@ -1427,6 +1496,18 @@ msgstr "C'est plus rapide dehors."
 #: tools/viewer.c
 msgid "It's damaged or of a kind that the phone doesn't know."
 msgstr "Le fichier est abîmé ou d'un type que le téléphone ne connaît pas."
+
+#: tools/flipchat-join.c
+msgid "It's in Telegram on your other phone or computer, in the chat with Telegram."
+msgstr ""
+
+#: tools/flipchat-info.c
+msgid "Its chats go from this phone for good."
+msgstr ""
+
+#: tools/flipchat-info.c
+msgid "Its chats go from this phone. Telegram keeps them."
+msgstr ""
 
 #: zones.h
 msgid "Jakarta"
@@ -1444,7 +1525,7 @@ msgstr "Jérusalem"
 msgid "Johannesburg"
 msgstr ""
 
-#: networks.c
+#: networks.c tools/flipchat-info.c tools/flipchat-join.c
 msgid "Join"
 msgstr "Connecter"
 
@@ -1455,6 +1536,10 @@ msgstr "Se connecter"
 #: networks.c wifi-setup.c
 msgid "Join this network?"
 msgstr "Rejoindre ce réseau ?"
+
+#: tools/flipchat-join.c
+msgid "Join with one of these, or with both."
+msgstr ""
 
 #: networks.c
 msgid "Joining"
@@ -1573,14 +1658,6 @@ msgstr "Lampes"
 msgid "Lima"
 msgstr ""
 
-#: tools/flipchat-link.c
-msgid "Link"
-msgstr "Lier"
-
-#: tools/flipchat-link.c
-msgid "Link to your account"
-msgstr "Lier à votre compte"
-
 #: zones.h
 msgid "Lisbon"
 msgstr "Lisbonne"
@@ -1621,9 +1698,9 @@ msgstr "Verrouillée"
 msgid "London"
 msgstr "Londres"
 
-#: tools/flipchat-info.c
-msgid "Look for messages"
-msgstr "Recevoir"
+#: tools/flipchat.c
+msgid "Looking"
+msgstr ""
 
 #: bluetooth.c
 msgid "Looking for devices. Switch yours to pairing."
@@ -1725,6 +1802,10 @@ msgstr "Manqué"
 msgid "Missed call"
 msgstr "Appel manqué"
 
+#: tools/flipchat-chat.c
+msgid "Missed video call"
+msgstr ""
+
 #: settings-ui.c
 msgid "Mobile data"
 msgstr "Données mobiles"
@@ -1790,6 +1871,10 @@ msgstr ""
 msgid "Name"
 msgstr "Nom"
 
+#: tools/flipchat.c
+msgid "Name of the group"
+msgstr ""
+
 #: settings-ui.c
 msgid "Names outside"
 msgstr "Noms dehors"
@@ -1834,9 +1919,17 @@ msgstr "Nouveau contact"
 msgid "New event"
 msgstr "Nouvel événement"
 
+#: tools/flipchat.c
+msgid "New group"
+msgstr ""
+
 #: notices.c tools/flipchat.c tools/messages.c
 msgid "New message"
 msgstr "Nouveau message"
+
+#: tools/flipchat-info.c
+msgid "New messages come"
+msgstr ""
 
 #: flipchat/link.c
 msgid "New messages disappear after %d days"
@@ -1875,7 +1968,7 @@ msgctxt "device"
 msgid "New"
 msgstr "Nouveau"
 
-#: guide.c networks.c settings-ui.c tools/calendar.c tools/contacts.c tools/flipchat-link.c
+#: guide.c networks.c settings-ui.c tools/calendar.c tools/contacts.c tools/flipchat-join.c tools/flipchat.c
 msgid "Next"
 msgstr "Suivant"
 
@@ -1891,6 +1984,10 @@ msgstr "Pas d'adresse"
 msgid "No alarms"
 msgstr "Pas d'alarmes"
 
+#: calls.c
+msgid "No answer"
+msgstr ""
+
 #: tools/hue.c
 msgid "No Bluetooth"
 msgstr "Pas de Bluetooth"
@@ -1902,6 +1999,14 @@ msgstr "Aucun favori"
 #: tools/recents.c
 msgid "No calls yet"
 msgstr "Pas encore d'appels"
+
+#: tools/flipchat.c
+msgid "No connection"
+msgstr ""
+
+#: tools/flipchat-join.c
+msgid "No connection. Check Wi-Fi or mobile data."
+msgstr ""
 
 #: tools/flipchat.c
 msgid "No connection. Try again later."
@@ -1926,10 +2031,6 @@ msgstr "Aucune lampe trouvée"
 #: tools/hue.c
 msgid "No lights yet"
 msgstr "Pas encore de lampes"
-
-#: notices.c
-msgid "No longer linked"
-msgstr "N'est plus lié"
 
 #: tools/flipchat-chat.c
 msgid "No longer there"
@@ -2043,13 +2144,25 @@ msgstr "Débranché"
 msgid "Not in use"
 msgstr "Inutilisée"
 
+#: tools/flipchat-info.c
+msgid "Not joined yet"
+msgstr ""
+
 #: guide.c
 msgid "Not now"
 msgstr "Plus tard"
 
 #: tools/flipchat.c
-msgid "Not on FlipChat"
-msgstr "N'est pas sur FlipChat"
+msgid "Not on Signal"
+msgstr ""
+
+#: tools/flipchat.c
+msgid "Not on Signal or Telegram"
+msgstr ""
+
+#: tools/flipchat.c
+msgid "Not on Telegram"
+msgstr ""
 
 #: calls.c
 msgid "Not ready yet"
@@ -2079,7 +2192,7 @@ msgstr "Non envoyé : "
 msgid "Nothing"
 msgstr "Rien"
 
-#: tools/lookup.c
+#: tools/flipchat.c tools/lookup.c
 msgid "Nothing found"
 msgstr ""
 
@@ -2140,14 +2253,6 @@ msgstr "En attente"
 msgid "On Wi-Fi"
 msgstr "En Wi-Fi"
 
-#: tools/flipchat-link.c
-msgid "On your other phone: FlipChat, Linked devices"
-msgstr "Autre téléphone : FlipChat, Appareils connectés"
-
-#: tools/flipchat-link.c
-msgid "On your other phone: FlipChat, Linked devices, Link a device, Link with phone number instead. Then type this:"
-msgstr "Sur l'autre téléphone : FlipChat, Appareils connectés, Connecter un appareil, Lier avec un numéro de téléphone. Puis tapez ceci :"
-
 #: tools/alarms.c
 msgid "Once"
 msgstr "Une fois"
@@ -2155,6 +2260,10 @@ msgstr "Une fois"
 #: tools/flipchat.c
 msgid "One answer"
 msgstr "Une réponse"
+
+#: tools/flipchat-join.c
+msgid "One moment"
+msgstr ""
 
 #: tools/hue.c
 msgid "One that is used by a phone or a bridge doesn't answer. Help says how to free it."
@@ -2185,7 +2294,7 @@ msgctxt "light"
 msgid "On"
 msgstr "Allumée"
 
-#: notices.c os.c settings-ui.c tools/calendar.c tools/contacts.c tools/flipchat.c tools/gallery.c tools/messages.c tools/pdf.c tools/recents.c web/app.c
+#: notices.c os.c settings-ui.c tools/calendar.c tools/contacts.c tools/flipchat-join.c tools/flipchat.c tools/gallery.c tools/messages.c tools/pdf.c tools/recents.c web/app.c
 msgid "Open"
 msgstr "Ouvrir"
 
@@ -2201,10 +2310,6 @@ msgstr "Ouvrir, écrire"
 msgid "Open the website"
 msgstr ""
 
-#: tools/flipchat-chat.c
-msgid "Open this on your other phone"
-msgstr ""
-
 #: wifi-setup.c
 msgid "OpenFlip needs WPA2 Wi-Fi"
 msgstr "OpenFlip demande le WPA2"
@@ -2217,7 +2322,7 @@ msgstr "Ouverture"
 msgid "Opening %s"
 msgstr "Ouverture de %s"
 
-#: os.c ui.c
+#: os.c tools/flipchat.c ui.c
 msgid "Opening camera"
 msgstr "Ouverture de l'appareil photo"
 
@@ -2229,6 +2334,14 @@ msgstr "Ouvert"
 #: tools/flipchat.c tools/messages.c web/app.c
 msgid "Options"
 msgstr "Options"
+
+#: tools/flipchat-join.c
+msgid "Or another way in %d:%02d."
+msgstr ""
+
+#: tools/flipchat-join.c
+msgid "Or get a call in %d:%02d."
+msgstr ""
 
 #: tools/hue.c
 msgid "Or reset it: hold both On and Off of a Hue dimmer switch near it for 10 seconds."
@@ -2346,7 +2459,7 @@ msgstr ""
 msgid "Phone"
 msgstr "Téléphone"
 
-#: tools/flipchat-chat.c
+#: tools/flipchat-chat.c tools/flipchat.c
 msgid "Photo"
 msgstr "Photo"
 
@@ -2548,7 +2661,7 @@ msgstr "Redémarrer"
 msgid "Restart the phone and try again."
 msgstr "Redémarrez le téléphone et réessayez."
 
-#: tools/flipchat-link.c
+#: tools/flipchat-join.c
 msgid "Restart the phone if it stays like this."
 msgstr "Redémarrez le téléphone si cela dure."
 
@@ -2636,6 +2749,10 @@ msgstr ""
 msgid "Rooftop"
 msgstr "Terrasse"
 
+#: tools/flipchat-info.c
+msgid "Safety number"
+msgstr ""
+
 #: zones.h
 msgid "Santiago"
 msgstr ""
@@ -2656,7 +2773,7 @@ msgstr "Sam-dim"
 msgid "Saturday"
 msgstr "Samedi"
 
-#: settings-ui.c tools/alarms.c tools/calendar.c tools/contacts.c tools/flipchat.c tools/hue.c tools/viewer.c
+#: settings-ui.c tools/alarms.c tools/calendar.c tools/contacts.c tools/flipchat-info.c tools/flipchat.c tools/hue.c tools/viewer.c
 msgid "Save"
 msgstr "Enregistrer"
 
@@ -2730,16 +2847,12 @@ msgid "Send a contact"
 msgstr "Envoyer contact"
 
 #: tools/flipchat.c
-msgid "Send a photo"
-msgstr "Envoyer une photo"
-
-#: tools/flipchat.c
 msgid "Send a text"
 msgstr "Envoyer un SMS"
 
 #: tools/flipchat.c
-msgid "Send where I am"
-msgstr "Envoyer ma position"
+msgid "Send something"
+msgstr ""
 
 #: tools/flipchat.c
 msgid "Send where you are?"
@@ -2785,7 +2898,7 @@ msgstr "Créer PIN"
 msgid "Set time"
 msgstr "Heure"
 
-#: settings-ui.c tools/flipchat.c
+#: settings-ui.c tools/flipchat-info.c tools/flipchat.c
 msgid "Settings"
 msgstr "Réglages"
 
@@ -2821,6 +2934,10 @@ msgstr ""
 msgid "Show what I read"
 msgstr ""
 
+#: tools/flipchat-info.c
+msgid "Sign out"
+msgstr ""
+
 #: web/app.c
 msgid "Sign out and clear"
 msgstr "Quitter, effacer"
@@ -2829,9 +2946,25 @@ msgstr "Quitter, effacer"
 msgid "Sign out and clear?"
 msgstr "Quitter et effacer ?"
 
+#: tools/flipchat-info.c
+msgid "Sign out of %s?"
+msgstr ""
+
 #: tones.c
 msgid "Signal"
 msgstr "Signal"
+
+#: tools/flipchat-join.c
+msgid "Signal is on one phone at a time. If another one has this number now, it stops there, and its chats stay behind."
+msgstr ""
+
+#: tools/flipchat-join.c
+msgid "Signal wants to be sure. A puzzle opens in the Browser. Solve it, and it leads back here."
+msgstr ""
+
+#: notices.c
+msgid "Signed out of %s"
+msgstr ""
 
 #: calls.c
 msgid "Silenced"
@@ -2921,7 +3054,7 @@ msgstr "Épeler"
 msgid "St. John's"
 msgstr ""
 
-#: guide.c tools/timer.c
+#: guide.c tools/flipchat.c tools/timer.c
 msgid "Start"
 msgstr "Commencer"
 
@@ -2932,6 +3065,10 @@ msgstr "Accueil"
 #: bluetooth.c networks.c settings-ui.c
 msgid "Starting"
 msgstr "Démarrage"
+
+#: tools/flipchat.c
+msgid "Starting the group"
+msgstr ""
 
 #: networks.c
 msgid "Starting Wi-Fi"
@@ -3025,9 +3162,17 @@ msgstr ""
 msgid "Take back"
 msgstr ""
 
+#: tools/flipchat-info.c
+msgid "Take out"
+msgstr ""
+
 #: tools/flipchat.c
 msgid "Take out of the archive"
 msgstr "Sortir des archives"
+
+#: tools/flipchat-info.c
+msgid "Take out of the group?"
+msgstr ""
 
 #: tools/flipchat.c
 msgid "Take the star off"
@@ -3035,6 +3180,10 @@ msgstr "Retirer l'étoile"
 
 #: tools/lookup.c
 msgid "Takeaway"
+msgstr ""
+
+#: calls.c
+msgid "Takes calls from contacts only"
 msgstr ""
 
 #: zones.h
@@ -3049,6 +3198,14 @@ msgstr "Tachkent"
 msgid "Tehran"
 msgstr "Téhéran"
 
+#: tools/flipchat-join.c
+msgid "Telegram only sends codes to its own apps. Sign in to Telegram on another phone or computer first, then try again here."
+msgstr ""
+
+#: tools/flipchat-join.c
+msgid "Telegram sends the codes there from now on."
+msgstr ""
+
 #: tools/hue.c
 msgid "Ten lights is the most"
 msgstr "Dix lampes au maximum"
@@ -3060,6 +3217,14 @@ msgstr "Texte"
 #: tools/hue.c
 msgid "That didn't work"
 msgstr "Ça n'a pas marché"
+
+#: tools/flipchat-join.c
+msgid "That isn't right. Try again."
+msgstr ""
+
+#: tools/flipchat-join.c
+msgid "That isn't the code. Try again."
+msgstr ""
 
 #: tools/hue.c
 msgid "That's all"
@@ -3073,6 +3238,10 @@ msgstr "Le calendrier est plein. Supprimez d'abord un ancien événement."
 msgid "The call didn't start. Try again."
 msgstr "L'appel n'a pas démarré. Réessayez."
 
+#: tools/flipchat.c
+msgid "The camera doesn't answer"
+msgstr ""
+
 #: settings-ui.c
 msgid "The clock could not be set"
 msgstr "L'heure n'a pas pu être réglée"
@@ -3084,6 +3253,10 @@ msgstr "L'heure n'est pas réglée, elles ne peuvent pas encore sonner."
 #: tools/alarms.c
 msgid "The clock isn't set. Do that first in Settings, Time."
 msgstr "L'heure n'est pas réglée. Faites-le d'abord dans Réglages, Heure."
+
+#: tools/flipchat-join.c
+msgid "The code"
+msgstr ""
 
 #: tools/viewer.c
 msgid "The file is gone"
@@ -3113,6 +3286,10 @@ msgstr "Les autres voient que vous êtes parti."
 msgid "The page stopped"
 msgstr "La page s'est arrêtée"
 
+#: tools/flipchat-join.c
+msgid "The people you write to see it."
+msgstr ""
+
 #: vpn.c
 msgid "The phone can't read this file"
 msgstr "Le téléphone ne peut pas lire ce fichier"
@@ -3136,10 +3313,6 @@ msgstr "Le téléphone redémarre comme neuf."
 #: hardware.c
 msgid "The phone turns off in a moment. Plug it in to keep it on."
 msgstr "Le téléphone va s'éteindre. Branchez-le pour qu'il reste allumé."
-
-#: tools/flipchat-link.c
-msgid "The phone's storage is full."
-msgstr "La mémoire du téléphone est pleine."
 
 #: settings-ui.c
 msgid "The PIN could not be saved"
@@ -3185,9 +3358,25 @@ msgstr "Thème"
 msgid "There is no SIM card."
 msgstr "Il n'y a pas de carte SIM."
 
+#: calls.c
+msgid "They are muted"
+msgstr ""
+
+#: tools/flipchat.c
+msgid "They are on both. Next time it opens the one that you used last."
+msgstr ""
+
+#: tools/flipchat.c
+msgid "They keep what you wrote."
+msgstr ""
+
 #: guide.c
 msgid "They need the mobile network. Flight mode turns it off again."
 msgstr "Ils ont besoin du réseau mobile. Le mode avion le coupe à nouveau."
+
+#: tools/flipchat-join.c
+msgid "This account is blocked. Only their support can help."
+msgstr ""
 
 #: calls.c
 msgid "This call came without a number."
@@ -3217,9 +3406,9 @@ msgstr "Ce n'est pas un code Wi-Fi"
 msgid "This isn't an emergency number."
 msgstr "Ce n'est pas un numéro d'urgence."
 
-#: tools/flipchat-link.c
-msgid "This page goes on by itself."
-msgstr "Cette page continue toute seule."
+#: tools/flipchat-join.c
+msgid "This number doesn't work. Write it with its country code."
+msgstr ""
 
 #: web/app.c
 msgid "This page needs more than the phone has."
@@ -3229,13 +3418,17 @@ msgstr "Cette page demande plus que ce que le téléphone a."
 msgid "This phone and the light no longer know each other."
 msgstr "Ce téléphone et la lampe ne se connaissent plus."
 
-#: tools/flipchat-link.c
-msgid "This phone was taken off the list of linked devices."
-msgstr "Ce téléphone a été retiré de la liste des appareils connectés."
+#: tools/flipchat-join.c
+msgid "This phone was signed out. Sign in again to go on."
+msgstr ""
 
-#: tools/flipchat-link.c
-msgid "This tool isn't made by FlipChat. They don't allow others, and may block an account that uses one."
-msgstr "Cet outil n'est pas fait par FlipChat. Ils n'en autorisent pas d'autres et peuvent bloquer un compte qui en utilise."
+#: tools/flipchat-join.c
+msgid "This version is too old. Look for an update in Settings."
+msgstr ""
+
+#: tools/flipchat-join.c
+msgid "This version of OpenFlip can't use it."
+msgstr ""
 
 #: settings-ui.c sim.c
 msgid "Those were different. Start again."
@@ -3297,6 +3490,10 @@ msgstr "Trop grand pour le téléphone"
 msgid "Too many tries. Wait a little."
 msgstr "Trop d'essais. Patientez un peu."
 
+#: tools/flipchat-join.c
+msgid "Too many tries. Wait a while before the next one."
+msgstr ""
+
 #: os.c settings-ui.c
 msgid "Tools"
 msgstr "Outils"
@@ -3317,7 +3514,7 @@ msgstr "Lampe torche"
 msgid "Toronto"
 msgstr ""
 
-#: tools/flipchat-link.c tools/flipchat.c tools/hue.c tools/lookup.c tools/messages.c web/app.c
+#: tools/flipchat.c tools/hue.c tools/lookup.c tools/messages.c web/app.c
 msgid "Try again"
 msgstr "Réessayer"
 
@@ -3397,25 +3594,9 @@ msgstr ""
 msgid "Uber there"
 msgstr ""
 
-#: tools/flipchat-info.c
-msgid "Unblock"
-msgstr ""
-
 #: settings-ui.c
 msgid "Unknown"
 msgstr "Inconnu"
-
-#: tools/flipchat-info.c
-msgid "Unlink"
-msgstr "Délier"
-
-#: tools/flipchat-info.c
-msgid "Unlink this phone"
-msgstr "Délier ce téléphone"
-
-#: tools/flipchat-info.c
-msgid "Unlink this phone?"
-msgstr "Délier ce téléphone ?"
 
 #: calls.c tools/flipchat.c
 msgid "Unmute"
@@ -3473,9 +3654,17 @@ msgstr "Vibreur seul"
 msgid "Vibrate too"
 msgstr "Vibrer aussi"
 
-#: tools/flipchat-chat.c
+#: tools/flipchat-chat.c tools/flipchat.c
 msgid "Video"
 msgstr "Vidéo"
+
+#: tools/flipchat-chat.c tools/flipchat.c
+msgid "Video call"
+msgstr ""
+
+#: tools/flipchat-chat.c
+msgid "Video call, no answer"
+msgstr ""
 
 #: zones.h
 msgid "Vienna"
@@ -3549,9 +3738,17 @@ msgstr "Week-end"
 msgid "Welcome"
 msgstr "Bienvenue"
 
+#: tools/flipchat.c
+msgid "What should it show?"
+msgstr ""
+
 #: tools/flipchat-info.c
 msgid "When I ask"
 msgstr "À ma demande"
+
+#: tools/flipchat.c
+msgid "Where I am"
+msgstr ""
 
 #: web/tools.json
 msgid "Where to"
@@ -3655,8 +3852,8 @@ msgid "You added %s"
 msgstr "Vous avez ajouté %s"
 
 #: tools/flipchat-info.c
-msgid "You can load them again."
-msgstr "Vous pouvez les recharger."
+msgid "You can load most of them again."
+msgstr ""
 
 #: tools/messages.c
 msgid "You can't reply to this sender."
@@ -3686,13 +3883,13 @@ msgstr "Vous avez quitté le groupe"
 msgid "You made this group"
 msgstr "Vous avez créé ce groupe"
 
-#: tools/flipchat-link.c
-msgid "You need the phone that has FlipChat now. It stays the main one, so turn it on at least every two weeks."
-msgstr "Il vous faut le téléphone qui a FlipChat maintenant. Il reste le principal. Allumez-le au moins toutes les deux semaines."
-
 #: flipchat/link.c
 msgid "You removed %s"
 msgstr "Vous avez retiré %s"
+
+#: tools/flipchat.c
+msgid "You stay in the group."
+msgstr ""
 
 #: web/app.c
 msgid "You'll have to sign in again. Nothing is deleted from your account."
@@ -3702,17 +3899,37 @@ msgstr "Vous devrez vous reconnecter. Rien n'est supprimé de votre compte."
 msgid "You: "
 msgstr "Vous : "
 
-#: tools/flipchat-link.c
-msgid "Your account asks for a passkey. This phone can't give one. Remove it on your other phone, in Settings, Account, Passkeys."
-msgstr "Votre compte demande une clé d'accès. Ce téléphone n'en a pas. Supprimez-la sur l'autre téléphone, dans Réglages, Compte, Clés d'accès."
+#: tools/flipchat-join.c
+msgid "Your chats and groups come along. Hold 0 for a plus."
+msgstr ""
 
-#: tools/flipchat-link.c
-msgid "Your FlipChat number"
-msgstr "Votre numéro FlipChat"
+#: tools/flipchat-join.c
+msgid "Your email address"
+msgstr ""
+
+#: tools/flipchat-join.c
+msgid "Your hint: %s"
+msgstr ""
+
+#: tools/flipchat-join.c
+msgid "Your name"
+msgstr ""
+
+#: tools/flipchat-join.c
+msgid "Your number"
+msgstr ""
 
 #: settings-ui.c
 msgid "Your PIN now"
 msgstr "Votre PIN actuel"
+
+#: tools/flipchat-join.c
+msgid "Your Signal PIN"
+msgstr ""
+
+#: tools/flipchat-join.c
+msgid "Your Telegram password"
+msgstr ""
 
 #: web/tools.json
 msgid "Your trips"

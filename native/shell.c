@@ -1283,7 +1283,8 @@ static bool pass(struct phone *s, int64_t now)
 //   other side as busy, route=2 plugs in a headset, radio=0 turns the radio off
 //   and signal=-1 loses the network.
 //   place=53.4794,-2.2453 is where the phone is.
-//   wa=unlinked, offline, connecting, online, ring or text is about FlipChat.
+//   fc=out, human, code, pin, password, name, offline, online, text, ring, video or gone is
+//   about FlipChat: its steps to join, its connection, and what others do.
 //   web=PATH joins a real browser host. From there +n waits in real time.
 static const char *web_host;
 static int64_t web_wait(struct phone *s, int ms)
@@ -1349,7 +1350,7 @@ static int press_keys(char **word)
             struct device_position place = { .accuracy = 20, .time = wall_clock(now) / 1000 };
             if (sscanf(value + 1, "%lf,%lf", &place.latitude, &place.longitude) == 2) fake_device_place(&place);
         }
-        else if (!strncmp(*word, "wa=", 3)) fake_fc_word(value + 1);
+        else if (!strncmp(*word, "fc=", 3)) fake_fc_word(value + 1);
         else if (!strncmp(*word, "sim=", 4)) fake_phone_sim(atoi(value + 1));
         else if (!strncmp(*word, "end=", 4)) fake_phone_remote_end(atoi(value + 1));
         else if (!strncmp(*word, "route=", 6)) fake_phone_route(atoi(value + 1));

@@ -50,7 +50,7 @@ static unsigned hash(const struct phone *s, const char *name)
         hash = (hash ^ pixels[i]) * 16777619u;
     }
     int w, h;
-    bool picture = media_listed() || media_view()->state == MEDIA_SHOWN || fc_shown(&w, &h);
+    bool picture = media_listed() || media_view()->state == MEDIA_SHOWN || fc_shown(&w, &h) || fc_call_view(false, &w, &h);
     CHECK(lit > 200 && (lit < count*3/5 || picture));
     if (dump) CHECK(save_frame(name, s->closed));
     printf("LVGL %s %08x\n", name, hash);

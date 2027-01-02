@@ -10,9 +10,10 @@
 
 #define COUNT(a) ((int)(sizeof(a) / sizeof((a)[0])))
 enum { CHATS = 24, POSTS = 400, EVENTS = 8, SENT_AFTER = 700, DELIVERED_AFTER = 1600, READ_AFTER = 3200, REPLY_AFTER = 5200,
-       TYPING_AFTER = 3600, CODE_AFTER = 1200, LINKED_AFTER = 9000, FETCH_MS = 1500 };
+       TYPING_AFTER = 3600, STEP_AFTER = 1200, CODE_AFTER = 7000, FETCH_MS = 1500, WAIT_S = 40, RING_MS = 900, ANSWER_MS = 3600, OVER_MS = 2000,
+       PEOPLE = 9 };
 enum { MIN = 60000, HOUR = 60*MIN, DAY = 24*HOUR };
-enum picture { NOTHING, LAKE, BALL, CAKE, CAT, ROLL };
+enum picture { NOTHING, LAKE, BALL, CAKE, CAT, ROLL, FACE };
 
 struct post {
     int64_t id, when, at;
@@ -21,25 +22,21 @@ struct post {
     enum fc_state state;
     enum fc_file file;
     enum picture picture;
-    bool starred, edited, forwarded, heard, unread;
+    bool starred, edited, forwarded, heard, unread, once, video;
     int seconds, reacted;
     int64_t bytes, answers;
     char from[FC_NAME], reactions[FC_EMOJI], *text;
 };
 struct room {
     struct fc_chat c;
-    const char *const *people;
-    char draft[FC_TEXT], about[120];
-    bool blocked;
+    const char *people[PEOPLE];
+    char draft[FC_TEXT], about[120], invited[PEOPLE][FC_NAME];
+    bool blocked, owner;
     int vanish;
 };
-static const char *const football[] = { "Alex Morgan", "Riley Park", "Jamie Chen", "Sam Okafor", "Tariq", NULL };
-static const char *const flat[] = { "Jamie Chen", "Élodie Martin", NULL };
-static const char *const books[] = { "Élodie Martin", "Nora", "Mum", NULL };
-
 static struct {
     bool on, changed;
-    struct fc_status status;
+    struct fc_account account[FC_NETS];
     struct room rooms[CHATS];
     struct post posts[POSTS]; // Oldest first
     struct fc_event events[EVENTS];
@@ -47,9 +44,16 @@ static struct {
     struct fc_audio audio;
     struct fc_view view;
     enum fc_search search;
-    int64_t id, now, linked_at, found_at, reply_at, sound_at;
-    int room_count, post_count, event_count, front, reply_to, found, choices[FC_CHOICES];
-} f = { .status = { .loading = -1 } };
+    struct fc_call call;
+    struct fc_camera camera;
+    enum fc_picked picked;
+    enum picture shot;
+    enum fc_search gifs;
+    int64_t id, now, step_at[FC_NETS], wait_from[FC_NETS], found_at, reply_at, sound_at, call_at, film_at, gifs_at, found[FC_NETS];
+    int room_count, post_count, event_count, front, reply_to, choices[FC_CHOICES];
+    unsigned calls;
+    bool shot_film;
+} f;
 int fake_fc_reads;
 char fake_fc_last[64];
 
@@ -63,38 +67,87 @@ __attribute__((format(printf, 1, 2))) static void did(const char *form, ...)
 }
 static void copy(char *out, int size, const char *in) { snprintf(out, (size_t)size, "%s", in); }
 
-// --- the link ---
+// --- the accounts ---
 
+void fc_account(enum fc_net net, struct fc_account *out)
+{
+    *out = f.account[net];
+    int64_t left = out->other ? WAIT_S - (f.now - f.wait_from[net])/1000 : 0;
+    out->wait = left > 0 ? (int)left : 0;
+}
+static bool in(enum fc_net net) { return f.account[net].link == FC_IN; }
 void fc_status(struct fc_status *out)
 {
-    *out = f.status;
-    out->size = 0;
+    *out = (struct fc_status){ .there = f.account[0].link != FC_ABSENT, .online = FC_ONLINE, .loading = -1 };
+    for (int i = 0; i < FC_NETS; ++i) {
+        if (!in(i)) continue;
+        ++out->accounts;
+        if (f.account[i].online < out->online) out->online = f.account[i].online;
+        if (f.account[i].loading >= 0) out->loading = f.account[i].loading;
+    }
+    if (!out->accounts) out->online = FC_OFFLINE;
     for (int i = 0; i < f.post_count; ++i) if (f.posts[i].file == FC_HERE) out->size += f.posts[i].bytes;
 }
-void fake_fc_link(enum fc_link link, enum fc_trouble trouble)
+void fake_fc_link(enum fc_net net, enum fc_link link, enum fc_trouble trouble)
 {
-    f.status.link = link;
-    f.status.trouble = trouble;
-    f.status.online = link == FC_LINKED ? FC_ONLINE : FC_OFFLINE;
-    *f.status.code = *f.status.typed = 0;
-    f.linked_at = 0;
+    struct fc_account *a = &f.account[net];
+    *a = (struct fc_account){ .link = link, .trouble = trouble, .online = link == FC_IN ? FC_ONLINE : FC_OFFLINE, .loading = -1 };
+    if (link == FC_IN) {
+        copy(a->name, FC_NAME, "Robin");
+        copy(a->number, FC_NUMBER, "07700 900811");
+    }
+    f.step_at[net] = 0;
     f.changed = true;
 }
-void fake_fc_online(enum fc_online online) { f.status.online = online; f.changed = true; }
-void fc_link(const char *number)
+void fake_fc_all(enum fc_link link, enum fc_trouble trouble) { for (int i = 0; i < FC_NETS; ++i) fake_fc_link(i, link, trouble); }
+void fake_fc_online(enum fc_online online) { for (int i = 0; i < FC_NETS; ++i) if (in(i)) f.account[i].online = online; f.changed = true; }
+static void busy(enum fc_net net) { f.account[net].step = FC_BUSY; f.account[net].trouble = FC_FINE; f.step_at[net] = f.now + STEP_AFTER; }
+void fc_join(enum fc_net net, const char *number)
 {
-    fake_fc_link(FC_LINKING, FC_FINE);
-    f.linked_at = f.now + CODE_AFTER + LINKED_AFTER;
-    copy(f.status.number, FC_NUMBER, number ? number : "");
-    did("link %s", number ? number : "");
+    fake_fc_link(net, FC_JOINING, FC_FINE);
+    copy(f.account[net].number, FC_NUMBER, number);
+    busy(net);
+    did("join %d %s", net, number);
 }
-void fc_link_stop(void) { fake_fc_link(FC_UNLINKED, FC_FINE); did("stop"); }
-void fc_unlink(void)
+// What comes after the last step: for Signal the puzzle, a code that reads itself, and
+// for Telegram a code from another device and a password.
+static void step(enum fc_net net)
 {
-    fake_fc_link(FC_UNLINKED, FC_FINE);
-    while (f.post_count) free(f.posts[--f.post_count].text);
-    f.room_count = 0;
-    did("unlink");
+    struct fc_account *a = &f.account[net];
+    enum fc_step was = a->step;
+    f.step_at[net] = 0;
+    f.changed = true;
+    if (was == FC_BUSY && !a->way && net == FC_SIGNAL && !*a->hint) { a->step = FC_HUMAN; return; }
+    if (was == FC_BUSY && !a->way) {
+        a->step = FC_CODE;
+        a->digits = net == FC_SIGNAL ? 6 : 5;
+        a->way = net == FC_SIGNAL ? FC_BY_TEXT : FC_BY_APP;
+        a->other = net == FC_SIGNAL ? FC_BY_CALL : FC_BY_TEXT;
+        *a->hint = 0;
+        f.wait_from[net] = f.now;
+        if (net == FC_SIGNAL) f.step_at[net] = f.now + CODE_AFTER;
+    } else if (was == FC_BUSY && net == FC_TELEGRAM && !*a->name) {
+        a->step = FC_PASSWORD;
+        copy(a->hint, FC_HINT, "the first boat");
+        copy(a->name, FC_NAME, "Robin");
+    } else fake_fc_start(f.now);
+}
+void fc_answer(enum fc_net net, enum fc_step what, const char *said)
+{
+    struct fc_account *a = &f.account[net];
+    did("answer %d %d %.40s", net, what, said);
+    if (what == FC_CODE && !strcmp(said, "00000")) { a->trouble = FC_WRONG; return; }
+    if (what == FC_HUMAN) copy(a->hint, FC_HINT, "solved");
+    busy(net);
+}
+void fc_other_way(enum fc_net net) { f.account[net].trouble = FC_FINE; f.account[net].way = f.account[net].other; f.account[net].other = FC_NO_WAY; did("other %d", net); }
+void fc_join_stop(enum fc_net net) { fake_fc_link(net, FC_OUT, FC_FINE); did("stop"); }
+static void drop(int i);
+void fc_sign_out(enum fc_net net)
+{
+    fake_fc_link(net, FC_OUT, FC_FINE);
+    for (int i = f.post_count - 1; i >= 0; --i) if (f.rooms[f.posts[i].chat - 1].c.net == net) drop(i);
+    did("out %d", net);
 }
 
 // --- chats ---
@@ -121,6 +174,8 @@ static void fill(struct room *r)
         c->when = p->when;
         c->type = p->type;
         c->state = p->state;
+        c->seconds = p->seconds;
+        c->video = p->video;
         copy(c->last, FC_START, p->text);
         copy(c->who, FC_NAME, c->group ? p->from : "");
     }
@@ -138,6 +193,7 @@ static int sorted(bool archived, const char *filter, struct fc_chat out[CHATS])
     for (int i = 0; i < f.room_count; ++i) {
         fill(&f.rooms[i]);
         struct fc_chat *c = &f.rooms[i].c;
+        if (!in(c->net)) continue;
         if (!c->when || (filter && *filter ? !phone_matches(filter, c->name, c->number) : c->archived != archived)) continue;
         out[n++] = *c;
     }
@@ -207,41 +263,83 @@ void fc_clear(int64_t chat)
 }
 void fc_leave(int64_t chat) { room(chat)->c.closed = true; did("leave %d", (int)chat); }
 
-static struct room *new_room(const char *name, const char *number, const char *about)
+static struct room *new_room(enum fc_net net, const char *name, const char *number, const char *about)
 {
     if (f.room_count == CHATS) return NULL;
     struct room *r = &f.rooms[f.room_count++];
-    *r = (struct room){ .c = { .id = f.room_count, .group = !number } };
+    *r = (struct room){ .c = { .id = f.room_count, .net = net, .group = !number, .callable = number } };
     copy(r->c.name, FC_NAME, name);
     copy(r->c.number, FC_NUMBER, number ? number : "");
     copy(r->about, sizeof r->about, about);
     return r;
 }
+static int64_t with(enum fc_net net, const char *number)
+{
+    for (int i = 0; i < f.room_count; ++i)
+        if (f.rooms[i].c.net == net && *f.rooms[i].c.number && phone_same_number(f.rooms[i].c.number, number)) return i + 1;
+    return 0;
+}
+// Everybody is on Signal, and some are on Telegram.
 void fc_find(const char *number)
 {
     f.search = FC_ASKING;
     f.found_at = f.now + 900;
-    f.found = 0;
-    for (int i = 0; i < f.room_count; ++i)
-        if (*f.rooms[i].c.number && phone_same_number(f.rooms[i].c.number, number)) f.found = i + 1;
-    if (!f.found && !phone_same_number(number, FAKE_WA_LOST)) f.found = (int)new_room(number, number, "")->c.id;
+    for (int i = 0; i < FC_NETS; ++i) {
+        f.found[i] = in(i) ? with(i, number) : 0;
+        if (!f.found[i] && in(i) && i == FC_SIGNAL && !phone_same_number(number, FAKE_FC_LOST)) f.found[i] = new_room(i, number, number, "")->c.id;
+    }
     did("find %s", number);
 }
-enum fc_search fc_found(int64_t *chat)
+enum fc_search fc_found(int64_t chat[FC_NETS])
 {
     enum fc_search was = f.search;
-    *chat = f.found;
+    memcpy(chat, f.found, sizeof f.found);
     if (was != FC_ASKING) f.search = FC_IDLE;
     return was;
+}
+int64_t fc_twin(int64_t chat)
+{
+    struct room *r = room(chat);
+    return r && *r->c.number && in(!r->c.net) ? with(!r->c.net, r->c.number) : 0;
+}
+static int people(const struct room *r) { int n = 0; while (n < PEOPLE && r->people[n]) ++n; return n; }
+static void invite(struct room *r, const char *number)
+{
+    int n = people(r);
+    if (n == PEOPLE) return;
+    if (!phone_name(number, r->invited[n])) copy(r->invited[n], FC_NAME, number);
+    r->people[n] = r->invited[n];
+}
+static struct post *store(int64_t chat, const char *from, enum fc_type type, const char *text, int64_t when);
+void fc_group(enum fc_net net, const char *name, const char *const *numbers, int count)
+{
+    struct room *r = new_room(net, name, NULL, "");
+    for (int i = 0; i < count; ++i) invite(r, numbers[i]);
+    r->owner = true;
+    store(r->c.id, "", FC_NEWS, "You made this group", wall_clock(f.now));
+    memset(f.found, 0, sizeof f.found);
+    f.found[net] = r->c.id;
+    f.search = FC_ASKING;
+    f.found_at = f.now + 900;
+    did("group %d %s %d", net, name, count);
+}
+void fc_group_name(int64_t chat, const char *name) { copy(room(chat)->c.name, FC_NAME, name); did("name %s", name); }
+void fc_group_add(int64_t chat, const char *number) { invite(room(chat), number); did("add %s", number); }
+void fc_group_remove(int64_t chat, int64_t member)
+{
+    struct room *r = room(chat);
+    memmove(r->people + member - 1, r->people + member, (size_t)(PEOPLE - member) * sizeof *r->people);
+    r->people[PEOPLE - 1] = NULL;
+    did("remove %d", (int)member);
 }
 bool fc_info(int64_t chat, struct fc_info *out)
 {
     struct room *r = room(chat);
     if (!r) return false;
-    *out = (struct fc_info){ .vanish = r->vanish, .blocked = r->blocked };
+    *out = (struct fc_info){ .vanish = r->vanish, .blocked = r->blocked, .admin = r->owner, .may_add = r->owner, .may_name = r->owner,
+                             .members = r->c.group ? people(r) + 1 : 0 };
     copy(out->about, sizeof out->about, r->about);
-    for (const char *const *p = r->people; p && *p; ++p) ++out->members;
-    if (r->c.group) ++out->members;
+    if (!r->c.group && r->c.net == FC_SIGNAL) copy(out->safety, sizeof out->safety, "31415 92653 58979 32384 62643 38327 95028 84197 16939 93751 05820 97494");
     return true;
 }
 bool fc_members(int64_t chat, int i, struct fc_member *out)
@@ -249,7 +347,8 @@ bool fc_members(int64_t chat, int i, struct fc_member *out)
     struct room *r = room(chat);
     struct fc_info info;
     if (!r || !fc_info(chat, &info) || i >= info.members) return false;
-    *out = (struct fc_member){ .admin = !i, .me = i == info.members - 1 };
+    *out = (struct fc_member){ .id = i + 1, .me = i == info.members - 1 };
+    out->admin = r->owner ? out->me : !i;
     if (!out->me) {
         struct contact c;
         copy(out->name, FC_NAME, r->people[i]);
@@ -278,11 +377,11 @@ static void give(const struct post *p, struct fc_message *m)
     ++fake_fc_reads;
     *m = (struct fc_message){ .id = p->id, .when = p->when, .type = p->type, .state = p->state, .starred = p->starred,
         .edited = p->edited, .forwarded = p->forwarded, .heard = p->heard, .reacted = p->reacted,
-        .seconds = p->seconds, .bytes = p->bytes, .file = p->file };
+        .seconds = p->seconds, .bytes = p->bytes, .file = p->file, .once = p->once, .video = p->video };
     copy(m->from, FC_NAME, p->from);
     copy(m->text, FC_TEXT, p->text);
     copy(m->reactions, FC_EMOJI, p->reactions);
-    if (p->picture) {
+    if (p->picture && !p->once) {
         m->width = p->picture == CAT ? 84 : p->picture == CAKE ? 95 : FC_SMALL_W;
         m->height = p->picture == CAT ? 84 : FC_SMALL_H;
     }
@@ -339,11 +438,6 @@ void fake_fc_text(int chat, const char *from, const char *text)
     if (r->c.muted || r->c.archived) return;
     tell(FC_ARRIVED, chat, r->c.group ? from : "", text);
 }
-void fake_fc_ring(int chat)
-{
-    store(chat, room(chat)->c.name, FC_CALL, "", wall_clock(f.now));
-    tell(FC_RINGS, chat, "", "");
-}
 static struct post *mine(int64_t chat, enum fc_type type, const char *text)
 {
     struct post *p = store(chat, NULL, type, text, wall_clock(f.now));
@@ -357,11 +451,14 @@ void fc_send(int64_t chat, const char *text, int64_t answers)
     mine(chat, FC_WORDS, text)->answers = answers;
     did("send %d %.40s", (int)chat, text);
 }
-void fc_send_photo(int64_t chat, const char *caption)
+void fc_send_picked(int64_t chat, const char *caption, int64_t answers)
 {
-    struct post *p = mine(chat, FC_PHOTO, caption);
-    p->picture = LAKE;
+    struct post *p = mine(chat, f.shot_film ? FC_VIDEO : FC_PHOTO, caption);
+    p->picture = f.shot;
     p->file = FC_HERE;
+    p->seconds = f.shot_film ? 4 : 0;
+    p->answers = answers;
+    f.picked = FC_NOT_PICKED;
     did("photo %.40s", caption);
 }
 void fc_send_place(int64_t chat, double latitude, double longitude)
@@ -517,6 +614,21 @@ static void cat(float x, float y, float c[3])
     colour(c, 226, 92, 110, inside(px, (y - .66F)*1.5F, .035F));
     colour(c, 34, 30, 40, (.008F - fabsf(y - .745F - .03F*cosf(px*40)))*200 * (px < .1F));
 }
+static void face(float x, float y, float c[3])
+{
+    c[0] = mix(206, 168, y); c[1] = mix(196, 150, y); c[2] = mix(178, 132, y);
+    colour(c, 236, 232, 214, (.12F - fabsf(x - .2F))*40 * (y > .06F && y < .4F));
+    colour(c, 150, 186, 210, (.1F - fabsf(x - .2F))*60 * (y > .08F && y < .38F));
+    colour(c, 48, 84, 104, inside(x - .5F, (y - 1.02F)*1.2F, .4F));
+    colour(c, 62, 42, 34, inside(x - .5F, (y - .44F)*1.18F, .27F));
+    colour(c, 214, 160, 128, (.085F - fabsf(x - .5F))*60 * (y > .6F && y < .76F));
+    colour(c, 232, 182, 148, inside((x - .5F)*1.1F, (y - .5F)*1.1F, .225F));
+    if (inside((x - .5F)*1.1F, (y - .5F)*1.1F, .225F) > 0) colour(c, 62, 42, 34, (.35F - y + .16F*(x - .42F))*50);
+    float px = fabsf(x - .5F);
+    colour(c, 44, 34, 34, inside(px - .085F, (y - .47F)*1.3F, .02F));
+    colour(c, 62, 42, 34, (.007F - fabsf(y - .425F + px*.05F))*200 * (px > .05F && px < .125F));
+    colour(c, 176, 74, 74, (.009F - fabsf(y - .6F + 2.2F*px*px))*160 * (px < .09F));
+}
 static float moment; // Of a video, from 0 to 1
 static uint16_t pixel(enum picture what, float x, float y, bool *clear)
 {
@@ -525,11 +637,13 @@ static uint16_t pixel(enum picture what, float x, float y, bool *clear)
     if (what == LAKE) lake(x, y, c);
     else if (what == BALL) ball(x, y, c);
     else if (what == CAKE) cake(x, y, c);
+    else if (what == FACE) face(x + .012F*sinf(moment*6.28F), y + .006F*sinf(moment*12.6F), c);
     else cat(x, y, c);
     *clear = what == CAT && c[0] < 2;
     for (int i = 0; i < 3; ++i) c[i] = c[i] < 0 ? 0 : c[i] > 255 ? 255 : c[i];
     return (uint16_t)((int)c[0] >> 3 << 11 | (int)c[1] >> 2 << 5 | (int)c[2] >> 3);
 }
+static bool from_camera;
 bool fc_small(int64_t message, uint16_t *rgb565, int room)
 {
     const struct post *p = post(message);
@@ -557,10 +671,10 @@ const uint16_t *fc_shown(int *width, int *height)
 {
     static uint16_t *full;
     static struct fc_view drawn;
-    static const struct post choice = { .picture = LAKE, .file = FC_HERE };
-    const struct post *p = f.view.message == FC_PICK ? &choice : post(f.view.message);
+    struct post choice = { .picture = f.view.message == FC_PICK ? f.shot : LAKE, .file = FC_HERE };
+    const struct post *p = f.view.message < 0 ? &choice : post(f.view.message);
     if (!p || !p->picture || p->file != FC_HERE) return NULL;
-    float ratio = p->picture == CAT ? 1 : p->picture == CAKE ? .75F : 4/3.F;
+    float ratio = p->picture == CAT ? 1 : p->picture == CAKE ? .75F : f.view.message == FC_FINDER || (f.view.message == FC_PICK && from_camera) ? .92F : 4/3.F;
     if (f.view.turned) ratio = 1/ratio;
     float tall = (float)f.view.width / ratio;
     if (tall > (float)f.view.height) tall = (float)f.view.height;
@@ -594,9 +708,119 @@ bool fc_file(int64_t message, char path[FC_PATH])
     did("file");
     return p && p->file == FC_HERE;
 }
-static enum fc_picked picked;
-bool fc_pick(const char *path) { did("pick %.40s", path); picked = FC_PICKED; return true; }
-enum fc_picked fc_picked(void) { return picked; }
+bool fc_pick(const char *path)
+{
+    did("pick %.40s", path);
+    f.picked = FC_PICKED;
+    from_camera = false;
+    f.shot = LAKE;
+    f.shot_film = false;
+    return true;
+}
+enum fc_picked fc_picked(bool *film) { *film = f.shot_film; return f.picked; }
+void fc_camera(struct fc_camera *out) { *out = f.camera; if (out->filming) out->ms = (int)(f.now - f.film_at); }
+void fc_camera_open(void) { f.camera = (struct fc_camera){ .there = true }; f.picked = FC_NOT_PICKED; did("camera"); }
+void fc_camera_close(void) { f.camera = (struct fc_camera){0}; did("no camera"); }
+void fc_camera_snap(void) { fc_pick("camera"); from_camera = true; f.camera.there = false; did("snap"); }
+void fc_camera_film(bool on)
+{
+    f.camera.filming = on;
+    f.film_at = f.now;
+    if (!on) {
+        fc_pick("camera");
+        f.shot = ROLL;
+        f.shot_film = true;
+        f.camera.there = false;
+    }
+    did("film %d", on);
+}
+static const enum picture gifs[] = { ROLL, CAT, LAKE, FACE, CAKE, BALL };
+enum fc_search fc_gifs(int *count) { *count = f.gifs == FC_FOUND ? COUNT(gifs) : 0; return f.gifs; }
+void fc_gifs_find(const char *words) { f.gifs = FC_ASKING; f.gifs_at = f.now + 900; did("gifs %.40s", words); }
+bool fc_gif(int i, int64_t now, uint16_t rgb565[FC_GIF_W * FC_GIF_H])
+{
+    float was = moment;
+    moment = (float)(now % 2000)/2000;
+    for (int y = 0; y < FC_GIF_H; ++y) for (int x = 0; x < FC_GIF_W; ++x) {
+        bool clear;
+        uint16_t c = pixel(gifs[i], ((float)x + .5F)/FC_GIF_W, ((float)y + .5F)/FC_GIF_H, &clear);
+        *rgb565++ = clear ? 0xffff : c;
+    }
+    moment = was;
+    return true;
+}
+void fc_send_gif(int64_t chat, int i, int64_t answers)
+{
+    struct post *p = mine(chat, FC_GIF, "");
+    p->picture = gifs[i];
+    p->file = FC_HERE;
+    p->answers = answers;
+    p->seconds = 2;
+    did("gif %d", i);
+}
+
+// --- calls ---
+
+bool fc_call(struct fc_call *out) { *out = f.call; return f.call.state != FC_NO_CALL; }
+static void begin(int64_t chat, enum fc_call_state state, bool video)
+{
+    struct room *r = room(chat);
+    fill(r);
+    f.call = (struct fc_call){ .id = ++f.calls, .chat = chat, .net = r->c.net, .state = state, .video = video, .camera = video && state == FC_CALLING,
+                                 .route = video ? ROUTE_SPEAKER : ROUTE_EARPIECE };
+    copy(f.call.name, FC_NAME, r->c.name);
+    copy(f.call.number, FC_NUMBER, r->c.number);
+    f.call_at = f.now;
+    f.changed = true;
+}
+static void over(enum fc_call_end end, bool own)
+{
+    struct post *p = store(f.call.chat, own ? NULL : f.call.name, FC_CALL, "", wall_clock(f.now));
+    p->seconds = f.call.since ? (int)((f.now - f.call.since + 999)/1000) : 0;
+    p->video = f.call.video;
+    p->at = 0;
+    if (own) p->state = FC_READ;
+    f.call.state = FC_OVER;
+    f.call.end = end;
+    f.call_at = f.now;
+    f.changed = true;
+}
+static bool dialled;
+void fake_fc_ring(int chat, bool video) { begin(chat, FC_RINGS, video); dialled = false; }
+void fake_fc_gone(void) { bool missed = !f.call.since; int64_t chat = f.call.chat; over(FC_UNANSWERED, false); if (missed) tell(FC_MISSED, chat, "", ""); }
+void fc_dial(int64_t chat, bool video) { begin(chat, FC_CALLING, video); dialled = true; did("dial %d %d", (int)chat, video); }
+void fc_pick_up(bool camera) { f.call.state = FC_JOINS; f.call.camera = camera; f.call_at = f.now; did("pick up %d", camera); }
+void fc_hang_up(void) { if (f.call.state && f.call.state != FC_OVER) over(FC_HUNG_UP, dialled); did("hang up"); }
+void fc_speaker(bool on) { f.call.route = on ? ROUTE_SPEAKER : ROUTE_EARPIECE; did("speaker %d", on); }
+void fc_mute(bool on) { f.call.muted = on; did("mute %d", on); }
+void fc_call_camera(bool on) { f.call.camera = on; f.call.video |= on; did("own camera %d", on); }
+const uint16_t *fc_call_view(bool own, int *width, int *height)
+{
+    static uint16_t large[240 * 320], small[FC_OWN_W * FC_OWN_H];
+    int w = *width = own ? FC_OWN_W : 240, h = *height = own ? FC_OWN_H : 320;
+    if (own ? !f.call.camera : f.call.state != FC_TALKS || !f.call.their_camera) return NULL;
+    uint16_t *to = own ? small : large;
+    float was = moment;
+    moment = (float)(f.now % 4000)/4000;
+    for (int y = 0; y < h; ++y) for (int x = 0; x < w; ++x) {
+        bool clear;
+        *to++ = pixel(own ? LAKE : FACE, ((float)x + .5F)/(float)w, ((float)y + .5F)/(float)h, &clear);
+    }
+    moment = was;
+    return own ? small : large;
+}
+static void call_goes_on(void)
+{
+    int64_t age = f.now - f.call_at;
+    enum fc_call_state was = f.call.state;
+    if (was == FC_CALLING && age >= RING_MS) f.call.state = FC_RINGS_THERE;
+    else if ((was == FC_RINGS_THERE && age >= ANSWER_MS) || (was == FC_JOINS && age >= RING_MS)) {
+        f.call.state = FC_TALKS;
+        f.call.since = f.now;
+        f.call.their_camera = f.call.video;
+    } else if (was == FC_OVER && age >= OVER_MS) f.call.state = FC_NO_CALL;
+    f.changed |= was != f.call.state || (was == FC_TALKS && f.call.their_camera);
+}
 
 // --- sounds ---
 
@@ -666,18 +890,12 @@ bool fc_update(int64_t now)
 {
     f.now = now;
     if (!f.on) return false;
-    if (f.status.link == FC_LINKING && !*f.status.code && !*f.status.typed && due(f.linked_at - LINKED_AFTER)) {
-        if (*f.status.number) copy(f.status.typed, sizeof f.status.typed, "FL1P2720");
-        else {
-            // As long as a real one, and it links nothing.
-            for (int i = 0; i < 277; ++i) f.status.code[i] = "ABCDEFGHIJKLMNOPQRSTUVWXYZabcdefghijklmnopqrstuvwxyz0123456789+/"[i*i*7 % 64];
-            f.status.code[277] = 0;
-        }
-        f.changed = true;
-    }
-    if (due(f.linked_at)) fake_fc_start(now);
+    for (int i = 0; i < FC_NETS; ++i) if (due(f.step_at[i])) step(i);
+    if (f.call.state) call_goes_on();
+    f.changed |= f.camera.there;
+    if (due(f.gifs_at)) { f.gifs = FC_FOUND; f.gifs_at = 0; f.changed = true; }
     if (due(f.found_at)) {
-        f.search = f.found ? FC_FOUND : FC_NOT_THERE;
+        f.search = f.found[0] || f.found[1] ? FC_FOUND : FC_NOT_THERE;
         f.found_at = 0;
         f.changed = true;
     }
@@ -686,22 +904,22 @@ bool fc_update(int64_t now)
         int64_t age = now - p->at;
         enum fc_state state = p->state;
         if (p->file == FC_COMING && age >= FETCH_MS) { p->file = FC_HERE; f.changed = true; }
-        if (!p->at || p->state == FC_RECEIVED || p->state == FC_FAILED || f.status.online != FC_ONLINE) continue;
+        if (!p->at || p->state == FC_RECEIVED || p->state == FC_FAILED || f.account[room(p->chat)->c.net].online != FC_ONLINE) continue;
         if (state == FC_SENDING && age >= SENT_AFTER) state = FC_SENT;
         if (state == FC_SENT && age >= DELIVERED_AFTER) state = FC_DELIVERED;
         if (state == FC_DELIVERED && age >= READ_AFTER) state = FC_READ;
         if (state != p->state) { p->state = state; f.changed = true; }
     }
-    if (f.reply_at && now >= f.reply_at - REPLY_AFTER + TYPING_AFTER && f.status.online == FC_ONLINE && room(f.reply_to)) {
+    if (f.reply_at && now >= f.reply_at - REPLY_AFTER + TYPING_AFTER && room(f.reply_to) && f.account[room(f.reply_to)->c.net].online == FC_ONLINE) {
         struct room *r = room(f.reply_to);
         if (!*r->c.typing) {
             fill(r);
-            copy(r->c.typing, FC_NAME, r->people ? r->people[0] : r->c.name);
+            copy(r->c.typing, FC_NAME, *r->people ? r->people[0] : r->c.name);
             f.changed = true;
         }
         if (now >= f.reply_at) {
             f.reply_at = 0;
-            fake_fc_text(f.reply_to, r->people ? r->people[0] : NULL, "Sounds good 👍");
+            fake_fc_text(f.reply_to, *r->people ? r->people[0] : NULL, "Sounds good 👍");
         }
     }
     if (f.audio.message && !f.audio.paused && heard() >= f.audio.length) fc_play_stop();
@@ -714,10 +932,10 @@ int fc_wait(struct pollfd *peer, int timeout, int64_t now)
     (void)now;
     peer->fd = -1;
     if (!f.on) return timeout;
-    bool lively = f.reply_at || f.found_at || f.linked_at || f.audio.message || f.audio.recording;
+    bool lively = f.reply_at || f.found_at || f.step_at[0] || f.step_at[1] || f.audio.message || f.audio.recording || f.call.state || f.camera.there || f.gifs_at;
     for (int i = 0; i < f.post_count; ++i)
         lively |= f.posts[i].file == FC_COMING || (f.posts[i].at && f.posts[i].state > FC_RECEIVED && f.posts[i].state < FC_READ);
-    return lively && f.status.online == FC_ONLINE && (timeout < 0 || timeout > 200) ? 200 : timeout;
+    return lively && (timeout < 0 || timeout > 200) ? 200 : timeout;
 }
 void fc_start(void) {}
 void fc_front(bool shown, bool lit, bool wifi) { (void)shown, (void)lit, (void)wifi; }
@@ -726,14 +944,27 @@ void fc_close(void) {}
 
 void fake_fc_word(const char *word)
 {
-    if (!strcmp(word, "unlinked")) fake_fc_link(FC_UNLINKED, FC_FINE);
-    else if (!strcmp(word, "passkey")) fake_fc_link(FC_UNLINKED, FC_PASSKEY);
-    else if (!strcmp(word, "absent")) fake_fc_link(FC_ABSENT, FC_FINE);
+    static const struct { const char *word; enum fc_step step; } steps[] = {
+        { "human", FC_HUMAN }, { "code", FC_CODE }, { "pin", FC_LOCK_PIN }, { "password", FC_PASSWORD }, { "name", FC_FIRST_NAME }
+    };
+    for (int i = 0; i < COUNT(steps); ++i) if (!strcmp(word, steps[i].word)) {
+        enum fc_net net = steps[i].step == FC_PASSWORD ? FC_TELEGRAM : FC_SIGNAL;
+        fake_fc_link(net, FC_JOINING, FC_FINE);
+        f.account[net].step = steps[i].step;
+        f.account[net].way = FC_BY_TEXT;
+        f.account[net].other = FC_BY_CALL;
+        f.wait_from[net] = f.now;
+        copy(f.account[net].number, FC_NUMBER, "07700 900811");
+    }
+    if (!strcmp(word, "out")) fake_fc_all(FC_OUT, FC_FINE);
+    else if (!strcmp(word, "absent")) fake_fc_all(FC_ABSENT, FC_FINE);
     else if (!strcmp(word, "offline")) fake_fc_online(FC_OFFLINE);
     else if (!strcmp(word, "connecting")) fake_fc_online(FC_CONNECTING);
     else if (!strcmp(word, "online")) fake_fc_online(FC_ONLINE);
-    else if (!strcmp(word, "ring")) fake_fc_ring(FAKE_WA_SAM);
-    else if (!strcmp(word, "text")) fake_fc_text(FAKE_WA_ALEX, NULL, "Kettle is on ☕");
+    else if (!strcmp(word, "ring")) fake_fc_ring(FAKE_FC_SAM, false);
+    else if (!strcmp(word, "video")) fake_fc_ring(FAKE_FC_ALEX, true);
+    else if (!strcmp(word, "gone")) fake_fc_gone();
+    else if (!strcmp(word, "text")) fake_fc_text(FAKE_FC_ALEX, NULL, "Kettle is on ☕");
 }
 
 // --- the samples ---
@@ -755,63 +986,65 @@ void fake_fc_start(int64_t now)
     f.reply_at = f.found_at = 0;
     f.audio = (struct fc_audio){0};
     f.on = true;
-    fake_fc_link(FC_LINKED, FC_FINE);
-    f.status.loading = -1;
-    copy(f.status.name, FC_NAME, "Robin");
-    copy(f.status.number, FC_NUMBER, "07700 900811");
+    f.call.state = FC_NO_CALL;
+    f.camera = (struct fc_camera){0};
+    f.gifs = FC_IDLE;
+    f.gifs_at = 0;
+    fake_fc_all(FC_IN, FC_FINE);
     f.choices[FC_STAY] = f.choices[FC_RECEIPTS] = f.choices[FC_LOAD] = f.choices[FC_GROUPS] = 1;
     static const char *const names[][2] = { { "Mum", "020 7946 0112" }, { "Sunday football", NULL }, { "Alex Morgan", "07700 900142" },
         { "Flat 4B", NULL }, { "Jamie Chen", "07700 900317" }, { "Riley Park", "07700 900468" }, { "Sam Okafor", "07700 900555" },
         { "Élodie Martin", "07700 900623" }, { "Book club", NULL } };
     static const char *const abouts[] = { "Gone to the garden", "Every Sunday at ten, at the park. Bring both shirts.",
-        "Available", "Bins: Tuesday. Rent: the first.", "At work", "", "Hey there! I am using FlipChat.", "🌊", "One book a month" };
-    for (int i = 0; i < COUNT(names); ++i) new_room(names[i][0], names[i][1], abouts[i]);
-    room(FAKE_WA_MUM)->c.pinned = true;
-    room(FAKE_WA_FOOTBALL)->people = football;
-    room(FAKE_WA_FOOTBALL)->c.mentioned = true;
-    room(FAKE_WA_FLAT)->people = flat;
-    room(FAKE_WA_BOOKS)->people = books;
-    room(FAKE_WA_BOOKS)->c.archived = room(FAKE_WA_BOOKS)->c.muted = true;
+        "Available", "Bins: Tuesday. Rent: the first.", "At work", "", "Hello!", "🌊", "One book a month" };
+    static const enum fc_net nets[] = { FC_SIGNAL, FC_TELEGRAM, FC_SIGNAL, FC_SIGNAL, FC_TELEGRAM, FC_SIGNAL, FC_TELEGRAM, FC_SIGNAL, FC_TELEGRAM };
+    static const char *const people_of[][PEOPLE] = { [FAKE_FC_FOOTBALL] = { "Alex Morgan", "Riley Park", "Jamie Chen", "Sam Okafor", "Tariq" },
+        [FAKE_FC_FLAT] = { "Jamie Chen", "Élodie Martin" }, [FAKE_FC_BOOKS] = { "Élodie Martin", "Nora", "Mum" } };
+    for (int i = 0; i < COUNT(names); ++i) new_room(nets[i], names[i][0], names[i][1], abouts[i]);
+    for (int i = 1; i < COUNT(people_of); ++i) memcpy(room(i)->people, people_of[i], sizeof people_of[i]);
+    room(FAKE_FC_MUM)->c.pinned = true;
+    room(FAKE_FC_FOOTBALL)->c.mentioned = true;
+    room(FAKE_FC_BOOKS)->c.archived = room(FAKE_FC_BOOKS)->c.muted = true;
     f.poll = (struct fc_poll){ .count = 3, .option = { { "Curry", 2, false }, { "Pizza", 1, true }, { "Something green", 0, false } } };
     struct post *p;
-    said(FAKE_WA_BOOKS, "Nora", 9*(int64_t)DAY, FC_WORDS, "Next one is at mine.");
-    said(FAKE_WA_ELODIE, "Élodie Martin", 5*DAY, FC_WORDS, "Did you find the tickets?");
-    copy(room(FAKE_WA_ELODIE)->draft, FC_TEXT, "Yes! They were in");
-    said(FAKE_WA_SAM, NULL, 3*DAY + 2*HOUR, FC_WORDS, "I'll ring you tomorrow");
-    said(FAKE_WA_SAM, "Sam Okafor", 2*DAY + 3*HOUR, FC_CALL, "");
-    said(FAKE_WA_RILEY, "Riley Park", DAY + 5*HOUR, FC_WORDS, "How was the dentist?");
-    p = said(FAKE_WA_RILEY, "Riley Park", DAY + 4*HOUR, FC_VOICE, "");
+    said(FAKE_FC_BOOKS, "Nora", 9*(int64_t)DAY, FC_WORDS, "Next one is at mine.");
+    said(FAKE_FC_ELODIE, "Élodie Martin", 5*DAY, FC_WORDS, "Did you find the tickets?");
+    copy(room(FAKE_FC_ELODIE)->draft, FC_TEXT, "Yes! They were in");
+    said(FAKE_FC_SAM, NULL, 3*DAY + 2*HOUR, FC_WORDS, "I'll ring you tomorrow");
+    said(FAKE_FC_SAM, "Sam Okafor", 2*DAY + 3*HOUR, FC_CALL, "");
+    said(FAKE_FC_RILEY, "Riley Park", DAY + 5*HOUR, FC_WORDS, "How was the dentist?");
+    p = said(FAKE_FC_RILEY, "Riley Park", DAY + 4*HOUR, FC_VOICE, "");
     p->seconds = 42; p->file = FC_HERE; p->bytes = 84000;
-    said(FAKE_WA_JAMIE, "Jamie Chen", 9*HOUR, FC_WORDS, "Can you get milk on the way home? And maybe some bread, if they still have the good one.");
-    said(FAKE_WA_JAMIE, NULL, 8*HOUR + 50*MIN, FC_WORDS, "Got both 🥛");
-    said(FAKE_WA_FLAT, "", 7*DAY, FC_NEWS, "Jamie Chen added you");
-    said(FAKE_WA_FLAT, "Élodie Martin", 8*HOUR, FC_WORDS, "Friday dinner at ours?");
-    said(FAKE_WA_FLAT, "Jamie Chen", 7*HOUR + 40*MIN, FC_POLL, "What shall we cook on Friday?");
-    said(FAKE_WA_FLAT, NULL, 7*HOUR, FC_WORDS, "I'll bring the drinks");
-    p = said(FAKE_WA_ALEX, "Alex Morgan", DAY + 2*HOUR, FC_FILE, "Cabin booking.pdf");
+    said(FAKE_FC_JAMIE, "Jamie Chen", 9*HOUR, FC_WORDS, "Can you get milk on the way home? And maybe some bread, if they still have the good one.");
+    said(FAKE_FC_JAMIE, NULL, 8*HOUR + 50*MIN, FC_WORDS, "Got both 🥛");
+    said(FAKE_FC_FLAT, "", 7*DAY, FC_NEWS, "Jamie Chen added you");
+    said(FAKE_FC_FLAT, "Élodie Martin", 8*HOUR, FC_WORDS, "Friday dinner at ours?");
+    said(FAKE_FC_FLAT, "Jamie Chen", 7*HOUR + 40*MIN, FC_POLL, "What shall we cook on Friday?");
+    said(FAKE_FC_FLAT, NULL, 7*HOUR, FC_WORDS, "I'll bring the drinks");
+    p = said(FAKE_FC_ALEX, "Alex Morgan", DAY + 2*HOUR, FC_FILE, "Cabin booking.pdf");
     p->bytes = 214000;
-    said(FAKE_WA_ALEX, NULL, DAY + HOUR, FC_WORDS, "Booked! Two nights, and the boat is included.")->starred = true;
-    p = said(FAKE_WA_ALEX, "Alex Morgan", 64*MIN, FC_PHOTO, "Look at this place!");
+    said(FAKE_FC_ALEX, NULL, DAY + HOUR, FC_WORDS, "Booked! Two nights, and the boat is included.")->starred = true;
+    p = said(FAKE_FC_ALEX, "Alex Morgan", 64*MIN, FC_PHOTO, "Look at this place!");
     p->picture = LAKE; p->file = FC_HERE; p->bytes = 180000; copy(p->reactions, FC_EMOJI, "😍"); p->reacted = 1;
-    p = said(FAKE_WA_ALEX, NULL, 58*MIN, FC_WORDS, "Wow 😍 is that the view from the cabin?");
+    p = said(FAKE_FC_ALEX, NULL, 58*MIN, FC_WORDS, "Wow 😍 is that the view from the cabin?");
     p->answers = p->id - 1;
-    p = said(FAKE_WA_ALEX, "Alex Morgan", 52*MIN, FC_VOICE, "");
+    p = said(FAKE_FC_ALEX, "Alex Morgan", 52*MIN, FC_VOICE, "");
     p->seconds = 12; p->file = FC_HERE; p->bytes = 24000;
-    said(FAKE_WA_ALEX, "Alex Morgan", 51*MIN, FC_PLACE, "Lakeside cabin");
-    said(FAKE_WA_ALEX, NULL, 12*MIN, FC_WORDS, "On my way, there by six 🚗");
-    p = said(FAKE_WA_FOOTBALL, "Tariq", 3*HOUR, FC_PHOTO, "New match ball!");
+    said(FAKE_FC_ALEX, "Alex Morgan", 51*MIN, FC_PLACE, "Lakeside cabin");
+    said(FAKE_FC_ALEX, NULL, 12*MIN, FC_WORDS, "On my way, there by six 🚗");
+    p = said(FAKE_FC_FOOTBALL, "Tariq", 3*HOUR, FC_PHOTO, "New match ball!");
     p->picture = BALL; p->file = FC_HERE; p->bytes = 150000; copy(p->reactions, FC_EMOJI, "🔥👏"); p->reacted = 4;
-    said(FAKE_WA_FOOTBALL, NULL, 2*HOUR, FC_WORDS, "Beautiful ⚽");
-    p = said(FAKE_WA_FOOTBALL, "Jamie Chen", 2*HOUR - 5*MIN, FC_VIDEO, "It rolls!");
+    said(FAKE_FC_FOOTBALL, NULL, 2*HOUR, FC_WORDS, "Beautiful ⚽");
+    p = said(FAKE_FC_FOOTBALL, "Jamie Chen", 2*HOUR - 5*MIN, FC_VIDEO, "It rolls!");
     p->picture = ROLL; p->file = FC_HERE; p->bytes = 1900000; p->seconds = 18;
-    said(FAKE_WA_FOOTBALL, "Riley Park", 9*MIN, FC_WORDS, "Ten or half past?")->unread = true;
-    said(FAKE_WA_FOOTBALL, "Sam Okafor", 7*MIN, FC_WORDS, "Ten. I have to leave at twelve.")->unread = true;
-    p = said(FAKE_WA_FOOTBALL, "Alex Morgan", 4*MIN, FC_WORDS, "@Robin can you bring the pump?");
+    said(FAKE_FC_FOOTBALL, "Riley Park", 9*MIN, FC_WORDS, "Ten or half past?")->unread = true;
+    said(FAKE_FC_FOOTBALL, "Sam Okafor", 7*MIN, FC_WORDS, "Ten. I have to leave at twelve.")->unread = true;
+    p = said(FAKE_FC_FOOTBALL, "Alex Morgan", 4*MIN, FC_WORDS, "@Robin can you bring the pump?");
     p->unread = true;
-    said(FAKE_WA_MUM, NULL, 30*HOUR, FC_WORDS, "Happy birthday Mum! 🎂🎉");
-    p = said(FAKE_WA_MUM, "Mum", 29*HOUR, FC_PHOTO, "Thank you love ❤️ It was delicious");
+    said(FAKE_FC_MUM, NULL, 30*HOUR, FC_WORDS, "Happy birthday Mum! 🎂🎉");
+    p = said(FAKE_FC_MUM, "Mum", 29*HOUR, FC_PHOTO, "Thank you love ❤️ It was delicious");
     p->picture = CAKE; p->bytes = 210000;
-    p = said(FAKE_WA_MUM, "Mum", 28*HOUR, FC_STICKER, "");
+    p = said(FAKE_FC_MUM, "Mum", 28*HOUR, FC_STICKER, "");
     p->picture = CAT; p->file = FC_HERE; p->bytes = 30000;
-    said(FAKE_WA_MUM, NULL, 27*HOUR, FC_WORDS, "See you on Sunday");
+    said(FAKE_FC_MUM, NULL, 27*HOUR, FC_WORDS, "See you on Sunday");
 }

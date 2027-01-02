@@ -90,16 +90,14 @@ static void chat_said(const struct phone *s, const struct fc_event *e, int64_t n
         snprintf(line, sizeof line, "%s%s%s", first, *first ? ": " : "", what);
         COPY(n.text, line);
         if (!s->call) alert_play(ALERT_MESSAGE);
-    } else if (e->kind == FC_RINGS) {
-        COPY(n.text, T("Calls you"));
-        if (!s->call) alert_play(ALERT_MESSAGE);
     } else if (e->kind == FC_MISSED) COPY(n.text, T("Missed call"));
     else {
         // These wait until somebody has seen them.
-        bool lost = e->kind == FC_LINK_LOST;
+        bool lost = e->kind == FC_SIGNED_OUT;
         if (lost) *n.arg = 0;
         snprintf(n.key, sizeof n.key, lost ? "flipchat" : "unsent%.17s", n.arg);
-        COPY(n.text, lost ? T("No longer linked") : T("Message not sent"));
+        if (lost) snprintf(n.text, sizeof n.text, T("Signed out of %s"), e->net == FC_SIGNAL ? "Signal" : "Telegram");
+        else COPY(n.text, T("Message not sent"));
         n.when = wall_clock(now);
         notice_post(&n);
         return;

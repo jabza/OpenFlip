@@ -759,8 +759,14 @@ void ui_list_draw_in(struct ui_list *l, int lines, int top, int bottom,
         }
         label(x, ty, edge - x, body, UI_LEFT, font_of(r.strong || on ? UI_BOLD : UI_BODY), ink, r.text,
               LV_LABEL_LONG_MODE_DOTS);
+        int end = r.mark ? edge : right - UI_PAD;
+        if (lines > 1 && r.sign) {
+            int size = look->icons[UI_S]->line_height;
+            icon(end - size, ty + body + 2 + (small - size)/2, UI_S, r.sign, soft);
+            end -= size + 6;
+        }
         if (lines > 1 && r.detail)
-            label(x, ty + body + 2, (r.mark ? edge : right - UI_PAD) - x, small, UI_LEFT, font_of(UI_SMALL), soft,
+            label(x, ty + body + 2, end - x, small, UI_LEFT, font_of(UI_SMALL), soft,
                   r.detail, LV_LABEL_LONG_MODE_DOTS);
     }
     if (scroll) {

@@ -92,6 +92,7 @@ struct ui_row {
     bool dim;                        // unavailable, still selectable to say why
     bool strong;                     // unread
     int level, max;                  // a small bar at the right if max isn't 0
+    enum ui_icon sign;               // a small one at the end of the detail. 0 is none
 };
 struct ui_list { int count, selected, first; };  // selected -1 draws no highlight
 // True if the key moved the selection. Both ends wrap. Never takes OK.
