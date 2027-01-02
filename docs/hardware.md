@@ -1,0 +1,113 @@
+# What works on the TA-1168
+
+[OpenFlip](../README.md) · [Image](image.md) · [RAM boot](ram-boot.md) · [Device service](device-service.md)
+
+**Phone** means that somebody saw it work on a real Nokia 2720 Flip. **Computer**
+means it's built and its tests pass on a PC or in an emulator, and nobody has
+tried it on the phone. Change a row only with the date and commit of the test.
+
+| Part | Lab kernel | Handset image | More |
+| --- | --- | --- | --- |
+| Starts, all services run | | Phone ¹, in 10 seconds | [Image](image.md) |
+| Main screen, keypad, lid | Phone | Phone ¹ | |
+| Cover screen | Phone | Phone ² | [Cover driver](cover-driver.md) |
+| USB cable, serial port | Phone | Phone ¹ ². It stopped after some minutes in ¹ | [RAM boot](ram-boot.md) |
+| eMMC, partitions | Phone, read-only | Phone ¹, read-only | [Start](boot.md) |
+| Battery voltage and percent | Phone, voltage | Phone ¹: 98 percent at 4.35 V. Nobody has compared the percentage yet | [Gauge](battery-gauge.md) |
+| Charging | Phone | Computer | [Gauge](battery-gauge.md) |
+| Wi-Fi | Phone, WPA2 | Phone ¹ ², WPA2. Finds networks at the first start ², online again 5 seconds after off and on ². WPA3 and hotspot: computer | [Connections](connectivity.md) |
+| Camera | Phone | Phone ²: 15.7 pictures a second, with a cut in the upper part that is now mended ³ | [Speed](speed.md) |
+| QR codes | Phone | Computer | [QR reader](../native/qr/README.md) |
+| Key lights, brightness | | Phone ¹. Off together with the screen ² | [Device service](device-service.md) |
+| Torch, vibrator | | Torch: stayed dark on the phone ¹ ², changed since ³. Vibrator: computer | [Device service](device-service.md) |
+| Sleep, wake by lid, key, alarm, call | | Computer | [Battery life](power.md) |
+| Loudspeaker, earpiece, headphones, microphone | | Computer | [Sound](handset-audio.md) |
+| Modem, calls, texts, mobile data | | Computer | [Radio](radio-bringup.md) |
+| Bluetooth headphones, Hue lights | | Computer | [Connections](connectivity.md), [Lights](hue.md) |
+| Location by satellites | | Computer | [Connections](connectivity.md) |
+| VPN | | Computer | [Connections](connectivity.md) |
+| Memory card | | Computer | [Device service](device-service.md) |
+| Graphics chip | | Built, the browser uses it after a check. Not run on a phone yet | [Adreno 304](../board/nokia-beatles/gpu/README.md) |
+| Video decoder | | Built, switched off | [Video decoder](video-decoder.md) |
+| FM radio, second SIM | | No | |
+
+¹ Two RAM tests on 2 January 2027 with commit `5bc282a`, without a browser and with the
+modem off.
+
+² A RAM test on 2 January 2027 with commit `615ab55`, also without a browser and with the
+modem off.
+
+³ Changed since, and no image with it has run on the phone yet. The torch lit when the
+pin's setting of patch `0109` was written by hand, and the side button switches it now. A
+picture that starts below the top of the screen waits for the panel's refresh.
+
+## The first tests of the image
+
+All run from RAM and end after ten minutes, or earlier if the battery leaves its
+limits. Nothing is written to the phone. Stop at the first failure and keep the
+text from the USB port. It names no network and no number, but read it before you
+share it.
+
+Start with the battery between 40 and 90 percent, the phone open and the cable
+in. The [commands](image.md#a-ram-test) start it and write the report that the
+tables below speak of. `openflip#` on the USB port is a root shell on the phone,
+for any serial terminal at 115200 baud once the script has ended.
+
+### 1. It runs
+
+Nobody presses anything until the script says that the first report is done, about
+two minutes after the transfer. Step 2 can follow in the same ten minutes.
+
+| Look at | It passes if |
+| --- | --- |
+| Main screen | The home screen is there within 30 seconds after the transfer |
+| `systemctl is-system-running`, `--failed` in the report | `running`, and no unit |
+| `systemctl is-active` | Four times `active` |
+| `dmesg` | No line that comes again and again from `mmc`, `spi`, `ci_hdrc` or the regulators |
+| `openflip-device status` | A battery percentage, charging, and a card if there is one |
+| `MemAvailable` | Above 250 MB without the browser, and no lower at the end |
+| `ls /sys/class/leds` and the rest | A `kbd_backlight`, the torch, the battery, `wlan0` only after Wi-Fi was on |
+| `OPENFLIP_GUARD` lines every 20 seconds | 3.4 to 4.405 V. They end with `time 600 s`, and the phone is back in its loader |
+
+### 2. Lights, keys and lid
+
+| Do this | It passes if |
+| --- | --- |
+| Look at the keys while the screen is lit, best in the dark | The key light is on |
+| Touch nothing for 30 seconds on the home screen | Screen, its light and the key light go off. A key brings all of it back |
+| Press each key once in **Tools > Key test**, or watch the shell react | None is missed or wrong |
+| Close the phone, press a volume key, open it | The cover shows the time, goes dark, and the main screen comes back |
+| `openflip-device set torch on`, then `off` | The light at the camera |
+| `openflip-device vibrate 300` | One short buzz |
+| `openflip-device set brightness 3`, then `12` | Darker, then brighter |
+| Camera in Tools, indoors by day and in the evening | A picture bright enough to recognise a face. QR codes read at once |
+
+### 3. Sleep
+
+Pull the cable first: a computer on it keeps the phone awake. The test shell is
+gone without it, so look at the journal afterwards.
+
+| Do this | It passes if |
+| --- | --- |
+| Close the phone for two minutes, then open it | The screen is on within a second |
+| The same with End and with the keypad | It wakes each time |
+| Timer for one minute, close the phone | It rings on time. Without sound it vibrates |
+| `journalctl -b -u openflip-device \| grep -i slept` | One line for each sleep, with the key or the lid as its reason |
+
+### 4. Wi-Fi
+
+| Do this ⚡ | It passes if |
+| --- | --- |
+| Settings, Wi-Fi, on, choose the home network, type the password | Online within 30 seconds, and the clock is right |
+| The same in a network that only allows WPA3 | Online. This is the least certain one |
+| Off and on again, also within a second | Online by itself |
+| `dmesg \| grep -i 'cold boot'` after the first start | `cold boot complete`. With `expected cold boot completion` the processor is started once more by itself |
+| `date` half a minute after going online | Right to the second |
+
+### 5. Modem and sound
+
+**Only with a checked backup of the phone's calibration**, because the modem's
+firmware writes to its own partitions. It needs an image that was built with
+`--modem`, and the owner's go-ahead for exactly this test. Then follow the
+[radio tests](radio-bringup.md#tests-on-the-phone) from step 4 and the
+[sound tests](handset-audio.md).

@@ -126,7 +126,9 @@ int main(void)
     static u16 pixels[240 * 240] = { 0xf81f, 0x1234 };
     static const u8 fixture[] = { 0x3a, 1, 5 };
     struct panel_mipi_dbi_commands init = { fixture, sizeof(fixture) };
-    struct mipi_dbi_dev panel = { .backlight = &light, .tx_buf = tx };
+    struct spi_device spi = { 25000000 };
+    struct backlight_device bl = { &light, { 14 } };
+    struct mipi_dbi_dev panel = { .dbi.spi = &spi, .backlight = &bl, .tx_buf = tx };
     driver = (struct beatles_cover){
         .panel = &panel, .mux = &mux, .reset = &reset, .outer = &init, .powered = true
     };

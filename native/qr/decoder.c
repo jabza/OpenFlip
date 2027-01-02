@@ -1,12 +1,10 @@
 #include "internal.h"
 #include <string.h>
 
-int qr_process(struct quirc *reader, const uint8_t *pixels, unsigned stride, struct qr_result *out)
+int qr_read(struct quirc *reader, struct qr_result *out)
 {
     int width, height;
     uint8_t *image = quirc_begin(reader, &width, &height);
-    for (int y = 0; y < height; ++y)
-        memcpy(image + y * width, pixels + y * stride, width);
     quirc_end(reader);
     // Never choose among multiple visible QR codes for a user.
     int result = 0;
@@ -30,6 +28,15 @@ int qr_process(struct quirc *reader, const uint8_t *pixels, unsigned stride, str
     }
     qr_erase(image, (size_t)width * height);
     return result;
+}
+
+int qr_process(struct quirc *reader, const uint8_t *pixels, unsigned stride, struct qr_result *out)
+{
+    int width, height;
+    uint8_t *image = quirc_begin(reader, &width, &height);
+    for (int y = 0; y < height; ++y)
+        memcpy(image + y * width, pixels + y * stride, width);
+    return qr_read(reader, out);
 }
 
 int qr_decode_gray(const uint8_t *pixels, unsigned width, unsigned height, unsigned stride,

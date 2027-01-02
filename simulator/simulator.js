@@ -5,10 +5,10 @@
 const $ = id => document.getElementById(id);
 // In the order of enum handset_key in native/keys.h.
 const KEY = Object.fromEntries(('NONE UP DOWN LEFT RIGHT OK BACK LEFT_SOFT RIGHT_SOFT END CALL CLOSED OPENED ' +
-  '0 1 2 3 4 5 6 7 8 9 STAR HASH POWER VOLUME_UP VOLUME_DOWN HOLD_0 HOLD_1 HOLD_2 HOLD_3 HOLD_4 HOLD_5 HOLD_6 HOLD_7 HOLD_8 HOLD_9 TORCH').split(' ').map((name, i) => [name, i]));
+  '0 1 2 3 4 5 6 7 8 9 STAR HASH POWER VOLUME_UP VOLUME_DOWN HOLD_0 HOLD_1 HOLD_2 HOLD_3 HOLD_4 HOLD_5 HOLD_6 HOLD_7 HOLD_8 HOLD_9 TORCH SIDE MESSAGES').split(' ').map((name, i) => [name, i]));
 const KEYBOARD = { ArrowUp: 'UP', ArrowDown: 'DOWN', ArrowLeft: 'LEFT', ArrowRight: 'RIGHT', Enter: 'OK',
   Backspace: 'BACK', Escape: 'END', q: 'LEFT_SOFT', e: 'RIGHT_SOFT', a: 'CALL', '*': 'STAR', '#': 'HASH',
-  '+': 'VOLUME_UP', '=': 'VOLUME_UP', '-': 'VOLUME_DOWN' };
+  '+': 'VOLUME_UP', '=': 'VOLUME_UP', '-': 'VOLUME_DOWN', t: 'SIDE', s: 'MESSAGES' };
 const HOLD_MS = 450, TORCH_MS = 700, NEVER = 1e14;
 const canvas = $('screen'), context = canvas.getContext('2d');
 let phone, memory, timer, asleep, off, lastKey;
@@ -145,7 +145,7 @@ function press(name) {
   audio();
   if (off) { if (name === 'END' || name === 'POWER') boot(); return; }
   const lid = name === 'CLOSED' || name === 'OPENED', closed = phone.closed();
-  if (closed && !lid && !name.startsWith('VOLUME') && name !== 'TORCH') return; // The keypad is inside
+  if (closed && !lid && !/^(VOLUME|SIDE|TORCH)/.test(name)) return; // The keypad is inside
   const woke = asleep;
   asleep = false;
   lastKey = performance.now();
@@ -214,7 +214,7 @@ function down(name, button) {
   if (held.has(name) || !phone) return;
   button?.classList.add('pressed');
   const digit = /^\d$/.test(name) && !off && phone.typing();
-  const light = name === 'VOLUME_UP' && setTimeout(() => press('TORCH'), TORCH_MS);
+  const light = name === 'SIDE' && setTimeout(() => press('TORCH'), TORCH_MS);
   for (const other of held.values()) clearTimeout(other.hold); // Only the last key can be held
   held.set(name, { button, light, hold: digit && setTimeout(() => press('HOLD_' + name), HOLD_MS) });
   press(name);

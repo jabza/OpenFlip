@@ -18,6 +18,7 @@ static int fake_munmap(void *p, size_t size);
 #define mmap fake_mmap
 #define munmap fake_munmap
 #include "../native/qr/camera.c"
+#include <time.h>
 #include "../native/qr/wifi.h"
 #include "src/libs/qrcode/qrcodegen.h"
 
@@ -27,6 +28,8 @@ static uint8_t flat[SIDE][SIDE];
 static uint8_t dma[RGB_BYTES], rear[RGB_BYTES];
 static unsigned stride, fourcc, used, queued;
 static bool running, mapped, ready, nokia, fail_dq;
+static bool quick, grey_too; // the handset's driver, which makes the view itself
+static unsigned taken; // pictures
 static pthread_t ui;
 static pthread_mutex_t gate = PTHREAD_MUTEX_INITIALIZER;
 
@@ -51,6 +54,18 @@ static int fake_ioctl(int fd, unsigned long request, void *arg)
         }
         return 0;
     }
+    case VIDIOC_S_FMT: {
+        struct v4l2_pix_format *pix = &((struct v4l2_format *)arg)->fmt.pix;
+        assert(nokia && !mapped && pix->pixelformat == V4L2_PIX_FMT_RGB565);
+        *pix = (struct v4l2_pix_format){ .width = quick ? VIEW_W : RAW_W, .height = quick ? VIEW_H : RAW_H,
+            .pixelformat = quick ? V4L2_PIX_FMT_RGB565 : V4L2_PIX_FMT_RGB24, .bytesperline = quick ? VIEW_W * 2 : RAW_W * 3,
+            .sizeimage = quick ? VIEW_BYTES + GREY_BYTES : RGB_BYTES };
+        return 0;
+    }
+    case VIDIOC_S_PARM:
+        assert(nokia && quick && !pthread_equal(ui, pthread_self()));
+        grey_too = ((struct v4l2_streamparm *)arg)->parm.capture.capturemode == V4L2_MODE_HIGHQUALITY;
+        return 0;
     case VIDIOC_REQBUFS:
         if (nokia) assert(((struct v4l2_requestbuffers *)arg)->count == 1);
         ((struct v4l2_requestbuffers *)arg)->count = 1;
@@ -80,7 +95,13 @@ static int fake_ioctl(int fd, unsigned long request, void *arg)
         if (nokia) {
             assert(!pthread_equal(ui, pthread_self()));
             if (fail_dq) { errno = ETIMEDOUT; return -1; }
-            memcpy(dma, rear, sizeof dma);
+            if (quick) {
+                uint16_t *view = (uint16_t *)dma;
+                portrait_color(rear, view, NULL);
+                if (grey_too) for (unsigned i = 0; i < GREY_BYTES; ++i) dma[VIEW_BYTES + i] = rear[(GREY_BYTES - 1 - i) * 3 + 1];
+                used = VIEW_BYTES + (grey_too ? GREY_BYTES : 0);
+            } else memcpy(dma, rear, sizeof dma);
+            __atomic_add_fetch(&taken, 1, __ATOMIC_SEQ_CST);
         }
         --queued;
         if (V4L2_TYPE_IS_MULTIPLANAR(b->type)) {
@@ -214,17 +235,27 @@ static struct qr_camera *rear_open(void)
     assert(!capture_caps(c, "msm8905-cam", &caps));
     caps.device_caps &= ~V4L2_CAP_VIDEO_M2M;
     assert(capture_caps(c, "msm8905-cam", &caps));
-    assert(start(c) && c->worker && !running);
+    assert(start(c) && c->worker && !running && c->quick == quick);
+    assert(qr_camera_fd(c) == c->worker->event && qr_camera_fd(c) >= 0);
     return c;
+}
+
+#undef poll
+static bool news(const struct qr_camera *c, int ms)
+{
+    struct pollfd p = { .fd = qr_camera_fd(c), .events = POLLIN };
+    return poll(&p, 1, ms) == 1;
 }
 
 static void rear_test(void)
 {
     nokia = true;
     ui = pthread_self();
+    grey_too = false;
     fourcc = V4L2_PIX_FMT_RGB24;
     stride = RAW_W * 3;
     used = sizeof rear;
+    memset(rear, 0, sizeof rear);
     for (unsigned y = 0; y < RAW_H; ++y) {
         for (unsigned x = 0; x < RAW_W; ++x) {
             uint8_t *p = rear + (y * RAW_W + x) * 3;
@@ -240,8 +271,12 @@ static void rear_test(void)
     assert(!qr_camera_step(c, 0, NULL));
     assert(!qr_camera_color(c, *view, VIEW_W, VIEW_H));
     pthread_mutex_unlock(&gate);
-    for (int i = 0; i < 30 && !c->preview; ++i) assert(!qr_camera_step(c, 100, NULL));
-    assert(!c->reader && qr_camera_color(c, *view, VIEW_W, VIEW_H));
+    // Sleeping until the camera says so brings every picture without a clock.
+    for (int i = 0; i < 5; ++i) {
+        assert(news(c, 5000) && !qr_camera_step(c, 0, NULL) && c->preview);
+        if (news(c, 0)) assert(c->worker->fresh); // else the next one isn't there yet
+    }
+    assert(!c->worker->full && !grey_too && qr_camera_color(c, *view, VIEW_W, VIEW_H));
     assert(view[0][0] == 0x001f && view[0][VIEW_W - 1] == 0xf800);
     assert(view[VIEW_H - 1][0] == 0xffff && view[VIEW_H - 1][VIEW_W - 1] == 0x07e0);
     uint16_t tiny[4];
@@ -268,36 +303,66 @@ static void rear_test(void)
         c = rear_open();
         struct qr_result dark;
         int rc = 0;
-        for (int i = 0; i < 30 && !rc && !(c->preview && !scan); ++i)
+        for (int i = 0; i < 300 && !rc && !(c->preview && !scan); ++i)
             rc = qr_camera_step(c, 100, scan ? &dark : NULL);
         unsigned w, h;
         const uint16_t *p = qr_camera_view(c, &w, &h);
         assert(rc == scan && p && w == VIEW_W && h == VIEW_H);
         unsigned v = p[10 * VIEW_W + 10], r = v >> 11, g = v >> 5 & 63, b = v & 31;
-        if (scan) assert(r > 14 && r > g / 2 && g / 2 > b && b > 7 && r < 31);
+        // The handset's driver has lit it already.
+        if (scan && !quick) assert(r > 14 && r > g / 2 && g / 2 > b && b > 7 && r < 31);
         else assert(r == 51 >> 3 && g == 31 >> 2 && b == 25 >> 3);
         qr_camera_close(c);
     }
     memcpy(rear, bright, sizeof rear);
     for (int test = 0; test < 3; test++) {
         fail_dq = test == 2;
+        if (quick && test == 1) continue; // the fake driver counts by itself there
         used = test == 1 ? RGB_BYTES - 1 : RGB_BYTES;
         c = rear_open();
         struct qr_result out;
         int rc = 0;
-        for (int i = 0; i < 30 && !rc; ++i) rc = qr_camera_step(c, 100, &out);
+        for (int i = 0; i < 300 && !rc; ++i) rc = qr_camera_step(c, 100, &out);
         unsigned w, h;
-        const uint8_t *p = qr_camera_preview(c, &w, &h);
+        assert(!qr_camera_preview(c, &w, &h));
         if (!test) {
-            assert(rc == 1 && p && w == 600 && h == 800 && p[599] == 77);
+            assert(rc == 1 && qr_camera_view(c, &w, &h));
             expect(&out, wifi, sizeof wifi - 1);
         } else {
-            assert(rc == -1 && !p);
+            assert(rc == -1 && !qr_camera_view(c, &w, &h));
             expect(&out, wifi, 0);
         }
         qr_camera_close(c);
         assert(!running && !mapped);
     }
+}
+
+// The view goes on while the reader is busy, a code is told once, and the
+// Camera page after a scan gets no stale one.
+static void parallel(void)
+{
+    fail_dq = false;
+    used = RGB_BYTES;
+    memset(rear, 128, sizeof rear);
+    for (unsigned i = 0; i < GREY_BYTES / 2; ++i) memset(rear + (i * 7919u % GREY_BYTES) * 3, 20, 3); // hard to read
+    struct qr_camera *c = rear_open();
+    struct qr_result out;
+    unsigned views = 0, reads = 0;
+    const uint16_t *last = NULL;
+    for (int i = 0; i < 40; ++i) {
+        assert(news(c, 5000) || !i);
+        assert(!qr_camera_step(c, 0, &out));
+        unsigned w, h;
+        const uint16_t *now = qr_camera_view(c, &w, &h);
+        views += now != last;
+        last = now;
+        pthread_mutex_lock(&c->worker->lock);
+        reads += c->worker->state == READER_IDLE;
+        pthread_mutex_unlock(&c->worker->lock);
+    }
+    assert(views >= 30 && reads < views);
+    qr_camera_close(c);
+    assert(!running && !mapped && qr_camera_fd(NULL) == -1);
 }
 
 static void driver(const char *dir, const char *expected)
@@ -349,7 +414,11 @@ int main(void)
     stream(V4L2_PIX_FMT_UYVY, 2, 1, true);
     stream(V4L2_PIX_FMT_NV12, 1, 0, true);
     stream(V4L2_PIX_FMT_GREY, 1, 0, false);
-    rear_test();
+    for (int i = 0; i < 2; ++i) {
+        quick = i;
+        rear_test();
+        parallel();
+    }
     puts("OPENFLIP_QR_DECODER_OK");
     return 0;
 }

@@ -1,0 +1,28 @@
+From: OpenFlip <openflip@localhost>
+Subject: [PATCH] clk: qcom: rcg2: general purpose rates without a pre-divider
+
+clk_rcg2_calc_mnd() gives 0 when the clock needs no pre-divider, as the
+frequency tables do. convert_to_reg_val() makes 2 * 0 - 1 of that, which is
+255 in a u8: the slowest divider. The torch asked for 150 kHz from the 19.2 MHz
+crystal, was told 1171 Hz, and then got the 5 kHz at the end of the range:
+
+  openflip-torch torch: error -EINVAL: 5000 Hz instead of 150000
+
+Keep 0, which passes the clock on as it is. tests/torch-clock.py runs both
+functions with the numbers of this phone.
+
+Seen on the phone on 2027-01-02 with 5bc282a. The mended rate is untested there.
+Source: OpenFlip. Licence: GPL-2.0, as the file it changes.
+---
+diff --git a/drivers/clk/qcom/clk-rcg2.c b/drivers/clk/qcom/clk-rcg2.c
+--- a/drivers/clk/qcom/clk-rcg2.c
++++ b/drivers/clk/qcom/clk-rcg2.c
+@@ -158,6 +158,8 @@ static unsigned long
+  */
+ static void convert_to_reg_val(struct freq_tbl *f)
+ {
++	if (!f->pre_div)
++		return;
+ 	f->pre_div *= 2;
+ 	f->pre_div -= 1;
+ }

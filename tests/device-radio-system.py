@@ -95,7 +95,7 @@ class Script(unittest.TestCase):
                "OPENFLIP_SYS": str(self.sys), "OPENFLIP_FACTORY": str(self.factory),
                "OPENFLIP_FIRMWARE": str(self.top / "fw"), "OPENFLIP_WIFI": str(self.wifi),
                "OPENFLIP_ETC": str(OVERLAY / "etc"), "OPENFLIP_PROC": str(self.top / "proc"),
-               "OPENFLIP_TRIES": "2"}
+               "OPENFLIP_TRIES": "2", "OPENFLIP_WARM": str(self.top / "warm")}
         done = subprocess.run(["sh", SCRIPT, step], env=env, capture_output=True, text=True, timeout=20)
         self.assertEqual(done.returncode == 0, good, done.stderr)
         return done.stdout + done.stderr
@@ -155,6 +155,27 @@ class Script(unittest.TestCase):
         (self.side / "card").write_text(CARD.split("Slot [2]")[0] % "session doesn't exist")
         self.run_step("modem-ready")
         self.assertFalse([line for line in self.lines() if "provisioning" in line])
+
+    def test_radio_processor_whose_calibration_does_not_end(self):
+        load = ["modprobe -a wcnss_ctrl wcn36xx btqcomsmd", "modprobe qcom_wcnss_pil"]
+        self.tool("dmesg", '#!/bin/sh\necho "$(cat "$SIDE/dmesg")"\n')
+        (self.side / "dmesg").write_text("wcnss_ctrl: expected cold boot completion\n")
+        self.run_step("wcnss-start")
+        self.assertEqual(self.lines(), load + ["modprobe -r qcom_wcnss_pil", "modprobe qcom_wcnss_pil"])
+        self.log.write_text("")
+        self.run_step("wcnss-start")                         # the line stays in the log
+        self.assertEqual(self.lines(), load)
+        (self.top / "warm").unlink()
+        (self.side / "dmesg").write_text("wcnss_ctrl: cold boot complete\n")
+        self.log.write_text("")
+        self.run_step("wcnss-start")
+        self.assertEqual(self.lines(), load)
+        self.assertTrue((self.top / "warm").exists())
+        # No interface at all: the unit that waits for it tells the owner.
+        (self.top / "warm").unlink()
+        shutil.rmtree(self.sys / "class/net/wlan0")
+        self.run_step("wcnss-start")
+        self.assertFalse((self.top / "warm").exists())
 
     def test_wifi_address(self):
         known = self.factory / "persist/wlan_mac.bin"

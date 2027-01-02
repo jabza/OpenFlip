@@ -1,0 +1,177 @@
+# Speed on the Nokia 2720 Flip
+
+What the phone's parts can do, what we set, and how to measure it. Two
+Cortex-A7 cores, 512 MB and a screen on a serial bus leave little to waste.
+
+[Measured on a phone](#measured-on-a-phone) is what that page says. Everything else is
+calculated, or counted in an emulator, and counted instructions aren't seconds.
+Run [openflip-speed](#measure-it) before and after a change.
+
+## What we set
+
+| Part | Setting | Why |
+| --- | --- | --- |
+| Processor | At least 799 MHz while a screen is lit, free while dark ([lights.c](../native/device/lights.c)) | From its idle 100 MHz the kernel needs about 0.1 s, as calculated, to reach that speed after a key. All steps up to 998 MHz run at one voltage, so the slow ones save little |
+| Memory | Follows the processor: each speed asks for its own memory bandwidth | 19 MHz at the slowest step and 533 MHz at 998 MHz and above. A processor held at its slowest also has the slowest memory |
+| Kernel's tick | 250 a second instead of 100 | A waiting program gets a busy processor after 4 ms instead of 10 |
+| Screen's bus | 40 MHz instead of 25, `screen_hz` and `screen_hz_bright` ([why](#the-screens-bus)) | At 25 MHz a full picture takes 49 ms, so more than 20 a second can't be shown |
+| Screen's memory | Cached ([patch](../board/nokia-beatles/handset/patches/0502-panel-mipi-dbi-cached-pictures.patch)) | The processor read every picture from uncached memory, which cost about 8 ms each |
+| Screen's refresh | Pictures go out in step with the panel's refresh, `screen_sync` ([why](#shearing)) | What moved looked sheared |
+| Browser | Compiled with clang for speed ([why](../webkit/README.md#the-compiler)) | 1.3 to 5.3 times fewer instructions to draw the same picture |
+| Browser's pictures | Drawn by the GPU, if it passes its [check](../board/nokia-beatles/gpu/README.md#in-the-browser) | Up to 100 times fewer instructions for photos and gradients, about half for text |
+| Camera | Runs without stops, and the kernel makes the 240 x 320 view itself ([below](#the-camera)) | It was stopped and started for every picture |
+| QR reader | On the second core, a quarter of the pixels first | The view goes on meanwhile |
+| Compressed memory | 256 MiB of LZ4 | A large page has more room before anything must go |
+
+Checked and left as it was: the kernel has no debugging on, decompresses on both
+cores, checks the system's pages with NEON, and has DMA on the screen's and the
+storage's bus. Of the 300 MiB that WhatsApp's page took on a PC, the script heap
+was 55 to 77 MiB, and a stricter limit for it changed nothing measurable.
+
+## The screen's bus
+
+The panel is a picture memory behind a serial bus. Its clock decides how long a
+full picture takes:
+
+| Clock | Full picture | At most |
+| --- | --- | --- |
+| 25 MHz | 49 ms | 20 a second |
+| 33.3 MHz | 37 ms | 27 |
+| 40 MHz | 31 ms | 32 |
+| 50 MHz | 25 ms | 40 |
+
+Only changed rows are sent, so a line of text takes far less. Bananarchy found
+50 MHz to work until the light gets brighter than step 10 of 14, and then the
+picture was disturbed. So the driver has one clock for each side of that step. On
+our phone the test picture looked clean at every clock, and the camera ran at
+40 MHz. That's now the default, one step below what worked there.
+33.3 and 40 MHz are new in the clock driver ([patch](../board/nokia-beatles/handset/patches/0500-gcc-msm8909-screen-bus-speeds.patch)).
+An older kernel uses 50 MHz for both. The cover's panel keeps 25 MHz.
+
+Try one on a running phone as root, until the next start:
+
+```sh
+cd /sys/module/panel_mipi_dbi/parameters
+echo 40000000 > screen_hz; echo 33333333 > screen_hz_bright
+```
+
+To keep it, change the two defaults in
+[beatles-cover.inc](../board/nokia-beatles/cover-driver/beatles-cover.inc).
+
+### Shearing
+
+The panel shows its memory 60 times a second, whatever is being written to it. A
+picture that took 49 ms was seen half old and half new three times over. On the
+phone, moving the camera looked sheared. Now the driver sleeps until the panel's
+sync signal and then until the refresh has passed the picture's first row. The
+refresh runs ahead of it, and the next one can't catch up if the picture is over
+within two refreshes. A part far down that's finished before the refresh gets there
+goes out at once.
+
+| Clock | A full picture | Refreshes a second | Seen |
+| --- | --- | --- | --- |
+| 50 MHz | 25 ms | 59 | Every picture whole, up to 30 a second |
+| 40 MHz | 31 ms | 56, so that two of them leave 5 ms to draw | Every picture whole, up to 28 |
+| 33.3 MHz | 37 ms | 51 | Every picture whole, up to 25 |
+| 25 MHz | 49 ms | 59 | Still a seam, lower down and for one refresh |
+
+The first version sent every picture right behind the signal. The camera's view
+starts 28 rows down, so it got ahead of the refresh, which overtook it near row 60:
+on the phone there was a cut in the upper part of the screen. Full pictures were whole.
+
+Fewer than 80 rows don't wait. A picture also goes out from a copy now, as the next
+one was drawn into it on its way. The signal is GPIO24 by the board's own pin list
+([40-screen.dtso](../board/nokia-beatles/handset/dt/40-screen.dtso)). If it never
+comes, the kernel's log says `no sync signal from the panel`, and pictures go out at
+once as before. [The test](../tests/cover-driver-routes.c) sends pictures at every
+moment of a refresh, full ones and parts, and looks for seams. What's left is the sensor's own slant: it
+reads a picture from one side to the other in 32 ms.
+
+## The camera
+
+The chip has a unit that makes finished pictures from a sensor's raw data, but
+no driver we know of uses it on this phone, and the sensor's raw data is what
+reaches memory. The processor does the rest. So the gains come from giving it
+less to do, and from letting the camera work on while it does that. Drawing with
+the GPU would add work: it can't read the raw data, and the picture still
+has to go through the processor to the screen's serial bus.
+
+The first kernel on the phone, without any of this, showed 3 to 4.5 pictures a second.
+With it there were 15.7 indoors, and the processor was 36% busy on one core.
+
+| For each picture | Before | Now |
+| --- | --- | --- |
+| Camera | Stop, start, expose, read out, and only then the next step | Runs on, next picture meanwhile |
+| View, in million instructions | 25.5, from 800 x 600 in uncached memory | 4.5, straight from the sensor's rows |
+| View while looking for a code | 33, then waiting for the reader | 9, on its own core |
+| Reading a code of 33 modules | 46 | 6 if the small picture is enough, else 37 |
+| Screen | Redrawn by the clock, every 66 or 80 ms | Redrawn when there's a new picture |
+
+On a [simulated camera](../tests/camera-driver.py) with the sensor's timing the
+driver brings 21.6 pictures a second instead of 8.9, and 15 in a dim room. That
+is what the sensor's own table gives. The small picture alone is
+enough for about 9 of 10 made-up codes of 29 modules from 7 pixels a module on,
+and for half of the ones with 45 modules. A full look follows when it isn't.
+
+## Measured on a phone
+
+On 2 January 2027, with the camera's and the screen's changes but before the cached
+memory and the later start of a part. `openflip-speed` from the phone's cable console:
+
+| What | Result |
+| --- | --- |
+| Clock | 1,251 MHz |
+| To full speed after a rest | 29 ms, 71 at worst. 42 and 74 without our lower limit |
+| Memory | 515 MiB/s to copy, 2,825 to fill, 149 ns for one random read |
+| Compressed memory | 107 µs to put 4 KiB away, 36 µs to get them back |
+| Camera's view | 15.7 pictures a second, 71 ms between two at worst |
+| The same while looking for a code | 15.7 |
+| Camera at 800 x 600 | 9.0 |
+
+| Screen, brightness 10 | For a picture | A second |
+| --- | --- | --- |
+| 25 MHz, not in step | 57.7 ms | 16.7 |
+| 25 MHz | 65.0 ms | 14.9 |
+| 33.3 MHz | 48.2 ms | 19.9 |
+| 40 MHz | 48.2 ms | 19.9 |
+| 50 MHz | 45.2 ms | 21.1 |
+
+The first row tells where the time went: the bus needs 49.2 ms and the processor took
+8.5 on top. So at 40 MHz every picture missed the second refresh and waited for the
+third, and at 50 MHz many did. Hence the cached memory.
+
+## Measure it
+
+```sh
+cc="$WORK/rootfs/host/bin/arm-linux-gcc -std=c11 -O2 -static -s"
+$cc native/probe/speed.c -o openflip-speed
+python3 -c 'import json; print(json.dumps(open("tests/web/speed.html").read()))' > "$WORK/speed-page.h"
+$cc -I"$WORK" native/probe/web-speed.c -o openflip-web-speed
+```
+
+Both are one file without libraries. Send them to the phone and run them there as
+root from a cable console. [openflip-speed](../native/probe/speed.c) writes no file,
+and it puts back every setting it changed. [openflip-web-speed](../native/probe/web-speed.c)
+starts the installed browser with a page of its own and scrolls it, without the
+screen and the network.
+
+| Run | Shows |
+| --- | --- |
+| `openflip-speed` | Clock as measured, time to full speed after a rest with and without our lower limit, memory, compressed memory and storage. About 15 seconds |
+| `openflip-speed camera` | Pictures a second, each for 5 seconds: as the Camera page uses it, as the QR scanner does, and large ones without and with the stops between them. It tells how bright they are, not what is on them |
+| `openflip-speed screen` | A test picture for 5 seconds without the sync and then with it at each clock, first at brightness 10, then at 14. The white number is the clock in MHz, the yellow one the brightness. Then the shell's picture comes back |
+| `openflip-web-speed` | The browser with the processor drawing, then with the GPU: how long until the page is there, from a key to its picture, the processor's time for it, pictures a second and memory. Close the browser first. `gpu` or `processor` behind it does only one |
+| `openflip-gpu speed` | The same page's worth of layers, a film's picture and the way back to memory, each by the GPU and by the processor. Part of the browser's folder |
+
+Leave the shell running. Stopping it turns a test phone off. Press a key before the
+second run, so that the screen stays lit.
+
+**Look at the test picture.** A clock passes at a brightness if nothing flickers,
+no line jumps and no speck shows in the fine checks, the four colour ramps and
+the plain grey, and if the red bar stays upright and in one piece. Use the fastest that passes, and take one step less if in doubt:
+a cold battery and another phone need some room.
+
+`python3 -B tests/speed.py` tries all three on a PC, with a made-up screen and camera.
+
+Without a cable, the kernel keeps the time at each processor speed in
+`/sys/devices/system/cpu/cpufreq/policy0/stats/time_in_state`.

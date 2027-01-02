@@ -82,9 +82,26 @@ case "${1:-}" in
         if [[ $playback == 1 ]]; then
             profiles+=(-C "$root/webkit/playback.cmake")
         fi
-        cmake -S "$src" -B "$build" -G Ninja \
-            -DCMAKE_TOOLCHAIN_FILE="$WPE_TOOLCHAIN" -DCMAKE_SYSTEM_NAME=Linux \
-            -DPORT=WPE -DCMAKE_INSTALL_PREFIX=/usr -DCMAKE_BUILD_TYPE=MinSizeRel "${profiles[@]}"
+        # Speed rather than size, and clang: webkit/README.md says what it brings.
+        # WPE_COMPILER=gcc builds as before, with the SDK's own compiler.
+        case ${WPE_COMPILER:=clang} in
+            gcc) compiler=(-DCMAKE_TOOLCHAIN_FILE="$WPE_TOOLCHAIN") ;;
+            clang)
+                [[ $WPE_TOOLCHAIN == */host/share/buildroot/toolchainfile.cmake ]] ||
+                    { echo 'clang needs the toolchain file of a Buildroot SDK' >&2; exit 2; }
+                compiler=(-DCMAKE_TOOLCHAIN_FILE="$root/webkit/clang.cmake"
+                          -DOPENFLIP_SDK="${WPE_TOOLCHAIN%/host/share/buildroot/toolchainfile.cmake}") ;;
+            *) echo 'WPE_COMPILER is clang or gcc' >&2; exit 2 ;;
+        esac
+        # CMake would silently start over with half of the old options.
+        if [[ -f $build/CMakeCache.txt ]] &&
+           ! grep -q "^CMAKE_TOOLCHAIN_FILE:[A-Z]*=${compiler[0]#*=}$" "$build/CMakeCache.txt"; then
+            echo "Built with another compiler: $build. Rename or remove that folder first." >&2
+            exit 2
+        fi
+        cmake -S "$src" -B "$build" -G Ninja "${compiler[@]}" -DCMAKE_SYSTEM_NAME=Linux \
+            -DPORT=WPE -DCMAKE_INSTALL_PREFIX=/usr -DCMAKE_BUILD_TYPE=Release "${profiles[@]}" \
+            -DCMAKE_C_FLAGS_RELEASE="-O2 -DNDEBUG" -DCMAKE_CXX_FLAGS_RELEASE="-O2 -DNDEBUG"
         cmake -DHEADER="$build/cmakeconfig.h" -DPLAYBACK="$playback" -P "$root/scripts/check-wpe-profile.cmake"
         # Both standalone hosts and the keypad test include wpe-platform.h.
         # Generate its enum header even for configure-only developer builds.

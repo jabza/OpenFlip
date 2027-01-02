@@ -1,6 +1,6 @@
 # Connections of the handset system
 
-Mobile data, Wi-Fi, hotspot, Bluetooth, location and the time on the Nokia 2720 Flip. How the radios start and how to test them is in [Radio bring-up](radio-bringup.md). **Nothing on this page has run on the phone yet**, except that Wi-Fi with this driver and this supplicant joined a network in the [RAM trial](wifi-handset-trial.md).
+Mobile data, Wi-Fi, hotspot, Bluetooth, location and the time on the Nokia 2720 Flip. How the radios start and how to test them is in [Radio bring-up](radio-bringup.md). **On the phone, only Wi-Fi with WPA2 has run so far.** What was seen is in [What works](hardware.md).
 
 `openflip-device` owns all of it ([radio.c](../native/device/radio.c), [wifi.c](../native/device/wifi.c), [bluetooth.c](../native/device/bluetooth.c), [vpn.c](../native/device/vpn.c), [location.c](../native/device/location.c)). The shell and apps use `org.openflip.Device1` through [client.h](../native/device/client.h). On the phone `openflip-device set radio wifi on`, `openflip-device wifi scan` and so on do the same from a terminal.
 
@@ -8,7 +8,9 @@ Mobile data, Wi-Fi, hotspot, Bluetooth, location and the time on the Nokia 2720 
 
 All radios are **off until somebody turns them on** with `SetRadio`. The choice is kept over a restart. Flight mode turns off all transmitters and brings back what was on. The hotspot is never turned on again by itself.
 
-Each radio reports one state: off, starting, on, joining, online, wrong password, no address or failed. A start that never worked stays failed until the owner tries again. A radio that worked and then died is started again at most three times an hour.
+Each radio reports one state: off, starting, on, joining, online, wrong password, no address or failed. A start that never worked stays failed until the owner tries again. A radio that worked and then died is started again at most three times an hour. Turned on while its processor is still going down, the first start can fail at once. Then a second one follows two seconds later by itself.
+
+The **first start since the phone was switched on takes up to half a minute**, because the processor of Wi-Fi and Bluetooth calibrates the radio. If that doesn't end, Wi-Fi hears no network, so [radio.sh](../board/nokia-beatles/handset/rootfs/usr/libexec/openflip/radio.sh) starts the processor once more.
 
 ## Wi-Fi
 
@@ -118,7 +120,7 @@ A program switches it on with `Location(true)` and reads `Position()`. It ends w
 
 ## Time
 
-systemd-timesyncd sets the clock once there is a network. Until then the operator's time (NITZ) is used. The phone's own counter cannot be set, so `openflip-device` keeps the difference between counter and time and applies it at the next start. The time zone that an operator sends is not applied.
+systemd-timesyncd sets the clock once there is a network, and asks again after ten seconds if the first question fails. Until then the operator's time (NITZ) is used. The phone's own counter cannot be set, so `openflip-device` keeps the difference between counter and time and applies it at the next start. The time zone that an operator sends is not applied.
 
 ## Packages
 

@@ -61,7 +61,7 @@ def stage(target, root):
         # Who may ask org.openflip.Device1 for light, sound and more. The bus
         # only knows the groups in this file, not those of a unit.
         if name == 'group':
-            accounts.append('openflip:x:987:openflip-phone')
+            accounts.append('openflip:x:986:openflip-phone')
         (root / 'etc' / name).write_text('\n'.join(accounts) + '\n')
     (root / 'etc/machine-id').touch()
     (root / 'etc/hostname').write_text('openflip\n')

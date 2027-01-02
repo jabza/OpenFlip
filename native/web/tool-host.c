@@ -271,7 +271,8 @@ static char *agent_for(const char *webkit, const char *machine)
 #include <stdio.h>
 #include "render.h"
 
-static bool dma;
+static bool dma;     // the GPU draws
+static bool gpu_failed; // or did, until it went wrong. The service counts that.
 static const char form[] =
 #include "host-form.h"
 ;
@@ -1113,6 +1114,15 @@ static void film_next(gint64 wait)
     else film_timer = g_timeout_add((guint)(wait / 1000) + 1, film_send, NULL);
 }
 
+// The next process of the page draws without the GPU. The user loads the page
+// again, as after any other crash, so nothing is sent twice by itself.
+static void leave_gpu(void)
+{
+    dma = false;
+    gpu_failed = true;
+    web_acceleration(webkit_web_view_get_settings(web), FALSE);
+}
+
 static void rendered(WPEView *view, WPEBuffer *buffer, gpointer data)
 {
     (void)view; (void)data;
@@ -1120,7 +1130,8 @@ static void rendered(WPEView *view, WPEBuffer *buffer, gpointer data)
     if (w != WEB_WIDTH || h != height || hidden) return;
     static uint8_t clear[WEB_PIXELS];
     if (!web_read_frame(buffer, dma, frame, film ? clear : NULL, WEB_PIXELS, h)) {
-        stop(true);
+        if (dma) webkit_web_view_terminate_web_process(web);
+        else stop(true);
         return;
     }
     if (!painted && online() && (!committed || (webkit_web_view_is_loading(web) && blank_page(h)))) return;
@@ -1410,6 +1421,7 @@ static void terminated(WebKitWebView *view, WebKitWebProcessTerminationReason re
     keypad = (struct web_keypad){0};
     film_end();
     answer(-1);
+    if (dma && reason != WEBKIT_WEB_PROCESS_EXCEEDED_MEMORY_LIMIT) leave_gpu();
     if (!online()) stop(true);
     else problem(reason == WEBKIT_WEB_PROCESS_EXCEEDED_MEMORY_LIMIT ? 'm' : 'e', NULL);
 }
@@ -1661,7 +1673,9 @@ int main(int argc, char **argv)
     // Wikipedia. It never gets a live origin, stored data or the network.
     if (g_getenv("OPENFLIP_OFFLINE_TRIAL") && !strcmp(profile->id, "wikipedia")) profile = &saved;
     gsize bytes;
-    if (profile == &saved && (!g_file_get_contents("/usr/share/openflip/wikipedia.html", &portal, &bytes, NULL) ||
+    const char *page = g_getenv("OPENFLIP_SAVED_PAGE");     // from native/probe/web-speed.c
+    if (!page) page = "/usr/share/openflip/wikipedia.html";
+    if (profile == &saved && (!g_file_get_contents(page, &portal, &bytes, NULL) ||
                               !bytes || bytes > 1048576 || !g_utf8_validate(portal, bytes, NULL))) return 1;
 
     uint64_t interval = 0;
@@ -1670,8 +1684,10 @@ int main(int argc, char **argv)
 
     // WPE 2.0 enables the WebKit process sandbox on construction.
     const char *node = g_getenv("OPENFLIP_WEB_RENDER_NODE");
-    dma = node != NULL;
     g_autoptr(WPEDisplay) display = web_display(node);
+    dma = node && display;
+    gpu_failed = node && !display;
+    if (gpu_failed) display = web_display(NULL);
     g_autoptr(WebKitNetworkSession) session = new_session();
     if (!display || !session) return 1;
     webkit_network_session_set_tls_errors_policy(session, WEBKIT_TLS_ERRORS_POLICY_FAIL);
@@ -1776,6 +1792,6 @@ int main(int argc, char **argv)
     g_clear_object(&first);
     g_clear_object(&view);
     g_main_loop_unref(loop);
-    return failed ? 1 : 0;
+    return failed ? 1 : gpu_failed ? GPU_FAILED : 0;
 }
 #endif

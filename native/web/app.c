@@ -71,8 +71,7 @@ static struct {
 } here;
 
 static const struct web_action search_action = {
-    .shape = WEB_FIELD, .icon = UI_ICON_SEARCH, .label = N_("Search or address"),
-    .prompt = N_("Words search DuckDuckGo. An address such as bbc.co.uk opens the site.")
+    .shape = WEB_FIELD, .icon = UI_ICON_SEARCH, .label = N_("Search or address")
 };
 
 static const char *name(void) { return tool ? T(tool->name) : T("Browser"); }
@@ -501,7 +500,7 @@ static void entry_draw(void)
     bool found = place_get(&p) && p.age <= PLACE_NEW;
     const char *prompt = !*entry_to ? entry->prompt : found ? N_("Where from? Leave this empty to start where you are.")
                                                             : N_("Where from? Leave this empty to choose on the page.");
-    ui_title(!entry->url ? T("Browser") : *entry_to ? T("From|place") : T(entry->label));
+    ui_title(*entry_to ? T("From|place") : T(entry->label));
     ui_editor_draw(&editor, UI_TOP + 12, 40);
     ui_editor_hint(&editor, UI_TOP + 60);
     if (editor.symbol < 0 && prompt)
@@ -758,12 +757,16 @@ static void field_mode(void)
     if (field.kind != 'T') editor.mode = UI_LOWER;
     editor.digits = field.kind == 'n';
     editor.secret = field.secret;
-    editor.tight = true;
+    // Not where a name or an address goes, and a bank's pages teach it nothing.
+    editor.predict = field.kind == 'T' && !(tool && tool->private) && setting(SET_predict) && !strcmp(lang_code(), "en");
 }
+
+// A letter or a word that the page doesn't have yet.
+static bool in_hand(void) { return editor.pending || *editor.keys; }
 
 static void field_take(void)
 {
-    enum ui_mode mode = editor.mode;
+    struct ui_editor hand = editor;
     bool kept = field.typing && *text;
     field.later = false;
     if (field.secret) return;
@@ -772,7 +775,14 @@ static void field_take(void)
     ui_editor_open(&editor, text, sizeof text);
     editor.cursor = reported_at;
     field_mode();
-    if (kept && *text) editor.mode = mode;
+    if (kept && *text) editor.mode = hand.mode;
+    // What the page doesn't know of yet goes on, behind what it says now.
+    editor.pending = hand.pending;
+    editor.choice = hand.choice;
+    editor.due = hand.due;
+    editor.offer = hand.offer;
+    editor.capitals = hand.capitals;
+    memcpy(editor.keys, hand.keys, sizeof editor.keys);
 }
 
 static void field_open(void)
@@ -793,7 +803,7 @@ static void field_settle(int64_t now)
         *reported = reported_at = 0;
         field_take();
     }
-    if (field.later && !editor.pending && now - field.typed_at >= SETTLE_MS) field_take();
+    if (field.later && !in_hand() && !editor.spell && now - field.typed_at >= SETTLE_MS) field_take();
 }
 
 // What the host does with a key may move the focus, so nothing is known about
@@ -810,19 +820,21 @@ static bool field_key(enum handset_key key, int64_t now)
     static char before[FIELD_MAX];
     strcpy(before, text);
     int caret = editor.cursor;
-    if (editor.symbol < 0 && (key == HS_UP || key == HS_DOWN)) {
-        if (ui_editor_tick(&editor, editor.due)) mirror(before, caret);
+    // With a word in hand these choose another one.
+    if (editor.symbol < 0 && (key == HS_UP || key == HS_DOWN) && !*editor.keys) {
+        if (ui_editor_tick(&editor, INT64_MAX)) mirror(before, caret);
         field.typing = false;
         page_send(key);
         return true;
     }
-    if (editor.symbol < 0 && key == HS_BACK && !editor.pending && !editor.cursor && (field.more || field.secret)) {
+    if (editor.symbol < 0 && key == HS_BACK && !in_hand() && !editor.cursor && (field.more || field.secret)) {
         web_link_send("t\b", 2);
         field.typed_at = now - SETTLE_MS;
         return false;
     }
     enum ui_edit edit = ui_editor_key(&editor, key, now);
     if (edit == UI_EDIT_IGNORED) return false;
+    if (edit == UI_EDIT_CANCEL) ui_editor_tick(&editor, INT64_MAX);
     mirror(before, caret);
     field.typed_at = now;
     if (edit == UI_EDIT_CANCEL) field.typing = false;
