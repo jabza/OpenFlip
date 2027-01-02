@@ -65,7 +65,9 @@ start again, and every picture was right. At the end the test crashes the firmwa
 purpose, to see whether the driver starts it again. It tried, and then read through a
 pointer to the encoder, which we don't load. So after such a crash there was no decoder
 until the next start, and the processor would have to do its work. Patch `0329` is for
-that, and the tenth run tries it.
+that. With it the tenth run passed: 4.9 seconds after the crash a film played again. The
+driver's first try to start the firmware fails, probably because the core still has its
+power from before. The second one works.
 
 | | |
 |---|---|
