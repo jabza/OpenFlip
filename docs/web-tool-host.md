@@ -52,7 +52,7 @@ Keys may come faster than a page can follow. The host therefore passes them on o
 
 WebKit calls itself `like Android 4.4` on small screens and a Linux PC elsewhere. Google Maps turns the first away as too old, and YouTube sends its large desktop page to the second. OpenFlip says what it is: `Mozilla/5.0 (Linux; armv7l) AppleWebKit/… Version/60.5 Mobile Safari/605.1.15`. `CHASSIS=handset` in [machine-info](../board/armv7/overlay/etc/machine-info) tells WebKit that it runs on a phone.
 
-**WhatsApp is the exception.** It refuses any browser it doesn't know, so it keeps the identity that WebKit itself has for that site (`compatible` in tools.json). WhatsApp Web also has no layout for phones. A small [style sheet](../native/web/styles/whatsapp.css) shows one column at a time. It hides and widens what WhatsApp draws, adds nothing, and works only on that address. Neither is a script or an unofficial client. If WhatsApp changes its page, the style may stop fitting. The page then shows as it is.
+**WhatsApp is the exception.** It refuses any browser it doesn't know, so it gets the identity that WebKit itself has for that site on a PC (`compatible` in tools.json). On a phone WebKit adds `Mobile` to it, and WhatsApp then asks to update Safari. WhatsApp Web also has no layout for phones. A small [style sheet](../native/web/styles/whatsapp.css) shows one column at a time, and only the code or the number while this phone isn't linked. It hides and widens what WhatsApp draws, adds nothing, and works only on that address. Neither is a script or an unofficial client. If WhatsApp changes its page, the style may stop fitting. The page then shows as it is.
 
 The host doesn't work around a site that asks for a captcha or refuses to sign in.
 

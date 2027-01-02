@@ -89,6 +89,24 @@ static void places_for(void)
     for (size_t i = 0; i < G_N_ELEMENTS(invalid); ++i) assert(!place_parse(invalid[i], at));
 }
 
+// WebKit's identity for a phone, and for the same engine on a PC.
+static void identities(void)
+{
+#define ENGINE "AppleWebKit/605.1.15 (KHTML, like Gecko) Version/60.5 "
+    static const char *const webkit[] = { "Mozilla/5.0 (Linux; like Android 4.4) " ENGINE "Mobile Safari/605.1.15",
+                                          "Mozilla/5.0 (X11; Linux x86_64) " ENGINE "Safari/605.1.15" };
+    for (size_t i = 0; i < G_N_ELEMENTS(webkit); ++i) {
+        profile = lookup((const uint8_t *)"uber", 4);
+        g_autofree char *phone = agent_for(webkit[i], "armv7l");
+        assert(!strcmp(phone, "Mozilla/5.0 (Linux; armv7l) " ENGINE "Mobile Safari/605.1.15"));
+        profile = lookup((const uint8_t *)"whatsapp", 8);
+        g_autofree char *known = agent_for(webkit[i], "armv7l");
+        assert(!strcmp(known, "Mozilla/5.0 (Macintosh; Intel Mac OS X 10_15) " ENGINE "Safari/605.1.15"));
+    }
+    assert(!agent_for("", "armv7l"));
+#undef ENGINE
+}
+
 static void session_paths(const char *root)
 {
     profile = &offline;
@@ -187,6 +205,7 @@ int main(int argc, char **argv)
 {
     assert(argc == 2 && FRAME_SIZE == 153600);
     policies();
+    identities();
     places_for();
     session_paths(argv[1]);
     protocol();

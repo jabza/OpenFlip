@@ -236,6 +236,22 @@ static void say(int fd, char *text)
     flush(fd);
 }
 
+// WebKit calls every phone "like Android 4.4", and Google turns that one away
+// as too old. Say what this is instead: a phone with Linux and WebKit.
+// WhatsApp only takes browsers it knows, so WebKit tells it "Macintosh". On a
+// phone it adds "Mobile", and then WhatsApp asks to update Safari. Send the same
+// as WebKit on a PC.
+static char *agent_for(const char *webkit, const char *machine)
+{
+    const char *engine = strstr(webkit, ") ");
+    if (!engine) return NULL;
+    g_autoptr(GString) agent = g_string_new(engine + 2);
+    g_string_replace(agent, " Mobile ", " ", 0);
+    if (profile->compatible) return g_strdup_printf("Mozilla/5.0 (Macintosh; Intel Mac OS X 10_15) %s", agent->str);
+    g_string_replace(agent, " Safari/", " Mobile Safari/", 1);
+    return g_strdup_printf("Mozilla/5.0 (Linux; %s) %s", machine, agent->str);
+}
+
 #ifndef OPENFLIP_TOOL_HOST_TEST
 #include "keypad.h"
 #include <systemd/sd-daemon.h>
@@ -1149,18 +1165,15 @@ static bool service_environment(void)
     return true;
 }
 
-// WebKit calls every phone "like Android 4.4", and Google Maps turns that one
-// away as too old. Say what this is instead: a phone with Linux and WebKit.
 static void identify(WebKitSettings *settings)
 {
     struct utsname name;
-    if (profile->compatible || uname(&name)) return;
-    g_auto(GStrv) parts = g_strsplit(webkit_settings_get_user_agent(settings), ") ", 2);
-    if (!parts[0] || !parts[1]) return;
-    g_autoptr(GString) agent = g_string_new(NULL);
-    g_string_printf(agent, "Mozilla/5.0 (Linux; %s) %s", name.machine, parts[1]);
-    if (!strstr(agent->str, " Mobile ")) g_string_replace(agent, " Safari/", " Mobile Safari/", 1);
-    webkit_settings_set_user_agent(settings, agent->str);
+    if (uname(&name)) return;
+    g_autofree char *agent = agent_for(webkit_settings_get_user_agent(settings), name.machine);
+    if (!agent) return;
+    webkit_settings_set_user_agent(settings, agent);
+    // WebKit's own list of sites would go before this.
+    if (profile->compatible) webkit_settings_set_enable_site_specific_quirks(settings, FALSE);
 }
 
 int main(int argc, char **argv)
