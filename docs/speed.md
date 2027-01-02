@@ -19,6 +19,7 @@ Run [openflip-speed](#measure-it) before and after a change.
 | Screen's bus | 50 MHz instead of 25 and two pixels in a word, `screen_hz`, `screen_hz_bright` and `screen_pairs` ([why](#the-screens-bus)) | At 25 MHz a full picture takes 57 ms |
 | Screen's memory | Cached ([patch](../board/nokia-beatles/handset/patches/0502-panel-mipi-dbi-cached-pictures.patch)) | The processor reads every picture once. On the phone that saved only about 0.3 ms |
 | Screen's refresh | Pictures go out in step with the panel's refresh, `screen_sync` ([why](#shearing)) | What moved looked sheared |
+| Programs, libraries and the kernel | In the processor's compact format, Thumb-2, and the libraries with NEON ([below](#smaller-programs)) | Buildroot and Linux take the format with 4 bytes for every instruction by default, and Buildroot leaves NEON out |
 | Browser | Compiled with clang for speed ([why](../webkit/README.md#the-compiler)) | 1.3 to 5.3 times fewer instructions to draw the same picture |
 | Browser's pictures | Drawn by the GPU, if it passes its [check](../board/nokia-beatles/gpu/README.md#in-the-browser) | Up to 100 times fewer instructions for photos and gradients, about half for text |
 | Camera | Runs without stops, and the kernel makes the 240 x 320 view itself ([below](#the-camera)) | It was stopped and started for every picture |
@@ -97,6 +98,28 @@ comes, the kernel's log says `no sync signal from the panel`, and pictures go ou
 once as before. [The test](../tests/cover-driver-routes.c) sends pictures at every
 moment of a refresh, full ones and parts, and looks for seams. What's left is the sensor's own slant: it
 reads a picture from one side to the other in 32 ms.
+
+## Smaller programs
+
+The processor knows two formats for the same instructions. Thumb-2 writes the common
+ones in 2 bytes instead of 4. Less code is less to read from storage, to unpack and to
+keep in memory, and more of it fits into the 32 KB next to the processor.
+[`openflip_defconfig`](../configs/openflip_defconfig) and
+[the handset's kernel](../board/nokia-beatles/handset/kernel.config) ask for it since
+January 2027. WebKit had it before.
+
+| | Before | Now |
+| --- | --- | --- |
+| The browser's folder, unpacked | 173 MB | 157 MB |
+| The same, packed as in the image | 69.7 MB | 67.7 MB |
+| Libraries in memory, page's process, a long article | 21.9 MiB | 19.3 MiB |
+| The same, network process | 19.4 MiB | 16.5 MiB |
+| The kernel's own code | 9.5 MB | 6.7 MB |
+| Free memory after the kernel's start, both from QEMU with 392 MiB | 361 MiB | 364 MiB |
+
+The browser's folder includes WebKit and fonts, which stay as they were. Pages needed
+up to 1% fewer instructions, so the gain is the memory. Buildroot doesn't compile again
+by itself when such a setting changes, so our scripts begin from an empty folder then.
 
 ## The camera
 

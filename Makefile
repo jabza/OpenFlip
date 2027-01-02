@@ -35,7 +35,14 @@ kernel: $(KOUT)/.config
 	python3 scripts/check-config.py board/armv7/linux.config $<
 	$(KMAKE) -j$(JOBS) zImage
 
+# Buildroot keeps what it compiled for another processor setting. $(1): its folder, $(2): the new settings.
+define fresh
+	@if [ -f "$(1)/.config" ] && grep -E '^BR2_(arm|ARM|cortex|TOOLCHAIN)' "$(2)" | grep -qvxFf "$(1)/.config"; then \
+		echo "New processor settings: $(1) is built from the start"; $(MAKE) -s -C $(BR) O=$(1) BR2_EXTERNAL=$(CURDIR) clean; fi
+endef
+
 config: $(BR)/Makefile
+	$(call fresh,$(BOUT),configs/openflip_defconfig)
 	$(BRMAKE) openflip_defconfig
 	python3 scripts/check-config.py configs/openflip_defconfig $(BOUT)/.config
 lvgl: config $(LVGL)/CMakeLists.txt
@@ -123,6 +130,7 @@ wpe-sdk-config: $(BR)/Makefile
 	mkdir -p "$(WPE_SDK)"
 	grep -vE '^(BR2_ROOTFS_|BR2_TARGET_ROOTFS_)' configs/openflip_defconfig > "$(WPE_SDK)/sdk.defconfig"
 	cat $(WPE_FRAGMENTS) >> "$(WPE_SDK)/sdk.defconfig"
+	$(call fresh,$(WPE_SDK),$(WPE_SDK)/sdk.defconfig)
 	$(MAKE) -C $(BR) O=$(WPE_SDK) BR2_EXTERNAL=$(CURDIR) BR2_DEFCONFIG=$(WPE_SDK)/sdk.defconfig defconfig
 	python3 scripts/check-config.py "$(WPE_SDK)/sdk.defconfig" "$(WPE_SDK)/.config"
 # Build the isolated dependency SDK without adding its packages to the phone.
