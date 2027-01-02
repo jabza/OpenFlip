@@ -701,7 +701,7 @@ static void draw(int64_t now)
         ui_title(*draft.title ? T("Event name") : T("New event"));
         ui_editor_draw(&editor, UI_TOP + 12, 120);
         ui_editor_hint(&editor, UI_TOP + 140);
-        ui_keys("Cancel", *draft.title ? "Save" : "Next", UI_ERASE);
+        ui_keys("Cancel", *draft.title ? "Save" : "Next", "Delete");
         break;
     case CHOICE:
         ui_title(form.selected == REPEAT ? T("Repeat") : form.selected == CALENDAR ? T("Calendar") : T("Reminder"));

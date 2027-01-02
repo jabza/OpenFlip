@@ -24,7 +24,7 @@ const types = {
 
 (async () => {
   const browser = await chromium.launch();
-  const page = await browser.newPage();
+  const page = await browser.newPage({ reducedMotion: 'reduce' });
   // Chromium here may lack H.264. Then this stands in for an engine that plays all.
   await page.addInitScript(() => {
     MediaSource.isTypeSupported = () => true;
@@ -50,7 +50,7 @@ const types = {
 
   // The ads that come in the same answer as the film, by each way that it arrives.
   const ads = readFileSync(path.join(__dirname, '../../native/web/youtube-ads.js'), 'utf8');
-  const tube = await browser.newPage();
+  const tube = await browser.newPage({ reducedMotion: 'reduce' });
   await tube.addInitScript(ads);
   const answer = { videoDetails: { title: 'A film' }, adPlacements: [1], adSlots: [2], playerAds: [3] };
   await tube.route('https://m.youtube.test/**', route => route.request().url().endsWith('/player')

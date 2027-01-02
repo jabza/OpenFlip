@@ -89,10 +89,10 @@ enum ui_icon {
     UI_ICON_BANK,
     UI_ICON_TICKET,
     UI_ICON_CARD,
-    UI_ICON_ERASE,
     UI_ICON_MAIL,
     UI_ICON_ATTACHMENT,
     UI_ICON_ASSISTANT,
     UI_ICON_FILES,
+    UI_ICON_PIN,
     UI_ICONS
 };

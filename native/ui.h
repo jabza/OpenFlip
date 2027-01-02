@@ -46,7 +46,6 @@ void ui_note(const char *text);      // A short remark over the end of the page
 // sides are drawn as signs.
 void ui_keys(const char *left, const char *centre, const char *right);
 void ui_keys_around(const char *left, const char *text, const char *right); // The text is no key, and is shown as it is
-#define UI_ERASE "\b"                // The sign for the last letter or digit, unlike Delete
 
 // One line, cut with an ellipsis. Returns the y below it.
 int ui_text(int x, int y, int w, enum ui_align align, enum ui_font font, enum ui_tone tone, const char *text);
@@ -82,7 +81,8 @@ void ui_empty(enum ui_icon icon, const char *title, const char *detail);
 // A question with its consequence. The centre key confirms.
 void ui_confirm(enum ui_icon icon, const char *question, const char *detail);
 
-enum ui_mark { UI_NO_MARK, UI_ON, UI_OFF, UI_CHOSEN, UI_NOT_CHOSEN, UI_MORE };
+// UI_HERE is the pin for where this phone is. Questions and messages about that have it too, as UI_ICON_PIN.
+enum ui_mark { UI_NO_MARK, UI_ON, UI_OFF, UI_CHOSEN, UI_NOT_CHOSEN, UI_MORE, UI_HERE };
 struct ui_row {
     enum ui_icon icon;               // UI_ICON_NONE starts the text at the edge
     const char *text, *detail, *tag; // detail needs two lines, tag sits right

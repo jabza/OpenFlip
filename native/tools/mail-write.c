@@ -460,7 +460,7 @@ static void draw_text(int64_t now)
     ui_title(page_title());
     ui_editor_draw(&view, y, h);
     if (!noted(now)) ui_editor_hint(&editor, y + h + 6);
-    ui_keys("Back", symbols ? "Insert" : blank(draft.text) && !editor.pending ? NULL : "Done", symbols ? NULL : UI_ERASE);
+    ui_keys("Back", symbols ? "Insert" : blank(draft.text) && !editor.pending ? NULL : "Done", symbols ? NULL : "Delete");
 }
 
 static void draw(int64_t now)
@@ -493,13 +493,13 @@ static void draw(int64_t now)
             }
             if (!editor.error) ui_list_draw_in(&found, 2, y, UI_BOTTOM, found_row, NULL);
         }
-        ui_keys("Back", symbols ? "Insert" : found.count ? "Choose" : NULL, symbols ? NULL : UI_ERASE);
+        ui_keys("Back", symbols ? "Insert" : found.count ? "Choose" : NULL, symbols ? NULL : "Delete");
         break;
     case TITLE:
         ui_title(T("Subject"));
         ui_editor_draw(&editor, y, h);
         ui_editor_hint(&editor, y + h + 6);
-        ui_keys("Back", symbols ? "Insert" : flow ? "Next" : "Done", symbols ? NULL : UI_ERASE);
+        ui_keys("Back", symbols ? "Insert" : flow ? "Next" : "Done", symbols ? NULL : "Delete");
         break;
     case TEXT: draw_text(now); break;
     case DROP:

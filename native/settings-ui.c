@@ -255,7 +255,7 @@ static void pin_draw(void)
     ui_dots(158, n, n > PIN_MIN ? n : PIN_MIN);
     ui_para(UI_PAD*2, 194, UI_W - UI_PAD*4, UI_CENTRE, UI_SMALL, pin.wrong ? UI_ALERT : UI_MUTED,
             pin.wrong ? T(pin.wrong) : pin.step == PIN_NEW ? T("4 to 8 digits. There is no way in without it.") : NULL);
-    ui_keys("Cancel", n >= PIN_MIN ? "Done" : NULL, n ? UI_ERASE : NULL);
+    ui_keys("Cancel", n >= PIN_MIN ? "Done" : NULL, n ? "Delete" : NULL);
 }
 
 // --- Clock -----------------------------------------------------------------
@@ -834,7 +834,7 @@ static void draw(int64_t now)
         ui_title(T(item->text));
         ui_editor_draw(&editor, UI_TOP + 12, 120);
         ui_editor_hint(&editor, UI_TOP + 140);
-        ui_keys("Cancel", "Save", UI_ERASE);
+        ui_keys("Cancel", "Save", "Delete");
         break;
     default: {
         struct table t = table_of(p->page);
