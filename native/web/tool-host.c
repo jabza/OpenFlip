@@ -26,6 +26,7 @@
 #include "frame.h"
 #include "link.h"
 #include "tool.h"
+#include "plugins.h"
 #include "web-tools.h"
 
 enum { COMMAND_MAX = 4096, FRAME_SIZE = WEB_PIXELS * sizeof(uint16_t) };
@@ -1899,18 +1900,35 @@ static WebKitWebContext *new_context(void)
     return context;
 }
 
-// The page's process makes a program for the GPU out of each new effect, which takes this
-// phone's processor many milliseconds. Keep them for the next visit. The sandbox hides
-// every folder but this, and each tool has its own, so one site can't hand another a program.
-static void keep_gpu_programs(WebKitWebContext *context)
+// A folder for what the page's process would otherwise work out anew at each visit. The sandbox
+// hides every other one. Each tool has its own, so one site can't leave another a program.
+static char *keep_work(WebKitWebContext *context, const char *name)
 {
     const char *cache = getenv("CACHE_DIRECTORY");
     g_autofree char *dir = cache && online() ? profile_dir(cache) : NULL;
-    g_autofree char *path = dir ? g_build_filename(dir, "gpu", NULL) : NULL;
-    if (!path || (mkdir(path, 0700) && errno != EEXIST)) return;
-    g_setenv("MESA_SHADER_CACHE_DIR", path, FALSE);
-    g_setenv("MESA_SHADER_CACHE_MAX_SIZE", "4M", FALSE);
+    g_autofree char *path = dir ? g_build_filename(dir, name, NULL) : NULL;
+    if (!path || (mkdir(path, 0700) && errno != EEXIST)) return NULL;
     webkit_web_context_add_path_to_sandbox(context, path, FALSE);
+    return g_steal_pointer(&path);
+}
+
+static void keep_works(WebKitWebContext *context)
+{
+    // A program for each new effect takes this phone's processor many milliseconds.
+    g_autofree char *gpu = dma ? keep_work(context, "gpu") : NULL;
+    if (gpu) {
+        g_setenv("MESA_SHADER_CACHE_DIR", gpu, FALSE);
+        g_setenv("MESA_SHADER_CACHE_MAX_SIZE", "4M", FALSE);
+    }
+    // The page's scripts as WebKit translated them. Browser shows many sites, which would share them.
+    g_autofree char *scripts = profile != &browser ? keep_work(context, "scripts") : NULL;
+    if (scripts) g_setenv("WEBKIT_SCRIPT_BYTECODE_DIR", scripts, FALSE);
+    // WebKit opens the folder of GStreamer's list to the page. So if there is no list yet, its
+    // place mustn't be the one with the host's own files.
+    g_autofree char *dir = g_build_filename(g_get_user_runtime_dir(), "gst", NULL), *list = g_build_filename(dir, "registry.bin", NULL);
+    bool made = !access(PLUGINS_LIST, R_OK);
+    if (!made) mkdir(dir, 0700);
+    g_setenv("GST_REGISTRY", made ? PLUGINS_LIST : list, TRUE);
 }
 
 // What YouTube's own "Reject all" leaves behind. Its question comes with the page, so answer_ahead() would be too late,
@@ -1968,15 +1986,20 @@ static bool service_environment(void)
     return true;
 }
 
-// Off: each of these starts one more web process beside the page's, and a tool has
+// Off: the first two start one more web process each beside the page's, and a tool has
 // one page and no windows. Service workers keep copies for offline use and wake for
 // notifications, which the host refuses. The opener policy parts a page from the
 // window that opened it.
+// A site may not have pages fetched that nobody has asked for, as that costs data and
+// memory, nor have clicks on its ads reported.
 // On: our engine has WebAssembly's SIMD for this processor, but leaves it off until
 // somebody has timed it on a phone. Pages ask for it and take their faster build.
+// A page that waits behind another screen gets its timers once a second and its
+// animations stand still. Otherwise both would go on at full speed.
 static void choose_features(WebKitSettings *settings)
 {
-    static const char *const off[] = { "ServiceWorkers", "CrossOriginOpenerPolicy", NULL }, *const on[] = { "WasmSIMD", NULL };
+    static const char *const off[] = { "ServiceWorkers", "CrossOriginOpenerPolicy", "SpeculationRulesPrefetch", "PrivateClickMeasurement", NULL };
+    static const char *const on[] = { "WasmSIMD", "HiddenPageDOMTimerThrottling", "HiddenPageCSSAnimationSuspension", NULL };
     WebKitFeatureList *all = webkit_settings_get_all_features();
     for (gsize i = 0; i < webkit_feature_list_get_length(all); i++) {
         WebKitFeature *feature = webkit_feature_list_get(all, i);
@@ -2041,7 +2064,7 @@ int main(int argc, char **argv)
     choose_features(settings);
     g_autoptr(WebKitWebContext) context = new_context();
     if (profile == &browser || profile->media) film_start(context);
-    if (dma) keep_gpu_programs(context);
+    keep_works(context);
     g_autofree char *data_dir = profile_dir(getenv("STATE_DIRECTORY"));
     blocker_open(context, data_dir);
     g_autoptr(WebKitWebView) view = g_object_new(WEBKIT_TYPE_WEB_VIEW, "display", display,

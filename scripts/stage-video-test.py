@@ -42,7 +42,7 @@ def stage(sdk, root, binary):
     target_file(root, audit["LOADER"])
     plan = {BIN: binary}
     todo = elf(binary, True)
-    for plugin in ("libgstapp.so", "libgstcoreelements.so", "libgstvpx.so"):
+    for plugin in ("libgstapp.so", "libgstcoreelements.so", "libgstvpx.so", "libgstlibav.so"):
         data = target_file(sdk / "target", "usr/lib/gstreamer-1.0/" + plugin).read_bytes()
         todo.extend(elf(data, False))
         plan[LIB + "/plugins/" + plugin] = data

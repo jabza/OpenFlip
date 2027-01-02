@@ -26,11 +26,11 @@ static GstBuffer *bars(unsigned index)
     return gst_buffer_new_wrapped(data, size);
 }
 #else
-static const char decoder_name[] = "vp8dec";
+static const char decoder_name[] = "avdec_vp8";
 static const char pipeline_text[] =
     "appsrc name=source format=time ! video/x-raw,format=I420,width=240,height=144,framerate=12/1 "
     "! vp8enc threads=1 deadline=1 lag-in-frames=0 keyframe-max-dist=6 target-bitrate=300000 "
-    "! video/x-vp8 ! vp8dec name=decoder threads=1 ! appsink name=sink sync=false";
+    "! video/x-vp8 ! avdec_vp8 name=decoder max-threads=1 ! appsink name=sink sync=false";
 
 static GstBuffer *bars(unsigned index)
 {

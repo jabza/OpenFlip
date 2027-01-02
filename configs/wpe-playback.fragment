@@ -22,6 +22,9 @@ BR2_PACKAGE_GST1_PLUGINS_GOOD=y
 BR2_PACKAGE_GST1_PLUGINS_GOOD_PLUGIN_AUTODETECT=y
 BR2_PACKAGE_GST1_PLUGINS_GOOD_PLUGIN_ISOMP4=y
 BR2_PACKAGE_GST1_PLUGINS_GOOD_PLUGIN_AUDIOPARSERS=y
+# MP3 files begin with their title and artist, and web radio sends them in between.
+BR2_PACKAGE_GST1_PLUGINS_GOOD_PLUGIN_ID3DEMUX=y
+BR2_PACKAGE_GST1_PLUGINS_GOOD_PLUGIN_ICYDEMUX=y
 # Look for stateful memory-to-memory decoders. No camera permissions are granted.
 BR2_PACKAGE_GST1_PLUGINS_GOOD_PLUGIN_V4L2=y
 BR2_PACKAGE_GST1_PLUGINS_GOOD_PLUGIN_V4L2_PROBE=y
@@ -32,15 +35,19 @@ BR2_PACKAGE_GST1_PLUGINS_BAD_PLUGIN_VIDEOPARSERS=y
 # BR2_PACKAGE_GST1_PLUGINS_BAD_PLUGIN_WAYLAND is not set
 # WebM fallback with Opus parsing for Media Source Extensions.
 BR2_PACKAGE_GST1_PLUGINS_GOOD_PLUGIN_MATROSKA=y
+# Only our decoder test uses it, to make its film. The phone doesn't get it: Buildroot
+# builds libvpx without the processor's vector code.
 BR2_PACKAGE_GST1_PLUGINS_GOOD_PLUGIN_VPX=y
 BR2_PACKAGE_GST1_PLUGINS_BASE_PLUGIN_OPUS=y
 BR2_PACKAGE_GST1_PLUGINS_BAD_PLUGIN_OPUS=y
-# Limit FFmpeg to AVC and AAC decoding behind gst-libav.
+# Limit FFmpeg to these decoders behind gst-libav. For VP9 it needs a quarter of libvpx's
+# instructions, for VP8 a sixth, and gives the same pictures. WebKit tells sites that MP3
+# plays, as GStreamer has its parser, so there must be a decoder.
 BR2_PACKAGE_GST1_LIBAV=y
 # BR2_PACKAGE_FFMPEG_FFMPEG is not set
 BR2_PACKAGE_FFMPEG_ENCODERS=""
-BR2_PACKAGE_FFMPEG_DECODERS="h264 aac"
-BR2_PACKAGE_FFMPEG_PARSERS="h264 aac"
+BR2_PACKAGE_FFMPEG_DECODERS="h264 aac mp3float vp8 vp9"
+BR2_PACKAGE_FFMPEG_PARSERS="h264 aac mpegaudio vp8 vp9"
 BR2_PACKAGE_FFMPEG_MUXERS=""
 BR2_PACKAGE_FFMPEG_DEMUXERS=""
 BR2_PACKAGE_FFMPEG_BSFS=""

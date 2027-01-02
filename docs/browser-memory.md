@@ -50,6 +50,9 @@ the page's: service workers and the opener policy (`choose_features` in the host
 A tool has one page, no windows, no offline use and no web notifications. On a PC
 one large page went from 391 to 315 MiB with them off, all processes together. What then remains is the page's own script and data.
 
+A site can also ask for pages to be fetched before anybody opens them (speculation rules).
+That's off too.
+
 ### Uber
 
 Uber draws its map in 3D, two fingers high. On a PC the page with the list of rides
