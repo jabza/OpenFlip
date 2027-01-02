@@ -64,7 +64,9 @@ jobs:
     steps:
       - *checkout
       - id: key
-        run: echo "key=libraries-${{ hashFiles('Makefile', 'configs/openflip_defconfig', 'configs/wpe-*', 'scripts/fetch.sh') }}" >> "$GITHUB_OUTPUT"
+        run: |
+          part=$(sed -n '/^WPE_PLAYBACK/,/^web-source:/p' Makefile | sha256sum | cut -c1-12)
+          echo "key=libraries-$part-${{ hashFiles('configs/openflip_defconfig', 'configs/wpe-*', 'scripts/fetch.sh') }}" >> "$GITHUB_OUTPUT"
       - id: kept
         uses: actions/cache@55cc8345863c7cc4c66a329aec7e433d2d1c52a9 # v6.1.0
         with:
