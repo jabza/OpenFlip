@@ -50,6 +50,8 @@
 //   j N            whether ads are blocked on the page's site. Not sent without a
 //                  table of them
 //   b N            1 while a map fills the page, for a tool with a bar
+//   s DX DY T B    a key made the page scroll by this many dots of the screen, under
+//                  bars that stay, T dots high above and B below. The picture of it follows
 //   h N            1 if the page doesn't react to keys, 0 if it does again
 //   c N            1 while the site checks the browser before it lets anybody in
 //   n 1TEXT, n 0   the page has come without what it's for, such as rides, and no longer

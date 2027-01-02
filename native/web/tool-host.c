@@ -1145,8 +1145,8 @@ static void stepped(GObject *view, GAsyncResult *result, gpointer data)
     enum handset_key key = GPOINTER_TO_INT(data);
     g_autoptr(JSCValue) value = webkit_web_view_evaluate_javascript_finish(WEBKIT_WEB_VIEW(view), result, NULL);
     g_autofree char *answer = value && jsc_value_is_string(value) ? jsc_value_to_string(value) : NULL;
-    double x, y, zoom = webkit_web_view_get_zoom_level(WEBKIT_WEB_VIEW(view));
-    bool point = answer && sscanf(answer, "%lf %lf", &x, &y) == 2;
+    double x, y, foot = 0, zoom = webkit_web_view_get_zoom_level(WEBKIT_WEB_VIEW(view));
+    bool point = answer && sscanf(answer, "%lf %lf %lf", &x, &y, &foot) >= 2;
     if (hidden) ;
     else if (key == HS_STAR || key == HS_HASH) {
         if (point) web_keypad_wheel(surface(), x * zoom, y * zoom, key == HS_HASH, milliseconds());
@@ -1161,6 +1161,7 @@ static void stepped(GObject *view, GAsyncResult *result, gpointer data)
         else if (key == HS_DIGIT_2 || key == HS_UP) drag.dy = WEB_WIDTH / 3;
         else drag.dy = -WEB_WIDTH / 3;
         drag.step = 0;
+        tell(g_strdup_printf("s%d %d 0 %d", -(int)drag.dx, -(int)drag.dy, (int)lround(CLAMP(foot * zoom, 0, height))));
         g_timeout_add(16, drag_on, NULL);
         return;
     }
@@ -1187,8 +1188,9 @@ static void step_next(void)
         [HS_UP] = "openflip.move(0,-1)", [HS_DOWN] = "openflip.move(0,1)",
         [HS_LEFT] = "openflip.move(-1,0)", [HS_RIGHT] = "openflip.move(1,0)", [HS_OK] = "openflip.target()",
         [HS_LEFT_SOFT] = "openflip.foot()",
-        [HS_DIGIT_2] = "openflip.drag()", [HS_DIGIT_4] = "openflip.drag()", [HS_DIGIT_6] = "openflip.drag()",
-        [HS_DIGIT_5] = "openflip.locate()", [HS_DIGIT_8] = "openflip.drag()", [HS_STAR] = "openflip.drag()", [HS_HASH] = "openflip.drag()"
+        [HS_DIGIT_2] = "openflip.pan(0,-1)", [HS_DIGIT_4] = "openflip.pan(-1,0)", [HS_DIGIT_6] = "openflip.pan(1,0)",
+        [HS_DIGIT_8] = "openflip.pan(0,1)", [HS_HOLD_2] = "openflip.end(-1)", [HS_HOLD_8] = "openflip.end(1)",
+        [HS_DIGIT_5] = "openflip.locate()", [HS_STAR] = "openflip.drag()", [HS_HASH] = "openflip.drag()"
     };
     while (steps.count) {
         int key = steps.keys[0].key;
@@ -1246,6 +1248,19 @@ static void consent_press(JSCValue *value)
     g_autoptr(JSCValue) x = jsc_value_object_get_property_at_index(value, 0), y = jsc_value_object_get_property_at_index(value, 1);
     double zoom = webkit_web_view_get_zoom_level(web);
     web_keypad_tap(surface(), jsc_value_to_double(x) * zoom, jsc_value_to_double(y) * zoom, milliseconds());
+}
+
+// How far a key scrolled the page, for the shell to move the picture: see glide.h. Further than a screen is a jump.
+static void scrolled(JSCValue *value)
+{
+    if (hidden || !jsc_value_is_array(value)) return;
+    double by[4];       // across, down, and the bars above and below
+    for (guint i = 0; i < G_N_ELEMENTS(by); ++i) {
+        g_autoptr(JSCValue) one = jsc_value_object_get_property_at_index(value, i);
+        by[i] = jsc_value_to_double(one) * webkit_web_view_get_zoom_level(web);
+        if (!(fabs(by[i]) < (i ? height : web_width(height)))) return;
+    }
+    tell(g_strdup_printf("s%d %d %d %d", (int)lround(by[0]), (int)lround(by[1]), (int)lround(by[2]), (int)lround(by[3])));
 }
 
 // A QR code of the page fills the screen, or no longer does.
@@ -1567,14 +1582,15 @@ static void film_follow(WebKitWebView *view)
 // takes that from the page that opens it, and WebKit doesn't say which of the two a message is from. So the script
 // that comes first puts the document's name on each one. Once there was a window the host asks the view in front
 // for that name, and throws away what another one said: a shop could otherwise press a button in PayPal's window,
-// or lay a film over it. Only a ride goes on below a window.
-static const struct word { const char *name; void (*act)(JSCValue *); bool below; } words[] = {
-    { "site", site_says, false }, { "live", live_says, true }, { "press", consent_press, false },
-    { "code", code_says, false }, { "film", film_placed, false }, { "diary", diary_says, true }
+// or lay a film over it. Only a ride goes on below a window. How far a page scrolled is the answer to a key, which
+// only the one in front gets, and it has to be there before the picture.
+static const struct word { const char *name; void (*act)(JSCValue *); enum { FRONT, BOTTOM, ANY } from; } words[] = {
+    { "site", site_says, FRONT }, { "live", live_says, BOTTOM }, { "press", consent_press, FRONT },
+    { "code", code_says, FRONT }, { "film", film_placed, FRONT }, { "scroll", scrolled, ANY }, { "diary", diary_says, ANY }
 };
 struct said { const struct word *word; JSCValue *value; char *page; };
 
-static WebKitWebView *speaker(const struct word *word) { return word->below && below.view ? below.view : web; }
+static WebKitWebView *speaker(const struct word *word) { return word->from == BOTTOM && below.view ? below.view : web; }
 
 static void said_by(GObject *view, GAsyncResult *result, gpointer data)
 {
@@ -1592,7 +1608,7 @@ static void heard(WebKitUserContentManager *content, JSCValue *value, gpointer d
     (void)content;
     const struct word *word = data;
     g_autoptr(JSCValue) page = jsc_value_object_get_property_at_index(value, 0), what = jsc_value_object_get_property_at_index(value, 1);
-    if (!below.opened) {
+    if (!below.opened || word->from == ANY) {
         word->act(what);
         return;
     }

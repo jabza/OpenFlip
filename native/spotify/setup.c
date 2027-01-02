@@ -91,8 +91,8 @@ static void write_step(char *page, int step)
         break;
     case SPOTIFY_APP:
         page_add(page, "<p>This lets the phone search and show your playlists. Open <a target=_blank rel=noreferrer href='https://developer.spotify.com/dashboard/create'>"
-            "Create app</a> at Spotify and fill in:<ul><li style='border:0;padding:0'>App name and description: whatever you like<li style='border:0;padding:0'>Redirect URI: "
-            "<code>http://127.0.0.1:8888/openflip</code><li style='border:0;padding:0'>Which API: Web API</ul><p>Save it, and copy the Client ID from its page. The secret isn't needed.");
+            "Create app</a> at Spotify and fill in:<ul><li style='border:0;padding:0'>App name and description: whatever you like, such as OpenFlip. Website: nothing<li style='border:0;padding:0'>Redirect URI: "
+            "<code>http://127.0.0.1:8888/openflip</code>, then Add<li style='border:0;padding:0'>If it asks which API: Web API</ul><p>Save it, and copy the Client ID from its page. The secret isn't needed.");
         page_add(page, field, step, "Client ID");
         break;
     case SPOTIFY_PERMIT:

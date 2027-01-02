@@ -335,7 +335,7 @@ static int64_t web_wake(int64_t wake)
     if (web.fd < 0 && web.again_at && web.tries < WEB_TRIES && web.again_at < wake) wake = web.again_at;
     if (web.fd >= 0 && !web.ready && web.deadline < wake) wake = web.deadline;
     if (web.fd >= 0 && web.close_at && web.close_at < wake) wake = web.close_at;
-    return wake;
+    return web_app_glide_due() < wake ? web_app_glide_due() : wake;
 }
 
 // One packet from the host. Only a picture that changes nothing else skips
@@ -346,11 +346,11 @@ static enum web_change web_read(int64_t now)
     static char text[WEB_TEXT_MAX];
     size_t size = 0;
     int rows = 0;
-    switch (web_receive(web.fd, web_app_page(), &rows, text, &size)) {
+    switch (web_receive(web.fd, web_app_room(), &rows, text, &size)) {
     case WEB_WAIT: return WEB_SAME;
     case WEB_PICTURE:
-        if (web_app_picture(rows)) return WEB_SCREEN;
-        if (web.hidden) return WEB_SAME;
+        if (web_app_picture(rows, now)) return WEB_SCREEN;
+        if (web.hidden || web_app_glide_due() < INT64_MAX) return WEB_SAME;
         if (os_noted() && web_app_tall()) return WEB_SCREEN; // The page would cover it
         return web_app_blit(pixels) ? WEB_PAGE : WEB_SAME;
     case WEB_TEXT:
@@ -606,6 +606,9 @@ static int session(bool trial, bool quick, bool lasting, const char *socket_path
             os_rain_start(now);
             frames = draw_max_ms = 0;
         }
+        // A page on its way to where a key sent it. Whatever lies over it ends that.
+        bool moves = web_app_glide(visible && web_intent(&s).shown && !(os_noted() && web_app_tall()), now);
+        if (moves && now < next_frame && web_app_blit(pixels) && handset_draw(pixels)) { result = 1; break; }
         if (visible && now >= next_frame) {
             int splash_next = s.page == SPLASH ? os_splash((int)age) : 0;
             bool animation = matrix;
@@ -622,6 +625,7 @@ static int session(bool trial, bool quick, bool lasting, const char *socket_path
             if (animation && same) os_rain(&s, now);
             else if (!page || page != around || !same) live_frame(&s, now); // else only the picture is new
             around = page;
+            if (web_app_glide_due() < INT64_MAX) web_app_blit(pixels);
 #ifdef OPENFLIP_WIFI
             if (viewfinder && (camera.state == CAMERA_LIVE || camera.state == CAMERA_REVIEW))
                 memcpy(pixels + CAMERA_TOP * WIDTH, camera.frame, sizeof camera.frame);
@@ -915,19 +919,33 @@ static enum web_change web_say(const char *text, int64_t now)
     return web_read(now);
 }
 
-static enum web_change web_paint(uint16_t colour, int rows, int64_t now)
+static uint16_t web_dot(int x, int y) { return (uint16_t)(((unsigned)(x + 1) * 7919u ^ (unsigned)y * 2654435761u) >> 9); }
+static enum web_change web_send(const uint16_t *picture, int rows, int64_t now)
 {
-    static uint16_t picture[WEB_PIXELS];
-    for (int i = 0; i < rows * WEB_WIDTH; ++i) picture[i] = colour;
     for (int top = 0; top < rows; top += WEB_PART_ROWS) {
         int some = rows - top < WEB_PART_ROWS ? rows - top : WEB_PART_ROWS;
         struct web_part part = { .last = top + some == rows, .top = (uint16_t)top };
-        struct iovec data[] = { { &part, sizeof part }, { picture + top * WEB_WIDTH, (size_t)(some * WEB_WIDTH) * sizeof *picture } };
+        struct iovec data[] = { { &part, sizeof part }, { (void *)(picture + top * WEB_WIDTH), (size_t)(some * WEB_WIDTH) * sizeof *picture } };
         CHECK(sendmsg(web_peer, &(struct msghdr){ .msg_iov = data, .msg_iovlen = 2 }, MSG_DONTWAIT) ==
               (ssize_t)(data[0].iov_len + data[1].iov_len));
         if (!part.last) CHECK(web_read(now) == WEB_SAME);
     }
     return web_read(now);
+}
+
+static enum web_change web_paint(uint16_t colour, int rows, int64_t now)
+{
+    static uint16_t picture[WEB_PIXELS];
+    for (int i = 0; i < rows * WEB_WIDTH; ++i) picture[i] = colour;
+    return web_send(picture, rows, now);
+}
+
+// A page that was scrolled this far down
+static enum web_change web_scroll(int down, int64_t now)
+{
+    static uint16_t picture[WEB_PIXELS];
+    for (int i = 0; i < WEB_PAGE_H * WEB_WIDTH; ++i) picture[i] = web_dot(i % WEB_WIDTH, i / WEB_WIDTH + down);
+    return web_send(picture, WEB_PAGE_H, now);
 }
 
 static void check_web(void)
@@ -976,6 +994,26 @@ static void check_web(void)
     CHECK(pixels[UI_W*UI_H - 1] != 0x1234 && web_paint(0x1234, WEB_PAGE_H, now) == WEB_SCREEN);
     live_frame(&s, now += 10000);
     CHECK(pixels[UI_W*UI_H - 1] == 0x1234 && web_paint(0x1234, WEB_PAGE_H, now) == WEB_PAGE);
+    // A page that moves without a key is there at once. After one it goes there, a picture each 32 ms, without the
+    // host. Something else on the screen, or the dark, puts it where it belongs.
+    CHECK(web_scroll(0, now) == WEB_PAGE && web_scroll(30, now) == WEB_PAGE && web_wake(now + 9999) == now + 9999);
+    for (int end = 0; end < 3; ++end) {
+        int top = 30 + end * 100, pictures = 0;
+        CHECK(!KEY(HS_DOWN) && *web_got() == HS_DOWN && web_say("s0 100 0 0", now) == WEB_SAME);
+        CHECK(web_scroll(top + 100, now += 90) == WEB_SAME && web_wake(now + 9999) == now);
+        for (int at = 0; web_wake(now + 9999) < now + 9999 && !(end && pictures == 3); now += 32, ++pictures) {
+            CHECK(web_app_glide(true, now) && !web_app_glide(true, now) && web_app_blit(pixels));
+            int is = at;
+            while (is <= 100 && pixels[UI_TOP*UI_W + 9] != web_dot(9, top + is)) ++is;
+            CHECK(is <= 100 && pixels[UI_W*UI_H - 1] == web_dot(WEB_WIDTH - 1, top + is + WEB_PAGE_H - 1) && (is > at || at > 90));
+            at = is;
+        }
+        CHECK(end ? pictures == 3 : pictures > 5 && pictures < 12);
+        if (end == 1) CHECK(KEY(HS_RIGHT_SOFT) && !web_app_glide(true, now) && KEY(HS_BACK));
+        if (end == 2) CHECK(!web_app_glide(false, now));
+        CHECK(web_wake(now + 9999) == now + 9999 && web_app_blit(pixels) && pixels[UI_TOP*UI_W + 9] == web_dot(9, top + 100));
+    }
+    CHECK(web_paint(0x1234, WEB_PAGE_H, now) == WEB_PAGE);
     // The left softkey goes to the button at the foot of the page.
     CHECK(!KEY(HS_LEFT_SOFT) && *web_got() == HS_LEFT_SOFT && s.page == APP);
     // Back shows the start screen. The page waits behind its row without a reload.
