@@ -46,7 +46,9 @@ static unsigned hash(const struct phone *s, const char *name)
         lit += abs((pixels[i] >> 5 & 63) - ground) > 12;
         hash = (hash ^ pixels[i]) * 16777619u;
     }
-    CHECK(lit > 200 && (lit < count*3/5 || media_listed() || media_view()->state == MEDIA_SHOWN));
+    int w, h;
+    bool picture = media_listed() || media_view()->state == MEDIA_SHOWN || wa_shown(&w, &h);
+    CHECK(lit > 200 && (lit < count*3/5 || picture));
     if (dump) CHECK(save_frame(name, s->closed));
     printf("LVGL %s %08x\n", name, hash);
     return hash;
@@ -1021,6 +1023,7 @@ void os_test(bool frames)
     calls_test();
     messages_test();
     hue_test();
+    whatsapp_test();
     if (media_test) media_test();
     cellular_test();
     zone_hint_test();

@@ -97,13 +97,13 @@ static void draw_code(const struct wa_status *s)
     int w = UI_W - 2*UI_PAD;
     if (*s->code) {
         ui_qr((UI_W - SIZE)/2, UI_TOP + 1, SIZE, s->code);
-        ui_para(UI_PAD, UI_TOP + SIZE + 3, w, UI_CENTRE, UI_SMALL, UI_INK, T("On your other phone: Settings, Linked devices"));
+        ui_para(UI_PAD, UI_TOP + SIZE + 3, w, UI_CENTRE, UI_SMALL, UI_INK, T("On your other phone: WhatsApp, Linked devices"));
         ui_keys(NULL, NULL, "By number");
     } else if (*s->typed) {
         char shown[sizeof s->typed + 4];
         snprintf(shown, sizeof shown, "%.4s - %s", s->typed, strlen(s->typed) > 4 ? s->typed + 4 : "");
         int y = ui_para(UI_PAD, UI_TOP + 10, w, UI_LEFT, UI_SMALL, UI_INK,
-                        T("On your other phone: Settings, Linked devices, Link a device, Link with phone number instead. Then type this:")) + 16;
+                        T("On your other phone: WhatsApp, Linked devices, Link a device, Link with phone number instead. Then type this:")) + 16;
         ui_box(UI_PAD, y, w, ui_height(UI_BOLD) + 24, UI_ACCENT);
         y = ui_text(UI_PAD, y + 12, w, UI_CENTRE, UI_BOLD, UI_INK, shown) + 24;
         ui_para(UI_PAD, y, w, UI_LEFT, UI_SMALL, UI_MUTED, T("This page goes on by itself."));

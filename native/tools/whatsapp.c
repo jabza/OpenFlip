@@ -158,7 +158,7 @@ static enum option { REPLY, SAVE, RETRY, FORWARD, STAR, UNSTAR, EDIT, DELETE_ONE
                      OPTION_COUNT } offered[12];
 static const char *const names[OPTION_COUNT] = {
     [REPLY] = N_("Reply"), [SAVE] = N_("Save"), [RETRY] = N_("Try again"),
-    [FORWARD] = N_("Forward"), [STAR] = N_("Keep with a star"), [UNSTAR] = N_("Take the star off"), [EDIT] = N_("Edit"),
+    [FORWARD] = N_("Forward|message"), [STAR] = N_("Keep with a star"), [UNSTAR] = N_("Take the star off"), [EDIT] = N_("Edit"),
     [DELETE_ONE] = N_("Delete here"), [DELETE_ALL_SIDES] = N_("Delete for everyone"), [CALL] = N_("Call"),
     [SEND_PHOTO] = N_("Send a photo"), [SEND_PLACE] = N_("Send where I am"), [SEND_PERSON] = N_("Send a contact"),
     [DETAILS] = N_("Details"), [MUTE] = N_("Mute"), [UNMUTE] = N_("Unmute"), [PIN] = N_("Pin to the top"), [UNPIN] = N_("Unpin"),
@@ -485,7 +485,7 @@ static void do_deed(int64_t now)
     double latitude, longitude;
     if (!chat_chosen(&about)) {
         if (can_write()) start_writing(0, false, false);
-        else say("Only admins can write here.", now);
+        else say("You can't write here", now);
         return;
     }
     switch (deed(&about)) {
@@ -898,7 +898,7 @@ static void draw_write(int64_t now)
         if (editing) ui_text(UI_PAD, y - small - 4, UI_W - 2*UI_PAD, UI_LEFT, UI_SMALL, UI_ACCENT, T("Change your message"));
     }
     ui_editor_draw(&shown, y, h);
-    if (sends_photo && !*text) ui_text(20, y + 5, ROOM - 20, UI_LEFT, UI_BODY, UI_MUTED, T("A few words"));
+    if (sends_photo && !*text && editor.pending == HS_NONE) ui_text(20, y + 5, ROOM - 20, UI_LEFT, UI_BODY, UI_MUTED, T("A few words"));
     if (!symbols) ui_editor_hint(&editor, y + h + 4);
     ui_keys(NULL, symbols ? "Insert" : sends_photo ? wa_picked() == WA_PICKED ? "Send" : NULL : blank() ? NULL : editing ? "Save" : "Send", symbols ? NULL : UI_ERASE);
 }

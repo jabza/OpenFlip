@@ -284,6 +284,12 @@ static int lay_body(const struct wa_message *m, int x, int y)
 
 static int field_height(void) { return writing ? -GAP : ui_height(UI_BODY) + 12; }
 
+static bool locked(void)
+{
+    struct wa_chat c;
+    return wa_chat(chat, &c) && c.closed;
+}
+
 static void paint_field(int y)
 {
     static char draft[WA_TEXT];
@@ -291,11 +297,13 @@ static void paint_field(int y)
     if (writing || y + h > page_end || y < UI_TOP) return;
     wa_draft(chat, draft);
     readable(draft);
+    bool shut = locked();
+    if (shut) *draft = 0;
     for (char *s = draft; *s; ++s) if (*s == '\n') *s = ' ';
     bool on = !back;
     if (on) ui_select(8, y, UI_W - 16, h);
     else ui_box(8, y, UI_W - 16, h, UI_LINE);
-    ui_text(18, y + 6, UI_W - 36, UI_LEFT, UI_BODY, on ? UI_ON_SELECT : *draft ? UI_INK : UI_MUTED, *draft ? draft : T("Message"));
+    ui_text(18, y + 6, UI_W - 36, UI_LEFT, UI_BODY, on ? UI_ON_SELECT : *draft ? UI_INK : UI_MUTED, *draft ? draft : shut ? T("You can't write here") : T("Message"));
 }
 
 // Where the row ends. While measuring, x and y are 0.
@@ -353,7 +361,7 @@ static int lay(int i, int x, int y, int64_t today)
         else snprintf(line, sizeof line, "%s", m->reactions);
     }
     size_t n = strlen(line);
-    if (m->edited) n += (size_t)snprintf(line + n, sizeof line - n, "%s%s", n ? "  " : "", T("Edited"));
+    if (m->edited && m->type != WA_DELETED) n += (size_t)snprintf(line + n, sizeof line - n, "%s%s", n ? "  " : "", T("Edited"));
     if (how) snprintf(line + n, sizeof line - n, "%s%s", n ? "  " : "", how);
     if (*line || m->starred) {
         int w = ui_width(UI_SMALL, line), all = w + (m->starred ? SIGN : 0), at = mine(m) && painting ? RIGHT - all : x;

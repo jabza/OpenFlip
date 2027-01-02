@@ -155,8 +155,8 @@ static void choice_row(int i, struct ui_row *out, void *ctx)
     switch (i) {
     case STAY: out->text = T("Look for messages"); out->detail = T(stays[wa_choice(WA_STAY)]); break;
     case LOAD: out->text = T("Load pictures"); out->detail = T(loads[wa_choice(WA_LOAD)]); break;
-    case RECEIPTS: out->text = T("Show what I read"); out->detail = T("To the people who wrote it"); out->mark = wa_choice(WA_RECEIPTS) ? UI_ON : UI_OFF; break;
-    case GROUPS: out->text = T("Sound for groups"); out->detail = T("People always make one"); out->mark = wa_choice(WA_GROUPS) ? UI_ON : UI_OFF; break;
+    case RECEIPTS: out->text = T("Show what I read"); out->detail = T("To the senders"); out->mark = wa_choice(WA_RECEIPTS) ? UI_ON : UI_OFF; break;
+    case GROUPS: out->text = T("Sound for groups"); out->detail = T("Always for people"); out->mark = wa_choice(WA_GROUPS) ? UI_ON : UI_OFF; break;
     case STORAGE:
         snprintf(size, sizeof size, "%.1f MB", (double)s->size/1e6);
         out->text = T("Pictures and sounds");

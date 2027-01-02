@@ -91,7 +91,7 @@ static void chat_said(const struct phone *s, const struct wa_event *e, int64_t n
         COPY(n.text, line);
         if (!s->call) alert_play(ALERT_MESSAGE);
     } else if (e->kind == WA_RINGS) {
-        COPY(n.text, T("Calls you on WhatsApp"));
+        COPY(n.text, T("Calls you"));
         if (!s->call) alert_play(ALERT_MESSAGE);
     } else if (e->kind == WA_MISSED) COPY(n.text, T("Missed call"));
     else {
