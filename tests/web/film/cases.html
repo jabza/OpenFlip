@@ -20,6 +20,12 @@ const pages = {
   gone: V('width=100%') + P + B('Away', 'v.remove()'),
   mse: '<div style="position:relative;width:240px;height:135px;background:#000"><div style="position:absolute;inset:0"><video id=v style="width:240px;height:135px;position:absolute" playsinline></video></div>' +
     '<div style="position:absolute;inset:0;background:linear-gradient(transparent,rgba(0,0,0,.6))"></div><div style="position:absolute;bottom:6px;left:8px;color:#fff">0:03 / 0:10</div></div>' + B('Play', 'feed()') + '<p id=q></p>' + tall,
+  // YouTube's player with its own subtitles, whose size it works out for a finger's distance.
+  caption: '<style>.html5-video-player{position:relative;width:240px;height:135px;background:#000;overflow:hidden}.html5-video-player:fullscreen{width:100%;height:100%}video{position:absolute}.ytp-caption-window-container{position:absolute;inset:0;pointer-events:none}.caption-window{position:absolute;line-height:normal;z-index:40;cursor:move}</style>' +
+    '<div class=html5-video-player><div class=html5-video-container>' + V('style="width:240px;height:135px"') + '</div><div class=ytp-caption-window-container>' +
+    '<div class="caption-window ytp-caption-window-bottom" style="background-color:rgba(8,8,8,.25);text-align:center;left:50%;width:132px;margin-left:-66px;bottom:2%"><span class=captions-text style="overflow-wrap:normal;display:block">' +
+    ['You&#39;re lucky your blood&#39;s', 'still flowing, little one.'].map(t => '<span class=caption-visual-line style="display:block"><span class=ytp-caption-segment style="display:inline-block;white-space:pre-wrap;background:rgba(8,8,8,.75);font-size:8px;color:#fff;fill:#fff;font-family:sans-serif">' + t + '</span></span>').join('') +
+    '</span></div></div></div>' + P + tall,
   // A player's own things over its film: shades, round buttons, a name in black and white, and a black menu.
   over: '<style>#r{position:relative;width:240px;height:135px;border-radius:12px;overflow:hidden}#r>*{position:absolute}#r i{width:32px;height:32px;border-radius:16px;background:rgba(0,0,0,.5);top:50px;color:#fff;text-align:center;line-height:32px;font-style:normal}</style>' +
     '<div id=r>' + V('style="width:240px;height:135px"') + '<div style="inset:0;background:linear-gradient(rgba(0,0,0,.7),transparent 40%,transparent 60%,rgba(0,0,0,.7))"></div><i style="left:54px">&lt;&lt;</i><i style="left:104px">| |</i><i style="left:154px">&gt;&gt;</i>' +
@@ -38,7 +44,7 @@ let turn = 0;
 async function feed() {
   const m = new MediaSource(); v.src = URL.createObjectURL(m); v.play();
   await new Promise(r => m.addEventListener('sourceopen', r, { once: true }));
-  const b = m.addSourceBuffer('video/mp4; codecs="avc1.42c00d,mp4a.40.2"'), d = await (await fetch('frag.mp4')).arrayBuffer();
+  const b = m.addSourceBuffer('video/mp4; codecs="avc1.4d4015,mp4a.40.2"'), d = await (await fetch('frag.mp4')).arrayBuffer();
   for (let i = 0; i < d.byteLength; i += 65536) { b.appendBuffer(d.slice(i, i + 65536)); await new Promise(r => b.addEventListener('updateend', r, { once: true })); }
   m.endOfStream();
   setInterval(() => { const s = performance.now(); while (performance.now() - s < 1500); q.textContent = 'Turn ' + ++turn + ' at ' + v.currentTime.toFixed(1) + ' s, ' + v.videoWidth + ' by ' + v.videoHeight; }, 1520);

@@ -1243,7 +1243,14 @@ static void film_follow(WebKitWebView *view)
         "video[openflip-full]{position:fixed!important;inset:0!important;width:100%!important;height:100%!important;min-width:0!important;"
         "min-height:0!important;max-width:none!important;max-height:none!important;margin:0!important;border:0!important;"
         "padding:0!important;background:#000!important;transform:none!important;object-fit:contain!important}"
-        "video[openflip-full]::cue{font-size:7vmin!important}",
+        "video[openflip-full]::cue{font-size:7vmin!important}"
+        // YouTube's own subtitles would be 5 dots high here. Larger ones need other lines than it made.
+        ".caption-window.ytp-caption-window-bottom,.caption-window.ytp-caption-window-rollup"
+        "{left:2%!important;width:96%!important;height:auto!important;margin-left:0!important;text-align:center!important}"
+        ".caption-window .caption-visual-line,.caption-window .ytp-caption-segment{display:inline!important;white-space:normal!important}"
+        ".caption-window .caption-visual-line::after{content:' '}"
+        ".caption-window .ytp-caption-segment{font-size:13px!important}"
+        "[openflip-full] .caption-window .ytp-caption-segment{font-size:7vmin!important}",
         WEBKIT_USER_CONTENT_INJECT_ALL_FRAMES, WEBKIT_USER_STYLE_LEVEL_USER, NULL, NULL);
     WebKitUserScript *script = webkit_user_script_new_for_world(web_film_script, WEBKIT_USER_CONTENT_INJECT_ALL_FRAMES,
         WEBKIT_USER_SCRIPT_INJECT_AT_DOCUMENT_START, WORLD, NULL, NULL);

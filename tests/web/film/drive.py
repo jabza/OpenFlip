@@ -11,7 +11,7 @@ command as in link.h, and null ends it. Needs what web-pc.py needs, film.test in
 the certificate among the trusted ones. WebKit's sandbox doesn't start in a chroot, so give a Debian in a folder a
 root of its own (pivot_root). FILM=off shows films as WebKit does it alone. cases.html?case= has plain, cover, fill,
 letter, controls, poster, frame, shadow, two, gone, black, over, which has buttons and shades over the film, words with
-subtitles, player, which has a line of its own over the film, and mse, which feeds it in pieces as YouTube does. The
+subtitles, player, which has a line of its own over the film, caption, with subtitles as YouTube's, and mse, which feeds it in pieces as YouTube does. jump.html also jumps. The
 commands dfilm, dsubtitles and dwindow make the film full screen, turn subtitles on or off, and leave again.
 
 To watch it, make a pipe, run this beside it and pass the pipe as VIEW:
