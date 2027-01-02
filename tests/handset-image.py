@@ -193,6 +193,11 @@ def ram(handset, scratch):
     phone.devices, phone.more, phone.limit = SCREEN, 'video=Virtual-1:240x320 openflip.modem=0 openflip.limit=240', 600
     answers, said = {}, scratch / 'report.txt'
 
+    # The phone's own check of its parts. Here it mostly finds that there are none.
+    asks = SENDER['Report'].follow.__globals__
+    asks['FIRST'] += '(sh /usr/libexec/openflip/phone-check.sh quick > /dev/null 2>&1 &)',
+    asks['LAST'] += 'cat /run/phone-check.txt',
+
     def chat(port):
         answers.update(SENDER['Report'](port, said, lambda line: None).follow(end=240))
 
@@ -201,8 +206,11 @@ def ram(handset, scratch):
     for line, answer in answers.items():
         print(f'--- {line}\n{(answer or "NO ANSWER").strip()}')
     check(not problem and seen.get('slot') == 'ram', (problem, seen['text'][-3000:]))
-    check(len(answers) == len({*SENDER['FIRST'], *SENDER['LAST']}) and None not in answers.values(), 'a question has no answer')
-    check(answers[SENDER['STATE'][3]].split()[-4:] == ['active'] * 4, answers[SENDER['STATE'][3]])
+    check(len(answers) == len({*asks['FIRST'], *asks['LAST']}) and None not in answers.values(), 'a question has no answer')
+    # It let each of the three programs crash once, and an update isn't kept after that.
+    check(answers[SENDER['STATE'][3]].split()[-4:] == ['inactive', *['active'] * 3], answers[SENDER['STATE'][3]])
+    parts = answers[asks['LAST'][-1]]
+    check('PASS health' in parts and re.search(r'PHONE_CHECK_DONE \d+ passed, 0 failed', parts), parts)
     check(re.search(r'OPENFLIP_GUARD time 24\d s', seen['text']) and seen.get('restart'), seen['text'][-3000:])
     changed = sorted(at for at, _ in before.items() ^ phone.digest().items())
     check(not changed, f'the disk was changed at {changed[:8]}')
