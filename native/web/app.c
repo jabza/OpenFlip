@@ -24,8 +24,8 @@ enum {
     LAST_SPOTS = 2, LAST_WORDS = 4, FIELD_H = 38
 };
 enum over { NOTHING, ENTRY, MENU, QUESTION, PROBLEM, KEYS, CLEAR };
-enum command { M_CHANGE, M_FORGET, M_SEARCH, M_FRONT, M_BOOKMARK, M_RELOAD, M_FORWARD, M_SITE, M_ZOOM, M_ADS, M_FULL,
-               M_KEYS, M_CLEAR, M_CLOSE, M_COUNT };
+enum command { M_FILM, M_SUBTITLES, M_CHANGE, M_FORGET, M_SEARCH, M_FRONT, M_BOOKMARK, M_RELOAD, M_FORWARD, M_SITE, M_ZOOM, M_ADS,
+               M_FULL, M_KEYS, M_CLEAR, M_CLOSE, M_COUNT };
 struct bookmark { char url[512], title[64]; };
 struct zoom { char id[24]; int percent; };
 
@@ -36,6 +36,7 @@ static bool glance;             // the start screen was opened from the page, an
 static bool on_page, painted, loading, ready, asked, full, playing, can_back, can_forward;
 static bool map;                        // the page is one, so the bar belongs to it
 static int blocking = -1;               // ads on this page's site, -1 if the host can't
+static int film;                        // on the page: see message v in link.h
 static enum over over;
 static int progress, drawn_progress, selected, opened;
 static char url[WEB_URL_MAX], title[TITLE_MAX];
@@ -190,10 +191,11 @@ static void field_close(void)
 
 static bool bar(void) { return tool && tool->bar; }
 
-static void size_page(bool whole)
+enum { PART, WHOLE, TURNED };
+static void size_page(int whole)
 {
     full = whole;
-    send_text('v', whole ? "240x320" : bar() ? WEB_SHORT_SIZE : WEB_PAGE_SIZE);
+    send_text('v', whole == TURNED ? WEB_TURNED_SIZE : whole ? "240x320" : bar() ? WEB_SHORT_SIZE : WEB_PAGE_SIZE);
 }
 
 static int page_height(void) { return full ? WEB_HEIGHT : bar() ? WEB_SHORT_H : WEB_PAGE_H; }
@@ -201,7 +203,7 @@ static int page_height(void) { return full ? WEB_HEIGHT : bar() ? WEB_SHORT_H : 
 static void page_ask(void)
 {
     if (!ready || !on_page || asked) return;
-    size_page(false);
+    size_page(PART);
     send_number('z', zoom());
     asked = send_text('o', url);
 }
@@ -213,6 +215,7 @@ static void page_open(const char *address)
     glance = false;
     on_page = loading = true;
     painted = asked = full = can_back = can_forward = false;
+    film = 0;
     grip.stuck = false;
     grip.back_at = 0;
     map = bar();
@@ -234,6 +237,7 @@ static void page_drop(void)
     grip.stuck = false;
     grip.back_at = 0;
     on_page = painted = loading = asked = full = playing = can_back = can_forward = glance = false;
+    film = 0;
     *url = 0;
     opened = -1;
     field_close();
@@ -292,7 +296,7 @@ static bool page_back(int64_t now)
     }
     if (full) {
         send_text('d', "window");
-        size_page(false);
+        size_page(PART);
     } else if (can_back) {
         field_close();
         if (!grip.back_at) grip.back_at = now;
@@ -642,6 +646,8 @@ static void menu_build(void)
     int n = 0;
     bool behind = direct() && painted;  // the map, behind its start screen
     if (on_page) {
+        if (film && !full) commands[n++] = M_FILM;
+        if (film > 1) commands[n++] = M_SUBTITLES;
         if (!tool) commands[n++] = M_SEARCH;
         commands[n++] = M_FRONT;
         if (!tool && painted) commands[n++] = M_BOOKMARK;
@@ -659,7 +665,7 @@ static void menu_build(void)
     }
     commands[n++] = M_ZOOM;
     if (on_page && blocking >= 0) commands[n++] = M_ADS;
-    if (on_page || behind) commands[n++] = M_FULL;
+    if (on_page ? !film && !full : behind) commands[n++] = M_FULL;
     commands[n++] = M_KEYS;
     if (!on_page) commands[n++] = M_CLEAR;
     if (on_page || behind) commands[n++] = M_CLOSE;
@@ -683,7 +689,8 @@ static void menu_row(int i, struct ui_row *out, void *ctx)
         snprintf(percent, sizeof percent, "- %d%% +", zoom());
         out->text = T("Page size"); out->tag = percent;
         break;
-    case M_FULL: out->text = T("Full screen"); break;
+    case M_FILM: case M_FULL: out->text = T("Full screen"); break;
+    case M_SUBTITLES: out->text = T("Subtitles"); out->mark = film > 2 ? UI_ON : UI_OFF; break;
     case M_ADS: out->text = T("Block ads"); out->mark = blocking ? UI_ON : UI_OFF; break;
     case M_KEYS: out->text = T("Keys"); break;
     case M_CLEAR: out->text = tool ? T("Sign out and clear") : T("Clear browsing data"); break;
@@ -726,7 +733,9 @@ static bool menu_key(enum handset_key key, bool *leave)
     case M_FORWARD: send_text('d', "forward"); break;
     case M_SITE: opened = -1; page_open(tool->url); break;
     case M_ZOOM: over = MENU; return zoom_step(1);
-    case M_FULL: on_page = true; size_page(true); break;
+    case M_FULL: on_page = true; size_page(WHOLE); break;
+    case M_FILM: send_text('d', "film"); break;          // and message f follows
+    case M_SUBTITLES: send_text('d', "subtitles"); break;
     case M_ADS: send_number('j', blocking = !blocking); break;     // and the page loads again
     case M_KEYS: over = KEYS; break;
     case M_CLEAR: over = CLEAR; break;
@@ -1329,7 +1338,7 @@ bool web_app_message(const char *packet, size_t size, int64_t now)
     }
     grip.back_at = 0;
     if (!on_page && *copy == 'x') painted = loading = glance = false;   // nothing to go back to
-    if (!on_page && *copy != 'u' && *copy != 'm' && *copy != 'q') return false;
+    if (!on_page && !strchr("umqv", *copy)) return false;
     switch (*copy) {
     case 'p':
         progress = atoi(body);
@@ -1403,10 +1412,21 @@ bool web_app_message(const char *packet, size_t size, int64_t now)
         field_close();
         return true;
     case 'f':
-        if (*body == '1' && !full) size_page(true);
-        else if (*body == '0' && full) size_page(false);
+        if (*body != '0' && !full) size_page(*body == '2' ? TURNED : WHOLE);
+        else if (*body == '0' && full) size_page(PART);
         return true;
     case 'm': playing = *body == '1'; return false;
+    case 'v': {
+        // Rows come and go in an open menu. The chosen one stays chosen.
+        enum command chosen = commands[menu.selected];
+        film = atoi(body);
+        if (over != MENU) return false;
+        menu_build();
+        int i = menu.count;
+        while (--i > 0 && commands[i] != chosen) {}
+        menu.selected = i;
+        return true;
+    }
     case 'j': blocking = *body == '1'; return over == MENU;
     case 'b': map = *body == '1'; return over == NOTHING && bar() && !full;
     case 'h': grip.stuck = *body == '1'; return over == NOTHING;
@@ -1419,6 +1439,7 @@ bool web_app_lost(bool expected)
     bool was_ready = ready;
     ready = asked = playing = full = can_back = can_forward = painted = grip.stuck = false;
     blocking = -1;
+    film = 0;
     grip.back_at = 0;
     memset(page, 0, sizeof page);
     field_close();

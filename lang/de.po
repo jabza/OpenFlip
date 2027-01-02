@@ -2474,6 +2474,10 @@ msgstr "Laden anhalten"
 msgid "Storage is full"
 msgstr "Speicher voll"
 
+#: web/app.c
+msgid "Subtitles"
+msgstr "Untertitel"
+
 #: settings-ui.c
 msgid "Suggested"
 msgstr "Vorschlag"

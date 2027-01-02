@@ -2474,6 +2474,10 @@ msgstr "Arrêter"
 msgid "Storage is full"
 msgstr "Mémoire pleine"
 
+#: web/app.c
+msgid "Subtitles"
+msgstr "Sous-titres"
+
 #: settings-ui.c
 msgid "Suggested"
 msgstr "Proposée"

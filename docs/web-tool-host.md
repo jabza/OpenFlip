@@ -56,7 +56,7 @@ It replaces WebKit's own spatial navigation. That skips everything inside shadow
 | * and # | Smaller or larger, or zoom a map | Symbols, and small letters or capitals |
 | Back | The previous page. It ends a page that hangs | Delete |
 | Left softkey | The same as Back. In Maps, zoom out | Done |
-| Right softkey | In Maps, zoom in. Elsewhere the menu: reload, forward, block ads, bookmark, sign out and clear, close | Delete |
+| Right softkey | In Maps, zoom in. Elsewhere the menu: reload, forward, block ads, bookmark, sign out and clear, close. While a film is on the page, **Full screen** and **Subtitles** come first. | Delete |
 
 Typing uses the phone's own [editor](../native/ui.h). It sits in a bar under the page, and the page gets every letter as a keystroke. Passwords show as stars and stay out of the messages from the host. With word prediction on, a page gets each word once it is settled, and Up and Down choose another one meanwhile. Fields for names, addresses, numbers and passwords go without it.
 
@@ -93,6 +93,10 @@ YouTube itself played on a PC without its GPU. At full speed it reached 19.6 pic
 One film shows at a time, the one that started last. Other videos on the page stay black. In a file that isn't fed in pieces, WebKit doesn't learn the film's size, so a page that sets none gives it a wide box. Counted in an emulator, the phone's processor needs about 0.9 million instructions to scale a picture of 426 × 240 ([film-scale.c](../native/web/film-scale.c)), where GStreamer's own converter needs 5.4 million. Laying it over the page takes little beside that.
 
 On a PC with gst-libav 1.28.10, such as Debian's, a jump within a film or a link with a start time often ends in an error ("Failed to send data for decoding"). That version throws away pictures that it has yet to decode. The phone's 1.24.13 doesn't, and came through the same pictures in an emulator. Look at this again before taking a newer one.
+
+A site's own buttons on a film are made for a finger and hide while it runs. So **Full screen** and **Subtitles** are in the page's menu. In full screen OK stops the film or lets it go on, Left and Right jump 10 seconds, and the time shows at the top for a moment. Back leaves. A film that is wider than tall lies across the screen, 320 × 180 instead of 240 × 135, and the phone is turned with its keys to the right. The page is then 320 × 240, and the host turns the finished picture. The film gets the whole screen together with what the site lays over it, such as its own subtitles. The browser shows the subtitles that come with the film, if it has any, in the phone's language first. Full screen and its keys work with a film in a frame of another site too. Subtitles are 17 dots high there, and 13 on the page.
+
+On a PC, full screen, the subtitles and the menu work with a large video site, with 20 pictures a second. A jump ended the film there with an error: GStreamer's wrapper of FFmpeg throws away pictures that it still decodes. Our WebKit mends that from `df83bb77` on. The phone's own decoder has another wrapper, without this fault. None of this has been tried on the phone.
 
 The host uses all this only if it finds the plugin `libgstopenflipfilm.so`. [web-pc.py](../scripts/web-pc.py) builds it for the PC, and [web-layer.sh](../scripts/web-layer.sh) for a phone image with `WPE_PLAYBACK=1`. No phone image with it has been made yet.
 
