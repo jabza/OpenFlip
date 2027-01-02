@@ -10,7 +10,7 @@ tried it on the phone. Change a row only with the date and commit of the test.
 | --- | --- | --- | --- |
 | Starts, all services run | | Phone ¹, in 10 seconds | [Image](image.md) |
 | Main screen, keypad, lid | Phone | Phone ¹, moving pictures in one piece at 30 a second ⁴. The side button, End and the envelope do what they should ³ | |
-| Cover screen | Phone | Phone ² | [Cover driver](cover-driver.md) |
+| Cover screen | Phone | Phone ². Its light flashed before the picture ⁴. Mended since, not tried yet | [Cover driver](cover-driver.md) |
 | USB cable, serial port | Phone | Phone ¹ ². It stopped after some minutes in ¹ | [RAM boot](ram-boot.md) |
 | eMMC, partitions | Phone, read-only | Phone ¹, read-only | [Start](boot.md) |
 | Battery temperature, and charging by it | | Computer | [Heat](power.md#heat) |
@@ -20,7 +20,7 @@ tried it on the phone. Change a row only with the date and commit of the test.
 | Camera | Phone | Phone ²: 15.7 pictures a second, and ⁴ without the cut that the picture had before | [Speed](speed.md) |
 | QR codes | Phone | Computer | [QR reader](../native/qr/README.md) |
 | Key lights, brightness | | Phone ¹. Off together with the screen ² | [Device service](device-service.md) |
-| Torch, vibrator | | Phone: torch ³ by the side button, vibrator ⁴ | [Device service](device-service.md) |
+| Torch, vibrator | | Phone: torch ³ by the side button, also with the phone closed ⁴. Vibrator ⁴ | [Device service](device-service.md) |
 | Sleep, wake by lid, key, alarm, call | | Computer | [Battery life](power.md) |
 | Loudspeaker, earpiece, headphones, microphone | | Computer | [Sound](handset-audio.md) |
 | Modem, calls, texts, mobile data | | Computer | [Radio](radio-bringup.md) |
@@ -80,7 +80,7 @@ two minutes after the transfer. Step 2 can follow in the same ten minutes.
 | Look at the keys while the screen is lit, best in the dark | The key light is on |
 | Touch nothing for 30 seconds on the home screen | Screen, its light and the key light go off. A key brings all of it back |
 | Press each key once in **Tools > Key test**, or watch the shell react | None is missed or wrong |
-| Close the phone, press a volume key, open it | The cover shows the time, goes dark, and the main screen comes back |
+| Close the phone, press a volume key, open it | The cover shows the time, goes dark, and the main screen comes back. The cover's light comes on once, together with the time |
 | `openflip-device set torch on`, then `off` | The light at the camera |
 | `openflip-device vibrate 300` | One short buzz |
 | `openflip-device set brightness 3`, then `12` | Darker, then brighter |

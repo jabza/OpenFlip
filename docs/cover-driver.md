@@ -87,6 +87,12 @@ glass with a complete black frame before switching. On return, the
 next active DRM update repaints all 320 rows before relighting. Deferred
 main damage is ignored while the cover owns the panel.
 
+The cover needs the main panel awake, and both have one light. So the main panel
+gets none while `/dev/openflip-cover` is open. The shell opens it before it wakes
+that panel and closes it after the panel is off again. Otherwise the cover glows
+for a moment before its picture and after it, as it did on the phone until
+2 January 2027.
+
 The gate requires the Beatles root and GC9305 panel as first compatibles,
 the exact SPI node, 25 MHz, CS0, the 240 × 320 RGB565 layout, existing
 reset and D/C pins and the 14-step backlight. Two additional properties

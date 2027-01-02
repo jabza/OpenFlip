@@ -335,16 +335,14 @@ static int beats_wake(struct beatles_cover *c)
 		return -EACCES;
 
 	/* Normally-white inner glass must keep scanning black while both
-	 * panels share the same backlight. All these SPI writes are synchronous. */
+	 * panels share the same backlight. All these SPI writes are synchronous.
+	 * It has many refreshes to turn black before there is light again. */
 	c->route = DARK;
 	if (backlight_disable(p->backlight) || beats_line(c->mux, 0) ||
 	    beats_line(c->reset, 0))
 		return -EIO;
 	memset(p->tx_buf, 0, MAIN_BYTES);
-	if (beats_send(c, false))
-		return -EIO;
-	msleep(100);
-	if (!beats_closed(c) || beats_line(c->mux, 1))
+	if (beats_send(c, false) || !beats_closed(c) || beats_line(c->mux, 1))
 		return -EIO;
 	c->route = OUTER;
 	usleep_range(1000, 1500);
@@ -511,7 +509,9 @@ static const struct file_operations beats_fops = {
 };
 
 /* Discard queued damage while the mux is borrowed. The first real main
- * commit afterwards must refresh every row before the shared light comes on. */
+ * commit afterwards must refresh every row before the shared light comes on.
+ * It stays off while a program holds the cover: that one wakes the main panel
+ * only for its own, and the glow would show there before the picture. */
 static void beats_restore(struct beatles_cover *c, struct drm_plane_state *state)
 {
 	struct drm_shadow_plane_state *shadow = to_drm_shadow_plane_state(state);
@@ -522,11 +522,11 @@ static void beats_restore(struct beatles_cover *c, struct drm_plane_state *state
 		return;
 	if (mipi_dbi_buf_copy(p->tx_buf, &shadow->data[0], state->fb, &full,
 			      p->dbi.swap_bytes, &shadow->fmtcnv_state) ||
-	    beats_send(c, false) || backlight_enable(p->backlight)) {
+	    beats_send(c, false) || (!c->opened && backlight_enable(p->backlight))) {
 		backlight_disable(p->backlight);
 		return;
 	}
-	c->repaint = false;
+	c->repaint = c->opened;
 }
 
 /* What mipi_dbi_pipe_update() does, but always from a copy. That one sent a full

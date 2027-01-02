@@ -342,9 +342,9 @@ int main(void)
 
 	/* Re-open during init, during light delay, and while already lit. */
 	c.route = INNER;
-	drop_at = 100;
-	assert(beats_wake(&c) == -EIO && !mux.level && !light);
-	assert(!beats_park(&c));
+	drop_at = 10;
+	assert(beats_wake(&c) == -EIO && mux.level && !light);
+	assert(!beats_park(&c) && !mux.level);
 	c.route = INNER;
 	lid.level = 1;
 	drop_at = 0;

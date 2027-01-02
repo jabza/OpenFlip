@@ -45,6 +45,15 @@ static void swab16_array(u16 *data, size_t count)
 #include "lease.inc"
 #pragma GCC diagnostic pop
 
+struct drm_rect { int x1, y1, x2, y2; };
+struct drm_framebuffer { unsigned width, height; };
+struct drm_plane_state { struct drm_framebuffer *fb; };
+struct drm_shadow_plane_state { struct drm_plane_state base; int data[1], fmtcnv_state; };
+#define to_drm_shadow_plane_state(s) ((struct drm_shadow_plane_state *)(s))
+#define mipi_dbi_buf_copy(dst, src, fb, clip, swap, state) \
+    ((void)(src), (void)(clip), (void)(swap), (void)(state), memset(dst, 0, (fb)->width * (fb)->height * 2), 0)
+#include "paint.inc"
+
 static struct file stream;
 static struct beatles_cover driver;
 static unsigned opens, closes, queries, sleeps, writes;
@@ -202,5 +211,25 @@ int main(void)
     beats_expire(&driver.expiry.work);
     assert(cover_draw(pixels) < 0);
     assert(!refs && !light && !mux.level && closes == opens - 1);
+
+    /* The main panel wakes up for the cover: no light until the cover has its
+     * picture, and again none when it ends. For itself it lights at once. */
+    struct drm_framebuffer screen_fb = { 240, 320 };
+    struct drm_shadow_plane_state black = { .base.fb = &screen_fb };
+    hall.owner = &keys;
+    hall.lid = &lid;
+    hall.slide = &slide;
+    slide.level = 1;
+    panel.dbi.swap_bytes = false;
+    driver.repaint = true;
+    assert(!cover_open());
+    beats_restore(&driver, &black.base);
+    assert(!light && driver.repaint);
+    assert(!cover_draw(pixels) && light && mux.level);
+    assert(!cover_draw(NULL) && !light && refs);
+    cover_close();
+    assert(!light && !refs && driver.route == INNER && driver.repaint);
+    beats_restore(&driver, &black.base);
+    assert(light && !driver.repaint);
     return 0;
 }
