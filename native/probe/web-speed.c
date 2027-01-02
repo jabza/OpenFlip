@@ -4,6 +4,10 @@
  *
  *   openflip-web-speed                    both, a minute and a half each
  *   openflip-web-speed processor | gpu    only one
+ *   openflip-web-speed start              how long until a small page is there, and what
+ *                                         each process did until then: first with nothing
+ *                                         of it in memory, then again. By the GPU if the
+ *                                         phone has it
  *   openflip-web-speed look PAGE FOLDER [WAY...]
  *                                         what the GPU draws of a page (a file without
  *                                         others) that the processor draws otherwise,
@@ -35,7 +39,9 @@ static const char page[] =
 #define GROUP "/sys/fs/cgroup/openflip-web-speed/"
 #endif
 #define PLACE "/run/openflip-web-speed"
+#ifndef NODE
 #define NODE "/dev/dri/renderD128"
+#endif
 enum { STEPS = 40, HELD_MS = 6000, QUIET_MS = 300, LOST_MS = 5000, START_MS = 90000 };
 
 static uint16_t picture[WEB_PIXELS];
@@ -207,6 +213,49 @@ static bool measure(bool gpu)
     return close_browser(child) && good;
 }
 
+/* What each of the browser's processes has done since `start`, as /proc tells it. */
+static void processes(double start)
+{
+    FILE *list = fopen(GROUP "cgroup.procs", "re");
+    printf("  %-18s %7s %6s %7s %10s %8s\n", "", "began", "user", "kernel", "from disk", "memory");
+    for (int pid; list && fscanf(list, "%d", &pid) == 1;) {
+        char path[64], text[1024], name[256] = "";
+        unsigned long faults = 0, user = 0, kernel = 0, pages = 0;
+        unsigned long long began = 0;
+        snprintf(path, sizeof path, "/proc/%d/cmdline", pid);
+        int fd = open(path, O_RDONLY | O_CLOEXEC);
+        if (fd < 0) continue;
+        ssize_t n = read(fd, name, sizeof name - 1);
+        close(fd);
+        snprintf(path, sizeof path, "/proc/%d/stat", pid);
+        fd = open(path, O_RDONLY | O_CLOEXEC);
+        if (fd < 0) continue;
+        n = read(fd, text, sizeof text - 1);
+        close(fd);
+        if (n <= 0) continue;
+        text[n] = 0;
+        char *rest = strrchr(text, ')'), *base = strrchr(name, '/');
+        if (!rest || sscanf(rest + 2, "%*c %*d %*d %*d %*d %*d %*u %*u %*u %lu %*u %lu %lu %*d %*d %*d %*d %*d %*d %llu %*u %lu",
+                            &faults, &user, &kernel, &began, &pages) != 5) continue;
+        printf("  %-18.18s %4.0f ms %6lu %7lu %6lu times %4lu MiB\n", base ? base + 1 : name, (double)began * 10 - start, user * 10, kernel * 10, faults, pages >> 8);
+    }
+    if (list) fclose(list);
+}
+
+static bool begin(bool gpu, const char *name)
+{
+    struct timespec t;
+    clock_gettime(CLOCK_BOOTTIME, &t); /* a process's start is counted in this one */
+    double boot = (double)t.tv_sec * 1e3 + (double)t.tv_nsec / 1e6, start = now(), disk = number("/proc/vmstat", "pgpgin ");
+    pid_t child = open_browser(gpu);
+    bool good = next(START_MS);
+    double took = now() - start;
+    printf("%s, drawn by the %s: the first picture after %.0f ms, %.1f MiB read\n", name, gpu ? "GPU" : "processor", took,
+           (number("/proc/vmstat", "pgpgin ") - disk) / 1024);
+    if (good) processes(boot);
+    return close_browser(child) && good;
+}
+
 /* Each way around a part of the driver, with the processor first. */
 static const struct { const char *name, *set, *to; } ways[] = {
     { "processor", NULL, NULL }, { "gpu", NULL, NULL },
@@ -267,14 +316,15 @@ static char *whole(const char *path)
 
 int main(int argc, char **argv)
 {
-    bool gpu = argc < 2 || !strcmp(argv[1], "gpu"), own = argc < 2 || !strcmp(argv[1], "processor"), looks = argc >= 4 && !strcmp(argv[1], "look");
+    bool gpu = argc < 2 || !strcmp(argv[1], "gpu"), own = argc < 2 || !strcmp(argv[1], "processor"), looks = argc >= 4 && !strcmp(argv[1], "look"),
+         starts = argc == 2 && !strcmp(argv[1], "start");
     setvbuf(stdout, NULL, _IOLBF, 0);
     signal(SIGPIPE, SIG_IGN);
-    if (!looks && (argc > 2 || (!gpu && !own))) {
-        fprintf(stderr, "Usage: openflip-web-speed [processor | gpu | look PAGE FOLDER [WAY...]]\n");
+    if (!looks && !starts && (argc > 2 || (!gpu && !own))) {
+        fprintf(stderr, "Usage: openflip-web-speed [processor | gpu | start | look PAGE FOLDER [WAY...]]\n");
         return 2;
     }
-    const char *shown = looks ? whole(argv[2]) : page;
+    const char *shown = looks ? whole(argv[2]) : starts ? "<!DOCTYPE html><title>Small</title><p>A small page" : page;
     if (!shown) { fprintf(stderr, "openflip-web-speed: can't read %s\n", argv[2]); return 1; }
     int user = id("/etc/passwd", "ofweb", 2);
     mkdir(PLACE, 0700);
@@ -282,9 +332,15 @@ int main(int argc, char **argv)
         fprintf(stderr, "openflip-web-speed: run it as root on a phone with the browser\n");
         return 1;
     }
-    if ((gpu || looks) && access(NODE, F_OK) && system("modprobe msm && udevadm settle -t 3"))
+    if ((gpu || looks || starts) && access(NODE, F_OK) && system("modprobe msm && udevadm settle -t 3"))
         fprintf(stderr, "openflip-web-speed: this kernel has no driver for the GPU\n");
     bool node = !access(NODE, F_OK), good = looks ? look(argv[3], argv + 4) : !own || measure(false);
+    if (starts) {
+        sync();
+        put("/proc/sys/vm/drop_caches", "3");
+        good = begin(node, "Nothing in memory");
+        good &= begin(node, "Again");
+    }
     if (gpu) good &= node && measure(true);
     puts(good ? "OPENFLIP_WEB_SPEED_OK" : "OPENFLIP_WEB_SPEED_FAIL");
     return !good;

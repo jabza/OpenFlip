@@ -1792,6 +1792,10 @@ int main(int argc, char **argv)
     input_watch = g_unix_fd_add(STDIN_FILENO, G_IO_IN | DISCONNECTED, input, view);
     if (profile == &offline) webkit_web_view_load_html(view, form, NULL);
     else tell(g_strdup("r")); // The shell sends the address when there is one.
+    // Most tools open with a screen of ours, where people type or choose first. The page's
+    // process needs a second of work before it can do anything, so it does that now. It
+    // takes the first address, whatever that is, and WebKit only starts it when asked.
+    if (online()) webkit_web_view_evaluate_javascript(view, "0", -1, NULL, NULL, NULL, NULL, NULL);
     if (!stopped) g_main_loop_run(loop);
 
     g_clear_handle_id(&guard, g_source_remove);
