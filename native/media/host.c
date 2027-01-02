@@ -1,11 +1,13 @@
-// openflip-media: draws pictures and PDF pages for Gallery, PDF and whoever opens
-// an attachment. A picture from a stranger is the easiest way into a phone, so all
-// of that happens here. This program starts when a tool needs it and ends with it.
+// openflip-media: reads and draws files for Files and whoever opens an
+// attachment. A file from a stranger is the easiest way into a phone, so all of that
+// happens here. This program starts when a tool needs it and ends with it.
 // It gets open files over a socket, knows no names, and after its start the kernel
 // lets it do little more than read, calculate and answer. See docs/media.md.
 #define _GNU_SOURCE
+#include "bytes.h"
 #include "check.h"
 #include "link.h"
+#include "media.h"
 #include <errno.h>
 #include <limits.h>
 #include <linux/audit.h>
@@ -34,7 +36,8 @@ enum {
     LINE = STDIN_FILENO,          // systemd hands over the connection here
     MEMORY_MOST = 96 << 20,       // for all that MuPDF takes
     MEMORY_KEPT = 24 << 20,       // of which fonts and pictures may stay for the next page
-    FILE_MOST = 32 << 20,         // of a picture, which is read as a whole. A PDF isn't
+    FILE_MOST = 32 << 20,         // of one that is read as a whole. A PDF, a book or an archive isn't
+    PIECE = 12000,                // of a text, for one page
     SIDE_MOST = 30000,
     WEBP_MOST = 2048              // A larger one is made smaller while it's read
 };
@@ -45,10 +48,18 @@ static fz_cookie cookie;
 
 static int file = -1;
 static int64_t file_size;
-static enum { NOTHING, PICTURE, DOCUMENT } kind;
+static enum media_result state = MEDIA_BROKEN; // Of the file as a whole. OK once it's open
+static enum media_form form;
+static fz_buffer *unpacked;       // What it became, if it isn't read as it is
 static fz_image *picture;
+static bool drawn;                // A picture of lines, which gets no steps when it grows
 static fz_document *document;
 static bool locked;
+static int letters_zoom;          // How large the letters of a book are now
+static struct book *book;
+static fz_archive *parts;
+static enum charset charset;
+static const unsigned short *old_letters;
 // The page that was looked at last, so that scrolling doesn't read it again
 static fz_display_list *page_list;
 static int page_number = -1;
@@ -124,20 +135,40 @@ static void source_drop(fz_context *c, void *state) { fz_free(c, state); }
 
 static fz_stream *source_open(void)
 {
+    if (unpacked) return fz_open_buffer(ctx, unpacked);
     fz_stream *stream = fz_new_stream(ctx, fz_malloc_struct(ctx, struct source), source_next, source_drop);
     stream->seek = source_seek;
     return stream;
 }
 
+static int64_t size_of(void) { return unpacked ? (int64_t)unpacked->len : file_size; }
+
+static size_t read_at(void *to, size_t size, int64_t from)
+{
+    size_t used = 0;
+    if (unpacked) {
+        struct bytes some = part((struct bytes){ unpacked->data, unpacked->len }, (size_t)from, size);
+        if (some.size) memcpy(to, some.at, some.size);
+        return some.size;
+    }
+    for (ssize_t n; used < size && (n = pread(file, (uint8_t *)to + used, size - used, from + (int64_t)used)) > 0;) used += (size_t)n;
+    return used;
+}
+
 static fz_buffer *read_part(int64_t from, size_t size)
 {
     fz_buffer *buffer = fz_new_buffer(ctx, size);
-    while (buffer->len < size) {
-        ssize_t n = pread(file, buffer->data + buffer->len, size - buffer->len, from + (int64_t)buffer->len);
-        if (n <= 0) break;
-        buffer->len += (size_t)n;
-    }
+    buffer->len = read_at(buffer->data, size, from);
     return buffer;
+}
+
+static fz_buffer *read_whole(void)
+{
+    if (size_of() > FILE_MOST) {
+        refused = true;
+        fz_throw(ctx, FZ_ERROR_LIMIT, "file");
+    }
+    return unpacked ? fz_keep_buffer(ctx, unpacked) : read_part(0, (size_t)size_of());
 }
 
 static void forget_page(void)
@@ -152,10 +183,16 @@ static void forget(void)
     forget_page();
     fz_drop_image(ctx, picture);
     fz_drop_document(ctx, document);
+    book_drop(ctx, book);
+    fz_drop_archive(ctx, parts);
+    fz_drop_buffer(ctx, unpacked);
     picture = NULL;
     document = NULL;
-    kind = NOTHING;
-    locked = false;
+    book = NULL;
+    parts = NULL;
+    unpacked = NULL;
+    state = MEDIA_BROKEN;
+    locked = drawn = false;
     fz_empty_store(ctx);
 }
 
@@ -216,36 +253,254 @@ static fz_image *read_picture(fz_buffer *from)
     fz_throw(ctx, FZ_ERROR_LIMIT, "size");
 }
 
-// What it is decides its beginning, never its name.
-static void open_file(void)
+// --- what it is ---
+
+// A page for this screen, in letters that can be read on it
+static const char looks[] =
+    "@page{margin:6px 10px}body{margin:0;font-family:sans-serif;line-height:1.3}"
+    "p{margin:0.45em 0}h1{font-size:1.45em;margin:0.5em 0 0.35em;line-height:1.15}h2{font-size:1.25em;margin:0.6em 0 0.3em;line-height:1.15}"
+    "h3{font-size:1.1em;margin:0.6em 0 0.3em}ul,ol{margin:0.45em 0;padding-left:1.5em}blockquote{margin:0.45em 1em}FictionBook{margin:0}"
+    "section>title{page-break-before:auto}section+section>title{page-break-before:always}"
+    ".l1{margin-left:0.5em}.l2{margin-left:1.6em}.l3{margin-left:2.7em}.l4{margin-left:3.8em}.l1,.l2,.l3,.l4{margin-top:0.2em;margin-bottom:0.2em}"
+    ".m{text-align:center}.e{text-align:right}"
+    ".g{border-spacing:0;border-top:1px solid #999;border-left:1px solid #999;margin:0.45em 0}"
+    ".g td{border-right:1px solid #999;border-bottom:1px solid #999;padding:2px 4px}.g p{margin:0}"
+    ".s+.s{page-break-before:always}.n{text-align:right;color:#888;font-size:0.8em;margin:0}.f{font-size:0.85em}";
+// Pages from the web are made for wider screens, and books bring their own margins.
+static const char narrow[] =
+    "html,body,div,section,article,main,header,footer,nav,table,tbody,tr,td,th,form,center{width:auto!important;float:none!important;position:static!important}"
+    "html,body{margin:0!important;padding:0!important}td,th{padding:2px!important}";
+
+static void set_looks(const char *more)
 {
-    uint8_t head[1024];
-    ssize_t n = pread(file, head, sizeof head, 0);
+    char css[sizeof looks + sizeof narrow];
+    snprintf(css, sizeof css, "%s%s", looks, more);
+    fz_style_document(ctx, document, 1, css);
+    form = MEDIA_AS_BOOK;
+    letters_zoom = 0;
+}
+
+static void open_with(const char *type, fz_archive *beside)
+{
+    fz_stream *stream = source_open();
+    fz_try(ctx) document = fz_open_document_with_stream_and_dir(ctx, type, stream, beside);
+    fz_always(ctx) fz_drop_stream(ctx, stream);
+    fz_catch(ctx) fz_rethrow(ctx);
+    form = MEDIA_AS_PAGES;
+}
+
+// From one of our own readers
+static void open_written(void (*read)(struct work *w), fz_archive *from)
+{
+    struct work w = {0};
     fz_buffer *whole = NULL;
-    fz_stream *stream = NULL;
     fz_var(whole);
-    fz_var(stream);
     fz_try(ctx) {
-        if (n > 4 && memmem(head, (size_t)n, "%PDF-", 5)) {
-            stream = source_open();
-            document = &pdf_open_document_with_stream(ctx, stream)->super;
-            locked = fz_needs_password(ctx, document);
-            kind = DOCUMENT;
+        work_begin(&w, ctx, from);
+        page_put(&w, "<html><body>");
+        if (read) read(&w);
+        else whole = read_whole(), read_rich_text(&w, whole);
+        while (w.deep) page_close(&w, (enum block)w.open[w.deep - 1]);
+        page_put(&w, "</body></html>");
+        fz_drop_buffer(ctx, unpacked);
+        unpacked = fz_keep_buffer(ctx, w.out);
+        open_with("application/xhtml+xml", w.pictures ? w.pictures : from);
+        set_looks("");
+    }
+    fz_always(ctx) {
+        work_end(&w);
+        fz_drop_buffer(ctx, whole);
+    }
+    fz_catch(ctx) fz_rethrow(ctx);
+}
+
+static bool begins_with(fz_archive *from, const char *name, const char *text)
+{
+    fz_buffer *data = fz_try_read_archive_entry(ctx, from, name);
+    bool found = data && data->len >= strlen(text) && !memcmp(data->data, text, strlen(text));
+    fz_drop_buffer(ctx, data);
+    return found;
+}
+
+// The first element in the part that an Office file says is its main one
+static void office_root(fz_archive *from, char *out, size_t size)
+{
+    struct work w = {0};
+    *out = 0;
+    fz_try(ctx) {
+        work_begin(&w, ctx, from);
+        const char *main = office_main(&w);
+        struct xml x = xml_open(main ? work_part(&w, main) : NULL);
+        while (!*out && xml_next(&x)) if (x.is == XML_START) snprintf(out, size, "%.*s", (int)(x.length < size ? x.length : size - 1), x.name);
+    }
+    fz_always(ctx) work_end(&w);
+    fz_catch(ctx) fz_rethrow(ctx);
+}
+
+static void open_zip(const struct media_ask *q)
+{
+    static const char open[] = "application/vnd.oasis.opendocument.";
+    char root[24];
+    fz_stream *stream = source_open();
+    fz_try(ctx) parts = fz_open_zip_archive_with_stream(ctx, stream);
+    fz_always(ctx) fz_drop_stream(ctx, stream);
+    fz_catch(ctx) fz_rethrow(ctx);
+    if (fz_has_archive_entry(ctx, parts, "META-INF/container.xml") && !fz_has_archive_entry(ctx, parts, "content.xml")) {
+        open_with("application/epub+zip", NULL);
+        set_looks(narrow);
+    } else if (fz_has_archive_entry(ctx, parts, "[Content_Types].xml") && fz_has_archive_entry(ctx, parts, "_rels/.rels")) {
+        office_root(parts, root, sizeof root);
+        if (!strcmp(root, "document")) open_written(read_word, parts);
+        else if (!strcmp(root, "presentation")) open_written(read_slides, parts);
+        else if (!strcmp(root, "workbook")) book = book_office(ctx, parts, q->comma), form = MEDIA_AS_TABLE;
+        else if (fz_has_archive_entry(ctx, parts, "FixedDocSeq.fdseq") || fz_has_archive_entry(ctx, parts, "FixedDocumentSequence.fdseq")) open_with("application/vnd.ms-xpsdocument", NULL);
+        else form = MEDIA_AS_LIST;        // One for another program, such as .xlsb
+    } else if (begins_with(parts, "mimetype", open) && fz_has_archive_entry(ctx, parts, "content.xml")) {
+        char type[60];
+        snprintf(type, sizeof type, "%sspreadsheet", open);
+        if (begins_with(parts, "mimetype", type)) book = book_open_document(ctx, parts), form = MEDIA_AS_TABLE;
+        else open_written(read_open_document, parts);
+    } else if (q->hint == MEDIA_COMIC) open_with("application/vnd.comicbook+zip", NULL);
+    else form = MEDIA_AS_LIST;
+}
+
+static bool open_old(const struct media_ask *q)
+{
+    fz_stream *stream = source_open();
+    fz_try(ctx) parts = fz_open_cfb_archive_with_stream(ctx, stream);
+    fz_always(ctx) fz_drop_stream(ctx, stream);
+    fz_catch(ctx) fz_rethrow(ctx);
+    if (fz_has_archive_entry(ctx, parts, "WordDocument")) open_written(read_old_word, parts);
+    else if (fz_has_archive_entry(ctx, parts, "PowerPoint Document")) open_written(read_old_slides, parts);
+    else if (fz_has_archive_entry(ctx, parts, "Workbook") || fz_has_archive_entry(ctx, parts, "Book")) book = book_old(ctx, parts, q->comma), form = MEDIA_AS_TABLE;
+    else return false;
+    return true;
+}
+
+static const char *find(const uint8_t *in, size_t size, const char *what)
+{
+    size_t n = strlen(what);
+    for (size_t i = 0; i + n <= size; ++i) if (!fz_strncasecmp((const char *)in + i, what, n)) return (const char *)in + i;
+    return NULL;
+}
+
+// What the head of a page says about its letters goes before a guess.
+static const unsigned short *letters_said(const uint8_t *head, size_t size)
+{
+    const char *said = find(head, size, "windows-125"), *end = (const char *)head + size;
+    if (!said) said = find(head, size, "cp125");
+    if (said && (said = memchr(said, '1', (size_t)(end - said))) && end - said >= 4) return charset_page(1250 + (said[3] >= '0' && said[3] <= '8' ? said[3] - '0' : 2));
+    return find(head, size, "iso-8859-2") ? charset_page(1250) : find(head, size, "koi8-") ? charset_page(20866) : NULL;
+}
+
+static void open_text(const struct media_ask *q, const uint8_t *head, size_t n)
+{
+    const unsigned short *said = letters_said(head, n);
+    old_letters = said ? said : charset_old(q->language);
+    bool page = q->hint != MEDIA_PLAIN && (q->hint == MEDIA_WEB || find(head, n, "<!doctype html") || find(head, n, "<html")), story = find(head, n, "<FictionBook");
+    bool drawing = q->hint != MEDIA_PLAIN && !page && find(head, n, "<svg");
+    form = MEDIA_AS_TEXT;
+    if (!page && !story && !drawing && q->hint != MEDIA_LINES && q->hint != MEDIA_MARKDOWN && q->hint != MEDIA_CARD) return;
+    fz_buffer *whole = read_whole(), *text = NULL;
+    fz_var(text);
+    fz_try(ctx) {
+        // The end may have letters that the beginning hasn't.
+        enum charset all = charset_of(whole->data, whole->len, &(bool){false});
+        text = charset_read(ctx, whole->data, whole->len, all, old_letters);
+        if (q->hint == MEDIA_LINES && !page && !story && !drawing) book = book_lines(ctx, (const char *)text->data, text->len), form = MEDIA_AS_TABLE;
+        else if (q->hint == MEDIA_CARD) {
+            unpacked = card_read(ctx, text);
+            charset = UTF8;
+        } else if (drawing) {
+            fz_terminate_buffer(ctx, text);
+            picture = fz_new_image_from_svg(ctx, text, NULL, NULL);
+            form = MEDIA_AS_PICTURE;
+            drawn = true;
         } else {
-            if (file_size > FILE_MOST) {
-                refused = true;
-                fz_throw(ctx, FZ_ERROR_LIMIT, "file");
-            }
-            whole = read_part(0, (size_t)file_size);
-            picture = read_picture(whole);
-            kind = PICTURE;
+            // MuPDF's Markdown leaves out the last byte, and an empty text has none.
+            fz_append_byte(ctx, text, '\n');
+            fz_drop_buffer(ctx, unpacked);
+            unpacked = fz_keep_buffer(ctx, text);
+            open_with(story ? "application/x-fictionbook" : page ? "text/html" : "text/markdown", NULL);
+            set_looks(page ? narrow : "");
         }
     }
     fz_always(ctx) {
+        fz_drop_buffer(ctx, text);
         fz_drop_buffer(ctx, whole);
-        fz_drop_stream(ctx, stream);
     }
     fz_catch(ctx) fz_rethrow(ctx);
+}
+
+static void unpack(void)
+{
+    fz_stream *from = source_open(), *out = NULL;
+    fz_buffer *all = NULL;
+    fz_var(out);
+    fz_var(all);
+    fz_try(ctx) {
+        out = fz_open_flated(ctx, from, 15 + 16);
+        all = fz_read_all(ctx, out, 65536);
+    }
+    fz_always(ctx) {
+        fz_drop_stream(ctx, out);
+        fz_drop_stream(ctx, from);
+    }
+    fz_catch(ctx) fz_rethrow(ctx);
+    unpacked = all;
+}
+
+static void open_picture(void)
+{
+    fz_buffer *whole = read_whole();
+    fz_try(ctx) picture = read_picture(whole);
+    fz_always(ctx) fz_drop_buffer(ctx, whole);
+    fz_catch(ctx) fz_rethrow(ctx);
+    form = MEDIA_AS_PICTURE;
+}
+
+static bool is_picture(const uint8_t *p, size_t n, bool plain)
+{
+    static const struct { const char *begins; uint8_t size; bool words; } known[] = {
+        {"\xFF\xD8", 2, false}, {"\x89PNG", 4, false}, {"GIF8", 4, false}, {"II*\0", 4, false}, {"MM\0*", 4, false}, {"BM", 2, true},
+        {"P4", 2, true}, {"P5", 2, true}, {"P6", 2, true}, {"8BPS", 4, false}, {"\xFF\x4F\xFF", 3, false}, {"\0\0\0\x0CjP", 6, false}, {"II\xBC", 3, false}
+    };
+    for (size_t i = 0; i < sizeof known / sizeof *known; ++i)
+        if (n > 12 && !memcmp(p, known[i].begins, known[i].size) && !(known[i].words && plain)) return true;
+    return n > 12 && !memcmp(p, "RIFF", 4) && !memcmp(p + 8, "WEBP", 4);
+}
+
+// What it is decides its beginning. A name only tells texts apart. False if it's of a
+// kind that isn't known here.
+static bool open_file(const struct media_ask *q)
+{
+    uint8_t head[4096];
+    bool plain;
+    size_t n = read_at(head, sizeof head, 0);
+    if (n > 18 && head[0] == 0x1F && head[1] == 0x8B) {
+        unpack();
+        n = read_at(head, sizeof head, 0);
+    }
+    charset = charset_of(head, n, &plain);
+    if (n > 4 && memmem(head, n < 1024 ? n : 1024, "%PDF-", 5)) {
+        open_with("application/pdf", NULL);
+        locked = fz_needs_password(ctx, document);
+    } else if (is_picture(head, n, plain)) open_picture();
+    else if (n > 4 && (!memcmp(head, "PK\3\4", 4) || !memcmp(head, "PK\5\6", 4))) open_zip(q);
+    else if (n > 512 && !memcmp(head, "\xD0\xCF\x11\xE0\xA1\xB1\x1A\xE1", 8)) return open_old(q);
+    else if (n > 5 && !memcmp(head, "{\\rtf", 5)) open_written(NULL, NULL);
+    else if (n > 68 && (!memcmp(head + 60, "BOOKMOBI", 8) || !memcmp(head + 60, "TEXtREAd", 8))) {
+        open_with("application/x-mobipocket-ebook", NULL);
+        set_looks(narrow);
+    } else if (n > 262 && !memcmp(head + 257, "ustar", 5)) {
+        fz_stream *stream = source_open();
+        fz_try(ctx) parts = tar_open(ctx, stream, size_of());
+        fz_always(ctx) fz_drop_stream(ctx, stream);
+        fz_catch(ctx) fz_rethrow(ctx);
+        form = MEDIA_AS_LIST;
+    } else if (plain || !n) open_text(q, head, n);
+    else return false;
+    return true;
 }
 
 // --- drawing ---
@@ -275,7 +530,7 @@ static void to_screen(const fz_pixmap *from, uint16_t *out)
 
 // Draws part of what is w by h pixels large in all. `to` takes a page or a unit
 // square there.
-static void draw_part(const fz_irect part, fz_matrix to, fz_image *image, uint16_t *out)
+static void draw_part(const fz_irect part, fz_matrix to, fz_image *image, const struct table *table, uint16_t *out)
 {
     fz_pixmap *pixels = fz_new_pixmap_with_bbox(ctx, fz_device_rgb(ctx), part, NULL, 0);
     fz_device *device = NULL;
@@ -284,6 +539,7 @@ static void draw_part(const fz_irect part, fz_matrix to, fz_image *image, uint16
         fz_clear_pixmap_with_value(ctx, pixels, 255);
         device = fz_new_draw_device(ctx, fz_identity, pixels);
         if (image) fz_fill_image(ctx, device, image, fz_concat(fz_image_orientation_matrix(ctx, image), to), 1, fz_default_color_params);
+        else if (table) table_draw(ctx, table, device, to, fz_transform_rect(fz_rect_from_irect(part), fz_invert_matrix(to)));
         else fz_run_display_list(ctx, page_list, device, to, fz_rect_from_irect(part), &cookie);
         fz_close_device(ctx, device);
         if (!cookie.abort) to_screen(pixels, out);
@@ -333,7 +589,7 @@ static void read_page(int number)
         device = fz_new_list_device(ctx, page_list);
         fz_run_page(ctx, page, device, fz_identity, &cookie);
         fz_close_device(ctx, device);
-        page_part = content(all);
+        page_part = form == MEDIA_AS_PAGES ? content(all) : all;
         page_number = number;
     }
     fz_always(ctx) {
@@ -349,41 +605,65 @@ static void read_page(int number)
 
 static int clamp(int value, int low, int high) { return value > high ? high : value < low ? low : value; }
 
+// A book gets its pages from the size of the screen and of its letters. With other
+// letters the same words are on another page.
+static int set_letters(const struct media_ask *q)
+{
+    static const float sizes[5] = { 15, 15, 20, 20, 27 };
+    int zoom = q->zoom > 4 ? 4 : q->zoom, page = q->page;
+    if (form != MEDIA_AS_BOOK || zoom == letters_zoom) return page;
+    fz_bookmark mark = 0;
+    if (letters_zoom) mark = fz_make_bookmark(ctx, document, fz_location_from_page_number(ctx, document, page));
+    forget_page();
+    fz_layout_document(ctx, document, (float)q->w, (float)q->h, sizes[zoom]);
+    if (letters_zoom) page = fz_page_number_from_location(ctx, document, fz_lookup_bookmark(ctx, document, mark));
+    letters_zoom = zoom;
+    return page < 0 ? 0 : page;
+}
+
 static void look(const struct media_ask *q, uint16_t *out, struct media_answer *a)
 {
+    struct table *table = NULL;
     fz_rect box;
-    if (kind == PICTURE) {
+    bool turned = q->turn & 1, is_image = form == MEDIA_AS_PICTURE;
+    if (is_image) {
         int w, h;
         upright(picture, &w, &h);
         box = fz_make_rect(0, 0, (float)w, (float)h);
+    } else if (form == MEDIA_AS_TABLE) {
+        table = book_table(ctx, book, q->page);
+        fz_strlcpy(a->title, table->name, sizeof a->title);
+        box = table_size(table);
     } else {
-        read_page(q->page);
+        read_page(a->page);
         if (cookie.abort) return;
         box = page_part;
     }
-    bool turned = q->turn & 1;
     float w = box.x1 - box.x0, h = box.y1 - box.y0, across = turned ? h : w, down = turned ? w : h;
-    // A picture fits as a whole, and a small one stays as it is. A page is as wide as the screen.
+    // A picture fits as a whole, and a small one stays as it is. A page is as wide as
+    // the screen. A table is as wide as it is.
     float fit = (float)q->w / across;
-    if (kind == PICTURE) {
+    if (is_image) {
         if ((float)q->h / down < fit) fit = (float)q->h / down;
-        if (fit > 1) fit = 1;
+        if (fit > 1 && !drawn) fit = 1;
     }
-    float scale = fit * (float)q->zoom;
-    if (across * scale > SIDE_MOST || down * scale > SIDE_MOST) scale = SIDE_MOST / (across > down ? across : down);
-    a->width = clamp((int)lroundf(across * scale), 1, SIDE_MOST);
-    a->height = clamp((int)lroundf(down * scale), 1, SIDE_MOST);
+    float scale = form == MEDIA_AS_BOOK ? fit : (table ? 1 : fit) * (float)q->zoom;
+    // All of a long table can be reached. What is asked for is never more than the screen.
+    int most = table ? INT_MAX / 2 : SIDE_MOST;
+    if (!table && (across * scale > SIDE_MOST || down * scale > SIDE_MOST)) scale = SIDE_MOST / (across > down ? across : down);
+    a->width = clamp((int)lroundf(across * scale), 1, most);
+    a->height = clamp((int)lroundf(down * scale), 1, most);
     a->w = a->width < q->w ? a->width : q->w;
     a->h = a->height < q->h ? a->height : q->h;
     a->x = clamp(q->x, 0, a->width - a->w);
     a->y = clamp(q->y, 0, a->height - a->h);
-    a->closer = q->zoom < 4 || (kind == PICTURE && scale < 1 && q->zoom < 16);
-    fz_matrix to = kind == PICTURE ? fz_scale(w, h) : fz_translate(-box.x0, -box.y0);
+    a->closer = table ? q->zoom < 2 : q->zoom < 4 || (is_image && (scale < 1 || drawn) && q->zoom < 16);
+    fz_matrix to = is_image ? fz_scale(w, h) : fz_translate(-box.x0, -box.y0);
     static const fz_matrix turns[4] = { { 1, 0, 0, 1, 0, 0 }, { 0, 1, -1, 0, 1, 0 }, { -1, 0, 0, -1, 1, 1 }, { 0, -1, 1, 0, 0, 1 } };
     to = fz_concat(to, fz_scale(1 / w, 1 / h));
     to = fz_concat(to, turns[q->turn & 3]);
     to = fz_concat(to, fz_scale((float)a->width, (float)a->height));
-    draw_part(fz_make_irect(a->x, a->y, a->x + a->w, a->y + a->h), to, kind == PICTURE ? picture : NULL, out);
+    draw_part(fz_make_irect(a->x, a->y, a->x + a->w, a->y + a->h), to, is_image ? picture : NULL, table, out);
 }
 
 // --- the words of a page ---
@@ -445,10 +725,10 @@ static void blocks(struct words *t, const fz_stext_block *block, int deep)
     }
 }
 
-static void words(const struct media_ask *q, char *out, struct media_answer *a)
+static void page_words(char *out, struct media_answer *a)
 {
-    if (kind != DOCUMENT) return;
-    read_page(q->page);
+    if (!document) return;
+    read_page(a->page);
     if (cookie.abort) return;
     fz_stext_options how = { .flags = FZ_STEXT_DEHYPHENATE | FZ_STEXT_MEDIABOX_CLIP };
     fz_stext_page *page = fz_new_stext_page_from_display_list(ctx, page_list, &how);
@@ -457,6 +737,108 @@ static void words(const struct media_ask *q, char *out, struct media_answer *a)
     fz_drop_stext_page(ctx, page);
     while (t.used && strchr(" \n", out[t.used - 1])) --t.used;
     a->text = t.used;
+}
+
+// --- texts and archives, which the phone shows in its own letters ---
+
+static int pieces(void)
+{
+    int64_t count = (size_of() + PIECE - 1) / PIECE;
+    return count < 1 ? 1 : count > INT_MAX ? INT_MAX : (int)count;
+}
+
+// Where a piece begins: after the first end of a line, or after a space if the lines
+// are long. The one before ends at the same place.
+static int64_t piece_at(int number)
+{
+    uint8_t near[1024];
+    int64_t at = (int64_t)number * PIECE;
+    if (!number || at >= size_of()) return at > size_of() ? size_of() : at;
+    size_t wide = charset == UTF16_LE || charset == UTF16_BE ? 2 : 1, n = read_at(near, sizeof near, at), space = 0;
+    for (size_t i = 0; i + wide <= n; i += wide) {
+        int c = near[i + (charset == UTF16_BE)];
+        if (wide == 2 && near[i + (charset != UTF16_BE)]) continue;
+        if (c == '\n') return at + (int64_t)(i + wide);
+        if (c == ' ' && !space) space = i + wide;
+    }
+    if (space) return at + (int64_t)space;
+    size_t i = 0;
+    while (charset == UTF8 && i < n && i < 4 && (near[i] & 0xC0) == 0x80) ++i;
+    return at + (int64_t)i;
+}
+
+static void text_piece(int number, char *out, struct media_answer *a)
+{
+    int64_t from = piece_at(number), until = piece_at(number + 1);
+    fz_buffer *raw = read_part(from, (size_t)(until - from)), *text = NULL;
+    int used = 0;
+    fz_var(text);
+    fz_try(ctx) {
+        text = charset_read(ctx, raw->data, raw->len, charset, old_letters);
+        for (size_t i = 0; i < text->len && used < MEDIA_SLOT - 8; ++i) {
+            uint8_t c = text->data[i];
+            if (c == '\t') for (int k = 0; k < 4; ++k) out[used++] = ' ';
+            else if (c == '\f') out[used++] = '\n';
+            else if (c >= ' ' || c == '\n') out[used++] = (char)c;
+        }
+    }
+    fz_always(ctx) {
+        fz_drop_buffer(ctx, raw);
+        fz_drop_buffer(ctx, text);
+    }
+    fz_catch(ctx) fz_rethrow(ctx);
+    a->text = used;
+}
+
+static bool worth_showing(const char *name)
+{
+    size_t n = strlen(name);
+    const char *slash = strrchr(name, '/');
+    return n && name[n - 1] != '/' && strncmp(name, "__MACOSX/", 9) && strcmp(slash ? slash + 1 : name, ".DS_Store");
+}
+
+static void names(char *out, struct media_answer *a)
+{
+    int count = fz_count_archive_entries(ctx, parts), used = 0;
+    for (int i = 0; i < count; ++i) {
+        const char *name = fz_list_archive_entry(ctx, parts, i);
+        if (!name || !worth_showing(name)) continue;
+        while (!strncmp(name, "./", 2)) name += 2;
+        size_t n = strlen(name);
+        if (!n || n > 400 || used + (int)n + 16 > MEDIA_SLOT) continue;
+        used += snprintf(out + used, 16, "%d\t", i);
+        for (; *name; ++name) if ((uint8_t)*name >= ' ') out[used++] = *name;
+        out[used++] = '\n';
+    }
+    a->text = used;
+}
+
+static void take_out(int number, int to, int64_t room, struct media_answer *a)
+{
+    const char *name = parts && form == MEDIA_AS_LIST && number < fz_count_archive_entries(ctx, parts) ? fz_list_archive_entry(ctx, parts, number) : NULL;
+    if (!name) fz_throw(ctx, FZ_ERROR_ARGUMENT, "no such file");
+    static uint8_t some[65536];
+    // Just by its name. fz_open_archive_entry() tidies it up first, and then "./a" isn't there.
+    fz_stream *from = parts->open_entry(ctx, parts, name);
+    if (!from) fz_throw(ctx, FZ_ERROR_FORMAT, "no such file");
+    fz_try(ctx) {
+        int64_t all = 0;
+        for (size_t n; !cookie.abort && (n = fz_read(ctx, from, some, sizeof some)) > 0; all += (int64_t)n) {
+            if (all + (int64_t)n > room) {
+                refused = true;
+                fz_throw(ctx, FZ_ERROR_LIMIT, "file");
+            }
+            for (size_t done = 0; done < n;) {
+                ssize_t w = write(to, some + done, n - done);
+                if (w < 0 && errno == EINTR) continue;
+                if (w <= 0) fz_throw(ctx, FZ_ERROR_SYSTEM, "write");
+                done += (size_t)w;
+            }
+        }
+    }
+    fz_always(ctx) fz_drop_stream(ctx, from);
+    fz_catch(ctx) fz_rethrow(ctx);
+    a->pages = 1;
 }
 
 // --- small pictures ---
@@ -569,7 +951,7 @@ static void thumb(const struct media_ask *q, uint16_t *out, struct media_answer 
         a->y = (a->height - q->h) / 2;
         a->w = q->w;
         a->h = q->h;
-        draw_part(fz_make_irect(a->x, a->y, a->x + a->w, a->y + a->h), fz_scale((float)a->width, (float)a->height), image, out);
+        draw_part(fz_make_irect(a->x, a->y, a->x + a->w, a->y + a->h), fz_scale((float)a->width, (float)a->height), image, NULL, out);
     }
     fz_always(ctx) {
         fz_drop_image(ctx, image);
@@ -580,33 +962,52 @@ static void thumb(const struct media_ask *q, uint16_t *out, struct media_answer 
 
 // --- the line to the shell ---
 
-static void answer(const struct media_ask *q, bool fresh)
+static int count_pages(void)
 {
-    struct media_answer a = { .number = q->number, .result = MEDIA_OK };
+    switch (form) {
+    case MEDIA_AS_TABLE: return book_count(book);
+    case MEDIA_AS_TEXT: return pieces();
+    case MEDIA_AS_PAGES: case MEDIA_AS_BOOK: return fz_count_pages(ctx, document);
+    default: return 1;
+    }
+}
+
+static void answer(const struct media_ask *q, int beside)
+{
+    struct media_answer a = { .number = q->number, .result = MEDIA_OK, .page = q->page };
     uint8_t *out = shared + q->slot * MEDIA_SLOT;
+    bool fresh = beside >= 0 && q->what != MEDIA_TAKE, opening = false;
     refused = false;
     fz_var(a);
+    fz_var(opening);
     fz_try(ctx) {
         if (fresh) {
-            forget();
-            if (q->what != MEDIA_THUMB_OF) open_file();
+            opening = q->what != MEDIA_THUMB_OF;
+            if (opening) state = open_file(q) ? MEDIA_OK : MEDIA_STRANGE;
+            opening = false;
         }
         if (q->what == MEDIA_THUMB_OF) thumb(q, (uint16_t *)(void *)out, &a);
-        else if (kind == NOTHING) a.result = MEDIA_BROKEN;
+        else if (state != MEDIA_OK) a.result = (uint8_t)state;
+        else if (q->what == MEDIA_TAKE) take_out(q->page, beside, (int64_t)q->room * 1024, &a);
         else {
             if (locked && *q->password) locked = !fz_authenticate_password(ctx, document, q->password);
             if (locked) a.result = MEDIA_LOCKED;
             else {
-                a.pages = kind == PICTURE ? 1 : fz_count_pages(ctx, document);
-                if (q->page >= a.pages) a.result = MEDIA_BROKEN;
+                a.form = (uint8_t)form;
+                a.page = set_letters(q);
+                a.pages = count_pages();
+                if (a.page >= a.pages) a.result = MEDIA_BROKEN;
+                else if (form == MEDIA_AS_TEXT) text_piece(a.page, (char *)out, &a);
+                else if (form == MEDIA_AS_LIST) names((char *)out, &a);
                 else if (q->what == MEDIA_LOOK) look(q, (uint16_t *)(void *)out, &a);
-                else words(q, (char *)out, &a);
+                else page_words((char *)out, &a);
             }
         }
     }
     fz_catch(ctx) {
         fz_ignore_error(ctx);
         a = (struct media_answer){ .number = q->number, .result = refused ? MEDIA_TOO_LARGE : MEDIA_BROKEN, .pages = a.pages };
+        if (opening) state = (enum media_result)a.result;
     }
     if (cookie.abort && a.result == MEDIA_OK) a.result = MEDIA_STOPPED;
     send(LINE, &a, sizeof a, MSG_NOSIGNAL);
@@ -616,7 +1017,7 @@ static bool sound(const struct media_ask *q)
 {
     bool size = q->w > 0 && q->h > 0 && q->w <= 320 && q->h <= 320 && q->w * q->h * 2 <= MEDIA_SLOT;
     return q->slot < MEDIA_SLOTS && q->page >= 0 && q->zoom && q->zoom <= 16 && !q->password[MEDIA_PASSWORD - 1] &&
-        (q->what == MEDIA_TEXT || ((q->what == MEDIA_LOOK || q->what == MEDIA_THUMB_OF) && size));
+        !q->language[sizeof q->language - 1] && (q->what == MEDIA_TAKE || ((q->what == MEDIA_LOOK || q->what == MEDIA_TEXT || q->what == MEDIA_THUMB_OF) && size));
 }
 
 // The next question, and a descriptor if there is one beside it
@@ -650,7 +1051,7 @@ static void arrived(int signal)
 }
 
 // From here on the kernel refuses everything but this. No files, no network, no
-// programs, no other processes.
+// programs, no other processes. It writes only to what the shell hands over for that.
 static bool confine(void)
 {
 #if defined(__arm__)
@@ -661,7 +1062,7 @@ static bool confine(void)
     enum { ARCH = AUDIT_ARCH_AARCH64 };
 #endif
     static const int fine[] = {
-        __NR_recvmsg, __NR_sendto, __NR_close, __NR_pread64, __NR_brk, __NR_munmap, __NR_mremap, __NR_madvise, __NR_futex,
+        __NR_recvmsg, __NR_sendto, __NR_close, __NR_pread64, __NR_write, __NR_brk, __NR_munmap, __NR_mremap, __NR_madvise, __NR_futex,
         __NR_clock_gettime, __NR_rt_sigreturn, __NR_exit, __NR_exit_group,
 #ifdef __NR_mmap2
         __NR_mmap2, __NR__llseek, __NR_clock_gettime64, __NR_send, __NR_sigreturn,
@@ -697,7 +1098,7 @@ int main(int argc, char **argv)
 {
     struct media_ask q;
     int fd;
-    if (argc == 2 && !strcmp(argv[1], "--self-test")) return media_check();
+    if (argc >= 2 && !strcmp(argv[1], "--self-test")) return media_check(argv + 2);
     if (!hear(&q, &fd) || q.what != MEDIA_HELLO || fd < 0) return 1;
     shared = mmap(NULL, MEDIA_MEMORY, PROT_READ | PROT_WRITE, MAP_SHARED, fd, 0);
     close(fd);
@@ -707,6 +1108,11 @@ int main(int argc, char **argv)
     if (!ctx) return 1;
     fz_set_warning_callback(ctx, quiet, NULL);
     fz_set_error_callback(ctx, quiet, NULL);
+    extern fz_document_handler pdf_document_handler, xps_document_handler, cbz_document_handler, fb2_document_handler, html_document_handler,
+        xhtml_document_handler, mobi_document_handler, epub_document_handler, md_document_handler;
+    const fz_document_handler *const readers[] = { &pdf_document_handler, &xps_document_handler, &cbz_document_handler, &fb2_document_handler,
+        &html_document_handler, &xhtml_document_handler, &mobi_document_handler, &epub_document_handler, &md_document_handler };
+    for (size_t i = 0; i < sizeof readers / sizeof *readers; ++i) fz_register_document_handler(ctx, readers[i]);
     struct sigaction on = { .sa_handler = arrived, .sa_flags = SA_RESTART };
     if (sigaction(SIGIO, &on, NULL) || fcntl(LINE, F_SETOWN, getpid()) ||
         fcntl(LINE, F_SETFL, (fcntl(LINE, F_GETFL) | O_ASYNC) & ~O_NONBLOCK)) return 1;
@@ -717,14 +1123,15 @@ int main(int argc, char **argv)
         if (!sound(&q)) return 1;
         cookie = (fz_cookie){0};
         arrived(0); // What came before this line didn't count
-        bool fresh = fd >= 0;
-        if (fresh) {
+        if (fd >= 0 && q.what != MEDIA_TAKE) {
+            forget();
             if (file >= 0) close(file);
             file = fd; // The shell has looked that it's a plain file
             file_size = lseek(file, 0, SEEK_END);
             if (file_size < 0) file_size = 0;
         }
-        answer(&q, fresh);
+        if (q.what != MEDIA_TAKE || fd >= 0) answer(&q, fd);
+        if (q.what == MEDIA_TAKE && fd >= 0) close(fd);
     }
     return 0;
 }

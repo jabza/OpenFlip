@@ -53,7 +53,7 @@ lvgl: config $(LVGL)/CMakeLists.txt
 	cmake --build $(LVOUT) --target lvgl -j$(JOBS)
 shell: lvgl
 	$(MAKE) -f scripts/native.mk WORK="$(WORK)" -j$(JOBS)
-# Draws pictures and PDF pages for Gallery and PDF. See docs/media.md.
+# Reads and draws pictures and documents for Files. See docs/media.md.
 .PHONY: media
 media: lvgl
 	bash scripts/media-build.sh "$(WORK)" --fetch
@@ -114,7 +114,7 @@ PC_FLAGS := -DOPENFLIP_MEDIA
 PC_SRC := $(filter-out native/media-test.c,$(PC_SRC)) native/media/view.c native/media/files.c
 export OPENFLIP_MEDIA := $(PC)/media/openflip-media
 $(PC_BIN): | $(OPENFLIP_MEDIA)
-$(OPENFLIP_MEDIA): $(wildcard native/media/*.[ch]) scripts/media-build.sh
+$(OPENFLIP_MEDIA): $(wildcard native/media/*.[ch]) $(wildcard scripts/media-build.*)
 	bash scripts/media-build.sh "$(WORK)" --fetch
 	bash scripts/media-build.sh "$(WORK)" "$(@D)" cc -O1 -g -fsanitize=address
 else
