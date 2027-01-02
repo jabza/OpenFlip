@@ -45,7 +45,6 @@ static void begin(struct grid *g, int64_t now)
     *g = (struct grid){0};
     *chosen = 0;
     since = now;
-    media_list(MEDIA_PICTURE);
 }
 
 static void go(struct grid *g, int to)
@@ -105,6 +104,7 @@ static int64_t grid_next(int64_t now)
 static void (*picked)(const char *path);
 
 static void pick_open(int64_t now) { begin(&borrowed, now); }
+static void pick_close(void) { media_close(); media_list(MEDIA_NONE); }
 
 static enum app_action pick_key(enum handset_key key, int64_t now)
 {
@@ -126,7 +126,7 @@ static void pick_draw(int64_t now)
 
 // An app of its own, since Gallery itself may be open further down.
 static const struct app pick_app = {
-    .name = N_("Choose"), .open = pick_open, .close = media_close, .key = pick_key, .draw = pick_draw, .next = grid_next
+    .name = N_("Choose"), .open = pick_open, .close = pick_close, .key = pick_key, .draw = pick_draw, .next = grid_next
 };
 
 void media_pick(void (*then)(const char *path))
@@ -285,6 +285,7 @@ static void close(void)
 {
     viewer_forget();
     media_close();
+    if (!single) media_list(MEDIA_NONE);      // Otherwise it's that of Files
 }
 
 static enum app_action key(enum handset_key k, int64_t now)

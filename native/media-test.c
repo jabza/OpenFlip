@@ -1,4 +1,4 @@
-// Gallery and PDF over the made-up files of media/fake.c, and how another tool
+// Gallery and Files over the made-up files of media/fake.c, and how another tool
 // shows, keeps and chooses one.
 #include "test.h"
 #include "media/fake.h"
@@ -9,6 +9,7 @@
 static int64_t come(struct phone *s, int64_t now)
 {
     os_draw(s, now);
+    os_next(s, now);
     return wait_ms(s, now, 100);
 }
 
@@ -119,18 +120,30 @@ static int64_t gallery(struct phone *s, int64_t now)
     return now;
 }
 
-static int64_t pdf(struct phone *s, int64_t now)
+static int64_t files(struct phone *s, int64_t now)
 {
-    CHECK(os_open(s, tool_find("pdf"), now));
+    CHECK(os_open(s, tool_find("files"), now));
     now = come(s, now);
-    frame(s, "pdf", now);
-    CHECK(media_count() == 3);
+    frame(s, "files", now);
+    CHECK(media_listed() == MEDIA_ALL && media_count() == 7);
+
+    // Only one kind of them, and all again
+    press(s, "<", now);
+    frame(s, "files-show", now);
+    press(s, "ddo", now);
+    now = come(s, now);
+    CHECK(media_listed() == MEDIA_PICTURE && !media_count());
+    frame(s, "files-none", now);
+    press(s, "<uo", now);
+    now = come(s, now);
+    frame(s, "files-documents", now);
+    CHECK(media_listed() == MEDIA_DOCUMENT && media_count() == 6);
 
     // Down reads on, over the end of a page to the next one, and Up goes back to that end.
-    press(s, "do", now);
+    press(s, "dddo", now);
     now = come(s, now);
-    frame(s, "pdf-page", now);
-    CHECK(view()->pages == 12 && view()->width == 240 && view()->part.h == UI_BOTTOM - UI_TOP);
+    frame(s, "files-page", now);
+    CHECK(view()->form == MEDIA_AS_PAGES && view()->pages == 12 && view()->width == 240 && view()->part.h == UI_BOTTOM - UI_TOP);
     press(s, "d", now);
     now = come(s, now);
     int end = view()->part.y;
@@ -149,7 +162,7 @@ static int64_t pdf(struct phone *s, int64_t now)
     // A number goes to that page, and one that is too high to the last.
     press(s, "1", now);
     press(s, "1", now);
-    frame(s, "pdf-number", now);
+    frame(s, "files-number", now);
     now = wait_ms(s, now, 1300);
     now = come(s, now);
     CHECK(view()->part.page == 10);
@@ -162,7 +175,7 @@ static int64_t pdf(struct phone *s, int64_t now)
     now = come(s, now);
     press(s, "r", now);
     now = come(s, now);
-    frame(s, "pdf-closer", now);
+    frame(s, "files-closer", now);
     CHECK(view()->part.zoom == 2 && view()->part.x == 120 && view()->part.page == 11);
     press(s, "oo", now);
     now = come(s, now);
@@ -171,10 +184,10 @@ static int64_t pdf(struct phone *s, int64_t now)
     // The words alone, in the phone's letters.
     press(s, "<", now);
     now = come(s, now);
-    frame(s, "pdf-words", now);
+    frame(s, "files-words", now);
     CHECK(view()->part.words && strstr(view()->text, "agreement"));
     press(s, "d", now);
-    frame(s, "pdf-words-end", now);
+    frame(s, "files-words-end", now);
     press(s, "l", now);
     now = come(s, now);
     CHECK(view()->part.page == 10);
@@ -186,21 +199,85 @@ static int64_t pdf(struct phone *s, int64_t now)
     press(s, "b", now);                    // Back from the words is the page they're from
     now = come(s, now);
     CHECK(view()->pixels && !view()->part.words && view()->part.page == 10);
-    press(s, "b>", now);
-    frame(s, "pdf-delete", now);
+
+    // It opens there again, also after the tool was closed.
+    press(s, "be", now);
+    CHECK(media_listed() == MEDIA_NONE && os_open(s, tool_find("files"), now));
+    now = come(s, now);
+    press(s, "<do", now);
+    now = come(s, now);
+    press(s, "dddo", now);
+    now = come(s, now);
+    CHECK(view()->state == MEDIA_SHOWN && view()->part.page == 10);
+    press(s, "b", now);
+
+    // A book's page is a screen. Larger letters make more pages of it, and the words in view stay there.
+    press(s, "do", now);
+    now = come(s, now);
+    CHECK(view()->form == MEDIA_AS_BOOK && view()->pages == 6);
+    press(s, "ddd", now);
+    now = come(s, now);
+    frame(s, "files-book", now);
+    CHECK(view()->part.page == 3);
     press(s, "o", now);
-    CHECK(media_count() == 2);
+    now = come(s, now);
+    now = come(s, now);
+    frame(s, "files-book-larger", now);
+    CHECK(view()->part.zoom == 2 && view()->pages == 12 && view()->part.page == 6 && !view()->busy && !view()->closer);
+    press(s, "r", now);
+    now = come(s, now);
+    CHECK(view()->part.page == 7);
+    press(s, "o", now);
+    now = come(s, now);
+    now = come(s, now);
+    CHECK(view()->part.zoom == 1 && view()->part.page == 3);
+    press(s, "b", now);
+    CHECK(media_count() == 6);
+
+    // A table is as wide as it is. Across it first, then to the next one.
+    press(s, "uuuo", now);
+    now = come(s, now);
+    frame(s, "files-table", now);
+    CHECK(view()->form == MEDIA_AS_TABLE && view()->width > 240 && view()->pages == 2);
+    press(s, "r", now);
+    now = come(s, now);
+    frame(s, "files-table-right", now);
+    CHECK(view()->part.x == view()->width - 240 && !os_key(s, HS_RIGHT, now));
+    press(s, "d", now);
+    now = come(s, now);
+    CHECK(view()->part.page == 1 && !view()->part.x);
+    frame(s, "files-table-next", now);
+    press(s, "b", now);
+
+    // A text
+    press(s, "do", now);
+    now = come(s, now);
+    frame(s, "files-text", now);
+    CHECK(view()->form == MEDIA_AS_TEXT && view()->text && !os_key(s, HS_OK, now));
+    press(s, "b", now);
+
+    // Deleting asks first.
+    press(s, ">", now);
+    frame(s, "files-options", now);
+    press(s, "do", now);
+    frame(s, "files-delete", now);
+    press(s, "b", now);
+    CHECK(media_count() == 6);
+    press(s, ">", now);
+    press(s, "do", now);
+    press(s, "o", now);
+    CHECK(media_count() == 5);
 
     // One with a password asks until it fits, and the pages after that don't ask again.
     fake_media_password = "a";
-    press(s, "uo", now);
+    press(s, "o", now);
     now = come(s, now);
     CHECK(!os_typing(s));
-    frame(s, "pdf-password", now);
+    frame(s, "files-password", now);
     CHECK(os_typing(s));
     press(s, "3o", now);
     now = come(s, now);
-    frame(s, "pdf-password-wrong", now);
+    frame(s, "files-password-wrong", now);
     press(s, "2", now);
     now = wait_ms(s, now, 600);
     press(s, "o", now);
@@ -208,7 +285,64 @@ static int64_t pdf(struct phone *s, int64_t now)
     CHECK(view()->state == MEDIA_SHOWN && !os_typing(s));
     press(s, "b", now);
     fake_media_password = NULL;
+
+    // A file goes along with a new mail, and this tool is there again after it.
+    press(s, ">", now);
+    press(s, "o", now);
+    frame(s, "files-mail", now);
+    CHECK(!strcmp(s->app[0]->name, "New mail"));
     press(s, "e", now);
+    return now;
+}
+
+// What is in an archive opens like everything else, also another archive.
+static int64_t archive(struct phone *s, int64_t now)
+{
+    CHECK(os_open(s, tool_find("files"), now));
+    now = come(s, now);
+    press(s, "<dddo", now);
+    now = come(s, now);
+    CHECK(media_listed() == MEDIA_ARCHIVE && media_count() == 1);
+    press(s, "o", now);
+    now = come(s, now);
+    frame(s, "files-archive", now);
+    CHECK(view()->form == MEDIA_AS_LIST);
+    press(s, "do", now);
+    now = come(s, now);
+    now = come(s, now);
+    now = come(s, now);
+    frame(s, "files-in-archive", now);
+    CHECK(!strcmp(view()->part.path, "/opened/1/Train ticket.pdf") && view()->state == MEDIA_SHOWN && !media_ours(view()->part.path));
+    press(s, "b", now);
+    now = come(s, now);
+    CHECK(view()->form == MEDIA_AS_LIST);
+    press(s, "do", now);                   // The next one is a picture.
+    now = come(s, now);
+    now = come(s, now);
+    now = come(s, now);
+    CHECK(s->app[1] && !strcmp(s->app[0]->name, "Gallery") && !strcmp(view()->part.path, "/opened/2/Top of the hill.jpg"));
+    press(s, "b", now);
+    now = come(s, now);
+    CHECK(!s->app[1] && view()->form == MEDIA_AS_LIST);
+    press(s, "ddo", now);                  // And the phone doesn't know the last.
+    now = come(s, now);
+    now = come(s, now);
+    now = come(s, now);
+    frame(s, "files-unknown", now);
+    CHECK(view()->state == MEDIA_UNKNOWN && !strcmp(viewer_save_label(view()->part.path), "Save"));
+    press(s, "b", now);
+    now = come(s, now);
+    fake_media_state = MEDIA_LARGE;
+    press(s, "o", now);
+    now = come(s, now);
+    frame(s, "files-too-large", now);
+    fake_media_state = MEDIA_SHOWN;
+    press(s, "b", now);
+    now = come(s, now);
+    CHECK(view()->form == MEDIA_AS_LIST);
+    press(s, "b", now);
+    CHECK(media_count() == 1);
+    press(s, "b", now);
     return now;
 }
 
@@ -222,7 +356,7 @@ static enum app_action mail_key(enum handset_key key, int64_t now)
 {
     (void)now;
     if (key == HS_LEFT_SOFT) media_pick(chosen);
-    else app_show(media_kind(attachment, NULL) == MEDIA_PDF ? "pdf" : "gallery", attachment);
+    else app_show(media_tool(attachment, NULL), attachment);
     return APP_DRAW;
 }
 static void mail_draw(int64_t now) { (void)now; ui_empty(UI_ICON_MESSAGES, "Messages", NULL); }
@@ -262,7 +396,7 @@ static int64_t others(struct phone *s, int64_t now)
     press(s, ">", now);
     os_draw(s, now);
     now = wait_ms(s, now, 700);
-    frame(s, "pdf-no-room", now);
+    frame(s, "files-no-room", now);
     CHECK(viewer_save_label(attachment) && !strcmp(viewer_save_label(attachment), "Save"));
     fake_media_keeps = MEDIA_KEPT;
     press(s, "b", now);
@@ -295,7 +429,9 @@ static int64_t others(struct phone *s, int64_t now)
 static void kinds(void)
 {
     CHECK(media_kind("a.JPG", NULL) == MEDIA_PICTURE && media_kind("b.jpeg", NULL) == MEDIA_PICTURE);
-    CHECK(media_kind("c.pdf", NULL) == MEDIA_PDF && media_kind("attachment", "application/pdf") == MEDIA_PDF);
+    CHECK(media_kind("c.pdf", NULL) == MEDIA_DOCUMENT && media_kind("attachment", "application/pdf") == MEDIA_DOCUMENT);
+    CHECK(media_kind("Plan.DOCX", "application/octet-stream") == MEDIA_DOCUMENT && media_kind("notes.txt", "text/plain; charset=utf-8") == MEDIA_DOCUMENT);
+    CHECK(media_kind("all.zip", NULL) == MEDIA_ARCHIVE && !strcmp(media_tool("a.png", NULL), "gallery") && !strcmp(media_tool("a.exe", NULL), "files"));
     CHECK(media_kind("d.pdf.exe", NULL) == MEDIA_NONE && media_kind("jpg", NULL) == MEDIA_NONE && media_kind(NULL, NULL) == MEDIA_NONE);
     CHECK(media_kind("e", "image/webp; name=\"e\"") == MEDIA_PICTURE);
 }
@@ -306,6 +442,7 @@ void media_test(void)
     int64_t now = 90000000;
     kinds();
     now = others(&s, now);
+    now = archive(&s, now);
     now = gallery(&s, now);
-    pdf(&s, now);
+    files(&s, now);
 }

@@ -132,7 +132,7 @@ static int64_t reading(struct phone *s, int64_t now)
     CHECK(in(s, "mail"));
     now = go(s, "ddo", now);
     now = later(s, now, 1500);
-    CHECK(in(s, "pdf"));
+    CHECK(in(s, "files"));
     now = go(s, "b", now);
     // It doesn't open any more once the owner has gone on to something else.
     now = go(s, "uo", now);

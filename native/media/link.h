@@ -3,40 +3,48 @@
 // each question gets one answer. The process only ever gets open files, never a
 // name, and the shell believes nothing in an answer that it hasn't checked.
 #pragma once
+#include "kind.h"
 #include <stdbool.h>
 #include <stdint.h>
 
 #define MEDIA_SOCKET "/run/openflip-media.sock"
 // The shell owns this memory. Each slot has room for a whole screen in RGB565 or
-// for a page's text. The process only writes to the slot it was given, and the
+// for a page's text or an archive's names. The process only writes to the slot it was given, and the
 // shell only reads from it once the answer is there.
 enum { MEDIA_SLOTS = 3, MEDIA_SLOT = 240 * 320 * 2, MEDIA_MEMORY = MEDIA_SLOTS * MEDIA_SLOT, MEDIA_PASSWORD = 64 };
 
 enum media_what {
     MEDIA_HELLO,     // The first one. The descriptor beside it is the shared memory
-    MEDIA_LOOK,      // Draw a part of a page
+    MEDIA_LOOK,      // Draw a part of a page, or say what it is in text if it's that
     MEDIA_TEXT,      // The words of a page as UTF-8
-    MEDIA_THUMB_OF   // The middle of a picture, w by h. Always with its file
+    MEDIA_THUMB_OF,  // The middle of a picture, w by h. Always with its file
+    MEDIA_TAKE       // Write a file that is in the archive to the descriptor beside this
 };
 struct media_ask {
     uint32_t number;
     uint8_t what, slot;
     uint8_t turn;            // Quarter turns to the right
     uint8_t zoom;            // 1 fits into w by h, 2 is twice that
-    int32_t page;            // From 0
+    uint8_t hint;            // enum media_hint
+    uint8_t comma;           // The phone's language writes 1,5
+    char language[6];        // "pl", for texts that don't say which letters they have
+    int32_t page;            // From 0. To take: which of the archive's files
     int32_t x, y, w, h;      // The part, in pixels of the page at this zoom
+    int32_t room;            // To take: kilobytes that it may have
     char password[MEDIA_PASSWORD];
 };
-// A descriptor beside any of the last three is a new file, and the old one is closed.
+// A descriptor beside a look, a text or a thumb is a new file, and the old one is closed.
 
-enum media_result { MEDIA_OK, MEDIA_LOCKED, MEDIA_BROKEN, MEDIA_TOO_LARGE, MEDIA_STOPPED };
+enum media_result { MEDIA_OK, MEDIA_LOCKED, MEDIA_BROKEN, MEDIA_TOO_LARGE, MEDIA_STOPPED, MEDIA_STRANGE };
 struct media_answer {
     uint32_t number;
     uint8_t result;
     uint8_t closer;          // More zoom shows more
-    int32_t pages;
+    uint8_t form;            // enum media_form
+    int32_t page, pages;     // Another page than that in the question, if its letters have a new size
     int32_t width, height;   // All of the page at this zoom
     int32_t x, y;            // Where the part begins. Moved if it was outside
     int32_t w, h;            // What was drawn, in rows of w pixels
-    int32_t text;            // Bytes, without a zero
+    int32_t text;            // Bytes, without a zero. In a list each file has a line: number, tab, name
+    char title[48];          // Of a table
 };
