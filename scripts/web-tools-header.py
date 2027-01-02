@@ -103,11 +103,11 @@ def compile_registry(tools, icons):
     return "\n".join([*result, "};"])
 
 
-def script(path=ROOT / "native/web/focus.js"):
+def script(name):
     # Indents and comments help whoever reads the file. The phone needs neither.
-    lines = (line.strip() for line in path.read_text(encoding="ascii").splitlines())
+    lines = (line.strip() for line in (ROOT / "native/web" / f"{name}.js").read_text(encoding="ascii").splitlines())
     code = "\n".join(line for line in lines if line and not line.startswith("//"))
-    return f"static const char web_focus_script[] __attribute__((unused)) = {json.dumps(code)};"
+    return f"static const char web_{name}_script[] __attribute__((unused)) = {json.dumps(code)};"
 
 
 def icon_names(header=ICONS):
@@ -117,4 +117,5 @@ def icon_names(header=ICONS):
 if __name__ == "__main__":
     tools = json.loads((ROOT / "native/web/tools.json").read_text(encoding="utf-8"))
     print(compile_registry(tools, icon_names()))
-    print(script())
+    print(script("focus"))
+    print(script("youtube"))

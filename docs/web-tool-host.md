@@ -17,7 +17,7 @@ The shell starts the host through a [systemd socket](../board/nokia-beatles/unit
 | Maps | The map around the phone | [OpenStreetMap](https://www.openstreetmap.org/). Its menu has Find a place, Nearby, Walk and Drive. Directions start where the phone is unless you type another place. It knows no traffic, trains or buses. |
 | Trainline | Book, My tickets, Train times | |
 | NatWest | Accounts, Pay, Statements, Cards, Mailbox | [Private](#a-bank). |
-| YouTube | Search, Home, Following, History, Library | The mobile site. Video needs the [playback build](../webkit/README.md). |
+| YouTube | Search, Home, Following, History, Library | The mobile site. Video needs the [playback build](../webkit/README.md). The host tells YouTube's pages that it plays only H.264 up to 240p and 30 pictures a second ([youtube.js](../native/web/youtube.js)), which is what the phone's video decoder and screen can use. |
 | Wikipedia | Search, Today, Random, Other languages | |
 | Browser | Address or search, bookmarks | Any HTTPS site. Searches with DuckDuckGo. |
 
