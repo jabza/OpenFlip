@@ -24,6 +24,8 @@ FileDescriptorStoreMax=64
 NotifyAccess=main
 CPUWeight=200
 OOMScoreAdjust=-900
+# As in openflip.service.
+MemoryLow=8M
 NoNewPrivileges=yes
 
 [Install]

@@ -14,6 +14,9 @@ ExecStartPre=/usr/bin/dbus-send --system --print-reply --dest=org.freedesktop.DB
 ExecStart=/bin/openflip-shell --handset
 StandardOutput=null
 StandardError=null
+# A heavy page must not push the shell's own program out of memory. The slice
+# above lends out what is claimed here: handset/rootfs/.../system.slice.d.
+MemoryLow=32M
 NoNewPrivileges=yes
 # Settings, alarms and notes, for the shell alone.
 StateDirectory=openflip/shell
