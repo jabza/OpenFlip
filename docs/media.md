@@ -34,7 +34,7 @@ Both get the whole screen. The bars over a picture go after three seconds, and a
 | --- | --- | --- |
 | Centre | Pause, and go on | The same |
 | Left, Right | The song before or after in its folder, by name. Left goes to the beginning first. In one alone or longer than 10 minutes, 10 seconds back or on | 10 seconds back or on |
-| Up, Down | Volume | Volume |
+| Left, Right, held | Through it faster and faster, any length in about 15 seconds | The same |
 | Digits | 0 to 90 % of it | The same |
 | Left softkey | Back | Enlarge, and back to the page. So does Back |
 | Right softkey | Options, or Save for another tool's file | The same |

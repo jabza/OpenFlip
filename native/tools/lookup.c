@@ -188,7 +188,7 @@ static void start_row(int row, struct ui_row *out, void *ctx)
     const struct spot *s = i >= 0 ? spot_at(i) : NULL;
     if (i == SEARCH) out->text = T("Find a place");
     else if (i == HERE) {
-        out->text = T("Where you are");
+        out->text = T("Use my location");
         out->mark = UI_HERE;
         out->dim = !here(&p);
         out->tag = out->dim && place_lost() ? "?" : NULL;

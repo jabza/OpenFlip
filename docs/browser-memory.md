@@ -58,10 +58,10 @@ That's off too.
 
 Uber draws its map in 3D, two fingers high. On a PC the page with the list of rides
 needed 411 MiB with it and 224 without, all processes together, and less than half the
-processor time. So tools go without WebGL, and a [style](../native/web/sites/m.uber.com.css)
-closes the gap that the map leaves. The code for the map, 1.4 MB, [stays away too](../native/web/sites/m.uber.com.js)
-while a ride is chosen. That took the processor time from 4.2 to 3.6 seconds. Rides, prices and times come as text. The browser
-still has WebGL.
+processor time. So tools go without WebGL, and the code for the map, 1.4 MB, [stays away too](../native/web/sites/m.uber.com.js).
+That took the processor time from 4.2 to 3.6 seconds. The map now [consists of pictures](web-tool-host.md#ubers-map) instead.
+It adds about 9 MiB at the peak of this page (259 to 264 MiB without it, 266 to 274 with it, three runs each)
+and 0.3 seconds of processor time. The browser still has WebGL.
 
 Cloudflare's check before Uber's sign-in form is the heaviest page of all. On the phone it kept the page's
 main thread busy for 2.5 minutes, with 200 MiB in memory and up to 210 MiB swapped out, on top of the ride
