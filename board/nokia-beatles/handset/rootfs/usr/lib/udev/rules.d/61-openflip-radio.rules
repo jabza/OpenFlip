@@ -2,5 +2,5 @@
 # phone's own eMMC. A memory card may carry a partition with any name.
 # /dev/factory is mounted read only. /dev/rmtfs is all that rmtfs sees.
 SUBSYSTEM=="block", ENV{DEVTYPE}=="partition", ATTRS{type}=="MMC", ENV{ID_PART_ENTRY_NAME}=="modem|persist", SYMLINK+="factory/$env{ID_PART_ENTRY_NAME}"
-SUBSYSTEM=="block", ENV{DEVTYPE}=="partition", ATTRS{type}=="MMC", ENV{ID_PART_ENTRY_NAME}=="modemst1|modemst2|fsg|fsc", SYMLINK+="rmtfs/$env{ID_PART_ENTRY_NAME}"
+SUBSYSTEM=="block", ENV{DEVTYPE}=="partition", ATTRS{type}=="MMC", ENV{ID_PART_ENTRY_NAME}=="modemst1|modemst2|fsg|fsc|tunning", SYMLINK+="rmtfs/$env{ID_PART_ENTRY_NAME}"
 KERNEL=="qcom_rmtfs_mem1", TAG+="systemd"

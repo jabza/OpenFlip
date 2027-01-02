@@ -201,7 +201,7 @@ END
 }
 more() { awk -v a="$1" -v b="$2" 'BEGIN { exit !(a > b) }'; }
 partitions() {
-    for name in modemst1 modemst2 fsg fsc; do
+    for name in modemst1 modemst2 fsg fsc tunning; do
         for disk in /sys/class/block/mmcblk0p*; do
             grep -qx "PARTNAME=$name" "$disk/uevent" && sha256sum "/dev/${disk##*/}"
         done
@@ -227,7 +227,7 @@ modem_part() {
     systemctl cat ModemManager | grep -q '^ConditionPathExists=/run/openflip-may-transmit' && [ ! -e /run/openflip-may-transmit ] ||
         { fail modem "something could switch the transmitter on, so it stays off"; return; }
     partitions > /run/phone-check.partitions
-    found=$(grep -c . /run/phone-check.partitions); [ "$found" -ge 3 ]; judge $? modem-partitions "$found found"
+    found=$(grep -c . /run/phone-check.partitions); [ "$found" = 5 ]; judge $? modem-partitions "$found found"
     for turn in 1 2 3; do
         from=$(up); systemctl start openflip-modem; result=$?
         judge $result "modem-start-$turn" "$(since "$from"), $(journalctl -b -u openflip-modem --no-pager -o cat | grep -o 'the modem began .*' | tail -1)"
