@@ -1,0 +1,33 @@
+# What openflip-media@.service is, for a video that plays. This one may use the phone's
+# video decoder, which it opens before it gives up the rest. Without one the processor
+# does the work.
+[Unit]
+Description=OpenFlip video
+Wants=openflip-web-video.service
+After=openflip-web-video.service
+CollectMode=inactive-or-failed
+
+[Service]
+Type=exec
+ExecStart=/usr/bin/openflip-media --film
+StandardInput=socket
+StandardOutput=null
+StandardError=null
+User=ofmedia
+Group=ofmedia
+# The decoder's device belongs to it, as the GPU does.
+SupplementaryGroups=render
+CPUWeight=75
+UMask=0077
+NoNewPrivileges=yes
+CapabilityBoundingSet=
+LimitCORE=0
+LimitNOFILE=16
+# A film is drawn on both processors.
+TasksMax=8
+# It allows itself 96 MB. A file that needs more isn't shown.
+MemoryMax=160M
+MemorySwapMax=64M
+OOMPolicy=kill
+TimeoutStopSec=2s
+KillMode=control-group

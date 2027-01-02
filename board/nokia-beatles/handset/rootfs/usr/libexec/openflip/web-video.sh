@@ -1,5 +1,5 @@
 #!/bin/sh
-# Starts the video decoder when somebody first opens the browser. Without it, or
+# Starts the video decoder when somebody first opens the browser, or a video in Files. Without it, or
 # when something here fails, the processor decodes films as before.
 #
 # Its firmware is the phone's own. The installer saves it, as KaiOS keeps it where

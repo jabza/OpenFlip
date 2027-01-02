@@ -1,5 +1,6 @@
 // Sounds and films. media/play.h lets them play, and this is what is on the screen and
 // on the keys meanwhile.
+#include "arrows.h"
 #include "files-tool.h"
 #include "lang.h"
 #include "media/play.h"
@@ -45,9 +46,19 @@ const char *files_playing(void)
     return p->state == PLAY_ON || p->state == PLAY_PAUSED ? p->path : NULL;
 }
 
+// Left first goes to the beginning.
+static struct arrows arrows;
+static void skip(int64_t now)
+{
+    int way = arrows_skip(&arrows, now);
+    if (way > 0) play_next(1);
+    else if (way && (play_position() > AGAIN_MS || !play_next(-1))) play_go(0);
+}
+
 // Only a sound of the phone's own goes on in the background.
 void files_play_left(void)
 {
+    skip(INT64_MAX);
     const struct play_now *p = play_now();
     if (p->film || !files_playing() || !media_ours(p->path)) play_close();
 }
@@ -57,16 +68,17 @@ static void toggle(const struct play_now *p) { play_pause(p->state == PLAY_ON); 
 enum app_action files_play_key(enum handset_key key, int64_t now)
 {
     const struct play_now *p = play_now();
-    int64_t at = play_position();
+    if (!os_again) skip(INT64_MAX);
     bars(now);
     if (full && (key == HS_BACK || key == HS_LEFT_SOFT)) fill_screen(false);
     else if (key == HS_LEFT_SOFT && p->film && p->state != PLAY_FAILED) fill_screen(true);
     else if (key == HS_BACK || key == HS_LEFT_SOFT) return APP_BACK;
-    else if (key == HS_LEFT && p->count > 1 && (p->song || p->state == PLAY_FAILED)) {
-        if (at > AGAIN_MS || !play_next(-1)) play_go(0);
-    } else if (key == HS_RIGHT && p->count > 1 && (p->song || p->state == PLAY_FAILED)) play_next(1);
-    else if (key == HS_LEFT || key == HS_RIGHT) play_go(at + (key == HS_LEFT ? -JUMP_MS : JUMP_MS));
-    else if (key == HS_OK) toggle(p);
+    else if (key == HS_LEFT || key == HS_RIGHT) {
+        bool others = p->count > 1 && (p->song || p->state == PLAY_FAILED);
+        int64_t to = arrows_to(&arrows, key, others ? 0 : JUMP_MS, play_position(), p->length, now);
+        if (to < 0) return os_again ? APP_IGNORED : APP_DRAW;
+        play_go(to);
+    } else if (key == HS_OK) toggle(p);
     else if (key >= HS_DIGIT_0 && key <= HS_DIGIT_9 && p->length) play_go(p->length * (key - HS_DIGIT_0) / 10);
     else if (key == HS_RIGHT_SOFT && !full && p->state != PLAY_FAILED) files_right_key(p->path);
     else if (!full) return APP_IGNORED;
@@ -156,6 +168,8 @@ int64_t files_play_next(int64_t now)
 {
     const struct play_now *p = play_now();
     int64_t due = files_note_next(now);
+    skip(now);
+    if (arrows.skips && arrows.skips < due) due = arrows.skips;
     // A name can say what it likes.
     if (p->state == PLAY_FAILED && p->trouble == MEDIA_SHOWN) {
         files_to_page(p->path, now);

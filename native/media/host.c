@@ -6,6 +6,7 @@
 #define _GNU_SOURCE
 #include "bytes.h"
 #include "check.h"
+#include "chip.h"
 #include "code.h"
 #include "film.h"
 #include "link.h"
@@ -1156,7 +1157,7 @@ static void play(const struct media_ask *q, uint8_t *out, struct media_answer *a
     if (q->what == MEDIA_GO) when = film_go(q->x, q->y);
     else if (q->what == MEDIA_HEAR) a->text = 4 * film_hear((int16_t *)(void *)out, q->room, &when);
     else any = film_see((uint16_t *)(void *)out, &w, &h, q->turn == MEDIA_ACROSS ? film.w > film.h : q->turn, q->x, &when);
-    if (q->what == MEDIA_SEE) a->w = any ? w : 0, a->h = any ? h : 0;
+    if (q->what == MEDIA_SEE) a->w = any ? w : 0, a->h = any ? h : 0, a->chip = film_by_chip();
     a->x = (int32_t)when;
 }
 
@@ -1272,8 +1273,9 @@ static void arrived(int signal)
 
 // From here on the kernel refuses everything but this. No files, no network, no
 // programs, no other processes, only threads. It writes only to what the shell hands
-// over for that.
-static bool confine(void)
+// over for that. With the phone's video decoder it may also ask that one for what chip.c
+// needs, and nothing else of it or of any other device.
+static bool confine(int chip)
 {
 #if defined(__arm__)
     enum { ARCH = AUDIT_ARCH_ARM };
@@ -1299,22 +1301,33 @@ static bool confine(void)
         __NR_ppoll_time64,
 #endif
     };
-    enum { COUNT = sizeof fine / sizeof *fine };
-    struct sock_filter rules[COUNT + 9] = {
+    enum { COUNT = sizeof fine / sizeof *fine, CHIP = COUNT + 10, ASKS = 32 };
+    const unsigned *asks;
+    int count = chip_asks(&asks);
+    if (count > ASKS) return false;
+    struct sock_filter rules[CHIP + 5 + ASKS] = {
         BPF_STMT(BPF_LD | BPF_W | BPF_ABS, offsetof(struct seccomp_data, arch)),
         BPF_JUMP(BPF_JMP | BPF_JEQ | BPF_K, ARCH, 1, 0),
         BPF_STMT(BPF_RET | BPF_K, SECCOMP_RET_KILL_PROCESS),
         BPF_STMT(BPF_LD | BPF_W | BPF_ABS, offsetof(struct seccomp_data, nr)),
     };
     for (int i = 0; i < COUNT; ++i)
-        rules[4 + i] = (struct sock_filter)BPF_JUMP(BPF_JMP | BPF_JEQ | BPF_K, (unsigned)fine[i], (uint8_t)(COUNT + 3 - i), 0);
+        rules[4 + i] = (struct sock_filter)BPF_JUMP(BPF_JMP | BPF_JEQ | BPF_K, (unsigned)fine[i], (uint8_t)(COUNT + 4 - i), 0);
     // The C library tries clone3() first, and this one only if the kernel doesn't know that.
-    rules[COUNT + 4] = (struct sock_filter)BPF_JUMP(BPF_JMP | BPF_JEQ | BPF_K, __NR_clone, 0, 2);
-    rules[COUNT + 5] = (struct sock_filter)BPF_STMT(BPF_LD | BPF_W | BPF_ABS, offsetof(struct seccomp_data, args));
-    rules[COUNT + 6] = (struct sock_filter)BPF_JUMP(BPF_JMP | BPF_JSET | BPF_K, CLONE_THREAD, 1, 0);
-    rules[COUNT + 7] = (struct sock_filter)BPF_STMT(BPF_RET | BPF_K, SECCOMP_RET_ERRNO | ENOSYS);
-    rules[COUNT + 8] = (struct sock_filter)BPF_STMT(BPF_RET | BPF_K, SECCOMP_RET_ALLOW);
-    struct sock_fprog program = { COUNT + 9, rules };
+    rules[COUNT + 4] = (struct sock_filter)BPF_JUMP(BPF_JMP | BPF_JEQ | BPF_K, __NR_ioctl, chip < 0 ? 3 : 5, 0);
+    rules[COUNT + 5] = (struct sock_filter)BPF_JUMP(BPF_JMP | BPF_JEQ | BPF_K, __NR_clone, 0, 2);
+    rules[COUNT + 6] = (struct sock_filter)BPF_STMT(BPF_LD | BPF_W | BPF_ABS, offsetof(struct seccomp_data, args));
+    rules[COUNT + 7] = (struct sock_filter)BPF_JUMP(BPF_JMP | BPF_JSET | BPF_K, CLONE_THREAD, 1, 0);
+    rules[COUNT + 8] = (struct sock_filter)BPF_STMT(BPF_RET | BPF_K, SECCOMP_RET_ERRNO | ENOSYS);
+    rules[COUNT + 9] = (struct sock_filter)BPF_STMT(BPF_RET | BPF_K, SECCOMP_RET_ALLOW);
+    rules[CHIP] = (struct sock_filter)BPF_STMT(BPF_LD | BPF_W | BPF_ABS, offsetof(struct seccomp_data, args));
+    rules[CHIP + 1] = (struct sock_filter)BPF_JUMP(BPF_JMP | BPF_JEQ | BPF_K, (unsigned)chip, 0, (uint8_t)(count + 1));
+    rules[CHIP + 2] = (struct sock_filter)BPF_STMT(BPF_LD | BPF_W | BPF_ABS, offsetof(struct seccomp_data, args[1]));
+    for (int i = 0; i < count; ++i)
+        rules[CHIP + 3 + i] = (struct sock_filter)BPF_JUMP(BPF_JMP | BPF_JEQ | BPF_K, asks[i], (uint8_t)(count - i), 0);
+    rules[CHIP + 3 + count] = (struct sock_filter)BPF_STMT(BPF_RET | BPF_K, SECCOMP_RET_ERRNO | ENOSYS);
+    rules[CHIP + 4 + count] = (struct sock_filter)BPF_STMT(BPF_RET | BPF_K, SECCOMP_RET_ALLOW);
+    struct sock_fprog program = { (unsigned short)(CHIP + 5 + count), rules };
     return !prctl(PR_SET_NO_NEW_PRIVS, 1, 0, 0, 0) && !prctl(PR_SET_SECCOMP, SECCOMP_MODE_FILTER, &program);
 }
 
@@ -1324,7 +1337,8 @@ int main(int argc, char **argv)
 {
     struct media_ask q;
     int fd;
-    if (argc >= 2 && !strcmp(argv[1], "--self-test")) return media_check(argv + 2);
+    const char *how = argc >= 2 ? argv[1] : "";
+    if (!strcmp(how, "--self-test")) return media_check(argv + 2);
     if (!hear(&q, &fd) || q.what != MEDIA_HELLO || fd < 0) return 1;
     shared = mmap(NULL, MEDIA_MEMORY, PROT_READ | PROT_WRITE, MAP_SHARED, fd, 0);
     close(fd);
@@ -1346,13 +1360,13 @@ int main(int argc, char **argv)
     pthread_attr_t threads;
     if (pthread_attr_init(&threads) || pthread_attr_setstacksize(&threads, STACK) || pthread_setattr_default_np(&threads)) return 1;
     mallopt(M_ARENA_MAX, 1);
-    film_begin();
+    int chip = film_begin(*how);
 #ifndef __SANITIZE_ADDRESS__
     if (setrlimit(RLIMIT_DATA, &(struct rlimit){ ALL_MOST, ALL_MOST })) return 1;
 #endif
     // The tests on a PC look deeper than that allows, and an emulator of single
     // programs can't do it at all.
-    if (!(argc == 2 && !strcmp(argv[1], "--unconfined")) && !confine()) return 1;
+    if (strcmp(how, "--unconfined") && !confine(chip)) return 1;
     while (hear(&q, &fd)) {
         if (!sound(&q)) return 1;
         cookie = (fz_cookie){0};

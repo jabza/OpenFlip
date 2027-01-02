@@ -1,4 +1,4 @@
-# Web pages may use the video decoder, and so its group is that of the GPU. In the
+# Web pages, Files and Messages may use the video decoder, and so its group is that of the GPU. In the
 # group "video" are the cameras too.
 SUBSYSTEM=="video4linux", ATTR{name}=="qcom-venus-decoder", GROUP="render", MODE="0660"
 # Where KaiOS keeps the decoder's firmware, until OpenFlip goes there.
