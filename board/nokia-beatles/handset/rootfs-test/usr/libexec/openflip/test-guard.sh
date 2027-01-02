@@ -13,7 +13,13 @@ console=${OPENFLIP_CONSOLE:-/dev/ttyGS0}
 uptime=${OPENFLIP_UPTIME:-/proc/uptime}
 
 now() { read -r up _ < "$uptime"; echo "${up%.*}"; }
-say() { echo "OPENFLIP_GUARD $*" > /dev/kmsg; timeout 1 sh -c "echo 'OPENFLIP_GUARD $*' > $console" 2>/dev/null; }
+# Writing to the cable can wait forever for a computer that doesn't read.
+writer=
+say() {
+    echo "OPENFLIP_GUARD $*" > /dev/kmsg
+    [ -z "$writer" ] || kill "$writer" 2>/dev/null
+    echo "OPENFLIP_GUARD $*" 2>/dev/null > "$console" & writer=$!
+}
 stop() {
     say "$*"
     systemctl --no-block reboot
