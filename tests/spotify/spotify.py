@@ -132,9 +132,10 @@ class Spotify(BaseHTTPRequestHandler):
                 return 200, {name + "s": {"items": [], "total": 0} for name in q["type"].split(",")}
             if q["type"] == "track":
                 return 200, {"tracks": page(900, song)[1]}
-            return 200, {"best_match": {"items": [album(3)]}, "tracks": {"items": [song(i) for i in range(3)], "total": 3}, "albums": {"items": [album(3), album(4)], "total": 2},
-                         "artists": {"items": [{"type": "artist", "uri": "spotify:artist:x", "name": "Ann"}], "total": 1}, "playlists": {"items": [None, lists(1, "spotify")], "total": 2},
-                         "shows": {"items": [], "total": 0}}
+            return 200, {"best_match": {"items": [album(3)]}, "tracks": {"items": [song(i) for i in range(3)], "total": 3}, "albums": {"items": [album(3), album(4), album(5)], "total": 3},
+                         "artists": {"items": [{"type": "artist", "uri": f"spotify:artist:{i}", "name": f"Ann {i}"} for i in "xyz"], "total": 3},
+                         "playlists": {"items": [None, lists(1, "spotify"), lists(2, "sam")], "total": 3},
+                         "shows": {"items": [{"type": "show", "uri": "spotify:show:s0", "name": "\U0001f399\ufe0f \u05e9\u05dc\u05d5\u05dd \u6771\u4eac " * 9, "publisher": None, "total_episodes": 7}], "total": 1}}
         if path == "/me/library/contains":
             return 200, [uri in me.saved for uri in q["uris"].split(",")]
         if path == "/me/library":
@@ -317,8 +318,12 @@ def lists(t, shell):
     same((len(albums), albums[22]["name"], albums[22]["by"]), (23, "Album 22", "2019"))
     episode = shell.rows("spotify:show:s0")[6]
     same((episode["kind"], episode["length"], episode["day"]), (1, 1800, date(2026, 12, 30).toordinal() + 305))
+    show = ("\U0001f399\ufe0f \u05e9\u05dc\u05d5\u05dd \u6771\u4eac " * 9).encode()[:95].decode(errors="ignore")
+    asked = len(Spotify.asked)
     found = shell.rows('find caf\u00e9 & "more" 100%?'.replace("%", ""))
-    same([(f["name"], f["kind"]) for f in found], [("Album 3", 2), ("Song 0", 0), ("Song 1", 0), ("Song 2", 0), ("Ann", 4), ("Album 4", 2), ("List 1", 3)])
+    same([(f["name"], f["kind"]) for f in found], [("Album 3", 2), ("Song 0", 0), ("Song 1", 0), ("Song 2", 0), ("Ann x", 4), ("Ann y", 4),
+                                                       ("Album 4", 2), ("Album 5", 2), ("List 1", 3), ("List 2", 3), (show, 5)])
+    same([path for _, path, _, _ in Spotify.asked[asked:]], ["/v1/search"])  # Once for all of them
     same((shell.count("find-song x")["count"], shell.row("find-song x", 15)["name"]), (200, "Song 15"))
     same(shell.count("find nothing"), {"count": 0, "trouble": 0})
     same(shell.count("spotify:playlist:p9")["trouble"], REFUSED)
