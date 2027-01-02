@@ -12,6 +12,7 @@
 #include "../platform.h"
 #include "../text.h"
 #include "../tools/lookup.h"
+#include "../tools/track.h"
 #include "../tools/trains.h"
 #include "../ui.h"
 #include <limits.h>
@@ -457,7 +458,7 @@ static void words_keep(const char *text)
 
 // The start screen: the field, then the owner's own rows, then the tool's others.
 // Browser lists its bookmarks there and offers the page that is still open.
-enum item_kind { ITEM_ACTION, ITEM_RESUME, ITEM_BOOKMARK, ITEM_SPOT, ITEM_WORDS, ITEM_TRAIN };
+enum item_kind { ITEM_ACTION, ITEM_RESUME, ITEM_BOOKMARK, ITEM_SPOT, ITEM_WORDS, ITEM_TRAIN, ITEM_JOURNEY };
 struct item { enum item_kind what; const struct web_action *action; int index; };
 static struct item items[BOOKMARKS + 12];
 static int item_count;
@@ -480,6 +481,7 @@ static void items_build(void)
     bool out = signed_out(), login = false;      // where others need an account, one row offers to sign in
     for (const struct web_action *a = tool->actions + direct(); a < tool->actions + tool->action_count; ++a) {
         if (a->shape == WEB_WAY) continue;
+        if (a->ask == WEB_TRAIN && track_trip()) item_add(ITEM_JOURNEY, NULL, 0);
         if (!out || !a->account || a->shape == WEB_FIELD) item_add(ITEM_ACTION, a, 0);
         if (a == tool->actions && riding(tool)) item_add(ITEM_RESUME, NULL, 0);
         if (out && a->account && !login) {
@@ -504,7 +506,7 @@ static int front_start(void)
 {
     items_build();
     for (int i = 0; tool && i < item_count; ++i)
-        if (items[i].what == ITEM_RESUME || (items[i].action == &login_action && locked()) || items[i].what == ITEM_WORDS || items[i].what == ITEM_TRAIN || (items[i].what == ITEM_SPOT && spot_at(items[i].index))) return i;
+        if (items[i].what == ITEM_RESUME || items[i].what == ITEM_JOURNEY || (items[i].action == &login_action && locked()) || items[i].what == ITEM_WORDS || items[i].what == ITEM_TRAIN || (items[i].what == ITEM_SPOT && spot_at(items[i].index))) return i;
     return 0;
 }
 
@@ -523,6 +525,11 @@ static void front_row(int i, struct ui_row *out, void *ctx)
     case ITEM_BOOKMARK: out->text = bookmarks[item.index].title; break;
     case ITEM_WORDS: out->text = words[item.index].text; break;
     case ITEM_TRAIN: out->text = trains_last(item.index); break;
+    case ITEM_JOURNEY:
+        out->text = live_now(tool->id) ? live_now(tool->id)->title : T("Journey");
+        out->tag = live_now(tool->id) && *live_now(tool->id)->tag ? live_now(tool->id)->tag : T("Open");
+        out->strong = true;
+        break;
     case ITEM_SPOT:
         if (item.index >= SPOT_LAST) { out->text = s->name; break; }
         out->text = item.index == SPOT_HOME ? T("Home|place") : T("Work|place");
@@ -799,6 +806,7 @@ static void choose(struct item item)
         break;
     }
     case ITEM_TRAIN: trains_again(item.index, train_chosen); break;
+    case ITEM_JOURNEY: track_open(track_trip()); break;
     case ITEM_WORDS: {
         char again[sizeof words->text];
         COPY(again, words[item.index].text);
@@ -1059,7 +1067,7 @@ static void tool_forget(void)
     for (int i = COUNT(words) - 1; tool && i >= 0; --i) if (!strcmp(words[i].tool, tool->id)) words_drop(i);
     for (const struct web_action *a = tool ? tool->actions : NULL; a && a < tool->actions + tool->action_count; ++a)
         if (a->ask == WEB_PLACE) spots_forget();
-        else if (a->ask == WEB_TRAIN) trains_forget();
+        else if (a->ask == WEB_TRAIN) trains_forget(), track_forget();
     account_set(false);
     if (tool) live_end(tool->id);
 }
@@ -1788,7 +1796,13 @@ static void closed(void)
     on_page = false;
 }
 
-const struct app web_app = { .name = "Web", .key = key, .draw = draw, .next = next, .typing = typing, .close = closed };
+// From a notice: the journey that goes on
+static void show(const char *arg)
+{
+    if (!strcmp(arg, TRACK_ARG)) app_go(&journey_app);
+}
+
+const struct app web_app = { .name = "Web", .key = key, .draw = draw, .next = next, .typing = typing, .close = closed, .show = show };
 
 // The host's side.
 struct web_want web_app_want(void)

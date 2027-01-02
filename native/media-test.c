@@ -10,6 +10,8 @@
 #include "spotify/spotify.h"
 #include "text.h"
 #include "tools/files-tool.h"
+#include "tools/track.h"
+#include "when.h"
 #include <string.h>
 
 // What a screen asked for while it was drawn comes a moment later.
@@ -427,7 +429,33 @@ static int64_t tickets(struct phone *s, int64_t now)
     frame(s, "ticket-of-many", now);
     CHECK(view()->coded && !strcmp(view()->part.path, "/phone/Documents/Train ticket.pdf"));
     press(s, "e", now);
+
+    // There and back in one file, with a page in between that has no code: two journeys in the list, each with its own page.
+    fake_media_letters = 1;
+    fake_media_return = true;
+    CHECK(os_open(s, tool_find("trains"), now));
+    press(s, "do", now);
+    for (int i = 0; i < 20; ++i) now = come(s, now);
+    frame(s, "tickets-return", now);
+    press(s, "ddo", now);
+    for (int i = 0; i < 4; ++i) now = come(s, now);
+    frame(s, "ticket-return", now);
+    CHECK(view()->coded && view()->part.page == 2 && !strcmp(files_name(view()->part.path), "Return ticket.pdf"));
+    press(s, "l", now);
+    for (int i = 0; i < 4; ++i) now = come(s, now);
+    CHECK(view()->coded && view()->part.page == 0);
+    press(s, "b", now);
+    now = come(s, now);
+    press(s, "e", now);
+    // The one that goes next, until it has arrived, also after midnight
+    struct trip trip;
+    int day = when_number(&(struct tm){ .tm_year = 127, .tm_mon = 0, .tm_mday = 12 });
+    CHECK(tickets_next(&trip, when_moment(day, 9*60 + 39)) && trip.day == day && trip.legs == 1 && trip.leg[0].leave == 9*60 + 8);
+    CHECK(!strcmp(trip.leg[0].from, "YRK") && !strcmp(trip.leg[0].to, "LDS"));
+    CHECK(tickets_next(&trip, when_moment(day, 9*60 + 41)) && trip.day == day + 1 && trip.leg[0].arrive == 24*60 + 14);
+    CHECK(tickets_next(&trip, when_moment(day + 2, 13)) && !tickets_next(&trip, when_moment(day + 2, 15)));
     fake_media_letters = 0;
+    fake_media_return = false;
     return now;
 }
 
