@@ -32,7 +32,8 @@
 //   p N            loaded percent, 100 when it is done
 //   u BF\nURL\nTITLE   the page. B and F are 1 if it can go back or forward
 //   e              no field has the focus
-//   e KIND TOP BOTTOM CARET MORE\nTEXT   a field, with the line around the caret
+//   e KIND TOP BOTTOM CARET MORE\nTEXT   a field, with the line around the caret. Kind
+//                  m is for an address by email
 //   k KEY AGE      a key for the shell after all, and how many ms ago it came: a
 //                  letter for a field that wasn't known yet, or * or # without
 //                  anything to zoom

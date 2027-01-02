@@ -30,7 +30,10 @@
     X(key_tones, 0, 0, 1) \
     X(predict, 0, 0, 1)             /* one press for each letter */ \
     X(lock_after, 0, 0, 3)          /* closed for 0, 1, 5 or 15 minutes */ \
-    X(lock_notices, 1, 0, 1)        /* counts of what is waiting */
+    X(lock_notices, 1, 0, 1)        /* counts of what is waiting */ \
+    X(mail_every, 30, 0, 180)       /* minutes between two checks. 0 only when Mail opens */ \
+    X(mail_news, 1, 0, 2)           /* 0 nothing, 1 a notice, 2 with a sound */ \
+    X(event_calendar, 0, -1, 99999) /* where new events go: -1 this phone, 0 the first one there is */
 
 // Short texts. name, longest length in bytes.
 #define TEXTS(X) \

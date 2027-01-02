@@ -4,6 +4,7 @@
 #include "../hardware.h"
 #include "../find/find.h"
 #include "../lang.h"
+#include "../mail/mail.h"
 #include "../os.h"
 #include "../platform.h"
 #include "../text.h"
@@ -731,25 +732,23 @@ static void pointer_paint(uint16_t *to, int w, int left, int top, int right, int
         }
 }
 
-// The address the owner last gave a site. An empty field for one starts with it once they open that field.
-static char email[96];
+// The address the owner last gave a site. An empty field for one starts with it once they open that field,
+// and with the one of their first account in Mail before they gave any.
+struct email { char at[MAIL_ADDRESS]; };
 
-static void email_load(void)
+static struct email email_last(void)
 {
-    static bool loaded;
-    int n = loaded ? 0 : store_load("email", email, sizeof email - 1);
-    if (!loaded) email[n > 0 ? n : 0] = 0;
-    loaded = true;
+    struct email e = { "" };
+    int n = store_load("email", e.at, sizeof e.at - 1);
+    e.at[n > 0 ? n : 0] = 0;
+    return e;
 }
 
 static void email_keep(void)
 {
     const char *at = strchr(text, '@');
-    if (field.kind != 'm') return;
-    email_load();
-    if (!at || at == text || !strchr(at, '.') || strpbrk(text, " ,;") || strlen(text) >= sizeof email || !strcmp(text, email)) return;
-    strcpy(email, text);
-    store_save("email", email, (int)strlen(email));
+    if (field.kind != 'm' || !at || at == text || !strchr(at, '.') || strpbrk(text, " ,;") || strlen(text) >= MAIL_ADDRESS) return;
+    if (strcmp(text, email_last().at)) store_save("email", text, (int)strlen(text));
 }
 
 // The menu belongs to the page, or to the start screen when that is showing.
@@ -815,7 +814,6 @@ static void menu_row(int i, struct ui_row *out, void *ctx)
 // "Sign out and clear" also takes what this tool has on its start screen, and the address that fields start with.
 static void tool_forget(void)
 {
-    *email = 0;
     store_save("email", "", 0);
     words_load();
     for (int i = COUNT(words) - 1; tool && i >= 0; --i) if (!strcmp(words[i].tool, tool->id)) words_drop(i);
@@ -1061,9 +1059,10 @@ static void field_open(int64_t fill)
     field.typing = true;
     field_take();
     if (!fill || field.kind != 'm' || *text || field.more) return;
-    email_load();
-    if (!*email) return;
-    strcpy(text, email);
+    struct mail_account mine[MAIL_ACCOUNTS];
+    strcpy(text, email_last().at);
+    if (!*text && mail_accounts(mine) > 0) strcpy(text, mine[0].address);
+    if (!*text) return;
     editor.cursor = (int)strlen(text);
     mirror("", 0);
     field.typed_at = fill;

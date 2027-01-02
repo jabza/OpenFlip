@@ -1,11 +1,14 @@
 // The calendar's screens: a month, a day and an event. What they show and
-// change is kept in events.c, which also posts the reminders.
+// change is kept in events.c, which also posts the reminders. Events of Google and
+// other calendars come from the mail service and go back to it.
 #include "calendar.h"
 #include "app.h"
 #include "events.h"
 #include "lang.h"
+#include "mail/mail.h"
 #include "os.h"
 #include "platform.h"
+#include "settings.h"
 #include "text.h"
 #include "ui.h"
 #include "when.h"
@@ -14,15 +17,22 @@
 #include <string.h>
 
 enum { NOTE_MS = 3000, GRID_TOP = UI_TOP + 24, BELOW = 212, CELL_W = 32, GRID_LEFT = (UI_W - 7*CELL_W)/2 };
-enum row { TITLE, DATE, TIME, REPEAT, REMINDER, ROWS };
-static enum { MONTH, DAY, FORM, NAME, CHOICE, DELETE } page;
+enum { OTHERS = 40, CALENDARS = 24, AN_HOUR = 60*60000 };
+enum row { TITLE, DATE, TIME, REPEAT, REMINDER, CALENDAR, ROWS }; // The last one is only for a new event.
+static enum { MONTH, DAY, VIEW, FORM, NAME, CHOICE, DELETE } page;
 static int chosen;                     // The day
 static bool picking;                   // The month is open to choose the event's date
 static int before;                     // The day to return to then
-static short listed[EVENTS];           // Its events by time, as indices
+static struct agenda others[OTHERS];   // Its events from other calendars
+static struct entry { short at; short minute; bool other; } listed[EVENTS + OTHERS]; // All of them by time
 static int found;
 static struct ui_list day_list, form, choice;
 static struct event draft;             // Being looked at or made
+static struct agenda base;             // The same if it's in another calendar. Without an id it's new there.
+static bool elsewhere;                 // It is
+static struct calendar calendars[CALENDARS];
+static int calendar_count;             // That new events can go to
+static struct { char title[MAIL_SUBJECT]; int64_t start; } fresh; // Just saved, and not in the list yet
 static bool edited;
 static char typed[5], name[sizeof draft.title];
 static struct ui_editor editor;
@@ -66,25 +76,43 @@ static void step_month(int way)
     choose(day < last ? day : last);
 }
 
+static void add(int i, int minute, bool other)
+{
+    int at = found++;
+    for (; at && listed[at-1].minute > minute; --at) listed[at] = listed[at-1];
+    listed[at] = (struct entry){ (short)i, (short)minute, other };
+}
+
 static void collect(void)
 {
     found = 0;
-    for (int i = 0; i < event_count(); ++i) {
-        const struct event *e = event_at(i);
-        if (event_next(e, chosen) != chosen) continue;
-        int at = found++;
-        for (; at && event_at(listed[at-1])->minute > e->minute; --at) listed[at] = listed[at-1];
-        listed[at] = (short)i;
+    for (int i = 0; i < event_count(); ++i) if (event_next(event_at(i), chosen) == chosen) add(i, event_at(i)->minute, false);
+    int64_t begins = when_moment(chosen, 0), ends = when_moment(chosen + 1, 0);
+    int count = mail_agenda(chosen, chosen, others, OTHERS);
+    for (int i = 0; i < count; ++i) {
+        const struct agenda *e = &others[i];
+        bool whole = e->all_day || (e->start < begins && e->end >= ends);
+        add(i, whole ? ALL_DAY : e->start < begins ? 0 : (int)((e->start - begins) / 60000), true);
+        if (fresh.start && e->start == fresh.start && !strcmp(e->title, fresh.title)) {
+            for (int k = 0; k < found; ++k) if (listed[k].other && listed[k].at == i) day_list.selected = k;
+            fresh.start = 0;
+        }
     }
     day_list.count = found;
     if (day_list.selected >= found) day_list.selected = found ? found - 1 : 0;
 }
 
-static const char *time_of(const struct event *e)
+static const char *title_of(const struct entry *e) { return !e->other ? event_at(e->at)->title : *others[e->at].title ? others[e->at].title : T("No title"); }
+static const char *time_of(const struct entry *e)
 {
-    static char out[12];
+    static char out[40];
     if (e->minute == ALL_DAY) return T("All day");
-    when_time(out, sizeof out, when_moment(chosen, e->minute));
+    const struct agenda *o = e->other ? &others[e->at] : NULL;
+    if (o && o->day < chosen) {
+        char end[12];
+        when_time(end, sizeof end, o->end);
+        snprintf(out, sizeof out, T("Until %s"), end);
+    } else when_time(out, sizeof out, o ? o->start : when_moment(chosen, e->minute));
     return out;
 }
 
@@ -94,21 +122,47 @@ static void date_text(char *out, int size, int day, enum when_date form)
     when_date_text(out, size, form, &t);
 }
 
-static void show_day(uint32_t id)
+// Ids of the other calendars' events are numbers of their own.
+static void show_day(uint32_t id, int64_t other)
 {
     page = DAY;
     day_list = (struct ui_list){0};
     collect();
-    for (int i = 0; i < found; ++i) if (event_at(listed[i])->id == id) day_list.selected = i;
+    for (int i = 0; i < found; ++i)
+        if (listed[i].other ? others[listed[i].at].id == other : event_at(listed[i].at)->id == id) day_list.selected = i;
 }
 
+static bool known(void) { return elsewhere ? base.id != 0 : draft.id != 0; }
 static void open_form(const struct event *e, enum row row)
 {
     draft = *e;
     edited = false;
     *typed = 0;
-    form = (struct ui_list){ .count = ROWS, .selected = row };
+    form = (struct ui_list){ .count = known() || !calendar_count ? CALENDAR : ROWS, .selected = row };
     page = FORM;
+}
+
+// Their reminders are any number of minutes before. What isn't one of ours stays
+// as it is until another one is chosen.
+enum { OWN_MINUTES = REMINDS };
+static int minutes_of(int remind, bool all_day)
+{
+    static const int timed[] = { MAIL_NO_REMINDER, 0, 10, 60, 24*60 }, days[] = { MAIL_NO_REMINDER, -MORNING, -MORNING, -MORNING, 24*60 - MORNING };
+    return remind == OWN_MINUTES ? base.remind : (all_day ? days : timed)[remind];
+}
+static void open_other(void)
+{
+    struct event e = { .day = base.day, .minute = ALL_DAY, .remind = OWN_MINUTES };
+    if (!base.all_day) e.minute = (int16_t)((base.start - when_moment(base.day, 0)) / 60000);
+    COPY(e.title, base.title);
+    for (int i = REMINDS - 1; i >= 0; --i) if (minutes_of(i, base.all_day) == base.remind) e.remind = (uint8_t)i;
+    open_form(&e, TITLE);
+}
+
+static void to_calendar(int64_t id)
+{
+    elsewhere = id > 0;
+    base = (struct agenda){ .calendar = id, .remind = MAIL_NO_REMINDER };
 }
 
 static void type_name(void)
@@ -120,7 +174,13 @@ static void type_name(void)
 
 static void new_event(int64_t now)
 {
-    if (event_count() == EVENTS) {
+    struct calendar all[CALENDARS];
+    int count = mail_calendars(all, CALENDARS), last = setting(SET_event_calendar);
+    calendar_count = 0;
+    for (int i = 0; i < count; ++i) if (all[i].writable && all[i].shown) calendars[calendar_count++] = all[i];
+    to_calendar(last < 0 || !calendar_count ? 0 : calendars[0].id);
+    for (int i = 0; i < calendar_count; ++i) if (calendars[i].id == last) to_calendar(last);
+    if (!elsewhere && event_count() == EVENTS) {
         say("The calendar is full. Delete an old event first.", now);
         return;
     }
@@ -159,7 +219,7 @@ static enum app_action month_key(enum handset_key k, int64_t now)
         break;
     case HS_OK:
         if (picking) return picked(chosen);
-        show_day(0);
+        show_day(0, 0);
         break;
     case HS_BACK: return picking ? picked(draft.day) : APP_BACK;
     default: return APP_IGNORED;
@@ -174,7 +234,7 @@ static uint32_t busy_days(int start, int end)
     for (int i = 0; i < event_count(); ++i)
         for (int day = event_next(event_at(i), start); day >= 0 && day < end; day = event_next(event_at(i), day + 1))
             days |= 1u << (day - start);
-    return days;
+    return days | mail_agenda_days(start);
 }
 
 static void draw_grid(int today)
@@ -213,7 +273,7 @@ static void draw_month(int64_t now)
     collect();
     int h = ui_height(UI_SMALL) + 3, y = BELOW + 4, lines = (UI_BOTTOM - 4 - y) / h, left = 0;
     for (int i = 0; i < found && i < lines; ++i) {
-        int w = ui_width(UI_SMALL, time_of(event_at(listed[i]))) + 10;
+        int w = ui_width(UI_SMALL, time_of(&listed[i])) + 10;
         if (w > left) left = w;
     }
     ui_fill(UI_PAD, BELOW, UI_W - 2*UI_PAD, 1, UI_LINE);
@@ -224,9 +284,8 @@ static void draw_month(int64_t now)
             ui_text(UI_PAD, y, UI_W - 2*UI_PAD, UI_LEFT, UI_SMALL, UI_MUTED, more);
             break;
         }
-        const struct event *e = event_at(listed[i]);
-        ui_text(UI_PAD, y, left, UI_LEFT, UI_SMALL, UI_MUTED, time_of(e));
-        ui_text(UI_PAD + left, y, UI_W - 2*UI_PAD - left, UI_LEFT, UI_SMALL, UI_INK, e->title);
+        ui_text(UI_PAD, y, left, UI_LEFT, UI_SMALL, UI_MUTED, time_of(&listed[i]));
+        ui_text(UI_PAD + left, y, UI_W - 2*UI_PAD - left, UI_LEFT, UI_SMALL, UI_INK, title_of(&listed[i]));
     }
     if (!found) ui_text(0, y + 8, UI_W, UI_CENTRE, UI_SMALL, UI_MUTED, T("No events"));
     ui_keys(today(now) && chosen != today(now) ? "Today" : NULL, picking ? "Choose" : "Open", picking ? NULL : "New");
@@ -238,7 +297,13 @@ static enum app_action day_key(enum handset_key k, int64_t now)
     collect();
     if (k == HS_BACK || k == HS_LEFT || k == HS_LEFT_SOFT) page = MONTH;
     else if (ui_list_key(&day_list, k)) return APP_DRAW;
-    else if ((k == HS_OK || k == HS_RIGHT) && found) open_form(event_at(listed[day_list.selected]), TITLE);
+    else if ((k == HS_OK || k == HS_RIGHT) && found) {
+        const struct entry *e = &listed[day_list.selected];
+        elsewhere = e->other;
+        calendar_count = 0;
+        if (elsewhere) base = others[e->at], page = VIEW;
+        else open_form(event_at(e->at), TITLE);
+    }
     else if (k == HS_RIGHT_SOFT) new_event(now);
     else return APP_IGNORED;
     return APP_DRAW;
@@ -247,8 +312,8 @@ static enum app_action day_key(enum handset_key k, int64_t now)
 static void day_row(int i, struct ui_row *out, void *ctx)
 {
     (void)ctx;
-    out->text = event_at(listed[i])->title;
-    out->detail = time_of(event_at(listed[i]));
+    out->text = title_of(&listed[i]);
+    out->detail = time_of(&listed[i]);
 }
 
 static void draw_day(int64_t now)
@@ -260,6 +325,80 @@ static void draw_day(int64_t now)
     if (found) ui_list_draw(&day_list, 2, day_row, NULL);
     else ui_empty(UI_ICON_CALENDAR, "No events", NULL);
     ui_keys("Back", found ? "Open" : NULL, "New");
+}
+
+// --- an event of another calendar ---
+static enum app_action view_key(enum handset_key k)
+{
+    if (k == HS_BACK || k == HS_LEFT || k == HS_LEFT_SOFT) show_day(0, base.id);
+    else if (k == HS_OK && base.writable && !base.repeats) open_other();
+    else if (k == HS_RIGHT_SOFT && base.writable) page = DELETE;
+    else return APP_IGNORED;
+    return APP_DRAW;
+}
+
+static const char *minutes_text(int minutes)
+{
+    static char out[40];
+    if (minutes < 120 || minutes % 60) snprintf(out, sizeof out, T("%d min"), minutes);
+    else if (minutes < 48*60 || minutes % (24*60)) snprintf(out, sizeof out, T("%d hours"), minutes / 60);
+    else snprintf(out, sizeof out, T("%d days"), minutes / (24*60));
+    return out;
+}
+// "10 min before", "At the time", or for a whole day "Sun 03 Jan, 09:00".
+static const char *reminder_text(void)
+{
+    static char out[64];
+    if (base.remind == MAIL_NO_REMINDER) return NULL;
+    if (base.all_day) {
+        int64_t at = base.start - base.remind * 60000LL;
+        char day[32], time[12];
+        date_text(day, sizeof day, when_today(at), WHEN_DAY);
+        when_time(time, sizeof time, at);
+        snprintf(out, sizeof out, "%s, %s", day, time);
+    } else if (!base.remind) return T("At the time");
+    else snprintf(out, sizeof out, T("%s before"), minutes_text(base.remind));
+    return out;
+}
+
+static int view_line(int y, const char *name, const char *value)
+{
+    if (!value || !*value) return y;
+    int left = ui_width(UI_SMALL, name) + 10;
+    ui_text(UI_PAD, y, left, UI_LEFT, UI_SMALL, UI_MUTED, name);
+    ui_text(UI_PAD + left, y, UI_W - 2*UI_PAD - left, UI_RIGHT, UI_SMALL, UI_INK, value);
+    return y + ui_height(UI_SMALL) + 6;
+}
+
+static void draw_view(void)
+{
+    enum { W = UI_W - 2*UI_PAD };
+    // Somebody may have changed it in the meantime.
+    mail_event(base.id, &base);
+    char day[32], last[32], text[80], from[12], to[12];
+    ui_title(T("Event"));
+    int y = ui_para(UI_PAD, UI_TOP + 8, W, UI_LEFT, UI_BOLD, UI_INK, *base.title ? base.title : T("No title")) + 6;
+    date_text(day, sizeof day, base.day, WHEN_DAY);
+    date_text(last, sizeof last, base.last, WHEN_DAY);
+    when_time(from, sizeof from, base.start);
+    when_time(to, sizeof to, base.end);
+    if (base.last > base.day) snprintf(text, sizeof text, base.all_day ? "%s \u2013 %s" : "%s, %s \u2013", day, base.all_day ? last : from);
+    else snprintf(text, sizeof text, "%s", day);
+    y = ui_para(UI_PAD, y, W, UI_LEFT, UI_BODY, UI_INK, text);
+    if (base.last > base.day) snprintf(text, sizeof text, base.all_day ? "%s" : "%s, %s", base.all_day ? "" : last, to);
+    else if (base.all_day) snprintf(text, sizeof text, "%s", T("All day"));
+    else snprintf(text, sizeof text, base.end > base.start ? "%s \u2013 %s" : "%s", from, to);
+    if (*text) y = ui_para(UI_PAD, y, W, UI_LEFT, UI_BODY, UI_INK, text);
+    if (*base.place) y = ui_para(UI_PAD, y + 4, W, UI_LEFT, UI_SMALL, UI_MUTED, base.place);
+    struct calendar all[CALENDARS];
+    const char *name = NULL;
+    for (int i = mail_calendars(all, CALENDARS) - 1; i >= 0; --i) if (all[i].id == base.calendar) name = all[i].name;
+    y += 8;
+    ui_fill(UI_PAD, y, W, 1, UI_LINE);
+    y = view_line(y + 8, T("Reminder"), reminder_text());
+    y = view_line(y, T("Calendar"), name);
+    if (base.repeats) ui_text(UI_PAD, y, W, UI_LEFT, UI_SMALL, UI_MUTED, T("Repeats"));
+    ui_keys("Back", base.writable && !base.repeats ? "Change" : NULL, base.writable ? "Delete" : NULL);
 }
 
 // --- digits typed on the date and the time ---
@@ -340,6 +479,7 @@ static const char *reminder(int which)
 {
     static const char *const names[REMINDS] = { N_("None|reminder"), N_("At the time"), N_("10 min"), N_("1 hour"), N_("1 day") };
     static char out[32];
+    if (which == OWN_MINUTES) return base.all_day ? reminder_text() : minutes_text(base.remind);
     if (which != AT_THE_TIME || draft.minute != ALL_DAY) return T(names[which]);
     char time[12];
     when_time(time, sizeof time, when_moment(draft.day, MORNING));
@@ -353,12 +493,46 @@ static int reminders(void) { return draft.minute == ALL_DAY ? 3 : REMINDS; }
 static int reminder_of(int row) { return draft.minute == ALL_DAY && row == 2 ? ONE_DAY : row; }
 static int reminder_row(void) { return draft.remind < reminders() ? draft.remind : reminders() - 1; }
 
+static void save_other(void)
+{
+    struct agenda e = base;
+    bool days = draft.minute == ALL_DAY;
+    int64_t length = base.id && !base.all_day ? base.end - base.start : AN_HOUR;
+    e.remind = minutes_of(draft.remind, days);
+    e.all_day = days;
+    e.day = draft.day;
+    e.repeat = draft.repeat;
+    // A longer one than fits here stays whole unless it was changed.
+    char same[sizeof draft.title];
+    COPY(same, base.title);
+    if (strcmp(same, draft.title)) COPY(e.title, draft.title);
+    e.last = e.day + (days && base.all_day ? base.last - base.day : 0);
+    e.start = when_moment(e.day, days ? 0 : draft.minute);
+    e.end = days ? when_moment(e.last + 1, 0) : e.start + length;
+    if (!days && length) e.last = when_today(e.end - 1);
+    mail_event_save(&e);
+    COPY(fresh.title, e.title);
+    fresh.start = e.start;
+}
+
 static bool keep(void)
 {
     finish_typing();
+    if (edited && elsewhere) {
+        save_other();
+        edited = false;
+    }
     if (edited) edited = !event_save(&draft, os_now());
     return !edited;
 }
+
+// The phone's own comes first.
+static int calendar_row(void)
+{
+    for (int i = 0; i < calendar_count; ++i) if (elsewhere && calendars[i].id == base.calendar) return i + 1;
+    return 0;
+}
+static const char *calendar_name(int row) { return row ? calendars[row - 1].name : T("This phone"); }
 
 static enum app_action form_key(enum handset_key k, int64_t now)
 {
@@ -379,7 +553,7 @@ static enum app_action form_key(enum handset_key k, int64_t now)
         }
         // Follow it to another day, unless it repeats on this one.
         if (event_next(&draft, chosen) != chosen) choose(draft.day);
-        show_day(draft.id);
+        show_day(draft.id, base.id);
     } else if (k == HS_UP || k == HS_DOWN) {
         finish_typing();
         ui_list_key(&form, k);
@@ -391,17 +565,17 @@ static enum app_action form_key(enum handset_key k, int64_t now)
             page = MONTH;
             picking = true;
         } else if (!on(TIME)) {
-            choice = (struct ui_list){ .selected = on(REPEAT) ? draft.repeat : reminder_row() };
+            choice = (struct ui_list){ .selected = on(REPEAT) ? draft.repeat : on(CALENDAR) ? calendar_row() : reminder_row() };
             page = CHOICE;
         } else set_minute(draft.minute == ALL_DAY ? MORNING : ALL_DAY);
-    } else if (k == HS_RIGHT_SOFT && draft.id) page = DELETE;
+    } else if (k == HS_RIGHT_SOFT && known()) page = DELETE;
     else return APP_IGNORED;
     return APP_DRAW;
 }
 
 static void form_row(int i, struct ui_row *out, void *ctx)
 {
-    static char date[32], time[12];
+    static char date[32], time[12], where[MAIL_NAME];
     (void)ctx;
     bool near = when_date(draft.day).tm_year == when_date(today(os_now())).tm_year;
     switch (i) {
@@ -417,6 +591,12 @@ static void form_row(int i, struct ui_row *out, void *ctx)
         out->tag = *typed && on(TIME) ? typed_text() : draft.minute == ALL_DAY ? T("All day") : time;
         return;
     case REPEAT: out->text = T("Repeat"); out->tag = T(repeats[draft.repeat]); return;
+    case CALENDAR: // Google names the first one by the whole address. The choice shows that.
+        COPY(where, calendar_name(calendar_row()));
+        where[strcspn(where, "@")] = 0;
+        out->text = T("Calendar");
+        out->tag = where;
+        return;
     default: out->text = T("Reminder"); out->tag = reminder(draft.remind);
     }
 }
@@ -424,12 +604,12 @@ static void form_row(int i, struct ui_row *out, void *ctx)
 static void draw_form(int64_t now)
 {
     enum { LIST_END = 246 };
-    ui_title(draft.id ? T("Event") : T("New event"));
+    ui_title(known() ? T("Event") : T("New event"));
     ui_list_draw_in(&form, 1, UI_TOP, LIST_END, form_row, NULL);
     bool cut = on(TITLE) && ui_width(UI_BOLD, draft.title) > UI_W - 2*UI_PAD;
     ui_para(UI_PAD, LIST_END, UI_W - 2*UI_PAD, UI_LEFT, UI_SMALL, UI_MUTED, cut && !noted(now) ? draft.title : NULL);
     ui_keys("Back", *typed ? on(TIME) ? "Done" : NULL : !on(TIME) ? "Change" : draft.minute == ALL_DAY ? "Set time" : "All day",
-            draft.id ? "Delete" : NULL);
+            known() ? "Delete" : NULL);
 }
 
 static enum app_action name_key(enum handset_key k, int64_t now)
@@ -445,12 +625,22 @@ static enum app_action name_key(enum handset_key k, int64_t now)
     return did == UI_EDIT_IGNORED ? APP_IGNORED : APP_DRAW;
 }
 
+static int choices(void) { return form.selected == REPEAT ? (int)REPEATS : form.selected == CALENDAR ? calendar_count + 1 : reminders(); }
+
 static enum app_action choice_key(enum handset_key k)
 {
     bool repeat = form.selected == REPEAT;
-    choice.count = repeat ? (int)REPEATS : reminders();
+    choice.count = choices();
     if (ui_list_key(&choice, k)) return APP_DRAW;
-    if (k == HS_OK || k == HS_RIGHT) {
+    if ((k == HS_OK || k == HS_RIGHT) && form.selected == CALENDAR) {
+        int64_t id = choice.selected ? calendars[choice.selected - 1].id : 0;
+        if (!id && event_count() == EVENTS) {
+            say("The calendar is full. Delete an old event first.", os_now());
+            return APP_DRAW;
+        }
+        to_calendar(id);
+        setting_set(SET_event_calendar, id ? (int)id : -1);
+    } else if (k == HS_OK || k == HS_RIGHT) {
         uint8_t *value = repeat ? &draft.repeat : &draft.remind;
         uint8_t wanted = (uint8_t)(repeat ? choice.selected : reminder_of(choice.selected));
         edited |= *value != wanted;
@@ -464,6 +654,11 @@ static void choice_row(int i, struct ui_row *out, void *ctx)
 {
     static char text[48];
     (void)ctx;
+    if (form.selected == CALENDAR) {
+        out->text = calendar_name(i);
+        out->mark = i == calendar_row() ? UI_CHOSEN : UI_NOT_CHOSEN;
+        return;
+    }
     bool repeat = form.selected == REPEAT;
     int value = repeat ? i : reminder_of(i);
     snprintf(text, sizeof text, !repeat && value > AT_THE_TIME ? T("%s before") : "%s", repeat ? T(repeats[value]) : reminder(value));
@@ -475,9 +670,10 @@ static enum app_action delete_key(enum handset_key k, int64_t now)
 {
     if (k == HS_OK) {
         edited = false;
-        if (!event_delete(draft.id, now)) say("Not saved. Try again.", now);
-        show_day(0);
-    } else if (k == HS_BACK || k == HS_LEFT || k == HS_LEFT_SOFT) page = FORM;
+        if (elsewhere) mail_event_delete(base.id);
+        else if (!event_delete(draft.id, now)) say("Not saved. Try again.", now);
+        show_day(0, 0);
+    } else if (k == HS_BACK || k == HS_LEFT || k == HS_LEFT_SOFT) page = elsewhere ? VIEW : FORM;
     else return APP_IGNORED;
     return APP_DRAW;
 }
@@ -487,7 +683,7 @@ static enum app_action key(enum handset_key k, int64_t now)
 {
     bool said = note != NULL;
     note = NULL;
-    enum app_action did = page == MONTH ? month_key(k, now) : page == DAY ? day_key(k, now) : page == FORM ? form_key(k, now) :
+    enum app_action did = page == MONTH ? month_key(k, now) : page == DAY ? day_key(k, now) : page == VIEW ? view_key(k) : page == FORM ? form_key(k, now) :
                           page == NAME ? name_key(k, now) : page == CHOICE ? choice_key(k) : delete_key(k, now);
     return did == APP_IGNORED && said ? APP_DRAW : did;
 }
@@ -497,6 +693,7 @@ static void draw(int64_t now)
     switch (page) {
     case MONTH: draw_month(now); break;
     case DAY: draw_day(now); break;
+    case VIEW: draw_view(); break;
     case FORM: draw_form(now); break;
     case NAME:
         ui_title(*draft.title ? T("Event name") : T("New event"));
@@ -505,15 +702,16 @@ static void draw(int64_t now)
         ui_keys("Cancel", *draft.title ? "Save" : "Next", UI_ERASE);
         break;
     case CHOICE:
-        ui_title(form.selected == REPEAT ? T("Repeat") : T("Reminder"));
-        choice.count = form.selected == REPEAT ? (int)REPEATS : reminders();
+        ui_title(form.selected == REPEAT ? T("Repeat") : form.selected == CALENDAR ? T("Calendar") : T("Reminder"));
+        choice.count = choices();
         ui_list_draw(&choice, 1, choice_row, NULL);
         ui_keys("Back", "Choose", NULL);
         break;
     case DELETE: {
-        char detail[sizeof draft.title + 80];
+        char detail[sizeof base.title + 80];
         ui_title(T("Event"));
-        snprintf(detail, sizeof detail, "%s\n%s", draft.title, draft.repeat ? T("Every repeat goes too.") : "");
+        snprintf(detail, sizeof detail, "%s\n%s", elsewhere ? base.title : draft.title,
+                 elsewhere ? base.repeats ? T("Only this time. The others stay.") : "" : draft.repeat ? T("Every repeat goes too.") : "");
         ui_confirm(UI_ICON_DELETE, "Delete this event?", detail);
         ui_keys("Back", "Delete", NULL);
     } }
@@ -539,14 +737,17 @@ static void open(int64_t now)
 static void close(void) { keep(); }
 static bool typing(void) { return page == NAME && ui_editor_holds(&editor); }
 
-// A reminder opens its day, with the event selected.
+// A reminder opens its day, with the event selected. "740280 5", or "740280 m5" for
+// another calendar's.
 static void show(const char *arg)
 {
     char *id;
     keep();
     choose((int)strtol(arg, &id, 10));
     picking = false;
-    show_day((uint32_t)strtoul(id, NULL, 10));
+    id += strspn(id, " ");
+    if (*id == 'm') show_day(0, atoll(id + 1));
+    else show_day((uint32_t)strtoul(id, NULL, 10), 0);
 }
 
 const struct app calendar_app = {

@@ -7,6 +7,7 @@
 #include "device/fake.h"
 #include "find/fake.h"
 #include "hue/hue.h"
+#include "mail/mail.h"
 #include "media.h"
 #include "phone/phone.h"
 #include <fcntl.h>
@@ -425,6 +426,7 @@ static int session(bool trial, bool quick, bool lasting, const char *socket_path
     os_init();
     struct phone s = {.page = SPLASH, .trial = trial, .quick = quick};
     phone_open();
+    mail_open();
 #ifndef OPENFLIP_NO_SYSTEM_BUS
     updates = update_client_open();
     os_update_send = ask_update;
@@ -479,6 +481,7 @@ static int session(bool trial, bool quick, bool lasting, const char *socket_path
         if (now >= deadline || (leave_by && now >= leave_by)) break;
         bool news = phone_update(now);
         news |= hue_update(now);
+        news |= mail_update(now);
         news |= media_update(now, asleep || s.closed);
         if (os_tick(&s, now) || news) {
             cached = false;
@@ -741,19 +744,20 @@ static int session(bool trial, bool quick, bool lasting, const char *socket_path
         if (wake > deadline) wake = deadline;
         wake = web_wake(wake);
         int wait;
-        struct pollfd peers[5 + MEDIA_PEERS] = { { .fd = -1 }, { .fd = -1 }, { .fd = -1 }, { .fd = -1 }, { .fd = -1 } };
+        struct pollfd peers[6 + MEDIA_PEERS] = { { .fd = -1 }, { .fd = -1 }, { .fd = -1 }, { .fd = -1 }, { .fd = -1 }, { .fd = -1 } };
         wait = phone_wait(&peers[0], poll_delay(os_due(now) < wake ? os_due(now) : wake, monotonic_ms()), monotonic_ms());
 #ifndef OPENFLIP_NO_SYSTEM_BUS
         wait = update_client_poll(updates, &peers[1], wait);
 #endif
         wait = hue_wait(&peers[2], wait, monotonic_ms());
         wait = device_poll(os_device, &peers[3], wait);
-        wait = media_wait(&peers[5], wait, monotonic_ms());
+        wait = mail_wait(&peers[5], wait, monotonic_ms());
+        wait = media_wait(&peers[6], wait, monotonic_ms());
         handset_digit_holds(os_typing(&s));
 #ifdef OPENFLIP_WIFI
         peers[4] = (struct pollfd){ .fd = qr_camera_fd(camera_running()), .events = POLLIN };
 #endif
-        enum handset_key key = handset_poll_with_peers(wait, web.fd, peers, 5 + MEDIA_PEERS);
+        enum handset_key key = handset_poll_with_peers(wait, web.fd, peers, 6 + MEDIA_PEERS);
 #ifdef OPENFLIP_WIFI
         if (camera_news()) next_frame = 0;
 #endif
@@ -855,6 +859,9 @@ static int session(bool trial, bool quick, bool lasting, const char *socket_path
 }
 
 #define CHECK(expr) do { if (!(expr)) { fprintf(stderr, "Shell test failed: %s\n", #expr); exit(1); } } while (0)
+// Only the test program has these, and it runs this too.
+void fake_mail_start(void) __attribute__((weak));
+void fake_mail_empty(void) __attribute__((weak));
 // Plays the host on a real socket: what does it get, and what does it cause?
 static int web_peer = -1;
 static const char *web_got(void)
@@ -1092,7 +1099,6 @@ static void check_web(void)
     }
 
     // A journey from the phone's own form is an address for Trainline.
-    store_save("email", "ann@example.org", 15);
     trains_forget();
     s = (struct phone){ .page = TOOLS, .selection = tool_find("trainline") };
     CHECK(KEY(HS_OK) && s.page == APP && KEY(HS_DIGIT_5) && KEY(HS_DIGIT_3) && KEY(HS_DIGIT_3) && KEY(HS_DIGIT_3) && KEY(HS_DIGIT_7) && KEY(HS_OK));
@@ -1115,13 +1121,20 @@ static void check_web(void)
     web_say("p100", now);
     CHECK(KEY(HS_RIGHT_SOFT) && KEY(HS_BACK) && !*web_got());
     // An empty field for an address by email starts with the last one. Writing there at once replaces it.
+    store_save("email", "ann@example.org", 15);
     CHECK(web_say("em 40 60 0 0\n", now += 5000) == WEB_SCREEN && !*web_got() && KEY(HS_OK) && !strcmp(web_got(), "tann@example.org"));
     CHECK(KEY(HS_RIGHT_SOFT) && !strcmp(web_got(), "t\b") && KEY(HS_OK) && !strcmp(web_got(), "t\n"));
     CHECK(store_load("email", said, sizeof said) == 14 && !memcmp(said, "ann@example.or", 14));
     CHECK(web_say("e", now) == WEB_SCREEN && web_say("em 40 60 0 0\n", now += 5000) == WEB_SCREEN && KEY(HS_HOLD_5) && !strcmp(web_got(), "t5"));
+    // Before the first one it's the one in Mail.
+    store_save("email", "", 0);
+    if (fake_mail_start) {
+        fake_mail_start();
+        CHECK(web_say("e", now) == WEB_SCREEN && web_say("em 40 60 0 0\n", now += 5000) == WEB_SCREEN && KEY(HS_OK) && !strcmp(web_got(), "talex@example.com"));
+        fake_mail_empty();
+    }
     web_stop();
     close(web_peer);
-    store_save("email", "", 0);
 
     // In Browser a page says its title, and its address for a password. Only a
     // site that may know the place hears of it.
@@ -1261,11 +1274,13 @@ static void check_web(void)
 }
 
 #ifdef OPENFLIP_PC
+#include "mail/fake.h"
 #include "phone/fake.h"
 static bool pass(struct phone *s, int64_t now)
 {
     phone_update(now);
     hue_update(now);
+    mail_update(now);
 #ifdef OPENFLIP_MEDIA
     // The clock isn't real here, but the process that draws is.
     struct pollfd peers[MEDIA_PEERS];
@@ -1274,7 +1289,7 @@ static bool pass(struct phone *s, int64_t now)
 #endif
     bool changed = media_update(now, s->closed);
     fake_device_tick(now);
-    os_tick(s, now);
+    changed |= os_tick(s, now);
     os_next(s, now);
     return changed;
 }
@@ -1316,6 +1331,7 @@ static int press_keys(char **word)
     struct phone s = { .page = HOME };
     int64_t now = 1000;
     fake_phone_start(now);
+    fake_mail_start();
     os_device = device_open();
     for (; *word; ++word) {
         pass(&s, now);
@@ -1344,6 +1360,7 @@ static int press_keys(char **word)
             if (!os_open(&s, tool_find(value + 1), now)) return 2;
         } else if (!strncmp(*word, "ring=", 5)) fake_phone_ring(value + 1);
         else if (!strncmp(*word, "text=", 5)) fake_phone_text(value + 1, "Are you on your way?");
+        else if (!strncmp(*word, "mail=", 5)) fake_mail_arrive(value + 1, "Tickets for Friday", "Two seats, row F.");
         else if (!strncmp(*word, "place=", 6)) {
             struct device_position place = { .accuracy = 20, .time = wall_clock(now) / 1000 };
             if (sscanf(value + 1, "%lf,%lf", &place.latitude, &place.longitude) == 2) fake_device_place(&place);
