@@ -177,6 +177,12 @@ def remote(**what):
         file.write(json.dumps(what) + "\n")
 
 
+def said(name):
+    """What the player was told, of one kind."""
+    lines = (Spotify.folder / "phone/soloist/log").read_text().splitlines()
+    return [c for c in (json.loads(line) for line in lines if line.startswith("{")) if c["command"] == name]
+
+
 def build(folder, port):
     flags = subprocess.check_output([os.environ.get("PKG_CONFIG", "pkg-config"), "--cflags", "--libs", "libcurl", "libcrypto", "libsystemd"], text=True).split()
     here = f"http://127.0.0.1:{port}"
@@ -354,6 +360,26 @@ def playing(t, shell):
     assert 29900 <= later < 30000 + 2000 * SLOW and later == shell.ask("state")["position"], later
     shell.tell("pause", 0)
     shell.until(lambda s: s["state"] == PLAYS)
+    # A key changes what the screen says once, however long the player takes and whatever it says meanwhile
+    remote(command="slow", on=True)
+    time.sleep(0.3)
+    shell.ask("seen")
+    for pause in (1, 0):
+        shell.tell("pause", pause)
+        time.sleep(1.2)
+        same(shell.ask("seen"), f"{PLAYS}{PAUSED}" if pause else f"{PAUSED}{PLAYS}")
+    # So does a seek, and of several presses the player hears only the last
+    shell.tell("seek", 1000)
+    time.sleep(1)
+    shell.ask("seen")
+    for to in (16000, 31000, 46000):
+        shell.tell("seek", to)
+        time.sleep(0.1)
+    time.sleep(1.5)
+    same(shell.ask("seen"), str(PLAYS))
+    assert 46000 <= shell.ask("state")["position"] < 50000
+    same([c["position_ms"] // 1000 for c in said("seek")[-2:]], [1, 46])
+    remote(command="slow", on=False)
     # From inside a list
     shell.tell("play", "spotify:playlist:p0", "spotify:track:p52", 52)
     s = shell.until(lambda s: s["item"]["uri"] == "spotify:track:p52" and s["state"] == PLAYS)

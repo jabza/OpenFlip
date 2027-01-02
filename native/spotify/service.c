@@ -28,6 +28,7 @@
 #endif
 enum {
     TELL_MS = 40,
+    AIM_MS = 2000,          // So long the player has to do what it was told
     SENT_MS = 8000,         // Until what was asked for is heard
     RETRY_MS = 60000,       // To fetch the player, if that failed
     CRASHES = 3, COVER_COUNT = 30
@@ -50,6 +51,7 @@ static struct {
     struct { bool on, going, sent; char list[SPOTIFY_LIST], uri[SPOTIFY_URI], before[SPOTIFY_URI]; int place, tries; } wish;
     int shuffle;            // As the owner wants it, or -1
     bool hush, hushed;      // Somebody calls. And the music waits for that
+    struct { enum spotify_playing at; bool met; int64_t since; } aim; // Paused or played by a key, and has the player said so?
     char device[64];        // This phone's own id at Spotify
     char asked[SPOTIFY_URI]; // Is that saved?
     char cover[SPOTIFY_PATH], covering[sizeof player_cover];
@@ -120,6 +122,26 @@ struct setup_now service_setup(void)
                                .percent = build_percent(), .trouble = m.setup_trouble };
 }
 
+// The shell shows at once what a key does, and the player takes a moment for it. What
+// it still says meanwhile would turn Pause into Play and back again.
+static void take_aim(enum spotify_playing at)
+{
+    m.aim.at = player_now.elsewhere || player_now.state == SPOTIFY_NOTHING ? SPOTIFY_NOTHING : at;
+    m.aim.met = false;
+    m.aim.since = clock_ms();
+}
+static void aim(struct spotify_now *n, int64_t *ms, int64_t *since)
+{
+    if (!m.aim.at) return;
+    if (clock_ms() - m.aim.since >= AIM_MS || n->elsewhere || n->state == SPOTIFY_NOTHING || (m.aim.met && n->state != SPOTIFY_LOADING)) m.aim.at = SPOTIFY_NOTHING;
+    else if (n->state == m.aim.at) m.aim.met = true; // It may still load after it has begun
+    else {
+        if (n->state == SPOTIFY_PLAYS) *ms += m.aim.since - *since;
+        n->state = m.aim.at;
+        *since = m.aim.since;
+    }
+}
+
 static void settle(void);
 static int tell(sd_event_source *source, uint64_t at, void *ctx)
 {
@@ -132,6 +154,8 @@ static int tell(sd_event_source *source, uint64_t at, void *ctx)
     char wifi[16];
     int64_t ms, since;
     player_position(&ms, &since);
+    aim(&n, &ms, &since);
+    if (m.aim.at) timer(&m.tell, m.aim.since + AIM_MS - clock_ms() + TELL_MS, tell);
     if (m.wish.on) n.state = SPOTIFY_LOADING, n.elsewhere = false;
     if (strcmp(m.asked, n.item.uri)) n.saved = false;
     sd_bus_emit_signal(m.bus, SPOTIFY_BUS_PATH, SPOTIFY_BUS, "Now", SPOTIFY_NOW, n.state, n.elsewhere, n.shuffle, n.saved, n.next, n.previous, n.seek, n.repeat,
@@ -147,6 +171,12 @@ void changed(void)
     if (m.telling) return;
     m.telling = true;
     timer(&m.tell, TELL_MS, tell);
+}
+// The player was told something and will say so itself. If it doesn't, the shell hears how it is.
+static void will_change(void)
+{
+    if (!player_ready()) changed();
+    else if (!m.telling) timer(&m.tell, AIM_MS, tell);
 }
 
 static int held(sd_bus_message *r, void *ctx, sd_bus_error *error)
@@ -455,6 +485,7 @@ static void settle(void)
 
 #define METHOD(name) static int name(sd_bus_message *call, void *ctx, sd_bus_error *error)
 #define BEGIN (void)ctx, (void)error; m.leaving = false; changed()
+#define BEGIN_TOLD (void)ctx, (void)error; m.leaving = false; will_change()
 #define READ(...) do { int r_ = sd_bus_message_read(call, __VA_ARGS__); if (r_ < 0) return r_; } while (0)
 #define DONE return sd_bus_reply_method_return(call, "")
 
@@ -509,6 +540,7 @@ METHOD(play)
     int place;
     READ(SPOTIFY_PLAY, &name, &uri, &place);
     if ((*uri && !good_uri(uri)) || (*name && strcmp(name, SPOTIFY_LIKED) && !good_uri(name)) || (!*name && !*uri) || place < 0) return -EINVAL;
+    m.aim.at = SPOTIFY_NOTHING;
     m.wish.on = true;
     m.wish.going = m.wish.sent = false;
     m.wish.tries = 0;
@@ -536,6 +568,7 @@ METHOD(pause_it)
     READ("b", &pause);
     m.trouble = SPOTIFY_FINE;
     m.hushed = false;
+    if (!m.wish.on) take_aim(pause ? SPOTIFY_PAUSED : SPOTIFY_PLAYS);
     if (pause) m.wish.on = false, player_say("\"command\":\"pause\"");
     else resume();
     DONE;
@@ -550,7 +583,7 @@ METHOD(skip)
 }
 METHOD(seek)
 {
-    BEGIN;
+    BEGIN_TOLD;
     int64_t to;
     READ("x", &to);
     player_say("\"command\":\"seek\",\"position_ms\":%lld", (long long)(to < 0 ? 0 : to));
@@ -558,14 +591,14 @@ METHOD(seek)
 }
 METHOD(shuffle)
 {
-    BEGIN;
+    BEGIN_TOLD;
     READ("b", &m.shuffle);
     if (player_now.state != SPOTIFY_NOTHING && !m.wish.on) want_shuffle();
     DONE;
 }
 METHOD(repeat)
 {
-    BEGIN;
+    BEGIN_TOLD;
     int how;
     READ("i", &how);
     // One after the other, as the song's own goes before the list's.
@@ -613,6 +646,7 @@ METHOD(hush)
     BEGIN;
     int on;
     READ("b", &on);
+    m.aim.at = SPOTIFY_NOTHING;
     if (on && !m.hush && player_now.state == SPOTIFY_PLAYS) m.hushed = player_say("\"command\":\"pause\"");
     if (!on && m.hushed) m.hushed = false, resume();
     m.hush = on;

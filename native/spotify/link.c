@@ -15,7 +15,7 @@
 
 #define DBUS "org.freedesktop.DBus"
 #define DBUS_PATH "/org/freedesktop/DBus"
-enum { RECONNECT = 5000, AGAIN = 5000, SHEETS = 12 };
+enum { RECONNECT = 5000, AGAIN = 5000, SHEETS = 12, SEEK_MS = 300, SOUGHT_MS = 1900, NEAR_MS = 3000 };
 
 // Some rows of a list, as they came.
 struct sheet {
@@ -36,6 +36,9 @@ static struct {
     struct spotify_now play;
     bool chosen;            // Its item is what the owner picked. The service doesn't have it yet
     int64_t position, since; // Since 0: it stands still
+    // Somebody seeks. The player hears of it once the key is up, and until it's there
+    // the old place that it still tells doesn't count.
+    int64_t seek_at, seek_until;
     int changes;            // Of what comes next
     unsigned clock, number;
     struct sheet sheets[SHEETS];
@@ -164,6 +167,7 @@ void spotify_again(const char *list)
 
 // --- what the service says ---
 
+static void stand(int64_t ms);
 static int on_now(sd_bus_message *m, void *data, sd_bus_error *error)
 {
     (void)data, (void)error;
@@ -187,11 +191,14 @@ static int on_now(sd_bus_message *m, void *data, sd_bus_error *error)
     l.chosen = false;
     if (changes != l.changes) spoil(SPOTIFY_NEXT);
     l.changes = changes;
-    if (strcmp(n.item.uri, l.play.item.uri)) spoil(SPOTIFY_RECENT);
+    if (strcmp(n.item.uri, l.play.item.uri)) spoil(SPOTIFY_RECENT), l.seek_at = l.seek_until = 0;
+    int64_t at = spotify_position(l.now);
     l.play = n;
     l.position = position;
     // Both clocks go on alike while music plays.
     l.since = since ? since - clock_now(CLOCK_BOOTTIME) + clock_now(CLOCK_MONOTONIC) : 0;
+    if (!l.seek_at && llabs(spotify_position(l.now) - at) < NEAR_MS) l.seek_until = 0;
+    if (l.seek_at || l.now < l.seek_until) stand(at);
     return 0;
 }
 static int on_account(sd_bus_message *m, void *data, sd_bus_error *error)
@@ -314,7 +321,7 @@ void spotify_play(const char *list, const struct spotify_item *item, int place)
     l.play = (struct spotify_now){ .state = SPOTIFY_LOADING, .item = first, .shuffle = shuffle };
     l.chosen = l.changed = true;
     l.trouble = SPOTIFY_FINE;
-    l.position = l.since = 0;
+    l.position = l.since = l.seek_at = l.seek_until = 0;
     TELL("Play", SPOTIFY_PLAY, list ? list : "", item ? item->uri : "", place);
 }
 void spotify_pause(bool pause)
@@ -326,11 +333,22 @@ void spotify_pause(bool pause)
     stand(at);
     TELL("Pause", "b", (int)pause);
 }
-void spotify_skip(int way) { TELL("Skip", "i", way); }
+void spotify_skip(int way)
+{
+    l.seek_at = l.seek_until = 0;
+    TELL("Skip", "i", way);
+}
 void spotify_seek(int64_t ms)
 {
     stand(ms);
-    TELL("Seek", "x", l.position);
+    l.seek_at = l.now + SEEK_MS;
+}
+static void sought(void)
+{
+    if (!l.seek_at || l.now < l.seek_at) return;
+    l.seek_at = 0;
+    l.seek_until = l.now + SOUGHT_MS;
+    TELL("Seek", "x", spotify_position(l.now));
 }
 void spotify_shuffle(bool on)
 {
@@ -383,6 +401,7 @@ bool spotify_update(int64_t now)
         if (l.failed || (r < 0 && r != -EINTR)) disconnect();
         if (r <= 0) l.more = false;
     }
+    sought();
     bool changed = l.changed;
     l.changed = false;
     return changed;
@@ -397,6 +416,7 @@ int spotify_wait(struct pollfd *peer, int timeout, int64_t now)
 {
     *peer = (struct pollfd){ .fd = -1 };
     if (l.more || l.changed) return 0;
+    if (l.seek_at) timeout = sooner(timeout, l.seek_at, now);
     if (!l.bus) return sooner(timeout, l.retry_at, now);
     uint64_t until;
     int fd = sd_bus_get_fd(l.bus), events = sd_bus_get_events(l.bus);
