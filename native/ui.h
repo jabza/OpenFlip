@@ -50,6 +50,7 @@ void ui_note(const char *text);      // A short remark over the end of the page
 // sides are drawn as signs.
 void ui_keys(const char *left, const char *centre, const char *right);
 void ui_keys_around(const char *left, const char *text, const char *right); // The text is no key, and is shown as it is
+const char *ui_left(void);           // What the left softkey says now, "" if it is free, or NULL without softkeys
 
 // One line, cut with an ellipsis. Returns the y below it.
 int ui_text(int x, int y, int w, enum ui_align align, enum ui_font font, enum ui_tone tone, const char *text);

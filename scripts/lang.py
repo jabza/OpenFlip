@@ -98,7 +98,9 @@ def write_po(head, entries, found):
     out = [f'msgid ""\nmsgstr {quoted(head)}\n'.replace("\\n", '\\n"\n"').replace('\n""\n', "\n")]
     for key in sorted(found, key=lambda k: (k.lower(), k)):
         text, _, context = key.partition("|")
-        out.append("#: " + " ".join(sorted(found[key])) + "\n" + (f"msgctxt {quoted(context)}\n" if context else "") +
+        # A long list changes with every new screen, and then no two branches merge.
+        places = " ".join(sorted(found[key])) if len(found[key]) < 6 else "many"
+        out.append(f"#: {places}\n" + (f"msgctxt {quoted(context)}\n" if context else "") +
                    f"msgid {quoted(text)}\nmsgstr {quoted(entries.get(key, ''))}\n")
     return "\n".join(out)
 

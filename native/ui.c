@@ -556,12 +556,15 @@ static void status_bar(const char *title)
     if (look->rules) fill(0, UI_TOP - 2, UI_W, 1, look->tones[UI_LINE]);
 }
 
+static const char *left_key;
+
 void ui_begin(bool cover, const char *title)
 {
     int h = cover ? UI_COVER_H : UI_H;
     on_cover = cover;
     picture_count = 0;
     whole = false;
+    left_key = NULL;
     if (lv_display_get_vertical_resolution(display) != h) lv_display_set_resolution(display, UI_W, h);
     lv_obj_t *root = lv_screen_active();
     lv_obj_clean(root);
@@ -623,6 +626,7 @@ static void keys(const char *left, const char *centre, const char *right, bool i
     enum { EDGE = 8, GAP = 6, SIDE = 76, ROOM = UI_W - 2*EDGE };
     bool was = large, small = false;
     char text[3][48];
+    left_key = left ? left : centre || right ? "" : NULL;
     left = !left ? "" : sign_width(left) ? left : cased(text[0], sizeof *text, T(left));
     centre = !centre ? "" : is_key ? cased(text[1], sizeof *text, T(centre)) : centre;
     right = !right ? "" : sign_width(right) ? right : cased(text[2], sizeof *text, T(right));
@@ -663,6 +667,7 @@ static void keys(const char *left, const char *centre, const char *right, bool i
           LV_LABEL_LONG_MODE_DOTS);
 }
 
+const char *ui_left(void) { return left_key; }
 void ui_keys(const char *left, const char *centre, const char *right) { keys(left, centre, right, true); }
 void ui_keys_around(const char *left, const char *text, const char *right) { keys(left, text, right, false); }
 

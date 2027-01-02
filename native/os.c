@@ -2,6 +2,7 @@
 #include "cellular.h"
 #include "events.h"
 #include "guide.h"
+#include "hardware.h"
 #include "home.h"
 #include "lang.h"
 #include "mail-news.h"
@@ -33,7 +34,6 @@ void (*os_draw_scanner)(void);
 static const struct app *requested, *popup, *popup_over;
 static struct ui_list tools;
 static int64_t volume_until, closed_at;
-static enum setting volume_of = SET_ring_volume; // Or the music's
 static int64_t rain_from;
 
 enum os_power os_power;
@@ -361,11 +361,11 @@ void os_torch(bool on)
     if (device_torch(os_device, on)) ui_status.torch = on;
 }
 
-static void volume(enum setting which, int way, int64_t now)
+// Of all the phone plays. How loud it rings is only in Settings, so nobody misses a call for a film they turned down.
+static void volume(int way, int64_t now)
 {
     // The first press only shows the level, so a look doesn't change it.
-    if (now < volume_until && which == volume_of) setting_set(which, setting(which) + way * 10);
-    volume_of = which;
+    if (now < volume_until) setting_set(SET_media_volume, setting(SET_media_volume) + way * 10);
     volume_until = now + VOLUME_MS;
 }
 
@@ -429,11 +429,25 @@ static bool leave_key(struct phone *s, enum handset_key key)
     return true;
 }
 
+enum { LEFT_TWICE_MS = 600 };
+// Two quick presses of Today or -1 min mean it twice, also if the label has become Back in between.
+static bool turned_back(int64_t now)
+{
+    static bool again;
+    static int64_t at;
+    const char *left = ui_left();
+    bool turned = again && left && !strcmp(left, "Back") && (uint64_t)(now - at) < LEFT_TWICE_MS;
+    again = turned || (left && (!strcmp(left, "Today") || !strcmp(left, "-1 min")));
+    at = now;
+    return turned;
+}
+
 bool os_key(struct phone *s, enum handset_key key, int64_t now)
 {
     if (key == HS_NONE) return false;
     phone = s;
     last_now = now;
+    if (key == HS_LEFT_SOFT && turned_back(now)) return false;
     if (key == HS_CLOSED || key == HS_OPENED) return lid(s, key == HS_CLOSED, now);
     if (key == HS_TORCH) {
         os_torch(!ui_status.torch); // Everywhere, also while the phone is closed or locked
@@ -444,10 +458,14 @@ bool os_key(struct phone *s, enum handset_key key, int64_t now)
     if (key == HS_SIDE) return false; // It lights a dark screen. Held or let go it's another key
     bool noted = calls_note_clear();
     bool louder = key == HS_VOLUME_UP, sound = louder || key == HS_VOLUME_DOWN;
-    // Outside there are only the volume keys. They silence a call, answer an alarm
-    // and change the music.
-    if (s->closed && !(sound && (os_urgent(s) || music()))) return false;
+    // One that silenced a call or an alarm and is still held doesn't go on with the volume.
+    static bool turning;
+    if (!os_again) turning = false;
+    else if (sound && !turning) return false;
+    // Outside there are only the volume keys. They silence a call or an alarm, too.
+    if (s->closed && !sound) return false;
     if (s->call) {
+        turning = sound && s->call == CONNECTED;
         bool changed = calls_key(key, now);
         return os_tick(s, now) || changed;
     }
@@ -468,8 +486,9 @@ bool os_key(struct phone *s, enum handset_key key, int64_t now)
         return true;
     }
     if (s->leaving) return leave_key(s, key);
-    if (sound && (music() || !s->locked)) {
-        volume(music() ? SET_media_volume : SET_ring_volume, louder ? 1 : -1, now);
+    if (sound) {
+        volume(louder ? 1 : -1, now);
+        turning = true;
         return true;
     }
     if (s->locked && s->emergency) {
@@ -609,10 +628,13 @@ static int note_h(void) { return lowest ? lowest : CALLING_H; }
 
 static void draw_volume(const struct phone *s)
 {
-    int h = note_h(), y = note_bottom(s) - h, level = setting(volume_of);
+    int h = note_h(), y = note_bottom(s) - h, level = setting(SET_media_volume);
+    // The part of the phone that makes sound isn't running, as in its first seconds.
+    bool none = os_hardware.connected && os_hardware.volume[DEVICE_MEDIA] < 0;
     draw_strip(y, h);
-    ui_icon(UI_PAD, y + (h - 24)/2 + 1, UI_M, !level ? UI_ICON_MUTE : volume_of == SET_media_volume ? UI_ICON_MUSIC : UI_ICON_VOLUME, UI_ACCENT);
-    ui_bar(UI_PAD + 34, y + (h - 12)/2 + 1, UI_W - 2*UI_PAD - 34, 12, level, 100);
+    ui_icon(UI_PAD, y + (h - 24)/2 + 1, UI_M, !level || none ? UI_ICON_MUTE : UI_ICON_VOLUME, UI_ACCENT);
+    if (none) ui_text(UI_PAD + 34, y + (h - ui_height(UI_SMALL))/2 + 1, UI_W - 2*UI_PAD - 34, UI_LEFT, UI_SMALL, UI_INK, T("No sound right now"));
+    else ui_bar(UI_PAD + 34, y + (h - 12)/2 + 1, UI_W - 2*UI_PAD - 34, 12, level, 100);
     strip_y = note_bottom(s) - strip_h;
 }
 

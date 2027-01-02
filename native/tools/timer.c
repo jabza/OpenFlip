@@ -211,7 +211,7 @@ static enum app_action ready_key(enum handset_key k, int64_t now)
 static enum app_action key(enum handset_key k, int64_t now)
 {
     if (saved.state == READY) return ready_key(k, now);
-    if (k == HS_BACK || k == HS_LEFT || (k == HS_LEFT_SOFT && saved.state == PAUSED)) return APP_BACK;
+    if (k == HS_BACK || k == HS_LEFT || (k == HS_LEFT_SOFT && (saved.state == PAUSED || remaining(now) <= MINUTE))) return APP_BACK;
     if (saved.state == PAUSED) {
         if (k == HS_OK) run(now);
         else if (k == HS_RIGHT_SOFT) reset(now);
@@ -221,7 +221,7 @@ static enum app_action key(enum handset_key k, int64_t now)
     if (k == HS_RIGHT_SOFT) {
         end += MINUTE;
         saved.length += MINUTE;
-    } else if (k == HS_LEFT_SOFT && remaining(now) > MINUTE) {
+    } else if (k == HS_LEFT_SOFT) {
         end -= MINUTE;
         saved.length -= MINUTE;
     } else if (k == HS_OK) {
@@ -290,7 +290,7 @@ static void draw(int64_t now)
     else if (*at) snprintf(text, sizeof text, T("Rings at %s"), at);
     ui_text(0, y + 26, UI_W, UI_CENTRE, UI_SMALL, UI_MUTED, text);
     if (saved.state == PAUSED) ui_keys("Back", "Resume", "Reset");
-    else ui_keys(remaining(now) > MINUTE ? "-1 min" : NULL, "Pause", "+1 min");
+    else ui_keys(remaining(now) > MINUTE ? "-1 min" : "Back", "Pause", "+1 min");
 }
 
 // When the second on screen changes.

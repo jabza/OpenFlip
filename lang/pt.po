@@ -506,7 +506,7 @@ msgstr "Automática"
 msgid "Azores"
 msgstr "Açores"
 
-#: bluetooth.c guide.c networks.c notices.c os.c settings-ui.c tools/alarms.c tools/calculator.c tools/calendar.c tools/clock.c tools/contacts.c tools/dialler.c tools/files-list.c tools/files-page.c tools/files-play.c tools/files.c tools/hue.c tools/lookup.c tools/mail-accounts.c tools/mail-write.c tools/mail.c tools/messages.c tools/places.c tools/recents.c tools/spotify-setup.c tools/spotify.c tools/tickets.c tools/timer.c tools/track.c tools/trains.c vpn.c web/app.c
+#: many
 msgid "Back"
 msgstr "Voltar"
 
@@ -731,7 +731,7 @@ msgstr "Localização desconhecida"
 msgid "Canary Islands"
 msgstr "Canárias"
 
-#: networks.c os.c settings-ui.c tools/alarms.c tools/calendar.c tools/contacts.c tools/files-page.c tools/hue.c tools/mail-accounts.c web/app.c
+#: many
 msgid "Cancel"
 msgstr "Cancelar"
 
@@ -767,7 +767,7 @@ msgstr "Multibanco"
 msgid "Centre"
 msgstr "Centro"
 
-#: guide.c settings-ui.c tools/alarms.c tools/calendar.c tools/mail-accounts.c tools/mail-write.c tools/mail.c tools/trains.c web/app.c
+#: many
 msgid "Change"
 msgstr "Alterar"
 
@@ -840,7 +840,7 @@ msgstr "Crianças, 5 a 15"
 msgid "Chip"
 msgstr "Chip"
 
-#: guide.c os.c settings-ui.c tools/calendar.c tools/clock.c tools/contacts.c tools/files-list.c tools/files.c tools/hue.c tools/lookup.c tools/mail-accounts.c tools/mail-write.c tools/mail.c tools/messages.c tools/places.c tools/recents.c tools/spotify-setup.c tools/spotify.c tools/track.c tools/trains.c web/app.c
+#: many
 msgid "Choose"
 msgstr "Escolher"
 
@@ -1016,7 +1016,7 @@ msgstr "Rejeitar"
 msgid "Declined"
 msgstr "Rejeitada"
 
-#: lock.c networks.c settings-ui.c sim.c tools/alarms.c tools/calculator.c tools/calendar.c tools/clock.c tools/contacts.c tools/dialler.c tools/files-page.c tools/files.c tools/hue.c tools/lookup.c tools/mail-accounts.c tools/mail-write.c tools/mail.c tools/messages.c tools/recents.c tools/spotify.c tools/tickets.c tools/timer.c tools/track.c tools/trains.c web/app.c
+#: many
 msgid "Delete"
 msgstr "Apagar"
 
@@ -2207,7 +2207,7 @@ msgctxt "device"
 msgid "New"
 msgstr "Novo"
 
-#: guide.c networks.c tools/calendar.c tools/contacts.c tools/mail-accounts.c tools/mail-write.c
+#: many
 msgid "Next"
 msgstr "Seguinte"
 
@@ -2339,7 +2339,7 @@ msgstr "Sem cartão SIM"
 msgid "No SIM card. Only emergency calls work."
 msgstr "Sem cartão SIM. Só funcionam chamadas de emergência."
 
-#: tools/files-play.c
+#: os.c tools/files-play.c
 msgid "No sound right now"
 msgstr "Agora sem som"
 
@@ -2597,7 +2597,7 @@ msgctxt "light"
 msgid "On"
 msgstr "Ligada"
 
-#: notices.c os.c settings-ui.c tools/calculator.c tools/calendar.c tools/clock.c tools/contacts.c tools/files-page.c tools/mail-accounts.c tools/mail.c tools/messages.c tools/recents.c tools/spotify.c tools/tickets.c web/app.c
+#: many
 msgid "Open"
 msgstr "Abrir"
 
@@ -2902,9 +2902,14 @@ msgstr "Prima uma tecla, depois feche e abra a tampa. Veja a barra em cima."
 msgid "Previous page"
 msgstr "Pág. anterior"
 
-#: calls.c notices.c tools/messages.c tools/recents.c
+#: calls.c tools/messages.c
 msgid "Private number"
 msgstr "Número privado"
+
+#: notices.c tools/recents.c
+msgctxt "caller"
+msgid "Private"
+msgstr "Privado"
 
 #: settings-ui.c
 msgid "Profile"
@@ -3159,7 +3164,7 @@ msgstr "Sáb-dom"
 msgid "Saturday"
 msgstr "Sábado"
 
-#: settings-ui.c tools/alarms.c tools/calendar.c tools/contacts.c tools/hue.c tools/track.c
+#: many
 msgid "Save"
 msgstr "Guardar"
 
@@ -3224,7 +3229,7 @@ msgstr "Procura, endereço"
 msgid "Search videos"
 msgstr "Procurar vídeos"
 
-#: networks.c settings-ui.c tools/files-list.c tools/lookup.c tools/spotify.c tools/tickets.c tools/track.c
+#: many
 msgid "Searching"
 msgstr "A procurar"
 
@@ -4059,7 +4064,7 @@ msgstr "Lixo"
 msgid "Travellers"
 msgstr "Viajantes"
 
-#: tools/hue.c tools/lookup.c tools/mail-accounts.c tools/messages.c tools/spotify.c web/app.c
+#: many
 msgid "Try again"
 msgstr "Tentar de novo"
 
@@ -4108,11 +4113,11 @@ msgstr "Desligue primeiro o modo de voo"
 msgid "Turn mobile data on first"
 msgstr "Ligue primeiro os dados móveis"
 
-#: bluetooth.c networks.c settings-ui.c tools/alarms.c tools/hue.c vpn.c
+#: many
 msgid "Turn off"
 msgstr "Desligar"
 
-#: bluetooth.c guide.c networks.c settings-ui.c tools/alarms.c tools/hue.c vpn.c
+#: many
 msgid "Turn on"
 msgstr "Ligar"
 

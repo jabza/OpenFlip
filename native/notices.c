@@ -195,7 +195,7 @@ bool notices_tick(int64_t now)
     struct phone_event e;
     while (phone_event(&e)) {
         struct notice n = {0};
-        COPY(n.title, *e.name ? e.name : *e.number ? calls_number(e.number) : T("Private number"));
+        COPY(n.title, *e.name ? e.name : *e.number ? calls_number(e.number) : T("Private|caller"));
         COPY(n.arg, e.number);
         if (e.kind == PHONE_SMS_ARRIVED) {
             COPY(n.tool, "messages");
@@ -323,7 +323,7 @@ static void collect(void)
             if (same) { ++same->times; continue; }
             if (!(same = add(CALL, calls[i].when))) break;
             same->id = calls[i].id;
-            COPY(same->n.title, *calls[i].name ? calls[i].name : *calls[i].number ? calls_number(calls[i].number) : T("Private number"));
+            COPY(same->n.title, *calls[i].name ? calls[i].name : *calls[i].number ? calls_number(calls[i].number) : T("Private|caller"));
             COPY(same->n.arg, calls[i].number);
             COPY(same->n.tool, "phone");
         }

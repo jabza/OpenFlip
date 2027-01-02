@@ -55,6 +55,10 @@ static void answering(void)
     // A volume key only silences this call.
     CHECK(os_key(&s, HS_VOLUME_DOWN, now) && !fake_alert && s.call == RINGING);
     frame(&s, "call-silenced", now);
+    // Still held when the caller gives up, it isn't meant for the volume.
+    os_again = true;
+    CHECK(!os_key(&s, HS_VOLUME_DOWN, now) && !os_key(&s, HS_VOLUME_DOWN, now));
+    os_again = false;
     CHECK(os_key(&s, HS_CALL, now) && calls() && call->state == CALL_ACTIVE);
     CHECK(os_next(&s, now + 200) == now + 1000);
 
@@ -146,6 +150,51 @@ static void loudness(void)
     hang_up(&s, now);
 }
 
+// The keys on the side are for all the phone plays, everywhere. They never change how loud it rings.
+static void volume_keys(void)
+{
+    struct phone s;
+    int64_t now = start(&s);
+    setting_set(SET_media_volume, 60);
+    now = wait_ms(&s, now, 2100);
+    CHECK(fake_device.volume[DEVICE_MEDIA] == 60);
+    unsigned plain = frame(&s, "volume-before", now);
+    CHECK(os_key(&s, HS_VOLUME_UP, now) && setting(SET_media_volume) == 60 && frame(&s, "volume", now) != plain);
+    CHECK(os_key(&s, HS_VOLUME_UP, now) && setting(SET_media_volume) == 70 && fake_device.volume[DEVICE_MEDIA] == 70);
+    // Held they go on to the end.
+    now = hold_ms(&s, HS_VOLUME_DOWN, 1000, now);
+    CHECK(!setting(SET_media_volume) && frame(&s, "volume-none", now) != plain);
+    now = hold_ms(&s, HS_VOLUME_UP, 1000, now);
+    CHECK(setting(SET_media_volume) == 100);
+    setting_set(SET_media_volume, 60);
+    // Also at the lock, and with the phone closed.
+    s.locked = true;
+    now = wait_ms(&s, now, 3000);
+    CHECK(os_key(&s, HS_VOLUME_UP, now) && os_key(&s, HS_VOLUME_UP, now) && setting(SET_media_volume) == 70);
+    s.locked = false;
+    os_key(&s, HS_CLOSED, now);
+    now = wait_ms(&s, now, 3000);
+    plain = frame(&s, "cover-volume-before", now);
+    CHECK(os_key(&s, HS_VOLUME_DOWN, now) && setting(SET_media_volume) == 70 && frame(&s, "cover-volume", now) != plain);
+    CHECK(os_key(&s, HS_VOLUME_DOWN, now) && setting(SET_media_volume) == 60);
+    os_key(&s, HS_OPENED, now);
+    CHECK(setting(SET_ring_volume) == 70);
+    // The phone plays nothing without its sound part, and the keys say so.
+    now = wait_ms(&s, now, 3000);
+    os_key(&s, HS_VOLUME_UP, now);
+    unsigned bar = frame(&s, "volume", now);
+    fake_device.volume[DEVICE_MEDIA] = DEVICE_UNKNOWN;
+    now = wait_ms(&s, now, 2100);
+    CHECK(os_key(&s, HS_VOLUME_DOWN, now) && frame(&s, "volume-no-sound", now) != bar);
+    // It comes some seconds after the service, with volumes of its own.
+    fake_device.volume[DEVICE_MEDIA] = 30;
+    fake_device.volume[DEVICE_RING] = 80;
+    now = wait_ms(&s, now, 2100);
+    CHECK(fake_device.volume[DEVICE_MEDIA] == 60 && fake_device.volume[DEVICE_RING] == 100);
+    os_key(&s, HS_CLOSED, now);             // The bar goes with the page
+    os_key(&s, HS_OPENED, now);
+}
+
 static void endings(void)
 {
     static const struct { enum call_end end; const char *name; } all[] = {
@@ -202,6 +251,8 @@ static void dialler(void)
     CHECK(os_next(&s, now) < now + 4000); // The reason goes by itself.
     now = wait_ms(&s, now, 4000);
     CHECK(frame(&s, "dial-code", now) == plain);
+    press(&s, "<", now); // No message to a code, so it is Back: to the calls of the past
+    CHECK(s.app[0] == &phone_app && frame(&s, "dial-left", now) != plain);
 
     // Nothing but emergency numbers without a SIM, a network or the radio.
     for (int i = 0; i < 3; ++i) {
@@ -381,7 +432,10 @@ static void recents(void)
     now = hang_up(&s, now);
     now = keys(&s, "c", now);
     CHECK(!s.call);
-    press(&s, "o", now);
+    frame(&s, "recents-private", now += 1000);
+    press(&s, "<", now); // Nobody to write to, so it is Back
+    CHECK(s.page != APP);
+    press(&s, "co", now += 1000);
     frame(&s, "recent-private", now);
     press(&s, "oo", now);
     CHECK(!phone_record_count());
@@ -482,6 +536,7 @@ void calls_test(void)
     answering();
     two_calls();
     loudness();
+    volume_keys();
     endings();
     dialler();
     people();
