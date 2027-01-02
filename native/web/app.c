@@ -1838,6 +1838,7 @@ bool web_app_message(const char *packet, size_t size, int64_t now)
         field_close();
         return true;
     case 'f':
+        if (*body != '0') pointer_hide();       // the arrows belong to the film or the code now
         if (*body != '0' && !full) size_page(*body == '2' ? TURNED : WHOLE);
         else if (*body == '0' && full) size_page(PART);
         return true;

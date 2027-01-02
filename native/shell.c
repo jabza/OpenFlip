@@ -1251,7 +1251,11 @@ static void check_web(void)
     CHECK(!strcmp(web_got(), "browser") && web_say("r", now) == WEB_SAME && web_say("j1", now) == WEB_SAME &&
           web_paint(1, WEB_PAGE_H, now) == WEB_SCREEN);
     while (*web_got()) {}
-    // The pointer stays behind with its page when another one opens.
+    // The pointer makes way for a code or a film that fills the screen, and Back then gives the page back.
+    CHECK(web_say("s30 120", now) == WEB_SCREEN && !strcmp(web_got(), "im 30 120") && web_say("f1", now) == WEB_SCREEN && !strcmp(web_got(), "il 30 120"));
+    CHECK(!strcmp(web_got(), "v240x320") && KEY(HS_BACK) && !strcmp(web_got(), "dwindow") && !strcmp(web_got(), "v240x292") && web_say("f0", now) == WEB_SCREEN);
+    CHECK(!*web_got() && web_paint(1, WEB_PAGE_H, now) == WEB_PAGE);
+    // It stays behind with its page when another one opens.
     CHECK(web_say("s30 120", now) == WEB_SCREEN && !strcmp(web_got(), "im 30 120") && KEY(HS_LEFT_SOFT) && !strcmp(web_got(), "ip 30 120"));
     web_app_start("https://example.org/2");
     CHECK(!strcmp(web_got(), "ir 30 120") && !strcmp(web_got(), "il 30 120") && !TICK(200));

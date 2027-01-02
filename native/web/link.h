@@ -41,7 +41,7 @@
 //                  that wants to know where the phone is
 //   x CODE\nURL    the page can't be shown
 //   f N, m N       full screen (1, or 2 for a film that is larger across the screen),
-//                  and sound playing
+//                  and sound playing. A QR code of the page also asks for the whole screen
 //   v N            0 without a film on the page, 1 with one, 2 if its subtitles are
 //                  off and 3 if they are on
 //   j N            whether ads are blocked on the page's site. Not sent without a

@@ -389,9 +389,20 @@ static void blocker_open(WebKitWebContext *context, const char *data_dir)
     g_signal_connect(context, "initialize-web-process-extensions", G_CALLBACK(blocker_start), NULL);
 }
 
+// The name of the page's site if the lists count there, and how long its .com is.
+static char *listed_site(const char *uri, size_t *ending)
+{
+    g_autoptr(GUri) parsed = blocker.sites && uri ? g_uri_parse(uri, SOUP_HTTP_URI_FLAGS, NULL) : NULL;
+    const char *host = parsed ? g_uri_get_host(parsed) : NULL, *base = host ? soup_tld_get_base_domain(host, NULL) : NULL;
+    const char *dot = base && blocks(base) ? strchr(base, '.') : NULL;
+    *ending = dot ? strlen(dot) : 0;
+    return g_strdup(dot ? host : "");
+}
+
 static void hide_collect(const char *selector, void *data)
 {
     GHashTable **rules = data;      // what to hide, and what not
+    if (*selector == '=') return;   // see answer_ahead()
     bool not = *selector == '-';
     g_hash_table_add(rules[not], (char *)selector + not);
 }
@@ -399,18 +410,17 @@ static void hide_collect(const char *selector, void *data)
 // What the lists hide on this one site, such as the box that an ad leaves empty.
 static void hide_ads(const char *uri)
 {
-    g_autoptr(GUri) parsed = blocker.sites && uri ? g_uri_parse(uri, SOUP_HTTP_URI_FLAGS, NULL) : NULL;
-    const char *host = parsed ? g_uri_get_host(parsed) : NULL, *base = host ? soup_tld_get_base_domain(host, NULL) : NULL;
-    const char *site = base && blocks(base) ? host : "";
+    size_t ending;
+    g_autofree char *site = listed_site(uri, &ending);
     if (!blocker.sites || !g_strcmp0(site, blocker.site)) return;
     WebKitUserContentManager *content = webkit_web_view_get_user_content_manager(web);
     g_free(blocker.site);
     blocker.site = g_strdup(site);
     if (blocker.sheet) webkit_user_content_manager_remove_style_sheet(content, blocker.sheet);
     g_clear_pointer(&blocker.sheet, webkit_user_style_sheet_unref);
-    if (!*site || !strchr(base, '.')) return;
+    if (!*site) return;
     GHashTable *rules[] = { g_hash_table_new(g_str_hash, g_str_equal), g_hash_table_new(g_str_hash, g_str_equal) };
-    blocklist_hides(&blocker.list, site, strlen(strchr(base, '.')), hide_collect, rules);
+    blocklist_hides(&blocker.list, site, ending, hide_collect, rules);
     g_autoptr(GString) css = g_string_new(NULL);
     GHashTableIter all;
     const char *selector;
@@ -447,6 +457,38 @@ static void clean_youtube(void)
 }
 
 #define WORLD "openflip"        // where the host's own scripts run, out of the page's sight
+
+static void answer_collect(const char *text, void *data)
+{
+    if (*text == '=') g_string_append_printf(data, "%s,", text + 1);
+}
+
+// Many sites don't even ask if they find what their own "no" leaves behind, a cookie or an entry in the page's
+// storage. The lists know it for some of them. What is there already stays as it is.
+static void answer_ahead(const char *uri)
+{
+    static char *last;
+    static WebKitUserScript *script;
+    WebKitUserContentManager *content = webkit_web_view_get_user_content_manager(web);
+    size_t ending;
+    g_autofree char *site = listed_site(uri, &ending);
+    if (!g_strcmp0(site, last)) return;
+    g_free(last);
+    last = g_strdup(site);
+    if (script) webkit_user_content_manager_remove_script(content, script);
+    g_clear_pointer(&script, webkit_user_script_unref);
+    g_autoptr(GString) answers = g_string_new(NULL);
+    if (*site) blocklist_hides(&blocker.list, site, ending, answer_collect, answers);
+    if (!answers->len) return;
+    g_autofree char *code = g_strdup_printf(
+        "for (const [kind, name, value] of [%s]) try {"
+        " if (kind === 'l') localStorage.getItem(name) ?? localStorage.setItem(name, value);"
+        " else if (!document.cookie.split('; ').some(c => c.startsWith(name + '='))) document.cookie = `${name}=${value};path=/;max-age=31536000`;"
+        " } catch {}", answers->str);
+    script = webkit_user_script_new_for_world(code, WEBKIT_USER_CONTENT_INJECT_TOP_FRAME,
+                                              WEBKIT_USER_SCRIPT_INJECT_AT_DOCUMENT_START, WORLD, NULL, NULL);
+    webkit_user_content_manager_add_script(content, script);
+}
 
 // Says no to cookies, on the same sites. Called before a page begins, because
 // a script can't join one that has.
@@ -780,12 +822,21 @@ static void film_full(GObject *view, GAsyncResult *result, gpointer data)
     if (!value || !jsc_value_is_boolean(value) || !jsc_value_to_boolean(value)) tell(g_strdup("f1"));
 }
 
+static bool code_open;      // a QR code of the page fills the screen: see code.js
+static void code_gone(void)
+{
+    if (code_open) tell(g_strdup("f0"));
+    code_open = false;
+}
+
 static bool perform(const char *word)
 {
     if (!strcmp(word, "back")) webkit_web_view_go_back(web);
     else if (!strcmp(word, "forward")) webkit_web_view_go_forward(web);
     else if (!strcmp(word, "reload")) webkit_web_view_reload(web);
     else if (!strcmp(word, "stop")) webkit_web_view_stop_loading(web);
+    else if (!strcmp(word, "window") && code_open)
+        webkit_web_view_evaluate_javascript(web, "openflipCode.close()", -1, WORLD, NULL, NULL, NULL, NULL);
     else if (!strcmp(word, "window")) wpe_toplevel_unfullscreen(wpe_view_get_toplevel(surface()));
     else if (!strcmp(word, "film"))
         webkit_web_view_call_async_javascript_function(web, "return openflipFilm.full()", -1, NULL, WORLD, NULL, NULL, film_full, NULL);
@@ -1098,6 +1149,24 @@ static void site_says(WebKitUserContentManager *content, JSCValue *value, gpoint
     else if (page_lacks) ahead_useless();
 }
 
+// Some sites take only a real press on their "no". consent.js found the button, and says where.
+static void consent_press(WebKitUserContentManager *content, JSCValue *value, gpointer unused)
+{
+    (void)content; (void)unused;
+    if (hidden || ahead.quiet || !jsc_value_is_array(value)) return;
+    g_autoptr(JSCValue) x = jsc_value_object_get_property_at_index(value, 0), y = jsc_value_object_get_property_at_index(value, 1);
+    double zoom = webkit_web_view_get_zoom_level(web);
+    web_keypad_tap(surface(), jsc_value_to_double(x) * zoom, jsc_value_to_double(y) * zoom, milliseconds());
+}
+
+// A QR code of the page fills the screen, or no longer does.
+static void code_says(WebKitUserContentManager *content, JSCValue *value, gpointer unused)
+{
+    (void)content; (void)unused;
+    code_open = jsc_value_to_boolean(value);
+    tell(g_strdup(code_open ? "f1" : "f0"));
+}
+
 static void add_focus(WebKitWebView *view)
 {
     // Many sites hide where the focus is. Without a pointer that is all there
@@ -1110,6 +1179,14 @@ static void add_focus(WebKitWebView *view)
         WEBKIT_USER_SCRIPT_INJECT_AT_DOCUMENT_START, WORLD, NULL, NULL);
     g_signal_connect(content, "script-message-received::site", G_CALLBACK(site_says), NULL);
     webkit_user_content_manager_register_script_message_handler(content, "site", WORLD);
+    WebKitUserScript *code = webkit_user_script_new_for_world(web_code_script, WEBKIT_USER_CONTENT_INJECT_TOP_FRAME,
+        WEBKIT_USER_SCRIPT_INJECT_AT_DOCUMENT_END, WORLD, NULL, NULL);
+    g_signal_connect(content, "script-message-received::code", G_CALLBACK(code_says), NULL);
+    webkit_user_content_manager_register_script_message_handler(content, "code", WORLD);
+    webkit_user_content_manager_add_script(content, code);
+    webkit_user_script_unref(code);
+    g_signal_connect(content, "script-message-received::press", G_CALLBACK(consent_press), NULL);
+    webkit_user_content_manager_register_script_message_handler(content, "press", WORLD);
     webkit_user_content_manager_add_style_sheet(content, sheet);
     webkit_user_content_manager_add_script(content, script);
     webkit_user_style_sheet_unref(sheet);
@@ -1521,6 +1598,7 @@ static gboolean decide(WebKitWebView *view, WebKitPolicyDecision *decision,
         if (top && !allowed(uri)) offer(uri);
         else if (top && !readable) problem('k', NULL);
         else if (top) {
+            answer_ahead(uri);
             decline_cookies(uri);
             checks(webkit_response_policy_decision_get_response(response));
         }
@@ -1583,6 +1661,7 @@ static void loaded(WebKitWebView *view, WebKitLoadEvent event, gpointer data)
         if (ahead_checked()) return;
         hide_ads(uri);
         film_end();
+        code_gone();
         if (!first) g_set_object(&first, webkit_back_forward_list_get_current_item(webkit_web_view_get_back_forward_list(view)));
         tell_page();
     } else if (event == WEBKIT_LOAD_FINISHED) {
