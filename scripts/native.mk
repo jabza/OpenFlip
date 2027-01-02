@@ -84,7 +84,7 @@ $(OBJ)/%.o: native/%.c scripts/native.mk $(CC) $(WORK)/rootfs/host/share/buildro
 # The shell and openflip-phone link $(OBJ)/device/client.o. A build without a
 # system bus compiles native/device/client-stub.c instead.
 DEVICE_OBJS := $(addprefix $(OBJ)/device/,main.o cli.o state.o battery.o lights.o power.o \
-                 storage.o audio.o radio.o wifi.o bluetooth.o)
+                 storage.o audio.o radio.o wifi.o bluetooth.o vpn.o location.o netlink.o)
 
 .PHONY: device
 device: $(WORK)/openflip-device

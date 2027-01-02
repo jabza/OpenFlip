@@ -232,7 +232,8 @@ class System(unittest.TestCase):
             self.assertEqual((done.returncode, done.stdout + done.stderr), (0, ""), unit)
         subprocess.run(["systemctl", f"--root={self.root}", "preset-all"], check=True, capture_output=True)
         enabled = {path.name for path in (self.root / "etc/systemd/system").rglob("*") if path.is_symlink()}
-        self.assertFalse(enabled & ({*ours, "rmtfs.service", "wpa_supplicant.service"}), enabled)
+        # The sound DSP is in the modem. So this one starts with the phone, its transmitter off.
+        self.assertEqual(enabled & {*ours, "rmtfs.service", "wpa_supplicant.service"}, {"openflip-modem.service"})
         self.assertFalse([name for name in enabled if re.match("systemd-(networkd|resolved|timesyncd)", name)])
         for name in ("rmtfs", "wpa_supplicant"):             # empty means masked
             self.assertEqual((OVERLAY / f"etc/systemd/system/{name}.service").stat().st_size, 0)
@@ -242,11 +243,14 @@ class System(unittest.TestCase):
                 ("modem", "rmtfs", "wifi", "hotspot", "wcnss")}
         for key in ("Requires", "After"):                    # so it starts later and stops earlier
             self.assertRegex(text["modem"], rf"(?m)^{key}=.*openflip-rmtfs\.service")
-        for name in ("modem", "rmtfs", "wcnss"):
+        for name in ("rmtfs", "wcnss"):
             self.assertIn("StopWhenUnneeded=yes", text[name])
+        # It carries the sound and stays, but multi-user.target doesn't wait for it.
+        self.assertNotIn("StopWhenUnneeded", text["modem"])
+        self.assertRegex(text["modem"], r"(?m)^After=.*multi-user\.target$")
         self.assertIn("Conflicts=openflip-hotspot.service", text["wifi"])
         self.assertIn("Conflicts=openflip-wifi.service", text["hotspot"])
-        self.assertNotIn("[Install]", "".join(text.values()))
+        self.assertEqual([name for name in text if "[Install]" in text[name]], ["modem"])
 
     def test_only_the_modems_own_partitions_can_be_written(self):
         unit = (UNITS / "openflip-rmtfs.service").read_text()

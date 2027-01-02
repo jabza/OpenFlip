@@ -39,29 +39,7 @@ int audio_call(struct device *d, const char *r) { (void)d; (void)r; return 0; }
 int audio_mic_mute(struct device *d, bool m) { (void)d; (void)m; return 0; }
 int audio_volume(struct device *d, const char *s, int p) { (void)d; (void)s; (void)p; return 0; }
 """
-PROVIDERS = """<?xml version="1.0"?>
-<serviceproviders format="2.0"><country code="xx"><provider><name>One &amp; only</name>
-<gsm>
-	<network-id mcc="001" mnc="02"/>
-	<apn value="other.example">
-		<usage type="internet"/>
-	</apn>
-</gsm></provider><provider><gsm>
-	<network-id mcc="001" mnc="01"/>
-	<apn value="mms.example">
-		<usage type="mms"/>
-	</apn>
-	<apn value="one.example">
-		<plan type="postpaid"/>
-		<usage type="internet"/>
-		<username>guest</username>
-		<password>a&amp;b</password>
-	</apn>
-	<apn value="two.example">
-		<usage type="internet"/>
-	</apn>
-</gsm></provider></country></serviceproviders>
-"""
+EXTRA = []      # for the tests of the VPN and of the location, which build on this file
 DBusGMainLoop(set_as_default=True)
 context = GLib.MainContext.default()
 
@@ -188,6 +166,8 @@ class Supplicant:
         self.networks = {i: dict(n) for i, n in enumerate(kept)}
         self.calls, self.joined, self.clients, self.saved = [], None, [], 0
         self.peer, self.next = None, len(self.networks)
+        self.trouble = {}       # name -> what goes wrong with WPA3: None for no answer, or an event
+        self.busy = self.wanted = None
         self.socket = socket.socket(socket.AF_UNIX, socket.SOCK_DGRAM)
         self.socket.bind(str(path))
         self.watch = GLib.io_add_watch(self.socket.fileno(), GLib.PRIORITY_DEFAULT, GLib.IO_IN, self.read)
@@ -202,7 +182,7 @@ class Supplicant:
             self.send(b"<3>" + text.encode(), self.peer)
 
     def soon(self, text):
-        GLib.timeout_add(5, lambda: self.event(text) or False)
+        GLib.timeout_add(5, lambda: any(self.event(line) for line in text.split("\n")))
 
     def read(self, *_):
         data, peer = self.socket.recvfrom(4096)
@@ -223,13 +203,20 @@ class Supplicant:
     def join(self, number):
         name = self.name(number)
         wanted = self.networks[number]
+        self.busy = None
         if self.joined is not None:
             self.joined = None
             self.event("CTRL-EVENT-DISCONNECTED bssid=02:00:00:00:00:01 reason=3 locally_generated=1")
-        if name not in self.air:
+        kind = {"WPA-PSK": "PSK", "SAE": "SAE", "NONE": ""}[wanted["key_mgmt"]]
+        if name not in self.air or kind not in self.air[name][1]:
             return self.soon("CTRL-EVENT-NETWORK-NOT-FOUND ")
         password = self.air[name][0]
         given = wanted.get("psk")
+        self.busy = number
+        if kind == "SAE" and name in self.trouble:
+            return self.trouble[name] and self.soon(self.trouble[name].replace("=ID", f"={number}"))
+        if kind == "SAE" and given != f'"{password}"':
+            return self.soon("CTRL-EVENT-AUTH-REJECT 02:00:00:00:00:01 auth_type=3 auth_transaction=2 status_code=15")
         if wanted["key_mgmt"] == "NONE" and password is None or given == f'"{password}"':
             self.joined = number
             return self.soon(f"CTRL-EVENT-CONNECTED - Connection to 02:00:00:00:00:01 completed [id={number} id_str=]")
@@ -255,8 +242,13 @@ class Supplicant:
         elif word == "SELECT_NETWORK":
             if self.networks[int(more)].get("mode") == "2":
                 self.soon("AP-ENABLED ")
+            elif self.busy == int(more):
+                pass            # as the real one: it is at it already
             else:
+                self.wanted = int(more)
                 self.join(int(more))
+        elif word == "DISABLE_NETWORK":
+            self.busy = None if self.busy == int(more) else self.busy
         elif word == "SAVE_CONFIG":
             self.saved += 1
         elif word == "LIST_NETWORKS":
@@ -277,6 +269,8 @@ class Supplicant:
                                                       "====\n" if page else "")
         elif word == "SCAN":
             self.soon("CTRL-EVENT-SCAN-RESULTS ")
+            if self.joined is None and self.busy is None and self.wanted in self.networks:
+                self.join(self.wanted)
         elif word == "SIGNAL_POLL":
             return "RSSI=-60\nLINKSPEED=65\nNOISE=9999\nFREQUENCY=2412\n"
         elif word == "STA-FIRST":
@@ -285,14 +279,13 @@ class Supplicant:
 
 
 class Modem(Object):
+    """What openflip-phone asks of it is done here by connect()."""
+
     def __init__(self, bus, state=3, number=0):
         super().__init__(bus, f"{MM_PATH}/Modem/{number}")
-        self.bus, self.calls, self.refuse = bus, [], 0
-        self.values[MM + ".Modem"] = {"State": dbus.Int32(state), "Sim": dbus.ObjectPath(MM_PATH + "/SIM/0")}
+        self.bus, self.calls, self.bearers = bus, [], {}
+        self.values[MM + ".Modem"] = {"State": dbus.Int32(state), "Bearers": dbus.Array([], "o")}
         self.values[MM + ".Modem.Time"] = {}
-        self.sim = Object(bus, MM_PATH + "/SIM/0")
-        self.sim.values[MM + ".Sim"] = {"OperatorIdentifier": "00101"}
-        self.bearer = Object(bus, MM_PATH + "/Bearer/0")
         self.time = "1980-01-01T00:00:00+00:00"
         self.ip4 = {"method": dbus.UInt32(2), "address": "10.64.1.2", "prefix": dbus.UInt32(30),
                     "gateway": "10.64.1.1", "dns1": "192.0.2.53", "mtu": dbus.UInt32(1410)}
@@ -305,26 +298,26 @@ class Modem(Object):
     def state(self, state):
         self.change(MM + ".Modem", State=dbus.Int32(state))
 
+    def connect(self, number=0, interface="wwan0", kind=1, **ip4):
+        bearer = self.bearers.get(number)
+        if not bearer:
+            bearer = self.bearers[number] = Object(self.bus, f"{MM_PATH}/Bearer/{number}")
+            bearer.values[MM + ".Bearer"] = {"Interface": "", "Connected": False, "BearerType": dbus.UInt32(kind)}
+            self.change(MM + ".Modem", Bearers=dbus.Array([b._object_path for b in self.bearers.values()], "o"))
+        bearer.change(MM + ".Bearer", Interface=interface, Connected=True,
+                      Ip4Config=dbus.Dictionary({**self.ip4, **ip4}, signature="sv"),
+                      Ip6Config=dbus.Dictionary(self.ip6, signature="sv"))
+        return bearer
+
+    # Anything that connects, enables or unlocks is somebody else's business.
     @dbus.service.method(MM + ".Modem", "b", "")
     def Enable(self, on):
-        self.calls.append(("enable", bool(on)))
-        GLib.timeout_add(5, lambda: self.state(8) or False)
+        self.calls.append("enable")
 
     @dbus.service.method(MM + ".Modem.Simple", "a{sv}", "o")
     def Connect(self, wanted):
-        self.calls.append(("connect", dict(wanted)))
-        if self.refuse:
-            self.refuse -= 1
-            raise dbus.DBusException("no", name=MM + ".Error.MobileEquipment.MissingOrUnknownApn")
-        self.bearer.values[MM + ".Bearer"] = {
-            "Interface": "wwan0", "Connected": True, "Ip4Config": dbus.Dictionary(self.ip4, signature="sv"),
-            "Ip6Config": dbus.Dictionary(self.ip6, signature="sv")}
-        self.state(11)
-        return dbus.ObjectPath(MM_PATH + "/Bearer/0")
-
-    @dbus.service.method(MM + ".Modem.Simple", "o", "")
-    def Disconnect(self, bearer):
-        self.calls.append(("disconnect", str(bearer)))
+        self.calls.append("connect")
+        return dbus.ObjectPath("/")
 
     @dbus.service.method(MM + ".Modem.Time", "", "s")
     def GetNetworkTime(self):
@@ -440,18 +433,17 @@ def setUpModule():
     BUILD = Path(temp.name)
     for name in ("wpa", "persist/bluetooth"):
         (BUILD / name).mkdir(parents=True)
-    (BUILD / "providers.xml").write_text(PROVIDERS)
     (BUILD / "audio.c").write_text(AUDIO)
     EXE = BUILD / "openflip-device"
     defines = {"CONTROL_DIR": BUILD / "wpa", "NETWORK_DIR": BUILD / "network",
-               "PROVIDERS": BUILD / "providers.xml", "PERSIST_DIR": BUILD / "persist"}
+               "PERSIST_DIR": BUILD / "persist"}
     sources = [p for p in sorted(SOURCE.glob("*.c")) if p.name not in ("audio.c", "client-stub.c")]
     flags = subprocess.run(["pkg-config", "--cflags", "--libs", "libsystemd"], check=True, text=True,
                            capture_output=True).stdout.split()
     subprocess.run(["gcc", "-std=c11", "-Wall", "-Wextra", "-Werror", "-g", "-O1", "-fsanitize=address,undefined",
                     "-fno-sanitize-recover=undefined", "-I", SOURCE, "-DOPENFLIP_TEST_CLOCK",
                     *(f'-D{key}="{value}"' for key, value in defines.items()),
-                    *sources, BUILD / "audio.c", "-o", EXE, *flags], check=True)
+                    *sources, BUILD / "audio.c", *EXTRA, "-o", EXE, *flags], check=True)
 
 
 class Radios(unittest.TestCase):
@@ -591,7 +583,7 @@ class Radios(unittest.TestCase):
     # ---- Wi-Fi ----
 
     home = {b"Home": ("correct horse", "[WPA2-PSK-CCMP][ESS]", -50), b"Cafe": (None, "[ESS]", -70),
-            b"Tower": ("x", "[WPA2-SAE-CCMP][ESS]", -60), b"\0\0\0": ("x", "[WPA2-PSK-CCMP][ESS]", -40)}
+            b"Tower": ("x", "[WPA2-EAP-CCMP][ESS]", -60), b"\0\0\0": ("x", "[WPA2-PSK-CCMP][ESS]", -40)}
 
     def test_wrong_then_right_password_and_address(self):
         air = self.wifi(self.home)
@@ -638,6 +630,74 @@ class Radios(unittest.TestCase):
         self.call("WifiJoin", "Nowhere", "quiet corner", signature="ss")
         self.reaches("wifi", FAILED)
         until(lambda: all(air.name(i) != b"Nowhere" for i in air.networks))
+
+    both, only = "[WPA2-PSK+SAE-CCMP][SAE-H2E][ESS]", "[WPA2-SAE-CCMP][SAE-H2E][ESS]"
+
+    def joins(self, air, name, password, kind):
+        self.call("WifiJoin", name, password, signature="ss")
+        until(lambda: air.joined is not None and air.name(air.joined) == name.encode() and
+              self.list()[0][0] == name and self.list()[0][3:] == (True, True), f"joined {name}")
+        entry = air.networks[air.joined]
+        self.assertEqual((entry["key_mgmt"], entry["ieee80211w"]), {"WPA3": ("SAE", "2"), "WPA2": ("WPA-PSK", "0")}[kind])
+
+    def test_wpa3_alone(self):
+        air = self.wifi({b"New": ("correct horse", self.only, -50)})
+        until(lambda: self.list() == [("New", 100, True, False, False)])
+        self.assertIn("SET sae_pwe 2", air.calls)
+        self.call("WifiJoin", "New", "wrong horse", signature="ss")
+        self.reaches("wifi", WRONG_PASSWORD)
+        until(lambda: not air.networks, "the entry with the wrong password is gone")
+        self.assertEqual(air.saved, 0)
+        self.joins(air, "New", "correct horse", "WPA3")
+        # The password was changed while the phone was away.
+        air.joined = None
+        air.event("CTRL-EVENT-DISCONNECTED bssid=02:00:00:00:00:01 reason=4")
+        self.reaches("wifi", ON)
+        air.event("CTRL-EVENT-AUTH-REJECT 02:00:00:00:00:01 auth_type=3 auth_transaction=1 status_code=17")
+        rest(0.1)
+        self.assertEqual(self.state("wifi"), ON)
+        air.event("CTRL-EVENT-AUTH-REJECT 02:00:00:00:00:01 auth_type=3 auth_transaction=2 status_code=15")
+        self.reaches("wifi", WRONG_PASSWORD)
+
+    def test_wpa3_that_never_answers(self):
+        air = self.wifi({b"New": ("correct horse", self.only, -50)})
+        air.trouble[b"New"] = None
+        until(self.list)
+        self.call("WifiJoin", "New", "correct horse", signature="ss")
+        self.reaches("wifi", FAILED)
+        until(lambda: not air.networks)
+        self.assertNotIn("WPA-PSK", " ".join(air.calls))
+
+    def test_wpa3_or_wpa2(self):
+        reject = "CTRL-EVENT-AUTH-REJECT 02:00:00:00:00:01 auth_type=3 auth_transaction="
+        trouble = {b"Silent": None, b"Refuses": reject + "1 status_code=1", b"Odd": reject + "2 status_code=15",
+                   b"Breaks": (gone := 'CTRL-EVENT-SSID-TEMP-DISABLED id=ID ssid="" auth_failures=4 duration=10 reason=CONN_FAILED'),
+                   b"Both at once": reject + "2 status_code=1\n" + gone}
+        names = [b"Both", *trouble]
+        air = self.wifi({name: ("correct horse", self.both, -50 - i) for i, name in enumerate(names)})
+        air.trouble = trouble
+        until(lambda: len(self.list()) == len(names))
+        self.call("WifiJoin", "Both", "wrong horse", signature="ss")
+        self.reaches("wifi", WRONG_PASSWORD)
+        until(lambda: not air.networks)
+        self.assertEqual([c.split()[3] for c in air.calls if " key_mgmt " in c], ["SAE", "WPA-PSK"])
+        for name in names:
+            with self.subTest(name=name):
+                self.joins(air, name.decode(), "correct horse", "WPA2" if name in trouble else "WPA3")
+        self.assertEqual(len(air.networks), len(names))
+        self.assertNotRegex(self.said(), "horse|Both|Silent")
+
+    def test_wpa3_found_out_later(self):
+        # Hidden, and a saved network whose router changed to WPA3.
+        kept = [{"ssid": b"Home".hex(), "key_mgmt": "WPA-PSK", "psk": '"correct horse"', "ieee80211w": "0"}]
+        air = self.wifi({b"Home": ("correct horse", self.only, -50)}, kept)
+        until(lambda: self.list() and self.list()[0][1:4] == (100, True, True))
+        self.joins(air, "Home", "", "WPA3")
+        rest(0.3)   # no scan is being read any more
+        air.air[b"Cellar"] = ("quiet corner", self.only, -40)
+        self.call("WifiJoin", "Cellar", "quiet corner", signature="ss")
+        until(lambda: air.joined is not None and air.name(air.joined) == b"Cellar")
+        self.assertEqual((air.networks[air.joined]["key_mgmt"], air.networks[air.joined]["scan_ssid"]), ("SAE", "1"))
 
     def test_saved_network_needs_no_password_and_can_be_forgotten(self):
         kept = [{"ssid": b"Home".hex(), "key_mgmt": "WPA-PSK", "psk": '"old"'},
@@ -717,19 +777,35 @@ class Radios(unittest.TestCase):
         except FileNotFoundError:
             return ""
 
-    def test_data_uses_the_operators_access_point(self):
+    def test_a_connected_bearer_gets_its_address(self):
         self.cellular()
+        self.reaches("cellular", ON)
+        self.modem.state(8)
         self.reaches("cellular", ONLINE)
-        self.assertEqual(self.modem.calls[0], ("enable", True))
-        self.assertEqual(self.modem.calls[1], ("connect", {
-            "apn": "one.example", "ip-type": 4, "allow-roaming": False, "user": "guest", "password": "a&b"}))
+        self.modem.connect(7, "wwan1", kind=2)      # the one LTE attaches with
+        rest(0.2)
+        self.assertEqual(self.file(), "")
+        bearer = self.modem.connect()
+        until(self.file, "the address")
         text = self.file()
         for line in ("Name=wwan0", "MTUBytes=1410", "Address=10.64.1.2/30", "DNS=192.0.2.53", "Metric=2000"):
             self.assertIn(line + "\n", text)
-        # Lost and found again.
-        self.modem.bearer.change(MM + ".Bearer", Connected=False)
+        # Counters change nothing, a second bearer neither, a new address does.
+        rest(0.1)
+        reloads = self.network.reloads
+        bearer.change(MM + ".Bearer", Stats=dbus.Dictionary({"rx-bytes": dbus.UInt64(1)}, signature="sv"))
+        mms = self.modem.connect(1, "wwan2", address="10.99.0.1")
+        rest(0.2)
+        mms.change(MM + ".Bearer", Connected=False)
+        rest(0.2)
+        self.assertEqual((self.file(), self.network.reloads), (text, reloads))
+        self.modem.connect(address="10.64.1.9")
+        until(lambda: "Address=10.64.1.9/30\n" in self.file(), "the new address")
+        bearer.change(MM + ".Bearer", Connected=False)
         until(lambda: not self.file(), "the address is taken back")
-        self.reaches("cellular", ONLINE)
+        self.assertEqual(self.state("cellular"), ONLINE)
+        self.modem.connect()
+        until(self.file, "the address again")
         # The modem crashes and comes back with a new number.
         self.manager.InterfacesRemoved(dbus.ObjectPath(self.modem._object_path), [MM + ".Modem"])
         self.reaches("cellular", STARTING)
@@ -737,33 +813,20 @@ class Radios(unittest.TestCase):
         until(lambda: self.asked("start", CELL) == 2, "ModemManager starts again")
         self.call("SetRadio", "cellular", False, signature="sb")
         self.reaches("cellular", OFF)
+        self.assertEqual(self.modem.calls, [])
 
-    def test_next_access_point_after_a_refusal(self):
-        self.modem_refusals = 3
-        self.modem = Modem(self.connection(MM), state=8)
-        self.modem.refuse = 3
+    def test_bearer_that_was_there_first_and_odd_addresses(self):
+        self.modem = Modem(self.connection(MM), state=11)
         self.manager = Manager(self.modem.bus, MM_PATH, [self.modem])
+        self.modem.connect()
         self.start()
         self.call("SetRadio", "cellular", True, signature="sb")
-        until(lambda: len(self.modem.calls) == 4, "four attempts", 20)
-        self.assertEqual([call[1]["apn"] for call in self.modem.calls], ["one.example", "two.example", "", "one.example"])
-        self.reaches("cellular", ONLINE)
-
-    def test_own_access_point_no_data_and_odd_addresses(self):
-        (self.dir / "state").mkdir()
-        (self.dir / "state/settings").write_text("apn my.example\nmobile_data 0\n")
-        self.cellular(state=8)
-        self.reaches("cellular", ON)
-        rest(0.3)
-        self.assertEqual(self.modem.calls, [])
-        self.end()
-        (self.dir / "state/settings").write_text("apn my.example\nmobile_roaming 1\nradio_cellular 1\n")
-        self.modem.ip4["address"] = "10.0.0.1\n[Network]\nDHCP=yes"
-        self.start()
-        until(lambda: self.modem.calls)
-        self.assertEqual(self.modem.calls[0][1], {"apn": "my.example", "ip-type": 4, "allow-roaming": True})
-        rest(0.3)
-        self.assertEqual((self.file(), self.state("cellular")), ("", ON))
+        until(self.file, "the address")
+        self.modem.connect(address="10.0.0.1\n[Network]\nDHCP=yes")
+        until(lambda: not self.file(), "no address from nonsense")
+        self.modem.connect(interface="../x")
+        rest(0.2)
+        self.assertEqual((self.file(), self.state("cellular")), ("", ONLINE))
 
     def test_locked_sim_is_left_alone(self):
         self.cellular(state=2)

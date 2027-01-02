@@ -1,5 +1,5 @@
 #pragma once
-/* Shared only by radio.c, wifi.c and bluetooth.c. */
+/* Shared only by radio.c, wifi.c, bluetooth.c, vpn.c and location.c. */
 #include "client.h"
 #include "module.h"
 
@@ -10,7 +10,8 @@ void wifi_unit(struct device *, int link);
 void hotspot_unit(struct device *, int link);
 void bluetooth_unit(struct device *, int link);
 
-/* Not reachable over Device1 yet. The passwords never enter the state. */
+/* The password never enters the state. */
 int hotspot_read(struct device *, char name[33], char password[64]);
-int mobile_data(struct device *, bool on, bool roaming);
-int mobile_apn(struct device *, const char *apn, const char *user, const char *password); /* "" chooses by SIM */
+
+const char *radio_network(struct device *); /* the interface to the internet, NULL without one */
+const char *radio_modem(void);              /* ModemManager's object, NULL without one */

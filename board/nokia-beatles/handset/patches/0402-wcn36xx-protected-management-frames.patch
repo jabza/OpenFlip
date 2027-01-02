@@ -1,0 +1,144 @@
+From: OpenFlip <openflip@localhost>
+Subject: [PATCH] wifi: wcn36xx: protected management frames (802.11w), for WPA3
+
+WPA3 needs 802.11w. mac80211 already does the rest of WPA3 for this driver,
+but the driver never said that it can protect management frames.
+
+Let mac80211 do all of it in software, as carl9170 and rtl8xxxu do:
+
+* Sent frames: mac80211 encrypts them. The driver sets dpu_ne on every
+  management frame, so the hardware sends them as they are. CCMP numbers the
+  management frames of a key apart from its data frames (the nonce holds a
+  bit for it), so the two counters may overlap.
+* Broadcast frames (BIP): mac80211 keeps the key. The firmware isn't told.
+* Received frames: the driver calls every frame decrypted, and mac80211 then
+  skips its checks, so a forged deauthentication would pass. Where the peer
+  uses 802.11w, say "decrypted" only of a frame without a CCMP header.
+
+Qualcomm's own driver for this chip family (prima) has 802.11w and, in its
+later versions, WPA3. It lets the hardware do the work: it sets rmf in the
+station and BSS parameters and in the descriptor and gives the firmware the
+broadcast key. Here rmf stays 0. Nobody has described what the firmware does
+with a protected unicast frame then: pass it on, decrypt it or drop it. The
+first two are handled, and the first such frame writes a line to the log.
+If it drops them, the connection still works, but without what the access
+point asks for in action frames, such as block acknowledgement.
+
+Networks without 802.11w keep the old path: the keys given to the firmware,
+the descriptors and the receive flags are the same as before.
+
+Untested on hardware. It compiles for the phone.
+Hardware facts: prima, CORE/WDI/CP/src/wlan_qct_wdi_dp.c, wlan_qct_wdi_bd.h
+Source: OpenFlip. Licence: ISC, as the files it changes.
+---
+ drivers/net/wireless/ath/wcn36xx/main.c | 13 ++++++++++
+ drivers/net/wireless/ath/wcn36xx/txrx.c | 44 +++++++++++++++++++++++++++++++++
+ 2 files changed, 57 insertions(+)
+
+diff --git a/drivers/net/wireless/ath/wcn36xx/main.c b/drivers/net/wireless/ath/wcn36xx/main.c
+index 02a525645..ad23c18e3 100644
+--- a/drivers/net/wireless/ath/wcn36xx/main.c
++++ b/drivers/net/wireless/ath/wcn36xx/main.c
+@@ -511,6 +511,13 @@ static int wcn36xx_set_key(struct ieee80211_hw *hw, enum set_key_cmd cmd,
+ 	wcn36xx_dbg(WCN36XX_DBG_MAC, "Key: cmd=0x%x algo:0x%x, id:%d, len:%d flags 0x%x\n",
+ 		    cmd, key_conf->cipher, key_conf->keyidx,
+ 		    key_conf->keylen, key_conf->flags);
++
++	/* mac80211 checks broadcast management frames (802.11w) itself.
++	 * This key must not change the encryption of the data frames.
++	 */
++	if (key_conf->cipher == WLAN_CIPHER_SUITE_AES_CMAC)
++		return -EOPNOTSUPP;
++
+ 	wcn36xx_dbg_dump(WCN36XX_DBG_MAC, "KEY: ",
+ 			 key_conf->key,
+ 			 key_conf->keylen);
+@@ -526,6 +533,10 @@ static int wcn36xx_set_key(struct ieee80211_hw *hw, enum set_key_cmd cmd,
+ 		break;
+ 	case WLAN_CIPHER_SUITE_CCMP:
+ 		vif_priv->encrypt_type = WCN36XX_HAL_ED_CCMP;
++		/* Management frames are sent with dpu_ne set, so the hardware
++		 * never encrypts them.
++		 */
++		key_conf->flags |= IEEE80211_KEY_FLAG_SW_MGMT_TX;
+ 		break;
+ 	case WLAN_CIPHER_SUITE_TKIP:
+ 		vif_priv->encrypt_type = WCN36XX_HAL_ED_TKIP;
+@@ -1422,6 +1433,7 @@ static int wcn36xx_init_ieee80211(struct wcn36xx *wcn)
+ 		WLAN_CIPHER_SUITE_WEP104,
+ 		WLAN_CIPHER_SUITE_TKIP,
+ 		WLAN_CIPHER_SUITE_CCMP,
++		WLAN_CIPHER_SUITE_AES_CMAC,
+ 	};
+ 
+ 	ieee80211_hw_set(wcn->hw, TIMING_BEACON_ONLY);
+@@ -1431,6 +1443,7 @@ static int wcn36xx_init_ieee80211(struct wcn36xx *wcn)
+ 	ieee80211_hw_set(wcn->hw, HAS_RATE_CONTROL);
+ 	ieee80211_hw_set(wcn->hw, SINGLE_SCAN_ON_ALL_BANDS);
+ 	ieee80211_hw_set(wcn->hw, REPORTS_TX_ACK_STATUS);
++	ieee80211_hw_set(wcn->hw, MFP_CAPABLE);
+ 
+ 	wcn->hw->wiphy->interface_modes = BIT(NL80211_IFTYPE_STATION) |
+ 		BIT(NL80211_IFTYPE_AP) |
+diff --git a/drivers/net/wireless/ath/wcn36xx/txrx.c b/drivers/net/wireless/ath/wcn36xx/txrx.c
+index bd6c4cae8..44b0a48e4 100644
+--- a/drivers/net/wireless/ath/wcn36xx/txrx.c
++++ b/drivers/net/wireless/ath/wcn36xx/txrx.c
+@@ -303,6 +303,48 @@ static void wcn36xx_update_survey(struct wcn36xx *wcn, int rssi, int snr,
+ 	add_device_randomness(&snr_sample, sizeof(snr_sample));
+ }
+ 
++/*
++ * Every received frame is reported as decrypted, which makes mac80211 skip
++ * its checks of protected management frames (802.11w). Where the peer uses
++ * them, say so only of a frame whose CCMP header the hardware has taken off.
++ * mac80211 checks and decrypts the others. Without 802.11w nothing changes.
++ */
++static bool wcn36xx_rx_mgmt_in_sw(struct wcn36xx *wcn, struct wcn36xx_rx_bd *bd,
++				  struct sk_buff *skb)
++{
++	struct ieee80211_hdr *hdr = (struct ieee80211_hdr *)skb->data;
++	unsigned int hdrlen = sizeof(struct ieee80211_hdr_3addr);
++	struct ieee80211_sta *sta;
++	bool mfp, in_sw = true;
++	const u8 *iv;
++
++	if (skb->len <= hdrlen || !ieee80211_is_robust_mgmt_frame(skb))
++		return false;
++
++	rcu_read_lock();
++	sta = ieee80211_find_sta_by_ifaddr(wcn->hw, hdr->addr2,
++					   is_multicast_ether_addr(hdr->addr1) ?
++					   NULL : hdr->addr1);
++	mfp = sta && sta->mfp;
++	rcu_read_unlock();
++	if (!mfp)
++		return false;
++
++	if (ieee80211_has_protected(hdr->frame_control)) {
++		/* PN0 PN1 0 (key id, extended IV) PN2 PN3 PN4 PN5 */
++		iv = skb->data + hdrlen;
++		in_sw = skb->len >= hdrlen + IEEE80211_CCMP_HDR_LEN +
++				    IEEE80211_CCMP_MIC_LEN &&
++			!iv[2] && (iv[3] & 0x3f) == 0x20;
++		pr_info_once("first protected management frame: %s by hardware (fc %04x len %u rmf %u dpu_ne %u dpu_fb %u)\n",
++			     in_sw ? "not decrypted" : "decrypted",
++			     le16_to_cpu(hdr->frame_control), skb->len,
++			     bd->rmf, bd->dpu_ne, bd->pdu.dpu_fb);
++	}
++
++	return in_sw;
++}
++
+ int wcn36xx_rx_skb(struct wcn36xx *wcn, struct sk_buff *skb)
+ {
+ 	struct ieee80211_rx_status status;
+@@ -358,6 +400,8 @@ int wcn36xx_rx_skb(struct wcn36xx *wcn, struct sk_buff *skb)
+ 	status.flag |= RX_FLAG_IV_STRIPPED |
+ 		       RX_FLAG_MMIC_STRIPPED |
+ 		       RX_FLAG_DECRYPTED;
++	if (wcn36xx_rx_mgmt_in_sw(wcn, bd, skb))
++		status.flag = 0;
+ 
+ 	wcn36xx_dbg(WCN36XX_DBG_RX, "status.flags=%x\n", status.flag);
+ 

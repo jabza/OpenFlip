@@ -1,0 +1,43 @@
+# The phone's own system, merged over openflip_defconfig together with
+# handset-radio.fragment by scripts/handset-root.py. That script also
+# chooses what reaches the phone: a package here isn't in the image yet.
+
+# Early start: check, grow and, after a factory reset, make /var.
+BR2_PACKAGE_E2FSPROGS=y
+BR2_PACKAGE_E2FSPROGS_RESIZE2FS=y
+BR2_PACKAGE_UTIL_LINUX=y
+BR2_PACKAGE_UTIL_LINUX_BINARIES=y
+BR2_PACKAGE_UTIL_LINUX_FSCK=y
+BR2_PACKAGE_UTIL_LINUX_MOUNT=y
+
+# Memory card.
+BR2_PACKAGE_DOSFSTOOLS=y
+BR2_PACKAGE_DOSFSTOOLS_FSCK_FAT=y
+BR2_PACKAGE_EXFATPROGS=y
+
+# Sound: the library with mixing, and two programs for tests.
+BR2_PACKAGE_ALSA_LIB=y
+BR2_PACKAGE_ALSA_LIB_PCM=y
+BR2_PACKAGE_ALSA_LIB_MIXER=y
+BR2_PACKAGE_ALSA_LIB_HWDEP=y
+BR2_PACKAGE_ALSA_UTILS=y
+BR2_PACKAGE_ALSA_UTILS_APLAY=y
+BR2_PACKAGE_ALSA_UTILS_AMIXER=y
+# Music on Bluetooth headphones.
+BR2_PACKAGE_BLUEZ_ALSA=y
+
+# Signed updates, as on the updates branch.
+BR2_PACKAGE_RAUC=y
+BR2_PACKAGE_RAUC_DBUS=y
+BR2_PACKAGE_LIBCURL=y
+BR2_PACKAGE_LIBCURL_CURL=y
+BR2_PACKAGE_LIBCURL_OPENSSL=y
+BR2_PACKAGE_OPENSSL=y
+BR2_PACKAGE_CA_CERTIFICATES=y
+
+# Time zones, all of them: 400 KB.
+BR2_TARGET_TZ_INFO=y
+
+# The phone sleeps and switches off through openflip-device alone.
+# BR2_PACKAGE_SYSTEMD_LOGIND is not set
+# BR2_PACKAGE_SYSTEMD_VCONSOLE is not set

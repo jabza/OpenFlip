@@ -37,6 +37,12 @@ static void offline(struct device_client *c)
     assert(!device_wifi_forget(c, "a") && !device_hotspot(c, "a", "b"));
     assert(!device_bluetooth_scan(c, true) && !device_bluetooth_list(c, bluetooth, 2));
     assert(!device_bluetooth_pair(c, "a") && !device_bluetooth_connect(c, "a", true));
+    char name[33], password[64];
+    struct device_vpn vpn[2];
+    struct device_position place;
+    assert(!device_hotspot_read(c, name, password) && !*name && !*password);
+    assert(!device_vpn_list(c, vpn, 2) && !device_vpn_add(c, "a", "b") && !device_vpn_switch(c, "a", true));
+    assert(!device_vpn_forget(c, "a") && !device_position(c, &place));
     assert(!device_bluetooth_forget(c, "a") && device_inhibit(c, "test") == -1);
     device_close(c);
 }
@@ -64,6 +70,10 @@ int main(int argc, char **argv)
     assert(device_volume(c, DEVICE_RING, 400) && wait_for(c, &s, &s.volume[DEVICE_RING], 100));
     assert(device_wifi_join(c, "Home", "not a secret") && wait_for(c, &s, &s.wifi, DEVICE_ONLINE));
     assert(!strcmp(s.wifi_name, "Home"));
+    char name[33], password[64];
+    assert(device_hotspot(c, "My phone", "twelve bytes") && device_hotspot_read(c, name, password));
+    assert(!strcmp(name, "My phone") && !strcmp(password, "twelve bytes"));
+    assert(!device_vpn_switch(NULL, "x", true));
     int fd = device_inhibit(c, "client test");
     assert(fd >= 0);
     close(fd);
