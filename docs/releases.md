@@ -19,7 +19,7 @@ It makes the key in memory, stores it as a secret of the GitHub environment `rel
 
 ## Each release
 
-Start the workflow [Release](../.github/workflows/release.yml) on `main` with a version such as `1.0.1`. It
+Start the workflow [Release](../.github/workflows/release.yml) on `main` with a version such as `1.0.1` and **publish** ticked. It
 
 1. refuses a version that isn't higher than every release before,
 2. runs the tests and builds the phone system and the boot loader from that commit,
@@ -27,7 +27,9 @@ Start the workflow [Release](../.github/workflows/release.yml) on `main` with a 
 4. signs it in a separate job, and
 5. publishes the bundle, the small index that phones read, checksums, the [source and licences](../THIRD-PARTY.md#when-you-distribute-an-image) and the boot loader.
 
-A version such as `1.1.0-rc.1` becomes a pre-release, which phones don't look at. Numbers only go up. A release that failed on a phone isn't tried again, so publish the fix under the next number.
+Without the tick it does everything but publish, and keeps the signed files with the run for a week. Use a version such as `1.1.0-rc.1` for that.
+
+A published `1.1.0-rc.1` becomes a pre-release, which phones don't look at. Numbers only go up. A release that failed on a phone isn't tried again, so publish the fix under the next number.
 
 ## What the build has to deliver
 
