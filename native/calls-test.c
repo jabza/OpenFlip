@@ -277,7 +277,7 @@ static void people(void)
     now = hang_up(&s, now);
     CHECK(frame(&s, "contact", now) == mum);
     // Change the number. A cancelled change is forgotten.
-    press(&s, "ddo", now);
+    press(&s, "uuo", now);
     press(&s, "d", now + 1000);
     press(&s, "bbb777<", now + 2000);
     CHECK(frame(&s, "contact-cancelled", now) != 0 && phone_contacts("686", 0, &c, 1) == 1 && !strcmp(c.number, "020 7946 0112"));

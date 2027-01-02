@@ -133,6 +133,7 @@ const char *chat_call(const struct talk_message *m)
     static char out[48];
     char time[16];
     bool own = m->state != TALK_RECEIVED;
+    if (!own && !m->seconds && m->heard) return T("Declined");
     if (!m->seconds) return own ? m->video ? T("Video call, no answer") : T("Call, no answer") : m->video ? T("Missed video call") : T("Missed call");
     when_length(time, sizeof time, m->seconds);
     snprintf(out, sizeof out, "%s, %s", m->video ? T("Video call") : T("Call|noun"), time);

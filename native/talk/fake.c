@@ -489,6 +489,19 @@ void net_forward(int64_t message, int64_t chat)
     p->forwarded = true;
     did("forward %d", (int)chat);
 }
+static bool past_call(const struct post *p) { return p->type == TALK_CALL && in(room(p->chat)->c.net); }
+int talk_past_calls(void)
+{
+    int n = 0;
+    for (int i = 0; i < f.post_count; ++i) n += past_call(&f.posts[i]);
+    return n;
+}
+bool talk_past_call(int i, int64_t *chat, struct talk_message *out)
+{
+    for (int k = f.post_count - 1; k >= 0; --k)
+        if (past_call(&f.posts[k]) && !i--) { *chat = f.posts[k].chat; give(&f.posts[k], out); return true; }
+    return false;
+}
 int net_starred_count(void)
 {
     int n = 0;
@@ -762,6 +775,7 @@ static void over(enum talk_call_end end, bool own)
     struct post *p = store(f.call.chat, own ? NULL : f.call.name, TALK_CALL, "", wall_clock(f.now));
     p->seconds = f.call.since ? (int)((f.now - f.call.since + 999)/1000) : 0;
     p->video = f.call.video;
+    p->heard = !own && end == TALK_HUNG_UP && !p->seconds;
     p->at = 0;
     if (own) p->state = TALK_READ;
     f.call.state = TALK_OVER;
@@ -978,7 +992,7 @@ void fake_talk_start(int64_t now)
     f.gifs = TALK_IDLE;
     f.gifs_at = 0;
     fake_talk_all(TALK_IN, TALK_FINE);
-    f.choices[TALK_STAY] = f.choices[TALK_RECEIPTS] = f.choices[TALK_LOAD] = f.choices[TALK_GROUPS] = 1;
+    f.choices[TALK_RECEIPTS] = f.choices[TALK_LOAD] = f.choices[TALK_GROUPS] = 1;
     static const char *const names[][2] = { { "Mum", "020 7946 0112" }, { "Sunday football", NULL }, { "Alex Morgan", "07700 900142" },
         { "Flat 4B", NULL }, { "Jamie Chen", "07700 900317" }, { "Riley Park", "07700 900468" }, { "Sam Okafor", "07700 900555" },
         { "Élodie Martin", "07700 900623" }, { "Book club", NULL } };

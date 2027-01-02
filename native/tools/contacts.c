@@ -111,15 +111,30 @@ void contacts_add(const char *number) { app_show("contacts", number); }
 static enum { LIST, PERSON, EDIT, REMOVE } page, first; // Back leaves from the first one
 static struct contact who;
 static struct ui_list actions;
-enum { CALL, MESSAGE, CHANGE, DELETE };
+enum { CALL, MESSAGE, ON_SIGNAL, ON_TELEGRAM, CHANGE, DELETE, ACTIONS };
 static const char *const action[] = {
-    [CALL] = N_("Call"), [MESSAGE] = N_("Message"), [CHANGE] = N_("Edit"), [DELETE] = N_("Delete")
+    [CALL] = N_("Call"), [MESSAGE] = N_("Message"), [ON_SIGNAL] = N_("Call on Signal"), [ON_TELEGRAM] = N_("Call on Telegram"),
+    [CHANGE] = N_("Edit"), [DELETE] = N_("Delete")
 };
+static int can[ACTIONS]; // A network only if they were met there
+
+static int64_t chat_of(int a) { return a == ON_SIGNAL || a == ON_TELEGRAM ? talk_caller(who.number, a == ON_SIGNAL ? TALK_SIGNAL : TALK_TELEGRAM) : 0; }
+static void collect(void)
+{
+    int chosen = actions.count ? can[actions.selected] : CALL; // Stays when others come and go
+    actions.count = actions.selected = 0;
+    for (int a = 0; a < ACTIONS; ++a) {
+        if ((a == ON_SIGNAL || a == ON_TELEGRAM) && !chat_of(a)) continue;
+        if (a == chosen) actions.selected = actions.count;
+        can[actions.count++] = a;
+    }
+}
 
 static void meet(const struct contact *c)
 {
     who = *c;
-    actions = (struct ui_list){ .count = COUNT(action) };
+    actions = (struct ui_list){0};
+    collect();
     page = PERSON;
 }
 
@@ -271,11 +286,13 @@ static enum app_action list_key(enum handset_key k, int64_t now)
 static enum app_action person_key(enum handset_key k, int64_t now)
 {
     if (k == HS_BACK || k == HS_LEFT || k == HS_LEFT_SOFT) return leave_person();
+    collect();
     if (ui_list_key(&actions, k)) return APP_DRAW;
     // Not with Right: pressing it twice in the list would make a call.
-    int chosen = k == HS_CALL ? CALL : k == HS_OK ? actions.selected : -1;
+    int chosen = k == HS_CALL ? CALL : k == HS_OK ? can[actions.selected] : -1;
     if (chosen == CALL) calls_dial(who.number, now);
     else if (chosen == MESSAGE) app_show("messages", who.number);
+    else if (chosen == ON_SIGNAL || chosen == ON_TELEGRAM) calls_chat(chat_of(chosen), false, now);
     else if (chosen == CHANGE) edit(&who);
     else if (chosen == DELETE) page = REMOVE;
     else return APP_IGNORED;
@@ -301,13 +318,15 @@ static enum app_action key(enum handset_key k, int64_t now)
 static void action_row(int i, struct ui_row *out, void *ctx)
 {
     (void)ctx;
-    out->text = T(action[i]);
+    out->text = T(action[can[i]]);
 }
 
 static void person_draw(void)
 {
-    int step = setting(SET_large_text) ? 43 : 37, top = UI_BOTTOM - actions.count*step;
     phone_contact(who.id, &who); // Somebody else may have changed it
+    collect();
+    int step = setting(SET_large_text) ? 43 : 37, room = (UI_BOTTOM - UI_TOP - ui_height(UI_BOLD) - 8)/step;
+    int top = UI_BOTTOM - (actions.count < room ? actions.count : room)*step;
     ui_title(who.name);
     ui_text(UI_PAD, UI_TOP + (top - UI_TOP - ui_height(UI_BOLD))/2, UI_W - 2*UI_PAD, UI_LEFT, UI_BOLD, UI_INK, calls_number(who.number));
     ui_list_draw_in(&actions, 1, top, UI_BOTTOM, action_row, NULL);

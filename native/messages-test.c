@@ -585,15 +585,15 @@ static void lists(struct phone *s)
     CHECK(talk_unread() == 3); // Alex's chat was open already, so nothing of it was new
     keys(s, "buuuuuo");       // Up over the first one: the settings
     frame(s, "chats-settings", now);
-    CHECK(talk_choice(TALK_STAY) == 1);
+    CHECK(talk_choice(TALK_STAY) == 0);
     keys(s, "ddo");
+    CHECK(talk_choice(TALK_STAY) == 1);
+    frame(s, "chats-settings-sometimes", now);
+    keys(s, "o");
     CHECK(talk_choice(TALK_STAY) == 2);
     frame(s, "chats-settings-open", now);
-    keys(s, "o");
-    CHECK(talk_choice(TALK_STAY) == 0);
-    frame(s, "chats-settings-always", now);
     keys(s, "odododo");
-    CHECK(talk_choice(TALK_STAY) == 1 && talk_choice(TALK_LOAD) == 2 && !talk_choice(TALK_RECEIPTS) && !talk_choice(TALK_GROUPS));
+    CHECK(talk_choice(TALK_STAY) == 0 && talk_choice(TALK_LOAD) == 2 && !talk_choice(TALK_RECEIPTS) && !talk_choice(TALK_GROUPS));
     frame(s, "chats-settings-end", now);
     keys(s, "do");
     frame(s, "chats-tidy", now);
@@ -943,13 +943,15 @@ static void calling(struct phone *s)
     frame(s, "chats-calls-there", now);
     now = wait_ms(s, now, 4000);
     CHECK(talk_call(&c) && c.state == TALK_TALKS && s->call == CONNECTED);
+    CHECK(fake_device.call_audio == 1 && fake_device.route == DEVICE_EARPIECE);
     keys(s, "<o");
-    CHECK(talk_call(&c) && c.muted && c.route == ROUTE_SPEAKER);
+    now = wait_ms(s, now, 100);
+    CHECK(talk_call(&c) && c.muted && c.route == ROUTE_SPEAKER && fake_device.route == DEVICE_SPEAKER);
     frame(s, "chats-talks", now);
     keys(s, "e");
     frame(s, "chats-hung-up", now);
     now = wait_ms(s, now, 3000);
-    CHECK(!talk_call(&c) && s->call == IDLE && newest(FAKE_TALK_ALEX).type == TALK_CALL);
+    CHECK(!talk_call(&c) && s->call == IDLE && newest(FAKE_TALK_ALEX).type == TALK_CALL && fake_device.call_audio == 0);
     frame(s, "chats-called", now);
 
     keys(s, ">ddo");
@@ -968,7 +970,7 @@ static void calling(struct phone *s)
     // One that comes: declined, missed, and answered
     fake_talk_ring(FAKE_TALK_SAM, false);
     now = wait_ms(s, now, 1000);
-    CHECK(s->call == RINGING);
+    CHECK(s->call == RINGING && fake_device.call_audio == 0); // The ring tone has the loudspeaker.
     frame(s, "chats-rings", now);
     keys(s, "<");
     now = wait_ms(s, now, 3000);
@@ -993,6 +995,33 @@ static void calling(struct phone *s)
     keys(s, "e");
     now = wait_ms(s, now, 4000);
     CHECK(s->call == IDLE);
+
+    // They stand in Recents with the others, newest first, and are called back the same way.
+    os_leave_apps(s);
+    keys(s, "c");
+    frame(s, "recents-chats", now);
+    keys(s, "ddc");
+    CHECK(did("dial 7 0"));
+    keys(s, "e");
+    now = wait_ms(s, now, 3000);
+    keys(s, "o");
+    frame(s, "recent-chat", now);
+    int past = talk_past_calls(), before = phone_record_count();
+    keys(s, "do");
+    CHECK(s->app[0] == &messages_app);
+    keys(s, "bddoo");
+    CHECK(talk_past_calls() == past - 1 && phone_record_count() == before);
+
+    // A person in Contacts can be called wherever they were met.
+    os_leave_apps(s);
+    os_open(s, tool_find("contacts"), now);
+    keys(s, "o");
+    frame(s, "contact-chats", now);
+    keys(s, "ddo");
+    CHECK(did("dial 3 0"));
+    frame(s, "contact-chats-calls", now);
+    keys(s, "e");
+    now = wait_ms(s, now, 3000);
 }
 
 // What arrives elsewhere is announced, and nothing tells of the chat in front.

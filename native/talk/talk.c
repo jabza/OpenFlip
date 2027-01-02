@@ -275,6 +275,13 @@ int64_t talk_latest(const char *number)
     }
     return best ? best->id : 0;
 }
+int64_t talk_caller(const char *number, enum talk_net net)
+{
+    gather();
+    for (int i = 0; i < count; ++i)
+        if (all[i].net == net && !all[i].group && all[i].callable && *all[i].number && phone_same_number(all[i].number, number)) return all[i].id;
+    return 0;
+}
 
 // --- messages ---
 

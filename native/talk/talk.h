@@ -96,7 +96,7 @@ void talk_status(struct talk_status *out);
 enum talk_type {
     TALK_WORDS, TALK_PHOTO, TALK_VIDEO, TALK_STICKER, TALK_VOICE, TALK_SOUND, TALK_FILE, TALK_PLACE, TALK_PERSON, TALK_POLL,
     TALK_GIF,
-    TALK_CALL,    // seconds is 0 if nobody answered
+    TALK_CALL,    // seconds is 0 if nobody answered, and heard says that the owner declined it
     TALK_NEWS,    // A line about the group, such as who joined
     TALK_DELETED,
     TALK_UNKNOWN
@@ -142,6 +142,7 @@ enum talk_search { TALK_IDLE, TALK_ASKING, TALK_FOUND, TALK_NOT_THERE, TALK_NO_A
 void talk_find(const char *number);
 enum talk_search talk_found(int64_t chat[TALK_WAYS]);
 int64_t talk_latest(const char *number);     // The chat with them that was used last, or 0
+int64_t talk_caller(const char *number, enum talk_net net); // The one over this network, if it can call them, or 0
 int64_t talk_text_chat(const char *number);  // Also with a sender who has no number, such as "INFO"
 // A name for a chat that stays the same after a restart, for app_show() and notices
 enum { TALK_KEY = TALK_NUMBER + 1 };
@@ -223,6 +224,9 @@ void talk_star(int64_t message, int64_t chat, bool on);          // In this chat
 // Only words, places and people fit into a text.
 bool talk_can_forward(const struct talk_message *message, int64_t chat);
 bool talk_forward(const struct talk_message *message, int64_t chat);
+// Calls of the past over the networks, the newest first. Those of the phone are in phone.h.
+int talk_past_calls(void);
+bool talk_past_call(int i, int64_t *chat, struct talk_message *out);
 int talk_starred_count(void);
 bool talk_starred(int i, int64_t *chat, struct talk_message *out);
 
@@ -302,7 +306,7 @@ const uint16_t *talk_call_view(bool own, int *width, int *height);
 // --- Choices, kept by the service ---
 
 enum talk_choice {
-    TALK_STAY,      // 0 connected all the time, which keeps the phone awake, 1 looks every quarter of an hour, 2 only while open
+    TALK_STAY,      // 0 connected all the time, also while the phone sleeps, 1 looks every quarter of an hour, 2 only while open
     TALK_RECEIPTS,  // Others see what the owner has read
     TALK_LOAD,      // Pictures come by themselves: 0 always, 1 on Wi-Fi, 2 never
     TALK_GROUPS,    // Groups make a sound
@@ -329,7 +333,7 @@ void talk_start(void);
 void talk_close(void);
 void talk_front(bool shown, bool lit, bool wifi); // The tool is in front, a screen is on, and how the phone is online
 // Whether the phone has to stay awake for it, and when to wake up for a look, in wall
-// clock ms or 0. Nothing arrives while the phone sleeps.
+// clock ms or 0.
 bool talk_awake(int64_t *look_at);
 bool talk_update(int64_t now);
 int talk_wait(struct pollfd *peer, int timeout, int64_t now);
