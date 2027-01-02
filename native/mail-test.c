@@ -11,6 +11,7 @@
 #include "notices.h"
 #include "platform.h"
 #include "settings.h"
+#include "tools/mail-tool.h"
 #include "ui.h"
 #include "when.h"
 #include <inttypes.h>
@@ -122,6 +123,14 @@ static int64_t reading(struct phone *s, int64_t now)
     frame(s, "mail-page", now);
     CHECK(mail_unread(0) == 2 && mail_get(photos, &m) && m.files == 3);
 
+    // Large text needs one more line above the files. The same one stays chosen.
+    now = go(s, "d", now);
+    for (int large = 1; large >= 0; --large) {
+        setting_set(SET_large_text, large);
+        now = later(s, now, 200);
+        CHECK(mail_page_chosen() == 1);
+    }
+    now = go(s, "u", now);
     // A file is fetched, and opens by itself once it's here. Back returns to the mail.
     now = go(s, "o", now);
     CHECK(mail_file(photos, 0, &f) && f.is == MAIL_COMING);
