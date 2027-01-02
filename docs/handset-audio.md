@@ -111,8 +111,10 @@ DSP that stops answering and one that restarts. It cannot show that the real
 DSP accepts the commands, nor how anything sounds.
 
 On the phone, `sh /usr/libexec/openflip/phone-check.sh modem` comes first, with the
-[owner's go-ahead](hardware.md#5-modem-and-sound). It starts the modem's processor,
-plays a tone from the loudspeaker and the earpiece, and listens with the microphone.
+[owner's go-ahead](hardware.md#5-modem-and-sound). It starts the modem's processor
+without transmitting, plays tones from the loudspeaker and the earpiece at several
+pitches and volumes, and says how much of each the microphone heard, and how much of twice
+and three times the tone, which a strained loudspeaker adds.
 
 Then in this order, and stop at the first that fails. Keep the phone
 away from the ear until step 4 was heard from a distance.
