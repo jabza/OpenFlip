@@ -1,0 +1,69 @@
+From: OpenFlip <openflip@localhost>
+Subject: [PATCH] pinctrl: qcom: msm8909: the camera clock on pin 32
+
+The torch of the Nokia 2720 Flip stayed dark while its driver said it was lit.
+Its chip gets 150 kHz on pin 32, made by the clock controller's camera GP1
+clock. The driver selected the pin's function 1, cci_timer1. That is the output
+of a timer inside the camera's I2C block, which stands still, so the pin never
+moved.
+
+The clock itself comes out with function 2. This driver listed that one as
+unknown, so give it a name.
+
+The number is a hardware fact from Bananarchy's src/leds-msm8905-torch at
+8b7d5d1f86a6fc4574086c0bca4f22b355dee8a5
+(https://code.luxferre.top/luxferre/bananarchy), which calls it cci_timer1 too.
+APQ8084 and MSM8974 offer their GP clocks beside the camera timers as well.
+
+Untested on the phone.
+Source: OpenFlip. Licence: GPL-2.0, as the file it changes.
+---
+diff --git a/Documentation/devicetree/bindings/pinctrl/qcom,msm8909-tlmm.yaml b/Documentation/devicetree/bindings/pinctrl/qcom,msm8909-tlmm.yaml
+--- a/Documentation/devicetree/bindings/pinctrl/qcom,msm8909-tlmm.yaml
++++ b/Documentation/devicetree/bindings/pinctrl/qcom,msm8909-tlmm.yaml
+@@ -71,7 +71,8 @@ $defs:
+                 blsp_spi1_cs2, blsp_spi1_cs3, blsp_spi2, blsp_spi2_cs1,
+                 blsp_spi2_cs2, blsp_spi2_cs3, blsp_spi3, blsp_spi3_cs1,
+                 blsp_spi3_cs2, blsp_spi3_cs3, blsp_spi4, blsp_spi5, blsp_spi6,
+-                blsp_uart1, blsp_uart2, blsp_uim1, blsp_uim2, cam_mclk,
++                blsp_uart1, blsp_uart2, blsp_uim1, blsp_uim2, cam_gp1_clk,
++                cam_mclk,
+                 cci_async, cci_timer0, cci_timer1, cci_timer2, cdc_pdm0,
+                 dbg_out, dmic0_clk, dmic0_data, ebi0_wrcdc, ebi2_a, ebi2_lcd,
+                 ext_lpass, gcc_gp1_clk_a, gcc_gp1_clk_b, gcc_gp2_clk_a,
+diff --git a/drivers/pinctrl/qcom/pinctrl-msm8909.c b/drivers/pinctrl/qcom/pinctrl-msm8909.c
+--- a/drivers/pinctrl/qcom/pinctrl-msm8909.c
++++ b/drivers/pinctrl/qcom/pinctrl-msm8909.c
+@@ -373,6 +373,7 @@ enum msm8909_functions {
+ 	msm_mux_blsp_uart2,
+ 	msm_mux_blsp_uim1,
+ 	msm_mux_blsp_uim2,
++	msm_mux_cam_gp1_clk,
+ 	msm_mux_cam_mclk,
+ 	msm_mux_cci_async,
+ 	msm_mux_cci_timer0,
+@@ -518,6 +519,7 @@ static const char * const blsp_uart2_gro
+ };
+ static const char * const blsp_uim1_groups[] = { "gpio4", "gpio5" };
+ static const char * const blsp_uim2_groups[] = { "gpio20", "gpio21" };
++static const char * const cam_gp1_clk_groups[] = { "gpio32" };
+ static const char * const cam_mclk_groups[] = { "gpio26", "gpio27" };
+ static const char * const cci_async_groups[] = { "gpio33" };
+ static const char * const cci_timer0_groups[] = { "gpio31" };
+@@ -676,6 +678,7 @@ static const struct pinfunction msm8909_
+ 	MSM_PIN_FUNCTION(blsp_uart2),
+ 	MSM_PIN_FUNCTION(blsp_uim1),
+ 	MSM_PIN_FUNCTION(blsp_uim2),
++	MSM_PIN_FUNCTION(cam_gp1_clk),
+ 	MSM_PIN_FUNCTION(cam_mclk),
+ 	MSM_PIN_FUNCTION(cci_async),
+ 	MSM_PIN_FUNCTION(cci_timer0),
+@@ -794,7 +797,7 @@ static const struct msm_pingroup msm8909
+ 	PINGROUP(29, blsp_i2c3, _, _, _, _, _, qdss_tracedata_b, _, _),
+ 	PINGROUP(30, blsp_i2c3, _, _, _, _, _, qdss_tracedata_b, _, _),
+ 	PINGROUP(31, cci_timer0, _, _, _, _, _, _, qdss_tracedata_b, _),
+-	PINGROUP(32, cci_timer1, _, qdss_tracedata_b, _, atest_combodac, _, _, _, _),
++	PINGROUP(32, cci_timer1, cam_gp1_clk, qdss_tracedata_b, _, atest_combodac, _, _, _, _),
+ 	PINGROUP(33, cci_async, qdss_tracedata_b, _, _, _, _, _, _, _),
+ 	PINGROUP(34, pwr_nav_enabled_a, qdss_tracedata_b, _, _, _, _, _, _, _),
+ 	PINGROUP(35, pwr_crypto_enabled_a, qdss_tracedata_b, _, _, _, _, _, _, _),
