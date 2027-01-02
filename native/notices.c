@@ -70,7 +70,7 @@ void notices_sound(void)
 }
 
 // --- what goes on ---
-enum { LIVES = 4 };
+enum { LIVES = 4, LIVE_SHORT_H = 36 };
 static struct live { struct live_notice n; bool old; int64_t heard; } lives[LIVES]; // The one that told something last is first
 static int live_count;
 static const char LIVE[] = "live";
@@ -156,17 +156,21 @@ int notices_live(int bottom)
 {
     if (!live_count) return 0;
     const struct live *l = lives;
+    // The closed phone may lie on a table, so it keeps a plate or a destination to itself if the owner wants that.
+    bool named = l->old || !os_phone()->closed || setting(SET_cover_names);
     const char *tag = l->old ? "" : l->n.tag;
     struct notice of = {0};
     COPY(of.tool, l->n.tool);
-    int y = bottom - LIVE_H, x = UI_PAD + 30, w = ui_width(UI_BOLD, tag);
-    ui_fill(0, y, UI_W, LIVE_H, UI_BG);
+    int h = named ? LIVE_H : LIVE_SHORT_H, y = bottom - h, x = UI_PAD + 30, w = ui_width(UI_BOLD, tag), top = y + (named ? 5 : 8);
+    ui_fill(0, y, UI_W, h, UI_BG);
     ui_fill(0, y, UI_W, 1, UI_LINE);
-    ui_icon(UI_PAD, y + (LIVE_H - 24)/2 + 1, UI_M, sign(&of), UI_ACCENT);
-    ui_text(UI_W - UI_PAD - w - 1, y + 5, w + 1, UI_RIGHT, UI_BOLD, UI_ACCENT, tag);
-    ui_text(x, y + 5, UI_W - UI_PAD - x - (w ? w + 5 : 0), UI_LEFT, UI_BODY, UI_INK, l->n.title);
-    ui_text(x, y + 26, UI_W - UI_PAD - x, UI_LEFT, UI_SMALL, l->old ? UI_MUTED : UI_INK, live_text(l));
-    return LIVE_H;
+    ui_icon(UI_PAD, y + (h - 24)/2 + 1, UI_M, sign(&of), UI_ACCENT);
+    ui_text(UI_W - UI_PAD - w - 1, top, w + 1, UI_RIGHT, UI_BOLD, UI_ACCENT, tag);
+    // The title says what happens, so it gets smaller before it gets cut.
+    int room = UI_W - UI_PAD - x - (w ? w + 5 : 0);
+    ui_text(x, top, room, UI_LEFT, ui_width(UI_BODY, l->n.title) <= room ? UI_BODY : UI_SMALL, UI_INK, l->n.title);
+    if (named) ui_text(x, y + 26, UI_W - UI_PAD - x, UI_LEFT, UI_SMALL, l->old ? UI_MUTED : UI_INK, live_text(l));
+    return h;
 }
 
 // --- what the phone reports ---

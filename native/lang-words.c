@@ -6396,7 +6396,7 @@ static const char *const pl[] = {
     "Szkic: ",
     "Szkice",
     "Jedź autem",
-    "Kierowca jedzie",
+    "Już jedzie",
     "Kierowca czeka",
     "Kropla",
     "Dubaj",

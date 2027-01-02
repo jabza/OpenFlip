@@ -5,6 +5,7 @@
 #include "platform.h"
 #include "settings.h"
 #include "web/app.h"
+#include "web/ride.h"
 #include <string.h>
 
 // What an open web tool says about a ride
@@ -15,8 +16,38 @@ static bool says(const char *text, int64_t now, struct phone *s)
     return web_app_message(packet, strlen(packet), now) | os_tick(s, now);
 }
 
+// The title of a ride is never cut, in every language and both sizes.
+static const char *whole;
+static int cuts;
+static void count_cuts(const char *text, bool cut) { cuts += cut && !strcmp(text, whole); }
+static void ride_titles(void)
+{
+    int theme = setting(SET_theme), language = setting(SET_language);
+    ui_watch = count_cuts;
+    for (int i = 0; i < 8 * lang_count(); ++i) {
+        static const char *const said[] = { "search -1\nA", "coming 59\nA", "here -1\nA", "riding 59\nA" };
+        struct live_notice n = { .tool = "uber" };
+        lang_use(lang_number(i/8));
+        ui_theme(UI_MATRIX, i & 1);
+        CHECK(ride_read(said[i/2 % 4], &n) == RIDE_ON);
+        live_show(&n, false);
+        whole = live_now("uber")->title;
+        cuts = 0;
+        ui_begin(false, NULL);
+        notices_live(UI_BOTTOM);
+        ui_end();
+        if (cuts) printf("%s, %s: %s\n", lang_name(i/8), i & 1 ? "large" : "normal", whole);
+        CHECK(!cuts);
+    }
+    live_end("uber");
+    ui_watch = NULL;
+    lang_use(language);
+    ui_theme((enum ui_theme_id)theme, setting(SET_large_text));
+}
+
 static int64_t ride(struct phone *s, int64_t now)
 {
+    ride_titles();
     s->page = TOOLS;
     s->selection = tool_find("uber");
     now = wait_ms(s, now, 100);
@@ -38,7 +69,12 @@ static int64_t ride(struct phone *s, int64_t now)
     CHECK(says("coming 3\nAB12 CDE · Grey Toyota Prius", now, s) && !notices_news() && !fake_alert && frame(s, "home-ride-3", now) != home);
     CHECK(!says("coming 3\nAB12 CDE · Grey Toyota Prius", now, s));
     s->closed = true;
-    frame(s, "cover-ride", now);
+    unsigned named = frame(s, "cover-ride", now);
+    setting_set(SET_cover_names, 0);
+    unsigned unnamed = frame(s, "cover-ride-unnamed", now);
+    CHECK(says("coming 3\nXY34 ZZZ · Red Skoda", now, s) && unnamed != named && frame(s, "cover-ride-unnamed", now) == unnamed);
+    says("coming 3\nAB12 CDE · Grey Toyota Prius", now, s);
+    setting_set(SET_cover_names, 1);
     s->closed = false;
     s->locked = true;
     unsigned told = frame(s, "lock-ride", now);
@@ -79,6 +115,9 @@ static int64_t ride(struct phone *s, int64_t now)
     CHECK(os_open(s, tool_find("youtube"), now) && web_intent(s).open && !web_intent(s).stays && live_now("uber"));
     press(s, "e", now);
     CHECK(web_intent(s).stays && !strcmp(web_intent(s).tool->id, "uber"));
+
+    // A long line ends with a whole letter.
+    CHECK(says("coming 3\n123456789012345678901234567890123456789012345678901234567890123456789012345678é", now, s) && strlen(live_now("uber")->text) == 78);
 
     // Another tool has one as well. The one that told something last is on Home, and both are in the list.
     struct live_notice train = { .tool = "calendar", .arg = "1", .title = "Train to Leeds", .text = "Platform 4 · on time", .tag = "14:32" };

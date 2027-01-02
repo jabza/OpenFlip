@@ -6,6 +6,7 @@
 #pragma once
 #include "../lang.h"
 #include "../notices.h"
+#include "../text.h"
 #include <stdio.h>
 #include <string.h>
 
@@ -29,7 +30,8 @@ static inline enum ride ride_read(const char *said, struct live_notice *n)
         if (strcmp(word, stages[i].word)) continue;
         snprintf(n->title, sizeof n->title, "%s", T(stages[i].title));
         const char *line = strchr(said, '\n');
-        snprintf(n->text, sizeof n->text, "%.*s", line ? (int)strcspn(line + 1, "\n") : 0, line ? line + 1 : "");
+        COPY(n->text, line ? line + 1 : "");
+        n->text[strcspn(n->text, "\n")] = 0;
         if (minutes >= 0) snprintf(n->tag, sizeof n->tag, T("%d min"), minutes > 999 ? 999 : minutes);
         return RIDE_ON;
     }
