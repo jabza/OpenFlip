@@ -361,6 +361,11 @@ static void web(void)
     CHECK(web_intent(&s).shown);
     press(&s, "bb", 0);
     CHECK(s.page == TOOLS && !web_intent(&s).open);
+    // End, still held after it ended a call over the page, asks about the power. The page never covers that.
+    press(&s, "o5o", 11000);
+    CHECK(web_intent(&s).shown && os_key(&s, HS_POWER, 13000) && s.leaving && !web_intent(&s).open);
+    press(&s, "b", 13100);
+    CHECK(s.page == HOME && !s.leaving);
     puts("OPENFLIP_WEB_TOOLS_OK");
 }
 
@@ -513,6 +518,10 @@ static void power(void)
     press(&s, "b", 8100);
     CHECK(!s.leaving && s.locked);
     s.locked = false;
+    // OK must never be for the camera below, when End only ended a call over it.
+    s.page = CAMERA;
+    CHECK(os_key(&s, HS_POWER, 8500) && s.leaving && s.page == HOME);
+    press(&s, "b", 8600);
     CHECK(os_key(&s, HS_POWER, 9000));
     press(&s, "do", 9100);
     CHECK(os_power == OS_POWER_OFF);

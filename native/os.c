@@ -187,6 +187,13 @@ static bool app_key(struct phone *s, enum handset_key key, int64_t now)
 // The first start stays below whatever it opens.
 static bool guide(const struct phone *s) { return depth(s) && s->app[depth(s) - 1] == &guide_app; }
 
+// Or to the guide, which has to be finished.
+static void go_home(struct phone *s)
+{
+    leave(s, guide(s));
+    if (!guide(s)) s->page = HOME;
+}
+
 bool os_open(struct phone *s, int index, int64_t now)
 {
     const struct tool *t = tool_at(index);
@@ -359,6 +366,8 @@ bool os_key(struct phone *s, enum handset_key key, int64_t now)
         return action != APP_IGNORED;
     }
     if (key == HS_POWER) {
+        // The press may have ended a call or an alarm, with a web page or the camera still open below.
+        if (!s->locked) go_home(s);
         s->leaving = true;
         leave_list = (struct ui_list){ .count = COUNT(leave_names) };
         return true;
@@ -383,12 +392,7 @@ bool os_key(struct phone *s, enum handset_key key, int64_t now)
     if (sim_front(s) && key != HS_END) return sim_key(key);
     if (key == HS_END) {
         if (sim_front(s)) sim_key(key);
-        if (guide(s)) {
-            leave(s, 1);
-            return true;
-        }
-        leave(s, 0);
-        s->page = HOME;
+        go_home(s);
         return true;
     }
     if (key == HS_MESSAGES && (s->page == HOME || s->page == TOOLS)) return os_open(s, tool_find("messages"), now);
