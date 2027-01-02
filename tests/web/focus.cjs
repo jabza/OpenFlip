@@ -163,6 +163,24 @@ const filler = '<p style="height:900px">Text</p>';
   assert.equal(await go('ddd'), 'a frame tab');
   assert.equal(await tap(), '');
 
+  // The left softkey goes to the button at the foot and back, or to the top where there is none.
+  const foot = () => page.evaluate(() => openflip.foot() && (document.querySelector('[data-keypad]')?.id || scrollY));
+  const bar = '<div style="position:fixed;left:0;right:0;bottom:0;display:flex"><button id=card style="width:90px">Card</button><button id=buy>Buy</button></div>';
+  await load(`<button id=a></button><button id=b></button>${filler}${bar}`);
+  assert.equal(await go('dd'), 'a b');
+  assert.deepEqual([await foot(), await foot(), await foot()], ['buy', 'b', 'buy']);
+  await load(`<button id=a></button><button id=b></button>${filler}<button id=c></button>`);
+  assert.match(await go('ddddd'), /^a b scrolled/);
+  assert.deepEqual([await foot(), await go('d')], [0, 'a']);
+
+  // The script of a site can say what comes after a tap. The way back leads to what was tapped.
+  await load(`<button id=a onclick="buy.setAttribute('data-keypad-next', '')"></button><button id=b></button>${filler}${bar}`);
+  await go('d');
+  await tap();
+  await page.evaluate(() => openflip.landed());
+  assert.equal(await page.evaluate(() => document.querySelector('[data-keypad]').id), 'buy');
+  assert.equal(await foot(), 'a');
+
   await browser.close();
   console.log('OPENFLIP_WEB_FOCUS_OK');
 })().catch(error => { console.error(error); process.exit(1); });

@@ -1,4 +1,4 @@
-// The screens around every web page: the front screen of a tool, the status
+// The screens around every web page: the start screen of a tool, the status
 // bar and softkeys, the page menu, questions, errors and typing. Only the
 // picture between the bars comes from the browser host.
 #pragma once
@@ -10,7 +10,7 @@
 extern const struct app web_app;
 // Choose the tool, then open web_app. NULL is Browser.
 void web_app_choose(const struct web_tool *tool);
-// Skip the front screen. For shortcuts and the boot trials.
+// Skip the start screen. For shortcuts and the boot trials.
 void web_app_start(const char *url);
 
 // What the tool needs from the host. Derived each time and never queued.

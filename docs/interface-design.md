@@ -21,7 +21,7 @@ The outside display is 240 × 240 and has no softkeys. It shows the time, one li
 - **Left softkey** is the second action of a screen, such as Change, Message or Today. It says Back only where nothing better fits. It never deletes, and it never turns into Back while it is being pressed.
 - **The side button**, held for 0.7 seconds, switches the torch. It works on every screen, during a call, and with the phone locked or closed. A short press only lights a dark screen, or the cover of the closed phone. The status bar shows a light while the torch is on.
 - **Right softkey** has at most one extra action, such as New or Delete. New is always here. Where text is typed it takes the last letter away, and shows the sign for that (`UI_ERASE`). The word Delete always means a whole thing, such as a message.
-- **A fourth key** is for the few tools that need one, such as a map (`ui_keys4`). The first three sit above their keys. The fourth shows its own key first, as in "5 Here".
+- **A map** uses both softkeys for its zoom, shown as the signs − and +. Options, Keys lists the others.
 - **End** goes Home from anywhere. It never deletes or sends.
 - **The envelope** opens Messages from Home and Tools. Inside a tool it does nothing, so that nothing unsaved is lost.
 - **A letter** appears when its key goes down. Press the key again within half a second for its next letter. Any other key goes on at once, and so does Right.

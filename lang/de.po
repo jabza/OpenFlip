@@ -111,7 +111,7 @@ msgstr "+1 Min."
 msgid "-1 min"
 msgstr "-1 Min."
 
-#: settings-ui.c tools/calculator.c
+#: settings-ui.c tools/calculator.c tools/places.c
 msgctxt "decimal point"
 msgid "."
 msgstr ","
@@ -183,10 +183,6 @@ msgstr "Nummer oder Name"
 #: guide.c
 msgid "A PIN keeps your messages and contacts private."
 msgstr "Eine PIN schützt deine Nachrichten und Kontakte."
-
-#: web/tools.json
-msgid "A town, street, postcode or name."
-msgstr "Ein Ort, eine Straße, Postleitzahl oder ein Name."
 
 #: ui.c
 msgctxt "own letters"
@@ -354,7 +350,7 @@ msgstr "Automatisch"
 msgid "Azores"
 msgstr "Azoren"
 
-#: bluetooth.c guide.c networks.c notices.c os.c settings-ui.c tools/alarms.c tools/calculator.c tools/calendar.c tools/contacts.c tools/dialler.c tools/gallery.c tools/hue.c tools/messages.c tools/pdf.c tools/recents.c tools/timer.c tools/torch.c vpn.c web/app.c
+#: bluetooth.c guide.c networks.c notices.c os.c settings-ui.c tools/alarms.c tools/calculator.c tools/calendar.c tools/contacts.c tools/dialler.c tools/gallery.c tools/hue.c tools/lookup.c tools/messages.c tools/pdf.c tools/places.c tools/recents.c tools/timer.c tools/torch.c vpn.c web/app.c
 msgid "Back"
 msgstr "Zurück"
 
@@ -458,9 +454,17 @@ msgstr ""
 msgid "Buenos Aires"
 msgstr ""
 
+#: tools/lookup.c
+msgid "Bus stop"
+msgstr "Bushaltestelle"
+
 #: calls.c
 msgid "Busy"
 msgstr "Besetzt"
+
+#: tools/lookup.c
+msgid "Café"
+msgstr "Café"
 
 #: zones.h
 msgid "Cairo"
@@ -534,6 +538,10 @@ msgstr "Netzname nicht lesbar"
 msgid "Can't read the password"
 msgstr "Passwort nicht lesbar"
 
+#: tools/lookup.c
+msgid "Can't search now"
+msgstr "Suche nicht möglich"
+
 #: web/app.c
 msgid "Can't show this"
 msgstr "Nicht darstellbar"
@@ -545,6 +553,10 @@ msgstr "Seite nicht darstellbar"
 #: tools/viewer.c
 msgid "Can't show this picture"
 msgstr "Bild nicht darstellbar"
+
+#: tools/lookup.c
+msgid "Can't tell where you are"
+msgstr "Standort unbekannt"
 
 #: zones.h
 msgid "Canary Islands"
@@ -562,6 +574,10 @@ msgstr "Kerze"
 msgid "Capture"
 msgstr "Aufnehmen"
 
+#: tools/lookup.c
+msgid "Car park"
+msgstr "Parkplatz"
+
 #: zones.h
 msgid "Caracas"
 msgstr ""
@@ -570,11 +586,15 @@ msgstr ""
 msgid "Casablanca"
 msgstr ""
 
+#: tools/lookup.c
+msgid "Cash machine"
+msgstr "Geldautomat"
+
 #: web/app.c
 msgid "Centre"
 msgstr "Mitte"
 
-#: guide.c settings-ui.c tools/alarms.c tools/calendar.c
+#: guide.c settings-ui.c tools/alarms.c tools/calendar.c web/app.c
 msgid "Change"
 msgstr "Ändern"
 
@@ -610,7 +630,7 @@ msgstr "Prüf die Adresse und die Verbindung."
 msgid "Check the clock"
 msgstr "Prüf die Uhrzeit"
 
-#: web/app.c
+#: tools/lookup.c web/app.c
 msgid "Check Wi-Fi or mobile data."
 msgstr "Prüf WLAN oder mobile Daten."
 
@@ -626,7 +646,7 @@ msgstr ""
 msgid "Chip"
 msgstr "Chip"
 
-#: guide.c settings-ui.c tools/calendar.c tools/contacts.c tools/gallery.c tools/hue.c tools/messages.c tools/recents.c web/app.c
+#: guide.c settings-ui.c tools/calendar.c tools/contacts.c tools/gallery.c tools/hue.c tools/lookup.c tools/messages.c tools/places.c tools/recents.c web/app.c
 msgid "Choose"
 msgstr "Wählen"
 
@@ -705,10 +725,6 @@ msgstr "Kontakte"
 #: settings-ui.c
 msgid "Contacts, messages, notes, sign-ins and settings are deleted. This can't be undone."
 msgstr "Kontakte, Nachrichten, Notizen, Anmeldungen und Einstellungen werden gelöscht. Endgültig."
-
-#: web/app.c
-msgid "Continue"
-msgstr "Weiter"
 
 #: tools/hue.c
 msgid "Cool"
@@ -855,7 +871,7 @@ msgid "Draft: "
 msgstr "Entwurf: "
 
 #: web/tools.json
-msgid "Drive"
+msgid "Drive there"
 msgstr "Mit dem Auto"
 
 #: tones.c
@@ -1002,10 +1018,6 @@ msgstr "Der Flugmodus ist an. Schalte ihn in den Einstellungen aus."
 msgid "Food"
 msgstr "Essen"
 
-#: web/tools.json
-msgid "Food orders"
-msgstr "Bestellungen"
-
 #: guide.c
 msgid "For the browser and updates. Calls and texts work without it."
 msgstr "Für den Browser und Updates. Anrufe und SMS gehen auch ohne."
@@ -1051,15 +1063,6 @@ msgid "Friday"
 msgstr "Freitag"
 
 #: web/app.c
-msgctxt "place"
-msgid "From"
-msgstr "Von"
-
-#: web/app.c
-msgid "Front screen"
-msgstr "Startseite"
-
-#: web/app.c
 msgid "Full screen"
 msgstr "Vollbild"
 
@@ -1082,10 +1085,6 @@ msgstr "Gib einen Namen ein"
 #: tones.c
 msgid "Glass"
 msgstr "Glas"
-
-#: web/app.c
-msgid "Go"
-msgstr "Los"
 
 #: tools/hue.c
 msgid "Green"
@@ -1114,10 +1113,6 @@ msgstr "Hilfe"
 #: zones.h
 msgid "Helsinki"
 msgstr ""
-
-#: web/app.c
-msgid "Here"
-msgstr "Hier"
 
 #: wifi-setup.c
 msgid "Hidden Wi-Fi isn't supported"
@@ -1151,6 +1146,11 @@ msgstr "Halte die Seitentaste gedrückt für die Taschenlampe. Die Auflegen-Tast
 msgid "Home network"
 msgstr "Heimnetz"
 
+#: web/app.c
+msgctxt "place"
+msgid "Home"
+msgstr "Zuhause"
+
 #: zones.h
 msgid "Hong Kong"
 msgstr "Hongkong"
@@ -1158,6 +1158,10 @@ msgstr "Hongkong"
 #: zones.h
 msgid "Honolulu"
 msgstr ""
+
+#: tools/lookup.c
+msgid "Hospital"
+msgstr "Krankenhaus"
 
 #: settings-ui.c
 msgid "Hotspot"
@@ -1375,6 +1379,10 @@ msgstr "Suche läuft. Schalte dein Gerät auf Koppeln."
 msgid "Looking for lights"
 msgstr "Suche nach Lampen"
 
+#: tools/lookup.c
+msgid "Looking for where you are"
+msgstr "Standort wird gesucht"
+
 #: zones.h
 msgid "Los Angeles"
 msgstr ""
@@ -1382,6 +1390,10 @@ msgstr ""
 #: zones.h
 msgid "Madrid"
 msgstr ""
+
+#: web/app.c
+msgid "Main button"
+msgstr "Hauptknopf"
 
 #: zones.h
 msgid "Manila"
@@ -1516,7 +1528,11 @@ msgstr "Name"
 msgid "Names outside"
 msgstr "Namen außen"
 
-#: web/tools.json
+#: tools/lookup.c
+msgid "Near a window it's easier."
+msgstr "Am Fenster geht es leichter."
+
+#: tools/lookup.c web/tools.json
 msgid "Nearby"
 msgstr "In der Nähe"
 
@@ -1581,7 +1597,7 @@ msgctxt "device"
 msgid "New"
 msgstr "Neu"
 
-#: guide.c networks.c settings-ui.c tools/calendar.c tools/contacts.c web/app.c
+#: guide.c networks.c settings-ui.c tools/calendar.c tools/contacts.c
 msgid "Next"
 msgstr "Weiter"
 
@@ -1600,6 +1616,10 @@ msgstr "Keine Wecker"
 #: tools/hue.c
 msgid "No Bluetooth"
 msgstr "Kein Bluetooth"
+
+#: web/app.c
+msgid "No bookmarks yet"
+msgstr "Noch keine Lesezeichen"
 
 #: tools/recents.c
 msgid "No calls yet"
@@ -1761,6 +1781,10 @@ msgstr "Nicht gesendet: "
 msgid "Nothing"
 msgstr "Nichts"
 
+#: tools/lookup.c
+msgid "Nothing found"
+msgstr "Nichts gefunden"
+
 #: notices.c
 msgid "Nothing waiting"
 msgstr "Nichts Neues"
@@ -1843,6 +1867,10 @@ msgstr "Im Browser öffnen?"
 msgid "Open or write"
 msgstr "Öffnen, tippen"
 
+#: web/app.c
+msgid "Open the website"
+msgstr "Website öffnen"
+
 #: wifi-setup.c
 msgid "OpenFlip needs WPA2 Wi-Fi"
 msgstr "OpenFlip braucht WPA2-WLAN"
@@ -1888,10 +1916,6 @@ msgstr ""
 msgid "Other call"
 msgstr "Anderer Anruf"
 
-#: web/tools.json
-msgid "Other languages"
-msgstr "Andere Sprachen"
-
 #: networks.c
 msgid "Other network"
 msgstr "Anderes Netz"
@@ -1923,10 +1947,6 @@ msgstr "Seite hängt. Zurück beendet."
 #: web/app.c
 msgid "Page size"
 msgstr "Seitengröße"
-
-#: web/app.c
-msgid "Pages you bookmark appear here."
-msgstr "Hier stehen deine Lesezeichen."
 
 #: bluetooth.c
 msgid "Pair"
@@ -1972,6 +1992,14 @@ msgstr "Prozent"
 msgid "Perth"
 msgstr ""
 
+#: tools/lookup.c
+msgid "Petrol station"
+msgstr "Tankstelle"
+
+#: tools/lookup.c
+msgid "Pharmacy"
+msgstr "Apotheke"
+
 #: tools/hue.c
 msgid "Philips Hue lights with Bluetooth work here without a bridge."
 msgstr "Philips-Hue-Lampen mit Bluetooth gehen hier ohne Bridge."
@@ -2008,9 +2036,21 @@ msgstr "PIN gesetzt"
 msgid "Pink"
 msgstr "Rosa"
 
+#: tools/places.c
+msgid "Place"
+msgstr "Ort"
+
+#: web/app.c
+msgid "Places"
+msgstr "Orte"
+
 #: tools/calculator.c
 msgid "point"
 msgstr "Komma"
+
+#: tools/lookup.c
+msgid "Post office"
+msgstr "Post"
 
 #: os.c settings-ui.c
 msgid "Power off"
@@ -2048,6 +2088,10 @@ msgstr "Unterdrückt"
 msgid "Profile"
 msgstr "Profil"
 
+#: tools/lookup.c
+msgid "Pub"
+msgstr "Kneipe"
+
 #: tools/hue.c
 msgid "Purple"
 msgstr "Lila"
@@ -2059,6 +2103,10 @@ msgstr "QR-Code"
 #: tools.c
 msgid "QR Scanner"
 msgstr "QR-Scanner"
+
+#: tools/lookup.c
+msgid "Railway station"
+msgstr "Bahnhof"
 
 #: web/tools.json
 msgid "Random"
@@ -2088,6 +2136,10 @@ msgstr "Neu laden"
 #: tools/calendar.c
 msgid "Reminder"
 msgstr "Erinnerung"
+
+#: web/app.c
+msgid "Remove"
+msgstr "Entfernen"
 
 #: web/app.c
 msgid "Remove bookmark"
@@ -2136,6 +2188,10 @@ msgstr "Für das Update neu starten?"
 #: os.c
 msgid "Restarting"
 msgstr "Neustart"
+
+#: tools/lookup.c
+msgid "Restaurant"
+msgstr "Restaurant"
 
 #: calls.c tools/timer.c
 msgid "Resume"
@@ -2266,6 +2322,10 @@ msgstr "Display aus"
 msgid "Scroll, move a map"
 msgstr "Blättern, Karte"
 
+#: tools/lookup.c web/app.c
+msgid "Search"
+msgstr "Suchen"
+
 #: web/tools.json
 msgid "Search articles"
 msgstr "Artikel suchen"
@@ -2274,7 +2334,7 @@ msgstr "Artikel suchen"
 msgid "Search or address"
 msgstr "Suche, Adresse"
 
-#: networks.c settings-ui.c tools/gallery.c tools/pdf.c
+#: networks.c settings-ui.c tools/gallery.c tools/lookup.c tools/pdf.c
 msgid "Searching"
 msgstr "Sucht"
 
@@ -2301,6 +2361,10 @@ msgstr ""
 #: when.c
 msgid "Sep"
 msgstr "Sep"
+
+#: web/app.c
+msgid "Set"
+msgstr "Festlegen"
 
 #: settings-ui.c
 msgid "Set a PIN"
@@ -2349,6 +2413,10 @@ msgstr "Hinweise zeigen"
 #: settings-ui.c
 msgid "Show join code"
 msgstr "Code zeigen"
+
+#: web/tools.json
+msgid "Show on map"
+msgstr "Auf der Karte"
 
 #: web/app.c
 msgid "Sign out and clear"
@@ -2446,6 +2514,10 @@ msgstr ""
 msgid "Start"
 msgstr "Los"
 
+#: web/app.c
+msgid "Start screen"
+msgstr "Startseite"
+
 #: bluetooth.c networks.c settings-ui.c
 msgid "Starting"
 msgstr "Startet"
@@ -2502,6 +2574,10 @@ msgstr "Sonntag"
 msgid "Sunrise"
 msgstr "Sonnenaufgang"
 
+#: tools/lookup.c
+msgid "Supermarket"
+msgstr "Supermarkt"
+
 #: calls.c
 msgid "Swap"
 msgstr "Wechseln"
@@ -2529,6 +2605,10 @@ msgstr "System"
 #: zones.h
 msgid "Taipei"
 msgstr "Taipeh"
+
+#: tools/lookup.c
+msgid "Takeaway"
+msgstr "Imbiss"
 
 #: zones.h
 msgid "Tallinn"
@@ -2734,6 +2814,10 @@ msgstr "Um sie neu hinzuzufügen, musst du sie in der Hue-App freigeben oder zur
 msgid "Today"
 msgstr "Heute"
 
+#: tools/lookup.c
+msgid "Toilets"
+msgstr "Toiletten"
+
 #: zones.h
 msgid "Tokyo"
 msgstr "Tokio"
@@ -2759,6 +2843,10 @@ msgid "Tools"
 msgstr "Tools"
 
 #: web/app.c
+msgid "Top left"
+msgstr "Links oben"
+
+#: web/app.c
 msgid "Top, end"
 msgstr "Anfang, Ende"
 
@@ -2770,11 +2858,7 @@ msgstr "Taschenlampe"
 msgid "Toronto"
 msgstr ""
 
-#: web/tools.json
-msgid "Trip"
-msgstr "Fahrt"
-
-#: tools/hue.c tools/messages.c web/app.c
+#: tools/hue.c tools/lookup.c tools/messages.c web/app.c
 msgid "Try again"
 msgstr "Nochmal"
 
@@ -2850,6 +2934,10 @@ msgstr "Namen des Netzes eingeben"
 msgid "Uber"
 msgstr ""
 
+#: web/app.c
+msgid "Uber there"
+msgstr "Mit Uber"
+
 #: settings-ui.c
 msgid "Unknown"
 msgstr "Unbekannt"
@@ -2923,7 +3011,7 @@ msgid "Wait"
 msgstr "Warten"
 
 #: web/tools.json
-msgid "Walk"
+msgid "Walk there"
 msgstr "Zu Fuß"
 
 #: tools/hue.c
@@ -2963,20 +3051,12 @@ msgid "Welcome"
 msgstr "Willkommen"
 
 #: web/tools.json
-msgid "What you need, such as cafe, pharmacy or atm."
-msgstr "Was du brauchst, zum Beispiel Café, Apotheke oder Geldautomat."
+msgid "Where to"
+msgstr "Wohin"
 
 #: web/app.c
-msgid "Where from? Leave this empty to choose on the page."
-msgstr "Von wo? Lass es leer, um es auf der Seite zu wählen."
-
-#: web/app.c
-msgid "Where from? Leave this empty to start where you are."
-msgstr "Von wo? Lass es leer, um hier zu starten."
-
-#: web/tools.json
-msgid "Where to? A town, street or postcode."
-msgstr "Wohin? Ein Ort, eine Straße oder Postleitzahl."
+msgid "Where you are"
+msgstr "Dein Standort"
 
 #: web/app.c
 msgid "Where you are, on a map"
@@ -2990,9 +3070,9 @@ msgstr "Weiß"
 msgid "Wi-Fi"
 msgstr "WLAN"
 
-#: web/tools.json, a name
+#: tools/lookup.c web/tools.json, a name
 msgid "Wikipedia"
-msgstr ""
+msgstr "Wikipedia"
 
 #: zones.h
 msgid "Winnipeg"
@@ -3001,6 +3081,11 @@ msgstr ""
 #: settings-ui.c
 msgid "Word prediction"
 msgstr "Wortvorschläge"
+
+#: web/app.c
+msgctxt "place"
+msgid "Work"
+msgstr "Arbeit"
 
 #: tools/messages.c
 msgid "Write"
@@ -3073,3 +3158,7 @@ msgstr "Kleiner"
 #: zones.h
 msgid "Zurich"
 msgstr "Zürich"
+
+#: tools/lookup.c
+msgid "© OpenStreetMap"
+msgstr "© OpenStreetMap"

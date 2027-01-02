@@ -39,7 +39,8 @@ USERS = {
     'root': (0, 0, '/root', '/bin/sh'), 'dbus': (81, 81, '/', '/bin/false'),
     'systemd-network': (972, 972, '/', '/bin/false'), 'systemd-resolve': (973, 973, '/', '/bin/false'),
     'systemd-timesync': (974, 974, '/', '/bin/false'), 'openflip-phone': (989, 989, '/', '/bin/false'),
-    'ofweb': (988, 988, '/run/openflip-web', '/bin/false'), 'ofmedia': (984, 984, '/', '/bin/false'), 'nobody': (65534, 65534, '/', '/bin/false'),
+    'openflip-find': (985, 985, '/', '/bin/false'), 'ofmedia': (984, 984, '/', '/bin/false'),
+    'ofweb': (988, 988, '/run/openflip-web', '/bin/false'), 'nobody': (65534, 65534, '/', '/bin/false'),
 }
 GROUPS = {
     'tty': 5, 'disk': 6, 'lp': 7, 'kmem': 9, 'cdrom': 11, 'dialout': 18, 'utmp': 43, 'video': 28, 'audio': 29, 'tape': 32,
@@ -289,7 +290,7 @@ def stage(args, version, build):
     if args.web:
         require((args.web / 'usr/bin/openflip-web-host').is_file(), f'No web host in {args.web}')
         add_browser(args, root)
-    for name in ('openflip-shell', 'openflip-phone', 'openflip-device'):
+    for name in ('openflip-shell', 'openflip-phone', 'openflip-find', 'openflip-device'):
         shutil.copyfile(native / name, root / 'usr/bin' / name)
         (root / 'usr/bin' / name).chmod(0o755)
     shutil.copyfile(native / 'media/openflip-media', root / 'usr/bin/openflip-media')

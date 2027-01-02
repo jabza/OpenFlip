@@ -69,7 +69,7 @@ static bool permitted_key(uint8_t key)
 {
     return (key >= HS_UP && key <= HS_OK) || (key >= HS_DIGIT_0 && key <= HS_DIGIT_9) ||
            (key >= HS_HOLD_0 && key <= HS_HOLD_9) ||
-           (profile != &offline && (key == WEB_SHOW || key == WEB_HIDE || key == HS_STAR || key == HS_HASH));
+           (profile != &offline && (key == WEB_SHOW || key == WEB_HIDE || key == HS_LEFT_SOFT || key == HS_STAR || key == HS_HASH));
 }
 
 // Documents a page creates for its own frames. They have no server of their
@@ -330,7 +330,17 @@ static gboolean heartbeat(gpointer unused)
 static uint32_t milliseconds(void) { return (uint32_t)(g_get_monotonic_time() / 1000); }
 static WPEView *surface(void) { return webkit_web_view_get_wpe_view(web); }
 static bool online(void) { return profile != &offline; }
-static void tell(char *text) { if (online()) say(STDIN_FILENO, text); else g_free(text); }
+
+// A page may open before the owner asks for it, while they still choose on a screen of
+// the shell. And a site that changes its pages by itself can go to the next one without
+// loading everything again. The shell hears and sees nothing of either until it's there.
+static struct {
+    bool quiet, early, going;
+    char *asked, *next;     // what was opened early, and where to go from here
+    guint timer;
+} ahead;
+
+static void tell(char *text) { if (online() && !ahead.quiet) say(STDIN_FILENO, text); else g_free(text); }
 
 // Ads and trackers are dropped by blocker.c inside the page's process. The owner
 // can let a site have them. That site then goes into a file beside its cookies.
@@ -510,9 +520,11 @@ static void tell_page(void)
                          webkit_web_view_can_go_forward(web), uri, cut ? cut : ""));
 }
 
+static void ahead_lost(void);
 static void problem(char code, const char *uri)
 {
     g_clear_handle_id(&slow_timer, g_source_remove);
+    if (ahead.quiet) ahead_lost();
     tell(g_strdup_printf("x%c\n%s", code, uri ? uri : ""));
 }
 
@@ -530,6 +542,7 @@ static void ask(char *text, void (*done)(int))
     answer(-1);
     answered = done;
     tell(text);
+    if (ahead.quiet) answer(-1);
 }
 
 // What WebKit tells an input method is enough to mirror the focused line in
@@ -797,6 +810,118 @@ static bool perform(const char *word)
 }
 
 // False ends the session: the shell never sends anything else.
+static void progress(WebKitWebView *view, GParamSpec *property, gpointer data);
+enum { AHEAD_WAIT_S = 20 };
+
+static void ahead_end(void)
+{
+    g_clear_handle_id(&ahead.timer, g_source_remove);
+    g_clear_pointer(&ahead.asked, g_free);
+    g_clear_pointer(&ahead.next, g_free);
+    ahead.quiet = ahead.early = false;
+}
+
+static void open_page(const char *uri)
+{
+    ahead_end();
+    webkit_web_view_load_uri(web, uri);
+}
+
+// The page is the one that the owner asked for. From here on it's like any other.
+static void ahead_show(void)
+{
+    ahead_end();
+    if (!first) g_set_object(&first, webkit_back_forward_list_get_current_item(webkit_web_view_get_back_forward_list(web)));
+    // Its pictures were thrown away, so it has to draw once more.
+    if (!hidden) {
+        wpe_view_set_visible(surface(), FALSE);
+        wpe_view_set_visible(surface(), TRUE);
+    }
+    progress(web, NULL, NULL);
+    tell_page();
+}
+
+// Whether the page that is open can go there by itself
+static bool leads(const char *uri)
+{
+    const char *from = webkit_web_view_get_uri(web);
+    return profile->leads && committed && from && g_str_has_prefix(uri, profile->leads) &&
+           !strncmp(from, uri, (size_t)(strchr(uri + strlen("https://"), '/') - uri) + 1);
+}
+
+// It didn't open. That matters once the owner asks for it, and then it gets another try.
+static void ahead_lost(void)
+{
+    g_autofree char *uri = g_steal_pointer(&ahead.next);
+    g_clear_pointer(&ahead.asked, g_free);
+    committed = false;
+    if (uri) open_page(uri);
+}
+
+static void ahead_go(void);
+static void ahead_gone(GObject *view, GAsyncResult *result, gpointer data)
+{
+    g_autofree char *went = data;
+    g_autoptr(JSCValue) value = webkit_web_view_call_async_javascript_function_finish(WEBKIT_WEB_VIEW(view), result, NULL);
+    ahead.going = false;
+    if (!ahead.next) return;
+    if (strcmp(went, ahead.next)) ahead_go();       // the owner changed their mind
+    else if (value && jsc_value_is_boolean(value) && jsc_value_to_boolean(value)) ahead_show();
+    else {
+        g_autofree char *uri = g_steal_pointer(&ahead.next);
+        open_page(uri);
+    }
+}
+
+// Go on inside the page. ahead.js says whether the page went along.
+static void ahead_go(void)
+{
+    if (ahead.going) return;
+    ahead.going = true;
+    GVariantDict to;
+    g_variant_dict_init(&to, NULL);
+    g_variant_dict_insert(&to, "to", "s", ahead.next);
+    // One that nobody has seen is nothing to go back to.
+    g_variant_dict_insert(&to, "how", "s", ahead.early ? "replaceState" : "pushState");
+    webkit_web_view_call_async_javascript_function(web, web_ahead_script, -1, g_variant_dict_end(&to), WORLD, NULL, NULL,
+                                                   ahead_gone, g_strdup(ahead.next));
+}
+
+static gboolean ahead_late(gpointer unused)
+{
+    (void)unused;
+    ahead.timer = 0;
+    g_autofree char *uri = g_steal_pointer(&ahead.next);
+    open_page(uri);
+    return G_SOURCE_REMOVE;
+}
+
+static void open_asked(const char *uri)
+{
+    if (ahead.early && !g_strcmp0(uri, ahead.asked)) ahead_show();
+    else if (!leads(uri)) open_page(uri);
+    else {
+        g_free(ahead.next);
+        ahead.next = g_strdup(uri);
+        ahead.quiet = true;
+        // What the page still needs, the next one needs too.
+        g_clear_handle_id(&ahead.timer, g_source_remove);
+        ahead.timer = g_timeout_add_seconds(AHEAD_WAIT_S, ahead_late, NULL);
+        if (!webkit_web_view_is_loading(web)) ahead_go();
+    }
+}
+
+// Never in place of a page that the owner has open.
+static void open_early(const char *uri)
+{
+    const char *now = webkit_web_view_get_uri(web);
+    if ((now && strcmp(now, "about:blank") && !ahead.early) || ahead.next || !g_strcmp0(uri, ahead.asked)) return;
+    ahead_end();
+    ahead.quiet = ahead.early = true;
+    ahead.asked = g_strdup(uri);
+    webkit_web_view_load_uri(web, uri);
+}
+
 static bool command(const char *text)
 {
     const char *value = text + 1;
@@ -813,7 +938,11 @@ static bool command(const char *text)
             return true;
         }
         if (!allowed(value) || !strcmp(value, "about:blank")) return false;
-        webkit_web_view_load_uri(web, value);
+        open_asked(value);
+        return true;
+    case 'w':
+        if (profile == &saved || !allowed(value) || !strcmp(value, "about:blank")) return false;
+        open_early(value);
         return true;
     case 'v':
         if (strcmp(value, WEB_PAGE_SIZE) && strcmp(value, WEB_SHORT_SIZE) && strcmp(value, WEB_TURNED_SIZE) &&
@@ -984,6 +1113,7 @@ static void step_next(void)
     static const char *const script[] = {
         [HS_UP] = "openflip.move(0,-1)", [HS_DOWN] = "openflip.move(0,1)",
         [HS_LEFT] = "openflip.move(-1,0)", [HS_RIGHT] = "openflip.move(1,0)", [HS_OK] = "openflip.target()",
+        [HS_LEFT_SOFT] = "openflip.foot()",
         [HS_DIGIT_2] = "openflip.drag()", [HS_DIGIT_4] = "openflip.drag()", [HS_DIGIT_6] = "openflip.drag()",
         [HS_DIGIT_5] = "openflip.locate()", [HS_DIGIT_8] = "openflip.drag()", [HS_STAR] = "openflip.drag()", [HS_HASH] = "openflip.drag()"
     };
@@ -1019,7 +1149,7 @@ static void add_focus(WebKitWebView *view)
 {
     // Many sites hide where the focus is. Without a pointer that is all there
     // is to go by, so this outline wins over theirs, also inside frames.
-    static const char css[] = "[data-keypad],:focus-visible{outline:3px solid #0a84ff!important;outline-offset:-1px!important}";
+    static const char css[] = "[data-keypad],:focus-visible:not([role=listbox],[role=dialog],[role=menu],main){outline:3px solid #0a84ff!important;outline-offset:-1px!important}";
     WebKitUserContentManager *content = webkit_web_view_get_user_content_manager(view);
     WebKitUserStyleSheet *sheet = webkit_user_style_sheet_new(css, WEBKIT_USER_CONTENT_INJECT_ALL_FRAMES,
                                                               WEBKIT_USER_STYLE_LEVEL_USER, NULL, NULL);
@@ -1040,6 +1170,27 @@ static void add_youtube_script(WebKitWebView *view)
                                                       WEBKIT_USER_SCRIPT_INJECT_AT_DOCUMENT_START, sites, NULL);
     webkit_user_content_manager_add_script(webkit_web_view_get_user_content_manager(view), script);
     webkit_user_script_unref(script);
+}
+
+// A page can't see or change its style. Its script is part of it, as if the site had sent it.
+static void fit_sites(WebKitWebView *view)
+{
+    WebKitUserContentManager *content = webkit_web_view_get_user_content_manager(view);
+    for (int i = 0; i < profile->site_count; ++i) {
+        const struct web_site *site = profile->sites + i;
+        if (site->style) {
+            WebKitUserStyleSheet *sheet = webkit_user_style_sheet_new(site->style, WEBKIT_USER_CONTENT_INJECT_TOP_FRAME,
+                                                                      WEBKIT_USER_STYLE_LEVEL_USER, site->pages, NULL);
+            webkit_user_content_manager_add_style_sheet(content, sheet);
+            webkit_user_style_sheet_unref(sheet);
+        }
+        if (site->script) {
+            WebKitUserScript *script = webkit_user_script_new(site->script, WEBKIT_USER_CONTENT_INJECT_TOP_FRAME,
+                                                              WEBKIT_USER_SCRIPT_INJECT_AT_DOCUMENT_START, site->pages, NULL);
+            webkit_user_content_manager_add_script(content, script);
+            webkit_user_script_unref(script);
+        }
+    }
 }
 
 static gboolean input(gint fd, GIOCondition condition, gpointer data)
@@ -1075,6 +1226,7 @@ static void progress(WebKitWebView *view, GParamSpec *property, gpointer data)
 {
     (void)property; (void)data;
     static int told = -1;
+    if (ahead.quiet) { told = -1; return; }
     int percent = webkit_web_view_is_loading(view) ? MIN((int)(webkit_web_view_get_estimated_load_progress(view) * 100), 99) : 100;
     if (percent == told || (percent < 100 && percent > told && percent - told < 5)) return;
     told = percent;
@@ -1149,7 +1301,7 @@ static void rendered(WPEView *view, WPEBuffer *buffer, gpointer data)
 {
     (void)view; (void)data;
     int w = wpe_buffer_get_width(buffer), h = wpe_buffer_get_height(buffer);
-    if (w != web_width(height) || h != height || hidden) return;
+    if (w != web_width(height) || h != height || hidden || ahead.quiet) return;
     static uint8_t clear[WEB_PIXELS];
     if (h != film_page) frame_rows = 0;         // the last one of another size is no use now
     if (!web_read_frame(buffer, dma, frame, film ? clear : NULL, WEB_PIXELS, h)) {
@@ -1418,6 +1570,7 @@ static void loaded(WebKitWebView *view, WebKitLoadEvent event, gpointer data)
         look_soon(6);
         g_clear_handle_id(&slow_timer, g_source_remove);
         tell_page();
+        if (ahead.next) ahead_go();
     }
 }
 
@@ -1773,15 +1926,7 @@ int main(int argc, char **argv)
     add_youtube_script(view);
     clean_youtube();
     if (film) film_follow(view);
-    if (profile->style && online()) {
-        // The page can't see or change it, and no other site gets it.
-        g_autofree char *pages = g_strconcat(profile->origins[0], "/*", NULL);
-        const char *const only[] = { pages, NULL };
-        WebKitUserStyleSheet *sheet = webkit_user_style_sheet_new(profile->style, WEBKIT_USER_CONTENT_INJECT_TOP_FRAME,
-                                                                  WEBKIT_USER_STYLE_LEVEL_USER, only, NULL);
-        webkit_user_content_manager_add_style_sheet(webkit_web_view_get_user_content_manager(view), sheet);
-        webkit_user_style_sheet_unref(sheet);
-    }
+    if (online()) fit_sites(view);
     WPEView *surface = webkit_web_view_get_wpe_view(view);
     if (!surface || wpe_view_get_display(surface) != display ||
         !wpe_toplevel_resize(wpe_view_get_toplevel(surface), WEB_WIDTH, height) ||

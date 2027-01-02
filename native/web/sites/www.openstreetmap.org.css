@@ -4,6 +4,12 @@
 .map-layout > header, .map-layout .leaflet-control-scale, .map-layout #sidebar_content_frame > h4,
 .map-layout .leaflet-right > :not(.control-locate, .leaflet-control-attribution) { display: none !important; }
 .map-layout #sidebar { max-height: 55% !important; }
+/* A way: how far and the next steps, so that the middle of the page is the map. There the number keys move
+   and zoom it, while the arrows go through the steps. */
+.map-layout #sidebar:has(#directions_route) { max-height: 42% !important; }
+.map-layout #sidebar_content:has(#directions_route) { padding-top: 0 !important; }
+#sidebar_content:has(#directions_route) h2, #directions_route a[download] { display: none !important; }
+#directions_route thead { position: sticky; top: 0; font-weight: bold; }
 .map-layout #sidebar h2 { font-size: 20px !important; margin: 0 40px 8px 0 !important; }
 .map-layout #sidebar_content { padding: 10px 16px !important; }
 .map-layout .leaflet-control-attribution {
