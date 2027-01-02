@@ -6,8 +6,8 @@
  *   openflip-web-speed processor | gpu    only one
  *   openflip-web-speed start              how long until a small page is there, and what
  *                                         each process did until then: first with nothing
- *                                         of it in memory, then again. By the GPU if the
- *                                         phone has it
+ *                                         of it in memory, then again, then with only its
+ *                                         files read. By the GPU if the phone has it
  *   openflip-web-speed look PAGE FOLDER [WAY...]
  *                                         what the GPU draws of a page (a file without
  *                                         others) that the processor draws otherwise,
@@ -213,6 +213,38 @@ static bool measure(bool gpu)
     return close_browser(child) && good;
 }
 
+/* The system's files that the browser's processes have in their memory. */
+static char files[256][192];
+static int filed;
+static void keep_files(int pid)
+{
+    char path[64], line[512];
+    snprintf(path, sizeof path, "/proc/%d/maps", pid);
+    FILE *maps = fopen(path, "re");
+    while (maps && fgets(line, sizeof line, maps)) {
+        char *file = strstr(line, "/usr/");
+        int i = 0;
+        if (!file || filed == sizeof files / sizeof *files || strlen(file) > sizeof *files) continue;
+        file[strcspn(file, "\n")] = 0;
+        while (i < filed && strcmp(files[i], file)) i++;
+        if (i == filed) strcpy(files[filed++], file);
+    }
+    if (maps) fclose(maps);
+}
+
+/* Reads them all once, as a service could do it long before anybody opens a tool. */
+static void read_files(void)
+{
+    static char part[1 << 17];
+    double start = now(), total = 0;
+    for (int i = 0; i < filed; i++) {
+        int fd = open(files[i], O_RDONLY | O_CLOEXEC);
+        for (ssize_t n; fd >= 0 && (n = read(fd, part, sizeof part)) > 0;) total += (double)n;
+        if (fd >= 0) close(fd);
+    }
+    printf("Read its %d files, %.1f MiB, in %.0f ms\n", filed, total / (1 << 20), now() - start);
+}
+
 /* What each of the browser's processes has done since `start`, as /proc tells it. */
 static void processes(double start)
 {
@@ -237,6 +269,7 @@ static void processes(double start)
         char *rest = strrchr(text, ')'), *base = strrchr(name, '/');
         if (!rest || sscanf(rest + 2, "%*c %*d %*d %*d %*d %*d %*u %*u %*u %lu %*u %lu %lu %*d %*d %*d %*d %*d %*d %llu %*u %lu",
                             &faults, &user, &kernel, &began, &pages) != 5) continue;
+        keep_files(pid);
         printf("  %-18.18s %4.0f ms %6lu %7lu %6lu times %4lu MiB\n", base ? base + 1 : name, (double)began * 10 - start, user * 10, kernel * 10, faults, pages >> 8);
     }
     if (list) fclose(list);
@@ -340,6 +373,9 @@ int main(int argc, char **argv)
         put("/proc/sys/vm/drop_caches", "3");
         good = begin(node, "Nothing in memory");
         good &= begin(node, "Again");
+        put("/proc/sys/vm/drop_caches", "3");
+        read_files();
+        good &= begin(node, "With its files read before");
     }
     if (gpu) good &= node && measure(true);
     puts(good ? "OPENFLIP_WEB_SPEED_OK" : "OPENFLIP_WEB_SPEED_FAIL");
