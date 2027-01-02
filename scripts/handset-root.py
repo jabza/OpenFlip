@@ -238,6 +238,8 @@ def check(root, test):
             if elf(path):
                 dynamic = run('readelf', '-d', path, capture_output=True, text=True).stdout
                 bad += [f'{name} needs {lib}' for lib in re.findall(r'\(NEEDED\).*?\[([^\]]+)\]', dynamic) if lib not in libraries]
+    if b'liblzma.so' not in (root / 'usr/lib/libkmod.so.2').read_bytes():
+        bad.append('udev cannot read the packed kernel modules: this libkmod knows no xz')
     users = {line.split(':')[0] for line in (root / 'etc/passwd').read_text().splitlines()}
     groups = {line.split(':')[0] for line in (root / 'etc/group').read_text().splitlines()}
     for unit in [*(root / UNITS).rglob('*.service'), *(root / UNITS).rglob('*.conf')]:
@@ -284,11 +286,9 @@ def stage(args, version, build):
         overlay(HANDSET / 'rootfs-test', root)
         run(args.packages / 'host/bin/arm-linux-gcc', '-std=c11', '-O2', '-static', '-s', ROOT / 'native/probe/speed.c',
             '-o', root / 'usr/bin/openflip-speed')
-        if args.modem:
-            (root / 'usr/lib/systemd/system-preset/10-openflip-test.preset').unlink()
     if args.web:
         require((args.web / 'usr/bin/openflip-web-host').is_file(), f'No web host in {args.web}')
-        run('cp', '-a', '--remove-destination', f'{args.web}/.', root)
+        add_browser(args, root)
     for name in ('openflip-shell', 'openflip-phone', 'openflip-device'):
         shutil.copyfile(native / name, root / 'usr/bin' / name)
         (root / 'usr/bin' / name).chmod(0o755)
@@ -307,7 +307,10 @@ def stage(args, version, build):
     write(root / 'etc/os-release', f'NAME=OpenFlip\nID=openflip\nVERSION_ID={version}\nPRETTY_NAME="OpenFlip {version}"\n'
                                    f'BUILD_ID={build}\nHOME_URL=https://github.com/jabza/OpenFlip\n')
     for name, to in (('etc/resolv.conf', '../run/systemd/resolve/stub-resolv.conf'), ('usr/lib/os-release', '../../etc/os-release'),
-                     ('etc/mtab', '../proc/self/mounts')):
+                     ('etc/mtab', '../proc/self/mounts'),
+                     # The phone's own, and never in an image. See web-video.sh.
+                     ('usr/lib/firmware/venus.mbn', '/var/lib/openflip/firmware/venus.mbn')):
+        (root / name).parent.mkdir(parents=True, exist_ok=True)
         (root / name).unlink(missing_ok=True)
         (root / name).symlink_to(to)
     (root / UNITS / 'default.target').unlink(missing_ok=True)
@@ -324,6 +327,39 @@ def stage(args, version, build):
         playback = ['--playback'] if (root / 'usr/lib/gstreamer-1.0').is_dir() else []
         run('python3', '-B', ROOT / 'scripts/web-runtime-audit.py', *playback, root)
     return root
+
+
+def add_browser(args, root):
+    """Copy the browser in. What the system has already stays the system's: the browser's
+    build makes some libraries with fewer abilities, such as a libkmod that can't read our
+    packed kernel modules. So those must offer all that the browser takes from its own."""
+    nm = args.packages / 'host/bin/arm-linux-nm'
+
+    def symbols(path, which):
+        listed = subprocess.run([nm, '-D', which, '--format=posix', path], capture_output=True, text=True).stdout
+        return {line.split()[0].split('@')[0] for line in listed.splitlines()}
+
+    kept, wanted = [], set()
+    for path in sorted(args.web.rglob('*')):
+        place = root / path.relative_to(args.web)
+        if path.is_dir() and not path.is_symlink():
+            if not place.is_dir():
+                place.mkdir()
+                shutil.copystat(path, place)
+            continue
+        if not path.is_symlink() and elf(path):
+            wanted |= symbols(path, '--undefined-only')
+        if not (place.is_symlink() or place.exists()):
+            shutil.copy2(path, place, follow_symlinks=False)
+        elif path.is_symlink() or place.is_symlink():
+            require(path.is_symlink() and place.is_symlink() and path.readlink() == place.readlink(),
+                    f'{place} leads elsewhere in the browser')
+        elif path.read_bytes() != place.read_bytes():
+            kept.append((path, place))
+    for path, place in kept:
+        missing = wanted & (symbols(path, '--defined-only') - symbols(place, '--defined-only'))
+        require(not missing, f'The browser needs {sorted(missing)[:5]} of its own {place.name}')
+        print(f'kept the system\'s {place.relative_to(root)}', flush=True)
 
 
 def pack(args, root):
@@ -374,7 +410,7 @@ def main():
     parser.add_argument('--web', type=Path, help='the web engine and its host, staged by scripts/web-layer.sh')
     parser.add_argument('--keyring', type=Path, default=KEYRING, help='public certificate that updates must be signed with')
     parser.add_argument('--test', action='store_true', help='a system for a RAM test, never for a release')
-    parser.add_argument('--modem', action='store_true', help='let a RAM test start the modem, which can write its calibration')
+    parser.add_argument('--modem', action='store_true', help='a RAM test in which `systemctl start openflip-modem` works')
     parser.add_argument('--jobs', type=int, default=len(os.sched_getaffinity(0)))
     parser.add_argument('--ccache', type=Path)
     parser.add_argument('--downloads', type=Path)

@@ -1,0 +1,37 @@
+From 0000000000000000000000000000000000000000 Mon Sep 17 00:00:00 2001
+From: OpenFlip <openflip@localhost>
+Date: Sat, 2 Jan 2027 05:55:00 +0000
+Subject: [PATCH] media: qcom: venus: Recover without an encoder
+
+When the firmware crashes, venus_sys_error_handler() waits until the decoder
+and the encoder are idle. Each has a module of its own, which sets
+core->dev_dec or core->dev_enc. With only the decoder loaded the handler
+reads through a NULL pointer, and the decoder is gone until the next start
+of the phone:
+
+  Unable to handle kernel NULL pointer dereference at virtual address 0000011c
+  PC is at venus_sys_error_handler+0x64/0x3a0 [venus_core]
+
+Seen on a Nokia 2720 Flip (MSM8905), which has no use for the encoder. Skip
+the one that isn't there.
+
+Source: OpenFlip
+---
+ drivers/media/platform/qcom/venus/core.c | 3 ++-
+ 1 file changed, 2 insertions(+), 1 deletion(-)
+
+diff --git a/drivers/media/platform/qcom/venus/core.c b/drivers/media/platform/qcom/venus/core.c
+--- a/drivers/media/platform/qcom/venus/core.c
++++ b/drivers/media/platform/qcom/venus/core.c
+@@ -104,7 +104,8 @@
+ 	core->state = CORE_UNINIT;
+ 
+ 	for (i = 0; i < max_attempts; i++) {
+-		if (!pm_runtime_active(core->dev_dec) && !pm_runtime_active(core->dev_enc))
++		if ((!core->dev_dec || !pm_runtime_active(core->dev_dec)) &&
++		    (!core->dev_enc || !pm_runtime_active(core->dev_enc)))
+ 			break;
+ 		msleep(10);
+ 	}
+-- 
+2.43.0

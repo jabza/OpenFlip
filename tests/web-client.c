@@ -10,23 +10,25 @@
 
 int main(void)
 {
-    static uint16_t picture[240 * WEB_PAGE_H];
+    static struct { struct web_part part; uint16_t rows[240 * WEB_PART_ROWS]; } packet;
     struct timespec now;
     clock_gettime(CLOCK_MONOTONIC, &now);
     time_t begun = now.tv_sec;
     int fd = web_connect("/run/openflip-web.sock", "offline"), pictures = 0;
+    unsigned other = 0;
     if (fd < 0) { puts("TEST web=no socket"); return 1; }
     for (;;) {
         clock_gettime(CLOCK_MONOTONIC, &now);
         struct pollfd p = {.fd = fd, .events = POLLIN};
         if (now.tv_sec - begun > 150 || poll(&p, 1, 1000) < 0) break;
         if (!p.revents) continue;
-        ssize_t n = recv(fd, picture, sizeof picture, 0);
+        ssize_t n = recv(fd, &packet, sizeof packet, 0);
         if (n <= 0) { printf("TEST web=ended after %d pictures, %d s\n", pictures, (int)(now.tv_sec - begun)); return 1; }
-        if (n < 480 * 200) continue;               /* text */
+        if (n < (ssize_t)sizeof packet.part + 480 || packet.part.zero) continue;     /* text */
+        if (!packet.part.top) other = 0;
+        for (ssize_t i = (n - sizeof packet.part) / 2; --i > 0;) other += packet.rows[i] != packet.rows[0];
+        if (!packet.part.last) continue;
         ++pictures;
-        unsigned other = 0;
-        for (ssize_t i = 1; i < n / 2; i++) other += picture[i] != picture[0];
         if (other < 500) continue;              /* still one colour */
         printf("TEST web=page after %d s\n", (int)(now.tv_sec - begun));
         fflush(stdout);

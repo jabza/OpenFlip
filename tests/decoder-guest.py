@@ -202,10 +202,13 @@ def scenario_pass(build):
     lines = build.start('pass')
     check(lines[-2] == 'pass', lines[-2:])
     good = [line for line in lines if line.startswith('ok ') and 'pictures=' in line]
-    check(len(good) == 10 and all('wrong=0' in line and 'other_size=0' in line for line in good), good)
+    check(len(good) == 12 and all('wrong=0' in line and 'other_size=0' in line for line in good), good)
     check(any(line.startswith('ok change') and 'pictures=60/60' in line and 'changes=2' in line for line in good), good)
-    check(any(line.startswith('ok 240p jump') and 'pictures=80/60' in line for line in good), good)
+    check(any(line.startswith('ok 240p jump ') and 'pictures=80/60' in line for line in good), good)
+    # 20 + 19 + ... + 9 pictures before the jumps, and the whole film after the last
+    check(any(line.startswith('ok 240p jumps') and 'pictures=234/60' in line for line in good), good)
     check('skip vp8 check: not among its codecs' in lines, lines)
+    check(any(re.match(r'scale us=[1-9]', line) for line in lines), lines)
     shown = next(line for line in lines if line.startswith('screen '))
     check(int(re.search(r'shown=(\d+)', shown)[1]) > 0, shown)
     check('ok file 658096 bytes' in lines, lines)

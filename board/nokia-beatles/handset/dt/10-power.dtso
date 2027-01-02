@@ -39,6 +39,11 @@
 				channel@f {		/* VDD_VADC */
 					reg = <0xf>;
 				};
+				channel@30 {		/* BAT_THERM */
+					reg = <0x30>;
+					qcom,ratiometric;
+					qcom,hw-settle-time = <200>;
+				};
 			};
 		};
 	};
@@ -174,6 +179,26 @@
 		target-path = "/soc@0/usb@78d9000";
 		__overlay__ {
 			interconnects = <0xa1 5>, <0xa0 6>;	/* MAS_USB_HS, SLV_EBI */
+		};
+	};
+
+	/*
+	 * The battery's temperature, in tenths of a degree, and what it gets. All
+	 * of it is from the board description of the phone's first software.
+	 * Below "cold" and above "overheat" it gets nothing. See patch 0111.
+	 */
+	fragment@12 {
+		target-path = "/soc@0/spmi@200f000/pmic@0/charger@1000";
+		__overlay__ {
+			io-channels = <&vadc 0x30>, <&vadc 0xe>, <&vadc 0xf>;
+			qcom,cold-bat-decidegc = <10>;
+			qcom,cool-bat-decidegc = <150>;
+			qcom,warm-bat-decidegc = <450>;
+			qcom,overheat-bat-decidegc = <550>;
+			qcom,cool-bat-mv = <4400>;	/* the charger itself stops at 4375 */
+			qcom,warm-bat-mv = <4100>;
+			qcom,ibatmax-cool-ma = <370>;
+			qcom,ibatmax-warm-ma = <450>;
 		};
 	};
 };

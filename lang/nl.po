@@ -74,6 +74,14 @@ msgstr "Nog %d%%. Sluit de lader aan."
 msgid "%d%%, charging"
 msgstr "%d%%, laadt"
 
+#: settings-ui.c
+msgid "%d%%, too cold"
+msgstr "%d%%, te koud"
+
+#: settings-ui.c
+msgid "%d%%, too warm"
+msgstr "%d%%, te warm"
+
 #: when.c
 msgctxt "Fri 01 Jan"
 msgid "%s %02d %s"
@@ -2473,6 +2481,10 @@ msgstr "Stop met laden"
 #: update/label.c
 msgid "Storage is full"
 msgstr "Opslag vol"
+
+#: web/app.c
+msgid "Subtitles"
+msgstr "Ondertiteling"
 
 #: settings-ui.c
 msgid "Suggested"

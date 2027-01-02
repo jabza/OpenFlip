@@ -44,6 +44,7 @@ static const struct { const char *key; size_t at; int min, max; } fields[] = {
     {AT(wifi_signal), 0, 100}, {AT(card), 0, 1}, {AT(card_free_mb), 0, INT_MAX},
     {AT(card_mb), 0, INT_MAX}, {AT(data_free_mb), 0, INT_MAX}, {AT(data_mb), 0, INT_MAX},
     {AT(wake_reason), 0, INT_MAX}, {AT(vpn), 0, DEVICE_FAILED}, {AT(location), 0, DEVICE_FAILED},
+    {AT(charge_stop), 0, 2},
 };
 enum { FIELDS = sizeof fields / sizeof *fields };
 

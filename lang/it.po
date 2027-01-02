@@ -74,6 +74,14 @@ msgstr "Resta il %d%%. Collega il caricatore."
 msgid "%d%%, charging"
 msgstr "%d%%, in carica"
 
+#: settings-ui.c
+msgid "%d%%, too cold"
+msgstr "%d%%, troppo fredda"
+
+#: settings-ui.c
+msgid "%d%%, too warm"
+msgstr "%d%%, troppo calda"
+
 #: when.c
 msgctxt "Fri 01 Jan"
 msgid "%s %02d %s"
@@ -2473,6 +2481,10 @@ msgstr "Ferma"
 #: update/label.c
 msgid "Storage is full"
 msgstr "Memoria piena"
+
+#: web/app.c
+msgid "Subtitles"
+msgstr "Sottotitoli"
 
 #: settings-ui.c
 msgid "Suggested"

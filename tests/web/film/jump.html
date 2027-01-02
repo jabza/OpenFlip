@@ -1,0 +1,49 @@
+<!doctype html><meta name=viewport content="width=device-width"><title>Film</title><body style="margin:0;font:12px sans-serif">
+<video id=v style="width:240px;height:135px;display:block" playsinline></video><button id=b style="width:200px">Play</button><p id=q style="margin:4px;white-space:pre-wrap"></p>
+<script>
+// Feeds a film as large video sites do: pieces of 5 s, each quality with its own head, and after 6 s a jump of 10.
+// ?how=plain jumps in what is there, before and after also throw that away first or then and go on with then=lo.
+// The page tells its state every 2 s. Make the clips like this, lo.mp4 with 256x110 and 80k, and the sound the same way:
+//   ffmpeg -f lavfi -i testsrc2=size=426x182:rate=24:duration=60 -c:v libx264 -profile:v main -bf 2 -b:v 200k -g 120 -sc_threshold 0
+//       -pix_fmt yuv420p -movflags frag_keyframe+empty_moov+default_base_moof hi.mp4
+//   ffmpeg -f lavfi -i sine=duration=60 -c:a aac -movflags frag_keyframe+empty_moov+default_base_moof -frag_duration 5000000 as.mp4
+const p = new URLSearchParams(location.search), log = t => { q.textContent += t + '\n'; document.title = t.slice(0, 200); };
+const ranges = b => [...Array(b.length)].map((_, i) => b.start(i).toFixed(1) + '-' + b.end(i).toFixed(1)).join(',');
+const state = () => `t=${v.currentTime.toFixed(2)} r=${v.readyState} s=${v.seeking} p=${v.paused} ${v.videoWidth}x${v.videoHeight} b=${ranges(v.buffered)}` + (v.error ? ' E ' + v.error.code + ' ' + v.error.message : '');
+for (const n of ['error','seeking','seeked','emptied','waiting','resize','stalled']) v.addEventListener(n, () => log(n + ' ' + state()));
+async function load(f) {
+  const d = await (await fetch(f)).arrayBuffer(), w = new DataView(d), parts = []; let head = 0, at = 0, start = -1;
+  while (at < d.byteLength) {
+    const n = w.getUint32(at), t = String.fromCharCode(...new Uint8Array(d, at + 4, 4));
+    if (t === 'moof') { if (!head) head = at; start = at; }
+    if (t === 'mdat') parts.push(d.slice(start, at + n));
+    at += n;
+  }
+  return { head: d.slice(0, head), parts };
+}
+const put = (s, d) => new Promise(r => { s.addEventListener('updateend', r, { once: true }); s.appendBuffer(d); });
+const gone = (s, a, z) => new Promise(r => { s.addEventListener('updateend', r, { once: true }); s.remove(a, z); });
+b.onclick = async () => {
+  const how = p.get('how') || 'plain', first = p.get('first') || 'hi', then = p.get('then') || first;
+  const [one, two, sound] = await Promise.all([load(first + '.mp4'), load(then + '.mp4'), load('as.mp4')]);
+  const m = new MediaSource(); v.src = URL.createObjectURL(m); v.play().catch(e => log('play ' + e.name));
+  await new Promise(r => m.addEventListener('sourceopen', r, { once: true }));
+  m.duration = 60;
+  const s = m.addSourceBuffer('video/mp4; codecs="avc1.4d4015"'), a = m.addSourceBuffer('audio/mp4; codecs="mp4a.40.2"');
+  await Promise.all([(async () => { await put(s, one.head); for (const x of one.parts.slice(0, 10)) await put(s, x); })(),
+    (async () => { await put(a, sound.head); for (const x of sound.parts) await put(a, x); })()]);
+  log('fed ' + state());
+  setInterval(() => log(state()), 2000);
+  setTimeout(async () => {
+    const to = v.currentTime + 10, i = Math.floor(to / 5);
+    log('jump ' + state());
+    if (how === 'before') { s.abort(); await gone(s, 0, Infinity); }
+    v.currentTime = to;
+    if (how === 'plain') return;
+    if (how === 'after') { s.abort(); await gone(s, 0, Infinity); }
+    await put(s, two.head);
+    for (const x of two.parts.slice(i)) await put(s, x);
+    log('new ' + state());
+  }, (+p.get('at') || 6) * 1000);
+};
+</script>
