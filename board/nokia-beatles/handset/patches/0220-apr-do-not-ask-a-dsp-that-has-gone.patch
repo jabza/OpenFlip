@@ -1,0 +1,44 @@
+From: OpenFlip <openflip@localhost>
+Subject: [PATCH] soc: qcom: apr: don't ask a DSP that has gone
+
+When the modem's processor stops, it shuts its audio DSP down first. Then the
+drivers of the DSP's services are removed, and each of them closes what was
+open: the stream, its memory, the port, the clock. Every such request waited
+five seconds for an answer. So with a film or music open the modem took twenty
+seconds to stop, and after a crash as long until it started again.
+
+Once the channel is being removed, fail at once.
+
+tests/audio-guest.py stops a DSP that no longer answers while a program plays.
+Source: OpenFlip. Licence: GPL-2.0, as the file it changes.
+---
+diff --git a/drivers/soc/qcom/apr.c b/drivers/soc/qcom/apr.c
+--- a/drivers/soc/qcom/apr.c
++++ b/drivers/soc/qcom/apr.c
+@@ -32,6 +32,7 @@
+ 	struct idr svcs_idr;
+ 	int dest_domain_id;
+ 	int type;
++	bool gone;
+ 	struct pdr_handle *pdr;
+ 	struct workqueue_struct *rxwq;
+ 	struct work_struct rx_work;
+@@ -59,6 +60,9 @@
+ 	unsigned long flags;
+ 	int ret;
+ 
++	if (READ_ONCE(apr->gone))
++		return -ENODEV;
++
+ 	spin_lock_irqsave(&adev->svc.lock, flags);
+ 
+ 	hdr = &pkt->hdr;
+@@ -667,6 +671,8 @@
+ {
+ 	struct packet_router *apr = dev_get_drvdata(&rpdev->dev);
+ 
++	/* Nobody would answer, and the drivers wait five seconds for each answer. */
++	WRITE_ONCE(apr->gone, true);
+ 	pdr_handle_release(apr->pdr);
+ 	device_for_each_child(&rpdev->dev, NULL, apr_remove_device);
+ 	destroy_workqueue(apr->rxwq);

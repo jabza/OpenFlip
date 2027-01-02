@@ -21,11 +21,11 @@ tried it on the phone. Change a row only with the date and commit of the test.
 | QR codes | Phone | Computer | [QR reader](../native/qr/README.md) |
 | Key lights, brightness | | Phone ¹. Off together with the screen ² | [Device service](device-service.md) |
 | Torch, vibrator | | Phone: torch ³ by the side button, also with the phone closed ⁴. Vibrator ⁴ | [Device service](device-service.md) |
-| Sleep, wake by lid, key, alarm, call | | Phone ⁴: slept for three minutes and woke by the lid, and by the side button for cover and torch. ⁵ It slept until the clock's alarm, two minutes later. ⁸ It sleeps with a cable in, once its side of USB is off. Call: computer | [Battery life](power.md) |
+| Sleep, wake by lid, key, alarm, call | | Phone ⁴: slept for three minutes and woke by the lid, and by the side button for cover and torch. ⁵ It slept until the clock's alarm, two minutes later. ⁸ It sleeps with a cable in, once its side of USB is off. ¹¹ Joined to Wi-Fi it slept for 60 of 75 seconds without leaving the network, and answered every packet sent to it within a quarter of a second. Call: computer | [Battery life](power.md) |
 | Loudspeaker, microphone | | Phone ⁹: tones, ring tones and volume, heard by people and by its own microphone | [Sound](handset-audio.md) |
 | Earpiece | | Phone ⁹: plays, loud enough and clear at the ear with the loudest call volume | [Sound](handset-audio.md) |
 | Headphones | | Computer | [Sound](handset-audio.md) |
-| Modem | | Phone ¹⁰, without a SIM card and with its transmitter off: starts in 2.7 seconds, lets the phone sleep, and its calibration stayed the same. Five starts and four stops without a crash | [Radio](radio-bringup.md) |
+| Modem | | Phone ¹⁰, without a SIM card and with its transmitter off: starts in 2.7 seconds, lets the phone sleep, and its calibration stayed the same. Stopping it damaged the kernel's memory, and the phone restarted minutes later. Mended: ¹¹ three starts and stops without a complaint from a kernel that checks its memory | [Radio](radio-bringup.md) |
 | Calls, texts, mobile data | | Computer. Phone ⁹: packets for mobile data reach the modem | [Radio](radio-bringup.md) |
 | Bluetooth headphones, Hue lights | | Phone ⁶ ⁷ ⁸: on within a second, and finds devices, with Wi-Fi beside it. Pairing, sound and lights: computer | [Connections](connectivity.md), [Lights](hue.md) |
 | Location by satellites | | Computer | [Connections](connectivity.md) |
@@ -70,6 +70,10 @@ faults of the test.
 ¹⁰ The same with commit `7240572`. 24 parts passed. One failed: a warning of the kernel about
 the codec's clock at the modem's second start. Sound worked. The emulator shows the same
 warning and that it is mended.
+
+¹¹ The same with the system of commit `395f6ba` and a browser, and with the kernel, its modules, the
+device service and the radio scripts of `df1b976`. The kernel checked its memory (`slub_debug=FZPU`). Every part of the modem's
+check passed, and the kernel had nothing to report after seven minutes.
 
 ## The first tests of the image
 

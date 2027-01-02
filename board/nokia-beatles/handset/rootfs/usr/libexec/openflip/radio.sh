@@ -240,6 +240,9 @@ set_address() {
 
 wifi_prepare() {
     set_address
+    # Or Linux leaves the network at each sleep, and no message would arrive.
+    iw phy "$(cat "$sys/class/net/wlan0/phy80211/name")" wowlan enable any ||
+        echo "radio: Wi-Fi will be off while the phone sleeps" >&2
     mkdir -p "$wifi"
     if [ ! -s "$wifi/networks.conf" ]; then
         cp "$etc/wpa_supplicant/station.conf" "$wifi/networks.conf.new"

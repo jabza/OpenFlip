@@ -525,6 +525,26 @@ class Sleep(DeviceTest):
         self.logged(phone, "kernel: wakeup_count 8, now 8")
         self.logged(phone, "kernel: sleep")
 
+    def test_a_packet_from_wifi_keeps_it_awake_for_less(self):
+        phone = self.start(hurry=5)         # 0.6 seconds of grace, and 0.2
+        self.put("kernel/irq/145/actions", "wcn36xx_rx")
+        self.dark()
+        os.close(phone.inhibit(b"test"))
+        def sleeps():
+            self.logged(phone, "kernel: sleep", self.log().count("kernel: sleep") + 2)
+            before = self.log().count("kernel: sleep")
+            phone.spin(seconds=2)
+            return self.log().count("kernel: sleep") - before
+        self.assertLessEqual(sleeps(), 4)
+        self.put("power/pm_wakeup_irq", 145)
+        self.assertGreaterEqual(sleeps(), 6)
+        # A call that comes in meanwhile gets all of the time again.
+        self.put("power/wakeup_count", 999)
+        self.logged(phone, "now 999")
+        began, count = time.monotonic(), self.log().count("kernel: sleep")
+        self.logged(phone, "kernel: sleep", count + 1)
+        self.assertGreater(time.monotonic() - began, 0.4)
+
     def test_busy_wakeup_source_does_not_block(self):
         phone = self.start(hurry=10)
         fd = phone.inhibit(b"test")
