@@ -80,7 +80,8 @@ make shots MEDIA=1 STATE_DIRECTORY=folder KEYS='tool=gallery =grid ok =picture'
 | Lists, saving, deleting, a program that dies or hangs | The shell's side of the link, on a PC and on that ARM kernel |
 | Started through its socket | On a PC with systemd's own test tool. `systemd-analyze` finds no fault in the units |
 | Screens | In all themes and languages, also with large text. The phone's build draws them in an emulator |
-| The units in a running system, an image, the phone | **Not yet.** `tests/handset-image.py` and `send-root.py --report` ask for the self-check below |
+| A phone image | In QEMU, with Mail's unmerged work in it and without the browser: `tests/handset-image.py` passes. The self-check below is fine on four starts, 127 to 145 ms, and the socket listens. Nobody opened a picture there, so systemd hasn't started the program for the shell yet |
+| The phone | **Not yet.** `send-root.py --report` asks for the self-check |
 
 ```bash
 python3 -B tests/media.py $WORK                     # --rounds 9000 for many damaged files
