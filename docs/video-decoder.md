@@ -32,9 +32,11 @@ With it the sixth run decoded H.264 at 240p. Every picture was right, twice and
 with a sleep in between. Without comparing them the decoder did 326 a second. 180
 pictures went to the screen at 30 a second and none was late, with 46% of one
 processor for the whole way. Then, as the 360p clip began, the cable's line went
-silent, 12 seconds after the start. The image had an older kernel, whose USB port
-stops when the buses slow down, about then. Patch `0107` is for that. So whether
-360p works, or hangs the phone, is open until the seventh run.
+silent, 12 seconds after the start, and within 16 seconds more the phone was in
+its loader again. The image had an older kernel, whose USB port stops when the
+buses slow down, about then. Patch `0107` is for that. So whether 360p works, or
+crashes the phone, is open until the seventh run. That one waits until the buses
+have slowed down before it goes on to 360p.
 
 | | |
 |---|---|
@@ -81,7 +83,7 @@ py -B scripts/decoder-ram.py out\nokia-beatles\decoder          # checks the ima
 py -B scripts/decoder-ram.py out\nokia-beatles\decoder --boot   # starts it and saves the report
 ```
 
-It takes about half a minute. Colour bars play on the screen on the way, and the
+It takes about a minute. Colour bars play on the screen on the way, and the
 phone switches itself off. Nothing on the phone is changed: the test mounts
 `system` read-only, copies `venus.mbn` into memory and unmounts it.
 
@@ -109,6 +111,9 @@ bit counts as wrong.
 | silence after `step decoder` | Something was touched without its clock. Keep the nodes off. |
 | `session error: event id:` with a number | The firmware refused something during a film. Its own message beside it names the property. |
 | `bad ... wrong=` | It decodes, but not correctly. `first` is the number of the first wrong picture. |
+| `ok buses` | 30 seconds have passed, and the buses have slowed down. Silence before it has nothing to do with 360p. |
+| `scale` | How long the browser's way of making a picture small takes, in microseconds: straight from the decoder's memory, the copy alone, and from that copy |
+| `crash` | The kernel's last words from the run before, if it crashed. So after a silence, start the same image again. |
 | `other_size` | The pictures are right, but the driver reports a wrong size |
 | `bad sleep` | The core stays awake after a film and would empty the battery |
 

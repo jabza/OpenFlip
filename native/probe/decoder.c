@@ -7,6 +7,7 @@
 #define _GNU_SOURCE
 #include "../boot/slot-root.h"
 #include "../power.h"
+#include "../web/film-scale.h"
 #include "v4l2-decode.h"
 #include <dirent.h>
 #include <errno.h>
@@ -359,6 +360,43 @@ static void play(int fd, const char *name)
     close(s.fd);
 }
 
+/* What the browser does with each picture: native/web/film-scale.c takes it from the
+ * decoder's memory, which isn't cached, to the screen's size. And the same from a
+ * copy, to see what that memory costs. */
+struct scaling { struct film_scaler *how; uint8_t *copy; long long there, copied, alike; unsigned pictures; };
+
+static long long microseconds(void)
+{
+    struct timespec now = {0};
+    clock_gettime(CLOCK_MONOTONIC, &now);
+    return now.tv_sec * 1000000LL + now.tv_nsec / 1000;
+}
+
+static void scale(void *context, const struct picture *p)
+{
+    enum { WIDTH = 320, HEIGHT = 180 };
+    static uint16_t out[WIDTH * HEIGHT];
+    struct scaling *s = context;
+    const int stride[3] = {(int)p->stride, (int)p->stride, 0};
+    const unsigned luma = p->stride * p->height, chroma = p->stride * ((p->height + 1) / 2);
+    if (!s->how) {
+        s->how = film_scaler_new(&(struct film_scale){(int)p->width, (int)p->height, 0, 0, p->width, p->height, WIDTH, HEIGHT, true, false, false});
+        s->copy = malloc(luma + chroma);
+        if (!s->how || !s->copy) return;
+    }
+    long long start = microseconds();
+    film_scaler_run(s->how, (const uint8_t *const[3]){p->luma, p->chroma, NULL}, stride, out);
+    long long scaled = microseconds();
+    memcpy(s->copy, p->luma, luma);
+    memcpy(s->copy + luma, p->chroma, chroma);
+    long long copied = microseconds();
+    film_scaler_run(s->how, (const uint8_t *const[3]){s->copy, s->copy + luma, NULL}, stride, out);
+    s->alike += microseconds() - copied;
+    s->copied += copied - scaled;
+    s->there += scaled - start;
+    ++s->pictures;
+}
+
 static _Noreturn void work(void)
 {
     char text[32], path[DEVICE + 24];
@@ -401,6 +439,12 @@ static _Noreturn void work(void)
     run_clip(fd, "240p", "again", &check);
 
     play(fd, "240p-long");
+    struct scaling s = {0};
+    run_clip(fd, "240p", "scale", &(struct decode_options){.show = scale, .context = &s, .alive = alive});
+    if (s.pictures) say("scale us=%lld copy=%lld from_copy=%lld", s.there / s.pictures, s.copied / s.pictures, s.alike / s.pictures);
+    /* Ten seconds after the last driver the kernel lowers the buses. See it pass. */
+    for (long end = seconds() + (seconds() < 30 ? 15 : 0); seconds() < end; usleep(200000)) alive();
+    say("ok buses");
     run_clip(fd, "360p", "check", &check);
     run_clip(fd, "360p", "fast", &fast);
     run_clip(fd, "720p", "check", &check);
@@ -472,6 +516,26 @@ static void kernel_lines(int kmsg, bool all)
         snprintf(kind, sizeof kind, "kernel %u ", count);
         line_out(kind, message + 1);
     }
+}
+
+/* If the kernel crashed the last time, it left its last words in memory. */
+static void last_crash(void)
+{
+    static char text[16384];
+    char path[300];
+    mount("pstore", "/sys/fs/pstore", "pstore", MS_NOSUID | MS_NODEV | MS_NOEXEC, NULL);
+    DIR *dir = opendir("/sys/fs/pstore");
+    for (struct dirent *item; dir && (item = readdir(dir));) {
+        if (strncmp(item->d_name, "dmesg-ramoops", 13)) continue;
+        snprintf(path, sizeof path, "/sys/fs/pstore/%s", item->d_name);
+        if (slurp(path, text, sizeof text) > 0) {
+            char *save;
+            for (char *line = strtok_r(text, "\n", &save); line; line = strtok_r(NULL, "\n", &save))
+                if (!strstr(line, "serialno")) line_out("crash ", line);
+        }
+        unlink(path);
+    }
+    if (dir) closedir(dir);
 }
 
 static void say_where(pid_t child)
@@ -557,6 +621,7 @@ int main(void)
     if ((port = open_port()) < 0) finish();
 
     wait_for_reader(watchdog);
+    last_crash();
 
     int kmsg = open("/dev/kmsg", O_RDONLY | O_NONBLOCK | O_CLOEXEC), lines[2], answers[2];
     if (kmsg >= 0) kernel_lines(kmsg, false);
