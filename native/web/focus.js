@@ -216,11 +216,20 @@
     }
 
     // A link in running text. Up and Down read on past it, and Left and Right go through such links.
+    let prose = new Map();      // what is such a text, for this one key
     function reads(e) {
         if (!e.matches("a[href]") || layer(e)) return false;
         if (keys(e) === "read") return true;
-        const block = e.closest("p,li,dd,td,blockquote,figcaption");
-        if (!block || block.textContent.length < TEXT) return false;
+        const block = e.closest(BLOCK);
+        if (block && !prose.has(block)) prose.set(block, flows(block));
+        return !!block && prose.get(block);
+    }
+
+    // The innermost block counts. A list of results, or a page in one table cell, isn't a text because all of it
+    // together is long.
+    const HEADS = "h1,h2,h3,h4,h5,h6", TEXTS = "p,li,dd,td,blockquote,figcaption", BLOCK = `${TEXTS},${HEADS},div`;
+    function flows(block) {
+        if (!block.matches(TEXTS) || block.textContent.length < TEXT || block.querySelector(`p,div,li,table,${HEADS}`)) return false;
         let text = block.textContent.length;
         for (const a of block.querySelectorAll("a")) text -= a.textContent.length;
         return text >= TEXT;
@@ -262,6 +271,7 @@
     // which is how the keys work inside a frame from another site. A point is
     // where the host should drag, because a map fills the page.
     function move(dx, dy) {
+        prose = new Map();
         settle();
         if (inside) return "tab";
         if (!(current?.isConnected && point(current)) && filled()) return drag();
