@@ -54,8 +54,11 @@ Download the bundle and `OpenFlip-lk2nd-normal.img` from the release. In WSL, wi
 
 ```sh
 python3 scripts/install-phone.py prepare openflip-nokia-beatles-1.0.0.raucb \
-  OpenFlip-lk2nd-normal.img out/install --keyring board/nokia-beatles/update/update.crt
+  OpenFlip-lk2nd-normal.img out/install --keyring board/nokia-beatles/update/update.crt \
+  --backup private/FIRMWARE
 ```
+
+`private/FIRMWARE` is the folder that [`copy-firmware.py`](../scripts/copy-firmware.py) made for the private backup. The firmware of the phone's [video decoder](video-decoder.md) is only in KaiOS' `system` partition, which the installation overwrites. So it's taken from the backup, compared after the copy and put where a factory reset leaves it alone. **Don't pass `out/install` on**, because it holds that file. Without a backup, `--no-backup` installs all the same, and the processor then has to decode all video.
 
 In PowerShell:
 
