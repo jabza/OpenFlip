@@ -158,7 +158,11 @@ static void early_pages(void)
     check.on = true;
     open_asked("other", false);
     assert(LOADED("other"));
-    check.on = false;
+    // One that fails is over. Another try loads it again instead of waiting for its end.
+    open_asked("place", true);
+    assert(LOADED("") && ahead_failed() && !check.on);
+    open_asked("place", true);
+    assert(LOADED("place"));
     ahead_end();
 }
 

@@ -513,11 +513,14 @@ static void tell_page(void)
                          webkit_web_view_can_go_forward(web), uri, cut ? cut : ""));
 }
 
+static void check_tell(void);
 static void problem(char code, const char *uri)
 {
     g_clear_handle_id(&slow_timer, g_source_remove);
     if (ahead.quiet) committed = false;
-    if (ahead_failed()) tell(g_strdup_printf("x%c\n%s", code, uri ? uri : ""));
+    bool checked = check.on, say_so = ahead_failed();
+    if (checked) check_tell();
+    if (say_so) tell(g_strdup_printf("x%c\n%s", code, uri ? uri : ""));
 }
 
 // One question at a time. Its owner gets the answer, or -1.
@@ -1470,19 +1473,27 @@ static void follow(const char *uri)
 
 // Cloudflare marks the page that runs its check. Smaller headings bring the box that it may want ticked
 // onto the screen. The shell says how long this takes.
-static void checks(WebKitURIResponse *response)
+static void check_tell(void)
 {
     static const char css[] = ".main-content{margin:0!important;padding:10px 16px!important}"
         ".main-content h1{font-size:18px!important}.main-content h2{font-size:16px!important;margin:4px 0!important}"
         ".main-content p{font-size:15px!important}.main-content>*{margin-top:4px!important;margin-bottom:4px!important}";
     static WebKitUserStyleSheet *sheet;
-    SoupMessageHeaders *headers = webkit_uri_response_get_http_headers(response);
-    bool now = headers && !g_strcmp0(soup_message_headers_get_one(headers, "cf-mitigated"), "challenge");
-    if (now == check.on) return;
+    static bool styled;
+    tell(g_strdup_printf("c%d", check.on));
+    if (styled == check.on) return;
     WebKitUserContentManager *content = webkit_web_view_get_user_content_manager(web);
     if (!sheet) sheet = webkit_user_style_sheet_new(css, WEBKIT_USER_CONTENT_INJECT_TOP_FRAME, WEBKIT_USER_STYLE_LEVEL_USER, NULL, NULL);
-    (now ? webkit_user_content_manager_add_style_sheet : webkit_user_content_manager_remove_style_sheet)(content, sheet);
-    tell(g_strdup_printf("c%d", check.on = now));
+    ((styled = check.on) ? webkit_user_content_manager_add_style_sheet : webkit_user_content_manager_remove_style_sheet)(content, sheet);
+}
+
+static void checks(WebKitURIResponse *response)
+{
+    SoupMessageHeaders *headers = webkit_uri_response_get_http_headers(response);
+    bool was = check.on;
+    check.on = headers && !g_strcmp0(soup_message_headers_get_one(headers, "cf-mitigated"), "challenge");
+    // The shell forgets about a check with each page that somebody opens, so it hears of the next one again.
+    if (was || check.on) check_tell();
 }
 
 // Whether somebody is signed in, as the site's script in native/web/sites found out

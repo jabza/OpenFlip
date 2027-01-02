@@ -54,9 +54,10 @@ static void ahead_show(void)
 }
 
 // It didn't open. True if the shell should say so. Nobody asked for an early one yet, and the next one
-// gets a try of its own.
+// gets a try of its own. A check that fails is over, so that another try loads it again.
 static bool ahead_failed(void)
 {
+    check.on = false;
     if (!ahead.quiet) return true;
     g_clear_pointer(&ahead.asked, g_free);
     if (ahead.next) ahead_open(ahead.next);

@@ -390,29 +390,38 @@ static void draw_field(const char *title, const char *centre, const char *more)
     ui_keys("Back", symbols ? "Insert" : centre, symbols ? NULL : UI_ERASE);
 }
 
+// Large text leaves little room, and a code needs 74 for two pixels per dot, 103 for three.
+static int gap(void) { return ui_height(UI_BODY) > 22 ? 2 : 6; }
+// As large as the lines below it allow. Returns where those begin.
+static int draw_qr(int y, int below, const char *url)
+{
+    int size = UI_BOTTOM - 1 - below - 4 - y;
+    if (size > 108) size = 108;
+    ui_qr((UI_W - size) / 2, y, size, url);
+    return y + size + 4;
+}
+
 static void draw_help(void)
 {
-    enum { QR = 108 };
-    int w = UI_W - 2*UI_PAD, y = UI_TOP + 6;
+    int w = UI_W - 2*UI_PAD, y = UI_TOP + gap();
     ui_title("Google");
     y = ui_para(UI_PAD, y, w, UI_LEFT, UI_SMALL, UI_INK,
-                T("The phone needs its own password from Google. Scan this with another device and make one.")) + 6;
-    ui_qr((UI_W - QR) / 2, y, QR, APP_PASSWORDS);
-    y = ui_text(0, y + QR + 4, UI_W, UI_CENTRE, UI_SMALL, UI_ACCENT, "myaccount.google.com/") ;
+                T("The phone needs its own password from Google. Scan this with another device and make one.")) + gap();
+    y = draw_qr(y, 2*ui_height(UI_SMALL), APP_PASSWORDS);
+    y = ui_text(0, y, UI_W, UI_CENTRE, UI_SMALL, UI_ACCENT, "myaccount.google.com/");
     ui_text(0, y, UI_W, UI_CENTRE, UI_SMALL, UI_ACCENT, "apppasswords");
     ui_keys("Back", "Next", NULL);
 }
 
 static void draw_code(void)
 {
-    enum { QR = 108 };
     struct mail_sign_in s = mail_signing();
-    int w = UI_W - 2*UI_PAD, y = UI_TOP + 6;
+    int w = UI_W - 2*UI_PAD, y = UI_TOP + gap();
     const char *site = strstr(s.url, "://");
     ui_title("Outlook");
-    y = ui_para(UI_PAD, y, w, UI_LEFT, UI_SMALL, UI_INK, T("Scan this with another device, or open the page there, and type the code.")) + 6;
-    ui_qr((UI_W - QR) / 2, y, QR, s.url);
-    y = ui_text(0, y + QR + 4, UI_W, UI_CENTRE, UI_SMALL, UI_ACCENT, site ? site + (strncmp(site, "://www.", 7) ? 3 : 7) : s.url) + 6;
+    y = ui_para(UI_PAD, y, w, UI_LEFT, UI_SMALL, UI_INK, T("Scan this with another device, or open the page there, and type the code.")) + gap();
+    y = draw_qr(y, ui_height(UI_SMALL) + 6 + ui_height(UI_BOLD), s.url);
+    y = ui_text(0, y, UI_W, UI_CENTRE, UI_SMALL, UI_ACCENT, site ? site + (strncmp(site, "://www.", 7) ? 3 : 7) : s.url) + 6;
     ui_text(0, y, UI_W, UI_CENTRE, UI_BOLD, UI_INK, s.code);
     ui_keys("Cancel", NULL, NULL);
 }

@@ -112,16 +112,28 @@ static int end_of(int from)
 }
 static bool row(int i) { return i >= 0 && i < count && (lines[i].kind == INVITE || lines[i].kind == ATTACHED); }
 
+// Where a line from before is now, or the line that its first letter is in.
+static int line_of(const struct line *was)
+{
+    int found = 0;
+    enum kind kind = was->kind < TEXT ? was->kind : TEXT;
+    for (int i = 0; i < count; ++i) if ((lines[i].kind < TEXT ? lines[i].kind : TEXT) == kind && lines[i].at <= was->at) found = i;
+    return found;
+}
+
 // --- the page ---
 
 static void refresh(void)
 {
     there = mail_get(mail.id, &mail);
     if (!there || (had == mail.text_is && seen_height == ui_height(UI_BODY))) return;
-    int was = chosen;
+    // The text is here, or has another size and other lines. The same file stays
+    // chosen, and the same words at the top.
+    struct line first = lines[top], on = lines[chosen < 0 ? 0 : chosen];
     build();
-    chosen = was;
-    if (top >= count) top = 0;
+    top = line_of(&first);
+    if (chosen >= 0) chosen = line_of(&on);
+    while (chosen >= 0 && chosen >= end_of(top)) ++top;
 }
 
 void mail_page_open(int64_t id)
