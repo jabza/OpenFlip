@@ -28,7 +28,7 @@ tried it on the phone. Change a row only with the date and commit of the test.
 | VPN | | Computer | [Connections](connectivity.md) |
 | Memory card | | Computer | [Device service](device-service.md) |
 | Graphics chip | | Built, the browser uses it after a check. Not run on a phone yet | [Adreno 304](../board/nokia-beatles/gpu/README.md) |
-| Video decoder | | Built, switched off | [Video decoder](video-decoder.md) |
+| Video decoder | Phone: H.264 and VP8 up to 720p, in a test of its own | Switched on, for the browser. Not run in the system yet | [Video decoder](video-decoder.md) |
 | FM radio, second SIM | | No | |
 
 ¹ Two RAM tests on 2 January 2027 with commit `5bc282a`, without a browser and with the

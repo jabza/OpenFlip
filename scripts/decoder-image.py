@@ -180,15 +180,10 @@ def archive(files):
 def board(source, output, on):
     """Only the decoder's memory is on from the start. The test switches on the
     IOMMU and then the decoder, once its log reaches the computer. Or all of it
-    is on, as it will be in the phone's system."""
+    is on, as in the phone's system."""
     shutil.copy(source, output)
-    run('fdtput', '-t', 's', output, '/reserved-memory/venus', 'status', 'okay')
     for node in ('/soc@0/iommu@1e20000', '/soc@0/video-codec@1d00000'):
-        state = run('fdtget', '-t', 's', output, node, 'status', capture_output=True, text=True).stdout.strip()
-        if state != 'disabled':
-            raise SystemExit(f'{node} is {state}')
-        if on:
-            run('fdtput', '-t', 's', output, node, 'status', 'okay')
+        run('fdtput', '-t', 's', output, node, 'status', 'okay' if on else 'disabled')
     name = run('fdtget', '-t', 's', output, '/soc@0/video-codec@1d00000', 'firmware-name', capture_output=True,
                text=True).stdout.strip()
     if name != 'venus.mbn':

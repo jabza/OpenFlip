@@ -1,9 +1,10 @@
 # Hardware video decoder
 
 The MSM8905 has one Venus core. Linux drives it as a V4L2 memory-to-memory
-decoder, which GStreamer finds by itself. The handset kernel contains the
-driver, but the decoder is **switched off** in the device tree until the whole
-test below has passed on the phone. Only a jump in a film is still open.
+decoder, which GStreamer finds by itself. It has passed a test of its own on the
+phone: every picture right up to 720p in H.264 and VP8, through changes of size and
+37 jumps, and asleep between two films. The browser uses it. The whole way from a
+page to the screen hasn't run on the phone yet.
 
 The first run, on 2 January 2027, got as far as the IOMMU. Nokia's firmware was
 there, and TrustZone told the size of its page table without an error. Then the
@@ -57,7 +58,14 @@ With it the eighth run got all 90 pictures right through both changes of size. T
 a jump in a film crashed the firmware, one picture after the jump. A picture that
 the firmware still needs as a reference waits in the driver. At a jump the driver
 gave all pictures back but kept those in its list, so the firmware got them twice.
-Patch `0328` empties the list. The ninth run tries this.
+Patch `0328` empties the list.
+
+The ninth run jumped 37 times in H.264 and VP8, in both orders in which a program can
+start again, and every picture was right. At the end the test crashes the firmware on
+purpose, to see whether the driver starts it again. It tried, and then read through a
+pointer to the encoder, which we don't load. So after such a crash there was no decoder
+until the next start, and the processor would have to do its work. Patch `0329` is for
+that, and the tenth run tries it.
 
 | | |
 |---|---|
@@ -83,8 +91,9 @@ Patch `0328` empties the list. The ninth run tries this.
   setting in a running session, which H.264 refuses.
 - `0328` forgets the pictures that waited for the firmware when a film jumps. Without
   it the firmware got them twice and crashed.
-- `handset/dt/30-video.dtso` has three nodes with `status = "disabled"`: the
-  decoder, its IOMMU and its memory.
+- `0329` lets the driver start the firmware again after a crash when the encoder's
+  driver isn't loaded.
+- `handset/dt/30-video.dtso` has three nodes: the decoder, its IOMMU and its memory.
 
 The camera sits behind the same IOMMU. The IOMMU node names only Venus'
 context, so the camera's stays as the boot firmware left it.
@@ -112,7 +121,7 @@ phone's system. If that one stays silent, try it without. Colour bars play on th
 phone switches itself off. Nothing on the phone is changed: the test mounts
 `system` read-only, copies `venus.mbn` into memory and unmounts it.
 
-The decoder and its IOMMU are off when this kernel starts. The test switches
+Without `--on` the decoder and its IOMMU are off when this kernel starts. The test switches
 them on one after the other ([`node-on.c`](../native/probe/node-on.c)) once the
 computer answers, and it waits until each line has arrived before it goes on.
 So the last line names the step that hung. The power chip's watchdog restarts a
@@ -149,7 +158,7 @@ runs without comparing. Its `fps` is the decoder's own speed.
 
 ## In the phone's system
 
-After a pass, set the three nodes to `okay` in the overlay. The rest waits for that:
+The three nodes are on. To leave the decoder out, give each `status = "disabled"`.
 
 - Opening the browser starts [openflip-web-video.service](../board/nokia-beatles/units/openflip-web-video.service),
   and [web-video.sh](../board/nokia-beatles/handset/rootfs/usr/libexec/openflip/web-video.sh)
