@@ -2530,6 +2530,10 @@ msgstr "Stopwatch"
 msgid "Storage is full"
 msgstr "Opslag vol"
 
+#: web/app.c
+msgid "Subtitles"
+msgstr "Ondertiteling"
+
 #: settings-ui.c
 msgid "Suggested"
 msgstr "Voorstel"

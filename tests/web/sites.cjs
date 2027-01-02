@@ -47,6 +47,22 @@ const types = {
     document.querySelector('div').setPlaybackQualityRange = (...range) => done(range);
     document.querySelector('video').dispatchEvent(new Event('loadstart'));
   })), ['tiny', 'small']);
+  // Subtitles for the page's menu: 1 if the film has none, 2 if they are off, 3 if on.
+  const subtitles = (id, tracks, turn) => page.evaluate(([id, tracks, turn]) => {
+    const video = document.querySelector('video'), player = video.parentElement;
+    player.getVideoData = () => ({ video_id: id });
+    player.getPlayerResponse = () => tracks && { captions: { playerCaptionsTracklistRenderer: { captionTracks: tracks } } };
+    player.isSubtitlesOn = () => player.on;
+    player.toggleSubtitles = () => { player.on = !player.on; };
+    video.dispatchEvent(new Event(turn ? 'openflip-subtitles-turn' : 'openflip-subtitles', { bubbles: true }));
+    return +video.getAttribute('openflip-subtitles');
+  }, [id, tracks, turn]);
+  assert.equal(await subtitles('a', null), 1);
+  assert.equal(await subtitles('b', [{}]), 2);
+  assert.equal(await subtitles('b', [{}], true), 3);
+  assert.equal(await subtitles('b', [{}]), 3);
+  assert.equal(await subtitles('b', [{}], true), 2);
+  assert.equal(await subtitles('c', []), 1);
 
   // WhatsApp: the page with the code until a number is linked, and never in circles.
   const visit = async (linked, back) => {

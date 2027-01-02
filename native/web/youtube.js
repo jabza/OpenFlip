@@ -35,4 +35,21 @@
     const player = event.target.closest && event.target.closest('.html5-video-player');
     if (player && typeof player.setPlaybackQualityRange === 'function') player.setPlaybackQualityRange('tiny', 'small');
   }, true);
+  // For film.js, which can't call the player: are there subtitles, and turn them on or off.
+  let shown, some;
+  const words = event => {
+    const player = event.target.closest && event.target.closest('.html5-video-player');
+    if (!player || typeof player.toggleSubtitles !== 'function') return;
+    if (event.type.endsWith('-turn')) player.toggleSubtitles();
+    const now = player.getVideoData && player.getVideoData().video_id;
+    if (now !== shown) {
+      const answer = player.getPlayerResponse && player.getPlayerResponse();
+      const tracks = answer && answer.captions && answer.captions.playerCaptionsTracklistRenderer;
+      some = !!(tracks && tracks.captionTracks && tracks.captionTracks.length);
+      shown = now;
+    }
+    event.target.setAttribute('openflip-subtitles', !some ? 1 : player.isSubtitlesOn && player.isSubtitlesOn() ? 3 : 2);
+  };
+  document.addEventListener('openflip-subtitles', words, true);
+  document.addEventListener('openflip-subtitles-turn', words, true);
 })();

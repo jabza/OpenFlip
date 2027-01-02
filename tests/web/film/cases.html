@@ -25,6 +25,10 @@ const pages = {
     '<div id=r>' + V('style="width:240px;height:135px"') + '<div style="inset:0;background:linear-gradient(rgba(0,0,0,.7),transparent 40%,transparent 60%,rgba(0,0,0,.7))"></div><i style="left:54px">&lt;&lt;</i><i style="left:104px">| |</i><i style="left:154px">&gt;&gt;</i>' +
     '<b style="left:6px;top:4px;color:#fff;text-shadow:0 0 2px #000,1px 1px 0 #000">A white name</b><b style="left:120px;top:4px;color:#000">A black one</b><div style="left:8px;bottom:8px;width:224px;height:3px;background:rgba(255,255,255,.4)"></div><div style="left:8px;bottom:8px;width:60px;height:3px;background:red"></div>' +
     '<div style="right:6px;bottom:18px;background:#000;color:#fff;padding:2px 6px">Menu</div></div>' + P,
+  // Subtitles: of the browser, and a player's own in a box around the film, which has a size of its own.
+  words: V('width=100%') + P + tall,
+  player: '<p>Above</p><div style="position:relative;width:240px;height:135px"><video id=v src=clip.mp4 playsinline style="position:absolute;width:240px;height:135px"></video>' +
+    '<b style="position:absolute;left:0;right:0;bottom:12%;text-align:center;color:#fff">A line of the player\'s own</b></div>' + P + tall,
   black: '<body style="background:#000;color:#fff">' + V('width=100%') + P + '<p>Night</p>',
 };
 document.write(pages[at]);
@@ -38,6 +42,11 @@ async function feed() {
   for (let i = 0; i < d.byteLength; i += 65536) { b.appendBuffer(d.slice(i, i + 65536)); await new Promise(r => b.addEventListener('updateend', r, { once: true })); }
   m.endOfStream();
   setInterval(() => { const s = performance.now(); while (performance.now() - s < 1500); q.textContent = 'Turn ' + ++turn + ' at ' + v.currentTime.toFixed(1) + ' s, ' + v.videoWidth + ' by ' + v.videoHeight; }, 1520);
+}
+if (at === 'words') for (const [lang, text] of [['fr', 'Bonjour'], ['en', 'Good morning']]) {
+  const t = v.addTextTrack('subtitles', lang, lang);
+  t.addCue(new VTTCue(0, 60, text));
+  t.mode = 'disabled';
 }
 if (at === 'shadow') h.attachShadow({mode: 'open'}).innerHTML = '<video width=100% src=clip.mp4 playsinline></video>';
 </script>

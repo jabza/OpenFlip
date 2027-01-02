@@ -13,7 +13,8 @@
 //                  that may know, or after a yes to question p
 //   j N            block ads on this page's site (1) or not (0), and reload it
 //   d WORD         back, forward, reload, stop, clear, window (leave full
-//                  screen), escape (close what is open in the page)
+//                  screen), escape (close what is open in the page), film (make
+//                  the page's film full screen), subtitles (on or off)
 //
 // * and # only reach a page that has something to zoom, such as a map.
 //
@@ -31,6 +32,8 @@
 //                  that wants to know where the phone is
 //   x CODE\nURL    the page can't be shown
 //   f N, m N       full screen, and sound playing
+//   v N            0 without a film on the page, 1 with one, 2 if its subtitles are
+//                  off and 3 if they are on
 //   j N            whether ads are blocked on the page's site. Not sent without a
 //                  table of them
 //   b N            1 while a map fills the page, for a tool with a bar

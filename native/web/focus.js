@@ -269,5 +269,10 @@
     // has the focus by then.
     const landed = () => tapped;
 
-    globalThis.openflip = { move, target, landed, drag, locate, filled: () => !inside && filled() };
+    // A film that fills the screen has the keys for itself: see film.js.
+    const film = step => globalThis.openflipFilm?.key(step);
+    globalThis.openflip = {
+        move: (dx, dy) => film(dx + dy) || move(dx, dy), target: () => film(0) || target(),
+        landed, drag, locate, filled: () => !inside && filled()
+    };
 })();

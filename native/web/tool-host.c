@@ -734,6 +734,14 @@ static void cleared(GObject *manager, GAsyncResult *result, gpointer data)
     webkit_website_data_manager_clear_finish(WEBKIT_WEBSITE_DATA_MANAGER(manager), result, NULL);
 }
 
+static void film_full(GObject *view, GAsyncResult *result, gpointer data)
+{
+    (void)data;
+    g_autoptr(JSCValue) value = webkit_web_view_call_async_javascript_function_finish(WEBKIT_WEB_VIEW(view), result, NULL);
+    // If the page doesn't let it, the page itself gets the whole screen.
+    if (!value || !jsc_value_is_boolean(value) || !jsc_value_to_boolean(value)) tell(g_strdup("f1"));
+}
+
 static bool perform(const char *word)
 {
     if (!strcmp(word, "back")) webkit_web_view_go_back(web);
@@ -742,6 +750,10 @@ static bool perform(const char *word)
     else if (!strcmp(word, "stop")) webkit_web_view_stop_loading(web);
     else if (!strcmp(word, "escape")) type("\x1b");
     else if (!strcmp(word, "window")) wpe_toplevel_unfullscreen(wpe_view_get_toplevel(surface()));
+    else if (!strcmp(word, "film"))
+        webkit_web_view_call_async_javascript_function(web, "return openflipFilm.full()", -1, NULL, WORLD, NULL, NULL, film_full, NULL);
+    else if (!strcmp(word, "subtitles"))
+        webkit_web_view_evaluate_javascript(web, "openflipFilm.subtitles()", -1, WORLD, NULL, NULL, NULL, NULL);
     else if (!strcmp(word, "clear")) {
         committed = painted = false;
         webkit_web_view_load_html(web, "", NULL);
@@ -1138,9 +1150,16 @@ static gboolean film_arrived(gint pipe, GIOCondition condition, gpointer unused)
     if (film_box.fit) film_next(film_sent + FRAME_US - now);
     else if (!hidden && now - film_asked > G_USEC_PER_SEC) {
         film_asked = now;
-        webkit_web_view_evaluate_javascript(web, "openflipFilm()", -1, WORLD, NULL, NULL, NULL, NULL);
+        webkit_web_view_evaluate_javascript(web, "openflipFilm.find()", -1, WORLD, NULL, NULL, NULL, NULL);
     }
     return G_SOURCE_CONTINUE;
+}
+
+// What the page's menu can do for the film: see link.h.
+static void film_tell(int words)
+{
+    static int told;
+    if (words != told) tell(g_strdup_printf("v%d", told = words));
 }
 
 static void film_want(void)
@@ -1153,7 +1172,10 @@ static void film_placed(WebKitUserContentManager *content, JSCValue *value, gpoi
     (void)content; (void)unused;
     g_autofree char *place = jsc_value_to_string(value);
     // An empty one ends the film, and the page is whole again.
+    int words = 0;
     if (!film_box_parse(place, webkit_web_view_get_zoom_level(web), &film_box)) film_box.fit = 0;
+    else if (sscanf(place, "%*s %*s %*s %*s %*s %d", &words) != 1 || words < 1 || words > 3) words = 1;
+    film_tell(words);
     film_want();
     // The page mostly draws itself anew when its film moves. Let it go first.
     film_next(FRAME_US);
@@ -1163,6 +1185,7 @@ static void film_end(void)
 {
     if (!film) return;
     film_box.fit = 0;
+    film_tell(0);
     atomic_store(&film->owner, 0);
     atomic_store(&film->count, 0);
     film_want();
@@ -1194,7 +1217,13 @@ static void film_follow(WebKitWebView *view)
     WebKitUserContentManager *content = webkit_web_view_get_user_content_manager(view);
     // WebKit on other machines only leaves the film out. It leaves a background out
     // with it, but not a shadow. See film_clear.
-    WebKitUserStyleSheet *sheet = webkit_user_style_sheet_new("video{box-shadow:inset 0 0 0 9999px #000!important}",
+    WebKitUserStyleSheet *sheet = webkit_user_style_sheet_new("video{box-shadow:inset 0 0 0 9999px #000!important}"
+        // And a film that film.js made full screen is as large as that, whatever the site's own size for it is.
+        "[openflip-full],[openflip-full] [data-keypad]{outline:0!important}"
+        "video[openflip-full]{position:fixed!important;inset:0!important;width:100%!important;height:100%!important;min-width:0!important;"
+        "min-height:0!important;max-width:none!important;max-height:none!important;margin:0!important;border:0!important;"
+        "padding:0!important;background:#000!important;transform:none!important;object-fit:contain!important}"
+        "video[openflip-full]::cue{font-size:7vmin!important}",
         WEBKIT_USER_CONTENT_INJECT_ALL_FRAMES, WEBKIT_USER_STYLE_LEVEL_USER, NULL, NULL);
     WebKitUserScript *script = webkit_user_script_new_for_world(web_film_script, WEBKIT_USER_CONTENT_INJECT_ALL_FRAMES,
         WEBKIT_USER_SCRIPT_INJECT_AT_DOCUMENT_START, WORLD, NULL, NULL);

@@ -2530,6 +2530,10 @@ msgstr "Cronómetro"
 msgid "Storage is full"
 msgstr "Memoria llena"
 
+#: web/app.c
+msgid "Subtitles"
+msgstr "Subtítulos"
+
 #: settings-ui.c
 msgid "Suggested"
 msgstr "Sugerida"
