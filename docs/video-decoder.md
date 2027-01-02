@@ -12,7 +12,7 @@ here is untested on the phone.
 | Clock | 133 MHz up to 720p30, 267 MHz above |
 | First codec to try | H.264. Qualcomm's brief for this chip names H.264 and VP8. |
 | Other codecs | The firmware reports its list when the driver starts. The driver can pass on H.264, VP8, MPEG-4, MPEG-2, H.263, HEVC, VC-1 and Xvid, if the firmware has them. |
-| Firmware | `venus.mdt` and its `venus.b00`, `venus.b01` ... from the phone itself. Signed by the maker, so a file from elsewhere won't start. Never commit it. |
+| Firmware | `venus.mbn`, 658,096 bytes, from the phone itself. KaiOS keeps it in its `system` partition under `/etc/firmware`. It isn't in the modem partition, where the other firmware is. OpenFlip overwrites `system`, so the installation has to save it first. Signed by the maker, so a file from elsewhere won't start. Never commit it. |
 | Cost while off | None: no memory, nothing loaded |
 | Cost while on | 6 MB of RAM kept for the firmware from boot, then buffers for each video |
 
@@ -33,36 +33,62 @@ context, so the camera's stays as the boot firmware left it.
 
 ## Trying it
 
-One RAM test decides whether this works. Use a phone with a charged battery
-and a way to read the kernel log. First copy `venus.*` from the phone's own
-firmware partition into `/lib/firmware`. Then switch on the three nodes in the
-board description of that one test image:
+One RAM test decides whether this works. It is an image of its own: the handset
+kernel, one small program ([`native/probe/decoder.c`](../native/probe/decoder.c))
+and clips with test patterns. It needs no system, no network and no `userdata`.
 
 ```sh
-dtb=$WORK/handset/openflip-beatles.dtb
-for node in /reserved-memory/venus /soc@0/iommu@1e20000 /soc@0/video-codec@1d00000; do
-    fdtput -t s "$dtb" "$node" status okay
-done
+python3 scripts/handset-kernel.py --work $WORK
+python3 scripts/decoder-image.py --work $WORK --out out/nokia-beatles/decoder
 ```
 
-Put `blacklist venus_core` in `/etc/modprobe.d` of that image, or the driver
-loads by itself and a hang would stop the boot. After the boot run
-`modprobe venus-core` and read `dmesg`. The decoder's own module follows by
-itself.
+With the phone in the loader, its cable in, its flip open and its battery charged:
 
-| What you see | What it means |
+```powershell
+py -B scripts/decoder-ram.py out\nokia-beatles\decoder          # checks the image
+py -B scripts/decoder-ram.py out\nokia-beatles\decoder --boot   # starts it and saves the report
+```
+
+It takes about half a minute. Colour bars play on the screen on the way, and the
+phone switches itself off. Nothing on the phone is changed: the test mounts
+`system` read-only, copies `venus.mbn` into memory and unmounts it.
+
+The decoder and its IOMMU are off when this kernel starts. The test switches
+them on one after the other ([`node-on.c`](../native/probe/node-on.c)) once the
+computer reads along, and it waits until each line has arrived before it goes on.
+So the last line names the step that hung. The power chip's watchdog restarts a
+hanging phone after 30 seconds.
+
+Then it decodes each clip and compares every picture with the checksum from
+ffmpeg's decoder. H.264 has one right result for each picture, so one different
+bit counts as wrong.
+
+| Line | What it means |
 |---|---|
-| `/dev/video*` with the name `qcom-venus-decoder`, and no error from `venus` | Pass. The firmware runs. `v4l2-ctl --list-formats-out` shows its codecs. |
-| `failed to get iommu secure pgtable size` or `secure init failed` | TrustZone wants something else for this IOMMU. Stop here. |
-| `initializing firmware venus.mdt`, or the probe fails with error -22 right after loading | TrustZone refused the firmware. The file isn't this phone's, or is incomplete. |
-| `failed to reset venus core` or a timeout after the firmware has loaded | The core doesn't get a clock or can't reach memory. Add `GCC_VENUS_TBU_CLK` (70) to the IOMMU as a third clock, `tbu`, and try once more. |
-| `status stuck at 'off'` | The core's power switch: patch `0324` isn't enough. |
-| The phone hangs or restarts | Something was touched without its clock. Keep the nodes off and send the last lines of the log. |
+| `pass` | Firmware, memory, every picture, sleep, a change of size and a jump all work |
+| `fail file` | No `venus.mbn`. The phone's `system` isn't that of KaiOS any more |
+| silence after `step iommu`, or `secure init failed` | TrustZone wants something else for this IOMMU. Stop here. |
+| `initializing firmware` or `fail decoder its driver gave up`, error -22 | TrustZone refused the firmware |
+| `failed to reset venus core`, or a timeout after the firmware has loaded | The core doesn't get a clock or can't reach memory. Add `GCC_VENUS_TBU_CLK` (70) to the IOMMU as a third clock, `tbu`, and try once more. |
+| `status stuck at 'off'` | The core's power switch: patch `0324` isn't enough |
+| silence after `step decoder` | Something was touched without its clock. Keep the nodes off. |
+| `bad ... wrong=` | It decodes, but not correctly. `first` is the number of the first wrong picture. |
+| `other_size` | The pictures are right, but the driver reports a wrong size |
+| `bad sleep` | The core stays awake after a film and would empty the battery |
 
-After a pass, decode one short local 240p H.264 clip and compare a few frames
-with the software decoder's. Then close it and check that
-`/sys/devices/platform/soc@0/1d00000.video-codec/power/runtime_status` says
-`suspended`. Only then set the three nodes to `okay` in the overlay.
+`processor` is the load of both cores together, so 200% is all of it. `fast`
+runs without comparing. Its `fps` is the decoder's own speed.
 
-The decoder's node belongs to the group `video`. `tests/handset-video.py OUT`
-checks the three nodes against the driver and needs no phone.
+After a pass, set the three nodes to `okay` in the overlay, let `radio.sh` link
+the saved file and put `video4linux2` among the browser's plugins. The decoder's
+device belongs to the group `video`.
+
+## Tests without a phone
+
+- `tests/handset-video.py OUT` checks the three nodes against the driver.
+- `tests/decoder-guest.py OUT` runs the whole test in QEMU. Linux's own test
+  decoder, vicodec, stands in for Venus. It shows that the program handles a
+  stateful decoder correctly: sizes, cropped edges, a change of size, a jump, the
+  end, and that one wrong bit is found. It loads the Venus modules too. It can't
+  show Venus itself, its firmware, TrustZone or the IOMMU.
+- `tests/test_decoder_ram.py` checks the program on the computer.

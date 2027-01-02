@@ -1,0 +1,554 @@
+/* /init of the decoder's RAM test. Starts the Venus video decoder step by step,
+ * compares its pictures with a software decoder's and reports over USB. Then it
+ * switches the phone off. See docs/video-decoder.md.
+ *
+ * It reads one file from the phone's storage, mounted read-only, and writes
+ * nothing there. In QEMU Linux's own test decoder stands in for Venus. */
+#define _GNU_SOURCE
+#include "../boot/slot-root.h"
+#include "../power.h"
+#include "v4l2-decode.h"
+#include <dirent.h>
+#include <errno.h>
+#include <fcntl.h>
+#include <linux/fb.h>
+#include <linux/fs.h>
+#include <linux/watchdog.h>
+#include <poll.h>
+#include <signal.h>
+#include <stdarg.h>
+#include <stdio.h>
+#include <stdlib.h>
+#include <string.h>
+#include <sys/ioctl.h>
+#include <sys/mman.h>
+#include <sys/mount.h>
+#include <sys/reboot.h>
+#include <sys/resource.h>
+#include <sys/stat.h>
+#include <sys/syscall.h>
+#include <sys/sysmacros.h>
+#include <sys/wait.h>
+#include <time.h>
+#include <unistd.h>
+
+#define TAG "OPENFLIP_DECODER "
+#define RELEASE "6.18.71-openflip"
+enum { SYSTEM_SECTORS = 1638400, FIRMWARE_LIMIT = 4 << 20 };
+enum { STUCK_S = 20, TOTAL_S = 110, LISTEN_S = 120 };
+
+static const struct board {
+    const char *compatible, *nodes[2], *bound, *device, *decoder;
+} boards[] = {
+    {
+        "nokia,beatles",
+        {"/soc@0/iommu@1e20000", "/soc@0/video-codec@1d00000"},
+        "/sys/bus/platform/drivers/qcom-iommu/1e20000.iommu",
+        "/sys/bus/platform/devices/1d00000.video-codec", "qcom-venus-decoder",
+    }, {
+        "linux,dummy-virt",
+        {"/openflip-first", "/openflip-second"},
+        "/sys/bus/platform/devices/openflip-first",
+        "/sys/bus/platform/devices/openflip-second", "stateful-decoder",
+    },
+};
+static const struct board *board;
+
+static long seconds(void)
+{
+    struct timespec now = {0};
+    clock_gettime(CLOCK_MONOTONIC, &now);
+    return now.tv_sec;
+}
+
+static ssize_t slurp(const char *path, char *out, size_t size)
+{
+    int fd = open(path, O_RDONLY | O_CLOEXEC);
+    if (fd < 0) return -1;
+    ssize_t n = read(fd, out, size - 1);
+    close(fd);
+    if (n >= 0) out[n] = 0;
+    return n;
+}
+
+static bool put(const char *path, const char *text)
+{
+    int fd = open(path, O_WRONLY | O_CLOEXEC);
+    if (fd < 0) return false;
+    ssize_t n = write(fd, text, strlen(text));
+    int error = n < 0 ? errno : EIO;
+    close(fd);
+    errno = error;
+    return n == (ssize_t)strlen(text);
+}
+
+/* ---- the work, in a process of its own ---- */
+
+static int out = -1, answer = -1;
+
+/* Waits until the line has left the phone, because the next step may hang it. */
+__attribute__((format(printf, 1, 2))) static void say(const char *format, ...)
+{
+    char line[512];
+    va_list list;
+    va_start(list, format);
+    int n = vsnprintf(line, sizeof line - 1, format, list);
+    va_end(list);
+    if (n > (int)sizeof line - 2) n = sizeof line - 2;
+    line[n++] = '\n';
+    if (write(out, line, n) != n || read(answer, line, 1) != 1) _exit(3);
+}
+
+static void alive(void)
+{
+    static long last;
+    if (seconds() == last) return;
+    last = seconds();
+    if (write(out, "\n", 1) != 1) _exit(3);
+}
+
+static _Noreturn void stop(const char *step, const char *why)
+{
+    say("fail %s %s", step, why);
+    _exit(1);
+}
+
+/* The maker's signed file. Only the phone has it. */
+static void copy_firmware(void)
+{
+    char number[16];
+    int rc;
+    for (int i = 0; (rc = slot_partition("system", SYSTEM_START, SYSTEM_SECTORS, number)) && i < 50; ++i)
+        usleep(100000);
+    if (rc) stop("file", "no system partition of this phone");
+    unsigned major_number, minor_number;
+    if (sscanf(number, "%u:%u", &major_number, &minor_number) != 2 ||
+        mknod("/system-device", S_IFBLK | 0400, makedev(major_number, minor_number))) stop("file", "device");
+    int disk = open("/system-device", O_RDONLY | O_CLOEXEC), on = 1;
+    if (disk < 0 || ioctl(disk, BLKROSET, &on)) stop("file", "write protection");
+    mkdir("/system", 0700);
+    /* noload: nothing from the journal is written back */
+    if (mount("/system-device", "/system", "ext4", MS_RDONLY | MS_NOSUID | MS_NODEV | MS_NOEXEC, "noload"))
+        stop("file", "the system partition holds no KaiOS");
+    int in = open("/system/etc/firmware/venus.mbn", O_RDONLY | O_CLOEXEC | O_NOFOLLOW);
+    struct stat st;
+    if (in < 0 || fstat(in, &st) || !S_ISREG(st.st_mode)) stop("file", "no venus.mbn");
+    if (st.st_size < 4096 || st.st_size > FIRMWARE_LIMIT) stop("file", "size");
+    char *data = malloc(st.st_size);
+    mkdir("/lib", 0755);
+    mkdir("/lib/firmware", 0755);
+    int copy = open("/lib/firmware/venus.mbn", O_WRONLY | O_CREAT | O_EXCL | O_CLOEXEC, 0600);
+    if (!data || copy < 0 || read(in, data, st.st_size) != st.st_size ||
+        write(copy, data, st.st_size) != st.st_size) stop("file", "copy");
+    if (memcmp(data, "\177ELF", 4)) stop("file", "not a firmware");
+    free(data);
+    close(copy);
+    close(in);
+    umount("/system");
+    ioctl(disk, BLKROSET, &(int){0});
+    close(disk);
+    say("ok file %lld bytes", (long long)st.st_size);
+}
+
+static void load(const char *name, const char *options)
+{
+    char path[64];
+    snprintf(path, sizeof path, "/modules/%s.ko", name);
+    int fd = open(path, O_RDONLY | O_CLOEXEC);
+    if (fd < 0) stop("module", name);
+    say("step module %s", name);
+    if (syscall(SYS_finit_module, fd, options, 0)) stop("module", strerror(errno));
+    close(fd);
+}
+
+/* One line for each: its name, a space and its options. */
+static void load_all(void)
+{
+    char text[1024], *save;
+    if (slurp("/modules/order", text, sizeof text) <= 0) stop("module", "no list");
+    for (char *line = strtok_r(text, "\n", &save); line; line = strtok_r(NULL, "\n", &save)) {
+        char *options = strchr(line, ' ');
+        if (options) *options++ = 0;
+        load(line, options ? options : "");
+    }
+}
+
+static bool wait_for(const char *path, int tenths)
+{
+    for (int i = 0; access(path, F_OK); ++i) {
+        if (i >= tenths) return false;
+        alive();
+        usleep(100000);
+    }
+    return true;
+}
+
+static int start_decoder(void)
+{
+    char node[32], path[160], text[128];
+    if (!put("/sys/module/node_on/parameters/path", board->nodes[0])) stop("iommu", strerror(errno));
+    if (!wait_for(board->bound, 30)) stop("iommu", "no driver took it");
+    say("ok iommu");
+    load_all();
+    say("step decoder");
+    if (!put("/sys/module/node_on/parameters/path", board->nodes[1])) stop("decoder", strerror(errno));
+    int fd = -1;
+    for (int i = 0; fd < 0 && i < 100; ++i, usleep(100000)) {
+        alive();
+        fd = decoder_open(board->decoder, node);
+    }
+    if (fd < 0) {
+        /* A device that waits for another one says nothing in the log. */
+        snprintf(path, sizeof path, "%s/waiting_for_supplier", board->device);
+        bool waits = slurp(path, text, sizeof text) > 0 && *text == '1';
+        snprintf(path, sizeof path, "%s/driver", board->device);
+        stop("decoder", waits ? "waits for another device" : access(path, F_OK) ? "its driver gave up" :
+             "no video device");
+    }
+    say("ok decoder %s", node);
+    decoder_formats(fd, true, text, sizeof text);
+    say("codecs %s", text);
+    decoder_formats(fd, false, text, sizeof text);
+    say("pictures %s", text);
+    return fd;
+}
+
+struct load { unsigned long long busy, all; };
+static struct load load_now(void)
+{
+    char text[256];
+    unsigned long long v[8] = {0};
+    struct load now = {0};
+    if (slurp("/proc/stat", text, sizeof text) <= 0) return now;
+    sscanf(text, "cpu %llu %llu %llu %llu %llu %llu %llu %llu", v, v+1, v+2, v+3, v+4, v+5, v+6, v+7);
+    for (int i = 0; i < 8; ++i) now.all += v[i];
+    now.busy = now.all - v[3] - v[4];
+    return now;
+}
+
+static unsigned failures;
+
+static void run_clip(int fd, const char *name, const char *mode, const struct decode_options *options)
+{
+    char path[64];
+    struct stat st;
+    snprintf(path, sizeof path, "/clips/%s", name);
+    int file = open(path, O_RDONLY | O_CLOEXEC);
+    if (file < 0 || fstat(file, &st)) stop("clip", name);
+    const struct clip_head *clip = mmap(NULL, st.st_size, PROT_READ, MAP_PRIVATE | MAP_POPULATE, file, 0);
+    close(file);
+    if (clip == MAP_FAILED) stop("clip", name);
+    if (!decoder_has(fd, clip->codec)) say("skip %s %s: not among its codecs", name, mode);
+    else {
+        say("step %s %s", name, mode);
+        struct load before = load_now();
+        struct decode_result r = decode_clip(fd, clip, st.st_size, options);
+        struct load after = load_now();
+        unsigned busy = after.all > before.all ? 200 * (after.busy - before.busy) / (after.all - before.all) : 0;
+        bool whole = !r.failed[0] && !r.wrong && r.pictures >= clip->units;
+        if (!whole) ++failures;
+        /* processor: 200 means both cores */
+        say("%s %s %s pictures=%u/%u wrong=%u first=%u ms=%u fps=%u start_ms=%u processor=%u%% "
+            "buffers=%u %ux%u stride=%u changes=%u other_size=%u%s%s",
+            whole ? "ok" : "bad", name, mode, r.pictures, clip->units, r.wrong, r.first_wrong, r.total_ms,
+            r.total_ms ? r.pictures * 1000 / r.total_ms : 0, r.first_ms, busy, r.buffers, r.coded_width,
+            r.coded_height, r.stride, r.changes, r.other_size, r.failed[0] ? " error=" : "", r.failed);
+    }
+    munmap((void *)clip, st.st_size);
+}
+
+/* ---- the clip on the screen, at its own speed ---- */
+
+struct screen {
+    int fd;
+    unsigned width, height, bytes, line, late, shown;
+    int64_t start;
+    unsigned fps;
+    uint8_t row[240 * 4];
+};
+
+static int64_t now_us(void)
+{
+    struct timespec now;
+    clock_gettime(CLOCK_MONOTONIC, &now);
+    return now.tv_sec * 1000000LL + now.tv_nsec / 1000;
+}
+
+static unsigned limit(int value)
+{
+    return value < 0 ? 0 : value > 255 ? 255 : value;
+}
+
+static void draw(void *context, const struct picture *p)
+{
+    struct screen *s = context;
+    if (!s->start) s->start = now_us();
+    int64_t due = s->start + p->number * 1000000LL / s->fps, now = now_us();
+    if (now > due + 1000000 / s->fps) {
+        ++s->late;
+        return;
+    }
+    if (now < due) usleep(due - now);
+    unsigned height = s->width * p->height / p->width, top = (s->height - height) / 2;
+    /* BT.601, limited range */
+    for (unsigned y = 0; y < height; ++y) {
+        unsigned from = y * p->height / height;
+        const uint8_t *luma = p->luma + from * p->stride, *chroma = p->chroma + from / 2 * p->stride;
+        for (unsigned x = 0; x < s->width; ++x) {
+            unsigned at = x * p->width / s->width;
+            int c = 298 * (luma[at] - 16) + 128, u = chroma[at & ~1U] - 128, v = chroma[at | 1] - 128;
+            unsigned r = limit((c + 409 * v) >> 8), g = limit((c - 100 * u - 208 * v) >> 8), b = limit((c + 516 * u) >> 8);
+            if (s->bytes == 2) {
+                uint16_t pixel = (r >> 3) << 11 | (g >> 2) << 5 | b >> 3;
+                memcpy(s->row + x * 2, &pixel, 2);
+            } else {
+                uint32_t pixel = r << 16 | g << 8 | b;
+                memcpy(s->row + x * 4, &pixel, 4);
+            }
+        }
+        if (pwrite(s->fd, s->row, s->width * s->bytes, (off_t)(top + y) * s->line) < 0) return;
+    }
+    ++s->shown;
+}
+
+static void play(int fd, const char *name)
+{
+    struct screen s = {.fd = open("/dev/fb0", O_RDWR | O_CLOEXEC), .fps = 30};
+    struct fb_var_screeninfo v;
+    struct fb_fix_screeninfo f;
+    if (s.fd < 0 || ioctl(s.fd, FBIOGET_VSCREENINFO, &v) || ioctl(s.fd, FBIOGET_FSCREENINFO, &f) ||
+        v.xres != 240 || v.yres != 320 || (v.bits_per_pixel != 16 && v.bits_per_pixel != 32)) {
+        say("skip screen");
+        if (s.fd >= 0) close(s.fd);
+        return;
+    }
+    s.width = v.xres;
+    s.height = v.yres;
+    s.bytes = v.bits_per_pixel / 8;
+    s.line = f.line_length;
+    ioctl(s.fd, FBIOBLANK, FB_BLANK_UNBLANK);
+    run_clip(fd, name, "screen", &(struct decode_options){.show = draw, .context = &s, .alive = alive});
+    say("screen shown=%u late=%u", s.shown, s.late);
+    close(s.fd);
+}
+
+static _Noreturn void work(void)
+{
+    char text[32], path[160];
+    struct power_snapshot power = power_read();
+    if (power.voltage_uv == POWER_UNKNOWN) say("battery unknown");
+    else {
+        say("battery %d mV", power.voltage_uv / 1000);
+        if (power.voltage_uv < BATTERY_MIN_UV || power_above_design(&power)) stop("battery", "outside its range");
+    }
+    copy_firmware();
+    load("node_on", "");
+    say("step iommu");
+    int fd = start_decoder();
+    const struct decode_options check = {.verify = true, .alive = alive}, fast = {.alive = alive},
+                                jump = {.verify = true, .restart_at = 20, .alive = alive};
+    run_clip(fd, "240p", "check", &check);
+    if (failures) stop("240p", "the first clip is wrong");    /* the rest wouldn't say more */
+    run_clip(fd, "240p", "fast", &fast);
+
+    /* Most failures of such a core are in the sleep between two films. */
+    close(fd);
+    snprintf(path, sizeof path, "%s/power/runtime_status", board->device);
+    text[0] = 0;
+    for (int i = 0; i < 60 && strncmp(text, "suspended", 9) && strncmp(text, "unsupported", 11); ++i, usleep(100000)) {
+        alive();
+        slurp(path, text, sizeof text);
+    }
+    text[strcspn(text, "\n")] = 0;
+    say("%s sleep %s", strcmp(text, "active") ? "ok" : "bad", text);
+    if ((fd = decoder_open(board->decoder, path)) < 0) stop("sleep", strerror(errno));
+    run_clip(fd, "240p", "again", &check);
+
+    play(fd, "240p-long");
+    run_clip(fd, "360p", "check", &check);
+    run_clip(fd, "360p", "fast", &fast);
+    run_clip(fd, "720p", "check", &check);
+    run_clip(fd, "720p", "fast", &fast);
+    run_clip(fd, "vp8", "check", &check);
+    run_clip(fd, "change", "check", &check);
+    run_clip(fd, "240p", "jump", &jump);
+    close(fd);
+    say("%s", failures ? "fail some clips" : "pass");
+    _exit(failures ? 1 : 0);
+}
+
+/* ---- PID 1: the log, the watchdog and the end ---- */
+
+static int port = -1;
+static char record[24576];
+static size_t recorded;
+
+/* The gadget's queue only empties while a program on the computer reads. */
+static bool sent(int tenths)
+{
+    for (int i = 0; i < tenths * 10; ++i) {
+        int queued = 0;
+        if (ioctl(port, TIOCOUTQ, &queued) || !queued) return true;
+        usleep(10000);
+    }
+    return false;
+}
+
+static void transmit(const char *line)
+{
+    for (int i = 0; *line && i < 50; ++i) {
+        ssize_t n = write(port, line, strlen(line));
+        if (n > 0) line += n;
+        else if (errno == EAGAIN) usleep(20000);
+        else return;
+    }
+}
+
+static void line_out(const char *kind, const char *text)
+{
+    char line[640];
+    int n = snprintf(line, sizeof line, TAG "%ld %s%s\r\n", seconds(), kind, text);
+    if (n >= (int)sizeof line) n = sizeof line - 1;
+    if (recorded + n < sizeof record) {
+        memcpy(record + recorded, line, n + 1);
+        recorded += n;
+    }
+    transmit(line);
+}
+
+/* Everything the kernel says from here on. Nothing of it names this phone. */
+static void kernel_lines(int kmsg)
+{
+    char text[1024];
+    ssize_t n;
+    static unsigned count;
+    while ((n = read(kmsg, text, sizeof text - 1)) > 0 || (n < 0 && errno == EPIPE)) {
+        if (n < 0) continue;
+        text[n] = 0;
+        char *message = strchr(text, ';');
+        /* ext4 names the file system, which is different on every phone */
+        if (!message || strstr(message, "EXT4-fs") || ++count > 300) continue;
+        message[1 + strcspn(message + 1, "\n")] = 0;
+        line_out("kernel ", message + 1);
+    }
+}
+
+static void say_where(pid_t child)
+{
+    char path[48], text[1024];
+    snprintf(path, sizeof path, "/proc/%d/stack", child);
+    if (slurp(path, text, sizeof text) <= 0) return;
+    char *save;
+    for (char *line = strtok_r(text, "\n", &save); line; line = strtok_r(NULL, "\n", &save)) line_out("stack ", line);
+}
+
+static _Noreturn void finish(void)
+{
+    sync();
+    reboot(RB_POWER_OFF);
+    for (;;) pause();
+}
+
+static int open_port(void)
+{
+    if (!strcmp(board->compatible, "linux,dummy-virt")) return open("/dev/console", O_RDWR | O_NONBLOCK | O_NOCTTY | O_CLOEXEC);
+    for (int i = 0; i < 100; ++i, usleep(100000)) {
+        DIR *dir = opendir("/sys/class/udc");
+        struct dirent *item;
+        bool found = false;
+        while (dir && (item = readdir(dir))) found |= item->d_name[0] != '.';
+        if (dir) closedir(dir);
+        if (found) break;
+    }
+    pid_t child = fork();
+    if (!child) {
+        execl("/bin/openflip-serial", "openflip-serial", (char *)NULL);
+        _exit(127);
+    }
+    int status, fd = -1;
+    if (child < 0 || waitpid(child, &status, 0) != child || status) return -1;
+    for (int i = 0; fd < 0 && i < 50; ++i, usleep(100000))
+        fd = open("/dev/ttyGS0", O_RDWR | O_NONBLOCK | O_NOCTTY | O_CLOEXEC);
+    return fd;
+}
+
+int main(void)
+{
+    const unsigned long quiet = MS_NOSUID | MS_NODEV | MS_NOEXEC;
+    char text[1024] = "";
+    if (getpid() != 1) return 2;
+    if ((mount("devtmpfs", "/dev", "devtmpfs", MS_NOSUID, "mode=755") && errno != EBUSY) ||
+        mount("proc", "/proc", "proc", quiet, NULL) || mount("sysfs", "/sys", "sysfs", quiet, NULL)) finish();
+    if (slurp("/proc/device-tree/compatible", text, sizeof text) <= 0) finish();
+    for (size_t i = 0; i < sizeof boards / sizeof *boards; ++i)
+        if (!strcmp(text, boards[i].compatible)) board = &boards[i];
+    if (!board || slurp("/proc/sys/kernel/osrelease", text, sizeof text) <= 0 || strcmp(text, RELEASE "\n")) finish();
+
+    /* A phone that hangs restarts into its loader after this many seconds. */
+    int watchdog = open("/dev/watchdog0", O_WRONLY | O_CLOEXEC);
+    if (watchdog >= 0) ioctl(watchdog, WDIOC_SETTIMEOUT, &(int){30});
+    if ((port = open_port()) < 0) finish();
+
+    /* The first lines wait for the program on the computer. */
+    line_out("", watchdog < 0 ? "hello 1, no watchdog" : "hello 1");
+    for (long end = seconds() + LISTEN_S; !sent(10) && seconds() < end;)
+        if (watchdog >= 0 && write(watchdog, "", 1) < 0) { /* it restarts then */ }
+
+    int kmsg = open("/dev/kmsg", O_RDONLY | O_NONBLOCK | O_CLOEXEC), lines[2], answers[2];
+    if (kmsg >= 0) lseek(kmsg, 0, SEEK_END);
+    if (pipe2(lines, O_CLOEXEC) || pipe2(answers, O_CLOEXEC)) finish();
+    pid_t child = fork();
+    if (child < 0) finish();
+    if (!child) {
+        out = lines[1];
+        answer = answers[0];
+        work();
+    }
+    close(lines[1]);
+    close(answers[0]);
+    char line[512];
+    size_t used = 0;
+    long start = seconds(), heard = start;
+    for (bool open_ended = true; open_ended;) {
+        struct pollfd p[2] = {{.fd = lines[0], .events = POLLIN}, {.fd = kmsg, .events = POLLIN}};
+        if (watchdog >= 0 && write(watchdog, "", 1) < 0) { /* as above */ }
+        poll(p, kmsg >= 0 ? 2 : 1, 500);
+        if (kmsg >= 0) kernel_lines(kmsg);
+        if (p[0].revents) {
+            ssize_t n = read(lines[0], text, sizeof text);
+            if (n <= 0) open_ended = false;
+            else heard = seconds();
+            for (ssize_t i = 0; i < n; ++i) {
+                if (text[i] != '\n') {
+                    if (used < sizeof line - 1) line[used++] = text[i];
+                    continue;
+                }
+                line[used] = 0;
+                if (!used) continue;
+                used = 0;
+                if (kmsg >= 0) kernel_lines(kmsg);
+                line_out("", line);
+                sent(10);
+                if (write(answers[1], "", 1) != 1) open_ended = false;
+            }
+        }
+        if (open_ended && (seconds() - heard > STUCK_S || seconds() - start > TOTAL_S)) {
+            line_out("", seconds() - heard > STUCK_S ? "fail stuck" : "fail out of time");
+            say_where(child);
+            kill(child, SIGKILL);
+            break;
+        }
+    }
+    int status;
+    if (waitpid(child, &status, WNOHANG) == child && WIFSIGNALED(status)) line_out("", "fail the test itself crashed");
+    usleep(300000);
+    if (kmsg >= 0) kernel_lines(kmsg);
+    line_out("", "end");
+    /* Once more in one piece, for a reader that came late. */
+    sent(50);
+    transmit(record);
+    transmit(TAG "off\r\n");
+    sent(50);
+    usleep(300000);
+    finish();
+}
