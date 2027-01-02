@@ -319,9 +319,10 @@ impl Work {
     fn run(&mut self, from: i64, asked: Receiver<Ask>, tell: &dyn Fn(Tell)) -> Tell {
         let mut paused = false;
         let mut told: Option<(i64, Instant)> = None;
+        let mut goes = None; // An arrow that is held asks often, and only the last moment counts.
         if from > 0 { self.jump(from); }
         loop {
-            let wait = if paused && !self.fresh { Duration::from_secs(3600) } else if self.sight.is_some() && !self.film_over { Duration::from_millis(6) } else { Duration::from_millis(40) };
+            let wait = if goes.is_some() { Duration::ZERO } else if paused && !self.fresh { Duration::from_secs(3600) } else if self.sight.is_some() && !self.film_over { Duration::from_millis(6) } else { Duration::from_millis(40) };
             match asked.recv_timeout(wait) {
                 Ok(Ask::Stop) | Err(RecvTimeoutError::Disconnected) => { self.out.stop(); return Tell::Over; }
                 Ok(Ask::Pause(p)) => if p != paused {
@@ -331,9 +332,9 @@ impl Work {
                     if p { self.out.stop(); self.resume_at(now); }
                     told = None;
                 },
-                Ok(Ask::From(to)) => { self.jump(to); told = None; }
+                Ok(Ask::From(to)) => { goes = Some(to); continue; }
                 Ok(Ask::View(v)) => { if let Some(v) = v { self.view = Some(v); self.fresh = paused; if paused { let now = self.now(); self.jump(now); } } }
-                Err(RecvTimeoutError::Timeout) => {}
+                Err(RecvTimeoutError::Timeout) => if let Some(to) = goes.take() { self.jump(to); told = None; },
             }
             self.read();
             if !paused { self.hear(); }

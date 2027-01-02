@@ -2,6 +2,7 @@
 // and the chats of Signal and Telegram look and work the same, as far as each can do it.
 // What they are comes from talk/talk.h.
 #include "app.h"
+#include "arrows.h"
 #include "calls.h"
 #include "contacts.h"
 #include "hardware.h"
@@ -527,8 +528,9 @@ static void close_view(void)
 }
 
 // A film. Turned, it fills the screen and has no room for what the keys do.
-static enum app_action film_key(enum handset_key k)
+static enum app_action film_key(enum handset_key k, int64_t now)
 {
+    static struct arrows arrows;
     struct talk_audio a;
     talk_audio(&a);
     if (k == HS_OK) {
@@ -536,8 +538,11 @@ static enum app_action film_key(enum handset_key k)
         return APP_DRAW;
     }
     if (about.type == TALK_GIF && k == HS_LEFT) k = HS_BACK;
-    if ((k == HS_LEFT || k == HS_RIGHT) && a.message) talk_play_from(a.ms + (k == HS_LEFT ? -JUMP_MS : JUMP_MS));
-    else if ((k == HS_RIGHT_SOFT && is_wide()) || (k == HS_BACK && view.turned)) {
+    if ((k == HS_LEFT || k == HS_RIGHT) && a.message) {
+        int64_t to = arrows_to(&arrows, k, JUMP_MS, a.ms, a.length, now);
+        if (to < 0) return APP_IGNORED;
+        talk_play_from((int)to);
+    } else if ((k == HS_RIGHT_SOFT && is_wide()) || (k == HS_BACK && view.turned)) {
         view.turned = !view.turned;
         view.height = view.turned ? UI_H : UI_BOTTOM - UI_TOP - caption_height();
     } else if (k == HS_BACK) close_view();
@@ -548,8 +553,7 @@ static enum app_action film_key(enum handset_key k)
 
 static enum app_action view_key(enum handset_key k, int64_t now)
 {
-    (void)now;
-    if (film()) return film_key(k);
+    if (film()) return film_key(k, now);
     int *move = k == HS_LEFT || k == HS_RIGHT ? &view.x : &view.y;
     if (k == HS_BACK || (view.zoom == 1 && k == HS_LEFT)) close_view();
     else if (k == HS_OK) {

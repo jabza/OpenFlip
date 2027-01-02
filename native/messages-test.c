@@ -9,6 +9,7 @@
 #include "platform.h"
 #include "settings.h"
 #include "talk/fake.h"
+#include "tools/arrows.h"
 #include "tools/messages.h"
 #include "web/app.h"
 #include <lvgl.h>
@@ -710,6 +711,13 @@ static void kinds(struct phone *s)
     keys(s, "r");
     talk_audio(&a);
     CHECK(a.ms > ms + 5000);
+    // Held, it goes on, and waits before the end.
+    hold_ms(s, HS_RIGHT, 12000, now);
+    talk_audio(&a);
+    CHECK(messages_film() && a.ms >= a.length - ARROWS_END_MS && a.ms < a.length);
+    hold_ms(s, HS_LEFT, 12000, now);
+    talk_audio(&a);
+    CHECK(messages_film() && a.ms < 3000);
     keys(s, ">");
     frame(s, "chats-film-turned", now);
     keys(s, "o");

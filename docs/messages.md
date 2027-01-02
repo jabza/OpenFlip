@@ -26,7 +26,7 @@ Texts work at once. The first start offers the other two, and Settings in the li
 | --- | --- | --- | --- |
 | Centre | Open | What the chosen message is for: reply, view, play, load, vote, open, call back | Closer, up to 4 times, then whole again. A film stops and goes on |
 | Up, Down | Choose | Go through the messages. Below the last is the field to write in | Closer up, they move it |
-| Left, Right | Back, and open | Left goes back | Closer up, they move it. In a film, 10 seconds |
+| Left, Right | Back, and open | Left goes back | Closer up, they move it. In a film, 10 seconds. Held, through it faster and faster |
 | Left softkey | | A reaction, or a voice message from the field | |
 | Right softkey | Write to somebody new, or start a group | Options of the message, or of the chat from the field | Save, or turn a film |
 | Digits | Find a name or a number | Begin to write | |
