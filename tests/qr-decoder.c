@@ -371,20 +371,19 @@ static void parallel(void)
     for (unsigned i = 0; i < GREY_BYTES / 2; ++i) memset(rear + (i * 7919u % GREY_BYTES) * 3, 20, 3); // hard to read
     struct qr_camera *c = rear_open();
     struct qr_result out;
-    unsigned views = 0, reads = 0;
     const uint16_t *last = NULL;
-    for (int i = 0; i < 40; ++i) {
+    int64_t from = now_ms();
+    for (int i = 0, busy = 0; busy < 3; ++i) { // So many in a row during one look
         assert(!i || news(c, 5000)); // The first step asks for the first picture
-        assert(!qr_camera_step(c, 0, &out));
+        assert(!qr_camera_step(c, 0, &out) && now_ms() - from < 20000);
         unsigned w, h;
         const uint16_t *now = qr_camera_view(c, &w, &h);
-        views += now != last;
+        assert(!i || now != last); // Each time it's another one
         last = now;
         pthread_mutex_lock(&c->worker->lock);
-        reads += c->worker->state == READER_IDLE;
+        busy = c->worker->state == READER_GIVEN ? busy + 1 : 0;
         pthread_mutex_unlock(&c->worker->lock);
     }
-    assert(views >= 30 && reads < views);
     qr_camera_close(c);
     assert(!running && !mapped && qr_camera_fd(NULL) == -1);
 }

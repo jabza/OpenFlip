@@ -692,7 +692,7 @@ static void draw_camera(const struct phone *s)
         bool wifi = code.kind == WIFI_CODE;
         int skip = !wifi && !strncmp(code.text, "https://", 8) ? 8 : 0; // More of the address fits
         draw_line(UI_BOTTOM, wifi ? UI_ICON_WIFI : UI_ICON_QR,
-                  *code.text ? code.text + skip : wifi ? T("Wi-Fi") : T("Unsupported QR code"));
+                  *code.text ? code.text + skip : wifi ? T("Wi-Fi") : T("Unsupported code"));
         lowest = CALLING_H;
         if (code.kind != OTHER_CODE) opens = wifi && *code.text ? N_("Join") : N_("Show");
     }

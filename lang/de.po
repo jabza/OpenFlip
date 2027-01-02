@@ -4164,8 +4164,8 @@ msgid "UNPLUG USB"
 msgstr "USB TRENNEN"
 
 #: os.c
-msgid "Unsupported QR code"
-msgstr "QR-Code nicht unterstützt"
+msgid "Unsupported code"
+msgstr "Unbekannter Code"
 
 #: tools/calendar.c
 msgid "Until %s"
