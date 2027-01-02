@@ -39,6 +39,7 @@ static bool ask_this(int line, struct media_ask *q, int beside, struct media_ans
 {
     static uint32_t number;
     q->number = ++number;
+    q->zoom = 1;
     union { struct cmsghdr head; char room[CMSG_SPACE(sizeof(int))]; } extra = {0};
     struct iovec from = { q, sizeof *q };
     struct msghdr packet = { .msg_iov = &from, .msg_iovlen = 1 };
@@ -57,7 +58,7 @@ static bool ask_this(int line, struct media_ask *q, int beside, struct media_ans
 
 static bool ask(int line, enum media_what what, int beside, enum media_hint hint, struct media_answer *a)
 {
-    struct media_ask q = { .what = what, .hint = (uint8_t)hint, .zoom = 1, .w = 240, .h = 320 };
+    struct media_ask q = { .what = what, .hint = (uint8_t)hint, .w = 240, .h = 320 };
     return ask_this(line, &q, beside, a);
 }
 

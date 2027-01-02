@@ -1,5 +1,6 @@
 // The screens fill a ring, and one thread empties it into ALSA. So nothing that the
 // device does can hold up a key, and a busy screen leaves no gaps.
+#define _GNU_SOURCE
 #include "sound.h"
 #include <alsa/asoundlib.h>
 #include <pthread.h>
