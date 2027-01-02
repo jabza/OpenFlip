@@ -55,19 +55,19 @@ The settings in `system.conf` that aren't obvious: `check-purpose=codesign` acce
 
 ## What is tested
 
-`python3 -B tests/update-qemu.py WORK` needs a kernel and root from the [development build](development.md). It starts a disk with the phone's partition map and runs the real kernel, RAUC, curl over TLS, systemd and the loader's slot code. The release server and the keys are made for the run. Name scenarios to run only those.
+`python3 -B tests/update-qemu.py $WORK/handset` needs the result of [`make release-set`](image.md). It starts a disk with the phone's partition map and runs the phone's whole system on it, with the loader's slot code before each start. The release server and the keys are made for the run. Name scenarios to run only those.
 
 | Scenario | Shows |
 | --- | --- |
 | `good` | Download cut by a power loss and continued, install, trial, switching off during it, confirmation, no restart afterwards |
 | `rejected` | Changed, cut short, wrongly signed, wrong-phone and older bundles, each fetched once, then a good one. Another account can't control RAUC |
-| `unhealthy` | A system that starts but never becomes healthy, two tries, return. The phone then installs the next release by itself |
+| `unhealthy` | A system whose phone service doesn't run, two tries, return. The phone then installs the next release by itself |
 | `emergency` | A trial stuck in emergency mode, two tries, return. A confirmed but unhealthy system keeps running |
 | `panics` | A kernel crash and a damaged root, each with two tries and return |
 | `cuts` | Power cuts from half a second to 15 seconds into an installation |
 
 `python3 -B -m unittest discover -s tests` covers the records, the loader code with torn writes, and the USB installer.
 
-The test shortens the minutes of a trial and brings its own health check. A cut stops QEMU but keeps every write the kernel has sent.
+The test shortens the minutes of a trial. A cut stops QEMU but keeps every write the kernel has sent.
 
 Not tested yet, because only the phone can show it: the power chip's watchdog and its takeover by systemd, real power cuts on the eMMC, and the time and heat of an installation.
