@@ -711,6 +711,7 @@ static int64_t sounds(struct phone *s, int64_t now)
     press(s, "o", now);
     now = wait_ms(s, now, 1500);
     CHECK(spotify_now()->state == SPOTIFY_PAUSED && play_now()->state == PLAY_ON);
+    CHECK(os_key(s, HS_TAP, now) && play_now()->state == PLAY_PAUSED && os_key(s, HS_TAP, now) && play_now()->state == PLAY_ON);
     CHECK(os_key(s, HS_MEDIA, now) && play_now()->state == PLAY_PAUSED && spotify_now()->state == SPOTIFY_PAUSED);
     fake_spotify_empty();
 

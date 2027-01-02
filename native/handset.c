@@ -71,6 +71,7 @@ static enum handset_key key_event(unsigned source, enum handset_key k, int value
     if (!value && hold.source == source && hold.key == k) {
         // The times of both events count, however late they are read.
         enum handset_key held = take_hold(now);
+        if (k == HS_SIDE && hold.at) held = HS_TAP;
         hold.at = 0;
         return held;
     }
@@ -499,7 +500,11 @@ int handset_self_test(void)
     if (key_event(0, HS_SIDE, 1, 1000) != HS_SIDE || key_wait(5000, 1000) != TORCH_MS ||
         take_hold(1699) || key_event(0, HS_SIDE, 2, 1690) || take_hold(1700) != HS_TORCH || take_hold(9000) ||
         key_event(0, HS_SIDE, 0, 9001) || key_event(0, HS_SIDE, 1, 9100) != HS_SIDE ||
-        key_event(0, HS_SIDE, 0, 9300) || take_hold(9900) || key_wait(5000, 9900) != 5000) return 1;
+        key_event(0, HS_SIDE, 0, 9300) != HS_TAP || take_hold(9900) || key_wait(5000, 9900) != 5000) return 1;
+    /* It's no tap once it was the torch, late or not, nor with another key in between. */
+    if (key_event(0, HS_SIDE, 1, 10000) != HS_SIDE || key_event(0, HS_SIDE, 0, 10700) != HS_TORCH ||
+        key_event(0, HS_SIDE, 1, 11000) != HS_SIDE || key_event(0, HS_OK, 1, 11100) != HS_OK ||
+        key_event(0, HS_SIDE, 0, 11200) || key_event(0, HS_OK, 0, 11300)) return 1;
     /* End goes Home at once, and only asks about the power after a while, also if Home takes held digits. */
     if (key_event(0, HS_END, 1, 1000) != HS_END || key_wait(5000, 1000) != POWER_MS || take_hold(3999)) return 1;
     handset_digit_holds(true);

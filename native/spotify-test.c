@@ -140,7 +140,28 @@ static int64_t others(struct phone *s, int64_t now)
     now = wait_ms(s, now, 300);
     CHECK(!os_key(s, HS_VOLUME_UP, now));
     CHECK(os_key(s, HS_MEDIA, now) && spotify_now()->state == SPOTIFY_PLAYS);
-    os_key(s, HS_OPENED, now);
+
+    // A tap of the side button does the same, closed, open, locked and in another tool.
+    for (int i = 0; i < 4; ++i) {
+        if (i == 1) os_key(s, HS_OPENED, now);
+        if (i == 2) CHECK(os_open(s, tool_find("clock"), now));
+        s->locked = i == 3;
+        now = wait_ms(s, now, 300);
+        CHECK(!os_key(s, HS_SIDE, now) && spotify_now()->state == SPOTIFY_PLAYS);
+        CHECK(os_key(s, HS_TAP, now) && spotify_now()->state == SPOTIFY_PAUSED);
+        now = wait_ms(s, now, 300);
+        CHECK(os_key(s, HS_TAP, now) && spotify_now()->state == SPOTIFY_PLAYS);
+    }
+    s->locked = false;
+    // The music goes on with a tap for some minutes. After that it's for the time, and the cable's button still works.
+    CHECK(os_key(s, HS_TAP, now) && spotify_now()->state == SPOTIFY_PAUSED);
+    now = wait_ms(s, now, 300);
+    os_tick(s, now += 4 * 60000);
+    CHECK(os_key(s, HS_TAP, now) && os_key(s, HS_TAP, now) && spotify_now()->state == SPOTIFY_PAUSED);
+    now = wait_ms(s, now, 300);
+    os_tick(s, now += 6 * 60000);
+    CHECK(!os_key(s, HS_TAP, now) && spotify_now()->state == SPOTIFY_PAUSED);
+    CHECK(os_key(s, HS_MEDIA, now) && spotify_now()->state == SPOTIFY_PLAYS);
     now = wait_ms(s, now, 300);
     setting_set(SET_media_volume, was);
     return now;
@@ -151,7 +172,7 @@ static int64_t setting_up(struct phone *s, int64_t now)
     fake_spotify_empty();
     now = start(s, now);
     frame(s, "spotify-first", now);
-    CHECK(!os_key(s, HS_MEDIA, now));
+    CHECK(!os_key(s, HS_MEDIA, now) && !os_key(s, HS_TAP, now));
     now = go(s, "o", now);
     frame(s, "spotify-address", now);
     for (int step = 0; step < SPOTIFY_STEPS; ++step) {

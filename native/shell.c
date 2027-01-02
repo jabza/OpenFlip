@@ -808,7 +808,7 @@ static int session(bool trial, bool quick, bool lasting, const char *socket_path
             }
             continue;
         }
-        if (key == HS_MEDIA && !leave_by) {
+        if ((key == HS_MEDIA || key == HS_TAP) && !leave_by) {
             // Somebody walks with the phone in a pocket. The screens stay as they are.
             if (handle_key(&s, key, monotonic_ms())) cached = false, next_frame = 0;
             continue;
@@ -1532,7 +1532,7 @@ static int press_keys(char **word)
         [HS_RIGHT_SOFT] = "menu-right", [HS_END] = "end", [HS_CALL] = "call",
         [HS_CLOSED] = "close", [HS_OPENED] = "open", [HS_STAR] = "*", [HS_HASH] = "#",
         [HS_VOLUME_UP] = "vol+", [HS_VOLUME_DOWN] = "vol-", [HS_TORCH] = "torch",
-        [HS_SIDE] = "side", [HS_POWER] = "power", [HS_MESSAGES] = "messages", [HS_MEDIA] = "media"
+        [HS_SIDE] = "side", [HS_TAP] = "tap", [HS_POWER] = "power", [HS_MESSAGES] = "messages", [HS_MEDIA] = "media"
     };
     struct phone s = { .page = HOME };
     int64_t now = 1000;
