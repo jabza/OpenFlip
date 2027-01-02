@@ -86,8 +86,8 @@ def build():
     # Devices, processes and sockets stay on the phone. So do the tests.
     skip = re.compile(r"^(shell|handset|cover|.*-test|platform|platform-alert|wifi-.*)\.c$")
     sources = [p for p in native.glob("*.c") if not skip.match(p.name)]
-    for folder in ("tools", "ui", "phone", "hue", "find", "web", "device", "update"):
-        sources += [p for p in (native / folder).glob("*.c") if folder in ("tools", "ui") or p.name in ("app.c", "fake.c", "label.c", "lines.c", "match.c")]
+    for folder in ("tools", "ui", "phone", "hue", "find", "media", "web", "device", "update"):
+        sources += [p for p in (native / folder).glob("*.c") if folder in ("tools", "ui") or p.name in ("app.c", "fake.c", "kind.c", "label.c", "lines.c", "match.c")]
     sources += [ROOT / "simulator/phone.c", *(LVGL / "src").rglob("*.c")]
     with ThreadPoolExecutor(os.cpu_count()) as pool:
         objects = list(pool.map(compile_one, sources))

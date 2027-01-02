@@ -39,7 +39,7 @@ USERS = {
     'root': (0, 0, '/root', '/bin/sh'), 'dbus': (81, 81, '/', '/bin/false'),
     'systemd-network': (972, 972, '/', '/bin/false'), 'systemd-resolve': (973, 973, '/', '/bin/false'),
     'systemd-timesync': (974, 974, '/', '/bin/false'), 'openflip-phone': (989, 989, '/', '/bin/false'),
-    'openflip-find': (985, 985, '/', '/bin/false'),
+    'openflip-find': (985, 985, '/', '/bin/false'), 'ofmedia': (984, 984, '/', '/bin/false'),
     'ofweb': (988, 988, '/run/openflip-web', '/bin/false'), 'nobody': (65534, 65534, '/', '/bin/false'),
 }
 GROUPS = {
@@ -154,6 +154,7 @@ def programs(args):
     if not (args.work / 'lvgl-9.4.0/CMakeLists.txt').is_file():
         run('bash', ROOT / 'scripts/fetch.sh', 'lvgl', args.work)
     run('bash', ROOT / 'scripts/qr-build.sh', args.work, '--fetch')
+    run('bash', ROOT / 'scripts/media-build.sh', args.work, '--fetch')
     links = {'rootfs': args.packages, 'lvgl-9.4.0': args.work / 'lvgl-9.4.0'}
     for source in args.work.glob('quirc-*.tar.gz'):    # native.mk looks for it beside Buildroot's output
         if source.parent != args.packages.parent:
@@ -170,6 +171,7 @@ def programs(args):
     run('cmake', '--build', build / 'lvgl-arm', '--target', 'lvgl', f'-j{args.jobs}', stdout=subprocess.DEVNULL)
     env = dict(os.environ, OPENFLIP_NATIVE_BINARY=str(build / 'openflip-shell'))
     run('make', '-f', 'scripts/native.mk', f'WORK={build}', 'WIFI_SETUP=1', 'COVER_DRIVER=1', f'-j{args.jobs}', 'shell', 'device', cwd=ROOT, env=env)
+    run('bash', ROOT / 'scripts/media-build.sh', args.work, build / 'media', args.packages / 'host/bin/arm-linux-gcc')
     print('OPENFLIP_PROGRAMS_OK', flush=True)
 
 
@@ -291,6 +293,8 @@ def stage(args, version, build):
     for name in ('openflip-shell', 'openflip-phone', 'openflip-find', 'openflip-device'):
         shutil.copyfile(native / name, root / 'usr/bin' / name)
         (root / 'usr/bin' / name).chmod(0o755)
+    shutil.copyfile(native / 'media/openflip-media', root / 'usr/bin/openflip-media')
+    (root / 'usr/bin/openflip-media').chmod(0o755)
     require(b'/dev/openflip-cover\0' in (root / 'usr/bin/openflip-shell').read_bytes(),
             'The shell was built for the lab kernel: no cover screen')
     bus = root / 'usr/share/dbus-1/system.d'

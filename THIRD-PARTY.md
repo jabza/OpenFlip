@@ -22,6 +22,20 @@ OpenFlip's own code is [GPL-3.0-only](LICENSE). This page lists what comes from 
 
 Linux, [Buildroot](https://buildroot.org) and its packages, [LVGL](https://github.com/lvgl/lvgl), [quirc](https://github.com/dlbeer/quirc) and [WPE WebKit](https://github.com/jabza/webkit-wpe-arm32) are fetched at pinned versions and keep their own licenses. They aren't stored here.
 
+[`openflip-media`](docs/media.md) is MuPDF and libwebp with one file of ours around them, so the program as a whole is under the AGPL, as section 13 of the GPL-3.0 allows. [`scripts/media-build.sh`](scripts/media-build.sh) pins both. An image contains it, and the shell only talks to it over a socket.
+
+| Part | From | License |
+|---|---|---|
+| MuPDF 1.28.7 | © [Artifex Software](https://mupdf.com) | AGPL-3.0-or-later |
+| Inside it: FreeType | © The FreeType Project | FTL or GPL-2.0 |
+| jbig2dec | © Artifex Software | AGPL-3.0-or-later |
+| libjpeg | © Thomas G. Lane, Guido Vollbeding. This software is based in part on the work of the Independent JPEG Group | [IJG](https://spdx.org/licenses/IJG.html) |
+| OpenJPEG | © Its authors | BSD-2-Clause |
+| zlib | © Jean-loup Gailly and Mark Adler | Zlib |
+| The fonts that a PDF may take for granted | Copyright 2016 by (URW)++ Design & Development | OFL-1.1 |
+| Character tables | © Adobe | BSD-3-Clause |
+| libwebp 1.6.0 | © [Google](https://chromium.googlesource.com/webm/libwebp) | BSD-3-Clause |
+
 The browser's ad blocker reads one table made from the filter lists in Debian's package of [uBlock Origin](https://github.com/gorhill/uBlock) ([`scripts/web-blocklist.py`](scripts/web-blocklist.py)). An image that has the browser contains it.
 
 | List | From | License |

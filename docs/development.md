@@ -112,6 +112,9 @@ and `sim=1` locks the SIM. The people and the modem are made up in
 `left`, `right`, `back`, `menu-left`, `menu-right`, `call`, `end`, `open`,
 `close`, `vol+`, `vol-`, `*`, `#`, a digit, or `hold-5` for a held digit.
 
+With `MEDIA=1`, Gallery and PDF show [real files](media.md#build-it) from the folder in
+`STATE_DIRECTORY`. Otherwise they are made up.
+
 Put each new Tool in its own file under `native/tools` and describe it with
 [struct app](../native/app.h). The shell keeps the panel, the lid, calls and End.
 

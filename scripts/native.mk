@@ -14,10 +14,10 @@ FIND := $(WORK)/openflip-find
 # The same screens make two programs. The one for the phone talks to its services.
 # The test program simulates them, so it also runs in the emulator.
 TEST := $(OPENFLIP_NATIVE_BINARY)-test
-REAL := native/platform.c native/platform-alert.c native/phone/link.c native/phone/records.c native/hue/bluez.c native/device/client.c native/find/client.c
-FAKE := $(wildcard native/*-test.c) native/platform-fake.c native/phone/fake.c native/hue/fake.c native/device/fake.c native/find/fake.c
+REAL := native/platform.c native/platform-alert.c native/phone/link.c native/phone/records.c native/hue/bluez.c native/device/client.c native/find/client.c native/media/view.c native/media/files.c
+FAKE := $(wildcard native/*-test.c) native/platform-fake.c native/phone/fake.c native/hue/fake.c native/device/fake.c native/find/fake.c native/media/fake.c
 SRC := $(filter-out native/wifi-%.c native/platform%.c native/%-test.c,$(wildcard native/*.c)) \
-       $(wildcard native/tools/*.c native/ui/*.c) native/phone/match.c native/find/lines.c native/web/app.c \
+       $(wildcard native/tools/*.c native/ui/*.c) native/phone/match.c native/find/lines.c native/web/app.c native/media/kind.c \
        native/update/client.c native/update/fake.c native/update/label.c
 FLAGS := -std=c11 -D_FILE_OFFSET_BITS=64 -Wall -Wextra -Werror -Os -I$(LVGL) -I$(WORK) -Inative \
          -DLV_CONF_INCLUDE_SIMPLE -DLV_LVGL_H_INCLUDE_SIMPLE
@@ -74,7 +74,7 @@ $(SYSTEMD) $(SQLITE) $(ALSA) &:
 $(WORK)/web-tools.h: scripts/web-tools-header.py native/web/tools.json
 	python3 $< > $@.tmp && mv $@.tmp $@
 
-$(OBJ) $(OBJ)/find $(OBJ)/hue $(OBJ)/phone $(OBJ)/probe $(OBJ)/qr $(OBJ)/tools $(OBJ)/ui $(OBJ)/update $(OBJ)/web:
+$(OBJ) $(OBJ)/find $(OBJ)/hue $(OBJ)/media $(OBJ)/phone $(OBJ)/probe $(OBJ)/qr $(OBJ)/tools $(OBJ)/ui $(OBJ)/update $(OBJ)/web:
 	mkdir -p "$@"
 
 $(OBJ)/web/app.o: | $(OBJ)/web
@@ -83,6 +83,7 @@ $(patsubst native/%.c,$(OBJ)/%.o,$(wildcard native/ui/*.c)): | $(OBJ)/ui
 $(patsubst native/%.c,$(OBJ)/%.o,$(wildcard native/phone/*.c)): $(SYSTEMD) $(SQLITE) | $(OBJ)/phone
 $(patsubst native/%.c,$(OBJ)/%.o,$(wildcard native/find/*.c)): | $(OBJ)/find
 $(OBJ)/hue/bluez.o $(OBJ)/hue/fake.o: $(SYSTEMD) | $(OBJ)/hue
+$(patsubst native/%.c,$(OBJ)/%.o,$(wildcard native/media/*.c)): | $(OBJ)/media
 $(OBJ)/update/client.o $(OBJ)/update/fake.o $(OBJ)/update/label.o: $(SYSTEMD) | $(OBJ)/update
 $(patsubst native/%.c,$(OBJ)/%.o,$(wildcard native/tools/*.c)): | $(OBJ)/tools
 $(OBJ)/%.o: native/%.c scripts/native.mk $(CC) $(WORK)/rootfs/host/share/buildroot/toolchainfile.cmake | $(OBJ)

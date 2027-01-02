@@ -1,0 +1,332 @@
+// Pictures and documents for the PC build, the tests and the simulator. They are
+// worked out as they are drawn, so that there are no files to carry along.
+#include "fake.h"
+#include "media.h"
+#include "platform.h"
+#include "text.h"
+#include <lvgl.h>
+#include <math.h>
+#include <poll.h>
+#include <stdio.h>
+#include <stdlib.h>
+
+#define COUNT(a) ((int)(sizeof(a) / sizeof((a)[0])))
+#define DAY 86400000LL
+LV_FONT_DECLARE(ui_sans_14)
+LV_FONT_DECLARE(ui_sans_21)
+
+int fake_media_delay = 40;                // ms until an answer
+enum media_state fake_media_state = MEDIA_SHOWN;
+enum media_kept fake_media_keeps = MEDIA_KEPT;
+const char *fake_media_password;
+
+static const char pictures_at[] = "/phone/Pictures/", documents_at[] = "/phone/Documents/", card_at[] = "/media/card/DCIM/";
+static const struct { const char *folder, *name; int hours, kilobytes; } made[2][13] = {
+    {
+        { pictures_at, "Harbour.jpg", 3, 2400 }, { pictures_at, "Hills.jpg", 20, 3100 }, { card_at, "IMG_0231.jpg", 30, 2900 },
+        { card_at, "IMG_0230.jpg", 31, 2800 }, { pictures_at, "Map.png", 75, 480 }, { card_at, "IMG_0214.jpg", 170, 3300 },
+        { card_at, "IMG_0213.jpg", 171, 3000 }, { card_at, "IMG_0209.jpg", 400, 2600 }, { card_at, "IMG_0198.jpg", 900, 2700 },
+        { card_at, "IMG_0197.jpg", 901, 2750 }, { card_at, "IMG_0151.jpg", 2000, 3200 }, { card_at, "IMG_0150.jpg", 2001, 3150 },
+        { card_at, "IMG_0149.jpg", 2002, 3050 }
+    },
+    {
+        { documents_at, "Train ticket.pdf", 5, 84 }, { documents_at, "Rental agreement.pdf", 90, 1260 }, { card_at, "Guitar lesson 4.pdf", 800, 410 }
+    }
+};
+static struct { char path[80]; int64_t when, size; } files[2][COUNT(made[0])];
+static int counts[2];
+static enum media_kind listed;
+static bool listing, filled;
+
+static void fill_lists(void)
+{
+    if (filled) return;
+    filled = true;
+    for (int kind = 0; kind < 2; ++kind)
+        for (int i = 0; i < COUNT(made[0]) && made[kind][i].name; ++i) {
+            snprintf(files[kind][i].path, sizeof files[kind][i].path, "%s%s", made[kind][i].folder, made[kind][i].name);
+            files[kind][i].when = -made[kind][i].hours * 3600000LL;
+            files[kind][i].size = made[kind][i].kilobytes * 1000LL;
+            counts[kind] = i + 1;
+        }
+}
+
+static int64_t clock_now;
+void media_list(enum media_kind kind) { fill_lists(); listed = kind; listing = true; }
+enum media_kind media_listed(void) { return listed; }
+bool media_listing(void) { return listing; }
+int media_count(void) { return listing || listed == MEDIA_NONE ? 0 : counts[listed == MEDIA_PDF]; }
+const struct media_file *media_file(int i)
+{
+    static struct media_file out;
+    if (i < 0 || i >= media_count()) return NULL;
+    int kind = listed == MEDIA_PDF;
+    int64_t wall = wall_clock(clock_now);
+    out = (struct media_file){ .path = files[kind][i].path, .name = strrchr(files[kind][i].path, '/') + 1,
+                               .when = wall ? wall + files[kind][i].when : 0, .size = files[kind][i].size };
+    return &out;
+}
+
+void media_delete(const char *path)
+{
+    for (int kind = 0; kind < 2; ++kind)
+        for (int i = 0; i < counts[kind]; ++i) {
+            if (strcmp(files[kind][i].path, path)) continue;
+            memmove(&files[kind][i], &files[kind][i + 1], sizeof files[kind][i] * (size_t)(--counts[kind] - i));
+            return;
+        }
+}
+
+static enum media_kept kept;
+bool media_keep(const char *path) { (void)path; kept = MEDIA_KEEPING; return true; }
+enum media_kept media_kept(void) { return kept; }
+bool media_ours(const char *path) { return !strncmp(path, "/phone/", 7) || !strncmp(path, "/media/card/", 12); }
+
+// --- pictures ---
+
+static uint16_t mix(const uint8_t a[3], const uint8_t b[3], float t)
+{
+    t = t < 0 ? 0 : t > 1 ? 1 : t;
+    int r = (int)(a[0] + (b[0] - a[0]) * t), g = (int)(a[1] + (b[1] - a[1]) * t), bl = (int)(a[2] + (b[2] - a[2]) * t);
+    return (uint16_t)(r >> 3 << 11 | g >> 2 << 5 | bl >> 3);
+}
+
+// A sky with a sun or a moon over some rows of hills, or over the sea.
+static uint16_t scene(int n, float u, float v, float shape)
+{
+    static const uint8_t skies[][2][3] = {
+        { {38, 84, 160}, {246, 186, 120} }, { {92, 156, 222}, {222, 238, 250} }, { {16, 20, 48}, {70, 60, 110} },
+        { {250, 128, 92}, {255, 222, 150} }, { {120, 146, 170}, {214, 220, 222} }, { {40, 110, 130}, {190, 226, 206} }
+    };
+    static const uint8_t grounds[][2][3] = {
+        { {70, 110, 90}, {20, 42, 40} }, { {110, 168, 72}, {34, 78, 36} }, { {44, 46, 86}, {8, 10, 26} },
+        { {150, 70, 82}, {50, 20, 46} }, { {140, 128, 96}, {66, 56, 44} }, { {60, 140, 130}, {12, 56, 70} }
+    };
+    int p = n % COUNT(skies);
+    float sun = (float)(n * 37 % 60 + 20) / 100, high = (float)(n * 23 % 25 + 15) / 100, horizon = 0.5f + (float)(n * 13 % 15) / 100;
+    float dx = u - sun, dy = v - high, far = dx * dx * shape * shape + dy * dy;
+    bool sea = n % 3 == 0;
+    static const uint8_t light[3] = { 255, 246, 214 };
+    for (int i = 3; i-- && !sea;) {
+        float ridge = horizon + 0.13f * (float)i + 0.05f * sinf(u * (float)(5 + i * 3) + (float)(n * 2 + i)) +
+                      0.02f * sinf(u * 17 + (float)(n + i * 5));
+        if (v > ridge) return mix(grounds[p][0], grounds[p][1], (float)i * 0.32f + (v - ridge) * 1.2f);
+    }
+    if (sea && v > horizon) {
+        float deep = (v - horizon) / (1 - horizon), wave = sinf(v * v * 190 + 3 * sinf(u * 9 + v * 30));
+        if (fabsf(dx) < 0.03f + deep * 0.12f && wave > 0.1f) return mix(grounds[p][0], light, 0.8f - deep * 0.3f);
+        return mix(skies[p][1], grounds[p][1], 0.35f + deep * 0.6f + wave * 0.05f);
+    }
+    if (far < 0.004f) return mix(light, light, 0);
+    uint16_t sky = mix(skies[p][0], skies[p][1], v / horizon);
+    return far < 0.03f ? mix(skies[p][1], light, 1 - far / 0.03f) | (sky & 0x0841) : sky;
+}
+
+static int number_of(const char *path)
+{
+    for (int i = 0; i < COUNT(made[0]) && made[0][i].name; ++i) if (!strcmp(strrchr(path, '/') + 1, made[0][i].name)) return i;
+    int n = 0;
+    for (; *path; ++path) n = (n * 31 + *path) & 0xFFFF;
+    return n;
+}
+
+// Every third one was taken with the phone upright.
+static void shape(int n, int *w, int *h) { *w = n % 3 == 1 ? 2448 : 3264; *h = n % 3 == 1 ? 3264 : 2448; }
+
+// --- documents ---
+
+struct line { short y; bool large; const char *text; };
+static const struct line ticket[] = {
+    { 16, true, "Train ticket" }, { 52, false, "Manchester Piccadilly to York" }, { 72, false, "Saturday 9 January 2027" },
+    { 106, false, "Departs   10:15   Platform 14" }, { 126, false, "Arrives   11:37" }, { 160, false, "Coach C, seat 42, by the window" },
+    { 180, false, "1 adult, advance single" }, { 200, false, "Price: 18.40" }, { 236, false, "Show this page to the guard." },
+    { 256, false, "Please be on the platform two" }, { 276, false, "minutes before departure." }
+}, agreement[] = {
+    { 16, true, "Rental agreement" }, { 52, false, "This agreement is made between" }, { 72, false, "the landlord and the tenant for" },
+    { 92, false, "the flat at 12 Example Street." }, { 126, false, "1. The rent is due on the first" }, { 146, false, "day of each month." },
+    { 180, false, "2. The tenant keeps the flat in" }, { 200, false, "good order and reports any" }, { 220, false, "damage within three days." },
+    { 254, false, "3. Either side may end this" }, { 274, false, "agreement with two months'" }, { 294, false, "notice in writing." }
+}, lesson[] = {
+    { 16, true, "Lesson 4" }, { 52, false, "Warm up with the scale of G for" }, { 72, false, "five minutes, slowly." },
+    { 106, false, "Then change from G to C and" }, { 126, false, "back, four beats for each." }, { 160, false, "Play along with the recording" },
+    { 180, false, "once you can do it without" }, { 200, false, "looking at your hand." }
+};
+static const struct document { const struct line *lines; int count, pages; } documents[] = {
+    { ticket, COUNT(ticket), 1 }, { agreement, COUNT(agreement), 12 }, { lesson, COUNT(lesson), 3 }
+};
+enum { PAGE_H = 340 };
+
+static const struct document *document_of(const char *path)
+{
+    const char *name = strrchr(path, '/') + 1;
+    for (int i = 0; i < COUNT(documents); ++i) if (!strcmp(name, made[1][i].name)) return &documents[i];
+    return &documents[strlen(name) % COUNT(documents)];
+}
+
+static uint16_t screens[2][240 * 320];
+static int front;
+
+// The letters come in two sizes. Closer than that they are only made larger.
+static void draw_document(const struct document *d, struct media_part *at, uint16_t *out)
+{
+    static uint8_t drawn[240 * 320 * 2] __attribute__((aligned(64)));
+    int zoom = at->zoom > 1 ? 2 : 1, bigger = at->zoom / zoom;
+    lv_obj_t *canvas = lv_canvas_create(NULL);
+    lv_layer_t layer;
+    lv_canvas_set_buffer(canvas, drawn, at->w, at->h, LV_COLOR_FORMAT_RGB565);
+    lv_canvas_fill_bg(canvas, lv_color_white(), LV_OPA_COVER);
+    lv_canvas_init_layer(canvas, &layer);
+    char number[16];
+    snprintf(number, sizeof number, "%d", at->page + 1);
+    for (int i = 0; i <= d->count; ++i) {
+        bool last = i == d->count;
+        lv_draw_label_dsc_t label;
+        lv_draw_label_dsc_init(&label);
+        label.font = zoom > 1 || (!last && d->lines[i].large) ? &ui_sans_21 : &ui_sans_14;
+        label.color = lv_color_hex(0x202020);
+        label.text = last ? number : d->lines[i].text;
+        label.text_local = true;
+        int y = (last ? PAGE_H - 24 : d->lines[i].y) * zoom - at->y / bigger, x = (last ? 116 : 12) * zoom - at->x / bigger;
+        lv_area_t area = { x, y, x + 600, y + 30 };
+        lv_draw_label(&layer, &label, &area);
+    }
+    lv_canvas_finish_layer(canvas, &layer);
+    const uint16_t *from = (const uint16_t *)(const void *)drawn;
+    for (int y = 0; y < at->h; ++y)
+        for (int x = 0; x < at->w; ++x) out[y * at->w + x] = from[y / bigger * at->w + x / bigger];
+    lv_obj_delete(canvas);
+}
+
+// --- what was asked for ---
+
+static struct media_part want;
+static struct media_view view;
+static bool wanted;
+static int64_t due;
+static char words[1200];
+
+static int clamp(int v, int low, int high) { return v > high ? high : v < low ? low : v; }
+
+static void look(void)
+{
+    enum media_state state = fake_media_state;
+    bool pdf = media_kind(want.path, NULL) == MEDIA_PDF;
+    if (pdf && fake_media_password && strcmp(want.password, fake_media_password)) state = MEDIA_PASSWORD_NEEDED;
+    view = (struct media_view){ .state = state, .part = want };
+    if (state != MEDIA_SHOWN) return;
+    const struct document *d = pdf ? document_of(want.path) : NULL;
+    view.pages = d ? d->pages : 1;
+    if (want.words) {
+        *words = 0;
+        for (int i = 0; d && i < d->count; ++i) {
+            bool new = i && d->lines[i].y - d->lines[i - 1].y > 24;
+            size_t n = strlen(words);
+            snprintf(words + n, sizeof words - n, "%s%s", new ? "\n\n" : i ? " " : "", d->lines[i].text);
+        }
+        view.text = words;
+        return;
+    }
+    int n = number_of(want.path), w = 240, h = PAGE_H;
+    bool turned = want.turn & 1;
+    if (!d) {
+        shape(n, &w, &h);
+        if (turned) { int swap = w; w = h; h = swap; }
+        float fit = (float)want.w / (float)w;
+        if ((float)want.h / (float)h < fit) fit = (float)want.h / (float)h;
+        w = (int)((float)w * fit + 0.5f);
+        h = (int)((float)h * fit + 0.5f);
+    }
+    view.width = w * want.zoom;
+    view.height = h * want.zoom;
+    view.closer = want.zoom < (d ? 4 : 8);
+    struct media_part *at = &view.part;
+    if (at->w > view.width) at->w = view.width;
+    if (at->h > view.height) at->h = view.height;
+    at->x = clamp(at->x, 0, view.width - at->w);
+    at->y = clamp(at->y, 0, view.height - at->h);
+    front = !front;
+    uint16_t *out = screens[front];
+    view.pixels = out;
+    if (d) {
+        draw_document(d, at, out);
+        return;
+    }
+    for (int y = 0; y < at->h; ++y)
+        for (int x = 0; x < at->w; ++x) {
+            float u = (float)(at->x + x) / (float)view.width, v = (float)(at->y + y) / (float)view.height;
+            float a = u, b = v;
+            if ((want.turn & 3) == 1) a = v, b = 1 - u;
+            if ((want.turn & 3) == 2) a = 1 - u, b = 1 - v;
+            if ((want.turn & 3) == 3) a = 1 - v, b = u;
+            out[y * at->w + x] = scene(n, a, b, turned ? (float)h / (float)w : (float)w / (float)h);
+        }
+}
+
+void media_show(const struct media_part *part)
+{
+    if (!part) {
+        wanted = false;
+        view = (struct media_view){0};
+        return;
+    }
+    if (wanted && !memcmp(part, &want, sizeof want)) return;
+    if (view.state > MEDIA_SHOWN && strcmp(part->path, want.path)) view.state = MEDIA_WAITING;
+    want = *part;
+    wanted = view.busy = true;
+    due = clock_now + fake_media_delay;
+}
+
+const struct media_view *media_view(void) { return &view; }
+
+const uint16_t *media_thumb(const char *path, bool *bad)
+{
+    static struct { char path[80]; uint16_t pixels[MEDIA_THUMB * MEDIA_THUMB]; } *small;
+    static int next;
+    *bad = fake_media_state > MEDIA_SHOWN;
+    if (*bad || (!small && !(small = calloc(16, sizeof *small)))) return NULL;
+    for (int i = 0; i < 16; ++i) if (!strcmp(small[i].path, path)) return small[i].pixels;
+    COPY(small[next].path, path);
+    int n = number_of(path), w, h;
+    shape(n, &w, &h);
+    float across = w > h ? (float)h / (float)w : 1, down = h > w ? (float)w / (float)h : 1;
+    for (int i = 0; i < MEDIA_THUMB * MEDIA_THUMB; ++i) {
+        float u = (float)(i % MEDIA_THUMB) / MEDIA_THUMB - 0.5f, v = (float)(i / MEDIA_THUMB) / MEDIA_THUMB - 0.5f;
+        small[next].pixels[i] = scene(n, 0.5f + u * across, 0.5f + v * down, (float)w / (float)h);
+    }
+    const uint16_t *pixels = small[next].pixels;
+    next = (next + 1) % 16;
+    return pixels;
+}
+
+void media_close(void)
+{
+    media_show(NULL);
+    memset(&want, 0, sizeof want);
+    listed = MEDIA_NONE;
+}
+
+bool media_update(int64_t now, bool dark)
+{
+    static int64_t keeps;
+    bool changed = listing;
+    clock_now = now;
+    listing = false;
+    if (kept == MEDIA_KEEPING && !keeps) keeps = now + 600;
+    if (keeps && now >= keeps) {
+        keeps = 0;
+        kept = fake_media_keeps;
+        changed = true;
+    }
+    if (!dark && wanted && view.busy && now >= due) {
+        look();
+        changed = true;
+    }
+    return changed;
+}
+
+int media_wait(struct pollfd *peers, int timeout, int64_t now)
+{
+    for (int i = 0; i < MEDIA_PEERS; ++i) peers[i] = (struct pollfd){ .fd = -1 };
+    int wait = listing ? 0 : kept == MEDIA_KEEPING ? 100 : wanted && view.busy ? due > now ? (int)(due - now) : 0 : -1;
+    return wait < 0 || (timeout >= 0 && timeout < wait) ? timeout : wait;
+}
