@@ -21,7 +21,7 @@ tried it on the phone. Change a row only with the date and commit of the test.
 | QR codes | Phone | Computer | [QR reader](../native/qr/README.md) |
 | Key lights, brightness | | Phone ¹. Off together with the screen ² | [Device service](device-service.md) |
 | Torch, vibrator | | Phone: torch ³ by the side button, also with the phone closed ⁴. Vibrator ⁴ | [Device service](device-service.md) |
-| Sleep, wake by lid, key, alarm, call | | Phone: the side button wakes the cover and the torch after about a minute ⁴. The rest: computer | [Battery life](power.md) |
+| Sleep, wake by lid, key, alarm, call | | Phone ⁴: slept for three minutes and woke by the lid, and by the side button for cover and torch. Alarm and call: computer | [Battery life](power.md) |
 | Loudspeaker, earpiece, headphones, microphone | | Computer | [Sound](handset-audio.md) |
 | Modem, calls, texts, mobile data | | Computer | [Radio](radio-bringup.md) |
 | Bluetooth headphones, Hue lights | | Computer | [Connections](connectivity.md), [Lights](hue.md) |
