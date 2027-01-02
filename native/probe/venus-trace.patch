@@ -367,7 +367,7 @@ firmware says by itself. For decoder-image.py --trace.
  }
 --- vdec.c
 +++ vdec.c
-@@ -1246,6 +1246,9 @@
+@@ -1251,6 +1251,9 @@
  		ret = vdec_start_output(inst);
  	}
  

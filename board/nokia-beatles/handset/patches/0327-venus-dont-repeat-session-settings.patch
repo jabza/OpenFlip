@@ -1,0 +1,58 @@
+From 0000000000000000000000000000000000000000 Mon Sep 17 00:00:00 2001
+From: OpenFlip <openflip@localhost>
+Date: Sat, 2 Jan 2027 04:50:00 +0000
+Subject: [PATCH] media: qcom: venus: Don't repeat a session's settings while
+ it runs
+
+When the decoder has read a film's size, and each time that the size
+changes, the driver sets up its pictures again. It then also repeats two
+settings that hold for the whole session: to go on by itself after a new
+size, and to take its picture buffers as they come.
+
+The H.264 decoder in the Nokia 2720 Flip's firmware (VIDEO.VE.3.0-00056
+for MSM8905) refuses them while a session runs, with "Error in the vdec
+state for property 0x1203001 setup" and the error 0x1006. The driver takes
+that for the end of the session, so no H.264 film shows a picture, although
+the firmware goes on decoding. Its VP8 decoder doesn't mind. Send both only
+before the session starts.
+
+Source: OpenFlip
+---
+ drivers/media/platform/qcom/venus/vdec.c | 7 ++++++-
+ 1 file changed, 6 insertions(+), 1 deletion(-)
+
+diff --git a/drivers/media/platform/qcom/venus/vdec.c b/drivers/media/platform/qcom/venus/vdec.c
+index cc3713c..96e69a9 100644
+--- a/drivers/media/platform/qcom/venus/vdec.c
++++ b/drivers/media/platform/qcom/venus/vdec.c
+@@ -775,6 +775,8 @@ static int vdec_output_conf(struct venus_inst *inst)
+ 	u32 height = inst->height;
+ 	u32 out_fmt, out2_fmt;
+ 	bool ubwc = false;
++	/* These two hold for the session. Some firmware refuses them once it runs. */
++	bool running = inst->state == INST_START;
+ 	u32 ptype;
+ 	int ret;
+ 
+@@ -782,7 +784,7 @@ static int vdec_output_conf(struct venus_inst *inst)
+ 	if (ret)
+ 		return ret;
+ 
+-	if (core->res->hfi_version == HFI_VERSION_1XX) {
++	if (core->res->hfi_version == HFI_VERSION_1XX && !running) {
+ 		ptype = HFI_PROPERTY_PARAM_VDEC_CONTINUE_DATA_TRANSFER;
+ 		ret = hfi_session_set_property(inst, ptype, &en);
+ 		if (ret)
+@@ -884,6 +886,9 @@ static int vdec_output_conf(struct venus_inst *inst)
+ 		}
+ 	}
+ 
++	if (running)
++		return 0;
++
+ 	ret = venus_helper_set_dyn_bufmode(inst);
+ 	if (ret)
+ 		return ret;
+-- 
+2.43.0
+

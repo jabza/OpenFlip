@@ -17,9 +17,15 @@ refused codec out instead.
 
 In the fourth run the decoder appeared, with H.264 and VP8. HEVC was the one that
 the firmware refuses (`unsupported codec`). The first clip's size was read
-correctly, and then the session ended with an error. The reason is not known yet,
-because the log stopped after 300 lines. The firmware calls itself
+correctly, and then the session ended with an error. The firmware calls itself
 `VIDEO.VE.3.0-00056`, and its own messages name this chip `8x09`.
+
+The fifth run decoded VP8: 60 of 60 pictures of 426 × 240 right, at 62 a second
+with the trace on. H.264 gave none, whatever the size or the number of buffers.
+The driver repeats two settings of the session after it has read a film's size.
+The firmware's H.264 half refuses them while the session runs (error 0x1006), and
+the driver ends the film, although the firmware was already decoding its third
+picture. Patch `0327` sends them only at the start. It hasn't run on the phone yet.
 
 | | |
 |---|---|
@@ -41,6 +47,7 @@ because the log stopped after 300 lines. The firmware calls itself
   core's power switch to the firmware.
 - `0325` adds the chip: clocks, load and memory bandwidth.
 - `0326` leaves out a codec that the firmware lists but refuses.
+- `0327` doesn't repeat two settings in a running session, which H.264 refuses.
 - `handset/dt/30-video.dtso` has three nodes with `status = "disabled"`: the
   decoder, its IOMMU and its memory.
 
@@ -91,6 +98,7 @@ bit counts as wrong.
 | `failed to reset venus core`, or a timeout after the firmware has loaded | The core doesn't get a clock or can't reach memory. Add `GCC_VENUS_TBU_CLK` (70) to the IOMMU as a third clock, `tbu`, and try once more. |
 | `status stuck at 'off'` | The core's power switch: patch `0324` isn't enough |
 | silence after `step decoder` | Something was touched without its clock. Keep the nodes off. |
+| `session error: event id:` with a number | The firmware refused something during a film. Its own message beside it names the property. |
 | `bad ... wrong=` | It decodes, but not correctly. `first` is the number of the first wrong picture. |
 | `other_size` | The pictures are right, but the driver reports a wrong size |
 | `bad sleep` | The core stays awake after a film and would empty the battery |
