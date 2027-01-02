@@ -94,7 +94,7 @@ step, +6 dB (`RX_EAR_CTL`, 0xf19e, bit 5). We give it no control on purpose.
 - **Calls over Bluetooth** need a hands-free gateway that answers the headset
   and opens the voice link. The path from the DSP is ready. `audio.c` takes it
   only while such a link exists, and else uses the earpiece.
-- The headset's button arrives as a key. Nobody handles it yet.
+- The headset's button arrives as a key. It pauses [Spotify](spotify.md) and does nothing else yet.
 - No echo or noise settings are sent to the DSP. Hands-free calls may echo.
 
 ## Checks

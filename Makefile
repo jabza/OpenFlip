@@ -135,6 +135,11 @@ pc: $(PC_BIN)
 .PHONY: mail-test
 mail-test:
 	python3 -B tests/mail/mail.py
+# The Spotify service against a made-up Spotify, and the sound of its player. docs/spotify.md says what it needs.
+.PHONY: spotify-test
+spotify-test:
+	python3 -B tests/spotify/spotify.py
+	sh tests/spotify/pulse.sh
 # make shots KEYS='ok =tools' writes out/shots/tools.png
 shots: $(PC_BIN)
 	mkdir -p out/shots

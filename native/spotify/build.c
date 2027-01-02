@@ -19,7 +19,7 @@
 #define FRESH SPOTIFY_FOLDER "/player.new"
 #define PLACE SPOTIFY_FOLDER "/player"
 #define MADE "/made"        // When it was, in the folder of the player
-enum { DAY = 86400, AGED_DAYS = 60, ROOM = 100 << 20, MOST = 64 << 20 };
+enum { DAY = 86400, AGED_DAYS = 60, ROOM = 60 << 20, MOST = 64 << 20 };
 
 static struct {
     int percent, file, says;

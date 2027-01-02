@@ -44,6 +44,7 @@ New here? Read the [README](../README.md), then the [architecture guide](archite
 - [Files, clock and sounds of the shell](phone-platform.md): where its files are and how to erase them
 - [Browser platform](wpe-platform.md) and [engine build](../webkit/README.md)
 - [Mail and calendars](mail.md): signing in, what it can do, and how it works
+- [Spotify](spotify.md): setting it up, what it can do, and how it works
 - [Pictures and PDF files](media.md): Gallery, PDF, and how other tools open a file
 - [Lights](hue.md): Philips Hue over Bluetooth, simulated so far
 - [Web app host](web-tool-host.md)
