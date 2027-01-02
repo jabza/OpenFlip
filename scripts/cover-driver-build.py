@@ -123,7 +123,7 @@ def verify_image(work, project, kernel, env, variant):
     if web and not all(marker in shell for marker in
                        (b"OPENFLIP_WIKI", b"OPENFLIP_WEB_POWER_STOP ", voltage_tag)):
         raise SystemExit("Missing web RAM diagnostics")
-    limit = 615 if wifi else 75 if web else 315
+    limit = 3615 if wifi else 75 if web else 315
     if wifi and (b"--first-run" not in shell or b"--first-run" not in init or
                  b"--wifi-setup" not in shell or b"OPENFLIP_BROWSER" not in shell):
         raise SystemExit("Missing Wi-Fi setup or Browser diagnostics")

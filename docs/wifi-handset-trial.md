@@ -118,7 +118,7 @@ if ($LASTEXITCODE -eq 0) { py -B scripts/send-web-runtime.py --wifi --send --wat
 ```
 
 The shell has four minutes for setup including radio startup. The timed
-session then runs for 600 seconds online or 60 seconds offline. Paired
+session then runs for an hour online or 60 seconds offline. Paired
 voltage checks remain active. USB supplies UTC for TLS and receives numeric
 diagnostics. No network names, scan lists, URLs or passphrases are logged
 by the monitor.
@@ -140,7 +140,36 @@ by the monitor.
 | `OPENFLIP_WIFI 5 result 0` | Setup exit. Zero also covers offline selection |
 | `OPENFLIP_BROWSER open painted frames ms tool` | The page that was opened last: whether a browser runs, whether it painted again after the first picture, how often, the milliseconds from opening to the first picture or −1, and its tool. Confirm live content separately |
 | `OPENFLIP_VIDEO status verified` | Optional software VP8 test. `0 12` means all 12 generated frames passed |
+| `OPENFLIP_WEB_END result code status peak limit kills` | A page's service ended: systemd's result (`success`, `watchdog`, `oom-kill`, `signal`), how its host ended, the true memory peak in KiB, how often it met its limit, and OOM kills |
 | `OPENFLIP_MEMORY current peak available high oom_kills` | Browser cgroup usage, peak and system available memory in KiB, then high-limit events and OOM kills. −1 means unavailable |
+
+### Pictures of the screen
+
+Add `--screens out\review\screens` to the last command. The PC then asks the
+phone every three seconds for the picture that the shell drew last, and keeps
+each one that differs as a PNG file. The name has the time and the state: `lit`,
+`dark`, `cover` or `closed`. Only changed rows cross the cable, and a checksum
+covers the whole picture. It shows what the shell drew, not the panel itself.
+
+Wi-Fi setup answers no such request, so there are no pictures of a password
+there. Later pictures can show chats and accounts. Keep them under `out/`.
+Only the RAM test image has this code.
+
+### Pressing keys from the PC
+
+With `--screens`, write keys into a file named `keys` in that folder. The PC
+sends and removes it, and the phone presses them 150 ms apart.
+
+| In the file | Key |
+| --- | --- |
+| `u` `d` `l` `r` `o` `b` `e` | Up, Down, Left, Right, centre, Back, End |
+| `<` `>` `+` `-` | Left and right softkey, volume |
+| `0`–`9` `*` `#` | The number keys. `h5` holds 5 |
+| `C` `O` | The lid closes or opens. The real lid stays where it is |
+| `_` | Waits 700 ms |
+| `end` on its own | Ends the session, so that the loader returns |
+
+Call and Power can't be pressed this way. Wi-Fi setup takes no keys from the PC.
 
 The [join helper](../native/probe/wifi-connect.c) accepts one private pipe
 record. Its transient 0600 configuration resides in RAM and is removed

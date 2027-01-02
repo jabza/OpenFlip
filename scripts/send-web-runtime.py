@@ -4,12 +4,15 @@ Run on Windows after boot-ram.py starts the web image. Leave watch-phone.ps1
 closed until the transfer ends. With no --send this is entirely offline.
 """
 import argparse
+import base64
 from hashlib import sha256
 from pathlib import Path
 import re
 import stat
+import struct
 import sys
 import time
+import zlib
 
 OUT = Path(__file__).resolve().parents[1] / 'out'
 BUILD = OUT / 'nokia-beatles/web'
@@ -115,16 +118,102 @@ def transfer(port, payload, wait=30):
         raise ValueError('No verified RAM mount acknowledgement')
 
 
-def watch(port, wifi=False):
-    """Watch the acknowledged port. Wi-Fi setup accepts only the PC time over USB."""
-    deadline = time.monotonic() + (925 if wifi else 85)
+class Screen:
+    """Asks the phone for its picture every few seconds and keeps those that differ.
+
+    A file named "keys" in the same folder is sent and removed. Its text is what
+    native/probe/remote-keys.h explains, or "end" to end the session.
+    """
+    WIDTH, HEIGHT, EVERY = 240, 320, 3
+    STATES = ('lit', 'dark', 'cover', 'closed')
+
+    def __init__(self, folder):
+        self.folder = Path(folder)
+        self.folder.mkdir(parents=True, exist_ok=True)
+        self.rows = [bytes(self.WIDTH * 2)] * self.HEIGHT
+        self.whole = True       # nothing received yet, or not correctly
+        self.next = None        # no session yet: Wi-Fi setup reads this port itself
+        self.state = None
+        self.ending = False
+
+    def ask(self, port, deadline):
+        if self.next is None:
+            return
+        keys = self.folder / 'keys'
+        if keys.exists():
+            text = keys.read_text('ascii').strip()
+            keys.unlink()
+            if text == 'end':
+                self.ending = True
+                write_all(port, b'OPENFLIP_END\n', deadline)
+            elif re.fullmatch(r'(?:[udlrob<>e+_COh0-9*#-]){1,32}', text):
+                write_all(port, f'OPENFLIP_KEYS {text}\n'.encode('ascii'), deadline)
+            else:
+                text = 'refused'
+            print('OPENFLIP_KEYS', text, flush=True)
+        if time.monotonic() < self.next:
+            return
+        write_all(port, b'OPENFLIP_SCREEN 1\n' if self.whole else b'OPENFLIP_SCREEN 0\n', deadline)
+        self.whole = True       # until the sum of the answer is right
+        self.next = time.monotonic() + self.EVERY
+
+    def take(self, row):
+        """True if this line belongs to a picture."""
+        if row.startswith(b'OPENFLIP_BROWSER ') and self.next is None:
+            self.next = time.monotonic()
+        part = re.fullmatch(rb'OPENFLIP_ROW ([0-9]{1,3}) ([A-Za-z0-9+/]{640})', row)
+        if part and int(part[1]) < self.HEIGHT:
+            self.rows[int(part[1])] = base64.b64decode(part[2])
+            return True
+        end = re.fullmatch(rb'OPENFLIP_SCREEN ([0-3]) ([0-9]{1,3}) ([0-9]{1,10})', row)
+        if not end:
+            return row.startswith(b'OPENFLIP_ROW ')
+        if zlib.adler32(b''.join(self.rows)) != int(end[3]):
+            return True
+        self.whole = False
+        state = self.STATES[int(end[1])]
+        if int(end[2]) or state != self.state:
+            self.state = state
+            path = self.folder / f'{time.strftime("%H%M%S")}-{state}.png'
+            path.write_bytes(self.png())
+            print('OPENFLIP_SCREEN', state, path.name, flush=True)
+        return True
+
+    def png(self):
+        def chunk(kind, data):
+            return struct.pack('>I', len(data)) + kind + data + struct.pack('>I', zlib.crc32(kind + data))
+
+        body = bytearray()
+        for row in self.rows:
+            body.append(0)
+            for value, in struct.iter_unpack('<H', row):
+                red, green, blue = value >> 11, value >> 5 & 63, value & 31
+                body += bytes((red << 3 | red >> 2, green << 2 | green >> 4, blue << 3 | blue >> 2))
+        header = struct.pack('>IIBBBBB', self.WIDTH, self.HEIGHT, 8, 2, 0, 0, 0)
+        return (b'\x89PNG\r\n\x1a\n' + chunk(b'IHDR', header) + chunk(b'IDAT', zlib.compress(bytes(body))) +
+                chunk(b'IEND', b''))
+
+
+def watch(port, wifi=False, screen=None):
+    """Watch the acknowledged port. The phone gets the PC time, and requests for its picture."""
+    deadline = time.monotonic() + (3925 if wifi else 85)
     clock_sent = False
     pending = bytearray()
     while time.monotonic() < deadline:
-        pending.extend(port.read(512))
+        if screen:
+            screen.ask(port, deadline)
+        try:
+            pending.extend(port.read(512))
+        except OSError:
+            if screen and screen.ending:    # the phone went off, as asked
+                print('OPENFLIP_ENDED', flush=True)
+                return
+            raise
         while b'\n' in pending:
             row, _, pending = pending.partition(b'\n')
             row = bytes(row).rstrip(b'\r')
+            if screen and screen.take(row):
+                continue
             if wifi and row == b'OPENFLIP_WIFI_CLOCK' and not clock_sent:
                 write_all(port, f'OPENFLIP_UTC {int(time.time())}\n'.encode('ascii'), deadline)
                 clock_sent = True
@@ -140,6 +229,8 @@ def watch(port, wifi=False):
                     raise ValueError('Handset stopped the web trial on a power check')
                 if row.startswith(b'OPENFLIP_WIFI 5 ') and row != b'OPENFLIP_WIFI 5 0 0':
                     raise ValueError('Handset stopped the Wi-Fi trial during startup')
+            elif wifi and re.fullmatch(rb'OPENFLIP_WEB_END(?: [A-Za-z0-9-]{1,16}){3}(?: (?:-1|[0-9]{1,19})){3}', row):
+                print(row.decode('ascii'), flush=True)
             elif wifi and re.fullmatch(rb'OPENFLIP_BROWSER(?: -?[0-9]{1,10}){4} (?:-|[a-z]{1,16})', row):
                 print(row.decode('ascii'), flush=True)
             elif re.fullmatch(rb'OPENFLIP_RAM nokia-beatles modules_failed=0 display=1 '
@@ -169,7 +260,7 @@ def open_port(discover, connect, wait):
         time.sleep(0.25)
 
 
-def send(payload, wait, monitor=False, *, wifi=False):
+def send(payload, wait, monitor=False, *, wifi=False, screens=None):
     if sys.platform != 'win32':
         raise ValueError('--send requires Windows')
     sys.path.insert(0, str(OUT / 'native-edl/.python'))
@@ -181,7 +272,7 @@ def send(payload, wait, monitor=False, *, wifi=False):
         transfer(port, payload)
         print('OPENFLIP_WEB_RUNTIME_MOUNTED', flush=True)
         if monitor:
-            watch(port, wifi)
+            watch(port, wifi, Screen(screens) if screens else None)
 
 
 def main(argv=None):
@@ -189,18 +280,22 @@ def main(argv=None):
     parser.add_argument('--send', action='store_true', help='send to the waiting OpenFlip RAM trial')
     parser.add_argument('--watch', action='store_true', help='with --send, follow the Wikipedia and voltage records')
     parser.add_argument('--wifi', action='store_true', help='use the isolated WLAN build')
+    parser.add_argument('--screens', metavar='FOLDER',
+                        help='with --wifi --watch, keep pictures of the screen and press keys. They can show private things.')
     parser.add_argument('--wait', type=int, default=60, help='seconds to wait for USB discovery (1-300)')
     args = parser.parse_args(argv)
     if args.watch and not args.send:
         parser.error('--watch requires --send')
     if args.wifi and args.send and not args.watch:
         parser.error('Wi-Fi startup requires --send --watch to set the time for HTTPS')
+    if args.screens and not (args.wifi and args.watch):
+        parser.error('--screens requires --wifi --send --watch')
     if not 1 <= args.wait <= 300:
         parser.error('--wait must be between 1 and 300 seconds')
     payload = load_runtime(BUILD.with_name('wifi') if args.wifi else BUILD)
     print(f'OPENFLIP_WEB_RUNTIME_CHECKED {len(payload)} {sha256(payload).hexdigest()}', flush=True)
     if args.send:
-        send(payload, args.wait, args.watch, wifi=args.wifi)
+        send(payload, args.wait, args.watch, wifi=args.wifi, screens=args.screens)
 
 
 if __name__ == '__main__':

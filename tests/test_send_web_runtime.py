@@ -1,5 +1,5 @@
 """Simulated ACM peer, no device discovery or pyserial needed."""
-from contextlib import redirect_stdout
+from contextlib import redirect_stderr, redirect_stdout
 from hashlib import sha256
 from importlib.util import module_from_spec, spec_from_file_location
 from io import StringIO
@@ -70,9 +70,9 @@ class RuntimeTests(unittest.TestCase):
         sender.main([])
         self.send.assert_not_called()
         sender.main(['--send', '--wait', '80'])
-        self.send.assert_called_once_with(PAYLOAD, 80, False, wifi=False)
+        self.send.assert_called_once_with(PAYLOAD, 80, False, wifi=False, screens=None)
         sender.main(['--send', '--watch'])
-        self.send.assert_called_with(PAYLOAD, 60, True, wifi=False)
+        self.send.assert_called_with(PAYLOAD, 60, True, wifi=False, screens=None)
 
     def test_wifi_only_writes_utc_once(self):
         port = Peer(ready=b'OPENFLIP_WIFI_CLOCK\nOPENFLIP_WIFI_CLOCK\nOPENFLIP_WIFI 5 3 0\n')
@@ -138,6 +138,50 @@ class RuntimeTests(unittest.TestCase):
             with redirect_stdout(StringIO()) as out:
                 sender.watch(Peer(ready=odd + rows + end), wifi=wifi)
             self.assertEqual(out.getvalue(), ((rows if wifi else b'') + end).decode())
+
+    def test_wifi_report_says_why_a_page_ended(self):
+        end = b'OPENFLIP_RAM nokia-beatles modules_failed=0 display=1 key_presses=0 switches=0 remaining=1\n'
+        rows = (b'OPENFLIP_WEB_END watchdog killed KILL 241204 0 0\nOPENFLIP_WEB_END oom-kill killed KILL 262144 31 1\n'
+                b'OPENFLIP_WEB_END success exited 0 -1 -1 -1\n')
+        odd = b'OPENFLIP_WEB_END success exited 0 1 1\nOPENFLIP_WEB_END https://example.org exited 0 1 1 1\n'
+        for wifi in (False, True):
+            with redirect_stdout(StringIO()) as out:
+                sender.watch(Peer(ready=odd + rows + end), wifi=wifi)
+            self.assertEqual(out.getvalue(), ((rows if wifi else b'') + end).decode())
+
+    def test_pictures_wait_for_the_session(self):
+        end = b'OPENFLIP_RAM nokia-beatles modules_failed=0 display=1 key_presses=0 switches=0 remaining=1\n'
+        for report, asked in ((b'', b''), (b'OPENFLIP_BROWSER 0 0 0 -1 -\n' + b'x' * 600 + b'\n', b'OPENFLIP_SCREEN 1\n')):
+            port = Peer(ready=report + end)
+            sender.watch(port, wifi=True, screen=sender.Screen(self.root / 'pictures'))
+            self.assertEqual(port.written, asked)
+        with self.assertRaises(SystemExit), redirect_stderr(StringIO()):
+            sender.main(['--send', '--watch', '--screens', 'x'])
+
+    def test_keys_from_a_file(self):
+        folder = self.root / 'pictures'
+        screen = sender.Screen(folder)
+        sent = []
+        port = SimpleNamespace(write=lambda data: sent.append(bytes(data)) or len(data))
+        (folder / 'keys').write_text('ddo')
+        screen.ask(port, 1e12)
+        self.assertFalse(sent)                  # not before the session reports
+        screen.take(b'OPENFLIP_BROWSER 0 0 0 -1 -')
+        for text, wire in (('ddo_h5\n', b'OPENFLIP_KEYS ddo_h5\n'), ('dpo', None), ('d' * 33, None),
+                           ('o\nOPENFLIP_END', None), ('end', b'OPENFLIP_END\n')):
+            (folder / 'keys').write_text(text)
+            screen.next = sender.time.monotonic() + 9
+            sent.clear()
+            screen.ask(port, 1e12)
+            self.assertEqual(sent, [wire] if wire else [])
+            self.assertFalse((folder / 'keys').exists())
+
+        def gone(size):
+            raise OSError('device gone')
+        sender.watch(SimpleNamespace(write=port.write, read=gone), wifi=True, screen=screen)
+        screen.ending = False
+        with self.assertRaises(OSError):
+            sender.watch(SimpleNamespace(write=port.write, read=gone), wifi=True, screen=screen)
 
     def test_cached_diagnostic_cannot_override_guard(self):
         sample = b'OPENFLIP_BMS 1 1 9 3200 14798 39390 31127 37495 4303254 4307964\n'

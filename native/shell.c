@@ -70,6 +70,10 @@ static void camera_update(void)
 #include "probe/voltage.h"
 #ifdef OPENFLIP_WIFI
 #include "probe/web-memory.h"
+#include "probe/remote-keys.h"
+#include "probe/screen-copy.h"
+static struct screen_copy screen_copy;
+static struct remote_keys remote;
 #endif
 #endif
 _Static_assert(sizeof(uint16_t) * WIDTH * MAIN_H == WEB_FRAME_BYTES, "web frame alignment");
@@ -127,13 +131,12 @@ static bool parse_time(const char *line, int64_t now)
     return true;
 }
 
-static bool sync_clock(int fd, int64_t now)
+static bool monitor_line(int fd, char line[48])
 {
-    char line[48];
-    ssize_t size = read(fd, line, sizeof line - 1);
+    ssize_t size = read(fd, line, 47);
     if (size <= 0 || line[size-1] != '\n') return false;
     line[size-1] = 0;
-    return parse_time(line, now);
+    return true;
 }
 
 static int open_monitor(void)
@@ -373,7 +376,7 @@ static int session(bool trial, bool quick, const char *socket_path)
 #else
     const bool online = false;
 #endif
-    if (wiki_trial) duration = online ? 600 : 60;
+    if (wiki_trial) duration = online ? 3600 : 60;
     // For the page that was opened last.
     int64_t wiki_start = -1;
     bool opening = false;
@@ -454,8 +457,23 @@ static int session(bool trial, bool quick, const char *socket_path)
             } else if (online && web_intent(&s).shown) first_paint_ms = (int)(now - wiki_start);
         }
 #endif
-        if (!clock_synced && serial >= 0 && now >= next_clock_poll) {
-            if (sync_clock(serial, now)) { clock_synced = true; cached = false; next_frame = 0; }
+#ifdef OPENFLIP_WEB_RAM
+        bool listening = !clock_synced || online; // For the tester at the computer
+#else
+        bool listening = !clock_synced;
+#endif
+        if (listening && serial >= 0 && now >= next_clock_poll) {
+            char line[48];
+            if (monitor_line(serial, line)) {
+                if (!clock_synced && parse_time(line, now)) { clock_synced = true; cached = false; next_frame = 0; }
+#if defined(OPENFLIP_WIFI) && defined(OPENFLIP_WEB_RAM)
+                else if (online && !strcmp(line, "OPENFLIP_END")) break;
+                else if (online && !remote_keys_take(&remote, line, now))
+                    screen_copy_ask(&screen_copy, line, pixels, s.closed ?
+                                    cover_ready && cover_until ? COPY_COVER : COPY_CLOSED :
+                                    asleep ? COPY_DARK : COPY_LIT, now);
+#endif
+            }
             next_clock_poll = now + 250;
         }
         if (s.page == SPLASH && age >= OS_SPLASH_MS) {
@@ -646,7 +664,11 @@ static int session(bool trial, bool quick, const char *socket_path)
             if (next_power < next_report) next_report = next_power;
         }
         int64_t wake = !visible || next_report < next_frame ? next_report : next_frame;
-        if (serial >= 0 && !clock_synced && next_clock_poll < wake) wake = next_clock_poll;
+#if defined(OPENFLIP_WIFI) && defined(OPENFLIP_WEB_RAM)
+        if (serial >= 0 && screen_copy_step(&screen_copy, serial, now) && now + 5 < wake) wake = now + 5;
+        if (remote_keys_waiting(&remote) && remote.due < wake) wake = remote.due;
+#endif
+        if (serial >= 0 && listening && next_clock_poll < wake) wake = next_clock_poll;
         if (cover_until && cover_until < wake) wake = cover_until;
         int64_t dark = last_key + setting(SET_screen_off) * 1000LL;
         if (!asleep && !busy && dark < wake) wake = dark;
@@ -662,6 +684,12 @@ static int session(bool trial, bool quick, const char *socket_path)
         wait = device_poll(os_device, &peers[3], wait);
         handset_digit_holds(os_typing(&s));
         enum handset_key key = handset_poll_with_peers(wait, web.fd, peers, 4);
+#if defined(OPENFLIP_WIFI) && defined(OPENFLIP_WEB_RAM)
+        bool pressed = key != HS_NONE;
+        if (!pressed) key = remote_keys_next(&remote, monotonic_ms());
+#else
+        const bool pressed = true;
+#endif
         if (key == HS_NONE) {
             if (web.fd < 0) continue;
             enum web_change change = web_read(monotonic_ms());
@@ -700,7 +728,7 @@ static int session(bool trial, bool quick, const char *socket_path)
             }
         }
         // Between two letters the time of the press counts, not that of a redraw.
-        int64_t at = os_typing(&s) && handset_key_ms() > now ? handset_key_ms() : monotonic_ms();
+        int64_t at = pressed && os_typing(&s) && handset_key_ms() > now ? handset_key_ms() : monotonic_ms();
         bool changed = handle_key(&s, key, at);
         if (os_power) {
             // The service stops all programs in order, this one too. Without it

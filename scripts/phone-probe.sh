@@ -104,7 +104,7 @@ if [[ ${2:-} == --system ]]; then
             [[ ${#wifi_sources[@]} -gt 0 ]]
             # With Wi-Fi every web tool may go online. Without it they would only fail.
             sed -i '/^OPENFLIP_OFFLINE_TRIAL=1$/d' "$root/etc/openflip-web.env"
-            sed -i 's/^RuntimeMaxSec=75s$/RuntimeMaxSec=615s/' "$root/usr/lib/systemd/system/openflip.service"
+            sed -i 's/^RuntimeMaxSec=75s$/RuntimeMaxSec=3615s/' "$root/usr/lib/systemd/system/openflip.service"
             for helper in wifi-connect wifi-lease; do
                 binary="openflip-$helper"
                 if [[ $helper == wifi-lease ]]; then binary=openflip-lease; fi
