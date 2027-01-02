@@ -683,6 +683,7 @@ static void mark(int right, int middle, enum ui_mark m, uint32_t ink, uint32_t u
         fill(on ? x + 16 : x + 4, y + 4, 10, 8, on ? under : ink);
     } else if (m == UI_CHOSEN) icon(right - 24, middle - 12, UI_M, UI_ICON_CHECK, ink);
     else if (m == UI_MORE) icon(right - 20, middle - 12, UI_M, UI_ICON_MORE, ink);
+    else if (m == UI_HERE) icon(right - 22, middle - 12, UI_M, UI_ICON_PIN, ink);
 }
 
 int ui_list_step(int lines) { return lines > 1 ? (large ? 65 : 52) : (large ? 43 : 37); }
@@ -706,7 +707,7 @@ void ui_list_row(int y, int lines, struct ui_row r, bool on, bool rule, bool scr
     }
     if (r.mark != UI_NO_MARK && r.mark != UI_NOT_CHOSEN) {
         mark(edge, y + step/2, r.mark, ink, under);
-        edge -= r.mark == UI_MORE ? 24 : r.mark == UI_CHOSEN ? 28 : 38;
+        edge -= r.mark == UI_MORE ? 24 : r.mark == UI_CHOSEN || r.mark == UI_HERE ? 28 : 38;
     }
     int body = ui_height(UI_BODY), small = ui_height(UI_SMALL);
     int ty = lines > 1 && r.detail ? y + (step - body - small - 2)/2 : y + (step - body)/2;

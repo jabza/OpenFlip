@@ -44,6 +44,7 @@ The camera that reads one fills the page between the bars, as in the Camera tool
 ## Lists
 
 - Rows are words. An icon stands before them only where it says something that the words don't, such as which way a call went.
+- The pin means where this phone is, and nothing else. Every page that asks for the place, looks for it or offers it has the pin: `UI_ICON_PIN` in a question or message, `UI_HERE` at the right of a row. Maps has a folded map.
 - A name or title comes first, and the time at its right. What is below it is smaller and dim.
 - The page of a person, a call or a light has that name as its title, then what there is to know, then what can be done.
 - An empty list says so in two or three words. It doesn't say what would be there.

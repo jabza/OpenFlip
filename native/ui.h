@@ -82,7 +82,8 @@ void ui_empty(enum ui_icon icon, const char *title, const char *detail);
 // A question with its consequence. The centre key confirms.
 void ui_confirm(enum ui_icon icon, const char *question, const char *detail);
 
-enum ui_mark { UI_NO_MARK, UI_ON, UI_OFF, UI_CHOSEN, UI_NOT_CHOSEN, UI_MORE };
+// UI_HERE is the pin for where this phone is. Questions and messages about that have it too, as UI_ICON_PIN.
+enum ui_mark { UI_NO_MARK, UI_ON, UI_OFF, UI_CHOSEN, UI_NOT_CHOSEN, UI_MORE, UI_HERE };
 struct ui_row {
     enum ui_icon icon;               // UI_ICON_NONE starts the text at the edge
     const char *text, *detail, *tag; // detail needs two lines, tag sits right
