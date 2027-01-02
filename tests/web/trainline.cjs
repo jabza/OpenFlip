@@ -69,16 +69,16 @@ const pages = { '/results': results.replace('LIST', list), '/options': options, 
   const [one, two] = [await box('#one'), await box('#two')];
   assert.ok(two.y >= one.y + one.height && two.x === one.x);
   assert.deepEqual([await page.isVisible('#one button'), await page.isVisible('#two button')], [true, false]);
-  const next = () => page.$$eval('[data-keypad-next]', found => found.map(e => e.textContent));
+  const next = () => page.waitForFunction(() => document.querySelector('[data-keypad]')?.textContent === 'Continue', null, { timeout: 2000 });
   await page.click('#one button');
-  assert.deepEqual(await next(), []);
+  await assert.rejects(page.waitForFunction(() => document.querySelector('[data-keypad]')?.textContent === 'Continue', null, { timeout: 300 }));
   await page.click('#two');
-  assert.deepEqual(await next(), ['Continue']);
+  await next();
 
   await open('extras');
   assert.equal(await page.isVisible('section:has-text("What it covers")'), false);
   await page.click('label');
-  assert.deepEqual(await next(), ['Continue']);
+  await next();
 
   // A page without any of it stays as it is.
   const plain = await browser.newPage();

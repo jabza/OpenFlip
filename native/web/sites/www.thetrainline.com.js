@@ -35,9 +35,9 @@
     look();
   });
 
-  // With a ticket chosen, or no to the insurance, the next step is the button below
+  // With a ticket chosen, or no to the insurance, the next step is the button below, once the page has taken that in
   addEventListener("click", ({ target }) => {
     if (target.closest?.('#ticket-types-panel [role="button"], #travel-extras-form [data-testid="panel-layout"]') && !target.closest("a, button"))
-      document.querySelector(NEXT)?.setAttribute("data-keypad-next", "");
+      setTimeout(() => document.querySelector(NEXT)?.setAttribute("data-keypad-next", ""));
   }, true);
 })();
