@@ -34,6 +34,23 @@ msgctxt "01 Jan"
 msgid "%02d %s"
 msgstr "%02d %s"
 
+#: tools/calendar.c
+msgid "%d days"
+msgstr "%d días"
+
+#: tools/calendar.c
+msgid "%d hours"
+msgstr "%d horas"
+
+#: home.c
+msgctxt "new"
+msgid "%d mail"
+msgstr "%d correo"
+
+#: tools/calendar.c
+msgid "%d min"
+msgstr "%d min"
+
 #: home.c
 msgid "%d missed"
 msgstr "%d perdidas"
@@ -49,6 +66,10 @@ msgstr "%d más"
 #: home.c
 msgid "%d new"
 msgstr "%d nuevos"
+
+#: mail-news.c
+msgid "%d new mails"
+msgstr "%d correos nuevos"
 
 #: tools/gallery.c tools/pdf.c
 msgid "%d of %d"
@@ -176,6 +197,10 @@ msgstr "5 min"
 msgid "6 seconds"
 msgstr "6 s"
 
+#: tools/mail-write.c
+msgid "A name or an address"
+msgstr "Un nombre o una dirección"
+
 #: tools/messages.c
 msgid "A number or a name"
 msgstr "Un número o un nombre"
@@ -193,17 +218,37 @@ msgstr "áéíóúüñ¿¡"
 msgid "About"
 msgstr "Información"
 
+#: tools/mail.c
+msgid "Accept"
+msgstr "Aceptar"
+
+#: tools/mail-page.c tools/mail.c
+msgid "Accepted"
+msgstr "Aceptado"
+
+#: tools/mail.c
+msgid "Account"
+msgstr "Cuenta"
+
+#: tools/mail-accounts.c tools/mail.c
+msgid "Accounts"
+msgstr "Cuentas"
+
 #: zones.h
 msgid "Accra"
 msgstr ""
 
-#: tools/hue.c vpn.c
+#: tools/hue.c tools/mail-accounts.c tools/mail-write.c tools/mail.c vpn.c
 msgid "Add"
 msgstr "Añadir"
 
 #: tools/hue.c
 msgid "Add a light"
 msgstr "Añadir una luz"
+
+#: tools/mail-accounts.c
+msgid "Add account"
+msgstr "Añadir cuenta"
 
 #: vpn.c
 msgid "Add from card"
@@ -212,6 +257,10 @@ msgstr "De la tarjeta"
 #: tools/hue.c
 msgid "Add it again"
 msgstr "Añádela de nuevo"
+
+#: tools/mail-write.c
+msgid "Add person"
+msgstr "Añadir persona"
 
 #: tools/messages.c tools/recents.c
 msgid "Add to contacts"
@@ -269,12 +318,17 @@ msgstr "Vol. alarma"
 msgid "Alarms"
 msgstr "Alarmas"
 
-#: tools/calendar.c
+#: tools/calendar.c tools/mail-page.c
 msgid "All day"
 msgstr "Todo el día"
 
 #: tools/hue.c
 msgid "All lights"
+msgstr "Todas"
+
+#: tools/mail.c
+msgctxt "accounts"
+msgid "All"
 msgstr "Todas"
 
 #: tools/alarms.c
@@ -286,13 +340,25 @@ msgstr "Todos"
 msgid "Amsterdam"
 msgstr "Ámsterdam"
 
+#: tools/mail-write.c
+msgid "An address isn't complete."
+msgstr "Una dirección está incompleta."
+
 #: zones.h
 msgid "Anchorage"
 msgstr ""
 
+#: tools/mail-accounts.c
+msgid "Another provider"
+msgstr "Otro proveedor"
+
 #: calls.c
 msgid "Answer"
 msgstr "Contestar"
+
+#: tools/mail-accounts.c
+msgid "App password"
+msgstr "Clave de app"
 
 #: when.c
 msgid "Apr"
@@ -301,6 +367,15 @@ msgstr "abr"
 #: tones.c
 msgid "Arcade"
 msgstr "Arcade"
+
+#: tools/mail.c
+msgid "Archive"
+msgstr "Archivar"
+
+#: tools/mail.c
+msgctxt "folder"
+msgid "Archive"
+msgstr "Archivo"
 
 #: web/app.c
 msgid "Arrows"
@@ -326,6 +401,10 @@ msgstr "En el momento"
 msgid "Athens"
 msgstr "Atenas"
 
+#: tools/mail-write.c
+msgid "Attach"
+msgstr "Adjunto"
+
 #: zones.h
 msgid "Auckland"
 msgstr ""
@@ -350,7 +429,7 @@ msgstr "Automática"
 msgid "Azores"
 msgstr "Azores"
 
-#: bluetooth.c guide.c networks.c notices.c os.c settings-ui.c tools/alarms.c tools/calculator.c tools/calendar.c tools/contacts.c tools/dialler.c tools/gallery.c tools/hue.c tools/lookup.c tools/messages.c tools/pdf.c tools/places.c tools/recents.c tools/timer.c tools/torch.c vpn.c web/app.c
+#: bluetooth.c guide.c networks.c notices.c os.c settings-ui.c tools/alarms.c tools/calculator.c tools/calendar.c tools/contacts.c tools/dialler.c tools/gallery.c tools/hue.c tools/lookup.c tools/mail-accounts.c tools/mail-write.c tools/mail.c tools/messages.c tools/pdf.c tools/places.c tools/recents.c tools/timer.c tools/torch.c vpn.c web/app.c
 msgid "Back"
 msgstr "Atrás"
 
@@ -474,9 +553,13 @@ msgstr "El Cairo"
 msgid "Calculator"
 msgstr "Calculadora"
 
-#: tools/calendar.c
+#: tools/calendar.c tools/mail-accounts.c
 msgid "Calendar"
 msgstr "Calendario"
+
+#: tools/mail-accounts.c
+msgid "Calendars"
+msgstr "Calendarios"
 
 #: tools/contacts.c tools/dialler.c tools/messages.c tools/recents.c
 msgid "Call"
@@ -562,9 +645,13 @@ msgstr "No sé dónde estás"
 msgid "Canary Islands"
 msgstr "Canarias"
 
-#: networks.c settings-ui.c tools/alarms.c tools/calendar.c tools/contacts.c tools/hue.c tools/pdf.c web/app.c
+#: networks.c settings-ui.c tools/alarms.c tools/calendar.c tools/contacts.c tools/hue.c tools/mail-accounts.c tools/pdf.c web/app.c
 msgid "Cancel"
 msgstr "Cancelar"
+
+#: tools/mail-page.c
+msgid "Cancelled"
+msgstr "Cancelado"
 
 #: tools/hue.c
 msgid "Candle"
@@ -594,7 +681,7 @@ msgstr "Cajero"
 msgid "Centre"
 msgstr "Centro"
 
-#: guide.c settings-ui.c tools/alarms.c tools/calendar.c web/app.c
+#: guide.c settings-ui.c tools/alarms.c tools/calendar.c tools/mail-accounts.c tools/mail-write.c tools/mail.c web/app.c
 msgid "Change"
 msgstr "Cambiar"
 
@@ -618,6 +705,14 @@ msgstr "Cargador"
 msgid "Check"
 msgstr "Buscar"
 
+#: tools/mail-accounts.c
+msgid "Check for mail"
+msgstr "Buscar correo"
+
+#: tools/mail.c
+msgid "Check now"
+msgstr "Comprobar ahora"
+
 #: tools/hue.c
 msgid "Check that it has power and is near. If it was reset, forget it and add it again."
 msgstr "Comprueba que tiene corriente y está cerca. Si se restableció, olvídala y añádela de nuevo."
@@ -634,7 +729,7 @@ msgstr "Comprueba la hora"
 msgid "Check Wi-Fi or mobile data."
 msgstr "Comprueba el wifi o los datos móviles."
 
-#: sim.c update/label.c
+#: sim.c tools/mail.c update/label.c
 msgid "Checking"
 msgstr "Comprobando"
 
@@ -646,7 +741,7 @@ msgstr ""
 msgid "Chip"
 msgstr "Chip"
 
-#: guide.c settings-ui.c tools/calendar.c tools/contacts.c tools/gallery.c tools/hue.c tools/lookup.c tools/messages.c tools/places.c tools/recents.c web/app.c
+#: guide.c settings-ui.c tools/calendar.c tools/contacts.c tools/gallery.c tools/hue.c tools/lookup.c tools/mail-accounts.c tools/mail-write.c tools/mail.c tools/messages.c tools/places.c tools/recents.c web/app.c
 msgid "Choose"
 msgstr "Elegir"
 
@@ -734,7 +829,7 @@ msgstr "Frío"
 msgid "Copenhagen"
 msgstr "Copenhague"
 
-#: tools/viewer.c
+#: tools/mail.c tools/viewer.c
 msgid "Couldn't save it"
 msgstr "No se ha guardado"
 
@@ -762,15 +857,15 @@ msgstr "Luz de día"
 msgid "Dec"
 msgstr "dic"
 
-#: calls.c
+#: calls.c tools/mail.c
 msgid "Decline"
 msgstr "Rechazar"
 
-#: calls.c tools/recents.c
+#: calls.c tools/mail-page.c tools/mail.c tools/recents.c
 msgid "Declined"
 msgstr "Rechazada"
 
-#: tools/alarms.c tools/calendar.c tools/contacts.c tools/gallery.c tools/messages.c tools/pdf.c tools/recents.c web/app.c
+#: tools/alarms.c tools/calendar.c tools/contacts.c tools/gallery.c tools/mail-write.c tools/mail.c tools/messages.c tools/pdf.c tools/recents.c web/app.c
 msgid "Delete"
 msgstr "Borrar"
 
@@ -810,6 +905,10 @@ msgstr "¿Borrar esta alarma?"
 msgid "Delete this call?"
 msgstr "¿Borrar esta llamada?"
 
+#: tools/mail-write.c
+msgid "Delete this draft?"
+msgstr "¿Borrar este borrador?"
+
 #: tools/calendar.c
 msgid "Delete this event?"
 msgstr "¿Borrar este evento?"
@@ -818,6 +917,10 @@ msgstr "¿Borrar este evento?"
 msgid "Delete this file?"
 msgstr "¿Borrar este archivo?"
 
+#: tools/mail.c
+msgid "Delete this mail for good?"
+msgstr "¿Borrar este correo para siempre?"
+
 #: tools/messages.c
 msgid "Delete this message?"
 msgstr "¿Borrar este mensaje?"
@@ -825,6 +928,10 @@ msgstr "¿Borrar este mensaje?"
 #: tools/gallery.c
 msgid "Delete this picture?"
 msgstr "¿Borrar esta imagen?"
+
+#: tools/mail.c
+msgid "Deleted"
+msgstr "Borrado"
 
 #: tools/messages-thread.c
 msgid "Delivered"
@@ -846,7 +953,11 @@ msgstr "Desconectar"
 msgid "Display"
 msgstr "Pantalla"
 
-#: settings-ui.c tools/calendar.c web/app.c
+#: tools/mail-accounts.c
+msgid "Don't tell me"
+msgstr "No avisar"
+
+#: settings-ui.c tools/calendar.c tools/mail-write.c web/app.c
 msgid "Done"
 msgstr "Hecho"
 
@@ -869,6 +980,10 @@ msgstr "Borrador"
 #: tools/messages.c
 msgid "Draft: "
 msgstr "Borrador: "
+
+#: tools/mail.c
+msgid "Drafts"
+msgstr "Borradores"
 
 #: web/tools.json
 msgid "Drive there"
@@ -958,13 +1073,29 @@ msgstr "Evento"
 msgid "Event name"
 msgstr "Nombre"
 
+#: tools/mail-accounts.c
+msgid "Every 15 minutes"
+msgstr "Cada 15 minutos"
+
 #: tools/calendar.c
 msgid "Every 2 weeks"
 msgstr "Cada 2 semanas"
 
+#: tools/mail-accounts.c
+msgid "Every 3 hours"
+msgstr "Cada 3 horas"
+
+#: tools/mail-accounts.c
+msgid "Every 30 minutes"
+msgstr "Cada 30 minutos"
+
 #: tools/alarms.c tools/calendar.c
 msgid "Every day"
 msgstr "Cada día"
+
+#: tools/mail-accounts.c
+msgid "Every hour"
+msgstr "Cada hora"
 
 #: tools/calendar.c
 msgid "Every month"
@@ -982,7 +1113,7 @@ msgstr "Cada semana"
 msgid "Every year"
 msgstr "Cada año"
 
-#: bluetooth.c networks.c settings-ui.c vpn.c
+#: bluetooth.c networks.c settings-ui.c tools/mail-page.c vpn.c
 msgid "Failed"
 msgstr "Error"
 
@@ -1013,6 +1144,10 @@ msgstr "Modo avión activado"
 #: calls.c
 msgid "Flight mode is on. Turn it off in Settings."
 msgstr "El modo avión está activado. Desactívalo en Ajustes."
+
+#: tools/mail.c
+msgid "Folders"
+msgstr "Carpetas"
 
 #: web/tools.json
 msgid "Food"
@@ -1050,6 +1185,11 @@ msgstr "¿Olvidar esta VPN?"
 msgid "Forward"
 msgstr "Adelante"
 
+#: tools/mail-write.c tools/mail.c
+msgctxt "mail"
+msgid "Forward"
+msgstr "Reenviar"
+
 #: tools/hue.c
 msgid "Free a light"
 msgstr "Liberar una luz"
@@ -1061,6 +1201,11 @@ msgstr "vie"
 #: tools/alarms.c
 msgid "Friday"
 msgstr "Viernes"
+
+#: tools/mail-write.c
+msgctxt "mail"
+msgid "From"
+msgstr "De"
 
 #: web/app.c
 msgid "Full screen"
@@ -1078,6 +1223,14 @@ msgstr "Bajar %.18s"
 msgid "Get a WireGuard file from your VPN provider, such as Proton, and copy it to the memory card."
 msgstr "Consigue un archivo WireGuard de tu proveedor VPN, como Proton, y cópialo en la tarjeta de memoria."
 
+#: tools/mail.c
+msgid "Get them from the server"
+msgstr "Traerlos del servidor"
+
+#: tools/mail.c
+msgid "Getting your mail"
+msgstr "Recibiendo tu correo"
+
 #: settings-ui.c tools/calendar.c tools/hue.c
 msgid "Give it a name"
 msgstr "Ponle un nombre"
@@ -1085,6 +1238,14 @@ msgstr "Ponle un nombre"
 #: tones.c
 msgid "Glass"
 msgstr "Cristal"
+
+#: tools/mail-accounts.c
+msgid "Gmail and Google Calendar"
+msgstr "Gmail y Google Calendar"
+
+#: tools/mail-accounts.c
+msgid "Google address"
+msgstr "Cuenta de Google"
 
 #: tools/hue.c
 msgid "Green"
@@ -1171,21 +1332,33 @@ msgstr "Zona Wi-Fi"
 msgid "In the Hue app: Settings, Voice assistants, Google Home, Make discoverable."
 msgstr "En la app Hue: Ajustes, Asistentes de voz, Google Home, Hacer visible."
 
+#: tools/mail.c
+msgid "Inbox"
+msgstr "Recibidos"
+
 #: tools/recents.c
 msgid "Incoming"
 msgstr "Entrante"
+
+#: tools/mail-accounts.c
+msgid "Incoming (IMAP)"
+msgstr "Entrada (IMAP)"
 
 #: calls.c
 msgid "Incoming call"
 msgstr "Llamada entrante"
 
-#: tools/messages.c
+#: tools/mail-accounts.c tools/mail-write.c tools/messages.c
 msgid "Insert"
 msgstr "Insertar"
 
 #: update/label.c
 msgid "Installing %d%%"
 msgstr "Instala %d%%"
+
+#: tools/mail.c
+msgid "Invitation"
+msgstr "Invitación"
 
 #: zones.h
 msgid "Istanbul"
@@ -1198,6 +1371,10 @@ msgstr "No responde. ¿Está encendido y cerca?"
 #: tools/hue.c
 msgid "It doesn't work on this phone yet."
 msgstr "Aún no funciona en este teléfono."
+
+#: tools/mail-accounts.c
+msgid "It has 16 letters"
+msgstr "Tiene 16 letras"
 
 #: tools/hue.c
 msgid "It may belong to another phone. Help says how to free it."
@@ -1222,6 +1399,14 @@ msgstr "Tarda medio minuto."
 #: tools/viewer.c
 msgid "It's damaged or of a kind that the phone doesn't know."
 msgstr "Está dañado o es de un tipo que el teléfono no conoce."
+
+#: tools/mail.c
+msgid "It's in your calendar."
+msgstr "Está en tu calendario."
+
+#: tools/mail-accounts.c
+msgid "Its mails and events go from the phone. They stay with the provider."
+msgstr "Sus correos y eventos se borran del teléfono. Siguen en el proveedor."
 
 #: zones.h
 msgid "Jakarta"
@@ -1355,9 +1540,21 @@ msgstr "Luces"
 msgid "Lima"
 msgstr ""
 
+#: tools/mail.c
+msgid "Links"
+msgstr "Enlaces"
+
 #: zones.h
 msgid "Lisbon"
 msgstr "Lisboa"
+
+#: tools/mail.c
+msgid "Load"
+msgstr "Cargar"
+
+#: tools/mail-page.c tools/mail.c
+msgid "Loading"
+msgstr "Cargando"
 
 #: settings-ui.c
 msgid "Lock"
@@ -1391,6 +1588,22 @@ msgstr "Los Ángeles"
 msgid "Madrid"
 msgstr ""
 
+#: tools/mail-accounts.c tools/mail.c
+msgid "Mail"
+msgstr "Correo"
+
+#: tools/mail-accounts.c
+msgid "Mail address"
+msgstr "Tu dirección"
+
+#: tools/mail-accounts.c
+msgid "Mail and calendar"
+msgstr "Correo y calendario"
+
+#: mail-news.c
+msgid "Mail not sent"
+msgstr "Correo no enviado"
+
 #: web/app.c
 msgid "Main button"
 msgstr "Botón principal"
@@ -1415,6 +1628,10 @@ msgstr "mar"
 msgid "Marble"
 msgstr "Canica"
 
+#: tools/mail.c
+msgid "Mark as unread"
+msgstr "Marcar como no leído"
+
 #: settings-ui.c
 msgid "Matrix rain"
 msgstr "Lluvia Matrix"
@@ -1422,6 +1639,11 @@ msgstr "Lluvia Matrix"
 #: when.c
 msgid "May"
 msgstr "may"
+
+#: tools/mail-page.c tools/mail.c
+msgctxt "reply"
+msgid "Maybe"
+msgstr "Quizás"
 
 #: settings-ui.c
 msgid "Media volume"
@@ -1499,6 +1721,26 @@ msgstr "Moscú"
 msgid "Move to links"
 msgstr "Ir a enlaces"
 
+#: tools/mail.c
+msgid "Move to the inbox"
+msgstr "Mover a Recibidos"
+
+#: tools/mail.c
+msgid "Moved to Archive"
+msgstr "Archivado"
+
+#: tools/mail.c
+msgid "Moved to Spam"
+msgstr "Movido a Spam"
+
+#: tools/mail.c
+msgid "Moved to the inbox"
+msgstr "Movido a Recibidos"
+
+#: tools/mail.c
+msgid "Moved to Trash"
+msgstr "Movido a la papelera"
+
 #: tools/calendar.c
 msgctxt "from Monday"
 msgid "MTWTFSS"
@@ -1552,13 +1794,17 @@ msgstr "Neutro"
 msgid "Never"
 msgstr "Nunca"
 
-#: tools/alarms.c tools/calendar.c tools/contacts.c tools/messages.c
+#: tools/alarms.c tools/calendar.c tools/contacts.c tools/mail.c tools/messages.c
 msgid "New"
 msgstr "Nuevo"
 
 #: tools/alarms.c
 msgid "New alarm"
 msgstr "Alarma nueva"
+
+#: tools/mail-accounts.c
+msgid "New code"
+msgstr "Código nuevo"
 
 #: tools/contacts.c
 msgid "New contact"
@@ -1567,6 +1813,10 @@ msgstr "Contacto nuevo"
 #: tools/calendar.c
 msgid "New event"
 msgstr "Evento nuevo"
+
+#: tools/mail-write.c
+msgid "New mail"
+msgstr "Correo nuevo"
 
 #: notices.c tools/messages.c
 msgid "New message"
@@ -1597,13 +1847,21 @@ msgctxt "device"
 msgid "New"
 msgstr "Nuevo"
 
-#: guide.c networks.c settings-ui.c tools/calendar.c tools/contacts.c
+#: guide.c networks.c settings-ui.c tools/calendar.c tools/contacts.c tools/mail-accounts.c tools/mail-write.c
 msgid "Next"
 msgstr "Siguiente"
 
 #: web/app.c
 msgid "No"
 msgstr "No"
+
+#: tools/mail-accounts.c
+msgid "No access to the calendar"
+msgstr "Sin acceso al calendario"
+
+#: tools/mail.c
+msgid "No account yet"
+msgstr "Aún no hay cuenta"
 
 #: networks.c
 msgid "No address"
@@ -1625,6 +1883,14 @@ msgstr "Aún no hay marcadores"
 msgid "No calls yet"
 msgstr "Aún no hay llamadas"
 
+#: tools/mail-accounts.c tools/mail.c
+msgid "No connection"
+msgstr "Sin conexión"
+
+#: tools/mail.c
+msgid "No connection. These are the mails on the phone."
+msgstr "Sin conexión. Estos son los correos del teléfono."
+
 #: tools/contacts.c
 msgid "No contacts yet"
 msgstr "Aún no hay contactos"
@@ -1644,6 +1910,10 @@ msgstr "No se encontraron luces"
 #: tools/hue.c
 msgid "No lights yet"
 msgstr "Aún no hay luces"
+
+#: tools/mail.c
+msgid "No mails"
+msgstr "No hay correos"
 
 #: vpn.c
 msgid "No memory card"
@@ -1693,6 +1963,10 @@ msgstr "Sin tarjeta SIM"
 msgid "No SIM card. Only emergency calls work."
 msgstr "Sin tarjeta SIM. Solo funcionan las llamadas de emergencia."
 
+#: tools/mail-page.c tools/mail.c
+msgid "No subject"
+msgstr "Sin asunto"
+
 #: tools/calendar.c
 msgid "No such date"
 msgstr "Esa fecha no existe"
@@ -1705,6 +1979,10 @@ msgstr "Esa hora no existe"
 msgid "No text on this page"
 msgstr "No hay texto en esta página"
 
+#: mail-news.c tools/calendar.c
+msgid "No title"
+msgstr "Sin título"
+
 #: vpn.c
 msgid "No VPN file on the card"
 msgstr "No hay archivo VPN en la tarjeta"
@@ -1713,8 +1991,17 @@ msgstr "No hay archivo VPN en la tarjeta"
 msgid "Nobody found"
 msgstr "Nadie encontrado"
 
+#: tools/mail.c
+msgid "Nobody yet"
+msgstr "Aún nadie"
+
 #: tools/alarms.c
 msgctxt "days"
+msgid "None"
+msgstr "Ninguno"
+
+#: tools/mail-write.c
+msgctxt "file"
 msgid "None"
 msgstr "Ninguno"
 
@@ -1732,6 +2019,10 @@ msgstr "Ninguna"
 msgctxt "reminder"
 msgid "None"
 msgstr "Ninguno"
+
+#: tools/mail-accounts.c
+msgid "Not allowed"
+msgstr "No permitido"
 
 #: update/label.c
 msgid "Not available"
@@ -1773,9 +2064,13 @@ msgstr "No es seguro"
 msgid "Not sent"
 msgstr "No enviado"
 
-#: tools/messages.c
+#: tools/mail.c tools/messages.c
 msgid "Not sent: "
 msgstr "No enviado: "
+
+#: tools/mail-accounts.c
+msgid "Not set"
+msgstr "Sin definir"
 
 #: settings-ui.c
 msgid "Nothing"
@@ -1788,6 +2083,10 @@ msgstr "Nada encontrado"
 #: notices.c
 msgid "Nothing waiting"
 msgstr "Nada pendiente"
+
+#: tools/mail-accounts.c
+msgid "Notice and sound"
+msgstr "Aviso y sonido"
 
 #: notices.c os.c
 msgid "Notices"
@@ -1813,6 +2112,11 @@ msgstr "Oda"
 msgid "Off"
 msgstr "No"
 
+#: tools/mail-accounts.c
+msgctxt "account"
+msgid "Off"
+msgstr "Desactivada"
+
 #: tools/hue.c tools/torch.c
 msgctxt "light"
 msgid "Off"
@@ -1821,6 +2125,10 @@ msgstr "Apagada"
 #: sim.c web/app.c
 msgid "OK"
 msgstr "OK"
+
+#: tools/mail.c
+msgid "Older mails"
+msgstr "Correos anteriores"
 
 #: bluetooth.c networks.c settings-ui.c
 msgid "On"
@@ -1850,12 +2158,16 @@ msgstr "Solo con el tema Matrix"
 msgid "Only plain letters and signs"
 msgstr "Solo letras sin acento"
 
+#: tools/calendar.c
+msgid "Only this time. The others stay."
+msgstr "Solo esta vez. Los demás se quedan."
+
 #: tools/hue.c tools/torch.c
 msgctxt "light"
 msgid "On"
 msgstr "Encendida"
 
-#: notices.c os.c settings-ui.c tools/calendar.c tools/contacts.c tools/gallery.c tools/messages.c tools/pdf.c tools/recents.c web/app.c
+#: notices.c os.c settings-ui.c tools/calendar.c tools/contacts.c tools/gallery.c tools/mail-accounts.c tools/mail.c tools/messages.c tools/pdf.c tools/recents.c web/app.c
 msgid "Open"
 msgstr "Abrir"
 
@@ -1892,7 +2204,7 @@ msgctxt "network"
 msgid "Open"
 msgstr "Abierta"
 
-#: tools/messages.c web/app.c
+#: tools/mail.c tools/messages.c web/app.c
 msgid "Options"
 msgstr "Opciones"
 
@@ -1920,6 +2232,10 @@ msgstr "Otra llamada"
 msgid "Other network"
 msgstr "Otra red"
 
+#: tools/mail-accounts.c
+msgid "Others see it on your mails."
+msgstr "Los demás lo ven en tus correos."
+
 #: web/app.c
 msgid "Out of memory"
 msgstr "Memoria llena"
@@ -1931,6 +2247,18 @@ msgstr "Fuera de alcance"
 #: tools/recents.c
 msgid "Outgoing"
 msgstr "Saliente"
+
+#: tools/mail-accounts.c
+msgid "Outgoing (SMTP)"
+msgstr "Salida (SMTP)"
+
+#: tools/mail-accounts.c
+msgid "Outlook and Microsoft 365"
+msgstr "Outlook y Microsoft 365"
+
+#: tools/mail-accounts.c
+msgid "Outlook isn't ready yet"
+msgstr "Outlook aún no está listo"
 
 #: settings-ui.c
 msgid "Outside clock"
@@ -1964,7 +2292,7 @@ msgstr "Vinculando"
 msgid "Paris"
 msgstr "París"
 
-#: settings-ui.c tools/pdf.c
+#: settings-ui.c tools/mail-accounts.c tools/pdf.c
 msgid "Password"
 msgstr "Contraseña"
 
@@ -2137,9 +2465,13 @@ msgstr "Recargar"
 msgid "Reminder"
 msgstr "Aviso"
 
-#: web/app.c
+#: tools/mail-accounts.c tools/mail-write.c web/app.c
 msgid "Remove"
 msgstr "Quitar"
+
+#: tools/mail-accounts.c
+msgid "Remove account"
+msgstr "Quitar cuenta"
 
 #: web/app.c
 msgid "Remove bookmark"
@@ -2149,6 +2481,10 @@ msgstr "Quitar favorito"
 msgid "Remove PIN"
 msgstr "Quitar PIN"
 
+#: tools/mail-accounts.c
+msgid "Remove this account?"
+msgstr "¿Quitar esta cuenta?"
+
 #: tools/hue.c
 msgid "Rename"
 msgstr "Renombrar"
@@ -2157,9 +2493,17 @@ msgstr "Renombrar"
 msgid "Repeat"
 msgstr "Repetir"
 
-#: tools/messages.c
+#: tools/calendar.c
+msgid "Repeats"
+msgstr "Se repite"
+
+#: tools/mail-write.c tools/mail.c tools/messages.c
 msgid "Reply"
 msgstr "Responder"
+
+#: tools/mail.c
+msgid "Reply to all"
+msgstr "Responder a todos"
 
 #: tools/timer.c
 msgid "Reset"
@@ -2298,6 +2642,10 @@ msgstr "Guardar"
 msgid "Saving"
 msgstr "Guardando"
 
+#: tools/mail-write.c
+msgid "Say who it's for first."
+msgstr "Di primero para quién es."
+
 #: networks.c
 msgid "Scan"
 msgstr "Escanear"
@@ -2309,6 +2657,10 @@ msgstr "Otra vez"
 #: networks.c
 msgid "Scan QR code"
 msgstr "Escanear código QR"
+
+#: tools/mail-accounts.c
+msgid "Scan this with another device, or open the page there, and type the code."
+msgstr "Escanea esto con otro dispositivo, o abre la página allí, y escribe el código."
 
 #: guide.c settings-ui.c
 msgid "Screen lock"
@@ -2342,17 +2694,26 @@ msgstr "Buscando"
 msgid "Select"
 msgstr "Elegir"
 
-#: tools/messages.c
+#: tools/mail-write.c tools/messages.c
 msgid "Send"
 msgstr "Enviar"
 
-#: tools/messages-thread.c tools/messages.c
+#: tools/mail-write.c tools/messages-thread.c tools/messages.c
 msgid "Sending"
 msgstr "Enviando"
+
+#: tools/mail.c
+msgid "Sending: "
+msgstr "Enviando: "
 
 #: tools/messages-thread.c
 msgid "Sent"
 msgstr "Enviado"
+
+#: tools/mail.c
+msgctxt "folder"
+msgid "Sent"
+msgstr "Enviados"
 
 #: zones.h
 msgid "Seoul"
@@ -2361,6 +2722,14 @@ msgstr "Seúl"
 #: when.c
 msgid "Sep"
 msgstr "sep"
+
+#: tools/mail-accounts.c
+msgid "Server"
+msgstr "Servidor"
+
+#: tools/mail-accounts.c
+msgid "Servers"
+msgstr "Servidores"
 
 #: web/app.c
 msgid "Set"
@@ -2406,6 +2775,10 @@ msgstr "¿Compartir ubicación?"
 msgid "Short-short-long"
 msgstr "Pi-pi-piii"
 
+#: tools/mail-accounts.c
+msgid "Show a notice"
+msgstr "Mostrar un aviso"
+
 #: settings-ui.c
 msgid "Show alerts"
 msgstr "Ver avisos"
@@ -2418,6 +2791,18 @@ msgstr "Mostrar código"
 msgid "Show on map"
 msgstr "Ver en el mapa"
 
+#: tools/mail-accounts.c
+msgid "Sign in"
+msgstr "Entrar"
+
+#: tools/mail-accounts.c
+msgid "Sign in again"
+msgstr "Entra de nuevo"
+
+#: tools/mail.c
+msgid "Sign in again. See Accounts."
+msgstr "Entra de nuevo. Mira en Cuentas."
+
 #: web/app.c
 msgid "Sign out and clear"
 msgstr "Salir y borrar"
@@ -2429,6 +2814,14 @@ msgstr "¿Salir y borrar?"
 #: tones.c
 msgid "Signal"
 msgstr "Señal"
+
+#: tools/mail-accounts.c
+msgid "Signed in. Your mail is on its way."
+msgstr "Has entrado. Tu correo está en camino."
+
+#: tools/mail-accounts.c
+msgid "Signing in"
+msgstr "Entrando"
 
 #: calls.c
 msgid "Silenced"
@@ -2490,6 +2883,10 @@ msgstr "Pospuesta hasta las %s"
 msgid "Sofia"
 msgstr "Sofía"
 
+#: tools/mail-accounts.c
+msgid "Some providers want an app password here. Look on their site."
+msgstr "Algunos proveedores piden una clave de aplicación. Mira en su web."
+
 #: lock.c
 msgid "SOS"
 msgstr "SOS"
@@ -2497,6 +2894,10 @@ msgstr "SOS"
 #: settings-ui.c tools/alarms.c
 msgid "Sound"
 msgstr "Sonido"
+
+#: tools/mail.c
+msgid "Spam"
+msgstr "Spam"
 
 #: calls.c
 msgid "Speaker"
@@ -2553,6 +2954,10 @@ msgstr "Parar la carga"
 #: update/label.c
 msgid "Storage is full"
 msgstr "Memoria llena"
+
+#: tools/mail-write.c
+msgid "Subject"
+msgstr "Asunto"
 
 #: web/app.c
 msgid "Subtitles"
@@ -2630,13 +3035,26 @@ msgstr "Diez luces es el máximo"
 msgid "Text"
 msgstr "Texto"
 
-#: tools/hue.c
+#: tools/mail-write.c
+msgctxt "mail"
+msgid "Text"
+msgstr "Texto"
+
+#: tools/hue.c tools/mail-accounts.c
 msgid "That didn't work"
 msgstr "No ha funcionado"
 
 #: tools/hue.c
 msgid "That's all"
 msgstr "Eso es todo"
+
+#: tools/mail-accounts.c
+msgid "The 16 letters that Google showed. Spaces don't matter."
+msgstr "Las 16 letras que mostró Google. Los espacios no importan."
+
+#: tools/mail-accounts.c tools/mail-write.c
+msgid "The address isn't complete"
+msgstr "La dirección está incompleta"
 
 #: tools/calendar.c
 msgid "The calendar is full. Delete an old event first."
@@ -2658,6 +3076,14 @@ msgstr "La hora no está ajustada, así que aún no pueden sonar."
 msgid "The clock isn't set. Do that first in Settings, Time."
 msgstr "La hora no está ajustada. Hazlo antes en Ajustes, Hora."
 
+#: tools/mail-accounts.c
+msgid "The code is too old"
+msgstr "El código ha caducado"
+
+#: tools/mail.c
+msgid "The file didn't come. Try again."
+msgstr "El archivo no ha llegado. Inténtalo de nuevo."
+
 #: tools/viewer.c
 msgid "The file is gone"
 msgstr "El archivo ya no está"
@@ -2665,6 +3091,10 @@ msgstr "El archivo ya no está"
 #: tools/hue.c
 msgid "The light refused"
 msgstr "La luz lo rechaza"
+
+#: tools/mail.c
+msgid "The mail server had a problem. Try again later."
+msgstr "El servidor de correo ha fallado. Inténtalo más tarde."
 
 #: guide.c
 msgid "The nearest city sets the time zone."
@@ -2674,6 +3104,10 @@ msgstr "La ciudad más cercana fija la zona horaria."
 msgid "The network refuses this SIM. Ask your provider."
 msgstr "La red rechaza esta SIM. Consulta a tu operador."
 
+#: tools/mail.c
+msgid "The organiser will know."
+msgstr "Se avisará a quien organiza."
+
 #: web/app.c
 msgid "The page stopped"
 msgstr "La página se cerró"
@@ -2682,6 +3116,10 @@ msgstr "La página se cerró"
 msgid "The phone can't read this file"
 msgstr "El teléfono no puede leer este archivo"
 
+#: tools/mail.c
+msgid "The phone can't show this file"
+msgstr "El teléfono no puede mostrar este archivo"
+
 #: vpn.c
 msgid "The phone can't use this file"
 msgstr "El teléfono no puede usar este archivo"
@@ -2689,6 +3127,14 @@ msgstr "El teléfono no puede usar este archivo"
 #: web/app.c
 msgid "The phone has nothing that opens this kind of file."
 msgstr "El teléfono no puede abrir este tipo de archivo."
+
+#: tools/mail.c
+msgid "The phone is full."
+msgstr "El teléfono está lleno."
+
+#: tools/mail-accounts.c
+msgid "The phone needs its own password from Google. Scan this with another device and make one."
+msgstr "El teléfono necesita su propia clave de Google. Escanea esto con otro dispositivo y crea una."
 
 #: tools/hue.c
 msgid "The phone reaches the lights with it."
@@ -2709,6 +3155,10 @@ msgstr "No se pudo guardar el PIN"
 #: web/app.c
 msgid "The same sideways"
 msgstr "De lado"
+
+#: tools/mail-accounts.c
+msgid "The sign-in was declined."
+msgstr "Se ha rechazado la entrada."
 
 #: tools/messages.c
 msgid "The SIM card is locked."
@@ -2733,6 +3183,10 @@ msgstr "El sitio va lento o se cortó la conexión."
 #: web/app.c
 msgid "The site's certificate has other dates than this phone."
 msgstr "El certificado del sitio tiene otras fechas que este teléfono."
+
+#: tools/mail-page.c
+msgid "The text didn't come. Try again later."
+msgstr "El texto no ha llegado. Inténtalo más tarde."
 
 #: settings-ui.c
 msgid "Theme"
@@ -2766,6 +3220,14 @@ msgstr "No se puede deshacer. Los contactos y mensajes se quedan."
 msgid "This can't be undone. Messages and calls stay."
 msgstr "No se puede deshacer. Los mensajes y llamadas se quedan."
 
+#: tools/mail.c
+msgid "This event was cancelled."
+msgstr "Este evento se ha cancelado."
+
+#: tools/mail.c
+msgid "This is spam"
+msgstr "Es spam"
+
 #: networks.c wifi-setup.c
 msgid "This isn't a Wi-Fi code"
 msgstr "No es un código de wifi"
@@ -2774,13 +3236,29 @@ msgstr "No es un código de wifi"
 msgid "This isn't an emergency number."
 msgstr "No es un número de emergencia."
 
+#: tools/mail-page.c
+msgid "This mail is gone"
+msgstr "Este correo ya no está"
+
+#: tools/mail-write.c
+msgid "This mail wasn't sent."
+msgstr "Este correo no se ha enviado."
+
 #: web/app.c
 msgid "This page needs more than the phone has."
 msgstr "Esta página necesita más de lo que tiene el teléfono."
 
+#: tools/calendar.c
+msgid "This phone"
+msgstr "Este teléfono"
+
 #: tools/hue.c
 msgid "This phone and the light no longer know each other."
 msgstr "Este teléfono y la luz ya no se reconocen."
+
+#: tools/mail-accounts.c
+msgid "This version can't sign in there."
+msgstr "Esta versión no puede entrar ahí."
 
 #: settings-ui.c sim.c
 msgid "Those were different. Start again."
@@ -2805,6 +3283,10 @@ msgstr "Se acabó el tiempo"
 #: tools/timer.c
 msgid "Timer"
 msgstr "Temporizador"
+
+#: tools/mail-page.c
+msgid "To %.120s"
+msgstr "Para %.120s"
 
 #: tools/hue.c
 msgid "To add it again it has to be freed in the Hue app or reset."
@@ -2858,7 +3340,16 @@ msgstr "Linterna"
 msgid "Toronto"
 msgstr ""
 
-#: tools/hue.c tools/lookup.c tools/messages.c web/app.c
+#: tools/mail-write.c
+msgctxt "mail"
+msgid "To"
+msgstr "Para"
+
+#: tools/mail.c
+msgid "Trash"
+msgstr "Papelera"
+
+#: tools/hue.c tools/lookup.c tools/mail-accounts.c tools/messages.c web/app.c
 msgid "Try again"
 msgstr "Reintentar"
 
@@ -2873,6 +3364,10 @@ msgstr "Inténtalo en %d s"
 #: web/app.c
 msgid "Try again in a moment."
 msgstr "Inténtalo de nuevo en un momento."
+
+#: tools/mail-accounts.c
+msgid "Try again later."
+msgstr "Inténtalo más tarde."
 
 #: when.c
 msgid "Tue"
@@ -2906,6 +3401,10 @@ msgstr "Desactivar"
 msgid "Turn on"
 msgstr "Activar"
 
+#: tools/mail-accounts.c
+msgid "Turn on Wi-Fi or mobile data."
+msgstr "Activa el wifi o los datos móviles."
+
 #: networks.c
 msgid "Turn the hotspot off first"
 msgstr "Desactiva antes la zona Wi-Fi"
@@ -2929,6 +3428,10 @@ msgstr "Escribe 112, 911 o 999 y pulsa Llamar."
 #: networks.c
 msgid "Type the network's name"
 msgstr "Escribe el nombre de la red"
+
+#: tools/mail-accounts.c
+msgid "Type the password"
+msgstr "Escribe la contraseña"
 
 #: web/tools.json, a name
 msgid "Uber"
@@ -2954,6 +3457,10 @@ msgstr "QUITA EL USB"
 msgid "Unsupported QR code"
 msgstr "Código QR no compatible"
 
+#: tools/calendar.c
+msgid "Until %s"
+msgstr "Hasta las %s"
+
 #: settings-ui.c
 msgid "Up"
 msgstr "Arriba"
@@ -2974,9 +3481,17 @@ msgstr "Versión lista"
 msgid "Update was rejected"
 msgstr "Rechazada"
 
+#: tools/mail-accounts.c
+msgid "Use an app password, not the one of your Google account."
+msgstr "Usa una clave de aplicación, no la de tu cuenta de Google."
+
 #: web/app.c
 msgid "Use words or a web address"
 msgstr "Usa palabras o una dirección"
+
+#: tools/mail-accounts.c
+msgid "User name"
+msgstr "Usuario"
 
 #: zones.h
 msgid "UTC"
@@ -3050,6 +3565,14 @@ msgstr "Fin de semana"
 msgid "Welcome"
 msgstr "Bienvenida"
 
+#: tools/mail-accounts.c
+msgid "When I open Mail"
+msgstr "Al abrir Correo"
+
+#: tools/mail-accounts.c
+msgid "When mail comes"
+msgstr "Cuando llega correo"
+
 #: web/tools.json
 msgid "Where to"
 msgstr "¿Adónde?"
@@ -3078,6 +3601,10 @@ msgstr "Wikipedia"
 msgid "Winnipeg"
 msgstr ""
 
+#: tools/mail-accounts.c
+msgid "With IMAP"
+msgstr "Con IMAP"
+
 #: settings-ui.c
 msgid "Word prediction"
 msgstr "Texto predictivo"
@@ -3091,15 +3618,19 @@ msgstr "Trabajo"
 msgid "Write"
 msgstr "Escribir"
 
-#: tools/messages.c
+#: tools/mail-write.c tools/messages.c
 msgid "Write something first."
 msgstr "Escribe algo antes."
+
+#: tools/mail-write.c
+msgid "Write to this address"
+msgstr "Escribir a esta dirección"
 
 #: tools/messages.c
 msgid "Write to this number"
 msgstr "Escribir a este número"
 
-#: networks.c tools/pdf.c
+#: networks.c tools/mail-accounts.c tools/pdf.c
 msgid "Wrong password"
 msgstr "Contraseña mala"
 
@@ -3127,6 +3658,10 @@ msgstr "Amarillo"
 msgid "Yesterday"
 msgstr "Ayer"
 
+#: tools/mail-accounts.c
+msgid "You can leave out @gmail.com."
+msgstr "Puedes omitir @gmail.com."
+
 #: tools/messages.c
 msgid "You can't reply to this sender."
 msgstr "No se puede responder a este remitente."
@@ -3138,6 +3673,10 @@ msgstr "Tendrás que iniciar sesión otra vez. No se borra nada de tu cuenta."
 #: tools/messages.c
 msgid "You: "
 msgstr "Tú: "
+
+#: tools/mail-accounts.c
+msgid "Your name"
+msgstr "Tu nombre"
 
 #: settings-ui.c
 msgid "Your PIN now"
