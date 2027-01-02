@@ -8,7 +8,7 @@
 | `ui_sans_*` | [Inter](https://rsms.me/inter/) from @fontsource/inter 6.0.3, © The Inter Project Authors | SIL Open Font License 1.1 |
 | `ui_pixel_*` | [Pixelarticons](https://pixelarticons.com/) 2.4.2, © Gerrit Halfmann | MIT |
 | `ui_line_*` | [Lucide](https://lucide.dev/) 1.98.0, © Lucide Contributors, parts © Cole Bemis (Feather) | ISC, MIT |
-| WhatsApp, Uber, Wikipedia, YouTube and Spotify in `ui_line_*` | [Simple Icons](https://simpleicons.org/) 16.42.0 | CC0 1.0. The marks belong to their owners. |
+| YouTube and Spotify in `ui_line_*` | [Simple Icons](https://simpleicons.org/) 16.42.0 | CC0 1.0. The marks belong to their owners. |
 
 The aeroplane, incoming call, missed call and small Bluetooth icons are our own.
 The licence texts follow.
