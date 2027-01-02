@@ -1,5 +1,4 @@
 // What both networks need to turn a message into what the screens show.
-use crate::number;
 
 pub const SMALL: (i64, i64) = (168, 126); // TALK_SMALL_W and TALK_SMALL_H
 const TEXT: usize = 64 * 1024;
@@ -25,18 +24,6 @@ fn cut(text: &str, most: usize) -> String {
 }
 pub fn words(text: &str) -> String { cut(text.trim_end(), TEXT) }
 pub fn quote(text: &str) -> String { text.chars().take(QUOTE).collect() }
-
-/// The first phone number of a visiting card, and whom it is of.
-pub fn card(vcard: &str) -> (String, String) {
-    let (mut name, mut number) = (String::new(), String::new());
-    for line in vcard.lines().map(|l| l.trim_end_matches('\r')) {
-        let Some((key, value)) = line.split_once(':') else { continue };
-        let key = key.rsplit('.').next().unwrap_or(key).to_ascii_uppercase();
-        if key == "FN" && name.is_empty() { name = value.trim().replace("\\,", ","); }
-        if (key == "TEL" || key.starts_with("TEL;")) && number.is_empty() { number = number::plain(value); }
-    }
-    (name, number)
-}
 
 /// Lines about a group. The screens put them in words, in the phone's language.
 /// The first line says what happened and the others to whom.
@@ -71,14 +58,6 @@ mod tests {
     fn pictures_keep_their_shape() {
         assert_eq!((fit(3000, 4000), fit(4000, 10), fit(0, 10), fit(50, 40)), ((94, 126), (168, 8), (0, 0), (50, 40)));
         assert_eq!(fit_sticker(0, 0), (94, 94));
-    }
-
-    #[test]
-    fn cards() {
-        let v = "BEGIN:VCARD\r\nVERSION:3.0\r\nN:Morgan;Alex;;;\r\nFN:Alex Morgan\r\nitem1.TEL;type=CELL:+44 7700 900142\r\nEND:VCARD";
-        assert_eq!(card(v), ("Alex Morgan".into(), "+447700900142".into()));
-        assert_eq!(card("FN:X\nTEL;type=CELL:07700 900-123").1, "07700900123");
-        assert_eq!(card("nonsense"), (String::new(), String::new()));
     }
 
     #[test]

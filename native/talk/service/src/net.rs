@@ -72,7 +72,7 @@ impl Job {
 /// A message on its way out
 #[derive(Clone, Debug, Default)]
 pub struct Out {
-    pub id: i64, pub chat: String, pub wid: String, pub at: i64, pub kind: Kind, pub text: String,
+    pub id: i64, pub chat: String, pub wid: String, pub kind: Kind, pub text: String,
     pub name: String, pub seconds: i64, pub place: (f64, f64), pub quote: Option<Quote>, pub vanish: i64,
     pub file: PathBuf, pub here: bool, pub size: (i64, i64), pub bars: Vec<u8>, pub preview: Vec<u8>,
     pub forwarded: Option<Ref>,    // from the same network, which can pass it on by itself
@@ -170,8 +170,6 @@ pub enum Said {
     HeardIt { chat: String, wid: String },
     Writes { chat: String, who: String, on: bool },
     Vote { chat: String, wid: String, author: String, who: String, options: i64, at: i64 },
-    Votes { chat: String, wid: String, list: Vec<(i64, bool)> },
-    Vanish { chat: String, seconds: i64 },
     Loaded { id: i64, small: bool, got: Got },
     Found(Result<Option<String>, ()>),
     Films(u64, Option<Vec<Film>>),

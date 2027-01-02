@@ -1,0 +1,75 @@
+# Only on the branch that brings Messages, and gone before it's merged: builds the phone's
+# system with Messages, without the browser, and looks whether its programs start.
+name: Messages trial
+on:
+  push:
+    branches: [claude/project-thread-3k45ud]
+    paths: ['.github/workflows/messages-trial.yml']
+permissions:
+  contents: read
+concurrency:
+  group: messages-trial
+  cancel-in-progress: true
+env:
+  WORK: /home/runner/openflip
+  WPE_PLAYBACK: 1
+jobs:
+  calls:
+    runs-on: ubuntu-24.04
+    timeout-minutes: 350
+    steps:
+      - uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7.0.1
+        with:
+          persist-credentials: false
+      - id: kept
+        uses: actions/cache@55cc8345863c7cc4c66a329aec7e433d2d1c52a9 # v6.1.0
+        with:
+          path: ~/openflip/webrtc
+          key: calls-${{ hashFiles('scripts/webrtc-build.sh', 'native/talk/calls/telegram/*') }}
+      - if: ${{ !steps.kept.outputs.cache-hit }}
+        uses: ./.github/actions/builder
+        with:
+          downloads: calls
+      - if: ${{ !steps.kept.outputs.cache-hit }}
+        run: |
+          mkdir -p "$WORK"
+          bash scripts/webrtc-build.sh "$WORK" --fetch
+          df -h / | tail -1
+          bash scripts/webrtc-build.sh "$WORK" arm
+          df -h / | tail -1
+          rm -rf "$WORK/webrtc-source"
+      - uses: actions/upload-artifact@043fb46d1a93c77aae656e7c1c64a875d1fc6a0a # v7.0.1
+        with:
+          name: calls
+          path: ~/openflip/webrtc
+          retention-days: 7
+  system:
+    needs: calls
+    runs-on: ubuntu-24.04
+    timeout-minutes: 350
+    steps:
+      - uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7.0.1
+        with:
+          persist-credentials: false
+      - uses: ./.github/actions/builder
+        with:
+          downloads: system
+      - uses: actions/download-artifact@3e5f45b2cfb9172054b4087a40e8e0b5a5461e7c # v8.0.1
+        with:
+          name: calls
+          path: /home/runner/openflip/webrtc
+      - name: Packages and programs
+        run: make handset-kernel handset-programs CALLS=--calls WORK="$WORK"
+      - name: Roots
+        run: |
+          python3 -B scripts/handset-root.py --work "$WORK" --calls --version 0.9.9-rc.1 root
+          python3 -B scripts/handset-root.py --work "$WORK" --calls --test root
+          ls -l "$WORK"/handset/*.squashfs "$WORK"/handset/system/usr/bin/openflip-*
+      - name: Do they start?
+        run: |
+          cd "$WORK/handset/system"
+          run() { timeout 60 qemu-arm -cpu cortex-a7 -L "$PWD" -E LD_LIBRARY_PATH=/usr/lib "$@"; }
+          (echo '{"@type":"getOption","name":"version","@extra":1}'; sleep 10) | run usr/bin/openflip-telegram | head -3
+          mkdir /tmp/talk
+          run usr/bin/openflip-talk /tmp/talk /tmp/talk.sock & sleep 15
+          ls -l /tmp/talk

@@ -49,7 +49,6 @@ const READ_AT_ONCE: usize = 100;
 #[derive(Clone, Copy, PartialEq)] enum Search { Found = 2, NotThere, NoAnswer }
 
 struct Account {
-    net: Net,
     line: Option<mpsc::UnboundedSender<Ask>>, turn: u64,
     stopping: bool,            // The old one is still about to end
     next: Option<String>,      // The number to join with after that
@@ -64,9 +63,9 @@ struct Account {
     asks: bool,                // for a puzzle to be solved
 }
 impl Account {
-    fn new(net: Net, signed_in: bool) -> Account {
+    fn new(signed_in: bool) -> Account {
         let now = Instant::now();
-        Account { net, line: None, turn: 0, stopping: false, next: None, link: if signed_in { Link::In } else { Link::Out }, online: Online::Offline, trouble: Trouble::Fine,
+        Account { line: None, turn: 0, stopping: false, next: None, link: if signed_in { Link::In } else { Link::Out }, online: Online::Offline, trouble: Trouble::Fine,
                   joining: Joining::default(), until: now, loading: -1, key: String::new(), name: String::new(), number: String::new(), paused: false, caught_up: false,
                   sending: HashSet::new(), doing: None, again: now, misses: 0, asks: false }
     }
@@ -121,7 +120,7 @@ type Answers = Vec<oneshot::Sender<bool>>;
 impl App {
     pub fn new(dir: &Path, shell: Shell, notes: mpsc::UnboundedSender<Note>, start: Starter) -> Db<App> {
         let store = Store::open(&dir.join("chats.db"))?;
-        let account = |net: Net| store.choice(SIGNED_IN + net as i64).map(|c| Account::new(net, c == Some(1)));
+        let account = |net: Net| store.choice(SIGNED_IN + net as i64).map(|c| Account::new(c == Some(1)));
         let accounts = [account(Net::Signal)?, account(Net::Telegram)?];
         let media = Media::new(dir, notes.clone());
         Ok(App {
@@ -259,7 +258,7 @@ impl App {
         self.emptied = true;
         let turn = self.account(net).turn;
         let stopping = self.account(net).stopping;
-        *self.account_mut(net) = Account { turn, stopping, trouble, ..Account::new(net, false) };
+        *self.account_mut(net) = Account { turn, stopping, trouble, ..Account::new(false) };
         let gone: Vec<i64> = self.typing.keys().copied().filter(|c| !matches!(self.store.about(*c), Ok(Some(_)))).collect();
         for chat in gone { self.typing_over(chat); }
         if self.open != 0 && self.store.about(self.open)?.is_none() { self.open = 0; }
@@ -431,8 +430,6 @@ impl App {
                 self.typing.insert(id, (who, Instant::now() + TYPING));
             },
             Said::Vote { chat, wid, author, who, options, at } => if let Some(m) = self.target(net, &chat, &wid, Some(&author))? { self.store.vote(m.id, &who, options, at)?; },
-            Said::Votes { chat, wid, list } => if let Some(m) = self.target(net, &chat, &wid, None)? { self.store.count(m.id, &list)?; },
-            Said::Vanish { chat, seconds } => if let Some(id) = self.chat(net, &chat)? { self.store.set(id, Field::Vanish, seconds)?; },
             Said::Loaded { id, small, got } => self.loaded(id, small, got)?,
             Said::Found(found) => self.found(net, found)?,
             Said::Films(turn, list) => self.films(turn, list),
@@ -754,7 +751,7 @@ impl App {
             let ask = if net == Net::Telegram && !m.wid.starts_with('~') { Ask::Check { chat: m.key, wid: m.wid } } else {
                 let quote = match &m.quote { Some(wid) => self.target(net, &m.key, wid, None)?.map(|q| Quote { wid: q.wid, sender: q.sender, kind: q.kind, text: q.text }), None => None };
                 let made = media::Made::from(&m.source);
-                Ask::Send(Box::new(net::Out { id: m.id, chat: m.key, wid: m.wid, at: m.at, kind: m.kind, text: m.text, name: m.name, seconds: m.seconds, place: m.place, quote, vanish: c.vanish,
+                Ask::Send(Box::new(net::Out { id: m.id, chat: m.key, wid: m.wid, kind: m.kind, text: m.text, name: m.name, seconds: m.seconds, place: m.place, quote, vanish: c.vanish,
                     file: self.media.file(m.id), here: m.file == File::Here as i64, size: made.size, bars: made.bars, source: if made.size == (0, 0) { m.source } else { vec![] }, preview: m.preview,
                     forwarded: serde_json::from_str(&m.origin).ok() }))
             };

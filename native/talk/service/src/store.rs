@@ -64,10 +64,11 @@ pub struct Message {
     pub id: i64, pub chat: i64, pub key: String, pub wid: String, pub sender: String, pub at: i64,
     pub kind: Kind, pub state: State, pub text: String, pub file: i64, pub source: Vec<u8>, pub preview: Vec<u8>, pub small: bool,
     pub quote: Option<String>, pub name: String, pub seconds: i64, pub width: i64, pub height: i64, pub bytes: i64, pub once: bool,
-    pub place: (f64, f64), pub forwarded: bool, pub origin: String,
+    pub place: (f64, f64), pub origin: String,
 }
 
 #[derive(Default, Clone, Debug)]
+#[allow(dead_code)] // Only tests ask for the title and the window.
 pub struct Chat {
     pub id: i64, pub key: String, pub group: bool, pub archived: bool, pub muted: i64,
     pub unread: i64, pub vanish: i64, pub title: String, pub blocked: bool, pub window: i64,
@@ -128,7 +129,7 @@ fn chat_of(r: &Row) -> Result<Chat> {
 }
 
 const MESSAGE: &str = "SELECT m.id, m.chat, c.key, m.wid, m.sender, m.at, m.kind, m.state, m.text, m.file, m.source, m.preview, m.small, m.quote, m.name,
-  m.seconds, m.width, m.height, m.bytes, m.once, m.latitude, m.longitude, m.forwarded, m.origin FROM message m JOIN chat c ON c.id = m.chat ";
+  m.seconds, m.width, m.height, m.bytes, m.once, m.latitude, m.longitude, m.origin FROM message m JOIN chat c ON c.id = m.chat ";
 fn message_of(r: &Row) -> Result<Message> {
     let state = [State::Received, State::Sending, State::Sent, State::Delivered, State::Read, State::Failed];
     let blob = |i| r.get::<_, Option<Vec<u8>>>(i).map(Option::unwrap_or_default);
@@ -136,7 +137,7 @@ fn message_of(r: &Row) -> Result<Message> {
     Ok(Message { id: r.get(0)?, chat: r.get(1)?, key: r.get(2)?, wid: r.get(3)?, sender: r.get(4)?, at: r.get(5)?, kind: Kind::of(r.get(6)?),
                  state: state.get(r.get::<_, i64>(7)? as usize).copied().unwrap_or_default(), text: r.get(8)?, file: r.get(9)?,
                  source: blob(10)?, preview: blob(11)?, small: r.get(12)?, quote: r.get(13)?, name: r.get(14)?, seconds: r.get(15)?, width: r.get(16)?,
-                 height: r.get(17)?, bytes: r.get(18)?, once: r.get(19)?, place: (real(20)?, real(21)?), forwarded: r.get(22)?, origin: r.get(23)? })
+                 height: r.get(17)?, bytes: r.get(18)?, once: r.get(19)?, place: (real(20)?, real(21)?), origin: r.get(22)? })
 }
 
 fn now() -> i64 { crate::app::now() }
@@ -248,12 +249,6 @@ impl Store {
         Ok(self.db.last_insert_rowid())
     }
     pub fn about(&self, id: i64) -> Result<Option<Chat>> { self.db.prepare_cached(&format!("{CHAT} WHERE c.id = ?"))?.query_row([id], chat_of).optional() }
-    pub fn forget(&self, key: &str) -> Result<Vec<i64>> {
-        let Some(id) = self.find(key)? else { return Ok(vec![]) };
-        let ids = self.ids("SELECT id FROM message WHERE chat = ?", [id])?;
-        self.db.execute("DELETE FROM chat WHERE id = ?", [id])?;
-        Ok(ids)
-    }
 
     /// What a network says about a chat
     pub fn facts(&self, f: &Facts) -> Result<i64> {
@@ -283,10 +278,6 @@ impl Store {
         Ok(self.db.execute(&format!("UPDATE chat SET {name} = ?2 WHERE id = ?1 AND {name} <> ?2"), [id, value])? > 0)
     }
     pub fn draft(&self, id: i64, text: &str) -> Result<()> { self.db.execute("UPDATE chat SET draft = ?2 WHERE id = ?1 AND draft <> ?2", params![id, text]).map(|_| ()) }
-    pub fn is_admin(&self, chat: i64, who: &str) -> Result<bool> {
-        Ok(self.db.query_row("SELECT admin FROM member WHERE chat = ? AND who = ?", params![chat, self.same(who)?], |r| r.get(0)).optional()?.unwrap_or(false))
-    }
-    pub fn member_count(&self, chat: i64) -> Result<i64> { self.db.query_row("SELECT count(*) FROM member WHERE chat = ?", [chat], |r| r.get(0)) }
 
     /// The ones that the owner hasn't seen, as (sender, wid), and forgets them. Those that
     /// disappear begin to do so.
@@ -480,11 +471,6 @@ impl Store {
         }
         Ok(())
     }
-    /// How a poll stands
-    pub fn count(&self, id: i64, list: &[(i64, bool)]) -> Result<()> {
-        for (n, (votes, mine)) in list.iter().enumerate() { self.db.execute("UPDATE answer SET votes = ?, mine = ? WHERE message = ? AND n = ?", params![votes, mine, id, n as i64])?; }
-        Ok(())
-    }
     /// Somebody's vote, one bit for each answer. A later one replaces it.
     pub fn vote(&self, id: i64, who: &str, options: i64, at: i64) -> Result<bool> {
         let new = self.db.execute("INSERT INTO vote VALUES(?1, ?2, ?3, ?4) ON CONFLICT DO UPDATE SET options = ?3, at = ?4 WHERE at <= ?4", params![id, self.same(who)?, options, at])? > 0;
@@ -585,7 +571,8 @@ mod tests {
     fn a_group_has_read_it_when_all_have() {
         let s = store();
         let chat = s.facts(&Facts { key: "g:1".into(), group: true, members: Some(vec![(ALEX.into(), true), (RILEY.into(), false), (String::new(), false)]), ..Facts::default() }).unwrap();
-        assert!(s.is_admin(chat, ALEX).unwrap() && !s.is_admin(chat, "").unwrap());
+        let admins: String = s.db.query_row("SELECT group_concat(who) FROM member WHERE chat = ? AND admin", [chat], |r| r.get(0)).unwrap();
+        assert_eq!(admins, ALEX);
         let id = s.add(chat, &said("M", "", 10)).unwrap().unwrap();
         let state = || s.message(id).unwrap().unwrap().state;
         assert!(s.state(id, State::Sent).unwrap());
