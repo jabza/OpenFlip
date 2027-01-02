@@ -29,7 +29,7 @@ The steps that are more than one command are in [radio.sh](../board/nokia-beatle
 4. `openflip-modem`: loads `qcom_q6v5_mss`, starts the processor, waits for QMI over QRTR, notes the mode it began in, and turns the transmitter off. If that fails it stops the processor again.
 5. `ModemManager`: before it starts, `radio.sh modem-ready` opens the BAM-DMUX data channel (without `wwan0` ModemManager finds no modem) and, if the firmware left it open, chooses the first SIM card with a phone application. ModemManager then turns the transmitter on.
 
-Switching the mobile network off stops ModemManager and turns the transmitter off. The processor runs on for the sound. At shutdown it stops before rmtfs, so its last writes arrive. `openflip.modem=0` on the kernel command line leaves all of it off for a test.
+Switching the mobile network off stops ModemManager and turns the transmitter off. The last step looks whether the modem really went silent, tries for ten seconds, and otherwise starts the modem anew, which begins silent. The processor runs on for the sound. At shutdown it stops before rmtfs, so its last writes arrive. `openflip.modem=0` on the kernel command line leaves all of it off for a test.
 
 No program here sends, repeats or stores a SIM PIN. A locked card stays in the state "on" until the phone service unlocks it with what the owner typed.
 

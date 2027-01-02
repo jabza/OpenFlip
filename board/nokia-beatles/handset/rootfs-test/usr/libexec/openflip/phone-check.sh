@@ -217,6 +217,8 @@ Q="qmicli -d qrtr://0"
 cards() { $Q --uim-get-card-status 2> /dev/null | grep "Card state:" | sed "s/.*: '\([a-z-]*\).*/\1/" | sort | uniq -c | tr -s ' \n' ' '; }
 mode() { $Q --dms-get-operating-mode 2> /dev/null | sed -n "s/.*Mode: '\(.*\)'/\1/p"; }
 on_air() { [ "$(mode)" = online ]; }
+# "systemctl is-active" says no before the last step, which turns the transmitter off, has run.
+ended() { case $(systemctl show -p ActiveState --value "$1") in inactive | failed) ;; *) false ;; esac; }
 silent() {
     mode=$(mode)
     cards=$(cards)
@@ -306,8 +308,9 @@ air_part() {
     judge $? masts "$($Q --nas-get-signal-info 2> /dev/null | sed -n "s/^\([A-Z0-9]*\):$/\1/p; s/.*\(RSSI\|RSRP\): '\(.*\)'/\1 \2/p" | tr '\n' ' ') after $(since "$from")"
     satellites_part
     # Settings tells both services.
-    $D set radio flight on > /dev/null; mobile false
-    until_ok 30 sh -c '! systemctl is-active -q ModemManager'; silent flight-mode || return
+    from=$(up); $D set radio flight on > /dev/null; mobile false
+    until_ok 30 ended ModemManager; say "     flight mode took $(since "$from")"; silent flight-mode || return
+    sleep 5; silent flight-mode-stays || return
     from=$(up); $D set radio flight off > /dev/null; mobile true
     until_ok 120 sh -c 'mmcli -m any -K'; judge $? after-flight-mode "the modem is back after $(since "$from")"
     until_ok 30 on_air; judge $? on-air-again "the transmitter is $(mode) after $(since "$from")"
@@ -331,7 +334,7 @@ END
 }
 air_end() {
     mobile false
-    until_ok 30 sh -c '! systemctl is-active -q ModemManager'; judge $? mobile-network-off "ModemManager has ended"
+    until_ok 30 ended ModemManager; judge $? mobile-network-off "ModemManager has ended"
 }
 modem_end() {
     [ -e /run/phone-check.air ] && { rm /run/phone-check.air; air_end; }

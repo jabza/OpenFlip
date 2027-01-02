@@ -277,7 +277,7 @@
     }
 
     // What a tap makes the next step, or what comes first on a page. The script for a site puts the mark there.
-    const NEXT = "data-keypad-next", EMPTY = "data-openflip-empty";
+    const NEXT = "data-keypad-next", EMPTY = "data-openflip-empty", LIVE = "data-openflip-live";
     let left = null;
     function follow() {
         const e = document.querySelector(`[${NEXT}]`);
@@ -481,12 +481,15 @@
     const landed = () => tapped?.then(follow);
 
     // That script runs in the page and this one out of its sight, so attributes are how the two speak. The other
-    // one is for a page that has come without what it's for. Its words say why, and the host tells the shell.
+    // one is for a page that has come without what it's for. Its words say why, and the host tells the shell. The
+    // last one tells of a ride that goes on, and is set again each time the page has looked: see ride.h.
     function hear(changes) {
         if (changes.some(c => c.attributeName === NEXT)) follow();
+        const live = document.documentElement?.getAttribute(LIVE);
+        if (live != null && changes.some(c => c.attributeName === LIVE)) globalThis.webkit?.messageHandlers?.live?.postMessage(live.slice(0, 200));
         if (changes.some(c => c.attributeName === EMPTY)) globalThis.webkit?.messageHandlers?.site?.postMessage(document.documentElement.getAttribute(EMPTY)?.slice(0, 200) ?? null);
     }
-    new MutationObserver(changes => globalThis.openflip.hear(changes)).observe(document, { attributes: true, subtree: true, attributeFilter: [NEXT, EMPTY] });
+    new MutationObserver(changes => globalThis.openflip.hear(changes)).observe(document, { attributes: true, subtree: true, attributeFilter: [NEXT, EMPTY, LIVE] });
 
     // A film that fills the screen has the keys for itself: see film.js. On the page, OK stops it or lets it go
     // on, unless something else is highlighted.
