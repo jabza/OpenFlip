@@ -202,7 +202,7 @@ Files and photos can't be added, since the host opens no file chooser. Nothing t
 
 When a key scrolls, what has the highlight keeps it for as long as it can be seen. Then the highlight goes on to what is nearest, so there is always something for OK to open. If the page itself moves it away, because something above it came in or the page drew itself anew, it comes back.
 
-The page moves there smoothly. WebKit jumps at once and draws one picture for it. The shell finds out from this picture and the one before how far the page went ([glide.h](../native/web/glide.h)), and moves both past the screen as one strip, 31 times a second, the most that this screen can show. The first step comes as fast as the jump would, and all is there after 0.3 seconds. No key waits for that, and keys in a row become one movement. A bar that stays on the screen stays. A map moves in the same way. When a page changes so much that the two pictures have nothing in common, the new one is simply there. The shell needs 460 KB of memory for it.
+The page moves there smoothly. WebKit jumps at once and draws one picture for it. The shell finds out from this picture and the one before how far the page went ([glide.h](../native/web/glide.h)), and moves both past the screen as one strip, 31 times a second, the most that this screen can show. The first step comes as fast as the jump would, and all is there after 0.3 seconds. No key waits for that, and keys in a row become one movement. A bar that stays on the screen stays. A map moves in the same way. When a page changes so much that the two pictures have nothing in common, the new one is simply there. The same goes for everything that no key scrolled: on Uber's sign-in the highlight went from one button to the next, and the two looked as if they had changed places. The shell needs 460 KB of memory for it.
 
 Until then WebKit drew each of up to five steps. On the phone they came 40 to 60 ms apart, and the first one 140 ms after the key. On a PC all 81 scrolls on Wikipedia, BBC News, YouTube and three more sites went smoothly, also with a key every 45 ms. Nobody has measured it on the phone yet.
 
@@ -221,7 +221,7 @@ It replaces WebKit's own spatial navigation. That skips everything inside shadow
 | Hold 2 or 8 | Top or end | The number |
 | * and # | Smaller or larger, or zoom a map | Symbols, and small letters or capitals |
 | Back | The previous page. It ends a page that hangs | Delete |
-| Left softkey | To the button that stays at the foot of the page, such as "Add to order", and back to where you were. To the top of a page without one. In Maps, zoom out | Done |
+| Left softkey | To the button that stays at the foot of the page, such as "Add to order", and back to where you were. On a page without one it is Back. In Maps, zoom out | Done |
 | Right softkey | In Maps, zoom in. Elsewhere the menu: reload, forward, block ads, bookmark, sign out and clear, close. While a film is on the page, **Full screen** and **Subtitles** come first. | Delete |
 
 Typing uses the phone's own [editor](../native/ui.h). It sits in a bar under the page, and the page gets every letter as a keystroke. Passwords show as stars and stay out of the messages from the host. With word prediction on, a page gets each word once it is settled, and Up and Down choose another one meanwhile. Fields for names, addresses, numbers and passwords go without it.

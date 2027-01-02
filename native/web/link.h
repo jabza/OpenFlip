@@ -40,8 +40,8 @@
 //   e KIND TOP BOTTOM CARET MORE\nTEXT   a field, with the line around the caret. Kind
 //                  m is for an address by email
 //   k KEY AGE      a key for the shell after all, and how many ms ago it came: a
-//                  letter for a field that wasn't known yet, or * or # without
-//                  anything to zoom
+//                  letter for a field that wasn't known yet, * or # without
+//                  anything to zoom, or the left softkey without a button to go to
 //   q KIND ...     a question, and q alone withdraws it. Kind p is for a site
 //                  that wants to know where the phone is, and kind d for a file that
 //                  it gives: d BYTES TYPE\nNAME\nADDRESS. BYTES is 0 if it doesn't say

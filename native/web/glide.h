@@ -7,9 +7,11 @@
 // and the speed stays: many keys become one movement.
 //
 // The page's script says how far it scrolled, but not in which picture that
-// shows. So the pictures decide, and its word is for when they can't tell: a
-// screen of photos that weren't there yet, or one that has little in common
-// with the last.
+// shows. So the pictures decide when and how far, and its word is for when they
+// can't tell: a screen of photos that weren't there yet, or one that has little
+// in common with the last. Without its word nothing moves. When the highlight
+// goes from one button to another like it, the pictures look as if the two had
+// moved.
 #pragma once
 #include <math.h>
 #include <stdbool.h>
@@ -100,8 +102,8 @@ static inline int glide_match(glide_marks a, glide_marks b, int lines, int by)
     return same < 12 || same * 5 < all * 2 ? 0 : 2 * same - all + 3 * GLIDE_LINES;
 }
 
-// Looks where the script said first, and then on the way there, as a picture can come between two keys. Everywhere if
-// it said nothing. False if the pictures have too little in common.
+// Looks where the script said first, and then on the way there, as a picture can come between two keys. Only whether
+// it stayed if the script said nothing. False if the pictures have too little in common.
 static inline bool glide_shift(const uint16_t *a, const uint16_t *b, struct glide_box in, bool across, int said, int *by)
 {
     static glide_marks was, is;
@@ -109,7 +111,7 @@ static inline bool glide_shift(const uint16_t *a, const uint16_t *b, struct glid
     glide_mark(was, a, in, across);
     glide_mark(is, b, in, across);
     for (int all = !said; all < 2 && !sure; ++all) {
-        int from = !said ? 1 - lines : (all && said > 0 ? 0 : said) - 2, to = !said ? lines - 1 : (all && said < 0 ? 0 : said) + 2;
+        int from = !said ? 0 : (all && said > 0 ? 0 : said) - 2, to = !said ? 0 : (all && said < 0 ? 0 : said) + 2;
         for (int i = from > -lines ? from : 1 - lines; i < lines && i <= to; ++i) {
             int match = glide_match(was, is, lines, i);
             if (match > sure || (match && match == sure && abs(i) < abs(*by))) sure = match, *by = i;
