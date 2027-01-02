@@ -19,7 +19,9 @@ enum ui_size { UI_S, UI_M, UI_L };   // 12 or 16, 24 and 36 pixels
 struct ui_status {
     int battery, signal, wifi;       // percent, 0..4 bars, 0..3 bars
     bool charging, silent, alarm, bluetooth, flight, torch;
-    int missed, unread, mails;       // Home and cover alerts
+    int missed, unread, mails;       // How many of each wait
+    enum ui_icon waiting[5];         // Signs of what waits, after the mark. Only where there's no title.
+    int waiting_count;
     const char *network;             // "4G", or NULL
     const char *notice;              // Replaces the icons, for warnings and tests
     bool notice_alert;
@@ -105,8 +107,9 @@ struct ui_row {
 struct ui_list { int count, selected, first; };  // selected -1 draws no highlight
 // True if the key moved the selection. Both ends wrap. Never takes OK.
 bool ui_list_key(struct ui_list *list, enum handset_key key);
-// In a long list, a digit goes to the next row that starts with one of its letters.
-bool ui_list_jump(struct ui_list *list, enum handset_key key, const char *(*name)(int i));
+// A digit goes to the next row that starts with one of its letters. In a list so long that it would take too many
+// presses, it goes to the first row of the next letter.
+bool ui_list_jump(struct ui_list *list, enum handset_key key, bool by_letter, const char *(*name)(int i));
 // Seven single or five double rows fill the screen. The callback fills in row i.
 void ui_list_draw(struct ui_list *list, int lines, void (*row)(int i, struct ui_row *out, void *ctx), void *ctx);
 int ui_list_top(int count);          // Where so many single rows begin, if they end at the softkeys

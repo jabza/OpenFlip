@@ -570,6 +570,12 @@ static void status_bar(const char *title)
                 fill(8 + from, 7 + y, n, 1, look->tones[UI_ACCENT]);
                 from += n - 1;
             }
+        // The last signs at the right give way to these.
+        int size = look->icons[UI_S]->line_height, at = 8 + LOGO_WIDTH + 8, n = beside.count;
+        beside.edge[n] = x;
+        while (n && at + s->waiting_count * (size + 5) > beside.edge[n]) lv_obj_add_flag(beside.sign[--n], LV_OBJ_FLAG_HIDDEN);
+        for (int i = 0; i < s->waiting_count && at + size <= beside.edge[n]; ++i, at += size + 5)
+            ui_icon(at, 14 - size/2, UI_S, s->waiting[i], UI_ACCENT);
     }
     if (look->rules) fill(0, UI_TOP - 2, UI_W, 1, look->tones[UI_LINE]);
 }
@@ -717,13 +723,13 @@ bool ui_list_key(struct ui_list *l, enum handset_key key)
     return true;
 }
 
-bool ui_list_jump(struct ui_list *l, enum handset_key key, const char *(*name)(int i))
+bool ui_list_jump(struct ui_list *l, enum handset_key key, bool by_letter, const char *(*name)(int i))
 {
     if (l->count < 1 || key < HS_DIGIT_2 || key > HS_DIGIT_9) return false;
     int last = phone_letter(name(l->selected));
     for (int i = 1; i <= l->count; ++i) {
         int at = (l->selected + i) % l->count, first = phone_letter(name(at));
-        if (first != last && phone_letter_key(first) == '0' + (int)(key - HS_DIGIT_0)) {
+        if ((!by_letter || first != last) && phone_letter_key(first) == '0' + (int)(key - HS_DIGIT_0)) {
             l->selected = at;
             return true;
         }

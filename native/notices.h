@@ -41,6 +41,10 @@ void notices_hide(void);
 // What goes on, in one or two lines that end at bottom. Returns their height, or 0.
 enum { LIVE_H = 46 };
 int notices_live(int bottom);
+// The same for the cover: what goes on, or else the newest notice. Both say how many there are.
+enum { NEWEST_H = 30 };
+int notices_newest(int bottom);
+int notices_signs(enum ui_icon out[5]); // One for each kind that waits, for the status bar. Returns how many.
 // The owner has this chat in front, so there's no need to announce it. By talk_key().
 void notices_read(const char *chat);
 int64_t notices_due(int64_t now); // When the line goes, or APP_IDLE
