@@ -13,9 +13,11 @@
 #include "viewer.h"
 #include "web/app.h"
 #include "when.h"
+#include <ctype.h>
 #include <stdio.h>
 #include <stdlib.h>
 #include <string.h>
+#include <strings.h>
 
 enum { NOTE_MS = 3000 };
 
@@ -304,6 +306,24 @@ static enum app_action sure_key(enum handset_key k, int64_t now)
 
 // --- links ---
 
+// The address of a link that writes a mail. Any subject or text in it is the sender's and stays out.
+static const char *mail_address(const char *url)
+{
+    static char out[MAIL_ADDRESS];
+    size_t n = 0;
+    if (strncasecmp(url, "mailto:", 7)) return NULL;
+    for (const char *c = url + 7; *c && !strchr("?,", *c) && n < sizeof out - 1; ++c) {
+        unsigned code;
+        if (*c == '%' && isxdigit((unsigned char)c[1]) && isxdigit((unsigned char)c[2]) && sscanf(c + 1, "%2x", &code) == 1) {
+            if (code <= ' ' || code >= 127) break;
+            out[n++] = (char)code;
+            c += 2;
+        } else out[n++] = *c;
+    }
+    out[n] = 0;
+    return out;
+}
+
 static enum app_action links_key(enum handset_key k, int64_t now)
 {
     static struct mail_link link;
@@ -311,7 +331,12 @@ static enum app_action links_key(enum handset_key k, int64_t now)
     if (ui_list_key(&links, k)) return APP_DRAW;
     if (is_back(k)) page = MAIL;
     else if (k != HS_OK && k != HS_RIGHT) return APP_IGNORED;
-    else if (mail_link(current, links.selected, &link)) {
+    else if (!mail_link(current, links.selected, &link)) return APP_IGNORED;
+    else if (mail_address(link.url)) {
+        page = MAIL;
+        mail_compose_to(mail_address(link.url));
+        app_go(&mail_write_app);
+    } else {
         web_app_choose(NULL);
         app_go(&web_app);
         web_app_start(link.url);
@@ -326,6 +351,12 @@ static void link_row(int i, struct ui_row *out, void *ctx)
     (void)ctx;
     if (!mail_link(current, i, &link)) return;
     readable(link.text);
+    const char *address = mail_address(link.url);
+    if (address) {
+        out->text = *link.text ? link.text : address;
+        out->detail = address;
+        return;
+    }
     char *site = strstr(link.url, "://");
     site = site ? site + 3 : link.url;
     site[strcspn(site, "/?#")] = 0;

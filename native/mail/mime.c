@@ -241,6 +241,13 @@ void mime_header(char *out, size_t size, const char *in, size_t length)
     text_free(&all);
 }
 
+bool mime_mailbox(const char *address)
+{
+    const char *at = strchr(address, '@');
+    if (!at || at == address || !at[1]) return false;
+    for (const char *c = address; *c; ++c) if ((unsigned char)*c <= ' ' || *c == 127 || strchr(",;<>()\"\\", *c)) return false;
+    return true;
+}
 bool mime_address(const char *list, int i, char *name, size_t name_size, char *address, size_t size)
 {
     while (*list) {
@@ -546,10 +553,10 @@ void mime_plain(struct text *out, const char *in, size_t size, mime_link *link, 
     for (const char *s = out->data + start; link && links < LINKS && (s = strcasestr(s, "http"));) {
         if (!web(s)) { s += 4; continue; }
         size_t n = strcspn(s, " \n\"<>");
+        int open = 0; // A bracket belongs to the address if it was opened there.
+        for (size_t i = 0; i < n; ++i) open += (s[i] == '(') - (s[i] == ')');
         while (n && strchr(".,;:!?')", s[n-1])) {
-            int open = 0; // A bracket belongs to the address if it was opened there.
-            for (size_t i = 0; i < n; ++i) open += (s[i] == '(') - (s[i] == ')');
-            if (s[n-1] == ')' && open >= 0) break;
+            if (s[n-1] == ')' && open++ >= 0) break;
             --n;
         }
         char url[1024];

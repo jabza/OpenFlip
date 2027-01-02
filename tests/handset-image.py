@@ -71,6 +71,11 @@ say media_socket "$(state openflip-media.socket)"
 say mail "$(busctl --system call org.openflip.Mail1 /org/openflip/Mail1 org.openflip.Mail1 Check xiss 0 0 UTC0 UTC 2>&1 | tr -d '\n')"
 say mail_service "$(state openflip-mail.service) $(ls -ld "/proc/$(systemctl show -P MainPID openflip-mail.service)" | awk '{ print $3 }')"
 say mail_folder "$(ls -ld /var/lib/openflip-mail /var/lib/openflip-mail/mail.db | awk '{ printf "%s %s:%s ", $1, $3, $4 }')"
+# It may keep the phone awake and nothing else there.
+for call in "Inhibit s mail" GetState; do
+    say "mail_may_${call%% *}" "$(setpriv --reuid=openflip-mail --regid=openflip-mail --init-groups busctl --system call org.openflip.Device1 \
+        /org/openflip/Device1 org.openflip.Device1 $call 2>&1 | tr -d '\n')"
+done
 say mail_memory "$(systemctl show -P MemoryPeak openflip-mail.service)"
 say kept "$(cat /var/lib/openflip/test-mark /var/lib/openflip-mail/test-mark 2>/dev/null)"
 say timers "$(systemctl list-timers --no-legend --plain --all | awk '{ print $(NF-1) }' | tr '\n' ' ')"
@@ -250,6 +255,8 @@ def main():
                   f"pictures and PDF pages: {first['media']}, {first['media_socket']}")
             check(not first['mail'].strip() and first['mail_service'] == 'active openflip-mail', f"mail: {first['mail']}, {first['mail_service']}")
             check(first['mail_folder'].split() == ['drwxr-x---', 'openflip-mail:openflip-mail', '-rw-r-----', 'openflip-mail:openflip-mail'], first['mail_folder'])
+            check(first['mail_may_Inhibit'].startswith('h ') and 'denied' in first['mail_may_GetState'].lower(),
+                  f"mail's rights: {first['mail_may_Inhibit']}, {first['mail_may_GetState']}")
             check(first['camera'] == '1', "udev did not load the camera's driver")
             check((first['lit'], first['dark']) == ('On', 'Off'), f"the screen is {first['lit']}, after 30 seconds {first['dark']}")
             check(not first['sockets'].strip(), f"something listens on the network: {first['sockets']}")

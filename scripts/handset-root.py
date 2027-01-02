@@ -49,7 +49,7 @@ GROUPS = {
     'openflip': 986,
 }
 # Who may ask openflip-device for light and sound, and who may play sound.
-MEMBERS = {'openflip': ['openflip-phone', 'openflip-mail'], 'audio': ['ofweb']}
+MEMBERS = {'openflip': ['openflip-phone'], 'audio': ['ofweb']}
 
 # What the packages bring and the phone has no use for. Generators turn words
 # on the kernel's command line, disks and consoles into units: a phone has

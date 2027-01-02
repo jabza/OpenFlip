@@ -123,6 +123,7 @@ struct mail_draft {
     enum mail_how how;
     enum mail_state state;
     char to[MAIL_TO], subject[MAIL_SUBJECT], text[MAIL_WRITE], file[MAIL_PATH];
+    bool picked;            // The owner chose the file just now. The service keeps a copy, so a draft that is opened again needs only its name.
 };
 int64_t mail_draft_new(void);
 bool mail_draft(int64_t id, struct mail_draft *out);

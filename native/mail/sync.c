@@ -895,7 +895,7 @@ enum mail_trouble sync_send(struct sync *s, int64_t id)
         snprintf(copy, sizeof copy, MAIL_FOLDER "/drafts/%" PRId64, id);
         m.files[0] = (struct mime_file){ .name = name, .type = type_of(name) };
         bool ours = !strncmp(d->file, MAIL_FOLDER "/", sizeof MAIL_FOLDER); // Out of another mail
-        missing = !load_file(ours || access(copy, R_OK) ? d->file : copy, &m.files[m.file_count++]);
+        missing = !load_file(ours ? d->file : copy, &m.files[m.file_count++]);
     }
     // All files of a mail that is passed on, or it isn't sent.
     struct mail_file files[MIME_FILES + 1];

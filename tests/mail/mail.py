@@ -14,6 +14,7 @@ import imaplib
 import os
 from pathlib import Path
 import pwd
+import re
 import shutil
 import socket
 import socketserver
@@ -420,9 +421,12 @@ def long_folder(t):
 
 def sending(t):
     about = t.one("SELECT id FROM mails WHERE subject='Photos'")
-    draft = lambda number, how, about, to, subject, text, file="": t.ask(
-        "INSERT INTO drafts(id, account, about, how, state, recipients, subject, text, file, time) VALUES(?,1,?,?,2,?,?,?,?,0)",
-        number, about, how, to, subject, text, file)
+    (t.folder / "phone/drafts").mkdir(exist_ok=True)
+    def draft(number, how, about, to, subject, text, file=""):
+        if file:    # As the service gets it from the shell
+            shutil.copy(file, t.folder / f"phone/drafts/{number}")
+        t.ask("INSERT INTO drafts(id, account, about, how, state, recipients, subject, text, file, time) VALUES(?,1,?,?,2,?,?,?,?,0)",
+              number, about, how, to, subject, text, file)
     paper = t.folder / "Ticket für Zug.pdf"
     paper.write_bytes(b"%PDF ticket")
     draft(1, 0, 0, "Ben Okafor <ben@example.org>, c@example.net", "Größe", "Hi\n.\n..two\nÄ", str(paper))
@@ -462,6 +466,13 @@ def sending(t):
     same((t.drive("send", 4), t.ask("SELECT state FROM drafts")), (["send 0"], []))
     a, b = (read(raw)["message-id"] for _, _, raw in Smtp.got[-2:])
     same(a, b)  # Whoever got both sees one.
+
+    # An address that a server could take for more than one, or for a command of its own
+    sent = len(Smtp.got)
+    for odd in ("ben@example.org\r\nDATA", "ben@example.org\n", "Ben <ben x@example.org>", "c@example.net, ben", ";@example.org;x@example.org", ","):
+        draft(4, 0, 0, odd, "a", "b")
+        same((t.drive("send", 4), t.one("SELECT state FROM drafts WHERE id=4"), len(Smtp.got)), (["send 0"], 4, sent))
+        t.ask("DELETE FROM drafts")
 
     # Every file of a mail is passed on, with one of the owner's own.
     many = [(f"{i}.png", "image/png", os.urandom(30_000 + i)) for i in range(7)]
@@ -625,16 +636,16 @@ def calendars(t):
 
 def invitations(t):
     day, berlin, agenda, number = t.week
-    def invite(uid, title, method="REQUEST"):
+    def invite(uid, title, method="REQUEST", by="anna@example.com"):
         m = EmailMessage(policy=email.policy.SMTP)
         m["Subject"], m["From"], m["To"], m["Message-ID"] = title, "Anna Berg <anna@example.com>", ME, f"<{uid}-{method}@example.com>"
         m.set_content("You are invited")
-        event = ["BEGIN:VCALENDAR", "VERSION:2.0", "PRODID:x", f"METHOD:{method}", *BERLIN.split("\r\n")[:-1], "BEGIN:VEVENT", "DTSTAMP:20270101T000000Z", *lines(uid, title), "END:VEVENT", "END:VCALENDAR", ""]
+        event = ["BEGIN:VCALENDAR", "VERSION:2.0", "PRODID:x", f"METHOD:{method}", *BERLIN.split("\r\n")[:-1], "BEGIN:VEVENT", "DTSTAMP:20270101T000000Z", *lines(uid, title, by), "END:VEVENT", "END:VCALENDAR", ""]
         m.add_alternative("\r\n".join(event).encode(), "text", "calendar", params={"method": method, "charset": "utf-8"})
         m.add_attachment("\r\n".join(event).encode(), maintype="application", subtype="ics", filename="invite.ics")
         return m.as_bytes()
-    lines = lambda uid, title: [f"UID:{uid}", f"DTSTART;TZID=Europe/Berlin:{day(2)}T150000", f"DTEND;TZID=Europe/Berlin:{day(2)}T160000", f"SUMMARY:{title}",
-                                "ORGANIZER;CN=Anna:mailto:anna@example.com", f"ATTENDEE;PARTSTAT=NEEDS-ACTION;RSVP=TRUE:mailto:{ME}", "ATTENDEE;PARTSTAT=ACCEPTED:mailto:ben@example.org"]
+    lines = lambda uid, title, by="anna@example.com": [f"UID:{uid}", f"DTSTART;TZID=Europe/Berlin:{day(2)}T150000", f"DTEND;TZID=Europe/Berlin:{day(2)}T160000", f"SUMMARY:{title}",
+                                f"ORGANIZER;CN=Anna:mailto:{by}", f"ATTENDEE;PARTSTAT=NEEDS-ACTION;RSVP=TRUE:mailto:{ME}", "ATTENDEE;PARTSTAT=ACCEPTED:mailto:ben@example.org"]
     there = t.calendars
     t.put(invite("one", "In the calendar"))
     there.put("one.ics", *lines("one", "In the calendar"))
@@ -663,6 +674,13 @@ def invitations(t):
     number = t.one("SELECT max(id) FROM mails")
     same(t.drive("text", number), ["text 0"])
     same(t.one("SELECT cancelled FROM invites WHERE mail=?", number), 1)
+    # An invitation that wants its answer sent to others too gets none.
+    for by in ("anna@example.com,ben@example.org", "anna@example.com ben@example.org", "nobody"):
+        t.put(invite("more", "For two", by=by))
+        same(t.drive("sync", 0), ["arrived 1 sync 0"])
+        number = t.one("SELECT max(id) FROM mails")
+        same(t.drive("text", number, "answer", number, 1, "Yes", "calendars"), ["text 0", "answer 0", "calendars 0"])
+        same((t.ask("SELECT * FROM drafts"), t.ask("SELECT * FROM ops")), ([], []))
 
 
 def service(t):
@@ -712,6 +730,20 @@ def service(t):
         same((part.get_filename(), part.get_content()), ("only mine.pdf", b"%PDF mine"))
         assert "SUMMARY:Dentist" in t.calendars.all()[0]
         same((t.flags("Archive"), len(t.flags())), ([True], 2))
+        # A saved draft is sent with the service's copy, and the shell opens nothing that only the database names.
+        Smtp.got.clear()
+        number, = re.findall(r"save: (\d+)", "\n".join(shell("save", paper)))
+        paper.unlink()
+        same(shell("again", number), ["again: sent"])
+        part, = email.message_from_bytes(Smtp.got.pop()[2], policy=email.policy.default).iter_attachments()
+        same(part.get_content(), b"%PDF mine")
+        paper.write_bytes(b"%PDF mine")
+        number, = re.findall(r"save: (\d+)", "\n".join(shell("save", paper)))
+        secret = t.folder / "not for mail"
+        secret.write_text("secret")
+        (t.folder / f"phone/drafts/{number}").unlink()
+        t.ask("UPDATE drafts SET file=?", str(secret))
+        same((shell("again", number), Smtp.got, list((t.folder / "phone/drafts").iterdir())), (["again: failed"], [], []))
         Smtp.refuse = "550 no"
         same(shell("remove", "wait", 1500), ["remove: ", "wait: done"])
         same([t.ask(f"SELECT * FROM {table}") for table in ("accounts", "mails", "events", "files")], [[]] * 4)

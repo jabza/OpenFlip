@@ -94,6 +94,7 @@ set. It can't start a phone that is off.
 | root: the service and the shell | Everything |
 | user `openflip-phone` | Also switch radios (`Radio`, `SetRadio`) |
 | group `openflip`, for `openflip-phone` | Read the state, lights, vibration, sound, call audio, wake time, location, inhibit |
+| user `openflip-mail` | Inhibit |
 | group `audio` | Read the state, volume, output, inhibit |
 | everybody else, such as web content | Nothing, not even the signals |
 

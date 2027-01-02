@@ -33,7 +33,7 @@ static int parse(struct imap *m, size_t *at, int depth)
     int first = 0, last = 0;
     while (*at < size) {
         char c = s[*at];
-        if (c == ' ' || c == '\r' || c == '\n') {
+        if (c == ' ' || c == '\r' || c == '\n' || !c) {
             ++*at;
             continue;
         }

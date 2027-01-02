@@ -494,9 +494,10 @@ void fake_mail_start(void)
     s = add_mail(a, MAIL_INBOX, 3*HOUR, "Example Rail", "tickets@rail.example", "Your booking is confirmed",
         "Thank you for your booking.\n\nManchester to York\nSaturday, 09:15, platform 3\nCoach B, seat 24\n\n"
         "Booking reference: XK7 2PQ\n\nShow your ticket\n\nPlease be at the platform two minutes before departure.");
-    s->mail.links = 2;
+    s->mail.links = 3;
     s->link[0] = (struct mail_link){ "Show your ticket", "https://rail.example/ticket/XK72PQ" };
     s->link[1] = (struct mail_link){ "Change or cancel", "https://rail.example/change" };
+    s->link[2] = (struct mail_link){ "Ask us", "mailto:help%40rail.example?subject=Booking" };
     s->unread = true;
     s = add_mail(a, MAIL_INBOX, 20*HOUR, "Example Dental", "hello@dental.example", "Reminder: check-up in two weeks",
         "Dear Alex,\n\nthis is a reminder of your check-up. Please call us if you can't come.\n\nExample Dental");

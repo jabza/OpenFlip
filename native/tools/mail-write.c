@@ -203,7 +203,7 @@ void mail_compose(enum mail_how how, const struct mail *about, bool all)
         if (how == MAIL_REPLY && !own) {
             COPY(p.name, about->name);
             COPY(p.address, about->address);
-            add_person(&p);
+            if (address_good(p.address)) add_person(&p);
         }
         for (int i = 0; how == MAIL_REPLY && (all || own) && mail_recipient(about->to, i, &p); ++i) {
             bool me = false;
@@ -213,7 +213,7 @@ void mail_compose(enum mail_how how, const struct mail *about, bool all)
     }
     start();
     flow = true;
-    edit(how == MAIL_REPLY ? TEXT : ADD);
+    edit(how == MAIL_REPLY && *draft.to ? TEXT : ADD);
 }
 
 void mail_compose_to(const char *address)
@@ -226,10 +226,15 @@ void mail_compose_to(const char *address)
     edit(TITLE);
 }
 
+static void chosen_file(const char *path)
+{
+    COPY(draft.file, path);
+    draft.picked = true;
+}
 void mail_compose_file(const char *path)
 {
     mail_compose(MAIL_NEW, NULL, false);
-    COPY(draft.file, path);
+    chosen_file(path);
 }
 
 void mail_compose_draft(int64_t id)
@@ -255,8 +260,6 @@ static enum app_action send(int64_t now)
     return APP_BACK;
 }
 
-static void chosen_file(const char *path) { COPY(draft.file, path); }
-
 static enum app_action leave(void)
 {
     save();
@@ -271,7 +274,7 @@ static enum app_action form_key(enum handset_key k, int64_t now)
     if (ui_list_key(&form, k)) return APP_DRAW;
     if (is_back(k)) return leave();
     if (k == HS_RIGHT_SOFT) {
-        if (row == ATTACHED && *draft.file) *draft.file = 0;
+        if (row == ATTACHED && *draft.file) *draft.file = 0, draft.picked = false;
         else page = DROP;
     } else if (k != HS_OK && (k != HS_RIGHT || row == SEND)) return APP_IGNORED;
     else if (now < ready_at) return APP_IGNORED;

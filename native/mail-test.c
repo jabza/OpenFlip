@@ -166,7 +166,16 @@ static int64_t reading(struct phone *s, int64_t now)
     now = go(s, "bo>", now);
     now = go(s, "ddo", now);
     frame(s, "mail-links", now);
-    now = go(s, "bbb", now);
+    // One of them is somebody's address. It starts a mail to them, with nothing that the sender put in.
+    struct mail_draft d;
+    now = go(s, "ddo", now);
+    frame(s, "mail-link-address", now);
+    now = go(s, "2obb", now);
+    CHECK(mail_draft(newest(MAIL_DRAFTS), &d) && !strcmp(d.to, "help@rail.example") && !strstr(d.subject, "Booking") && *d.subject && !d.about);
+    mail_draft_delete(d.id);
+    now = later(s, now, 200);
+    CHECK(in(s, "mail"));
+    now = go(s, "bb", now);
     CHECK(s->page != APP);
     return now;
 }

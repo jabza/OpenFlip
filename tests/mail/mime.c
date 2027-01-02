@@ -82,6 +82,17 @@ int main(int argc, char **argv)
     SAME(plain("One \r\n\r\n\r\n\r\ntwo\tthree\r\n> old\r\n"), "One\n\ntwo  three\n> old");
     SAME(plain("Look (http://e.org/a_(b)) or https://e.org/x.\n"), "Look (http://e.org/a_(b)) or https://e.org/x.");
     SAME(links, "=http://e.org/a_(b);=https://e.org/x;");
+    // So many brackets took minutes when each one was counted again.
+    size_t most = 160 << 10;
+    char *many = malloc(most + 1);
+    memset(many, ')', most);
+    memcpy(many, "http://e.org/(a)", 16);
+    many[most] = 0;
+    plain(many);
+    free(many);
+    SAME(links, "=http://e.org/(a);");
+    for (const char **s = (const char *[]){ "a@b", "a.b+c@d.example", NULL }; *s; ++s) if (!mime_mailbox(*s)) return puts(*s), 1;
+    for (const char **s = (const char *[]){ "", "a", "@b", "a@", "a@b,c@d", "a@b c@d", "a@b\r\nDATA", "a@b>", "a\t@b", "a@b;c", NULL }; *s; ++s) if (mime_mailbox(*s)) return puts(*s), 1;
 
     char quoted[] = "a=3D=\r\nb=C3=A9=zz=";
     quoted[mime_quoted(quoted, strlen(quoted))] = 0;

@@ -20,6 +20,7 @@ void mime_encode(struct text *out, const void *bytes, size_t size, int line); //
 void mime_utf8(struct text *out, const char *in, size_t size, const char *charset);
 // A header's value with its encoded words, on one line.
 void mime_header(char *out, size_t size, const char *in, size_t length);
+bool mime_mailbox(const char *address); // Exactly one, and nothing in it that a server could take for more
 
 // Readable lines and the links in them. Nothing is loaded from anywhere.
 typedef void mime_link(void *ctx, const char *text, const char *url);

@@ -319,8 +319,9 @@ int64_t mail_draft_new(void)
 bool mail_draft(int64_t id, struct mail_draft *out) { return store_draft(&l.store, id, out); }
 static void tell_draft(const struct mail_draft *d, bool send)
 {
+    // Only what the owner chose is opened for the service: the name of a saved draft's file comes from there.
     // Saved first, so that the file has a draft to belong to. Sending comes after both.
-    bool own = *d->file && strncmp(d->file, MAIL_FOLDER "/", sizeof MAIL_FOLDER);
+    bool own = d->picked && *d->file && strncmp(d->file, MAIL_FOLDER "/", sizeof MAIL_FOLDER);
     int fd = own ? open(d->file, O_RDONLY | O_CLOEXEC | O_NOCTTY | O_NONBLOCK) : -1;
     if (!send || fd >= 0) TELL("Draft", MAIL_DRAFT_ALL, d->id, d->account, d->about, (int)d->how, 0, d->to, d->subject, d->text, d->file);
     if (fd >= 0) {

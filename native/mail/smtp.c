@@ -65,6 +65,11 @@ static enum smtp_result talk(struct wire *w, const char *user, const char *passw
 enum smtp_result smtp_send(const char *server, const char *user, const char *password, const char *from,
                            const char *to, const char *mail, size_t size)
 {
+    // One of them may have come with an invitation, and they are put into the commands as they are.
+    char address[256];
+    int people = 0;
+    for (; mail && mime_address(to, people, NULL, 0, address, sizeof address); ++people) if (!mime_mailbox(address)) return SMTP_NEVER;
+    if (mail && !people) return SMTP_NEVER;
     struct wire *w = malloc(sizeof *w);
     if (!w) return SMTP_LATER;
     enum smtp_result did = wire_open(w, server, 465) ? talk(w, user, password, from, to, mail, size) : SMTP_LATER;

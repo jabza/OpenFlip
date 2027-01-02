@@ -104,11 +104,29 @@ int main(int argc, char **argv)
             snprintf(d.subject, sizeof d.subject, "%s", a[2]);
             snprintf(d.file, sizeof d.file, "%s", a[3]);
             snprintf(d.text, sizeof d.text, "Hello");
+            d.picked = true;
             mail_draft_save(&d);
             WAIT(mail_count(0, MAIL_DRAFTS) == 1);
             mail_send(&d);
             WAIT(mail_count(0, MAIL_DRAFTS) == 0);
             a += 3;
+        } else if (!strcmp(what, "save")) {       // FILE, chosen just now
+            struct mail_account all[MAIL_ACCOUNTS];
+            mail_accounts(all);
+            static struct mail_draft d;
+            d = (struct mail_draft){ .id = mail_draft_new(), .account = all->id, .to = "ben@example.org", .subject = "Saved", .text = "Hello", .picked = true };
+            snprintf(d.file, sizeof d.file, "%s", a[1]);
+            mail_draft_save(&d);
+            WAIT(mail_count(0, MAIL_DRAFTS) == 1);
+            printf("%lld", (long long)d.id);
+            ++a;
+        } else if (!strcmp(what, "again")) {      // ID: as when it's opened from Drafts and sent
+            static struct mail_draft d;
+            int64_t id = atoll(a[1]);
+            if (mail_draft(id, &d)) mail_send(&d);
+            WAIT(!mail_draft(id, &d) || d.state == MAIL_FAILED);
+            printf("%s", mail_draft(id, &d) ? "failed" : "sent");
+            ++a;
         } else if (!strcmp(what, "news")) {
             struct mail_event_news n;
             WAIT(mail_news(&n));

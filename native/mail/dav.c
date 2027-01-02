@@ -424,7 +424,7 @@ static enum mail_trouble do_answer(struct sync *s, struct doing *d)
         STORE_TEXT(answer, q, 2);
     }
     store_done(db, q);
-    if (*organiser && source.size && ics_answer(&made, source.data, s->address, s->name, (int)d->target, (int64_t)time(NULL))) {
+    if (mime_mailbox(organiser) && source.size && ics_answer(&made, source.data, s->address, s->name, (int)d->target, (int64_t)time(NULL))) {
         store_run(db, "INSERT INTO drafts(id, account, about, how, state, recipients, subject, text, file, time, calendar)"
                       " VALUES((SELECT max(coalesce(max(id), 0), ?2*1000) + 1 FROM drafts),?1,0,0,?3,?4,?5,?5,'',?2*1000,?6)", "iiisss",
                   s->account, (int64_t)time(NULL), (int64_t)MAIL_WAITING, organiser, answer, made.data);
