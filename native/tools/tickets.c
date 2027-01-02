@@ -7,27 +7,31 @@
 #include "platform.h"
 #include "text.h"
 #include "ticket.h"
+#include "track.h"
 #include "when.h"
 #include <stdarg.h>
 #include <stdio.h>
 #include <string.h>
 #include <strings.h>
 
-enum { FILES = 64, PAGES_TRIED = 4, LIT_MS = 5*60000, NO_CODE = -1, FAILED = -2, HEAD = UI_BOTTOM - UI_W };
+enum { FILES = 64, PAGES_TRIED = 4, WAYS = 2, LIT_MS = 5*60000, FAILED = -1, HEAD = UI_BOTTOM - UI_W };
 
-// The first page with a code of each file that was looked through and its journey, as that takes the phone a while.
-// Without a journey `from` is empty.
+// What each file that was looked through has, as that takes the phone a while: the pages with a code and their journeys,
+// one there and one back. Tickets of others who travel along come after the first. Without a journey `from` is empty.
+struct way { char from[4], to[4]; int16_t page, leave; struct trip trip; }; // trip has the day, and its trains if it's only for these
 static struct {
-    uint32_t next;                        // 0 if nothing was kept yet
-    struct known { uint32_t file; int32_t day; int16_t page, leave; char from[4], to[4]; } file[FILES];
+    uint32_t kept;                        // 0 if nothing was kept yet
+    struct known { uint32_t file; int32_t ways; struct way way[WAYS]; } file[FILES];
 } known;
+static struct known fresh;                // The one that's being looked through
 
 static enum { LIST, CODE, MORE, REMOVE } page;
 static struct ui_list list;
-static struct row { int file; const struct known *is; } rows[FILES]; // Places in the list of files
+static struct row { int file; const struct way *is; } rows[FILES * WAYS]; // Places in the list of files
 static uint32_t around[FILES];            // The files that count: the newest PDF files there are
 static int arounds, unknown;              // unknown is the next to look through, or -1
 static char chosen[MEDIA_PATH];
+static int chosen_page;
 static struct media_part part;
 static int64_t since, lit_until;
 static int first, good, way;              // pages. good is the last one that showed a code
@@ -59,28 +63,91 @@ static bool counts(uint32_t file)
 }
 
 // In the place of a file that is gone. There always is one, as this file has none yet.
-static void learn(uint32_t file, int has, const struct ticket *t)
+static void learn(uint32_t file)
 {
     struct known *k = known.file;
     while (k < known.file + FILES - 1 && counts(k->file)) ++k;
-    known.next = 1;
-    *k = (struct known){ .file = file, .page = (int16_t)has };
-    if (t) {
-        snprintf(k->from, sizeof k->from, "%.3s", t->from);
-        snprintf(k->to, sizeof k->to, "%.3s", t->to);
-        k->day = t->day;
-        k->leave = (int16_t)t->leave;
+    known.kept = 1;
+    *k = fresh;
+    k->file = file;
+    fresh = (struct known){0};
+    if (k->ways == FAILED) return;
+    store_save("tickets", &known, sizeof known);
+    track_learnt();
+}
+
+// The trains that the ticket names, if their stations are known
+static struct trip trip_of(const struct ticket *t)
+{
+    struct trip trip = { .day = t->day };
+    int last = 0;
+    for (int i = 0; i < t->trains && t->day; ++i) {
+        struct leg *l = &trip.leg[i];
+        char from[STATION_CODE], to[STATION_CODE];
+        if (!station_code(t->train[i].from, from)) COPY(from, i ? "" : t->from);
+        if (!station_code(t->train[i].to, to)) COPY(to, i + 1 < t->trains ? "" : t->to);
+        if (!*from || !*to) return (struct trip){ .day = t->day };
+        COPY(l->from, from);
+        COPY(l->to, to);
+        int leave = t->train[i].leave, arrive = t->train[i].arrive;
+        while (leave < last) leave += 24*60;
+        while (arrive < leave) arrive += 24*60;
+        l->leave = (int16_t)leave;
+        l->arrive = (int16_t)(last = arrive);
+        trip.legs = i + 1;
     }
-    if (has != FAILED) store_save("tickets", &known, sizeof known);
+    return trip;
+}
+
+static void note(int number, const struct ticket *t)
+{
+    struct way w = { .page = (int16_t)number, .leave = -1 };
+    if (t) {
+        COPY(w.from, t->from);
+        COPY(w.to, t->to);
+        w.leave = (int16_t)t->leave;
+        w.trip = trip_of(t);
+    }
+    for (int i = 0; i < fresh.ways; ++i) {
+        const struct way *b = &fresh.way[i];
+        if (!t || (!strcmp(b->from, w.from) && !strcmp(b->to, w.to) && b->trip.day == w.trip.day && b->leave == w.leave)) return;
+    }
+    if (fresh.ways < WAYS) fresh.way[fresh.ways++] = w;
+}
+
+static void load(void)
+{
+    if (known.kept || store_load("tickets", &known, sizeof known) == sizeof known) return;
+    memset(&known, 0, sizeof known);
+    known.kept = 1;
+}
+
+bool tickets_next(struct trip *out, int64_t wall)
+{
+    load();
+    out->legs = 0;
+    for (int i = 0; i < FILES; ++i)
+        for (int k = 0; k < known.file[i].ways; ++k) {
+            const struct trip *t = &known.file[i].way[k].trip;
+            if (t->legs && track_end(t) > wall && (!out->legs || track_start(t) < track_start(out))) *out = *t;
+        }
+    return out->legs;
 }
 
 // The next journey first, then those without a date, and the last ones at the end.
-static bool sooner(const struct known *a, const struct known *b, int today)
+static bool sooner(const struct way *a, const struct way *b, int today)
 {
-    int group_a = !a->day ? 1 : a->day < today ? 2 : 0, group_b = !b->day ? 1 : b->day < today ? 2 : 0;
+    int day_a = a->trip.day, day_b = b->trip.day;
+    int group_a = !day_a ? 1 : day_a < today ? 2 : 0, group_b = !day_b ? 1 : day_b < today ? 2 : 0;
     if (group_a != group_b || group_a == 1) return group_a < group_b;
-    int days = a->day - b->day ? a->day - b->day : a->leave - b->leave;
+    int days = day_a - day_b ? day_a - day_b : a->leave - b->leave;
     return group_a ? days > 0 : days < 0;
+}
+
+static void choose(void)
+{
+    COPY(chosen, list.count ? media_file(rows[list.selected].file)->path : "");
+    chosen_page = list.count ? rows[list.selected].is->page : 0;
 }
 
 static void follow(int today)
@@ -94,14 +161,16 @@ static void follow(int today)
         if (!dot || strcasecmp(dot, ".pdf")) continue;
         const struct known *k = known_of(around[arounds++] = mark(f));
         if (!k && unknown < 0) unknown = i;
-        if (!k || k->page < 0) continue;
-        int at = list.count++;
-        for (; at && sooner(k, rows[at - 1].is, today); --at) rows[at] = rows[at - 1];
-        rows[at] = (struct row){ i, k };
+        for (int n = 0; k && n < k->ways; ++n) {
+            int at = list.count++;
+            for (; at && sooner(&k->way[n], rows[at - 1].is, today); --at) rows[at] = rows[at - 1];
+            rows[at] = (struct row){ i, &k->way[n] };
+        }
     }
-    for (int i = 0; i < list.count; ++i) if (!strcmp(media_file(rows[i].file)->path, chosen)) list.selected = i;
+    for (int i = 0; i < list.count; ++i)
+        if (rows[i].is->page == chosen_page && !strcmp(media_file(rows[i].file)->path, chosen)) list.selected = i;
     if (list.selected >= list.count) list.selected = list.count ? list.count - 1 : 0;
-    COPY(chosen, list.count ? media_file(rows[list.selected].file)->path : "");
+    choose();
 }
 
 static void want(const char *path, int number)
@@ -133,26 +202,25 @@ static bool look(void)
         return false;
     }
     const struct media_file *f = media_file(unknown);
-    if (strcmp(part.path, f->path)) want(f->path, 0);
+    if (strcmp(part.path, f->path)) want(f->path, 0), fresh = (struct known){0};
     media_show(&part);
     const struct media_view *v = settled();
     if (!v || v->state == MEDIA_UNAVAILABLE) return false;
     bool shown = v->state == MEDIA_SHOWN;
     if (part.lines) {
         static struct ticket t;
-        learn(mark(f), part.page, shown && ticket_read(&t, v->text) ? &t : NULL);
-        return true;
-    }
-    if (shown && v->coded) {
+        note(part.page, shown && ticket_read(&t, v->text) ? &t : NULL);
+    } else if (shown && v->coded) {
         ask(true);
         return false;
     }
     if (shown && part.page + 1 < v->pages && part.page + 1 < PAGES_TRIED) {
         ++part.page;
-        media_show(&part);
+        ask(false);
         return false;
     }
-    learn(mark(f), shown ? NO_CODE : FAILED, NULL);
+    if (!shown && !fresh.ways) fresh.ways = FAILED;
+    learn(mark(f));
     return true;
 }
 
@@ -168,7 +236,7 @@ static void row(int i, struct ui_row *out, void *ctx)
 {
     static char day[32], from[80];
     const struct media_file *f = media_file(rows[i].file);
-    const struct known *k = rows[i].is;
+    const struct way *k = rows[i].is;
     int64_t now = *(const int64_t *)ctx;
     const char *start = station_name(k->from), *end = station_name(k->to);
     out->detail = from;
@@ -178,14 +246,14 @@ static void row(int i, struct ui_row *out, void *ctx)
         return;
     }
     out->text = end;
-    if (k->day) {
-        day_text(day, sizeof day, k->day, when_today(now));
+    if (k->trip.day) {
+        day_text(day, sizeof day, k->trip.day, when_today(now));
         out->tag = day;
-        out->dim = k->day < when_today(now);
+        out->dim = k->trip.day < when_today(now);
     }
     if (k->leave >= 0) { // Without the word if that makes room for the station.
         char time[16];
-        when_time(time, sizeof time, when_moment(k->day ? k->day : when_today(now), k->leave));
+        when_time(time, sizeof time, when_moment(k->trip.day ? k->trip.day : when_today(now), k->leave));
         snprintf(from, sizeof from, T("%s from %s"), time, start);
         if (ui_width(UI_SMALL, from) > UI_W - 2*UI_PAD) snprintf(from, sizeof from, "%s %s", time, start);
     } else snprintf(from, sizeof from, T("From %s"), start);
@@ -256,6 +324,23 @@ static int head_draw(int pages, bool names)
     return high;
 }
 
+// Its trains as they run now. Not once the day is over.
+static bool live(void)
+{
+    struct trip trip = trip_of(&ticket);
+    int64_t wall = wall_clock(os_now());
+    return there && *ticket.from && (trip.legs ? track_end(&trip) + 3*3600000 > wall : ticket.day <= when_today(wall));
+}
+
+static enum app_action live_open(void)
+{
+    struct trip trip = trip_of(&ticket);
+    if (!live()) return APP_IGNORED;
+    if (trip.legs) track_open(&trip);
+    else track_choose(ticket.from, ticket.to);
+    return APP_DRAW;
+}
+
 static void code_draw(int64_t now)
 {
     const struct media_view *v;
@@ -286,7 +371,7 @@ static void code_draw(int64_t now)
         if (v->state > MEDIA_SHOWN) files_problem(v->state, false);
         else if (now >= since + FILES_PATIENCE) ui_empty(UI_ICON_TICKET, "Opening", NULL);
     }
-    ui_keys("PDF", there && *ticket.from ? "Details" : NULL, NULL);
+    ui_keys("PDF", there && *ticket.from ? "Details" : NULL, live() ? "Live" : NULL);
 }
 
 static enum app_action code_key(enum handset_key k)
@@ -296,6 +381,7 @@ static enum app_action code_key(enum handset_key k)
     switch (k) {
     case HS_BACK: page = LIST; return APP_DRAW;
     case HS_LEFT_SOFT: open_pdf(); return APP_DRAW;
+    case HS_RIGHT_SOFT: return live_open();
     case HS_OK: case HS_DOWN:
         if (!there || !*ticket.from) return APP_IGNORED;
         page = MORE;
@@ -414,13 +500,14 @@ static void details_draw(void)
     ui_notches(start);
     for (seen = top; seen < says && more_draw(seen, y, false) <= UI_BOTTOM + 4; ++seen) y = more_draw(seen, y, true);
     if (top || seen < says) ui_scroll(start + 8, UI_BOTTOM, top, seen - top, says);
-    ui_keys("PDF", "Code", NULL);
+    ui_keys("PDF", "Code", live() ? "Live" : NULL);
 }
 
 static enum app_action details_key(enum handset_key k)
 {
     switch (k) {
     case HS_LEFT_SOFT: open_pdf(); return APP_DRAW;
+    case HS_RIGHT_SOFT: return live_open();
     case HS_DOWN:
         if (seen >= says) return APP_IGNORED;
         ++top;
@@ -438,8 +525,8 @@ static enum app_action details_key(enum handset_key k)
 
 static void open(int64_t now)
 {
-    if (!known.next && store_load("tickets", &known, sizeof known) != sizeof known) memset(&known, 0, sizeof known);
-    for (int i = 0; i < FILES; ++i) if (known.file[i].page == FAILED) known.file[i].file = 0;
+    load();
+    for (int i = 0; i < FILES; ++i) if (known.file[i].ways == FAILED) known.file[i].file = 0;
     list = (struct ui_list){0};
     *chosen = *part.path = 0;
     top = 0;
@@ -461,20 +548,26 @@ static enum app_action key(enum handset_key k, int64_t now)
     if (page == MORE) return details_key(k);
     follow(when_today(wall_clock(now)));
     if (page == REMOVE) {
-        if (k == HS_OK) media_delete(chosen);
-        else if (k != HS_BACK && k != HS_LEFT_SOFT) return APP_IGNORED;
+        if (k == HS_OK) {
+            if (list.count) for (int i = 0; i < FILES; ++i) if (known.file[i].file == mark(media_file(rows[list.selected].file))) known.file[i] = (struct known){0};
+            media_delete(chosen);
+            store_save("tickets", &known, sizeof known);
+            track_learnt();
+        } else if (k != HS_BACK && k != HS_LEFT_SOFT) return APP_IGNORED;
         page = LIST;
         return APP_DRAW;
     }
     if (k == HS_BACK || k == HS_LEFT_SOFT || k == HS_LEFT) return APP_BACK;
     if (ui_list_key(&list, k)) {
-        COPY(chosen, media_file(rows[list.selected].file)->path);
+        choose();
         return APP_DRAW;
     }
     if (!list.count) return APP_IGNORED;
     if (k == HS_OK || k == HS_RIGHT) {
         want(chosen, rows[list.selected].is->page);
         first = good = part.page;
+        for (int i = 0; i < list.count; ++i)
+            if (rows[i].file == rows[list.selected].file && rows[i].is->page < first) first = rows[i].is->page;
         read_page = -1;
         there = false;
         since = now;
