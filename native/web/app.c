@@ -628,7 +628,7 @@ static void trip_draw(void)
     if (on) ui_select(UI_PAD - 6, y, UI_W - 2*UI_PAD + 12, GO_H);
     else ui_box(UI_PAD - 6, y, UI_W - 2*UI_PAD + 12, GO_H, UI_LINE);
     ui_text(UI_PAD, y + (GO_H - ui_height(UI_BODY)) / 2, UI_W - 2*UI_PAD, UI_CENTRE, UI_BODY, on ? UI_ON_SELECT : UI_INK, T(trip.action->go));
-    ui_keys("Back", on ? "Open" : "Change", from ? "Swap" : NULL);
+    ui_keys("Back", on ? "Open" : "Change", from ? "Swap|stations" : NULL);
 }
 
 static const struct web_action *ways[6];

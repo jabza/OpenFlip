@@ -3098,11 +3098,11 @@ msgstr "Aube"
 msgid "Supermarket"
 msgstr "Supermarché"
 
-#: calls.c web/app.c
+#: calls.c
 msgid "Swap"
 msgstr "Autre"
 
-#: tools/trains.c
+#: tools/trains.c web/app.c
 msgctxt "stations"
 msgid "Swap"
 msgstr "Inverser"

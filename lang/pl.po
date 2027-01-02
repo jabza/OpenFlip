@@ -3098,11 +3098,11 @@ msgstr "Wschód"
 msgid "Supermarket"
 msgstr "Supermarket"
 
-#: calls.c web/app.c
+#: calls.c
 msgid "Swap"
 msgstr "Zamień"
 
-#: tools/trains.c
+#: tools/trains.c web/app.c
 msgctxt "stations"
 msgid "Swap"
 msgstr "Odwróć"
