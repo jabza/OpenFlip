@@ -269,6 +269,13 @@ static bool web_update(const struct phone *s, const char *path, bool dark, int64
     return false;
 }
 
+// A page that loads or plays keeps the screen on. It never turns it on: the one
+// that was dropped in the dark loads again when the owner comes back.
+static bool page_keeps_lit(const struct phone *s, bool asleep)
+{
+    return !asleep && web_intent(s).shown && web_app_awake();
+}
+
 static int64_t web_wake(int64_t wake)
 {
     if (web.fd < 0 && web.retry_at && web.tries < WEB_TRIES && web.retry_at < wake) wake = web.retry_at;
@@ -477,7 +484,7 @@ static int session(bool trial, bool quick, const char *socket_path)
         }
         // The inner screen goes dark when nobody presses a key. A viewfinder and
         // a page that plays keep it on.
-        bool busy = s.closed || os_urgent(&s) || (web_intent(&s).shown && web_app_awake()) || s.page == CAMERA || s.page == SPLASH || scanner_open(&s);
+        bool busy = s.closed || os_urgent(&s) || page_keeps_lit(&s, asleep) || s.page == CAMERA || s.page == SPLASH || scanner_open(&s);
         if (busy) last_key = now;
         if (!asleep && now - last_key >= setting(SET_screen_off) * 1000LL) {
             if (handset_draw(NULL)) { result = 1; break; }
@@ -990,11 +997,15 @@ static void check_web(void)
     CHECK(KEY(HS_CLOSED) && !TICK(1) && web.hidden && !TICK(WEB_PAUSE_MS - 1) && web.fd >= 0);
     CHECK(TICK(1) && web.fd < 0 && !TICK(1000) && web.fd < 0);
     close(web_peer);
+    // It waits for the owner, and doesn't light the screen to load again.
+    CHECK(web_app_awake() && !page_keeps_lit(&s, true));
     // Opening the lid loads the same page again.
     CHECK(KEY(HS_OPENED) && !TICK(1) && web.fd >= 0);
     ACCEPT();
     CHECK(!strcmp(web_got(), "whatsapp") && web_say("r", now) == WEB_SAME && *web_got() == 'v' && *web_got() == 'z');
+    CHECK(page_keeps_lit(&s, false));
     CHECK(!strcmp(web_got(), "ohttps://web.whatsapp.com/") && web_paint(1, WEB_PAGE_H, now) == WEB_SCREEN);
+    CHECK(!page_keeps_lit(&s, false));
     // End goes Home. The page is there for a moment, in case it was a mistake.
     CHECK(KEY(HS_END) && s.page == HOME && !TICK(1) && web.hidden && !TICK(WEB_WARM_MS - 1) && web.fd >= 0);
     CHECK(TICK(1) && web.fd < 0);
