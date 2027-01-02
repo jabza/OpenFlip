@@ -287,7 +287,7 @@ A link to a file asks first, with its name, size and site. Then the page shows h
 
 The shell can't read the host's folder, and the host can't write to the shell's. So the host keeps what comes in its cache ([download.h](../native/web/download.h)) and sends the finished file as an open descriptor, the only one that the shell ever accepts. The shell makes its own copy on a thread, and the host's is deleted at once.
 
-On a PC with Debian's WebKit 2.54.6, a small website of our own gave a PDF, a Word file, a photo, a song, a table made by a script, a program, one that claimed the largest size there is, one that broke off and one that took nine seconds, with Cancel, with the lid closed, from a window, and from a page that asks again and again. A PDF from w3.org came too. None of this has been tried on the phone.
+On a PC with Debian's WebKit 2.54.6, a small website of our own gave a PDF, a Word file, a photo, a song, a table made by a script, a program, one that claimed the largest size there is, one that broke off and one that took nine seconds, with Cancel, with the lid closed, from a window, and from a page that asks again and again. A PDF from w3.org came too, and one from a page of our own inside Trains. None of this has been tried on the phone.
 
 ## Ads and trackers
 
