@@ -58,7 +58,9 @@ python3 scripts/install-phone.py prepare openflip-nokia-beatles-1.0.0.raucb \
   --backup private/FIRMWARE
 ```
 
-`private/FIRMWARE` is the folder that [`copy-firmware.py`](../scripts/copy-firmware.py) made for the private backup. The firmware of the phone's [video decoder](video-decoder.md) is only in KaiOS' `system` partition, which the installation overwrites. So it's taken from the backup, compared after the copy and put where a factory reset leaves it alone. **Don't pass `out/install` on**, because it holds that file. Without a backup, `--no-backup` installs all the same, and the processor then has to decode all video.
+`private/FIRMWARE` is the folder that [`copy-firmware.py`](../scripts/copy-firmware.py) made for the private backup. The firmware of the phone's [video decoder](video-decoder.md) is only in KaiOS' `system` partition, which the installation overwrites. So it's taken from the backup, compared after the copy and put where a factory reset leaves it alone. **Don't pass `out/install` on**, because it holds that file.
+
+`prepare` first checks every partition in that folder. OpenFlip runs the phone's modem, and the modem writes to its calibration (`modemst1` and `modemst2`) from the first start on. If that goes wrong, only the backup brings it back, and no other phone's would do. Without a backup, `--no-backup` installs all the same. Then there is no way back, and the processor has to decode all video.
 
 In PowerShell:
 

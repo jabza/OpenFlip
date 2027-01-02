@@ -88,6 +88,7 @@ test:
 	node tests/web/focus.cjs
 	node tests/web/sites.cjs
 	node tests/web/consent.cjs
+	node tests/web/code.cjs
 	node tests/web/uber.cjs
 	node tests/web/youtube.cjs
 

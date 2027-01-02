@@ -22,7 +22,7 @@ The outside display is 240 × 240 and has no softkeys. It shows the time, one li
 - **The side button**, held for 0.7 seconds, switches the torch. It works on every screen, during a call, and with the phone locked or closed. A short press only lights a dark screen, or the cover of the closed phone. The status bar shows a light while the torch is on.
 - **Right softkey** has at most one extra action, such as New or Delete. New is always here. Where text is typed it takes the last letter away, and shows the sign for that (`UI_ERASE`). The word Delete always means a whole thing, such as a message.
 - **A map** uses both softkeys for its zoom, shown as the signs − and +. Options, Keys lists the others.
-- **End** goes Home from anywhere. It never deletes or sends. Held for three seconds it asks: Restart, Power off or Cancel. That also works in front of the lock. Back, End and the lid cancel too.
+- **End** goes Home from anywhere. It never deletes or sends. Held for three seconds it asks: Restart or Power off. The left softkey is Cancel there, and Back, End and the lid cancel too. That also works in front of the lock.
 - **The envelope** opens Messages from Home and Tools. Inside a tool it does nothing, so that nothing unsaved is lost.
 - **A letter** appears when its key goes down. Press the key again within half a second for its next letter. Any other key goes on at once, and so does Right.
 - **Hold a digit** in a text field to turn the letter into the number. **#** changes between small letters and capitals, and nothing else.
@@ -38,6 +38,8 @@ Tools is one flat list of names. It always starts at the top, and the order is f
 ## Codes to scan
 
 A QR code is as wide as the screen and covers the status bar, since a small one is hard to read for another phone (`ui_qr`). Two lines fit below it, such as the name and the password of the hotspot. What needs more words goes on the page before.
+
+The camera that reads one fills the page between the bars, as in the Camera tool, without a frame. A code is read anywhere in the picture, so there is no spot to aim at.
 
 ## Lists
 
@@ -97,7 +99,7 @@ SOS on the lock screen opens a dialler for emergency numbers only. It never unlo
 
 | Theme | Look |
 | --- | --- |
-| Matrix | Green on black, pixel type and icons. The clock is made of letters, and light runs down inside its numbers, quicker and brighter than the rain. Each letter that it passes has its own brightness, which swells and sinks a little. Where no light comes for a while the letters go out one by one, and the next strip of rain that reaches the number lights them again. So parts of the time come and go, but never so many that it can't be read. Light also writes the time when the phone opens, and each new minute. Around the numbers the rain is dimmer. Every strip starts at the very top, and all of them fall at the same constant speed, but they are long and short, bright and faint, and come close together or far apart. |
+| Matrix | Green on black, pixel type and icons. The clock is made of letters, and only the rain writes it: a letter of the time lights up when the head of a strip crosses it, stays so for three seconds and fades as a strip does. So parts of the time come and go, but never so many that it can't be read. A number that is about to change drops off, letter by letter from its foot up, and strips already on their way write the next one. Each letter of the time has its own brightness, which swells and sinks a little. A letter changes only when a head crosses it, and then only one in five. Around the numbers the rain is dimmer. Every strip starts at the very top, and all of them fall at the same constant speed, but they are long and short, bright and faint, and come close together or far apart. |
 | One Bit | Ink on paper, two colours and no grey, pixel type and icons. |
 | Minimal | White on near black, Inter and thin icons. |
 

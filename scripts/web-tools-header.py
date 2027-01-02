@@ -179,6 +179,6 @@ if __name__ == "__main__":
     tools = json.loads((ROOT / "native/web/tools.json").read_text(encoding="utf-8"))
     print(compile_registry(tools, icon_names()))
     print(browser_sites())
-    for name in ("focus", "youtube", "youtube-ads", "film", "consent", "ahead"):
+    for name in ("focus", "youtube", "youtube-ads", "film", "code", "consent", "ahead"):
         print(script(name))
     print(f"static const char web_consent_style[] __attribute__((unused)) = {json.dumps(consent_style())};")
