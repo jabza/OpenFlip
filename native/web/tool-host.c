@@ -32,7 +32,6 @@ static const struct web_tool offline = { .id = "offline" };
 // A copy of one page for test images without a network. It has no address.
 static const struct web_tool saved = { .id = "saved", .url = "about:blank" };
 static const struct web_tool *profile;
-static int filled = -1;                 // what the shell was told last: a map fills the page
 
 static const struct web_tool *lookup(const uint8_t *packet, size_t length)
 {
@@ -274,6 +273,7 @@ static gint64 touched;      // when the owner did something last
 static void hurry(void);
 static struct web_keypad keypad;
 static guint slow_timer, input_watch, budget_timer, field_timer;
+static int filled = -1;                 // what the shell was told last: a map fills the page
 static WebKitBackForwardListItem *first; // where the tool opened this page
 
 // Only the GLib thread that owns the shell socket can signal liveness.
