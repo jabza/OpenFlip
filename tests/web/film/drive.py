@@ -11,6 +11,10 @@ command as in link.h, and null ends it. Needs what web-pc.py needs, film.test in
 the certificate among the trusted ones. WebKit's sandbox doesn't start in a chroot, so give a Debian in a folder a
 root of its own (pivot_root). FILM=off shows films as WebKit does it alone. cases.html?case= has plain, cover, fill,
 letter, controls, poster, frame, shadow, two, gone, black and mse, which feeds the film in pieces as YouTube does.
+
+To watch it, make a pipe, run this beside it and pass the pipe as VIEW:
+    mkfifo live; gst-launch-1.0 filesrc location=live do-timestamp=true ! rawvideoparse format=rgb16 width=240 height=320 \\
+        ! videoconvert ! videoscale method=nearest-neighbour ! video/x-raw,width=480,height=640 ! autovideosink sync=false
 """
 import json, os, socket, subprocess, sys, time
 W = 240
@@ -34,6 +38,7 @@ def main(tool, url, steps):
     steps = list(steps)
     ready, due = False, None
     page = open(OUT + "/frames.bin", "wb")
+    view = open(os.environ["VIEW"], "wb", buffering=0) if os.environ.get("VIEW") else None
     while True:
         try:
             data = a.recv(1 << 18)
@@ -42,6 +47,9 @@ def main(tool, url, steps):
             if len(data) in (W * 292 * 2, W * 320 * 2):
                 frames.append((now, len(data)))
                 page.write(data)
+                if view:
+                    try: view.write(data.ljust(W * 320 * 2, b"\0"))
+                    except BrokenPipeError: view = None     # somebody closed the window
             else:
                 text = data.decode("utf-8", "replace")
                 texts.append((now, text))
