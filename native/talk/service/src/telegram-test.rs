@@ -303,6 +303,11 @@ fn what_goes_out_has_a_shape_for_each_kind() {
         let q = send(Out { file: file(), ..o });
         assert_eq!((kind(&q["input_message_content"]), q["input_message_content"].pointer(path)), (sort, Some(&json!("/f/3"))));
     }
+    let film = std::env::temp_dir().join(format!("openflip-tg-first-{}", std::process::id()));
+    let q = send(Out { kind: Kind::Video, file: film.clone(), preview: crate::picture::of_film(&[0xf800; 32 * 24], 32, 24), ..Out::default() });
+    let t = &q["input_message_content"]["video"]["thumbnail"];
+    assert_eq!((int(&t["width"]), int(&t["height"]), std::fs::remove_file(film.with_extension("jpg")).is_ok()), (32, 24, true));
+    assert_eq!(words(&t["thumbnail"]["path"]), film.with_extension("jpg").to_str().unwrap());
     assert_eq!(send(Out { kind: Kind::Place, place: (51.5, -0.1), ..Out::default() })["input_message_content"]["location"]["latitude"], 51.5);
     let q = send(Out { kind: Kind::Person, text: "Kim Lee".into(), name: "+447700900177".into(), ..Out::default() });
     assert_eq!((&q["input_message_content"]["contact"]["last_name"], &q["input_message_content"]["contact"]["phone_number"]), (&json!("Lee"), &json!("+447700900177")));
@@ -431,6 +436,38 @@ async fn files_end_up_with_the_service() {
         tokio::task::yield_now().await;
         assert!(matches!(&p.said()[..], [Said::Loaded { got: g, .. }] if *g == got));
     }
+    std::fs::remove_dir_all(&dir).unwrap();
+}
+
+#[tokio::test]
+async fn short_films_are_found() {
+    let dir = std::env::temp_dir().join(format!("openflip-tg-films-{}", std::process::id()));
+    std::fs::create_dir_all(&dir).unwrap();
+    let mut p = Play::joined();
+    p.hear(json!({"@type": "updateOption", "name": "animation_search_bot_username", "value": {"@type": "optionValueString", "value": "films"}}));
+    p.said();
+    p.t.asked(Ask::Films(4, "cat".into()));
+    tokio::task::yield_now().await;
+    p.answer("searchPublicChat", json!({"@type": "chat", "id": 90, "type": {"@type": "chatTypePrivate", "user_id": 90}}));
+    tokio::task::yield_now().await;
+    let film = |id: i64, format: &str, sort: &str| json!({"@type": "inlineQueryResultAnimation", "id": id.to_string(), "title": "", "animation": {"@type": "animation", "duration": 2, "width": 320, "height": 240,
+        "mime_type": sort, "animation": stored(id, 9000), "thumbnail": {"@type": "thumbnail", "format": {"@type": format}, "width": 90, "height": 60, "file": stored(id + 1, 900)}}});
+    p.answer("getInlineQueryResults", json!({"@type": "inlineQueryResults", "results": [film(30, "thumbnailFormatMpeg4", "video/mp4"), film(40, "thumbnailFormatJpeg", "video/mp4"), film(50, "thumbnailFormatJpeg", "image/gif"), {"@type": "inlineQueryResultArticle"}]}));
+    tokio::task::yield_now().await;
+    let found = |small, file| Film { size: (320, 240), seconds: 2, bytes: 9000, small, file };
+    assert!(matches!(&p.said()[..], [Said::Films(4, Some(l))] if *l == [found(31, 30), found(40, 40)]));
+    std::fs::write(dir.join("theirs"), b"film").unwrap();
+    p.t.asked(Ask::Film { what: Want::Send(3), file: 30, to: dir.join("ours") });
+    tokio::task::yield_now().await;
+    p.answer("downloadFile", json!({"@type": "file", "id": 30, "local": {"@type": "localFile", "path": dir.join("theirs"), "is_downloading_completed": true}}));
+    tokio::task::yield_now().await;
+    assert!(matches!(&p.said()[..], [Said::FilmHere(Want::Send(3), true)]) && dir.join("ours").exists());
+    p.lines();
+    p.t.asked(Ask::Films(5, "".into()));
+    tokio::task::yield_now().await;
+    p.answer("searchPublicChat", json!({"@type": "error", "code": 400, "message": "USERNAME_NOT_OCCUPIED"}));
+    tokio::task::yield_now().await;
+    assert!(matches!(&p.said()[..], [Said::Films(5, None)]));
     std::fs::remove_dir_all(&dir).unwrap();
 }
 

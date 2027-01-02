@@ -148,10 +148,11 @@ impl Signal {
         let _alone = self.files.acquire().await;
         let path = out.file.clone();
         let bytes = tokio::task::spawn_blocking(move || std::fs::read(path)).await.ok().and_then(Result::ok).ok_or(Fate::Never)?;
-        let kind = match out.kind { Kind::Photo => "image/jpeg", Kind::Video | Kind::Gif => "video/mp4", Kind::Voice => "audio/ogg", Kind::Sticker => "image/webp", _ => kind_of(&out.name) };
+        let kind = match out.kind { Kind::Photo => "image/jpeg", Kind::Video | Kind::Gif => "video/mp4", Kind::Voice if bytes.get(4..8) == Some(b"ftyp") => "audio/mp4", Kind::Voice => "audio/ogg", Kind::Sticker => "image/webp", _ => kind_of(&out.name) };
         let (w, h) = (u32::try_from(out.size.0).ok().filter(|w| *w > 0), u32::try_from(out.size.1).ok().filter(|h| *h > 0));
         let spec = AttachmentSpec { file_name: (!out.name.is_empty()).then(|| out.name.clone()), width: w, height: h, voice_note: Some(out.kind == Kind::Voice), borderless: Some(out.kind == Kind::Sticker), ..about(kind) };
         let mut p = self.upload_bytes(bytes, spec).await?;
+        p.blur_hash = crate::picture::preview(&out.preview).map(|p| p.to_blurhash());
         if out.kind == Kind::Gif { p.flags = Some(p.flags() | Flags::Gif as u32); }
         if matches!(out.kind, Kind::Voice | Kind::Sound) { p.audio_duration_seconds = Some(out.seconds as f32); p.audio_waveform = (!out.bars.is_empty()).then(|| out.bars.iter().take(100).map(|b| (*b as u32 * 255 / 100).min(255) as u8).collect()); }
         Ok(p)

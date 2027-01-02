@@ -67,16 +67,17 @@ fn png(data: &[u8]) -> Option<Picture> {
     Some(Picture { w: f.width as usize, h: f.height as usize, n, data })
 }
 
+const LETTERS: &[u8] = b"0123456789ABCDEFGHIJKLMNOPQRSTUVWXYZabcdefghijklmnopqrstuvwxyz#$%*+,-.:;=?@[]^_{|}~";
+fn turn(n: usize, at: usize, all: usize) -> f32 { (std::f32::consts::PI * n as f32 * at as f32 / all as f32).cos() }
+
 /// A few waves of colour in a line of letters, as Signal sends them ahead of a picture.
 /// From the description at blurha.sh.
 pub fn blurhash(words: &str) -> Option<Picture> {
-    const LETTERS: &[u8] = b"0123456789ABCDEFGHIJKLMNOPQRSTUVWXYZabcdefghijklmnopqrstuvwxyz#$%*+,-.:;=?@[]^_{|}~";
     let value = |from: usize, n: usize| words.as_bytes().get(from..from + n)?.iter().try_fold(0u32, |v, c| Some(v * 83 + LETTERS.iter().position(|l| l == c)? as u32));
     let size = value(0, 1)?;
     let (across, down) = (size as usize % 9 + 1, size as usize / 9 + 1);
     if words.len() != 4 + 2 * across * down { return None; }
     let most = (value(1, 1)? + 1) as f32 / 166.0;
-    let light = |v: u32| { let v = v as f32 / 255.0; if v <= 0.04045 { v / 12.92 } else { ((v + 0.055) / 1.055).powf(2.4) } };
     let first = value(2, 4)?;
     let mut waves = vec![[light(first >> 16), light(first >> 8 & 255), light(first & 255)]];
     for i in 1..across * down {
@@ -88,13 +89,42 @@ pub fn blurhash(words: &str) -> Option<Picture> {
     for y in 0..h { for x in 0..w {
         let mut sum = [0f32; 3];
         for (i, wave) in waves.iter().enumerate() {
-            let turn = |n: usize, at: usize, all: usize| (std::f32::consts::PI * n as f32 * at as f32 / all as f32).cos();
             let share = turn(i % across, x, w) * turn(i / across, y, h);
             for k in 0..3 { sum[k] += wave[k] * share; }
         }
-        data.extend(sum.map(|v| { let v = v.clamp(0.0, 1.0); ((if v <= 0.0031308 { v * 12.92 } else { 1.055 * v.powf(1.0 / 2.4) - 0.055 }) * 255.0 + 0.5) as u8 }));
+        data.extend(sum.map(unlight));
     } }
     Some(Picture { w, h, n: 3, data })
+}
+fn light(v: u32) -> f32 { let v = v as f32 / 255.0; if v <= 0.04045 { v / 12.92 } else { ((v + 0.055) / 1.055).powf(2.4) } }
+fn unlight(v: f32) -> u8 { let v = v.clamp(0.0, 1.0); ((if v <= 0.0031308 { v * 12.92 } else { 1.055 * v.powf(1.0 / 2.4) - 0.055 }) * 255.0 + 0.5) as u8 }
+
+impl Picture {
+    /// The same letters for one that we send
+    pub fn to_blurhash(&self) -> String {
+        let (across, down) = if self.w < self.h { (3, 4) } else { (4, 3) };
+        let (w, h) = (32, 32);
+        let rgb = self.plain(w, h);
+        let mut waves = vec![[0f32; 3]; across * down];
+        for (i, wave) in waves.iter_mut().enumerate() {
+            for (at, p) in rgb.chunks_exact(3).enumerate() {
+                let share = turn(i % across, at % w, w) * turn(i / across, at / w, h) * if i == 0 { 1.0 } else { 2.0 } / (w * h) as f32;
+                for k in 0..3 { wave[k] += light(p[k].into()) * share; }
+            }
+        }
+        let mut words = String::new();
+        let mut put = |v: u32, n: u32| for k in (0..n).rev() { words.push(LETTERS[(v / 83u32.pow(k) % 83) as usize] as char); };
+        put(((across - 1) + (down - 1) * 9) as u32, 1);
+        let most = waves[1..].iter().flatten().fold(0f32, |m, v| m.max(v.abs()));
+        let steps = (most * 166.0 - 0.5).clamp(0.0, 82.0) as u32;
+        put(steps, 1);
+        let most = (steps + 1) as f32 / 166.0;
+        put(waves[0].iter().fold(0, |all, &v| all << 8 | unlight(v) as u32), 4);
+        for wave in &waves[1..] {
+            put(wave.iter().fold(0, |all, v| { let f = v / most; all * 19 + (f.signum() * f.abs().sqrt() * 9.0 + 9.5).clamp(0.0, 18.0) as u32 }), 2);
+        }
+        words
+    }
 }
 
 /// What came inside a message, for the time until its picture is there
@@ -181,8 +211,21 @@ pub struct Made { pub jpeg: Vec<u8>, pub preview: Vec<u8>, pub w: usize, pub h: 
 /// A photo of the owner's, in the size that the others get it, and the blurred
 /// little one that the others see while it loads.
 pub fn to_send(data: &[u8]) -> Option<Made> {
-    let whole = read(data, None)?;
-    let turn = upright(data);
+    send(read(data, None)?, upright(data))
+}
+/// One of the phone's camera, which lies on its side: its left is the upper edge.
+pub fn from_camera(rgb: &[u8], w: usize, h: usize) -> Option<Made> { send(Picture { w, h, n: 3, data: rgb.to_vec() }, 6) }
+
+/// The first picture of a film, which the others see until it's loaded
+pub fn of_film(rgb565: &[u16], w: usize, h: usize) -> Vec<u8> {
+    let rgb: Vec<u8> = rgb565.iter().flat_map(|&c| { let c = c as u32; [(c >> 11) * 255 / 31, (c >> 5 & 63) * 255 / 63, (c & 31) * 255 / 31].map(|v| v as u8) }).collect();
+    let mut out = vec![];
+    let _ = jpeg_encoder::Encoder::new(&mut out, 70).encode(&rgb, w as u16, h as u16, jpeg_encoder::ColorType::Rgb);
+    out
+}
+pub const OF_FILM: usize = 320; // Telegram takes no larger ones.
+
+fn send(whole: Picture, turn: u16) -> Option<Made> {
     let fit = |most: usize| { let f = (most as f32 / whole.w.max(whole.h) as f32).min(1.0); (((whole.w as f32 * f) as usize).max(1), ((whole.h as f32 * f) as usize).max(1)) };
     let make = |most: usize, quality: u8| {
         let (w, h) = fit(most);
@@ -323,6 +366,11 @@ mod tests {
         assert_eq!((p.w, p.h, p.data.len()), (32, 24, 32 * 24 * 3));
         let (top, bottom) = (p.at(16, 1), p.at(16, 22));
         assert!(top[2] > 150 && top[0] > 120 && bottom[0] < top[0], "{top:?} {bottom:?}");
+        // And back into the same letters, or nearly: red on the left, blue on the right
+        let two = Picture { w: 64, h: 48, n: 3, data: (0..64 * 48).flat_map(|i| if i % 64 < 32 { [255, 0, 0] } else { [0, 0, 255] }).collect() };
+        let p = blurhash(&two.to_blurhash()).unwrap();
+        let at = |x: usize| &p.data[(12 * p.w + x) * 3..][..3];
+        assert!(at(4)[0] > 220 && at(4)[2] < 110 && at(28)[2] > 220 && at(28)[0] < 110, "{:?} {:?}", at(4), at(28));
         assert!(blurhash("").is_none() && blurhash("LEHV6nWB2yk8pyo0adR*.7kCMdn").is_none() && blurhash("L\u{e9}HV6nWB2yk8pyo0adR*.7kCMdn").is_none());
         assert!(preview(b"blurhash:00OZZy").is_none_or(|p| p.w == 32));
     }

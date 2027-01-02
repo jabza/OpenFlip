@@ -203,7 +203,13 @@ static const struct thing { enum ui_icon icon; const char *text; } things[] = {
     { UI_ICON_MAP, N_("Where I am") }, { UI_ICON_PERSON, N_("A contact") }
 };
 static struct ui_list sends;
-static const struct thing *thing(int i) { return &things[COUNT(things) - sends.count + i]; }
+// Texts take only the last ones. And it's Telegram that looks for short films.
+static bool finds_gifs(void) { struct talk_account a; talk_account(TALK_TELEGRAM, &a); return a.link == TALK_IN; }
+static const struct thing *thing(int i)
+{
+    if (sends.count == AS_WORDS) return &things[COUNT(things) - AS_WORDS + i];
+    return &things[i + (i >= 2 && sends.count < COUNT(things))];
+}
 
 static bool has_file(const struct talk_message *m)
 {
@@ -368,7 +374,7 @@ static void do_option(enum option what, int64_t now)
     case FORWARD: find_someone(TO_FORWARD); break;
     case STAR: case UNSTAR: talk_star(about.id, chat, what == STAR); break;
     case EDIT: start_writing(0, true, false); break;
-    case SEND_SOMETHING: sends = (struct ui_list){ .count = by_text() ? AS_WORDS : COUNT(things) }; page = SEND; break;
+    case SEND_SOMETHING: sends = (struct ui_list){ .count = by_text() ? AS_WORDS : COUNT(things) - !finds_gifs() }; page = SEND; break;
     case CALL: case VIDEO_CALL: calls_chat(chat, what == VIDEO_CALL, now); break;
     case PERSON: show_person(now_open.number); break;
     case OTHER_WAY: other_way(now_open.number, TO_WRITE); break;

@@ -31,3 +31,13 @@ impl Screen {
     pub fn slot(&self, n: usize) -> &mut [u16] { unsafe { std::slice::from_raw_parts_mut(self.data.add(n % SLOTS * PIXELS), PIXELS) } }
 }
 impl Drop for Screen { fn drop(&mut self) { unsafe { libc::munmap(self.data.cast(), BYTES); } } }
+
+/// Something that stays as it is, for the shell to look at
+pub fn still(bytes: &[u8]) -> io::Result<OwnedFd> {
+    let fd = unsafe { libc::memfd_create(c"openflip-talk".as_ptr(), libc::MFD_CLOEXEC | libc::MFD_ALLOW_SEALING) };
+    if fd < 0 { return Err(io::Error::last_os_error()); }
+    let mut file = std::fs::File::from(unsafe { OwnedFd::from_raw_fd(fd) });
+    io::Write::write_all(&mut file, bytes)?;
+    if unsafe { libc::fcntl(file.as_raw_fd(), libc::F_ADD_SEALS, libc::F_SEAL_SHRINK | libc::F_SEAL_GROW | libc::F_SEAL_WRITE | libc::F_SEAL_SEAL) } < 0 { return Err(io::Error::last_os_error()); }
+    Ok(file.into())
+}

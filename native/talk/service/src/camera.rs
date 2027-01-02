@@ -16,7 +16,7 @@ unsafe impl Send for Camera {}
 
 impl Camera {
     pub fn open(large: bool) -> Option<Camera> {
-        if std::env::var_os("OPENFLIP_TALK_CAMERA").is_some() { return Some(Camera::Pretend { next: Instant::now(), turn: 0, view: vec![0; VIEW.0 * VIEW.1], large: vec![0; LARGE.0 * LARGE.1 * 3] }); }
+        if cfg!(test) || std::env::var_os("OPENFLIP_TALK_CAMERA").is_some() { return Some(Camera::Pretend { next: Instant::now(), turn: 0, view: vec![0; VIEW.0 * VIEW.1], large: vec![0; LARGE.0 * LARGE.1 * 3] }); }
         let c = unsafe { talk_camera_open(large.into()) };
         (!c.is_null()).then_some(Camera::Phone(c))
     }

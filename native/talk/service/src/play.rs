@@ -403,10 +403,10 @@ pub fn length(path: &Path) -> Option<i64> {
 
 pub struct Recorder { ask: Sender<()> }
 impl Recorder {
-    pub fn start(path: PathBuf, tell: impl Fn(Tell) + Send + 'static) -> Recorder {
+    pub fn start(path: PathBuf, mp4: bool, tell: impl Fn(Tell) + Send + 'static) -> Recorder {
         let (ask, asked) = channel::<()>();
         std::thread::Builder::new().name("record".into()).spawn(move || {
-            let (Some(mut card), Some(mut voice)) = (Card::listen(), Voice::new(&path)) else { tell(Tell::Failed); return };
+            let (Some(mut card), Some(mut voice)) = (Card::listen(), Voice::new(&path, mp4)) else { tell(Tell::Failed); return };
             let mut frames = [0i16; FRAME];
             loop {
                 match asked.try_recv() { Ok(()) => break, Err(std::sync::mpsc::TryRecvError::Disconnected) => return, _ => {} }
@@ -415,8 +415,7 @@ impl Recorder {
                 if voice.ms() >= 15 * 60 * 1000 { break; }
             }
             drop(card);
-            let (ms, bars) = voice.end();
-            tell(Tell::Kept { ms, bars });
+            tell(voice.end().map_or(Tell::Failed, |(ms, bars)| Tell::Kept { ms, bars }));
         }).ok();
         Recorder { ask }
     }
@@ -552,17 +551,21 @@ pub mod tests {
 
     #[test]
     fn a_voice_message_can_be_heard_elsewhere() {
-        let path = std::env::temp_dir().join(format!("openflip-fc-{}-mine.ogg", std::process::id()));
-        let mut v = Voice::new(&path).unwrap();
+        for (mp4, codec) in [(false, "opus"), (true, "aac")] {
+        let path = std::env::temp_dir().join(format!("openflip-fc-{}-mine-{codec}", std::process::id()));
+        let mut v = Voice::new(&path, mp4).unwrap();
         for i in 0..100 { let f: Vec<i16> = (0..FRAME).map(|k| (((i * FRAME + k) as f32 * 0.05).sin() * if i < 50 { 300.0 } else { 9000.0 }) as i16).collect(); assert!(v.add(&f)); }
-        let (ms, bars) = v.end();
+        let (ms, bars) = v.end().unwrap();
         assert_eq!((ms, bars.len()), (2000, 64));
         assert!(bars[10] + 20 < bars[50], "{bars:?}");
         let out = Command::new("ffprobe").args(["-v", "error", "-show_entries", "stream=codec_name,channels:format=duration", "-of", "csv=p=0"]).arg(&path).output().unwrap();
         let text = String::from_utf8(out.stdout).unwrap();
-        assert!(text.contains("opus,1") && text.lines().last().unwrap().parse::<f32>().is_ok_and(|s| (1.98..2.02).contains(&s)), "{text}");
-        assert!((1980..2010).contains(&length(&path).unwrap()));
+        assert!(text.contains(&format!("{codec},1")) && text.lines().last().unwrap().parse::<f32>().is_ok_and(|s| (1.98..2.04).contains(&s)), "{text}");
+        assert!((1980..2040).contains(&length(&path).unwrap()));
+        // The owner listens to it before it goes.
+        assert!(play(path.clone(), 0, None, nothing, &[]).0.last().is_some_and(|t| t.1 == Tell::Over), "{codec}");
         std::fs::remove_file(path).unwrap();
+        }
     }
 
     #[test]

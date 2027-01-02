@@ -1,5 +1,6 @@
 // The sound card, and Opus, which voice messages use. Both are the system's own
 // libraries: the browser brings them too, and one copy is enough.
+use crate::mp4::Maker;
 use std::ffi::{c_char, c_int, c_long, c_uint, c_ulong, c_void};
 use std::ptr::null_mut;
 
@@ -158,10 +159,13 @@ impl Drop for Packer { fn drop(&mut self) { unsafe { opus_encoder_destroy(self.0
 
 pub const FRAME: usize = 960;
 
-/// A voice message: one speaker, packets of 20 ms in an Ogg file.
-pub struct Voice { file: ogg::PacketWriter<'static, std::io::BufWriter<std::fs::File>>, packer: Packer, frames: u64, held: Option<Vec<u8>>, pub loud: Vec<u8> }
-impl Voice {
-    pub fn new(path: &std::path::Path) -> Option<Voice> {
+/// A voice message of one speaker. Telegram wants Opus in an Ogg file, in packets of
+/// 20 ms. iPhones can't play that, so for Signal it's AAC in an MP4.
+pub struct Voice { into: Into, frames: u64, pub loud: Vec<u8> }
+enum Into { Ogg(Ogg), Mp4(Maker) }
+struct Ogg { file: ogg::PacketWriter<'static, std::io::BufWriter<std::fs::File>>, packer: Packer, held: Option<Vec<u8>> }
+impl Ogg {
+    fn new(path: &std::path::Path) -> Option<Ogg> {
         let mut file = ogg::PacketWriter::new(std::io::BufWriter::new(std::fs::File::create(path).ok()?));
         let mut head = b"OpusHead\x01\x01\x38\x01".to_vec(); // version, one channel, and 312 frames that the decoder drops
         head.extend(48000u32.to_le_bytes());
@@ -172,32 +176,39 @@ impl Voice {
         tags.extend(b"OpenFlip");
         tags.extend(0u32.to_le_bytes());
         file.write_packet(tags, 1, ogg::PacketWriteEndInfo::EndPage, 0).ok()?;
-        Some(Voice { file, packer: Packer::new()?, frames: 0, held: None, loud: vec![] })
+        Some(Ogg { file, packer: Packer::new()?, held: None })
+    }
+    /// The one before goes into the file, since only then it's known if it's the last.
+    fn write(&mut self, next: Option<Vec<u8>>, end: u64) -> bool {
+        // A page each second, so that a player finds its way
+        let how = if next.is_none() { ogg::PacketWriteEndInfo::EndStream } else if end % 48000 == 0 { ogg::PacketWriteEndInfo::EndPage } else { ogg::PacketWriteEndInfo::NormalPacket };
+        std::mem::replace(&mut self.held, next).is_none_or(|p| self.file.write_packet(p, 1, how, end).is_ok())
+    }
+}
+impl Voice {
+    pub fn new(path: &std::path::Path, mp4: bool) -> Option<Voice> {
+        let into = if mp4 { Into::Mp4(Maker::new(path, None, 48000)?) } else { Into::Ogg(Ogg::new(path)?) };
+        Some(Voice { into, frames: 0, loud: vec![] })
     }
     pub fn add(&mut self, frames: &[i16]) -> bool {
-        let Some(packet) = self.packer.pack(frames) else { return false };
+        let fine = match &mut self.into {
+            Into::Ogg(o) => o.packer.pack(frames).is_some_and(|p| o.write(Some(p), self.frames)),
+            Into::Mp4(m) => m.sound(frames),
+        };
         self.loud.push(level(frames));
-        self.write(false);
-        self.held = Some(packet);
         self.frames += FRAME as u64;
-        true
-    }
-    fn write(&mut self, last: bool) {
-        let Some(p) = self.held.take() else { return };
-        // A page each second, so that a player finds its way
-        let end = if last { ogg::PacketWriteEndInfo::EndStream } else if self.frames % 48000 == 0 { ogg::PacketWriteEndInfo::EndPage } else { ogg::PacketWriteEndInfo::NormalPacket };
-        let _ = self.file.write_packet(p, 1, end, self.frames);
+        fine
     }
     pub fn ms(&self) -> i64 { self.frames as i64 / 48 }
     /// Its length, and the picture of it that others see: 64 bars up to 100.
-    pub fn end(mut self) -> (i64, Vec<u8>) {
-        self.write(true);
+    pub fn end(self) -> Option<(i64, Vec<u8>)> {
+        match self.into { Into::Ogg(mut o) => { o.write(None, self.frames).then_some(())?; } Into::Mp4(m) => { m.end()?; } }
         let n = self.loud.len().max(1);
         let bars = (0..64).map(|i| {
             let part = &self.loud[(i * n / 64).min(self.loud.len())..((i + 1) * n / 64).max(i * n / 64 + 1).min(self.loud.len())];
             part.iter().copied().max().unwrap_or(0)
         }).collect();
-        (self.frames as i64 / 48, bars)
+        Some((self.frames as i64 / 48, bars))
     }
 }
 

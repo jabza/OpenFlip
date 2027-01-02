@@ -435,8 +435,9 @@ impl App {
             Said::Vanish { chat, seconds } => if let Some(id) = self.chat(net, &chat)? { self.store.set(id, Field::Vanish, seconds)?; },
             Said::Loaded { id, small, got } => self.loaded(id, small, got)?,
             Said::Found(found) => self.found(net, found)?,
+            Said::Films(turn, list) => self.films(turn, list),
+            Said::FilmHere(what, here) => self.film_here(what, here)?,
             Said::Call(c) => self.called(net, c)?,
-            Said::Films(_) | Said::FilmHere(..) => {}
             Said::Message { .. } | Said::Kept(_) | Said::Stopped => {}
         }
         Ok(())
@@ -592,6 +593,7 @@ impl App {
     fn here(&self) { for a in &self.accounts { a.ask(Ask::Here(self.visible)); } }
     fn leave_chat(&mut self) {
         let was = std::mem::take(&mut self.open);
+        self.media.drop_gifs();
         if was != 0 && let Ok(Some(c)) = self.store.about(was) { self.account(c.net()).ask(Ask::Close(c.key)); }
     }
 
@@ -745,7 +747,7 @@ impl App {
 
     fn hand_on(&mut self, net: Net) -> Db<()> {
         for m in self.store.waiting()? {
-            if Net::of(&m.key) != net || self.account(net).sending.contains(&m.id) || m.origin.starts_with('#') { continue; }
+            if Net::of(&m.key) != net || self.account(net).sending.contains(&m.id) || m.origin.starts_with('#') || self.media.waits_for(m.id) { continue; }
             let Some(c) = self.store.about(m.chat)? else { continue };
             self.pace.talks(Instant::now());
             self.account_mut(net).sending.insert(m.id);

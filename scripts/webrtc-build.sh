@@ -29,6 +29,7 @@ if [[ $cpu == --fetch ]]; then
         git -C "$1" checkout --quiet --detach FETCH_HEAD
     }
     mkdir -p "$at"
+    bash "$here/scripts/talk-build.sh" --source
     commit_of "$at/depot_tools" https://chromium.googlesource.com/chromium/tools/depot_tools.git "$depot"
     commit_of "$at/tgcalls" https://github.com/TelegramMessenger/tgcalls "$tgcalls"
     export PATH=$at/depot_tools:$PATH DEPOT_TOOLS_UPDATE=0 DEPOT_TOOLS_METRICS=0
@@ -58,6 +59,8 @@ if [[ $(cat "$to/state" 2> /dev/null) == "$state" ]]; then echo "OPENFLIP_WEBRTC
 cd "$at/src"
 mkdir -p "$to" openflip "out/$cpu"
 cp -u "$ours"/{BUILD.gn,engine.cc} openflip/
+# Both halves of RingRTC have to agree on what they say to each other.
+ln -sfn "$here/native/talk/calls/ringrtc/src/rust/src/webrtc_include" ringrtc/rffi/api
 cat > "out/$cpu/args.gn" << EOF
 target_cpu = "$cpu"
 is_debug = false
@@ -83,7 +86,7 @@ rtc_use_x11 = false
 use_glib = false
 EOF
 export PATH=$at/depot_tools:$PATH DEPOT_TOOLS_UPDATE=0
-buildtools/linux64/gn/gn gen "out/$cpu" > "$at/$cpu.log"
+buildtools/linux64/gn gen "out/$cpu" > "$at/$cpu.log"
 third_party/ninja/ninja -C "out/$cpu" -j"${JOBS:-$(nproc)}" webrtc >> "$at/$cpu.log" || { grep -E 'error:|^FAILED' -A5 "$at/$cpu.log" | head -40 >&2; exit 1; }
 cp "out/$cpu/obj/libwebrtc.a" "$to/"
 cp LICENSE "$to/LICENSE.webrtc"

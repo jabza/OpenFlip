@@ -100,8 +100,9 @@ pub enum Ask {
     Find(String),
     About(String),
     Group { name: String, numbers: Vec<String> },
-    Films(String),
-    Film { n: usize, to: PathBuf },
+    /// Words, or none for what is popular. The number comes back with the answer.
+    Films(u64, String),
+    Film { what: Want, file: i64, to: PathBuf },
     Call(Calling),
     /// The phone goes off.
     Quit,
@@ -121,8 +122,11 @@ pub struct Facts {
 pub enum Got { All, NoAnswer, Gone, NoRoom }
 
 /// A short film without sound, in the list to choose from
-#[derive(Clone, Debug, Default)]
-pub struct Film { pub id: String, pub wide: i64, pub high: i64, pub path: PathBuf }
+#[derive(Clone, Debug, Default, PartialEq)]
+pub struct Film { pub size: (i64, i64), pub seconds: i64, pub bytes: i64, pub small: i64, pub file: i64 }
+/// One to look at, or for a message
+#[derive(Clone, Copy, Debug, PartialEq, Eq, Hash)]
+pub enum Want { Look { turn: u64, n: usize }, Send(i64) }
 
 /// Where a chat isn't named, Signal doesn't say it. The records know it by the message.
 pub enum Said {
@@ -170,8 +174,8 @@ pub enum Said {
     Vanish { chat: String, seconds: i64 },
     Loaded { id: i64, small: bool, got: Got },
     Found(Result<Option<String>, ()>),
-    Films(Option<Vec<Film>>),
-    FilmHere(usize, bool),
+    Films(u64, Option<Vec<Film>>),
+    FilmHere(Want, bool),
     Call(Called),
     Stopped,
 }

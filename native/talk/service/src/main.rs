@@ -4,8 +4,10 @@
 //     openflip-talk             # as systemd starts it
 //     openflip-talk DIR SOCKET  # on a PC
 mod app;
+mod camera;
 mod carry;
 mod film;
+mod mp4;
 mod net;
 mod number;
 mod pace;
@@ -14,6 +16,7 @@ mod play;
 mod read;
 mod screen;
 mod shell;
+mod shoot;
 mod signal;
 mod sound;
 mod store;

@@ -84,7 +84,7 @@ static struct {
 
     enum talk_search gifs;
     int gif_count;
-    struct { const uint16_t *pixels; int pictures, each; } gif[GIFS];
+    struct { const uint16_t *pixels; int pictures, each; bool asked; } gif[GIFS];
     struct talk_call call;
 } l = { .fd = -1, .choices = { 1, 1, 1, 1 } };
 
@@ -745,7 +745,13 @@ void talk_gifs_find(const char *said)
 bool talk_gif(int i, int64_t now, uint16_t rgb565[TALK_GIF_W * TALK_GIF_H])
 {
     enum { ONE = TALK_GIF_W * TALK_GIF_H };
-    if (i < 0 || i >= GIFS || !l.gif[i].pixels) return false;
+    if (i < 0 || i >= GIFS) return false;
+    if (!l.gif[i].pixels) {
+        // Only what is looked at is loaded.
+        if (!l.gif[i].asked) TELL("gif-show\n%d", i);
+        l.gif[i].asked = true;
+        return false;
+    }
     memcpy(rgb565, l.gif[i].pixels + now / l.gif[i].each % l.gif[i].pictures * ONE, ONE * sizeof *rgb565);
     return true;
 }

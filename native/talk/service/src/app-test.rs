@@ -1,7 +1,7 @@
 // The whole service, but without a network. The test plays both ends: Signal and
 // Telegram, and a shell on the socket.
 use super::*;
-use crate::net::{Got, Way};
+use crate::net::{Got, Want, Way};
 use crate::shell::tests::Screen;
 use std::os::fd::{AsRawFd, OwnedFd};
 use std::sync::mpsc::{Receiver, channel};
@@ -391,6 +391,113 @@ fn pictures_and_sounds() {
     p.screen.say("tidy");
     p.until("SELECT count(*) FROM message WHERE file = 2", 2);
     assert!(p.dir.join("files/2").exists() && p.dir.join("files/3").exists() && !p.dir.join("files/1").exists());
+}
+
+#[test]
+fn photos_and_films_of_the_camera() {
+    let mut p = Phone::new("camera");
+    p.joined(Net::Signal);
+    p.screen.say("visible\n1\n1\n1");
+    p.message(ADA, said("A1", ADA, 1000));
+    p.screen.say("camera\n1");
+    p.screen.say("show\n-2\n240\n260\n1\n50\n50\n0");
+    assert_eq!(p.hear("camera"), "camera\n1\n0\n0\n0");
+    let (_, memory) = p.hear_with("screen");
+    let map = unsafe { libc::mmap(std::ptr::null_mut(), crate::screen::BYTES, libc::PROT_READ, libc::MAP_SHARED, memory.unwrap().as_raw_fd(), 0) }.cast::<u16>();
+    let slot: usize = p.hear("shown\n240\n260").rsplit('\n').next().unwrap().parse().unwrap();
+    let column: Vec<u16> = (0..260).map(|y| unsafe { *map.add(slot * crate::screen::PIXELS + 240 * y + 120) }).collect();
+    assert!(column[..130].iter().all(|&c| c != 0x1f) && column[130..].iter().all(|&c| c != 0xf800), "the middle of it");
+
+    // A photo. The shell lets go of the camera at once, but it's still made.
+    p.screen.say("snap");
+    p.screen.say("show\n0\n0\n0\n0\n0\n0\n0");
+    p.screen.say("camera\n0");
+    assert_eq!(p.hear("picked"), "picked\n1\n0");
+    p.screen.say("show\n-1\n240\n280\n1\n50\n50\n0");
+    p.hear("shown\n240\n280");
+    p.screen.say("picked\n1\n0\n");
+    let o = p.out(Net::Signal);
+    assert_eq!((o.kind, o.size), (Kind::Photo, (600, 800)));
+    let photo = crate::picture::read(&std::fs::read(&o.file).unwrap(), None).unwrap();
+    let at = |y: usize| &photo.data[(y * photo.w + photo.w / 2) * 3..][..3];
+    assert!(at(100)[0] > 200 && at(100)[2] < 50 && at(700)[2] > 200 && at(700)[0] < 50, "upright");
+
+    // A film
+    p.screen.say("camera\n1");
+    assert_eq!(p.hear("camera"), "camera\n1\n0\n0\n0");
+    p.screen.say("film\n1");
+    assert!(p.hear("camera").starts_with("camera\n1\n0\n1\n"));
+    std::thread::sleep(Duration::from_millis(900));
+    p.screen.say("film\n0");
+    p.screen.say("camera\n0");
+    assert_eq!(p.hear("picked"), "picked\n1\n1");
+    p.screen.say("picked\n1\n0\nHere");
+    let o = p.out(Net::Signal);
+    assert_eq!((o.kind, o.size, o.text.as_str()), (Kind::Video, (240, 320), "Here"));
+    assert!((1..=2).contains(&o.seconds));
+    assert!(crate::picture::read(&o.preview, None).is_some_and(|p| (p.w, p.h) == (240, 320) && o.preview.len() < 20000), "{}", o.preview.len());
+
+    // Nobody looks any more, so the camera goes off, and what was filmed goes too.
+    p.screen.say("camera\n1");
+    p.hear("camera\n1\n0\n0");
+    p.screen.say("film\n1");
+    p.hear("camera\n1\n0\n1");
+    p.screen.say("visible\n0\n1\n1");
+    std::thread::sleep(Duration::from_millis(300));
+    p.forget();
+    assert!(p.screen.hear(200).is_none() && !p.dir.join("files/picked.part").exists() && !p.dir.join("files/picked.rough").exists());
+}
+
+#[test]
+fn short_films_go_to_either_network() {
+    let mut p = Phone::new("gifs");
+    p.joined(Net::Signal);
+    p.screen.say("visible\n1\n1\n1");
+    p.message(ADA, said("A1", ADA, 1000));
+    let chat: i64 = p.ask("SELECT max(id) FROM chat");
+    // It's Telegram that finds them.
+    p.screen.say("gifs\ncat");
+    assert_eq!(p.hear("gifs"), "gifs\n4\n0");
+    p.joined(Net::Telegram);
+    p.screen.say("gifs\ncat");
+    let Ask::Films(turn, words) = p.asked(Net::Telegram, |a| matches!(a, Ask::Films(..))) else { unreachable!() };
+    assert_eq!(words, "cat");
+    let film = |small, file| net::Film { size: (320, 180), seconds: 1, bytes: 5000, small, file };
+    p.say(Net::Telegram, Said::Films(turn - 1, None)); // An older one
+    p.say(Net::Telegram, Said::Films(turn, Some(vec![film(31, 30), film(40, 40), net::Film { bytes: 1 << 30, ..film(50, 50) }])));
+    assert_eq!(p.hear("gifs"), "gifs\n2\n2");
+    let made = crate::play::tests::made("gifs.mp4", &["-f", "lavfi", "-i", "testsrc=size=320x180:rate=25:duration=1", "-c:v", "libx264", "-pix_fmt", "yuv420p"]);
+    for n in 0..2 {
+        p.screen.say(&format!("gif-show\n{n}"));
+        let Ask::Film { what, file, to } = p.asked(Net::Telegram, |a| matches!(a, Ask::Film { .. })) else { unreachable!() };
+        assert_eq!((what, file), (Want::Look { turn, n }, [31, 40][n]));
+        std::fs::copy(&made, to).unwrap();
+        p.say(Net::Telegram, Said::FilmHere(what, true));
+    }
+    // There's no chip here that decodes them, so they have no pictures.
+    std::thread::sleep(Duration::from_millis(300));
+
+    // The first was only a small one. The message waits for the whole.
+    p.screen.say(&format!("gif\n{chat}\n0\n0"));
+    let Ask::Film { what: what @ Want::Send(id), file: 30, to } = p.asked(Net::Telegram, |a| matches!(a, Ask::Film { .. })) else { panic!() };
+    p.until("SELECT count(*) FROM message WHERE kind = 10 AND state = 1", 1);
+    std::fs::copy(&made, to).unwrap();
+    p.say(Net::Telegram, Said::FilmHere(what, true));
+    let o = p.out(Net::Signal);
+    assert_eq!((o.id, o.kind, o.size, o.here, std::fs::read(&o.file).unwrap() == std::fs::read(&made).unwrap()), (id, Kind::Gif, (320, 180), true, true));
+    // The second is here already.
+    p.screen.say(&format!("gif\n{chat}\n0\n1"));
+    let o = p.out(Net::Signal);
+    assert!(o.kind == Kind::Gif && o.here && o.file.exists());
+    // One that doesn't come
+    p.screen.say(&format!("gif\n{chat}\n0\n0"));
+    let Ask::Film { what: what @ Want::Send(id), .. } = p.asked(Net::Telegram, |a| matches!(a, Ask::Film { .. })) else { panic!() };
+    p.say(Net::Telegram, Said::FilmHere(what, false));
+    p.until(&format!("SELECT state FROM message WHERE id = {id}"), State::Failed as i64);
+    p.screen.say("gifs\n");
+    p.asked(Net::Telegram, |a| matches!(a, Ask::Films(..)));
+    assert!(!std::fs::read_dir(p.dir.join("files")).unwrap().flatten().any(|f| f.file_name().to_str().unwrap().ends_with(".gif")));
+    let _ = std::fs::remove_file(made);
 }
 
 #[test]

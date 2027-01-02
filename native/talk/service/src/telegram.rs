@@ -126,6 +126,7 @@ struct Telegram {
     state: String, number: String, joining: Joining, fresh: bool,
     on: bool, wifi: bool,
     leaving: bool, until: Option<Instant>,
+    films: String,            // The robot that finds them
     talks: Vec<call::Talk>, turned_away: Vec<i64>, // Calls, and those that came while there was another
 }
 
@@ -194,7 +195,7 @@ fn keys() -> Option<((i64, String), bool)> {
 impl Telegram {
     fn new(dir: PathBuf, voice: Voice, td: Td) -> Telegram {
         Telegram { dir, voice, td, me: 0, users: HashMap::new(), chats: HashMap::new(), groups: HashMap::new(), scopes: [0; 3], state: String::new(), number: String::new(),
-                   joining: Joining::default(), fresh: false, on: true, wifi: true, leaving: false, until: None, talks: vec![], turned_away: vec![] }
+                   joining: Joining::default(), fresh: false, on: true, wifi: true, leaving: false, until: None, films: "gif".into(), talks: vec![], turned_away: vec![] }
     }
 
     fn parameters(&self, api: &(i64, String), test: bool) {
@@ -273,6 +274,7 @@ impl Telegram {
             }
             // One of the owner's that's on its way is in the records already.
             "updateNewMessage" => { let m = &v["message"]; if m["sending_state"].is_null() { self.fresh_message(m); } }
+            "updateOption" => if v["name"] == "animation_search_bot_username" { self.films = words(&v["value"]["value"]).into(); },
             "updateMessageSendSucceeded" => {
                 let (m, was) = (&v["message"], int(&v["old_message_id"]).to_string());
                 let (chat, id) = (int(&m["chat_id"]), int(&m["id"]));
@@ -661,11 +663,12 @@ impl Telegram {
                 let (td, voice) = (self.td.clone(), self.voice.clone());
                 tokio::spawn(async move { let got = fetch(&td, &at, small, &to, most).await; voice.say(Said::Loaded { id: n, small, got }); });
             }
+            Ask::Films(turn, about) => { let (td, voice, bot) = (self.td.clone(), self.voice.clone(), self.films.clone()); tokio::spawn(async move { voice.say(Said::Films(turn, films(&td, &bot, &about).await)); }); }
+            Ask::Film { what, file, to } => { let (td, voice) = (self.td.clone(), self.voice.clone()); tokio::spawn(async move { voice.say(Said::FilmHere(what, matches!(load(&td, file, 15, &to).await, Ok(Got::All)))); }); }
             Ask::Find(number) => { let (td, voice) = (self.td.clone(), self.voice.clone()); tokio::spawn(async move { let found = find(&td, &number).await; voice.say(Said::Found(found)); }); }
             Ask::Group { name, numbers } => { let (td, voice) = (self.td.clone(), self.voice.clone()); tokio::spawn(async move { let made = make_group(&td, &name, &numbers).await; voice.say(Said::Found(made)); }); }
             Ask::About(chat) => self.about(id(&chat)),
             Ask::Call(what) => self.calling(what),
-            Ask::Films(_) | Ask::Film { .. } => {}
         }
     }
 
@@ -823,13 +826,22 @@ fn file(c: &Value, small: bool) -> Option<&Value> {
     Some(if small { if !still(v) { return None; } &v["thumbnail"]["file"] } else { large }).filter(|f| f.is_object())
 }
 
+/// The first picture of a film. Telegram takes it from a file, which goes when the service starts again.
+fn first(o: &Out) -> Value {
+    let path = o.file.with_extension("jpg");
+    match crate::picture::read(&o.preview, None) {
+        Some(p) if std::fs::write(&path, &o.preview).is_ok() => json!({"@type": "inputThumbnail", "thumbnail": {"@type": "inputFileLocal", "path": path}, "width": p.w, "height": p.h}),
+        _ => Value::Null,
+    }
+}
+
 fn outgoing(o: &Out) -> Value {
     let here = json!({"@type": "inputFileLocal", "path": o.file});
     let (w, h) = o.size;
     match o.kind {
         Kind::Photo => json!({"@type": "inputMessagePhoto", "photo": {"@type": "inputPhoto", "photo": here, "width": w, "height": h}, "caption": plain(&o.text)}),
-        Kind::Video => json!({"@type": "inputMessageVideo", "video": {"@type": "inputVideo", "video": here, "duration": o.seconds, "width": w, "height": h, "supports_streaming": true}, "caption": plain(&o.text)}),
-        Kind::Gif => json!({"@type": "inputMessageAnimation", "animation": {"@type": "inputAnimation", "animation": here, "duration": o.seconds, "width": w, "height": h}, "caption": plain(&o.text)}),
+        Kind::Video => json!({"@type": "inputMessageVideo", "video": {"@type": "inputVideo", "video": here, "thumbnail": first(o), "duration": o.seconds, "width": w, "height": h, "supports_streaming": true}, "caption": plain(&o.text)}),
+        Kind::Gif => json!({"@type": "inputMessageAnimation", "animation": {"@type": "inputAnimation", "animation": here, "thumbnail": first(o), "duration": o.seconds, "width": w, "height": h}, "caption": plain(&o.text)}),
         Kind::Sticker => json!({"@type": "inputMessageSticker", "sticker": {"@type": "inputSticker", "sticker": here, "width": w, "height": h}}),
         Kind::Voice => json!({"@type": "inputMessageVoiceNote", "voice_note": {"@type": "inputVoiceNote", "voice_note": here, "duration": o.seconds, "waveform": BASE64_STANDARD.encode(waves(&o.bars))}, "caption": plain(&o.text)}),
         Kind::Sound => json!({"@type": "inputMessageAudio", "audio": {"@type": "inputAudio", "audio": here, "duration": o.seconds, "title": o.name}, "caption": plain(&o.text)}),
@@ -857,21 +869,39 @@ async fn fetch(td: &Td, at: &Ref, small: bool, to: &Path, most: u64) -> Got {
         let m = td.call(json!({"@type": "getMessage", "chat_id": id(&at.chat), "message_id": at.wid.parse::<i64>().unwrap_or(0)})).await?;
         let Some(f) = file(&m["content"], small) else { return Ok(Got::Gone) };
         if size(f) as u64 > most { return Ok(Got::NoRoom); }
-        let f = td.call(json!({"@type": "downloadFile", "file_id": f["id"], "priority": if small { 20 } else { 10 }, "synchronous": true})).await?;
-        let path = PathBuf::from(words(&f["local"]["path"]));
-        if !is(&f["local"]["is_downloading_completed"]) { return Ok(Got::NoAnswer); }
-        // The service keeps its own, so Telegram's library can forget it.
-        let _ = std::fs::remove_file(to);
-        let done = std::fs::hard_link(&path, to).is_ok() || std::fs::copy(&path, to).is_ok();
-        if done { use std::os::unix::fs::PermissionsExt; let _ = std::fs::set_permissions(to, std::fs::Permissions::from_mode(0o640)); }
-        td.say(json!({"@type": "deleteFile", "file_id": f["id"]}));
-        Ok(if done { Got::All } else { Got::NoRoom })
+        load(td, int(&f["id"]), if small { 20 } else { 10 }, to).await
     };
     match tokio::time::timeout(Duration::from_secs(1200), load).await {
         Ok(Ok(got)) => got,
         Ok(Err(Fault { code, message })) => { log::warn!("A file didn't come: {code}"); if code == 404 || (code == 400 && !message.contains("cancel")) { Got::Gone } else { Got::NoAnswer } }
         Err(_) => Got::NoAnswer,
     }
+}
+
+async fn load(td: &Td, file: i64, priority: i64, to: &Path) -> Result<Got, Fault> {
+    let f = td.call(json!({"@type": "downloadFile", "file_id": file, "priority": priority, "synchronous": true})).await?;
+    let path = PathBuf::from(words(&f["local"]["path"]));
+    if !is(&f["local"]["is_downloading_completed"]) { return Ok(Got::NoAnswer); }
+    // The service keeps its own, so Telegram's library can forget it.
+    let _ = std::fs::remove_file(to);
+    let done = std::fs::hard_link(&path, to).is_ok() || std::fs::copy(&path, to).is_ok();
+    if done { use std::os::unix::fs::PermissionsExt; let _ = std::fs::set_permissions(to, std::fs::Permissions::from_mode(0o640)); }
+    td.say(json!({"@type": "deleteFile", "file_id": file}));
+    Ok(if done { Got::All } else { Got::NoRoom })
+}
+
+/// Telegram has a robot that knows short films. It isn't told for whom they are.
+async fn films(td: &Td, bot: &str, about: &str) -> Option<Vec<Film>> {
+    let look = async {
+        let chat = td.call(json!({"@type": "searchPublicChat", "username": bot})).await?;
+        td.call(json!({"@type": "getInlineQueryResults", "bot_user_id": chat["type"]["user_id"], "chat_id": 0, "query": about, "offset": ""})).await
+    };
+    let found = match tokio::time::timeout(Duration::from_secs(20), look).await { Ok(Ok(v)) => v, Ok(Err(f)) => { log::warn!("No films: {}", f.code); return None; } Err(_) => return None };
+    Some(list(&found["results"]).iter().filter(|r| kind(r) == "inlineQueryResultAnimation").filter_map(|r| {
+        let (a, small) = (&r["animation"], &r["animation"]["thumbnail"]);
+        let (file, moves) = (int(&a["animation"]["id"]), kind(&small["format"]) == "thumbnailFormatMpeg4");
+        (file != 0 && words(&a["mime_type"]) == "video/mp4").then(|| Film { size: (int(&a["width"]), int(&a["height"])), seconds: int(&a["duration"]), bytes: size(&a["animation"]), small: if moves { int(&small["file"]["id"]) } else { file }, file })
+    }).collect())
 }
 
 async fn user(td: &Td, number: &str) -> Result<Option<i64>, ()> {
