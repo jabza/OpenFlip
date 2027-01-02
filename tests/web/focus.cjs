@@ -388,6 +388,24 @@ const filler = '<p style="height:900px">Text</p>';
   await page.evaluate(() => { document.body.innerHTML = document.body.innerHTML.replace(/data-keypad(="")?/g, ''); });
   await page.waitForFunction(() => document.querySelector('[data-keypad]')?.id === 'r3', null, { timeout: 3000 });
 
+  // How the highlight looks, from the host itself. It moves nothing on the page, a dialog that has the focus gets
+  // none, and a film keeps the shadow that it shows through.
+  const host = readFileSync(path.join(__dirname, '../../native/web/tool-host.c'), 'utf8');
+  const look = host.match(/static const char css\[\] = ("\[data-keypad\].*?");\n/s)[1].match(/"[^"]*"/g).map(part => JSON.parse(part)).join('');
+  await load(`<p>A link that goes <a id=a href=x style="display:inline;padding:0 3px">over the end of its line</a> in a text</p>
+    <button id=b>Yes</button><video id=c style="box-shadow:0 0 1px red"></video><div id=d role=dialog tabindex=-1>Sure?</div>`);
+  const boxes = () => page.evaluate(() => [a, b, c, d].map(e => JSON.stringify([...e.getClientRects()])));
+  const before = await boxes();
+  await go('d');
+  assert.equal(await page.evaluate(() => a.getAttribute('data-keypad')), 'lines');
+  await page.evaluate(() => { for (const e of [b, c]) e.setAttribute('data-keypad', ''); d.focus({ focusVisible: true }); });
+  await page.addStyleTag({ content: look });
+  assert.deepEqual(await boxes(), before);
+  assert.deepEqual(await page.evaluate(() => [a, b, c, d].map(e => {
+    const { outlineStyle, outlineWidth, boxShadow } = getComputedStyle(e);
+    return [outlineStyle === 'solid' && outlineWidth, boxShadow.includes('inset')];
+  })), [['5px', false], ['5px', true], ['5px', false], [false, false]]);
+
   await browser.close();
   console.log('OPENFLIP_WEB_FOCUS_OK');
 })().catch(error => { console.error(error); process.exit(1); });

@@ -198,7 +198,7 @@ Files and photos can't be added, since the host opens no file chooser. Nothing t
 
 ## Moving around a page
 
-[focus.js](../native/web/focus.js) moves a highlight between the things on a page that can be tapped. Up and Down go through the page and scroll when nothing else is near. Left and Right stay in their row. OK taps the highlighted thing, just as a finger would. Only what is visible and not covered counts, so the highlight stays inside a dialog until that closes. Bars that stay on the screen come after everything that scrolls.
+[focus.js](../native/web/focus.js) moves a highlight between the things on a page that can be tapped. Up and Down go through the page and scroll when nothing else is near. Left and Right stay in their row. OK taps the highlighted thing, just as a finger would. Only what is visible and not covered counts, so the highlight stays inside a dialog until that closes. Bars that stay on the screen come after everything that scrolls. A thick blue frame shows where it is, with white around it for dark pages, and a blue tint on buttons and links.
 
 When a key scrolls, what has the highlight keeps it for as long as it can be seen. Then the highlight goes on to what is nearest, so there is always something for OK to open. If the page itself moves it away, because something above it came in or the page drew itself anew, it comes back.
 

@@ -1314,8 +1314,13 @@ static void code_says(JSCValue *value)
 static void add_focus(WebKitWebView *view)
 {
     // Many sites hide where the focus is. Without a pointer that is all there
-    // is to go by, so this outline wins over theirs, also inside frames.
-    static const char css[] = "[data-keypad],:focus-visible:not([role=listbox],[role=dialog],[role=menu],main){outline:3px solid #0a84ff!important;outline-offset:-1px!important}"
+    // is to go by, so this frame wins over theirs, also inside frames. White
+    // around it shows on dark pages, and the tint where a box cuts the frame off.
+    // WebKit's shadow in a link that goes over two lines reaches out of it, and
+    // a film's own is what it shows through: see film_clear.
+    static const char css[] = "[data-keypad],:focus-visible:not([role=listbox],[role=dialog],[role=menu],main){outline:5px solid #06f!important;outline-offset:-1px!important}"
+        "[data-keypad]:not(video,[data-keypad=lines]){box-shadow:inset 0 0 0 100vmax rgb(0 102 255/.25),0 0 0 6px #fff!important}"
+        "[data-keypad=lines]{background-color:rgb(0 102 255/.25)!important;box-shadow:0 0 0 6px #fff!important}"
         // WebKit's bar beside a page fades out over a second, which took 20 pictures for each key that scrolled.
         "::-webkit-scrollbar{display:none!important}";
     WebKitUserContentManager *content = webkit_web_view_get_user_content_manager(view);

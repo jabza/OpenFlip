@@ -1,6 +1,6 @@
 /* An article without the bars above it. The phone has its own search, menu and
    Back, and nobody writes an encyclopedia with twelve keys. */
-.skin-minerva .header-container, .skin-minerva #siteNotice, .skin-minerva .banner-container,
+.skin-minerva .header-container, .skin-minerva #siteNotice, .skin-minerva #centralNotice, .skin-minerva .banner-container,
 .skin-minerva #p-associated-pages, .skin-minerva .page-actions-menu, .skin-minerva .mw-editsection,
 .skin-minerva .last-modified-bar, .skin-minerva .minerva-footer-logo { display: none !important; }
 .skin-minerva .page-heading { padding: 10px 0 6px !important; }

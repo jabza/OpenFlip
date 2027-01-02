@@ -5,7 +5,10 @@
 div:has(+ #forward-button), #forward-button ~ div > div:first-child { height: 9px !important; }
 #forward-button ~ div:has(#open-qr-code-btn) > div:nth-child(2) > div:first-child { display: none !important; }
 /* The highlight goes around the whole field, not through the middle of it */
-[id$="-input-container"]:focus-within { outline: 3px solid #0a84ff !important; outline-offset: -1px !important; }
-[id$="-input-container"] input[id]:focus-visible { outline: none !important; }
+[id$="-input-container"]:focus-within {
+    outline: 5px solid #06f !important; outline-offset: -1px !important;
+    box-shadow: inset 0 0 0 100vmax rgb(0 102 255 / .25), 0 0 0 6px #fff !important;
+}
+[id$="-input-container"] input[id]:focus-visible { outline: none !important; box-shadow: none !important; }
 /* The code to scan begins below the edge. Down goes there, and not to a cross that Back stands in for. */
 [role="dialog"]:has([data-testid="qr-code"]) [data-testid="baseui-modal-close"] { --openflip-keys: none; }
