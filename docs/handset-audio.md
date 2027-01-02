@@ -19,8 +19,7 @@ table, in thousandths of full. The tone was 12 dB below full.
 
 So the loudest setting adds 3 % of its own. The earpiece is made for an ear and far
 fainter here: as loud as the loudest call the microphone heard 3.0 of 2 kHz, and 0.4 of
-1 and 3 kHz, where the room had nothing. Whether that is loud enough at the ear, somebody
-has to hear.
+1 and 3 kHz, where the room had nothing. At the ear that is loud enough and clear.
 
 ## How sound reaches the ear
 
@@ -43,11 +42,14 @@ processor running with its transmitter off.
 those to `USB_RX` and `LPI_MI2S_RX_0`**, and has no number for the internal
 Bluetooth ports. With 136 and 137 the whole card fails to register. Patch 0216
 adds 149 and 150, and [20-audio.dtso](../board/nokia-beatles/handset/dt/20-audio.dtso)
-puts them into the tree. Nothing else in the tree needed a change.
+puts them into the tree. It also gives the sound buffers 512 KiB of their own.
+The card appears whenever the modem's processor starts, and needs its memory in
+large pieces. With a web page open the phone had none left, so the card failed
+(`can't create pcm MultiMedia1 :-12`) and the phone stayed silent.
 
 ## Kernel
 
-Patches 0200 to 0216 in
+Patches 0200 to 0217 in
 [handset/patches](../board/nokia-beatles/handset/patches). Each names its source.
 
 | Patch | What |
@@ -60,6 +62,7 @@ Patches 0200 to 0216 in
 | 0214 | The codec's clock stops half a second after the last sound. The card comes back after the modem restarts |
 | 0215 | On this phone no volume goes above 0 dB, whoever asks |
 | 0216 | The Bluetooth ports, for calls only |
+| 0217 | The buffers come from memory of their own, 128 KiB for each stream instead of 512 |
 
 The GPIO jack patch for the Nokia 800 Tough (`7e7d6b25d8e2`) is not needed.
 
@@ -103,8 +106,9 @@ together don't clip.
 | Headphones | -6 dB | -36 to -4 dB | About 0.25 V at most for a full tone if the output gives 1 V. EN 50332-2 allows 0.15 V for music, which is far below a full tone |
 
 These add to the -6 dB of the mixer. Bananarchy ran a real 2720 Flip with up
-to 0 dB. If the earpiece is too quiet in a call, its amplifier has a second
-step, +6 dB (`RX_EAR_CTL`, 0xf19e, bit 5). We give it no control on purpose.
+to 0 dB. The owner held the earpiece to the ear at 0 dB, the loudest call, on
+2 January 2027: loud enough and clear. So its amplifier stays at the lower of
+its two steps (`RX_EAR_CTL`, 0xf19e, bit 5 would add 4.5 dB).
 
 ## What is missing
 
@@ -125,7 +129,8 @@ safeguard is taken out. The second boots the phone's kernel in QEMU with the
 sound part of the phone's device tree, the real drivers, alsa-lib,
 `asound.conf` and `audio.c`. Only the DSP and the codec's registers are made
 up. It checks mixing, recording, calls, headsets, the sandboxed browser user, a
-DSP that stops answering and one that restarts. It cannot show that the real
+DSP that stops answering and one that restarts, all of it with no memory left
+in the kernel's area for devices. It cannot show that the real
 DSP accepts the commands, nor how anything sounds.
 
 On the phone, `sh /usr/libexec/openflip/phone-check.sh modem` comes first, with the
