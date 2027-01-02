@@ -1,0 +1,43 @@
+From 0000000000000000000000000000000000000000 Mon Sep 17 00:00:00 2001
+From: OpenFlip <openflip@localhost>
+Date: Sat, 2 Jan 2027 04:20:00 +0000
+Subject: [PATCH] media: qcom: venus: Leave out codecs that the firmware
+ refuses
+
+On the first generation the driver opens a session for each codec that the
+firmware lists, to learn what it can do with it. If the firmware refuses
+one of them, the whole driver gives up with -EIO.
+
+Old firmware is known to list codecs that it has no session for, which is
+why MSM8916 has HEVC and Spark written down as exceptions. The Nokia 2720
+Flip's firmware for MSM8905 lists H.264, VP8 and HEVC, and refuses at least
+one of them. Instead of one more exception, take a refused codec off the
+list and say so. A firmware that has crashed still ends the driver.
+
+Source: OpenFlip
+---
+ drivers/media/platform/qcom/venus/core.c | 11 +++++++++++
+ 1 file changed, 11 insertions(+)
+
+diff --git a/drivers/media/platform/qcom/venus/core.c b/drivers/media/platform/qcom/venus/core.c
+index f69d277..1af7ce3 100644
+--- a/drivers/media/platform/qcom/venus/core.c
++++ b/drivers/media/platform/qcom/venus/core.c
+@@ -238,6 +238,17 @@ static int venus_enumerate_codecs(struct venus_core *core, u32 type)
+ 			continue;
+ 
+ 		ret = hfi_session_init(inst, to_v4l2_codec_type(codec));
++		if (ret == -EIO && !test_bit(0, &core->sys_error)) {
++			dev_info(core->dev, "no %s for codec %#x: %#x\n",
++				 type == VIDC_SESSION_TYPE_DEC ? "decoder" : "encoder",
++				 codec, inst->error);
++			if (type == VIDC_SESSION_TYPE_DEC)
++				core->dec_codecs &= ~codec;
++			else
++				core->enc_codecs &= ~codec;
++			ret = 0;
++			continue;
++		}
+ 		if (ret)
+ 			goto done;
+ 

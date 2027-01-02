@@ -2410,6 +2410,10 @@ msgstr "Zatrzymaj"
 msgid "Storage is full"
 msgstr "Brak miejsca"
 
+#: web/app.c
+msgid "Subtitles"
+msgstr "Napisy"
+
 #: settings-ui.c
 msgid "Suggested"
 msgstr "Sugestia"

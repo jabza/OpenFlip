@@ -88,7 +88,7 @@ static gboolean propose_allocation(GstBaseSink *base, GstQuery *query)
 static bool make_converter(FilmSink *sink, uint32_t size)
 {
     int most_width = size & 1023, most_height = size >> 10 & 1023, fit = size >> 20;
-    if (!most_width || !most_height || most_width > WEB_WIDTH || most_height > WEB_HEIGHT) return false;
+    if (!most_width || !most_height || most_width > WEB_PIXELS / most_height) return false;
     int width = GST_VIDEO_INFO_WIDTH(&sink->info), height = GST_VIDEO_INFO_HEIGHT(&sink->info);
     double wide = (double)width * GST_VIDEO_INFO_PAR_N(&sink->info) / GST_VIDEO_INFO_PAR_D(&sink->info);
     double x = most_width / wide, y = (double)most_height / height;

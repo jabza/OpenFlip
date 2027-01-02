@@ -1,7 +1,7 @@
 // Made by scripts/lang.py from lang/*.po. Don't edit.
 #include "lang-words.h"
 
-const int lang_words = 738;
+const int lang_words = 739;
 const char *const lang_keys[] = {
     " %d day",
     " %d days",
@@ -597,6 +597,7 @@ const char *const lang_keys[] = {
     "Stop",
     "Stop loading",
     "Storage is full",
+    "Subtitles",
     "Suggested",
     "Sun",
     "Sunday",
@@ -1337,6 +1338,7 @@ static const char *const de[] = {
     "Stopp",
     "Laden anhalten",
     "Speicher voll",
+    "Untertitel",
     "Vorschlag",
     "So",
     "Sonntag",
@@ -2077,6 +2079,7 @@ static const char *const es[] = {
     "Parar",
     "Parar la carga",
     "Memoria llena",
+    "Subtítulos",
     "Sugerida",
     "dom",
     "Domingo",
@@ -2817,6 +2820,7 @@ static const char *const fr[] = {
     "Arrêter",
     "Arrêter",
     "Mémoire pleine",
+    "Sous-titres",
     "Proposée",
     "dim",
     "Dimanche",
@@ -3557,6 +3561,7 @@ static const char *const it[] = {
     "Ferma",
     "Ferma",
     "Memoria piena",
+    "Sottotitoli",
     "Proposta",
     "dom",
     "Domenica",
@@ -4297,6 +4302,7 @@ static const char *const nl[] = {
     "Stop",
     "Stop met laden",
     "Opslag vol",
+    "Ondertiteling",
     "Voorstel",
     "zo",
     "Zondag",
@@ -5037,6 +5043,7 @@ static const char *const pl[] = {
     "Stop",
     "Zatrzymaj",
     "Brak miejsca",
+    "Napisy",
     "Sugestia",
     "nd",
     "Niedziela",
@@ -5777,6 +5784,7 @@ static const char *const pt[] = {
     "Parar",
     "Parar",
     "Memória cheia",
+    "Legendas",
     "Sugerida",
     "dom",
     "Domingo",

@@ -1,0 +1,75 @@
+From 0000000000000000000000000000000000000000 Mon Sep 17 00:00:00 2001
+From: OpenFlip <openflip@localhost>
+Date: Sat, 2 Jan 2027 05:40:00 +0000
+Subject: [PATCH] media: qcom: venus: Let old firmware wait when a film
+ changes its size
+
+For firmware with HFI version 1 the driver sets "continue data transfer".
+With it the firmware goes on by itself when a film becomes smaller, because
+the picture buffers that it has are large enough. But the driver tells the
+program about the new size all the same, flushes the buffers and lets them
+be freed. The firmware then reads pictures that aren't there any more:
+
+  Unhandled context fault: fsr=0x40000202, iova=0xdd3a8e00
+  SFR message from FW: CPUSS WD Timeout or Unknown bVbifErrorIRQ
+
+Seen on a Nokia 2720 Flip (MSM8905, VIDEO.VE.3.0-00056) with H.264 that
+went from 426x240 to 256x144. A larger size was fine, as the firmware has to
+wait for larger buffers then. So don't set it, and it waits both times.
+Qualcomm's own driver leaves it off too, unless a program asks for it and
+keeps its buffers.
+
+The driver also set it again at each new size, together with the dynamic
+buffer mode. This firmware's H.264 decoder refuses both while a session
+runs, with the error 0x1006, and the driver took that for the end of the
+session. So no H.264 film showed a picture. Set the buffer mode only before
+the session starts.
+
+Source: OpenFlip
+---
+ drivers/media/platform/qcom/venus/vdec.c | 13 ++++---------
+ 1 file changed, 4 insertions(+), 9 deletions(-)
+
+diff --git a/drivers/media/platform/qcom/venus/vdec.c b/drivers/media/platform/qcom/venus/vdec.c
+--- a/drivers/media/platform/qcom/venus/vdec.c
++++ b/drivers/media/platform/qcom/venus/vdec.c
+@@ -769,26 +769,17 @@
+ static int vdec_output_conf(struct venus_inst *inst)
+ {
+ 	struct venus_core *core = inst->core;
+-	struct hfi_enable en = { .enable = 1 };
+ 	struct hfi_buffer_requirements bufreq;
+ 	u32 width = inst->width;
+ 	u32 height = inst->height;
+ 	u32 out_fmt, out2_fmt;
+ 	bool ubwc = false;
+-	u32 ptype;
+ 	int ret;
+ 
+ 	ret = venus_helper_set_work_mode(inst);
+ 	if (ret)
+ 		return ret;
+ 
+-	if (core->res->hfi_version == HFI_VERSION_1XX) {
+-		ptype = HFI_PROPERTY_PARAM_VDEC_CONTINUE_DATA_TRANSFER;
+-		ret = hfi_session_set_property(inst, ptype, &en);
+-		if (ret)
+-			return ret;
+-	}
+-
+ 	/* Force searching UBWC formats for bigger then HD resolutions */
+ 	if (width > 1920 && height > ALIGN(1080, 32))
+ 		ubwc = true;
+@@ -884,6 +875,10 @@
+ 		}
+ 	}
+ 
++	/* This holds for the session. Some firmware refuses it once it runs. */
++	if (inst->state == INST_START)
++		return 0;
++
+ 	ret = venus_helper_set_dyn_bufmode(inst);
+ 	if (ret)
+ 		return ret;
+-- 
+2.43.0

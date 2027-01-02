@@ -2410,6 +2410,10 @@ msgstr "Ferma"
 msgid "Storage is full"
 msgstr "Memoria piena"
 
+#: web/app.c
+msgid "Subtitles"
+msgstr "Sottotitoli"
+
 #: settings-ui.c
 msgid "Suggested"
 msgstr "Proposta"
