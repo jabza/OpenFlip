@@ -1541,7 +1541,10 @@ static void loaded(WebKitWebView *view, WebKitLoadEvent event, gpointer data)
 static gboolean load_failed(WebKitWebView *view, WebKitLoadEvent event, const char *uri,
                             GError *error, gpointer data)
 {
-    (void)view; (void)event; (void)data;
+    (void)view; (void)data;
+    // What is on the screen already stays. A film with an address of its own gets here while it plays, when
+    // its player takes over from the page that loads it.
+    if (event == WEBKIT_LOAD_COMMITTED) return TRUE;
     if (g_error_matches(error, WEBKIT_NETWORK_ERROR, WEBKIT_NETWORK_ERROR_CANCELLED) ||
         g_error_matches(error, WEBKIT_POLICY_ERROR, WEBKIT_POLICY_ERROR_FRAME_LOAD_INTERRUPTED_BY_POLICY_CHANGE)) {
         g_clear_handle_id(&slow_timer, g_source_remove);
