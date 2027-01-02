@@ -403,6 +403,7 @@ static const struct item network[] = {
     { .text = "Data abroad", .kind = SWITCH, .id = 0, NO_ICON, .more = &abroad_switch, .blocked = no_data },
     { .text = "Hotspot", .kind = OPEN, .id = P_HOTSPOT, NO_ICON, .tag = hotspot_tag },
     { .text = "Bluetooth", .kind = TO_APP, .id = 0, NO_ICON, .more = &bluetooth_app, .tag = bluetooth_tag },
+    { .text = "VPN", .kind = TO_APP, .id = 0, NO_ICON, .more = &vpn_app, .tag = vpn_tag },
     { .text = "Flight mode", .kind = SWITCH, .id = 0, NO_ICON, .more = &flight_switch, .blocked = no_service },
     { .text = "SIM", .kind = DO, .id = 0, NO_ICON, .run = unlock_sim, .tag = sim_tag, .blocked = sim_fine },
 };

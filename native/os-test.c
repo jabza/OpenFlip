@@ -351,7 +351,7 @@ static void preferences(void)
     frame(&s, "settings-sharing", 21600);
     press(&s, "ob", 21600);
     CHECK(os_hardware.hotspot == DEVICE_OFF);
-    press(&s, "ddo", 22500);
+    press(&s, "dddo", 22500);
     phone_status(&cell);
     frame(&s, "settings-flight", 23800);
     CHECK(!cell.radio && ui_status.flight);
@@ -584,16 +584,42 @@ static void networks(void)
     press(&s, "o", now);
     CHECK(device_bluetooth_list(os_device, peers, 8) == 4 && !peers[2].paired);
 
+    // One tunnel. Forgotten, there is only the way to add one from the card.
+    press(&s, "bdo", now + 1000);
+    CHECK(s.app[0] == &vpn_app && !strcmp(vpn_tag(), "Off"));
+    press(&s, "o", now + 3000);
+    now = wait_ms(&s, now + 3000, 100);
+    CHECK(!strcmp(vpn_tag(), "Connecting"));
+    now = wait_ms(&s, now, 2000);
+    CHECK(!strcmp(vpn_tag(), "Home"));
+    frame(&s, "vpn", now);
+    press(&s, ">", now);
+    frame(&s, "vpn-forget", now);
+    press(&s, "o", now);
+    now = wait_ms(&s, now + 1000, 100);
+    CHECK(!strcmp(vpn_tag(), "Off"));
+    frame(&s, "vpn-none", now);
+    fake_card = false;
+    press(&s, "o", now);
+    frame(&s, "vpn-no-files", now);
+    fake_card = true;
+    press(&s, "bo", now);
+    frame(&s, "vpn-files", now); // The printer's file isn't among them
+    press(&s, "do", now);
+    now = wait_ms(&s, now + 1000, 100);
+    struct device_vpn vpn[4];
+    CHECK(device_vpn_list(os_device, vpn, 4) == 1 && !strcmp(vpn[0].name, "wg-UK-3") && !vpn[0].on);
+    frame(&s, "vpn-added", now);
+
     // Flight mode stops all radios, and the switch says so.
     press(&s, "bdo", now + 1000);
-    now += 3000;
-    now = wait_ms(&s, now + 2000, 100);
+    now = wait_ms(&s, now + 3000, 100);
     CHECK(radio_on(DEVICE_FLIGHT) && !strcmp(wifi_tag(), "Off") && !strcmp(bluetooth_tag(), "Off"));
     frame(&s, "flight", now);
-    press(&s, "uuuuuoo", now);
+    press(&s, "uuuuuuoo", now);
     frame(&s, "wifi-flight", now + 2900);
     CHECK(radio_on(DEVICE_WIFI));
-    press(&s, "bdddddo", now + 8000);
+    press(&s, "bddddddo", now + 8000);
     now = wait_ms(&s, now + 12000, 2000);
     CHECK(!radio_on(DEVICE_FLIGHT) && !strcmp(wifi_tag(), "Home"));
     press(&s, "e", now);

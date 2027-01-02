@@ -68,6 +68,7 @@ static ssize_t try_random(void *out, size_t size, unsigned flags)
 #define clock_settime try_settime
 #define adjtimex try_adjtimex
 #define getrandom try_random
+#define CARD "card"
 #include "../native/platform.c"
 #undef write
 #undef close
@@ -184,6 +185,31 @@ static void unwritable(void)
     assert(!unlink("numbers") && !chown(".", getuid(), getgid()));
 }
 
+static void put(const char *name, const char *text)
+{
+    FILE *file = fopen(name, "w");
+    assert(file && fputs(text, file) >= 0 && !fclose(file));
+}
+
+static void memory_card(void)
+{
+    char names[3][CARD_NAME], text[16];
+    assert(!card_find(".conf", names, 3) && card_load("b.conf", text, 16) == -1); // No card
+    assert(!mkdir("card", 0700) && !mkdir("card/folder.conf", 0700) && !symlink("../numbers", "card/link.conf"));
+    put("card/b.conf", "0123456789abcde");
+    put("card/A.CONF", "");
+    put("card/.conf", "");
+    put("card/.b.conf", "");
+    put("card/b.conf.txt", "");
+    char most[8][CARD_NAME];
+    assert(card_find(".conf", most, 8) == 4 && !strcmp(most[0], "A.CONF") && !strcmp(most[1], "b.conf"));
+    assert(card_find(".conf", names, 3) == 3);
+    assert(card_load("b.conf", text, 16) == 15 && !strcmp(text, "0123456789abcde") && card_load("b.conf", text, 15) == -1);
+    assert(card_load("A.CONF", text, 16) == 0 && !*text);
+    assert(card_load("folder.conf", text, 16) == -1 && card_load("link.conf", text, 16) == -1);
+    assert(card_load("../numbers", text, 16) == -1 && card_load("none.conf", text, 16) == -1);
+}
+
 static void clocks(void)
 {
     const int64_t noon = 1798804800000;
@@ -220,6 +246,7 @@ int main(int argc, char **argv)
     setenv("STATE_DIRECTORY", ".", 1);
     saving();
     killed();
+    memory_card();
     clocks();
     chance();
     puts("OPENFLIP_PLATFORM_FILES_OK");

@@ -79,6 +79,8 @@ The owner picks a device and pairs. The phone says it has neither display nor ke
 
 WireGuard only, one tunnel at a time. A configuration is the text of a `wg-quick` file, at most 4 KB with up to 8 peers. `openflip-device vpn add NAME < file.conf`, then `vpn on NAME`. The switch is kept over a restart.
 
+On the phone it's Settings, Network, VPN ([vpn.c](../native/vpn.c)). **Add from card** lists the `.conf` files right on the memory card that have an `[Interface]` in them. For Proton VPN, sign in at account.protonvpn.com on a computer, choose Downloads, WireGuard configuration, and copy the file to the card. Each file is one server. Delete it from the card afterwards, because it holds the key.
+
 * **Strict.** Every value is checked and printed again. Commands (`PostUp` and the like), `Table`, `FwMark` and unknown settings are refused, with the number of the line. `/var/lib/openflip/vpn` holds the files, readable by root only.
 * **Routes** are those of `wg-quick`: everything that is not the tunnel's own traffic asks the tunnel's routes first, except for devices in the same network, such as the router or a printer. If a tunnel takes all of IPv4 but no IPv6, or the other way round, the other one is unreachable and not open.
 * **Names** go to the tunnel's name server alone if the configuration has one. The Wi-Fi network's own setting for that is taken back meanwhile, which renews the Wi-Fi address once. **Without a `DNS` line the router or the operator still sees which names are asked.**
