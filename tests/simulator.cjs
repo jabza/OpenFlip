@@ -30,7 +30,7 @@ const { chromium } = require('playwright');
   const hello = await screen();
   assert.notEqual(await press('ArrowDown'), hello);
   assert.equal(await press('ArrowUp'), hello);
-  await press('Enter', 'Enter', 'Enter', 'e', 'Enter');
+  await press('e', 'e', 'e', 'e', 'e'); // The right softkey alone leads through it
   const home = await screen();
   const tools = await press('Enter');
   assert.notEqual(tools, home);
