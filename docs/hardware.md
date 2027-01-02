@@ -189,8 +189,8 @@ touch /run/openflip-may-transmit
 sh /usr/libexec/openflip/phone-check.sh air
 ```
 
-In about eight minutes ModemManager finds the modem, the modem looks for masts and says how
-well it hears them, the receiver for satellites counts them, flight mode goes on and off, and
+The check turns the mobile network on as Settings does, through the service for calls. In about
+eight minutes ModemManager finds the modem, the modem looks for masts and says how well it hears them, the receiver for satellites counts them, flight mode goes on and off, and
 the phone sleeps beside all of it. Without a card a phone may only listen and make emergency
 calls. The check makes no call and sends nothing, and shows neither the networks' names nor
 the place. It goes on air only after the modem said that every slot is empty. With a card, or
