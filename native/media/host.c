@@ -1098,7 +1098,7 @@ int main(int argc, char **argv)
 {
     struct media_ask q;
     int fd;
-    if (argc == 2 && !strcmp(argv[1], "--self-test")) return media_check();
+    if (argc >= 2 && !strcmp(argv[1], "--self-test")) return media_check(argv + 2);
     if (!hear(&q, &fd) || q.what != MEDIA_HELLO || fd < 0) return 1;
     shared = mmap(NULL, MEDIA_MEMORY, PROT_READ | PROT_WRITE, MAP_SHARED, fd, 0);
     close(fd);

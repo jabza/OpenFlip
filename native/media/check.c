@@ -1,9 +1,10 @@
-// openflip-media --self-test: asks a second, confined one of itself for a page and its
+// openflip-media --self-test [FILE...]: asks a second, confined one of itself for a page and its
 // words. It shows that the kernel lets it do all it needs, which a PC can't tell.
 #define _GNU_SOURCE
 #include "link.h"
 #include "check.h"
 #include "read.h"
+#include <fcntl.h>
 #include <poll.h>
 #include <stdio.h>
 #include <string.h>
@@ -66,7 +67,31 @@ static bool confined(pid_t child)
     return filtered;
 }
 
-int media_check(void)
+// How long the first page of each file takes here, and how much memory so far at most
+static bool try_files(int line, pid_t child, char **files)
+{
+    static const char *const forms[] = { "picture", "pages", "book", "table", "text", "archive" };
+    bool good = true;
+    for (; *files; ++files) {
+        struct media_answer a = {0};
+        int fd = open(*files, O_RDONLY | O_CLOEXEC);
+        const char *name = strrchr(*files, '/');
+        long began = now_us();
+        bool seen = fd >= 0 && ask(line, MEDIA_LOOK, fd, media_hint(*files), &a);
+        long first = now_us() - began;
+        char path[32], text[128], most[32] = "?";
+        snprintf(path, sizeof path, "/proc/%d/status", (int)child);
+        FILE *status = fopen(path, "re");
+        while (status && fgets(text, sizeof text, status)) sscanf(text, "VmHWM: %31[^\n]", most);
+        if (status) fclose(status);
+        if (fd >= 0) close(fd);
+        good &= seen;
+        printf("%-24s %s, %d pages, %ld ms, at most %s\n", name ? name + 1 : *files, !seen ? "FAILED" : a.form < 6 ? forms[a.form] : "?", a.pages, first / 1000, most);
+    }
+    return good;
+}
+
+int media_check(char **files)
 {
     static const char words[] = "It works", german[] = "Gr\xc3\xb6\xc3\x9f" "e 1";
     for (size_t i = 0; i < sizeof numbers / sizeof *numbers; ++i) {
@@ -99,6 +124,7 @@ int media_check(void)
     if (ftruncate(file, 0) || pwrite(file, letter, sizeof letter - 1, 0) != sizeof letter - 1 || !ask(ends[0], MEDIA_TEXT, file, MEDIA_WEB, &a) ||
         a.form != MEDIA_AS_BOOK || a.text != (int)sizeof german - 1 || memcmp(seen, german, sizeof german - 1)) return puts("OPENFLIP_MEDIA_FAILED no letter"), 1;
     if (!confined(child)) return puts("OPENFLIP_MEDIA_FAILED not confined"), 1;
+    if (!try_files(ends[0], child, files)) return puts("OPENFLIP_MEDIA_FAILED files"), 1;
     printf("OPENFLIP_MEDIA_OK started and drew in %ld ms, drew again in %ld ms\n", first / 1000, again / 1000);
     return 0;
 }

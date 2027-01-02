@@ -1,2 +1,2 @@
 #pragma once
-int media_check(void);
+int media_check(char **files);

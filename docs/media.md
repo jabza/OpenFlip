@@ -117,7 +117,7 @@ On the phone, from pictures of the screen about every 0.45 s:
 
 ```bash
 python3 -B tests/media.py $WORK                     # --rounds 9000 for many damaged files
-openflip-media --self-test                          # on the phone
+openflip-media --self-test [FILE...]                # on the phone
 ```
 
-The self-check starts a confined copy, has it draw a small page and read its text, and says how long that took.
+The self-check starts a confined copy, has it draw a small page and read its text, and says how long that took. With files it also says for each what it became, how long its first page took and how much memory the program has used at most.
