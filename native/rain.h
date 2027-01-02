@@ -39,7 +39,7 @@ static const uint8_t rain_digits[][12] = {
 // have the same speed and none of them stutters. But how many come changes all the
 // time: a shower passes over some columns while it is quiet over others.
 // The time is not drawn. It begins dark. A letter of it lights up when a head
-// crosses it, stays so for five seconds and then decays until it is hardly brighter
+// crosses it, stays so for three and a half seconds and then decays until it is hardly brighter
 // than the background. So the rain writes the numbers again and again. Just before
 // a number changes, its letters drop off, from its foot up.
 // A letter changes only when a head crosses it, and then only now and then.
@@ -49,7 +49,7 @@ enum { FULL = 256, HEAD = 333, BLOOM = 154, DIM = 205, LIT = 240 }; // Light. FU
 enum { BODY = 112, TAIL = 8, CHANGES = 5 }; // One letter in CHANGES is another one behind the head.
 // A letter of the time flashes, cools down within about two seconds to its own light, between these, and
 // decays after STAY steps. What is left is an EMBER.
-enum { FLASH = 290, DIMMEST = 155, BRIGHTEST = 210, SWELL = 16, STAY = 5000 / RAIN_MS, COOLS = 12, OUT = 6, EMBER = 16 };
+enum { FLASH = 290, DIMMEST = 155, BRIGHTEST = 210, STAY = 3500 / RAIN_MS, COOLS = 12, OUT = 6, EMBER = 16 };
 // The steps from one strip to the next in a column of the time: OFTEN at most, but after one in LULL up to LONGEST.
 enum { OFTEN = 100, LONGEST = 200, LULL = 2, APART = 2 };
 enum { SKIES = 5, QUIET = 0, SHOWER = 3 }; // The waits of a column pass by this much quicker under a shower.
@@ -64,7 +64,6 @@ static struct sky { int left, pace; } skies[SKIES]; // Each over eight columns, 
 static int next_strip[COLS]; // In steps
 static bool timed[COLS];     // The time has letters in this column
 static bool hurry[COLS];     // and the next strip writes a new one
-static unsigned rain_step;
 static uint16_t rain_light[LIGHTS];
 static uint32_t seed = 0x2545F491, rain_at;
 static int shown_top;
@@ -257,7 +256,6 @@ static void run_rain(void)
         skies[i].pace = random_below(4) ? random_below(2) : SHOWER;
     }
     for (int col = 0; col < COLS; ++col) run_down(col);
-    ++rain_step;
 }
 
 static void begin_rain(int top)
@@ -275,16 +273,12 @@ static void begin_rain(int top)
     raining = true;
 }
 
-// Rises and falls once in 256, from -256 to 256.
-static int wave(unsigned at) { return (int)(at & 255) < 128 ? (int)(at & 255) * 4 - 256 : 768 - (int)(at & 255) * 4; }
-
 // What a cell shows, and how much of it glows around the letter.
 static int shine(int col, int row, int *glow)
 {
     static const int seen[] = {256, 90, 130};
     const struct cell *c = &cells[col][row];
     int light = c->light * (c->light >= FULL ? LIT : DIM) / 256 * seen[c->place] / 256, own = c->charge;
-    if (own > SWELL * 2) own += wave(rain_step * 6 + (unsigned)(col * 23 + row * 31)) * SWELL / 256;
     if (c->drop > own) own = c->drop;
     if (own > light) light = own;
     *glow = own == light || light >= LIT ? light : 0;

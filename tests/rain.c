@@ -130,7 +130,7 @@ int main(void)
             for (int row = 0; row < ROWS; ++row) {
                 const struct cell *c = &cells[col][row], *old = &was[col][row];
                 int glow, shown = shine(col, row, &glow);
-                assert(shown >= 0 && shown < HEAD + SWELL);
+                assert(shown >= 0 && shown <= HEAD);
                 // Only a head changes a letter, and not often.
                 bool head = head_at(col, row);
                 crossed += head;
@@ -141,7 +141,7 @@ int main(void)
                     continue;
                 }
                 assert(c->place == INSIDE);
-                // Only a head lights it. It stays so for five seconds and decays little by little, but not
+                // Only a head lights it. It stays so for a while and decays little by little, but not
                 // beside a letter that did already.
                 int fall = old->charge - c->charge, own = own_light(c);
                 passed[col][row] = head ? 0 : passed[col][row] + 1;
@@ -172,7 +172,7 @@ int main(void)
     printf("%d%% of the letters change behind a head\n", changed * 100 / crossed);
     assert(changed * CHANGES < crossed * 11 / 10 && changed * CHANGES > crossed * 8 / 10);
     fflush(stdout);
-    assert(lit * 100 / all >= 80 && lit * 100 / all <= 95 && fewest >= 50); // Parts are gone, but it can be read.
+    assert(lit * 100 / all >= 75 && lit * 100 / all <= 90 && fewest >= 50); // Parts are gone, but it can be read.
     assert(longest * RAIN_MS < 15000 && comes >= 5);
     assert(longest_wait > 6 * shortest_wait); // It never falls evenly
 
