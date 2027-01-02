@@ -383,6 +383,8 @@ sound_part() {
 }
 
 sleeps() { journalctl -b -u openflip-device --no-pager -o cat 2> /dev/null | grep '^slept'; }
+# When Wi-Fi joined, in time since the start. Leaving and coming back would change it.
+joined() { iw dev wlan0 station dump 2> /dev/null | sed -n 's/.*associated at \[boottime\]:[[:space:]]*//p'; }
 # Three alarms, each from a program of its own, and the phone has to sleep up to each.
 sleep_part() {
     usb=/sys/kernel/config/usb_gadget/openflip/UDC udc=$(cat /sys/kernel/config/usb_gadget/openflip/UDC 2> /dev/null)
@@ -390,7 +392,7 @@ sleep_part() {
     until_ok 90 sh -c "! $D status | grep -qE '^awake_for (held: screen|screen)\$'" || { fail sleep "the screen stays on: $(state awake_for)"; return; }
     [ -n "$udc" ] && echo '' > $usb
     until_ok 125 sh -c "$D status | grep -q '^awake_for -\$'" || { [ -n "$udc" ] && echo "$udc" > $usb; fail sleep "awake for: $(state awake_for)"; return; }
-    before=$(sleeps | wc -l); from=$(date +%s)
+    before=$(sleeps | wc -l); from=$(date +%s); joined=$(joined)
     for after in 25 50 75 110; do $D wake-at +$after > /dev/null; done
     while [ $(($(date +%s) - from)) -lt 78 ]; do sleep 0.5; done
     $D inhibit phone-check > /dev/null 2>&1 & hold=$!
@@ -402,6 +404,8 @@ sleep_part() {
     while read -r line; do say "     $line"; done < /run/phone-check.sleeps
     [ "$total" -ge 50 ]; judge $? sleep "$total of 75 seconds, in $times times"
     [ "$others" = 0 ]; judge $? woken-by-alarm "$others times by a key or something unknown"
+    if [ -z "$joined" ]; then skip wifi-in-sleep "not on a network"
+    else [ "$(joined)" = "$joined" ]; judge $? wifi-in-sleep "woken by packets $(grep -c wcn36xx_rx /run/phone-check.sleeps) times, and it $([ "$(joined)" = "$joined" ] && echo "never left the network" || echo "left the network")"; fi
     kill $hold 2> /dev/null
 }
 

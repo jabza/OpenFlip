@@ -1,0 +1,179 @@
+From: OpenFlip <openflip@localhost>
+Subject: [PATCH] wifi: wcn36xx: stay joined while the host sleeps
+
+With a WoWLAN trigger set, the firmware keeps the connection while the host
+sleeps. It answers ARP and neighbour solicitations by itself, throws other
+broadcasts and multicasts away and wakes the host for the rest. Linux has all
+of that since 5.13. Four things stood in the way here:
+
+* A packet that came after the driver had disabled its interrupt, but before
+  the kernel armed it for wakeup, left it masked. Nothing on the network could
+  end that sleep any more. Now the interrupt stays on, and a packet in that
+  moment calls the sleep off.
+* If the firmware refused one step, the whole phone stayed awake, and after
+  the last step also without its interrupts. Now the driver gives the
+  connection up instead, as without a trigger.
+* Without a network the radio stayed on. It goes off now.
+* With 802.11w, and so with WPA3, the message with a new group key also holds
+  one for broadcast management frames, which the firmware isn't told about,
+  and WPA3 signs it in another way. Nobody has described what the firmware
+  does with it. So it isn't asked to answer then, and the message wakes the
+  host.
+
+The filter setting in the suspend message stays 0. Qualcomm's driver (prima,
+hdd_mcbc_filter_modification) also clears both of its bits when ARP and
+neighbour solicitations are answered by the firmware, because these switch
+the same filters on.
+
+Untested on hardware. It compiles for the phone.
+Source: OpenFlip. Licence: ISC, as the files it changes.
+---
+diff --git a/drivers/net/wireless/ath/wcn36xx/dxe.c b/drivers/net/wireless/ath/wcn36xx/dxe.c
+--- a/drivers/net/wireless/ath/wcn36xx/dxe.c
++++ b/drivers/net/wireless/ath/wcn36xx/dxe.c
+@@ -23,6 +23,7 @@
+ #define pr_fmt(fmt) KBUILD_MODNAME ": " fmt
+ 
+ #include <linux/interrupt.h>
++#include <linux/suspend.h>
+ #include <linux/soc/qcom/smem_state.h>
+ #include "wcn36xx.h"
+ #include "txrx.h"
+@@ -543,6 +544,16 @@
+ {
+ 	struct wcn36xx *wcn = dev;
+ 
++	/* mac80211 would drop it now. Call the sleep off instead, and let
++	 * wcn36xx_resume() unmask the interrupt again.
++	 */
++	if (unlikely(wcn->rx_asleep)) {
++		disable_irq_nosync(irq);
++		wcn->rx_held = true;
++		pm_system_wakeup();
++		return IRQ_HANDLED;
++	}
++
+ 	wcn36xx_dxe_rx_frame(wcn);
+ 
+ 	return IRQ_HANDLED;
+diff --git a/drivers/net/wireless/ath/wcn36xx/main.c b/drivers/net/wireless/ath/wcn36xx/main.c
+--- a/drivers/net/wireless/ath/wcn36xx/main.c
++++ b/drivers/net/wireless/ath/wcn36xx/main.c
+@@ -1101,6 +1101,22 @@
+ 	return vif;
+ }
+ 
++/* With 802.11w the access point's new group key comes with one for broadcast
++ * management frames, which the firmware isn't told about, and WPA3 signs the
++ * message another way than WPA2. So let it wake the host, about once an hour.
++ */
++static bool wcn36xx_can_rekey(struct ieee80211_vif *vif)
++{
++	struct ieee80211_sta *sta;
++	bool ret;
++
++	rcu_read_lock();
++	sta = ieee80211_find_sta(vif, vif->bss_conf.bssid);
++	ret = sta && !sta->mfp;
++	rcu_read_unlock();
++	return ret;
++}
++
+ static int wcn36xx_suspend(struct ieee80211_hw *hw, struct cfg80211_wowlan *wow)
+ {
+ 	struct wcn36xx *wcn = hw->priv;
+@@ -1111,32 +1127,44 @@
+ 
+ 	mutex_lock(&wcn->conf_mutex);
+ 
++	/* Without a network there is nothing to wait for. 1 tells mac80211 to
++	 * switch the radio off as if nobody had asked for WoWLAN.
++	 */
++	ret = 1;
+ 	vif = wcn36xx_get_first_assoc_vif(wcn);
+-	if (vif) {
+-		ret = wcn36xx_smd_arp_offload(wcn, vif, true);
+-		if (ret)
+-			goto out;
+-		ret = wcn36xx_smd_ipv6_ns_offload(wcn, vif, true);
+-		if (ret)
+-			goto out;
+-		ret = wcn36xx_smd_gtk_offload(wcn, vif, true);
+-		if (ret)
+-			goto out;
+-		ret = wcn36xx_smd_set_power_params(wcn, true);
+-		if (ret)
+-			goto out;
+-		ret = wcn36xx_smd_wlan_host_suspend_ind(wcn);
+-	}
++	if (!vif)
++		goto out;
++
++	ret = wcn36xx_smd_arp_offload(wcn, vif, true);
++	if (ret)
++		goto out;
++	ret = wcn36xx_smd_ipv6_ns_offload(wcn, vif, true);
++	if (ret)
++		goto out;
++	ret = wcn36xx_smd_gtk_offload(wcn, vif, wcn36xx_can_rekey(vif));
++	if (ret)
++		goto out;
++	ret = wcn36xx_smd_set_power_params(wcn, true);
++	if (ret)
++		goto out;
++	ret = wcn36xx_smd_wlan_host_suspend_ind(wcn);
++	if (ret)
++		goto out;
+ 
+ 	/* Disable IRQ, we don't want to handle any packet before mac80211 is
+-	 * resumed and ready to receive packets.
++	 * resumed and ready to receive packets. The one for packets has to
++	 * stay unmasked: if one came while it's disabled, but before the
++	 * kernel arms it for wakeup, it would be masked and wake nobody.
+ 	 */
+ 	disable_irq(wcn->tx_irq);
+ 	disable_irq(wcn->rx_irq);
++	wcn->rx_asleep = true;
++	enable_irq(wcn->rx_irq);
+ 
+ out:
+ 	mutex_unlock(&wcn->conf_mutex);
+-	return ret;
++	/* An error would keep the whole phone from sleeping. */
++	return ret ? 1 : 0;
+ }
+ 
+ static int wcn36xx_resume(struct ieee80211_hw *hw)
+@@ -1151,13 +1179,19 @@
+ 	if (vif) {
+ 		wcn36xx_smd_host_resume(wcn);
+ 		wcn36xx_smd_set_power_params(wcn, false);
+-		wcn36xx_smd_gtk_offload_get_info(wcn, vif);
++		if (wcn36xx_can_rekey(vif))
++			wcn36xx_smd_gtk_offload_get_info(wcn, vif);
+ 		wcn36xx_smd_gtk_offload(wcn, vif, false);
+ 		wcn36xx_smd_ipv6_ns_offload(wcn, vif, false);
+ 		wcn36xx_smd_arp_offload(wcn, vif, false);
+ 	}
+ 
+ 	enable_irq(wcn->tx_irq);
++	disable_irq(wcn->rx_irq);
++	wcn->rx_asleep = false;
++	if (wcn->rx_held)
++		enable_irq(wcn->rx_irq);
++	wcn->rx_held = false;
+ 	enable_irq(wcn->rx_irq);
+ 
+ 	mutex_unlock(&wcn->conf_mutex);
+diff --git a/drivers/net/wireless/ath/wcn36xx/wcn36xx.h b/drivers/net/wireless/ath/wcn36xx/wcn36xx.h
+--- a/drivers/net/wireless/ath/wcn36xx/wcn36xx.h
++++ b/drivers/net/wireless/ath/wcn36xx/wcn36xx.h
+@@ -231,6 +231,8 @@
+ 	/* IRQs */
+ 	int			tx_irq;
+ 	int			rx_irq;
++	bool			rx_asleep;	/* leave packets until the resume */
++	bool			rx_held;	/* one came meanwhile */
+ 	void __iomem		*ccu_base;
+ 	void __iomem		*dxe_base;
+ 
