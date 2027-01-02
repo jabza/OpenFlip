@@ -118,7 +118,7 @@ static bool inspect_host(sd_bus *bus, int fd, pid_t pid, char **unit)
               setting(group, "memory.max", "268435456") &&
               setting(group, "memory.swap.max", "0") &&
               setting(group, "memory.oom.group", "1") &&
-              setting(group, "pids.max", "128");
+              setting(group, "pids.max", "512");
     if (ok) {
         puts("OPENFLIP_WEB_CGROUP_OK");
         // systemd replies when the freezer transition finishes. Queue a key
