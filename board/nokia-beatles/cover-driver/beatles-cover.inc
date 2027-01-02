@@ -22,11 +22,11 @@ u64 openflip_beatles_hall(void);
 
 /* The main panel's SPI clock for pictures. At 25 MHz a full one takes 49 ms.
  * Bananarchy saw 50 MHz disturb this panel once the light's pulses got wide,
- * above BRIGHT, so there is a speed for each side of that. Both stay at 25 MHz
- * until somebody has looked at the picture: see docs/speed.md. The chip makes
- * 25, 33.3, 40 and 50 MHz and takes the next higher one. */
+ * above BRIGHT, so there is a speed for each side of that. 40 MHz looked clean
+ * on one phone: see docs/speed.md. The chip makes 25, 33.3, 40 and 50 MHz and
+ * takes the next higher one. */
 #define BRIGHT 10
-static uint screen_hz = 25000000, screen_hz_bright = 25000000;
+static uint screen_hz = 40000000, screen_hz_bright = 40000000;
 module_param(screen_hz, uint, 0644);
 module_param(screen_hz_bright, uint, 0644);
 MODULE_PARM_DESC(screen_hz, "SPI clock of the main panel up to brightness 10");
@@ -34,20 +34,25 @@ MODULE_PARM_DESC(screen_hz_bright, "SPI clock of the main panel above brightness
 
 /* The panel shows its memory 60 times a second whatever is being written, so a
  * picture that arrives meanwhile showed half old and half new, two or three
- * times over: what moves looked sheared. Now a picture starts right behind the
- * panel's sync signal. The refresh runs ahead of the first rows, and the next
- * one can't catch up if the picture is over within two refreshes. 40 and
- * 50 MHz are quick enough. At 33 MHz the panel makes 51 a second instead. At
+ * times over: what moves looked sheared. Now a picture starts once the refresh
+ * has shown its first row. The refresh runs ahead of it, and the next one can't
+ * catch up if the picture is over within two refreshes. A few rows far down are
+ * sent at once, as they are finished before the refresh gets there. 40 and
+ * 50 MHz are quick enough, and the panel makes 56 refreshes a second at 40, so
+ * that a full picture and the work for it fit as well. At 33 MHz it makes 51. At
  * 25 MHz a picture takes too long, and the lower half can still show the seam. */
 static bool screen_sync = true;
 module_param(screen_sync, bool, 0644);
-MODULE_PARM_DESC(screen_sync, "Send pictures right behind the main panel's sync signal");
+MODULE_PARM_DESC(screen_sync, "Send pictures in step with the main panel's refresh");
 
 #define SYNC_ROWS 80		/* fewer take a few milliseconds and don't wait */
 #define SYNC_STALE_US 100	/* an edge from before the wait comes at once */
 #define SYNC_MISSES 5
+#define SYNC_START_US 1000	/* at most from waking up to the first pixel */
+#define PANEL_ROWS 344		/* of a refresh: 320, and a rest of 24 */
 #define PANEL_RATE 0xc6		/* FRCTRL2, 0xef as in the panel's own commands */
-#define PANEL_60_HZ 0xef
+#define PANEL_59_HZ 0xef
+#define PANEL_56_HZ 0xf1
 #define PANEL_51_HZ 0xf4
 
 struct beatles_cover {
@@ -126,10 +131,20 @@ static irqreturn_t beats_refreshed(int irq, void *data)
 	return IRQ_HANDLED;
 }
 
-/* Sleep until the main panel starts its next refresh, 17 ms at most. */
-static void beats_sync(struct beatles_cover *c, unsigned int rows)
+/* When the main panel shows a row, in microseconds after its sync signal. Its
+ * clock is 10 MHz, and the rate says how many of those a row takes. */
+static unsigned int beats_shown(struct beatles_cover *c, unsigned int row)
 {
-	if (!c->sync_irq || rows < SYNC_ROWS || !READ_ONCE(screen_sync))
+	return row * (250 + 16 * (c->rate & 31)) / 10;
+}
+
+/* Sleep until rows y1 to y2 can go out without the refresh crossing them. */
+static void beats_sync(struct beatles_cover *c, unsigned int y1, unsigned int y2, unsigned int bytes)
+{
+	unsigned int takes = bytes * 8 * 1000 / (c->panel->dbi.spi->max_speed_hz / 1000) + SYNC_START_US;
+	int wait, spare;
+
+	if (!c->sync_irq || y2 - y1 < SYNC_ROWS || !READ_ONCE(screen_sync))
 		return;
 	reinit_completion(&c->refresh);
 	c->sync_from = ktime_get();
@@ -143,6 +158,16 @@ static void beats_sync(struct beatles_cover *c, unsigned int rows)
 		return;
 	}
 	disable_irq(c->sync_irq);
+	if (takes <= beats_shown(c, y2)) /* done before the refresh gets there */
+		return;
+	/* From behind the first row on, until the next refresh would catch up. Not
+	 * right at the start of that, as the panel's clock isn't exact. */
+	wait = beats_shown(c, y1);
+	spare = (int)beats_shown(c, PANEL_ROWS + y2) - (int)takes - wait;
+	if (spare > 0)
+		wait += min(spare / 2, (int)beats_shown(c, PANEL_ROWS - 320));
+	if (wait)
+		usleep_range(wait, wait + 100);
 }
 
 /* A picture has to fit into two refreshes of the main panel. */
@@ -150,9 +175,12 @@ static int beats_rate(struct beatles_cover *c)
 {
 	struct mipi_dbi *dbi = &c->panel->dbi;
 	u32 hz = dbi->spi->max_speed_hz;
-	u8 rate = hz > 30000000 && hz < 38000000 && READ_ONCE(screen_sync) ? PANEL_51_HZ : PANEL_60_HZ;
-	int ret = rate == c->rate ? 0 : mipi_dbi_command(dbi, PANEL_RATE, rate);
+	u8 rate = PANEL_59_HZ;
+	int ret;
 
+	if (READ_ONCE(screen_sync) && hz > 30000000 && hz < 45000000)
+		rate = hz < 38000000 ? PANEL_51_HZ : PANEL_56_HZ;
+	ret = rate == c->rate ? 0 : mipi_dbi_command(dbi, PANEL_RATE, rate);
 	if (!ret)
 		c->rate = rate;
 	return ret;
@@ -172,7 +200,7 @@ static int beats_part(struct beatles_cover *c, bool outer, unsigned int x1,
 		ret = beats_rate(c);
 		if (ret)
 			return ret;
-		beats_sync(c, y2 - y1);
+		beats_sync(c, y1, y2, (x2 - x1) * (y2 - y1) * 2);
 	}
 	ret = mipi_dbi_command(dbi, MIPI_DCS_SET_COLUMN_ADDRESS, 0, x1, 0, x2 - 1);
 	if (ret)
@@ -494,7 +522,7 @@ static void beats_enable(struct drm_simple_display_pipe *pipe,
 	}
 	c->powered = true;
 	c->repaint = true;
-	c->rate = PANEL_60_HZ;
+	c->rate = PANEL_59_HZ;
 	if (c->route == INNER)
 		beats_restore(c, state);
 out:

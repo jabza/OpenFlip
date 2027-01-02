@@ -1,16 +1,23 @@
 [Unit]
 Description=OpenFlip foreground Web Tool
+Wants=openflip-web-gpu.service
+After=openflip-web-gpu.service
 
 [Service]
 Type=exec
 Slice=system.slice
 CPUWeight=75
+ExecStartPre=-+/usr/libexec/openflip/web-gpu.sh open
 ExecStart=/usr/bin/openflip-web-host
+ExecStopPost=-+/usr/libexec/openflip/web-gpu.sh closed
+# The GPU went wrong, and the page went on without it.
+SuccessExitStatus=3
 StandardInput=socket
 StandardOutput=null
 StandardError=null
 User=ofweb
 Group=ofweb
+SupplementaryGroups=render
 RuntimeDirectory=openflip-web
 RuntimeDirectoryMode=0700
 StateDirectory=openflip-web
@@ -19,6 +26,8 @@ CacheDirectory=openflip-web
 CacheDirectoryMode=0700
 Environment=HOME=/run/openflip-web XDG_RUNTIME_DIR=/run/openflip-web
 EnvironmentFile=/etc/openflip-web.env
+# Which GPU to draw with. Without this file the processor draws.
+EnvironmentFile=-/run/openflip-gpu/env
 WorkingDirectory=/run/openflip-web
 UMask=0077
 PrivateTmp=yes

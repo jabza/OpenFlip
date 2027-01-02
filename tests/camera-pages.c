@@ -85,6 +85,7 @@ int handset_draw(const uint16_t *frame)
     memcpy(shown, frame, sizeof shown);
     return 0;
 }
+int handset_off(void) { return handset_draw(NULL); }
 
 // What the owner does, one step after the other.
 static struct phone *phone;

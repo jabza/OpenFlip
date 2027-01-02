@@ -374,6 +374,15 @@ static int screen_test(double each)
     static const unsigned speeds[] = {25, 25, 33, 40, 50}, lights[] = {10, 14};
     glob_t light = {0};
     if (glob("/sys/class/backlight/*/brightness", 0, NULL, &light)) printf("no backlight to set\n");
+    else {
+        /* Else the shell, which doesn't know about the test, leaves it lit and black. */
+        char path[256], power[16];
+        snprintf(path, sizeof path, "%.*s/bl_power", (int)(strrchr(light.gl_pathv[0], '/') - light.gl_pathv[0]), light.gl_pathv[0]);
+        if (text(path, power, sizeof power) && *power != '0') {
+            printf("the screen is off: press a key on the phone first\n");
+            return 1;
+        }
+    }
     if (!screen_open()) return 1;
     for (unsigned l = 0; l < 2; ++l)
         for (unsigned s = 0; s < 5 && !stop; ++s) {

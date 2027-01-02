@@ -1,0 +1,19 @@
+# The browser asks for this each time it opens, and waits for it. It opens all the
+# same when the GPU isn't there or has gone wrong: then the processor draws.
+[Unit]
+Description=Let the browser draw with the GPU
+ConditionPathExists=/usr/lib/gbm/dri_gbm.so
+
+[Service]
+Type=oneshot
+RemainAfterExit=yes
+User=ofweb
+Group=ofweb
+SupplementaryGroups=render
+NoNewPrivileges=yes
+LimitCORE=0
+TimeoutStartSec=20s
+ExecCondition=+/usr/libexec/openflip/web-gpu.sh load
+ExecStart=/usr/libexec/openflip/web-gpu.sh check
+ExecStartPost=+/usr/libexec/openflip/web-gpu.sh ready
+ExecStopPost=+/usr/libexec/openflip/web-gpu.sh ended

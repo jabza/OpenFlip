@@ -16,7 +16,7 @@ tried it on the phone. Change a row only with the date and commit of the test.
 | Battery voltage and percent | Phone, voltage | Phone ¹: 98 percent at 4.35 V. Nobody has compared the percentage yet | [Gauge](battery-gauge.md) |
 | Charging | Phone | Computer | [Gauge](battery-gauge.md) |
 | Wi-Fi | Phone, WPA2 | Phone ¹ ², WPA2. Finds networks at the first start ², online again 5 seconds after off and on ². WPA3 and hotspot: computer | [Connections](connectivity.md) |
-| Camera | Phone | Phone ²: 15.7 pictures a second, a little shearing left | [Speed](speed.md) |
+| Camera | Phone | Phone ²: 15.7 pictures a second, with a cut in the upper part that is now mended ³ | [Speed](speed.md) |
 | QR codes | Phone | Computer | [QR reader](../native/qr/README.md) |
 | Key lights, brightness | | Phone ¹. Off together with the screen ² | [Device service](device-service.md) |
 | Torch, vibrator | | Torch: stayed dark on the phone ¹ ², changed since ³. Vibrator: computer | [Device service](device-service.md) |
@@ -27,7 +27,7 @@ tried it on the phone. Change a row only with the date and commit of the test.
 | Location by satellites | | Computer | [Connections](connectivity.md) |
 | VPN | | Computer | [Connections](connectivity.md) |
 | Memory card | | Computer | [Device service](device-service.md) |
-| Graphics chip | | Built, not used | [Adreno 304](../board/nokia-beatles/gpu/README.md) |
+| Graphics chip | | Built, the browser uses it after a check. Not run on a phone yet | [Adreno 304](../board/nokia-beatles/gpu/README.md) |
 | Video decoder | | Built, switched off | [Video decoder](video-decoder.md) |
 | FM radio, second SIM | | No | |
 
@@ -37,8 +37,9 @@ modem off.
 ² A RAM test on 2 January 2027 with commit `615ab55`, also without a browser and with the
 modem off.
 
-³ Lit on the phone when the pin's setting of patch `0109` was written by hand. An image
-with the patch, and with the side button as the torch's switch, hasn't run there yet.
+³ Changed since, and no image with it has run on the phone yet. The torch lit when the
+pin's setting of patch `0109` was written by hand, and the side button switches it now. A
+picture that starts below the top of the screen waits for the panel's refresh.
 
 ## The first tests of the image
 

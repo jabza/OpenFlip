@@ -1,12 +1,41 @@
 # Adreno 304
 
-Two kernels can drive this GPU. Software drawing stays the default in both,
-and no boot, GPU or browser result is claimed.
+The browser draws with this GPU by itself as soon as it has shown that it draws
+right, and without it otherwise. Everything else the phone's own programs draw is
+so little that handing it over would cost more than it saves.
+
+**Nothing here has run on a phone yet.** What is known comes from Mesa's own driver
+on a pretended Adreno 304, which takes the commands and draws nothing.
+
+| | Where | State |
+| --- | --- | --- |
+| Kernel | [Patch 0312](../handset/patches/0312-a3xx-adreno-304.patch), module `msm` | Compiles |
+| Mesa 26.2.8 | Freedreno with [our patch](../wpe-patches/mesa3d) for the FD304 | Starts on the pretended GPU: OpenGL ES 3.0 |
+| WebKit | Skia and the compositor draw with OpenGL ES | The same pieces that a page is made of reach the pretended GPU |
+| Switch | [openflip-web-gpu.service](../units/openflip-web-gpu.service), [web-gpu.sh](../handset/rootfs/usr/libexec/openflip/web-gpu.sh) | Tested on a made-up phone |
+
+## What it saves
+
+Processor instructions for one picture of 240 x 292, with the same Skia, once by
+the processor (built with clang) and once by the GPU. Skia, Mesa and the C library
+count. The kernel's part and the GPU's own time don't, so these aren't seconds.
+
+| Piece of a page | Processor | GPU |
+| --- | --- | --- |
+| Photo, made smaller | 2.78 million | 0.03 million |
+| Gradient | 1.98 | 0.03 |
+| Cards with round corners and shadows | 0.70 | 0.19 |
+| Plain areas | 0.28 | 0.15 |
+| Text | 1.24 | 0.56 |
+| Icons | 1.83 | 1.73 |
+| A layer that shines through | 1.00 | 1.46 |
+
+The first use of each kind costs 1 to 96 million once, as Mesa compiles a small
+program for the GPU. Starting the driver costs 73 million.
 
 ## In the handset kernel
 
-[Patch 0312](../handset/patches/0312-a3xx-adreno-304.patch) is the RAM
-experiment's patch below with what a phone in daily use needs:
+Patch 0312 is the RAM experiment's patch below with what a phone in daily use needs:
 
 - The driver is a module, `msm`, without any display code. `modprobe msm`
   gives `/dev/dri/renderD128`. It needs no option on the command line.
@@ -19,20 +48,48 @@ experiment's patch below with what a phone in daily use needs:
   processor's zones do.
 
 Linux doesn't load this module by itself, so a fault can't reach the boot.
-Once it has passed on a phone, a line `msm` in `/etc/modules-load.d` turns it on.
 
-The firmware is `qcom/a300_pm4.fw` and `qcom/a300_pfp.fw` from
-[linux-firmware](https://git.kernel.org/pub/scm/linux/kernel/git/firmware/linux-firmware.git/tree/qcom)
-(Qualcomm's redistributable licence, `LICENSE.qcom` there), in
-`/lib/firmware/qcom`. Mesa needs the FD304 patch from `wpe-patches/mesa3d`.
+The firmware is `qcom/a300_pm4.fw` and `qcom/a300_pfp.fw` from linux-firmware.
+[gpu-firmware.py](../../../scripts/gpu-firmware.py) fetches both by their hash, with
+the licence that lets everybody pass them on, when the browser's folder is made.
 The render node belongs to the group `render`.
 
-To test, boot with software drawing and run `modprobe msm`. A pass is:
-`renderD128` exists, `dmesg` has no `gpu hw init failed` and no IOMMU fault,
-the [renderer trial](../../../tests/web/renderer-trial.sh) reads back the right
-pixels, and `/sys/devices/platform/soc@0/1c00000.gpu/power/runtime_status`
-says `suspended` a second later. Then try ten minutes of drawing with an eye
-on `gpu-thermal`, a suspend and wake, and the camera at the same time.
+## In the browser
+
+Opening the browser starts `openflip-web-gpu.service` first. It loads the module,
+lets [openflip-gpu](../../../native/probe/gpu.c) draw a few pixels as the web user
+and looks at each of them, once for every installed system. Then it writes
+`OPENFLIP_WEB_RENDER_NODE` to `/run/openflip-gpu/env` for the browser.
+
+The page's process draws into a buffer that the [host](../../../native/web/render.h)
+maps. So only one process runs the driver, and the picture is copied once.
+
+| What goes wrong | Then |
+| --- | --- |
+| No driver in this kernel | The processor draws |
+| The check finds a wrong pixel, or takes 20 s | The processor draws until the next update |
+| The phone hangs in the check | The same, after the restart |
+| The page's process crashes, or a picture takes more than a second | The shell says so as after any crash, and the page goes on without the GPU |
+| That, or a hang while the browser is open, twice in a row | The processor draws until the next update |
+
+To try again before an update, delete `/var/lib/openflip/gpu` and run
+`systemctl stop openflip-web-gpu`. To draw without the GPU for now, do the same and
+write `BUILD_ID bad 2` into that file, with the system's `BUILD_ID` from `/etc/os-release`.
+
+## Test it on a phone
+
+As root from a cable console, in this order. Stop at the first that fails.
+
+1. `modprobe msm; openflip-gpu` ends with `OPENFLIP_GPU_OK`. `dmesg` has no
+   `gpu hw init failed` and no IOMMU fault.
+2. `openflip-gpu speed` finds no wrong pixel. It tells what the same picture costs
+   the GPU and the processor, and a second later the power says `suspended`.
+3. `openflip-gpu long 600` draws for ten minutes. No picture is wrong or late, and
+   the heat stays under 85 °C. Use the camera meanwhile, and let the phone
+   sleep and wake once.
+4. `openflip-web-speed` scrolls a page with and without the GPU.
+   [How to build it](../../../docs/speed.md#measure-it).
+5. Open the browser, Maps and a film.
 
 ## RAM experiment
 
@@ -88,7 +145,6 @@ sdk="$WORK/wpe-sdk-playback"
 python3 -B scripts/gpu-ram.py --sdk "$sdk" --kernel "$OUT" --dtb "$DTB" \
     --firmware "$A300_DIR" --pins "$A300_PINS"
 python3 -B tests/test_gpu_ram.py
-bash tests/web/renderer-trial.sh
 ~~~
 
 The supplied firmware directory must contain the uncompressed
@@ -111,9 +167,7 @@ already enabled web render node. It leaves the web service unchanged.
 This is a staging step only. The current boot verifier rejects extra
 firmware. A separate reviewed RAM profile must pin the two additional
 digests before use. Grant only the chosen DRM render node to the isolated
-test user. The handset image has no shell, so keep the shell-based
-renderer trial in the lab environment. Require the shader readback and
-both correct DMA-BUF paints there before selecting a node for Browser.
+test user.
 
 ## Before any hardware trial
 
