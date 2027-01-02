@@ -95,6 +95,14 @@ def check_places(find):
     assert (state, rows) == (DONE, []) and "viewbox" not in asked[0][-1] and "accept-language=de" in asked[0][-1]
 
 
+def check_country(find):
+    # One of that name here and one far away, which says so. So does any while nobody knows where here is.
+    two = [place("King's Cross", 51.5323, -0.1240, city="London", country="United Kingdom"),
+           place("Kings Cross", 29.97, -95.41, city="Houston", country="United States"), place("France", 46.6, 1.9, country="France")]
+    assert [r[3] for r in find.ask("p", "kings cross", two)[1]] == ["London", "Houston, United States", ""]
+    assert [r[3] for r in find.ask("p", "kings cross", two, here=None)[1]] == ["London, United Kingdom", "Houston, United States", ""]
+
+
 def check_near(find):
     far, close = place("Far", 51.515, -0.1276, road="A"), place("Close", 51.5085, -0.1276, road="B")
     state, rows, asked = find.ask("n", "cafe", [far, close, place("Middle", 51.511, -0.1276)])
@@ -147,6 +155,6 @@ if __name__ == "__main__":
     started = time.time()
     with tempfile.TemporaryDirectory() as folder:
         find = Find(Path(folder))
-        for check in (check_places, check_near, check_address, check_articles, check_failures):
+        for check in (check_places, check_country, check_near, check_address, check_articles, check_failures):
             check(find)
     print(f"OPENFLIP_FIND_OK {time.time() - started:.1f} s")

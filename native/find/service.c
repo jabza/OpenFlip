@@ -17,7 +17,7 @@
 #include <unistd.h>
 
 #define COUNT(a) ((int)(sizeof(a) / sizeof((a)[0])))
-enum { LOADED_MAX = 256 * 1024, DEPTH = 24, NAME = 80, ADDRESS = 120 };
+enum { LOADED_MAX = 256 * 1024, DEPTH = 24, NAME = 80, ADDRESS = 120, FAR_M = 300000 };
 
 // ---- JSON, read where it lies. Each function takes the start of a value, or
 // NULL, and never goes past the final zero. ----
@@ -224,6 +224,11 @@ static bool places(const char *list, bool here, double lat, double lon)
         describe(item, f);
         if (!*f->name) continue;
         f->metres = here ? apart(lat, lon, f->latitude, f->longitude) : 0;
+        // Nobody should go to King's Cross and find themselves in Houston.
+        char country[40];
+        size_t used = strlen(f->address);
+        if ((!here || f->metres > FAR_M) && *words(member(member(item, "address"), "country"), country, sizeof country) && strcmp(country, f->name))
+            snprintf(f->address + used, sizeof f->address - used, "%s%s", used ? ", " : "", country);
         // A street comes once for each of its pieces.
         bool twice = false;
         for (int i = 0; i < count; ++i)

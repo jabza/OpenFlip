@@ -75,7 +75,7 @@ def words():
     for tool in json.loads((NATIVE / "web/tools.json").read_text(encoding="utf-8")):
         found.setdefault(tool["name"], set()).add(NAMES)
         for row in tool["actions"]:
-            for key in {"label", "prompt"} & row.keys():
+            for key in {"label", "prompt", "go"} & row.keys():
                 found.setdefault(row[key], set()).add("web/tools.json")
     return found
 
