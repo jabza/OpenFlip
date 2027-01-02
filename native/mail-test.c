@@ -64,6 +64,8 @@ static int64_t accounts(struct phone *s, int64_t now)
     // Google's own ending is added, and the password has to have 16 letters.
     now = go(s, "2o", now);
     frame(s, "mail-app-password", now);
+    now = go(s, "o", now);
+    frame(s, "mail-scan", now);
     now = go(s, "o22o", now);
     frame(s, "mail-password-short", now);
     CHECK(mail_signing().state == MAIL_SIGN_IDLE);
