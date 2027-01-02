@@ -57,11 +57,69 @@
 
     const whole = (e, r = box(e)) => r.top >= 0 && r.bottom <= innerHeight && !!point(e, r);
 
+    // A key that scrolls takes the page there in a few steps instead of one, so that the eye can follow. The first comes
+    // at once, and the host shows 20 pictures a second. Time decides how far each one goes, so a slow page makes fewer
+    // and is there no later. One that can't keep up goes without for a while.
+    const GLIDE = 250, PACE = 50, REST = 10000;
+    const still = matchMedia("(prefers-reduced-motion: reduce)"), now = () => performance.now();
+    let way = null, starts = new Map(), rest = 0;
+    const note = p => { if (!starts.has(p)) starts.set(p, [p.scrollLeft, p.scrollTop]); };
+    const go = (p, left, top) => p.scrollTo({ left, top, behavior: "instant" });
+    const near = (p, left, top) => Math.abs(p.scrollLeft - left) < 3 && Math.abs(p.scrollTop - top) < 3;
+
+    // To the end of the way at once, as the next key looks at the page and a tap has to hit. The next way starts from
+    // what was on the screen.
+    function arrive() {
+        starts = new Map();
+        for (const { p, left, top } of way?.parts || []) {
+            note(p);
+            go(p, left, top);
+        }
+        way = null;
+    }
+
+    function step() {
+        const at = now(), t = Math.min(1, (at - way.since + PACE) / GLIDE), togo = (1 - t) * (1 - t);
+        if (way.last && at - way.last > 3 * PACE) rest = at + REST;
+        for (const part of way.parts) {
+            const { p, left, top, dx, dy, x, y } = part;
+            // The site scrolled meanwhile, or put something in above. Only see to it that the highlight shows.
+            if (way.last && !near(p, x, y)) {
+                way = null;
+                if (current?.isConnected) reveal(current);
+                return;
+            }
+            go(p, left - dx * togo, top - dy * togo);
+            [part.x, part.y] = [p.scrollLeft, p.scrollTop];
+            // A strip that only stops at its pictures can't stand in between.
+            if (!near(p, left - dx * togo, top - dy * togo)) return arrive();
+        }
+        if (t === 1) return way = null;
+        way.last = at;
+        const mine = way;
+        setTimeout(() => requestAnimationFrame(() => way === mine && step()), PACE - 16);
+    }
+
+    // Does what scrolls at once, and then goes back to let it be seen.
+    function glide(act) {
+        arrive();
+        const done = act(), parts = [];
+        for (const [p, [x, y]] of starts) {
+            const left = p.scrollLeft, top = p.scrollTop, dx = left - x, dy = top - y, far = Math.max(Math.abs(dx), Math.abs(dy));
+            if (far > 8 && far < 1.5 * innerHeight) parts.push({ p, left, top, dx, dy });
+        }
+        if (!parts.length || still.matches || now() < rest) return done;
+        way = { parts, since: now(), last: 0 };
+        step();
+        return done;
+    }
+
     // Brings e into view from behind the edges or under a bar that stays put.
     function reveal(e) {
         const r = box(e);
         if (whole(e, r)) return true;
         const before = [...up(e), document.scrollingElement].map(p => [p, p.scrollTop]);
+        for (const [p] of before) note(p);
         for (const block of r.height > innerHeight ? ["nearest"] : ["center", "end", "start"]) {
             e.scrollIntoView({ block, inline: "nearest", behavior: "instant" });
             if (point(e)) return true;
@@ -308,6 +366,7 @@
             if (reveal(c.e)) return choose(c.e);
         }
         if (list) {
+            note(list);
             list.scrollBy({ top: dy * (list === page ? innerHeight : list.clientHeight) * (read ? READ : STEP), behavior: "instant" });
             if (read) mark(null);
             last = null;
@@ -398,8 +457,8 @@
         return true;
     }
     globalThis.openflip = {
-        move: (dx, dy) => code() || film(dx + dy) || move(dx, dy),
-        target: () => code() || film(0) || pause() || enlarge() || target(),
-        landed, hear, foot, drag, locate, filled: () => !inside && filled()
+        move: (dx, dy) => code() || film(dx + dy) || glide(() => move(dx, dy)),
+        target: () => arrive() || code() || film(0) || pause() || enlarge() || target(),
+        landed, hear, foot: () => arrive() || foot(), drag, locate, filled: () => !inside && filled()
     };
 })();

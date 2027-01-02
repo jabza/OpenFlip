@@ -124,6 +124,8 @@ Files and photos can't be added, since the host opens no file chooser. Nothing t
 
 [focus.js](../native/web/focus.js) moves a highlight between the things on a page that can be tapped. Up and Down go through the page and scroll when nothing else is near. Left and Right stay in their row. OK taps the highlighted thing, just as a finger would. Only what is visible and not covered counts, so the highlight stays inside a dialog until that closes. Bars that stay on the screen come after everything that scrolls.
 
+A key that scrolls takes the page there within a quarter of a second, in up to five steps, so the eye can follow. The first step comes as fast as the jump did. The next key, or OK, goes on from the end of the way at once, so typing ahead is no slower. Time decides how far each step goes: a slow page shows fewer of them and is there no later. When a step takes longer than 150 ms, the page goes without for the next ten seconds. On a PC a key that scrolls then costs about a third more processor time, 28 ms where it was 22 on Wikipedia and 48 where it was 34 on a news site. Nobody has measured it on the phone yet.
+
 The line at the top is the title of the page, or the tool's name on its own pages. A page writes its own title. So the address shows instead while a password field is in use, and always at the top of the menu.
 
 On a map, 2, 4, 6 and 8 pull it along like a finger, and * and # turn a wheel over it. The script looks at what lies under the middle of the page. Something that takes every touch for itself (`touch-action: none`) counts as a map, unless something in front of it scrolls. 5 presses the map's own button for where the phone is. When the page is only a map, the arrows pull it too, and OK does what 5 does. Otherwise the arrows go to what is beside or on top of the map.
@@ -175,7 +177,7 @@ The host doesn't work around a site that asks for a captcha or refuses to sign i
 
 Neither side trusts the other. The host checks each address against the tool again, and ends the session after a message that it doesn't know. The shell ignores pictures of any other size and text that is too long. The shell checks at most one frame that waits, so a busy page can't pile them up.
 
-Each picture costs the processor about as much as a good deal of script, so the host asks WebKit for few. For a second and a half after a key, and while sound plays, there are up to 20 in a second. A page that loads gets four, and one that moves by itself gets five. A picture that is the same as the last one isn't sent. Scrolling goes there in one step instead of gliding.
+Each picture costs the processor about as much as a good deal of script, so the host asks WebKit for few. For a second and a half after a key, and while sound plays, there are up to 20 in a second. A page that loads gets four, and one that moves by itself gets five. A picture that is the same as the last one isn't sent. WebKit's own smooth scrolling is off. The [highlight's script](#moving-around-a-page) glides in a few steps instead.
 
 ## Films
 
