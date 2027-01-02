@@ -141,7 +141,7 @@ int main(void)
                     continue;
                 }
                 assert(c->place == INSIDE);
-                // Only a head lights it. It stays so for three seconds and goes out little by little.
+                // Only a head lights it. It stays so for five seconds and goes out little by little.
                 int fall = old->charge - c->charge, own = own_light(c);
                 passed[col][row] = head ? 0 : passed[col][row] + 1;
                 if (head) assert(c->charge == FLASH);

@@ -27,4 +27,5 @@ void notices_hide(void);
 // The owner has this conversation in front, so there's no need to announce it.
 void notices_read(const char *number);
 int64_t notices_due(int64_t now); // When the line goes, or APP_IDLE
+int64_t notices_tone(int64_t now); // The same for the sound of a message
 bool notices_news(void);          // True once after something arrived: light the screen

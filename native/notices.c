@@ -11,13 +11,13 @@
 #include <stdio.h>
 #include <string.h>
 
-enum { KEPT = 20, ROWS = 64, BANNER_MS = 5000 };
+enum { KEPT = 20, ROWS = 64, BANNER_MS = 5000, TONE_MS = 2500 };
 
 // --- what other tools posted ---
 static struct notice kept[KEPT]; // Oldest first
 static int count = -1;
 static struct notice banner;
-static int64_t banner_until;
+static int64_t banner_until, tone_until;
 static bool news;
 
 static void load(void)
@@ -81,6 +81,7 @@ bool notices_tick(const struct phone *s, int64_t now)
             COPY(n.tool, "messages");
             COPY(n.text, e.text);
             if (!s->call) alert_play(ALERT_MESSAGE);
+            if (!s->call && !setting(SET_profile)) tone_until = now + TONE_MS;
             show(&n);
         } else if (e.kind == PHONE_CALL_MISSED) {
             COPY(n.tool, "phone");
@@ -103,6 +104,7 @@ bool notices_tick(const struct phone *s, int64_t now)
 }
 
 int64_t notices_due(int64_t now) { return banner_until > now ? banner_until : APP_IDLE; }
+int64_t notices_tone(int64_t now) { return tone_until > now && tone_until <= now + TONE_MS ? tone_until : APP_IDLE; }
 
 void notices_hide(void) { banner_until = 0; }
 

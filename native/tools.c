@@ -21,6 +21,7 @@ static const struct tool native[] = {
     APP_TOOL("calculator", CALCULATOR, calculator_app),
     APP_TOOL("files", FILES, files_app),
     APP_TOOL("hue", BRIGHTNESS, hue_app),
+    APP_TOOL("spotify", SPOTIFY, spotify_app),
     APP_TOOL("settings", SETTINGS, settings_app),
     { .id = "browser", .name = N_("Browser"), .icon = UI_ICON_BROWSER, .kind = TOOL_BROWSER },
     { .id = "camera", .name = N_("Camera"), .icon = UI_ICON_CAMERA, .kind = TOOL_CAMERA },

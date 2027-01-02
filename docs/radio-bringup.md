@@ -33,7 +33,9 @@ Switching the mobile network off stops ModemManager and turns the transmitter of
 
 No program here sends, repeats or stores a SIM PIN. A locked card stays in the state "on" until the phone service unlocks it with what the owner typed.
 
-If the modem crashes, the kernel starts it again, but without its data channel. `openflip-device` notices that the modem is gone, stops the whole chain and starts it again, at most three times an hour.
+If the modem crashes, the kernel starts it again, but without its data channel and without a word about its transmitter. The sound card goes with the modem, which tells `openflip-device`. If systemd still takes `openflip-modem` for running two seconds later, `openflip-device` restarts it, and ModemManager with it, at most three times an hour. If only ModemManager loses the modem, it restarts that alone.
+
+The kernel lets a modem stop only when the last program has let go of its sound card. A program that plays notices that the card is gone, but one that has paused, such as a film in the browser, doesn't. Until somebody closed that page, there would be no modem and no calls. So stopping the modem ends such a program after three seconds. The page then says that it ended, and can be loaded again.
 
 **Sound needs this processor too.** The audio DSP is part of the modem. So `openflip-modem.service` runs in flight mode too, and the transmitter stays off until ModemManager turns it on. Between the start of the processor and step 4 the firmware decides by itself whether it transmits. Measure this (test 4 below).
 
@@ -46,7 +48,7 @@ One processor (WCNSS, WCN3620 radio) serves both. Loading `qcom_wcnss_pil` start
 
 ### Kernel
 
-[0401](../board/nokia-beatles/handset/patches/0401-wcn36xx-ignore-5-ghz-scan-packets-on-wcn3620.patch) keeps mac80211 from warning about 5 GHz packets that a WCN3620 cannot have received. [0102](../board/nokia-beatles/handset/patches/0102-qcom-smd-sleep-and-wake.patch) lets a message from the modem wake the phone. In the sound test of 2 January 2027 stopping the modem made the kernel panic, because that patch's wakeup source was removed twice. Every power off and every crash of the modem would have ended like that. The patch now puts the wakeup source away first. The pinned board description already enables both processors, so the radios need no overlay.
+[0401](../board/nokia-beatles/handset/patches/0401-wcn36xx-ignore-5-ghz-scan-packets-on-wcn3620.patch) keeps mac80211 from warning about 5 GHz packets that a WCN3620 cannot have received. [0102](../board/nokia-beatles/handset/patches/0102-qcom-smd-sleep-and-wake.patch) lets a message from the modem wake the phone. In the sound test of 2 January 2027 stopping the modem made the kernel panic, because that patch's wakeup source was removed twice. Every power off and every crash of the modem would have ended like that. The patch now puts the wakeup source away first, and the next image stopped the modem without a panic. The pinned board description already enables both processors, so the radios need no overlay.
 
 **Left out: memshare.** Some modems ask Linux for memory for GPS with the QMI service of the same name. The reference system has working GPS on this phone without it, and it is 1,100 lines outside mainline plus 2 MiB of memory. If GPS never gets a fix, take msm8916-mainline a47a49e5fe0b with binding 4bdf3f3e1d1a.
 

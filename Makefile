@@ -95,7 +95,7 @@ test:
 # The same shell for the PC. Needs only a C compiler, CMake and libsystemd.
 .PHONY: pc shots
 PC := $(WORK)/pc
-PC_SRC := $(wildcard native/*.c native/tools/*.c native/ui/*.c native/update/*.c) native/phone/fake.c native/phone/match.c native/hue/fake.c native/mail/fake.c native/device/fake.c \
+PC_SRC := $(wildcard native/*.c native/tools/*.c native/ui/*.c native/update/*.c) native/phone/fake.c native/phone/match.c native/hue/fake.c native/mail/fake.c native/spotify/fake.c native/device/fake.c \
           native/find/fake.c native/find/lines.c native/web/app.c native/media/kind.c
 PC_SRC := $(filter-out native/wifi-%.c native/platform.c native/platform-alert.c native/update/service.c,$(PC_SRC))
 $(PC)/lvgl/lib/liblvgl.a: native/lv_conf.h | $(LVGL)/CMakeLists.txt
@@ -136,6 +136,11 @@ pc: $(PC_BIN)
 .PHONY: mail-test
 mail-test:
 	python3 -B tests/mail/mail.py
+# The Spotify service against a made-up Spotify, and the sound of its player. docs/spotify.md says what it needs.
+.PHONY: spotify-test
+spotify-test:
+	python3 -B tests/spotify/spotify.py
+	sh tests/spotify/pulse.sh
 # make shots KEYS='ok =tools' writes out/shots/tools.png
 shots: $(PC_BIN)
 	mkdir -p out/shots

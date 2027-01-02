@@ -38,7 +38,7 @@ static const uint8_t rain_digits[][12] = {
 // Every strip starts at the very top and falls one row per step, so all of them
 // have the same speed and none of them stutters.
 // The time is not drawn. A letter of it lights up when a head crosses it, stays
-// so for three seconds and fades as a strip does. So the rain writes the numbers
+// so for five seconds and fades as a strip does. So the rain writes the numbers
 // again and again, and a part that it misses for a while is gone. Just before a
 // number changes, its letters drop off, from its foot up.
 // A letter changes only when a head crosses it, and then only now and then.
@@ -46,10 +46,11 @@ enum { RAIN_MS = 66, COLS = 40, ROWS = 32, CELL_W = 6, CELL_H = 8, SIGNS = COUNT
 enum { STRIPS = 4, LIGHTS = 512, DIGIT_W = 7, DIGIT_H = 16, COLON_W = 2 };
 enum { FULL = 256, HEAD = 333, BLOOM = 154, DIM = 205, LIT = 240 }; // Light. FULL is a bright letter.
 enum { BODY = 112, TAIL = 8, CHANGES = 5 }; // One letter in CHANGES is another one behind the head.
-// A letter of the time flashes, falls to its own light between these, and goes out after STAY steps.
-enum { FLASH = 290, DIMMEST = 138, BRIGHTEST = 196, SWELL = 16, STAY = 3000 / RAIN_MS, OUT = 9 };
+// A letter of the time flashes, cools down within about two seconds to its own light, between these, and goes
+// out after STAY steps.
+enum { FLASH = 290, DIMMEST = 138, BRIGHTEST = 196, SWELL = 16, STAY = 5000 / RAIN_MS, COOLS = 12, OUT = 9 };
 // The steps from one strip to the next in a column of the time: OFTEN at most, but after one in LULL up to LONGEST.
-enum { OFTEN = 48, LONGEST = 90, LULL = 3, APART = 2 };
+enum { OFTEN = 48, LONGEST = 120, LULL = 3, APART = 2 };
 // The letters of a number drop off within AHEAD steps before it changes. Speeds are in 256ths of a row per step.
 enum { AHEAD = 28, PULL = 34, DROPS_OUT = 17, RAIN_AHEAD_MS = AHEAD * RAIN_MS };
 enum { FREE, BESIDE, INSIDE }; // Rain steps back beside and under the time.
@@ -206,7 +207,7 @@ static void run_down(int col)
         int own = own_light(&c[row]);
         c[row].light = 0;
         --c[row].stay;
-        if (c[row].charge > own) c[row].charge -= (c[row].charge - own) * 3/8 + 1;
+        if (c[row].charge > own) c[row].charge -= (c[row].charge - own) / COOLS + 1;
         else if (c[row].charge && c[row].stay < 0) c[row].charge = c[row].charge > OUT ? c[row].charge - OUT : 0;
     }
     for (int i = 0; i < STRIPS; ++i) {

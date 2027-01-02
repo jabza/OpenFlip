@@ -64,6 +64,13 @@ The camera that reads one fills the page between the bars, as in the Camera tool
 - A new mail asks one thing after the other: to whom, the subject, the text. Then comes one page with all of it, where Send is already chosen. Leaving it in the middle keeps a draft.
 - Events of other calendars look like the phone's own in Calendar. Opened, they show first and change only on request, since others may see it.
 
+## Spotify
+
+- What plays is the first row, with its cover. The rest is a list of words, and a search mixes the best of every kind before it offers more of one.
+- Now playing has the cover, the two names and the time. The arrows are volume and skipping, and the centre key pauses.
+- Home and a closed phone show one line with the song while it plays.
+- The setup shows four steps and which one is next. Long keys are typed on another device, never on the keypad.
+
 ## Clock
 
 - One list has the timer first and the alarms below it, in the order of the day. New is always a new alarm.
@@ -99,7 +106,7 @@ SOS on the lock screen opens a dialler for emergency numbers only. It never unlo
 
 | Theme | Look |
 | --- | --- |
-| Matrix | Green on black, pixel type and icons. The clock is made of letters, and only the rain writes it: a letter of the time lights up when the head of a strip crosses it, stays so for three seconds and fades as a strip does. So parts of the time come and go, but never so many that it can't be read. A number that is about to change drops off, letter by letter from its foot up, and strips already on their way write the next one. Each letter of the time has its own brightness, which swells and sinks a little. A letter changes only when a head crosses it, and then only one in five. Around the numbers the rain is dimmer. Every strip starts at the very top, and all of them fall at the same constant speed, but they are long and short, bright and faint, and come close together or far apart. |
+| Matrix | Green on black, pixel type and icons. The clock is made of letters, and only the rain writes it: a letter of the time lights up when the head of a strip crosses it, glows for about two seconds, stays lit for five and fades as a strip does. So parts of the time come and go, but never so many that it can't be read. A number that is about to change drops off, letter by letter from its foot up, and strips already on their way write the next one. Each letter of the time has its own brightness, which swells and sinks a little. A letter changes only when a head crosses it, and then only one in five. Around the numbers the rain is dimmer. Every strip starts at the very top, and all of them fall at the same constant speed, but they are long and short, bright and faint, and come close together or far apart. |
 | One Bit | Ink on paper, two colours and no grey, pixel type and icons. |
 | Minimal | White on near black, Inter and thin icons. |
 

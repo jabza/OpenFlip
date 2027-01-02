@@ -86,6 +86,7 @@ int state_get(struct device *d, const char *key) { (void)d; return *entry(states
 int setting_get(struct device *d, const char *key, int fallback) { (void)d; return *entry(settings, 8, key, fallback); }
 void setting_set(struct device *d, const char *key, int v) { (void)d; *entry(settings, 8, key, v) = v; }
 void note(const char *format, ...) { (void)format; }
+void radio_sound_lost(void) {}
 int timer_arm(struct device *d, sd_event_source **s, unsigned ms, sd_event_time_handler_t f)
 {
     (void)d; (void)s; (void)ms;

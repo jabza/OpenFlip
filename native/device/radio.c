@@ -53,6 +53,15 @@ static struct unit {
 };
 static struct device *self; /* this process has one device */
 
+/* The modem's own processor. It has a unit, but no switch. */
+static struct {
+    sd_event_source *look;
+    bool busy; /* our own restart, which takes the card away once more */
+    char job[96];
+    unsigned crashes;
+    uint64_t first_crash;
+} processor;
+
 static int after(sd_event_source **source, uint64_t usec, sd_event_time_handler_t done, void *data)
 {
     sd_event_source_disable_unref(*source);
@@ -109,24 +118,30 @@ static int start_again(sd_event_source *s, uint64_t now, void *data)
     return 0;
 }
 
+/* Not more than three in an hour. */
+static bool try_again(unsigned *crashes, uint64_t *first)
+{
+    uint64_t now = 0;
+    sd_event_now(self->event, CLOCK_BOOTTIME, &now);
+    if (!*crashes || now - *first > 3600 * SECOND) {
+        *crashes = 0;
+        *first = now;
+    }
+    return (*crashes)++ < 3;
+}
+
 /* A start that never worked stays failed until the owner tries again. One
  * that worked and then stopped, such as a modem crash, gets three more
  * chances an hour, so that calls still arrive. */
 static void unit_lost(struct unit *u)
 {
     if (!u->want || !u->up) return;
-    uint64_t now = 0;
-    sd_event_now(self->event, CLOCK_BOOTTIME, &now);
     u->up = false;
     u->tell(self, DEVICE_FAILED);
     /* Stopping it takes what hangs on it away and, for the modem, turns the
      * transmitter off. */
     request(u, false);
-    if (!u->crashes || now - u->first_crash > 3600 * SECOND) {
-        u->crashes = 0;
-        u->first_crash = now;
-    }
-    if (u->crashes++ < 3) after(&u->again, 10 * SECOND, start_again, u);
+    if (try_again(&u->crashes, &u->first_crash)) after(&u->again, 10 * SECOND, start_again, u);
 }
 
 /* Turned on while its processor was still going down, systemd takes the
@@ -148,6 +163,7 @@ static int job_removed(sd_bus_message *m, void *data, sd_bus_error *error)
     uint32_t id;
     const char *job, *name, *result;
     if (sd_bus_message_read(m, "uoss", &id, &job, &name, &result) < 0) return 0;
+    if (!strcmp(processor.job, job)) processor.busy = false;
     for (int i = 0; i < DEVICE_RADIOS; i++) {
         struct unit *u = &units[i];
         if (!u->name || strcmp(u->job, job)) continue;
@@ -183,6 +199,53 @@ static int unit_changed(sd_bus_message *m, void *data, sd_bus_error *error)
         sd_bus_message_exit_container(m);
     }
     return 0;
+}
+
+/* ---- the modem's processor ----
+ * It runs in flight mode too, for the sound, whose card goes when it stops. If
+ * systemd still takes it for running two seconds later, it crashed. The kernel
+ * starts it again, but without a word about its transmitter, and not at all
+ * while a program holds on to the old card. Stopping and starting its unit
+ * sees to both, and takes ModemManager along. */
+#define MODEM_UNIT "openflip-modem.service"
+static int processor_job(sd_bus_message *m, void *data, sd_bus_error *error)
+{
+    (void)data; (void)error;
+    const char *job;
+    processor.busy = !sd_bus_message_is_method_error(m, NULL) && sd_bus_message_read(m, "o", &job) >= 0;
+    if (processor.busy) snprintf(processor.job, sizeof processor.job, "%s", job);
+    return 0;
+}
+
+static int processor_state(sd_bus_message *m, void *data, sd_bus_error *error)
+{
+    (void)data; (void)error;
+    const char *state;
+    if (sd_bus_message_is_method_error(m, NULL) || sd_bus_message_read(m, "v", "s", &state) < 0 ||
+        strcmp(state, "active") || processor.busy) return 0;
+    if (!try_again(&processor.crashes, &processor.first_crash)) return 0;
+    note("radio: the modem stopped by itself, starting it again");
+    processor.job[0] = 0;
+    processor.busy = sd_bus_call_method_async(self->bus, NULL, SYSTEMD, SYSTEMD_PATH, SYSTEMD_MANAGER, "RestartUnit",
+                                              processor_job, NULL, "ss", MODEM_UNIT, "replace") >= 0;
+    return 0;
+}
+
+static int processor_look(sd_event_source *s, uint64_t now, void *data)
+{
+    (void)s; (void)now; (void)data;
+    cancel(&processor.look);
+    char *path = NULL;
+    if (sd_bus_path_encode(SYSTEMD_PATH "/unit", MODEM_UNIT, &path) >= 0)
+        sd_bus_call_method_async(self->bus, NULL, SYSTEMD, path, PROPERTIES, "Get", processor_state, NULL,
+                                 "ss", SYSTEMD ".Unit", "ActiveState");
+    free(path);
+    return 0;
+}
+
+void radio_sound_lost(void)
+{
+    if (!processor.busy) after(&processor.look, 2 * SECOND, processor_look, NULL);
 }
 
 static void apply(bool first)

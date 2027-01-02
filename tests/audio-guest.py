@@ -48,11 +48,13 @@ def device_tree(phone, virt, out):
     supplies = "".join(f'supply{i} {{ compatible = "regulator-fixed"; regulator-name = "supply{i}"; phandle = <{p}>; }};\n'
                        for i, p in enumerate(re.findall(r"-supply = <(0x\w+)>", analog)))
     dsp = node("apr")
+    buffers = re.sub(r"reg = <0x9fa00000 (\w+)>", r"reg = <0 0x4f200000 0 \1>", node("sound@9fa00000"))
     text = tree(virt).rstrip().replace('compatible = "linux,dummy-virt";', 'compatible = "nokia,beatles", "linux,dummy-virt";', 1)
     assert text.endswith("};")
     subprocess.run(["dtc", "-q", "-I", "dts", "-O", "dtb", "-o", out], text=True, check=True, input=text[:-2] + f"""
         reserved-memory {{ #address-cells = <2>; #size-cells = <2>; ranges;
-            registers@4f000000 {{ reg = <0 0x4f000000 0 0x100000>; no-map; }}; }};
+            registers@4f000000 {{ reg = <0 0x4f000000 0 0x100000>; no-map; }};
+            {buffers} }};
         xo {{ compatible = "fixed-clock"; #clock-cells = <0>; clock-frequency = <19200000>; phandle = <{clock}>; }};
         {supplies}
         pmic {{ compatible = "test,pmic"; interrupt-controller; #interrupt-cells = <4>; phandle = <{parent}>;

@@ -52,6 +52,10 @@ An image that has the browser also contains `a300_pm4.fw` and `a300_pfp.fw`, the
 
 OpenFlip contains no other firmware of Nokia, Qualcomm or KaiOS. The phone uses the radio firmware already on it.
 
+## Fetched by the phone
+
+[Spotify](docs/spotify.md) plays with Spotify Soloist, © Spotify AB, which isn't free software. Its owner's phone fetches it from Spotify at the setup, with the licences of its parts. [Spotify's terms](https://developer.spotify.com/terms) forbid passing it on: never put it, or anybody's key for it, into this repository, an image or a release. [`native/spotify/pulse.c`](native/spotify/pulse.c) has the names and numbers of PulseAudio's interface and none of its code.
+
 ## When you distribute an image
 
 An image combines all of the above. Whoever publishes one must also offer the exact source it was built from, including WebKit and its changes, and include the license texts. `make legal-info` in Buildroot's output directory collects most of this. LVGL, quirc, the kernel and WebKit are built separately and have to be added.

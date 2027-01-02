@@ -139,6 +139,7 @@ static int number_of(const char *path)
 
 // Every third one was taken with the phone upright.
 static void shape(int n, int *w, int *h) { *w = n % 3 == 1 ? 2448 : 3264; *h = n % 3 == 1 ? 3264 : 2448; }
+static bool is_cover(const char *path) { return !strncmp(path, "/spotify/", 9); } // Those are square.
 
 // --- documents ---
 
@@ -292,6 +293,7 @@ static void look(void)
     }
     if (!d) {
         shape(n, &w, &h);
+        if (is_cover(want.path)) w = h;
         if (turned) { int swap = w; w = h; h = swap; }
         float fit = (float)want.w / (float)w;
         if ((float)want.h / (float)h < fit) fit = (float)want.h / (float)h;
