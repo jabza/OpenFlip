@@ -413,6 +413,35 @@ static void clean_youtube(void)
     }
 }
 
+#define WORLD "openflip"        // where the host's own scripts run, out of the page's sight
+
+// Says no to cookies, on the same sites. Called before a page begins, because
+// a script can't join one that has.
+static void decline_cookies(const char *uri)
+{
+    static WebKitUserScript *script;
+    static WebKitUserStyleSheet *sheet;
+    static bool on;
+    WebKitUserContentManager *content = webkit_web_view_get_user_content_manager(web);
+    g_autofree char *site = owned_site(uri);
+    bool wanted = site && (!blocker.sites || blocks(site));
+    if (!script) {
+        script = webkit_user_script_new_for_world(web_consent_script, WEBKIT_USER_CONTENT_INJECT_ALL_FRAMES,
+                                                  WEBKIT_USER_SCRIPT_INJECT_AT_DOCUMENT_END, WORLD, NULL, NULL);
+        sheet = webkit_user_style_sheet_new(web_consent_style, WEBKIT_USER_CONTENT_INJECT_TOP_FRAME,
+                                            WEBKIT_USER_STYLE_LEVEL_USER, NULL, NULL);
+    }
+    if (wanted == on) return;
+    on = wanted;
+    if (on) {
+        webkit_user_content_manager_add_script(content, script);
+        webkit_user_content_manager_add_style_sheet(content, sheet);
+    } else {
+        webkit_user_content_manager_remove_script(content, script);
+        webkit_user_content_manager_remove_style_sheet(content, sheet);
+    }
+}
+
 static void blocker_save(void)
 {
     g_autoptr(GString) text = g_string_new(NULL);
@@ -481,7 +510,6 @@ G_DEFINE_TYPE(KeypadInput, keypad_input, WEBKIT_TYPE_INPUT_METHOD_CONTEXT)
 static struct { char kind, *line; int top, bottom, caret; bool more; } field;
 enum { LINE_BEFORE = 400, LINE_AFTER = 200 };
 
-#define WORLD "openflip"
 static void step_next(void);
 
 static gboolean tell_field(gpointer unused)
@@ -1254,6 +1282,7 @@ static gboolean decide(WebKitWebView *view, WebKitPolicyDecision *decision,
         use = readable && (!top || allowed(uri));
         if (top && !allowed(uri)) offer(uri);
         else if (top && !readable) problem('k', NULL);
+        else if (top) decline_cookies(uri);
     } else {
         WebKitNavigationAction *action = webkit_navigation_policy_decision_get_navigation_action(
             WEBKIT_NAVIGATION_POLICY_DECISION(decision));
