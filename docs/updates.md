@@ -64,7 +64,7 @@ The settings in `system.conf` that aren't obvious: `check-purpose=codesign` acce
 | `unhealthy` | A system whose phone service doesn't run, two tries, return. The phone then installs the next release by itself |
 | `emergency` | A trial stuck in emergency mode, two tries, return. A confirmed but unhealthy system keeps running |
 | `panics` | A kernel crash and a damaged root, each with two tries and return |
-| `cuts` | Power cuts from half a second to 15 seconds into an installation |
+| `cuts` | Power cuts from half a second into an installation until it is done |
 
 `python3 -B -m unittest discover -s tests` covers the records, the loader code with torn writes, and the USB installer.
 
