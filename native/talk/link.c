@@ -1,10 +1,10 @@
-// The shell's side of talk.h. Chats and messages come from the records of
-// the FlipChat service, which the shell only reads. The rest goes as words over
-// a socket: what the owner does in one direction, what goes on in the other.
+// The shell's side of the service for Signal and Telegram. Chats and messages come from
+// the service's records, which the shell only reads. The rest goes as words over a
+// socket: what the owner does in one direction, what goes on in the other.
 #define _GNU_SOURCE
 #include "lang.h"
 #include "phone/records.h"
-#include "talk.h"
+#include "net.h"
 #include <errno.h>
 #include <fcntl.h>
 #include <poll.h>
@@ -26,11 +26,18 @@
 #endif
 
 enum {
-    PACKET = 16384, EVENTS = 8, WRITERS = 8, NAMES = 64, ASKED = 32, WAITING = 32,
+    PACKET = 16384, EVENTS = 8, WRITERS = 8, NAMES = 64, ASKED = 32, WAITING = 32, GIFS = 24,
     RETRY = 2000, CALM = 200,                  // ms between tries, and between looks at the records
+    PATIENCE = 10000,                          // ms until older messages are asked for again
+    PAGE = 12,                                 // So many before the oldest one is on the screen
     SCREENS = 3, PIXELS = 240 * 320,
-    LINKED = 100                               // A choice that only the service makes
+    KEY = 64,                                  // What the service calls a person. Empty is the owner
+    SIGNED_IN = 100                            // Choices that only the service makes, one for each network
 };
+
+// Pictures in memory that the service shares, for one that moves: the newest of them is
+// shown while the service draws the next.
+struct screen { const uint16_t *pixels; int width, height, slot; };
 
 static struct {
     int fd;
@@ -44,30 +51,42 @@ static struct {
     int waiting_count;
 
     sqlite3 *db;
-    bool linked;
-    struct talk_status status;
+    bool in[TALK_NETS];
+    struct talk_account account[TALK_NETS];
+    int64_t account_at[TALK_NETS];
+    bool full;
+    int64_t size;
     struct talk_chat *chats;
     int chat_count, unread;
     int choices[TALK_CHOICES];
-    struct { char jid[64], name[TALK_NAME]; } names[NAMES];
+    struct { char key[KEY], name[TALK_NAME]; } names[NAMES];
 
     int64_t open, typing_at, draft_chat;
     char *draft;
+    struct { int64_t chat; int count; } counted; // Since the last look
+    struct { int64_t chat; int count; int64_t at; } older;
     struct { int64_t chat; char name[TALK_NAME]; } writers[WRITERS];
     struct talk_event events[EVENTS];
     int event_count;
     enum talk_search search;
-    int64_t found;
+    int64_t found[TALK_NETS];
 
     struct talk_audio audio;
     struct talk_view view;
     enum talk_picked picked;
-    const uint16_t *screen;
-    int shown_w, shown_h, shown_slot;
+    bool film;
+    struct talk_camera camera;
+    int64_t film_at;
+    struct screen screen, theirs, own;
     int64_t asked[ASKED];
     int asked_next;
     unsigned small_turn;
-} l = { .fd = -1, .status = { .loading = -1 }, .choices = { 1, 1, 1, 1 } };
+
+    enum talk_search gifs;
+    int gif_count;
+    struct { const uint16_t *pixels; int pictures, each; } gif[GIFS];
+    struct talk_call call;
+} l = { .fd = -1, .choices = { 1, 1, 1, 1 } };
 
 static int64_t wall(void)
 {
@@ -156,51 +175,35 @@ static int64_t single(sqlite3_stmt *q, int64_t otherwise)
     return n;
 }
 
-// A person is who the owner's own contacts say, then who the other phone's do. What
-// people call themselves has a sign before it, since anybody can be called Mum.
-static void person_name(const char *number, const char *saved, const char *push, char out[TALK_NAME])
+// A person is who the owner's contacts say, and otherwise who they say they are.
+static void person_name(const char *number, const char *own, char out[TALK_NAME])
 {
     if (*number && phone_name(number, out)) return;
-    if (*saved) copy(out, TALK_NAME, saved);
-    else if (*push) { char with[TALK_NAME + 8]; snprintf(with, sizeof with, "~%.*s", TALK_NAME, push); copy(out, TALK_NAME, with); }
+    if (!strcmp(own, "Saved messages")) copy(out, TALK_NAME, T("Saved messages")); // The chat with oneself
+    else if (*own) copy(out, TALK_NAME, own);
     else if (*number) phone_spaced(number, false, out);
     else copy(out, TALK_NAME, T("Somebody"));
 }
 
-static void name_of(const char *jid, char out[TALK_NAME])
+// In a channel it's the channel that writes.
+static void name_of(const char *key, char out[TALK_NAME])
 {
-    if (!*jid) { copy(out, TALK_NAME, T("You")); return; }
+    if (!*key || !strcmp(key, "me")) { copy(out, TALK_NAME, T("You")); return; }
     unsigned h = 0;
-    for (const char *c = jid; *c; ++c) h = h*31 + (unsigned char)*c;
+    for (const char *c = key; *c; ++c) h = h*31 + (unsigned char)*c;
     h %= NAMES;
-    if (strcmp(l.names[h].jid, jid)) {
+    if (strcmp(l.names[h].key, key)) {
         char found[TALK_NAME];
-        sqlite3_stmt *q = ask("SELECT p.number, p.name, p.push FROM person p WHERE p.jid = coalesce((SELECT jid FROM alias WHERE lid = ?1), ?1)", "s", jid);
-        if (row(q)) person_name(text(q, 0), text(q, 1), text(q, 2), found);
-        else person_name("", "", "", found);
+        sqlite3_stmt *q = ask("SELECT p.number, p.name FROM person p WHERE p.key = coalesce((SELECT key FROM alias WHERE other = ?1), ?1)"
+                              " UNION ALL SELECT '', name FROM chat WHERE key = ?1 AND grp", "s", key);
+        if (row(q)) person_name(text(q, 0), text(q, 1), found);
+        else person_name("", "", found);
         sqlite3_finalize(q);
-        if (strlen(jid) >= sizeof l.names[h].jid) { copy(out, TALK_NAME, found); return; }
-        strcpy(l.names[h].jid, jid);
+        if (strlen(key) >= sizeof l.names[h].key) { copy(out, TALK_NAME, found); return; }
+        strcpy(l.names[h].key, key);
         strcpy(l.names[h].name, found);
     }
     copy(out, TALK_NAME, l.names[h].name);
-}
-
-// Is this the owner? News about a group only tells addresses.
-static bool me(const char *jid)
-{
-    if (!*jid) return true;
-    sqlite3_stmt *q = ask("SELECT coalesce((SELECT jid FROM alias WHERE lid = ?1), ?1)", "s", jid);
-    bool mine = row(q) && *l.status.number && !strncmp(text(q, 0), l.status.number + 1, strlen(l.status.number + 1)) &&
-                text(q, 0)[strlen(l.status.number + 1)] == '@';
-    sqlite3_finalize(q);
-    return mine;
-}
-
-static void person(const char *jid, bool inside, char out[TALK_NAME])
-{
-    if (me(jid)) copy(out, TALK_NAME, inside ? T("you") : T("You"));
-    else name_of(jid, out);
 }
 
 // "added", and then a line for each of them, becomes a sentence.
@@ -210,79 +213,84 @@ static void tell_news(const char *who, const char *what, char *out, int size)
     const char *rest = strchr(what, '\n');
     snprintf(code, sizeof code, "%.*s", (int)(rest ? rest - what : (long)strlen(what)), what);
     rest = rest ? rest + 1 : "";
-    bool mine = me(who);
-    person(who, false, first);
-    if (!strcmp(code, "named")) snprintf(out, (size_t)size, mine ? T("You changed the name to %s") : T("%s changed the name to %s"), mine ? rest : first, rest);
-    else if (!strcmp(code, "about")) snprintf(out, (size_t)size, mine ? T("You changed the description") : T("%s changed the description"), first);
-    else if (!strcmp(code, "made")) snprintf(out, (size_t)size, mine ? T("You made this group") : T("%s made this group"), first);
-    else if (!strcmp(code, "closed")) copy(out, size, T("Only admins can write now"));
-    else if (!strcmp(code, "opened")) copy(out, size, T("Everybody can write again"));
-    else if (!strcmp(code, "vanish")) {
-        int hours = atoi(rest) / 3600;
-        if (!hours) copy(out, size, T("New messages stay"));
+    bool mine = !*who;
+    name_of(who, first);
+#define IS(word) (!strcmp(code, word))
+    if (IS("named")) snprintf(out, (size_t)size, mine ? T("You changed the name to %s") : T("%s changed the name to %s"), mine ? rest : first, rest);
+    else if (IS("about")) snprintf(out, (size_t)size, mine ? T("You changed the description") : T("%s changed the description"), first);
+    else if (IS("photo")) snprintf(out, (size_t)size, mine ? T("You changed the picture") : T("%s changed the picture"), first);
+    else if (IS("pinned")) snprintf(out, (size_t)size, mine ? T("You pinned a message") : T("%s pinned a message"), first);
+    else if (IS("made")) snprintf(out, (size_t)size, mine ? T("You made this group") : T("%s made this group"), first);
+    else if (IS("closed")) copy(out, size, T("Only admins can write now"));
+    else if (IS("opened")) copy(out, size, T("Everybody can write again"));
+    else if (IS("safety")) snprintf(out, (size_t)size, T("%s has a new safety number, maybe from a new phone"), first);
+    else if (IS("says")) copy(out, size, rest);
+    else if (IS("vanish")) {
+        int seconds = atoi(rest), hours = seconds / 3600;
+        if (seconds <= 0) copy(out, size, T("New messages stay"));
+        else if (seconds < 120) copy(out, size, T("New messages disappear after a minute"));
+        else if (hours < 1) snprintf(out, (size_t)size, T("New messages disappear after %d minutes"), seconds / 60);
+        else if (hours == 1) copy(out, size, T("New messages disappear after an hour"));
         else if (hours < 48) snprintf(out, (size_t)size, T("New messages disappear after %d hours"), hours);
         else snprintf(out, (size_t)size, T("New messages disappear after %d days"), hours / 24);
-    } else {
-        for (int n = 0; *rest; ++n) {
-            char jid[64], name[TALK_NAME];
+    } else if (IS("joined") || IS("left") || IS("added") || IS("removed")) {
+        bool came = IS("joined") || IS("added"), by_itself = IS("joined") || IS("left"), me = false;
+        int n = 0;
+        for (; *rest; ++n) {
+            char key[KEY], name[TALK_NAME];
             int long_ = (int)strcspn(rest, "\n");
-            snprintf(jid, sizeof jid, "%.*s", long_, rest);
+            snprintf(key, sizeof key, "%.*s", long_, rest);
             rest += long_ + (rest[long_] == '\n');
             if (n == 4) { strncat(all, " …", sizeof all - strlen(all) - 1); break; }
-            person(jid, *who, name);
+            me = !strcmp(key, "me");
+            if (me && !by_itself) copy(name, sizeof name, T("you")); else name_of(key, name);
             snprintf(all + strlen(all), sizeof all - strlen(all), "%s%s", n ? ", " : "", name);
         }
-        bool one = !strcmp(code, "joined") || !strcmp(code, "left"), came = !strcmp(code, "joined") || !strcmp(code, "added");
-        if (one && mine) copy(out, size, came ? T("You joined") : T("You left"));
-        else if (one) snprintf(out, (size_t)size, came ? T("%s joined") : T("%s left"), first);
-        else if (!*who) snprintf(out, (size_t)size, came ? T("Added: %s") : T("Removed: %s"), all);
+        if (by_itself && me && n == 1) copy(out, size, came ? T("You joined") : T("You left"));
+        else if (by_itself) snprintf(out, (size_t)size, came ? T("%s joined") : T("%s left"), n ? all : first);
         else if (mine) snprintf(out, (size_t)size, came ? T("You added %s") : T("You removed %s"), all);
         else snprintf(out, (size_t)size, came ? T("%s added %s") : T("%s removed %s"), first, all);
-    }
-}
-
-// Messages name people by their numbers, as in @447700900123.
-static void name_people(char *in, int size)
-{
-    for (char *at = in; (at = strchr(at, '@')); ++at) {
-        int digits = (int)strspn(at + 1, "0123456789");
-        if (digits < 7 || digits > 20) continue;
-        char jid[64], name[TALK_NAME];
-        snprintf(jid, sizeof jid, "%.*s@lid", digits, at + 1);
-        bool hidden = single(ask("SELECT 1 FROM alias WHERE lid = ?1 UNION SELECT 1 FROM person WHERE jid = ?1", "s", jid), 0);
-        if (!hidden) snprintf(jid, sizeof jid, "%.*s@s.flipchat.net", digits, at + 1);
-        if (!hidden && !me(jid) && !single(ask("SELECT 1 FROM person WHERE jid = ?", "s", jid), 0)) continue;
-        if (me(jid)) copy(name, sizeof name, *l.status.name ? l.status.name : T("You"));
-        else name_of(jid, name);
-        int long_ = (int)strlen(name), rest = (int)strlen(at + 1 + digits);
-        if (at + 1 + long_ + rest >= in + size) return;
-        memmove(at + 1 + long_, at + 1 + digits, (size_t)rest + 1);
-        memcpy(at + 1, name, (size_t)long_);
-        at += long_;
-    }
+    } else copy(out, size, T("Something that this phone can't show"));
+#undef IS
 }
 
 static void words_of(enum talk_type type, const char *sender, const char *said, const char *name, char *out, int size)
 {
     if (type == TALK_NEWS) tell_news(sender, said, out, size);
-    else {
-        copy(out, size, type == TALK_FILE ? name : said);
-        if (strchr(out, '@')) name_people(out, size);
-    }
+    else copy(out, size, type == TALK_FILE ? name : said);
 }
 
 static bool muted(int64_t until) { return until < 0 || until > time(NULL); }
 
+#define CHAT "SELECT c.id, c.net, c.grp, c.name, c.archived, c.pinned, c.muted, c.unread, c.mentioned, c.closed, c.callable, c.draft, c.at, p.number, p.name," \
+             " m.kind, m.state, m.sender, m.text, m.name, m.at, m.seconds, m.video" \
+             " FROM chat c LEFT JOIN person p ON p.key = c.key LEFT JOIN message m ON m.id =" \
+             " (SELECT id FROM message WHERE chat = c.id AND rank >= c.window ORDER BY rank DESC, id DESC LIMIT 1) "
+static void give_chat(sqlite3_stmt *q, struct talk_chat *c)
+{
+    *c = (struct talk_chat){ .id = number(q, 0), .net = (enum talk_net)(number(q, 1) % TALK_NETS), .group = number(q, 2), .archived = number(q, 4), .pinned = number(q, 5),
+        .muted = muted(number(q, 6)), .mentioned = number(q, 8), .closed = number(q, 9), .callable = number(q, 10), .type = (enum talk_type)number(q, 15),
+        .state = (enum talk_state)number(q, 16), .when = number(q, 20) * 1000, .seconds = (int)number(q, 21), .video = number(q, 22) };
+    int64_t unread = number(q, 7);
+    c->unread = unread < 0 ? 1 : (int)unread; // One that the owner marked
+    if (c->group) copy(c->name, TALK_NAME, *text(q, 3) ? text(q, 3) : T("Group"));
+    else {
+        copy(c->number, TALK_NUMBER, text(q, 13));
+        person_name(c->number, *text(q, 14) ? text(q, 14) : text(q, 3), c->name);
+    }
+    words_of(c->type, text(q, 17), text(q, 18), text(q, 19), c->last, TALK_START);
+    if (c->group && c->state == TALK_RECEIVED && c->when && c->type != TALK_NEWS) name_of(text(q, 17), c->who);
+    if (*text(q, 11)) {
+        c->draft = true;
+        copy(c->last, TALK_START, text(q, 11));
+        if (!c->when) c->when = number(q, 12) * 1000;
+    }
+}
+
 static void read_chats(void)
 {
-    static const char sql[] =
-        "SELECT c.id, c.grp, c.name, c.archived, c.pinned, c.muted, c.unread, c.mentioned, c.closed AND NOT c.admin, c.draft, c.at,"
-        " p.number, p.name, p.push, m.kind, m.state, m.sender, m.text, m.name, m.at"
-        " FROM chat c LEFT JOIN person p ON p.jid = c.jid"
-        " LEFT JOIN message m ON m.id = (SELECT id FROM message WHERE chat = c.id ORDER BY at DESC, id DESC LIMIT 1)"
-        " WHERE m.id IS NOT NULL OR c.draft <> '' ORDER BY c.pinned DESC, max(c.at, coalesce(m.at, 0)) DESC, c.id DESC";
     static int room;
-    sqlite3_stmt *q = ask(sql, "");
+    sqlite3_stmt *q = ask(CHAT "WHERE NOT c.gone AND m.id IS NOT NULL OR c.draft <> ''", "");
     int n = 0;
     l.unread = 0;
     while (row(q)) {
@@ -293,20 +301,7 @@ static void read_chats(void)
             room = room ? room*2 : 32;
         }
         struct talk_chat *c = &l.chats[n++];
-        *c = (struct talk_chat){ .id = number(q, 0), .group = number(q, 1), .archived = number(q, 3), .pinned = number(q, 4), .muted = muted(number(q, 5)),
-            .mentioned = number(q, 7), .closed = number(q, 8), .type = (enum talk_type)number(q, 14), .state = (enum talk_state)number(q, 15), .when = number(q, 19) * 1000 };
-        int64_t unread = number(q, 6);
-        c->unread = unread < 0 ? 1 : (int)unread; // One that the owner marked
-        copy(c->number, TALK_NUMBER, text(q, 11));
-        if (c->group) copy(c->name, TALK_NAME, *text(q, 2) ? text(q, 2) : T("Group"));
-        else person_name(c->number, text(q, 12), text(q, 13), c->name);
-        words_of(c->type, text(q, 16), text(q, 17), text(q, 18), c->last, TALK_START);
-        if (c->group && c->state == TALK_RECEIVED && c->type != TALK_NEWS) name_of(text(q, 16), c->who);
-        if (*text(q, 9)) {
-            c->draft = true;
-            copy(c->last, TALK_START, text(q, 9));
-            if (!c->when) c->when = number(q, 10) * 1000;
-        }
+        give_chat(q, c);
         l.unread += c->unread && !c->muted && !c->archived;
     }
     // Half a list, since the service was writing for so long. Once more then.
@@ -319,106 +314,115 @@ static void look(void)
     memset(l.names, 0, sizeof l.names);
     static const int standard[TALK_CHOICES] = { 1, 1, 1, 1 };
     memcpy(l.choices, standard, sizeof standard);
-    l.linked = false;
+    memset(l.in, 0, sizeof l.in);
     sqlite3_stmt *q = ask("SELECT name, value FROM choice", "");
     while (row(q)) {
-        if (number(q, 0) == LINKED) l.linked = number(q, 1);
+        if (number(q, 0) >= SIGNED_IN && number(q, 0) < SIGNED_IN + TALK_NETS) l.in[number(q, 0) - SIGNED_IN] = number(q, 1);
         else if (number(q, 0) >= 0 && number(q, 0) < TALK_CHOICES) l.choices[number(q, 0)] = (int)number(q, 1);
     }
     sqlite3_finalize(q);
     l.stale = l.changed = true;
     l.later = false;
+    l.counted.chat = 0;
     l.looked_at = l.now;
 }
 
-static const struct talk_chat *chats(void)
+// --- the accounts ---
+
+void talk_account(enum talk_net net, struct talk_account *out)
 {
-    if (l.stale) read_chats();
-    return l.chats;
+    *out = l.account[net];
+    if (l.fd < 0) {
+        out->link = l.missing ? TALK_ABSENT : l.in[net] ? TALK_IN : TALK_OUT;
+        out->online = TALK_OFFLINE;
+        out->loading = -1;
+    }
+    int64_t left = out->wait - (l.now - l.account_at[net])/1000;
+    out->wait = left > 0 ? (int)left : 0;
 }
-
-// --- the link ---
-
 void talk_status(struct talk_status *out)
 {
-    *out = l.status;
-    if (l.fd >= 0) return;
-    out->link = l.missing ? TALK_ABSENT : l.linked ? TALK_LINKED : TALK_UNLINKED;
-    out->online = TALK_OFFLINE;
+    *out = (struct talk_status){ .there = l.fd >= 0 || !l.missing, .online = TALK_ONLINE, .loading = -1, .full = l.full, .size = l.size };
+    for (int i = 0; i < TALK_NETS; ++i) {
+        struct talk_account a;
+        talk_account((enum talk_net)i, &a);
+        if (a.link != TALK_IN && !(a.link == TALK_ABSENT && l.in[i])) continue;
+        ++out->accounts;
+        if (a.online < out->online) out->online = a.online;
+        if (a.loading >= 0) out->loading = a.loading;
+    }
+    if (!out->accounts) out->online = TALK_OFFLINE;
 }
 
+// Which country a number without a code is from
 static int country(void)
 {
     struct phone_status s;
     phone_status(&s);
     return s.country > 0 ? s.country : 0;
 }
-void talk_link(const char *number)
+// Until the service says more
+static struct talk_account *busy(enum talk_net net)
 {
-    l.status.link = TALK_LINKING; // Until it says so itself
-    l.status.trouble = TALK_FINE;
-    *l.status.code = *l.status.typed = 0;
-    MUST("link\n%s\n%d", number ? number : "", country());
+    struct talk_account *a = &l.account[net];
+    a->link = TALK_JOINING;
+    a->step = TALK_BUSY;
+    a->trouble = TALK_FINE;
+    l.changed = true;
+    return a;
 }
-void talk_link_stop(void) { MUST("nolink"); }
-void talk_unlink(void) { MUST("unlink"); }
+void talk_join(enum talk_net net, const char *number)
+{
+    *busy(net) = (struct talk_account){ .link = TALK_JOINING, .loading = -1 };
+    MUST("join\n%d\n%s\n%d", net, number ? number : "", country());
+}
+void talk_answer(enum talk_net net, enum talk_step step, const char *said) { busy(net); MUST("answer\n%d\n%d\n%s", net, step, said); }
+void talk_other_way(enum talk_net net) { MUST("other-way\n%d", net); }
+void talk_join_stop(enum talk_net net) { MUST("join-stop\n%d", net); }
+void talk_sign_out(enum talk_net net) { MUST("sign-out\n%d", net); }
 
 // --- chats ---
 
-static bool listed(const struct talk_chat *c, bool archived, const char *filter)
-{
-    return filter && *filter ? phone_matches(filter, c->name, c->number) : c->archived == archived;
-}
-int talk_chat_count(bool archived, const char *filter)
-{
-    const struct talk_chat *c = chats();
-    int n = 0;
-    for (int i = 0; i < l.chat_count; ++i) n += listed(&c[i], archived, filter);
-    return n;
-}
 static void with_writer(struct talk_chat *c)
 {
+    *c->typing = 0;
     for (int i = 0; i < WRITERS; ++i) if (l.writers[i].chat == c->id) copy(c->typing, TALK_NAME, l.writers[i].name);
 }
-bool talk_chats(bool archived, const char *filter, int i, struct talk_chat *out)
+const struct talk_chat *net_chats(int *count)
 {
-    const struct talk_chat *c = chats();
-    for (int k = 0; k < l.chat_count; ++k) {
-        if (!listed(&c[k], archived, filter) || i--) continue;
-        *out = c[k];
-        with_writer(out);
-        return true;
-    }
-    return false;
+    if (l.stale) read_chats();
+    for (int i = 0; i < l.chat_count; ++i) with_writer(&l.chats[i]);
+    *count = l.chat_count;
+    return l.chats;
 }
-bool talk_chat(int64_t id, struct talk_chat *out)
+bool net_chat(int64_t id, struct talk_chat *out)
 {
-    const struct talk_chat *c = chats();
-    for (int i = 0; i < l.chat_count; ++i) if (c[i].id == id) { *out = c[i]; with_writer(out); return true; }
+    if (l.stale) read_chats();
+    for (int i = 0; i < l.chat_count; ++i) if (l.chats[i].id == id) { *out = l.chats[i]; with_writer(out); return true; }
     // One without any message isn't in the list yet.
-    sqlite3_stmt *q = ask("SELECT c.grp, c.name, p.number, p.name, p.push, c.archived, c.pinned, c.muted, c.closed AND NOT c.admin"
-                          " FROM chat c LEFT JOIN person p ON p.jid = c.jid WHERE c.id = ?", "i", id);
+    sqlite3_stmt *q = ask(CHAT "WHERE c.id = ?", "i", id);
     bool found = row(q);
-    if (found) {
-        *out = (struct talk_chat){ .id = id, .group = number(q, 0), .archived = number(q, 5), .pinned = number(q, 6), .muted = muted(number(q, 7)), .closed = number(q, 8) };
-        copy(out->number, TALK_NUMBER, text(q, 2));
-        if (out->group) copy(out->name, TALK_NAME, text(q, 1));
-        else person_name(out->number, text(q, 3), text(q, 4), out->name);
-    }
+    if (found) { give_chat(q, out); with_writer(out); }
     sqlite3_finalize(q);
     return found;
 }
-int talk_unread(void) { chats(); return l.unread; }
+int net_unread(void) { if (l.stale) read_chats(); return l.unread; }
 
-void talk_open(int64_t chat)
+void net_open(int64_t chat)
 {
     if (l.open == chat) return;
     l.open = chat;
+    l.older.chat = 0;
     TELL("open\n%lld", (long long)chat);
 }
-void talk_typing(int64_t chat) { if (chat) TELL("typing\n%lld", (long long)chat); }
+void net_typing(int64_t chat)
+{
+    if (!chat || (l.typing_at && l.now - l.typing_at < 1000)) return;
+    l.typing_at = l.now;
+    TELL("typing\n%lld", (long long)chat);
+}
 
-void talk_draft(int64_t chat, char out[TALK_TEXT])
+void net_draft(int64_t chat, char out[TALK_TEXT])
 {
     *out = 0;
     sqlite3_stmt *q = ask("SELECT draft FROM chat WHERE id = ?", "i", chat);
@@ -428,42 +432,57 @@ void talk_draft(int64_t chat, char out[TALK_TEXT])
     if (strcmp(out, l.draft)) copy(out, TALK_TEXT, l.draft); // Saved a moment ago
     else { free(l.draft); l.draft = NULL; }
 }
-void talk_draft_save(int64_t chat, const char *said)
+void net_draft_save(int64_t chat, const char *said)
 {
     free(l.draft);
     l.draft = strdup(said);
     l.draft_chat = chat;
     MUST("draft\n%lld\n%s", (long long)chat, said);
 }
-void talk_mark(int64_t chat, enum talk_mark mark, bool on)
+void net_mark(int64_t chat, enum talk_mark mark, bool on)
 {
     static const char *const names[] = { [TALK_ARCHIVE] = "archive", [TALK_PIN] = "pin", [TALK_MUTE] = "mute", [TALK_UNREAD] = "unread", [TALK_BLOCK] = "block" };
     MUST("mark\n%lld\n%s\n%d", (long long)chat, names[mark], on);
 }
-void talk_clear(int64_t chat) { MUST("clear\n%lld", (long long)chat); }
+void net_clear(int64_t chat) { MUST("clear\n%lld", (long long)chat); }
 void talk_leave(int64_t chat) { MUST("leave\n%lld", (long long)chat); }
 void talk_vanish(int64_t chat, int seconds) { MUST("vanish\n%lld\n%d", (long long)chat, seconds); }
 
-void talk_find(const char *number)
+// What has no use later, since the owner waits for the answer
+static void search(char *what)
 {
-    l.search = TALK_ASKING;
-    char *w = words("find\n%s\n%d", number, country());
-    if (!w || !pass(w, -1)) l.search = TALK_NO_ANSWER;
-    free(w);
+    l.search = what && pass(what, -1) ? TALK_ASKING : TALK_NO_ANSWER;
+    memset(l.found, 0, sizeof l.found);
+    free(what);
 }
-enum talk_search talk_found(int64_t *chat)
+void net_find(const char *number) { search(words("find\n%s\n%d", number, country())); }
+enum talk_search net_found(int64_t chat[TALK_NETS])
 {
     enum talk_search was = l.search;
-    *chat = l.found;
+    memcpy(chat, l.found, sizeof l.found);
     if (was != TALK_ASKING) l.search = TALK_IDLE;
     return was;
 }
+void net_group(enum talk_net net, const char *name, const char *const *numbers, int count)
+{
+    char *all = words("group\n%d\n%d\n%s", net, country(), name);
+    for (int i = 0; i < count && all; ++i) {
+        char *more = words("%s\n%s", all, numbers[i]);
+        free(all);
+        all = more;
+    }
+    search(all);
+}
+void talk_group_name(int64_t chat, const char *name) { MUST("group-name\n%lld\n%s", (long long)chat, name); }
+void talk_group_add(int64_t chat, const char *number) { MUST("group-add\n%lld\n%d\n%s", (long long)chat, country(), number); }
+void talk_group_remove(int64_t chat, int64_t member) { MUST("group-remove\n%lld\n%lld", (long long)chat, (long long)member); }
 
 bool talk_info(int64_t chat, struct talk_info *out)
 {
     static int64_t asked;
     *out = (struct talk_info){0};
-    sqlite3_stmt *q = ask("SELECT about, vanish, blocked, admin, (SELECT count(*) FROM member WHERE chat = chat.id) FROM chat WHERE id = ?", "i", chat);
+    sqlite3_stmt *q = ask("SELECT c.about, c.vanish, c.blocked, c.admin, max(c.people, (SELECT count(*) FROM member WHERE chat = c.id)), c.may_add, c.may_name, c.safety"
+                          " FROM chat c WHERE c.id = ?", "i", chat);
     bool found = row(q);
     if (found) {
         copy(out->about, sizeof out->about, text(q, 0));
@@ -471,6 +490,9 @@ bool talk_info(int64_t chat, struct talk_info *out)
         out->blocked = number(q, 2);
         out->admin = number(q, 3);
         out->members = (int)number(q, 4);
+        out->may_add = number(q, 5);
+        out->may_name = number(q, 6);
+        copy(out->safety, sizeof out->safety, text(q, 7));
     }
     sqlite3_finalize(q);
     // It may have changed since the last time.
@@ -481,14 +503,15 @@ bool talk_info(int64_t chat, struct talk_info *out)
 bool talk_members(int64_t chat, int i, struct talk_member *out)
 {
     *out = (struct talk_member){0};
-    sqlite3_stmt *q = ask("SELECT m.jid, m.admin, p.number, p.name, p.push FROM member m LEFT JOIN person p ON p.jid = m.jid WHERE m.chat = ?"
-                          " ORDER BY m.jid = '', m.admin DESC, p.name = '', p.name, p.push LIMIT 1 OFFSET ?", "ii", chat, (int64_t)i);
+    sqlite3_stmt *q = ask("SELECT m.who, m.admin, p.number, p.name, p.id FROM member m LEFT JOIN person p ON p.key = m.who WHERE m.chat = ?"
+                          " ORDER BY m.who = '', m.admin DESC, p.name = '', p.name, p.id LIMIT 1 OFFSET ?", "ii", chat, (int64_t)i);
     bool found = row(q);
     if (found) {
         out->me = !*text(q, 0);
         out->admin = number(q, 1);
         copy(out->number, TALK_NUMBER, text(q, 2));
-        if (!out->me) person_name(out->number, text(q, 3), text(q, 4), out->name);
+        out->id = number(q, 4);
+        if (!out->me) person_name(out->number, text(q, 3), out->name);
     }
     sqlite3_finalize(q);
     return found;
@@ -497,12 +520,13 @@ bool talk_members(int64_t chat, int i, struct talk_member *out)
 // --- messages ---
 
 #define MESSAGE "SELECT m.id, m.at, m.kind, m.state, m.starred, m.edited, m.forwarded, m.heard, m.sender, m.text, m.name, m.seconds, m.bytes, m.file," \
-                " m.width, m.height, m.quote_sender, m.quote_kind, m.quote_text, m.chat FROM message m "
+                " m.width, m.height, m.quote_sender, m.quote_kind, m.quote_text, m.chat, m.once, m.video FROM message m JOIN chat c ON c.id = m.chat "
 static void give(sqlite3_stmt *q, struct talk_message *m)
 {
     *m = (struct talk_message){ .id = number(q, 0), .when = number(q, 1) * 1000, .type = (enum talk_type)number(q, 2), .state = (enum talk_state)number(q, 3),
         .starred = number(q, 4), .edited = number(q, 5), .forwarded = number(q, 6), .heard = number(q, 7), .seconds = (int)number(q, 11), .bytes = number(q, 12),
-        .file = (enum talk_file)number(q, 13), .width = (int)number(q, 14), .height = (int)number(q, 15) };
+        .file = (enum talk_file)number(q, 13), .width = (int)number(q, 14), .height = (int)number(q, 15),
+        .once = number(q, 20), .video = number(q, 21) };
     if (*text(q, 8)) name_of(text(q, 8), m->from);
     words_of(m->type, text(q, 8), text(q, 9), text(q, 10), m->text, TALK_TEXT);
     if (sqlite3_column_type(q, 16) != SQLITE_NULL) {
@@ -510,29 +534,48 @@ static void give(sqlite3_stmt *q, struct talk_message *m)
         m->quote_type = (enum talk_type)number(q, 17);
         words_of(m->quote_type, text(q, 16), text(q, 18), text(q, 18), m->quote, TALK_START);
     }
-    sqlite3_stmt *r = ask("SELECT emoji, count(*) FROM reaction WHERE message = ? GROUP BY emoji ORDER BY count(*) DESC, min(at)", "i", m->id);
+    sqlite3_stmt *r = ask("SELECT emoji, sum(count) FROM reaction WHERE message = ? GROUP BY emoji ORDER BY sum(count) DESC, min(at)", "i", m->id);
     while (row(r)) {
         m->reacted += (int)number(r, 1);
         if (strlen(m->reactions) + strlen(text(r, 0)) < TALK_EMOJI) strcat(m->reactions, text(r, 0));
     }
     sqlite3_finalize(r);
 }
-int talk_message_count(int64_t chat) { return (int)single(ask("SELECT count(*) FROM message WHERE chat = ?", "i", chat), 0); }
-bool talk_message(int64_t chat, int back, struct talk_message *out)
+#define SEEN "FROM message m JOIN chat c ON c.id = m.chat WHERE m.rank >= c.window AND m.chat = ?"
+int net_message_count(int64_t chat)
 {
-    sqlite3_stmt *q = ask(MESSAGE "WHERE m.chat = ? ORDER BY m.at DESC, m.id DESC LIMIT 1 OFFSET ?", "ii", chat, (int64_t)back);
+    if (l.counted.chat != chat) {
+        l.counted.count = (int)single(ask("SELECT count(*) " SEEN, "i", chat), 0);
+        l.counted.chat = chat;
+    }
+    return l.counted.count;
+}
+
+// The network has more of them than this phone. They're asked for before the owner gets there.
+static void want_older(int64_t chat, int back)
+{
+    int count = net_message_count(chat);
+    if (back + PAGE < count || (l.older.chat == chat && l.older.count == count && l.now - l.older.at < PATIENCE)) return;
+    l.older.chat = chat;
+    l.older.count = count;
+    l.older.at = l.now;
+    if (single(ask("SELECT older FROM chat WHERE id = ?", "i", chat), 0)) TELL("older\n%lld", (long long)chat);
+}
+bool net_message(int64_t chat, int back, struct talk_message *out)
+{
+    sqlite3_stmt *q = ask(MESSAGE "WHERE m.chat = ? AND m.rank >= c.window ORDER BY m.rank DESC, m.id DESC LIMIT 1 OFFSET ?", "ii", chat, (int64_t)back);
     bool found = row(q);
     if (found) give(q, out);
     sqlite3_finalize(q);
+    if (found && chat == l.open) want_older(chat, back);
     return found;
 }
-int talk_message_back(int64_t chat, int64_t id)
+int net_message_back(int64_t chat, int64_t id)
 {
-    return (int)single(ask("SELECT (SELECT count(*) FROM message n WHERE n.chat = m.chat AND (n.at, n.id) > (m.at, m.id)) FROM message m"
-                           " WHERE m.chat = ? AND m.id = ?", "ii", chat, id), -1);
+    return (int)single(ask("SELECT (SELECT count(*) FROM message n WHERE n.chat = m.chat AND (n.rank, n.id) > (m.rank, m.id)) " SEEN " AND m.id = ?", "ii", chat, id), -1);
 }
-int talk_starred_count(void) { return (int)single(ask("SELECT count(*) FROM message WHERE starred", ""), 0); }
-bool talk_starred(int i, int64_t *chat, struct talk_message *out)
+int net_starred_count(void) { return (int)single(ask("SELECT count(*) FROM message WHERE starred", ""), 0); }
+bool net_starred(int i, int64_t *chat, struct talk_message *out)
 {
     sqlite3_stmt *q = ask(MESSAGE "WHERE m.starred ORDER BY m.at DESC, m.id DESC LIMIT 1 OFFSET ?", "i", (int64_t)i);
     bool found = row(q);
@@ -541,21 +584,20 @@ bool talk_starred(int i, int64_t *chat, struct talk_message *out)
     return found;
 }
 
-void talk_send(int64_t chat, const char *said, int64_t answers) { MUST("send\n%lld\n%lld\n%s", (long long)chat, (long long)answers, said); }
-void talk_send_place(int64_t chat, double latitude, double longitude) { MUST("place\n%lld\n%.6f\n%.6f", (long long)chat, latitude, longitude); }
-void talk_send_person(int64_t chat, const char *name, const char *number) { MUST("person\n%lld\n%s\n%s", (long long)chat, number, name); }
-void talk_retry(int64_t message) { MUST("retry\n%lld", (long long)message); }
+void net_send(int64_t chat, const char *said, int64_t answers) { MUST("send\n%lld\n%lld\n%s", (long long)chat, (long long)answers, said); }
+void net_send_place(int64_t chat, double latitude, double longitude) { MUST("place\n%lld\n%.6f\n%.6f", (long long)chat, latitude, longitude); }
+void net_send_person(int64_t chat, const char *name, const char *number) { MUST("person\n%lld\n%s\n%s", (long long)chat, number, name); }
+void net_retry(int64_t message) { MUST("retry\n%lld", (long long)message); }
 void talk_edit(int64_t message, const char *said) { MUST("edit\n%lld\n%s", (long long)message, said); }
-void talk_delete(int64_t message, bool everyone) { MUST("delete\n%lld\n%d", (long long)message, everyone); }
+void net_delete(int64_t message, bool everyone) { MUST("delete\n%lld\n%d", (long long)message, everyone); }
 void talk_react(int64_t message, const char *emoji) { MUST("react\n%lld\n%s", (long long)message, emoji); }
-void talk_star(int64_t message, bool on) { MUST("star\n%lld\n%d", (long long)message, on); }
-void talk_forward(int64_t message, int64_t chat) { MUST("forward\n%lld\n%lld", (long long)message, (long long)chat); }
+void net_star(int64_t message, bool on) { MUST("star\n%lld\n%d", (long long)message, on); }
+void net_forward(int64_t message, int64_t chat) { MUST("forward\n%lld\n%lld", (long long)message, (long long)chat); }
 
 bool talk_poll(int64_t message, struct talk_poll *out)
 {
     *out = (struct talk_poll){ .many = single(ask("SELECT many FROM message WHERE id = ?", "i", message), 0) };
-    sqlite3_stmt *q = ask("SELECT a.text, count(v.who), coalesce(max(v.who = ''), 0) FROM answer a LEFT JOIN vote v ON v.message = a.message AND v.options >> a.n & 1"
-                          " WHERE a.message = ? GROUP BY a.n ORDER BY a.n LIMIT 12", "i", message);
+    sqlite3_stmt *q = ask("SELECT text, votes, mine FROM answer WHERE message = ? ORDER BY n LIMIT 12", "i", message);
     for (; row(q) && out->count < 12; ++out->count) {
         copy(out->option[out->count].text, TALK_NAME, text(q, 0));
         out->option[out->count].votes = (int)number(q, 1);
@@ -617,10 +659,11 @@ bool talk_file(int64_t message, char path[TALK_PATH])
     if (file >= 0) close(file);
     if (*last) unlink(last);
     file = fd;
+    static const char *const ends[] = { [TALK_PHOTO] = "jpg", [TALK_STICKER] = "webp", [TALK_VIDEO] = "mp4", [TALK_GIF] = "mp4", [TALK_VOICE] = "ogg", [TALK_SOUND] = "ogg" };
     if (m.type == TALK_FILE) copy(name, sizeof name, m.text + strspn(m.text, "."));
-    else snprintf(name, sizeof name, "FlipChat %lld.%s", (long long)message, m.type == TALK_STICKER ? "webp" : "jpg");
+    else snprintf(name, sizeof name, "Messages %lld.%s", (long long)message, m.type <= TALK_GIF && ends[m.type] ? ends[m.type] : "bin");
     for (char *c = name; *c; ++c) if (*c == '/' || (unsigned char)*c < ' ') *c = '_';
-    snprintf(path, TALK_PATH, TALK_LINKS "/%s", *name ? name : "FlipChat");
+    snprintf(path, TALK_PATH, TALK_LINKS "/%s", *name ? name : "Messages");
     snprintf(at, sizeof at, "/proc/self/fd/%d", file);
     snprintf(last, sizeof last, "%s", path);
     mkdir(TALK_LINKS, 0700);
@@ -637,16 +680,17 @@ static void show(void)
 }
 void talk_show(const struct talk_view *view)
 {
-    if (view->message != l.view.message) l.shown_w = 0;
+    if (view->message != l.view.message) l.screen.width = 0;
     l.view = *view;
     show();
 }
-const uint16_t *talk_shown(int *width, int *height)
+static const uint16_t *pixels(const struct screen *s, int most, int *width, int *height)
 {
-    *width = l.shown_w;
-    *height = l.shown_h;
-    return l.screen && l.shown_w ? l.screen + l.shown_slot * PIXELS : NULL;
+    *width = s->width;
+    *height = s->height;
+    return s->pixels && s->width ? s->pixels + s->slot * most : NULL;
 }
+const uint16_t *talk_shown(int *width, int *height) { return pixels(&l.screen, PIXELS, width, height); }
 
 bool talk_pick(const char *path)
 {
@@ -656,8 +700,58 @@ bool talk_pick(const char *path)
     l.picked = gone ? TALK_PICKING : TALK_NO_PHOTO;
     return gone;
 }
-enum talk_picked talk_picked(void) { return l.picked; }
-void talk_send_photo(int64_t chat, const char *caption) { MUST("photo\n%lld\n%s", (long long)chat, caption); l.picked = TALK_NOT_PICKED; }
+enum talk_picked talk_picked(bool *film) { *film = l.film; return l.picked; }
+void talk_send_picked(int64_t chat, const char *caption, int64_t answers)
+{
+    MUST("picked\n%lld\n%lld\n%s", (long long)chat, (long long)answers, caption);
+    l.picked = TALK_NOT_PICKED;
+}
+
+// --- the camera, and short films ---
+
+void talk_camera(struct talk_camera *out)
+{
+    *out = l.camera;
+    if (out->filming) out->ms = (int)(l.now - l.film_at);
+}
+void talk_camera_open(void)
+{
+    l.picked = TALK_NOT_PICKED;
+    l.camera = (struct talk_camera){ .failed = l.fd < 0 };
+    TELL("camera\n1");
+}
+void talk_camera_close(void) { l.camera = (struct talk_camera){0}; TELL("camera\n0"); }
+void talk_camera_snap(void) { l.picked = TALK_PICKING; TELL("snap"); }
+void talk_camera_film(bool on)
+{
+    if (!on) l.picked = TALK_PICKING;
+    TELL("film\n%d", on);
+}
+
+static void no_gifs(void)
+{
+    for (int i = 0; i < GIFS; ++i) if (l.gif[i].pixels) munmap((void *)l.gif[i].pixels, (size_t)l.gif[i].pictures * TALK_GIF_W * TALK_GIF_H * 2);
+    memset(l.gif, 0, sizeof l.gif);
+    l.gif_count = 0;
+}
+enum talk_search talk_gifs(int *count) { *count = l.gif_count; return l.gifs; }
+void talk_gifs_find(const char *said)
+{
+    no_gifs();
+    char *w = words("gifs\n%s", said);
+    l.gifs = w && pass(w, -1) ? TALK_ASKING : TALK_NO_ANSWER;
+    free(w);
+}
+bool talk_gif(int i, int64_t now, uint16_t rgb565[TALK_GIF_W * TALK_GIF_H])
+{
+    enum { ONE = TALK_GIF_W * TALK_GIF_H };
+    if (i < 0 || i >= GIFS || !l.gif[i].pixels) return false;
+    memcpy(rgb565, l.gif[i].pixels + now / l.gif[i].each % l.gif[i].pictures * ONE, ONE * sizeof *rgb565);
+    return true;
+}
+void talk_send_gif(int64_t chat, int i, int64_t answers) { MUST("gif\n%lld\n%lld\n%d", (long long)chat, (long long)answers, i); }
+
+// --- sounds and calls ---
 
 void talk_audio(struct talk_audio *out) { *out = l.audio; }
 void talk_play(int64_t message) { TELL("play\n%lld", (long long)message); }
@@ -667,6 +761,18 @@ void talk_record(void) { l.audio = (struct talk_audio){ .recording = true }; TEL
 void talk_record_stop(void) { TELL("record-stop"); }
 void talk_record_drop(void) { TELL("record-drop"); }
 void talk_record_send(int64_t chat) { MUST("voice\n%lld", (long long)chat); }
+
+bool talk_call(struct talk_call *out) { *out = l.call; return l.call.state != TALK_NO_CALL; }
+void talk_dial(int64_t chat, bool video) { TELL("dial\n%lld\n%d", (long long)chat, video); }
+void talk_pick_up(void) { TELL("pick-up"); }
+void talk_hang_up(void) { TELL("hang-up"); }
+void talk_mute(bool on) { l.call.muted = on; TELL("call-mute\n%d", on); }
+void talk_speaker(bool on) { l.call.route = on ? ROUTE_SPEAKER : ROUTE_EARPIECE; TELL("call-speaker\n%d", on); }
+void talk_call_camera(bool on) { l.call.camera = on; TELL("call-camera\n%d", on); }
+const uint16_t *talk_call_view(bool own, int *width, int *height)
+{
+    return own ? pixels(&l.own, TALK_OWN_W * TALK_OWN_H, width, height) : pixels(&l.theirs, PIXELS, width, height);
+}
 
 int talk_choice(enum talk_choice choice) { return l.choices[choice]; }
 void talk_choose(enum talk_choice choice, int value) { l.choices[choice] = value; MUST("choose\n%d\n%d", choice, value); }
@@ -699,14 +805,14 @@ static void part(char *out, int size, const char *w, int i)
 static void on_event(const char *w)
 {
     int kind = (int)num(w, 0);
-    if (kind > 4) return;
+    if (kind < 0 || kind > TALK_SIGNED_OUT) return;
     if (l.event_count == EVENTS) memmove(l.events, l.events + 1, (size_t)--l.event_count * sizeof *l.events);
     struct talk_event *e = &l.events[l.event_count++];
-    *e = (struct talk_event){ .kind = kind, .chat = num(w, 1) };
-    struct talk_chat c;
+    *e = (struct talk_event){ .kind = kind, .chat = num(w, 1), .net = (enum talk_net)(num(w, 3) & 1) };
+    struct talk_chat c = {0};
     struct talk_message m;
     l.stale = true;
-    if (talk_chat(e->chat, &c)) copy(e->name, TALK_NAME, c.name);
+    if (net_chat(e->chat, &c)) copy(e->name, TALK_NAME, c.name);
     sqlite3_stmt *q = ask(MESSAGE "WHERE m.id = ?", "i", num(w, 2));
     if (row(q)) {
         give(q, &m);
@@ -717,72 +823,111 @@ static void on_event(const char *w)
     sqlite3_finalize(q);
 }
 
-// The service can't make this memory smaller, or the shell would fall over it.
-static void take_screen(int fd)
+static void on_account(const char *w)
 {
-    enum { ALL = SCREENS * PIXELS * 2 };
+    enum talk_net net = (enum talk_net)(num(w, 0) & 1);
+    struct talk_account *a = &l.account[net];
+    *a = (struct talk_account){ .link = (enum talk_link)(num(w, 1) & 3), .online = (enum talk_online)(num(w, 2) % (TALK_ONLINE + 1)),
+        .trouble = (enum talk_trouble)(num(w, 3) % (TALK_NOT_BUILT + 1)), .step = (enum talk_step)(num(w, 4) % (TALK_FIRST_NAME + 1)),
+        .way = (enum talk_way)(num(w, 5) % (TALK_BY_EMAIL + 1)), .other = (enum talk_way)(num(w, 6) % (TALK_BY_EMAIL + 1)),
+        .digits = (int)num(w, 7), .wait = (int)num(w, 8), .loading = (int)num(w, 9) };
+    part(a->hint, sizeof a->hint, w, 10);
+    part(a->name, sizeof a->name, w, 11);
+    part(a->number, sizeof a->number, w, 12);
+    l.account_at[net] = l.now;
+}
+
+static void on_call(const char *w)
+{
+    struct talk_call *c = &l.call;
+    *c = (struct talk_call){ .id = (unsigned)num(w, 0), .chat = num(w, 1), .state = (enum talk_call_state)(num(w, 2) % (TALK_OVER + 1)),
+        .end = (enum talk_call_end)(num(w, 3) % (TALK_CALL_FAILED + 1)), .video = num(w, 4), .camera = num(w, 5), .muted = num(w, 6),
+        .their_camera = num(w, 7), .their_mute = num(w, 8), .route = num(w, 9) ? ROUTE_SPEAKER : ROUTE_EARPIECE, .since = num(w, 10) };
+    if (!c->their_camera) l.theirs.width = 0;
+    if (!c->camera) l.own.width = 0;
+    struct talk_chat chat;
+    if (!net_chat(c->chat, &chat)) return;
+    c->net = chat.net;
+    copy(c->name, TALK_NAME, chat.name);
+    copy(c->number, TALK_NUMBER, chat.number);
+}
+
+// The service can't make this memory smaller, or the shell would fall over it.
+static const uint16_t *shared(int fd, size_t size)
+{
     struct stat s;
     int seals = fcntl(fd, F_GET_SEALS);
-    if (fstat(fd, &s) || s.st_size != ALL || seals < 0 || !(seals & F_SEAL_SHRINK)) return;
-    void *map = mmap(NULL, ALL, PROT_READ, MAP_SHARED, fd, 0);
-    if (map == MAP_FAILED) return;
-    if (l.screen) munmap((void *)l.screen, ALL);
-    l.screen = map;
+    if (fstat(fd, &s) || s.st_size != (off_t)size || seals < 0 || !(seals & F_SEAL_SHRINK)) return NULL;
+    void *map = mmap(NULL, size, PROT_READ, MAP_SHARED, fd, 0);
+    return map == MAP_FAILED ? NULL : map;
+}
+// Which of them, and how many pixels it has at most
+static struct screen *screen(int64_t which, size_t *most)
+{
+    *most = which == 2 ? TALK_OWN_W * TALK_OWN_H : PIXELS;
+    return which == 2 ? &l.own : which == 1 ? &l.theirs : &l.screen;
 }
 
 static void hear(const char *w, int file)
 {
     const char *rest = line(w, 1);
-    size_t n = strcspn(w, "\n");
+    size_t n = strcspn(w, "\n"), most;
 #define IS(word) (n == sizeof word - 1 && !memcmp(w, word, n))
-    if (IS("changed")) l.later = true;
-    else if (IS("status")) {
-        struct talk_status *s = &l.status;
-        s->link = (enum talk_link)(num(rest, 0) & 3);
-        s->online = (enum talk_online)(num(rest, 1) % 3);
-        s->trouble = (enum talk_trouble)(num(rest, 2) % (TALK_NO_ROOM + 1));
-        s->loading = (int)num(rest, 3);
-        s->size = num(rest, 4);
-        part(s->code, sizeof s->code, rest, 5);
-        part(s->typed, sizeof s->typed, rest, 6);
-        part(s->number, sizeof s->number, rest, 7);
-        part(s->name, sizeof s->name, rest, 8);
-        l.changed = true;
-    } else if (IS("typing")) {
+    if (IS("changed")) { l.later = true; return; }
+    l.changed = true;
+    if (IS("status")) { l.full = num(rest, 0); l.size = num(rest, 1); }
+    else if (IS("account")) on_account(rest);
+    else if (IS("typing")) {
         int64_t chat = num(rest, 0);
-        char who[64];
+        char who[KEY];
         part(who, sizeof who, rest, 1);
         int at = 0;
         for (int i = 0; i < WRITERS; ++i) if (l.writers[i].chat == chat) { at = i; break; } else if (!l.writers[i].chat) at = i;
         l.writers[at].chat = *who ? chat : 0;
         if (*who) name_of(who, l.writers[at].name);
-        l.changed = true;
     } else if (IS("found")) {
         l.search = (enum talk_search)(num(rest, 0) % (TALK_NO_ANSWER + 1));
-        l.found = num(rest, 1);
-        l.changed = true;
-    } else if (IS("event")) { on_event(rest); l.changed = true; }
-    else if (IS("audio")) {
+        for (int i = 0; i < TALK_NETS; ++i) l.found[i] = num(rest, 1 + i);
+    } else if (IS("event")) on_event(rest);
+    else if (IS("audio"))
         l.audio = (struct talk_audio){ .message = num(rest, 0), .paused = num(rest, 1), .recording = num(rest, 2), .recorded = num(rest, 3),
                                      .ms = (int)num(rest, 4), .length = (int)num(rest, 5), .level = (int)num(rest, 6) };
-        l.changed = true;
-    } else if (IS("small")) {
+    else if (IS("small")) {
         for (int i = 0; i < ASKED; ++i) if (l.asked[i] == num(rest, 0)) l.asked[i] = 0;
         ++l.small_turn;
-        l.changed = true;
-    } else if (IS("screen") && file >= 0) take_screen(file);
-    else if (IS("shown")) {
+    } else if (IS("screen")) {
+        struct screen *s = screen(num(rest, 0), &most);
+        const uint16_t *map = file >= 0 ? shared(file, SCREENS * most * 2) : NULL;
+        if (!map) return;
+        if (s->pixels) munmap((void *)s->pixels, SCREENS * most * 2);
+        *s = (struct screen){ .pixels = map };
+    } else if (IS("shown")) {
         int64_t width = num(rest, 0), height = num(rest, 1), slot = num(rest, 2);
-        if (width > 0 && height > 0 && width <= 320 && height <= 320 && width*height <= PIXELS && slot >= 0 && slot < SCREENS) {
-            l.shown_w = (int)width;
-            l.shown_h = (int)height;
-            l.shown_slot = (int)slot;
+        struct screen *s = screen(num(rest, 3), &most);
+        if (width > 0 && height > 0 && width <= 320 && height <= 320 && width*height <= (int64_t)most && slot >= 0 && slot < SCREENS) {
+            s->width = (int)width;
+            s->height = (int)height;
+            s->slot = (int)slot;
         }
-        l.changed = true;
     } else if (IS("awake")) {
         l.awake = num(rest, 0);
         l.look_at = num(rest, 1) > 0 ? wall() + num(rest, 1)*1000 : 0;
-    } else if (IS("picked")) { l.picked = num(rest, 0) ? TALK_PICKED : TALK_NO_PHOTO; l.changed = true; }
+    } else if (IS("picked")) {
+        l.picked = num(rest, 0) ? TALK_PICKED : TALK_NO_PHOTO;
+        l.film = num(rest, 1);
+    } else if (IS("camera")) {
+        l.camera = (struct talk_camera){ .there = num(rest, 0), .failed = num(rest, 1), .filming = num(rest, 2) };
+        l.film_at = l.now - num(rest, 3);
+    } else if (IS("gifs")) {
+        l.gifs = (enum talk_search)(num(rest, 0) % (TALK_NO_ANSWER + 1));
+        l.gif_count = (int)(num(rest, 1) < 0 ? 0 : num(rest, 1) > GIFS ? GIFS : num(rest, 1));
+    } else if (IS("gif") && file >= 0) {
+        int64_t i = num(rest, 0), pictures = num(rest, 1), each = num(rest, 2);
+        if (i < 0 || i >= GIFS || l.gif[i].pixels || pictures < 1 || pictures > 256 || each < 1) return;
+        l.gif[i].pixels = shared(file, (size_t)pictures * TALK_GIF_W * TALK_GIF_H * 2);
+        l.gif[i].pictures = (int)pictures;
+        l.gif[i].each = (int)(each > 1000 ? 1000 : each);
+    } else if (IS("call")) on_call(rest);
 #undef IS
 }
 
@@ -794,12 +939,15 @@ static void hang_up(void)
     l.awake = false;
     l.look_at = 0;
     l.audio = (struct talk_audio){0};
-    l.status.online = TALK_OFFLINE;
-    if (l.status.link == TALK_LINKING) l.status.link = TALK_UNLINKED;
+    for (int i = 0; i < TALK_NETS; ++i) l.account[i] = (struct talk_account){ .link = TALK_OUT, .loading = -1 };
+    l.camera = (struct talk_camera){0};
+    l.call = (struct talk_call){0};
+    if (l.picked == TALK_PICKING) l.picked = TALK_NO_PHOTO;
+    if (l.gifs == TALK_ASKING) l.gifs = TALK_NO_ANSWER;
     if (l.search == TALK_ASKING) l.search = TALK_NO_ANSWER;
     memset(l.writers, 0, sizeof l.writers);
     memset(l.asked, 0, sizeof l.asked);
-    l.shown_w = 0;
+    l.screen.width = l.theirs.width = l.own.width = 0;
     l.changed = true;
 }
 
@@ -813,7 +961,7 @@ static void call(void)
     if (there == l.missing) l.changed = true;
     l.missing = !there;
     if (!there) { hang_up(); return; }
-    if (!l.status.link) l.status.link = l.linked ? TALK_LINKED : TALK_UNLINKED; // It will say more
+    for (int i = 0; i < TALK_NETS; ++i) l.account[i].link = l.in[i] ? TALK_IN : TALK_OUT; // It will say more
     front();
     if (l.open) TELL("open\n%lld", (long long)l.open);
     if (l.view.message > 0) show();
@@ -841,9 +989,14 @@ static void listen_to_it(void)
 
 // --- for the shell's loop ---
 
-// The service only runs while the phone is linked or while somebody looks at the
-// tool. So it's called then, and left alone otherwise.
-static bool wanted(void) { return l.linked || l.shown || l.waiting_count || (l.fd >= 0 && l.status.link == TALK_LINKED); }
+// The service only runs while there's an account or while somebody looks at the tool.
+// So it's called then, and left alone otherwise.
+static bool busy_there(void)
+{
+    for (int i = 0; i < TALK_NETS; ++i) if (l.in[i] || (l.fd >= 0 && l.account[i].link > TALK_OUT)) return true;
+    return false;
+}
+static bool wanted(void) { return l.shown || l.waiting_count || busy_there(); }
 
 void talk_front(bool shown, bool lit, bool wifi)
 {
@@ -864,23 +1017,24 @@ void talk_start(void) { look(); }
 void talk_close(void)
 {
     hang_up();
+    no_gifs();
     sqlite3_close_v2(l.db);
     l.db = NULL;
 }
 
-bool talk_update(int64_t now)
+bool net_update(int64_t now)
 {
     l.now = now;
     if (l.fd < 0 && wanted() && now >= l.retry_at) call();
     listen_to_it();
-    if (l.fd >= 0 && !wanted() && l.status.link == TALK_UNLINKED) { hang_up(); l.retry_at = 0; }
+    if (l.fd >= 0 && !wanted()) { hang_up(); l.retry_at = 0; }
     if (l.fd >= 0) pass_waiting();
     if (l.look_at && wall() >= l.look_at) {
         l.look_at = 0;
         l.awake = l.fd >= 0;                   // Until the service says how long it takes
         TELL("look");
     }
-    // Hundreds of chats arrive one after the other when the phone was just linked.
+    // Hundreds of chats arrive one after the other after an account was added.
     if (l.later && now - l.looked_at >= CALM) look();
     bool changed = l.changed;
     l.changed = false;

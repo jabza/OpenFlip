@@ -237,6 +237,7 @@ void web_app_start(const char *address)
 }
 
 static bool visit;              // Another app sent the owner here with a link
+static void (*visitor)(const char *address);
 
 static void page_drop(void)
 {
@@ -276,12 +277,13 @@ void web_app_choose(const struct web_tool *next)
     if (direct()) action_open(tool->actions, HS_NONE);
 }
 
-void web_app_visit(const char *address)
+void web_app_visit(const char *address, void (*answered)(const char *))
 {
     web_app_choose(NULL);
     app_go(&web_app);
     web_app_start(address);
     visit = true;
+    visitor = answered;
 }
 
 static void front_show(void)
@@ -1473,6 +1475,9 @@ bool web_app_message(const char *packet, size_t size, int64_t now)
     case 'j': blocking = *body == '1'; return over == MENU;
     case 'b': map = *body == '1'; return over == NOTHING && bar() && !full;
     case 'h': grip.stuck = *body == '1'; return over == NOTHING;
+    case 'l':
+        if (visit && visitor) visitor(body);
+        return false;
     default: return false;
     }
 }

@@ -336,7 +336,7 @@ static enum app_action links_key(enum handset_key k, int64_t now)
         page = MAIL;
         mail_compose_to(mail_address(link.url));
         app_go(&mail_write_app);
-    } else web_app_visit(link.url);
+    } else web_app_visit(link.url, NULL);
     return APP_DRAW;
 }
 

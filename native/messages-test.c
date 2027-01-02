@@ -487,7 +487,12 @@ static void joining(struct phone *s)
     now = wait_ms(s, now, 2000);
     CHECK(account(TALK_SIGNAL).step == TALK_HUMAN);
     frame(s, "chats-puzzle", now);
-    messages_app.show("signalcaptcha://signal-hcaptcha.short.registration.P1");
+    keys(s, "o");
+    CHECK(s->app[0] == &web_app && s->app[1] == &messages_app);
+    static const char answer[] = "lsignalcaptcha://signal-hcaptcha.short.registration.P1";
+    web_app_message(answer, sizeof answer - 1, now);
+    now = wait_ms(s, now, 100);
+    CHECK(s->app[0] == &messages_app && !s->app[1]);
     CHECK(did("answer 0 1 signalcaptcha:"));
     now = wait_ms(s, now, 2000);
     frame(s, "chats-code", now);

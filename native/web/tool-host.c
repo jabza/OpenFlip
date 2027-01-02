@@ -1496,7 +1496,7 @@ static void follow(const char *uri)
 static gboolean decide(WebKitWebView *view, WebKitPolicyDecision *decision,
                        WebKitPolicyDecisionType type, gpointer data)
 {
-    (void)view; (void)data;
+    (void)data;
     bool use = false;
     if (type == WEBKIT_POLICY_DECISION_TYPE_RESPONSE) {
         WebKitResponsePolicyDecision *response = WEBKIT_RESPONSE_POLICY_DECISION(decision);
@@ -1512,7 +1512,11 @@ static gboolean decide(WebKitWebView *view, WebKitPolicyDecision *decision,
             WEBKIT_NAVIGATION_POLICY_DECISION(decision));
         const char *uri = webkit_uri_request_get_uri(webkit_navigation_action_get_request(action));
         bool gesture = webkit_navigation_action_is_user_gesture(action);
-        if (type == WEBKIT_POLICY_DECISION_TYPE_NEW_WINDOW_ACTION) {
+        const char *from = webkit_web_view_get_uri(view);
+        // Signal's puzzle ends with an address of its own, which Messages waits for.
+        if (profile == &browser && g_str_has_prefix(uri, "signalcaptcha:") &&
+            from && g_str_has_prefix(from, "https://signalcaptchas.org/")) tell(g_strdup_printf("l%s", uri));
+        else if (type == WEBKIT_POLICY_DECISION_TYPE_NEW_WINDOW_ACTION) {
             // There is one view. Follow a link here rather than dropping it.
             if (online() && gesture) follow(uri);
         } else if (allowed(uri)) use = true;

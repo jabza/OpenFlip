@@ -42,7 +42,6 @@ const char *chat_net(enum talk_net net);         // Its name, also for texts
 enum ui_icon chat_net_icon(enum talk_net net);
 void join_open(void);                          // To choose one, or where it was left
 void join_one(enum talk_net net);
-void join_solved(const char *answer);          // What the puzzle in the Browser opened
 enum join_did { JOIN_STAYS, JOIN_LEAVES, JOIN_IGNORES };
 bool join_done(void);                          // It worked
 enum join_did join_key(enum handset_key key, int64_t now);

@@ -6,6 +6,7 @@
 #include "messages.h"
 #include "text.h"
 #include "ui.h"
+#include "web/app.h"
 #include <stdio.h>
 #include <string.h>
 
@@ -59,12 +60,14 @@ void join_one(enum talk_net which)
     if (page != STEPS) ask_number(which);
 }
 
-void join_solved(const char *answer)
+// The Browser has the answer to the puzzle.
+static void solved(const char *answer)
 {
     talk_answer(TALK_SIGNAL, TALK_HUMAN, answer);
     net = TALK_SIGNAL;
     page = STEPS;
     step = TALK_BUSY;
+    app_go(&messages_app);
 }
 
 bool join_done(void)
@@ -153,7 +156,7 @@ enum join_did join_key(enum handset_key k, int64_t now)
         return JOIN_STAYS;
     }
     if (k != HS_OK || step != TALK_HUMAN) return JOIN_IGNORES;
-    app_show("browser", TALK_PUZZLE);
+    web_app_visit(TALK_PUZZLE, solved);
     return JOIN_STAYS;
 }
 

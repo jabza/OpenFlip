@@ -45,6 +45,7 @@
 //                  table of them
 //   b N            1 while a map fills the page, for a tool with a bar
 //   h N            1 if the page doesn't react to keys, 0 if it does again
+//   l ADDRESS      what the page answers to the app that opened it
 #pragma once
 #include <stdbool.h>
 #include <stddef.h>

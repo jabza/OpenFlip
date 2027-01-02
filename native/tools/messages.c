@@ -319,7 +319,7 @@ static struct ui_list which;
 static void visit(int i, int64_t now)
 {
     static char address[LINK_SIZE];
-    if (link_address(about.text, &links[i], address)) web_app_visit(address);
+    if (link_address(about.text, &links[i], address)) web_app_visit(address, NULL);
     else say("This link is too long", now);
 }
 
@@ -1583,11 +1583,6 @@ static void open(int64_t now)
 static void show(const char *who)
 {
     char clean[PHONE_NUMBER];
-    if (!strncmp(who, "signalcaptcha:", 14)) { // The puzzle is solved.
-        join_solved(who);
-        joining = true;
-        return;
-    }
     close();
     joining = false;
     direct |= fresh;
