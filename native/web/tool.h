@@ -28,5 +28,6 @@ struct web_tool {
     bool private;               // forget the page as soon as the owner leaves it
     bool compatible;            // needs the identity that WebKit itself has for this site
     bool location;              // may know where the phone is
+    bool bar;                   // a map: keep zoom, the menu and the place at the bottom of the screen
     bool direct;                // open the first action at once. The rest is in the menu
 };

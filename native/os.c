@@ -182,7 +182,7 @@ struct web_intent web_intent(const struct phone *s)
     for (int i = 0; s->page == APP && i < COUNT(s->app) && s->app[i]; ++i) {
         if (s->app[i] != &web_app) continue;
         struct web_want want = web_app_want();
-        intent = (struct web_intent){ .open = true, .tool = want.tool,
+        intent = (struct web_intent){ .open = want.open, .tool = want.tool,
             .shown = want.shown && !i && !s->closed && !s->locked && !os_urgent(s) };
     }
     return intent;

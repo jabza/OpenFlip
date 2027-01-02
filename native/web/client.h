@@ -52,7 +52,8 @@ static inline enum web_read_result web_receive(int fd, uint16_t pixels[static WE
     ssize_t n = recv(fd, NULL, 0, MSG_PEEK | MSG_TRUNC | MSG_DONTWAIT);
     if (n < 0) return errno == EAGAIN || errno == EWOULDBLOCK || errno == EINTR ? WEB_WAIT : WEB_ERROR;
     if (!n) return WEB_EOF;
-    bool picture = n == WEB_FRAME_BYTES || n == WEB_PAGE_H * WEB_WIDTH * (ssize_t)sizeof *pixels;
+    bool picture = n == WEB_FRAME_BYTES || n == WEB_PAGE_H * WEB_WIDTH * (ssize_t)sizeof *pixels ||
+                   n == WEB_SHORT_H * WEB_WIDTH * (ssize_t)sizeof *pixels;
     if (!picture && n > WEB_TEXT_MAX) { errno = EPROTO; return WEB_ERROR; }
     struct iovec io = { .iov_base = picture ? (void *)pixels : text, .iov_len = (size_t)n };
     struct msghdr packet = { .msg_iov = &io, .msg_iovlen = 1 };
