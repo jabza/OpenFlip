@@ -47,6 +47,12 @@ static const char *station(const char *wanted)
     return NULL;
 }
 
+const char *station_name(const char *wanted)
+{
+    const char *s = station(wanted);
+    return s ? name(s) : NULL;
+}
+
 // --- who travels ---
 
 // The railcards that go for the whole country, as the ticket site's addresses have them. These are names.

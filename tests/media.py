@@ -35,7 +35,7 @@ ROOT = Path(__file__).resolve().parents[1]
 FILES = ROOT / 'tests/fixtures/media'
 # As in native/media/link.h
 ASK, ANSWER, SLOT = struct.Struct('<IBBBBBB6siiiiii64s'), struct.Struct('<IBBBxiiiiiiiii48s'), 240 * 320 * 2
-HELLO, LOOK, TEXT, THUMB, TAKE, CODE = range(6)
+HELLO, LOOK, TEXT, THUMB, TAKE, LINES, CODE = range(7)
 OK, LOCKED, BROKEN, TOO_LARGE, STOPPED, STRANGE = range(6)
 PICTURE, PAGES, BOOK, TABLE, WORDS, LIST = range(6)
 # What native/media/kind.c says about these endings
@@ -418,7 +418,7 @@ def damaged(command, folder, rounds, seed, more):
         # Mostly its own hint, and sometimes another
         hint = dice.randrange(7) if dice.random() < .1 else HINTS.get(source.suffix, 0)
         for what, how in ((LOOK, {}), (LOOK, {'zoom': 4, 'x': 200, 'y': 200, 'turn': i & 3}), (TEXT, {'slot': 2}), (LOOK, {'zoom': 2, 'page': 1, 'h': 260}),
-                          (CODE, {'page': i % 3}), (TAKE, {}), (THUMB, {'slot': 2, 'w': 76, 'h': 76})):
+                          (CODE, {'page': i % 3}), (LINES, {'slot': 2}), (TAKE, {}), (THUMB, {'slot': 2, 'w': 76, 'h': 76})):
             if what == TAKE:
                 if data[:2] != b'PK':
                     continue

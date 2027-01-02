@@ -116,6 +116,10 @@ msgstr "%s %02d %s"
 msgid "%s before"
 msgstr "%s przed"
 
+#: tools/tickets.c
+msgid "%s from %s"
+msgstr ""
+
 #: web/app.c
 msgid "%s isn't part of %s."
 msgstr "%s nie należy do %s."
@@ -870,7 +874,7 @@ msgstr "Zegar ustawiony"
 msgid "Close"
 msgstr "Zamknij"
 
-#: tools/spotify-setup.c
+#: tools/spotify-setup.c tools/tickets.c
 msgid "Code"
 msgstr "Kod"
 
@@ -946,7 +950,7 @@ msgstr ""
 msgid "Data abroad"
 msgstr "Dane za granicą"
 
-#: tools/calendar.c tools/trains.c
+#: tools/calendar.c tools/tickets.c tools/trains.c
 msgid "Date"
 msgstr "Data"
 
@@ -1036,6 +1040,10 @@ msgstr "Dostarczono"
 
 #: zones.h
 msgid "Denver"
+msgstr ""
+
+#: tools/tickets.c
+msgid "Details"
 msgstr ""
 
 #: zones.h
@@ -1335,6 +1343,10 @@ msgstr "pt"
 msgid "Friday"
 msgstr "Piątek"
 
+#: tools/tickets.c
+msgid "From %s"
+msgstr ""
+
 #: tools/mail-write.c
 msgctxt "mail"
 msgid "From"
@@ -1345,7 +1357,7 @@ msgctxt "place"
 msgid "From"
 msgstr "Skąd"
 
-#: tools/trains.c
+#: tools/tickets.c tools/trains.c
 msgctxt "station"
 msgid "From"
 msgstr "Z"
@@ -2505,7 +2517,7 @@ msgstr "Outlook jeszcze nie działa"
 msgid "Outside clock"
 msgstr "Zegar na zewn."
 
-#: tools/files-page.c tools/tickets.c
+#: tools/files-page.c
 msgid "Page"
 msgstr "Strona"
 
@@ -2533,6 +2545,10 @@ msgstr "Parowanie"
 msgid "Paris"
 msgstr "Paryż"
 
+#: tools/tickets.c
+msgid "Passenger"
+msgstr ""
+
 #: settings-ui.c tools/files-page.c tools/mail-accounts.c
 msgid "Password"
 msgstr "Hasło"
@@ -2544,6 +2560,10 @@ msgstr "Pauza"
 #: tools/spotify.c tools/timer.c
 msgid "Paused"
 msgstr "Wstrzymany"
+
+#: tools/tickets.c
+msgid "PDF"
+msgstr ""
 
 #: tools/tickets.c
 msgid "PDF tickets that are saved on the phone appear here."
@@ -2922,6 +2942,10 @@ msgstr "Rzym"
 msgid "Rooftop"
 msgstr "Taras"
 
+#: tools/tickets.c
+msgid "Route"
+msgstr ""
+
 #: zones.h
 msgid "Santiago"
 msgstr ""
@@ -3010,6 +3034,10 @@ msgstr "Szukaj filmów"
 #: networks.c settings-ui.c tools/files-list.c tools/lookup.c tools/spotify.c tools/tickets.c
 msgid "Searching"
 msgstr "Szukanie"
+
+#: tools/tickets.c
+msgid "Seat"
+msgstr ""
 
 #: web/tools.json
 msgid "See rides"
@@ -3694,6 +3722,14 @@ msgstr "cz"
 msgid "Thursday"
 msgstr "Czwartek"
 
+#: tools/tickets.c
+msgid "Ticket"
+msgstr ""
+
+#: tools/tickets.c
+msgid "Ticket number"
+msgstr ""
+
 #: tools/tickets.c web/tools.json
 msgid "Tickets"
 msgstr "Bilety"
@@ -3776,7 +3812,7 @@ msgctxt "place"
 msgid "To"
 msgstr "Dokąd"
 
-#: tools/trains.c
+#: tools/tickets.c tools/trains.c
 msgctxt "station"
 msgid "To"
 msgstr "Do"

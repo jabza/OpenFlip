@@ -159,6 +159,12 @@ static const struct line ticket[] = {
     { 106, false, "Then change from G to C and" }, { 126, false, "back, four beats for each." }, { 160, false, "Play along with the recording" },
     { 180, false, "once you can do it without" }, { 200, false, "looking at your hand." }
 };
+// The same as a railway's own page has it, by place. See media_part.lines.
+static const char ticket_lines[] =
+    "392\t560\t28\tR5CD99BBXRW\n80\t640\t30\t09 Jan 2027\n560\t640\t30\tMAN - YRK\n80\t720\t34\tManchester Piccadilly\n560\t720\t34\tYork\n"
+    "80\t860\t22\tTICKET TYPE\n80\t890\t30\tAdvance Single\n560\t860\t22\tROUTE\n560\t890\t30\tBooked trains only\n80\t960\t30\tADULT\n"
+    "80\t1100\t30\tItinerary - Mandatory Reservations\n120\t1150\t30\tManchester Piccadilly\n120\t1190\t30\t10:15\n"
+    "120\t1230\t30\tTrain to Newcastle\n120\t1270\t30\tTransPennine Express\n560\t1270\t30\tCoach C Seat 42\n120\t1310\t30\t11:37\n120\t1350\t30\tYork";
 static const struct document { const char *name; enum media_form form; const struct line *lines; int count, pages; const char *text; } documents[] = {
     { "Train ticket.pdf", MEDIA_AS_PAGES, ticket, COUNT(ticket), 1, NULL },
     { "Rental agreement.docx", MEDIA_AS_PAGES, agreement, COUNT(agreement), 12, NULL },
@@ -296,6 +302,11 @@ static void look(void)
             snprintf(words + n, sizeof words - n, "%s%s", new ? "\n\n" : i ? " " : "", d->lines[i].text);
         }
         view.text = words;
+        return;
+    }
+    if (want.lines) {
+        view.text = d == &documents[0] ? ticket_lines : "";
+        view.pixels = screens[front];
         return;
     }
     if (want.code) {

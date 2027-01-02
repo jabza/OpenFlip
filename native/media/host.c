@@ -785,15 +785,32 @@ static void blocks(struct words *t, const fz_stext_block *block, int deep)
     }
 }
 
-static void page_words(char *out, struct media_answer *a)
+// Each line by itself, for somebody who looks for something in a form
+static void lines_of(struct words *t, const fz_stext_block *block, float scale, int deep)
+{
+    for (; block; block = block->next) {
+        if (block->type == FZ_STEXT_BLOCK_STRUCT && block->u.s.down && deep < 32) lines_of(t, block->u.s.down->first_block, scale, deep + 1);
+        if (block->type != FZ_STEXT_BLOCK_TEXT) continue;
+        for (const fz_stext_line *line = block->u.t.first_line; line; line = line->next) {
+            if (t->size - t->used < 64) return;
+            put(t, '\n');
+            t->used += snprintf(t->out + t->used, 48, "%d\t%d\t%d\t", clamp((int)((line->bbox.x0 - page_part.x0) * scale), -9999, 99999),
+                                clamp((int)((line->bbox.y0 - page_part.y0) * scale), -9999, 99999), clamp((int)((line->bbox.y1 - line->bbox.y0) * scale), 0, 99999));
+            for (const fz_stext_char *c = line->first_char; c; c = c->next) put(t, c->c);
+        }
+    }
+}
+
+static void page_words(char *out, struct media_answer *a, bool places)
 {
     if (!document) return;
     read_page(a->page);
     if (cookie.abort) return;
-    fz_stext_options how = { .flags = FZ_STEXT_DEHYPHENATE | FZ_STEXT_MEDIABOX_CLIP };
+    fz_stext_options how = { .flags = (places ? 0 : FZ_STEXT_DEHYPHENATE) | FZ_STEXT_MEDIABOX_CLIP };
     fz_stext_page *page = fz_new_stext_page_from_display_list(ctx, page_list, &how);
     struct words t = { .out = out, .size = MEDIA_SLOT };
-    blocks(&t, page->first_block, 0);
+    if (places) lines_of(&t, page->first_block, 1000 / (page_part.x1 - page_part.x0), 0);
+    else blocks(&t, page->first_block, 0);
     fz_drop_stext_page(ctx, page);
     while (t.used && strchr(" \n", out[t.used - 1])) --t.used;
     a->text = t.used;
@@ -1061,7 +1078,7 @@ static void answer(const struct media_ask *q, int beside)
                 else if (form == MEDIA_AS_LIST) names((char *)out, &a);
                 else if (q->what == MEDIA_LOOK) look(q, (uint16_t *)(void *)out, &a);
                 else if (q->what == MEDIA_CODE) find_code(q, (uint16_t *)(void *)out, &a);
-                else page_words((char *)out, &a);
+                else page_words((char *)out, &a, q->what == MEDIA_LINES_OF);
             }
         }
     }
@@ -1078,7 +1095,7 @@ static bool sound(const struct media_ask *q)
 {
     bool size = q->w > 0 && q->h > 0 && q->w <= 320 && q->h <= 320 && q->w * q->h * 2 <= MEDIA_SLOT;
     return q->slot < MEDIA_SLOTS && q->page >= 0 && q->zoom && q->zoom <= 16 && !q->password[MEDIA_PASSWORD - 1] &&
-        !q->language[sizeof q->language - 1] && (q->what == MEDIA_TAKE || ((q->what == MEDIA_LOOK || q->what == MEDIA_TEXT || q->what == MEDIA_CODE || q->what == MEDIA_THUMB_OF) && size));
+        !q->language[sizeof q->language - 1] && (q->what == MEDIA_TAKE || ((q->what == MEDIA_LOOK || q->what == MEDIA_TEXT || q->what == MEDIA_LINES_OF || q->what == MEDIA_CODE || q->what == MEDIA_THUMB_OF) && size));
 }
 
 // The next question, and a descriptor if there is one beside it

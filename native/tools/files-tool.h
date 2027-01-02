@@ -41,6 +41,7 @@ int64_t files_picture_next(int64_t now);
 
 void files_page_start(void);              // Nothing is open yet
 void files_page_open(const char *path, int64_t now);
+void files_page_turn(int page);             // From 0, before it's drawn
 enum app_action files_page_key(enum handset_key key, int64_t now); // Back closes what is open last
 void files_page_draw(int64_t now);
 int64_t files_page_next(int64_t now);

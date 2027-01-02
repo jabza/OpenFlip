@@ -14,6 +14,8 @@ struct journey {
 };
 // Starts with the station to go to. A first key that isn't HS_NONE is already its first letter.
 void trains_ask(enum handset_key first, void (*then)(const struct journey *j));
+// What a station is called, by its three letters, or NULL
+const char *station_name(const char *code);
 // The last journeys, newest first: the name of where it went, or NULL.
 const char *trains_last(int i);
 void trains_again(int i, void (*then)(const struct journey *j));

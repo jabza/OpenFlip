@@ -65,7 +65,7 @@
     "name": "Trains",
     "symbol": "train",
     "url": "https://ticket.southernrailway.com/search",
-    "origins": ["https://ticket.southernrailway.com"],
+    "origins": ["https://ticket.southernrailway.com", "https://checkout.paypal.com", "https://www.paypal.com"],
     "zoom": 75,
     "actions": [
       {

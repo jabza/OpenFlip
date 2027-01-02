@@ -455,6 +455,7 @@ void files_page_start(void)
 }
 
 void files_page_open(const char *path, int64_t now) { look_at(path, now); }
+void files_page_turn(int page) { part.page = page; part.words = false; }
 
 int64_t files_page_next(int64_t now)
 {

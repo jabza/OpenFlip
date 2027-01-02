@@ -19,6 +19,7 @@ enum media_what {
     MEDIA_TEXT,      // The words of a page as UTF-8
     MEDIA_THUMB_OF,  // The middle of a picture, w by h. Always with its file
     MEDIA_TAKE,      // Write a file that is in the archive to the descriptor beside this
+    MEDIA_LINES_OF,  // The lines of a page, each as x, y and height in thousandths of its width, and its words
     MEDIA_CODE       // The square code on a page, as of a train ticket, alone on white and as large as it gets
 };
 struct media_ask {

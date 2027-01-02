@@ -63,6 +63,8 @@ struct media_part {
     int page, zoom, turn;                 // From 0. 1, 2, 4, 8 or 16. Quarter turns to the right
     int x, y, w, h;                       // In pixels at that zoom. At most 240 x 320
     bool words;                           // Only the text of a page as on paper
+    bool lines;                           // Each line of it instead, with its place: x, y and height in thousandths of
+                                          // the page's width, a tab after each, and the words
     bool code;                            // The square code on it instead, as of a ticket, alone on white
     char password[64];
 };

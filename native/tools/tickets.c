@@ -1,27 +1,38 @@
-// Tickets: the PDF files on the phone with a code in them, and that code alone, as large as the screen is wide.
-// A page drawn that wide leaves a ticket's code too small for a gate.
+// Tickets: the PDF files on the phone with a code in them, each as a pass: where it goes and when above its code, which is
+// as wide as the screen. Then what else the eTicket says, and the file itself one key away. A page drawn as wide as the
+// screen leaves a ticket's code too small for a gate.
 #include "files-tool.h"
 #include "lang.h"
 #include "os.h"
 #include "platform.h"
 #include "text.h"
+#include "ticket.h"
 #include "when.h"
+#include <stdarg.h>
 #include <stdio.h>
 #include <string.h>
 #include <strings.h>
 
-enum { FILES = 64, PAGES_TRIED = 4, LIT_MS = 5*60000, NO_CODE = -1, FAILED = -2 };
+enum { FILES = 64, PAGES_TRIED = 4, LIT_MS = 5*60000, NO_CODE = -1, FAILED = -2, HEAD = UI_BOTTOM - UI_W };
 
-// The first page with a code of each file that was looked through, as that takes the phone a while.
-static struct { uint32_t next; struct known { uint32_t file; int32_t page; } file[FILES]; } known;
+// The first page with a code of each file that was looked through and its journey, as that takes the phone a while.
+// Without a journey `from` is empty.
+static struct {
+    uint32_t next;
+    struct known { uint32_t file; int32_t day; int16_t page, leave; char from[4], to[4]; } file[FILES];
+} known;
 
-static enum { LIST, CODE, REMOVE } page;
+static enum { LIST, CODE, MORE, REMOVE } page;
 static struct ui_list list;
-static int rows[FILES], unknown;          // places in the list of files. unknown is the next to look through, or -1
+static struct row { int file; const struct known *is; } rows[FILES]; // Places in the list of files
+static int unknown;                       // The next to look through, or -1
 static char chosen[MEDIA_PATH];
 static struct media_part part;
 static int64_t since, lit_until;
 static int first, good, way;              // pages. good is the last one that showed a code
+static struct ticket was_read, ticket;    // What the page `read_page` says, and what belongs to the code on the screen
+static int read_page;
+static bool there;                        // A code is on the screen
 
 // --- which files have one ---
 
@@ -40,13 +51,29 @@ static const struct known *known_of(uint32_t file)
     return NULL;
 }
 
-static void learn(uint32_t file, int has)
+static void learn(uint32_t file, int has, const struct ticket *t)
 {
-    known.file[known.next++ % FILES] = (struct known){ file, has };
+    struct known *k = &known.file[known.next++ % FILES];
+    *k = (struct known){ .file = file, .page = (int16_t)has };
+    if (t) {
+        snprintf(k->from, sizeof k->from, "%.3s", t->from);
+        snprintf(k->to, sizeof k->to, "%.3s", t->to);
+        k->day = t->day;
+        k->leave = (int16_t)t->leave;
+    }
     if (has != FAILED) store_save("tickets", &known, sizeof known);
 }
 
-static void follow(void)
+// The next journey first, then those without a date, and the last ones at the end.
+static bool sooner(const struct known *a, const struct known *b, int today)
+{
+    int group_a = !a->day ? 1 : a->day < today ? 2 : 0, group_b = !b->day ? 1 : b->day < today ? 2 : 0;
+    if (group_a != group_b || group_a == 1) return group_a < group_b;
+    int days = a->day - b->day ? a->day - b->day : a->leave - b->leave;
+    return group_a ? days > 0 : days < 0;
+}
+
+static void follow(int today)
 {
     if (media_listed() != MEDIA_DOCUMENT) media_list(MEDIA_DOCUMENT);
     list.count = 0;
@@ -58,27 +85,37 @@ static void follow(void)
         const struct known *k = known_of(mark(f));
         if (!k && unknown < 0) unknown = i;
         if (!k || k->page < 0) continue;
-        if (!strcmp(f->path, chosen)) list.selected = list.count;
-        rows[list.count++] = i;
+        int at = list.count++;
+        for (; at && sooner(k, rows[at - 1].is, today); --at) rows[at] = rows[at - 1];
+        rows[at] = (struct row){ i, k };
     }
+    for (int i = 0; i < list.count; ++i) if (!strcmp(media_file(rows[i].file)->path, chosen)) list.selected = i;
     if (list.selected >= list.count) list.selected = list.count ? list.count - 1 : 0;
-    COPY(chosen, list.count ? media_file(rows[list.selected])->path : "");
+    COPY(chosen, list.count ? media_file(rows[list.selected].file)->path : "");
 }
 
 static void want(const char *path, int number)
 {
-    part = (struct media_part){ .page = number, .zoom = 1, .w = UI_W, .h = UI_BOTTOM - UI_TOP, .code = true };
+    part = (struct media_part){ .page = number, .zoom = 1, .w = UI_W, .h = UI_W, .code = true };
     COPY(part.path, path);
+}
+
+static void ask(bool lines)
+{
+    part.lines = lines;
+    part.code = !lines;
+    media_show(&part);
 }
 
 // What was asked for, once it's there.
 static const struct media_view *settled(void)
 {
     const struct media_view *v = media_view();
-    return v->busy || v->state == MEDIA_WAITING || !v->part.code || v->part.page != part.page || strcmp(v->part.path, part.path) ? NULL : v;
+    return v->busy || v->state == MEDIA_WAITING || v->part.code != part.code || v->part.lines != part.lines || v->part.page != part.page ||
+        strcmp(v->part.path, part.path) ? NULL : v;
 }
 
-// One page further with the next file. True if it's known now.
+// One step further with the next file: a page, or what is on it. True if it's known now.
 static bool look(void)
 {
     if (unknown < 0) {
@@ -90,28 +127,63 @@ static bool look(void)
     media_show(&part);
     const struct media_view *v = settled();
     if (!v || v->state == MEDIA_UNAVAILABLE) return false;
-    if (v->state == MEDIA_SHOWN && !v->coded && part.page + 1 < v->pages && part.page + 1 < PAGES_TRIED) {
+    bool shown = v->state == MEDIA_SHOWN;
+    if (part.lines) {
+        static struct ticket t;
+        learn(mark(f), part.page, shown && ticket_read(&t, v->text) ? &t : NULL);
+        return true;
+    }
+    if (shown && v->coded) {
+        ask(true);
+        return false;
+    }
+    if (shown && part.page + 1 < v->pages && part.page + 1 < PAGES_TRIED) {
         ++part.page;
         media_show(&part);
         return false;
     }
-    learn(mark(f), v->state != MEDIA_SHOWN ? FAILED : v->coded ? part.page : NO_CODE);
+    learn(mark(f), shown ? NO_CODE : FAILED, NULL);
     return true;
+}
+
+// "Today", "Tomorrow" or "09 Jan"
+static void day_text(char *out, int size, int day, int today)
+{
+    struct tm date = when_date(day);
+    if (day == today || day == today + 1) when_day(out, size, when_moment(day, 720), when_moment(today, 720));
+    else when_date_text(out, size, WHEN_SHORT, &date);
 }
 
 static void row(int i, struct ui_row *out, void *ctx)
 {
-    static char when[24];
-    const struct media_file *f = media_file(rows[i]);
-    when_short(when, sizeof when, f->when, *(const int64_t *)ctx);
-    out->text = f->name;
-    out->detail = when;
+    static char day[32], from[80];
+    const struct media_file *f = media_file(rows[i].file);
+    const struct known *k = rows[i].is;
+    int64_t now = *(const int64_t *)ctx;
+    const char *start = station_name(k->from), *end = station_name(k->to);
+    out->detail = from;
+    if (!start || !end) {
+        out->text = f->name;
+        when_short(from, sizeof from, f->when, now);
+        return;
+    }
+    out->text = end;
+    if (k->day) {
+        day_text(day, sizeof day, k->day, when_today(now));
+        out->tag = day;
+        out->dim = k->day < when_today(now);
+    }
+    if (k->leave >= 0) {
+        char time[16];
+        when_time(time, sizeof time, when_moment(k->day ? k->day : when_today(now), k->leave));
+        snprintf(from, sizeof from, T("%s from %s"), time, start);
+    } else snprintf(from, sizeof from, T("From %s"), start);
 }
 
 static void list_draw(int64_t now)
 {
     int64_t today = wall_clock(now);
-    do follow(); while (look());
+    do follow(when_today(today)); while (look());
     if (list.count) ui_list_draw(&list, 2, row, &today);
     else if (media_view()->state == MEDIA_UNAVAILABLE) files_problem(MEDIA_UNAVAILABLE, false);
     else if (!media_listing() && unknown < 0) ui_empty(UI_ICON_TICKET, "No tickets", T("PDF tickets that are saved on the phone appear here."));
@@ -121,35 +193,81 @@ static void list_draw(int64_t now)
 
 // --- one of them ---
 
-static void go(int step)
+static void open_pdf(void)
 {
-    way = step;
-    part.page += step;
+    char what[MEDIA_PATH + 16];
+    snprintf(what, sizeof what, "%s\n%d", part.path, good);
+    app_show("files", what);
+}
+
+static void time_text(char *out, int size, int minute)
+{
+    *out = 0;
+    if (minute >= 0) when_time(out, size, when_moment(ticket.day, minute));
+}
+
+// The head of the pass, in place of the status bar
+static void head_draw(int pages)
+{
+    char left[64], right[32] = "";
+    const int y = (HEAD - ui_height(UI_BOLD) - ui_height(UI_SMALL)) / 2, below = y + ui_height(UI_BOLD);
+    ui_fill(0, 0, UI_W, HEAD, UI_SELECT);
+    if (*ticket.from) {
+        struct tm date = when_date(ticket.day);
+        int x = UI_PAD;
+        ui_text(x, y, UI_W, UI_LEFT, UI_BOLD, UI_ON_SELECT, ticket.from);
+        x += ui_width(UI_BOLD, ticket.from) + 6;
+        ui_icon(x, y + (ui_height(UI_BOLD) - 16) / 2, UI_S, UI_ICON_TRAIN, UI_ON_SELECT);
+        x += 22;
+        ui_text(x, y, UI_W - x, UI_LEFT, UI_BOLD, UI_ON_SELECT, ticket.to);
+        x += ui_width(UI_BOLD, ticket.to) + 8;
+        if (ticket.day) when_date_text(right, sizeof right, WHEN_DAY, &date);
+        ui_text(x, y + ui_height(UI_BOLD) - ui_height(UI_SMALL) - 1, UI_W - UI_PAD - x, UI_RIGHT, UI_SMALL, UI_ON_SELECT, right);
+        time_text(left, sizeof left, ticket.leave);
+        size_t n = strlen(left);
+        snprintf(left + n, sizeof left - n, "%s%s", n ? "  " : "", *ticket.seat ? ticket.seat : ticket.kind);
+    } else {
+        ui_text(UI_PAD, y, UI_W - 2*UI_PAD, UI_LEFT, UI_BOLD, UI_ON_SELECT, files_name(part.path));
+        *left = 0;
+    }
+    *right = 0;
+    if (pages > 1) snprintf(right, sizeof right, T("%d of %d"), good + 1, pages);
+    int w = ui_width(UI_SMALL, right);
+    ui_text(UI_PAD, below, UI_W - 2*UI_PAD - w - (w ? 8 : 0), UI_LEFT, UI_SMALL, UI_ON_SELECT, left);
+    ui_text(UI_W - UI_PAD - w - 1, below, w + 1, UI_RIGHT, UI_SMALL, UI_ON_SELECT, right);
 }
 
 static void code_draw(int64_t now)
 {
-    char title[32];
-    media_show(&part);
-    const struct media_view *v = settled();
-    // A page without a code, such as the terms, is passed over. Behind the last one it's the last one again.
-    while (v && v->state == MEDIA_SHOWN && !v->coded && part.page != good) {
-        if (part.page + way < 0 || part.page + way >= v->pages) part.page = good;
-        else go(way);
-        media_show(&part);
+    const struct media_view *v;
+    for (;;) {
+        bool words = read_page != part.page;
+        ask(words);
         v = settled();
+        if (!v || v->state != MEDIA_SHOWN) break;
+        if (words) {
+            ticket_read(&was_read, v->text);
+            read_page = part.page;
+        } else if (v->coded) {
+            good = part.page;
+            ticket = was_read;
+            there = true;
+            break;
+        } else if (part.page == good) break;
+        // A page without a code, such as the terms, is passed over. Behind the last one it's the last one again.
+        else part.page = part.page + way < 0 || part.page + way >= v->pages ? good : part.page + way;
     }
-    if (v && v->coded) good = part.page;
     v = media_view();
-    bool there = v->state == MEDIA_SHOWN && v->coded && !strcmp(v->part.path, part.path);
-    if (there && v->pages > 1) {
-        snprintf(title, sizeof title, T("%d of %d"), v->part.page + 1, v->pages);
-        ui_title(title);
-    } else ui_title(files_name(part.path));
-    if (there) ui_image(0, UI_TOP, v->part.w, v->part.h, v->pixels);
-    else if (v->state > MEDIA_SHOWN) files_problem(v->state, false);
-    else if (now >= since + FILES_PATIENCE) ui_empty(UI_ICON_TICKET, "Opening", NULL);
-    ui_keys("Page", NULL, NULL);
+    // While the next one comes, the last one stays.
+    if (there && v->state == MEDIA_SHOWN && v->pixels && (v->part.code || v->part.lines) && !strcmp(v->part.path, part.path)) {
+        head_draw(v->pages);
+        ui_image(0, HEAD, UI_W, UI_W, v->pixels);
+    } else {
+        ui_title(files_name(part.path));
+        if (v->state > MEDIA_SHOWN) files_problem(v->state, false);
+        else if (now >= since + FILES_PATIENCE) ui_empty(UI_ICON_TICKET, "Opening", NULL);
+    }
+    ui_keys("PDF", there && *ticket.from ? "Details" : NULL, NULL);
 }
 
 static enum app_action code_key(enum handset_key k)
@@ -158,14 +276,113 @@ static enum app_action code_key(enum handset_key k)
     bool fine = v && v->coded;
     switch (k) {
     case HS_BACK: page = LIST; return APP_DRAW;
-    case HS_LEFT_SOFT: app_show("files", part.path); return APP_DRAW;
-    case HS_LEFT: case HS_UP:
-        if (!fine || part.page <= first) return APP_IGNORED;
-        go(-1);
+    case HS_LEFT_SOFT: open_pdf(); return APP_DRAW;
+    case HS_OK: case HS_DOWN:
+        if (!there || !*ticket.from) return APP_IGNORED;
+        page = MORE;
         return APP_DRAW;
-    case HS_RIGHT: case HS_DOWN:
+    case HS_LEFT:
+        if (!fine || part.page <= first) return APP_IGNORED;
+        part.page += way = -1;
+        return APP_DRAW;
+    case HS_RIGHT:
         if (!fine || part.page + 1 >= v->pages) return APP_IGNORED;
-        go(1);
+        part.page += way = 1;
+        return APP_DRAW;
+    default: return APP_IGNORED;
+    }
+}
+
+// --- what else it says ---
+
+static struct { const char *label, *text, *more; } said[24];
+static int says, top, seen;               // Up to `seen`, without it, fit on the screen
+static char kept[1600];
+static size_t used;
+
+static const char *keep(const char *format, ...)
+{
+    va_list all;
+    char *to = kept + used;
+    va_start(all, format);
+    int n = vsnprintf(to, sizeof kept - used, format, all);
+    va_end(all);
+    if (n < 0 || (size_t)n >= sizeof kept - used) return "";
+    used += (size_t)n + 1;
+    return to;
+}
+
+static void say(const char *label, const char *text, const char *more)
+{
+    if (*text && says < (int)(sizeof said / sizeof *said)) said[says].label = label, said[says].text = text, said[says++].more = more;
+}
+
+static void gather(void)
+{
+    char time[16], date[40];
+    says = 0;
+    used = 0;
+    for (int i = 0; i < ticket.trains; ++i) {
+        const struct ticket_train *t = &ticket.train[i];
+        time_text(time, sizeof time, t->leave);
+        say(NULL, keep("%s  %s", time, t->from), keep("%s%s%s", t->name, *t->name && *t->seat ? "\n" : "", t->seat));
+        time_text(time, sizeof time, t->arrive);
+        say(NULL, keep("%s  %s", time, t->to), NULL);
+    }
+    if (!ticket.trains) {
+        say(T("From|station"), station_name(ticket.from), NULL);
+        say(T("To|station"), station_name(ticket.to), NULL);
+        say(T("Seat"), ticket.seat, NULL);
+    }
+    if (ticket.day) {
+        struct tm day = when_date(ticket.day);
+        when_date_text(date, sizeof date, WHEN_YEAR, &day);
+        say(T("Date"), keep("%s", date), NULL);
+    }
+    say(T("Ticket"), ticket.kind, NULL);
+    say(T("Route"), ticket.route, NULL);
+    say(T("Passenger"), ticket.who, NULL);
+    say(T("Ticket number"), ticket.number, NULL);
+}
+
+static int more_draw(int i, int y, bool draw)
+{
+    const int w = UI_W - 2*UI_PAD - 4;
+    if (said[i].label) {
+        if (draw) ui_text(UI_PAD, y, w, UI_LEFT, UI_SMALL, UI_MUTED, said[i].label);
+        y += ui_height(UI_SMALL);
+    }
+    if (draw) ui_para(UI_PAD, y, w, UI_LEFT, said[i].label ? UI_BODY : UI_BOLD, UI_INK, said[i].text);
+    y += ui_para_height(w, said[i].label ? UI_BODY : UI_BOLD, said[i].text);
+    if (said[i].more && *said[i].more) {
+        if (draw) ui_para(UI_PAD, y, w, UI_LEFT, UI_SMALL, UI_MUTED, said[i].more);
+        y += ui_para_height(w, UI_SMALL, said[i].more);
+    }
+    return y + 6;
+}
+
+static void details_draw(void)
+{
+    gather();
+    head_draw(media_view()->pages);
+    int y = HEAD + 6;
+    for (seen = top; seen < says && more_draw(seen, y, false) <= UI_BOTTOM + 4; ++seen) y = more_draw(seen, y, true);
+    if (top || seen < says) ui_scroll(HEAD, UI_BOTTOM, top, seen - top, says);
+    ui_keys("PDF", "Code", NULL);
+}
+
+static enum app_action details_key(enum handset_key k)
+{
+    switch (k) {
+    case HS_LEFT_SOFT: open_pdf(); return APP_DRAW;
+    case HS_DOWN:
+        if (seen >= says) return APP_IGNORED;
+        ++top;
+        return APP_DRAW;
+    case HS_UP: if (top) { --top; return APP_DRAW; } // fall through
+    case HS_BACK: case HS_OK:
+        page = CODE;
+        top = 0;
         return APP_DRAW;
     default: return APP_IGNORED;
     }
@@ -179,6 +396,7 @@ static void open(int64_t now)
     for (int i = 0; i < FILES; ++i) if (known.file[i].page == FAILED) known.file[i].file = 0;
     list = (struct ui_list){0};
     *chosen = *part.path = 0;
+    top = 0;
     page = LIST;
     since = now;
     media_list(MEDIA_DOCUMENT);
@@ -194,7 +412,8 @@ static enum app_action key(enum handset_key k, int64_t now)
 {
     lit_until = now + LIT_MS;
     if (page == CODE) return code_key(k);
-    follow();
+    if (page == MORE) return details_key(k);
+    follow(when_today(wall_clock(now)));
     if (page == REMOVE) {
         if (k == HS_OK) media_delete(chosen);
         else if (k != HS_BACK && k != HS_LEFT_SOFT) return APP_IGNORED;
@@ -203,13 +422,15 @@ static enum app_action key(enum handset_key k, int64_t now)
     }
     if (k == HS_BACK || k == HS_LEFT_SOFT || k == HS_LEFT) return APP_BACK;
     if (ui_list_key(&list, k)) {
-        COPY(chosen, media_file(rows[list.selected])->path);
+        COPY(chosen, media_file(rows[list.selected].file)->path);
         return APP_DRAW;
     }
     if (!list.count) return APP_IGNORED;
     if (k == HS_OK || k == HS_RIGHT) {
-        want(chosen, known_of(mark(media_file(rows[list.selected])))->page);
+        want(chosen, rows[list.selected].is->page);
         first = good = part.page;
+        read_page = -1;
+        there = false;
         since = now;
         page = CODE;
     } else if (k == HS_RIGHT_SOFT) page = REMOVE;
@@ -220,6 +441,7 @@ static enum app_action key(enum handset_key k, int64_t now)
 static void draw(int64_t now)
 {
     if (page == CODE) code_draw(now);
+    else if (page == MORE) details_draw();
     else if (page == REMOVE) {
         ui_confirm(UI_ICON_DELETE, "Delete this file?", files_name(chosen));
         ui_keys("Back", "Delete", NULL);
@@ -232,6 +454,6 @@ static int64_t next(int64_t now)
 }
 
 // A gate reads it best at full light, and the owner may stand in a queue.
-static bool bright(int64_t now) { return page == CODE && media_view()->coded && now < lit_until; }
+static bool bright(int64_t now) { return page == CODE && there && !media_view()->busy && now < lit_until; }
 
 const struct app tickets_app = { .name = N_("Tickets"), .open = open, .close = close, .key = key, .draw = draw, .next = next, .bright = bright };

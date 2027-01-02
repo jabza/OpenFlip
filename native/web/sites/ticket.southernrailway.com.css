@@ -89,16 +89,29 @@
 .fulfilment-option :is(.delivery-message, .delivery-option-message-main) { width: auto !important; margin: 0 !important; padding: 0 !important; font-size: 14px !important; line-height: 18px !important; }
 
 /* Paying: first what it is that you pay for, which the site only shows on a larger screen. Then three fields and the
-   button. No offer to pay with Google, which opens in a window of its own. */
+   button. PayPal asks for none of them. No offer to pay with Google. */
 #otrl-payment { padding-top: 0 !important; padding-bottom: 12px !important; }
+.payment-wrapper .or-bar, .payment-method-email-message, .payment__content + * .usp-no-booking-fees { display: none !important; }
+.payment-wrapper .charity__wrapper--mobile { margin: 0 !important; padding: 4px 12px 0 !important; }
+.payment-wrapper .order-summary-narrow__totals__payment-header { display: none !important; }
+.payment-wrapper .order-summary-narrow__totals :is(.row, .row > *) { margin: 0 !important; padding: 0 !important; }
+.payment-wrapper .main-column > .margin-bottom--sm { display: none !important; }
+.payment-wrapper .payment-order__controls--mobile .action-btn { margin: 6px 0 0 !important; }
+.payment-wrapper .order-summary-narrow__totals > .row * { font-size: 14px !important; line-height: 18px !important; }
+.payment-wrapper .order-summary-narrow__totals { margin: 0 !important; padding: 0 !important; }
+.payment-wrapper .payment-terms { margin: 4px 0 !important; padding: 0 !important; font-size: 12px !important; line-height: 16px !important; }
 .payment-container__main-row { display: flex !important; flex-direction: column; margin: 0 !important; }
 .payment-container .main-column { padding: 0 !important; }
 .payment-container .side-column { display: block !important; order: -1; width: auto !important; padding: 0 !important; }
 .side-column .scroll-follow { position: static !important; width: auto !important; max-height: none !important; }
 .side-column :is(.order-summary-narrow__totals, .order-summary-narrow__delete, .seat-availability-status, .seat-availability-status__text, .order-summary-narrow__advance-tickets, .journey-info, .order-summary-narrow__fare__badge) { display: none !important; }
 .payment__google-pay-button, .payment-buttons-container, .top-order-summary, .payment-registration-form :is(p, ul, .password-hints), .payment-container .usp-no-booking-fees { display: none !important; }
-.payment__header { margin: 0 !important; padding: 6px 0 !important; border: 0 !important; font-size: 16px !important; line-height: 20px !important; }
-.payment__selector--paypal { min-height: 0 !important; height: 40px !important; padding: 0 12px !important; }
+.payment__header { margin: 0 !important; padding: 2px 0 6px !important; border: 0 !important; font-size: 16px !important; line-height: 20px !important; }
+.payment__selector--paypal { min-height: 0 !important; height: auto !important; padding: 0 12px !important; }
+.payment__selector__paypal-wrapper { position: relative !important; display: block !important; height: auto !important; min-height: 38px !important; margin: 0 !important; padding: 0 !important; }
+.payment__selector--paypal .payment__selector__radio-icon { position: absolute !important; top: 8px !important; left: 0 !important; margin: 0 !important; transform: none !important; }
+.payment__selector--paypal :is(.payment__selector__logo, .paypal__image-container) { position: static !important; display: block !important; height: auto !important; min-height: 36px !important; margin: 0 !important; padding: 0 0 0 20px !important; text-align: left !important; }
+.payment__selector__paypal-description { position: static !important; margin: 0 !important; padding: 0 0 6px !important; font-size: 13px !important; line-height: 17px !important; text-align: left !important; }
 .or-bar { margin: 2px 0 !important; font-size: 13px !important; line-height: 18px !important; }
 .card-details { padding: 8px 12px !important; }
 .card-details :is(.card-selector, .contact-details, .validated-form-field, .form-group, h3, fieldset) { min-height: 0 !important; margin: 0 0 4px !important; padding-top: 0 !important; padding-bottom: 0 !important; }
