@@ -46,7 +46,7 @@ diff --git a/sound/soc/codecs/msm8916-wcd-digital.c b/sound/soc/codecs/msm8916-w
  };
  
  static const unsigned long rx_gain_reg[] = {
-@@ -841,13 +844,68 @@
+@@ -841,13 +844,72 @@
  	return 0;
  }
  
@@ -85,8 +85,12 @@ diff --git a/sound/soc/codecs/msm8916-wcd-digital.c b/sound/soc/codecs/msm8916-w
 +	regcache_mark_dirty(priv->regmap);
 +	if (!pm_runtime_status_suspended(dev)) {
 +		ret = clk_prepare_enable(priv->mclk);
-+		if (!ret)
++		if (ret) {
++			devm_clk_put(dev, priv->mclk);
++			priv->mclk = NULL;
++		} else {
 +			ret = regcache_sync(priv->regmap);
++		}
 +	}
 +	pm_runtime_enable(dev);
 +	pm_request_autosuspend(dev);
@@ -116,7 +120,7 @@ diff --git a/sound/soc/codecs/msm8916-wcd-digital.c b/sound/soc/codecs/msm8916-w
  }
  
  static int msm8916_wcd_digital_component_set_sysclk(struct snd_soc_component *component,
-@@ -1145,6 +1203,7 @@
+@@ -1145,6 +1207,7 @@
  
  static const struct snd_soc_component_driver msm8916_wcd_digital = {
  	.probe			= msm8916_wcd_digital_component_probe,
@@ -124,7 +128,7 @@ diff --git a/sound/soc/codecs/msm8916-wcd-digital.c b/sound/soc/codecs/msm8916-w
  	.set_sysclk		= msm8916_wcd_digital_component_set_sysclk,
  	.controls		= msm8916_wcd_digital_snd_controls,
  	.num_controls		= ARRAY_SIZE(msm8916_wcd_digital_snd_controls),
-@@ -1152,25 +1211,83 @@
+@@ -1152,25 +1215,83 @@
  	.num_dapm_widgets	= ARRAY_SIZE(msm8916_wcd_digital_dapm_widgets),
  	.dapm_routes		= msm8916_wcd_digital_audio_map,
  	.num_dapm_routes	= ARRAY_SIZE(msm8916_wcd_digital_audio_map),
@@ -210,7 +214,7 @@ diff --git a/sound/soc/codecs/msm8916-wcd-digital.c b/sound/soc/codecs/msm8916-w
  	int ret;
  
  	priv = devm_kzalloc(dev, sizeof(*priv), GFP_KERNEL);
-@@ -1181,12 +1298,6 @@
+@@ -1181,12 +1302,6 @@
  	if (IS_ERR(base))
  		return PTR_ERR(base);
  
@@ -223,7 +227,7 @@ diff --git a/sound/soc/codecs/msm8916-wcd-digital.c b/sound/soc/codecs/msm8916-w
  	ret = msm8916_wcd_digital_get_clks(pdev, priv);
  	if (ret < 0)
  		return ret;
-@@ -1203,16 +1314,35 @@
+@@ -1203,16 +1318,35 @@
  		goto err_clk;
  	}
  
@@ -260,7 +264,7 @@ diff --git a/sound/soc/codecs/msm8916-wcd-digital.c b/sound/soc/codecs/msm8916-w
  err_mclk:
  	clk_disable_unprepare(priv->mclk);
  err_clk:
-@@ -1222,10 +1352,8 @@
+@@ -1222,10 +1356,8 @@
  
  static void msm8916_wcd_digital_remove(struct platform_device *pdev)
  {
@@ -273,7 +277,7 @@ diff --git a/sound/soc/codecs/msm8916-wcd-digital.c b/sound/soc/codecs/msm8916-w
  }
  
  static const struct of_device_id msm8916_wcd_digital_match_table[] = {
-@@ -1239,6 +1367,7 @@
+@@ -1239,6 +1371,7 @@
  	.driver = {
  		   .name = "msm8916-wcd-digital-codec",
  		   .of_match_table = msm8916_wcd_digital_match_table,

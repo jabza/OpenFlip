@@ -246,6 +246,9 @@ modem_part() {
         sleep 2
     done
     until_ok 30 grep -q msm8916 /proc/asound/cards; judge $? sound-card "$(grep -c '\[' /proc/asound/cards) found" || why
+    # Nothing plays, so the codec and its clock in the modem have to rest, also after the restarts.
+    codec=/sys/bus/platform/devices/771c000.audio-codec/power/runtime_status
+    until_ok 15 grep -q suspended $codec; judge $? codec-rests "it is $(cat $codec)"
     sound_part
     data_part
 }
