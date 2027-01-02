@@ -1086,10 +1086,6 @@ msgstr "Ayuda"
 msgid "Helsinki"
 msgstr ""
 
-#: web/app.c
-msgid "Here"
-msgstr "Aquí"
-
 #: wifi-setup.c
 msgid "Hidden Wi-Fi isn't supported"
 msgstr "El wifi oculto no funciona"

@@ -1,7 +1,7 @@
 // Made by scripts/lang.py from lang/*.po. Don't edit.
 #include "lang-words.h"
 
-const int lang_words = 758;
+const int lang_words = 757;
 const char *const lang_keys[] = {
     " %d day",
     " %d days",
@@ -272,7 +272,6 @@ const char *const lang_keys[] = {
     "Hello",
     "Help",
     "Helsinki",
-    "Here",
     "Hidden Wi-Fi isn't supported",
     "Hobart",
     "Hold 2  8",
@@ -1032,7 +1031,6 @@ static const char *const de[] = {
     "Hallo",
     "Hilfe",
     NULL,
-    "Hier",
     "Verstecktes WLAN geht nicht",
     NULL,
     "2 8 lang",
@@ -1792,7 +1790,6 @@ static const char *const es[] = {
     "Hola",
     "Ayuda",
     NULL,
-    "Aquí",
     "El wifi oculto no funciona",
     NULL,
     "2 8 largo",
@@ -2552,7 +2549,6 @@ static const char *const fr[] = {
     "Bonjour",
     "Aide",
     NULL,
-    "Ici",
     "Wi-Fi masqué non accepté",
     NULL,
     "2 8 long",
@@ -3312,7 +3308,6 @@ static const char *const it[] = {
     "Ciao",
     "Aiuto",
     NULL,
-    "Qui",
     "Wi-Fi nascosto non va",
     NULL,
     "2 8 lungo",
@@ -4072,7 +4067,6 @@ static const char *const nl[] = {
     "Hallo",
     "Hulp",
     NULL,
-    "Hier",
     "Verborgen wifi kan niet",
     NULL,
     "2 8 lang",
@@ -4832,7 +4826,6 @@ static const char *const pl[] = {
     "Cześć",
     "Pomoc",
     NULL,
-    "Tutaj",
     "Ukryta sieć nie działa",
     NULL,
     "2 8 długo",
@@ -5592,7 +5585,6 @@ static const char *const pt[] = {
     "Olá",
     "Ajuda",
     "Helsínquia",
-    "Aqui",
     "Wi-Fi oculto não funciona",
     NULL,
     "2 8 longo",

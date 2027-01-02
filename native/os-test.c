@@ -305,10 +305,10 @@ static void web(void)
     }
     press(&s, "o5", 0);
     frame(&s, "web-entry", 0);
-    // Four keys, as a map has them
+    // Signs for the softkeys, as a map has them
     ui_begin(false, "Maps");
     ui_icon((UI_W - 36)/2, 130, UI_L, UI_ICON_MAP, UI_ACCENT);
-    ui_keys4("-", "Places", "5", "Here", "+");
+    ui_keys("-", "Places", "+");
     ui_end();
     hash(&s, "web-keys");
     press(&s, "o", 0);

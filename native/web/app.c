@@ -1081,9 +1081,9 @@ static void page_draw(void)
         return;
     }
     // Back, Select and Menu do what they do everywhere, so the page gets their
-    // row. A map needs more keys than that, and shows which.
+    // row. A map uses the softkeys for its zoom, and shows that.
     if (!field.typing) {
-        if (bar() && map) ui_keys4("-", "Places", "5", "Here", "+");
+        if (bar() && map) ui_keys("-", "Places", "+");
         else if (bar()) ui_keys("Back", "Open", "Menu");
         return;
     }
