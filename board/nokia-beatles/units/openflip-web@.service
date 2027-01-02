@@ -47,6 +47,8 @@ OOMPolicy=kill
 NotifyAccess=main
 WatchdogSec=15s
 WatchdogSignal=SIGKILL
-TasksMax=128
+# Threads count too. WebKit ends a page at once when one is refused, and the
+# host, the network and WhatsApp's page alone have about 70 before anyone signs in.
+TasksMax=512
 TimeoutStopSec=3s
 KillMode=control-group

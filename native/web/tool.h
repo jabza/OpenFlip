@@ -25,7 +25,6 @@ struct web_tool {
     bool media;                 // may play sound and video
     const char *style;          // CSS that fits its first origin to the phone, or NULL
     bool escape;                // Back closes what is open inside the page
-    bool private;               // forget the page as soon as the owner leaves it
     bool compatible;            // needs the identity that WebKit itself has for this site
     bool location;              // may know where the phone is
     bool slow;                  // takes a minute to start, so the screen waits longer

@@ -1,12 +1,52 @@
 // Exercise the production transport and manifest without starting a browser.
+#define _GNU_SOURCE
 #define OPENFLIP_TOOL_HOST_TEST
+#include <sys/socket.h>
+// The kernel refuses a packet while its memory is full.
+static int accepts, refusals, refusal;      // some packets leave before that
+static ssize_t try_send(int fd, const struct msghdr *packet, int flags);
+#define sendmsg try_send
 #include "../../native/web/tool-host.c"
+#undef sendmsg
+static size_t largest;      // packet so far
+static ssize_t try_send(int fd, const struct msghdr *packet, int flags)
+{
+    if (accepts) --accepts;
+    else if (refusals && refusals--) { errno = refusal; return -1; }
+    ssize_t n = sendmsg(fd, packet, flags);
+    if (n > (ssize_t)largest) largest = (size_t)n;
+    return n;
+}
+#include "../../native/web/client.h"
 #include <assert.h>
 #include <stdio.h>
 
 static void packet(int fd, const void *bytes, size_t n)
 {
     assert(send(fd, bytes, n, MSG_DONTWAIT | MSG_NOSIGNAL) == (ssize_t)n);
+}
+
+// What the shell sees next: the rows of a whole picture in `seen`, 0 for a text in
+// `read_text`, or -1 if there is nothing.
+static uint16_t seen[WEB_PIXELS];
+static char read_text[WEB_TEXT_MAX];
+static size_t text_size;
+static int look(int peer)
+{
+    for (;;) {
+        int rows = 0;
+        switch (web_receive(peer, seen, &rows, read_text, &text_size)) {
+        case WEB_PICTURE: return rows;
+        case WEB_TEXT: return 0;
+        case WEB_WAIT: if (recv(peer, NULL, 0, MSG_PEEK | MSG_DONTWAIT) < 0) return -1; break;
+        default: assert(!"the shell would leave");
+        }
+    }
+}
+
+static bool heard(int peer, const char *text)
+{
+    return !look(peer) && text_size == strlen(text) && !memcmp(read_text, text, text_size);
 }
 
 static void policies(void)
@@ -44,9 +84,6 @@ static void policies(void)
     assert(profile && allowed("https://m.uber.com/go/home") && allowed("https://auth.uber.com/"));
     assert(!allowed("http://m.uber.com/") && !allowed("https://auth.uber.com.example.org/"));
     assert(!allowed("https://m.uber.com@other.example/") && !allowed("https://web.whatsapp.com/"));
-    // The bank's own addresses only, whatever its pages link to.
-    profile = lookup((const uint8_t *)"natwest", 7);
-    assert(profile && profile->private && !profile->media && !allowed("https://www.google.com/"));
     profile = lookup((const uint8_t *)"wikipedia", 9);
     assert(profile && allowed("https://en.wikipedia.org/wiki/Linux") && !allowed("https://web.whatsapp.com/"));
     // The saved copy in a test image has no address of its own.
@@ -159,7 +196,7 @@ static void protocol(void)
         publish(fd, WEB_HEIGHT);
         if (!output_watch) ++queued;
     }
-    assert(!stopped && output_watch && queued);
+    assert(!stopped && output_watch && queued && frame_rows);
     guint watch = output_watch;
     for (unsigned i = 0; i < 100; i++) {
         memset(frame, i, sizeof(frame));
@@ -172,26 +209,69 @@ static void protocol(void)
     say(fd, g_strdup("p90"));
     say(fd, g_strdup("qaReally"));
     assert(output_watch == watch && g_queue_get_length(&texts) == 3);
-    static uint8_t got[FRAME_SIZE];
     for (unsigned i = 0; i < queued; i++) {
-        assert(receive(peer, got, sizeof(got)) == FRAME_SIZE);
-        for (size_t j = 0; j < sizeof(got); j++) assert(got[j] == 0x12);
+        assert(look(peer) == WEB_HEIGHT);
+        for (size_t j = 0; j < WEB_PIXELS; j++) assert(seen[j] == 0x1212);
     }
+    // The start of the next one may be there already. It never gets to a screen.
+    assert(look(peer) == -1);
     assert(g_main_context_iteration(NULL, FALSE));
     assert(!output_watch && !stopped && g_queue_is_empty(&texts) && !frame_rows);
-    const char *const said[] = { "p90", "qcSure?", "qaReally" };
-    for (size_t i = 0; i < G_N_ELEMENTS(said); ++i)
-        assert(receive(peer, got, sizeof got) == (ssize_t)strlen(said[i]) && !memcmp(got, said[i], strlen(said[i])));
-    const ssize_t page = WEB_PAGE_H * WEB_WIDTH * (ssize_t)sizeof *frame;
-    assert(receive(peer, got, sizeof(got)) == page && !memcmp(got, frame, (size_t)page));
-    assert(receive(peer, got, sizeof(got)) == -1 && errno == EAGAIN);
+    assert(heard(peer, "p90") && heard(peer, "qcSure?") && heard(peer, "qaReally"));
+    const size_t page = WEB_PAGE_H * WEB_WIDTH * sizeof *frame;
+    assert(look(peer) == WEB_PAGE_H && !memcmp(seen, frame, page) && look(peer) == -1);
+    // The kernel wants memory for a packet in one piece. 16 KiB of it and the rest
+    // in pages is the most that it always finds.
+    assert(largest <= 16000 + 16 * 4096);
+
+    // Full memory delays a picture and a text, and ends nothing.
+    const int full[] = { ENOBUFS, ENOMEM };
+    for (size_t i = 0; i < G_N_ELEMENTS(full); ++i) {
+        refusal = full[i];
+        refusals = 3;
+        say(fd, g_strdup("p50"));
+        frame[0] = (uint16_t)(0x3300 + i);
+        publish(fd, WEB_PAGE_H);
+        assert(!stopped && output_watch && look(peer) == -1);
+        while (output_watch) g_main_context_iteration(NULL, TRUE);
+        assert(!stopped && !refusals && heard(peer, "p50"));
+        assert(look(peer) == WEB_PAGE_H && !memcmp(seen, frame, page) && look(peer) == -1);
+    }
+    // So does a shell that has no room for the picture left when memory comes back.
+    for (queued = 0; !output_watch && queued < 16; queued += !output_watch) publish(fd, WEB_HEIGHT);
+    refusals = 1;
+    for (unsigned i = 0; i < queued; i++) assert(look(peer) == WEB_HEIGHT);
+    assert(look(peer) == -1);
+    while (output_watch) g_main_context_iteration(NULL, TRUE);
+    assert(!stopped && !refusals && look(peer) == WEB_HEIGHT);
+
+    // A newer picture takes the place of one that has half left, from the top.
+    accepts = refusals = 1;
+    publish(fd, WEB_HEIGHT);
+    assert(frame_top == WEB_PART_ROWS && look(peer) == -1);
+    memset(frame, 0x21, sizeof frame);
+    publish(fd, WEB_HEIGHT);
+    while (output_watch) g_main_context_iteration(NULL, TRUE);
+    assert(look(peer) == WEB_HEIGHT && !memcmp(seen, frame, sizeof seen) && look(peer) == -1);
+
+    // The shell takes no part that isn't whole rows or lies outside of the page.
+    struct { struct web_part part; uint16_t row[WEB_WIDTH]; } bad_part[] = {
+        { { .top = WEB_HEIGHT }, { 0 } }, { { .last = 1, .top = 65535 }, { 0 } },
+        { { .last = 1, .top = 299 }, { 0 } }, { { .top = 0 }, { 0 } }
+    };
+    for (size_t i = 0; i < G_N_ELEMENTS(bad_part); ++i) {
+        int rows;
+        packet(fd, &bad_part[i], sizeof bad_part[i] - (i == 3));
+        assert(web_receive(peer, seen, &rows, read_text, &text_size) == WEB_ERROR && errno == EPROTO);
+        assert(recv(peer, read_text, sizeof read_text, 0) > 0);
+    }
 
     // A long text ends at a whole character.
     GString *rows = g_string_new("qa");
     while (rows->len <= WEB_TEXT_MAX) g_string_append(rows, "\u00e9");
     say(fd, g_string_free(rows, FALSE));
-    ssize_t n = receive(peer, got, sizeof got);
-    assert(n > WEB_TEXT_MAX - 2 && n <= WEB_TEXT_MAX && g_utf8_validate((char *)got, n, NULL));
+    assert(!look(peer) && text_size > WEB_TEXT_MAX - 2 && text_size <= WEB_TEXT_MAX &&
+           g_utf8_validate(read_text, (gssize)text_size, NULL));
 
     close(peer);
     assert(!receive(fd, &key, 1));

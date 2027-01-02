@@ -144,33 +144,5 @@
       },
       { "shape": "row", "icon": "clock", "label": "Train times", "url": "https://www.thetrainline.com/train-times" }
     ]
-  },
-  {
-    "id": "natwest",
-    "name": "NatWest",
-    "symbol": "bank",
-    "url": "https://www.onlinebanking.natwest.com/",
-    "origins": ["https://www.onlinebanking.natwest.com", "https://www.natwest.com"],
-    "zoom": 75,
-    "private": true,
-    "actions": [
-      {
-        "shape": "tile", "icon": "bank", "label": "Accounts",
-        "url": "https://www.onlinebanking.natwest.com/account-summary"
-      },
-      {
-        "shape": "tile", "icon": "send", "label": "Pay",
-        "url": "https://www.onlinebanking.natwest.com/payments-and-transfers/main"
-      },
-      {
-        "shape": "row", "icon": "list", "label": "Statements",
-        "url": "https://www.onlinebanking.natwest.com/statements-and-transactions"
-      },
-      { "shape": "row", "icon": "card", "label": "Cards", "url": "https://www.onlinebanking.natwest.com/cards" },
-      {
-        "shape": "row", "icon": "messages", "label": "Mailbox",
-        "url": "https://www.onlinebanking.natwest.com/mailbox"
-      }
-    ]
   }
 ]

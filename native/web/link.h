@@ -17,8 +17,11 @@
 //
 // * and # only reach a page that has something to zoom, such as a map.
 //
-// Host to shell. A packet with the exact size of a page is its picture, as
-// RGB565. All others are text:
+// Host to shell. A picture of the page comes in parts from top to bottom, each a
+// struct web_part with its rows after it, as RGB565. The last one completes it. If
+// a newer picture is ready sooner, that starts again at the top. One packet with
+// the whole page would need 128 KiB of memory in one piece, and a full phone has
+// none. All other packets are text:
 //   r              ready for an address
 //   p N            loaded percent, 100 when it is done
 //   u BF\nURL\nTITLE   the page. B and F are 1 if it can go back or forward
@@ -40,7 +43,11 @@
 #pragma once
 #include <stdbool.h>
 #include <stddef.h>
+#include <stdint.h>
 
+// No text starts with a zero.
+struct web_part { uint8_t zero, last; uint16_t top; };
+enum { WEB_PART_ROWS = 160 };
 enum { WEB_TEXT_MAX = 16384, WEB_URL_MAX = 2048, WEB_PAGE_H = 292, WEB_SHORT_H = 260 };
 #define WEB_PAGE_SIZE "240x292"            // below the title, down to the end of the screen
 #define WEB_SHORT_SIZE "240x260"           // or down to the softkeys, for a tool with a bar
