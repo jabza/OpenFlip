@@ -19,6 +19,7 @@ import sys
 ROOT = Path(__file__).resolve().parent.parent
 NATIVE, LANG = ROOT / "native", ROOT / "lang"
 TARGET = NATIVE / "lang-words.c"
+NAMES = "web/tools.json, a name"
 CALL = re.compile(r"\b(T|N_|ui_keys4?|ui_empty|ui_confirm|ui_note|say)\(")
 CITY = re.compile(r'^    { ("[^"]+"), \d+,', re.M)
 TEXT = re.compile(r'"((?:[^"\\]|\\.)*)"')
@@ -72,7 +73,8 @@ def words():
                 if re.search(r"[^\W\d_]", FORMAT.sub("", text)):
                     found.setdefault(text, set()).add(name)
     for tool in json.loads((NATIVE / "web/tools.json").read_text(encoding="utf-8")):
-        for row in [{"label": tool["name"]}, *tool["actions"]]:
+        found.setdefault(tool["name"], set()).add(NAMES)
+        for row in tool["actions"]:
             for key in {"label", "prompt"} & row.keys():
                 found.setdefault(row[key], set()).add("web/tools.json")
     return found
@@ -104,8 +106,8 @@ def write_po(head, entries, found):
 def problems(code, entries, found):
     for key in sorted(found):
         text, new = key.partition("|")[0], entries.get(key, "")
-        if not new and found[key] == {"zones.h"}:
-            continue  # Most cities are called the same
+        if not new and found[key] <= {"zones.h", NAMES}:
+            continue  # Most cities and all services are called the same
         if not new:
             yield f"{code}: no translation of {quoted(key)}"
         elif FORMAT.findall(text) != FORMAT.findall(new):

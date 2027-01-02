@@ -265,7 +265,7 @@ static void web(void)
     // Four keys, as a map has them
     ui_begin(false, "Maps");
     ui_icon((UI_W - 36)/2, 130, UI_L, UI_ICON_MAP, UI_ACCENT);
-    ui_keys4("\u2013", "Menu", "5", "Here", "+");
+    ui_keys4("-", "Menu", "5", "Here", "+");
     ui_end();
     hash(&s, "web-keys");
     press(&s, "o", 0);
@@ -710,6 +710,24 @@ static void networks(void)
     now = wait_ms(&s, now + 12000, 2000);
     CHECK(!radio_on(DEVICE_FLIGHT) && !strcmp(wifi_tag(), "Home"));
     press(&s, "e", now);
+    CHECK(ui_status.wifi > 0);
+
+    // Before the device service answers, the battery is unknown, not empty.
+    struct device_state known = fake_device;
+    fake_device = DEVICE_STATE_UNKNOWN;
+    now = wait_ms(&s, now, 100);
+    CHECK(frame(&s, "status-unknown", now) && ui_status.battery < 0 && ui_status.wifi < 0 && !ui_status.flight);
+    phone_radio(false);
+    now = wait_ms(&s, now, 100);
+    os_draw(&s, now);
+    CHECK(ui_status.flight);
+    // The service knows better. Joined Wi-Fi shows whatever the modem does.
+    fake_device = known;
+    now = wait_ms(&s, now, 100);
+    os_draw(&s, now);
+    CHECK(!ui_status.flight && ui_status.wifi > 0);
+    phone_radio(true);
+    now = wait_ms(&s, now, 100);
 
     // The phone says when it turns off by itself, and what it's doing.
     fake_device.battery_empty = 1;

@@ -45,6 +45,7 @@ void ui_note(const char *text);      // A short remark over the end of the page
 // key always acts on the selection. NULL leaves a place empty.
 void ui_keys(const char *left, const char *centre, const char *right);
 // For a tool that needs a fourth. That one is on another key, which is shown before it.
+// "+" and "-" are drawn as signs.
 void ui_keys4(const char *left, const char *centre, const char *key, const char *extra, const char *right);
 
 // One line, cut with an ellipsis. Returns the y below it.

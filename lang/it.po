@@ -81,7 +81,7 @@ msgstr "%s prima"
 
 #: web/app.c
 msgid "%s isn't part of %s."
-msgstr ""
+msgstr "%s non fa parte di %s."
 
 #: tools/timer.c
 msgid "%s timer"
@@ -89,7 +89,7 @@ msgstr "Timer di %s"
 
 #: web/app.c
 msgid "%s wants to know where this phone is."
-msgstr ""
+msgstr "%s vuole sapere dove si trova questo telefono."
 
 #: tools/timer.c
 msgid "+1 min"
@@ -97,7 +97,7 @@ msgstr "+1 min"
 
 #: tools/timer.c
 msgid "-1 min"
-msgstr ""
+msgstr "-1 min"
 
 #: settings-ui.c tools/calculator.c tools/stopwatch.c
 msgctxt "decimal point"
@@ -178,7 +178,7 @@ msgstr "Un PIN protegge i tuoi messaggi e contatti."
 
 #: web/tools.json
 msgid "A town, street, postcode or name."
-msgstr ""
+msgstr "Una città, via, CAP o nome."
 
 #: ui.c
 msgctxt "own letters"
@@ -191,7 +191,7 @@ msgstr "Informazioni"
 
 #: web/tools.json
 msgid "Accounts"
-msgstr ""
+msgstr "Conti"
 
 #: zones.h
 msgid "Accra"
@@ -304,7 +304,7 @@ msgstr "Arcade"
 
 #: web/app.c
 msgid "Arrows"
-msgstr ""
+msgstr "Frecce"
 
 #: tools/calendar.c
 msgid "At %s"
@@ -416,15 +416,15 @@ msgstr "Bogotá"
 
 #: web/tools.json
 msgid "Book"
-msgstr ""
+msgstr "Prenota"
 
 #: web/app.c
 msgid "Bookmark page"
-msgstr ""
+msgstr "Salva pagina"
 
 #: web/app.c
 msgid "Bookmarks"
-msgstr ""
+msgstr "Preferiti"
 
 #: settings-ui.c tools/hue.c
 msgid "Brightness"
@@ -440,7 +440,7 @@ msgstr "Browser"
 
 #: web/app.c
 msgid "Browser didn't start"
-msgstr ""
+msgstr "Il browser non parte"
 
 #: zones.h
 msgid "Brussels"
@@ -510,7 +510,7 @@ msgstr "Niente chiamate, messaggi e sveglie finché non lo riaccendi."
 msgid "Camera"
 msgstr "Fotocamera"
 
-#: os.c
+#: os.c wifi-setup.c
 msgid "Camera unavailable"
 msgstr "Fotocamera non disponibile"
 
@@ -520,11 +520,19 @@ msgstr "Non si divide per 0"
 
 #: web/app.c
 msgid "Can't reach the site"
-msgstr ""
+msgstr "Sito non raggiungibile"
+
+#: wifi-setup.c
+msgid "Can't read the network name"
+msgstr "Nome di rete illeggibile"
+
+#: wifi-setup.c
+msgid "Can't read the password"
+msgstr "Password illeggibile"
 
 #: web/app.c
 msgid "Can't show this"
-msgstr ""
+msgstr "Non si può mostrare"
 
 #: zones.h
 msgid "Canary Islands"
@@ -548,7 +556,7 @@ msgstr ""
 
 #: web/tools.json
 msgid "Cards"
-msgstr ""
+msgstr "Carte"
 
 #: zones.h
 msgid "Casablanca"
@@ -556,7 +564,7 @@ msgstr ""
 
 #: web/app.c
 msgid "Centre"
-msgstr ""
+msgstr "Centro"
 
 #: guide.c settings-ui.c tools/alarms.c tools/calendar.c
 msgid "Change"
@@ -568,7 +576,7 @@ msgstr "Cambia PIN"
 
 #: web/app.c
 msgid "Changes that you made may be lost."
-msgstr ""
+msgstr "Le tue modifiche potrebbero andare perse."
 
 #: update/label.c
 msgid "Charge the phone"
@@ -580,7 +588,7 @@ msgstr "Caricat."
 
 #: web/tools.json
 msgid "Chats"
-msgstr ""
+msgstr "Chat"
 
 #: settings-ui.c
 msgid "Check"
@@ -592,15 +600,15 @@ msgstr "Controlla che abbia corrente e sia vicina. Se è stata resettata, diment
 
 #: web/app.c
 msgid "Check the address and the connection."
-msgstr ""
+msgstr "Controlla l'indirizzo e la connessione."
 
 #: web/app.c
 msgid "Check the clock"
-msgstr ""
+msgstr "Controlla l'ora"
 
 #: web/app.c
 msgid "Check Wi-Fi or mobile data."
-msgstr ""
+msgstr "Controlla il Wi-Fi o i dati mobili."
 
 #: sim.c update/label.c
 msgid "Checking"
@@ -640,11 +648,11 @@ msgstr "Cancellare tutte le chiamate?"
 
 #: web/app.c
 msgid "Clear browsing data"
-msgstr ""
+msgstr "Cancella i dati"
 
 #: web/app.c
 msgid "Clear browsing data?"
-msgstr ""
+msgstr "Cancellare i dati?"
 
 #: home.c
 msgid "Clock not set"
@@ -656,7 +664,7 @@ msgstr "Ora impostata"
 
 #: web/app.c
 msgid "Close"
-msgstr ""
+msgstr "Chiudi"
 
 #: calls.c
 msgid "Codes that end in # don't work yet."
@@ -700,7 +708,7 @@ msgstr "Contatti, messaggi, note, accessi e impostazioni vengono eliminati. Non 
 
 #: web/app.c
 msgid "Continue"
-msgstr ""
+msgstr "Continua"
 
 #: tools/hue.c
 msgid "Cool"
@@ -832,7 +840,7 @@ msgstr "Bozza: "
 
 #: web/tools.json
 msgid "Drive"
-msgstr ""
+msgstr "In auto"
 
 #: tones.c
 msgid "Drop"
@@ -880,7 +888,7 @@ msgstr "Terminata"
 
 #: web/app.c
 msgid "Enter"
-msgstr ""
+msgstr "Invio"
 
 #: tools/contacts.c
 msgid "Enter a name"
@@ -960,7 +968,7 @@ msgstr "Figi"
 
 #: web/tools.json
 msgid "Find a place"
-msgstr ""
+msgstr "Cerca un luogo"
 
 #: update/label.c
 msgid "Finishing update"
@@ -980,15 +988,15 @@ msgstr "La modalità aereo è attiva. Disattivala in Impostazioni."
 
 #: web/tools.json
 msgid "Following"
-msgstr ""
+msgstr "Iscrizioni"
 
 #: web/tools.json
 msgid "Food"
-msgstr ""
+msgstr "Cibo"
 
 #: web/tools.json
 msgid "Food orders"
-msgstr ""
+msgstr "Ordini di cibo"
 
 #: guide.c
 msgid "For the browser and updates. Calls and texts work without it."
@@ -1020,7 +1028,7 @@ msgstr "Dimenticare questa VPN?"
 
 #: web/app.c
 msgid "Forward"
-msgstr ""
+msgstr "Avanti"
 
 #: tools/hue.c
 msgid "Free a light"
@@ -1037,15 +1045,15 @@ msgstr "Venerdì"
 #: web/app.c
 msgctxt "place"
 msgid "From"
-msgstr ""
+msgstr "Da"
 
 #: web/app.c
 msgid "Front screen"
-msgstr ""
+msgstr "Schermata iniziale"
 
 #: web/app.c
 msgid "Full screen"
-msgstr ""
+msgstr "Schermo intero"
 
 #: update/label.c
 msgid "Get %.18s"
@@ -1065,7 +1073,7 @@ msgstr "Vetro"
 
 #: web/app.c
 msgid "Go"
-msgstr ""
+msgstr "Vai"
 
 #: tools/hue.c
 msgid "Green"
@@ -1095,13 +1103,21 @@ msgstr "Aiuto"
 msgid "Helsinki"
 msgstr ""
 
+#: web/app.c
+msgid "Here"
+msgstr "Qui"
+
+#: wifi-setup.c
+msgid "Hidden Wi-Fi isn't supported"
+msgstr "Wi-Fi nascosto non va"
+
 #: os.c
 msgid "HIGH VOLTAGE"
 msgstr "SOVRATENSIONE"
 
 #: web/tools.json
 msgid "History"
-msgstr ""
+msgstr "Cronologia"
 
 #: zones.h
 msgid "Hobart"
@@ -1113,11 +1129,11 @@ msgstr "Tieni premuto 0 per +"
 
 #: ui.c
 msgid "Hold 0-9"
-msgstr ""
+msgstr "Tieni 0-9"
 
 #: web/app.c
 msgid "Hold 2  8"
-msgstr ""
+msgstr "2 8 lungo"
 
 #: ui.c
 msgid "Hold a key for its number"
@@ -1141,7 +1157,7 @@ msgstr "Tieni premuto Volume su per usarla ovunque, anche a telefono chiuso."
 
 #: web/tools.json
 msgid "Home"
-msgstr ""
+msgstr "Home"
 
 #: settings-ui.c
 msgid "Home network"
@@ -1183,10 +1199,6 @@ msgstr "Installo %d%%"
 msgid "Istanbul"
 msgstr ""
 
-#: web/app.c
-msgid "It closed unexpectedly."
-msgstr ""
-
 #: bluetooth.c
 msgid "It didn't answer. Is it on and close by?"
 msgstr "Nessuna risposta. È acceso e vicino?"
@@ -1198,6 +1210,10 @@ msgstr "Non funziona ancora su questo telefono."
 #: tools/hue.c
 msgid "It may belong to another phone. Help says how to free it."
 msgstr "Forse è di un altro telefono. Aiuto spiega come liberarla."
+
+#: web/app.c
+msgid "It may need more memory than is free."
+msgstr "Forse le serve più memoria di quella libera."
 
 #: tools/alarms.c
 msgid "It rings once the clock is set"
@@ -1317,11 +1333,11 @@ msgstr "Ultimo tentativo, poi la SIM è persa."
 
 #: web/app.c
 msgid "Leave"
-msgstr ""
+msgstr "Esci"
 
 #: web/app.c
 msgid "Leave this page?"
-msgstr ""
+msgstr "Uscire dalla pagina?"
 
 #: bluetooth.c
 msgid "Leaving"
@@ -1337,7 +1353,7 @@ msgstr "Regola: sinistra, destra"
 
 #: web/tools.json
 msgid "Library"
-msgstr ""
+msgstr "Raccolta"
 
 #: tools/hue.c
 msgid "Lights"
@@ -1349,7 +1365,7 @@ msgstr ""
 
 #: web/tools.json
 msgid "Link this phone"
-msgstr ""
+msgstr "Collega telefono"
 
 #: zones.h
 msgid "Lisbon"
@@ -1385,7 +1401,7 @@ msgstr ""
 
 #: web/tools.json
 msgid "Mailbox"
-msgstr ""
+msgstr "Posta"
 
 #: zones.h
 msgid "Manila"
@@ -1393,11 +1409,11 @@ msgstr ""
 
 #: web/tools.json
 msgid "Map"
-msgstr ""
+msgstr "Mappa"
 
-#: web/tools.json
+#: web/tools.json, a name
 msgid "Maps"
-msgstr ""
+msgstr "Mappe"
 
 #: when.c
 msgid "Mar"
@@ -1422,6 +1438,10 @@ msgstr "Vol. media"
 #: zones.h
 msgid "Melbourne"
 msgstr ""
+
+#: web/app.c
+msgid "Menu"
+msgstr "Menu"
 
 #: tools/contacts.c tools/dialler.c tools/recents.c
 msgid "Message"
@@ -1493,7 +1513,7 @@ msgstr "Mosca"
 
 #: web/app.c
 msgid "Move to links"
-msgstr ""
+msgstr "Vai ai link"
 
 #: tools/calendar.c
 msgctxt "from Monday"
@@ -1514,7 +1534,7 @@ msgstr "Muto"
 
 #: web/tools.json
 msgid "My tickets"
-msgstr ""
+msgstr "Biglietti"
 
 #: zones.h
 msgid "Nairobi"
@@ -1528,13 +1548,13 @@ msgstr "Nome"
 msgid "Names outside"
 msgstr "Nomi fuori"
 
-#: web/tools.json
+#: web/tools.json, a name
 msgid "NatWest"
 msgstr ""
 
 #: web/tools.json
 msgid "Nearby"
-msgstr ""
+msgstr "Nelle vicinanze"
 
 #: settings-ui.c
 msgid "Network"
@@ -1562,7 +1582,7 @@ msgstr "Nuova sveglia"
 
 #: web/tools.json
 msgid "New chat"
-msgstr ""
+msgstr "Nuova chat"
 
 #: tools/contacts.c
 msgid "New contact"
@@ -1611,7 +1631,7 @@ msgstr "Avanti"
 
 #: web/app.c
 msgid "No"
-msgstr ""
+msgstr "No"
 
 #: networks.c
 msgid "No address"
@@ -1759,7 +1779,7 @@ msgstr "Non salvato. Riprova."
 
 #: web/app.c
 msgid "Not secure"
-msgstr ""
+msgstr "Non sicuro"
 
 #: tools/messages-thread.c
 msgid "Not sent"
@@ -1828,7 +1848,7 @@ msgstr "In attesa"
 
 #: web/tools.json
 msgid "On your other phone open WhatsApp, Linked devices, Link a device. Then scan the code that appears here."
-msgstr ""
+msgstr "Sull'altro telefono apri WhatsApp, Dispositivi collegati, Collega un dispositivo. Poi scansiona il codice che appare qui."
 
 #: tools/alarms.c
 msgid "Once"
@@ -1861,15 +1881,19 @@ msgstr "Apri"
 
 #: web/app.c
 msgid "Open in Browser?"
-msgstr ""
+msgstr "Aprire nel browser?"
 
 #: web/app.c
 msgid "Open or write"
-msgstr ""
+msgstr "Apri o scrivi"
+
+#: wifi-setup.c
+msgid "OpenFlip needs WPA2 Wi-Fi"
+msgstr "OpenFlip richiede WPA2"
 
 #: web/app.c
 msgid "Opening %s"
-msgstr ""
+msgstr "Apertura di %s"
 
 #: os.c
 msgid "Opening camera"
@@ -1906,7 +1930,7 @@ msgstr "Altra chiamata"
 
 #: web/tools.json
 msgid "Other languages"
-msgstr ""
+msgstr "Altre lingue"
 
 #: networks.c
 msgid "Other network"
@@ -1914,7 +1938,7 @@ msgstr "Altra rete"
 
 #: web/app.c
 msgid "Out of memory"
-msgstr ""
+msgstr "Memoria esaurita"
 
 #: tools/hue.c
 msgid "Out of reach"
@@ -1930,15 +1954,15 @@ msgstr "Orologio fuori"
 
 #: web/app.c
 msgid "Page busy. Back ends it."
-msgstr ""
+msgstr "Pagina occupata. Indietro chiude."
 
 #: web/app.c
 msgid "Page size"
-msgstr ""
+msgstr "Zoom"
 
 #: web/app.c
 msgid "Pages you bookmark appear here."
-msgstr ""
+msgstr "Qui appaiono i tuoi preferiti."
 
 #: bluetooth.c
 msgid "Pair"
@@ -1970,7 +1994,7 @@ msgstr "In pausa"
 
 #: web/tools.json
 msgid "Pay"
-msgstr ""
+msgstr "Paga"
 
 #: tools/calculator.c
 msgid "percent"
@@ -2042,7 +2066,7 @@ msgstr "Premi un tasto, poi chiudi e riapri. Guarda la barra in alto."
 
 #: web/app.c
 msgid "Previous page"
-msgstr ""
+msgstr "Pagina prima"
 
 #: calls.c notices.c tools/messages.c tools/recents.c
 msgid "Private number"
@@ -2058,7 +2082,7 @@ msgstr "Viola"
 
 #: web/tools.json
 msgid "Random"
-msgstr ""
+msgstr "A caso"
 
 #: guide.c
 msgid "Ready"
@@ -2083,7 +2107,7 @@ msgstr "Rifiutata"
 
 #: web/app.c
 msgid "Reload"
-msgstr ""
+msgstr "Ricarica"
 
 #: tools/calendar.c
 msgid "Reminder"
@@ -2091,7 +2115,7 @@ msgstr "Promemoria"
 
 #: web/app.c
 msgid "Remove bookmark"
-msgstr ""
+msgstr "Togli preferito"
 
 #: settings-ui.c
 msgid "Remove PIN"
@@ -2236,7 +2260,7 @@ msgstr "Salva"
 
 #: os.c
 msgid "Scan again"
-msgstr "Ancora"
+msgstr "Di nuovo"
 
 #: tools.c
 msgid "Scan code"
@@ -2252,19 +2276,19 @@ msgstr "Spegni schermo"
 
 #: web/app.c
 msgid "Scroll, move a map"
-msgstr ""
+msgstr "Scorri, mappa"
 
 #: web/tools.json
 msgid "Search articles"
-msgstr ""
+msgstr "Cerca voci"
 
 #: web/app.c
 msgid "Search or address"
-msgstr ""
+msgstr "Cerca o indirizzo"
 
 #: web/tools.json
 msgid "Search videos"
-msgstr ""
+msgstr "Cerca video"
 
 #: networks.c settings-ui.c
 msgid "Searching"
@@ -2272,7 +2296,7 @@ msgstr "Ricerca"
 
 #: web/app.c
 msgid "Select"
-msgstr ""
+msgstr "Scegli"
 
 #: tools/messages.c
 msgid "Send"
@@ -2324,11 +2348,11 @@ msgstr ""
 
 #: web/app.c
 msgid "Share"
-msgstr ""
+msgstr "Condividi"
 
 #: web/app.c
 msgid "Share your location?"
-msgstr ""
+msgstr "Condividere la posizione?"
 
 #: tones.c
 msgid "Short-short-long"
@@ -2344,11 +2368,11 @@ msgstr "Mostra codice"
 
 #: web/app.c
 msgid "Sign out and clear"
-msgstr ""
+msgstr "Esci e cancella"
 
 #: web/app.c
 msgid "Sign out and clear?"
-msgstr ""
+msgstr "Uscire e cancellare?"
 
 #: tones.c
 msgid "Signal"
@@ -2384,11 +2408,11 @@ msgstr ""
 
 #: web/app.c
 msgid "Site not found"
-msgstr ""
+msgstr "Sito non trovato"
 
 #: web/app.c
 msgid "Sites forget you on this phone. Your bookmarks stay."
-msgstr ""
+msgstr "I siti ti dimenticano su questo telefono. I preferiti restano."
 
 #: guide.c sim.c
 msgid "Skip"
@@ -2400,7 +2424,7 @@ msgstr "Celeste"
 
 #: web/app.c
 msgid "Smaller, larger"
-msgstr ""
+msgstr "Riduci, ingrandisci"
 
 #: tools/alarms.c
 msgid "Snooze"
@@ -2440,7 +2464,7 @@ msgstr "Inizia"
 
 #: web/app.c
 msgid "Start with the country code"
-msgstr ""
+msgstr "Inizia con il prefisso del paese"
 
 #: bluetooth.c networks.c settings-ui.c
 msgid "Starting"
@@ -2452,7 +2476,7 @@ msgstr "Inizio"
 
 #: web/tools.json
 msgid "Statements"
-msgstr ""
+msgstr "Estratti conto"
 
 #: tools/hue.c
 msgid "Still looking"
@@ -2460,7 +2484,7 @@ msgstr "Ancora in ricerca"
 
 #: web/app.c
 msgid "Still waiting"
-msgstr ""
+msgstr "Ancora in attesa"
 
 #: zones.h
 msgid "Stockholm"
@@ -2472,7 +2496,7 @@ msgstr "Ferma"
 
 #: web/app.c
 msgid "Stop loading"
-msgstr ""
+msgstr "Ferma"
 
 #: tools/stopwatch.c
 msgid "Stopwatch"
@@ -2588,7 +2612,7 @@ msgstr "La rete rifiuta questa SIM. Chiedi al tuo operatore."
 
 #: web/app.c
 msgid "The page stopped"
-msgstr ""
+msgstr "La pagina si è chiusa"
 
 #: vpn.c
 msgid "The phone can't read this file"
@@ -2600,7 +2624,7 @@ msgstr "Il telefono non può usare questo file"
 
 #: web/app.c
 msgid "The phone has nothing that opens this kind of file."
-msgstr ""
+msgstr "Il telefono non può aprire questo tipo di file."
 
 #: tools/hue.c
 msgid "The phone reaches the lights with it."
@@ -2620,7 +2644,7 @@ msgstr "Impossibile salvare il PIN"
 
 #: web/app.c
 msgid "The same sideways"
-msgstr ""
+msgstr "Di lato"
 
 #: tools/messages.c
 msgid "The SIM card is locked."
@@ -2636,15 +2660,15 @@ msgstr "La SIM è bloccata. Funzionano solo le chiamate di emergenza."
 
 #: web/app.c
 msgid "The site couldn't prove who it is, so nothing was sent."
-msgstr ""
+msgstr "Il sito non ha potuto provare la sua identità. Nulla è stato inviato."
 
 #: web/app.c
 msgid "The site is slow, or the connection dropped."
-msgstr ""
+msgstr "Il sito è lento o la connessione è caduta."
 
 #: web/app.c
 msgid "The site's certificate has other dates than this phone."
-msgstr ""
+msgstr "Il certificato del sito ha date diverse da questo telefono."
 
 #: settings-ui.c
 msgid "Theme"
@@ -2682,13 +2706,17 @@ msgstr "Non si può annullare. Contatti e messaggi restano."
 msgid "This can't be undone. Messages and calls stay."
 msgstr "Non si può annullare. Messaggi e chiamate restano."
 
+#: wifi-setup.c
+msgid "This isn't a Wi-Fi code"
+msgstr "Non è un codice Wi-Fi"
+
 #: tools/dialler.c
 msgid "This isn't an emergency number."
 msgstr "Non è un numero di emergenza."
 
 #: web/app.c
 msgid "This page needs more than the phone has."
-msgstr ""
+msgstr "Questa pagina richiede più di quanto il telefono abbia."
 
 #: tools/hue.c
 msgid "This phone and the light no longer know each other."
@@ -2752,7 +2780,7 @@ msgstr "Strumenti"
 
 #: web/app.c
 msgid "Top, end"
-msgstr ""
+msgstr "Inizio, fine"
 
 #: tools/torch.c
 msgid "Torch"
@@ -2764,15 +2792,15 @@ msgstr ""
 
 #: web/tools.json
 msgid "Train times"
-msgstr ""
+msgstr "Orari"
 
-#: web/tools.json
+#: web/tools.json, a name
 msgid "Trainline"
 msgstr ""
 
 #: web/tools.json
 msgid "Trip"
-msgstr ""
+msgstr "Corsa"
 
 #: tools/hue.c tools/messages.c web/app.c
 msgid "Try again"
@@ -2788,7 +2816,7 @@ msgstr "Riprova tra %d s"
 
 #: web/app.c
 msgid "Try again in a moment."
-msgstr ""
+msgstr "Riprova tra un momento."
 
 #: when.c
 msgid "Tue"
@@ -2856,13 +2884,13 @@ msgstr "Digitala, come 0930"
 
 #: web/tools.json
 msgid "Type the country code and then the number, such as 44 7700 900123."
-msgstr ""
+msgstr "Scrivi il prefisso del paese e poi il numero, per esempio 44 7700 900123."
 
 #: networks.c
 msgid "Type the network's name"
 msgstr "Digita il nome della rete"
 
-#: web/tools.json
+#: web/tools.json, a name
 msgid "Uber"
 msgstr ""
 
@@ -2877,6 +2905,10 @@ msgstr "Attiva"
 #: os.c
 msgid "UNPLUG USB"
 msgstr "STACCA L'USB"
+
+#: wifi-setup.c
+msgid "Unsupported QR code"
+msgstr "Codice QR non supportato"
 
 #: tools/notes.c
 msgid "Untick"
@@ -2908,7 +2940,7 @@ msgstr "Rifiutato"
 
 #: web/app.c
 msgid "Use words or a web address"
-msgstr ""
+msgstr "Usa parole o un indirizzo"
 
 #: zones.h
 msgid "UTC"
@@ -2940,11 +2972,11 @@ msgstr "VPN"
 
 #: web/app.c
 msgid "Wait"
-msgstr ""
+msgstr "Attendi"
 
 #: web/tools.json
 msgid "Walk"
-msgstr ""
+msgstr "A piedi"
 
 #: tools/hue.c
 msgid "Warm"
@@ -2984,27 +3016,27 @@ msgstr "Benvenuto"
 
 #: web/tools.json
 msgid "What you need, such as cafe, pharmacy or atm."
-msgstr ""
+msgstr "Quello che ti serve, per esempio bar, farmacia o bancomat."
 
-#: web/tools.json
+#: web/tools.json, a name
 msgid "WhatsApp"
 msgstr ""
 
 #: web/app.c
 msgid "Where from? Leave this empty to choose on the page."
-msgstr ""
+msgstr "Da dove? Lascia vuoto per scegliere nella pagina."
 
 #: web/app.c
 msgid "Where from? Leave this empty to start where you are."
-msgstr ""
+msgstr "Da dove? Lascia vuoto per partire da qui."
 
 #: web/tools.json
 msgid "Where to? A town, street or postcode."
-msgstr ""
+msgstr "Dove? Una città, via o CAP."
 
 #: web/app.c
 msgid "Where you are, on a map"
-msgstr ""
+msgstr "Dove sei"
 
 #: tools/hue.c
 msgid "White"
@@ -3014,7 +3046,11 @@ msgstr "Bianco"
 msgid "Wi-Fi"
 msgstr "Wi-Fi"
 
-#: web/tools.json
+#: wifi-setup.c
+msgid "Wi-Fi network"
+msgstr "Rete Wi-Fi"
+
+#: web/tools.json, a name
 msgid "Wikipedia"
 msgstr ""
 
@@ -3028,7 +3064,7 @@ msgstr "Suggerimenti"
 
 #: web/app.c
 msgid "Words search DuckDuckGo. An address such as bbc.co.uk opens the site."
-msgstr ""
+msgstr "Le parole cercano su DuckDuckGo. Un indirizzo come bbc.co.uk apre il sito."
 
 #: tools/contacts.c tools/messages.c tools/recents.c
 msgid "Write"
@@ -3080,7 +3116,7 @@ msgstr "Non si può rispondere a questo mittente."
 
 #: web/app.c
 msgid "You'll have to sign in again. Nothing is deleted from your account."
-msgstr ""
+msgstr "Dovrai accedere di nuovo. Nulla viene cancellato dal tuo account."
 
 #: tools/messages.c
 msgid "You: "
@@ -3092,9 +3128,9 @@ msgstr "Il tuo PIN attuale"
 
 #: web/tools.json
 msgid "Your trips"
-msgstr ""
+msgstr "Le tue corse"
 
-#: web/tools.json
+#: web/tools.json, a name
 msgid "YouTube"
 msgstr ""
 

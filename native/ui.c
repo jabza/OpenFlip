@@ -328,14 +328,20 @@ static int battery_icon(int right)
     const struct ui_status *s = &ui_status;
     int x = right - 23, y = 9;
     bool low = s->battery >= 0 && s->battery <= 15 && !s->charging;
-    uint32_t ink = look->tones[low ? UI_ALERT : UI_ACCENT];
+    uint32_t ink = look->tones[s->battery < 0 ? UI_MUTED : low ? UI_ALERT : UI_ACCENT];
     lv_obj_t *shell = box(x, y, 21, 11);
     lv_obj_set_style_border_width(shell, 1, 0);
     lv_obj_set_style_border_color(shell, lv_color_hex(ink), 0);
     lv_obj_set_style_radius(shell, look->pill ? 3 : 0, 0);
     fill(x + 21, y + 3, 2, 5, ink);
-    if (s->battery < 0) return x - 7;
-    int level = (17 * s->battery + 99) / 100;
+    if (s->battery < 0 && !s->charging) {
+        // Unknown isn't empty: a question mark, one box per row.
+        static const uint8_t ask[] = {0x3c, 0x66, 0x06, 0x0c, 0x18, 0x00, 0x18};
+        for (int row = 0; row < COUNT(ask); ++row)
+            for (int i = 0; i < 8; ++i) if (ask[row] << i & 0x80) fill(x + 6 + i, y + 2 + row, 1, 1, ink);
+        return x - 7;
+    }
+    int level = s->battery < 0 ? 0 : (17 * s->battery + 99) / 100;
     if (level > 0) fill(x + 2, y + 2, level > 17 ? 17 : level, 7, ink);
     if (s->charging) {
         // A bolt cut out of the level, one box per row.
@@ -510,6 +516,17 @@ void ui_keys(const char *left, const char *centre, const char *right)
           LV_LABEL_LONG_MODE_DOTS);
 }
 
+// Plus and minus as a button. The fonts' own are too thin and small for that.
+enum { SIGN_W = 15 };
+static bool is_sign(const char *text) { return (*text == '+' || *text == '-') && !text[1]; }
+
+static void draw_sign(int x, char sign)
+{
+    int y = (UI_BOTTOM + UI_H) / 2;
+    ui_fill(x, y - 1, SIGN_W, 3, UI_ACCENT);
+    if (sign == '+') ui_fill(x + 6, y - 7, 3, SIGN_W, UI_ACCENT);
+}
+
 // Four keys, with the same room between them. The extra one shows its own key.
 void ui_keys4(const char *left, const char *centre, const char *key, const char *extra, const char *right)
 {
@@ -522,12 +539,10 @@ void ui_keys4(const char *left, const char *centre, const char *key, const char 
     large = false;
     for (int i = 0; i < COUNT(words); ++i) {
         words[i] = !words[i] ? "" : i == KEY ? words[i] : cased(text[i], sizeof *text, T(words[i]));
-        // A lone sign, such as + and -, is easier to see in the big size.
-        bool sign = i != KEY && *words[i] && !words[i][letter_size(words[i])];
-        fonts[i] = i == 1 ? centre_font() : font_of(sign ? UI_BOLD : UI_SMALL);
+        fonts[i] = i == 1 ? centre_font() : font_of(UI_SMALL);
         lv_point_t size;
         lv_text_get_size(&size, words[i], fonts[i], 0, 0, LV_COORD_MAX, LV_TEXT_FLAG_NONE);
-        w[i] = *words[i] ? size.x : 0;
+        w[i] = is_sign(words[i]) ? SIGN_W : *words[i] ? size.x : 0;
         room -= w[i];
         shown += i != KEY && *words[i];
     }
@@ -535,7 +550,8 @@ void ui_keys4(const char *left, const char *centre, const char *key, const char 
     int gap = shown > 1 ? room / (shown - 1) : room;
     for (int i = 0; i < COUNT(words); ++i) {
         if (!*words[i]) continue;
-        label(x, UI_BOTTOM + (UI_H - UI_BOTTOM - fonts[i]->line_height) / 2, w[i] + 1, fonts[i]->line_height, UI_LEFT,
+        if (is_sign(words[i])) draw_sign(x, *words[i]);
+        else label(x, UI_BOTTOM + (UI_H - UI_BOTTOM - fonts[i]->line_height) / 2, w[i] + 1, fonts[i]->line_height, UI_LEFT,
               fonts[i], look->tones[i == 1 || i == KEY ? UI_INK : UI_ACCENT], words[i], LV_LABEL_LONG_MODE_CLIP);
         x += w[i] + (i == KEY ? GAP : gap);
     }
@@ -636,8 +652,17 @@ void ui_list_draw_in(struct ui_list *l, int lines, int top, int bottom,
         int ty = lines > 1 && r.detail ? y + (step - body - small - 2)/2 : y + (step - body)/2;
         if (r.tag && *r.tag) {
             int w = ui_width(UI_SMALL, r.tag), limit = (edge - x) * 3/5;
+            const lv_font_t *font = font_of(UI_SMALL);
+            bool was = large;
+            // Large text may be too much for both. Then the tag is small, and maybe the text.
+            if (large && edge - x - w - 8 < ui_width(r.strong || on ? UI_BOLD : UI_BODY, r.text)) {
+                large = false;
+                font = font_of(UI_SMALL);
+                w = ui_width(UI_SMALL, r.tag);
+            }
+            large = was;
             if (w > limit) w = limit;
-            label(edge - w, ty + (body - small)/2 + 1, w + 1, small, UI_RIGHT, font_of(UI_SMALL), soft, r.tag,
+            label(edge - w, ty + (body - font->line_height)/2 + 1, w + 1, font->line_height, UI_RIGHT, font, soft, r.tag,
                   LV_LABEL_LONG_MODE_DOTS);
             edge -= w + 8;
         }
