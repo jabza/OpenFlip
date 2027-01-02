@@ -3,6 +3,7 @@
 #include "app.h"
 #include "calls.h"
 #include "contacts.h"
+#include "hardware.h"
 #include "lang.h"
 #include "messages.h"
 #include "notices.h"
@@ -10,25 +11,29 @@
 #include "platform.h"
 #include "text.h"
 #include "ui.h"
+#include "viewer.h"
 #include "whatsapp.h"
 #include "when.h"
 #include <stdio.h>
 #include <string.h>
 
 #define COUNT(a) ((int)(sizeof(a) / sizeof((a)[0])))
-enum { NOTE_MS = 3000, REPEAT_MS = 400, TYPING_MS = 4000, FOUND = 16, PAN = 25, JUMP_MS = 10000 };
+enum { NOTE_MS = 3000, REPEAT_MS = 400, TYPING_MS = 4000, EDIT_MS = 15*60*1000, PLACE_NEW = 60000, FOUND = 16, PAN = 25, JUMP_MS = 10000 };
 
-static enum { LIST, FIND, ASKING, NOT_THERE, CHAT, WRITE, OPTIONS, SURE, REACT, VOTE, VIEW, RECORD, INFO, CHOICES, PAGES } page;
+static enum { LIST, FIND, ASKING, NOT_THERE, CHAT, WRITE, OPTIONS, SURE, REACT, VOTE, VIEW, RECORD, PLACE,
+              STARRED, INFO, CHOICES, PAGES } page;
 static bool fresh, direct;       // Direct: another Tool opened the chat and gets it back
 static bool archived, linking;
+static bool sends_photo;         // What is written goes below one
 static int64_t chat;             // The one that is open, or chosen in the list
 static struct wa_chat now_open;
 static struct wa_message about;  // What Options, a reaction or a picture is about, also if another one comes
-static struct ui_list list, people, options, answers;
+static struct ui_list list, people, options, answers, stars;
 static struct ui_editor editor;
 static char to[WA_NUMBER], text[WA_TEXT];
 static int64_t answering, editing, send_from, typed_at, note_until;
 static const char *note;
+static struct wa_view view;      // The picture on the screen
 static enum { TO_WRITE, TO_FORWARD, TO_SEND_PERSON } purpose;
 
 static void say(const char *what, int64_t now)
@@ -39,6 +44,11 @@ static void say(const char *what, int64_t now)
 }
 
 static bool noted(int64_t now) { return note && now < note_until; }
+// WhatsApp lets everybody change a message for a quarter of an hour.
+static bool editable(const struct wa_message *m, int64_t now)
+{
+    return !*m->from && m->type == WA_WORDS && m->state != WA_FAILED && m->state != WA_SENDING && wall_clock(now) - m->when < EDIT_MS;
+}
 static bool is_back(enum handset_key k) { return k == HS_BACK || k == HS_LEFT; }
 
 // --- the open chat ---
@@ -71,13 +81,14 @@ static enum app_action leave(void)
 
 static bool blank(void) { return !text[strspn(text, " \n")]; }
 
-static void start_writing(int64_t answers_to, bool edits)
+static void start_writing(int64_t answers_to, bool edits, bool photo)
 {
     *text = 0;
     answering = answers_to;
     editing = edits ? about.id : 0;
+    sends_photo = photo;
     if (edits) COPY(text, about.text);
-    else wa_draft(chat, text);
+    else if (!photo) wa_draft(chat, text);
     ui_editor_open(&editor, text, sizeof text);
     editor.multiline = editor.emoji = true;
     editor.predict = setting(SET_predict) && !strcmp(lang_code(), "en");
@@ -92,6 +103,11 @@ static void stop_writing(void)
     if (page != WRITE) return;
     char saved[WA_TEXT];
     ui_editor_tick(&editor, INT64_MAX); // The letter in hand
+    if (sends_photo) {
+        view = (struct wa_view){0};
+        wa_show(&view);
+        return;
+    }
     wa_draft(chat, saved);
     if (!editing && strcmp(saved, blank() ? "" : text)) wa_draft_save(chat, blank() ? "" : text);
     if (typed_at) wa_typing(0);
@@ -99,6 +115,14 @@ static void stop_writing(void)
 
 static void send_text(int64_t now)
 {
+    if (sends_photo) {
+        if (wa_picked() != WA_PICKED) return;
+        wa_send_photo(chat, blank() ? "" : text);
+        stop_writing();
+        page = CHAT;
+        chat_end();
+        return;
+    }
     if (blank()) {
         say("Write something first.", now);
         return;
@@ -117,7 +141,7 @@ static enum app_action write_key(enum handset_key k, int64_t now)
     if (k == HS_OK && editor.symbol < 0 && now < send_from) return APP_IGNORED;
     enum ui_edit did = ui_editor_key(&editor, k, now);
     if (did == UI_EDIT_DONE) send_text(now);
-    if (did == UI_EDIT_CHANGED && !editing && now - typed_at > TYPING_MS) {
+    if (did == UI_EDIT_CHANGED && !editing && !sends_photo && now - typed_at > TYPING_MS) {
         typed_at = now;
         wa_typing(chat);
     }
@@ -129,11 +153,11 @@ static enum app_action write_key(enum handset_key k, int64_t now)
 
 // --- what can be done with a message, or with the chat ---
 
-static enum option { REPLY, LISTEN, SAVE, RETRY, FORWARD, STAR, UNSTAR, EDIT, DELETE_ONE, DELETE_ALL_SIDES,
+static enum option { REPLY, SAVE, RETRY, FORWARD, STAR, UNSTAR, EDIT, DELETE_ONE, DELETE_ALL_SIDES,
                      CALL, SEND_PHOTO, SEND_PLACE, SEND_PERSON, DETAILS, MUTE, UNMUTE, PIN, UNPIN, ARCHIVE, UNARCHIVE, CLEAR,
                      OPTION_COUNT } offered[12];
 static const char *const names[OPTION_COUNT] = {
-    [REPLY] = N_("Reply"), [LISTEN] = N_("From the start"), [SAVE] = N_("Copy to memory card"), [RETRY] = N_("Try again"),
+    [REPLY] = N_("Reply"), [SAVE] = N_("Save"), [RETRY] = N_("Try again"),
     [FORWARD] = N_("Forward"), [STAR] = N_("Keep with a star"), [UNSTAR] = N_("Take the star off"), [EDIT] = N_("Edit"),
     [DELETE_ONE] = N_("Delete here"), [DELETE_ALL_SIDES] = N_("Delete for everyone"), [CALL] = N_("Call"),
     [SEND_PHOTO] = N_("Send a photo"), [SEND_PLACE] = N_("Send where I am"), [SEND_PERSON] = N_("Send a contact"),
@@ -145,6 +169,12 @@ static bool has_file(const struct wa_message *m)
 {
     return m->type == WA_PHOTO || m->type == WA_VIDEO || m->type == WA_VOICE || m->type == WA_SOUND || m->type == WA_FILE ||
            m->type == WA_STICKER;
+}
+// Pictures and documents can be opened by the Tools for them, and kept with their files.
+static enum media_kind opens(const struct wa_message *m)
+{
+    if (m->file != WA_HERE) return MEDIA_NONE;
+    return m->type == WA_PHOTO || m->type == WA_STICKER ? MEDIA_PICTURE : m->type == WA_FILE ? media_kind(m->text, NULL) : MEDIA_NONE;
 }
 static bool is_gone(const struct wa_message *m) { return m->type == WA_DELETED || m->type == WA_NEWS; }
 static bool can_write(void) { return !now_open.closed; }
@@ -159,8 +189,8 @@ static void open_options(int64_t now)
         if (real && can_write()) offered[n++] = REPLY;
         if (real && about.type != WA_ONCE && about.type != WA_UNKNOWN && about.type != WA_POLL) offered[n++] = FORWARD;
         if (real) offered[n++] = about.starred ? UNSTAR : STAR;
-        if (has_file(&about) && about.file == WA_HERE) offered[n++] = SAVE;
-        if (wa_editable(&about, now)) offered[n++] = EDIT;
+        if (opens(&about)) offered[n++] = SAVE;
+        if (editable(&about, now)) offered[n++] = EDIT;
         if (own && real && about.state != WA_FAILED) offered[n++] = DELETE_ALL_SIDES;
         offered[n++] = DELETE_ONE;
     } else {
@@ -191,16 +221,34 @@ static void find_someone(int why)
     page = FIND;
 }
 
+// The Gallery hands over a picture of the owner's own.
+static void got_photo(const char *path)
+{
+    if (!wa_pick(path)) {
+        say("Can't send this picture", os_now());
+        return;
+    }
+    start_writing(0, false, true);
+}
+
+static void save(int64_t now)
+{
+    char path[WA_PATH];
+    if (!wa_file(about.id, path) || !viewer_save(path)) say("Couldn't save it", now);
+}
+
 static void do_option(enum option what, int64_t now)
 {
     page = CHAT;
     switch (what) {
-    case REPLY: start_writing(about.id, false); break;
-    case SAVE: say(wa_keep(about.id) ? N_("Copied to the memory card.") : N_("There is no memory card."), now); break;
+    case REPLY: start_writing(about.id, false, false); break;
+    case SAVE: save(now); break;
     case RETRY: wa_retry(about.id); break;
     case FORWARD: find_someone(TO_FORWARD); break;
     case STAR: case UNSTAR: wa_star(about.id, what == STAR); break;
-    case EDIT: start_writing(0, true); break;
+    case EDIT: start_writing(0, true, false); break;
+    case SEND_PHOTO: media_pick(got_photo); break;
+    case SEND_PLACE: page = PLACE; break;
     case CALL: calls_dial(now_open.number, now); break;
     case SEND_PERSON: find_someone(TO_SEND_PERSON); break;
     case DETAILS: info_open(chat); page = INFO; break;
@@ -293,7 +341,6 @@ static enum app_action vote_key(enum handset_key k, int64_t now)
 
 // --- a picture on the whole screen ---
 
-static struct wa_view view;
 static int caption_height(void)
 {
     int h = *about.text ? ui_para_height(UI_W - 2*UI_PAD, UI_SMALL, about.text) + 10 : 0;
@@ -355,11 +402,38 @@ static enum app_action view_key(enum handset_key k, int64_t now)
         *move += k == HS_LEFT || k == HS_UP ? -PAN : PAN;
         *move = *move < 0 ? 0 : *move > 100 ? 100 : *move;
     } else if (k == HS_RIGHT_SOFT) {
-        say(wa_keep(about.id) ? N_("Copied to the memory card.") : N_("There is no memory card."), now);
+        save(now);
         return APP_DRAW;
     } else return APP_IGNORED;
     wa_show(&view);
     return APP_DRAW;
+}
+
+// --- where I am ---
+
+static bool placed(struct position *p) { return place_get(p) && p->age < PLACE_NEW; }
+
+static enum app_action place_key(enum handset_key k, int64_t now)
+{
+    (void)now;
+    struct position p;
+    if (is_back(k)) page = CHAT;
+    else if (k == HS_OK && placed(&p)) {
+        wa_send_place(chat, p.latitude, p.longitude);
+        page = CHAT;
+        chat_end();
+    } else return APP_IGNORED;
+    return APP_DRAW;
+}
+
+static void draw_place(void)
+{
+    struct position p;
+    char line[64];
+    bool here = placed(&p);
+    if (here) snprintf(line, sizeof line, T("Within %d metres"), p.metres < 1 ? 1 : (int)p.metres);
+    ui_empty(UI_ICON_MAP, here ? "Send where you are?" : "Looking for where you are", here ? line : T("It works best outside."));
+    ui_keys(NULL, here ? "Send" : NULL, NULL);
 }
 
 // --- a voice message of my own ---
@@ -385,7 +459,7 @@ static enum app_action record_key(enum handset_key k, int64_t now)
 // --- the chat ---
 
 // What the centre key does with the chosen message
-static enum deed { WRITES, REPLIES, VIEWS, LOADS, PLAYS, PAUSES, VOTES, MAPS, ADDS, CALLS, RETRIES, SAVES, NOTHING } deed(const struct wa_message *m)
+static enum deed { WRITES, REPLIES, VIEWS, LOADS, PLAYS, PAUSES, VOTES, MAPS, ADDS, CALLS, RETRIES, OPENS, NOTHING } deed(const struct wa_message *m)
 {
     struct wa_audio a;
     wa_audio(&a);
@@ -395,7 +469,7 @@ static enum deed { WRITES, REPLIES, VIEWS, LOADS, PLAYS, PAUSES, VOTES, MAPS, AD
     case WA_VIDEO: return PLAYS;
     case WA_PHOTO: case WA_STICKER: return VIEWS;
     case WA_VOICE: case WA_SOUND: return a.message == m->id && !a.paused ? PAUSES : PLAYS;
-    case WA_FILE: return SAVES;
+    case WA_FILE: return opens(m) ? OPENS : NOTHING;
     case WA_PLACE: return MAPS;
     case WA_PERSON: return ADDS;
     case WA_POLL: return VOTES;
@@ -407,22 +481,24 @@ static enum deed { WRITES, REPLIES, VIEWS, LOADS, PLAYS, PAUSES, VOTES, MAPS, AD
 
 static void do_deed(int64_t now)
 {
-    char name[WA_NAME], number[WA_NUMBER], place[48];
+    char name[WA_NAME], number[WA_NUMBER], place[48], path[WA_PATH];
     double latitude, longitude;
     if (!chat_chosen(&about)) {
-        if (can_write()) start_writing(0, false);
+        if (can_write()) start_writing(0, false, false);
         else say("Only admins can write here.", now);
         return;
     }
     switch (deed(&about)) {
-    case REPLIES: start_writing(about.id, false); break;
+    case REPLIES: start_writing(about.id, false, false); break;
     case VIEWS: look_at(); break;
     case LOADS: wa_fetch(about.id); break;
     case PLAYS: case PAUSES:
         if (film()) look_at();
         else wa_play(about.id);
         break;
-    case SAVES: do_option(SAVE, now); break;
+    case OPENS:
+        if (wa_file(about.id, path)) app_show(opens(&about) == MEDIA_PDF ? "pdf" : "gallery", path);
+        break;
     case RETRIES: wa_retry(about.id); break;
     case CALLS: if (*now_open.number) calls_dial(now_open.number, now); break;
     case VOTES:
@@ -462,7 +538,7 @@ static enum app_action chat_key(enum handset_key k, int64_t now)
     } else if (((k >= HS_DIGIT_0 && k <= HS_DIGIT_9) || k == HS_STAR) && can_write()) {
         // Writing can begin right away.
         chat_end();
-        start_writing(0, false);
+        start_writing(0, false, false);
         write_key(k, now);
     } else if (!chat_scroll(k)) return APP_IGNORED;
     return APP_DRAW;
@@ -544,6 +620,11 @@ static enum app_action asking_key(enum handset_key k, int64_t now)
 static void settle(int64_t now)
 {
     int64_t id;
+    if (page == WRITE && sends_photo && wa_picked() == WA_NO_PHOTO) {
+        stop_writing();
+        say("Can't send this picture", now);
+        page = CHAT;
+    }
     if (page != ASKING) return;
     enum wa_search is = wa_found(&id);
     if (is == WA_FOUND) arrive(id);
@@ -556,8 +637,8 @@ static void settle(int64_t now)
 
 // --- the list ---
 
-static int chats;                 // Archive and Settings follow after them.
-static bool has_archive;
+static int chats;                 // Archived, Starred and Settings follow after them.
+static bool has_archive, has_stars;
 
 // A message may have moved it up. Stay on the same chat.
 static void follow(void)
@@ -565,7 +646,8 @@ static void follow(void)
     struct wa_chat c;
     chats = wa_chat_count(archived, NULL);
     has_archive = !archived && wa_chat_count(true, NULL);
-    list.count = chats + (archived ? 0 : has_archive + 1);
+    has_stars = !archived && wa_starred_count();
+    list.count = chats + (archived ? 0 : has_archive + has_stars + 1);
     for (int i = 0; chat && i < chats; ++i) if (wa_chats(archived, NULL, i, &c) && c.id == chat) list.selected = i;
     if (list.selected >= list.count) list.selected = list.count ? list.count - 1 : 0;
     chat = wa_chats(archived, NULL, list.selected, &c) ? c.id : 0;
@@ -595,11 +677,55 @@ static enum app_action list_key(enum handset_key k, int64_t now)
     else if (has_archive && list.selected == chats) {
         archived = true;
         list = (struct ui_list){0};
+    } else if (has_stars && list.selected == chats + has_archive) {
+        stars = (struct ui_list){0};
+        page = STARRED;
     } else if (!archived) {
         choices_open();
         page = CHOICES;
     }
     return APP_DRAW;
+}
+
+// --- what has a star, of all chats ---
+
+static enum app_action starred_key(enum handset_key k, int64_t now)
+{
+    (void)now;
+    struct wa_chat c;
+    int64_t id;
+    if (ui_list_key(&stars, k)) return APP_DRAW;
+    if (is_back(k)) page = LIST;
+    else if ((k == HS_OK || k == HS_RIGHT) && wa_starred(stars.selected, &id, &about) && wa_chat(id, &c)) {
+        enter(id);
+        chat_open(id, about.id);
+    } else return APP_IGNORED;
+    return APP_DRAW;
+}
+
+static void starred_row(int i, struct ui_row *out, void *today)
+{
+    static struct wa_message m;
+    static struct wa_chat c;
+    static char line[WA_START], tag[24];
+    int64_t id;
+    if (!wa_starred(i, &id, &m)) return;
+    wa_chat(id, &c);
+    readable(m.text);
+    chat_about(line, sizeof line, m.type, m.text);
+    when_short(tag, sizeof tag, m.when, *(const int64_t *)today);
+    *out = (struct ui_row){ .icon = UI_ICON_NONE, .text = line, .detail = !*m.from ? T("You") : c.group ? m.from : c.name, .tag = tag };
+}
+
+static void draw_starred(int64_t now)
+{
+    int64_t today = wall_clock(now);
+    stars.count = wa_starred_count();
+    if (stars.selected >= stars.count) stars.selected = stars.count ? stars.count - 1 : 0;
+    ui_title(T("With a star"));
+    if (!stars.count) ui_empty(UI_ICON_TEXT, "Nothing has a star", NULL);
+    else ui_list_draw(&stars, 2, starred_row, &today);
+    ui_keys(NULL, stars.count ? "Open" : NULL, NULL);
 }
 
 static enum app_action info_key_(enum handset_key k, int64_t now) { if (!info_key(k, now)) page = CHAT; return APP_DRAW; }
@@ -610,6 +736,7 @@ static enum app_action key(enum handset_key k, int64_t now)
     static enum app_action (*const keys[PAGES])(enum handset_key, int64_t) = {
         [LIST] = list_key, [FIND] = find_key, [ASKING] = asking_key, [NOT_THERE] = asking_key, [CHAT] = chat_key, [WRITE] = write_key,
         [OPTIONS] = options_key, [SURE] = sure_key, [REACT] = react_key, [VOTE] = vote_key, [VIEW] = view_key, [RECORD] = record_key,
+        [PLACE] = place_key, [STARRED] = starred_key,
         [INFO] = info_key_, [CHOICES] = choices_key_
     };
     bool said = note != NULL;
@@ -632,8 +759,8 @@ static void list_row(int i, struct ui_row *out, void *today)
     static struct wa_chat c;
     static char line[WA_START + 2*WA_NAME], tag[24], first[WA_NAME], what[WA_START + 32];
     if (i >= chats) {
-        bool archive = has_archive && i == chats;
-        *out = (struct ui_row){ .icon = UI_ICON_NONE, .text = archive ? T("Archived") : T("Settings"), .mark = UI_MORE };
+        bool archive = has_archive && i == chats, starred = has_stars && i == chats + has_archive;
+        *out = (struct ui_row){ .icon = UI_ICON_NONE, .text = archive ? T("Archived") : starred ? T("With a star") : T("Settings"), .mark = UI_MORE };
         return;
     }
     if (!wa_chats(archived, NULL, i, &c)) return;
@@ -716,7 +843,7 @@ static void draw_chat(int64_t now)
     static const char *const deeds[] = {
         [WRITES] = N_("Write"), [REPLIES] = N_("Reply"), [VIEWS] = N_("View"), [LOADS] = N_("Load"), [PLAYS] = N_("Play"),
         [PAUSES] = N_("Pause"), [VOTES] = N_("Vote"), [MAPS] = N_("Map"), [ADDS] = N_("Contact"), [CALLS] = N_("Call"),
-        [RETRIES] = N_("Try again"), [SAVES] = N_("Save"), [NOTHING] = NULL
+        [RETRIES] = N_("Try again"), [OPENS] = N_("Open"), [NOTHING] = NULL
     };
     struct wa_message m;
     chat_title();
@@ -725,6 +852,18 @@ static void draw_chat(int64_t now)
     bool message = chat_chosen(&m);
     ui_keys(message ? is_gone(&m) || m.type == WA_CALL ? NULL : "React" : can_write() ? "Voice" : NULL,
             message ? deeds[deed(&m)] : can_write() ? "Write" : NULL, message && m.type == WA_NEWS ? NULL : "Options");
+}
+
+static void draw_photo(int bottom)
+{
+    int w, h;
+    if (view.message != WA_PICK || view.height != bottom - UI_TOP) {
+        view = (struct wa_view){ .message = WA_PICK, .width = UI_W, .height = bottom - UI_TOP, .zoom = 1, .x = 50, .y = 50 };
+        wa_show(&view);
+    }
+    const uint16_t *pixels = wa_shown(&w, &h);
+    if (pixels && h <= bottom - UI_TOP) ui_image((UI_W - w)/2, UI_TOP + (bottom - UI_TOP - h)/2, w, h, pixels);
+    else ui_text(0, UI_TOP + (bottom - UI_TOP - ui_height(UI_BODY))/2, UI_W, UI_CENTRE, UI_BODY, UI_MUTED, T("Opening"));
 }
 
 // The field grows with the text, and what is answered stays in view above it.
@@ -752,12 +891,14 @@ static void draw_write(int64_t now)
     } else {
         h = count*step + 10;
         y = UI_BOTTOM - small - 8 - h;
-        chat_draw(now, y - 4 - (editing ? small + 4 : 0), true);
+        if (sends_photo) draw_photo(y - 4);
+        else chat_draw(now, y - 4 - (editing ? small + 4 : 0), true);
         if (editing) ui_text(UI_PAD, y - small - 4, UI_W - 2*UI_PAD, UI_LEFT, UI_SMALL, UI_ACCENT, T("Change your message"));
     }
     ui_editor_draw(&shown, y, h);
+    if (sends_photo && !*text) ui_text(20, y + 5, ROOM - 20, UI_LEFT, UI_BODY, UI_MUTED, T("A few words"));
     if (!symbols) ui_editor_hint(&editor, y + h + 4);
-    ui_keys(NULL, symbols ? "Insert" : blank() ? NULL : editing ? "Save" : "Send", symbols ? NULL : UI_ERASE);
+    ui_keys(NULL, symbols ? "Insert" : sends_photo ? wa_picked() == WA_PICKED ? "Send" : NULL : blank() ? NULL : editing ? "Save" : "Send", symbols ? NULL : UI_ERASE);
 }
 
 static void option_row(int i, struct ui_row *out, void *ctx) { (void)ctx; out->text = T(names[offered[i]]); }
@@ -821,9 +962,7 @@ static void draw_view(int64_t now)
     snprintf(line, sizeof line, "%s, %s", title, time);
     ui_title(line);
     if (view.turned) {
-        // The black of the film goes to the edges.
-        ui_fill(0, 0, UI_W, UI_H, UI_BG);
-        if (pixels) ui_image((UI_W - w)/2, (UI_H - h)/2, w, h, pixels);
+        if (pixels) ui_full(w, h, pixels, false);
         return;
     }
     if (pixels) ui_image((UI_W - w)/2, UI_TOP + (room - h)/2, w, h, pixels);
@@ -844,7 +983,7 @@ static void draw_view(int64_t now)
         ui_keys(NULL, a.message && !a.paused ? "Pause" : "Play", is_wide() ? "Turn" : NULL);
         return;
     }
-    ui_keys(NULL, view.zoom == 4 ? "Whole" : "Zoom", "Save");
+    ui_keys(NULL, view.zoom == 4 ? "Whole" : "Zoom", T("Save"));
 }
 
 static void draw_record(void)
@@ -893,16 +1032,20 @@ static void draw(int64_t now)
     case VOTE: chat_title(); draw_vote(); break;
     case VIEW: draw_view(now); break;
     case RECORD: chat_title(); draw_record(); break;
+    case PLACE: chat_title(); draw_place(); break;
+    case STARRED: draw_starred(now); break;
     case INFO: info_draw(now); break;
     default: choices_draw(now);
     }
     if (noted(now)) ui_note(note);
+    else viewer_note(now);
 }
 
 static int64_t next(int64_t now)
 {
-    int64_t due = noted(now) ? note_until : APP_IDLE;
+    int64_t due = noted(now) ? note_until : viewer_next(now);
     if (linking) return link_next(now);
+    if (page == PLACE) return now + 1000;
     if (page != WRITE) return due;
     if (ui_editor_tick(&editor, now)) return now;
     int64_t letter = ui_editor_due(&editor);
@@ -953,6 +1096,7 @@ static void close(void)
     if (s.link == WA_LINKING) wa_link_stop();
     leave_chat();
     chat_close();
+    viewer_forget();
     page = LIST;
 }
 

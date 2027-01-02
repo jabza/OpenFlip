@@ -52,7 +52,7 @@ static const struct wa_message *message(int i)
 }
 
 // Small pictures in the theme's colours. They stay until others need the place.
-static struct picture { int64_t id; uint32_t look; int w, h, used; uint16_t *rgb565; } pictures[PICTURES];
+static struct picture { int64_t id; uint32_t look; unsigned turn; int w, h, used; uint16_t *rgb565; } pictures[PICTURES];
 
 static const uint16_t *picture(const struct wa_message *m)
 {
@@ -61,8 +61,10 @@ static const uint16_t *picture(const struct wa_message *m)
     struct picture *p = pictures;
     for (int i = 0; i < PICTURES; ++i) {
         if (pictures[i].id == m->id && pictures[i].look == look && pictures[i].w == m->width) {
-            pictures[i].used = ++turn;
-            return pictures[i].rgb565;
+            p = &pictures[i];
+            p->used = ++turn;
+            if (p->turn == wa_small_turn()) return p->rgb565;
+            break;
         }
         if (pictures[i].used < p->used) p = &pictures[i];
     }
@@ -71,7 +73,7 @@ static const uint16_t *picture(const struct wa_message *m)
     if (!p->rgb565 && !(p->rgb565 = malloc(MOST * sizeof *p->rgb565))) return NULL;
     if (!wa_small(m->id, p->rgb565, MOST)) return NULL;
     ui_tint(m->width, m->height, p->rgb565);
-    *p = (struct picture){ m->id, look, m->width, m->height, ++turn, p->rgb565 };
+    *p = (struct picture){ m->id, look, wa_small_turn(), m->width, m->height, ++turn, p->rgb565 };
     return p->rgb565;
 }
 
@@ -331,8 +333,9 @@ static int lay(int i, int x, int y, int64_t today)
     if (m->forwarded) y = lines(x, y, ROOM, UI_SMALL, UI_MUTED, T("Forwarded"));
     if (*m->quote_from) {
         chat_first_name(name, sizeof name, m->quote_from);
-        snprintf(line, sizeof line, "%s: %s", name, m->quote);
-        for (char *s = line; *s; ++s) if (*s == '\n') *s = ' ';
+        char said[WA_START + 24];
+        chat_about(said, sizeof said, m->quote_type, m->quote);
+        snprintf(line, sizeof line, "%s: %s", name, said);
         int w = ui_width(UI_SMALL, line);
         if (w > ROOM - 8) w = ROOM - 8;
         put_fill(x, y, 2, ui_height(UI_SMALL), UI_ACCENT);

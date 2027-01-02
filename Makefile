@@ -46,6 +46,11 @@ lvgl: config $(LVGL)/CMakeLists.txt
 	cmake --build $(LVOUT) --target lvgl -j$(JOBS)
 shell: lvgl
 	$(MAKE) -f scripts/native.mk WORK="$(WORK)" -j$(JOBS)
+# Draws pictures and PDF pages for Gallery and PDF. See docs/media.md.
+.PHONY: media
+media: lvgl
+	bash scripts/media-build.sh "$(WORK)" --fetch
+	bash scripts/media-build.sh "$(WORK)" "$(WORK)/media"
 rootfs: shell
 	test -x board/armv7/post-build.sh || chmod +x board/armv7/post-build.sh
 	$(BRMAKE)
@@ -78,29 +83,46 @@ test:
 # The same shell for the PC. Needs only a C compiler, CMake and libsystemd.
 .PHONY: pc shots
 PC := $(WORK)/pc
-PC_SRC := $(wildcard native/*.c native/tools/*.c native/ui/*.c native/update/*.c) native/phone/fake.c native/phone/match.c native/whatsapp/fake.c native/hue/fake.c native/device/fake.c native/web/app.c
+PC_SRC := $(wildcard native/*.c native/tools/*.c native/ui/*.c native/update/*.c) native/phone/fake.c native/phone/match.c native/whatsapp/fake.c native/hue/fake.c native/device/fake.c native/web/app.c native/media/kind.c
 PC_SRC := $(filter-out native/wifi-%.c native/platform.c native/platform-alert.c native/update/service.c,$(PC_SRC))
 $(PC)/lvgl/lib/liblvgl.a: native/lv_conf.h | $(LVGL)/CMakeLists.txt
 	cmake -S $(LVGL) -B $(PC)/lvgl -DCMAKE_BUILD_TYPE=RelWithDebInfo -DBUILD_SHARED_LIBS=OFF \
 		-DLV_BUILD_CONF_PATH=$(CURDIR)/native/lv_conf.h -DCONFIG_LV_BUILD_EXAMPLES=OFF \
 		-DCONFIG_LV_BUILD_DEMOS=OFF -DCONFIG_LV_USE_THORVG_INTERNAL=OFF
 	cmake --build $(PC)/lvgl --target lvgl -j$(JOBS)
-PC_OBJ := $(patsubst native/%.c,$(PC)/obj/%.o,$(PC_SRC))
+# Pictures and documents are made up. With MEDIA they are real: make shots
+# MEDIA=1 STATE_DIRECTORY=folder, with Pictures and Documents in that folder.
+PC_BIN := $(PC)/openflip-shell
+PC_OUT := $(PC)/obj
+ifdef MEDIA
+PC_BIN := $(PC)/openflip-shell-media
+PC_OUT := $(PC)/obj-media
+PC_FLAGS := -DOPENFLIP_MEDIA
+PC_SRC := $(filter-out native/media-test.c,$(PC_SRC)) native/media/view.c native/media/files.c
+export OPENFLIP_MEDIA := $(PC)/media/openflip-media
+$(PC_BIN): | $(OPENFLIP_MEDIA)
+$(OPENFLIP_MEDIA): $(wildcard native/media/*.[ch]) scripts/media-build.sh
+	bash scripts/media-build.sh "$(WORK)" --fetch
+	bash scripts/media-build.sh "$(WORK)" "$(@D)" cc -O1 -g -fsanitize=address
+else
+PC_SRC += native/media/fake.c
+endif
+PC_OBJ := $(patsubst native/%.c,$(PC_OUT)/%.o,$(PC_SRC))
 $(PC)/web-tools.h: scripts/web-tools-header.py native/web/tools.json
 	mkdir -p $(PC) && python3 $< > $@.tmp && mv $@.tmp $@
-$(PC)/obj/%.o: native/%.c Makefile $(PC)/web-tools.h | $(LVGL)/CMakeLists.txt
+$(PC_OUT)/%.o: native/%.c Makefile $(PC)/web-tools.h | $(LVGL)/CMakeLists.txt
 	@mkdir -p $(@D)
-	$(CC) -std=c11 -Wall -Wextra -Werror -O1 -g -fsanitize=address,undefined -DOPENFLIP_PC -MMD -MP \
+	$(CC) -std=c11 -Wall -Wextra -Werror -O1 -g -fsanitize=address,undefined -DOPENFLIP_PC $(PC_FLAGS) -MMD -MP \
 		-I$(LVGL) -I$(PC) -Inative -DLV_CONF_INCLUDE_SIMPLE -DLV_LVGL_H_INCLUDE_SIMPLE -c $< -o $@
 -include $(PC_OBJ:.o=.d)
-$(PC)/openflip-shell: $(PC_OBJ) $(PC)/lvgl/lib/liblvgl.a
+$(PC_BIN): $(PC_OBJ) $(PC)/lvgl/lib/liblvgl.a
 	$(CC) -fsanitize=address,undefined $^ -lm -lsystemd -o $@
-pc: $(PC)/openflip-shell
+pc: $(PC_BIN)
 	$< --self-test > $(PC)/self-test.log && tail -n 1 $(PC)/self-test.log
 # make shots KEYS='ok =tools' writes out/shots/tools.png
-shots: $(PC)/openflip-shell
+shots: $(PC_BIN)
 	mkdir -p out/shots
-	cd out/shots && rm -f *.rgb565 && $(PC)/openflip-shell --keys $(KEYS)
+	cd out/shots && rm -f *.rgb565 && $(PC_BIN) --keys $(KEYS)
 	python3 scripts/frame-png.py out/shots
 # The same screens in the browser. Needs only "pip install ziglang".
 simulator:

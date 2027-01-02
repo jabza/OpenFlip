@@ -22,6 +22,7 @@
 #ifndef WA_FOLDER
 #define WA_FOLDER "/var/lib/openflip-whatsapp"
 #define WA_SOCKET "/run/openflip-whatsapp.sock"
+#define WA_LINKS "/run/openflip-whatsapp-open"
 #endif
 
 enum {
@@ -587,6 +588,35 @@ bool wa_small(int64_t message, uint16_t *rgb565, int room)
     l.asked[l.asked_next++ % ASKED] = message;
     TELL("small\n%lld", (long long)message);
     return false;
+}
+// The file stays open, so it can't go while another Tool reads it. The link gives it
+// back its name, since that says what it is.
+bool wa_file(int64_t message, char path[WA_PATH])
+{
+    static char last[WA_PATH];
+    static int file = -1;
+    struct wa_message m = {0};
+    char own[96], at[32], name[100];
+    sqlite3_stmt *q = ask(MESSAGE "WHERE m.id = ?", "i", message);
+    bool found = row(q);
+    if (found) give(q, &m);
+    sqlite3_finalize(q);
+    if (!found || m.file != WA_HERE) return false;
+    snprintf(own, sizeof own, WA_FOLDER "/files/%lld", (long long)message);
+    int fd = open(own, O_RDONLY | O_CLOEXEC | O_NOFOLLOW | O_NONBLOCK);
+    if (fd < 0) return false;
+    if (file >= 0) close(file);
+    if (*last) unlink(last);
+    file = fd;
+    if (m.type == WA_FILE) copy(name, sizeof name, m.text + strspn(m.text, "."));
+    else snprintf(name, sizeof name, "WhatsApp %lld.%s", (long long)message, m.type == WA_STICKER ? "webp" : "jpg");
+    for (char *c = name; *c; ++c) if (*c == '/' || (unsigned char)*c < ' ') *c = '_';
+    snprintf(path, WA_PATH, WA_LINKS "/%s", *name ? name : "WhatsApp");
+    snprintf(at, sizeof at, "/proc/self/fd/%d", file);
+    snprintf(last, sizeof last, "%s", path);
+    mkdir(WA_LINKS, 0700);
+    unlink(path);
+    return !symlink(at, path);
 }
 unsigned wa_small_turn(void) { return l.small_turn; }
 void wa_fetch(int64_t message) { MUST("fetch\n%lld", (long long)message); }

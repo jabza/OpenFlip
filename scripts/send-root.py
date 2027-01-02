@@ -34,6 +34,7 @@ FIRST = (
     'head -n1 /sys/class/leds/*/brightness /sys/class/backlight/*/brightness',
     'cd /sys/devices/system/cpu/cpu0/cpufreq && grep . scaling_governor scaling_available_frequencies scaling_cur_freq; cd /',
     'cat /sys/devices/system/cpu/cpu0/cpuidle/state*/name /sys/power/mem_sleep',
+    'openflip-media --self-test',
 )
 LAST = (*STATE, 'journalctl -b -u openflip-device --no-pager -o short-monotonic | tail -80', 'journalctl -b -p warning --no-pager -o short-monotonic | grep -v OPENFLIP_GUARD | tail -60')
 

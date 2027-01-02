@@ -161,6 +161,26 @@ int ui_para_height(int w, enum ui_font font, const char *text)
     return size.y;
 }
 
+int ui_row_bytes(int w, enum ui_font font, const char *text)
+{
+    const unsigned char *s = (const unsigned char *)text;
+    int n = 0, space = 0, width = 0;
+    while (s[n] && s[n] != '\n') {
+        int size = s[n] < 0xC0 ? 1 : s[n] < 0xE0 ? 2 : s[n] < 0xF0 ? 3 : 4;
+        uint32_t letter = size == 1 ? s[n] : s[n] & (0x7F >> size);
+        for (int i = 1; i < size; ++i) {
+            if ((s[n + i] & 0xC0) != 0x80) size = i;
+            else letter = letter << 6 | (s[n + i] & 0x3F);
+        }
+        width += lv_font_get_glyph_width(font_of(font), letter, 0);
+        if (width > w && s[n] != ' ' && n) return space ? space : n;
+        if (s[n] == ' ') space = n;
+        n += size;
+    }
+    while (n && s[n - 1] == ' ') --n;
+    return n;
+}
+
 int ui_para(int x, int y, int w, enum ui_align align, enum ui_font font, enum ui_tone tone, const char *text)
 {
     if (!text || !*text) return y;
@@ -279,12 +299,14 @@ void ui_qr(int x, int y, int size, const char *text)
     lv_obj_set_pos(code, x + 8, y + 8);
 }
 
-static int images; // In this frame
-void ui_image(int x, int y, int w, int h, const uint16_t *rgb565)
+static lv_image_dsc_t pictures[16];
+static int picture_count;
+static bool whole;
+
+static lv_obj_t *image(int x, int y, int w, int h, const uint16_t *rgb565)
 {
-    static lv_image_dsc_t pool[UI_IMAGES];
-    if (images == UI_IMAGES) return;
-    lv_image_dsc_t *picture = &pool[images++];
+    if (picture_count == COUNT(pictures)) return NULL;
+    lv_image_dsc_t *picture = &pictures[picture_count++];
     *picture = (lv_image_dsc_t){
         .header = { .magic = LV_IMAGE_HEADER_MAGIC, .cf = LV_COLOR_FORMAT_RGB565, .w = (uint32_t)w, .h = (uint32_t)h,
                     .stride = (uint32_t)w * 2 },
@@ -293,6 +315,7 @@ void ui_image(int x, int y, int w, int h, const uint16_t *rgb565)
     lv_obj_t *obj = lv_image_create(lv_screen_active());
     lv_image_set_src(obj, picture);
     lv_obj_set_pos(obj, x, y);
+    return obj;
 }
 
 static uint16_t rgb565_of(uint32_t c) { return (uint16_t)((c >> 8 & 0xf800) | (c >> 5 & 0x07e0) | (c >> 3 & 0x1f)); }
@@ -319,6 +342,33 @@ void ui_tint(int w, int h, uint16_t *p)
         *p = !two ? shade[grey > 63 ? 63 : grey] : grey <= order[(y & 3)*4 + (x & 3)]*4U + 2 ? ink : paper;
     }
 }
+
+void ui_image(int x, int y, int w, int h, const uint16_t *rgb565) { image(x, y, w, h, rgb565); }
+
+// Two lines, so that it shows on a light picture as well as on a dark one.
+void ui_ring(int x, int y, int w, int h)
+{
+    for (int i = 0; i < 2; ++i) {
+        int in = i * 3;
+        lv_obj_t *line = box(x + in, y + in, w - 2*in, h - 2*in);
+        lv_obj_set_style_border_width(line, i ? 1 : 3, 0);
+        lv_obj_set_style_border_color(line, lv_color_hex(look->tones[i ? UI_BG : UI_ACCENT]), 0);
+    }
+}
+
+void ui_full(int w, int h, const uint16_t *rgb565, bool bars)
+{
+    if (!bars) fill(0, 0, UI_W, UI_H, look->tones[UI_BG]);
+    lv_obj_t *obj = image((UI_W - w) / 2, (UI_H - h) / 2, w, h, rgb565);
+    whole = !bars;
+    if (!bars || !obj) return;
+    // The status bar is there already, and its ground goes between the two.
+    lv_obj_move_to_index(fill(0, UI_BOTTOM, UI_W, UI_H - UI_BOTTOM, look->tones[UI_BG]), 0);
+    lv_obj_move_to_index(fill(0, 0, UI_W, UI_TOP, look->tones[UI_BG]), 0);
+    lv_obj_move_to_index(obj, 0);
+}
+
+int ui_page_end(void) { return whole ? UI_H : UI_BOTTOM; }
 
 static int letter_size(const char *c)
 {
@@ -481,7 +531,8 @@ void ui_begin(bool cover, const char *title)
 {
     int h = cover ? UI_COVER_H : UI_H;
     on_cover = cover;
-    images = 0;
+    picture_count = 0;
+    whole = false;
     if (lv_display_get_vertical_resolution(display) != h) lv_display_set_resolution(display, UI_W, h);
     lv_obj_t *root = lv_screen_active();
     lv_obj_clean(root);

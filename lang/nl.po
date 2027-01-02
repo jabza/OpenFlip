@@ -50,6 +50,10 @@ msgstr "Nog %d"
 msgid "%d new"
 msgstr "%d nieuw"
 
+#: tools/gallery.c tools/pdf.c
+msgid "%d of %d"
+msgstr "%d van %d"
+
 #: tools/hue.c
 msgid "%d of %d on"
 msgstr "%d van %d aan"
@@ -87,9 +91,21 @@ msgctxt "Fri 01 Jan"
 msgid "%s %02d %s"
 msgstr "%s %02d %s"
 
+#: whatsapp/link.c
+msgid "%s added %s"
+msgstr ""
+
 #: tools/calendar.c
 msgid "%s before"
 msgstr "%s ervoor"
+
+#: whatsapp/link.c
+msgid "%s changed the description"
+msgstr ""
+
+#: whatsapp/link.c
+msgid "%s changed the name to %s"
+msgstr ""
 
 #: tools/whatsapp.c
 msgid "%s is writing"
@@ -98,6 +114,22 @@ msgstr ""
 #: web/app.c
 msgid "%s isn't part of %s."
 msgstr "%s hoort niet bij %s."
+
+#: whatsapp/link.c
+msgid "%s joined"
+msgstr ""
+
+#: whatsapp/link.c
+msgid "%s left"
+msgstr ""
+
+#: whatsapp/link.c
+msgid "%s made this group"
+msgstr ""
+
+#: whatsapp/link.c
+msgid "%s removed %s"
+msgstr ""
 
 #: tools/timer.c
 msgid "%s timer"
@@ -188,6 +220,10 @@ msgstr ""
 msgid "90 days"
 msgstr ""
 
+#: tools/whatsapp.c
+msgid "A few words"
+msgstr ""
+
 #: tools/messages.c tools/whatsapp.c
 msgid "A number or a name"
 msgstr "Een nummer of naam"
@@ -236,6 +272,10 @@ msgstr "Nieuw contact"
 #: vpn.c
 msgid "Add VPN"
 msgstr "Vpn toevoegen"
+
+#: whatsapp/link.c
+msgid "Added: %s"
+msgstr ""
 
 #: tools/hue.c
 msgid "Adding"
@@ -394,7 +434,7 @@ msgstr "Automatisch"
 msgid "Azores"
 msgstr "Azoren"
 
-#: bluetooth.c guide.c networks.c notices.c os.c settings-ui.c tools/alarms.c tools/calculator.c tools/calendar.c tools/contacts.c tools/dialler.c tools/hue.c tools/messages.c tools/recents.c tools/timer.c tools/torch.c vpn.c web/app.c
+#: bluetooth.c guide.c networks.c notices.c os.c settings-ui.c tools/alarms.c tools/calculator.c tools/calendar.c tools/contacts.c tools/dialler.c tools/gallery.c tools/hue.c tools/messages.c tools/pdf.c tools/recents.c tools/timer.c tools/torch.c vpn.c web/app.c
 msgid "Back"
 msgstr "Terug"
 
@@ -590,15 +630,27 @@ msgstr "Netwerknaam onleesbaar"
 msgid "Can't read the password"
 msgstr "Wachtwoord onleesbaar"
 
+#: tools/whatsapp.c
+msgid "Can't send this picture"
+msgstr ""
+
 #: web/app.c
 msgid "Can't show this"
 msgstr "Kan dit niet tonen"
+
+#: tools/viewer.c
+msgid "Can't show this page"
+msgstr "Kan deze pagina niet tonen"
+
+#: tools/viewer.c
+msgid "Can't show this picture"
+msgstr "Kan deze foto niet tonen"
 
 #: zones.h
 msgid "Canary Islands"
 msgstr "Canarische Eil."
 
-#: networks.c settings-ui.c tools/alarms.c tools/calendar.c tools/contacts.c tools/hue.c web/app.c
+#: networks.c settings-ui.c tools/alarms.c tools/calendar.c tools/contacts.c tools/hue.c tools/pdf.c web/app.c
 msgid "Cancel"
 msgstr "Annuleren"
 
@@ -678,7 +730,7 @@ msgstr ""
 msgid "Chip"
 msgstr "Chip"
 
-#: guide.c settings-ui.c tools/calendar.c tools/contacts.c tools/hue.c tools/messages.c tools/recents.c tools/whatsapp.c web/app.c
+#: guide.c settings-ui.c tools/calendar.c tools/contacts.c tools/gallery.c tools/hue.c tools/messages.c tools/recents.c tools/whatsapp.c web/app.c
 msgid "Choose"
 msgstr "Kiezen"
 
@@ -770,13 +822,9 @@ msgstr "Koel"
 msgid "Copenhagen"
 msgstr "Kopenhagen"
 
-#: tools/whatsapp.c
-msgid "Copied to the memory card."
-msgstr ""
-
-#: tools/whatsapp.c
-msgid "Copy to memory card"
-msgstr ""
+#: tools/viewer.c tools/whatsapp.c
+msgid "Couldn't save it"
+msgstr "Bewaren mislukt"
 
 #: tones.c
 msgid "Cuckoo"
@@ -810,7 +858,7 @@ msgstr "Weigeren"
 msgid "Declined"
 msgstr "Geweigerd"
 
-#: tools/alarms.c tools/calendar.c tools/contacts.c tools/messages.c tools/recents.c tools/whatsapp-info.c tools/whatsapp.c web/app.c
+#: tools/alarms.c tools/calendar.c tools/contacts.c tools/gallery.c tools/messages.c tools/pdf.c tools/recents.c tools/whatsapp-info.c tools/whatsapp.c web/app.c
 msgid "Delete"
 msgstr "Wissen"
 
@@ -874,9 +922,17 @@ msgstr "Dit gesprek wissen?"
 msgid "Delete this event?"
 msgstr "Afspraak wissen?"
 
+#: tools/pdf.c
+msgid "Delete this file?"
+msgstr "Dit bestand wissen?"
+
 #: tools/messages.c tools/whatsapp.c
 msgid "Delete this message?"
 msgstr "Dit bericht wissen?"
+
+#: tools/gallery.c
+msgid "Delete this picture?"
+msgstr "Deze foto wissen?"
 
 #: tools/whatsapp-chat.c
 msgid "Deleted message"
@@ -1054,6 +1110,10 @@ msgstr "Elke week"
 msgid "Every year"
 msgstr "Elk jaar"
 
+#: whatsapp/link.c
+msgid "Everybody can write again"
+msgstr ""
+
 #: bluetooth.c networks.c settings-ui.c vpn.c
 msgid "Failed"
 msgstr "Mislukt"
@@ -1150,10 +1210,6 @@ msgstr "vr"
 msgid "Friday"
 msgstr "Vrijdag"
 
-#: tools/whatsapp.c
-msgid "From the start"
-msgstr ""
-
 #: web/app.c
 msgctxt "place"
 msgid "From"
@@ -1166,6 +1222,10 @@ msgstr "Beginscherm"
 #: web/app.c
 msgid "Full screen"
 msgstr "Volledig scherm"
+
+#: tools/gallery.c
+msgid "Gallery"
+msgstr "Galerij"
 
 #: update/label.c
 msgid "Get %.18s"
@@ -1191,7 +1251,7 @@ msgstr "Ga"
 msgid "Green"
 msgstr "Groen"
 
-#: tools/whatsapp.c
+#: tools/whatsapp.c whatsapp/link.c
 msgid "Group"
 msgstr ""
 
@@ -1326,6 +1386,14 @@ msgstr "Dit duurt ongeveer een halve minuut."
 #: tools/whatsapp-link.c
 msgid "It took too long, or the other phone said no."
 msgstr ""
+
+#: tools/whatsapp.c
+msgid "It works best outside."
+msgstr ""
+
+#: tools/viewer.c
+msgid "It's damaged or of a kind that the phone doesn't know."
+msgstr "Het bestand is beschadigd of van een soort die de telefoon niet kent."
 
 #: zones.h
 msgid "Jakarta"
@@ -1536,6 +1604,10 @@ msgstr "Zoekt lampen"
 msgid "Looking for this number"
 msgstr ""
 
+#: tools/whatsapp.c
+msgid "Looking for where you are"
+msgstr ""
+
 #: zones.h
 msgid "Los Angeles"
 msgstr ""
@@ -1725,6 +1797,18 @@ msgstr "Nieuwe afspraak"
 msgid "New message"
 msgstr "Nieuw bericht"
 
+#: whatsapp/link.c
+msgid "New messages disappear after %d days"
+msgstr ""
+
+#: whatsapp/link.c
+msgid "New messages disappear after %d hours"
+msgstr ""
+
+#: whatsapp/link.c
+msgid "New messages stay"
+msgstr ""
+
 #: settings-ui.c
 msgid "New PIN"
 msgstr "Nieuwe pincode"
@@ -1818,6 +1902,18 @@ msgstr "Geen ruimte meer"
 msgid "No network. Try again later."
 msgstr "Geen netwerk. Probeer het later opnieuw."
 
+#: tools/pdf.c
+msgid "No PDF files"
+msgstr "Geen PDF-bestanden"
+
+#: tools/gallery.c
+msgid "No pictures"
+msgstr "Geen foto's"
+
+#: tools/viewer.c
+msgid "No room on the phone"
+msgstr "Geen ruimte op de telefoon"
+
 #: calls.c
 msgid "No service"
 msgstr "Geen bereik"
@@ -1845,6 +1941,10 @@ msgstr "Die datum bestaat niet"
 #: tools/calendar.c
 msgid "No such time"
 msgstr "Die tijd bestaat niet"
+
+#: tools/pdf.c
+msgid "No text on this page"
+msgstr "Geen tekst op deze pagina"
 
 #: vpn.c
 msgid "No VPN file on the card"
@@ -1930,6 +2030,10 @@ msgstr "Niet verzonden: "
 msgid "Nothing"
 msgstr "Niets"
 
+#: tools/whatsapp.c
+msgid "Nothing has a star"
+msgstr ""
+
 #: notices.c
 msgid "Nothing waiting"
 msgstr "Niets nieuws"
@@ -2007,6 +2111,10 @@ msgstr "Een lamp die bij een telefoon of bridge hoort antwoordt niet. Hulp verte
 msgid "Only admins can write here."
 msgstr ""
 
+#: whatsapp/link.c
+msgid "Only admins can write now"
+msgstr ""
+
 #: settings-ui.c
 msgid "Only in English so far"
 msgstr "Nog alleen in het Engels"
@@ -2028,7 +2136,7 @@ msgctxt "light"
 msgid "On"
 msgstr "Aan"
 
-#: notices.c os.c settings-ui.c tools/calendar.c tools/contacts.c tools/messages.c tools/recents.c tools/whatsapp.c web/app.c
+#: notices.c os.c settings-ui.c tools/calendar.c tools/contacts.c tools/gallery.c tools/messages.c tools/pdf.c tools/recents.c tools/whatsapp.c web/app.c
 msgid "Open"
 msgstr "Openen"
 
@@ -2048,9 +2156,9 @@ msgstr ""
 msgid "OpenFlip needs WPA2 Wi-Fi"
 msgstr "OpenFlip heeft WPA2 nodig"
 
-#: tools/whatsapp.c
+#: tools/gallery.c tools/pdf.c tools/whatsapp.c
 msgid "Opening"
-msgstr ""
+msgstr "Openen"
 
 #: web/app.c
 msgid "Opening %s"
@@ -2113,6 +2221,10 @@ msgstr "Uitgaand"
 msgid "Outside clock"
 msgstr "Klok buiten"
 
+#: tools/pdf.c
+msgid "Page"
+msgstr "Pagina"
+
 #: web/app.c
 msgid "Page busy. Back ends it."
 msgstr "Pagina bezig. Terug stopt."
@@ -2141,7 +2253,7 @@ msgstr "Koppelt"
 msgid "Paris"
 msgstr "Parijs"
 
-#: settings-ui.c
+#: settings-ui.c tools/pdf.c
 msgid "Password"
 msgstr "Wachtwoord"
 
@@ -2152,6 +2264,14 @@ msgstr "Pauze"
 #: tools/timer.c
 msgid "Paused"
 msgstr "Gepauzeerd"
+
+#: tools/pdf.c
+msgid "PDF"
+msgstr "PDF"
+
+#: tools/viewer.c
+msgid "PDF unavailable"
+msgstr "PDF niet beschikbaar"
 
 #: tools/whatsapp-info.c
 msgid "People always make one"
@@ -2192,6 +2312,10 @@ msgstr "Afbeelding, kan niet worden getoond"
 #: tools/whatsapp-info.c
 msgid "Pictures and sounds"
 msgstr ""
+
+#: tools/viewer.c
+msgid "Pictures unavailable"
+msgstr "Foto's niet beschikbaar"
 
 #: settings-ui.c
 msgid "PIN removed"
@@ -2323,6 +2447,10 @@ msgstr "Bladwijzer weg"
 msgid "Remove PIN"
 msgstr "Pincode weghalen"
 
+#: whatsapp/link.c
+msgid "Removed: %s"
+msgstr ""
+
 #: tools/hue.c
 msgid "Rename"
 msgstr "Hernoemen"
@@ -2342,6 +2470,10 @@ msgstr "Reset"
 #: settings-ui.c
 msgid "Restart"
 msgstr "Herstarten"
+
+#: tools/viewer.c
+msgid "Restart the phone and try again."
+msgstr "Start de telefoon opnieuw en probeer het nog eens."
 
 #: tools/whatsapp-link.c
 msgid "Restart the phone if it stays like this."
@@ -2447,7 +2579,7 @@ msgstr "Za-zo"
 msgid "Saturday"
 msgstr "Zaterdag"
 
-#: settings-ui.c tools/alarms.c tools/calendar.c tools/contacts.c tools/hue.c tools/whatsapp.c
+#: settings-ui.c tools/alarms.c tools/calendar.c tools/contacts.c tools/hue.c tools/viewer.c tools/whatsapp.c
 msgid "Save"
 msgstr "Bewaren"
 
@@ -2455,9 +2587,17 @@ msgstr "Bewaren"
 msgid "Saved"
 msgstr "Bewaard"
 
+#: tools/viewer.c
+msgid "Saved on the phone"
+msgstr "Bewaard op de telefoon"
+
 #: tools/dialler.c
 msgctxt "contact"
 msgid "Save"
+msgstr "Bewaren"
+
+#: tools/viewer.c
+msgid "Saving"
 msgstr "Bewaren"
 
 #: networks.c
@@ -2492,7 +2632,7 @@ msgstr "Zoek artikelen"
 msgid "Search or address"
 msgstr "Zoek of adres"
 
-#: networks.c settings-ui.c
+#: networks.c settings-ui.c tools/gallery.c tools/pdf.c
 msgid "Searching"
 msgstr "Zoekt"
 
@@ -2518,6 +2658,10 @@ msgstr ""
 
 #: tools/whatsapp.c
 msgid "Send where I am"
+msgstr ""
+
+#: tools/whatsapp.c
+msgid "Send where you are?"
 msgstr ""
 
 #: tools/messages-thread.c tools/messages.c tools/whatsapp-chat.c
@@ -2658,6 +2802,10 @@ msgstr "Sluimert tot %s"
 
 #: zones.h
 msgid "Sofia"
+msgstr ""
+
+#: whatsapp/link.c
+msgid "Somebody"
 msgstr ""
 
 #: lock.c
@@ -2804,6 +2952,10 @@ msgstr "Teheran"
 msgid "Ten lights is the most"
 msgstr "Tien lampen is het maximum"
 
+#: tools/pdf.c
+msgid "Text"
+msgstr "Tekst"
+
 #: tools/hue.c
 msgid "That didn't work"
 msgstr "Dat lukte niet"
@@ -2831,6 +2983,10 @@ msgstr "De klok is niet ingesteld, dus ze kunnen nog niet afgaan."
 #: tools/alarms.c
 msgid "The clock isn't set. Do that first in Settings, Time."
 msgstr "De klok is niet ingesteld. Doe dat eerst in Instellingen, Tijd."
+
+#: tools/viewer.c
+msgid "The file is gone"
+msgstr "Het bestand is weg"
 
 #: tools/hue.c
 msgid "The light refused"
@@ -2924,10 +3080,6 @@ msgstr ""
 msgid "Theme"
 msgstr "Thema"
 
-#: tools/whatsapp.c
-msgid "There is no memory card."
-msgstr ""
-
 #: tools/messages.c
 msgid "There is no SIM card."
 msgstr "Er is geen simkaart."
@@ -2944,7 +3096,7 @@ msgstr "Dit gesprek kwam zonder nummer."
 msgid "This can't be called. It isn't a phone number."
 msgstr "Dit kun je niet bellen. Het is geen telefoonnummer."
 
-#: tools/recents.c
+#: tools/gallery.c tools/recents.c
 msgid "This can't be undone."
 msgstr "Dit is definitief."
 
@@ -3032,6 +3184,10 @@ msgstr "Morgen"
 msgid "Too large"
 msgstr "Te groot"
 
+#: tools/viewer.c
+msgid "Too large for the phone"
+msgstr "Te groot voor de telefoon"
+
 #: settings-ui.c
 msgid "Too many tries. Wait a little."
 msgstr "Te veel pogingen. Wacht even."
@@ -3080,9 +3236,9 @@ msgstr "di"
 msgid "Tuesday"
 msgstr "Dinsdag"
 
-#: tools/whatsapp.c
+#: tools/gallery.c tools/whatsapp.c
 msgid "Turn"
-msgstr ""
+msgstr "Draaien"
 
 #: settings-ui.c
 msgid "Turn automatic time off first"
@@ -3340,6 +3496,14 @@ msgstr ""
 msgid "Winnipeg"
 msgstr ""
 
+#: tools/whatsapp.c
+msgid "With a star"
+msgstr ""
+
+#: tools/whatsapp.c
+msgid "Within %d metres"
+msgstr ""
+
 #: settings-ui.c
 msgid "Word prediction"
 msgstr "Woordsuggesties"
@@ -3356,7 +3520,7 @@ msgstr "Schrijf eerst iets."
 msgid "Write to this number"
 msgstr "Schrijf naar dit nummer"
 
-#: networks.c
+#: networks.c tools/pdf.c
 msgid "Wrong password"
 msgstr "Fout wachtwoord"
 
@@ -3384,8 +3548,16 @@ msgstr "Geel"
 msgid "Yesterday"
 msgstr "Gisteren"
 
-#: tools/whatsapp-info.c tools/whatsapp.c
+#: tools/whatsapp-info.c tools/whatsapp.c whatsapp/link.c
 msgid "You"
+msgstr ""
+
+#: whatsapp/link.c
+msgid "you"
+msgstr ""
+
+#: whatsapp/link.c
+msgid "You added %s"
 msgstr ""
 
 #: tools/whatsapp-info.c
@@ -3396,8 +3568,32 @@ msgstr ""
 msgid "You can't reply to this sender."
 msgstr "Je kunt deze afzender niet antwoorden."
 
+#: whatsapp/link.c
+msgid "You changed the description"
+msgstr ""
+
+#: whatsapp/link.c
+msgid "You changed the name to %s"
+msgstr ""
+
+#: whatsapp/link.c
+msgid "You joined"
+msgstr ""
+
+#: whatsapp/link.c
+msgid "You left"
+msgstr ""
+
+#: whatsapp/link.c
+msgid "You made this group"
+msgstr ""
+
 #: tools/whatsapp-link.c
 msgid "You need the phone that has WhatsApp now. It stays the main one, so turn it on at least every two weeks."
+msgstr ""
+
+#: whatsapp/link.c
+msgid "You removed %s"
 msgstr ""
 
 #: web/app.c
@@ -3427,6 +3623,14 @@ msgstr ""
 #: tools/whatsapp.c
 msgid "Zoom"
 msgstr ""
+
+#: tools/gallery.c
+msgid "Zoom in"
+msgstr "Groter"
+
+#: tools/gallery.c
+msgid "Zoom out"
+msgstr "Kleiner"
 
 #: zones.h
 msgid "Zurich"
