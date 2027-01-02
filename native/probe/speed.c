@@ -33,6 +33,8 @@
 #define POLICY "/sys/devices/system/cpu/cpufreq/policy0/"
 #define SCREEN_HZ "/sys/module/panel_mipi_dbi/parameters/screen_hz"
 #define SCREEN_SYNC "/sys/module/panel_mipi_dbi/parameters/screen_sync"
+#define SCREEN_PAIRS "/sys/module/panel_mipi_dbi/parameters/screen_pairs"
+#define SCREEN_US "/sys/module/panel_mipi_dbi/parameters/screen_us"
 #define MIB (1024u * 1024)
 #ifndef VIDEO_CLASS
 #define VIDEO_CLASS "/sys/class/video4linux/"
@@ -371,7 +373,8 @@ static double busy(void)
 static int screen_test(double each)
 {
     /* The first one is how it was before the driver waited for the panel. */
-    static const unsigned speeds[] = {25, 25, 33, 40, 50}, lights[] = {10, 14};
+    static const struct { unsigned mhz; bool sync, pairs; } ways[] = {{25, 0, 0}, {25, 1, 0}, {40, 1, 0}, {40, 1, 1}, {50, 1, 0}, {50, 1, 1}};
+    static const unsigned lights[] = {10, 14};
     glob_t light = {0};
     if (glob("/sys/class/backlight/*/brightness", 0, NULL, &light)) printf("no backlight to set\n");
     else {
@@ -385,16 +388,16 @@ static int screen_test(double each)
     }
     if (!screen_open()) return 1;
     for (unsigned l = 0; l < 2; ++l)
-        for (unsigned s = 0; s < 5 && !stop; ++s) {
-            long hz = speeds[s] == 33 ? 33333333 : speeds[s] * 1000000L;
+        for (unsigned s = 0; s < sizeof ways / sizeof *ways && !stop; ++s) {
+            long hz = ways[s].mhz * 1000000L;
             if (light.gl_pathc) borrow(light.gl_pathv[0], lights[l]);
-            bool set = borrow(SCREEN_HZ, hz) && borrow(SCREEN_HZ "_bright", hz) && borrow(SCREEN_SYNC, s > 0);
+            bool set = borrow(SCREEN_HZ, hz) && borrow(SCREEN_HZ "_bright", hz) && borrow(SCREEN_SYNC, ways[s].sync) && borrow(SCREEN_PAIRS, ways[s].pairs);
             double end = now() + each, sent = 0;
             unsigned frames = 0;
             busy();
             double start = now();
             while (now() < end && !stop) {
-                picture(speeds[s], lights[l], frames++);
+                picture(ways[s].mhz, lights[l], frames++);
                 struct drm_mode_fb_dirty_cmd dirty = {.fb_id = screen.fb};
                 double t = now();
                 if (ioctl(screen.fd, DRM_IOCTL_MODE_DIRTYFB, &dirty)) {
@@ -404,8 +407,13 @@ static int screen_test(double each)
                 sent += now() - t;
             }
             double all = now() - start;
-            printf("light %-2u asked for %u MHz%s%s: %.1f ms a picture, %.1f a second, one core %.0f%% busy\n",
-                   lights[l], speeds[s], s ? "" : " without sync", set ? "" : " (NOT SET)", sent / frames, frames * 1e3 / all, busy() * 100 / all);
+            char bus[16];
+            double cpu = busy() * 100 / all;
+            printf("light %-2u %u MHz%s%s%s: %.1f ms a picture, %.1f a second, one core %.0f%% busy", lights[l], ways[s].mhz,
+                   ways[s].sync ? "" : " without sync", ways[s].pairs ? ", two pixels at once" : "", set ? "" : " (NOT SET)",
+                   sent / frames, frames * 1e3 / all, cpu);
+            if (text(SCREEN_US, bus, sizeof bus)) printf(", %.1f ms of it on the bus", atoi(bus) / 1e3);
+            printf("\n");
             fflush(stdout);
         }
     give_back();

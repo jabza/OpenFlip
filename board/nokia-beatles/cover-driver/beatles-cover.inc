@@ -20,13 +20,12 @@ u64 openflip_beatles_hall(void);
 
 #define MAIN_BYTES (240 * 320 * 2)
 
-/* The main panel's SPI clock for pictures. At 25 MHz a full one takes 49 ms.
- * Bananarchy saw 50 MHz disturb this panel once the light's pulses got wide,
- * above BRIGHT, so there is a speed for each side of that. 40 MHz looked clean
- * on one phone: see docs/speed.md. The chip makes 25, 33.3, 40 and 50 MHz and
- * takes the next higher one. */
+/* The main panel's SPI clock for pictures. Bananarchy saw 50 MHz disturb this
+ * panel once the light's pulses got wide, above BRIGHT, so there is a speed for
+ * each side of that. It looked clean on one phone: see docs/speed.md. The chip
+ * makes 25, 33.3, 40 and 50 MHz and takes the next higher one. */
 #define BRIGHT 10
-static uint screen_hz = 40000000, screen_hz_bright = 40000000;
+static uint screen_hz = 50000000, screen_hz_bright = 50000000;
 module_param(screen_hz, uint, 0644);
 module_param(screen_hz_bright, uint, 0644);
 MODULE_PARM_DESC(screen_hz, "SPI clock of the main panel up to brightness 10");
@@ -37,23 +36,32 @@ MODULE_PARM_DESC(screen_hz_bright, "SPI clock of the main panel above brightness
  * times over: what moves looked sheared. Now a picture starts once the refresh
  * has shown its first row. The refresh runs ahead of it, and the next one can't
  * catch up if the picture is over within two refreshes. A few rows far down are
- * sent at once, as they are finished before the refresh gets there. 40 and
- * 50 MHz are quick enough, and the panel makes 56 refreshes a second at 40, so
- * that a full picture and the work for it fit as well. At 33 MHz it makes 51. At
- * 25 MHz a picture takes too long, and the lower half can still show the seam. */
+ * sent at once, as they are finished before the refresh gets there.
+ *
+ * Both are measured, the time from one refresh to the next and what a picture
+ * takes: this panel makes 62 a second and doesn't listen to 0xc6, which should
+ * set their number, and the bus rests for two or three of its clocks behind
+ * every word. A full picture has 31 ms, so only 50 MHz is quick enough. Else
+ * the lowest rows can still show the seam. */
 static bool screen_sync = true;
 module_param(screen_sync, bool, 0644);
 MODULE_PARM_DESC(screen_sync, "Send pictures in step with the main panel's refresh");
 
+/* Two pixels to a word have half as many rests behind them. */
+static bool screen_pairs = true;
+static uint screen_us;
+module_param(screen_pairs, bool, 0644);
+module_param(screen_us, uint, 0444);
+MODULE_PARM_DESC(screen_pairs, "Send the main panel two pixels in one SPI word");
+MODULE_PARM_DESC(screen_us, "How long a full picture is on the bus, in microseconds");
+
 #define SYNC_ROWS 80		/* fewer take a few milliseconds and don't wait */
 #define SYNC_STALE_US 100	/* an edge from before the wait comes at once */
 #define SYNC_MISSES 5
-#define SYNC_START_US 1000	/* at most from waking up to the first pixel */
+#define SYNC_START_US 300	/* from waking up to the first command */
+#define SYNC_ROOM 10		/* rows that a picture starts behind the refresh */
 #define PANEL_ROWS 344		/* of a refresh: 320, and a rest of 24 */
-#define PANEL_RATE 0xc6		/* FRCTRL2, 0xef as in the panel's own commands */
-#define PANEL_59_HZ 0xef
-#define PANEL_56_HZ 0xf1
-#define PANEL_51_HZ 0xf4
+#define PANEL_FRAME_US 16050	/* until it was measured */
 
 struct beatles_cover {
 	struct mipi_dbi_dev *panel;
@@ -65,10 +73,11 @@ struct beatles_cover {
 	u64 hall_token;
 	unsigned long deadline;
 	struct completion refresh;
-	ktime_t sync_from;
+	ktime_t sync_from, edge;
 	int sync_irq;
 	unsigned int sync_missed;
-	u8 rate;
+	unsigned int hz, pair_ns; /* a speed, and what two pixels take at it */
+	unsigned int frame_us; /* from one refresh to the next */
 	enum { INNER, OUTER, DARK, FAULT } route;
 	bool opened, sleeping, registered, gone, powered, repaint;
 };
@@ -122,26 +131,79 @@ static void beats_speed(struct beatles_cover *c, bool outer)
 	c->panel->dbi.spi->max_speed_hz = outer ? 25000000 : clamp(hz, 16000000U, 50000000U);
 }
 
+/* What goes to the panel next, in words of two pixels if that's wanted. */
+static void beats_words(struct beatles_cover *c, bool outer, unsigned int bytes)
+{
+	struct mipi_dbi *dbi = &c->panel->dbi;
+	bool pairs = !outer && READ_ONCE(screen_pairs) && !dbi->swap_bytes && !(bytes & 3);
+	u32 *pair = (u32 *)c->panel->tx_buf;
+	unsigned int i, hz = dbi->spi->max_speed_hz + pairs;
+
+	if (!dbi->swap_bytes)
+		dbi->write_memory_bpw = pairs ? 32 : 16;
+	for (i = 0; pairs && i < bytes / 4; i++) /* the upper half goes out first */
+		pair[i] = pair[i] << 16 | pair[i] >> 16;
+	if (outer || hz == c->hz)
+		return;
+	c->hz = hz;
+	c->pair_ns = (pairs ? 35 : 38) * 1000000 / (hz / 1000);
+}
+
+static unsigned int beats_takes(struct beatles_cover *c, unsigned int bytes)
+{
+	return bytes / 4 * c->pair_ns / 1000;
+}
+
+/* Learn from a picture how long the next will take. One that took longer may
+ * only have met a busy processor, so that counts little. */
+static void beats_took(struct beatles_cover *c, unsigned int bytes, unsigned int us)
+{
+	unsigned int ns = us * 1000 / (bytes / 4);
+
+	if (ns < c->pair_ns)
+		c->pair_ns = ns;
+	else
+		c->pair_ns += min((ns - c->pair_ns + 7) / 8, c->pair_ns / 32);
+	WRITE_ONCE(screen_us, beats_takes(c, MAIN_BYTES));
+}
+
 static irqreturn_t beats_refreshed(int irq, void *data)
 {
 	struct beatles_cover *c = data;
 
-	if (ktime_us_delta(ktime_get(), c->sync_from) >= SYNC_STALE_US)
-		complete(&c->refresh);
+	ktime_t now = ktime_get();
+
+	if (ktime_us_delta(now, c->sync_from) < SYNC_STALE_US || completion_done(&c->refresh))
+		return IRQ_HANDLED;
+	c->edge = now;
+	complete(&c->refresh);
 	return IRQ_HANDLED;
 }
 
-/* When the main panel shows a row, in microseconds after its sync signal. Its
- * clock is 10 MHz, and the rate says how many of those a row takes. */
+/* When the main panel shows a row, in microseconds after its sync signal. */
 static unsigned int beats_shown(struct beatles_cover *c, unsigned int row)
 {
-	return row * (250 + 16 * (c->rate & 31)) / 10;
+	return row * c->frame_us / PANEL_ROWS;
+}
+
+/* Two signals are some whole number of refreshes apart. */
+static void beats_frame(struct beatles_cover *c, ktime_t last)
+{
+	s64 us = ktime_us_delta(c->edge, last);
+	unsigned int n;
+
+	if (us < c->frame_us / 2 || us > 8 * PANEL_FRAME_US)
+		return;
+	n = ((unsigned int)us + c->frame_us / 2) / c->frame_us;
+	us = clamp((unsigned int)us / n, PANEL_FRAME_US * 9U / 10, PANEL_FRAME_US * 11U / 10);
+	c->frame_us = (3 * c->frame_us + (unsigned int)us + 2) / 4;
 }
 
 /* Sleep until rows y1 to y2 can go out without the refresh crossing them. */
 static void beats_sync(struct beatles_cover *c, unsigned int y1, unsigned int y2, unsigned int bytes)
 {
-	unsigned int takes = bytes * 8 * 1000 / (c->panel->dbi.spi->max_speed_hz / 1000) + SYNC_START_US;
+	unsigned int takes = beats_takes(c, bytes) + SYNC_START_US;
+	ktime_t last = c->edge;
 	int wait, spare;
 
 	if (!c->sync_irq || y2 - y1 < SYNC_ROWS || !READ_ONCE(screen_sync))
@@ -151,6 +213,7 @@ static void beats_sync(struct beatles_cover *c, unsigned int y1, unsigned int y2
 	enable_irq(c->sync_irq);
 	if (wait_for_completion_timeout(&c->refresh, msecs_to_jiffies(45))) {
 		c->sync_missed = 0;
+		beats_frame(c, last);
 	} else if (++c->sync_missed == SYNC_MISSES) {
 		dev_warn(c->panel->drm.dev, "no sync signal from the panel, going on without\n");
 		disable_irq(c->sync_irq);
@@ -161,29 +224,14 @@ static void beats_sync(struct beatles_cover *c, unsigned int y1, unsigned int y2
 	if (takes <= beats_shown(c, y2)) /* done before the refresh gets there */
 		return;
 	/* From behind the first row on, until the next refresh would catch up. Not
-	 * right at the start of that, as the panel's clock isn't exact. */
+	 * right at the start of that, as no time here is exact. */
 	wait = beats_shown(c, y1);
 	spare = (int)beats_shown(c, PANEL_ROWS + y2) - (int)takes - wait;
 	if (spare > 0)
-		wait += min(spare / 2, (int)beats_shown(c, PANEL_ROWS - 320));
-	if (wait)
-		usleep_range(wait, wait + 100);
-}
-
-/* A picture has to fit into two refreshes of the main panel. */
-static int beats_rate(struct beatles_cover *c)
-{
-	struct mipi_dbi *dbi = &c->panel->dbi;
-	u32 hz = dbi->spi->max_speed_hz;
-	u8 rate = PANEL_59_HZ;
-	int ret;
-
-	if (READ_ONCE(screen_sync) && hz > 30000000 && hz < 45000000)
-		rate = hz < 38000000 ? PANEL_51_HZ : PANEL_56_HZ;
-	ret = rate == c->rate ? 0 : mipi_dbi_command(dbi, PANEL_RATE, rate);
-	if (!ret)
-		c->rate = rate;
-	return ret;
+		wait += min(spare / 2, (int)beats_shown(c, SYNC_ROOM));
+	wait -= (int)ktime_us_delta(ktime_get(), c->edge);
+	if (wait > 0)
+		usleep_range(wait, wait + 50);
 }
 
 /* Columns and rows are the first ones and the ones behind the last. */
@@ -191,17 +239,17 @@ static int beats_part(struct beatles_cover *c, bool outer, unsigned int x1,
 		      unsigned int x2, unsigned int y1, unsigned int y2)
 {
 	struct mipi_dbi *dbi = &c->panel->dbi;
+	unsigned int bytes = (x2 - x1) * (y2 - y1) * 2;
+	ktime_t from;
 	int ret;
 
 	if ((outer && !beats_closed(c)) || gpiod_get_value_cansleep(c->mux) != outer)
 		return -EIO;
 	beats_speed(c, outer);
-	if (!outer) {
-		ret = beats_rate(c);
-		if (ret)
-			return ret;
-		beats_sync(c, y1, y2, (x2 - x1) * (y2 - y1) * 2);
-	}
+	beats_words(c, outer, bytes);
+	if (!outer)
+		beats_sync(c, y1, y2, bytes);
+	from = ktime_get();
 	ret = mipi_dbi_command(dbi, MIPI_DCS_SET_COLUMN_ADDRESS, 0, x1, 0, x2 - 1);
 	if (ret)
 		return ret;
@@ -209,8 +257,10 @@ static int beats_part(struct beatles_cover *c, bool outer, unsigned int x1,
 			       y1 >> 8, y1 & 255, (y2 - 1) >> 8, (y2 - 1) & 255);
 	if (ret)
 		return ret;
-	return mipi_dbi_command_buf(dbi, MIPI_DCS_WRITE_MEMORY_START,
-				    (u8 *)c->panel->tx_buf, (x2 - x1) * (y2 - y1) * 2);
+	ret = mipi_dbi_command_buf(dbi, MIPI_DCS_WRITE_MEMORY_START, (u8 *)c->panel->tx_buf, bytes);
+	if (!ret && !outer && bytes >= SYNC_ROWS * 480)
+		beats_took(c, bytes, ktime_us_delta(ktime_get(), from));
+	return ret;
 }
 
 static int beats_send(struct beatles_cover *c, bool outer)
@@ -522,7 +572,7 @@ static void beats_enable(struct drm_simple_display_pipe *pipe,
 	}
 	c->powered = true;
 	c->repaint = true;
-	c->rate = PANEL_59_HZ;
+	c->frame_us = PANEL_FRAME_US;
 	if (c->route == INNER)
 		beats_restore(c, state);
 out:

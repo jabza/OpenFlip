@@ -136,12 +136,12 @@ class Speed(unittest.TestCase):
 
     def test_screen(self):
         out = self.run_it("screen", "0.05")
-        steps = re.findall(r"light (\d+) +asked for (\d+) MHz.*: ([\d.]+) ms a picture", out)
+        steps = re.findall(r"light (\d+) +(\d+) MHz.*: ([\d.]+) ms a picture", out)
         self.assertEqual([(a, b) for a, b, _ in steps],
-                         [(light, mhz) for light in ("10", "14") for mhz in ("25", "25", "33", "40", "50")])
-        self.assertEqual(out.count("25 MHz without sync"), 2)
+                         [(light, mhz) for light in ("10", "14") for mhz in ("25", "25", "40", "40", "50", "50")])
+        self.assertEqual((out.count("25 MHz without sync"), out.count("50 MHz, two pixels at once")), (2, 2))
         self.assertTrue(all(2 <= float(ms) < 20 for _, _, ms in steps), out)
-        self.assertEqual(out.count("NOT SET"), 10)     # there is no such screen driver here
+        self.assertEqual(out.count("NOT SET"), 12)     # there is no such screen driver here
         picture = (self.out / "picture").read_bytes()
         row = [picture[i:i + 2] for i in range(100 * 480, 101 * 480, 2)]
         bar = [x for x in range(240) if row[x] == b"\0\xf8"]
