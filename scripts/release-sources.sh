@@ -46,7 +46,11 @@ git archive --prefix=openflip/ -o "$dir/outside-buildroot/openflip.tar.gz" HEAD
 git -C "$loader/src" archive --prefix=lk2nd/ -o "$dir/outside-buildroot/lk2nd.tar.gz" "$lk2nd"
 cp "$loader/bootloader/lk2nd/nokia-beatles.patch" "$dir/outside-buildroot/lk2nd-nokia-beatles.patch"
 cp -l "$work"/downloads/{linux,lvgl,buildroot}-*.tar.* "$dir/outside-buildroot/"
-for file in "$work"/{quirc-*,mupdf-*,libwebp-*}.tar.gz "$work"/*.deb; do [[ ! -e $file ]] || cp "$file" "$dir/outside-buildroot/"; done
+for name in quirc mupdf libwebp ffmpeg; do
+    compgen -G "$work/$name-*.tar.*" > /dev/null || { echo "The source of $name isn't in $work" >&2; exit 1; }
+    cp "$work/$name"-*.tar.* "$dir/outside-buildroot/"
+done
+for file in "$work"/*.deb; do [[ ! -e $file ]] || cp "$file" "$dir/outside-buildroot/"; done
 python3 - "$work/handset/rootfs/host/opt/ext-toolchain/summary.csv" > "$dir/README.md" <<'PY'
 import csv, subprocess, sys
 tools = {row['PACKAGE']: row for row in csv.DictReader(open(sys.argv[1], newline=''))}
@@ -57,7 +61,7 @@ print(f'''# Source of this OpenFlip release
 Built from https://github.com/jabza/OpenFlip/tree/{commit}
 
 - `system` and `browser`: Buildroot's packages with their source, patches and licences
-- `outside-buildroot`: OpenFlip, Linux, LVGL, quirc, MuPDF, libwebp, Buildroot itself, and the lk2nd boot loader with its board patch
+- `outside-buildroot`: OpenFlip, Linux, LVGL, quirc, MuPDF, libwebp, FFmpeg, Buildroot itself, and the lk2nd boot loader with its board patch
 - WPE WebKit with its changes: https://github.com/jabza/webkit-wpe-arm32/tree/{webkit}
 ''')
 for name in ('glibc', 'gcc-final'):

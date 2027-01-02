@@ -71,7 +71,7 @@ msgstr "Nowe: %d"
 msgid "%d new mails"
 msgstr "Nowe maile: %d"
 
-#: tools/files-page.c tools/files-picture.c
+#: tools/files-page.c tools/files-picture.c tools/files-play.c
 msgid "%d of %d"
 msgstr "%d z %d"
 
@@ -458,6 +458,10 @@ msgstr "Załącznik"
 msgid "Auckland"
 msgstr ""
 
+#: tools/files-list.c
+msgid "Audio"
+msgstr "Dźwięk"
+
 #: when.c
 msgid "Aug"
 msgstr "sie"
@@ -478,7 +482,7 @@ msgstr "Automatycznie"
 msgid "Azores"
 msgstr "Azory"
 
-#: bluetooth.c guide.c networks.c notices.c os.c settings-ui.c tools/alarms.c tools/calculator.c tools/calendar.c tools/contacts.c tools/dialler.c tools/files-list.c tools/files-page.c tools/files.c tools/hue.c tools/lookup.c tools/mail-accounts.c tools/mail-write.c tools/mail.c tools/messages.c tools/places.c tools/recents.c tools/spotify-setup.c tools/spotify.c tools/timer.c vpn.c web/app.c
+#: bluetooth.c guide.c networks.c notices.c os.c settings-ui.c tools/alarms.c tools/calculator.c tools/calendar.c tools/contacts.c tools/dialler.c tools/files-list.c tools/files-page.c tools/files-play.c tools/files.c tools/hue.c tools/lookup.c tools/mail-accounts.c tools/mail-write.c tools/mail.c tools/messages.c tools/places.c tools/recents.c tools/spotify-setup.c tools/spotify.c tools/timer.c vpn.c web/app.c
 msgid "Back"
 msgstr "Wstecz"
 
@@ -1137,6 +1141,10 @@ msgstr "Pusto"
 #: calls.c
 msgid "Ended"
 msgstr "Zakończone"
+
+#: tools/files-play.c
+msgid "Enlarge"
+msgstr "Powiększ"
 
 #: web/app.c
 msgid "Enter"
@@ -2177,6 +2185,10 @@ msgstr "Brak karty SIM"
 msgid "No SIM card. Only emergency calls work."
 msgstr "Brak karty SIM. Działają tylko połączenia alarmowe."
 
+#: tools/files-play.c
+msgid "No sound right now"
+msgstr "Teraz bez dźwięku"
+
 #: tools/mail-page.c tools/mail.c
 msgid "No subject"
 msgstr "Brak tematu"
@@ -2430,7 +2442,7 @@ msgstr "Otwórz stronę"
 msgid "OpenFlip needs WPA2 Wi-Fi"
 msgstr "OpenFlip wymaga WPA2"
 
-#: tools/files-page.c tools/files-picture.c
+#: tools/files-page.c tools/files-picture.c tools/files-play.c
 msgid "Opening"
 msgstr "Otwieranie"
 
@@ -2539,11 +2551,11 @@ msgstr "Paryż"
 msgid "Password"
 msgstr "Hasło"
 
-#: tools/spotify.c tools/timer.c
+#: tools/files-play.c tools/spotify.c tools/timer.c
 msgid "Pause"
 msgstr "Pauza"
 
-#: tools/spotify.c tools/timer.c
+#: tools/files-list.c tools/spotify.c tools/timer.c
 msgid "Paused"
 msgstr "Wstrzymany"
 
@@ -2611,7 +2623,7 @@ msgstr "Miejsce"
 msgid "Places"
 msgstr "Miejsca"
 
-#: tools/spotify.c
+#: tools/files-play.c tools/spotify.c
 msgid "Play"
 msgstr "Odtwórz"
 
@@ -2631,7 +2643,7 @@ msgstr "Graj tutaj"
 msgid "Player key"
 msgstr "Klucz odtwarzacza"
 
-#: tools/spotify.c
+#: tools/files-list.c tools/spotify.c
 msgid "Playing"
 msgstr "Gra"
 
@@ -3933,6 +3945,10 @@ msgstr "Tylko wibracje"
 #: settings-ui.c
 msgid "Vibrate too"
 msgstr "Też wibracje"
+
+#: tools/files-list.c
+msgid "Videos"
+msgstr "Filmy"
 
 #: zones.h
 msgid "Vienna"

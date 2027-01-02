@@ -5,7 +5,7 @@
 #include "home.h"
 #include "hue/hue.h"
 #include "mail/fake.h"
-#include "media.h"
+#include "media/play.h"
 #include "networks.h"
 #include "notices.h"
 #include "os.h"
@@ -135,6 +135,7 @@ CALL("draw") double draw(double at)
     mail_update(now);
     spotify_update(now);
     media_update(now, phone.closed);
+    play_update(now, phone.closed);
     os_tick(&phone, now);
     bool rains = os_rains(&phone);
     if (rains && !rained) os_rain_start(now);
@@ -157,7 +158,7 @@ CALL("draw") double draw(double at)
     int64_t next = rains ? now + OS_RAIN_MS : os_next(&phone, now);
     if (changes && next > now + 200) next = now + 200;
     struct pollfd none[MEDIA_PEERS];
-    int wait = media_wait(none, spotify_wait(none, mail_wait(none, hue_wait(none, phone_wait(none, -1, now), now), now), now), now);
+    int wait = play_wait(none, media_wait(none, spotify_wait(none, mail_wait(none, hue_wait(none, phone_wait(none, -1, now), now), now), now), now), now);
     if (wait >= 0 && next > now + wait) next = now + wait;
     if (os_due(now) < next) next = os_due(now);
     return next == APP_IDLE ? 1e15 : (double)next;

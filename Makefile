@@ -83,6 +83,7 @@ test:
 	python3 -B tests/web-tools.py
 	python3 -B tests/web-early.py
 	python3 -B tests/find.py
+	python3 -B tests/speed.py
 	python3 -B tests/web/tool-host.py
 	python3 -B tests/web/blocklist.py
 	node tests/web/focus.cjs
@@ -112,14 +113,14 @@ ifdef MEDIA
 PC_BIN := $(PC)/openflip-shell-media
 PC_OUT := $(PC)/obj-media
 PC_FLAGS := -DOPENFLIP_MEDIA
-PC_SRC := $(filter-out native/media-test.c,$(PC_SRC)) native/media/view.c native/media/files.c
+PC_SRC := $(filter-out native/media-test.c,$(PC_SRC)) native/media/view.c native/media/line.c native/media/play.c native/media/sound-fake.c native/media/files.c
 export OPENFLIP_MEDIA := $(PC)/media/openflip-media
 $(PC_BIN): | $(OPENFLIP_MEDIA)
 $(OPENFLIP_MEDIA): $(wildcard native/media/*.[ch]) $(wildcard scripts/media-build.*)
 	bash scripts/media-build.sh "$(WORK)" --fetch
 	bash scripts/media-build.sh "$(WORK)" "$(@D)" cc -O1 -g -fsanitize=address
 else
-PC_SRC += native/media/fake.c
+PC_SRC += native/media/fake.c native/media/play-fake.c
 endif
 PC_OBJ := $(patsubst native/%.c,$(PC_OUT)/%.o,$(PC_SRC))
 $(PC)/web-tools.h: scripts/web-tools-header.py native/web/tools.json

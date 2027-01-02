@@ -30,7 +30,7 @@ Spotify wants step 5 again every six months, and the phone says so. Account, Dis
 | Now playing | Back | Pause | Up next, shuffle, repeat, album, artist |
 
 - Up and down change the volume in Now playing. Left and right go to another song, or 15 seconds in a podcast.
-- Music goes on with the phone closed or locked, and in other tools. Home shows what plays. The volume keys work with the phone closed, and a headset's button pauses.
+- Music goes on with the phone closed or locked, and in other tools. Home shows what plays. The volume keys work with the phone closed, and a headset's button pauses. It takes turns with [the sound of Files](media.md#use-it): what began last is heard.
 - A call, an alarm or the timer pauses the music, and it goes on afterwards. So does the tone of a message. Spotify doesn't allow other sound over its music.
 - If the music moves to another device, the phone says so. Play here brings it back.
 
@@ -53,7 +53,7 @@ A computer in the same Wi-Fi, with Spotify signed in to an account with **Premiu
 
 **First, on the computer.** Make the [player key](https://developer.spotify.com/dashboard/soloist)
 and the [app entry](https://developer.spotify.com/dashboard/create) of steps 3 and 4 above, and leave both pages open.
-For the app entry tick Web API, and the redirect address is `http://127.0.0.1:8888/openflip`.
+For the app entry any name will do, and the redirect address is `http://127.0.0.1:8888/openflip`. Press Add after it. If Spotify asks which API, it's Web API.
 
 | | Do this | It passes if |
 | --- | --- | --- |
@@ -120,8 +120,9 @@ The screens are [spotify.c](../native/tools/spotify.c) and [spotify-setup.c](../
 | Screens | In all languages and both text sizes, and pressed through in the self-test of `make pc`. There also: calls, alarms, message tones, the headset's button and the lid |
 | The phone's system in QEMU, with **Spotify's real player** | The service starts as its own user, fetches and unpacks the player and starts it with a made-up key. The player opens its WebSocket, announces itself and ends with the setup. 36 MB for both while it waits, 3 MB for the service alone |
 | The whole image in QEMU, with the browser | `tests/handset-image.py` passes: the service starts as its own user, may keep the phone awake and nothing else, other users are refused, and a program runs from its folder. It adds 56 KB to the image. The memory that is free after the start stays the same within 1 MB |
+| **A phone**, with a test system in RAM of `395f6ba`, and nobody signed in | The setup's address and code show whole, a computer in the same Wi-Fi gets the page, the phone sees that, and after Back the address is gone. The service alone takes 8 MB, shared libraries included. Spotify's player arrived in 9.6 seconds and was unpacked in 1.4, and it runs on this processor: it told its version. The sound library played a tone for 15 seconds without a gap, with 7 % of one core, the microphone heard it, and a second program's tone beside it |
 | Signing in, and a song from the real player | **Not yet.** [What to try](#the-first-song-on-a-phone) |
-| The phone: sound, memory and battery while playing | **Not yet.** [Sound needs the modem's processor](handset-audio.md#how-sound-reaches-the-ear) |
+| The phone while music plays: headphones, memory and battery | **Not yet.** [Sound needs the modem's processor](handset-audio.md#how-sound-reaches-the-ear) |
 
 ```bash
 sudo apt install dbus-daemon libasound2-dev libcurl4-openssl-dev libpulse-dev libssl-dev libsystemd-dev

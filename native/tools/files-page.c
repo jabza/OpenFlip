@@ -8,7 +8,8 @@
 #include <stdlib.h>
 
 enum {
-    HEIGHT = UI_BOTTOM - UI_TOP, CLOSEST = 4, STEP = HEIGHT * 3 / 4, END = 1 << 20, TYPED_MS = 1200, GAP = 4, EDGE = 8,
+    CLOSEST = 4, STEP = UI_H * 3 / 4, END = 1 << 20, TYPED_MS = 1200, GAP = 4, EDGE = 8,
+    BARS_MS = 2500, TURNED_MS = 1500,
     TABLE_STEP = 200,                     // Whole rows at both sizes
     LEVELS = 4, PLACES = 40
 };
@@ -16,6 +17,8 @@ enum {
 static struct media_part part;
 static int64_t asked, typed_until;
 static int pages, typed;                  // Typed is the page to go to
+static int64_t bars_until, turned_until;  // A page has the whole screen. Its number shows for a moment
+static int turned;                        // The page that it was for
 static bool unlocking;                    // The password is being typed
 static struct { int *at, count, room, top, page, height; bool low; const char *text; } rows;
 static struct { const char **at; int count, room; const char *text; } names; // What is in an archive
@@ -54,11 +57,11 @@ static void remember(void)
 
 static void look_at(const char *path, int64_t now)
 {
-    part = (struct media_part){ .zoom = 1, .w = UI_W, .h = HEIGHT };
+    part = (struct media_part){ .zoom = 1, .w = UI_W, .h = UI_H };
     COPY(part.path, path);
     asked = now;
-    pages = typed = 0;
-    typed_until = 0;
+    pages = typed = turned = 0;
+    typed_until = bars_until = turned_until = 0;
     unlocking = false;
     rows.text = names.text = NULL;
     rows.top = 0;
@@ -82,6 +85,7 @@ static enum media_form form(void)
     const struct media_view *v = seen();
     return v ? v->form : MEDIA_AS_PAGES;
 }
+static bool barred(int64_t now) { return !seen() || now < bars_until || files_noting(now); }
 static bool lettered(void) { return part.words || form() == MEDIA_AS_TEXT; }
 
 // --- An archive ---
@@ -150,7 +154,7 @@ static bool took(int64_t now)
     if (!taking || state == MEDIA_WAITING) return false;
     taking = false;
     if (state != MEDIA_SHOWN) untaken = state;
-    else if (media_kind(path, NULL) == MEDIA_PICTURE) files_to_picture(path, true, now);
+    else if (files_opens(path, now)) return true;
     else if (level == LEVELS) untaken = MEDIA_LARGE;
     else {
         COPY(outside[level].path, part.path);
@@ -164,7 +168,7 @@ static bool took(int64_t now)
 // --- Its words, in rows ---
 
 static int row_step(void) { return ui_height(UI_BODY) + GAP; }
-static int rows_high(void) { return (HEIGHT - EDGE) / row_step(); }
+static int rows_high(void) { return (UI_H - EDGE) / row_step(); }
 
 static void break_rows(const struct media_view *v)
 {
@@ -190,7 +194,7 @@ static void break_rows(const struct media_view *v)
     rows.low = false;
 }
 
-static void words_draw(const struct media_view *v)
+static void words_draw(const struct media_view *v, bool barred)
 {
     break_rows(v);
     if (!rows.count) {
@@ -202,12 +206,14 @@ static void words_draw(const struct media_view *v)
     if (rows.top < 0) rows.top = 0;
     for (int i = 0; i < high && rows.top + i < rows.count; ++i) {
         char line[200];
+        int y = EDGE + i * row_step();
+        if (barred && (y < UI_TOP || y + ui_height(UI_BODY) > UI_BOTTOM)) continue; // Behind the bars
         const char *from = v->text + rows.at[rows.top + i];
         int n = ui_row_bytes(UI_W - 2*UI_PAD, UI_BODY, from);
         if (n >= (int)sizeof line) n = sizeof line - 1;
         memcpy(line, from, (size_t)n);
         line[n] = 0;
-        ui_text(UI_PAD, UI_TOP + EDGE + i * row_step(), UI_W - UI_PAD - 2, UI_LEFT, UI_BODY, UI_INK, line);
+        ui_text(UI_PAD, y, UI_W - UI_PAD - 2, UI_LEFT, UI_BODY, UI_INK, line);
     }
 }
 
@@ -370,6 +376,10 @@ enum app_action files_page_key(enum handset_key key, int64_t now)
     if (type(key, now)) return APP_DRAW;
     if (typed && key == HS_OK) return arrive() ? APP_DRAW : APP_IGNORED;
     typed = 0;
+    // What can't be seen only shows itself first.
+    bool soft = key == HS_LEFT_SOFT || key == HS_RIGHT_SOFT, hidden = !barred(now);
+    bars_until = soft && hidden ? now + BARS_MS : 0;
+    if (soft && hidden) return APP_DRAW;
     bool moved = true;
     switch (key) {
     case HS_BACK:
@@ -392,7 +402,7 @@ enum app_action files_page_key(enum handset_key key, int64_t now)
     case HS_RIGHT_SOFT: moved = files_right_key(part.path); break;
     default: return APP_IGNORED;
     }
-    return moved ? APP_DRAW : APP_IGNORED;
+    return moved || (!soft && !hidden) ? APP_DRAW : APP_IGNORED;
 }
 
 static void password_draw(void)
@@ -403,6 +413,14 @@ static void password_draw(void)
     ui_editor_draw(&editor, y, 36);
     ui_editor_hint(&editor, y + 44);
     ui_keys("Cancel", "Open", "Delete");
+}
+
+// Which page it is, in the corner
+static void number_draw(const char *text)
+{
+    int w = ui_width(UI_SMALL, text) + 16, h = ui_height(UI_SMALL) + 8;
+    ui_fill(UI_W - w, UI_H - h, w, h, UI_BG);
+    ui_text(UI_W - w, UI_H - h + 4, w, UI_CENTRE, UI_SMALL, UI_INK, text);
 }
 
 void files_page_draw(int64_t now)
@@ -430,15 +448,24 @@ void files_page_draw(int64_t now)
         entries_draw(v, now);
         return;
     }
+    snprintf(title, sizeof title, T("%d of %d"), typed ? typed : part.page + 1, pages);
     if (seen() && *v->title && !typed) ui_title(v->title);
-    else if (pages > 1 || typed) {
-        snprintf(title, sizeof title, T("%d of %d"), typed ? typed : part.page + 1, pages);
-        ui_title(title);
-    } else ui_title(files_name(part.path));
-    if (v->state == MEDIA_SHOWN && v->text) words_draw(v);
-    else if (v->state == MEDIA_SHOWN) ui_image(v->form == MEDIA_AS_TABLE ? 0 : (UI_W - v->part.w) / 2, UI_TOP, v->part.w, v->part.h, v->pixels);
+    else ui_title(pages > 1 || typed ? title : files_name(part.path));
+    bool bars = barred(now), shown = v->state == MEDIA_SHOWN;
+    if (shown && !v->busy && turned != v->part.page) {
+        turned = v->part.page;
+        turned_until = now + TURNED_MS;
+    }
+    if (shown && v->text) {
+        if (!bars) ui_bare();
+        words_draw(v, bars);
+    } else if (shown) ui_full(v->part.w, v->part.h, v->pixels, bars);
     else if (v->state != MEDIA_WAITING && !trying) files_problem(v->state, false);
     else if (now >= asked + FILES_PATIENCE) ui_empty(UI_ICON_FILES, "Opening", NULL);
+    if (!bars) {
+        if (pages > 1 && (typed || now < turned_until)) number_draw(title);
+        return;
+    }
     const char *zoom = !seen() || lettered() ? NULL : closer() ? "Zoom in" : "Zoom out";
     ui_keys(!seen() || v->form != MEDIA_AS_PAGES ? "Back" : part.words ? "Page" : "Text", zoom, files_right(part.path));
     files_note(now);
@@ -461,14 +488,17 @@ int64_t files_page_next(int64_t now)
     if (unlocking) return ui_editor_due(&editor) ? ui_editor_due(&editor) : APP_IDLE;
     if (took(now)) return now;
     const struct media_view *v = seen();
-    if (v && !v->busy && v->form == MEDIA_AS_PICTURE) {
+    if (v && !v->busy && (v->form == MEDIA_AS_PICTURE || v->form >= MEDIA_AS_SOUND)) {
+        bool picture = v->form == MEDIA_AS_PICTURE;
         char path[MEDIA_PATH];
         COPY(path, part.path);
-        files_to_picture(path, outwards(now), now);
+        (picture ? files_to_picture : files_to_player)(path, outwards(now), now);
         return now;
     }
     int64_t due = files_note_next(now);
     if (typed && typed_until < due) due = typed_until;
+    if (now < bars_until && bars_until < due) due = bars_until;
+    if (now < turned_until && turned_until < due) due = turned_until;
     if (media_view()->state != MEDIA_SHOWN && now < asked + FILES_PATIENCE && asked + FILES_PATIENCE < due) due = asked + FILES_PATIENCE;
     return due;
 }

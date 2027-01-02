@@ -116,6 +116,9 @@ case "$(cat /proc/cmdline)" in
     mkdir -p /var/lib/openflip/firmware && echo fw > /var/lib/openflip/firmware/x
     bus FactoryReset; sleep 20 ;;
 *test.do=web*)
+    # GStreamer's list for every page: made once by root, for all to read.
+    systemctl start openflip-web-early.service
+    say web_films "$(ls -ld /run/openflip-gst /run/openflip-gst/registry.bin 2>&1 | awk '{ printf "%s %s ", $1, $3 }')$(grep -ac libgstopenflipfilm.so /run/openflip-gst/registry.bin)"
     openflip-web-client
     sleep 5
     say web_after "$(systemctl list-units --no-legend --plain 'openflip-web@*' | wc -l)"
@@ -150,6 +153,7 @@ class Image:
         alone.mkdir()
         (alone / 'qemu.conf').write_text('[Unit]\nConditionKernelCommandLine=\nStopWhenUnneeded=no\n')
         self.web = (tree / 'usr/bin/openflip-web-host').exists()
+        self.films = (tree / 'usr/bin/openflip-web-plugins').exists()
         if self.web:
             run('arm-linux-gnueabihf-gcc', '-std=gnu11', '-O2', '-Wall', '-Wextra', '-Werror', '-Wno-unused-result', '-static', '-I', ROOT / 'native',
                 ROOT / 'tests/web-client.c', '-o', tree / 'usr/bin/openflip-web-client')
@@ -322,6 +326,8 @@ def main():
             if build.web:
                 browser = start(phone, 'test.do=web')
                 check(browser.get('web', '').startswith('page') and browser['web_after'] == '0', browser['text'][-6000:])
+                if build.films:
+                    check(re.fullmatch(r'drwxr-xr-x root -rw-r--r-- root [1-9]\d*', browser['web_films']), f"GStreamer's list: {browser['web_films']}")
                 print(f"Browser: {browser['web']}, {browser['web_programs']} programs, {int(browser['web_memory']) >> 20} MB")
             third = start(phone, 'test.do=erase')
             check(third.get('restart'), 'the phone did not restart for the reset\n' + third['text'][-3000:])

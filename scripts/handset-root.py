@@ -251,6 +251,8 @@ def check(root, test):
                 bad += [f'{name} needs {lib}' for lib in re.findall(r'\(NEEDED\).*?\[([^\]]+)\]', dynamic) if lib not in libraries]
     if b'liblzma.so' not in (root / 'usr/lib/libkmod.so.2').read_bytes():
         bad.append('udev cannot read the packed kernel modules: this libkmod knows no xz')
+    if not list((root / 'usr/lib/modules').glob('*/modules.dep.bin')):
+        bad.append('no kernel module can load: depmod (Debian package kmod) was missing when the kernel was built')
     users = {line.split(':')[0] for line in (root / 'etc/passwd').read_text().splitlines()}
     groups = {line.split(':')[0] for line in (root / 'etc/group').read_text().splitlines()}
     for unit in [*(root / UNITS).rglob('*.service'), *(root / UNITS).rglob('*.conf')]:
@@ -385,8 +387,9 @@ def pack(args, root):
     image = args.out / f'{root.name}.squashfs'
     image.unlink(missing_ok=True)
     env = {name: value for name, value in os.environ.items() if name != 'SOURCE_DATE_EPOCH'}
-    run('mksquashfs', root, image, '-noappend', '-no-progress', '-quiet', '-all-root', '-no-xattrs', '-comp', 'zstd',
-        '-Xcompression-level', '19', '-b', '128K', '-mkfs-time', epoch(), '-all-time', epoch(), env=env, stdout=subprocess.DEVNULL)
+    # zstd would save 22 MB, but the phone unpacks it at a fifth of the speed (docs/speed.md).
+    run('mksquashfs', root, image, '-noappend', '-no-progress', '-quiet', '-all-root', '-no-xattrs', '-comp', 'lz4', '-Xhc',
+        '-b', '128K', '-mkfs-time', epoch(), '-all-time', epoch(), env=env, stdout=subprocess.DEVNULL)
     size = image.stat().st_size
     require(size % 4096 == 0, 'mksquashfs did not pad the image')
     # The hash tree of a release takes about one percent more.

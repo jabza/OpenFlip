@@ -3,18 +3,12 @@
 // takes too long or ends the process is one that can't be shown.
 #define _GNU_SOURCE
 #include "lang.h"
-#include "link.h"
+#include "line.h"
 #include "media.h"
-#include <errno.h>
-#include <fcntl.h>
 #include <poll.h>
 #include <stdio.h>
 #include <stdlib.h>
 #include <string.h>
-#include <sys/mman.h>
-#include <sys/socket.h>
-#include <sys/stat.h>
-#include <sys/un.h>
 #include <unistd.h>
 #include "files.h"
 
@@ -26,15 +20,13 @@ enum {
 };
 
 static struct {
-    int fd, tries;
-    uint32_t number;                      // Of the last question
+    struct media_line to;
+    int tries;
     enum { QUIET, LOOKING, READING, TAKING } busy;
     bool answered;                        // At all, since it was connected
     int64_t deadline, again, dark;
     char path[MEDIA_PATH];                // The file that it has
-} line = { .fd = -1 };
-static int memory = -1;
-static uint8_t *shared;
+} line = { .to = { .fd = -1, .memory = -1 } };
 
 static struct media_part want;            // Asked for last
 static bool wanted, asked;                // Asked says that the line has the newest
@@ -48,76 +40,18 @@ static int fetching = -1;
 
 static void hang_up(void)
 {
-    if (line.fd >= 0) close(line.fd);
-    line.fd = -1;
+    media_line_close(&line.to);
     line.busy = QUIET;
     line.answered = asked = false;
     *line.path = 0;
     fetching = -1;
 }
 
-static bool give(struct media_ask *ask, int beside)
-{
-    union { struct cmsghdr head; char room[CMSG_SPACE(sizeof(int))]; } extra = {0};
-    struct iovec from = { ask, sizeof *ask };
-    struct msghdr packet = { .msg_iov = &from, .msg_iovlen = 1 };
-    if (beside >= 0) {
-        packet.msg_control = &extra;
-        packet.msg_controllen = sizeof extra;
-        struct cmsghdr *c = CMSG_FIRSTHDR(&packet);
-        c->cmsg_level = SOL_SOCKET;
-        c->cmsg_type = SCM_RIGHTS;
-        c->cmsg_len = CMSG_LEN(sizeof(int));
-        memcpy(CMSG_DATA(c), &beside, sizeof(int));
-    }
-    ask->number = ++line.number;
-    return sendmsg(line.fd, &packet, MSG_NOSIGNAL | MSG_DONTWAIT) == (ssize_t)sizeof *ask;
-}
-
-// The other side can't make this smaller, which would end the shell at the next look.
-static bool share(void)
-{
-    if (shared) return true;
-    memory = memfd_create("openflip-media", MFD_CLOEXEC | MFD_ALLOW_SEALING);
-    void *at = MAP_FAILED;
-    if (memory >= 0 && !ftruncate(memory, MEDIA_MEMORY) && !fcntl(memory, F_ADD_SEALS, F_SEAL_SHRINK | F_SEAL_GROW | F_SEAL_SEAL))
-        at = mmap(NULL, MEDIA_MEMORY, PROT_READ, MAP_SHARED, memory, 0);
-    if (at != MAP_FAILED) shared = at;
-    else if (memory >= 0) close(memory), memory = -1;
-    return shared;
-}
-
-static int call(void)
-{
-#ifdef OPENFLIP_PC
-    // Without systemd the program is started here.
-    const char *program = getenv("OPENFLIP_MEDIA");
-    int ends[2];
-    if (program && !socketpair(AF_UNIX, SOCK_SEQPACKET | SOCK_CLOEXEC, 0, ends)) {
-        pid_t child = fork();
-        if (!child) {
-            dup2(ends[1], STDIN_FILENO);
-            execl(program, program, "--unconfined", NULL);
-            _exit(127);
-        }
-        close(ends[1]);
-        return ends[0];
-    }
-#endif
-    struct sockaddr_un peer = { .sun_family = AF_UNIX, .sun_path = MEDIA_SOCKET };
-    int fd = socket(AF_UNIX, SOCK_SEQPACKET | SOCK_NONBLOCK | SOCK_CLOEXEC, 0);
-    if (fd >= 0 && !connect(fd, (struct sockaddr *)&peer, sizeof peer)) return fd;
-    if (fd >= 0) close(fd);
-    return -1;
-}
-
 static bool connected(int64_t now)
 {
-    if (line.fd >= 0) return true;
+    if (line.to.fd >= 0) return true;
     if (now < line.again) return false;
-    struct media_ask hello = { .what = MEDIA_HELLO };
-    line.fd = share() ? call() : -1;
-    if (line.fd >= 0 && give(&hello, memory)) return true;
+    if (media_line_open(&line.to)) return true;
     hang_up();
     line.again = now + AGAIN_MS;
     ++line.tries;
@@ -160,32 +94,23 @@ static void fail(enum media_state state)
     asked = true;
 }
 
-static int open_file(const char *path)
-{
-    struct stat info;
-    int fd = open(path, O_RDONLY | O_CLOEXEC | O_NOFOLLOW | O_NONBLOCK | O_NOCTTY);
-    if (fd < 0 || (!fstat(fd, &info) && S_ISREG(info.st_mode))) return fd;
-    close(fd);
-    return -1;
-}
-
 static void ask_view(int64_t now)
 {
     int file = -1;
-    if (strcmp(line.path, want.path) && (file = open_file(want.path)) < 0) {
+    if (strcmp(line.path, want.path) && (file = media_line_file(want.path)) < 0) {
         fail(MEDIA_MISSING);
         return;
     }
     // Never into the picture that is on the screen
     const uint8_t *seen = (const uint8_t *)view.pixels;
     struct media_ask ask = {
-        .what = want.words ? MEDIA_TEXT : MEDIA_LOOK, .slot = want.words ? THUMB_SLOT : seen == shared, .turn = (uint8_t)(want.turn & 3),
+        .what = want.words ? MEDIA_TEXT : MEDIA_LOOK, .slot = want.words ? THUMB_SLOT : seen == line.to.shared, .turn = (uint8_t)(want.turn & 3),
         .zoom = (uint8_t)want.zoom, .hint = (uint8_t)media_hint(want.path), .comma = *T(".|decimal point") == ',',
         .page = want.page, .x = want.x, .y = want.y, .w = want.w, .h = want.h
     };
     snprintf(ask.language, sizeof ask.language, "%s", lang_code());
     memcpy(ask.password, want.password, sizeof ask.password);
-    bool sent = give(&ask, file);
+    bool sent = media_line_ask(&line.to, &ask, file);
     explicit_bzero(&ask, sizeof ask);
     if (file >= 0) close(file);
     if (!sent) {
@@ -214,7 +139,7 @@ static void ask_take(int64_t now)
     take.fd = media_place(take.name, take.path, sizeof take.path, &room);
     if (room > 1LL << 40) room = 1LL << 40;
     struct media_ask ask = { .what = MEDIA_TAKE, .zoom = 1, .page = take.number, .w = 1, .h = 1, .room = (int32_t)(room / 1024) };
-    if (take.fd < 0 || !give(&ask, take.fd)) {
+    if (take.fd < 0 || !media_line_ask(&line.to, &ask, take.fd)) {
         take_end(room <= 0 ? MEDIA_LARGE : MEDIA_UNREADABLE);
         return;
     }
@@ -247,13 +172,13 @@ static int next_thumb(void)
 
 static void ask_thumb(int next, int64_t now)
 {
-    int file = open_file(thumbs[next].path);
+    int file = media_line_file(thumbs[next].path);
     struct media_ask ask = { .what = MEDIA_THUMB_OF, .slot = THUMB_SLOT, .zoom = 1, .w = MEDIA_THUMB, .h = MEDIA_THUMB };
     if (file < 0) {
         thumbs[next].state = BAD;
         return;
     }
-    bool sent = give(&ask, file);
+    bool sent = media_line_ask(&line.to, &ask, file);
     close(file);
     if (!sent) {
         hang_up();
@@ -269,47 +194,18 @@ static void ask_thumb(int next, int64_t now)
 
 // --- what came back ---
 
-// The other side may have been taken over by a file, so its text is only letters
-// once they have been looked at.
-static void keep_text(const uint8_t *from, int size)
-{
-    char *to = malloc((size_t)size + 1);
-    int n = 0;
-    if (to) memcpy(to, from, (size_t)size); // First a copy, which can't change any more
-    for (int i = 0; to && i < size;) {
-        const uint8_t *c = (const uint8_t *)to + i;
-        int bytes = *c < 0x80 ? 1 : *c >= 0xC2 && *c < 0xE0 ? 2 : *c >= 0xE0 && *c < 0xF0 ? 3 : *c >= 0xF0 && *c < 0xF5 ? 4 : 0;
-        bool fine = bytes && i + bytes <= size && (bytes > 1 || *c == '\n' || *c == '\t' || (*c >= ' ' && *c != 0x7F));
-        for (int k = 1; fine && k < bytes; ++k) fine = (c[k] & 0xC0) == 0x80;
-        if (fine) memmove(to + n, c, (size_t)bytes), n += bytes;
-        i += fine ? bytes : 1;
-    }
-    if (to) to[n] = 0;
-    free(text);
-    text = to;
-}
-
-static enum media_state state_of(int result)
-{
-    return result == MEDIA_OK ? MEDIA_SHOWN : result == MEDIA_LOCKED ? MEDIA_PASSWORD_NEEDED :
-        result == MEDIA_TOO_LARGE ? MEDIA_LARGE : result == MEDIA_STRANGE ? MEDIA_UNKNOWN : MEDIA_UNREADABLE;
-}
-
 static void keep_title(const struct media_answer *a)
 {
-    char *kept = text;
-    text = NULL;
-    keep_text((const uint8_t *)a->title, (int)strnlen(a->title, sizeof a->title));
-    snprintf(title, sizeof title, "%s", text ? text : "");
-    free(text);
-    text = kept;
+    char *clean = media_line_text(a->title, (int)strlen(a->title));
+    snprintf(title, sizeof title, "%s", clean ? clean : "");
+    free(clean);
 }
 
 static void got_view(const struct media_answer *a)
 {
-    enum media_state state = state_of(a->result);
+    enum media_state state = media_line_state(a->result);
     bool words = want.words || a->form == MEDIA_AS_TEXT || a->form == MEDIA_AS_LIST;
-    bool fits = a->pages > 0 && a->page >= 0 && a->page < a->pages && a->form <= MEDIA_AS_LIST && (words ? a->text >= 0 && a->text <= MEDIA_SLOT :
+    bool fits = a->pages > 0 && a->page >= 0 && a->page < a->pages && a->form <= MEDIA_AS_FILM && (a->form >= MEDIA_AS_SOUND || words ? a->text >= 0 && a->text <= MEDIA_SLOT :
         a->w > 0 && a->h > 0 && a->w <= want.w && a->h <= want.h && a->width >= a->w && a->height >= a->h &&
         a->x >= 0 && a->y >= 0 && a->x <= a->width - a->w && a->y <= a->height - a->h);
     if (state == MEDIA_SHOWN && !fits) state = MEDIA_UNREADABLE;
@@ -327,9 +223,11 @@ static void got_view(const struct media_answer *a)
     keep_title(a);
     view = (struct media_view){ .state = MEDIA_SHOWN, .form = (enum media_form)a->form, .part = want, .asked = page, .pages = a->pages,
                                 .width = a->width, .height = a->height, .title = title, .closer = a->closer != 0, .pixels = last };
-    int slot = want.words ? THUMB_SLOT : (const uint8_t *)last == shared;
+    if (a->form >= MEDIA_AS_SOUND) return;   // Somebody else plays it
+    int slot = want.words ? THUMB_SLOT : (const uint8_t *)last == line.to.shared;
     if (words) {
-        keep_text(shared + slot * MEDIA_SLOT, a->text);
+        free(text);
+        text = media_line_text(line.to.shared + slot * MEDIA_SLOT, a->text);
         view.text = text ? text : "";
         return;
     }
@@ -337,7 +235,7 @@ static void got_view(const struct media_answer *a)
     view.part.y = a->y;
     view.part.w = a->w;
     view.part.h = a->h;
-    view.pixels = (const uint16_t *)(const void *)(shared + slot * MEDIA_SLOT);
+    view.pixels = (const uint16_t *)(const void *)(line.to.shared + slot * MEDIA_SLOT);
 }
 
 static void got_thumb(const struct media_answer *a)
@@ -345,7 +243,7 @@ static void got_thumb(const struct media_answer *a)
     struct thumb *t = &thumbs[fetching];
     bool fine = a->result == MEDIA_OK && a->w == MEDIA_THUMB && a->h == MEDIA_THUMB;
     if (fine && !t->pixels) t->pixels = malloc(THUMB_PIXELS * sizeof *t->pixels);
-    if (fine && t->pixels) memcpy(t->pixels, shared + THUMB_SLOT * MEDIA_SLOT, THUMB_PIXELS * sizeof *t->pixels);
+    if (fine && t->pixels) memcpy(t->pixels, line.to.shared + THUMB_SLOT * MEDIA_SLOT, THUMB_PIXELS * sizeof *t->pixels);
     t->state = fine && t->pixels ? THERE : BAD;
     fetching = -1;
 }
@@ -369,18 +267,18 @@ static bool hear(int64_t now)
 {
     struct media_answer a;
     bool changed = false;
-    while (line.fd >= 0) {
-        ssize_t n = recv(line.fd, &a, sizeof a, MSG_DONTWAIT | MSG_TRUNC);
-        if (n < 0 && (errno == EAGAIN || errno == EINTR)) break;
-        if (n != (ssize_t)sizeof a) return lost(now, false) || changed;
+    while (line.to.fd >= 0) {
+        int n = media_line_hear(&line.to, &a);
+        if (!n) break;
+        if (n < 0) return lost(now, false) || changed;
         line.answered = true;
         line.tries = 0;
-        if (a.number != line.number || line.busy == QUIET) continue; // For something that isn't wanted any more
+        if (a.number != line.to.number || line.busy == QUIET) continue; // For something that isn't wanted any more
         if (line.busy == LOOKING) {
             got_view(&a);
             changed = true;
         } else if (line.busy == TAKING) {
-            if (take.fd >= 0) take_end(state_of(a.result));
+            if (take.fd >= 0) take_end(media_line_state(a.result));
             changed = true;
         } else {
             got_thumb(&a);
@@ -419,12 +317,12 @@ bool media_update(int64_t now, bool dark)
 {
     bool changed = media_files_update();
     changed |= hear(now);
-    if (line.fd >= 0 && line.busy != QUIET && now >= line.deadline) changed |= lost(now, true);
+    if (line.to.fd >= 0 && line.busy != QUIET && now >= line.deadline) changed |= lost(now, true);
     if (!dark) line.dark = 0;
     else if (!line.dark) line.dark = now + DARK_MS;
     if (dark) {
         // The picture stays in the shared memory, so it's there when the light comes back.
-        if (now >= line.dark && line.fd >= 0) hang_up(), asked = view.state == MEDIA_SHOWN && !view.busy;
+        if (now >= line.dark && line.to.fd >= 0) hang_up(), asked = view.state == MEDIA_SHOWN && !view.busy;
         return changed;
     }
     if (uses != uses_seen) uses_before = uses_seen, uses_seen = uses;
@@ -462,12 +360,12 @@ static bool behind(void)
 
 int media_wait(struct pollfd *peers, int timeout, int64_t now)
 {
-    peers[0] = (struct pollfd){ .fd = line.fd, .events = POLLIN };
+    peers[0] = (struct pollfd){ .fd = line.to.fd, .events = POLLIN };
     peers[1] = (struct pollfd){ .fd = media_files_fd(), .events = POLLIN };
     int64_t due = INT64_MAX;
-    if (line.fd >= 0 && line.busy != QUIET) due = line.deadline;
-    if (line.fd >= 0 && line.dark && line.dark < due) due = line.dark;
-    if (!line.dark && behind()) due = line.fd < 0 && line.again > now ? line.again : now;
+    if (line.to.fd >= 0 && line.busy != QUIET) due = line.deadline;
+    if (line.to.fd >= 0 && line.dark && line.dark < due) due = line.dark;
+    if (!line.dark && behind()) due = line.to.fd < 0 && line.again > now ? line.again : now;
     if (due == INT64_MAX) return timeout;
     int wait = due > now ? (int)(due - now) : 0;
     return timeout < 0 || wait < timeout ? wait : timeout;
@@ -477,10 +375,7 @@ void media_close(void)
 {
     hang_up();
     take_end(MEDIA_WAITING);
-    if (shared) munmap(shared, MEDIA_MEMORY);
-    if (memory >= 0) close(memory);
-    shared = NULL;
-    memory = -1;
+    media_line_forget(&line.to);
     free(text);
     text = NULL;
     for (int i = 0; thumbs && i < THUMBS; ++i) free(thumbs[i].pixels);

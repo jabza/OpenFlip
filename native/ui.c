@@ -338,7 +338,7 @@ void ui_ring(int x, int y, int w, int h)
 
 void ui_full(int w, int h, const uint16_t *rgb565, bool bars)
 {
-    if (!bars) fill(0, 0, UI_W, UI_H, look->tones[UI_BG]);
+    if (!bars) fill(0, 0, UI_W, UI_H, 0);
     lv_obj_t *obj = image((UI_W - w) / 2, (UI_H - h) / 2, w, h, rgb565);
     whole = !bars;
     if (!bars || !obj) return;
@@ -346,6 +346,31 @@ void ui_full(int w, int h, const uint16_t *rgb565, bool bars)
     lv_obj_move_to_index(fill(0, UI_BOTTOM, UI_W, UI_H - UI_BOTTOM, look->tones[UI_BG]), 0);
     lv_obj_move_to_index(fill(0, 0, UI_W, UI_TOP, look->tones[UI_BG]), 0);
     lv_obj_move_to_index(obj, 0);
+}
+
+void ui_bare(void)
+{
+    fill(0, 0, UI_W, UI_H, look->tones[UI_BG]);
+    whole = true;
+}
+
+void ui_over(const char *text, bool paused, int value, int max, bool across)
+{
+    enum { HIGH = 30, EDGE = 10, SIGN = 12 };
+    int w = across ? UI_H : UI_W, line = ui_height(UI_BOLD), x = EDGE;
+    lv_obj_t *over = fill(across ? UI_W : 0, 0, w, HIGH, 0), *part;
+    lv_obj_set_style_bg_opa(over, LV_OPA_70, 0);
+    for (int i = 0; paused && i < 2; ++i) lv_obj_set_parent(fill(x + i * 6, 6, 3, 13, 0xffffff), over);
+    if (paused) x += SIGN + 6;
+    part = label(x, (HIGH - 4 - line) / 2, w - x - EDGE, line, UI_LEFT, font_of(UI_BOLD), 0xffffff, text, LV_LABEL_LONG_MODE_DOTS);
+    lv_obj_set_parent(part, over);
+    lv_obj_set_parent(part = fill(EDGE, HIGH - 6, w - 2*EDGE, 3, 0xffffff), over);
+    lv_obj_set_style_bg_opa(part, LV_OPA_40, 0);
+    if (max > 0) lv_obj_set_parent(fill(EDGE, HIGH - 6, (w - 2*EDGE) * (value < max ? value : max) / max, 3, 0xffffff), over);
+    if (!across) return;
+    lv_obj_set_style_transform_pivot_x(over, 0, 0);
+    lv_obj_set_style_transform_pivot_y(over, 0, 0);
+    lv_obj_set_style_transform_rotation(over, 900, 0);
 }
 
 int ui_page_end(void) { return whole ? UI_H : UI_BOTTOM; }
@@ -438,6 +463,16 @@ void ui_title(const char *title)
     lv_obj_set_style_text_font(title_label, font, 0);
     lv_label_set_text(title_label, title);
     if (ui_watch) ui_watch(title, too_long(font, title, w, LV_LABEL_LONG_MODE_DOTS));
+}
+
+void ui_title_site(const char *site)
+{
+    char text[64], capitals[64];
+    int from = 0, length = (int)strlen(site);
+    do snprintf(text, sizeof text, "%s%s", from ? "..." : "", site + from + (from ? strspn(site + from, ".") : 0));
+    while (title_label && ++from < length &&
+           too_long(look->fonts[0][UI_BOLD], cased(capitals, sizeof capitals, text), beside.edge[0] - UI_PAD, LV_LABEL_LONG_MODE_DOTS));
+    ui_title(text);
 }
 
 static void status_bar(const char *title)

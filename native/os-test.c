@@ -11,7 +11,7 @@
 #include "lang.h"
 #include "lock.h"
 #include "mail/mail.h"
-#include "media.h"
+#include "media/play.h"
 #include "networks.h"
 #include "os.h"
 #include "phone/fake.h"
@@ -66,6 +66,10 @@ static void watch(const char *text, bool cut) { fprintf(texts, "%c%s%c", cut ? '
 
 unsigned frame(const struct phone *s, const char *name, int64_t now)
 {
+    if (os_rains(s)) { // Once it has rained on this display, the time is there at once
+        os_draw(s, now);
+        os_rain_start(now);
+    }
     const char *language = getenv("OPENFLIP_LANGUAGE");
     if (language) {
         if (!texts) CHECK((texts = fopen("texts", "w")));
@@ -109,6 +113,7 @@ int64_t wait_ms(struct phone *s, int64_t now, int ms)
         phone_update(now);
         hue_update(now);
         media_update(now, s->closed);
+        play_update(now, s->closed);
         mail_update(now);
         spotify_update(now);
         fake_device_tick(now);
@@ -178,6 +183,27 @@ static void home_dates(void)
     ui_theme((enum ui_theme_id)theme, setting(SET_large_text));
 }
 
+// Who owns a site is at the end of its name, so that's what stays of a long one.
+static char headed[64];
+static void keep_title(const char *text, bool cut) { snprintf(headed, sizeof headed, "%s%s", cut ? "!" : "", text); }
+static void site_titles(void)
+{
+    static const char *const sites[] = { "paypal.com", "paypal.com.something.example" };
+    int theme = setting(SET_theme);
+    for (int i = 0; i < UI_THEMES * 4; ++i) {
+        ui_theme((enum ui_theme_id)(i / 4), i & 1);
+        ui_begin(false, "Browser");
+        ui_watch = keep_title;
+        ui_title_site(sites[i >> 1 & 1]);
+        ui_watch = NULL;
+        ui_end();
+        bool caps = strstr(headed, "COM") || strstr(headed, "EXAMPLE");
+        if (!(i & 2)) CHECK(!strcmp(headed, caps ? "PAYPAL.COM" : "paypal.com"));
+        else CHECK(!strncmp(headed, "...", 3) && headed[3] != '.' && !strcmp(headed + strlen(headed) - 8, caps ? ".EXAMPLE" : ".example"));
+    }
+    ui_theme((enum ui_theme_id)theme, setting(SET_large_text));
+}
+
 // The lit pixels of a number on Home, from 0 for the first one
 static int number_lit(int n)
 {
@@ -207,19 +233,32 @@ static void home(void)
     ui_status.missed = ui_status.unread = 0;
     CHECK(frame(&s, "cover-home", 3442) != cover);
     s.closed = false;
-    // The last number drops off just before the minute changes, and the rain writes the next one.
-    const int64_t offset = fake_wall_offset, minute = 60000, at_once = minute - 4*OS_RAIN_MS;
+    // When the phone opens the clock begins dark, and the rain writes the time. The last number drops off just before the minute
+    // changes, and the rain writes the next one.
+    const int64_t offset = fake_wall_offset, minute = 120000, at_once = minute - 4*OS_RAIN_MS;
     fake_wall_offset = 1798842600000;
-    os_rain_start(minute - 4000);
-    os_draw(&s, minute - 4000);
+    int64_t at_first = minute - 6000;
+    s.closed = true;
+    os_draw(&s, at_first);
+    s.closed = false;
+    os_draw(&s, at_first);
+    for (int i = 0; i < 4; ++i) CHECK(!number_lit(i));
+    for (; at_first < minute - 3000; at_first += OS_RAIN_MS) os_rain(&s, at_first);
+    for (int i = 0; i < 4; ++i) CHECK(number_lit(i) > 150);
     int there = number_lit(3);
-    for (int64_t now = minute - 4000; now < at_once; now += OS_RAIN_MS) os_rain(&s, now);
-    CHECK(there > 150 && number_lit(3) < there/4 && number_lit(0) > 100);
+    for (int64_t now = at_first; now < at_once; now += OS_RAIN_MS) os_rain(&s, now);
+    CHECK(number_lit(3) < there/4 && number_lit(0) > 100);
     os_draw(&s, minute);
     for (int64_t now = minute; now < minute + 2000; now += OS_RAIN_MS) os_rain(&s, now);
     CHECK(number_lit(3) > 150);
+    os_rain_start(minute + 300000); // Back from a tool it is there at once
+    os_draw(&s, minute + 300000);
+    for (int i = 0; i < 4; ++i) CHECK(number_lit(i) > 150);
     fake_wall_offset = offset;
-    if (!getenv("OPENFLIP_LANGUAGE")) home_dates();
+    if (!getenv("OPENFLIP_LANGUAGE")) {
+        home_dates();
+        site_titles();
+    }
     setting_set(SET_rain, 0);
     CHECK(!os_rains(&s) && frame(&s, "home-still", 3442) != rain);
     setting_set(SET_rain, 1);

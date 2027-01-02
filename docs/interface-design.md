@@ -57,9 +57,10 @@ The camera that reads one fills the page between the bars, as in the Camera tool
 
 ## Pictures and pages
 
-- What is looked at gets the whole screen. The bars over a picture go after three seconds and come back with any key but Back. A page of a document keeps them, since reading needs the page number more often.
+- What is looked at gets the whole screen. The bars over a picture go after three seconds and come back with any key but Back. A page of a document begins without them, since reading needs the room, and its number shows in the corner for a moment when it changes. There only the left and the right softkey bring the bars, and the next press does what they say. The centre key and the arrows act at once.
 - The centre key goes closer, and at the closest it goes back to the whole. Where the text can be laid out anew, its letters get larger instead. Back leaves the closer view first and then the picture. The arrows move what is closer than the screen, and otherwise go to the next one.
-- In Files, pictures are the one thing in a list that shows itself instead of words. They lie three in a row between the names, and a frame shows the chosen one.
+- In Files, pictures and videos are the one thing in a list that shows itself instead of words. They lie three in a row between the names, and a frame shows the chosen one. A small play sign tells a video from a picture.
+- A video begins on its page, with its bars. The top left key enlarges it: a wide one lies across the whole screen on black, as in the browser, and only a line with the time comes over it after a key (`ui_over`).
 - While something is opened, the last picture stays. "Opening" only appears when that takes longer.
 - [Other tools](media.md#for-other-tools) show a file in the same way, and there the right softkey is Save instead of Options.
 
@@ -113,7 +114,7 @@ SOS on the lock screen opens a dialler for emergency numbers only. It never unlo
 
 | Theme | Look |
 | --- | --- |
-| Matrix | Green on black, pixel type and icons. The clock is made of letters, and only the rain writes it: a letter of the time lights up when the head of a strip crosses it, glows for about two seconds, stays lit for five and fades as a strip does. So parts of the time come and go, but never so many that it can't be read. A number that is about to change drops off, letter by letter from its foot up, and strips already on their way write the next one. Each letter of the time has its own brightness, which swells and sinks a little. A letter changes only when a head crosses it, and then only one in five. Around the numbers the rain is dimmer. Every strip starts at the very top, and all of them fall at the same constant speed, but they are long and short, bright and faint, and come close together or far apart. |
+| Matrix | Green on black, pixel type and icons. The clock is made of letters, and only the rain writes it. It begins dark when the phone starts, opens or closes, and can be read after about two seconds. When a key lights the outside display, or Home comes back, the time is there at once. A letter of the time lights up when the head of a strip crosses it, and then fades evenly for seven seconds until it is hardly brighter than the background. So parts of the time come and go, but it can still be read. A number that is about to change drops off, letter by letter from its foot up, and strips already on their way write the next one. A letter changes only when a head crosses it, and then only one in five. Around the numbers the rain is dimmer. Every strip starts at the very top, and all fall at the same constant speed. They are long and short, bright and faint, and come in showers that pass over a part of the screen while it is quiet elsewhere. |
 | One Bit | Ink on paper, two colours and no grey, pixel type and icons. |
 | Minimal | White on near black, Inter and thin icons. |
 

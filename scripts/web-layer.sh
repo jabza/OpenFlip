@@ -50,25 +50,28 @@ for name in audit["PLAYBACK_MODULES"]:
     shutil.copyfile(audit["target_file"](sdk, name), layer / name.lstrip("/"))
 PY
 fi
-for entry in lib/gio share/{X11,fontconfig,fonts,glib-2.0,mime}; do
+for entry in lib/gio share/{X11,glib-2.0,mime}; do
     mkdir -p "$usr/$entry"
     rsync -a "$sdk/target/usr/$entry/" "$usr/$entry/"
 done
-cp -a "$sdk/target/etc/fonts" "$layer/etc/"
+# GLib opens every module to ask what it's for, unless this file says so. The TLS module brings
+# 9 libraries, which only the network's process needs.
+echo "libgiognutls.so: gio-tls-backend" > "$usr/lib/gio/modules/giomodule.cache"
+install -Dm644 -t "$layer/etc/fonts" native/web/fonts.conf
+install -Dm644 -t "$usr/share/fonts/dejavu" "$sdk/target/usr/share/fonts/dejavu/"DejaVuSans{,-Bold}.ttf
 DESTDIR="$layer" cmake --install "$WPE_OUT" --strip > "$layer.log"
 film=()
-if [[ $playback == 1 ]]; then film=(--film "$usr/lib/gstreamer-1.0/libgstopenflipfilm.so"); fi
+if [[ $playback == 1 ]]; then film=(--film "$usr/lib/gstreamer-1.0/libgstopenflipfilm.so" --plugins "$usr/bin/openflip-web-plugins"); fi
 python3 -B scripts/web-host-check.py --sdk "$sdk" --tool --link "$usr/bin/openflip-web-host" \
     --blocker "$usr/lib/openflip-web" "${film[@]}"
 cat "$profile" > "$layer/etc/openflip-web.env"
 if [[ $playback == 1 ]]; then
-    # This Buildroot profile uses in-process registration. Keep its cache in
-    # the service's private, transient RuntimeDirectory and search only /usr.
+    # This Buildroot profile uses in-process registration. The host says where
+    # the list of plugins is (native/web/plugins.h). Search only /usr.
     cat >> "$layer/etc/openflip-web.env" <<'ENV'
 GST_PLUGIN_SYSTEM_PATH_1_0=/usr/lib/gstreamer-1.0
 GST_PLUGIN_PATH_1_0=
 GST_REGISTRY_FORK=no
-GST_REGISTRY=/run/openflip-web/registry.bin
 ENV
 fi
 du -sh "$layer"

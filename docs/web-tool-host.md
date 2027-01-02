@@ -131,7 +131,7 @@ Cloudflare checks the browser before the site opens, [as with Uber](#signing-in-
 - whether the question arrives in the field. Anthropic [describes that](https://claude.com/docs/desktop/deep-links) for its desktop app only, and for [Claude Code](https://code.claude.com/docs/en/web-quickstart#pre-fill-sessions) on the web
 - how the chats and sessions look at this size
 
-Sign in with your email address. Claude sends a link, and [shows a code](https://support.claude.com/en/articles/13189465-log-in-to-your-claude-account) to type on the phone if you open that link on another device. Google's button wants a window of its own, which the host refuses: "Popup was blocked". Apple's wasn't tried.
+Sign in with your email address. Claude sends a link, and [shows a code](https://support.claude.com/en/articles/13189465-log-in-to-your-claude-account) to type on the phone if you open that link on another device. Google's and Apple's buttons want [a window of their own](#a-window-over-the-page), which weren't tried since there is one.
 
 Files and photos can't be added, since the host opens no file chooser. Nothing tells you that Claude has finished while the page is closed.
 
@@ -139,7 +139,11 @@ Files and photos can't be added, since the host opens no file chooser. Nothing t
 
 [focus.js](../native/web/focus.js) moves a highlight between the things on a page that can be tapped. Up and Down go through the page and scroll when nothing else is near. Left and Right stay in their row. OK taps the highlighted thing, just as a finger would. Only what is visible and not covered counts, so the highlight stays inside a dialog until that closes. Bars that stay on the screen come after everything that scrolls.
 
-A key that scrolls takes the page there within a quarter of a second, in up to five steps, so the eye can follow. The first step comes as fast as the jump did. The next key, or OK, goes on from the end of the way at once, so typing ahead is no slower. Time decides how far each step goes: a slow page shows fewer of them and is there no later. When a step takes longer than 150 ms, the page goes without for the next ten seconds. On a PC a key that scrolls then costs about a third more processor time, 28 ms where it was 22 on Wikipedia and 48 where it was 34 on a news site. Nobody has measured it on the phone yet.
+When a key scrolls, what has the highlight keeps it for as long as it can be seen. Then the highlight goes on to what is nearest, so there is always something for OK to open. If the page itself moves it away, because something above it came in or the page drew itself anew, it comes back.
+
+The page moves there smoothly. WebKit jumps at once and draws one picture for it. The shell finds out from this picture and the one before how far the page went ([glide.h](../native/web/glide.h)), and moves both past the screen as one strip, 31 times a second, the most that this screen can show. The first step comes as fast as the jump would, and all is there after 0.3 seconds. No key waits for that, and keys in a row become one movement. A bar that stays on the screen stays. A map moves in the same way. When a page changes so much that the two pictures have nothing in common, the new one is simply there. The shell needs 460 KB of memory for it.
+
+Until then WebKit drew each of up to five steps. On the phone they came 40 to 60 ms apart, and the first one 140 ms after the key. On a PC all 81 scrolls on Wikipedia, BBC News, YouTube and three more sites went smoothly, also with a key every 45 ms. Nobody has measured it on the phone yet.
 
 The line at the top is the title of the page, or the tool's name on its own pages. A page writes its own title. So the address shows instead while a password field is in use, and always at the top of the menu.
 
@@ -151,7 +155,7 @@ It replaces WebKit's own spatial navigation. That skips everything inside shadow
 | --- | --- | --- |
 | Arrows | Move the highlight | Left and Right move the cursor, Up and Down leave the field |
 | OK | Open, or start writing | Enter |
-| 2, 4, 6, 8 | Scroll, or move a map | Letters. Hold for the number. |
+| 2, 4, 6, 8 | Scroll by less than half a screen, or move a map | Letters. Hold for the number. |
 | 5 | Where the phone is, on a map | Letters. Hold for the number. |
 | Hold 2 or 8 | Top or end | The number |
 | * and # | Smaller or larger, or zoom a map | Symbols, and small letters or capitals |
@@ -167,11 +171,26 @@ A script of a page can run for many seconds, and nothing else happens in the pag
 
 ### Reading
 
-An article has a link in every line, and Down went to each of them: 60 presses for seven screens of Wikipedia's article on Linux. So in running text Up and Down turn a page, 85 % of a screen, and Left and Right go through the links, also over the edge of the screen. A paragraph counts as such with 200 letters outside its links, on any site. Only the innermost block counts, so a list of results or comments is still a list. Headings, buttons and short lines still take Up and Down. Seven screens of that article are eight presses now. Left and Right scroll only as far as the next link needs, with a fifth of the screen after it. What a page scrolls or covers loses its highlight, and the next arrow starts from what is on the screen.
+An article has a link in every line, and Down went to each of them: 60 presses for seven screens of Wikipedia's article on Linux. So in running text Up and Down turn a page, 85 % of what shows between the bars, and Left and Right go through the links, also over the edge of the screen. A paragraph counts as such with 200 letters outside its links, on any site. Only the innermost block counts, so a list of results or comments is still a list. Headings, buttons and short lines still take Up and Down. Seven screens of that article are eight presses now. Left and Right scroll only as far as the next link needs, with a fifth of the screen after it. When the page turns, the highlight comes along to the nearest link, and the next arrow starts from there.
 
 A key looks at every link of a page. With the 3,900 of a long article that took 100 ms on a PC slowed down ten times. So the script remembers for five seconds what was more than three screens away, and a key takes 33 ms there.
 
 Wikipedia and Browser's search have a style for this screen. An article shows no numbers of footnotes, and the pictures in the box about a city or a person fit. They were cut off at the right edge. A search starts with its first result, without advertising, and each result is one stop instead of three. The search page's own style came from a second server, and the page stayed white until it was there. It is left out now, and so are the small pictures: one request instead of ten. A wide table moves sideways with 4 and 6.
+
+### A window over the page
+
+A shop opens PayPal in a window and talks with it until you have paid. So a page may open one, with a key that you pressed. It fills the screen, and the page goes on below it, out of sight.
+
+- Its title is the site's real address, such as `paypal.com`, and not what the page calls itself. That's where you type a password. A long address loses its beginning, as its end says who owns it. The same goes for the address over a password field on any page.
+- The page below can't reach into it. What the host's own scripts find down there, such as a cookie box to press or a film to lay over the page, is thrown away. So are its questions and its fields. WebKit doesn't say which page a script's message is from, so each message carries a name that the host compares with the page in front. Only a [ride](#while-a-ride-goes-on) still tells its state from below.
+- It goes where the page may go: anywhere with HTTPS in Browser, and to the tool's own sites in a tool. So a tool whose site takes PayPal lists PayPal's addresses too.
+- Back goes back in the window once you have moved on in it. Else it closes it, which a shop takes as "cancelled". The shop closes it too when it's done, and then its page is back where it was. So does a new address, or a window that can't load.
+- There is one at a time. A link or a window that comes from inside goes on in the same one. Other links for a new window still open in the page itself.
+- It shares the page's process, cookies and limits. Nothing of it is written to the log, and its page is gone when it closes. What stays are PayPal's cookies, until you clear them.
+
+Tried on a PC with PayPal's own kit and its test shop, up to the sign-in: nobody signed in or paid. The shop's page took 48 MB, and 155 MB with PayPal's in front. Afterwards WebKit keeps most of that for the next page. **Not yet tried on the phone.**
+
+A frame as low as a button, which is how PayPal's button or a field for a card's number comes, is pressed as a whole with OK. Before, its content could only be reached with one more Down.
 
 ## What a site learns about the phone
 
@@ -220,7 +239,7 @@ On a PC, full screen, the subtitles and the menu work with a large video site, w
 
 The host uses all this only if it finds the plugin `libgstopenflipfilm.so`. [web-pc.py](../scripts/web-pc.py) builds it for the PC, and [web-layer.sh](../scripts/web-layer.sh) for a phone image with `WPE_PLAYBACK=1`. No phone image with it has been made yet.
 
-The host refuses downloads, file choosers, pop-up windows, HTTP logins and permissions such as camera and notifications.
+The host refuses downloads, file choosers, windows that nobody asked for, HTTP logins and permissions such as camera and notifications.
 
 ## Ads and trackers
 
@@ -281,10 +300,27 @@ The shell asks [the platform](../native/platform.h) for the place and passes it 
 
 Maps opens at the last place that the phone knew. An action's second address, `here`, has `{lat}` and `{lon}` for that. If the phone had no place, or turns out to be more than 300 metres away, the map opens again there, unless a key was pressed in the meantime.
 
+## What pages can use
+
+The engine is WPE WebKit 2.54.6 with our changes ([which](../webkit/README.md)). A page that asked it for 145 things in an emulated phone, on 2 January 2027, found today's CSS and JavaScript, WebAssembly with SIMD, garbage collection and JSPI, workers, WebSockets, IndexedDB, WebP, SVG, web fonts, and films in H.264, VP9 and VP8 with AAC, Opus or MP3.
+
+| Left out | Where |
+| --- | --- |
+| Camera, microphone and calls, passkeys, payment, gamepads, VR, speech | The engine is built without them |
+| DRM films, AV1, HEVC, Web Audio, recording, AVIF and JPEG XL | The same |
+| WebGL, WebGPU, PDF, spell check, hyphenation, inspector, remote control, profilers | The same |
+| Service workers, push, notifications, the opener policy | [Each costs a process](browser-memory.md) |
+| Pages that a site wants fetched before you open them | Data and memory for what may never be opened |
+| Reports of clicks on ads, pop-ups by themselves, reading the clipboard | The host refuses them |
+| WebKit's own gliding, and keeping the last page in memory | The host, as both cost more than they bring. After a key it [glides by itself](#moving-around-a-page) in a few steps |
+
+Shared workers, a site's own speed measurements and a layer for each scrolling box stay on. Without them Wikipedia, Google, YouTube and Uber needed as much work and memory as with them.
+
 ## Service
 
 - The unit runs as its own user without capabilities. WebKit's process sandbox stays on. The host refuses to start as root, with an inspector, or with the sandbox switched off.
 - `StateDirectory` and `CacheDirectory` are private and hold one folder per tool. Without them no online tool starts.
+- In its cache folder a tool keeps what the page's process would otherwise work out at each opening: programs for the GPU (`gpu`, at most 4 MB) and the page's scripts in the form that WebKit runs (`scripts`, at most 48 MB, until the phone starts again). Only that tool's page can read or write them. Browser keeps no scripts, as many sites would share them.
 - Nothing that a page shows, no address and no console message goes to a log.
 - [Browser memory](browser-memory.md) has the limits and how long a hidden page stays.
 
