@@ -1262,6 +1262,17 @@ static void check_web(void)
     CHECK(!strncmp(results, "ohttps://ticket.southernrailway.com/journeys-list/YRK/LDS/2027-01-01T", 69) && !strcmp(results + 76, "//1//"));
     web_say("p100", now);
     CHECK(web_paint(1, WEB_PAGE_H, now) == WEB_SCREEN && !*web_got());
+    // A slider on a page for paying asks for the pointer. That moves further the longer an arrow is held, holds on, and
+    // goes with the page.
+    CHECK(web_say("d300 20", now) == WEB_SAME && web_say("d30 120", now) == WEB_SCREEN && !strcmp(web_got(), "im 30 120") && !web_app_tall());
+    CHECK(KEY(HS_LEFT_SOFT) && !strcmp(web_got(), "ip 30 120"));
+    live_frame(&s, now);
+    CHECK(KEY(HS_RIGHT) && !strcmp(web_got(), "im 32 120") && KEY(HS_RIGHT) && !strcmp(web_got(), "im 36 120"));
+    now += 1000;
+    CHECK(KEY(HS_RIGHT) && !strcmp(web_got(), "im 38 120") && KEY(HS_LEFT_SOFT) && !strcmp(web_got(), "ir 38 120"));
+    CHECK(KEY(HS_OK) && !strcmp(web_got(), "ip 38 120") && !strcmp(web_got(), "ir 38 120"));
+    CHECK(web_say("p10", now) == WEB_SCREEN && !strcmp(web_got(), "il 38 120") && web_app_tall());
+    web_say("p100", now);
     // An empty field for an address by email starts with the last one. Writing there at once replaces it.
     store_save("email", "ann@example.org", 15);
     CHECK(web_say("em 40 60 0 0\n", now += 5000) == WEB_SCREEN && !*web_got() && KEY(HS_OK) && !strcmp(web_got(), "tann@example.org"));
@@ -1329,6 +1340,16 @@ static void check_web(void)
     CHECK(web_met("browser") && web_say("r", now) == WEB_SAME && web_say("j1", now) == WEB_SAME &&
           web_paint(1, WEB_PAGE_H, now) == WEB_SCREEN);
     while (*web_got()) {}
+    // The pointer makes way for a code or a film that fills the screen, and Back then gives the page back.
+    CHECK(web_say("d30 120", now) == WEB_SCREEN && !strcmp(web_got(), "im 30 120") && web_say("f1", now) == WEB_SCREEN && !strcmp(web_got(), "il 30 120"));
+    CHECK(!strcmp(web_got(), "v240x320") && KEY(HS_BACK) && !strcmp(web_got(), "dwindow") && !strcmp(web_got(), "v240x292") && web_say("f0", now) == WEB_SCREEN);
+    CHECK(!*web_got() && web_paint(1, WEB_PAGE_H, now) == WEB_PAGE);
+    // It stays behind with its page when another one opens.
+    CHECK(web_say("d30 120", now) == WEB_SCREEN && !strcmp(web_got(), "im 30 120") && KEY(HS_LEFT_SOFT) && !strcmp(web_got(), "ip 30 120"));
+    web_app_start("https://example.org/2");
+    CHECK(!strcmp(web_got(), "ir 30 120") && !strcmp(web_got(), "il 30 120") && !TICK(200));
+    while (*web_got()) {}
+    CHECK(web_paint(1, WEB_PAGE_H, now) == WEB_SCREEN && !KEY(HS_RIGHT) && *web_got() == HS_RIGHT && !*web_got());
     CHECK(KEY(HS_RIGHT_SOFT) && KEY(HS_UP) && KEY(HS_UP) && KEY(HS_UP) && KEY(HS_UP) && KEY(HS_OK) && !strcmp(web_got(), "j0"));
     // A film on the page adds its rows at the top. One that starts or ends while the
     // menu is open doesn't move what is chosen.

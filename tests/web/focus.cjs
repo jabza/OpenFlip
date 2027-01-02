@@ -175,6 +175,12 @@ const filler = '<p style="height:900px">Text</p>';
   assert.equal(await go('d'), 'frame');
   assert.match(await tap(), /^\d+ \d+$/);
   await page.waitForFunction(() => frame.title === '1');
+  // A check that somebody is there has a slider in it, and only the owner drags that.
+  await page.route('https://geo.example.org/**', route => route.fulfill({ contentType: 'text/html', body: '<button>x</button>' }));
+  for (const [site, answer] of [['captcha/?a=b&initialCid=1', 'pointer 120 50'], ['captcha/', 'frame'], ['?u=/captcha/?initialCid=1', 'frame']]) {
+    await load(`<iframe id=frame src="https://geo.example.org/${site}" style="display:block;width:240px;height:100px;border:0"></iframe>`);
+    assert.equal(await go('dd'), answer + ' tab', site);
+  }
 
   // The left softkey goes to the button at the foot and back, or to the top where there is none.
   const foot = () => page.evaluate(() => openflip.foot() && (document.querySelector('[data-keypad]')?.id || scrollY));

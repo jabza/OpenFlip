@@ -1,6 +1,6 @@
 # Web tools and the browser host
 
-Uber, Maps and the other web tools are two programs that share one screen. The shell draws the title, the start screen, menus, questions and typing with the same kit as every native tool. A page reaches down to the end of the screen. The right softkey is the menu there and the left one goes to the page's main button, so their names are not on it. A map uses them for its zoom, so Maps keeps a bar that says so: `-` and `+` on the softkeys, and Places on OK. 5 moves it to where the phone is. Beside the steps of a way, OK shows one on the map and the right softkey is the menu (`bar` in [tools.json](../native/web/tools.json)). [The host](../native/web/tool-host.c) runs WPE WebKit and only hands over pictures of the page. Keys move a highlight. There is no mouse pointer.
+Uber, Maps and the other web tools are two programs that share one screen. The shell draws the title, the start screen, menus, questions and typing with the same kit as every native tool. A page reaches down to the end of the screen. The right softkey is the menu there and the left one goes to the page's main button, so their names are not on it. A map uses them for its zoom, so Maps keeps a bar that says so: `-` and `+` on the softkeys, and Places on OK. 5 moves it to where the phone is. Beside the steps of a way, OK shows one on the map and the right softkey is the menu (`bar` in [tools.json](../native/web/tools.json)). [The host](../native/web/tool-host.c) runs WPE WebKit and only hands over pictures of the page. Keys move a highlight. [A pointer](#the-pointer) is there for the few things that want to be dragged.
 
 The shell starts the host through a [systemd socket](../board/nokia-beatles/units/openflip-web.socket) when a web tool opens, and it ends with the tool. If the host crashes, hangs or runs out of memory, the shell says so and stays where it was.
 
@@ -204,6 +204,19 @@ A key looks at every link of a page. With the 3,900 of a long article that took 
 
 Wikipedia and Browser's search have a style for this screen. An article shows no numbers of footnotes, and the pictures in the box about a city or a person fit. They were cut off at the right edge. A search starts with its first result, without advertising, and each result is one stop instead of three. The search page's own style came from a second server, and the page stayed white until it was there. It is left out now, and so are the small pictures: one request instead of ten. A wide table moves sideways with 4 and 6.
 
+### The pointer
+
+Some things only work by dragging. A map has [keys for that](#moving-around-a-page). For anything else, such as a slider, the page's menu has **Pointer**. It also comes up by itself when the highlight gets to the check with which DataDome asks whether a person is there. PayPal sometimes shows one.
+
+| Key | With the pointer |
+| --- | --- |
+| Arrows | Move it, and drag what it holds. It goes 2 pixels first and faster while you hold the key |
+| Left softkey | Hold on, and later let go |
+| OK | Press |
+| Right softkey, Back | Put it away. Another page does that too |
+
+It's the same finger that pulls a map and taps what the highlight is on. It also works inside a frame of another site. Only your keys move it.
+
 ### Addresses for email
 
 In a web tool, an empty field for an email address starts with the one you last typed in such a field of any tool. Before the first time it is that of your first account in [Mail](mail.md). The tool's page gets it when a field opens within four seconds after you press OK. Writing there at once replaces it. **Sign out and clear** forgets the last one.
@@ -240,7 +253,7 @@ For a while the host sent a name of its own with `armv7l` in it, and we know of 
 
 Uber reads "Android 4.4" in that name and sends the page for browsers of 2013. That is 11 MB of script instead of 7, and on a PC it took 30 MB more at its peak. So the pages under `m.uber.com/go/` get the name that WebKit has on any other Linux, with "Mobile" in it as before. The sign-in at `auth.uber.com` keeps the phone's. Of 24 sites asked with both names in January 2027, only YouTube and Netflix made another difference, and YouTube sent its page for large screens to the other one. So everybody else gets WebKit's own.
 
-The host doesn't work around a site that asks for a captcha or refuses to sign in.
+The host doesn't work around a site that asks for a captcha or refuses to sign in. You answer a captcha yourself, with [the pointer](#the-pointer) if something has to be dragged.
 
 ## What they say to each other
 
@@ -377,4 +390,4 @@ journalctl -f -o cat | grep OPENFLIP_WEB_DIARY
 
 [The host on a PC](../webkit/README.md#run-the-host-on-a-pc) opens real sites without a phone. In the ARM guest, `bash scripts/web-qemu.sh offline` opens a local form, types 19 and presses its button. The form adds 23 with WebAssembly and turns green for 42. The [saved Wikipedia page](../scripts/portal-snapshot.py) checks a large page without a network.
 
-The real host opened Southern's site on a PC on 2 January 2027, by keys: from the address that the phone makes, through trains, journeys and ways to get the ticket to the page for paying. Addresses with a return, a railcard and a child opened the right trains too. Pay with PayPal led to its page to sign in four times out of five, and Back to Southern's again. Once PayPal first wanted a slider dragged to show that a person is there. The phone has no way to do that, so then only the card or another try is left. This PC is in a data centre, which such checks trust less than a home or a phone. All processes together took 442 MB at their peak before PayPal and 505 MB with it. **Nobody signed in, paid or had a real ticket sent**, and paying by card wasn't tried. [Its test](../tests/web/trains.cjs) has the parts of those pages that our files rely on. The ticket's reader has only met made-up eTickets, and no gate has read a code from the screen yet. On the phone, booking is **not tested yet**, and neither is whether PayPal fits in its memory beside Southern.
+The real host opened Southern's site on a PC on 2 January 2027, by keys: from the address that the phone makes, through trains, journeys and ways to get the ticket to the page for paying. Addresses with a return, a railcard and a child opened the right trains too. Pay with PayPal led to its page to sign in four times out of five, and Back to Southern's again. Once PayPal first wanted a slider dragged to show that a person is there. This PC is in a data centre, which such checks trust less than a home or a phone. We left that slider alone, and dragged one on a page of our own with [the pointer](#the-pointer): in a frame of the same kind, in the real host. An earlier build had the pointer as well, with the same keys, and its owner answered a check with a slider with it on the phone. All processes together took 442 MB at their peak before PayPal and 505 MB with it. **Nobody signed in, paid or had a real ticket sent**, and paying by card wasn't tried. [Its test](../tests/web/trains.cjs) has the parts of those pages that our files rely on. The ticket's reader has only met made-up eTickets, and no gate has read a code from the screen yet. On the phone, booking is **not tested yet**, and neither is whether PayPal fits in its memory beside Southern.
