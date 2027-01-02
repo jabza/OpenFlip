@@ -41,6 +41,14 @@ class UnusedLibraries(unittest.TestCase):
         links = TOOL['unused'](self.root)[self.root / 'usr/lib/libone.so.1.2.0']
         self.assertEqual([path.name for path in links], ['libone.so', 'libone.so.1', 'libone.so.1.2.0'])
 
+    def test_a_link_with_another_name_goes_with_its_library(self):
+        self.library('libone')
+        link = self.root / 'usr/lib/one-proxy.so'
+        link.symlink_to('libone.so.1')
+        self.assertIn(link, TOOL['unused'](self.root)[self.root / 'usr/lib/libone.so.1.2.0'])
+        (self.root / 'usr/bin/program').write_bytes(b'\0one-proxy.so\0')
+        self.assertEqual(self.dropped(), [])
+
     def test_keeps_what_the_c_library_asks_for(self):
         for name in ('libnss_resolve.so.2', 'libpthread.so.0'):
             (self.root / 'usr/lib' / name).write_bytes(b'')

@@ -21,16 +21,18 @@ def unused(root):
     """The files to drop: libraries in usr/lib that nothing names, with their links."""
     folder = root / 'usr/lib'
     links = {}
-    for path in folder.glob('lib*.so*'):
+    for path in folder.glob('*.so*'):
         real = path.resolve()
-        if real.parent == folder.resolve() and real.is_file():
+        if real.name.startswith('lib') and real.parent == folder.resolve() and real.is_file():
             links.setdefault(real, set()).add(path)
     owner = {path.name.encode(): real for real, paths in links.items() for path in paths}
+    other = [name for name in owner if not name.startswith(b'lib')]     # links such as p11-kit-proxy.so
     queue = [path for path in root.rglob('*') if path.is_file() and not path.is_symlink() and path.resolve() not in links]
     queue += [real for real, paths in links.items() if any(ALWAYS.fullmatch(path.name) for path in paths)]
     used = set(queue)
     while queue:
-        for name in set(NAME.findall(queue.pop().read_bytes())):
+        data = queue.pop().read_bytes()
+        for name in {*NAME.findall(data), *(name for name in other if name in data)}:
             real = owner.get(name)
             if real and real not in used:
                 used.add(real)
