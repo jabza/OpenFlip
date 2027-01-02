@@ -27,6 +27,13 @@ int main(void)
     assert(!name("2", "\u0410\u043d\u043d\u0430") && name("2", "\u0410\u043d\u043d\u0430 B"));
     assert(!name("0", "\xb0") && !name("2", "\xe1\x81x") && !name("2", "\xff\xc3") && !name("2", "\xe2\x82") && !name("2", "\xc3"));
 
+    // As many presses as in a text, and any of them on the way there. 0 is a space.
+    assert(name("25553399", "Alex") && name("2555339", "Alex") && !name("255533999", "Alex") && !name("2555333", "Alex"));
+    assert(name("99966677755", "York") && name("9", "York") && name("99", "York") && name("999", "York") && !name("9999", "York"));
+    assert(name("5553333", "Leeds") && name("555333337777", "Leeds") && !name("555333333", "Leeds"));
+    assert(name("6662277744433", "O'Brien") && name("2539066", "Alex Morgan") && name("2555339906666", "Alex Morgan") && !name("25066", "Alex Morgan"));
+    assert(name("9675", "York") && name("96750", "York") && !name("967509", "York") && name("999666777550", "York"));
+
     assert(number("253", "+44 7725 300900") && number("0123", "(01) 23") && !number("253", "25 4"));
     assert(number("+44", "+44 77") && !number("2", "") && number("9", "0009") && !number("99", "9"));
 
@@ -50,6 +57,19 @@ int main(void)
     assert((phone_matched("68", "Mum", part), !strcmp(part, "Mu")) && (phone_matched("66", "Alex Morgan", part), !strcmp(part, "Mo")));
     assert((phone_matched("627", "O'Brien", part), !strcmp(part, "O'Br")) && (phone_matched("35", "\u00c9lise", part), !strcmp(part, "\u00c9l")));
     assert((phone_matched("077", "Alex", part), !strcmp(part, "077")) && (phone_matched("", "Alex", part), !*part));
+    assert((phone_matched("55533", "Leeds", part), !strcmp(part, "Le")) && (phone_matched("533", "Leeds", part), !strcmp(part, "Lee")));
+    // Away goes the last letter, however often it was pressed.
+    char typed[PHONE_TYPED] = "55533333";
+    static const char *const left[] = { "5553333", "55533", "555", "", "" };
+    for (int i = 0; i < 5; ++i) assert((phone_unmatch(typed, "Leeds"), !strcmp(typed, left[i])));
+    strcpy(typed, "533");
+    phone_unmatch(typed, "Leeds");
+    assert(!strcmp(typed, "53"));
+    phone_unmatch(typed, "York");
+    assert(!strcmp(typed, "5"));
+    strcpy(typed, "253906");
+    phone_unmatch(typed, "Alex Morgan");
+    assert(!strcmp(typed, "25390"));
 
     static const struct { const char *in; bool british; const char *out; } spaced[] = {
         { "07700900142", true, "07700 900142" }, { "+447700900142", false, "+44 7700 900142" }, { "00447700900142", true, "+44 7700 900142" },

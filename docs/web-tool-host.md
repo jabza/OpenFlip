@@ -36,7 +36,7 @@ Every train company sells the tickets of all the others, at the same price. Trai
 
 **Where to** asks for everything that Southern's own form does, and its page opens on the trains. [trains.c](../native/tools/trains.c) has the station, the date and time, the way back, and who travels with which railcard. The first station that you choose stays as the start. Journeys you looked for are on the start screen, and one of them opens with today's date. The railcard and the number of travellers stay until you change them.
 
-The 2,594 stations are [in the phone](../native/stations-gb.h), busiest first, so choosing one needs no network. [stations.py](../scripts/stations.py) makes them from the Office of Rail and Road's table, which comes out once a year. "London (any station)" is there as well.
+The 2,594 stations are [in the phone](../native/stations-gb.h), busiest first, so choosing one needs no network. The digits find one by its name or its three letters, with one press for each letter or with as many as a text takes: 9675 and 99966677755 are both York. Contacts finds people in the same way. [stations.py](../scripts/stations.py) makes them from the Office of Rail and Road's table, which comes out once a year. "London (any station)" is there as well.
 
 OK on a price takes that train. Left of the price is what the journey is like, with platforms and stops, and right of it are the other fares. Then you choose how to get the ticket, and pay. An **eTicket** comes by mail as a PDF file. Southern has none for a journey across London or with a Travelcard. Those you collect at a machine.
 

@@ -209,7 +209,7 @@ const char *trains_last(int i)
 
 static const char *found[FOUND];
 static struct ui_list picks;
-static char digits[16];
+static char digits[PHONE_TYPED];
 static bool going;                        // for To, and not for From
 static bool first_time;                   // Back leaves, as the form wasn't there yet
 
@@ -236,7 +236,7 @@ static void search(void)
                 if (strncmp(part, name(s), strlen(part))) continue;
             }
             snprintf(letters, sizeof letters, "%.3s", s);
-            if (pass == 2 && (strlen(digits) != 3 || !phone_matches(digits, letters, ""))) continue;
+            if (pass == 2 && (phone_matched(digits, letters, part), strcmp(part, letters))) continue;
             add(s);
         }
     }
@@ -254,12 +254,12 @@ static void pick(bool destination, enum handset_key first)
 static enum app_action pick_key(enum handset_key k)
 {
     size_t n = strlen(digits);
-    if (k >= HS_DIGIT_2 && k <= HS_DIGIT_9 && n < sizeof digits - 1) {
+    if (((k >= HS_DIGIT_2 && k <= HS_DIGIT_9) || (k == HS_DIGIT_0 && n)) && n < sizeof digits - 1) {
         digits[n] = (char)('0' + k - HS_DIGIT_0);
         digits[n + 1] = 0;
         search();
     } else if ((k == HS_BACK || k == HS_RIGHT_SOFT) && n) {
-        digits[n - 1] = 0;
+        phone_unmatch(digits, picks.count ? name(found[picks.selected]) : "");
         search();
     } else if (k == HS_BACK || k == HS_LEFT_SOFT || k == HS_LEFT) {
         if (first_time) return APP_BACK;
@@ -448,7 +448,8 @@ static enum app_action form_key(enum handset_key k, int64_t now)
         if (row == FIND) find();
         else if (row == WHO) page = TRAVELLERS, party = (struct ui_list){0}, party_settle();
         else pick(row == TO, HS_NONE);
-    } else {
+    } else if (row <= TO && k >= HS_DIGIT_2 && k <= HS_DIGIT_9) pick(row == TO, k);
+    else {
         form.count = back ? FIND + 1 : FIND;
         if (!ui_list_key(&form, k)) return APP_IGNORED;
     }
