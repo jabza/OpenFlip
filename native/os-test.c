@@ -1019,7 +1019,7 @@ void os_test(bool frames)
     calls_test();
     messages_test();
     hue_test();
-    media_test();
+    if (media_test) media_test();
     cellular_test();
     zone_hint_test();
     words_test();

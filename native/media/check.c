@@ -1,0 +1,74 @@
+// openflip-media --self-test: asks a second, confined one of itself for a page and its
+// words. It shows that the kernel lets it do all it needs, which a PC can't tell.
+#define _GNU_SOURCE
+#include "link.h"
+#include "check.h"
+#include <poll.h>
+#include <stdio.h>
+#include <string.h>
+#include <sys/mman.h>
+#include <sys/socket.h>
+#include <time.h>
+#include <unistd.h>
+
+static const char page[] =
+    "%PDF-1.4\n1 0 obj<</Type/Catalog/Pages 2 0 R>>endobj\n2 0 obj<</Type/Pages/Count 1/Kids[3 0 R]>>endobj\n"
+    "3 0 obj<</Type/Page/Parent 2 0 R/MediaBox[0 0 240 320]/Resources<</Font<</F 4 0 R>>>>/Contents 5 0 R>>endobj\n"
+    "4 0 obj<</Type/Font/Subtype/Type1/BaseFont/Helvetica>>endobj\n5 0 obj<</Length 81>>stream\n"
+    "BT /F 20 Tf 20 280 Td (It works) Tj ET 1 0 0 rg 20 20 200 100 re f 0 0 1 RG 0 0 m 9 9 l S\nendstream endobj\n"
+    "trailer<</Size 6/Root 1 0 R>>\n%%EOF\n";
+
+static long now_us(void)
+{
+    struct timespec t;
+    clock_gettime(CLOCK_MONOTONIC, &t);
+    return t.tv_sec * 1000000L + t.tv_nsec / 1000;
+}
+
+static bool ask(int line, enum media_what what, int beside, struct media_answer *a)
+{
+    static uint32_t number;
+    struct media_ask q = { .number = ++number, .what = what, .zoom = 1, .w = 240, .h = 320 };
+    union { struct cmsghdr head; char room[CMSG_SPACE(sizeof(int))]; } extra = {0};
+    struct iovec from = { &q, sizeof q };
+    struct msghdr packet = { .msg_iov = &from, .msg_iovlen = 1 };
+    if (beside >= 0) {
+        packet.msg_control = &extra;
+        packet.msg_controllen = sizeof extra;
+        extra.head = (struct cmsghdr){ .cmsg_level = SOL_SOCKET, .cmsg_type = SCM_RIGHTS, .cmsg_len = CMSG_LEN(sizeof(int)) };
+        memcpy(CMSG_DATA(&extra.head), &beside, sizeof(int));
+    }
+    if (sendmsg(line, &packet, MSG_NOSIGNAL) != (ssize_t)sizeof q) return false;
+    if (what == MEDIA_HELLO) return true;
+    struct pollfd answer = { .fd = line, .events = POLLIN };
+    return poll(&answer, 1, 20000) == 1 && recv(line, a, sizeof *a, 0) == (ssize_t)sizeof *a && a->number == q.number &&
+        a->result == MEDIA_OK;
+}
+
+int media_check(void)
+{
+    static const char words[] = "It works";
+    int ends[2], shared = memfd_create("shared", MFD_CLOEXEC), file = memfd_create("page", MFD_CLOEXEC);
+    struct media_answer a;
+    if (shared < 0 || file < 0 || ftruncate(shared, MEDIA_MEMORY) || write(file, page, sizeof page - 1) != sizeof page - 1 ||
+        socketpair(AF_UNIX, SOCK_SEQPACKET | SOCK_CLOEXEC, 0, ends)) return 1;
+    const uint8_t *seen = mmap(NULL, MEDIA_MEMORY, PROT_READ, MAP_SHARED, shared, 0);
+    long began = now_us();
+    pid_t child = seen == MAP_FAILED ? -1 : fork();
+    if (!child) {
+        dup2(ends[1], STDIN_FILENO);
+        execl("/proc/self/exe", "openflip-media", NULL);
+        _exit(127);
+    }
+    close(ends[1]);
+    if (child < 0 || !ask(ends[0], MEDIA_HELLO, shared, NULL) || !ask(ends[0], MEDIA_LOOK, file, &a)) return puts("OPENFLIP_MEDIA_FAILED no page"), 1;
+    long first = now_us() - began, again = now_us();
+    const uint16_t *pixels = (const uint16_t *)(const void *)seen;
+    bool red = pixels[(a.h - 40) * a.w + a.w / 2] >> 11 > 24 && !(pixels[(a.h - 40) * a.w + a.w / 2] & 31);
+    if (!ask(ends[0], MEDIA_LOOK, -1, &a)) return puts("OPENFLIP_MEDIA_FAILED no second page"), 1;
+    again = now_us() - again;
+    if (!ask(ends[0], MEDIA_TEXT, -1, &a) || a.text != (int)sizeof words - 1 || memcmp(seen, words, sizeof words - 1) || !red)
+        return puts("OPENFLIP_MEDIA_FAILED wrong page"), 1;
+    printf("OPENFLIP_MEDIA_OK started and drew in %ld ms, drew again in %ld ms\n", first / 1000, again / 1000);
+    return 0;
+}

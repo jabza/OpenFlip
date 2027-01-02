@@ -98,7 +98,7 @@ ifdef MEDIA
 PC_BIN := $(PC)/openflip-shell-media
 PC_OUT := $(PC)/obj-media
 PC_FLAGS := -DOPENFLIP_MEDIA
-PC_SRC += native/media/view.c native/media/files.c
+PC_SRC := $(filter-out native/media-test.c,$(PC_SRC)) native/media/view.c native/media/files.c
 export OPENFLIP_MEDIA := $(PC)/media/openflip-media
 $(PC_BIN): | $(OPENFLIP_MEDIA)
 $(OPENFLIP_MEDIA): $(wildcard native/media/*.[ch]) scripts/media-build.sh

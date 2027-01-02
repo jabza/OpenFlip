@@ -4,6 +4,7 @@
 // It gets open files over a socket, knows no names, and after its start the kernel
 // lets it do little more than read, calculate and answer. See docs/media.md.
 #define _GNU_SOURCE
+#include "check.h"
 #include "link.h"
 #include <errno.h>
 #include <limits.h>
@@ -22,7 +23,6 @@
 #include <sys/mman.h>
 #include <sys/prctl.h>
 #include <sys/socket.h>
-#include <sys/stat.h>
 #include <sys/syscall.h>
 #include <unistd.h>
 #include <mupdf/fitz.h>
@@ -663,9 +663,9 @@ static bool confine(void)
         __NR_recvmsg, __NR_sendto, __NR_close, __NR_pread64, __NR_brk, __NR_munmap, __NR_mremap, __NR_madvise, __NR_futex,
         __NR_clock_gettime, __NR_rt_sigreturn, __NR_exit, __NR_exit_group,
 #ifdef __NR_mmap2
-        __NR_mmap2, __NR_fstat64, __NR_fstatat64, __NR_clock_gettime64, __NR_send,
+        __NR_mmap2, __NR__llseek, __NR_clock_gettime64, __NR_send, __NR_sigreturn,
 #else
-        __NR_mmap, __NR_fstat, __NR_newfstatat,
+        __NR_mmap, __NR_lseek,
 #endif
 #ifdef __NR_poll
         __NR_poll,
@@ -696,6 +696,7 @@ int main(int argc, char **argv)
 {
     struct media_ask q;
     int fd;
+    if (argc == 2 && !strcmp(argv[1], "--self-test")) return media_check();
     if (!hear(&q, &fd) || q.what != MEDIA_HELLO || fd < 0) return 1;
     shared = mmap(NULL, MEDIA_MEMORY, PROT_READ | PROT_WRITE, MAP_SHARED, fd, 0);
     close(fd);
@@ -717,10 +718,10 @@ int main(int argc, char **argv)
         arrived(0); // What came before this line didn't count
         bool fresh = fd >= 0;
         if (fresh) {
-            struct stat info;
             if (file >= 0) close(file);
-            file = fd;
-            file_size = fstat(file, &info) || !S_ISREG(info.st_mode) ? 0 : info.st_size;
+            file = fd; // The shell has looked that it's a plain file
+            file_size = lseek(file, 0, SEEK_END);
+            if (file_size < 0) file_size = 0;
         }
         answer(&q, fresh);
     }

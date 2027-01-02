@@ -26,7 +26,7 @@ void calendar_test(void);
 void calls_test(void);
 void messages_test(void);
 void hue_test(void);
-void media_test(void);
+__attribute__((weak)) void media_test(void); // Not with real files
 void cellular_test(void);
 void zone_hint_test(void);
 void words_test(void);
