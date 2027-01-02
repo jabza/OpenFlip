@@ -48,5 +48,6 @@ extern enum alert fake_alert;
 extern int fake_plays;
 extern bool fake_card;              // With some VPN files
 extern int64_t fake_wall_offset;
+extern int64_t (*fake_now)(void);
 extern enum clock_state fake_clock;
 extern void (*fake_saved)(const char *name, const void *data, int size);
