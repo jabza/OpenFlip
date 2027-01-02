@@ -11,6 +11,8 @@
 //   z PERCENT      page zoom
 //   t TEXT         type into the focused field. \b deletes, \n is Return,
 //                  \x1c and \x1d move the caret left and right
+//   i DO X Y       the owner's own pointer, in pixels of the page. Do is m to move it, p
+//                  to press, r to let go and l when it goes away
 //   a N            answer to the last question, -1 for none
 //   g LAT LON M    where the phone is, give or take M metres. Only for a tool
 //                  that may know, or after a yes to question p
@@ -43,6 +45,7 @@
 //                  off and 3 if they are on
 //   j N            whether ads are blocked on the page's site. Not sent without a
 //                  table of them
+//   i X Y          the highlight got to something that needs a pointer, there
 //   b N            1 while a map fills the page, for a tool with a bar
 //   h N            1 if the page doesn't react to keys, 0 if it does again
 #pragma once
