@@ -45,6 +45,15 @@ news.example,~quiet.news.example##div[id^="banner,1"]
 search.*###promoted
 old.news.example#@#.advert
 other.example#@#.nowhere
+news.example##+js(set-cookie, cookie_analytics, false)
+news.example,other.example##+js(trusted-set-cookie, choice, '{"needed":true,"marketing":false}', 1year)
+news.example##+js(set-local-storage-item, cookie_notice_seen, 1)
+news.example##+js(set-cookie, cookies_accepted, true)
+news.example##+js(set-cookie, consent, all)
+news.example##+js(trusted-set-cookie, choice, '{"needed":true,"marketing":true}')
+news.example##+js(trusted-set-cookie, subscription, PREMIUM)
+news.example##+js(trusted-set-cookie, euconsent-v2, CPt3fQAPt3fQACNAFAENDLCgAAAAAAAAACiQ)
+news.example##+js(trusted-click-element, #no)
 news.example##.story:has-text(Advert)
 news.example##+js(set, ads, false)
 news.example##^script:has-text(ads)
@@ -109,18 +118,28 @@ CASES = [
     (0, "a.test", IMAGE, "data:image/png;base64,ads.example"),
     (0, "a.test", OTHER, "https:///"),
 ]
+# What the site's own "no" leaves behind. Nothing that says yes, and nothing that can't be read.
+NO = ['=["c","cookie_analytics","false"]', '=["c","choice","{\\"needed\\":true,\\"marketing\\":false}"]', '=["l","cookie_notice_seen","1"]']
 BANNER, BODY = 'div[id^="banner,1"]', "body\toverflow: auto !important"
 HIDES = {
-    ("www.news.example", 8): [".advert", BANNER, BODY],
-    ("quiet.news.example", 8): ["-" + BANNER, ".advert", BANNER, BODY],
-    ("old.news.example", 8): ["-.advert", ".advert", BANNER, BODY],
+    ("www.news.example", 8): [".advert", BANNER, BODY, *NO],
+    ("quiet.news.example", 8): ["-" + BANNER, ".advert", BANNER, BODY, *NO],
+    ("old.news.example", 8): ["-.advert", ".advert", BANNER, BODY, *NO],
     ("www.search.co.uk", 6): ["#promoted"],
     ("search.com", 4): ["#promoted"],
     ("research.com", 4): [],
-    ("other.example", 8): [],
+    ("other.example", 8): [NO[1]],
     ("plain.example", 8): ["-*"],
 }
 REAL = [
+    (1, "www.premierleague.com", OTHER, "https://geolocation.onetrust.com/cookieconsentpub/v1/geo/location"),
+    (1, "www.example.com", OTHER, "https://consent.cookiebot.com/uc.js"),
+    # What a site asks to keep robots out isn't a tracker to us.
+    (0, "www.example.com", OTHER, "https://js.datadome.co/tags.js"),
+    (0, "www.example.com", OTHER, "https://client.perimeterx.net/PXabc/main.min.js"),
+    (0, "www.example.com", OTHER, "https://cdn.sift.com/s.js"),
+    (0, "www.example.com", OTHER, "https://h.online-metrix.net/fp/tags.js?org_id=x"),
+    (0, "www.thetrainline.com", OTHER, "https://www.thetrainline.com/akam/13/abc"),
     (1, "www.bbc.co.uk", OTHER, "https://securepubads.g.doubleclick.net/tag/js/gpt.js"),
     (1, "www.thetrainline.com", OTHER, "https://www.google-analytics.com/analytics.js"),
     (1, "www.independent.co.uk", OTHER, "https://ib.adnxs.com/ut/v3/prebid"),
@@ -152,7 +171,7 @@ with tempfile.TemporaryDirectory(prefix="openflip-blocklist-") as tmp:
                     ROOT / "tests/web/blocklist.c", "-o", program], check=True)
     data, counts = compile_lists([LIST])
     table.write_bytes(data)
-    assert counts == {"hosts": 5, "rules": 15, "styles": 7, "lost": 0}, counts
+    assert counts == {"hosts": 5, "rules": 15, "styles": 11, "lost": 0}, counts
     ask(program, table, CASES)
     questions = "".join(f"{site} 0 {ending} -\n" for site, ending in HIDES)
     answers = subprocess.run([program, table], input=questions, text=True, stdout=subprocess.PIPE, check=True).stdout
