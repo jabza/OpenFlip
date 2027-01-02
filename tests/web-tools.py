@@ -69,6 +69,10 @@ reject([changed(script="alert(1)")])
 for url in ("http://www.wikipedia.org/", "https://user@www.wikipedia.org/",
             "https://www.wikipedia.org.evil.example/", "https://www.wikipedia.org:443/"):
     reject([dict(wiki, url=url)])
+# A page that opens while somebody chooses, and where it can go on to. Both are on one site.
+assert '.ahead = "https://m.uber.com/go/home", .leads = "https://m.uber.com/go/product-selection"' in header
+reject([dict(uber, leads="https://www.ubereats.com/feed")])
+reject([dict(uber, ahead="https://example.org/")])
 # What fits a site to the phone goes to the tools that have the site, and no file is for nobody.
 fits = generator["fits"]
 assert list(fits(["https://www.wikipedia.org", "https://en.wikipedia.org"])) == ["wikipedia.org"] and not fits(["https://notwikipedia.org"])

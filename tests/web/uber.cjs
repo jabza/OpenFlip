@@ -1,5 +1,5 @@
-// What native/web/sites does to Uber's pages. The pages here are
-// small ones of the same build. Needs Playwright. Chromium stands in for WebKit.
+// What native/web/sites does to Uber's pages, and how native/web/ahead.js goes on inside one. The
+// pages here are small ones of the same build. Needs Playwright. Chromium stands in for WebKit.
 const assert = require('node:assert/strict');
 const { readFileSync } = require('node:fs');
 const path = require('node:path');
@@ -82,6 +82,18 @@ const feeds = {
   assert.equal(await ride.getAttribute('button', 'data-keypad-next'), '');
   await ride.goto('https://ride.test/go/trips');
   assert.equal(await load('/web/client-35305-0a1b.js'), 'load');
+
+  // Going on inside a page: true once the old one has gone, and false where nothing happens.
+  const on = await browser.newPage();
+  await on.route('https://on.test/**', route => route.fulfill(html('<main><div><p>Home</p><p>Places</p></div></main>')));
+  const go = (how, to) => on.evaluate(([code, how, to]) => new Function('how', 'to', code)(how, to), [file('ahead.js'), how, to]);
+  await on.goto('https://on.test/go/home');
+  assert.equal(await go('pushState', '/go/rides?to=1'), false);
+  await on.evaluate(() => addEventListener('popstate', () => setTimeout(() => {
+    document.querySelector('main div').innerHTML = `<p>${location.pathname + location.search}</p>`;
+  }, 50)));
+  assert.equal(await go('replaceState', '/go/rides?to=2'), true);
+  assert.equal(await on.innerText('main'), '/go/rides?to=2');
 
   await browser.close();
   console.log('OPENFLIP_WEB_UBER_OK');

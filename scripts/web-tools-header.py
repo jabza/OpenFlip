@@ -4,7 +4,9 @@ Actions are the rows of a tool's start screen: first the field, if there is one,
 action asks for before it opens comes from the phone's own screens: an article, a place or what
 is near. Its address takes the answer, as native/web/tool.h says. With a second address in
 "here", it can start from where the phone is. Ways are for the page of a place. A direct tool opens its
-first action at once and has its start screen behind it. One with location may know where the phone is.
+first action at once and has its start screen behind it. A site that changes its page by
+itself can name one in "ahead", which the phone opens while people still choose on the start screen, and how
+the pages begin that it can go on to from there in "leads". One with location may know where the phone is.
 Zoom is the percentage at which the site's layout for phones fits 240 pixels. Origins are complete,
 without wildcards, and IDs never change.
 
@@ -23,7 +25,7 @@ ASKS = {"open": set(), "article": {"text"}, "place": {"tolat", "tolon", "to"}, "
 ALWAYS, HERE = {"lang"}, {"lat", "lon", "from", "feed"}
 FLAGS = ["media", "direct", "location", "bar"]
 LANGUAGES = ["en", *sorted(p.stem for p in (ROOT / "lang").glob("*.po"))]
-KNOWN = {"id", "name", "symbol", "url", "origins", "zoom", "actions", *FLAGS}
+KNOWN = {"id", "name", "symbol", "url", "origins", "zoom", "actions", "ahead", "leads", *FLAGS}
 
 
 def literal(text):
@@ -113,9 +115,12 @@ def compile_registry(tools, icons):
         ids.add(key)
         names.add(name)
         host, sites = target(tool["url"], origins), fits(origins)
+        if "ahead" in tool and target(tool["ahead"], origins) != target(tool["leads"], origins):
+            raise ValueError(f"A site only leads to its own pages: {key}")
         result += [
             f"    {{ .id = {literal(key)}, .name = {literal(name)}, .icon = UI_ICON_{symbol.upper()},",
             f"      .url = {literal(tool['url'])}, .host = {literal(host)},",
+            *([f"      .ahead = {literal(tool['ahead'])}, .leads = {literal(tool['leads'])},"] if "ahead" in tool else []),
             f"      .zoom = {zoom}, " + "".join(f".{name} = true, " for name, flag in flags.items() if flag),
             f"      .site_count = {len(sites)}, .sites = (const struct web_site[]){{",
             *("        { .pages = (const char *const[]){" + ", ".join(literal(o + "/*") for o in its) + ", NULL},\n"
@@ -149,6 +154,6 @@ def icon_names(header=ICONS):
 if __name__ == "__main__":
     tools = json.loads((ROOT / "native/web/tools.json").read_text(encoding="utf-8"))
     print(compile_registry(tools, icon_names()))
-    for name in ("focus", "youtube", "youtube-ads", "film", "consent"):
+    for name in ("focus", "youtube", "youtube-ads", "film", "consent", "ahead"):
         print(script(name))
     print(f"static const char web_consent_style[] __attribute__((unused)) = {json.dumps(consent_style())};")

@@ -1054,10 +1054,32 @@ static void check_web(void)
             ACCEPT();
             CHECK(!strcmp(web_got(), "uber") && web_say("r", now) == WEB_SAME && *web_got() == 'v' && *web_got() == 'z');
             const char *to = web_got();
-            CHECK(!strncmp(to, "ohttps://m.uber.com/looking?", 28) && strstr(to, "drop%5B0%5D=%7B%22addressLine1%22%3A%22Trafalgar%20Square%2C%20London"));
+            CHECK(!strncmp(to, "ohttps://m.uber.com/go/product-selection?", 41) && strstr(to, "drop%5B0%5D=%7B%22addressLine1%22%3A%22Trafalgar%20Square%2C%20London"));
             CHECK(web_paint(1, WEB_PAGE_H, now) == WEB_SCREEN && KEY(HS_BACK) && web_intent(&s).tool == tool_at(tool_find("maps"))->web);
             spots_forget();
         }
+        web_stop();
+        close(web_peer);
+
+        // While somebody chooses in Uber, the page that is probably next opens out of sight: the one
+        // that finds rides, or Food itself. That is then the one that is asked for.
+        place.time += 300;
+        fake_device_place(&place);
+        s = (struct phone){ .page = TOOLS, .selection = tool_find("uber") };
+        CHECK(!TICK(200) && KEY(HS_OK) && !TICK(1) && web.fd >= 0);
+        ACCEPT();
+        CHECK(!strcmp(web_got(), "uber") && web_say("r", now) == WEB_SAME && os_next(&s, now) && !*web_got());
+        os_next(&s, now += 600);
+        CHECK(*web_got() == 'v' && *web_got() == 'z' && !strcmp(web_got(), "whttps://m.uber.com/go/home") && os_next(&s, now += 600) && !*web_got());
+        CHECK(KEY(HS_DOWN) && KEY(HS_DOWN) && KEY(HS_DOWN) && os_next(&s, now) && !*web_got());
+        // The address here is looked up meanwhile, and Food starts with it.
+        for (int i = 0; i < 8; ++i) os_next(&s, now += 200);
+        CHECK(*web_got() == 'v' && *web_got() == 'z');
+        char food[WEB_URL_MAX];
+        snprintf(food, sizeof food, "%s", web_got());
+        CHECK(!strncmp(food, "whttps://www.ubereats.com/feed?diningMode=DELIVERY&pl=", 54) && !web_intent(&s).shown);
+        *food = 'o';
+        CHECK(KEY(HS_OK) && web_intent(&s).shown && *web_got() == 'v' && *web_got() == 'z' && !strcmp(web_got(), food));
         web_stop();
         close(web_peer);
     }

@@ -30,6 +30,8 @@ struct web_tool {
     int action_count;
     int zoom;                   // starting page zoom in percent
     bool media;                 // may play sound and video
+    const char *ahead;          // a page to open while the owner still chooses, or NULL
+    const char *leads;          // how those pages begin that it can then go to without loading everything again
     const struct web_site *sites;
     int site_count;
     bool location;              // may know where the phone is

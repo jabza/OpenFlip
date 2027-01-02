@@ -20,6 +20,7 @@ enum {
     ENTER_MS = 400,
     SETTLE_MS = 900,              // the page's own changes wait this long while typing
     PLACE_MS = 1000, PLACE_NEW = 60000, NEAR_M = 300,
+    REST_MS = 600,
     FIND_MS = 200, FIND_TRIES = 2,
     LAST_SPOTS = 2, LAST_WORDS = 4, FIELD_H = 38
 };
@@ -72,6 +73,9 @@ static struct {
     struct position at, last;      // where the page opened, and what it was told last
     int64_t next;
 } here;
+
+// What a tool's start screen has opened out of sight, as the choice rested on a row
+static struct { const struct web_action *row; int64_t due; bool placed, told; char url[WEB_URL_MAX]; } ahead;
 
 // The address there, for who comes to fetch something or somebody.
 static struct { char text[120]; double latitude, longitude; bool asked; int tries; } street;
@@ -238,7 +242,7 @@ static void page_drop(void)
     grip.back_at = 0;
     on_page = painted = loading = asked = full = playing = can_back = can_forward = glance = false;
     film = 0;
-    *url = 0;
+    *url = *ahead.url = 0;
     opened = -1;
     field_close();
 }
@@ -548,7 +552,8 @@ static void action_open(const struct web_action *a, enum handset_key first)
         over = NOTHING;
         if ((painted || loading) && opened == (int)(a - tool->actions)) on_page = true; // as it was left
         else {
-            page_open(action_url(a, "", NULL));
+            const char *address = action_url(a, "", NULL);
+            page_open(*ahead.url && ahead.told && ahead.row == a && ahead.placed == here.used ? ahead.url : address);
             opened = (int)(a - tool->actions);
         }
     }
@@ -621,6 +626,30 @@ static int64_t street_tick(int64_t now)
     if (state == FIND_DONE && find_line(&answer, part, COUNT(part)))
         snprintf(street.text, sizeof street.text, "%.60s%s%.50s", part[2], *part[3] ? ", " : "", part[3]);
     return *street.text ? APP_IDLE : now + PLACE_MS;
+}
+
+// Opens what will probably be next while the owner still chooses: the page of a row, or for one that asks
+// for a place first, the page that can go on from there. A browser that ends over it isn't asked again, so
+// a phone without the memory doesn't try for ever.
+static int64_t ahead_tick(int64_t now)
+{
+    if (!tool || !tool->ahead || on_page || *url || !ready || over != NOTHING) return APP_IDLE;
+    struct item item = items[selected];
+    const struct web_action *row = item.what == ITEM_ACTION && item.action->ask == WEB_OPEN ? item.action : NULL;
+    const char *address = row ? action_url(row, "", NULL) : tool->ahead;
+    if (!*ahead.url || row != ahead.row || (row && here.used != ahead.placed)) {
+        snprintf(ahead.url, sizeof ahead.url, "%s", address);
+        ahead.row = row;
+        ahead.placed = here.used;
+        ahead.due = now + REST_MS;
+        ahead.told = false;
+    }
+    if (ahead.told) return APP_IDLE;
+    if (now < ahead.due) return ahead.due;
+    size_page(PART);
+    send_number('z', zoom());
+    ahead.told = send_text('w', ahead.url);
+    return APP_IDLE;
 }
 
 static void entry_done(void)
@@ -1210,8 +1239,9 @@ static int64_t place_tick(int64_t now)
 
 static int64_t next(int64_t now)
 {
-    int64_t wake = place_tick(now), asks = street_tick(now);
+    int64_t wake = place_tick(now), asks = street_tick(now), early = ahead_tick(now);
     if (asks < wake) wake = asks;
+    if (early < wake) wake = early;
     if (!editing()) return wake;
     static char before[FIELD_MAX];
     strcpy(before, text);

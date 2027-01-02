@@ -36,6 +36,20 @@ An action in tools.json says what it asks for (`ask`): a `place`, what is `near`
 
 Nominatim allows one question a second and none while you are still typing, so a search starts only when you press OK. Its data is © OpenStreetMap contributors, and the page of a place says so. [The test](../tests/find.py) has a curl of its own and checks every kind of question, broken answers and no connection.
 
+### Opened before you choose
+
+A page for a ride needs most of its time for code that is the same for every ride. So while the highlight rests on a row, for 0.6 seconds, the shell has the host open the page that is probably next, out of sight. For a row without a question that is its own page. For Where to, Home and Work it is the page that the tool names in `ahead`.
+
+If that is the page you choose, it is there at once. If it is another one of the same site that begins as `leads` says, [ahead.js](../native/web/ahead.js) has the open page go on to it, the way its own links do. A page that doesn't follow within a second is loaded as usual. Nobody hears of an early page that fails, and it never takes the place of one that you have open. The site learns that its first page was opened, and for Food where you are, a little before you press OK.
+
+| On a PC, from OK to | Before | Now |
+| --- | --- | --- |
+| the first picture of the rides | 3.3 s | 0.1 s |
+| all rides | 3.4 s | 1 s |
+| the places for Food | about 3 s | 0.3 s |
+
+With only 0.8 seconds on the start screen the rides take 1.8 to 2.3 seconds. Times on the phone are still to be measured.
+
 ## A page that fits
 
 [sites](../native/web/sites) has a style, a script or both for a site, in files with the site's name: `m.uber.com.css` is for that host and `wikipedia.org.css` for every host that ends in it. They go to the tools that list the site, and not to Browser. A script runs in the page itself, before the page's own. It has to leave the page as it was if it doesn't find what it looks for, because sites change.
