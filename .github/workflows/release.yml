@@ -49,6 +49,9 @@ jobs:
         with:
           downloads: test
       - run: |
+          npm install --no-save --no-audit --no-fund playwright@1.63.0
+          npx playwright install --only-shell chromium
+      - run: |
           make test
           python3 -B -m unittest discover -s tests -p 'test_*.py'
 
