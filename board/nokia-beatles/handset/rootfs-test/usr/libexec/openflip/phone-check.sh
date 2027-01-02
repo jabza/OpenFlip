@@ -305,9 +305,10 @@ air_part() {
     until_ok 90 sh -c "$Q --nas-get-signal-info | grep -q dBm"
     judge $? masts "$($Q --nas-get-signal-info 2> /dev/null | sed -n "s/^\([A-Z0-9]*\):$/\1/p; s/.*\(RSSI\|RSRP\): '\(.*\)'/\1 \2/p" | tr '\n' ' ') after $(since "$from")"
     satellites_part
-    $D set radio flight on > /dev/null
+    # Settings tells both services.
+    $D set radio flight on > /dev/null; mobile false
     until_ok 30 sh -c '! systemctl is-active -q ModemManager'; silent flight-mode || return
-    from=$(up); $D set radio flight off > /dev/null
+    from=$(up); $D set radio flight off > /dev/null; mobile true
     until_ok 120 sh -c 'mmcli -m any -K'; judge $? after-flight-mode "the modem is back after $(since "$from")"
     until_ok 30 on_air; judge $? on-air-again "the transmitter is $(mode) after $(since "$from")"
 }

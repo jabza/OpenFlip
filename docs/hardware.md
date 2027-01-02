@@ -190,12 +190,12 @@ sh /usr/libexec/openflip/phone-check.sh air
 ```
 
 The check turns the mobile network on as Settings does, through the service for calls. In about
-eight minutes ModemManager finds the modem, the modem looks for masts and says how well it hears them, the receiver for satellites counts them, flight mode goes on and off, and
-the phone sleeps beside all of it. Without a card a phone may only listen and make emergency
-calls. The check makes no call and sends nothing, and shows neither the networks' names nor
-the place. It goes on air only after the modem said that every slot is empty. With a card, or
-without an answer about it, it stops the modem (`python3 -B tests/phone-check-air.py` proves
-that with a made-up modem).
+eight minutes ModemManager finds the modem, the modem looks for masts and says how well it hears
+them, the receiver for satellites counts them, flight mode goes on and off, and the phone sleeps
+beside all of it. Without a card a phone may only listen and make emergency calls. The check
+makes no call and sends nothing, and shows neither the networks' names nor the place. It goes on
+air only after the modem said that every slot is empty. With a card, or without an answer about
+it, it stops the modem (`python3 -B tests/phone-check-air.py` proves that with a made-up modem).
 
 With a card the phone joins the network, and that has an effect outside: texts that wait for
 the owner arrive in the test and are gone with it. So tell the owner first.

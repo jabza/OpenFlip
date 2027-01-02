@@ -19,10 +19,11 @@ case "$*" in
     *--nas-get-signal-info) printf "LTE:\\n\\tRSRP: '-95 dBm'\\n" ;;
     *--dms-set-operating-mode=*) echo "${*##*=}" >> modes ;;
 esac""",
-    # The service for calls puts the modem on air. The system service only knows flight mode here.
+    # The service for calls puts the modem on air.
     "busctl": """
 case "$*" in
     "call org.openflip.Phone1 /org/openflip/Phone1 org.openflip.Phone1 Radio b true") echo online >> modes ;;
+    "call org.openflip.Phone1 /org/openflip/Phone1 org.openflip.Phone1 Radio b false") echo low-power >> modes ;;
     *) exit 1 ;;
 esac""",
     "systemctl": """
@@ -33,8 +34,7 @@ case "$*" in
 esac""",
     "openflip-device": """
 case "$*" in
-    "set radio flight on") echo low-power >> modes ;;
-    "set radio flight off") echo online >> modes ;;
+    "set radio flight "*) ;;
     "set radio cellular "*) echo turned-back >> modes ;;
     *) echo 'cellular failed'; echo 'location online' ;;
 esac""",
