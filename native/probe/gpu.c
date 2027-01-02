@@ -307,6 +307,7 @@ static struct target wide, narrow;
 static uint16_t shown[W * H];
 static uint8_t film[FILM_W * FILM_H * 3 / 2];
 static struct film_scaler *scaler;
+static GLuint shared_film, shared_program;      // the same film in a buffer, as the video chip leaves it
 static bool failed;
 
 static void gpu_page(int n) { glBindFramebuffer(GL_FRAMEBUFFER, wide.fbo); by_gpu(n * 4); glFinish(); }
@@ -342,6 +343,19 @@ static void gpu_film(int n)
     glFlush();
     failed |= !take(&narrow, shown);
 }
+static void gpu_shared_film(int n)
+{
+    static const GLfloat v[16] = { -1, -1, 0, 0, 1, -1, 1, 0, -1, 1, 0, 1, 1, 1, 1, 1 };
+    (void)n;
+    glBindTexture(GL_TEXTURE_EXTERNAL_OES, shared_film);
+    glBindFramebuffer(GL_FRAMEBUFFER, narrow.fbo);
+    glViewport(0, 0, W, FILM_OUT);
+    glUseProgram(shared_program);
+    glVertexAttribPointer(0, 4, GL_FLOAT, GL_FALSE, 0, v);
+    glDrawArrays(GL_TRIANGLE_STRIP, 0, 4);
+    glFlush();
+    failed |= !take(&narrow, shown);
+}
 static void own_film(int n)
 {
     (void)n;
@@ -357,6 +371,52 @@ static void measure(const char *what, void (*run)(int))
     wall = clock_ms(CLOCK_MONOTONIC) - wall;
     own = clock_ms(CLOCK_PROCESS_CPUTIME_ID) - own;
     printf("%-38s %7.2f ms, the processor's part %6.2f ms\n", what, wall / COUNT, own / COUNT);
+}
+
+/* Brightness and then colour in one buffer: what the video chip writes. */
+static bool share_film(void)
+{
+    if (!gbm) return false;
+    struct gbm_bo *bo = gbm_bo_create(gbm, FILM_W, FILM_H * 3 / 2, GBM_FORMAT_R8, GBM_BO_USE_RENDERING | GBM_BO_USE_LINEAR);
+    if (!bo) return false;
+    int fd = gbm_bo_get_fd(bo);
+    EGLint stride = (EGLint)gbm_bo_get_stride(bo);
+    size_t bytes = (size_t)stride * FILM_H * 3 / 2;
+    uint8_t *map = mmap(NULL, bytes, PROT_READ | PROT_WRITE, MAP_SHARED, fd, 0);
+    if (map == MAP_FAILED) return false;
+    for (int y = 0; y < FILM_H * 3 / 2; ++y) memcpy(map + y * stride, film + y * FILM_W, FILM_W);
+    munmap(map, bytes);
+    PFNEGLCREATEIMAGEKHRPROC image_new = (PFNEGLCREATEIMAGEKHRPROC)eglGetProcAddress("eglCreateImageKHR");
+    PFNGLEGLIMAGETARGETTEXTURE2DOESPROC image_use = (PFNGLEGLIMAGETARGETTEXTURE2DOESPROC)eglGetProcAddress("glEGLImageTargetTexture2DOES");
+    const EGLint how[] = { EGL_WIDTH, FILM_W, EGL_HEIGHT, FILM_H, EGL_LINUX_DRM_FOURCC_EXT, GBM_FORMAT_NV12,
+                           EGL_DMA_BUF_PLANE0_FD_EXT, fd, EGL_DMA_BUF_PLANE0_OFFSET_EXT, 0, EGL_DMA_BUF_PLANE0_PITCH_EXT, stride,
+                           EGL_DMA_BUF_PLANE1_FD_EXT, fd, EGL_DMA_BUF_PLANE1_OFFSET_EXT, stride * FILM_H, EGL_DMA_BUF_PLANE1_PITCH_EXT, stride,
+                           EGL_YUV_COLOR_SPACE_HINT_EXT, EGL_ITU_REC601_EXT, EGL_SAMPLE_RANGE_HINT_EXT, EGL_YUV_NARROW_RANGE_EXT, EGL_NONE };
+    EGLImageKHR image = image_new && image_use ? image_new(display, EGL_NO_CONTEXT, EGL_LINUX_DMA_BUF_EXT, NULL, how) : EGL_NO_IMAGE_KHR;
+    if (image == EGL_NO_IMAGE_KHR) return false;
+    glGenTextures(1, &shared_film);
+    glBindTexture(GL_TEXTURE_EXTERNAL_OES, shared_film);
+    image_use(GL_TEXTURE_EXTERNAL_OES, image);
+    glTexParameteri(GL_TEXTURE_EXTERNAL_OES, GL_TEXTURE_MIN_FILTER, GL_LINEAR);
+    glTexParameteri(GL_TEXTURE_EXTERNAL_OES, GL_TEXTURE_MAG_FILTER, GL_LINEAR);
+    shared_program = link_program("attribute vec4 a; varying vec2 t; void main(){ t = a.zw; gl_Position = vec4(a.xy, 0.0, 1.0); }",
+        "#extension GL_OES_EGL_image_external : require\nprecision mediump float; varying vec2 t; uniform samplerExternalOES s;"
+        "void main(){ gl_FragColor = texture2D(s, t); }", "a");
+    return shared_program && glGetError() == GL_NO_ERROR;
+}
+
+/* How far two pictures of the film are apart, in steps of the panel's green, at the worst pixel and on average. */
+static void compare_film(const char *what, void (*run)(int), const uint16_t *own)
+{
+    long all = 0;
+    int worst = 0;
+    run(0);
+    for (int i = 0; i < W * FILM_OUT; ++i) {
+        int off = abs((shown[i] >> 5 & 63) - (own[i] >> 5 & 63));
+        all += off;
+        if (off > worst) worst = off;
+    }
+    printf("%s differs from the processor's by %.2f steps of 64, %d at most\n", what, (double)all / (W * FILM_OUT), worst);
 }
 
 static void line(const char *what, const char *path)
@@ -436,7 +496,16 @@ static const char *speed(void)
     measure("The same page by the processor", own_page);
     measure("240 x 256 new pixels for the GPU", gpu_part);
     measure("A film's picture by the GPU", gpu_film);
-    if (scaler) measure("The same by the processor", own_film);
+    bool shared = share_film();
+    if (shared) measure("  from the video chip's buffer", gpu_shared_film);
+    else printf("  from the video chip's buffer: not possible, GL error %#x, EGL error %#x\n", glGetError(), eglGetError());
+    if (scaler) {
+        static uint16_t own[W * H];
+        measure("The same by the processor", own_film);
+        memcpy(own, shown, sizeof own);
+        compare_film("The GPU's film", gpu_film, own);
+        if (shared) compare_film("  from the video chip's buffer, it", gpu_shared_film, own);
+    }
     state();
     sleep(1);
     state(); /* resting: the power must be off by now */
