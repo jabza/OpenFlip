@@ -245,11 +245,19 @@ static void read_files(void)
     printf("Read its %d files, %.1f MiB, in %.0f ms\n", filed, total / (1 << 20), now() - start);
 }
 
+/* A process's memory that isn't a file's, in MiB. Only this part can't be dropped and read again. */
+static double own_memory(int pid)
+{
+    char path[64];
+    snprintf(path, sizeof path, "/proc/%d/status", pid);
+    return number(path, "RssAnon:") / 1024;
+}
+
 /* What each of the browser's processes has done since `start`, as /proc tells it. */
 static void processes(double start)
 {
     FILE *list = fopen(GROUP "cgroup.procs", "re");
-    printf("  %-18s %7s %6s %7s %10s %8s\n", "", "began", "user", "kernel", "from disk", "memory");
+    printf("  %-18s %7s %6s %7s %10s %8s %11s\n", "", "began", "user", "kernel", "from disk", "memory", "not files");
     for (int pid; list && fscanf(list, "%d", &pid) == 1;) {
         char path[64], text[1024], name[256] = "";
         unsigned long faults = 0, user = 0, kernel = 0, pages = 0;
@@ -270,7 +278,8 @@ static void processes(double start)
         if (!rest || sscanf(rest + 2, "%*c %*d %*d %*d %*d %*d %*u %*u %*u %lu %*u %lu %lu %*d %*d %*d %*d %*d %*d %llu %*u %lu",
                             &faults, &user, &kernel, &began, &pages) != 5) continue;
         keep_files(pid);
-        printf("  %-18.18s %4.0f ms %6lu %7lu %6lu times %4lu MiB\n", base ? base + 1 : name, (double)began * 10 - start, user * 10, kernel * 10, faults, pages >> 8);
+        printf("  %-18.18s %4.0f ms %6lu %7lu %6lu times %4lu MiB %7.1f MiB\n", base ? base + 1 : name, (double)began * 10 - start, user * 10, kernel * 10, faults,
+               pages >> 8, own_memory(pid));
     }
     if (list) fclose(list);
 }

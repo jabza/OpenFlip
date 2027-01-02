@@ -23,6 +23,7 @@ Run [openflip-speed](#measure-it) before and after a change.
 | Secure connections | Certificates read once, early and from one file, and ChaCha20 before AES ([below](#secure-connections)) | The first page waited for 121 certificates, which were taken apart twice |
 | Browser | Compiled with clang for speed ([why](../webkit/README.md#the-compiler)) | 1.3 to 5.3 times fewer instructions to draw the same picture |
 | The same | clang also knows from real pages what WebKit does most ([how](https://github.com/jabza/webkit-wpe-arm32/blob/main/arm32/docs/BROWSING.md)) | A long article takes 10% fewer instructions, a map 9%, and 9 MiB less of WebKit is in memory |
+| Browser's files | Read once, half a minute after the start ([below](#the-browsers-first-opening)) | The first page after a start took 2.5 seconds on the phone, later ones 0.7 |
 | Browser's pictures | Drawn by the GPU, if it passes its [check](../board/nokia-beatles/gpu/README.md#in-the-browser) | Up to 100 times fewer instructions for photos and gradients, about half for text |
 | Camera | Runs without stops, and the kernel makes the 240 x 320 view itself ([below](#the-camera)) | It was stopped and started for every picture |
 | QR reader | On the second core, a quarter of the pixels first | The view goes on meanwhile |
@@ -147,6 +148,25 @@ on the thread that the page waits for:
 OpenSSL would need still less, but The Guardian answers a browser that connects with it
 with "Forbidden". Of thirty well-known sites none refused ours.
 
+## The browser's first opening
+
+The browser's programs and libraries lie packed in the storage, which gives 31 MiB a
+second. A small page needs 32 MiB of them, packed. On the phone:
+
+| The first picture of a small page | After |
+| --- | --- |
+| Nothing of the browser in memory | 2,498 and 2,502 ms |
+| Its files read before | 1,031 and 1,034 ms |
+| Opened again | 738 and 720 ms |
+
+So [web-early.sh](../board/nokia-beatles/handset/rootfs/usr/libexec/openflip/web-early.sh)
+reads them once, half a minute after the start, when nothing else wants the processor.
+That's 94 MiB, unpacked, in about three seconds. Nobody misses that memory: the kernel
+takes it back first when a program asks. With less than 200 MB free nothing is read.
+
+lz4 unpacks five times as fast as zstd (229 against 43 MiB a second on one core) but is a quarter
+larger, and the storage is the slower part. So the system stays packed with zstd.
+
 ## The camera
 
 The chip has a unit that makes finished pictures from a sensor's raw data, but
@@ -183,7 +203,7 @@ screen's. `openflip-speed` from the phone's cable console:
 | Clock | 1,251 MHz |
 | To nine tenths of full speed after a rest | 29 ms, 71 at worst. With our first lower limit of 799 MHz 42 and 74, so that limit only helps with the way there |
 | Memory | 515 MiB/s to copy, 2,825 to fill, 149 ns for one random read |
-| Compressed memory | 107 µs to put 4 KiB away, 36 µs to get them back |
+| Compressed memory | 107 µs to put 4 KiB away, 36 µs to get them back. That was lz4. With [zstd](browser-memory.md) 364 and 99 |
 | Camera's view | 15.7 pictures a second, 71 ms between two at worst |
 | The same while looking for a code | 15.7 |
 | Camera at 800 x 600 | 9.0 |

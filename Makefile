@@ -76,6 +76,7 @@ frames: shell
 	node tests/frames.cjs
 test:
 	python3 -B tests/web-tools.py
+	python3 -B tests/web-early.py
 	python3 -B tests/web/tool-host.py
 	python3 -B tests/web/blocklist.py
 	node tests/web/focus.cjs
