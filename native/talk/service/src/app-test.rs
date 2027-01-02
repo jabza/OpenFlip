@@ -93,7 +93,8 @@ impl Phone {
     }
     fn message(&self, chat: &str, new: New) {
         let (done, wait) = oneshot::channel();
-        self.say(Net::of(chat), Said::Message { chat: chat.into(), new: Box::new(new), old: false, done: Some(done) });
+        self.say(Net::of(chat), Said::Message { chat: chat.into(), new: Box::new(new), old: false });
+        self.say(Net::of(chat), Said::Kept(done));
         // The network may forget it now, so it has to be there.
         assert!(wait.blocking_recv().unwrap());
     }

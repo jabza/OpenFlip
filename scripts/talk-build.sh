@@ -1,21 +1,41 @@
 #!/usr/bin/env bash
 # Build openflip-talk for the phone. It is in Rust, and its libraries come as
-# source from crates.io with the digests of Cargo.lock. Fetching is an explicit setup
-# step. Everything else runs offline.
+# source from crates.io with the digests of Cargo.lock, and from Signal and Whisperfish
+# by their commits. Fetching is an explicit setup step. Everything else runs offline.
+#
+#     bash scripts/talk-build.sh --source      # what a build on a PC needs, once
 set -euo pipefail
-if [[ $# == 0 || $# == 1 || ($2 == --fetch && $# != 2) ]]; then
-    echo 'Usage: bash scripts/talk-build.sh WORK --fetch | OUTPUT_DIR [COMPILER]' >&2
+if [[ $# == 0 || ($# == 1 && $1 != --source) || (${2:-} == --fetch && $# != 2) ]]; then
+    echo 'Usage: bash scripts/talk-build.sh --source | WORK --fetch | WORK OUTPUT_DIR [COMPILER]' >&2
     exit 2
 fi
 rust=1.100.1
 target=armv7-unknown-linux-gnueabihf
 here=$(dirname "$(dirname "$(realpath -e "$0")")")
-work=$(realpath -e "$1")
 crate=$here/native/talk/service
+
+# The library for Signal, with our patches
+signal=e9c7fdb66bbeb7fac3f117059cbff4e4168d0888
+source_signal()
+{
+    local to=$crate/libsignal-service stamp
+    stamp="$signal $(cat "$crate"/patches/*.patch | sha256sum)"
+    [[ $(cat "$to/.openflip" 2> /dev/null) == "$stamp" ]] && return
+    rm -rf "$to"
+    git init --quiet "$to"
+    git -C "$to" fetch --quiet --depth 1 https://github.com/whisperfish/libsignal-service-rs "$signal"
+    git -C "$to" checkout --quiet --detach FETCH_HEAD
+    git -C "$to" apply "$crate"/patches/*.patch
+    rm -rf "$to"/{.git,examples,AGENTS.md}
+    echo "$stamp" > "$to/.openflip"
+}
+if [[ $1 == --source ]]; then source_signal; echo OPENFLIP_TALK_SOURCE_OK; exit 0; fi
+work=$(realpath -e "$1")
 command -v rustup > /dev/null || { echo 'Needs rustup, from https://rustup.rs or your distribution' >&2; exit 1; }
 export CARGO_HOME=$work/cargo
 mkdir -p "$CARGO_HOME"
 if [[ $2 == --fetch ]]; then
+    source_signal
     rustup toolchain install "$rust" --profile minimal --target "$target" --no-self-update > /dev/null
     # Some of them also run on the builder.
     host=$(rustc "+$rust" -vV | sed -n 's/^host: //p')

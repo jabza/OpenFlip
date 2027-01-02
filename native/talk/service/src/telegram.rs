@@ -74,8 +74,27 @@ fn kind(v: &Value) -> &str { v["@type"].as_str().unwrap_or("") }
 fn int(v: &Value) -> i64 { v.as_i64().or_else(|| v.as_str()?.parse().ok()).unwrap_or(0) }
 fn is(v: &Value) -> bool { v.as_bool().unwrap_or(false) }
 fn words(v: &Value) -> &str { v.as_str().unwrap_or("") }
-/// Of a formattedText
-fn said(v: &Value) -> String { read::words(words(&v["text"])) }
+/// Of a formattedText. Words can hide a link, which then stands behind them.
+fn said(v: &Value) -> String {
+    let text = words(&v["text"]);
+    // Telegram counts in halves of UTF-16.
+    let mut links: Vec<(i64, &str)> = list(&v["entities"]).iter().filter(|e| kind(&e["type"]) == "textEntityTypeTextUrl").filter_map(|e| {
+        let (from, long, url) = (int(&e["offset"]), int(&e["length"]), words(&e["type"]["url"]));
+        let shown: Vec<u16> = text.encode_utf16().skip(from.max(0) as usize).take(long.max(0) as usize).collect();
+        let bare = |s: &str| s.trim_start_matches("https://").trim_start_matches("http://").trim_end_matches('/').to_lowercase();
+        (bare(&String::from_utf16_lossy(&shown)) != bare(url)).then_some((from + long, url))
+    }).collect();
+    if links.is_empty() { return read::words(text); }
+    links.sort_by_key(|l| l.0);
+    let (mut out, mut at, mut links) = (String::new(), 0, links.into_iter().peekable());
+    for c in text.chars().map(Some).chain([None]) {
+        while let Some((_, url)) = links.next_if(|l| l.0 <= at || c.is_none()) { out += &format!(" ({url})"); }
+        let Some(c) = c else { break };
+        out.push(c);
+        at += c.len_utf16() as i64;
+    }
+    read::words(&out)
+}
 fn list(v: &Value) -> &[Value] { v.as_array().map_or(&[], Vec::as_slice) }
 fn key(id: i64) -> String { format!("t:{id}") }
 fn id(key: &str) -> i64 { key.strip_prefix("t:").and_then(|k| k.parse().ok()).unwrap_or(0) }
@@ -481,7 +500,7 @@ impl Telegram {
         let Some(n) = self.message(m) else { return };
         let Some(c) = self.chats.get_mut(&chat) else { return };
         c.last = c.last.max(id);
-        self.voice.say(Said::Message { chat: key(chat), new: Box::new(n), old: false, done: None });
+        self.voice.say(Said::Message { chat: key(chat), new: Box::new(n), old: false });
         self.quoted(m);
     }
 

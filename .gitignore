@@ -19,3 +19,4 @@ __pycache__/
 *.key
 *.pem
 /native/talk/service/target/
+/native/talk/service/libsignal-service/

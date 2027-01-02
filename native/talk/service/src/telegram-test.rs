@@ -497,3 +497,14 @@ async fn begins_and_ends_with_its_library() {
     assert!(matches!(notes.try_recv(), Ok(Note::Said(_, _, Said::Trouble(Trouble::NotBuilt)))) && matches!(notes.try_recv(), Ok(Note::Said(_, _, Said::Out(Trouble::NotBuilt)))));
     std::fs::remove_dir_all(&dir).unwrap();
 }
+
+#[test]
+fn links_behind_words_are_written_out() {
+    let link = |offset: i64, length: i64, url: &str| json!({"@type": "textEntity", "offset": offset, "length": length, "type": {"@type": "textEntityTypeTextUrl", "url": url}});
+    let with = |t: &str, e: Vec<Value>| said(&json!({"@type": "formattedText", "text": t, "entities": e}));
+    assert_eq!(with("😀 See here, and there", vec![link(17, 5, "https://b.example/2"), link(7, 4, "https://a.example/1")]), "😀 See here (https://a.example/1), and there (https://b.example/2)");
+    assert_eq!(with("a.example", vec![link(0, 9, "https://a.example/")]), "a.example");
+    // One that reaches too far
+    assert_eq!(with("Look", vec![link(2, 400, "https://a.example")]), "Look (https://a.example)");
+    assert_eq!(with("Look", vec![link(-9, -4, "https://a.example")]), " (https://a.example)Look");
+}

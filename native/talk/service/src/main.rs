@@ -13,6 +13,7 @@ mod play;
 mod read;
 mod screen;
 mod shell;
+mod signal;
 mod sound;
 mod store;
 mod telegram;
@@ -33,7 +34,7 @@ impl log::Log for Log {
 }
 
 fn start(net: net::Net, dir: PathBuf, voice: net::Voice) -> tokio::sync::mpsc::UnboundedSender<net::Ask> {
-    match net { net::Net::Telegram => telegram::start(dir, voice), net::Net::Signal => { let (ask, asked) = tokio::sync::mpsc::unbounded_channel(); let _ = (voice, asked); ask } }
+    match net { net::Net::Telegram => telegram::start(dir, voice), net::Net::Signal => signal::start(dir, voice) }
 }
 
 fn main() -> std::process::ExitCode {

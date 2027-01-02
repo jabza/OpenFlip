@@ -6,7 +6,7 @@ pub mod media;
 use crate::net::{self, Ask, Facts, Job, Joining, Link, Mark, Net, NETS, Online, Ref, Said, Step, Trouble, Voice};
 use crate::number;
 use crate::pace::{self, Pace};
-use crate::read::{self, news};
+use crate::read;
 use crate::shell::{Heard, Shell};
 use crate::store::{Chat, Field, File, Kind, Message, New, Quote, State, Store};
 use media::Media;
@@ -101,7 +101,7 @@ pub fn now() -> i64 { since().as_secs() as i64 }
 pub fn now_ms() -> i64 { since().as_millis() as i64 }
 
 type Db<T> = rusqlite::Result<T>;
-type Answers = Vec<(oneshot::Sender<bool>, bool)>;
+type Answers = Vec<oneshot::Sender<bool>>;
 
 impl App {
     pub fn new(dir: &Path, shell: Shell, notes: mpsc::UnboundedSender<Note>, start: Starter) -> Db<App> {
@@ -141,7 +141,7 @@ impl App {
                     if let Some(n) = note { let _ = self.notes.send(n); }
                     let ok = ok && self.store.commit().is_ok();
                     if !ok { self.store.give_up(); self.out_of_room(); }
-                    for (answer, good) in answers { let _ = answer.send(ok && good); }
+                    for answer in answers { let _ = answer.send(ok); }
                     self.changed();
                 }
                 _ = tokio::time::sleep_until(wait) => {}
@@ -258,7 +258,7 @@ impl App {
             let ok = self.store.begin().is_ok();
             self.note(note, &mut answers);
             let ok = self.store.commit().is_ok() && ok;
-            for (answer, good) in answers { let _ = answer.send(ok && good); }
+            for answer in answers { let _ = answer.send(ok); }
         }
     }
 
@@ -274,11 +274,8 @@ impl App {
                     Said::Stopped => { self.stopped(net, turn); Ok(()) }
                     // From before the account was left
                     _ if old => Ok(()),
-                    Said::Message { chat, new, old, done } => {
-                        let result = self.message(net, &chat, *new, old);
-                        if let Some(done) = done { answers.push((done, result.is_ok())); }
-                        result
-                    }
+                    Said::Message { chat, new, old } => self.message(net, &chat, *new, old),
+                    Said::Kept(done) => { answers.push(done); Ok(()) }
                     said => self.said(net, said),
                 }
             }
@@ -400,7 +397,7 @@ impl App {
             Said::Loaded { id, small, got } => self.loaded(id, small, got)?,
             Said::Found(found) => self.found(net, found)?,
             Said::Films(_) | Said::FilmHere(..) | Said::Call(_) => {}
-            Said::Message { .. } | Said::Stopped => {}
+            Said::Message { .. } | Said::Kept(_) | Said::Stopped => {}
         }
         Ok(())
     }
@@ -424,7 +421,7 @@ impl App {
         n.counts = theirs && !front && !quiet && net == Net::Signal;
         n.mentions = mention && !front && !quiet;
         let (sender, wid, kind, bytes, seconds) = (n.sender.clone(), n.wid.clone(), n.kind, n.bytes, n.seconds);
-        let Some(id) = self.store.add(chat, &n)? else { return self.store.renew(chat, &n) };
+        let Some(id) = self.store.add(chat, &n)? else { return if net == Net::Signal { Ok(()) } else { self.store.renew(chat, &n) } };
         if quiet { return Ok(()); }
         self.typing_over(chat);
         if net == Net::Signal {

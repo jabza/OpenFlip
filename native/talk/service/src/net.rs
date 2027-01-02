@@ -136,8 +136,10 @@ pub enum Said {
     Person { key: String, name: String, number: String, also: String },
     Chat(Box<Facts>),
     Gone(String),
-    /// Answered once it's in the records. Old ones come from before and make no sound.
-    Message { chat: String, new: Box<New>, old: bool, done: Option<oneshot::Sender<bool>> },
+    /// Old ones come from before and make no sound.
+    Message { chat: String, new: Box<New>, old: bool },
+    /// Answered once the records have all that was said before, so that the network may forget it
+    Kept(oneshot::Sender<bool>),
     /// A piece of a chat's past. Nothing is missing between its ends.
     Page { chat: String, list: Vec<New>, newest: bool, before: i64, start: bool },
     /// The words that a message answers, which come a little later than itself

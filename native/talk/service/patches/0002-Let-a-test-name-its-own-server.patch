@@ -1,0 +1,44 @@
+From 0000000000000000000000000000000000000000 Mon Sep 17 00:00:00 2001
+From: Claude <noreply@anthropic.com>
+Date: Sat, 2 Jan 2027 15:12:16 +0000
+Subject: [PATCH 2/2] Let a test name its own server
+
+---
+ src/configuration.rs | 15 +++++++++++----
+ 1 file changed, 11 insertions(+), 4 deletions(-)
+
+diff --git a/src/configuration.rs b/src/configuration.rs
+index bd4feb3..bd84fea 100644
+--- a/src/configuration.rs
++++ b/src/configuration.rs
+@@ -24,10 +24,10 @@ const SIGNAL_ROOT_CERTIFICATE_AUTHORITIES: [&str; 2] = [
+ 
+ #[derive(Clone)]
+ pub struct ServiceConfiguration {
+-    service_url: Url,
+-    grpc_url: Url,
+-    storage_url: Url,
+-    cdn_urls: HashMap<u32, Url>,
++    pub service_url: Url,
++    pub grpc_url: Url,
++    pub storage_url: Url,
++    pub cdn_urls: HashMap<u32, Url>,
+     pub certificate_authorities: Vec<String>,
+     pub unidentified_sender_trust_roots: Vec<PublicKey>,
+     pub zkgroup_server_public_params: ServerPublicParams,
+@@ -210,8 +210,15 @@ impl From<SignalServers> for ServiceConfiguration {
+     }
+ }
+ 
++/// Another server to test with, in the place of Signal's staging one
++pub static STAGING: std::sync::OnceLock<ServiceConfiguration> =
++    std::sync::OnceLock::new();
++
+ impl From<&SignalServers> for ServiceConfiguration {
+     fn from(val: &SignalServers) -> Self {
++        if let (SignalServers::Staging, Some(other)) = (val, STAGING.get()) {
++            return other.clone();
++        }
+         // base configuration from https://github.com/signalapp/Signal-Desktop/blob/development/config/default.json
+         match val {
+             // configuration with the Signal API staging endpoints
