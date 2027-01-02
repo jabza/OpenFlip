@@ -1244,9 +1244,15 @@ static void film_follow(WebKitWebView *view)
         "min-height:0!important;max-width:none!important;max-height:none!important;margin:0!important;border:0!important;"
         "padding:0!important;background:#000!important;transform:none!important;object-fit:contain!important}"
         "video[openflip-full]::cue{font-size:7vmin!important}"
+        // A Short has a size for a larger screen and would be cut off at the right.
+        ".page-shorts .html5-main-video{left:0!important;top:0!important;width:100%!important;height:100%!important;object-fit:contain!important}"
         // YouTube's own subtitles would be 5 dots high here. Larger ones need other lines than it made.
         ".caption-window.ytp-caption-window-bottom,.caption-window.ytp-caption-window-rollup"
-        "{left:2%!important;width:96%!important;height:auto!important;margin-left:0!important;text-align:center!important}"
+        "{left:2%!important;width:96%!important;max-width:none!important;height:auto!important;margin-left:0!important}"
+        ".caption-window.ytp-caption-window-bottom:not(.ytp-caption-window-rollup){text-align:center!important}"
+        ".caption-window .captions-text{transform:none!important}"
+        // On a Short they start below the logo and end before the buttons.
+        ".page-shorts .html5-video-player:not([openflip-full]) .caption-window.ytp-caption-window-top{top:50px!important;width:72%!important}"
         ".caption-window .caption-visual-line,.caption-window .ytp-caption-segment{display:inline!important;white-space:normal!important}"
         ".caption-window .caption-visual-line::after{content:' '}"
         ".caption-window .ytp-caption-segment{font-size:13px!important}"

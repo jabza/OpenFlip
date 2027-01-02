@@ -163,6 +163,30 @@ const filler = '<p style="height:900px">Text</p>';
   assert.equal(await go('ddd'), 'a frame tab');
   assert.equal(await tap(), '');
 
+  // YouTube's Shorts: Up and Down are YouTube's, and "-" is a key that goes to the page. Right leads
+  // to the buttons, Left to the name, and the way back to the film. OK stops the film.
+  const beside = (y, id) => `<button id=${id} style="position:absolute;right:0;top:${y}px;width:40px;height:30px;margin:0">${id}</button>`;
+  await page.route('https://m.youtube.com/**', route => route.fulfill({ contentType: 'text/html', body: base +
+    `<body class=page-shorts><shorts-carousel><div style="position:fixed;inset:0;overflow:hidden" id=wrap><div style="height:900px">
+    <div style="position:absolute;inset:0" id=one><reel-action-bar-view-model>${beside(60, 'heart')}${beside(110, 'words')}</reel-action-bar-view-model>
+    <yt-reel-metapanel-view-model><a id=who href="#" style="position:absolute;left:0;bottom:0;width:90px;margin:0">Who</a></yt-reel-metapanel-view-model></div>
+    <button id=next style="position:absolute;top:500px">Next</button></div></div></shorts-carousel>
+    <div style="position:fixed;top:0;left:0;right:0;height:40px"><button id=search style="float:right;width:40px">search</button></div>
+    <script>window.openflipFilm = { key: () => false, pause: () => (window.paused = !window.paused, true) }</script>` }));
+  await page.goto('https://m.youtube.com/shorts/a');
+  assert.equal(await go('dud'), '- - -');
+  assert.equal(await page.evaluate(() => [openflip.target(), window.paused].join()), 'true,true');
+  assert.equal(await go('rrdul'), 'heart ? words heart ?');
+  assert.equal(await go('drdd'), '- heart words -');
+  assert.equal(await go('dlr'), '- who ?');
+  assert.equal(await go('rudl'), 'heart search heart ?');
+  assert.equal(await page.evaluate(() => document.getElementById('wrap').scrollTop), 0);
+  await go('r');
+  assert.match(await page.evaluate(() => openflip.target()), /^\d+ \d+$/);
+  await page.evaluate(() => document.body.insertAdjacentHTML('beforeend', '<div style="position:fixed;inset:100px 0 0;background:#fff"><button id=no>No</button><button id=yes>Yes</button></div>'));
+  assert.equal(await go('dd'), 'no yes');
+  await page.goto('about:blank');
+
   await browser.close();
   console.log('OPENFLIP_WEB_FOCUS_OK');
 })().catch(error => { console.error(error); process.exit(1); });

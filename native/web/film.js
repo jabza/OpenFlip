@@ -185,6 +185,8 @@
             run("fill", 0);
             return true;
         },
+        // False if there is no film.
+        pause: () => !!source?.isConnected && (run("pause", 0), true),
         // The keys while a film fills the screen. OK stops it or lets it go on, and the
         // arrows jump. False if they belong to the page.
         key(step) {
