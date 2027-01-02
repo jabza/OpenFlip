@@ -288,7 +288,9 @@ static enum web_change web_read(int64_t now)
     case WEB_WAIT: return WEB_SAME;
     case WEB_PICTURE:
         if (web_app_picture(rows)) return WEB_SCREEN;
-        return !web.hidden && web_app_blit(pixels) ? WEB_PAGE : WEB_SAME;
+        if (web.hidden) return WEB_SAME;
+        if (os_noted() && web_app_tall()) return WEB_SCREEN; // The page would cover it
+        return web_app_blit(pixels) ? WEB_PAGE : WEB_SAME;
     case WEB_TEXT:
         if (!web.ready) {
             web.ready = true;
@@ -810,18 +812,24 @@ static void check_web(void)
     CHECK(web_say("r", now) == WEB_SAME && web.ready && !*web_got());
     CHECK(!TICK(1) && web.hidden && (uint8_t)*web_got() == WEB_HIDE);
     // Trip opens one address, with the size and zoom first.
-    CHECK(KEY(HS_OK) && !strcmp(web_got(), "v240x260") && !strcmp(web_got(), "z75"));
+    CHECK(KEY(HS_OK) && !strcmp(web_got(), "v" WEB_PAGE_SIZE) && !strcmp(web_got(), "z75"));
     CHECK(!strcmp(web_got(), "ohttps://m.uber.com/go/home") && !*web_got());
     CHECK(!TICK(1) && (uint8_t)*web_got() == WEB_SHOW);
     CHECK(!KEY(HS_DOWN) && !*web_got());               // nothing to steer yet
     CHECK(web_paint(0x5a5a, WEB_PAGE_H, now) == WEB_SCREEN);
     live_frame(&s, now);
-    CHECK(pixels[UI_TOP*UI_W] == 0x5a5a && pixels[UI_BOTTOM*UI_W - 1] == 0x5a5a && pixels[UI_W*UI_H - 1] != 0x5a5a);
+    CHECK(pixels[UI_TOP*UI_W] == 0x5a5a && pixels[UI_W*UI_H - 1] == 0x5a5a && pixels[UI_TOP*UI_W - 1] != 0x5a5a);
     uint16_t bar = pixels[UI_W*(UI_TOP - 2)];
     CHECK(web_paint(0x1234, WEB_PAGE_H, now) == WEB_PAGE);
     CHECK(pixels[UI_TOP*UI_W] == 0x1234 && pixels[UI_W*(UI_TOP - 2)] == bar);
     CHECK(!KEY(HS_DOWN) && *web_got() == HS_DOWN);
     CHECK(KEY(HS_TORCH) && s.page == APP && !*web_got());           // the shell keeps this key
+    // The volume stays on top of a page that keeps drawing.
+    CHECK(KEY(HS_VOLUME_UP));
+    live_frame(&s, now);
+    CHECK(pixels[UI_W*UI_H - 1] != 0x1234 && web_paint(0x1234, WEB_PAGE_H, now) == WEB_SCREEN);
+    live_frame(&s, now += 10000);
+    CHECK(pixels[UI_W*UI_H - 1] == 0x1234 && web_paint(0x1234, WEB_PAGE_H, now) == WEB_PAGE);
     // Back shows the front screen. The page waits there without a reload.
     CHECK(KEY(HS_LEFT_SOFT) && s.page == APP && !TICK(1) && (uint8_t)*web_got() == WEB_HIDE);
     CHECK(web_paint(0x4321, WEB_PAGE_H, now) == WEB_SAME && pixels[UI_TOP*UI_W] == 0x1234);

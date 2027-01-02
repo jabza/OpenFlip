@@ -34,7 +34,8 @@
 #include <stdbool.h>
 #include <stddef.h>
 
-enum { WEB_TEXT_MAX = 16384, WEB_URL_MAX = 2048, WEB_PAGE_H = 260 };
+enum { WEB_TEXT_MAX = 16384, WEB_URL_MAX = 2048, WEB_PAGE_H = 292 };
+#define WEB_PAGE_SIZE "240x292"            // below the title, down to the end of the screen
 
 // Sends to the host that belongs to the open tool. False if there is none.
 // shell.c has the socket. Builds without one link fake.c.

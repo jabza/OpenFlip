@@ -1,6 +1,6 @@
 # Web tools and the browser host
 
-Uber, WhatsApp, Maps and the other web tools are two programs that share one screen. The shell draws the title, the front screen, menus, questions, typing and softkeys with the same kit as every native tool. [The host](../native/web/tool-host.c) runs WPE WebKit and only hands over pictures of the page. There is no mouse pointer.
+Uber, WhatsApp, Maps and the other web tools are two programs that share one screen. The shell draws the title, the front screen, menus, questions and typing with the same kit as every native tool. A page reaches down to the end of the screen. The softkeys do what they do everywhere, Back and Menu, so their names are not on it. [The host](../native/web/tool-host.c) runs WPE WebKit and only hands over pictures of the page. There is no mouse pointer.
 
 The shell starts the host through a [systemd socket](../board/nokia-beatles/units/openflip-web.socket) when a web tool opens, and it ends with the tool. If the host crashes, hangs or runs out of memory, the shell says so and stays where it was.
 
@@ -65,7 +65,7 @@ Nobody has signed in to NatWest in our tests, and no session or screenshot of on
 
 ## What they say to each other
 
-[link.h](../native/web/link.h) describes every message. One packet on the sequential-packet socket is one message. The first is the tool's ID. After that the shell sends keys and short commands, such as an address or typed text. The host sends pictures of the page as RGB565, 240 × 260 or 240 × 320 in full screen, and short texts: the address, the progress, the field in use, a question or an error.
+[link.h](../native/web/link.h) describes every message. One packet on the sequential-packet socket is one message. The first is the tool's ID. After that the shell sends keys and short commands, such as an address or typed text. The host sends pictures of the page as RGB565, 240 × 292 or 240 × 320 in full screen, and short texts: the address, the progress, the field in use, a question or an error.
 
 Neither side trusts the other. The host checks each address against the tool again, and ends the session after a message that it doesn't know. The shell ignores pictures of any other size and text that is too long. The shell checks at most one frame that waits, so a busy page can't pile them up.
 

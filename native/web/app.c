@@ -11,6 +11,7 @@
 enum {
     BOOKMARKS = 24, ZOOMS = 16, ROWS = 400, TITLE_MAX = 96, FIELD_MAX = 1000,
     BAR_H = 60, GRID_H = 110,     // typing below a page, and the symbols under it
+    TYPING_H = UI_BOTTOM - UI_TOP - BAR_H, // what is left of the page then
     ENTER_MS = 400,
     SETTLE_MS = 900,              // the page's own changes wait this long while typing
     PLACE_MS = 1000, PLACE_NEW = 60000, NEAR_M = 300
@@ -179,7 +180,7 @@ static void field_close(void)
 static void size_page(bool whole)
 {
     full = whole;
-    send_text('v', whole ? "240x320" : "240x260");
+    send_text('v', whole ? "240x320" : WEB_PAGE_SIZE);
 }
 
 static void page_ask(void)
@@ -790,7 +791,7 @@ static bool field_key(enum handset_key key, int64_t now)
 static int bar_top(void)
 {
     if (editor.symbol >= 0) return UI_BOTTOM - GRID_H - BAR_H;
-    return field.bottom > WEB_PAGE_H - BAR_H ? UI_TOP : UI_BOTTOM - BAR_H;
+    return field.bottom > TYPING_H ? UI_TOP : UI_BOTTOM - BAR_H;
 }
 
 static bool page_key(enum handset_key key, int64_t now, bool *leave)
@@ -858,12 +859,11 @@ static void page_draw(void)
     if (full) return;
     if (loading) ui_fill(0, UI_TOP - 2, UI_W * progress / 100, 2, UI_ACCENT);
     drawn_progress = progress;
-    if (!field.typing) {
-        ui_keys("Back", field.focused ? "Write" : "Select", "Menu");
-        return;
-    }
+    // Back, Select and Menu do what they do everywhere, so the page gets their row.
+    if (!field.typing) return;
     int y = bar_top();
     ui_fill(0, y, UI_W, BAR_H, UI_BG);
+    ui_fill(0, UI_BOTTOM, UI_W, UI_H - UI_BOTTOM, UI_BG);
     ui_fill(0, y > UI_TOP ? y : y + BAR_H - 1, UI_W, 1, UI_LINE);
     ui_editor_draw(&editor, y + 4, 32);
     ui_editor_hint(&editor, y + 40);
@@ -1061,6 +1061,9 @@ bool web_app_picture(int height)
     return first || over != NOTHING;
 }
 
+// True if the page goes down to the end of the screen, where others have their keys.
+bool web_app_tall(void) { return on_page && painted && over == NOTHING && !field.typing; }
+
 bool web_app_blit(uint16_t *frame)
 {
     if (!on_page || !painted || over != NOTHING || page_rows != (full ? WEB_HEIGHT : WEB_PAGE_H)) return false;
@@ -1071,8 +1074,8 @@ bool web_app_blit(uint16_t *frame)
     int top = 0, bottom = WEB_PAGE_H;
     if (field.typing) {
         int bar = bar_top() - UI_TOP;
-        if (bar) bottom = bar;
-        else top = BAR_H;
+        bottom = bar ? bar : UI_BOTTOM - UI_TOP;
+        if (!bar) top = BAR_H;
     }
     memcpy(frame + (UI_TOP + top)*UI_W, page + top*UI_W, (size_t)(bottom - top) * UI_W * sizeof *page);
     return true;
@@ -1091,7 +1094,7 @@ static bool message_field(char *body)
     const char *line = body + used + 1;
     size_t size = strlen(line);
     if (size >= sizeof reported || caret < 0 || (size_t)caret > size || ((unsigned char)line[caret] & 0xc0) == 0x80) return false;
-    bool moved = (bottom > WEB_PAGE_H - BAR_H) != (field.bottom > WEB_PAGE_H - BAR_H), first = !field.focused;
+    bool moved = (bottom > TYPING_H) != (field.bottom > TYPING_H), first = !field.focused;
     field.bottom = bottom;
     field.kind = letter;
     field.secret = letter == 's';

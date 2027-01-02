@@ -587,7 +587,7 @@ static bool command(const char *text)
         webkit_web_view_load_uri(web, value);
         return true;
     case 'v':
-        if (strcmp(value, "240x260") && strcmp(value, "240x320")) return false;
+        if (strcmp(value, WEB_PAGE_SIZE) && strcmp(value, "240x320")) return false;
         height = atoi(strchr(value, 'x') + 1);
         // False if it has this size already, as for each page after the first.
         wpe_toplevel_resize(wpe_view_get_toplevel(surface()), WEB_WIDTH, height);
