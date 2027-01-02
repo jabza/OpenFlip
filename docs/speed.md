@@ -16,6 +16,7 @@ an emulator and aren't seconds. Run [openflip-speed](#measure-it) before and aft
 | Screen's bus | `screen_hz` and `screen_hz_bright`, both 25 MHz until somebody has looked at the faster ones | At 25 MHz a full picture takes 49 ms, so more than 20 a second can't be shown |
 | Screen's refresh | Pictures go out right behind the panel's sync signal, `screen_sync` ([why](#shearing)) | What moved looked sheared |
 | Browser | Compiled with clang for speed ([why](../webkit/README.md#the-compiler)) | 1.3 to 5.3 times fewer instructions to draw the same picture |
+| Browser's pictures | Drawn by the GPU, if it passes its [check](../board/nokia-beatles/gpu/README.md#in-the-browser) | Up to 100 times fewer instructions for photos and gradients, about half for text |
 | Camera | Runs without stops, and the kernel makes the 240 x 320 view itself ([below](#the-camera)) | It was stopped and started for every picture |
 | QR reader | On the second core, a quarter of the pixels first | The view goes on meanwhile |
 | Compressed memory | 256 MiB of LZ4 | A large page has more room before anything must go |
@@ -103,18 +104,25 @@ and for half of the ones with 45 modules. A full look follows when it isn't.
 ## Measure it
 
 ```sh
-$WORK/rootfs/host/bin/arm-linux-gcc -std=c11 -O2 -static -s native/probe/speed.c -o openflip-speed
+cc="$WORK/rootfs/host/bin/arm-linux-gcc -std=c11 -O2 -static -s"
+$cc native/probe/speed.c -o openflip-speed
+python3 -c 'import json; print(json.dumps(open("tests/web/speed.html").read()))' > "$WORK/speed-page.h"
+$cc -I"$WORK" native/probe/web-speed.c -o openflip-web-speed
 ```
 
-[openflip-speed](../native/probe/speed.c) is one file without libraries. Send it
-to the phone and run it there as root from a cable console. It writes no file,
-and it puts back every setting it changed.
+Both are one file without libraries. Send them to the phone and run them there as
+root from a cable console. [openflip-speed](../native/probe/speed.c) writes no file,
+and it puts back every setting it changed. [openflip-web-speed](../native/probe/web-speed.c)
+starts the installed browser with a page of its own and scrolls it, without the
+screen and the network.
 
 | Run | Shows |
 | --- | --- |
 | `openflip-speed` | Clock as measured, time to full speed after a rest with and without our lower limit, memory, compressed memory and storage. About 15 seconds |
 | `openflip-speed camera` | Pictures a second, each for 5 seconds: as the Camera page uses it, as the QR scanner does, and large ones without and with the stops between them. It tells how bright they are, not what is on them |
 | `openflip-speed screen` | A test picture for 5 seconds without the sync and then with it at each clock, first at brightness 10, then at 14. The white number is the clock in MHz, the yellow one the brightness. Then the shell's picture comes back |
+| `openflip-web-speed` | The browser with the processor drawing, then with the GPU: how long until the page is there, from a key to its picture, the processor's time for it, pictures a second and memory. Close the browser first. `gpu` or `processor` behind it does only one |
+| `openflip-gpu speed` | The same page's worth of layers, a film's picture and the way back to memory, each by the GPU and by the processor. Part of the browser's folder |
 
 Leave the shell running. Stopping it turns a test phone off. Press a key before the
 second run, so that the screen stays lit.
