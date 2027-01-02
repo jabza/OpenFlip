@@ -4,7 +4,7 @@
 
 Gallery and PDF in Tools show what is on the phone and on the memory card, newest first. Other tools open a file in the same viewers, such as a mail's attachment.
 
-**On the phone only the self-check has run so far.** It passes. Nobody has opened a picture or a PDF there yet. What was tested, and where, is [below](#what-is-tested).
+Both work on the phone. What was tested, and where, is [below](#what-is-tested).
 
 ![Gallery, a picture with and without its bars, a page of a PDF, its text, and Gallery in the other two themes](images/media.png)
 
@@ -16,7 +16,7 @@ Gallery and PDF in Tools show what is on the phone and on the memory card, newes
 | Left, Right | The picture before or after. Closer up, they move it | The page before or after. Closer up, they move it |
 | Up, Down | Show the bars. Closer up, they move it | Scroll, and on to the next page |
 | # and * | Closer and back | The same |
-| Left softkey | Turn | The page's text in the phone's own letters, and back |
+| Left softkey | Turn | The page's text in the phone's own letters, and back. So does Back |
 | Right softkey | Delete, or Save for another tool's file | Save, for another tool's file |
 | Digits | | Go to that page |
 
@@ -80,8 +80,20 @@ make shots MEDIA=1 STATE_DIRECTORY=folder KEYS='tool=gallery =grid ok =picture'
 | Lists, saving, deleting, a program that dies or hangs | The shell's side of the link, on a PC and on that ARM kernel |
 | Started through its socket | On a PC with systemd's own test tool. `systemd-analyze` finds no fault in the units |
 | Screens | In all themes and languages, also with large text. The phone's build draws them in an emulator |
-| A phone image | In QEMU, with Mail's unmerged work in it and without the browser: `tests/handset-image.py` passes. The self-check below is fine on four starts, 127 to 145 ms, and the socket listens. Nobody opened a picture there, so systemd hasn't started the program for the shell yet |
-| The phone | The self-check, twice on 2 January 2027 in a RAM image: 69 and 18 ms to start and draw, 2 ms to draw again. So the phone's own kernel accepts the filter. Gallery and PDF themselves: **not yet** |
+| A phone image | In QEMU, with Mail's unmerged work in it and without the browser: `tests/handset-image.py` passes. The self-check below is fine on four starts, 127 to 145 ms, and the socket listens |
+| The phone | In a RAM image on 2 January 2027, by keys over the cable. Both tools, a 12-megapixel photo, turning, zoom, a letter and its text, a wrong and a right password, and a picture that was open while the screen went dark. Nothing failed |
+| A memory card, attachments, saving and deleting | On the phone: **not yet** |
+
+On the phone, from pictures of the screen about every 0.45 s:
+
+| | |
+| --- | --- |
+| The small pictures of four files | There at 0.5 s |
+| A 12-megapixel photo, a letter, a page's text, turning | There in the first picture, at 0.1 s |
+| Going closer and moving in that photo | Begins at 0.1 s, done at 0.6 to 1.0 s |
+| Memory of `openflip-media` at the third step | 8.4 MB at most |
+| After leaving Gallery for two seconds | The program is gone |
+| Self-check | 69 and 18 ms to start and draw, 2 ms to draw again |
 
 ```bash
 python3 -B tests/media.py $WORK                     # --rounds 9000 for many damaged files
