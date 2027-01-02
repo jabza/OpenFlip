@@ -1,18 +1,22 @@
 # The modem keeps its settings and calibration on the eMMC and asks this
-# service to read and write them. It sees its own four partitions through
+# service to read and write them. It sees its own five partitions through
 # /dev/rmtfs and cannot open another one. Each write reaches the eMMC before
-# the modem hears that it is done.
+# the modem hears that it is done. "tunning", the factory's own copy, is only
+# read: the modem gets one in memory, and what it writes there is gone with it.
 [Unit]
 Description=Storage for the modem
 # With openflip.modem=0 nothing may open the calibration, not even to look.
 ConditionKernelCommandLine=!openflip.modem=0
-BindsTo=dev-qcom_rmtfs_mem1.device dev-rmtfs-modemst1.device dev-rmtfs-modemst2.device dev-rmtfs-fsg.device dev-rmtfs-fsc.device
-After=dev-qcom_rmtfs_mem1.device dev-rmtfs-modemst1.device dev-rmtfs-modemst2.device dev-rmtfs-fsg.device dev-rmtfs-fsc.device
+BindsTo=dev-qcom_rmtfs_mem1.device dev-rmtfs-modemst1.device dev-rmtfs-modemst2.device dev-rmtfs-fsg.device dev-rmtfs-fsc.device dev-rmtfs-tunning.device
+After=dev-qcom_rmtfs_mem1.device dev-rmtfs-modemst1.device dev-rmtfs-modemst2.device dev-rmtfs-fsg.device dev-rmtfs-fsc.device dev-rmtfs-tunning.device
 StopWhenUnneeded=yes
 
 [Service]
 Type=exec
-ExecStart=/usr/bin/rmtfs -P -o /dev/rmtfs
+RuntimeDirectory=openflip-rmtfs
+RuntimeDirectoryMode=0700
+ExecStartPre=/bin/sh /usr/libexec/openflip/radio.sh modem-storage
+ExecStart=/usr/bin/rmtfs -P -o /run/openflip-rmtfs
 Restart=on-failure
 RestartSec=1
 DevicePolicy=closed
@@ -21,10 +25,12 @@ DeviceAllow=/dev/rmtfs/modemst1 rw
 DeviceAllow=/dev/rmtfs/modemst2 rw
 DeviceAllow=/dev/rmtfs/fsg rw
 DeviceAllow=/dev/rmtfs/fsc rw
-CapabilityBoundingSet=
+DeviceAllow=/dev/rmtfs/tunning r
+# The kernel gives away the QRTR port of this service for no less.
+CapabilityBoundingSet=CAP_NET_ADMIN
 NoNewPrivileges=yes
 ProtectSystem=strict
 ProtectHome=yes
 PrivateTmp=yes
-RestrictAddressFamilies=AF_QIPCRTR AF_UNIX AF_NETLINK
+RestrictAddressFamilies=AF_QIPCRTR
 OOMScoreAdjust=-900

@@ -1,12 +1,13 @@
 #!/bin/sh
 # The steps of the radio units that one command cannot do. Each unit names
 # its own. Prints no network, number, SIM or address.
-#   radio.sh firmware | modem-start | modem-stop | modem-ready | modem-quiet |
-#            wcnss-start | wifi-prepare | hotspot-start | hotspot-stop
+#   radio.sh firmware | modem-storage | modem-start | modem-stop | modem-ready |
+#            modem-quiet | wcnss-start | wifi-prepare | hotspot-start | hotspot-stop
 set -eu
 umask 077
 sys=${OPENFLIP_SYS:-/sys}               # the tests use a made up tree
 factory=${OPENFLIP_FACTORY:-/run/factory}
+dev=${OPENFLIP_RMTFS:-/dev/rmtfs}
 links=${OPENFLIP_FIRMWARE:-/run/openflip-firmware}
 wifi=${OPENFLIP_WIFI:-/var/lib/openflip/wifi}
 etc=${OPENFLIP_ETC:-/etc}
@@ -57,6 +58,13 @@ find_port() {
         n=$((n + 1))
     done
     return 1
+}
+
+# The folder that the modem's storage service serves. Four partitions are the
+# real ones. The fifth holds what the factory gave this phone, and is a copy.
+modem_storage() {
+    for name in modemst1 modemst2 fsg fsc; do ln -sfn "$dev/$name" "$RUNTIME_DIRECTORY/$name"; done
+    cat "$dev/tunning" > "$RUNTIME_DIRECTORY/tunning"
 }
 
 modem_start() {
@@ -208,6 +216,7 @@ hotspot_stop() {
 
 case "${1:-}" in
     firmware) firmware ;;
+    modem-storage) modem_storage ;;
     modem-start) modem_start ;;
     modem-stop) modem_stop ;;
     modem-ready) modem_ready ;;
