@@ -9,7 +9,9 @@ Before=sysinit.target
 [Service]
 Type=oneshot
 RemainAfterExit=yes
-ExecStart=/bin/sh -ec 'echo 256M > /sys/block/zram0/disksize; mkswap /dev/zram0 >/dev/null; swapon -p 10 /dev/zram0'
+# The size is what goes in. It takes about a quarter of that, and only when it's used.
+# Level 1 packs as well as zstd's usual 3 and takes less time.
+ExecStart=/bin/sh -ec 'cd /sys/block/zram0; echo "algo=zstd level=1" > algorithm_params || :; echo 512M > disksize; mkswap /dev/zram0 >/dev/null; swapon -p 10 /dev/zram0'
 
 [Install]
 WantedBy=sysinit.target
