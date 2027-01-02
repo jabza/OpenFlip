@@ -1,5 +1,7 @@
 #!/usr/bin/env bash
 # Build a Nokia Beatles Fastboot diagnostic. No device access or installation.
+# Usage: bash scripts/phone-loader.sh WORK [--fetch]
+# --fetch only prepares the sources that phone-normal-loader.sh needs.
 set -euo pipefail
 cd "$(dirname "$0")/.."
 work=${1:?supply a Linux build cache directory}
@@ -21,6 +23,10 @@ patch="$stage/bootloader/lk2nd/nokia-beatles.patch"
 git init -q "$src"
 git -C "$src" fetch --depth 1 https://github.com/msm8916-mainline/lk2nd.git "$upstream"
 git -C "$src" switch --detach "$upstream"
+if [[ ${2:-} == --fetch ]]; then
+    echo "$stage"
+    exit
+fi
 git -C "$src" apply --check "$patch"
 git -C "$src" apply "$patch"
 # Preserve the board port's diagnostic version string for identification.

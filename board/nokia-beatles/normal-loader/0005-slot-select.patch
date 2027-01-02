@@ -1,0 +1,33 @@
+OpenFlip normal build only. Start the confirmed or trial slot from the cache partition. Keep the boot partition's child as the rescue image.
+The two state records are the only eMMC writes. openflip-slot.c and native/boot are copied in, not patched.
+
+--- a/app/aboot/aboot.c
++++ b/app/aboot/aboot.c
+@@ -66,0 +67 @@ static const bool lk2nd_scan_only = false;
++#include "openflip-slot.h"
+@@ -1677,2 +1678,9 @@ int boot_linux_from_mmc(void)
+-	/* Require the TA-1168 single split before loading an OpenFlip child. */
+-	if (!boot_into_recovery && image_size != 25640960) {
++	struct openflip_slot slot;
++	bool from_slot = !boot_into_recovery && openflip_slot(&slot);
++	if (from_slot) {
++		ptn = slot.offset;
++		image_size = slot.size;
++	}
++
++	/* Require the TA-1168 single split before loading the rescue child. */
++	if (!boot_into_recovery && !from_slot && image_size != 25640960) {
+@@ -1730,0 +1739,4 @@ int boot_linux_from_mmc(void)
++	if (from_slot && strlcat((char *)hdr->cmdline, slot.cmdline, BOOT_ARGS_SIZE) >= BOOT_ARGS_SIZE) {
++		dprintf(CRITICAL, "OpenFlip: kernel command line is too long\n");
++		return -1;
++	}
+--- a/app/aboot/rules.mk
++++ b/app/aboot/rules.mk
+@@ -13,0 +14,6 @@ OBJS += \
++# Copied in from OpenFlip's native/boot by scripts/phone-normal-loader.sh.
++OBJS += \
++	$(LOCAL_DIR)/openflip-slot.o \
++	$(LOCAL_DIR)/slot.o \
++	$(LOCAL_DIR)/sha256.o
++
