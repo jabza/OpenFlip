@@ -304,7 +304,8 @@ def reset(build):
         RESULTS['reset'].append(f'{text}+{seconds}: label {label or None}, mark {mark}')
         check(mark or label == 'openflip-data', 'nothing says that a reset was going on')
         seen = phone.start('test.do=mark')
-        check((seen.get('state'), seen['keep']) == ('reset' if mark else 'ok', '-') and not phone.mark(), seen['text'])
+        # It had cleared the mark before this start set the next one.
+        check((seen.get('state'), seen['keep'], seen['mark']) == ('reset' if mark else 'ok', '-', '0') and phone.mark(), seen['text'])
         phone.sound()
     # The worst moment: the old superblock is gone and the new one isn't there.
     with phone.disk.open('r+b') as f:

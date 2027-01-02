@@ -1,5 +1,5 @@
-# Only these start by themselves. 19 and 20 before this file are for the radios.
-enable openflip.service
+# Only these start by themselves. openflip-health.target brings the shell and the
+# phone service. 19 and 20 before this file are for the radios.
 enable openflip-device.service
 enable openflip-health.target
 enable openflip-erase.service

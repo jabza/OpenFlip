@@ -4,6 +4,8 @@
 # the modem hears that it is done.
 [Unit]
 Description=Storage for the modem
+# With openflip.modem=0 nothing may open the calibration, not even to look.
+ConditionKernelCommandLine=!openflip.modem=0
 BindsTo=dev-qcom_rmtfs_mem1.device dev-rmtfs-modemst1.device dev-rmtfs-modemst2.device dev-rmtfs-fsg.device dev-rmtfs-fsc.device
 After=dev-qcom_rmtfs_mem1.device dev-rmtfs-modemst1.device dev-rmtfs-modemst2.device dev-rmtfs-fsg.device dev-rmtfs-fsc.device
 StopWhenUnneeded=yes

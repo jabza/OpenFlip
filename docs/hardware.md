@@ -55,6 +55,7 @@ Nobody presses anything for ten minutes.
 
 | Do this | It passes if |
 | --- | --- |
+| Look at the keys while the screen is lit, best in the dark | The key light is on, and goes off with the screen |
 | Press each key once in **Tools > Key test**, or watch the shell react | None is missed or wrong |
 | Close the phone, press a volume key, open it | The cover shows the time, goes dark, and the main screen comes back |
 | `openflip-device set torch on`, then `off` | The light at the camera |

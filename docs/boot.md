@@ -15,7 +15,7 @@ has the setup of both screens, 149 bytes, which their driver needs before that.
 2. Map the slot that the loader chose, with dm-verity, and mount it read-only as `/`.
 3. Find `userdata` by its name and its exact place. Nothing is mounted from a phone with another layout.
 4. Check and mount the owner's data as `/var`, see below.
-5. Put the phone's own random number over the empty `/etc/machine-id`. It's kept in `/var/lib/openflip/machine-id`, and erasing the phone makes a new one.
+5. Put the phone's own random number over the empty `/etc/machine-id`. It's kept in `/var/lib/openflip/machine-id`, and erasing the phone draws a new one.
 6. Write one line to the kernel log and start systemd: `OPENFLIP_BOOT <ms since the kernel started> <a, b or ram> <state of the data>`.
 
 If the system can't be mounted, the log gets `OPENFLIP_BOOT_FAIL <step> <error>`

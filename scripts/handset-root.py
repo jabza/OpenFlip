@@ -65,7 +65,8 @@ DROP = (
     'usr/sbin/sfdisk', 'usr/bin/g-ir-*', 'usr/bin/gi-*', 'usr/bin/pcre2*', 'usr/bin/sqlite3', 'usr/sbin/rauc*',
     f'{UNITS}/*getty*', f'{UNITS}/getty.target', f'{UNITS}/*.wants/getty.target', f'{UNITS}/breakpoint-*', f'{UNITS}/debug-shell.service',
     f'{UNITS}/openflip-hardware.service', f'{UNITS}/openflip-smoke.service', 'usr/libexec/openflip/hardware.sh', 'usr/libexec/openflip/smoke.sh',
-    f'{UNITS}/var.mount', f'{UNITS}/*.wants/var.mount', f'{UNITS}/systemd-hostnamed*', f'{UNITS}/sockets.target.wants/systemd-hostnamed.socket',
+    f'{UNITS}/var.mount', f'{UNITS}/*.wants/var.mount', f'{UNITS}/systemd-hostnamed*', f'{UNITS}/dbus-org.freedesktop.hostname1.service',
+    'usr/share/dbus-1/*/org.freedesktop.hostname1*', 'usr/lib/systemd/systemd-hostnamed', 'usr/lib/systemd/systemd-sysroot-fstab-check', 'usr/lib/environment.d', f'{UNITS}/sockets.target.wants/systemd-hostnamed.socket',
     f'{UNITS}/*.wants/systemd-update-done.service', f'{UNITS}/*.wants/systemd-machine-id-commit.service',
     f'{UNITS}/*.wants/systemd-journal-catalog-update.service', f'{UNITS}/*.wants/systemd-hwdb-update.service',
     f'{UNITS}/*.wants/systemd-ask-password-*', f'{UNITS}/*.wants/clonesetup.target', f'{UNITS}/*.wants/systemd-factory-reset*',
@@ -256,7 +257,7 @@ def check(root, test):
 
 
 def stage(args, version, build):
-    root = args.out / ('root-test' if args.test else 'root')
+    root = args.out / ('system-test' if args.test else 'system')
     stamp = root.with_name(root.name + '.openflip')
     require(not root.exists() or stamp.is_file(), f'{root} is not a folder of this script')
     shutil.rmtree(root, ignore_errors=True)
@@ -279,6 +280,8 @@ def stage(args, version, build):
     overlay(HANDSET / 'rootfs', root)
     if args.test:
         overlay(HANDSET / 'rootfs-test', root)
+        if args.modem:
+            (root / 'usr/lib/systemd/system-preset/10-openflip-test.preset').unlink()
     if args.web:
         require((args.web / 'usr/bin/openflip-web-host').is_file(), f'No web host in {args.web}')
         run('cp', '-a', '--remove-destination', f'{args.web}/.', root)
@@ -309,6 +312,9 @@ def stage(args, version, build):
         if path.is_file() and not path.is_symlink() and path.stat().st_mode & 0o6000:
             path.chmod(path.stat().st_mode & 0o1777)
     check(root, args.test)
+    if args.web:
+        playback = ['--playback'] if (root / 'usr/lib/gstreamer-1.0').is_dir() else []
+        run('python3', '-B', ROOT / 'scripts/web-runtime-audit.py', *playback, root)
     return root
 
 

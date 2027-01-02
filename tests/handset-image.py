@@ -20,11 +20,14 @@ import sys
 import tempfile
 import threading
 import time
+from hashlib import sha256
 
 ROOT = Path(__file__).resolve().parents[1]
 sys.path[:0] = [str(ROOT / 'scripts')]
+import slot_store as slots
 EARLY = runpy.run_path(str(ROOT / 'tests/early-init.py'), run_name='early')
 INITRAMFS, run, check = EARLY['INITRAMFS'], EARLY['run'], EARLY['check']
+RELEASE = 100000099    # 1.0.0
 UNIT = '''[Unit]
 Description=Look around
 After=openflip-health.target
@@ -46,6 +49,7 @@ say system "$(systemctl is-system-running)"
 say failed "$(systemctl --failed --no-legend --plain | cut -d' ' -f1 | tr '\n' ' ')"
 for unit in openflip-health.target openflip.service openflip-device.service openflip-phone.service dbus.service \
     openflip-swap.service systemd-journald.service systemd-udevd.service; do say "$unit" "$(state $unit)"; done
+say fb "$(cat /sys/class/graphics/fb0/virtual_size)"
 say id "$(cat /etc/machine-id)"
 say swap "$(grep -c zram0 /proc/swaps)"
 say device "$(bus GetState | cut -c1-60)"
@@ -84,10 +88,11 @@ class Image:
     def __init__(self, handset, packages, directory):
         self.dir, self.kernel = directory, handset
         tree = directory / 'root'
-        run('cp', '-a', '--reflink=auto', handset / 'root', tree)
+        run('cp', '-a', '--reflink=auto', handset / 'system', tree)
         (tree / 'usr/libexec/openflip/qemu-check.sh').write_text(CHECK)
         (tree / 'usr/lib/systemd/system/openflip-qemu.service').write_text(UNIT)
         wants = tree / 'etc/systemd/system/multi-user.target.wants'
+        (wants / 'openflip-modem.service').unlink()    # waits 90 seconds for the modem's partitions
         (wants / 'openflip-qemu.service').symlink_to('/usr/lib/systemd/system/openflip-qemu.service')
         run('mksquashfs', tree, directory / 'root.squashfs', '-noappend', '-no-progress', '-quiet', '-all-root', '-no-xattrs',
             '-comp', 'zstd', '-Xcompression-level', '3', '-b', '128K', stdout=subprocess.DEVNULL)
@@ -98,17 +103,28 @@ class Image:
         (directory / 'initramfs').write_bytes(INITRAMFS['archive']({'init': (directory / 'init').read_bytes()}))
 
 
+def record(phone):
+    """What the installation writes: this release in slot A, and nothing in B."""
+    root = sha256(phone.build.image).digest()
+    entry = RELEASE, 4096, len(phone.build.image), sha256(bytes(4096)).digest(), root
+    block = slots.State(1, RELEASE, 0, slots.ABSENT, 0, (entry, None)).encode()
+    with phone.disk.open('r+b') as disk:
+        for copy in (0, 1):
+            disk.seek(slots.REGIONS['state', copy][0])
+            disk.write(block)
+
+
 def start(phone, words='', picture=None):
     build = phone.build
     monitor = build.dir / 'monitor'
     monitor.unlink(missing_ok=True)
     qemu = subprocess.Popen([str(part) for part in (
         'qemu-system-arm', '-M', 'virt', '-cpu', 'cortex-a7', '-smp', '2', '-m', '512M', '-display', 'none', '-serial', 'stdio',
-        '-monitor', f'unix:{monitor},server,nowait', '-no-reboot', '-nic', 'none', '-kernel', build.kernel / 'zImage',
+        '-global', 'virtio-mmio.force-legacy=false', '-monitor', f'unix:{monitor},server,nowait', '-no-reboot', '-nic', 'none', '-kernel', build.kernel / 'zImage',
         '-initrd', build.dir / 'initramfs', '-append',
-        f'console=ttyAMA0 rdinit=/init ro loglevel=4 openflip.slot=a openflip.release=100000099 {build.words} {words}',
+        f'console=ttyAMA0 rdinit=/init ro loglevel=6 openflip.slot=a openflip.release={RELEASE} openflip.modem=0 video=Virtual-1:240x320 {build.words} {words}',
         '-drive', f'file={phone.disk},format=raw,if=none,id=emmc,discard=unmap', '-device', 'virtio-blk-device,drive=emmc',
-        '-device', 'virtio-rng-device', '-device', 'virtio-keyboard-device', '-device', 'virtio-gpu-device,xres=240,yres=320')],
+        '-device', 'virtio-rng-device', '-device', 'virtio-keyboard-device', '-device', 'virtio-gpu-device,xres=240,yres=320,edid=off')],
         stdin=subprocess.DEVNULL, stdout=subprocess.PIPE, stderr=subprocess.STDOUT)
     clock = threading.Timer(300, qemu.kill)
     clock.start()
@@ -150,6 +166,7 @@ def main():
         build = Image(args.handset.resolve(), args.packages, Path(scratch))
         phone = EARLY['Phone'](build, 'image')
         phone.data(blocks=16384)
+        record(phone)
         picture = Path(scratch) / 'screen.ppm'
         try:
             first = start(phone, picture=picture)
