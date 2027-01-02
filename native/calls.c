@@ -73,10 +73,10 @@ static struct phone_audio audio_of(const struct phone_call *c)
 }
 static void hang_up(const struct phone_call *c) { if (chats(c)) fc_hang_up(); else phone_hang_up(c->id); }
 // The phone network can hold a call for another one of its own, but not for FlipChat.
-static void answer(const struct phone_call *c, int n, bool camera)
+static void answer(const struct phone_call *c, int n)
 {
     for (int i = 1; i < n; ++i) if (up(&c[i]) && chats(&c[i]) != chats(c)) hang_up(&c[i]);
-    if (chats(c)) fc_pick_up(camera);
+    if (chats(c)) fc_pick_up();
     else phone_answer(c->id);
 }
 
@@ -137,8 +137,7 @@ static bool answer_key(const struct phone_call *c, int n, enum handset_key key, 
     }
     // This key was meant for the page that the call has just covered.
     if (now < asked_at + GRACE_MS) return false;
-    if (key == HS_OK || key == HS_CALL) answer(c, n, false);
-    else if (key == HS_RIGHT_SOFT && chats(c) && chat_call_now().video) answer(c, n, true);
+    if (key == HS_OK || key == HS_CALL) answer(c, n);
     else if (key == HS_LEFT_SOFT || key == HS_END) hang_up(c);
     else return false;
     return true;
@@ -277,7 +276,7 @@ static void draw_keys(const struct phone_call *c, int n)
     struct fc_call f = chat_call_now();
     const char *ear = audio_of(c).route == ROUTE_SPEAKER ? "Earpiece" : "Speaker";
     if (c->state == CALL_ENDED) ui_keys(NULL, NULL, NULL);
-    else if (asks(c)) ui_keys("Decline", "Answer", flipchat && f.video ? "Camera" : NULL);
+    else if (asks(c)) ui_keys("Decline", "Answer", NULL);
     else if (flipchat) ui_keys(f.muted ? "Unmute" : "Mute", ear, f.camera ? "Hide me" : "Camera");
     else if (c->state == CALL_HELD) ui_keys(NULL, "Resume", NULL);
     else ui_keys(!talking ? NULL : phone_audio().muted ? "Unmute" : "Mute",

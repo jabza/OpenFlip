@@ -267,7 +267,7 @@ struct fc_call {
     enum fc_call_state state;
     enum fc_call_end end;
     bool video;               // It is, or was meant as, a video call
-    bool camera, muted;       // The owner's own
+    bool camera, muted;       // The owner's own. The camera is off until fc_call_camera()
     bool their_camera, their_mute;
     enum phone_route route;
     int64_t since;            // Monotonic ms when it was answered, 0 before that
@@ -275,7 +275,7 @@ struct fc_call {
 };
 bool fc_call(struct fc_call *out);
 void fc_dial(int64_t chat, bool video);
-void fc_pick_up(bool camera);
+void fc_pick_up(void);
 void fc_hang_up(void);        // Also declines
 void fc_mute(bool on);
 void fc_speaker(bool on);

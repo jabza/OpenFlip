@@ -498,14 +498,16 @@ static void calling(struct phone *s)
     CHECK(did("dial 3 1"));
     frame(s, "flipchat-video-calls", now);
     now = wait_ms(s, now, 6000);
-    frame(s, "flipchat-video", now);
-    keys(s, ">");
-    CHECK(fc_call(&c) && !c.camera);
+    // Nobody sees the owner before the owner says so.
+    CHECK(fc_call(&c) && c.video && !c.camera);
     frame(s, "flipchat-video-blind", now);
+    keys(s, ">");
+    CHECK(fc_call(&c) && c.camera);
+    frame(s, "flipchat-video", now);
     keys(s, "e");
     now = wait_ms(s, now, 3000);
 
-    // One that comes: declined, missed, and answered with the camera
+    // One that comes: declined, missed, and answered
     fake_fc_ring(FAKE_FC_SAM, false);
     now = wait_ms(s, now, 1000);
     CHECK(s->call == RINGING);
@@ -520,8 +522,8 @@ static void calling(struct phone *s)
     fake_fc_ring(FAKE_FC_ALEX, true);
     now = wait_ms(s, now, 1000);
     frame(s, "flipchat-rings-video", now);
-    keys(s, ">");
-    CHECK(fc_call(&c) && c.camera);
+    keys(s, "o");
+    CHECK(fc_call(&c) && c.video && !c.camera);
     now = wait_ms(s, now, 1500);
     // The phone network rings into it. Answering that ends the other one.
     fake_phone_ring("07700900317");

@@ -766,7 +766,7 @@ static void begin(int64_t chat, enum fc_call_state state, bool video)
 {
     struct room *r = room(chat);
     fill(r);
-    f.call = (struct fc_call){ .id = ++f.calls, .chat = chat, .net = r->c.net, .state = state, .video = video, .camera = video && state == FC_CALLING,
+    f.call = (struct fc_call){ .id = ++f.calls, .chat = chat, .net = r->c.net, .state = state, .video = video,
                                  .route = video ? ROUTE_SPEAKER : ROUTE_EARPIECE };
     copy(f.call.name, FC_NAME, r->c.name);
     copy(f.call.number, FC_NUMBER, r->c.number);
@@ -789,7 +789,7 @@ static bool dialled;
 void fake_fc_ring(int chat, bool video) { begin(chat, FC_RINGS, video); dialled = false; }
 void fake_fc_gone(void) { bool missed = !f.call.since; int64_t chat = f.call.chat; over(FC_UNANSWERED, false); if (missed) tell(FC_MISSED, chat, "", ""); }
 void fc_dial(int64_t chat, bool video) { begin(chat, FC_CALLING, video); dialled = true; did("dial %d %d", (int)chat, video); }
-void fc_pick_up(bool camera) { f.call.state = FC_JOINS; f.call.camera = camera; f.call_at = f.now; did("pick up %d", camera); }
+void fc_pick_up(void) { f.call.state = FC_JOINS; f.call_at = f.now; did("pick up"); }
 void fc_hang_up(void) { if (f.call.state && f.call.state != FC_OVER) over(FC_HUNG_UP, dialled); did("hang up"); }
 void fc_speaker(bool on) { f.call.route = on ? ROUTE_SPEAKER : ROUTE_EARPIECE; did("speaker %d", on); }
 void fc_mute(bool on) { f.call.muted = on; did("mute %d", on); }
