@@ -1617,6 +1617,9 @@ static int64_t web_wait(struct phone *s, int ms)
     return now;
 }
 
+static int64_t script_now = 1000;
+static int64_t script_clock(void) { return script_now; }
+
 static int press_keys(char **word)
 {
     static const char *const names[] = {
@@ -1628,7 +1631,8 @@ static int press_keys(char **word)
         [HS_SIDE] = "side", [HS_TAP] = "tap", [HS_POWER] = "power", [HS_MESSAGES] = "messages", [HS_MEDIA] = "media"
     };
     struct phone s = { .page = HOME };
-    int64_t now = 1000;
+    int64_t now = script_now;
+    fake_now = script_clock;
     fake_phone_start(now);
     fake_mail_start();
     fake_spotify_start();
@@ -1711,6 +1715,7 @@ static int press_keys(char **word)
             }
         }
         if (key == HS_NONE) continue;
+        script_now = now;
         handle_key(&s, key, now);
         now = web_host ? web_wait(&s, 30) : now + 100;
     }

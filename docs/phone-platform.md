@@ -67,6 +67,10 @@ If the shell started again in between, that can be 24.
 If the kernel says that the clock is synchronised, as timesyncd does over Wi-Fi,
 that one is better and stays.
 
+**Set clock**, which Clock opens too, turns Automatic off. Then the shell tells
+`openflip-device`, and neither the operator's time nor timesyncd changes the clock
+until Automatic is on again. See [Connections](connectivity.md#time).
+
 The shell runs as root and keeps one capability, `CAP_SYS_TIME`. It doesn't write
 the battery-backed clock. A time sample over USB only changes what's displayed,
 until the clock is really set.

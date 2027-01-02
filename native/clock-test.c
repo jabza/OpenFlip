@@ -1,4 +1,5 @@
 #include "test.h"
+#include "device/fake.h"
 #include "home.h"
 #include "phone/fake.h"
 #include "platform.h"
@@ -145,6 +146,7 @@ static void setting_it(void)
     frame(&s, "clock-typed", now);
     press(&s, "o", now);
     CHECK(shows("Clock set. Automatic is off now.") && !setting(SET_time_auto));
+    CHECK(fake_by_hand > 0); // So no network sets it back.
     now += 5000; // The note is gone
     press(&s, "b", now);
     CHECK(s.app[0] == &clock_app && shows("09:05") && shows("Mon 14 Feb"));
@@ -171,6 +173,7 @@ static void setting_it(void)
     setting_set(SET_clock_12h, 0);
     CHECK(shows("19:30"));
     setting_set(SET_time_auto, 1);
+    CHECK(!fake_by_hand);
 }
 
 void clock_test(void)

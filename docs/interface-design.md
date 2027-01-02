@@ -81,11 +81,13 @@ The camera that reads one fills the page between the bars, as in the Camera tool
 
 ## Clock
 
-- One list has the timer first and the alarms below it, in the order of the day. New is always a new alarm.
-- While the timer runs, its row counts down and says when it rings. Centre opens it, and Centre again starts or pauses it.
-- On an alarm, Centre switches it on or off, and Change is the left softkey.
+- The time and date are at the top, as on Home. Below them are Alarms, Timer and the cities. A row says what matters now: the next alarm, the time left, the time there, with the day if that isn't today.
+- Alarms and Timer each have a page of their own. On an alarm, Centre switches it on or off, and Change is the left softkey.
+- Add city is the right softkey, and the list shows each city's time before it's chosen. Opened, a city shows the large time, its date and how far ahead or behind it is. It's deleted there. There is room for 12.
+- Set time is the left softkey. It opens the page Time of Settings, so there is one place for the clock, the phone's own city and 12 hours.
+- Setting the clock by hand turns Automatic off and says so. A page that refuses until another switch is off would be a dead end.
 
-![Clock with no alarms in Matrix, with the timer running above three alarms in One Bit, and the timer in Minimal](images/clock.png)
+![Clock with an alarm, a running timer, New York and Tokyo in Matrix, the list of cities in One Bit, and setting the clock in Minimal](images/clock.png)
 
 ## Calls
 
