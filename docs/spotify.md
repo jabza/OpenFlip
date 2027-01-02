@@ -119,6 +119,7 @@ The screens are [spotify.c](../native/tools/spotify.c) and [spotify-setup.c](../
 | The sound library | On a PC without a card: every function, the pitch, pausing, a card that goes away |
 | Screens | In all languages and both text sizes, and pressed through in the self-test of `make pc`. There also: calls, alarms, message tones, the headset's button and the lid |
 | The phone's system in QEMU, with **Spotify's real player** | The service starts as its own user, fetches and unpacks the player and starts it with a made-up key. The player opens its WebSocket, announces itself and ends with the setup. 36 MB for both while it waits, 3 MB for the service alone |
+| The whole image in QEMU, with the browser | `tests/handset-image.py` passes: the service starts as its own user, may keep the phone awake and nothing else, other users are refused, and a program runs from its folder. It adds 56 KB to the image. The memory that is free after the start stays the same within 1 MB |
 | Signing in, and a song from the real player | **Not yet.** [What to try](#the-first-song-on-a-phone) |
 | The phone: sound, memory and battery while playing | **Not yet.** [Sound needs the modem's processor](handset-audio.md#how-sound-reaches-the-ear) |
 
