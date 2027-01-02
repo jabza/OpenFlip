@@ -26,11 +26,13 @@ NoNewPrivileges=yes
 CapabilityBoundingSet=
 LimitCORE=0
 # One cgroup for this host and all engine helpers. Discard the entire
-# session on a cgroup OOM so no orphan renderer occupies the only slot.
+# session on a cgroup OOM so no orphan renderer occupies the only slot. No
+# MemoryHigh: at that line the kernel stops every thread of the page again and
+# again, for seconds. What a page doesn't use goes to compressed memory, and only
+# a page may: the shell and the phone service stay whole.
 MemoryAccounting=yes
-MemoryHigh=192M
-MemoryMax=256M
-MemorySwapMax=0
+MemoryMax=320M
+MemorySwapMax=256M
 OOMPolicy=kill
 # A wedged host cannot process the shell's disconnect on its GLib loop.
 NotifyAccess=main

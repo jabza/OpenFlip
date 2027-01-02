@@ -427,6 +427,26 @@ The second count would have crossed the old software threshold with the
 original multiplier. Setup continued with the calibrated reading and the
 same 4.400 V guard.
 
+The boot OCV used the original multiplier at first, so a charged battery could
+stop a run before the first calibrated reading. One boot stopped at 4.402800 V
+(count 14676). The driver now reads the references at probe and converts the
+boot OCV too. On the next boot count 14687 read 4.268646 V, with VADC at
+4.288605 V. The original multiplier gives 4.406100 V. If the references can't
+be read, the boot OCV keeps that higher scale.
+
+Every OpenFlip build accepts up to 4.405 V on both channels, the owner's choice
+so that the phone works while plugged in. The limit is in `native/power.h` and
+`openflip-bms.h`. The charger setting stays at 4.375 V.
+
+### When the gauge goes quiet
+
+Two runs ended with status 5 because no FIFO update came for 90 s, both near
+4.34 V while charging (counts 14925 and 14913). The cause isn't known. Once a
+sample is 60 s old, the driver measures VBAT_SNS through the ADC instead, with
+the same references, limits and freshness bound, until the gauge returns. Those
+samples have source 4 in `openflip_sample`. They have no second channel to be
+compared with.
+
 Later in that run the fifth capture took 64.785 ms. Both channels reported
 4.274658 V, but the former 50 ms acquisition limit marked the sample
 unavailable and ended the trial with status 5. The current one-second

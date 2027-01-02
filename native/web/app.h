@@ -1,0 +1,32 @@
+// The screens around every web page: the front screen of a tool, the status
+// bar and softkeys, the page menu, questions, errors and typing. Only the
+// picture between the bars comes from the browser host.
+#pragma once
+#include "../app.h"
+#include "frame.h"
+#include "link.h"
+#include "tool.h"
+
+extern const struct app web_app;
+// Choose the tool, then open web_app. NULL is Browser.
+void web_app_choose(const struct web_tool *tool);
+// Skip the front screen. For shortcuts and the boot trials.
+void web_app_start(const char *url);
+
+// What the tool needs from the host. Derived each time and never queued.
+struct web_want { bool open, shown; const struct web_tool *tool; };
+struct web_want web_app_want(void);
+
+// The transport calls these. A true result asks for a full redraw.
+uint16_t *web_app_page(void);                            // room for WEB_PIXELS
+bool web_app_picture(int rows);                          // a new one is in there
+bool web_app_message(const char *text, size_t size, int64_t now);
+bool web_app_lost(bool expected);                        // the host ended
+// Copy just the page into a frame that is already on the screen. False if
+// something lies over it, or nothing was drawn yet.
+bool web_app_blit(uint16_t *frame);
+// The top line over a page. Site gets room for its host name.
+const char *web_app_heading(char site[static 40]);
+bool web_app_tall(void);
+bool web_app_awake(void);                                // sound or full screen
+bool web_app_opening(void);                              // no picture of the page yet

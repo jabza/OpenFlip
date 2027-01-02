@@ -10,7 +10,7 @@
 // rows without ever displaying part of an untrusted or stale frame.
 // The shell sends these on the same ordered socket as keypad packets.
 // Neither value is a handset key or a URL.
-enum { WEB_HIDE = 0xf0, WEB_SHOW = 0xf1, WEB_WARM_MS = 15000 };
+enum { WEB_HIDE = 0xf0, WEB_SHOW = 0xf1 };
 enum { WEB_WIDTH = 240, WEB_HEIGHT = 320, WEB_PIXELS = WEB_WIDTH * WEB_HEIGHT };
 
 static inline bool web_copy_rows(uint16_t *dst, size_t pixels, const uint8_t *src,

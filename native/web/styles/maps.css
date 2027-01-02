@@ -1,0 +1,11 @@
+/* OpenStreetMap on a small screen: the map, and above it what was looked for.
+   The shell has the title, the search and the zoom keys. Who made the map, and
+   the button that shows where the phone is, stay. */
+.map-layout > header, .map-layout .leaflet-control-scale, .map-layout #sidebar_content_frame > h4,
+.map-layout .leaflet-right > :not(.control-locate, .leaflet-control-attribution) { display: none !important; }
+.map-layout #sidebar { max-height: 55% !important; }
+.map-layout #sidebar h2 { font-size: 20px !important; margin: 0 40px 8px 0 !important; }
+.map-layout #sidebar_content { padding: 10px 16px !important; }
+.map-layout .leaflet-control-attribution {
+  max-width: 100vw; overflow: hidden; white-space: nowrap; text-overflow: ellipsis; font-size: 11px !important;
+}
