@@ -10,6 +10,7 @@ enum scan_status { SCAN_IDLE, SCAN_LIVE, SCAN_UNAVAILABLE, SCAN_INVALID,
 struct scanner {
     struct qr_camera *camera;
     enum scan_status status;
+    enum qr_wifi_reason reason;
     char name[33], password[64], text[225];
 };
 
@@ -44,10 +45,11 @@ static inline void scan_step(struct scanner *s, bool setup)
         s->camera = NULL;
         size_t n = result.length;
         s->status = found < 0 ? SCAN_UNAVAILABLE : SCAN_INVALID;
+        s->reason = QR_WIFI_OTHER;
         if (found > 0 && n && n < sizeof result.data) {
-            if (n >= 5 && !memcmp(result.data, "WIFI:", 5)) {
-                if (qr_wifi_parse(result.data, n, s->name, s->password))
-                    s->status = SCAN_NETWORK;
+            s->reason = qr_wifi_read(result.data, n, s->name, s->password);
+            if (s->reason != QR_WIFI_OTHER) {
+                if (s->reason == QR_WIFI_OK) s->status = SCAN_NETWORK;
                 if (!setup) scan_clear(s->password, sizeof s->password);
             } else if (!setup && n < sizeof s->text) {
                 size_t i = 0;
@@ -62,22 +64,23 @@ static inline void scan_step(struct scanner *s, bool setup)
     scan_clear(&result, sizeof result);
 }
 
-// Centre crop the luma plane directly into the current RGB565 framebuffer.
-// Decode at camera resolution. No additional preview buffer or image files.
+// Centre crop the camera's view directly into the current RGB565 framebuffer.
+// Decode at camera resolution. No image files.
 static inline void scan_preview(const struct scanner *s, uint16_t *pixels)
 {
     if (!s->camera) return;
     unsigned w, h;
-    const uint8_t *src = qr_camera_preview(s->camera, &w, &h);
-    if (!src || !w || !h) return;
+    const uint16_t *color = qr_camera_view(s->camera, &w, &h);
+    const uint8_t *src = color ? NULL : qr_camera_preview(s->camera, &w, &h);
+    if ((!color && !src) || !w || !h) return;
     unsigned size = w < h ? w : h;
     for (unsigned y = 0; y < 208; y++) {
         unsigned row = ((h - size) / 2 + size * y / 208) * w;
         for (unsigned x = 0; x < 208; x++) {
-            unsigned v = src[row + (w - size) / 2 + size * x / 208];
+            unsigned i = row + (w - size) / 2 + size * x / 208, v = color ? 0 : src[i];
             unsigned a = x < 104 ? x : 207 - x, b = y < 104 ? y : 207 - y;
             bool corner = (a < 3 && b < 21) || (b < 3 && a < 21);
-            pixels[(y + 51) * 240 + 16 + x] = corner ? 0x37e9 :
+            pixels[(y + 51) * 240 + 16 + x] = corner ? 0x37e9 : color ? color[i] :
                 ((v >> 3) << 11) | ((v >> 2) << 5) | (v >> 3);
         }
     }

@@ -13,6 +13,7 @@
 #include "tools/alarms.h"
 #include "tools/timer.h"
 #include "tools/dialler.h"
+#include "web/app.h"
 #include "words.h"
 #include <stdio.h>
 #include <string.h>
@@ -172,6 +173,10 @@ bool os_open(struct phone *s, int index, int64_t now)
     // Home remembers the place in Tools, also for a tool opened by its key.
     s->selection = index;
     if (t->kind == TOOL_APP) open_app(s, t->app, now);
+    else if (t->kind == TOOL_WEB || t->kind == TOOL_BROWSER) {
+        web_app_choose(t->web);
+        open_app(s, &web_app, now);
+    }
     else if (t->kind == TOOL_CAMERA) { s->app_origin = s->page; s->page = CAMERA; }
     else { s->app_origin = s->page; s->page = TOOL; }
     return true;
@@ -179,12 +184,14 @@ bool os_open(struct phone *s, int index, int64_t now)
 
 struct web_intent web_intent(const struct phone *s)
 {
-    const struct tool *t = tool_at(s->selection);
-    if (t && s->page == TOOL && !s->closed && !s->locked && !os_urgent(s)) {
-        if (t->kind == TOOL_BROWSER) return (struct web_intent){WEB_BROWSER, NULL};
-        if (t->kind == TOOL_WEB) return (struct web_intent){WEB_STANDALONE, t->web};
+    struct web_intent intent = {0};
+    for (int i = 0; s->page == APP && i < COUNT(s->app) && s->app[i]; ++i) {
+        if (s->app[i] != &web_app) continue;
+        struct web_want want = web_app_want();
+        intent = (struct web_intent){ .open = true, .tool = want.tool,
+            .shown = want.shown && !i && !s->closed && !s->locked && !os_urgent(s) };
     }
-    return (struct web_intent){0};
+    return intent;
 }
 
 void os_ring(struct phone *s) { if (!s->call) s->call = RINGING; }
@@ -411,9 +418,18 @@ static void draw_home(const struct phone *s, int64_t now)
     ui_text(66, UI_BOTTOM + (UI_H - UI_BOTTOM - ui_height(UI_SMALL))/2, 108, UI_CENTRE, UI_SMALL, UI_INK, date);
 }
 
-static void draw_volume(void)
+bool os_noted(void) { return strip_h > 0; }
+
+// Where a note over the page ends: above the keys, if there are any.
+static int note_bottom(const struct phone *s)
 {
-    int y = UI_BOTTOM - CALLING_H, level = setting(SET_ring_volume);
+    if (s->closed) return UI_COVER_H;
+    return s->page == APP && s->app[0] == &web_app && !s->call && !s->popup && !s->locked && web_app_tall() ? UI_H : UI_BOTTOM;
+}
+
+static void draw_volume(const struct phone *s)
+{
+    int y = note_bottom(s) - CALLING_H, level = setting(SET_ring_volume);
     ui_fill(0, y, UI_W, CALLING_H, UI_BG);
     ui_fill(0, y, UI_W, 1, UI_LINE);
     ui_icon(UI_PAD, y + 7, UI_M, level ? UI_ICON_VOLUME : UI_ICON_MUTE, UI_ACCENT);
@@ -424,7 +440,7 @@ static void draw_volume(void)
 
 static void draw_banner(const struct phone *s, int64_t now)
 {
-    int y = (s->closed ? UI_COVER_H : UI_BOTTOM) - CALLING_H;
+    int y = note_bottom(s) - CALLING_H;
     if (!notices_banner(s, y, CALLING_H, now)) return;
     strip_y = y;
     strip_h = CALLING_H;
@@ -449,15 +465,9 @@ static void draw_page(const struct phone *s, int64_t now)
         }
         break;
     case TOOL:
-        if (t->kind == TOOL_QR) {
-            ui_keys("Back", s->camera == VIEW_LIVE ? NULL : "Scan again", NULL);
-            if (os_draw_scanner) os_draw_scanner();
-            else ui_empty(UI_ICON_QR, "Camera unavailable", NULL);
-        } else {
-            // A failed launch ends here too. Never draw a page that isn't loaded.
-            ui_empty(t->icon, t->name, s->web_open ? T("Opening") : T("No connection"));
-            ui_keys("Back", NULL, NULL);
-        }
+        ui_keys("Back", s->camera == VIEW_LIVE ? NULL : "Scan again", NULL);
+        if (os_draw_scanner) os_draw_scanner();
+        else ui_empty(t->icon, "Camera unavailable", NULL);
         break;
     case CONFIRM_OFF:
         ui_confirm(UI_ICON_POWER, "Power off?", T("Calls, messages and alarms stop until you turn it on again."));
@@ -514,7 +524,7 @@ void os_draw(const struct phone *s, int64_t now)
     else draw_page(s, now);
     if (!os_urgent(s) && !(s->page == APP && s->app[0] == &notices_app)) draw_banner(s, now);
     if (!s->closed && !os_urgent(s) && (s->emergency || (s->page == APP && !sim_front(s)))) calls_note(now);
-    if (!s->closed && !os_urgent(s) && now < volume_until) draw_volume();
+    if (!s->closed && !os_urgent(s) && now < volume_until) draw_volume(s);
     ui_end();
     if (!os_rains(s)) return;
     memcpy(strip, ui_frame() + strip_y*UI_W, sizeof *strip * UI_W * strip_h);

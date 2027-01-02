@@ -439,14 +439,14 @@ static void clock_draw(void)
 // --- keys ---
 static enum app_action list_key(enum handset_key k, int64_t now)
 {
-    if (k == HS_BACK || k == HS_LEFT || k == HS_LEFT_SOFT) return APP_BACK;
+    if (k == HS_BACK || k == HS_LEFT || (k == HS_LEFT_SOFT && !saved.count)) return APP_BACK;
     if (k == HS_RIGHT_SOFT) {
         if (saved.count < MOST) clock_open(true);
         else say("Delete one first. There is room for 12.", now);
         return APP_DRAW;
     }
     if (!saved.count) return APP_IGNORED;
-    if (k == HS_RIGHT) {
+    if (k == HS_RIGHT || k == HS_LEFT_SOFT) {
         rows = (struct ui_list){ .count = ROWS };
         page = EDIT;
     } else if (k == HS_OK) {
@@ -569,11 +569,11 @@ static void list_draw(int64_t now)
         ui_keys("Back", NULL, "New");
         return;
     }
-    const char *hint = set ? T("Press right to change") : T("The clock isn't set, so they can't ring yet.");
-    int w = UI_W - 2*UI_PAD, y = UI_BOTTOM - ui_para_height(w, UI_SMALL, hint) - 6;
+    const char *wrong = set ? "" : T("The clock isn't set, so they can't ring yet.");
+    int w = UI_W - 2*UI_PAD, y = UI_BOTTOM - (set ? 0 : ui_para_height(w, UI_SMALL, wrong) + 6);
     ui_list_draw_in(&list, 2, UI_TOP, y, list_row, NULL);
-    ui_para(UI_PAD, y, w, UI_CENTRE, UI_SMALL, set ? UI_MUTED : UI_ALERT, hint);
-    ui_keys("Back", chosen()->again ? "Stop" : chosen()->on ? "Turn off" : "Turn on", "New");
+    if (!set) ui_para(UI_PAD, y, w, UI_CENTRE, UI_SMALL, UI_ALERT, wrong);
+    ui_keys("Change", chosen()->again ? "Stop" : chosen()->on ? "Turn off" : "Turn on", "New");
 }
 
 static void edit_row(int i, struct ui_row *out, void *ctx)

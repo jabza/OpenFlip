@@ -56,7 +56,7 @@ The right softkey on Welcome is a shortcut to this choice.
 | Network name | Back to networks | Next | Delete |
 | Password | Back to the previous screen | Join | Delete |
 | Symbols | Back to the field | Insert | |
-| Connected | | Open Browser in the trial, Home on an installed system | |
+| Connected | | Home | |
 
 **Scan QR code** appears inside **Set up Wi-Fi**. The scanner starts
 automatically and asks before joining. A working camera driver is required.
@@ -71,17 +71,16 @@ row allows manual entry. A scan failure still offers that row.
 - Tap 2–9 repeatedly for letters. Wait 500 ms or press D-pad Right to finish
   a letter. Only the pending letter is visible in a password.
 - Hold 0–9 for 450 ms to enter the digit instead of the letter and keep the current letter mode.
-  Use **#** to cycle abc, ABC and 123 for longer numbers.
+  **#** changes between small letters and capitals.
 - **\*** opens symbols. **0** gives a space in letter mode.
 - Close the lid to blank the panel. Reopen it to resume within the time limit.
   End interrupts the trial. It never marks setup as complete.
 
-Once connected, open Browser to search, enter an address or choose Wikipedia
-or YouTube. The right softkey returns to search. The D-pad moves focus.
-Outside text fields, **2 / 8 / 4 / 6** scroll up, down, left and right.
-The centre square selects and the left softkey goes back. The separate
-Wikipedia tool still uses the saved copy. Opening YouTube verifies navigation
-only. See the [video test](web-handset-trial.md#video-is-a-separate-test).
+Once connected, every [web tool](web-tool-host.md) opens its real site. The
+arrow keys move a highlight, the centre square taps it and the left softkey goes
+back. Outside text fields, **2 / 8 / 4 / 6** scroll up, down, left and right.
+Opening YouTube verifies navigation only. See the
+[video test](web-handset-trial.md#video-is-a-separate-test).
 
 ## Build and verify
 
@@ -139,7 +138,7 @@ by the monitor.
 | `OPENFLIP_WIFI 9 image_fs calibration_fs metadata nv` | Firmware preparation failure. The first three fields use the [radio status enums](../native/probe/radio-inventory.h). The last is the calibration presence flag |
 | `OPENFLIP_WIFI 6 0 0` | Offline path selected |
 | `OPENFLIP_WIFI 5 result 0` | Setup exit. Zero also covers offline selection |
-| `OPENFLIP_BROWSER` | Browser session, paint and frame counters. Confirm live content separately |
+| `OPENFLIP_BROWSER open painted frames ms tool` | The page that was opened last: whether a browser runs, whether it painted again after the first picture, how often, the milliseconds from opening to the first picture or −1, and its tool. Confirm live content separately |
 | `OPENFLIP_VIDEO status verified` | Optional software VP8 test. `0 12` means all 12 generated frames passed |
 | `OPENFLIP_MEMORY current peak available high oom_kills` | Browser cgroup usage, peak and system available memory in KiB, then high-limit events and OOM kills. −1 means unavailable |
 

@@ -195,7 +195,7 @@ static void dialler(void)
     press(&s, "0123456789012345678901234567890", now);
     CHECK(!os_key(&s, HS_DIGIT_1, now));
     frame(&s, "dial-long", now);
-    press(&s, "<*100#", now);
+    press(&s, "e*100#", now);
     unsigned plain = frame(&s, "dial-code", now);
     now = keys(&s, "c", now);
     CHECK(!s.call && s.app[0] == &phone_app && frame(&s, "dial-refused", now) != plain);
@@ -220,6 +220,14 @@ static void dialler(void)
     now = start(&s);
     now = keys(&s, "1bc", now);
     CHECK(s.app[0] == &recents_app);
+    press(&s, "b<", now);
+    CHECK(s.app[0] == &recents_app);
+    press(&s, "b>", now);
+    CHECK(s.app[0] == &contacts_app);
+    press(&s, "b5<", now);
+    CHECK(s.app[0] == &messages_app);
+    press(&s, "b", now);
+    CHECK(s.app[0] == &phone_app);
     press(&s, "bb", now);
     CHECK(s.page == HOME);
 }
@@ -245,6 +253,10 @@ static void people(void)
     press(&s, "r", now);
     CHECK(s.app[0] == &contacts_app);
     frame(&s, "contacts", now);
+    press(&s, "<", now);
+    CHECK(s.app[0] == &messages_app);
+    press(&s, "b", now);
+    CHECK(s.app[0] == &contacts_app);
     // Filter, then open and call the only match.
     press(&s, "6", now);
     frame(&s, "contacts-filter", now);
@@ -326,6 +338,10 @@ static void recents(void)
     now = wait_ms(&s, now, 100);
     CHECK(s.app[0] == &recents_app && !phone_missed() && !ui_status.missed);
     frame(&s, "recents", now);
+    press(&s, "<", now);
+    CHECK(s.app[0] == &messages_app);
+    press(&s, "b", now);
+    CHECK(s.app[0] == &recents_app);
     // The row keeps its person when a newer call arrives above it.
     press(&s, "d", now);
     now = incoming(&s, "07700 900888", now);

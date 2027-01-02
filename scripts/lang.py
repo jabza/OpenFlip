@@ -6,11 +6,12 @@
     python3 scripts/lang.py --fit DIR names what is too long for its place
 
 The words are the texts inside T("...") and N_("..."), those that go to the
-kit's functions that translate by themselves, and the cities. A new text gets an
+kit's functions that translate by themselves, the cities, and the web tools' own. A new text gets an
 empty msgstr. T("Open|network") is the "Open" of a network, in the .po file its
 msgctxt. --fit compares DIR/en/texts with the others. tests/languages.sh makes them.
 """
 import argparse
+import json
 from pathlib import Path
 import re
 import sys
@@ -18,7 +19,7 @@ import sys
 ROOT = Path(__file__).resolve().parent.parent
 NATIVE, LANG = ROOT / "native", ROOT / "lang"
 TARGET = NATIVE / "lang-words.c"
-CALL = re.compile(r"\b(T|N_|ui_keys|ui_empty|ui_confirm|ui_note|say)\(")
+CALL = re.compile(r"\b(T|N_|ui_keys4?|ui_empty|ui_confirm|ui_note|say)\(")
 CITY = re.compile(r'^    { ("[^"]+"), \d+,', re.M)
 TEXT = re.compile(r'"((?:[^"\\]|\\.)*)"')
 FORMAT = re.compile(r"%(?:%|[-+ 0#]*[\d*]*(?:\.[\d*]+)?(?:ll|l|z)?[a-zA-Z])")
@@ -70,6 +71,10 @@ def words():
                 text = plain(m[1])
                 if re.search(r"[^\W\d_]", FORMAT.sub("", text)):
                     found.setdefault(text, set()).add(name)
+    for tool in json.loads((NATIVE / "web/tools.json").read_text(encoding="utf-8")):
+        for row in [{"label": tool["name"]}, *tool["actions"]]:
+            for key in {"label", "prompt"} & row.keys():
+                found.setdefault(row[key], set()).add("web/tools.json")
     return found
 
 

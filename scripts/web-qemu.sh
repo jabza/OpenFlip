@@ -3,19 +3,25 @@
 set -euo pipefail
 cd "$(dirname "$0")/.."
 export WORK=${WORK:-"$HOME/.cache/openflip"}
-if [[ ${1:-helpers} == offline ]]; then
+sdk="$WORK/wpe-sdk"
+audit=()
+if [[ ${1:-helpers} == offline || ${1:-helpers} == playback ]]; then
     work=$WORK
     root=$PWD
     source scripts/web-paths.sh
+    if [[ $1 == playback ]]; then
+        sdk="$WORK/wpe-sdk-playback"
+        WPE_OUT="$WORK/build/wpe-playback-$revision"
+        audit=(--playback)
+    fi
     export WPE_OUT
 fi
 kernel=${WEB_KERNEL:-"$WORK/kernel"}
-sdk="$WORK/wpe-sdk"
 tools="$WORK/rootfs/host/bin"
 mode=${1:-helpers}
 case "$mode" in
-    helpers|offline) ;;
-    *) echo "Usage: scripts/web-qemu.sh [helpers|offline]" >&2; exit 2 ;;
+    helpers|offline|playback) ;;
+    *) echo "Usage: scripts/web-qemu.sh [helpers|offline|playback]" >&2; exit 2 ;;
 esac
 [[ $# -le 1 && $(id -u) != 0 ]]
 python3 -B scripts/web-kernel-check.py "$kernel" --sdk "$sdk"
@@ -40,34 +46,53 @@ install -D -m 0644 board/nokia-beatles/units/openflip-web{.socket,@.service} -t 
 install -D -m 0644 tests/web/socket-test.service "$units/openflip-socket-test.service"
 install -D -m 0644 tests/web/web-guest.service "$root/usr/lib/systemd/system/openflip-web-test.service"
 install -D -m 0644 tests/web/web-guest.sh tests/web/private-bus.sh -t "$root/usr/libexec/openflip/"
-if [[ $mode == offline ]]; then
-    cat "$profile" > "$root/etc/openflip-web.env"
+if [[ $mode != helpers ]]; then cat "$profile" > "$root/etc/openflip-web.env"; fi
+if [[ $mode == playback ]]; then
+    # The same plugin allowlist and registry settings as scripts/phone-web.sh.
+    mkdir "$root/usr/lib/gstreamer-1.0"
+    while read -r name; do cp "$sdk/target$name" "$root$name"; done < <(
+        python3 -B -c 'import runpy; print(*runpy.run_path("scripts/web-runtime-audit.py")["PLAYBACK_MODULES"], sep="\n")')
+    printf '%s\n' GST_PLUGIN_SYSTEM_PATH_1_0=/usr/lib/gstreamer-1.0 GST_PLUGIN_PATH_1_0= \
+        GST_REGISTRY_FORK=no GST_REGISTRY=/run/openflip-web-test/registry.bin >> "$root/etc/openflip-web.env"
+    # Example: WEB_GST_DEBUG='webkitmse*:6' shows where playback stops.
+    if [[ -n ${WEB_GST_DEBUG:-} ]]; then
+        printf '%s\n' "GST_DEBUG=$WEB_GST_DEBUG" GST_DEBUG_NO_COLOR=1 >> "$root/etc/openflip-web.env"
+    fi
 fi
 echo "MODE=$mode" >> "$root/etc/openflip-web.env"
 markers=(OPENFLIP_WEB_PSI_OK OPENFLIP_WEB_GUEST_OK OPENFLIP_BWRAP_OK OPENFLIP_PROXY_OK OPENFLIP_WEB_TEST_OK)
 # Set up TLS, fonts, keyboard data and their modules even for the helper test.
-python3 -B scripts/web-runtime-audit.py --base "$sdk/target"
-for entry in etc/fonts etc/ssl usr/lib/gio usr/share; do
+python3 -B scripts/web-runtime-audit.py "${audit[@]}" --base "$sdk/target"
+for entry in etc/fonts etc/ssl usr/lib/gio usr/lib/pkcs11 usr/share; do
     mkdir -p "$root/$entry"
     rsync -a "$sdk/target/$entry/" "$root/$entry/"
 done
-python3 -B scripts/web-runtime-audit.py --base "$root"
+python3 -B scripts/web-runtime-audit.py "${audit[@]}" --base "$root"
 cc=("$sdk/host/bin/arm-linux-gcc" -std=c11 -D_FILE_OFFSET_BITS=64 -Os -Wall -Wextra -Werror)
 read -ra flags <<< "$("$sdk/host/bin/pkg-config" --cflags --libs gio-2.0 libsoup-3.0 fontconfig xkbcommon)"
 "${cc[@]}" tests/web/runtime.c "${flags[@]}" -o "$root/usr/bin/openflip-web-data-test"
 "${cc[@]}" tests/web/profile-store.c "${flags[@]}" -o "$root/usr/bin/openflip-web-profile-test"
 "${cc[@]}" tests/web/frame.c -o "$root/usr/bin/openflip-web-frame-test"
 markers+=(OPENFLIP_WEB_DATA_OK OPENFLIP_WEB_RGB565_OK OPENFLIP_WEB_PROFILE_OK)
-if [[ $mode == offline ]]; then
+if [[ $mode != helpers ]]; then
     python3 -B scripts/web-kernel-check.py "$kernel" --sdk "$sdk" --wpe "$WPE_OUT"
     DESTDIR="$root" cmake --install "$WPE_OUT" --strip > "$stage/install.log"
     python3 -B scripts/web-host-check.py --sdk "$sdk" --link "$root/usr/bin/openflip-web-smoke"
     python3 -B scripts/web-host-check.py --sdk "$sdk" --tool --link "$root/usr/bin/openflip-web-host"
     "${cc[@]}" native/web/tool-probe.c -o "$root/usr/bin/openflip-test-client"
     python3 -B scripts/site-probe.py --sdk "$sdk" --link "$root/usr/bin/openflip-site"
-    python3 -B scripts/web-runtime-audit.py "$root" --host /usr/bin/openflip-web-smoke
-    python3 -B scripts/web-runtime-audit.py "$root" --host /usr/bin/openflip-web-host
-    markers+=(OPENFLIP_WPE_PAINT_OK OPENFLIP_WPE_HOST_OK OPENFLIP_WEB_TOOL_OK)
+    python3 -B scripts/web-runtime-audit.py "${audit[@]}" "$root" --host /usr/bin/openflip-web-smoke
+    python3 -B scripts/web-runtime-audit.py "${audit[@]}" "$root" --host /usr/bin/openflip-web-host
+    markers+=(OPENFLIP_WEB_TOOL_OK)
+    if [[ $mode == playback ]]; then
+        # Decoding alone is covered by tests/web/arm-av.py. This plays the clip in a page.
+        python3 -B tests/web/arm-av.py --webm-stdout > "$stage/clip.webm"
+        python3 -B scripts/web-host-check.py --sdk "$sdk" --media "$stage/clip.webm" \
+            --link "$root/usr/bin/openflip-web-media"
+        markers+=(OPENFLIP_WPE_MEDIA_OK)
+    else
+        markers+=(OPENFLIP_WPE_PAINT_OK OPENFLIP_WPE_HOST_OK)
+    fi
     if [[ ${OPENFLIP_RESUME_TRIAL:-0} == 1 ]]; then
         echo OPENFLIP_RESUME_TRIAL=1 >> "$root/etc/openflip-web.env"
         markers+=(OPENFLIP_WPE_RESUME_OK)

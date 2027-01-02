@@ -57,7 +57,7 @@ static void person_row(int i, struct ui_row *out, void *ctx)
     out->text = at(ctx, i)->name;
 }
 
-static void finder_draw(struct finder *f, const char *open, const char *more)
+static void finder_draw(struct finder *f, const char *left, const char *open, const char *more)
 {
     look(f);
     int top = UI_TOP;
@@ -70,7 +70,7 @@ static void finder_draw(struct finder *f, const char *open, const char *more)
     if (f->list.count) ui_list_draw_in(&f->list, 1, top, UI_BOTTOM, person_row, f);
     else if (*f->filter) ui_empty(UI_ICON_SEARCH, "Nobody found", NULL);
     else ui_empty(UI_ICON_CONTACTS, "No contacts yet", NULL);
-    ui_keys("Back", f->list.count ? open : NULL, more);
+    ui_keys(f->list.count ? left : "Back", f->list.count ? open : NULL, more);
 }
 
 // --- Choosing a number for another Tool --------------------------------------
@@ -89,7 +89,7 @@ static enum app_action pick_key(enum handset_key k, int64_t now)
     return APP_BACK;
 }
 
-static void pick_draw(int64_t now) { (void)now; finder_draw(&chooser, N_("Choose"), NULL); }
+static void pick_draw(int64_t now) { (void)now; finder_draw(&chooser, N_("Back"), N_("Choose"), NULL); }
 
 // An app of its own, since Contacts itself may be open further down.
 static const struct app pick_app = { .name = N_("Choose"), .open = pick_open, .key = pick_key, .draw = pick_draw };
@@ -246,7 +246,8 @@ static bool known(const char *number, struct contact *out)
 static void show(const char *number)
 {
     struct contact c;
-    if (known(number, &c)) meet(&c);
+    if (!*number) page = LIST;
+    else if (known(number, &c)) meet(&c);
     else {
         c = (struct contact){0};
         COPY(c.number, number);
@@ -261,6 +262,7 @@ static enum app_action list_key(enum handset_key k, int64_t now)
     if (k == HS_RIGHT_SOFT) edit(&(struct contact){0});
     else if (c && (k == HS_OK || k == HS_RIGHT)) meet(c);
     else if (c && k == HS_CALL) calls_dial(c->number, now);
+    else if (c && k == HS_LEFT_SOFT) app_show("messages", c->number);
     else return finder_key(&people, k);
     return APP_DRAW;
 }
@@ -316,7 +318,7 @@ static void person_draw(void)
 static void draw(int64_t now)
 {
     (void)now;
-    if (page == LIST) finder_draw(&people, N_("Open"), N_("New"));
+    if (page == LIST) finder_draw(&people, N_("Message"), N_("Open"), N_("New"));
     else if (page == PERSON) person_draw();
     else if (page == EDIT) edit_draw();
     else {

@@ -30,13 +30,9 @@ static const struct tool native[] = {
 // An id that this build doesn't have is skipped. Web tools that aren't listed
 // follow at the end, so a new one shows up without a change here.
 static const char *const order[] = {
-    "notices", "phone", "messages", "contacts", "whatsapp", "browser", "uber", "alarms", "calendar", "settings",
-    "camera", "torch", "hue", "notes", "calculator", "timer", "stopwatch", "recents", "wikipedia", "youtube", "spotify",
-    "qr"
-};
-static const struct { const char *id; enum ui_icon icon; } web_icons[] = {
-    { "whatsapp", UI_ICON_WHATSAPP }, { "uber", UI_ICON_UBER }, { "wikipedia", UI_ICON_WIKIPEDIA },
-    { "youtube", UI_ICON_YOUTUBE }, { "spotify", UI_ICON_SPOTIFY }, { "maps", UI_ICON_MAP }
+    "notices", "phone", "messages", "contacts", "whatsapp", "browser", "uber", "maps", "trainline", "natwest",
+    "alarms", "calendar", "settings", "camera", "torch", "hue", "notes", "calculator", "timer", "stopwatch", "recents",
+    "wikipedia", "youtube", "spotify", "qr"
 };
 static struct tool tools[COUNT(native) + COUNT(web_tools)];
 static int count;
@@ -54,11 +50,8 @@ static void add(const char *id)
         }
     for (int i = 0; i < COUNT(web_tools); ++i)
         if (!strcmp(web_tools[i].id, id)) {
-            struct tool t = { .id = id, .name = web_tools[i].name, .icon = UI_ICON_WEB, .kind = TOOL_WEB,
-                              .web = &web_tools[i] };
-            for (int k = 0; k < COUNT(web_icons); ++k)
-                if (!strcmp(web_icons[k].id, id)) t.icon = web_icons[k].icon;
-            tools[count++] = t;
+            tools[count++] = (struct tool){ .id = id, .name = web_tools[i].name, .icon = web_tools[i].icon,
+                                            .kind = TOOL_WEB, .web = &web_tools[i] };
             return;
         }
 }

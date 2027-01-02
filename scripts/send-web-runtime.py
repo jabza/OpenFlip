@@ -140,6 +140,8 @@ def watch(port, wifi=False):
                     raise ValueError('Handset stopped the web trial on a power check')
                 if row.startswith(b'OPENFLIP_WIFI 5 ') and row != b'OPENFLIP_WIFI 5 0 0':
                     raise ValueError('Handset stopped the Wi-Fi trial during startup')
+            elif wifi and re.fullmatch(rb'OPENFLIP_BROWSER(?: -?[0-9]{1,10}){4} (?:-|[a-z]{1,16})', row):
+                print(row.decode('ascii'), flush=True)
             elif re.fullmatch(rb'OPENFLIP_RAM nokia-beatles modules_failed=0 display=1 '
                               rb'key_presses=\d+ switches=\d+ remaining=\d+', row):
                 print(row.decode('ascii'), flush=True)

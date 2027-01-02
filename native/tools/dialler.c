@@ -43,6 +43,13 @@ static void search(void)
     if (chosen > found) chosen = found;
 }
 
+// Codes and emergency services don't get messages.
+static const char *writes_to(void)
+{
+    if (chosen) return matches[chosen - 1].number;
+    return number[strspn(number, "+0123456789")] || phone_emergency(number) ? "" : number;
+}
+
 static void open(int64_t now)
 {
     (void)now;
@@ -54,10 +61,12 @@ static enum app_action key(enum handset_key k, int64_t now)
 {
     search();
     if (type(number, k)) chosen = 0;
-    else if (k == HS_LEFT_SOFT || k == HS_BACK) return APP_BACK;
-    else if (k == HS_CALL && !*number) app_show("recents", "");
+    else if (k == HS_BACK) return APP_BACK;
+    else if ((k == HS_CALL || k == HS_LEFT_SOFT) && !*number) app_show("recents", "");
+    else if (k == HS_RIGHT_SOFT && !*number) app_show("contacts", "");
     else if (!*number) return APP_IGNORED;
     else if (k == HS_OK || k == HS_CALL) return calls_dial(chosen ? matches[chosen - 1].number : number, now) ? APP_BACK : APP_DRAW;
+    else if (k == HS_LEFT_SOFT && *writes_to()) app_show("messages", writes_to());
     else if (k == HS_RIGHT_SOFT && chosen) app_show("contacts", matches[chosen - 1].number);
     else if (k == HS_RIGHT_SOFT) contacts_add(number);
     else if (k == HS_DOWN || k == HS_UP) chosen = (chosen + (k == HS_DOWN ? 1 : found)) % (found + 1);
@@ -92,7 +101,7 @@ static void draw(int64_t now)
     if (!*number) {
         ui_empty(UI_ICON_PHONE, trouble ? trouble->what : "Type a number or a name",
                  trouble ? T("Emergency calls work.") : NULL);
-        ui_keys("Back", NULL, NULL);
+        ui_keys("Recents", NULL, "Contacts");
         return;
     }
     bool emergency = phone_emergency(number);
@@ -103,7 +112,7 @@ static void draw(int64_t now)
         struct ui_list list = { .count = found, .selected = chosen - 1 };
         ui_list_draw_in(&list, 2, MATCHES_Y, UI_BOTTOM, row, NULL);
     } else draw_quiet();
-    ui_keys("Back", "Call", chosen ? "Contact" : "Save|contact");
+    ui_keys(*writes_to() ? "Message" : NULL, "Call", chosen ? "Contact" : "Save|contact");
 }
 
 static bool typing(void) { return true; } // 0 held is +

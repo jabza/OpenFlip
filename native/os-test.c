@@ -80,13 +80,15 @@ unsigned frame(const struct phone *s, const char *name, int64_t now)
 
 void press(struct phone *s, const char *keys, int64_t now)
 {
-    for (; *keys; ++keys) {
+    for (const char *all = keys; *keys; ++keys) {
         enum handset_key key = *keys == 'u' ? HS_UP : *keys == 'd' ? HS_DOWN : *keys == 'l' ? HS_LEFT :
             *keys == 'r' ? HS_RIGHT : *keys == 'o' ? HS_OK : *keys == 'b' ? HS_BACK : *keys == 'e' ? HS_END :
             *keys == '<' ? HS_LEFT_SOFT : *keys == '>' ? HS_RIGHT_SOFT : *keys == 'c' ? HS_CALL :
             *keys == '*' ? HS_STAR : *keys == '#' ? HS_HASH : HS_DIGIT_0 + *keys - '0';
         fake_device_tick(now);
-        CHECK(os_key(s, key, now));
+        bool taken = os_key(s, key, now);
+        if (!taken) fprintf(stderr, "Key %d of \"%s\" does nothing in %s\n", (int)(keys - all) + 1, all, s->app[0] ? s->app[0]->name : "-");
+        CHECK(taken);
         hardware_tick(now);
         now += 400; // Soon enough for the next letter of a key
     }
@@ -241,33 +243,48 @@ static void launcher(void)
     CHECK(s.page == HOME);
 }
 
-// Web tools only claim the screen while it is theirs.
+// Web tools start with a screen of their own, and only claim the host while
+// they are open.
 static void web(void)
 {
-    struct phone s = { .page = TOOLS, .selection = tool_find("whatsapp") };
-    CHECK(s.selection >= 0 && web_intent(&s).mode == WEB_NONE);
+    static const char *const ids[] = { "whatsapp", "uber", "wikipedia", "youtube", "browser" };
+    struct phone s = { .page = TOOLS };
+    for (int i = 0; i < (int)(sizeof ids / sizeof *ids); ++i) {
+        s.selection = tool_find(ids[i]);
+        CHECK(s.selection >= 0 && !web_intent(&s).open);
+        press(&s, "o", 0);
+        CHECK(web_intent(&s).open && web_intent(&s).shown == !i && web_intent(&s).tool == tool_at(s.selection)->web);
+        char name[24];
+        snprintf(name, sizeof name, "web-%s", ids[i]);
+        frame(&s, name, 0);
+        press(&s, "b", 0);
+        CHECK(s.page == TOOLS && !web_intent(&s).open);
+    }
+    press(&s, "o5", 0);
+    frame(&s, "web-entry", 0);
+    // Four keys, as a map has them
+    ui_begin(false, "Maps");
+    ui_icon((UI_W - 36)/2, 130, UI_L, UI_ICON_MAP, UI_ACCENT);
+    ui_keys4("\u2013", "Menu", "5", "Here", "+");
+    ui_end();
+    hash(&s, "web-keys");
     press(&s, "o", 0);
-    CHECK(web_intent(&s).mode == WEB_STANDALONE && web_intent(&s).profile == tool_at(s.selection)->web);
-    frame(&s, "web-offline", 0);
-    s.web_open = true;
+    CHECK(web_intent(&s).shown);
     frame(&s, "web-opening", 0);
     s.closed = true;
-    CHECK(web_intent(&s).mode == WEB_NONE);
+    CHECK(web_intent(&s).open && !web_intent(&s).shown);
     s.closed = false;
     ring(&s, "", 0);
-    CHECK(web_intent(&s).mode == WEB_NONE);
+    CHECK(!web_intent(&s).shown);
     os_key(&s, HS_END, 10000);
     end_calls(&s, 10000);
     s.locked = true;
-    CHECK(web_intent(&s).mode == WEB_NONE);
+    CHECK(!web_intent(&s).shown);
     s.locked = false;
-    CHECK(web_intent(&s).mode == WEB_STANDALONE);
-    press(&s, "b", 0);
-    CHECK(s.page == TOOLS && web_intent(&s).mode == WEB_NONE);
-    s.selection = tool_find("browser");
-    press(&s, "o", 0);
-    CHECK(web_intent(&s).mode == WEB_BROWSER && !web_intent(&s).profile);
-    puts("OPENFLIP_WHATSAPP_ROUTE_OK\nOPENFLIP_UBER_ROUTE_OK\nOPENFLIP_WEB_TOOLS_OK");
+    CHECK(web_intent(&s).shown);
+    press(&s, "bb", 0);
+    CHECK(s.page == TOOLS && !web_intent(&s).open);
+    puts("OPENFLIP_WHATSAPP_ROUTE_OK\nOPENFLIP_WEB_TOOLS_OK");
 }
 
 static void power(void)

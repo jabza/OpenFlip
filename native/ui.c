@@ -278,6 +278,19 @@ void ui_qr(int x, int y, int size, const char *text)
     lv_obj_set_pos(code, x + 8, y + 8);
 }
 
+void ui_image(int x, int y, int w, int h, const uint16_t *rgb565)
+{
+    static lv_image_dsc_t picture;
+    picture = (lv_image_dsc_t){
+        .header = { .magic = LV_IMAGE_HEADER_MAGIC, .cf = LV_COLOR_FORMAT_RGB565, .w = (uint32_t)w, .h = (uint32_t)h,
+                    .stride = (uint32_t)w * 2 },
+        .data_size = (uint32_t)(w * h) * 2, .data = (const uint8_t *)rgb565
+    };
+    lv_obj_t *obj = lv_image_create(lv_screen_active());
+    lv_image_set_src(obj, &picture);
+    lv_obj_set_pos(obj, x, y);
+}
+
 static int letter_size(const char *c)
 {
     unsigned char lead = (unsigned char)*c;
@@ -462,6 +475,11 @@ void ui_splash(const char *caption, int x, bool cursor)
     openflip_mark(pixels, UI_W, 138, 4, 0xffff);
 }
 
+static const lv_font_t *centre_font(void)
+{
+    return look->caps || look->rules ? (large ? &ui_ink_20b : &ui_ink_16b) : font_of(UI_SMALL);
+}
+
 void ui_keys(const char *left, const char *centre, const char *right)
 {
     enum { EDGE = 8, GAP = 6, SIDE = 76, ROOM = UI_W - 2*EDGE };
@@ -483,13 +501,45 @@ void ui_keys(const char *left, const char *centre, const char *right)
     if (look->rules) fill(0, UI_BOTTOM + 1, UI_W, 1, look->tones[UI_LINE]);
     ui_text(EDGE, y, l, UI_LEFT, UI_SMALL, UI_ACCENT, left);
     ui_text(UI_W - EDGE - r, y, r, UI_RIGHT, UI_SMALL, UI_ACCENT, right);
-    const lv_font_t *font = look->caps || look->rules ? (large ? &ui_ink_20b : &ui_ink_16b) : font_of(UI_SMALL);
+    const lv_font_t *font = centre_font();
     large = was;
     if (!*centre) return;
     // In the middle, unless a neighbour needs the room
     int x = (UI_W - c) / 2, first = l ? EDGE + l + GAP : EDGE, last = UI_W - EDGE - (r ? r + GAP : 0) - c;
     label(x > last ? last : x < first ? first : x, y, c, font->line_height, UI_CENTRE, font, look->tones[UI_INK], centre,
           LV_LABEL_LONG_MODE_DOTS);
+}
+
+// Four keys, with the same room between them. The extra one shows its own key.
+void ui_keys4(const char *left, const char *centre, const char *key, const char *extra, const char *right)
+{
+    enum { EDGE = 8, GAP = 6, KEY = 2 };
+    const char *words[] = { left, centre, extra ? key : NULL, extra, right };
+    const lv_font_t *fonts[COUNT(words)];
+    char text[COUNT(words)][48];
+    int w[COUNT(words)], x = EDGE, room = UI_W - 2*EDGE - GAP, shown = 0;
+    bool was = large;
+    large = false;
+    for (int i = 0; i < COUNT(words); ++i) {
+        words[i] = !words[i] ? "" : i == KEY ? words[i] : cased(text[i], sizeof *text, T(words[i]));
+        // A lone sign, such as + and -, is easier to see in the big size.
+        bool sign = i != KEY && *words[i] && !words[i][letter_size(words[i])];
+        fonts[i] = i == 1 ? centre_font() : font_of(sign ? UI_BOLD : UI_SMALL);
+        lv_point_t size;
+        lv_text_get_size(&size, words[i], fonts[i], 0, 0, LV_COORD_MAX, LV_TEXT_FLAG_NONE);
+        w[i] = *words[i] ? size.x : 0;
+        room -= w[i];
+        shown += i != KEY && *words[i];
+    }
+    if (look->rules) fill(0, UI_BOTTOM + 1, UI_W, 1, look->tones[UI_LINE]);
+    int gap = shown > 1 ? room / (shown - 1) : room;
+    for (int i = 0; i < COUNT(words); ++i) {
+        if (!*words[i]) continue;
+        label(x, UI_BOTTOM + (UI_H - UI_BOTTOM - fonts[i]->line_height) / 2, w[i] + 1, fonts[i]->line_height, UI_LEFT,
+              fonts[i], look->tones[i == 1 || i == KEY ? UI_INK : UI_ACCENT], words[i], LV_LABEL_LONG_MODE_CLIP);
+        x += w[i] + (i == KEY ? GAP : gap);
+    }
+    large = was;
 }
 
 void ui_note(const char *text)
@@ -550,7 +600,7 @@ void ui_list_draw_in(struct ui_list *l, int lines, int top, int bottom,
     int visible = (bottom - top) / step;
     if (l->count < 1 || visible < 1) return;
     if (l->selected >= l->count) l->selected = l->count - 1;
-    if (l->selected < 0) l->selected = 0;
+    if (l->selected < -1) l->selected = 0;
     // Keep the next row in view so that the list shows where it goes.
     int margin = visible > 2;
     if (l->first > l->selected - margin) l->first = l->selected - margin;
@@ -952,7 +1002,7 @@ enum ui_edit ui_editor_key(struct ui_editor *e, enum handset_key key, int64_t no
         // Without lines there is nothing but the space on this key.
         if (key == HS_DIGIT_0 && !e->multiline) settle(e);
     } else if (key == HS_HASH && !e->digits) e->mode = e->mode == UI_LOWER ? UI_UPPER : UI_LOWER;
-    else if (key == HS_STAR && !e->digits) e->symbol = 0;
+    else if (key == HS_STAR) e->symbol = 0;
     else if (key == HS_LEFT || key == HS_RIGHT) {
         // Right accepts the letter in hand before it moves past anything.
         if (waiting && key == HS_RIGHT) return UI_EDIT_CHANGED;
@@ -1112,12 +1162,16 @@ void ui_editor_hint(const struct ui_editor *e, int y)
         ui_text(UI_PAD, y, UI_W - 2*UI_PAD, UI_LEFT, UI_SMALL, UI_ALERT, T(e->error));
         return;
     }
-    if (e->digits) return;
     if (*e->keys) return draw_offers(e, y);
+    ui_text(UI_W - UI_PAD - 140, y, 140, UI_RIGHT, UI_SMALL, UI_MUTED, e->digits ? "* .+-" : e->spell ? T("Tap each letter") : "* .,?!");
+    if (e->digits) return;
     char text[24];
     snprintf(text, sizeof text, "# %s", modes[e->mode]);
     ui_text(UI_PAD, y, 80, UI_LEFT, UI_SMALL, UI_MUTED, text);
-    ui_text(UI_W - UI_PAD - 140, y, 140, UI_RIGHT, UI_SMALL, UI_MUTED, e->spell ? T("Tap each letter") : "* .,?!");
+    if (e->tight) {
+        if (!e->spell) ui_text(80, y, UI_W - 160, UI_CENTRE, UI_SMALL, UI_MUTED, T("Hold 0-9"));
+        return;
+    }
     if (y + 2*ui_height(UI_SMALL) + 8 > UI_BOTTOM) return; // A long text needs the room
     ui_text(UI_PAD, y + ui_height(UI_SMALL) + 8, UI_W - 2*UI_PAD, UI_LEFT, UI_SMALL, UI_MUTED, T("Hold a key for its number"));
 }

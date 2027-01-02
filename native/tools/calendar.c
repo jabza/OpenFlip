@@ -102,6 +102,33 @@ static void show_day(uint32_t id)
     for (int i = 0; i < found; ++i) if (event_at(listed[i])->id == id) day_list.selected = i;
 }
 
+static void open_form(const struct event *e, enum row row)
+{
+    draft = *e;
+    edited = false;
+    *typed = 0;
+    form = (struct ui_list){ .count = ROWS, .selected = row };
+    page = FORM;
+}
+
+static void type_name(void)
+{
+    COPY(name, draft.title);
+    ui_editor_open(&editor, name, sizeof name);
+    page = NAME;
+}
+
+static void new_event(int64_t now)
+{
+    if (event_count() == EVENTS) {
+        say("The calendar is full. Delete an old event first.", now);
+        return;
+    }
+    // The time is what comes after the name.
+    open_form(&(struct event){ .day = chosen, .minute = ALL_DAY }, TIME);
+    type_name();
+}
+
 // --- month ---
 static enum app_action picked(int day)
 {
@@ -122,15 +149,19 @@ static enum app_action month_key(enum handset_key k, int64_t now)
     case HS_DOWN: choose(chosen + 7); break;
     case HS_STAR: step_month(-1); break;
     case HS_HASH: step_month(1); break;
-    case HS_RIGHT_SOFT:
-        if (!today(now)) return APP_IGNORED;
+    case HS_LEFT_SOFT:
+        if (!today(now) || chosen == today(now)) return APP_IGNORED;
         choose(today(now));
+        break;
+    case HS_RIGHT_SOFT:
+        if (picking) return APP_IGNORED;
+        new_event(now);
         break;
     case HS_OK:
         if (picking) return picked(chosen);
         show_day(0);
         break;
-    case HS_BACK: case HS_LEFT_SOFT: return picking ? picked(draft.day) : APP_BACK;
+    case HS_BACK: return picking ? picked(draft.day) : APP_BACK;
     default: return APP_IGNORED;
     }
     return APP_DRAW;
@@ -201,38 +232,18 @@ static void draw_month(int64_t now)
         ui_text(0, y + 8, UI_W, UI_CENTRE, UI_SMALL, UI_MUTED, T("No events"));
         ui_text(0, y + 8 + h, UI_W, UI_CENTRE, UI_SMALL, UI_MUTED, T("Months with * and #"));
     }
-    ui_keys("Back", picking ? "Choose" : "Open", today(now) && chosen != today(now) ? "Today" : NULL);
+    ui_keys(today(now) && chosen != today(now) ? "Today" : NULL, picking ? "Choose" : "Open", picking ? NULL : "New");
 }
 
 // --- day ---
-static void open_form(const struct event *e, enum row row)
-{
-    draft = *e;
-    edited = false;
-    *typed = 0;
-    form = (struct ui_list){ .count = ROWS, .selected = row };
-    page = FORM;
-}
-
-static void type_name(void)
-{
-    COPY(name, draft.title);
-    ui_editor_open(&editor, name, sizeof name);
-    page = NAME;
-}
-
 static enum app_action day_key(enum handset_key k, int64_t now)
 {
     collect();
     if (k == HS_BACK || k == HS_LEFT || k == HS_LEFT_SOFT) page = MONTH;
     else if (ui_list_key(&day_list, k)) return APP_DRAW;
     else if ((k == HS_OK || k == HS_RIGHT) && found) open_form(event_at(listed[day_list.selected]), TITLE);
-    else if (k == HS_RIGHT_SOFT && event_count() == EVENTS) say("The calendar is full. Delete an old event first.", now);
-    else if (k == HS_RIGHT_SOFT) {
-        // The time is what comes after the name.
-        open_form(&(struct event){ .day = chosen, .minute = ALL_DAY }, TIME);
-        type_name();
-    } else return APP_IGNORED;
+    else if (k == HS_RIGHT_SOFT) new_event(now);
+    else return APP_IGNORED;
     return APP_DRAW;
 }
 

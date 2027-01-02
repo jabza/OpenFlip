@@ -271,7 +271,7 @@ static void draw_note(void)
         ui_fill(UI_W - 5, UI_TOP + (room - size) * top / (s.all - shown), 3, size, UI_ACCENT);
     }
     bool item = line >= 0 && is_item(text + line);
-    ui_keys("Back", !item ? "Edit" : text[line] == 'x' ? "Untick" : "Tick", "Delete");
+    ui_keys(line < 0 ? "Back" : item ? "Edit" : NULL, !item ? "Edit" : text[line] == 'x' ? "Untick" : "Tick", "Delete");
 }
 
 // --- editing ---
@@ -422,14 +422,14 @@ static enum app_action read_key(enum handset_key k, int64_t now)
 {
     bool item = line >= 0 && is_item(text + line);
     if (k == HS_UP || k == HS_DOWN) return move(k == HS_UP ? -1 : 1) ? APP_DRAW : APP_IGNORED;
-    if (k == HS_BACK || k == HS_LEFT || k == HS_LEFT_SOFT) {
+    if (k == HS_BACK || k == HS_LEFT || (k == HS_LEFT_SOFT && line < 0)) {
         page = LIST;
         list.selected = current;
     } else if (k == HS_RIGHT_SOFT) page = DELETE;
     else if (k == HS_OK && item) {
         text[line] = text[line] == 'x' ? '-' : 'x';
         if (!keep(now)) say("Not saved. Try again.", now);
-    } else if (k == HS_OK || (k == HS_RIGHT && !item))
+    } else if (k == HS_OK || (k == HS_LEFT_SOFT && item) || (k == HS_RIGHT && !item))
         edit(line >= 0 && text[line] ? next_line(line) - 1 : (int)strlen(text));
     else return APP_IGNORED;
     return APP_DRAW;

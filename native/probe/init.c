@@ -433,7 +433,7 @@ int main(void)
         char warning[40];
         if (result == VOLT_RANGE && sample.usb_online == 0 &&
             sample.voltage_uv > 0 && sample.voltage_uv <= 9999999 &&
-            (sample.voltage_uv < 3400000 || power_above_design(&sample))) {
+            (sample.voltage_uv < BATTERY_MIN_UV || power_above_design(&sample))) {
             snprintf(warning, sizeof warning, "range %d", sample.voltage_uv);
             reason = warning;
         }

@@ -43,8 +43,27 @@ static void warn_of_battery(int64_t now)
     told = level;
 }
 
+enum { PLACE_MS = 10000 };
+static int64_t place_until, ticked;
+
+bool place_get(struct position *out)
+{
+    if (!place_until) device_location(os_device, true);
+    place_until = ticked + PLACE_MS;
+    struct device_position p;
+    if (!device_position(os_device, &p)) return false;
+    int64_t age = wall_clock(ticked) - p.time * 1000;
+    *out = (struct position){ p.latitude, p.longitude, p.accuracy, age > 0 ? age : 0 };
+    return true;
+}
+
 bool hardware_tick(int64_t now)
 {
+    ticked = now;
+    if (place_until && now >= place_until) {
+        device_location(os_device, false);
+        place_until = 0;
+    }
     bool was = os_hardware.connected;
     if (!device_update(os_device, &os_hardware)) return false;
     if (os_hardware.connected && !was) tell_all();

@@ -139,10 +139,11 @@ static void call_draw(int64_t now)
 
 static enum app_action list_key(enum handset_key k, int64_t now)
 {
-    if (k == HS_BACK || k == HS_LEFT || k == HS_LEFT_SOFT) return APP_BACK;
+    if (k == HS_BACK || k == HS_LEFT || (k == HS_LEFT_SOFT && !list.count)) return APP_BACK;
     if (!list.count) return APP_IGNORED;
     if (ui_list_key(&list, k)) choose(list.selected);
     else if (k == HS_CALL) calls_dial(chosen.number, now);
+    else if (k == HS_LEFT_SOFT && *chosen.number) app_show("messages", chosen.number);
     else if (k == HS_RIGHT_SOFT) page = CLEAR;
     else if (k == HS_OK || k == HS_RIGHT) {
         menu = (struct ui_list){0};
@@ -164,7 +165,7 @@ static void list_draw(int64_t now)
     int64_t today = wall_clock(now);
     if (list.count) ui_list_draw(&list, 2, call_row, &today);
     else ui_empty(UI_ICON_RECENTS, "No calls yet", NULL);
-    ui_keys("Back", list.count ? "Open" : NULL, list.count ? "Clear" : NULL);
+    ui_keys(!list.count ? "Back" : *at(list.selected)->number ? "Message" : NULL, list.count ? "Open" : NULL, list.count ? "Clear" : NULL);
 }
 
 // --- The Tool ----------------------------------------------------------------
