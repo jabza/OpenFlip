@@ -19,14 +19,12 @@ Each web tool has a native front screen and its own sites, cookies and storage. 
 
 Use [Wikipedia first](web-handset-trial.md) to check rendering, keypad navigation and return to Tools without an account. The isolated `--wikipedia` test checks the portal only. Use the actual tool for searches and links.
 
-## WhatsApp on the TA-1168
-
-The first account test is [WhatsApp Web](https://web.whatsapp.com/). The allowed top-level origin is `https://web.whatsapp.com`. This is a navigation boundary. An embedded site may also need resources from other hosts. WhatsApp keeps WebKit's own identity and gets a small [style sheet](web-tool-host.md#what-a-site-learns-about-the-phone). TLS, storage, permissions and the sandbox are as for every site.
+## The first visits on the TA-1168
 
 1. Follow the [ARM32 build guide](../webkit/README.md#first-browser-profile) to prepare `wpe-runtime-base`, configure and build the port in a revision-specific directory with prefix `/usr`. Check the [kernel](web-kernel.md) and [runtime](web-runtime.md). Confirm sandboxed offline HTML, keypad input and the local form test on ARM.
-2. Compile the fixed-target [site probe](../native/web/site-probe.c) using `python3 -B scripts/site-probe.py --sdk "$WORK/wpe-sdk"`. This checks compilation only. Add `--link` with a fresh output path once WPE is built. Start the linked probe without arguments for an offline check. The [isolated network fixture](web-net-test.md) checks TLS separately without contacting the site. Only `--whatsapp` requests the site. For that test, run the probe unprivileged inside a disposable ARM environment with a working network, verified time and trust store. Keep diagnostic output limited to status codes. No account material in captures, logs or fixtures.
-3. A `loaded` result can be a login page. The probe uses an ephemeral session and cannot validate linking or persistence. On the interactive phone, let the owner link through the ordinary website, select a chat, scroll, compose by keypad and confirm a send themselves. Verify receipt and return to the same conversation. Confirm a call pre-empts the site, Back restores Tools and closing the lid stops drawing.
-4. Reopen the site using the same protected browser profile after host exit and after a reboot. Check sign-out and session invalidation. Keep foreground messaging and background notifications as distinct results. If the default browser is rejected or keypad navigation fails, record the failure. Never present a successful HTML load as working chat.
+2. Compile the fixed-target [site probe](../native/web/site-probe.c) using `python3 -B scripts/site-probe.py --sdk "$WORK/wpe-sdk"`. This checks compilation only. Add `--link` with a fresh output path once WPE is built. Start the linked probe without arguments for an offline check. The [isolated network fixture](web-net-test.md) checks TLS separately without contacting the site. Only `--wikipedia` requests the site. For that test, run the probe unprivileged inside a disposable ARM environment with a working network, verified time and trust store. Keep diagnostic output limited to status codes. No account material in captures, logs or fixtures.
+3. A `loaded` result can be a login page. The probe uses an ephemeral session and cannot validate a sign-in or persistence. On the interactive phone, let the owner sign in on the ordinary website. Confirm a call pre-empts the site, Back restores Tools and closing the lid stops drawing.
+4. Reopen the site using the same protected browser profile after host exit and after a reboot. Check sign-out and session invalidation. If the default browser is rejected or keypad navigation fails, record the failure.
 
 ## Build a separate browser profile
 

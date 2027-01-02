@@ -107,7 +107,7 @@ msgstr "+1 min"
 msgid "-1 min"
 msgstr "-1 min"
 
-#: settings-ui.c tools/calculator.c tools/stopwatch.c
+#: settings-ui.c tools/calculator.c
 msgctxt "decimal point"
 msgid "."
 msgstr ","
@@ -350,7 +350,7 @@ msgstr "Automática"
 msgid "Azores"
 msgstr "Azores"
 
-#: bluetooth.c guide.c networks.c notices.c os.c settings-ui.c tools/alarms.c tools/calculator.c tools/calendar.c tools/contacts.c tools/dialler.c tools/hue.c tools/messages.c tools/notes.c tools/recents.c tools/stopwatch.c tools/timer.c tools/torch.c vpn.c web/app.c
+#: bluetooth.c guide.c networks.c notices.c os.c settings-ui.c tools/alarms.c tools/calculator.c tools/calendar.c tools/contacts.c tools/dialler.c tools/hue.c tools/messages.c tools/recents.c tools/timer.c tools/torch.c vpn.c web/app.c
 msgid "Back"
 msgstr "Atrás"
 
@@ -413,10 +413,6 @@ msgstr "Bluetooth apagado"
 #: zones.h
 msgid "Bogota"
 msgstr "Bogotá"
-
-#: web/tools.json
-msgid "Book"
-msgstr "Reservar"
 
 #: web/app.c
 msgid "Bookmark page"
@@ -586,10 +582,6 @@ msgstr "Carga el teléfono"
 msgid "Charger"
 msgstr "Cargador"
 
-#: web/tools.json
-msgid "Chats"
-msgstr "Chats"
-
 #: settings-ui.c
 msgid "Check"
 msgstr "Buscar"
@@ -746,7 +738,7 @@ msgstr "Rechazar"
 msgid "Declined"
 msgstr "Rechazada"
 
-#: tools/alarms.c tools/calendar.c tools/contacts.c tools/messages.c tools/notes.c tools/recents.c web/app.c
+#: tools/alarms.c tools/calendar.c tools/contacts.c tools/messages.c tools/recents.c web/app.c
 msgid "Delete"
 msgstr "Borrar"
 
@@ -794,10 +786,6 @@ msgstr "¿Borrar este evento?"
 msgid "Delete this message?"
 msgstr "¿Borrar este mensaje?"
 
-#: tools/notes.c
-msgid "Delete this note?"
-msgstr "¿Borrar esta nota?"
-
 #: tools/messages-thread.c
 msgid "Delivered"
 msgstr "Entregado"
@@ -818,7 +806,7 @@ msgstr "Desconectar"
 msgid "Display"
 msgstr "Pantalla"
 
-#: settings-ui.c tools/calendar.c tools/notes.c web/app.c
+#: settings-ui.c tools/calendar.c web/app.c
 msgid "Done"
 msgstr "Hecho"
 
@@ -862,17 +850,13 @@ msgstr "Dublín"
 msgid "Earpiece"
 msgstr "Auricular"
 
-#: tools/contacts.c tools/notes.c
+#: tools/contacts.c
 msgid "Edit"
 msgstr "Editar"
 
 #: tools/messages.c
 msgid "Edit draft"
 msgstr "Editar"
-
-#: tools/notes.c
-msgid "Edit note"
-msgstr "Editar nota"
 
 #: tools/dialler.c
 msgid "Emergency call"
@@ -989,10 +973,6 @@ msgstr "Modo avión activado"
 #: calls.c
 msgid "Flight mode is on. Turn it off in Settings."
 msgstr "El modo avión está activado. Desactívalo en Ajustes."
-
-#: web/tools.json
-msgid "Following"
-msgstr "Siguiendo"
 
 #: web/tools.json
 msgid "Food"
@@ -1119,10 +1099,6 @@ msgstr "El wifi oculto no funciona"
 msgid "HIGH VOLTAGE"
 msgstr "SOBRETENSIÓN"
 
-#: web/tools.json
-msgid "History"
-msgstr "Historial"
-
 #: zones.h
 msgid "Hobart"
 msgstr ""
@@ -1142,10 +1118,6 @@ msgstr "Acerca el teléfono a la luz e inténtalo de nuevo."
 #: guide.c
 msgid "Hold the side button for the torch. The End key brings you Home from anywhere."
 msgstr "Mantén pulsado el botón lateral para la linterna. La tecla Colgar vuelve siempre al inicio."
-
-#: web/tools.json
-msgid "Home"
-msgstr "Inicio"
 
 #: settings-ui.c
 msgid "Home network"
@@ -1339,10 +1311,6 @@ msgstr "Desconectando"
 msgid "Left"
 msgstr "Izquierda"
 
-#: web/tools.json
-msgid "Library"
-msgstr "Biblioteca"
-
 #: tools/hue.c
 msgid "Lights"
 msgstr "Luces"
@@ -1350,10 +1318,6 @@ msgstr "Luces"
 #: zones.h
 msgid "Lima"
 msgstr ""
-
-#: web/tools.json
-msgid "Link this phone"
-msgstr "Vincular teléfono"
 
 #: zones.h
 msgid "Lisbon"
@@ -1508,10 +1472,6 @@ msgstr "Silenciar"
 msgid "Muted"
 msgstr "Silenciado"
 
-#: web/tools.json
-msgid "My tickets"
-msgstr "Billetes"
-
 #: zones.h
 msgid "Nairobi"
 msgstr ""
@@ -1544,17 +1504,13 @@ msgstr "Neutro"
 msgid "Never"
 msgstr "Nunca"
 
-#: tools/alarms.c tools/calendar.c tools/contacts.c tools/messages.c tools/notes.c
+#: tools/alarms.c tools/calendar.c tools/contacts.c tools/messages.c
 msgid "New"
 msgstr "Nuevo"
 
 #: tools/alarms.c
 msgid "New alarm"
 msgstr "Alarma nueva"
-
-#: web/tools.json
-msgid "New chat"
-msgstr "Chat nuevo"
 
 #: tools/contacts.c
 msgid "New contact"
@@ -1564,17 +1520,9 @@ msgstr "Contacto nuevo"
 msgid "New event"
 msgstr "Evento nuevo"
 
-#: tools/notes.c
-msgid "New list"
-msgstr "Nueva lista"
-
 #: notices.c tools/messages.c
 msgid "New message"
 msgstr "Mensaje nuevo"
-
-#: tools/notes.c
-msgid "New note"
-msgstr "Nota nueva"
 
 #: settings-ui.c
 msgid "New PIN"
@@ -1601,7 +1549,7 @@ msgctxt "device"
 msgid "New"
 msgstr "Nuevo"
 
-#: guide.c networks.c settings-ui.c tools/calendar.c tools/contacts.c tools/notes.c web/app.c
+#: guide.c networks.c settings-ui.c tools/calendar.c tools/contacts.c web/app.c
 msgid "Next"
 msgstr "Siguiente"
 
@@ -1660,10 +1608,6 @@ msgstr "No hay más sitio"
 #: tools/messages.c
 msgid "No network. Try again later."
 msgstr "Sin red. Inténtalo más tarde."
-
-#: tools/notes.c
-msgid "No notes"
-msgstr "No hay notas"
 
 #: calls.c
 msgid "No service"
@@ -1749,7 +1693,7 @@ msgstr "Aún no está listo"
 msgid "Not registered"
 msgstr "Sin registrar"
 
-#: tools/calendar.c tools/notes.c
+#: tools/calendar.c
 msgid "Not saved. Try again."
 msgstr "No se ha guardado. Inténtalo de nuevo."
 
@@ -1764,14 +1708,6 @@ msgstr "No enviado"
 #: tools/messages.c
 msgid "Not sent: "
 msgstr "No enviado: "
-
-#: tools/notes.c
-msgid "Notes"
-msgstr "Notas"
-
-#: tools/notes.c
-msgid "Notes are full. Delete one first."
-msgstr "Las notas están llenas. Borra una antes."
 
 #: settings-ui.c
 msgid "Nothing"
@@ -1822,10 +1758,6 @@ msgstr "Sí"
 msgid "On hold"
 msgstr "En espera"
 
-#: web/tools.json
-msgid "On your other phone open WhatsApp, Linked devices, Link a device. Then scan the code that appears here."
-msgstr "En tu otro teléfono abre WhatsApp, Dispositivos vinculados, Vincular un dispositivo. Luego escanea el código que aparece aquí."
-
 #: tools/alarms.c
 msgid "Once"
 msgstr "Una vez"
@@ -1851,7 +1783,7 @@ msgctxt "light"
 msgid "On"
 msgstr "Encendida"
 
-#: notices.c os.c settings-ui.c tools/calendar.c tools/contacts.c tools/messages.c tools/notes.c tools/recents.c web/app.c
+#: notices.c os.c settings-ui.c tools/calendar.c tools/contacts.c tools/messages.c tools/recents.c web/app.c
 msgid "Open"
 msgstr "Abrir"
 
@@ -1960,7 +1892,7 @@ msgstr "París"
 msgid "Password"
 msgstr "Contraseña"
 
-#: tools/stopwatch.c tools/timer.c
+#: tools/timer.c
 msgid "Pause"
 msgstr "Pausa"
 
@@ -2056,6 +1988,10 @@ msgstr "Morado"
 msgid "QR code"
 msgstr "Código QR"
 
+#: tools.c
+msgid "QR Scanner"
+msgstr "Escáner QR"
+
 #: web/tools.json
 msgid "Random"
 msgstr "Al azar"
@@ -2105,7 +2041,7 @@ msgstr "Repetir"
 msgid "Reply"
 msgstr "Responder"
 
-#: tools/stopwatch.c tools/timer.c
+#: tools/timer.c
 msgid "Reset"
 msgstr "A cero"
 
@@ -2129,7 +2065,7 @@ msgstr "¿Reiniciar para actualizar?"
 msgid "Restarting"
 msgstr "Reiniciando"
 
-#: calls.c tools/stopwatch.c tools/timer.c
+#: calls.c tools/timer.c
 msgid "Resume"
 msgstr "Reanudar"
 
@@ -2234,10 +2170,6 @@ msgstr "Escanear"
 msgid "Scan again"
 msgstr "Otra vez"
 
-#: tools.c
-msgid "Scan code"
-msgstr "Leer código"
-
 #: networks.c
 msgid "Scan QR code"
 msgstr "Escanear código QR"
@@ -2261,10 +2193,6 @@ msgstr "Buscar artículos"
 #: web/app.c
 msgid "Search or address"
 msgstr "Busca o dirección"
-
-#: web/tools.json
-msgid "Search videos"
-msgstr "Buscar vídeos"
 
 #: networks.c settings-ui.c
 msgid "Searching"
@@ -2434,13 +2362,9 @@ msgstr "Deletrear"
 msgid "St. John's"
 msgstr ""
 
-#: guide.c tools/stopwatch.c tools/timer.c
+#: guide.c tools/timer.c
 msgid "Start"
 msgstr "Empezar"
-
-#: web/app.c
-msgid "Start with the country code"
-msgstr "Empieza por el prefijo del país"
 
 #: bluetooth.c networks.c settings-ui.c
 msgid "Starting"
@@ -2473,10 +2397,6 @@ msgstr "Parar"
 #: web/app.c
 msgid "Stop loading"
 msgstr "Parar la carga"
-
-#: tools/stopwatch.c
-msgid "Stopwatch"
-msgstr "Cronómetro"
 
 #: update/label.c
 msgid "Storage is full"
@@ -2702,10 +2622,6 @@ msgstr "jue"
 msgid "Thursday"
 msgstr "Jueves"
 
-#: tools/notes.c
-msgid "Tick"
-msgstr "Marcar"
-
 #: settings-ui.c tools/alarms.c tools/calendar.c
 msgid "Time"
 msgstr "Hora"
@@ -2756,14 +2672,6 @@ msgstr "Linterna"
 
 #: zones.h
 msgid "Toronto"
-msgstr ""
-
-#: web/tools.json
-msgid "Train times"
-msgstr "Horarios"
-
-#: web/tools.json, a name
-msgid "Trainline"
 msgstr ""
 
 #: web/tools.json
@@ -2857,10 +2765,6 @@ msgstr "QUITA EL USB"
 #: wifi-setup.c
 msgid "Unsupported QR code"
 msgstr "Código QR no compatible"
-
-#: tools/notes.c
-msgid "Untick"
-msgstr "Desmarcar"
 
 #: settings-ui.c
 msgid "Up"
@@ -2962,10 +2866,6 @@ msgstr "Bienvenida"
 msgid "What you need, such as cafe, pharmacy or atm."
 msgstr "Lo que necesitas, por ejemplo cafetería, farmacia o cajero."
 
-#: web/tools.json, a name
-msgid "WhatsApp"
-msgstr ""
-
 #: web/app.c
 msgid "Where from? Leave this empty to choose on the page."
 msgstr "¿Desde dónde? Déjalo vacío para elegirlo en la página."
@@ -2997,10 +2897,6 @@ msgstr ""
 #: zones.h
 msgid "Winnipeg"
 msgstr ""
-
-#: web/tools.json
-msgid "With the country code, such as 44 7700 900123."
-msgstr "Con el prefijo del país, por ejemplo 44 7700 900123."
 
 #: settings-ui.c
 msgid "Word prediction"
@@ -3065,10 +2961,6 @@ msgstr "Tu PIN actual"
 #: web/tools.json
 msgid "Your trips"
 msgstr "Tus viajes"
-
-#: web/tools.json, a name
-msgid "YouTube"
-msgstr ""
 
 #: zones.h
 msgid "Zurich"

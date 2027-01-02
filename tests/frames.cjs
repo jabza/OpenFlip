@@ -8,7 +8,7 @@ const read = name => fs.readFileSync(path.join(folder, name + '.rgb565'));
 const names = fs.readdirSync(folder).filter(f => f.endsWith('.rgb565')).map(f => f.slice(0, -7));
 for (const name of names)
   assert.equal(read(name).length, 240 * (name.startsWith('cover-') ? 240 : 320) * 2, name);
-assert.deepEqual(read('stopwatch'), read('restored'), 'a call must leave no trace on the app below it');
+assert.deepEqual(read('timer-paused'), read('restored'), 'a call must leave no trace on the app below it');
 
 // The bootloader shows the last start frame, so its mark and caption may not move.
 const mark = (pixels, name) => {

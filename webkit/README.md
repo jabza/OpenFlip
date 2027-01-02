@@ -1,6 +1,6 @@
 # OpenFlip WPE for ARMv7
 
-OpenFlip builds the web runtime separately from its native phone image. WhatsApp, Wikipedia and Uber are standalone Web Apps awaiting validation. Browser is a separate Tool for general navigation. See the [platform plan](../docs/wpe-platform.md) and [memory policy](../docs/browser-memory.md).
+OpenFlip builds the web runtime separately from its native phone image. Wikipedia, Maps and Uber are standalone Web Apps awaiting validation. Browser is a separate Tool for general navigation. See the [platform plan](../docs/wpe-platform.md) and [memory policy](../docs/browser-memory.md).
 
 ## Exact source
 

@@ -17,24 +17,22 @@ static const struct tool native[] = {
     APP_TOOL("contacts", CONTACTS, contacts_app),
     APP_TOOL("alarms", ALARM, alarms_app),
     APP_TOOL("calendar", CALENDAR, calendar_app),
-    APP_TOOL("notes", NOTES, notes_app),
     APP_TOOL("calculator", CALCULATOR, calculator_app),
     APP_TOOL("timer", TIMER, timer_app),
-    APP_TOOL("stopwatch", STOPWATCH, stopwatch_app),
     APP_TOOL("torch", TORCH, torch_app),
     APP_TOOL("hue", BRIGHTNESS, hue_app),
     APP_TOOL("settings", SETTINGS, settings_app),
     { .id = "browser", .name = N_("Browser"), .icon = UI_ICON_BROWSER, .kind = TOOL_BROWSER },
     { .id = "camera", .name = N_("Camera"), .icon = UI_ICON_CAMERA, .kind = TOOL_CAMERA },
-    { .id = "qr", .name = N_("Scan code"), .icon = UI_ICON_QR, .kind = TOOL_QR },
+    { .id = "qr", .name = N_("QR Scanner"), .icon = UI_ICON_QR, .kind = TOOL_QR },
 };
 // An id that this build doesn't have is skipped. Web tools that aren't listed
 // follow at the end, so a new one shows up without a change here.
-// People first, then time and notes, getting about, reading and listening, and
+// People first, then time, getting about, reading and listening, and
 // what the phone itself can do. Settings is last, so Up goes straight to it.
 static const char *const order[] = {
-    "phone", "messages", "whatsapp", "contacts", "calendar", "alarms", "timer", "stopwatch", "notes", "calculator",
-    "maps", "trainline", "uber", "browser", "wikipedia", "youtube", "spotify",
+    "phone", "messages", "whatsapp", "contacts", "calendar", "alarms", "timer", "calculator",
+    "maps", "uber", "browser", "wikipedia", "spotify",
     "camera", "qr", "torch", "hue"
 };
 static struct tool tools[COUNT(native) + COUNT(web_tools)];

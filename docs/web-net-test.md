@@ -104,7 +104,7 @@ itself needs no network administration capability.
 
 The base test covers DNS, TCP and time. The optional test adds HTTPS with a
 synthetic certificate chain. Neither runs the WebKit site probe, exercises
-live DNS, links an account or establishes WhatsApp Web compatibility. For an
+live DNS, links an account or shows that a site works. For an
 explicitly authorised site test the second endpoint would need a separate
 restricted relay. Keep the guest without a default route. The relay would
 answer only approved hostnames with isolated virtual addresses, then forward
