@@ -172,6 +172,8 @@ static char *profile_dir(const char *base)
 static GMainLoop *loop;
 static bool stopped, failed;
 static uint16_t frame[WEB_PIXELS];
+static uint16_t turned[WEB_PIXELS];     // the frame, if it lies across the screen
+static const uint16_t *ready = frame;
 static int frame_rows, frame_top; // waiting to be sent, 0 if none, and how much of it has left
 static GQueue texts = G_QUEUE_INIT;
 static guint output_watch;
@@ -222,7 +224,7 @@ static gboolean send_waiting(gint fd, GIOCondition condition, gpointer unused)
         int rows = MIN(frame_rows - frame_top, WEB_PART_ROWS);
         struct web_part part = { .last = frame_top + rows == frame_rows, .top = (uint16_t)frame_top };
         sent = transmit(fd, (struct iovec[]){ { &part, sizeof part },
-                                              { frame + frame_top * WEB_WIDTH, (size_t)rows * WEB_WIDTH * sizeof *frame } }, 2);
+                                              { (void *)(ready + frame_top * WEB_WIDTH), (size_t)rows * WEB_WIDTH * sizeof *frame } }, 2);
         if (sent <= 0) break;
         frame_top += rows;
         if (part.last) frame_rows = frame_top = 0;
@@ -251,7 +253,9 @@ static gboolean send_later(gpointer fd)
 
 static void publish(int fd, int rows)
 {
-    frame_rows = rows;
+    ready = rows == WEB_WIDTH ? turned : frame;
+    frame_rows = rows == WEB_WIDTH ? WEB_HEIGHT : rows;
+    if (ready == turned) web_turn(turned, frame);
     frame_top = 0;
     flush(fd);
 }
@@ -277,16 +281,12 @@ static void say(int fd, char *text)
 
 // WebKit calls every phone "like Android 4.4", and Google turns that one away
 // as too old. Say what this is instead: a phone with Linux and WebKit.
-// WhatsApp only takes browsers it knows, so WebKit tells it "Macintosh". On a
-// phone it adds "Mobile", and then WhatsApp asks to update Safari. Send the same
-// as WebKit on a PC.
 static char *agent_for(const char *webkit, const char *machine)
 {
     const char *engine = strstr(webkit, ") ");
     if (!engine) return NULL;
     g_autoptr(GString) agent = g_string_new(engine + 2);
     g_string_replace(agent, " Mobile ", " ", 0);
-    if (profile->compatible) return g_strdup_printf("Mozilla/5.0 (Macintosh; Intel Mac OS X 10_15) %s", agent->str);
     g_string_replace(agent, " Safari/", " Mobile Safari/", 1);
     return g_strdup_printf("Mozilla/5.0 (Linux; %s) %s", machine, agent->str);
 }
@@ -307,7 +307,7 @@ static const char form[] =
 
 static WebKitWebView *web;
 static char *portal;   // the saved page
-static int height = WEB_HEIGHT;
+static int height = WEB_HEIGHT;        // and 240 of a page that is 320 wide: see web_width
 static bool committed, painted, hidden;
 static int shown_rows;      // of the last picture that the shell got, 0 to send any
 static gint64 touched;      // when the owner did something last
@@ -315,7 +315,6 @@ static void hurry(void);
 static struct web_keypad keypad;
 static guint slow_timer, input_watch, budget_timer, field_timer;
 static int filled = -1;                 // what the shell was told last: a map fills the page
-static int opened = -1;                 // or something is open that Escape closes
 static WebKitBackForwardListItem *first; // where the tool opened this page
 
 // Only the GLib thread that owns the shell socket can signal liveness.
@@ -764,14 +763,25 @@ static void cleared(GObject *manager, GAsyncResult *result, gpointer data)
     webkit_website_data_manager_clear_finish(WEBKIT_WEBSITE_DATA_MANAGER(manager), result, NULL);
 }
 
+static void film_full(GObject *view, GAsyncResult *result, gpointer data)
+{
+    (void)data;
+    g_autoptr(JSCValue) value = webkit_web_view_call_async_javascript_function_finish(WEBKIT_WEB_VIEW(view), result, NULL);
+    // If the page doesn't let it, the page itself gets the whole screen.
+    if (!value || !jsc_value_is_boolean(value) || !jsc_value_to_boolean(value)) tell(g_strdup("f1"));
+}
+
 static bool perform(const char *word)
 {
     if (!strcmp(word, "back")) webkit_web_view_go_back(web);
     else if (!strcmp(word, "forward")) webkit_web_view_go_forward(web);
     else if (!strcmp(word, "reload")) webkit_web_view_reload(web);
     else if (!strcmp(word, "stop")) webkit_web_view_stop_loading(web);
-    else if (!strcmp(word, "escape")) type("\x1b");
     else if (!strcmp(word, "window")) wpe_toplevel_unfullscreen(wpe_view_get_toplevel(surface()));
+    else if (!strcmp(word, "film"))
+        webkit_web_view_call_async_javascript_function(web, "return openflipFilm.full()", -1, NULL, WORLD, NULL, NULL, film_full, NULL);
+    else if (!strcmp(word, "subtitles"))
+        webkit_web_view_evaluate_javascript(web, "openflipFilm.subtitles()", -1, WORLD, NULL, NULL, NULL, NULL);
     else if (!strcmp(word, "clear")) {
         committed = painted = false;
         webkit_web_view_load_html(web, "", NULL);
@@ -797,7 +807,7 @@ static bool command(const char *text)
     case 'o':
         g_clear_object(&first);
         painted = false;
-        filled = opened = -1;
+        filled = -1;
         if (profile == &saved) {
             webkit_web_view_load_html(web, portal, NULL);
             return true;
@@ -806,10 +816,11 @@ static bool command(const char *text)
         webkit_web_view_load_uri(web, value);
         return true;
     case 'v':
-        if (strcmp(value, WEB_PAGE_SIZE) && strcmp(value, WEB_SHORT_SIZE) && strcmp(value, "240x320")) return false;
+        if (strcmp(value, WEB_PAGE_SIZE) && strcmp(value, WEB_SHORT_SIZE) && strcmp(value, WEB_TURNED_SIZE) &&
+            strcmp(value, "240x320")) return false;
         height = atoi(strchr(value, 'x') + 1);
         // False if it has this size already, as for each page after the first.
-        wpe_toplevel_resize(wpe_view_get_toplevel(surface()), WEB_WIDTH, height);
+        wpe_toplevel_resize(wpe_view_get_toplevel(surface()), web_width(height), height);
         return true;
     case 'z':
         if (*end || number < 50 || number > 200) return false;
@@ -896,23 +907,22 @@ static void responsive(GObject *view, GParamSpec *property, gpointer data)
     tell_hung(!webkit_web_view_get_is_web_process_responsive(WEBKIT_WEB_VIEW(view)));
 }
 
-// A tool with a bar says what its keys do, and one with chats where Back goes.
-// Both depend on what the page shows. Results come a while after the address changes, so look a few times.
+// A tool with a bar says what its keys do, which depends on what the page shows.
+// Results come a while after the address changes, so look a few times.
 static guint look_timer;
 static int looks;
 static void looked(GObject *view, GAsyncResult *result, gpointer data)
 {
     (void)data;
     g_autoptr(JSCValue) value = webkit_web_view_evaluate_javascript_finish(WEBKIT_WEB_VIEW(view), result, NULL);
-    int *told = profile->bar ? &filled : &opened;
-    if (!value || !jsc_value_is_boolean(value) || *told == jsc_value_to_boolean(value)) return;
-    tell(g_strdup_printf("%c%d", profile->bar ? 'b' : 'c', *told = jsc_value_to_boolean(value)));
+    if (!value || !jsc_value_is_boolean(value) || filled == jsc_value_to_boolean(value)) return;
+    tell(g_strdup_printf("b%d", filled = jsc_value_to_boolean(value)));
 }
 
 static gboolean look(gpointer unused)
 {
     (void)unused;
-    if (!hidden) webkit_web_view_evaluate_javascript(web, profile->bar ? "openflip.filled()" : "openflip.opened?.()", -1, WORLD, NULL, NULL, looked, NULL);
+    if (!hidden) webkit_web_view_evaluate_javascript(web, "openflip.filled()", -1, WORLD, NULL, NULL, looked, NULL);
     if (--looks > 0) return G_SOURCE_CONTINUE;
     look_timer = 0;
     return G_SOURCE_REMOVE;
@@ -920,14 +930,14 @@ static gboolean look(gpointer unused)
 
 static void look_soon(int times)
 {
-    if (!profile->bar && !profile->escape) return;
+    if (!profile->bar) return;
     looks = MAX(looks, times);
     if (!look_timer) look_timer = g_timeout_add(600, look, NULL);
 }
 
 static void stepped(GObject *view, GAsyncResult *result, gpointer data)
 {
-    look_soon(profile->escape ? 10 : 2);        // a chat takes its time to open
+    look_soon(2);
     g_clear_handle_id(&hung_timer, g_source_remove);
     tell_hung(false);
     enum handset_key key = GPOINTER_TO_INT(data);
@@ -1021,22 +1031,15 @@ static void add_focus(WebKitWebView *view)
     webkit_user_script_unref(script);
 }
 
-// Two sites need a word before they start. YouTube's also goes to Browser, and to
-// its films in frames of other sites.
-static void add_site_scripts(WebKitWebView *view)
+// YouTube needs a word before it starts. That also goes to Browser, and to its
+// films in frames of other sites.
+static void add_youtube_script(WebKitWebView *view)
 {
-    static const char *const youtube[] = { "https://*.youtube.com/*", "https://*.youtube-nocookie.com/*", NULL };
-    static const char *const whatsapp[] = { "https://web.whatsapp.com/*", NULL };
-    WebKitUserScript *script[] = {
-        webkit_user_script_new(web_youtube_script, WEBKIT_USER_CONTENT_INJECT_ALL_FRAMES,
-                               WEBKIT_USER_SCRIPT_INJECT_AT_DOCUMENT_START, youtube, NULL),
-        webkit_user_script_new_for_world(web_whatsapp_script, WEBKIT_USER_CONTENT_INJECT_TOP_FRAME,
-                                         WEBKIT_USER_SCRIPT_INJECT_AT_DOCUMENT_START, WORLD, whatsapp, NULL)
-    };
-    for (gsize i = 0; i < G_N_ELEMENTS(script); i++) {
-        webkit_user_content_manager_add_script(webkit_web_view_get_user_content_manager(view), script[i]);
-        webkit_user_script_unref(script[i]);
-    }
+    static const char *const sites[] = { "https://*.youtube.com/*", "https://*.youtube-nocookie.com/*", NULL };
+    WebKitUserScript *script = webkit_user_script_new(web_youtube_script, WEBKIT_USER_CONTENT_INJECT_ALL_FRAMES,
+                                                      WEBKIT_USER_SCRIPT_INJECT_AT_DOCUMENT_START, sites, NULL);
+    webkit_user_content_manager_add_script(webkit_web_view_get_user_content_manager(view), script);
+    webkit_user_script_unref(script);
 }
 
 static gboolean input(gint fd, GIOCondition condition, gpointer data)
@@ -1095,7 +1098,7 @@ static void changed(WebKitWebView *view, GParamSpec *property, gpointer data)
 // has drawn something, or has finished with nothing to draw.
 static bool blank_page(int rows)
 {
-    for (int i = 1; i < rows * WEB_WIDTH; ++i)
+    for (int i = 1; i < rows * web_width(rows); ++i)
         if (frame[i] != frame[0]) return false;
     return true;
 }
@@ -1108,6 +1111,7 @@ enum { FRAME_US = 50000 };
 // none of them waiting.
 static struct film *film;
 static struct film_box film_box;
+static bool film_wide;      // it's larger across the screen
 static guint film_watch, film_timer;
 static int film_page;       // rows of the page in shown_frame
 static uint8_t film_shows[WEB_PIXELS];     // and how clear it is in each pixel
@@ -1119,7 +1123,7 @@ static gboolean film_send(gpointer unused)
     film_timer = 0;
     if (hidden || !painted || film_page != height) return G_SOURCE_REMOVE;
     film_sent = g_get_monotonic_time();
-    memcpy(frame, shown_frame, (size_t)height * WEB_WIDTH * sizeof *frame);
+    memcpy(frame, shown_frame, (size_t)(height * web_width(height)) * sizeof *frame);
     film_lay(film, &film_box, frame, film_shows, height);
     publish(STDIN_FILENO, height);
     return G_SOURCE_REMOVE;
@@ -1145,8 +1149,9 @@ static void rendered(WPEView *view, WPEBuffer *buffer, gpointer data)
 {
     (void)view; (void)data;
     int w = wpe_buffer_get_width(buffer), h = wpe_buffer_get_height(buffer);
-    if (w != WEB_WIDTH || h != height || hidden) return;
+    if (w != web_width(height) || h != height || hidden) return;
     static uint8_t clear[WEB_PIXELS];
+    if (h != film_page) frame_rows = 0;         // the last one of another size is no use now
     if (!web_read_frame(buffer, dma, frame, film ? clear : NULL, WEB_PIXELS, h)) {
         if (dma) webkit_web_view_terminate_web_process(web);
         else stop(true);
@@ -1156,7 +1161,7 @@ static void rendered(WPEView *view, WPEBuffer *buffer, gpointer data)
     if (!painted && online() && (!committed || (webkit_web_view_is_loading(web) && blank_page(h)))) return;
     painted = true;
     // Many pages draw the same again and again. The phone has that already.
-    size_t count = (size_t)h * WEB_WIDTH, size = count * sizeof *frame;
+    size_t count = (size_t)(h * w), size = count * sizeof *frame;
     if (film) film_clear(frame, clear, count);
     if (!frame_rows && shown_rows == h && !memcmp(frame, shown_frame, size) && !memcmp(clear, film_shows, count)) return;
     memcpy(shown_frame, frame, size);
@@ -1180,14 +1185,21 @@ static gboolean film_arrived(gint pipe, GIOCondition condition, gpointer unused)
     if (film_box.fit) film_next(film_sent + FRAME_US - now);
     else if (!hidden && now - film_asked > G_USEC_PER_SEC) {
         film_asked = now;
-        webkit_web_view_evaluate_javascript(web, "openflipFilm()", -1, WORLD, NULL, NULL, NULL, NULL);
+        webkit_web_view_evaluate_javascript(web, "openflipFilm.find()", -1, WORLD, NULL, NULL, NULL, NULL);
     }
     return G_SOURCE_CONTINUE;
 }
 
+// What the page's menu can do for the film: see link.h.
+static void film_tell(int words)
+{
+    static int told;
+    if (words != told) tell(g_strdup_printf("v%d", told = words));
+}
+
 static void film_want(void)
 {
-    if (film) atomic_store(&film->wanted, film_box.fit && !hidden ? film_size(&film_box) : 0);
+    if (film) atomic_store(&film->wanted, film_box.fit && !hidden ? film_size(&film_box, height) : 0);
 }
 
 static void film_placed(WebKitUserContentManager *content, JSCValue *value, gpointer unused)
@@ -1195,7 +1207,11 @@ static void film_placed(WebKitUserContentManager *content, JSCValue *value, gpoi
     (void)content; (void)unused;
     g_autofree char *place = jsc_value_to_string(value);
     // An empty one ends the film, and the page is whole again.
+    int words = 0, wide = 0;
     if (!film_box_parse(place, webkit_web_view_get_zoom_level(web), &film_box)) film_box.fit = 0;
+    else if (sscanf(place, "%*s %*s %*s %*s %*s %d %d", &words, &wide) < 1 || words < 1 || words > 3) words = 1;
+    film_wide = wide == 1;
+    film_tell(words);
     film_want();
     // The page mostly draws itself anew when its film moves. Let it go first.
     film_next(FRAME_US);
@@ -1205,6 +1221,8 @@ static void film_end(void)
 {
     if (!film) return;
     film_box.fit = 0;
+    film_wide = false;
+    film_tell(0);
     atomic_store(&film->owner, 0);
     atomic_store(&film->count, 0);
     film_want();
@@ -1236,7 +1254,15 @@ static void film_follow(WebKitWebView *view)
     WebKitUserContentManager *content = webkit_web_view_get_user_content_manager(view);
     // WebKit on other machines only leaves the film out. It leaves a background out
     // with it, but not a shadow. See film_clear.
-    WebKitUserStyleSheet *sheet = webkit_user_style_sheet_new("video{box-shadow:inset 0 0 0 9999px #000!important}",
+    WebKitUserStyleSheet *sheet = webkit_user_style_sheet_new("video{box-shadow:inset 0 0 0 9999px #000!important}"
+        // And a film that film.js made full screen is as large as that, whatever the site's own size for it is.
+        "[openflip-full],[openflip-full] [data-keypad]{outline:0!important}"
+        "video[openflip-full]{position:fixed!important;inset:0!important;width:100%!important;height:100%!important;min-width:0!important;"
+        "min-height:0!important;max-width:none!important;max-height:none!important;margin:0!important;border:0!important;"
+        "padding:0!important;background:#000!important;transform:none!important;object-fit:contain!important}"
+        // WebKit's own size for subtitles would be 5 dots on the page.
+        "video::cue{font-size:calc(13*var(--openflip-dot,1px))!important}"
+        "video[openflip-full]::cue{font-size:calc(17*var(--openflip-dot,1px))!important}",
         WEBKIT_USER_CONTENT_INJECT_ALL_FRAMES, WEBKIT_USER_STYLE_LEVEL_USER, NULL, NULL);
     WebKitUserScript *script = webkit_user_script_new_for_world(web_film_script, WEBKIT_USER_CONTENT_INJECT_ALL_FRAMES,
         WEBKIT_USER_SCRIPT_INJECT_AT_DOCUMENT_START, WORLD, NULL, NULL);
@@ -1431,7 +1457,7 @@ static void terminated(WebKitWebView *view, WebKitWebProcessTerminationReason re
 static gboolean full_screen(WebKitWebView *view, gpointer entering)
 {
     (void)view;
-    tell(g_strdup(GPOINTER_TO_INT(entering) ? "f1" : "f0"));
+    tell(g_strdup(!GPOINTER_TO_INT(entering) ? "f0" : film_wide ? "f2" : "f1"));
     return FALSE;
 }
 
@@ -1582,10 +1608,10 @@ static WebKitWebContext *new_context(void)
 {
     g_autoptr(WebKitMemoryPressureSettings) memory = webkit_memory_pressure_settings_new();
     // Tidying up costs time, and the page then decodes its pictures again, so it
-    // starts late. WebKit shall never end a page for its size: WhatsApp needs more
-    // than most, and the service has the last word. For 0 an engine without our change
-    // takes 90 % of the phone's memory, so name a size that no page here can have.
-    // Strict goes first, or WebKit refuses the other one.
+    // starts late. WebKit shall never end a page for its size, since the service
+    // has the last word. For 0 an engine without our change takes 90 % of the phone's
+    // memory, so name a size that no page here can have. Strict goes first, or WebKit
+    // refuses the other one.
     webkit_memory_pressure_settings_set_memory_limit(memory, 280);
     webkit_memory_pressure_settings_set_strict_threshold(memory, 0.75);
     webkit_memory_pressure_settings_set_conservative_threshold(memory, 0.5);
@@ -1680,7 +1706,6 @@ static void identify(WebKitSettings *settings)
     if (!agent) return;
     webkit_settings_set_user_agent(settings, agent);
     // WebKit's own list of sites would go before this.
-    if (profile->compatible) webkit_settings_set_enable_site_specific_quirks(settings, FALSE);
 }
 
 int main(int argc, char **argv)
@@ -1730,6 +1755,9 @@ int main(int argc, char **argv)
     // One picture for each press instead of five on the way there.
     webkit_settings_set_enable_smooth_scrolling(settings, FALSE);
     if (!web_acceleration(settings, dma)) return 1;
+    // No tool needs 3D drawings. Uber has its map in one, two fingers high, and that
+    // took as much memory as all the rest of the page.
+    webkit_settings_set_enable_webgl(settings, profile == &browser);
     // Visited pages are fetched again instead of being kept in memory.
     webkit_settings_set_enable_page_cache(settings, FALSE);
     choose_features(settings);
@@ -1742,7 +1770,7 @@ int main(int argc, char **argv)
         "web-context", context, "network-session", session, "settings", settings, NULL);
     web = view;
     add_focus(view);
-    add_site_scripts(view);
+    add_youtube_script(view);
     clean_youtube();
     if (film) film_follow(view);
     if (profile->style && online()) {

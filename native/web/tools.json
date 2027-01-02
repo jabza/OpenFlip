@@ -1,31 +1,5 @@
 [
   {
-    "id": "whatsapp",
-    "name": "WhatsApp",
-    "symbol": "whatsapp",
-    "url": "https://web.whatsapp.com/",
-    "origins": ["https://web.whatsapp.com"],
-    "zoom": 75,
-    "media": true,
-    "direct": true,
-    "compatible": true,
-    "escape": true,
-    "slow": true,
-    "actions": [
-      { "shape": "row", "icon": "messages", "label": "Chats", "url": "https://web.whatsapp.com/" },
-      {
-        "shape": "row", "icon": "edit", "label": "New chat",
-        "url": "https://web.whatsapp.com/send", "parameter": "phone", "phone": true,
-        "prompt": "With the country code, such as 44 7700 900123."
-      },
-      {
-        "shape": "row", "icon": "link", "label": "Link this phone",
-        "url": "https://web.whatsapp.com/",
-        "prompt": "On your other phone open WhatsApp, Linked devices, Link a device. Then scan the code that appears here."
-      }
-    ]
-  },
-  {
     "id": "wikipedia",
     "name": "Wikipedia",
     "symbol": "wikipedia",
@@ -61,28 +35,6 @@
       { "shape": "tile", "icon": "food", "label": "Food", "url": "https://www.ubereats.com/" },
       { "shape": "row", "icon": "recents", "label": "Your trips", "url": "https://m.uber.com/go/trips" },
       { "shape": "row", "icon": "list", "label": "Food orders", "url": "https://www.ubereats.com/orders" }
-    ]
-  },
-  {
-    "id": "youtube",
-    "name": "YouTube",
-    "symbol": "youtube",
-    "url": "https://m.youtube.com/",
-    "origins": [
-      "https://m.youtube.com", "https://www.youtube.com", "https://accounts.google.com",
-      "https://accounts.youtube.com", "https://consent.youtube.com"
-    ],
-    "zoom": 75,
-    "media": true,
-    "actions": [
-      {
-        "shape": "field", "icon": "search", "label": "Search videos",
-        "url": "https://m.youtube.com/results", "parameter": "search_query"
-      },
-      { "shape": "tile", "icon": "home", "label": "Home", "url": "https://m.youtube.com/" },
-      { "shape": "tile", "icon": "person", "label": "Following", "url": "https://m.youtube.com/feed/subscriptions" },
-      { "shape": "row", "icon": "recents", "label": "History", "url": "https://m.youtube.com/feed/history" },
-      { "shape": "row", "icon": "list", "label": "Library", "url": "https://m.youtube.com/feed/library" }
     ]
   },
   {
@@ -124,25 +76,6 @@
         "here": "https://www.openstreetmap.org/directions?engine=fossgis_osrm_car&from={lat},{lon}&to={text}",
         "prompt": "Where to? A town, street or postcode."
       }
-    ]
-  },
-  {
-    "id": "trainline",
-    "name": "Trainline",
-    "symbol": "train",
-    "url": "https://www.thetrainline.com/",
-    "origins": [
-      "https://www.thetrainline.com", "https://support.thetrainline.com", "https://accounts.google.com",
-      "https://appleid.apple.com", "https://m.facebook.com", "https://www.facebook.com", "https://www.paypal.com"
-    ],
-    "zoom": 75,
-    "actions": [
-      { "shape": "tile", "icon": "search", "label": "Book", "url": "https://www.thetrainline.com/" },
-      {
-        "shape": "tile", "icon": "ticket", "label": "My tickets",
-        "url": "https://www.thetrainline.com/my-account/bookings"
-      },
-      { "shape": "row", "icon": "clock", "label": "Train times", "url": "https://www.thetrainline.com/train-times" }
     ]
   }
 ]

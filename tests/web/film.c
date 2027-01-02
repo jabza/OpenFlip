@@ -67,8 +67,10 @@ int main(int argc, char **argv)
     struct film_box box;
     assert(film_box_parse("0 10.4 240 135 contain", 1, &box) && box.y == 10 && box.height == 135 && box.fit == FILM_CONTAIN);
     assert(film_box_parse("10 20 100 50 cover", 1.5, &box) && box.x == 15 && box.width == 150 && box.fit == FILM_COVER);
-    assert(film_size(&box) == film_wanted(FILM_COVER, 150, 75));
-    assert(film_box_parse("-100 0 480 640 fill", 1, &box) && film_size(&box) == film_wanted(FILM_FILL, 240, 320));
+    assert(film_size(&box, 292) == film_wanted(FILM_COVER, 150, 75));
+    assert(film_box_parse("-100 0 480 640 fill", 1, &box) && film_size(&box, 292) == film_wanted(FILM_FILL, 240, 320));
+    assert(film_box_parse("0 30 320 180 contain", 1, &box) && film_size(&box, 240) == film_wanted(FILM_CONTAIN, 320, 180));
+    assert(film_size(&box, 320) == film_wanted(FILM_CONTAIN, 240, 135));
     for (const char **bad = (const char *[]){ "", "1 2 3", "0 0 0 10 fill", "0 0 -5 10 fill", "nan 0 10 10 fill", "0 inf 10 10 fill",
                                               "0 0 1e9 10 fill", NULL }; *bad; bad++)
         assert(!film_box_parse(*bad, 1, &box));
@@ -103,6 +105,13 @@ int main(int argc, char **argv)
         shade(film, 240);
         shade(film, 200);
     }
+    // Across the screen, on a page of 240 rows of 320.
+    picture(film, 320, 180);
+    memset(guarded, 0, sizeof guarded);
+    memset(clear, 255, sizeof clear);
+    assert(film_lay(film, &(struct film_box){ 0, 30, 320, 180, FILM_CONTAIN }, screen, clear, 240));
+    const uint16_t *wide = film->picture[film->count % FILM_PICTURES].pixels;
+    assert(!screen[30 * 320 - 1] && !memcmp(screen + 30 * 320, wide, 320 * 180 * 2) && !screen[210 * 320]);
     // Black counts as clear until something really was.
     const uint16_t page[] = { 0, 0x1234, 0 };
     uint8_t some[] = { 0, 0, 0 };
@@ -115,10 +124,10 @@ int main(int argc, char **argv)
     film_clear(page, some, 3);
     assert(!some[0] && !some[1] && !some[2]);
     // Sizes that only a page that has broken out would write.
-    for (const uint32_t *bad = (const uint32_t[]){ 0, 241, 65536, 0xffffffff, 1 }; *bad != 1; bad++) {
+    for (const uint32_t *bad = (const uint32_t[]){ 0, 321, 65536, 0xffffffff, 1 }; *bad != 1; bad++) {
         picture(film, *bad, 10);
         assert(!lay(film, (struct film_box){ 0, 0, 240, 135, FILM_CONTAIN }, false));
-        picture(film, 10, *bad == 241 ? 321 : *bad);
+        picture(film, 10, *bad == 321 ? WEB_PIXELS / 10 + 1 : *bad);
         assert(!lay(film, (struct film_box){ 0, 0, 240, 135, FILM_CONTAIN }, false));
     }
     puts("OPENFLIP_FILM_OK");

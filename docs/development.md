@@ -59,7 +59,7 @@ Q and E are the softkeys, 0 to 9, * and # the keypad. In a text field, press a d
 
 `node tests/simulator.cjs` checks a page that `--page out/simulator.html` wrote. It needs Playwright, as does `make test`, which checks the [web tools](web-tool-host.md#tests). [Real sites](../webkit/README.md#run-the-host-on-a-pc) open on a PC with WPE WebKit.
 
-To see the same screens as a native program with memory checks, run `make pc`. `make shots KEYS='ok ok +1500 =stopwatch'` saves pictures.
+To see the same screens as a native program with memory checks, run `make pc`. `make shots KEYS='ok =tools'` saves pictures.
 
 ## Build the ARM guest
 
@@ -99,11 +99,11 @@ CMake and the libsystemd headers, and no ARM toolchain.
 `make shots` presses keys on a virtual clock and saves the real screens.
 
 ```sh
-make shots KEYS='ok =tools tool=stopwatch ok +1500 =stopwatch theme=1 =one-bit'
+make shots KEYS='ok =tools tool=timer ok +1500 =timer theme=1 =one-bit'
 ```
 
 A word presses a key, `+1500` waits that many milliseconds and `=name` writes
-`out/shots/name.png`. `tool=notes` opens a Tool and `theme=1` changes a setting.
+`out/shots/name.png`. `tool=calendar` opens a Tool and `theme=1` changes a setting.
 `ring=07700900142` and `text=07700900142` are a call and a text from that number,
 `end=1` has the other side end the call as busy, `route=2` switches the call's sound,
 `radio=0` turns the mobile network off, `signal=20` sets its strength in percent

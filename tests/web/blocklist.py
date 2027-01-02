@@ -124,7 +124,6 @@ REAL = [
     (1, "www.bbc.co.uk", OTHER, "https://securepubads.g.doubleclick.net/tag/js/gpt.js"),
     (1, "www.thetrainline.com", OTHER, "https://www.google-analytics.com/analytics.js"),
     (1, "www.independent.co.uk", OTHER, "https://ib.adnxs.com/ut/v3/prebid"),
-    (0, "web.whatsapp.com", OTHER, "https://static.whatsapp.net/rsrc.php/v4/a.js"),
     (0, "www.openstreetmap.org", IMAGE, "https://tile.openstreetmap.org/16/32744/21793.png"),
     (0, "m.uber.com", OTHER, "https://m.uber.com/go/graphql"),
     (0, "m.youtube.com", OTHER, "https://rr1---sn-aigl6nek.googlevideo.com/videoplayback?expire=1"),

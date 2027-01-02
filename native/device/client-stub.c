@@ -11,7 +11,8 @@ static bool same(const struct device_state *a, const struct device_state *b)
                    offsetof(struct device_state, battery)) &&
            !memcmp(&a->wifi_signal, &b->wifi_signal, offsetof(struct device_state, battery_empty) +
                    sizeof a->battery_empty - offsetof(struct device_state, wifi_signal)) &&
-           a->vpn == b->vpn && a->location == b->location && !strcmp(a->vpn_name, b->vpn_name);
+           a->vpn == b->vpn && a->location == b->location && a->charge_stop == b->charge_stop &&
+           !strcmp(a->vpn_name, b->vpn_name);
 }
 
 struct device_client *device_open(void) { return NULL; }

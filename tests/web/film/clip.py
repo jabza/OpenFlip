@@ -1,9 +1,9 @@
-# A film whose pictures carry their number as 10 bars. 426x240.
+# A film whose pictures carry their number as 10 bars. 426x240, H.264 with B-frames.
 import subprocess, sys
 import numpy as np
 W, H, N, FPS = 426, 240, 300, 30
 p = subprocess.Popen(["ffmpeg", "-y", "-loglevel", "error", "-f", "rawvideo", "-pix_fmt", "rgb24", "-s", f"{W}x{H}", "-r", str(FPS), "-i", "-",
-    "-f", "lavfi", "-i", f"sine=440:duration={N/FPS}", "-c:v", "libx264", "-profile:v", "baseline", "-pix_fmt", "yuv420p", "-g", "60",
+    "-f", "lavfi", "-i", f"sine=440:duration={N/FPS}", "-c:v", "libx264", "-profile:v", "main", "-bf", "2", "-pix_fmt", "yuv420p", "-g", "60",
     "-b:v", "300k", "-c:a", "aac", "-shortest", "-movflags", "+faststart", sys.argv[1]], stdin=subprocess.PIPE)
 yy, xx = np.mgrid[0:H, 0:W]
 for n in range(N):

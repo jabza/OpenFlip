@@ -16,8 +16,8 @@ Needs the shell, and `openflip-device` with the sound card for steps 1 and 2.
 | --- | --- | --- |
 | 1 | **Timer**: set one minute, start, close the phone | It rings through the loudspeaker and vibrates, the cover says so, and a key stops both at once |
 | 2 | **Alarms**: two minutes ahead, then leave the phone dark | It wakes and rings within a second of the minute |
-| 3 | **Notes**: write two lines, press End, open it again | The text is there. After a restart too, if `/var` is on the phone's storage |
-| 4 | **Calculator**, **Calendar**, **Stopwatch**: a few keys each | No key is missed and nothing flickers |
+| 3 | **Messages**: write half a message, press End, open it again | The text is there. After a restart too, if `/var` is on the phone's storage |
+| 4 | **Calculator**, **Calendar**, **Timer**: a few keys each | No key is missed and nothing flickers |
 
 ## With a SIM card
 

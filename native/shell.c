@@ -305,14 +305,11 @@ static bool web_update(const struct phone *s, const char *path, bool dark, int64
     return false;
 }
 
-// A page that loads or plays keeps the screen on. WhatsApp takes longer to start
-// than the screen stays on, and then shows a code for another phone to scan, so it
-// gets a few minutes after the last key. A page never turns the screen on: the one
+// A page that loads or plays keeps the screen on. It never turns it on: the one
 // that was dropped in the dark loads again when the owner comes back.
-enum { WEB_SLOW_MS = 180000 };
-static bool page_keeps_lit(const struct phone *s, bool asleep, int64_t idle)
+static bool page_keeps_lit(const struct phone *s, bool asleep)
 {
-    return !asleep && web_intent(s).shown && (web_app_awake() || (web_app_slow() && idle < WEB_SLOW_MS));
+    return !asleep && web_intent(s).shown && web_app_awake();
 }
 
 static int64_t web_wake(int64_t wake)
@@ -378,11 +375,18 @@ static void ask_update(enum update_request request) { update_client_send(updates
 #endif
 
 // The cover needs the inner panel to run, black. Without a cover that is off again.
+// Both have the same light. With the driver it waits for the cover's picture, if
+// the driver knows before the inner panel wakes up.
 static int wake_cover(unsigned *state)
 {
+#ifdef OPENFLIP_COVER_DRIVER
+    *state = cover_open();
+    return *state ? handset_off() : handset_draw(NULL);
+#else
     if (handset_draw(NULL)) return -1;
     *state = cover_open();
     return *state ? handset_off() : 0;
+#endif
 }
 
 // A lasting session is the installed phone: no time limit, no test marks on the
@@ -525,6 +529,10 @@ static int session(bool trial, bool quick, bool lasting, const char *socket_path
         }
         if (cover_until && now >= cover_until) {
             cover_state = cover_draw(NULL) ? 3 : 2;
+#ifdef OPENFLIP_COVER_DRIVER
+            // Before the driver gives the light back to the inner panel.
+            if (handset_off()) { result = 1; break; }
+#endif
             cover_close();
             cover_ready = false;
             cover_until = 0;
@@ -532,7 +540,7 @@ static int session(bool trial, bool quick, bool lasting, const char *socket_path
         }
         // The inner screen goes dark when nobody presses a key. A viewfinder and
         // a page that plays keep it on.
-        bool busy = s.closed || os_urgent(&s) || page_keeps_lit(&s, asleep, now - last_press) || s.page == CAMERA || s.page == SPLASH || scanner_open(&s);
+        bool busy = s.closed || os_urgent(&s) || page_keeps_lit(&s, asleep) || s.page == CAMERA || s.page == SPLASH || scanner_open(&s);
 #ifdef OPENFLIP_WIFI
         busy |= wifi_code_open(&s);
 #endif
@@ -1077,6 +1085,17 @@ static void check_web(void)
           web_paint(1, WEB_PAGE_H, now) == WEB_SCREEN);
     while (*web_got()) {}
     CHECK(KEY(HS_RIGHT_SOFT) && KEY(HS_UP) && KEY(HS_UP) && KEY(HS_UP) && KEY(HS_UP) && KEY(HS_OK) && !strcmp(web_got(), "j0"));
+    // A film on the page adds its rows at the top. One that starts or ends while the
+    // menu is open doesn't move what is chosen.
+    CHECK(web_say("v2", now) == WEB_SAME && KEY(HS_RIGHT_SOFT) && KEY(HS_OK) && !strcmp(web_got(), "dfilm"));
+    CHECK(web_say("f1", now) == WEB_SCREEN && !strcmp(web_got(), "v240x320") && web_paint(1, WEB_HEIGHT, now) == WEB_PAGE);
+    CHECK(KEY(HS_RIGHT_SOFT) && KEY(HS_OK) && !strcmp(web_got(), "dsubtitles") && web_say("v3", now) == WEB_SAME);
+    CHECK(KEY(HS_BACK) && !strcmp(web_got(), "dwindow") && !strcmp(web_got(), "v240x292"));
+    CHECK(web_say("f0", now) == WEB_SCREEN && web_say("f2", now) == WEB_SCREEN && !strcmp(web_got(), "v" WEB_TURNED_SIZE));
+    CHECK(KEY(HS_BACK) && !strcmp(web_got(), "dwindow") && !strcmp(web_got(), "v240x292"));
+    CHECK(web_say("v0", now) == WEB_SAME && web_paint(2, WEB_PAGE_H, now) == WEB_PAGE);
+    CHECK(KEY(HS_RIGHT_SOFT) && KEY(HS_UP) && KEY(HS_UP) && KEY(HS_UP) && KEY(HS_UP));
+    CHECK(web_say("v1", now) == WEB_SCREEN && KEY(HS_OK) && !strcmp(web_got(), "j1") && !*web_got());
     web_stop();
     close(web_peer);
     for (int menu = 0; menu < 2; ++menu) {
@@ -1092,10 +1111,10 @@ static void check_web(void)
     web_stop();
 
     // A call, the lid and the lock only hide a page, for a while.
-    s = (struct phone){ .page = TOOLS, .selection = tool_find("whatsapp") };
-    CHECK(KEY(HS_OK) && !TICK(1) && web.fd >= 0);    // straight to the chats
+    s = (struct phone){ .page = TOOLS, .selection = tool_find("maps") };
+    CHECK(KEY(HS_OK) && !TICK(1) && web.fd >= 0);    // straight to the map
     ACCEPT();
-    CHECK(web_say("r", now) == WEB_SAME && web_paint(1, WEB_PAGE_H, now) == WEB_SCREEN);
+    CHECK(web_say("r", now) == WEB_SAME && web_paint(1, WEB_SHORT_H, now) == WEB_SCREEN);
     while (*web_got()) {}
     os_ring(&s);
     CHECK(!TICK(1) && web.hidden && (uint8_t)*web_got() == WEB_HIDE);
@@ -1105,18 +1124,16 @@ static void check_web(void)
     CHECK(TICK(1) && web.fd < 0 && !TICK(1000) && web.fd < 0);
     close(web_peer);
     // It waits for the owner, and doesn't light the screen to load again.
-    CHECK(web_app_awake() && !page_keeps_lit(&s, true, 0));
+    CHECK(web_app_awake() && !page_keeps_lit(&s, true));
     // Opening the lid loads the same page again.
     CHECK(KEY(HS_OPENED) && !TICK(1) && web.fd >= 0);
     ACCEPT();
-    CHECK(!strcmp(web_got(), "whatsapp") && web_say("r", now) == WEB_SAME && *web_got() == 'v' && *web_got() == 'z');
-    CHECK(page_keeps_lit(&s, false, WEB_SLOW_MS));
-    CHECK(!strcmp(web_got(), "ohttps://web.whatsapp.com/") && web_paint(1, WEB_PAGE_H, now) == WEB_SCREEN);
-    CHECK(page_keeps_lit(&s, false, WEB_SLOW_MS - 1) && !page_keeps_lit(&s, false, WEB_SLOW_MS));
-    // Back closes a chat. With none open it leaves, and the page comes back at once.
+    CHECK(!strcmp(web_got(), "maps") && web_say("r", now) == WEB_SAME && *web_got() == 'v' && *web_got() == 'z');
+    CHECK(page_keeps_lit(&s, false) && !strncmp(web_got(), "ohttps://www.openstreetmap.org/", 31));
+    CHECK(web_say("p100", now) == WEB_SCREEN && web_paint(1, WEB_SHORT_H, now) == WEB_SCREEN && !page_keeps_lit(&s, false));
+    // Back leaves, and the page comes back at once.
     while (*web_got()) {}
-    CHECK(web_say("c1", now) == WEB_SAME && KEY(HS_BACK) && !strcmp(web_got(), "descape") && s.page == APP);
-    CHECK(web_say("c0", now) == WEB_SAME && KEY(HS_BACK) && s.page == TOOLS && !TICK(1) && web.hidden);
+    CHECK(KEY(HS_BACK) && s.page == TOOLS && !TICK(1) && web.hidden);
     while (*web_got()) {}
     CHECK(KEY(HS_OK) && !TICK(1) && !web.hidden && (uint8_t)*web_got() == WEB_SHOW);
     // End goes Home. The page is there for a moment, in case it was a mistake.
@@ -1172,7 +1189,7 @@ static void pass(struct phone *s, int64_t now)
     os_tick(s, now);
 }
 // Press keys on a virtual clock and save the real screens, for example
-//   --keys ok ok +1500 =stopwatch. +n waits n ms and =name writes a frame.
+//   --keys ok ok +1500 =phone. +n waits n ms and =name writes a frame.
 //   theme=2 changes a setting, sim=1 locks the SIM, and ring=07700900142 and
 //   text=07700900142 are an incoming call and a text. end=1 ends a call at the
 //   other side as busy, route=2 plugs in a headset, radio=0 turns the radio off
