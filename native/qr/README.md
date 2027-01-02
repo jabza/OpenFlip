@@ -55,6 +55,7 @@ export WORK=/mnt/wsl/openflip-build/work
 bash scripts/qr-build.sh "$WORK" --fetch
 python3 -B tests/qr-decoder-wifi.py
 python3 -B tests/qr-decoder.py
+python3 -B tests/camera-pages.py   # the pages in the shell, after "make pc"
 ```
 
 The source archive stays in the real SDK work directory. The offline command
