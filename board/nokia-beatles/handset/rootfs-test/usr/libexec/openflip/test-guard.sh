@@ -13,6 +13,7 @@ limit=${limit:-600}
 console=${OPENFLIP_CONSOLE:-/dev/ttyGS0}
 uptime=${OPENFLIP_UPTIME:-/proc/uptime}
 long=${OPENFLIP_LONG:-/run/openflip-long-test}
+charger=${OPENFLIP_CHARGER:-/sys/class/power_supply/pm8916-lbc-chgr/charge_behaviour}
 
 now() { read -r up _ < "$uptime"; echo "${up%.*}"; }
 # Writing to the cable can wait forever for a computer that doesn't read.
@@ -24,6 +25,8 @@ say() {
 }
 stop() {
     say "$*"
+    # battery-test.sh switches the charger off, and the loader wouldn't switch it on.
+    [ ! -e "$charger" ] || echo auto > "$charger"
     systemctl --no-block reboot
     sleep 15
     reboot -f

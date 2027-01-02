@@ -411,7 +411,7 @@ static void remove_files(void)
  * others by. */
 static void guard(void)
 {
-    bool some = vpn.have[0] && vpn.now.count && !vpn.now.full[0] && !vpn.now.full[1];
+    bool some = vpn.want[0] && !strcmp(vpn.have, vpn.want) && vpn.now.count && !vpn.now.full[0] && !vpn.now.full[1];
     int closed = vpn.want[0] && !some;
     const char *through = closed && vpn.network && if_nametoindex(LINK) ? vpn.network : "";
     if (vpn.guarded == closed && !strcmp(vpn.through, through)) return;
@@ -430,6 +430,7 @@ static void apply(struct device *d)
         vpn.have[0] = 0;
         vpn.again = false;
         vpn.network = NULL;
+        guard();
         drop_questions();
         timer_stop(vpn.timer);
         remove_files();

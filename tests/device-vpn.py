@@ -332,6 +332,30 @@ class Vpn(from_radio):
         self.switch("Office", False)
         self.assertIsInstance(self.switch("Two", True), dbus.DBusException)
 
+    def test_spoiled_tunnel_after_an_office_s(self):
+        """What the tunnel before let by must not go for the next one."""
+        self.start()
+        self.add("Office", CONFIG.replace("0.0.0.0/0, ::/0", "10.8.0.0/16"))
+        self.add("All")
+        self.switch("Office", True)
+        until(lambda: self.files() and not self.kernel.rules, "the way past it")
+        (self.dir / "vpn/All.conf").write_text("[Interface]\nnonsense\n")
+        self.switch("All", True)
+        self.reaches("vpn", FAILED)
+        self.assertTrue(self.closed(), self.kernel.rules)
+
+    def test_restart_with_a_spoiled_tunnel(self):
+        """A file read halfway is not a tunnel for some addresses."""
+        self.start()
+        self.add("All")
+        self.switch("All", True)
+        until(lambda: self.files() and self.closed(), "closed")
+        (self.dir / "vpn/All.conf").write_text(CONFIG.replace("AllowedIPs", "Allowed"))
+        self.end()
+        self.start()
+        self.reaches("vpn", FAILED)
+        self.assertTrue(self.closed(), self.kernel.rules)
+
     def test_hostile_configurations_go_nowhere(self):
         self.start()
         swap = CONFIG.replace

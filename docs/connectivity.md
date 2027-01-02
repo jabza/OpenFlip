@@ -100,6 +100,7 @@ On the phone it's Settings, Network, VPN ([vpn.c](../native/vpn.c)). **Add from 
 * after the tunnel was switched off or forgotten,
 * to devices in the same network, such as the router,
 * what a tunnel for some addresses only (an office's) doesn't ask for,
+* what such a tunnel does ask for, while it isn't there yet or its interface is missing. Only a tunnel for everything is held closed,
 * for devices on the **hotspot**. They use the mobile network as before, not the tunnel.
 
 Until commit `5e363ea` none of this worked on the phone: systemd-networkd couldn't read the folder that the service made for it, so there was no tunnel, and traffic went around it. `python3 tests/device-radio-guest.py --kernel DIR --vpn` shows all of the above with a real tunnel in the emulator, in three minutes.
