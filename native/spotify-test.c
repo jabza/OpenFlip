@@ -1,0 +1,193 @@
+// The Spotify tool over the made-up account of spotify/fake.c: lists, a search, what
+// plays, the setup, and how calls, messages and the closed lid get along with music.
+#include "test.h"
+#include "app.h"
+#include "media/fake.h"
+#include "phone/fake.h"
+#include "settings.h"
+#include "spotify/fake.h"
+#include "ui.h"
+#include <string.h>
+
+static int64_t later(struct phone *s, int64_t now, int ms)
+{
+    for (int i = 0; i < ms; i += 100) {
+        os_draw(s, now);
+        os_next(s, now);
+        now = wait_ms(s, now, 100);
+    }
+    return now;
+}
+static int64_t go(struct phone *s, const char *keys, int64_t now)
+{
+    for (char one[2] = ""; (*one = *keys++);) {
+        press(s, one, now);
+        now = later(s, now, 600);
+    }
+    return now;
+}
+static int64_t start(struct phone *s, int64_t now)
+{
+    os_leave_apps(s);
+    s->page = HOME;
+    CHECK(os_open(s, tool_find("spotify"), now));
+    return later(s, now, 300);
+}
+static bool plays(const char *name) { return spotify_now()->state == SPOTIFY_PLAYS && !strcmp(spotify_now()->item.name, name); }
+
+static int64_t lists(struct phone *s, int64_t now)
+{
+    struct spotify_item item;
+    fake_spotify_start();
+    now = start(s, now);
+    frame(s, "spotify", now);
+    // Liked songs, from the third on
+    now = go(s, "do", now);
+    frame(s, "spotify-liked", now);
+    CHECK(spotify_count(SPOTIFY_LIKED) == 214 && spotify_row(SPOTIFY_LIKED, 2, &item));
+    now = go(s, "dddo", now);
+    frame(s, "spotify-plays", now);
+    CHECK(plays(item.name) && spotify_position(now) > 0);
+    now = go(s, "r", now);
+    CHECK(spotify_row(SPOTIFY_LIKED, 3, &item) && plays(item.name));
+    int was = setting(SET_media_volume);
+    setting_set(SET_media_volume, 50);
+    press(s, "uu", now);
+    CHECK(setting(SET_media_volume) == 60);
+    setting_set(SET_media_volume, was);
+    now = go(s, "o", now);
+    frame(s, "spotify-paused", now);
+    CHECK(spotify_now()->state == SPOTIFY_PAUSED);
+    now = go(s, "o", now);
+    CHECK(spotify_now()->state == SPOTIFY_PLAYS);
+    // What comes next, and a song goes among it
+    now = go(s, ">o", now);
+    frame(s, "spotify-next", now);
+    now = go(s, "b", now);
+    now = go(s, "d>o", now);
+    CHECK(*fake_spotify_queued());
+    // The strip with what plays is first at home. A playlist of somebody else shows nothing.
+    now = go(s, "b", now);
+    frame(s, "spotify-home-plays", now);
+    now = go(s, "do", now);
+    frame(s, "spotify-playlists", now);
+    now = go(s, "uuo", now);
+    frame(s, "spotify-closed", now);
+    now = go(s, "o", now);
+    CHECK(spotify_now()->state == SPOTIFY_PLAYS);
+    // One's own playlist isn't offered for removal: that would delete it.
+    now = start(s, now);
+    now = go(s, "bo", now);
+    return now;
+}
+
+static int64_t searching(struct phone *s, int64_t now)
+{
+    fake_spotify_start();
+    now = start(s, now);
+    now = go(s, "o22o", now);
+    frame(s, "spotify-found", now);
+    now = go(s, "uo", now);
+    frame(s, "spotify-found-shows", now);
+    now = go(s, "bb", now);
+    frame(s, "spotify-words", now);
+    // No connection, and once more when there is one
+    fake_spotify_trouble(SPOTIFY_OFFLINE);
+    now = start(s, now);
+    now = go(s, "ddddo", now);
+    frame(s, "spotify-offline", now);
+    CHECK(spotify_list_trouble(SPOTIFY_RECENT) || spotify_list_trouble(SPOTIFY_SHOWS) || spotify_list_trouble(SPOTIFY_ALBUMS));
+    fake_spotify_trouble(SPOTIFY_FINE);
+    now = go(s, "o", now);
+    frame(s, "spotify-online", now);
+    return now;
+}
+
+// Music makes room for everything else, and goes on by itself only if it played.
+static int64_t others(struct phone *s, int64_t now)
+{
+    fake_spotify_start();
+    now = start(s, now);
+    now = go(s, "dodo", now);
+    CHECK(spotify_now()->state == SPOTIFY_PLAYS);
+    os_leave_apps(s);
+    s->page = HOME;
+    now = later(s, now, 500);
+    frame(s, "spotify-on-home", now);
+    fake_phone_ring("555 0142");
+    now = wait_ms(s, now, 700);
+    CHECK(s->call && fake_spotify_hushed() && spotify_now()->state == SPOTIFY_PAUSED);
+    press(s, "<", now);
+    end_calls(s, now);
+    now = wait_ms(s, now + 9000, 1000);
+    CHECK(!fake_spotify_hushed() && spotify_now()->state == SPOTIFY_PLAYS);
+    fake_phone_text("555 0142", "Are you there?");
+    now = wait_ms(s, now, 300);
+    CHECK(spotify_now()->state == SPOTIFY_PAUSED);
+    now = wait_ms(s, now, 3000);
+    CHECK(spotify_now()->state == SPOTIFY_PLAYS);
+    // Its message goes, or the next tests find it.
+    now = wait_ms(s, now, 6000);
+
+    // Outside, the volume keys are the music's, and so is a headset's button everywhere.
+    int was = setting(SET_media_volume), rings = setting(SET_ring_volume);
+    setting_set(SET_media_volume, 50);
+    os_key(s, HS_CLOSED, now);
+    now = wait_ms(s, now, 300);
+    CHECK(os_key(s, HS_VOLUME_UP, now) && os_key(s, HS_VOLUME_UP, now + 50));
+    CHECK(setting(SET_media_volume) == 60 && setting(SET_ring_volume) == rings);
+    CHECK(os_key(s, HS_MEDIA, now) && spotify_now()->state == SPOTIFY_PAUSED);
+    now = wait_ms(s, now, 300);
+    CHECK(!os_key(s, HS_VOLUME_UP, now));
+    CHECK(os_key(s, HS_MEDIA, now) && spotify_now()->state == SPOTIFY_PLAYS);
+    os_key(s, HS_OPENED, now);
+    now = wait_ms(s, now, 300);
+    setting_set(SET_media_volume, was);
+    return now;
+}
+
+static int64_t setting_up(struct phone *s, int64_t now)
+{
+    fake_spotify_empty();
+    now = start(s, now);
+    frame(s, "spotify-first", now);
+    CHECK(!os_key(s, HS_MEDIA, now));
+    now = go(s, "o", now);
+    frame(s, "spotify-address", now);
+    for (int step = 0; step < SPOTIFY_STEPS; ++step) {
+        char name[32];
+        fake_spotify_setup(step);
+        now = later(s, now, 300);
+        snprintf(name, sizeof name, "spotify-step-%d", step);
+        frame(s, name, now);
+    }
+    fake_spotify_setup(SPOTIFY_STEPS);
+    now = later(s, now, 300);
+    CHECK(spotify_account() == SPOTIFY_READY);
+    frame(s, "spotify-ready", now);
+    now = go(s, ">", now);
+    frame(s, "spotify-account", now);
+    now = go(s, "o", now);
+    frame(s, "spotify-sure", now);
+    now = go(s, "b", now);
+    CHECK(spotify_account() == SPOTIFY_READY);
+    now = go(s, "oo", now);
+    CHECK(spotify_account() == SPOTIFY_NEW);
+    fake_spotify_start();
+    fake_spotify_expire();
+    now = start(s, now);
+    frame(s, "spotify-expired", now);
+    return now;
+}
+
+void spotify_test(void)
+{
+    struct phone s = { .page = HOME };
+    int64_t now = 9000000;
+    now = lists(&s, now);
+    now = searching(&s, now);
+    now = others(&s, now);
+    setting_up(&s, now);
+    fake_spotify_empty();
+    os_leave_apps(&s);
+}

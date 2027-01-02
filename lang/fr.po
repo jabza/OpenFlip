@@ -79,6 +79,10 @@ msgstr "%d sur %d"
 msgid "%d of %d on"
 msgstr "%d sur %d allumées"
 
+#: tools/spotify.c
+msgid "%d songs"
+msgstr "%d titres"
+
 #: sim.c
 msgid "%d tries left, then the SIM is lost."
 msgstr "Encore %d essais, puis la SIM est perdue."
@@ -124,6 +128,10 @@ msgstr "Minuteur de %s"
 msgid "%s wants to know where this phone is."
 msgstr "%s veut savoir où est ce téléphone."
 
+#: tools/spotify.c
+msgid "%s · %d min"
+msgstr "%s · %d min"
+
 #: tools/timer.c
 msgid "+1 min"
 msgstr "+1 min"
@@ -148,6 +156,10 @@ msgstr "1 heure"
 #: settings-ui.c
 msgid "1 minute"
 msgstr "1 min"
+
+#: tools/spotify.c
+msgid "1 song"
+msgstr "1 titre"
 
 #: tools/calendar.c
 msgid "10 min"
@@ -226,7 +238,7 @@ msgstr "Accepter"
 msgid "Accepted"
 msgstr "Accepté"
 
-#: tools/mail.c
+#: tools/mail.c tools/spotify-setup.c tools/spotify.c
 msgid "Account"
 msgstr "Compte"
 
@@ -266,9 +278,21 @@ msgstr "Ajouter quelqu'un"
 msgid "Add to contacts"
 msgstr "Créer un contact"
 
+#: tools/spotify.c
+msgid "Add to library"
+msgstr "Ajouter à la bibliothèque"
+
+#: tools/spotify.c
+msgid "Add to liked songs"
+msgstr "Ajouter aux titres likés"
+
 #: vpn.c
 msgid "Add VPN"
 msgstr "Ajouter un VPN"
+
+#: tools/spotify.c
+msgid "Added"
+msgstr "Ajouté"
 
 #: tools/hue.c
 msgid "Adding"
@@ -314,6 +338,14 @@ msgstr "Son de l'alarme"
 msgid "Alarm volume"
 msgstr "Vol. alarme"
 
+#: tools/spotify.c
+msgid "Album"
+msgstr "Album"
+
+#: tools/spotify.c
+msgid "Albums"
+msgstr "Albums"
+
 #: tools/calendar.c tools/mail-page.c
 msgid "All day"
 msgstr "Journée"
@@ -331,6 +363,11 @@ msgstr "Tous"
 msgctxt "days"
 msgid "All"
 msgstr "Tous"
+
+#: tools/spotify.c
+msgctxt "repeat"
+msgid "All"
+msgstr "Tout"
 
 #: zones.h
 msgid "Amsterdam"
@@ -376,6 +413,10 @@ msgstr "Archive"
 #: web/app.c
 msgid "Arrows"
 msgstr "Flèches"
+
+#: tools/spotify.c
+msgid "Artist"
+msgstr "Artiste"
 
 #: web/tools.json
 msgid "Ask Claude"
@@ -429,7 +470,7 @@ msgstr "Automatique"
 msgid "Azores"
 msgstr "Açores"
 
-#: bluetooth.c guide.c networks.c notices.c os.c settings-ui.c tools/alarms.c tools/calculator.c tools/calendar.c tools/contacts.c tools/dialler.c tools/gallery.c tools/hue.c tools/lookup.c tools/mail-accounts.c tools/mail-write.c tools/mail.c tools/messages.c tools/pdf.c tools/places.c tools/recents.c tools/timer.c vpn.c web/app.c
+#: bluetooth.c guide.c networks.c notices.c os.c settings-ui.c tools/alarms.c tools/calculator.c tools/calendar.c tools/contacts.c tools/dialler.c tools/gallery.c tools/hue.c tools/lookup.c tools/mail-accounts.c tools/mail-write.c tools/mail.c tools/messages.c tools/pdf.c tools/places.c tools/recents.c tools/spotify-setup.c tools/spotify.c tools/timer.c vpn.c web/app.c
 msgid "Back"
 msgstr "Retour"
 
@@ -733,7 +774,7 @@ msgstr "Vérifiez l'adresse et la connexion."
 msgid "Check the clock"
 msgstr "Vérifiez l'heure"
 
-#: tools/lookup.c web/app.c
+#: tools/lookup.c tools/spotify-setup.c web/app.c
 msgid "Check Wi-Fi or mobile data."
 msgstr "Vérifiez le Wi-Fi ou les données mobiles."
 
@@ -749,13 +790,17 @@ msgstr ""
 msgid "Chip"
 msgstr "Puce"
 
-#: guide.c os.c settings-ui.c tools/calendar.c tools/contacts.c tools/gallery.c tools/hue.c tools/lookup.c tools/mail-accounts.c tools/mail-write.c tools/mail.c tools/messages.c tools/places.c tools/recents.c web/app.c
+#: guide.c os.c settings-ui.c tools/calendar.c tools/contacts.c tools/gallery.c tools/hue.c tools/lookup.c tools/mail-accounts.c tools/mail-write.c tools/mail.c tools/messages.c tools/places.c tools/recents.c tools/spotify-setup.c tools/spotify.c web/app.c
 msgid "Choose"
 msgstr "Choisir"
 
 #: web/app.c
 msgid "Choose a place"
 msgstr "Choisir un lieu"
+
+#: tools/spotify-setup.c
+msgid "Choose this phone"
+msgstr "Choisir ce téléphone"
 
 #: settings-ui.c
 msgid "City"
@@ -789,6 +834,10 @@ msgstr "Effacer les données"
 msgid "Clear browsing data?"
 msgstr "Effacer les données ?"
 
+#: tools/spotify-setup.c
+msgid "Client ID"
+msgstr "Client ID"
+
 #: tools/alarms.c
 msgid "Clock"
 msgstr "Horloge"
@@ -805,6 +854,10 @@ msgstr "Heure réglée"
 msgid "Close"
 msgstr "Fermer"
 
+#: tools/spotify-setup.c
+msgid "Code"
+msgstr "Code"
+
 #: calls.c
 msgid "Codes that end in # don't work yet."
 msgstr "Les codes qui finissent par # ne marchent pas encore."
@@ -817,6 +870,10 @@ msgstr ""
 msgid "Colour"
 msgstr "Couleur"
 
+#: tools/spotify.c
+msgid "Comes after this song"
+msgstr "Suivra ce titre"
+
 #: bluetooth.c
 msgid "Connect"
 msgstr "Connecter"
@@ -824,6 +881,10 @@ msgstr "Connecter"
 #: update/label.c
 msgid "Connect to Wi-Fi"
 msgstr "Pas de Wi-Fi"
+
+#: tools/spotify-setup.c
+msgid "Connect to Wi-Fi first"
+msgstr "Connectez d'abord le Wi-Fi"
 
 #: guide.c settings-ui.c
 msgid "Connected"
@@ -969,9 +1030,13 @@ msgstr ""
 msgid "Dhaka"
 msgstr "Dacca"
 
-#: bluetooth.c
+#: bluetooth.c tools/spotify-setup.c
 msgid "Disconnect"
 msgstr "Déconnecter"
+
+#: tools/spotify-setup.c
+msgid "Disconnect Spotify?"
+msgstr "Déconnecter Spotify ?"
 
 #: settings-ui.c
 msgid "Display"
@@ -1073,6 +1138,10 @@ msgstr "Saisissez le PIN"
 msgid "Enter the PUK from your provider. "
 msgstr "Saisissez le PUK de votre opérateur. "
 
+#: tools/spotify.c
+msgid "Episode"
+msgstr "Épisode"
+
 #: settings-ui.c
 msgid "Erase"
 msgstr "Effacer"
@@ -1173,6 +1242,10 @@ msgstr "Le mode avion est activé. Désactivez-le dans les Réglages."
 msgid "Folders"
 msgstr "Dossiers"
 
+#: tools/spotify-setup.c
+msgid "Follow the steps in the browser there."
+msgstr "Suivez les étapes dans le navigateur de cet appareil."
+
 #: web/tools.json
 msgid "Following"
 msgstr "Abonnements"
@@ -1256,6 +1329,10 @@ msgstr "Obtenez un fichier WireGuard de votre fournisseur VPN, comme Proton, et 
 msgid "Get them from the server"
 msgstr "Les charger du serveur"
 
+#: tools/spotify-setup.c
+msgid "Getting the player from Spotify"
+msgstr "Récupération du lecteur chez Spotify"
+
 #: tools/mail.c
 msgid "Getting your mail"
 msgstr "Réception de vos mails"
@@ -1271,6 +1348,18 @@ msgstr "Verre"
 #: tools/mail-accounts.c
 msgid "Gmail and Google Calendar"
 msgstr "Gmail et Google Agenda"
+
+#: tools/spotify.c
+msgid "Go to the album"
+msgstr "Voir l'album"
+
+#: tools/spotify.c
+msgid "Go to the artist"
+msgstr "Voir l'artiste"
+
+#: tools/spotify.c
+msgid "Go to the podcast"
+msgstr "Voir le podcast"
 
 #: tools/mail-accounts.c
 msgid "Google address"
@@ -1361,6 +1450,10 @@ msgstr "Hôpital"
 msgid "Hotspot"
 msgstr "Point d'accès"
 
+#: tools/spotify-setup.c
+msgid "In Spotify's own apps this phone is called %s."
+msgstr "Dans les applis de Spotify, ce téléphone s'appelle %s."
+
 #: tools/hue.c
 msgid "In the Hue app: Settings, Voice assistants, Google Home, Make discoverable."
 msgstr "Dans l'app Hue : Réglages, Assistants vocaux, Google Home, Rendre détectable."
@@ -1405,6 +1498,10 @@ msgstr "Pas de réponse. Est-il allumé et proche ?"
 msgid "It doesn't work on this phone yet."
 msgstr "Il ne marche pas encore sur ce téléphone."
 
+#: tools/spotify-setup.c
+msgid "It gets a new one from Spotify as soon as there's Wi-Fi."
+msgstr "Un nouveau sera récupéré chez Spotify dès qu'il y a du Wi-Fi."
+
 #: tools/mail-accounts.c
 msgid "It has 16 letters"
 msgstr "Il a 16 lettres"
@@ -1416,6 +1513,10 @@ msgstr "Elle est peut-être liée à un autre téléphone. L'aide dit comment la
 #: web/app.c
 msgid "It may need more memory than is free."
 msgstr "Elle demande peut-être plus de mémoire qu'il n'en reste."
+
+#: tools/spotify-setup.c
+msgid "It needs 60 MB for the player."
+msgstr "Le lecteur a besoin de 60 Mo."
 
 #: tools/alarms.c
 msgid "It rings once the clock is set"
@@ -1432,6 +1533,10 @@ msgstr "Cela prend une demi-minute."
 #: tools/viewer.c
 msgid "It's damaged or of a kind that the phone doesn't know."
 msgstr "Le fichier est abîmé ou d'un type que le téléphone ne connaît pas."
+
+#: tools/spotify-setup.c
+msgid "It's in Settings. Then this goes on by itself."
+msgstr "C'est dans les Réglages. Ensuite, tout continue ici tout seul."
 
 #: tools/mail.c
 msgid "It's in your calendar."
@@ -1565,6 +1670,10 @@ msgstr "Gauche"
 msgid "Lights"
 msgstr "Lampes"
 
+#: tools/spotify.c
+msgid "Liked songs"
+msgstr "Titres likés"
+
 #: zones.h
 msgid "Lima"
 msgstr ""
@@ -1581,7 +1690,7 @@ msgstr "Lisbonne"
 msgid "Load"
 msgstr "Charger"
 
-#: tools/mail-page.c tools/mail.c
+#: tools/mail-page.c tools/mail.c tools/spotify.c
 msgid "Loading"
 msgstr "Chargement"
 
@@ -1734,9 +1843,29 @@ msgstr "Lundi"
 msgid "Montevideo"
 msgstr ""
 
-#: tools/hue.c
+#: tools/hue.c tools/spotify.c
 msgid "More"
 msgstr "Plus"
+
+#: tools/spotify.c
+msgid "More albums"
+msgstr "Plus d'albums"
+
+#: tools/spotify.c
+msgid "More artists"
+msgstr "Plus d'artistes"
+
+#: tools/spotify.c
+msgid "More playlists"
+msgstr "Plus de playlists"
+
+#: tools/spotify.c
+msgid "More podcasts"
+msgstr "Plus de podcasts"
+
+#: tools/spotify.c
+msgid "More songs"
+msgstr "Plus de titres"
 
 #: tones.c
 msgid "Morning"
@@ -1916,7 +2045,7 @@ msgstr "Aucun favori"
 msgid "No calls yet"
 msgstr "Pas encore d'appels"
 
-#: tools/mail-accounts.c tools/mail.c
+#: tools/mail-accounts.c tools/mail.c tools/spotify-setup.c
 msgid "No connection"
 msgstr "Pas de connexion"
 
@@ -2057,7 +2186,7 @@ msgstr "Aucun"
 msgid "Not allowed"
 msgstr "Non autorisé"
 
-#: update/label.c
+#: tools/spotify.c update/label.c
 msgid "Not available"
 msgstr "Indisponible"
 
@@ -2113,9 +2242,17 @@ msgstr "Rien"
 msgid "Nothing came yet"
 msgstr "Rien pour l'instant"
 
-#: tools/lookup.c
+#: tools/lookup.c tools/spotify.c
 msgid "Nothing found"
 msgstr "Aucun résultat"
+
+#: tools/spotify.c
+msgid "Nothing here yet"
+msgstr "Rien ici pour l'instant"
+
+#: tools/spotify.c
+msgid "Nothing plays"
+msgstr "Aucune lecture"
 
 #: notices.c
 msgid "Nothing waiting"
@@ -2132,6 +2269,10 @@ msgstr "Alertes"
 #: when.c
 msgid "Nov"
 msgstr "nov"
+
+#: tools/spotify.c
+msgid "Now playing"
+msgstr "En cours"
 
 #: tools/contacts.c
 msgid "Number"
@@ -2158,6 +2299,11 @@ msgstr "Désactivé"
 msgctxt "light"
 msgid "Off"
 msgstr "Éteinte"
+
+#: tools/spotify.c
+msgctxt "repeat"
+msgid "Off"
+msgstr "Non"
 
 #: sim.c web/app.c
 msgid "OK"
@@ -2204,7 +2350,7 @@ msgctxt "light"
 msgid "On"
 msgstr "Allumée"
 
-#: notices.c os.c settings-ui.c tools/alarms.c tools/calendar.c tools/contacts.c tools/gallery.c tools/mail-accounts.c tools/mail.c tools/messages.c tools/pdf.c tools/recents.c web/app.c
+#: notices.c os.c settings-ui.c tools/alarms.c tools/calendar.c tools/contacts.c tools/gallery.c tools/mail-accounts.c tools/mail.c tools/messages.c tools/pdf.c tools/recents.c tools/spotify.c web/app.c
 msgid "Open"
 msgstr "Ouvrir"
 
@@ -2333,11 +2479,11 @@ msgstr ""
 msgid "Password"
 msgstr "Mot de passe"
 
-#: tools/timer.c
+#: tools/spotify.c tools/timer.c
 msgid "Pause"
 msgstr "Pause"
 
-#: tools/timer.c
+#: tools/spotify.c tools/timer.c
 msgid "Paused"
 msgstr "En pause"
 
@@ -2352,6 +2498,10 @@ msgstr "PDF indisponible"
 #: tools/calculator.c
 msgid "percent"
 msgstr "pour cent"
+
+#: tools/spotify-setup.c
+msgid "Permission"
+msgstr "Autorisation"
 
 #: zones.h
 msgid "Perth"
@@ -2408,6 +2558,50 @@ msgstr "Lieu"
 #: web/app.c
 msgid "Places"
 msgstr "Lieux"
+
+#: tools/spotify.c
+msgid "Play"
+msgstr "Lire"
+
+#: tools/spotify-setup.c
+msgid "Play a song in Spotify there, tap its sign for devices and choose %s."
+msgstr "Là-bas, lancez un titre dans Spotify, touchez le signe des appareils et choisissez %s."
+
+#: tools/spotify.c
+msgid "Play after this song"
+msgstr "Lire après ce titre"
+
+#: tools/spotify.c
+msgid "Play here"
+msgstr "Lire ici"
+
+#: tools/spotify-setup.c
+msgid "Player key"
+msgstr "Clé du lecteur"
+
+#: tools/spotify.c
+msgid "Playing"
+msgstr "En cours"
+
+#: tools/spotify.c
+msgid "Playlist"
+msgstr "Playlist"
+
+#: tools/spotify.c
+msgid "Playlists"
+msgstr "Playlists"
+
+#: tools/spotify.c
+msgid "Plays on another device"
+msgstr "Lecture sur un autre appareil"
+
+#: tools/spotify.c
+msgid "Podcast"
+msgstr "Podcast"
+
+#: tools/spotify.c
+msgid "Podcasts"
+msgstr "Podcasts"
 
 #: tools/calculator.c
 msgid "point"
@@ -2481,7 +2675,7 @@ msgstr "Gare"
 msgid "Random"
 msgstr "Au hasard"
 
-#: guide.c
+#: guide.c tools/spotify-setup.c
 msgid "Ready"
 msgstr "C'est prêt"
 
@@ -2489,6 +2683,10 @@ msgstr "C'est prêt"
 msgctxt "SIM"
 msgid "Ready"
 msgstr "Prête"
+
+#: tools/spotify.c
+msgid "Recently played"
+msgstr "Écoutés récemment"
 
 #: tools/hue.c
 msgid "Red"
@@ -2518,6 +2716,14 @@ msgstr "Retirer le compte"
 msgid "Remove bookmark"
 msgstr "Retirer le favori"
 
+#: tools/spotify.c
+msgid "Remove from library"
+msgstr "Retirer de la bibliothèque"
+
+#: tools/spotify.c
+msgid "Remove from liked"
+msgstr "Retirer des titres likés"
+
 #: settings-ui.c
 msgid "Remove PIN"
 msgstr "Supprimer le PIN"
@@ -2526,11 +2732,15 @@ msgstr "Supprimer le PIN"
 msgid "Remove this account?"
 msgstr "Retirer ce compte ?"
 
+#: tools/spotify.c
+msgid "Removed"
+msgstr "Retiré"
+
 #: tools/hue.c
 msgid "Rename"
 msgstr "Renommer"
 
-#: tools/alarms.c tools/calendar.c
+#: tools/alarms.c tools/calendar.c tools/spotify.c
 msgid "Repeat"
 msgstr "Répéter"
 
@@ -2554,7 +2764,7 @@ msgstr "À zéro"
 msgid "Restart"
 msgstr "Redémarrer"
 
-#: tools/viewer.c
+#: tools/spotify-setup.c tools/viewer.c
 msgid "Restart the phone and try again."
 msgstr "Redémarrez le téléphone et réessayez."
 
@@ -2711,7 +2921,7 @@ msgstr "Veille écran"
 msgid "Scroll, move a map"
 msgstr "Défiler, carte"
 
-#: tools/lookup.c web/app.c
+#: tools/lookup.c tools/spotify.c web/app.c
 msgid "Search"
 msgstr "Chercher"
 
@@ -2727,7 +2937,7 @@ msgstr "Mots ou adresse"
 msgid "Search videos"
 msgstr "Chercher"
 
-#: networks.c settings-ui.c tools/gallery.c tools/lookup.c tools/pdf.c
+#: networks.c settings-ui.c tools/gallery.c tools/lookup.c tools/pdf.c tools/spotify.c
 msgid "Searching"
 msgstr "Recherche"
 
@@ -2800,6 +3010,10 @@ msgstr "Créer PIN"
 msgid "Set time"
 msgstr "Heure"
 
+#: tools/spotify-setup.c
+msgid "Set up"
+msgstr "Configurer"
+
 #: settings-ui.c
 msgid "Settings"
 msgstr "Réglages"
@@ -2836,11 +3050,19 @@ msgstr "Voir le code"
 msgid "Show on map"
 msgstr "Voir sur la carte"
 
+#: tools/spotify.c
+msgid "Shuffle"
+msgstr "Aléatoire"
+
+#: tools/spotify.c
+msgid "Shuffle play"
+msgstr "Lecture aléatoire"
+
 #: tools/mail-accounts.c web/app.c
 msgid "Sign in"
 msgstr "Connexion"
 
-#: tools/mail-accounts.c
+#: tools/mail-accounts.c tools/spotify-setup.c
 msgid "Sign in again"
 msgstr "Se reconnecter"
 
@@ -2936,6 +3158,10 @@ msgstr ""
 msgid "Some providers want an app password here. Look on their site."
 msgstr "Certains fournisseurs veulent un mot de passe d'application. Voyez leur site."
 
+#: tools/spotify.c
+msgid "Song"
+msgstr "Titre"
+
 #: lock.c
 msgid "SOS"
 msgstr "SOS"
@@ -2956,11 +3182,27 @@ msgstr "Haut-parleur"
 msgid "Spell it"
 msgstr "Épeler"
 
+#: tools/spotify-setup.c
+msgid "Spotify asks every six months. Scan the next page with a phone on this Wi-Fi, or open its address on a computer."
+msgstr "Spotify le demande tous les six mois. Scannez la page suivante avec un téléphone sur ce Wi-Fi, ou ouvrez l'adresse sur un ordinateur."
+
+#: tools/spotify-setup.c
+msgid "Spotify asks for a break"
+msgstr "Spotify demande une pause"
+
+#: tools/spotify-setup.c
+msgid "Spotify had a problem"
+msgstr "Spotify a eu un problème"
+
+#: tools/spotify.c
+msgid "Spotify only shows here what's in your own playlists. The others play all the same."
+msgstr "Spotify ne montre ici que le contenu de vos propres playlists. Les autres se lisent quand même."
+
 #: zones.h
 msgid "St. John's"
 msgstr ""
 
-#: guide.c tools/timer.c
+#: guide.c tools/spotify-setup.c tools/timer.c
 msgid "Start"
 msgstr "Commencer"
 
@@ -2968,7 +3210,7 @@ msgstr "Commencer"
 msgid "Start screen"
 msgstr "Accueil"
 
-#: bluetooth.c networks.c settings-ui.c
+#: bluetooth.c networks.c settings-ui.c tools/spotify-setup.c
 msgid "Starting"
 msgstr "Démarrage"
 
@@ -3101,9 +3343,17 @@ msgstr "C'est tout"
 msgid "The 16 letters that Google showed. Spaces don't matter."
 msgstr "Les 16 lettres affichées par Google. Les espaces ne comptent pas."
 
+#: tools/spotify-setup.c
+msgid "The account that is signed in doesn't have it."
+msgstr "Le compte connecté ne l'a pas."
+
 #: tools/mail-accounts.c tools/mail-write.c
 msgid "The address isn't complete"
 msgstr "L'adresse est incomplète"
+
+#: tools/spotify.c
+msgid "The best known songs"
+msgstr "Les titres les plus connus"
 
 #: tools/calendar.c
 msgid "The calendar is full. Delete an old event first."
@@ -3136,6 +3386,10 @@ msgstr "Le fichier n'est pas arrivé. Réessayez."
 #: tools/viewer.c
 msgid "The file is gone"
 msgstr "Le fichier a disparu"
+
+#: tools/spotify-setup.c
+msgid "The keys, the sign-in and the player are deleted from this phone. Your playlists stay at Spotify."
+msgstr "Les clés, la connexion et le lecteur sont effacés de ce téléphone. Vos playlists restent chez Spotify."
 
 #: tools/hue.c
 msgid "The light refused"
@@ -3177,6 +3431,10 @@ msgstr "Le téléphone ne peut pas utiliser ce fichier"
 msgid "The phone has nothing that opens this kind of file."
 msgstr "Le téléphone ne peut pas ouvrir ce type de fichier."
 
+#: tools/spotify-setup.c
+msgid "The phone is full"
+msgstr "Le téléphone est plein"
+
 #: tools/mail.c
 msgid "The phone is full."
 msgstr "Le téléphone est plein."
@@ -3200,6 +3458,14 @@ msgstr "Le téléphone va s'éteindre. Branchez-le pour qu'il reste allumé."
 #: settings-ui.c
 msgid "The PIN could not be saved"
 msgstr "Le PIN n'a pas pu être enregistré"
+
+#: tools/spotify-setup.c
+msgid "The player doesn't start"
+msgstr "Le lecteur ne démarre pas"
+
+#: tools/spotify-setup.c
+msgid "The player is too old"
+msgstr "Le lecteur est trop ancien"
 
 #: web/app.c
 msgid "The same sideways"
@@ -3305,6 +3571,10 @@ msgstr "Ce mail n'est plus là"
 msgid "This mail wasn't sent."
 msgstr "Ce mail n'a pas été envoyé."
 
+#: tools/spotify-setup.c
+msgid "This needs Spotify Premium"
+msgstr "Il faut Spotify Premium"
+
 #: web/app.c
 msgid "This page needs more than the phone has."
 msgstr "Cette page demande plus que ce que le téléphone a."
@@ -3316,6 +3586,10 @@ msgstr "Ce téléphone"
 #: tools/hue.c
 msgid "This phone and the light no longer know each other."
 msgstr "Ce téléphone et la lampe ne se connaissent plus."
+
+#: tools/spotify.c
+msgid "This song"
+msgstr "Ce titre"
 
 #: tools/mail-accounts.c
 msgid "This version can't sign in there."
@@ -3415,7 +3689,7 @@ msgstr "Arrivée"
 msgid "Trash"
 msgstr "Corbeille"
 
-#: tools/hue.c tools/lookup.c tools/mail-accounts.c tools/messages.c web/app.c
+#: tools/hue.c tools/lookup.c tools/mail-accounts.c tools/messages.c tools/spotify.c web/app.c
 msgid "Try again"
 msgstr "Réessayer"
 
@@ -3431,7 +3705,11 @@ msgstr "Réessayez dans %d s"
 msgid "Try again in a moment."
 msgstr "Réessayez dans un instant."
 
-#: tools/mail-accounts.c
+#: tools/spotify-setup.c
+msgid "Try again in some minutes."
+msgstr "Réessayez dans quelques minutes."
+
+#: tools/mail-accounts.c tools/spotify-setup.c
 msgid "Try again later."
 msgstr "Réessayez plus tard."
 
@@ -3535,6 +3813,10 @@ msgstr "Jusqu'à %s"
 #: settings-ui.c
 msgid "Up"
 msgstr "Haut"
+
+#: tools/spotify.c
+msgid "Up next"
+msgstr "À suivre"
 
 #: update/label.c
 msgid "Up to date"
@@ -3744,6 +4026,10 @@ msgstr "Vous pouvez omettre @gmail.com."
 #: tools/messages.c
 msgid "You can't reply to this sender."
 msgstr "Impossible de répondre à cet expéditeur."
+
+#: tools/spotify-setup.c
+msgid "You need Spotify Premium. Scan the next page with a phone on this Wi-Fi, or open its address on a computer."
+msgstr "Il faut Spotify Premium. Scannez la page suivante avec un téléphone sur ce Wi-Fi, ou ouvrez l'adresse sur un ordinateur."
 
 #: web/app.c
 msgid "You'll have to sign in again. Nothing is deleted from your account."

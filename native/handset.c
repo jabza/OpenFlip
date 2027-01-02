@@ -113,6 +113,7 @@ static enum handset_key keycode(unsigned code, bool gpio_keys)
     case KEY_BACK: return HS_RIGHT_SOFT;
     case KEY_PICKUP_PHONE: return HS_CALL;
     case KEY_CAMERA: return HS_MESSAGES;
+    case KEY_MEDIA: case KEY_PLAYPAUSE: return HS_MEDIA;
     case KEY_VOLUMEUP: return HS_VOLUME_UP;
     case KEY_VOLUMEDOWN: return HS_VOLUME_DOWN;
     case KEY_POWER: return gpio_keys ? HS_SIDE : HS_END;
