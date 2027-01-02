@@ -15,6 +15,7 @@
 #include <sys/resource.h>
 #include <sys/socket.h>
 #include <sys/stat.h>
+#include <sys/statvfs.h>
 #include <sys/syscall.h>
 #include <sys/utsname.h>
 #include <unistd.h>
@@ -200,6 +201,14 @@ static const struct web_tool *handshake(int fd)
     return greet(hello);
 }
 
+// Twice, since the shell copies the file. Messages and settings need some room too. The
+// size is the site's word, and can be any number.
+static bool file_fits(guint64 room, guint64 size)
+{
+    guint64 spare = (guint64)32 << 20;
+    return room > spare && (room - spare) / 2 > size;
+}
+
 // A hidden page may stay if the rest of the phone has enough memory without it.
 // With compressed memory the kernel moves the page aside when something needs the
 // room, so its own size doesn't count. Nor does it while the page follows a ride.
@@ -225,6 +234,7 @@ static const uint16_t *ready = frame;
 static int frame_rows, frame_top; // waiting to be sent, 0 if none, and how much of it has left
 static GQueue texts = G_QUEUE_INIT;
 static guint output_watch;
+static int fetched = -1;        // goes with text y
 static bool starved;            // the kernel had no memory for the last packet
 enum { STARVED_MS = 40 };
 #define DISCONNECTED (G_IO_HUP | G_IO_ERR | G_IO_NVAL)
@@ -244,9 +254,16 @@ static void stop(bool error)
 static bool no_memory(int error) { return error == ENOBUFS || error == ENOMEM; }
 
 // 1 if it left, 0 if the shell is busy or the memory full and -1 if it has gone.
-static int transmit(int fd, struct iovec *data, size_t count)
+static int transmit(int fd, struct iovec *data, size_t count, int beside)
 {
     struct msghdr packet = { .msg_iov = data, .msg_iovlen = count };
+    union { struct cmsghdr head; char room[CMSG_SPACE(sizeof(int))]; } extra = {0};
+    if (beside >= 0) {
+        packet.msg_control = &extra;
+        packet.msg_controllen = sizeof extra;
+        extra.head = (struct cmsghdr){ .cmsg_level = SOL_SOCKET, .cmsg_type = SCM_RIGHTS, .cmsg_len = CMSG_LEN(sizeof(int)) };
+        memcpy(CMSG_DATA(&extra.head), &beside, sizeof(int));
+    }
     ssize_t n;
     do n = sendmsg(fd, &packet, MSG_NOSIGNAL | MSG_DONTWAIT);
     while (n < 0 && errno == EINTR);
@@ -265,14 +282,16 @@ static gboolean send_waiting(gint fd, GIOCondition condition, gpointer unused)
     if (condition & DISCONNECTED) stop((condition & G_IO_NVAL) != 0);
     while (!stopped && sent > 0 && !g_queue_is_empty(&texts)) {
         char *text = g_queue_peek_head(&texts);
-        sent = transmit(fd, &(struct iovec){ text, strlen(text) }, 1);
-        if (sent > 0) g_free(g_queue_pop_head(&texts));
+        sent = transmit(fd, &(struct iovec){ text, strlen(text) }, 1, *text == 'y' ? fetched : -1);
+        if (sent <= 0) break;
+        if (*text == 'y') close(fetched), fetched = -1;
+        g_free(g_queue_pop_head(&texts));
     }
     while (!stopped && sent > 0 && frame_rows) {
         int rows = MIN(frame_rows - frame_top, WEB_PART_ROWS);
         struct web_part part = { .last = frame_top + rows == frame_rows, .top = (uint16_t)frame_top };
         sent = transmit(fd, (struct iovec[]){ { &part, sizeof part },
-                                              { (void *)(ready + frame_top * WEB_WIDTH), (size_t)rows * WEB_WIDTH * sizeof *frame } }, 2);
+                                              { (void *)(ready + frame_top * WEB_WIDTH), (size_t)rows * WEB_WIDTH * sizeof *frame } }, 2, -1);
         if (sent <= 0) break;
         frame_top += rows;
         if (part.last) frame_rows = frame_top = 0;
@@ -317,7 +336,7 @@ static void say(int fd, char *text)
         while (size && ((guchar)text[size] & 0xc0) == 0x80) --size;
         text[size] = 0;
     }
-    for (GList *old = texts.head; strchr("puem", *text) && old; old = old->next)
+    for (GList *old = texts.head; strchr("puemg", *text) && old; old = old->next)
         if (*(char *)old->data == *text) {
             g_free(old->data);
             old->data = text;
@@ -325,6 +344,16 @@ static void say(int fd, char *text)
         }
     g_queue_push_tail(&texts, text);
     flush(fd);
+}
+
+// An open file. It closes once it's sent.
+static void say_file(int fd, int file)
+{
+    if (fetched >= 0) close(file);              // One is on its way.
+    else {
+        fetched = file;
+        say(fd, g_strdup("y"));
+    }
 }
 
 #ifndef OPENFLIP_TOOL_HOST_TEST
@@ -627,6 +656,8 @@ static void ask(char *text, void (*done)(int))
     if (ahead.quiet) answer(-1);
 }
 
+#include "download.h"
+
 // What WebKit tells an input method is enough to mirror the focused line in
 // the phone's own editor. No script runs, and passwords stay in the page. A page
 // and the window over it each have a field of their own, and the phone has the
@@ -774,7 +805,7 @@ static bool warm_budget(void)
         sscanf(row, "SwapFree: %u kB", &swap_kib);
     }
     fclose(info);
-    return may_wait(bytes, available_kib, swap_kib, follows);
+    return may_wait(bytes, available_kib, swap_kib, follows || fetch.item);
 }
 
 // WebKit gives the page one key event at a time, the next when it is done with
@@ -912,6 +943,7 @@ static bool perform(const char *word)
     else if (!strcmp(word, "window")) wpe_toplevel_unfullscreen(wpe_view_get_toplevel(surface()));
     else if (!strcmp(word, "film"))
         webkit_web_view_call_async_javascript_function(web, "return openflipFilm.full()", -1, NULL, WORLD, NULL, NULL, film_full, NULL);
+    else if (!strcmp(word, "nofile")) fetch_end(false);
     else if (!strcmp(word, "subtitles"))
         webkit_web_view_evaluate_javascript(web, "openflipFilm.subtitles()", -1, WORLD, NULL, NULL, NULL, NULL);
     else if (!strcmp(word, "clear")) {
@@ -1004,6 +1036,7 @@ static bool command(const char *text)
     case 'o':
         close_window();
         g_clear_object(&first);
+        fetch.refused = 0;
         painted = false;
         filled = -1;
         if (profile == &saved) {
@@ -1756,6 +1789,11 @@ static gboolean decide(WebKitWebView *view, WebKitPolicyDecision *decision,
         const char *uri = webkit_uri_request_get_uri(webkit_response_policy_decision_get_request(response));
         bool top = webkit_response_policy_decision_is_main_frame_main_resource(response);
         bool readable = webkit_response_policy_decision_is_mime_type_supported(response);
+        if (online() && (!readable || fetch_meant(webkit_response_policy_decision_get_response(response), top))) {
+            if (fetch_may(top && front)) webkit_policy_decision_download(decision);
+            else webkit_policy_decision_ignore(decision);
+            return TRUE;
+        }
         use = readable && (!top || allowed(uri));
         if (!front) ;                   // the page below a window only goes where it may
         else if (top && !allowed(uri)) offer(uri);
@@ -1775,6 +1813,11 @@ static gboolean decide(WebKitWebView *view, WebKitPolicyDecision *decision,
             WEBKIT_NAVIGATION_POLICY_DECISION(decision));
         const char *uri = webkit_uri_request_get_uri(webkit_navigation_action_get_request(action));
         bool gesture = webkit_navigation_action_is_user_gesture(action);
+        // A file that the page's script made
+        if (online() && gesture && g_str_has_prefix(uri, "blob:")) {
+            webkit_policy_decision_download(decision);
+            return TRUE;
+        }
         if (type == WEBKIT_POLICY_DECISION_TYPE_NEW_WINDOW_ACTION) {
             // Links go on here. A form that wants a window gets one, or what it sends would be lost.
             if (front && !below.view && !g_strcmp0(webkit_uri_request_get_http_method(webkit_navigation_action_get_request(action)), "POST"))
@@ -2057,12 +2100,6 @@ static gboolean deny_file(WebKitWebView *view, WebKitFileChooserRequest *request
     return TRUE;
 }
 
-static void deny_download(WebKitNetworkSession *session, WebKitDownload *download, gpointer data)
-{
-    (void)session; (void)data;
-    webkit_download_cancel(download);
-}
-
 // Scripts wait for the answer. Closing the question counts as Cancel.
 static WebKitScriptDialog *dialog;
 static void dialog_done(int choice)
@@ -2336,7 +2373,8 @@ int main(int argc, char **argv)
     if (!display || !session) return 1;
     webkit_network_session_set_tls_errors_policy(session, WEBKIT_TLS_ERRORS_POLICY_FAIL);
     webkit_network_session_set_persistent_credential_storage_enabled(session, FALSE);
-    g_signal_connect(session, "download-started", G_CALLBACK(deny_download), NULL);
+    fetch_clean();                              // What an earlier one left
+    g_signal_connect(session, "download-started", G_CALLBACK(fetch_started), NULL);
 
     g_autoptr(WebKitSettings) settings = webkit_settings_new();
 #ifdef OPENFLIP_PLAYBACK
@@ -2410,6 +2448,7 @@ int main(int argc, char **argv)
     g_clear_handle_id(&film_watch, g_source_remove);
     g_clear_object(&held);
     answer(-1);
+    fetch_end(false);
     g_signal_handlers_disconnect_by_data(surface, view);
     g_signal_handlers_disconnect_by_data(view, &profile);
     webkit_web_view_set_input_method_context(view, NULL);

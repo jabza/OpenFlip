@@ -238,6 +238,7 @@ enum {
     WEB_START_MS = 30000,       // from connect to the host's first word
     WEB_WARM_MS = 15000,        // a page waits this long after its tool closed
     WEB_PAUSE_MS = 120000,      // and this long behind a call, the lock or the lid
+    WEB_BACK_MS = 1000,         // one that ends this soon after it was shown again was already leaving
     WEB_AGAIN_MS = 60000,       // until a page that has to stay opens again, if it was lost out of sight
     WEB_TRIES = 5
 };
@@ -246,7 +247,7 @@ static struct web_link {
     const struct web_tool *tool;
     char hello[WEB_HELLO_MAX];
     bool ready, hidden, rested;
-    int64_t deadline, retry_at, close_at, again_at;
+    int64_t deadline, retry_at, close_at, again_at, back_until;
     int tries;
 } web = { .fd = -1 };
 
@@ -305,9 +306,10 @@ static bool web_update(const struct phone *s, const char *path, bool dark, int64
     }
     if (shown == web.hidden && web.ready) {
         web.hidden = !shown;
+        web.back_until = shown ? now + WEB_BACK_MS : 0;
         if (!web_visibility(web.fd, shown)) {
             web_stop();
-            return web_app_lost(!shown);
+            return web_app_lost(true);
         }
     }
     // The start screen of an open tool keeps its page for as long as the host
@@ -345,8 +347,8 @@ static enum web_change web_read(int64_t now)
 {
     static char text[WEB_TEXT_MAX];
     size_t size = 0;
-    int rows = 0;
-    switch (web_receive(web.fd, web_app_room(), &rows, text, &size)) {
+    int rows = 0, file = -1;
+    switch (web_receive(web.fd, web_app_room(), &rows, text, &size, &file)) {
     case WEB_WAIT: return WEB_SAME;
     case WEB_PICTURE:
         if (web_app_picture(rows, now)) return WEB_SCREEN;
@@ -358,10 +360,15 @@ static enum web_change web_read(int64_t now)
             web.ready = true;
             web.tries = 0;
         }
+        if (file >= 0) {
+            bool wanted = web_app_file(file);
+            close(file);
+            return wanted ? WEB_SCREEN : WEB_SAME;
+        }
         return web_app_message(text, size, now) ? WEB_SCREEN : WEB_SAME;
     default: {
         // A host on its way out can still accept one connection.
-        bool early = !web.ready, hidden = web.hidden;
+        bool early = !web.ready, hidden = web.hidden || now < web.back_until;
         int tries = web.tries;
         web_stop();
         if (early && tries < WEB_TRIES) {
@@ -949,6 +956,27 @@ static enum web_change web_scroll(int down, int64_t now)
     return web_send(picture, WEB_PAGE_H, now);
 }
 
+// The host's file for the page, open and beside text y
+static enum web_change web_gives(int64_t now)
+{
+    union { struct cmsghdr head; char room[CMSG_SPACE(sizeof(int))]; } beside = {0};
+    int file = open("/dev/null", O_RDONLY);
+    beside.head = (struct cmsghdr){ .cmsg_level = SOL_SOCKET, .cmsg_type = SCM_RIGHTS, .cmsg_len = CMSG_LEN(sizeof file) };
+    memcpy(CMSG_DATA(&beside.head), &file, sizeof file);
+    struct msghdr packet = { .msg_iov = &(struct iovec){ "y", 1 }, .msg_iovlen = 1, .msg_control = &beside, .msg_controllen = sizeof beside };
+    CHECK(file >= 0 && sendmsg(web_peer, &packet, MSG_DONTWAIT) == 1);
+    close(file);
+    return web_read(now);
+}
+
+// Files opens what came, over the page.
+static bool web_gave(struct phone *s, int64_t now)
+{
+    media_update(now, false);
+    os_next(s, now);
+    return os_tick(s, now) && s->app[1] == &web_app;
+}
+
 static void check_web(void)
 {
     char dir[] = "/tmp/of-web-XXXXXX";
@@ -1334,6 +1362,49 @@ static void check_web(void)
     now += 800;
     CHECK(KEY(HS_BACK) && s.page == APP && !TICK(1) && web.fd < 0);
     close(web_peer);
+    // A file of the page: the question, how much is there, and then Files opens it over the page.
+    web_app_start("https://example.org/");
+    CHECK(!TICK(200) && web.fd >= 0);
+    ACCEPT();
+    CHECK(web_met("browser") && web_say("r", now) == WEB_SAME && web_paint(1, WEB_PAGE_H, now) == WEB_SCREEN);
+    while (*web_got()) {}
+    CHECK(web_say("qd2500000 application/pdf\n../Time\u202etable 2027\nhttps://www.example.org/", now) == WEB_SCREEN);
+    CHECK(KEY(HS_BACK) && !strcmp(web_got(), "a-1") && !web_intent(&s).stays && web_gives(now) == WEB_SAME);
+    CHECK(web_say("g10 2500", now) == WEB_SAME && web_say("qd2500000 application/pdf\nTimetable 2027\nhttps://www.example.org/", now) == WEB_SCREEN);
+    CHECK(KEY(HS_OK) && !strcmp(web_got(), "a0") && web_say("g1100 2500", now) == WEB_SCREEN);
+    // The page's own question comes first. It goes on with the lid closed, and nothing else lets the phone sleep.
+    CHECK(web_say("qaHello", now) == WEB_SCREEN && KEY(HS_OK) && !strcmp(web_got(), "a0") && web_paint(2, WEB_PAGE_H, now) == WEB_SAME);
+    CHECK(KEY(HS_CLOSED) && !TICK(1) && (uint8_t)*web_got() == WEB_HIDE && !TICK(WEB_PAUSE_MS * 2) && web.fd >= 0 && web_intent(&s).stays && os_awake());
+    CHECK(web_gives(now) == WEB_SCREEN && !web_intent(&s).stays && !os_awake() && KEY(HS_OPENED) && !TICK(1) && (uint8_t)*web_got() == WEB_SHOW);
+    CHECK(web_gave(&s, now += 1000));
+    const char *opened;
+    media_adopted(&opened);
+    CHECK(s.app[0] != &web_app && s.app[1] == &web_app && !strcmp(strrchr(opened, '/'), "/Timetable 2027.pdf"));
+    CHECK(KEY(HS_BACK) && s.app[0] == &web_app && web_intent(&s).shown && !*web_got());
+    // Cancel tells the host, and a file that was already on its way is nobody's.
+    CHECK(web_say("qd0 text/csv\nlist\nhttps://example.org/", now) == WEB_SCREEN && KEY(HS_OK) && !strcmp(web_got(), "a0"));
+    CHECK(web_say("g300 0", now) == WEB_SCREEN && KEY(HS_LEFT_SOFT) && !strcmp(web_got(), "dnofile") && web_gives(now) == WEB_SAME);
+    CHECK(web_say("qd0 \nsetup.exe\nhttps://example.org/", now) == WEB_SCREEN && !strcmp(web_got(), "a-1") && !KEY(HS_OK) && KEY(HS_BACK));
+    CHECK(web_say("qd0 \nno ending\nhttps://example.org/", now) == WEB_SCREEN && KEY(HS_OK) && !strcmp(web_got(), "a0"));
+    CHECK(web_say("g-1", now) == WEB_SCREEN && !KEY(HS_OK) && !web_intent(&s).stays);
+    CHECK(KEY(HS_BACK) && web_say("g-2", now) == WEB_SCREEN);
+    CHECK(KEY(HS_BACK) && s.page == APP && !*web_got());
+    // A file beside anything else ends the connection, and so does text y without one.
+    CHECK(web_say("y", now) == WEB_SCREEN && web.fd < 0);
+    web_stop();
+    close(web_peer);
+    // An address that was a file all along leaves no page behind.
+    web_app_start("https://example.org/a.pdf");
+    CHECK(!TICK(WEB_AGAIN_MS) && web.fd >= 0);
+    ACCEPT();
+    CHECK(web_met("browser") && web_say("r", now) == WEB_SAME);
+    while (*web_got()) {}
+    CHECK(web_say("qd0 application/pdf\na.pdf\nhttps://example.org/", now) == WEB_SCREEN && KEY(HS_OK) && !strcmp(web_got(), "a0"));
+    CHECK(web_gives(now) == WEB_SCREEN);
+    CHECK(web_gave(&s, now += 1000));
+    CHECK(s.app[1] == &web_app && KEY(HS_BACK) && s.app[0] == &web_app && !web_intent(&s).shown);
+    web_stop();
+    close(web_peer);
     // A host that can block ads adds a row for this site to the page's menu.
     web_app_start("https://example.org/");
     CHECK(!TICK(200) && web.fd >= 0);
@@ -1527,7 +1598,8 @@ static bool pass(struct phone *s, int64_t now)
 //   and signal=-1 loses the network.
 //   ride='coming 4 AB12 CDE' is what the page of an open web tool says about one, see web/ride.h.
 //   place=53.4794,-2.2453 is where the phone is. in=uber signs somebody in there, as far as the shell knows.
-//   web=PATH joins a real browser host. From there +n waits in real time.
+//   web=PATH joins a real browser host. From there +n waits in real time, and url=ADDRESS opens it
+//   in the web tool that is open.
 static const char *web_host;
 static int64_t web_wait(struct phone *s, int ms)
 {
@@ -1576,7 +1648,7 @@ static int press_keys(char **word)
         } else if (!strncmp(*word, "web=", 4)) {
             web_host = value + 1;
             now = monotonic_ms();
-        }
+        } else if (!strncmp(*word, "url=", 4)) web_app_start(value + 1);
         else if (**word == '=') {
             live_frame(&s, now);
             // Pictures and pages come after the screen has asked for them.
