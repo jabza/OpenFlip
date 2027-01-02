@@ -50,6 +50,14 @@ Tools is one flat list of names. It always starts at the top, and the order is f
 - While something is opened, the last picture stays. "Opening" only appears when that takes longer.
 - [Other tools](media.md#for-other-tools) show a file in the same two viewers, and there the right softkey is Save instead of Delete.
 
+## Mail
+
+- The inbox is the first page, and everything else is behind Folders. A dot stands before an unread mail, since the chosen row is bold as well.
+- A mail is one page: who, when, its files, then the text. The arrows go through the files first and then scroll. The centre key opens what is chosen, and in the text it answers.
+- A file shows how much of it has come, and then opens by itself. It doesn't if the owner has gone on to something else.
+- A new mail asks one thing after the other: to whom, the subject, the text. Then comes one page with all of it, where Send is already chosen. Leaving it in the middle keeps a draft.
+- Events of other calendars look like the phone's own in Calendar. Opened, they show first and change only on request, since others may see it.
+
 ## Calls
 
 A call covers everything, also with the phone closed or locked. The page below is as it was afterwards.
