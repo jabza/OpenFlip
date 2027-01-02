@@ -93,7 +93,7 @@ SOS on the lock screen opens a dialler for emergency numbers only. It never unlo
 
 | Theme | Look |
 | --- | --- |
-| Matrix | Green on black, pixel type and icons. The clock is made of letters in the rain: one that the head of a strip passes stays lit for two seconds, then fades gradually to dark green within two more, and waits like that for the next head. Each has its own brightness, which swells and sinks a little. Nothing else shows the time. Every strip starts at the very top, and all of them fall at the same constant speed, but they are long and short, bright and faint, and come close together or far apart. |
+| Matrix | Green on black, pixel type and icons. The clock is made of letters, and light runs down inside its numbers, quicker and brighter than the rain. Each letter that it passes has its own brightness, which swells and sinks a little. Where no light comes for a while the letters go out one by one, and the next strip of rain that reaches the number lights them again. So parts of the time come and go, but never so many that it can't be read. Light also writes the time when the phone opens, and each new minute. Around the numbers the rain is dimmer. Every strip starts at the very top, and all of them fall at the same constant speed, but they are long and short, bright and faint, and come close together or far apart. |
 | One Bit | Ink on paper, two colours and no grey, pixel type and icons. |
 | Minimal | White on near black, Inter and thin icons. |
 
