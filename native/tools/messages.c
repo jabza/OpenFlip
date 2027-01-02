@@ -37,7 +37,7 @@ static bool is_back(enum handset_key k) { return k == HS_BACK || k == HS_LEFT ||
 static const char *title_of(const char *number)
 {
     static char name[PHONE_NAME];
-    return phone_name(number, name) ? name : *number ? number : T("Private number");
+    return phone_name(number, name) ? name : *number ? calls_number(number) : T("Private number");
 }
 
 // Its place in the list, or -1.
@@ -323,12 +323,14 @@ static void list_row(int i, struct ui_row *out, void *today)
                             .tag = tag, .strong = c.unread };
 }
 
+static bool noted(int64_t now) { return note && now < note_until; }
+
 static void draw_list(int64_t now)
 {
     int64_t today = wall_clock(now);
     follow();
     if (list.count) ui_list_draw(&list, 2, list_row, &today);
-    else ui_empty(UI_ICON_MESSAGES, "No messages", T("Write the first one with New."));
+    else ui_empty(UI_ICON_MESSAGES, "No messages", NULL);
     ui_keys("Back", list.count ? "Open" : NULL, "New");
 }
 
@@ -336,10 +338,10 @@ static void person_row(int i, struct ui_row *out, void *ctx)
 {
     (void)ctx;
     static struct contact c;
-    if (!*to) *out = (struct ui_row){ .icon = UI_ICON_CONTACTS, .text = T("Contacts") };
+    if (!*to) out->text = T("Contacts");
     else if (phone_contacts(to, i, &c, 1)) {
         out->text = c.name;
-        out->detail = c.number;
+        out->detail = calls_number(c.number);
     } else {
         out->text = to;
         out->detail = T("Write to this number");
@@ -355,7 +357,7 @@ static void draw_to(void)
     y += h + 8;
     if (!*to) y = ui_text(UI_PAD, y, UI_W - 2*UI_PAD, UI_LEFT, UI_SMALL, UI_MUTED, T("A number or a name")) + 8;
     ui_list_draw_in(&people, 2, y, UI_BOTTOM, person_row, NULL);
-    ui_keys("Back", !*to ? "Open" : people.count ? "Write" : NULL, *to ? "Delete" : NULL);
+    ui_keys("Back", !*to ? "Open" : people.count ? "Write" : NULL, *to ? UI_ERASE : NULL);
 }
 
 static void draw_thread(int64_t now)
@@ -383,17 +385,12 @@ static void draw_thread(int64_t now)
 static void option_row(int i, struct ui_row *out, void *ctx)
 {
     (void)ctx;
-    static const struct ui_row rows[] = {
-        [RETRY] = { .icon = UI_ICON_RESTART, .text = N_("Try again") }, [CALL] = { .icon = UI_ICON_PHONE, .text = N_("Call") },
-        [PERSON] = { .icon = UI_ICON_PERSON, .text = N_("Contact") },
-        [DELETE_ONE] = { .icon = UI_ICON_DELETE, .text = N_("Delete message") },
-        [DELETE_ALL] = { .icon = UI_ICON_DELETE, .text = N_("Delete all") }
+    static const char *const names[] = {
+        [RETRY] = N_("Try again"), [CALL] = N_("Call"), [PERSON] = N_("Contact"),
+        [DELETE_ONE] = N_("Delete message"), [DELETE_ALL] = N_("Delete all")
     };
     char name[PHONE_NAME];
-    *out = rows[offered[i]];
-    out->text = T(out->text);
-    if (offered[i] == PERSON && !phone_name(who, name))
-        *out = (struct ui_row){ .icon = UI_ICON_ADD, .text = T("Add to contacts") };
+    out->text = offered[i] == PERSON && !phone_name(who, name) ? T("Add to contacts") : T(names[offered[i]]);
 }
 
 static void draw_sure(void)
@@ -404,7 +401,7 @@ static void draw_sure(void)
     ui_keys("Back", "Delete", NULL);
 }
 
-static void draw_write(void)
+static void draw_write(int64_t now)
 {
     bool symbols = editor.symbol >= 0;
     int y = UI_TOP + 8, step = ui_height(UI_BODY) + 2;
@@ -422,16 +419,16 @@ static void draw_write(void)
     ui_title(title_of(who));
     ui_editor_draw(&view, y, h);
     y += h + 6;
-    ui_editor_hint(&editor, y);
+    if (!noted(now)) ui_editor_hint(&editor, y);
     struct sms_size size = sms_size(text);
-    if (!symbols && !editor.error && !*editor.keys && (size.parts > 1 || size.room - size.used <= NEARLY_FULL)) {
+    if (!symbols && !noted(now) && !editor.error && !*editor.keys && (size.parts > 1 || size.room - size.used <= NEARLY_FULL)) {
         char line[24];
         snprintf(line, sizeof line, "%d/%d %d", size.used, size.room, size.parts);
         // In place of the hint for the symbols, which is known by now.
         ui_fill(UI_W/2, y, UI_W/2, ui_height(UI_SMALL), UI_BG);
         ui_text(UI_W/2, y, UI_W/2 - UI_PAD, UI_RIGHT, UI_SMALL, UI_MUTED, line);
     }
-    ui_keys("Back", symbols ? "Insert" : blank() ? NULL : "Send", symbols ? NULL : "Delete");
+    ui_keys("Back", symbols ? "Insert" : blank() ? NULL : "Send", symbols ? NULL : UI_ERASE);
 }
 
 static void draw(int64_t now)
@@ -439,19 +436,19 @@ static void draw(int64_t now)
     if (page == LIST) draw_list(now);
     else if (page == TO) draw_to();
     else if (page == THREAD) draw_thread(now);
-    else if (page == WRITE) draw_write();
+    else if (page == WRITE) draw_write(now);
     else if (page == SURE) draw_sure();
     else {
         ui_title(title_of(who));
         ui_list_draw(&options, 1, option_row, NULL);
         ui_keys("Back", "Choose", NULL);
     }
-    if (note && now < note_until) ui_note(note);
+    if (noted(now)) ui_note(note);
 }
 
 static int64_t next(int64_t now)
 {
-    int64_t due = note && now < note_until ? note_until : APP_IDLE;
+    int64_t due = noted(now) ? note_until : APP_IDLE;
     if (page != WRITE) return due;
     if (ui_editor_tick(&editor, now)) return now;
     int64_t letter = ui_editor_due(&editor);
