@@ -1,12 +1,13 @@
 """Install, interrupt, reject and roll back real updates in QEMU.
 
-usage: python3 tests/update-qemu.py WORK [scenario ...]
+usage: python3 tests/update-qemu.py HANDSET [scenario ...]
 
-WORK is a build directory with the kernel and Buildroot output. The kernel,
-RAUC, curl over TLS, systemd, the units and the loader's slot code are the real
-ones. The host runs the loader code before each start. The release server, keys,
-disk and health check are made for this run, and the minutes of a trial are
-shortened. Nothing here opens a real device.
+HANDSET is the folder that `make release-set` fills. The phone's whole system
+runs: kernel, early start, services, screens, RAUC, curl over TLS and the
+loader's slot code. The host runs the loader code before each start. The release
+server, keys and disk are made for this run, the minutes of a trial are
+shortened, and a broken release has one file exchanged. Nothing here opens a
+real device.
 
 QEMU has no PM8916, so the watchdog's restart is not tested. A cut kills QEMU,
 which keeps every write that the kernel has sent to the disk.
@@ -15,6 +16,7 @@ from concurrent.futures import ThreadPoolExecutor
 from hashlib import sha256
 import ctypes
 from http.server import BaseHTTPRequestHandler, ThreadingHTTPServer
+import json
 import os
 from pathlib import Path
 import queue
@@ -36,6 +38,10 @@ import slot_store as sim
 import test_loader_slot
 bundle = runpy.run_path(str(ROOT / 'scripts/release-bundle.py'))
 stage = runpy.run_path(str(ROOT / 'scripts/stage-update.py'))
+install = runpy.run_path(str(ROOT / 'scripts/install-phone.py'))
+SCREEN = runpy.run_path(str(ROOT / 'tests/handset-image.py'))['SCREEN']
+# QEMU's console and screen, and no search for the modem's partitions.
+WORDS = 'console=ttyAMA0 loglevel=6 systemd.show_status=1 openflip.modem=0 video=Virtual-1:240x320 TERM=dumb'
 
 LIBC = ctypes.CDLL(None)
 CERT = ('-newkey', 'rsa:3072', '-nodes', '-x509', '-days', '30', '-subj')
@@ -61,11 +67,19 @@ ExecStart=/sbin/ifconfig lo 127.0.0.1 up
 ExecStart=/sbin/ifconfig eth0 10.0.2.15 up
 ExecStart=/sbin/route add default gw 10.0.2.2
 '''
-HEALTH = '''[Unit]
-Description=Healthy phone
-Requires=test-health.service
-After=test-health.service
+MOUNTED = '''[Unit]
+DefaultDependencies=no
+Before=local-fs.target
+[Service]
+Type=oneshot
+ExecStart=/bin/true
 '''
+# What is wrong with a broken release: one file with other contents.
+FAULTS = {
+    'unhealthy': ('usr/bin/openflip-phone', '#!/bin/sh\nexit 1\n'),
+    'stuck': (f'{stage["UNITS"]}/test-mounted.service', MOUNTED.replace('true', 'false')),
+    'panic': ('usr/lib/systemd/systemd', '#!/bin/sh\necho TEST_PANIC > /dev/console\nsleep 1\nexit 1\n'),
+}
 
 
 def run(*args, **options):
@@ -80,9 +94,9 @@ def write(path, text):
 class Build:
     """Shared, read-only inputs: one root tree, keys and several releases."""
 
-    def __init__(self, work, directory):
-        self.work, self.dir = work, directory
-        self.output = work / 'rootfs'
+    def __init__(self, handset, directory):
+        self.handset, self.dir = handset, directory
+        self.output = handset / 'rootfs'
         self.lock, self.phones = threading.Lock(), []
         self.loader = test_loader_slot.compile_loader(self.sub('loader'))
         for name, extra in (('good', SIGNER), ('other', SIGNER),
@@ -103,8 +117,7 @@ class Build:
 
     def root_tree(self):
         tree = self.dir / 'root'
-        # The image, not the target directory: only the image has all accounts.
-        run('unsquashfs', '-quiet', '-no-progress', '-d', tree, self.output / 'images/rootfs.squashfs')
+        run('cp', '-a', '--reflink=auto', self.handset / 'system', tree)
         stage['stage'](self.output, tree, self.dir / 'good.pem', ('-DRELEASES="https://10.0.2.100/releases"',))
         update = ROOT / 'native/update'
         run(self.output / 'host/bin/arm-linux-gcc', '-std=gnu11', '-Wall', '-Wextra', '-Werror', '-Os', '-I', update,
@@ -115,69 +128,50 @@ class Build:
         units = tree / stage['UNITS']
         write(units / 'test-shell.service', SHELL)
         write(units / 'test-network.service', NETWORK)
-        write(units / 'openflip-health.target', HEALTH)
+        write(units / 'test-mounted.service', MOUNTED)
         for name, text in (*self.TRIAL.items(), ('openflip-update.service', self.ANYWHERE),
                            ('openflip-update-check.service', self.ANYWHERE)):
             write(units / f'{name}.d/test.conf', text)
         # The tests start the check themselves, not at some full hour.
         (units / 'timers.target.wants/openflip-update-check.timer').unlink()
-        for name in ('test-shell.service', 'test-network.service'):
-            (units / 'multi-user.target.wants' / name).symlink_to(f'../{name}')
-        for name in ('openflip-smoke.service', 'openflip-hardware.service', 'serial-getty@.service'):
-            unit = tree / 'etc/systemd/system' / name
-            unit.unlink(missing_ok=True)
-            unit.symlink_to('/dev/null')
-        # Started on request, as in the phone's own root.
-        for link in tree.glob('etc/systemd/system/*.wants/rauc.service'):
-            link.unlink()
-        fstab = (tree / 'etc/fstab').read_text().splitlines()
-        (tree / 'etc/fstab').write_text('\n'.join(line for line in fstab if '/var' not in line and
-                                                  not line.startswith('/dev/root')) + '\n')
+        for wants, name in (('multi-user.target.wants', 'test-shell.service'), ('multi-user.target.wants', 'test-network.service'),
+                            ('local-fs.target.requires', 'test-mounted.service')):
+            (units / wants).mkdir(exist_ok=True)
+            (units / wants / name).symlink_to(f'../{name}')
+        (tree / 'etc/systemd/system/multi-user.target.wants/openflip-modem.service').unlink(missing_ok=True)
         return tree
 
-    def prepared(self, version, *, healthy=True, panic=False, mounts=True):
+    def prepared(self, version, fault=None):
         """release-bundle.py prepare, from a root that knows its version."""
         out = self.dir / f'prepared-{version}'
         with self.lock:
             if out.exists():
                 return out
             source = self.sub(f'source-{version}')
-            (self.tree / 'etc/os-release').unlink(missing_ok=True)
+            made = self.handset / 'set'
+            for name in ('zImage', 'System.map', 'initramfs.gz'):
+                shutil.copyfile(made / name, source / name)
             write(self.tree / 'etc/os-release', f'ID=openflip\nVERSION_ID={version}\n')
-            write(self.tree / stage['UNITS'] / 'test-health.service',
-                  '[Service]\nType=oneshot\nRemainAfterExit=yes\nExecStart=/bin/' +
-                  ('true' if healthy else 'false') + '\n')
-            fstab = self.tree / 'etc/fstab'
-            good = fstab.read_text()
-            if not mounts:
-                fstab.write_text(good + '/dev/none /mnt ext4 x-systemd.device-timeout=3s 0 0\n')
+            if fault:
+                path = self.tree / FAULTS[fault][0]
+                path.rename(self.dir / 'whole')
+                path.write_text(FAULTS[fault][1])
+                path.chmod(0o755)
             run('mksquashfs', self.tree, source / 'root.squashfs', '-noappend', '-no-progress', '-quiet',
-                '-no-xattrs', '-all-root', '-comp', 'gzip', '-Xcompression-level', '1', stdout=subprocess.DEVNULL)
-            fstab.write_text(good)
-            kernel = self.work / 'kernel'
-            shutil.copyfile(kernel / 'arch/arm/boot/zImage', source / 'zImage')
-            shutil.copyfile(kernel / 'System.map', source / 'System.map')
-            initramfs = source / 'initramfs'
-            for name in ('dev', 'proc', 'sys', 'root'):
-                (initramfs / name).mkdir(parents=True)
-            boot = ROOT / 'native/boot'
-            run('arm-linux-gnueabihf-gcc', '-std=gnu11', '-D_FILE_OFFSET_BITS=64', '-Wall', '-Wextra', '-Werror',
-                '-Os', '-static', '-s', *(['-DPANIC'] if panic else []), '-I', boot, ROOT / 'tests/update-init.c',
-                boot / 'slot-root.c', '-o', initramfs / 'init')
-            archive = run('cpio', '-o', '-H', 'newc', '--owner=0:0', '--quiet', cwd=initramfs,
-                          input='\n'.join(('.', 'dev', 'proc', 'sys', 'root', 'init')).encode(), capture_output=True)
-            (source / 'initramfs.gz').write_bytes(run('gzip', '-n', input=archive.stdout, capture_output=True).stdout)
+                '-no-xattrs', '-all-root', '-comp', 'zstd', '-Xcompression-level', '1', stdout=subprocess.DEVNULL)
+            if fault:
+                (self.dir / 'whole').replace(path)
             run('qemu-system-arm', '-M', f'virt,dumpdtb={source}/board.dtb', '-cpu', 'cortex-a7', '-display', 'none',
                 capture_output=True)
             tree = (source / 'board.dtb').read_bytes()   # QEMU pads it to 1 MiB
             run('dtc', '-I', 'dtb', '-O', 'dtb', '-o', source / 'board.dtb', '-', input=tree, capture_output=True)
-            write(source / 'build.json', '{"commit": "%s", "cmdline": "console=ttyAMA0 panic=1 rdinit=/init ro TERM=dumb"}'
-                  % sha256(version.encode()).hexdigest()[:40])
+            facts = json.loads((made / 'build.json').read_text())
+            write(source / 'build.json', json.dumps(facts | {'version': version, 'cmdline': f'{facts["cmdline"]} {WORDS}'}))
             bundle['prepare'](source, out, version)
         return out
 
-    def signed(self, version, *, key='good', compatible=None, **options):
-        prepared = self.prepared(version, **options)
+    def signed(self, version, fault=None, *, key='good', compatible=None):
+        prepared = self.prepared(version, fault)
         out = self.dir / f'signed-{version}-{key}-{bool(compatible)}'
         with self.lock:
             if not out.exists():
@@ -250,15 +244,16 @@ class Phone:
             f.truncate(sim.DISK_BYTES)
             f.seek(sim.DISK_BYTES - len(last))
             f.write(last)
-        base, size = sim.PARTITIONS['userdata']
-        run('mkfs.ext4', '-q', '-F', '-b', '4096', '-E', f'offset={base},lazy_itable_init=1', self.disk, size // 4096,
-            stderr=subprocess.DEVNULL)
+        install['empty_data'](self.dir / 'data')
+        with self.disk.open('r+b') as f:
+            f.seek(sim.PARTITIONS['userdata'][0])
+            f.write((self.dir / 'data').read_bytes())
         self.qemu = None
         build.phones.append(self)
         self.log = self.dir / 'console.log'
 
-    def provision(self, version, **options):
-        prepared = self.build.prepared(version, **options)
+    def provision(self, version, fault=None):
+        prepared = self.build.prepared(version, fault)
         entry = [bundle['release_number'](version)]
         data = [(prepared / name).read_bytes() for name in ('boot.img', 'root.img')]
         with self.disk.open('r+b') as f:
@@ -302,7 +297,7 @@ class Phone:
              '-append', cmdline, '-drive', f'file={self.disk},format=raw,if=none,id=emmc',
              '-device', 'virtio-blk-device,drive=emmc', '-netdev',
              f'user,id=net,guestfwd=tcp:10.0.2.100:443-cmd:nc 127.0.0.1 {self.server.server_address[1]}',
-             '-device', 'virtio-net-device,netdev=net', '-device', 'virtio-rng-device'],
+             '-device', 'virtio-net-device,netdev=net', '-device', 'virtio-rng-device', *SCREEN],
             stdin=subprocess.PIPE, stdout=subprocess.PIPE, stderr=subprocess.STDOUT,
             preexec_fn=lambda: LIBC.prctl(1, signal.SIGKILL))   # never outlive this test
         self.lines = queue.Queue()
@@ -359,7 +354,7 @@ class Phone:
             lines.append(line)
 
     def ready(self):
-        self.expect('OPENFLIP_UPDATE_ROOT')
+        self.expect('OPENFLIP_BOOT ')
         self.expect('TEST_CONSOLE')   # input before this is lost
         self.shell('until [ -e /run/openflip/slots/state ]; do sleep 1; done', 120)
         self.shell('echo 1 > /proc/sys/kernel/printk')
@@ -468,7 +463,7 @@ def rejected(build):
     phone.start()
     phone.ready()
     # Other accounts can't confirm a trial or drop an update through RAUC.
-    answer = phone.shell('su -s /bin/sh www-data -c "busctl call de.pengutronix.rauc / '
+    answer = phone.shell('su -s /bin/sh nobody -c "busctl call de.pengutronix.rauc / '
                          'de.pengutronix.rauc.Installer Mark ss good booted"')
     assert 'denied' in answer, answer
     assert 'RuntimeWatchdogUSec=1min' in phone.shell('systemctl --no-pager show -p RuntimeWatchdogUSec')
@@ -502,8 +497,8 @@ def rejected(build):
     phone.stop()
 
 
-def install(phone, version, **options):
-    phone.publish(version, phone.build.signed(version, **options))
+def offer(phone, version, fault=None):
+    phone.publish(version, phone.build.signed(version, fault))
     phone.update('Check')
     phone.until('available')
     phone.update('Install')
@@ -525,7 +520,7 @@ def unhealthy(build):
     phone.provision('1.0.0')
     phone.start()
     phone.ready()
-    install(phone, '1.0.2', healthy=False)
+    offer(phone, '1.0.2', 'unhealthy')
     phone.update('Restart')
     phone.wait_exit()
     for _ in range(2):
@@ -547,17 +542,17 @@ def unhealthy(build):
 def emergency(build):
     """A trial stuck before its health check restarts too. A confirmed system never does."""
     phone = Phone(build, 'emergency')
-    phone.provision('1.0.6', healthy=False)
+    phone.provision('1.0.6', 'unhealthy')
     assert phone.start() == 'a' and not phone.trial
     phone.ready()
-    install(phone, '1.0.7', mounts=False)
+    offer(phone, '1.0.7', 'stuck')
     time.sleep(100)
     assert phone.status()['running'] == 'a'
     phone.update('Restart')
     phone.wait_exit()
     for _ in range(2):
         assert phone.start() == 'b' and phone.trial
-        phone.expect('emergency')
+        phone.expect('mergency')
         phone.wait_exit(240)
     assert phone.start() == 'a' and not phone.trial
     phone.stop()
@@ -569,14 +564,14 @@ def panics(build):
     phone.provision('1.0.0')
     phone.start()
     phone.ready()
-    install(phone, '1.0.4', panic=True)
+    offer(phone, '1.0.4', 'panic')
     phone.stop()
     for _ in range(2):
         assert phone.start() == 'b' and phone.trial
-        phone.expect('OPENFLIP_UPDATE_PANIC')
+        phone.expect('TEST_PANIC')
         phone.wait_exit()
     returns(phone, '1.0.4')
-    install(phone, '1.0.5')
+    offer(phone, '1.0.5')
     phone.stop()
     with phone.disk.open('r+b') as f:   # all but the superblock
         f.seek(sim.address('root', 1, 4096, 8 << 20))

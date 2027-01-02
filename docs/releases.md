@@ -21,25 +21,27 @@ It makes the key in memory, stores it as a secret of the GitHub environment `rel
 
 Start the workflow [Release](../.github/workflows/release.yml) on `main` with a version such as `1.0.1` and **publish** ticked. It
 
-1. refuses a version that isn't higher than every release before,
-2. runs the tests and builds the phone system and the boot loader from that commit,
+1. refuses a version that isn't higher than every release before, and runs the tests,
+2. builds the browser, the [phone system](image.md) and the boot loader from that commit,
 3. packages the build without the key,
 4. signs it in a separate job, and
 5. publishes the bundle, the small index that phones read, checksums, the [source and licences](../THIRD-PARTY.md#when-you-distribute-an-image) and the boot loader.
 
-Without the tick it does everything but publish, and keeps the signed files with the run for a week. Use a version such as `1.1.0-rc.1` for that.
+Without the tick it does everything but publish, and keeps the signed files with the run for a week. Use a version such as `1.1.0-rc.1` for that. Started on another branch than `main`, it builds everything and signs nothing.
+
+The browser takes hours. GitHub keeps its libraries and compiled files for the next run, but drops them after a week without one. If the browser's job runs out of time, start the workflow again and it goes on from there.
 
 A published `1.1.0-rc.1` becomes a pre-release, which phones don't look at. Numbers only go up. A release that failed on a phone isn't tried again, so publish the fix under the next number.
 
 ## What the build has to deliver
 
-[`release-bundle.py`](../scripts/release-bundle.py) takes one directory:
+[`release-bundle.py`](../scripts/release-bundle.py) takes one directory, which `make release-set` fills as [the phone's image](image.md) describes:
 
 | File | Contents |
 | --- | --- |
 | `zImage`, `System.map`, `board.dtb` | The kernel and the TA-1168 device tree |
-| `initramfs.gz` | An init that mounts what [`slot_root()`](../native/boot/slot-root.h) returns |
-| `root.squashfs` | The system, with the updater added by [`stage-update.py`](../scripts/stage-update.py), its own `openflip-health.target` and `VERSION_ID` in `/etc/os-release` |
+| `initramfs.gz` | The [early start](boot.md), which mounts what [`slot_root()`](../native/boot/slot-root.h) returns |
+| `root.squashfs` | The system, with the updater added by [`stage-update.py`](../scripts/stage-update.py), `openflip-health.target` and `VERSION_ID` in `/etc/os-release` |
 | `build.json` | `commit`, and `cmdline` with the kernel's own words |
 
 It adds the hash tree to the root, puts the root's hash on the kernel command line and checks that everything fits: 400 MiB for the root, 24 MiB for the boot image. It refuses a root without the health target, the watchdog setting or the updater, and a key whose certificate isn't in the root. An image must not contain firmware or calibration from the phone. The phone reads its own.
@@ -52,8 +54,11 @@ Download the bundle and `OpenFlip-lk2nd-normal.img` from the release. In WSL, wi
 
 ```sh
 python3 scripts/install-phone.py prepare openflip-nokia-beatles-1.0.0.raucb \
-  OpenFlip-lk2nd-normal.img out/install --keyring board/nokia-beatles/update/update.crt
+  OpenFlip-lk2nd-normal.img out/install --keyring board/nokia-beatles/update/update.crt \
+  --backup private/FIRMWARE
 ```
+
+`private/FIRMWARE` is the folder that [`copy-firmware.py`](../scripts/copy-firmware.py) made for the private backup. The firmware of the phone's [video decoder](video-decoder.md) is only in KaiOS' `system` partition, which the installation overwrites. So it's taken from the backup, compared after the copy and put where a factory reset leaves it alone. **Don't pass `out/install` on**, because it holds that file. Without a backup, `--no-backup` installs all the same, and the processor then has to decode all video.
 
 In PowerShell:
 
