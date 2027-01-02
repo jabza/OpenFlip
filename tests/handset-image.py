@@ -209,7 +209,9 @@ def ram(handset, scratch):
     # The phone's own check of its parts. Here it mostly finds that there are none.
     asks = SENDER['Report'].follow.__globals__
     asks['FIRST'] += '(sh /usr/libexec/openflip/phone-check.sh quick > /dev/null 2>&1 &)',
-    asks['LAST'] += 'cat /run/phone-check.txt',
+    # And no RAM test may switch the modem's transmitter on, whoever asks for it.
+    asks['LAST'] += ('systemctl start --job-mode=ignore-dependencies ModemManager; systemctl show -p ConditionResult,ActiveState ModemManager',
+                     'cat /run/phone-check.txt')
 
     def chat(port):
         answers.update(SENDER['Report'](port, said, lambda line: None).follow(end=240))
@@ -222,6 +224,7 @@ def ram(handset, scratch):
     check(len(answers) == len({*asks['FIRST'], *asks['LAST']}) and None not in answers.values(), 'a question has no answer')
     # It let each of the three programs crash once, and an update isn't kept after that.
     check(answers[SENDER['STATE'][3]].split()[-4:] == ['inactive', *['active'] * 3], answers[SENDER['STATE'][3]])
+    check(sorted(answers[asks['LAST'][-2]].split()) == ['ActiveState=inactive', 'ConditionResult=no'], answers[asks['LAST'][-2]])
     parts = answers[asks['LAST'][-1]]
     check('PASS health' in parts and re.search(r'PHONE_CHECK_DONE \d+ passed, 0 failed', parts), parts)
     check(re.search(r'OPENFLIP_GUARD time 24\d s', seen['text']) and seen.get('restart'), seen['text'][-3000:])
