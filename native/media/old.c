@@ -100,7 +100,7 @@ static void read_lists(struct doc *d)
     struct bytes lists = part(d->table, get(d->main, 0x2E2, 4), d->table.size);
     int count = (int)get(lists, 0, 2);
     if (!get(d->main, 0x2E6, 4) || count > LISTS_MOST) return;
-    d->lists = fz_pool_alloc(d->w->ctx, d->w->pool, (size_t)(count + 1) * sizeof *d->lists);
+    d->lists = work_new(d->w, (size_t)(count + 1) * sizeof *d->lists);
     memset(d->lists, 0, (size_t)(count + 1) * sizeof *d->lists);
     size_t at = 2 + (size_t)count * 28;
     for (int i = 0; i < count && at < lists.size; ++i) {
@@ -267,8 +267,8 @@ static void letter(struct doc *d, struct writer *o, uint32_t c, uint32_t place)
 
 void read_old_word(struct work *w)
 {
-    struct doc *d = fz_pool_alloc(w->ctx, w->pool, sizeof *d);
-    struct writer *o = fz_pool_alloc(w->ctx, w->pool, sizeof *o);
+    struct doc *d = work_new(w, sizeof *d);
+    struct writer *o = work_new(w, sizeof *o);
     memset(d, 0, sizeof *d);
     memset(o, 0, sizeof *o);
     d->w = w;
@@ -375,7 +375,7 @@ static void records(struct work *w, struct show *s, struct bytes b, int deep, bo
 
 void read_old_slides(struct work *w)
 {
-    struct show *s = fz_pool_alloc(w->ctx, w->pool, sizeof *s);
+    struct show *s = work_new(w, sizeof *s);
     memset(s, 0, sizeof *s);
     s->all = stream(w, "PowerPoint Document");
     if (!s->all.size) fz_throw(w->ctx, FZ_ERROR_FORMAT, "no slides");

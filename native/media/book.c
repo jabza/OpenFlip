@@ -20,7 +20,7 @@ struct book *book_new(fz_context *ctx, fz_archive *parts, void (*read)(fz_contex
 void book_add(struct book *b, const char *name, const char *part, int64_t at)
 {
     if (b->count >= 500) return;
-    struct sheet *s = fz_pool_alloc(b->w.ctx, b->w.pool, sizeof *s), **end = &b->sheets;
+    struct sheet *s = work_new(&b->w, sizeof *s), **end = &b->sheets;
     *s = (struct sheet){ .name = fz_pool_strdup(b->w.ctx, b->w.pool, name), .part = part, .at = at };
     while (*end) end = &(*end)->next;
     *end = s;
@@ -88,7 +88,7 @@ const char *book_say(const struct book *b, long number)
 
 void book_format(struct book *b, int id, const char *text)
 {
-    struct format *f = fz_pool_alloc(b->w.ctx, b->w.pool, sizeof *f);
+    struct format *f = work_new(&b->w, sizeof *f);
     *f = (struct format){ b->formats, id, fz_pool_strdup(b->w.ctx, b->w.pool, text) };
     b->formats = f;
 }

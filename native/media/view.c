@@ -279,7 +279,7 @@ static void keep_text(const uint8_t *from, int size)
     for (int i = 0; to && i < size;) {
         const uint8_t *c = (const uint8_t *)to + i;
         int bytes = *c < 0x80 ? 1 : *c >= 0xC2 && *c < 0xE0 ? 2 : *c >= 0xE0 && *c < 0xF0 ? 3 : *c >= 0xF0 && *c < 0xF5 ? 4 : 0;
-        bool fine = bytes && i + bytes <= size && (bytes > 1 || *c == '\n' || (*c >= ' ' && *c != 0x7F));
+        bool fine = bytes && i + bytes <= size && (bytes > 1 || *c == '\n' || *c == '\t' || (*c >= ' ' && *c != 0x7F));
         for (int k = 1; fine && k < bytes; ++k) fine = (c[k] & 0xC0) == 0x80;
         if (fine) memmove(to + n, c, (size_t)bytes), n += bytes;
         i += fine ? bytes : 1;

@@ -33,11 +33,17 @@ void work_end(struct work *w)
     *w = (struct work){0};
 }
 
+void *work_new(struct work *w, size_t size)
+{
+    uintptr_t at = (uintptr_t)fz_pool_alloc(w->ctx, w->pool, size + 7); // Which only thinks of pointers
+    return (void *)((at + 7) & ~(uintptr_t)7);
+}
+
 fz_buffer *work_part(struct work *w, const char *name)
 {
     for (struct loaded *l = w->loaded; l; l = l->next) if (!strcmp(l->name, name)) return l->data;
     if (!fz_has_archive_entry(w->ctx, w->parts, name)) return NULL;
-    struct loaded *l = fz_pool_alloc(w->ctx, w->pool, sizeof *l);
+    struct loaded *l = work_new(w, sizeof *l);
     l->name = fz_pool_strdup(w->ctx, w->pool, name);
     l->data = fz_read_archive_entry(w->ctx, w->parts, name);
     l->next = w->loaded;

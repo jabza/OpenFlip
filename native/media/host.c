@@ -260,11 +260,12 @@ static const char looks[] =
     "@page{margin:6px 10px}body{margin:0;font-family:sans-serif;line-height:1.3}"
     "p{margin:0.45em 0}h1{font-size:1.45em;margin:0.5em 0 0.35em;line-height:1.15}h2{font-size:1.25em;margin:0.6em 0 0.3em;line-height:1.15}"
     "h3{font-size:1.1em;margin:0.6em 0 0.3em}ul,ol{margin:0.45em 0;padding-left:1.5em}blockquote{margin:0.45em 1em}FictionBook{margin:0}"
+    "section>title{page-break-before:auto}section+section>title{page-break-before:always}"
     ".l1{margin-left:0.5em}.l2{margin-left:1.6em}.l3{margin-left:2.7em}.l4{margin-left:3.8em}.l1,.l2,.l3,.l4{margin-top:0.2em;margin-bottom:0.2em}"
     ".m{text-align:center}.e{text-align:right}"
     ".g{border-spacing:0;border-top:1px solid #999;border-left:1px solid #999;margin:0.45em 0}"
     ".g td{border-right:1px solid #999;border-bottom:1px solid #999;padding:2px 4px}.g p{margin:0}"
-    ".s{page-break-after:always}.n{text-align:right;color:#888;font-size:0.8em;margin:0}.f{font-size:0.85em}";
+    ".s+.s{page-break-before:always}.n{text-align:right;color:#888;font-size:0.8em;margin:0}.f{font-size:0.85em}";
 // Pages from the web are made for wider screens, and books bring their own margins.
 static const char narrow[] =
     "html,body,div,section,article,main,header,footer,nav,table,tbody,tr,td,th,form,center{width:auto!important;float:none!important;position:static!important}"
@@ -416,6 +417,8 @@ static void open_text(const struct media_ask *q, const uint8_t *head, size_t n)
             form = MEDIA_AS_PICTURE;
             drawn = true;
         } else {
+            // MuPDF's Markdown leaves out the last byte, and an empty text has none.
+            fz_append_byte(ctx, text, '\n');
             fz_drop_buffer(ctx, unpacked);
             unpacked = fz_keep_buffer(ctx, text);
             open_with(story ? "application/x-fictionbook" : page ? "text/html" : "text/markdown", NULL);
@@ -491,11 +494,11 @@ static bool open_file(const struct media_ask *q)
         set_looks(narrow);
     } else if (n > 262 && !memcmp(head + 257, "ustar", 5)) {
         fz_stream *stream = source_open();
-        fz_try(ctx) parts = fz_open_tar_archive_with_stream(ctx, stream);
+        fz_try(ctx) parts = tar_open(ctx, stream, size_of());
         fz_always(ctx) fz_drop_stream(ctx, stream);
         fz_catch(ctx) fz_rethrow(ctx);
         form = MEDIA_AS_LIST;
-    } else if (plain) open_text(q, head, n);
+    } else if (plain || !n) open_text(q, head, n);
     else return false;
     return true;
 }
@@ -800,8 +803,9 @@ static void names(char *out, struct media_answer *a)
     for (int i = 0; i < count; ++i) {
         const char *name = fz_list_archive_entry(ctx, parts, i);
         if (!name || !worth_showing(name)) continue;
+        while (!strncmp(name, "./", 2)) name += 2;
         size_t n = strlen(name);
-        if (n > 400 || used + (int)n + 16 > MEDIA_SLOT) continue;
+        if (!n || n > 400 || used + (int)n + 16 > MEDIA_SLOT) continue;
         used += snprintf(out + used, 16, "%d\t", i);
         for (; *name; ++name) if ((uint8_t)*name >= ' ') out[used++] = *name;
         out[used++] = '\n';
@@ -814,7 +818,9 @@ static void take_out(int number, int to, int64_t room, struct media_answer *a)
     const char *name = parts && form == MEDIA_AS_LIST && number < fz_count_archive_entries(ctx, parts) ? fz_list_archive_entry(ctx, parts, number) : NULL;
     if (!name) fz_throw(ctx, FZ_ERROR_ARGUMENT, "no such file");
     static uint8_t some[65536];
-    fz_stream *from = fz_open_archive_entry(ctx, parts, name);
+    // Just by its name. fz_open_archive_entry() tidies it up first, and then "./a" isn't there.
+    fz_stream *from = parts->open_entry(ctx, parts, name);
+    if (!from) fz_throw(ctx, FZ_ERROR_FORMAT, "no such file");
     fz_try(ctx) {
         int64_t all = 0;
         for (size_t n; !cookie.abort && (n = fz_read(ctx, from, some, sizeof some)) > 0; all += (int64_t)n) {

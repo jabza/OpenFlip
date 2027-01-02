@@ -21,12 +21,12 @@ static void read_looks(struct open *o, struct xml x)
             continue;
         }
         if (xml_is(&x, "style") && xml_get(&x, "style:name", text, sizeof text)) {
-            l = fz_pool_alloc(o->w->ctx, o->w->pool, sizeof *l);
+            l = work_new(o->w, sizeof *l);
             *l = (struct look){ .next = o->looks, .name = fz_pool_strdup(o->w->ctx, o->w->pool, text), .bold = -1, .italic = -1, .under = -1, .struck = -1, .place = -2 };
             if (xml_get(&x, "parent-style-name", text, sizeof text)) l->parent = fz_pool_strdup(o->w->ctx, o->w->pool, text);
             o->looks = l;
         } else if (xml_is(&x, "list-style") && xml_get(&x, "style:name", text, sizeof text)) {
-            r = fz_pool_alloc(o->w->ctx, o->w->pool, sizeof *r);
+            r = work_new(o->w, sizeof *r);
             memset(r, 0, sizeof *r);
             r->name = fz_pool_strdup(o->w->ctx, o->w->pool, text);
             r->next = o->rows;
@@ -99,7 +99,7 @@ static float length_of(const char *text)
 void read_open_document(struct work *w)
 {
     enum { DEEP = 12 };
-    struct open *o = fz_pool_alloc(w->ctx, w->pool, sizeof *o);
+    struct open *o = work_new(w, sizeof *o);
     *o = (struct open){ .w = w };
     fz_buffer *content = work_part(w, "content.xml");
     if (!content) fz_throw(w->ctx, FZ_ERROR_FORMAT, "no content");

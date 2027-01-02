@@ -1,6 +1,7 @@
 // The shell's side of pictures and PDF pages with real files and the real process.
 // tests/media.py builds and runs it: media-link FIXTURES, with an empty home and card.
 #define _GNU_SOURCE
+#include "lang.h"
 #include "media.h"
 #include <dirent.h>
 #include <fcntl.h>
@@ -13,6 +14,10 @@
 #include <unistd.h>
 
 #define CHECK(expr) do { if (!(expr)) { fprintf(stderr, "%s:%d: failed: %s\n", __FILE__, __LINE__, #expr); exit(1); } } while (0)
+
+// The phone is Polish here, which polish.txt needs to be read right.
+const char *lang_code(void) { return "pl"; }
+const char *T(const char *text) { (void)text; return ","; }
 
 static const char *fixtures, *home, *card;
 static bool dark;
@@ -77,6 +82,8 @@ static void lists(void)
     copy("photo.jpg", path, "new.JPG", 10);
     copy("still.png", path, "old.png", 1000);
     copy("pages.pdf", path, "pages.pdf", 50);
+    copy("club.zip", path, "club.zip", 60);
+    copy("make.py", path, "nothing for Files", 5);
     snprintf(path, sizeof path, "%s/Android", card);
     mkdir(path, 0700);
     copy("still.png", path, "cache.png", 1);
@@ -91,8 +98,14 @@ static void lists(void)
     CHECK(media_file(0)->when == (1700000000LL - 10) * 1000 && media_ours(media_file(0)->path));
     // The newest wish counts, whichever list is ready first.
     media_list(MEDIA_PICTURE);
-    media_list(MEDIA_PDF);
+    media_list(MEDIA_DOCUMENT);
     CHECK(!media_count() && until(listed, 3000) && media_count() == 1 && !strcmp(media_file(0)->name, "pages.pdf"));
+    // All of them, also one of a kind that the phone doesn't know
+    media_list(MEDIA_ALL);
+    CHECK(until(listed, 3000) && media_count() == 5 && !strcmp(media_file(0)->name, "nothing for Files"));
+    CHECK(media_file(0)->kind == MEDIA_NONE && media_file(1)->kind == MEDIA_PICTURE && media_file(3)->kind == MEDIA_ARCHIVE);
+    media_list(MEDIA_NONE);
+    CHECK(!media_count() && !media_listing());
 }
 
 static void keeps(void)
@@ -149,6 +162,34 @@ static bool thumbs_done(void)
     return all;
 }
 
+static bool taken(void) { const char *path; return media_taken(&path) != MEDIA_WAITING; }
+
+static void takes(void)
+{
+    char path[600];
+    const char *first, *out;
+    struct stat info;
+    const struct media_view *v = look((struct media_part){0}, fixtures, "club.zip");
+    CHECK(v->form == MEDIA_AS_LIST && strstr(v->text, "1\tPhotos/Hill.png\n"));
+    media_take(1, "Hill.png");
+    CHECK(until(taken, 5000) && media_taken(&first) == MEDIA_SHOWN && !stat(first, &info) && info.st_size == 221 && (info.st_mode & 0777) == 0600);
+    snprintf(path, sizeof path, "%s", first);
+    CHECK(strstr(path, "/Hill.png") && !media_ours(path) && media_view()->form == MEDIA_AS_LIST);
+    // A name can't lead out of its folder.
+    media_take(2, "../../evil.txt");
+    CHECK(until(taken, 5000) && media_taken(&out) == MEDIA_SHOWN && strstr(out, "/evil.txt") && !strstr(out, ".."));
+    media_take(77, "a");
+    CHECK(until(taken, 5000) && media_taken(&out) == MEDIA_UNREADABLE);
+    // It opens like any other, can be kept, and goes away with the archive.
+    media_keep(path);
+    CHECK(until(saved, 3000) && media_kept() == MEDIA_KEPT);
+    media_untake();
+    for (int i = 0; i < 100 && !access(path, F_OK); ++i) usleep(20000);
+    CHECK(access(path, F_OK));
+    snprintf(path, sizeof path, "%s/Pictures/Hill.png", home);
+    CHECK(!access(path, R_OK));
+}
+
 static void looks(void)
 {
     const struct media_view *v = look((struct media_part){0}, fixtures, "photo.jpg");
@@ -170,7 +211,20 @@ static void looks(void)
     CHECK(v->state == MEDIA_PASSWORD_NEEDED);
     v = look((struct media_part){ .password = "open it" }, fixtures, "locked.pdf");
     CHECK(v->state == MEDIA_SHOWN);
-    CHECK(look((struct media_part){0}, fixtures, "make.py")->state == MEDIA_UNREADABLE);
+    // Each in the form that suits it
+    v = look((struct media_part){0}, fixtures, "report.docx");
+    CHECK(v->state == MEDIA_SHOWN && v->form == MEDIA_AS_BOOK && v->part.h == 320 && v->pages >= 1 && !*v->title);
+    v = look((struct media_part){ .page = 9 }, fixtures, "story.epub");
+    CHECK(v->form == MEDIA_AS_BOOK && v->part.page == 9 && v->asked == 9);
+    v = look((struct media_part){ .page = 9, .zoom = 2 }, fixtures, "story.epub");
+    CHECK(v->part.page > 9 && v->asked == 9 && v->part.zoom == 2); // Where the same words are now
+    v = look((struct media_part){ .page = 1 }, fixtures, "budget.xlsx");
+    CHECK(v->form == MEDIA_AS_TABLE && v->pages == 2 && !strcmp(v->title, "Hours"));
+    v = look((struct media_part){0}, fixtures, "polish.txt");
+    CHECK(v->form == MEDIA_AS_TEXT && v->text && strstr(v->text, "\305\274\303\263\305\202\304\207"));
+    v = look((struct media_part){0}, fixtures, "make.py");
+    CHECK(v->form == MEDIA_AS_TEXT && !strncmp(v->text, "\"\"\"Makes", 8));
+    takes();
     CHECK(look((struct media_part){0}, fixtures, "nothing.jpg")->state == MEDIA_MISSING);
     CHECK(look((struct media_part){0}, card, "link.jpg")->state == MEDIA_MISSING);
     CHECK(look((struct media_part){0}, "", "dev/null")->state == MEDIA_MISSING);
@@ -188,7 +242,7 @@ static void looks(void)
 
     // None at all
     media_close();
-    CHECK(media_view()->state == MEDIA_WAITING && !media_count());
+    CHECK(media_view()->state == MEDIA_WAITING);
     setenv("OPENFLIP_MEDIA", "/bin/false", 1);
     v = look((struct media_part){0}, fixtures, "photo.jpg");
     CHECK(v->state == MEDIA_UNREADABLE || v->state == MEDIA_UNAVAILABLE);

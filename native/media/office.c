@@ -19,7 +19,7 @@ static struct relation *relations(struct work *w, const char *part)
     struct xml x = xml_open(work_part(w, name));
     for (int count = 0; xml_next(&x) && count < 20000;) {
         if (x.is != XML_START || !xml_is(&x, "Relationship") || !xml_get(&x, "Id", id, sizeof id) || !xml_get(&x, "Target", target, sizeof target)) continue;
-        struct relation *r = fz_pool_alloc(w->ctx, w->pool, sizeof *r);
+        struct relation *r = work_new(w, sizeof *r);
         r->outside = xml_get(&x, "TargetMode", mode, sizeof mode) && !strcmp(mode, "External");
         r->id = fz_pool_strdup(w->ctx, w->pool, id);
         r->target = r->outside ? fz_pool_strdup(w->ctx, w->pool, target) : work_path(w, part, target);
@@ -84,7 +84,7 @@ static void read_styles(struct word *d, const char *part)
         if (x.is == XML_END && xml_is(&x, "style")) s = NULL;
         if (x.is != XML_START) continue;
         if (xml_is(&x, "style") && xml_get(&x, "styleId", text, sizeof text)) {
-            s = fz_pool_alloc(d->w->ctx, d->w->pool, sizeof *s);
+            s = work_new(d->w, sizeof *s);
             *s = (struct style){ .next = d->styles, .id = fz_pool_strdup(d->w->ctx, d->w->pool, text), .list = -1 };
             d->styles = s;
         } else if (!s) continue;
@@ -128,7 +128,7 @@ static void read_lists(struct word *d, const char *part)
         if (x.is != XML_START) continue;
         bool base = xml_is(&x, "abstractNum");
         if (base || xml_is(&x, "num")) {
-            l = fz_pool_alloc(d->w->ctx, d->w->pool, sizeof *l);
+            l = work_new(d->w, sizeof *l);
             memset(l, 0, sizeof *l);
             l->id = xml_number(&x, base ? "abstractNumId" : "numId", -1);
             l->base = -1;
@@ -379,7 +379,7 @@ static void read_notes(struct word *d, const char *part, int sign)
 void read_word(struct work *w)
 {
     const char *part = office_main(w);
-    struct word *d = fz_pool_alloc(w->ctx, w->pool, sizeof *d);
+    struct word *d = work_new(w, sizeof *d);
     memset(d, 0, sizeof *d);
     d->w = w;
     if (!part || !work_part(w, part)) fz_throw(w->ctx, FZ_ERROR_FORMAT, "no document");

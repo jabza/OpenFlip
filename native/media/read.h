@@ -21,6 +21,7 @@ struct work {
 };
 void work_begin(struct work *w, fz_context *ctx, fz_archive *parts);
 void work_end(struct work *w);            // Also after an error
+void *work_new(struct work *w, size_t size); // Zeroed, in the pool, and in step for a double
 // A part of the archive, which stays until the end or work_forget(). NULL if there is none.
 fz_buffer *work_part(struct work *w, const char *name);
 void work_forget(struct work *w);
@@ -123,4 +124,5 @@ const unsigned short *charset_old(const char *language);
 const unsigned short *charset_page(int number);      // 1250 and so on
 fz_buffer *charset_read(fz_context *ctx, const uint8_t *from, size_t size, enum charset how, const unsigned short *old); // As UTF-8
 // The lines of a contact (.vcf) or an appointment (.ics) that say something
+fz_archive *tar_open(fz_context *ctx, fz_stream *file, int64_t size);
 fz_buffer *card_read(fz_context *ctx, const fz_buffer *from);

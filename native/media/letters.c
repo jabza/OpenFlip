@@ -69,6 +69,7 @@ static int hex(int c) { return c >= '0' && c <= '9' ? c - '0' : (c | 0x20) >= 'a
 static void value(fz_context *ctx, fz_buffer *out, const char *from, const char *end, bool quoted, bool parts)
 {
     size_t began = out->len;
+    bool folded = false;
     for (; from < end; ++from) {
         int c = (unsigned char)*from;
         if (quoted && c == '=' && from + 2 < end && hex(from[1]) >= 0 && hex(from[2]) >= 0) c = hex(from[1]) * 16 + hex(from[2]), from += 2;
@@ -79,7 +80,14 @@ static void value(fz_context *ctx, fz_buffer *out, const char *from, const char 
             if (out->len == began || out->data[out->len - 1] == ' ') continue;
             fz_append_byte(ctx, out, ',');
             c = ' ';
-        } else if (c == '\r' || c == '\n') continue;  // A long value goes on in the next line
+        } else if (c == '\r' || c == '\n') { // A long value goes on in the next line, after one space
+            folded = c == '\n' && !quoted;
+            continue;
+        } else if (folded && (c == ' ' || c == '\t')) {
+            folded = false;
+            continue;
+        }
+        folded = false;
         fz_append_byte(ctx, out, c);
     }
     while (out->len > began && strchr(", ", out->data[out->len - 1])) --out->len;
@@ -136,11 +144,12 @@ fz_buffer *card_read(fz_context *ctx, const fz_buffer *from)
                     size_t began = out->len;
                     value(ctx, out, what, end, quoted, lines[i].what == PARTS);
                     if (strcmp(lines[i].name, "FN") && strcmp(lines[i].name, "SUMMARY")) continue;
-                    for (size_t n = out->len - began; n && began > card; --n) { // The last becomes the first
-                        uint8_t last = out->data[out->len - 1];
-                        memmove(out->data + card + 1, out->data + card, out->len - 1 - card);
-                        out->data[card] = last;
-                    }
+                    // The name goes to the front.
+                    size_t n = out->len - began, before = began - card;
+                    if (!n || !before) continue;
+                    if (out->cap - out->len < before) fz_resize_buffer(ctx, out, out->len + before);
+                    memcpy(out->data + out->len, out->data + card, before);
+                    memmove(out->data + card, out->data + began, n + before);
                 }
             }
             if (length == 5 && !fz_strncasecmp(name, "BEGIN", 5) && end - colon > 9 && !fz_strncasecmp(colon + 1, "VTIMEZONE", 9)) zones = true;
