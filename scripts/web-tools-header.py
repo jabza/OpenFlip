@@ -4,7 +4,8 @@ Actions fill the native front screen: fields first, then tiles in pairs, then ro
 opens its first action and keeps the others in its menu. A private one forgets its page as soon as
 its owner leaves it. With escape, Back first closes what is open inside the page, such as a chat.
 A compatible one keeps the identity that WebKit itself has for that site. The others say that this
-is a phone with Linux and WebKit. One with location may know where the phone is. Its actions can
+is a phone with Linux and WebKit. A slow one
+keeps the screen on for longer. One with location may know where the phone is. Its actions can
 have a second address in "here", with {lat} and {lon} for that place and {text} for what was typed. Zoom is the percentage at which the site's layout for phones fits
 240 pixels. Origins are complete, without wildcards, and IDs never change."""
 import json
@@ -15,7 +16,7 @@ ROOT = Path(__file__).parent.parent
 STYLES = ROOT / "native/web/styles"
 ICONS = ROOT / "native/ui/icons.h"
 SHAPES = ["field", "tile", "row"]
-FLAGS = ["media", "direct", "escape", "private", "compatible", "location", "bar"]
+FLAGS = ["media", "direct", "escape", "private", "compatible", "location", "bar", "slow"]
 KNOWN = {"id", "name", "symbol", "url", "origins", "zoom", "actions", *FLAGS}
 
 

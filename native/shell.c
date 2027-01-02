@@ -269,11 +269,14 @@ static bool web_update(const struct phone *s, const char *path, bool dark, int64
     return false;
 }
 
-// A page that loads or plays keeps the screen on. It never turns it on: the one
+// A page that loads or plays keeps the screen on. WhatsApp takes longer to start
+// than the screen stays on, and then shows a code for another phone to scan, so it
+// gets a few minutes after the last key. A page never turns the screen on: the one
 // that was dropped in the dark loads again when the owner comes back.
-static bool page_keeps_lit(const struct phone *s, bool asleep)
+enum { WEB_SLOW_MS = 180000 };
+static bool page_keeps_lit(const struct phone *s, bool asleep, int64_t idle)
 {
-    return !asleep && web_intent(s).shown && web_app_awake();
+    return !asleep && web_intent(s).shown && (web_app_awake() || (web_app_slow() && idle < WEB_SLOW_MS));
 }
 
 static int64_t web_wake(int64_t wake)
@@ -408,7 +411,7 @@ static int session(bool trial, bool quick, bool lasting, const char *socket_path
     unsigned missed_reports = 0, max_gap_ms = 0;
     int64_t previous_start = 0;
     bool cached = false, cover_ready = false;
-    int64_t cover_until = 0, last_key = monotonic_ms();
+    int64_t cover_until = 0, last_key = monotonic_ms(), last_press = last_key;
     bool asleep = false;
     int awake = -1; // While a screen is lit, the phone must not suspend
     int64_t next_hold = 0, leave_by = 0;
@@ -486,7 +489,7 @@ static int session(bool trial, bool quick, bool lasting, const char *socket_path
         }
         // The inner screen goes dark when nobody presses a key. A viewfinder and
         // a page that plays keep it on.
-        bool busy = s.closed || os_urgent(&s) || page_keeps_lit(&s, asleep) || s.page == CAMERA || s.page == SPLASH || scanner_open(&s);
+        bool busy = s.closed || os_urgent(&s) || page_keeps_lit(&s, asleep, now - last_press) || s.page == CAMERA || s.page == SPLASH || scanner_open(&s);
         if (busy) last_key = now;
         if (!asleep && now - last_key >= setting(SET_screen_off) * 1000LL) {
             if (handset_draw(NULL)) { result = 1; break; }
@@ -688,7 +691,7 @@ static int session(bool trial, bool quick, bool lasting, const char *socket_path
             }
             continue;
         }
-        last_key = monotonic_ms();
+        last_key = last_press = monotonic_ms();
         if (leave_by) continue;
         if (asleep) {
             // This press only lights the screen. End would otherwise leave an
@@ -1015,14 +1018,14 @@ static void check_web(void)
     CHECK(TICK(1) && web.fd < 0 && !TICK(1000) && web.fd < 0);
     close(web_peer);
     // It waits for the owner, and doesn't light the screen to load again.
-    CHECK(web_app_awake() && !page_keeps_lit(&s, true));
+    CHECK(web_app_awake() && !page_keeps_lit(&s, true, 0));
     // Opening the lid loads the same page again.
     CHECK(KEY(HS_OPENED) && !TICK(1) && web.fd >= 0);
     ACCEPT();
     CHECK(!strcmp(web_got(), "whatsapp") && web_say("r", now) == WEB_SAME && *web_got() == 'v' && *web_got() == 'z');
-    CHECK(page_keeps_lit(&s, false));
+    CHECK(page_keeps_lit(&s, false, WEB_SLOW_MS));
     CHECK(!strcmp(web_got(), "ohttps://web.whatsapp.com/") && web_paint(1, WEB_PAGE_H, now) == WEB_SCREEN);
-    CHECK(!page_keeps_lit(&s, false));
+    CHECK(page_keeps_lit(&s, false, WEB_SLOW_MS - 1) && !page_keeps_lit(&s, false, WEB_SLOW_MS));
     // End goes Home. The page is there for a moment, in case it was a mistake.
     CHECK(KEY(HS_END) && s.page == HOME && !TICK(1) && web.hidden && !TICK(WEB_WARM_MS - 1) && web.fd >= 0);
     CHECK(TICK(1) && web.fd < 0);

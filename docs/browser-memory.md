@@ -17,6 +17,10 @@ The [host](../native/web/tool-host.c) handles **one active view** per connection
 | A call, the lock or the closed lid | Hide the page for up to two minutes if memory allows, NatWest for 30 seconds. Keys and both displays stay native. |
 | The page is gone when you return | The tool opens its last address again with its stored data. Unsaved text may be lost. |
 
+A dark screen hides the page too. WhatsApp takes longer to start than the screen
+stays on, and then shows a code for another phone to scan. So its page keeps the
+screen on until three minutes after the last key (`slow` in tools.json).
+
 The host checks available RAM and its own cgroup charge every three seconds
 while hidden. Without compressed memory it wants at least 128 MiB available on
 the system and less than 160 MiB charged to the service. With 64 MiB of
