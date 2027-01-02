@@ -166,8 +166,8 @@ sh /usr/libexec/openflip/phone-check.sh modem
 
 In about five minutes it starts the modem three times, and stops it at once if there is a
 SIM card or the transmitter isn't off. It plays tones from the loudspeaker and the earpiece,
-hears them with the phone's own microphone, sleeps for a while with the modem on, and
-compares the modem's partitions with how they were. For the sleep the cable goes quiet. Put the phone down open, in a quiet room. Nobody has to be there.
+hears them with the phone's own microphone, sends a few packets on the way for mobile data,
+which end in the modem, sleeps for a while with the modem on, and compares the modem's partitions with how they were. For the sleep the cable goes quiet. Put the phone down open, in a quiet room. Nobody has to be there.
 
 Then follow the [radio tests](radio-bringup.md#tests-on-the-phone) from step 4 and the
 [sound tests](handset-audio.md).

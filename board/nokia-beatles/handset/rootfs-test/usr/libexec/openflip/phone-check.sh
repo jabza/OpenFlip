@@ -239,8 +239,31 @@ modem_part() {
     done
     until_ok 30 grep -q msm8916 /proc/asound/cards; judge $? sound-card "$(grep -c '\[' /proc/asound/cards) found" || why
     sound_part
+    data_part
+}
+# The way for mobile data up to the modem, which throws it away: it has no network and its
+# transmitter is off. Something goes out every second until the end, also right before sleep.
+channel() { cat /sys/bus/platform/drivers/bam-dmux/*/power/"$1" 2> /dev/null; }
+sent() { cat /sys/class/net/wwan0/statistics/tx_packets 2> /dev/null || echo 0; }
+data_part() {
+    $Q --dpm-open-port=hw-data-ep-type=bam-dmux,hw-data-ep-iface-number=1,hw-data-rx-id=1,hw-data-tx-id=1 > /dev/null 2>&1
+    until_ok 10 test -e /sys/class/net/wwan0; judge $? data-channel "wakes the phone: $(channel wakeup)"
+    [ -e /sys/class/net/wwan0 ] || return
+    ip link set wwan0 up && ip addr add 192.0.2.2/32 dev wwan0 && ip route add 192.0.2.1 dev wwan0
+    before=$(sent); ping -c 3 -W 1 192.0.2.1 > /dev/null 2>&1
+    [ "$(sent)" -ge $((before + 3)) ]; judge $? data-out "$(($(sent) - before)) packets to the modem"
+    until_ok 5 sh -c 'grep -q suspended /sys/bus/platform/drivers/bam-dmux/*/power/runtime_status'; judge $? data-rests "$(channel runtime_status) after the last one"
+    systemd-run -q --collect --unit=phone-check-data ping -q -i 1 192.0.2.1
+}
+data_end() {
+    [ -e /sys/class/net/wwan0 ] || return
+    systemctl stop phone-check-data; sleep 3
+    before=$(sent); ping -c 3 -W 1 192.0.2.1 > /dev/null 2>&1
+    [ "$(sent)" -ge $((before + 3)) ]; judge $? data-after-sleep "$(($(sent) - before)) packets to the modem, $(dmesg | grep -c 'bam-dmux.*\(imed out\|ailed\)') complaints, then $(sleep 2; channel runtime_status)"
+    ip link set wwan0 down
 }
 modem_end() {
+    data_end
     silent modem-silent-after && systemctl stop openflip-modem
     partitions | cmp -s - /run/phone-check.partitions; judge $? calibration "the modem's partitions are as before"
     rm -f /run/phone-check.partitions

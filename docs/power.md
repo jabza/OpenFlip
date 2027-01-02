@@ -4,7 +4,7 @@
 kernel is built to do and how to check it. Each statement stays a claim until
 somebody writes a measurement next to it. [Awake](#measured-awake) has some.
 
-The kernel parts are the patches `0100` to `0110` in
+The kernel parts are the patches `0100` to `0114` in
 [handset/patches](../board/nokia-beatles/handset/patches), the overlay
 [10-power.dtso](../board/nokia-beatles/handset/dt/10-power.dtso) and the power
 block of [kernel.config](../board/nokia-beatles/handset/kernel.config). The
@@ -45,7 +45,7 @@ path through the MPM.
 | Call, SMS, network change | a message from the modem | on |
 | Wi-Fi packets | the Wi-Fi driver arms its own interrupt | on while connected |
 | Bluetooth | a message from the Wi-Fi processor | off |
-| Mobile data packets | **do not wake the phone.** The data driver has no wake interrupt | |
+| Mobile data packets | the data channel's two interrupts ([0114](../board/nokia-beatles/handset/patches/0114-bam-dmux-mobile-data-wakes-the-phone.patch)). Not tried with a network yet | on |
 | Battery getting empty | the phone looks by itself, every three hours to ten minutes ([how often](device-service.md#battery)) | on |
 | Overheating | the temperature sensor | on |
 
