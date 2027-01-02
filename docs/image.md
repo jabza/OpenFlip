@@ -79,5 +79,5 @@ nothing listens on the network, that the screens come back after a crash while
 the health target doesn't, and that erasing the phone keeps what it has to.
 
 `--ram` sends the test system over Linux's own simulated USB port with the same
-script as on the PC, collects its report, and waits ten minutes for the end. It
+script as on the PC, collects its report, and waits for the end. It
 compares the disk before and after: a RAM test may change nothing on it.

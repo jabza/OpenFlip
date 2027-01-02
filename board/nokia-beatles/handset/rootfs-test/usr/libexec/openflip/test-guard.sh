@@ -4,7 +4,9 @@
 # start did the same while the system was sent. Ends in the phone's loader.
 set -u
 gauge=${OPENFLIP_GAUGE:-/sys/class/power_supply/pm8916-bms-vm/voltage_now}
-limit=${OPENFLIP_LIMIT:-600}
+# A shorter time is for QEMU. boot-ram.py refuses an image with either word.
+limit=$(sed -n 's/.*openflip\.limit=\([0-9]*\).*/\1/p' /proc/cmdline)
+limit=${limit:-600}
 console=${OPENFLIP_CONSOLE:-/dev/ttyGS0}
 
 now() { read -r up _ < /proc/uptime; echo "${up%.*}"; }

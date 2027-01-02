@@ -29,13 +29,13 @@ STATE = (
     "dmesg | grep -iE 'error|fail|timeout|reset|deferred' | grep -v OPENFLIP | tail -40",
 )
 FIRST = (
-    'uname -r; grep VERSION= /etc/os-release', *STATE, 'systemd-analyze time; systemd-analyze blame --no-pager | head -12',
+    'uname -r; grep VERSION= /etc/os-release', *STATE, 'systemctl show -p KernelTimestampMonotonic -p UserspaceTimestampMonotonic -p FinishTimestampMonotonic',
     "grep -E '^N|^H' /proc/bus/input/devices", 'ls /sys/class/leds /sys/class/backlight /sys/class/power_supply /sys/class/net /sys/class/sound',
     'head -n1 /sys/class/leds/*/brightness /sys/class/backlight/*/brightness',
     'cd /sys/devices/system/cpu/cpu0/cpufreq && grep . scaling_governor scaling_available_frequencies scaling_cur_freq; cd /',
     'cat /sys/devices/system/cpu/cpu0/cpuidle/state*/name /sys/power/mem_sleep',
 )
-LAST = (*STATE, 'journalctl -b -u openflip-device --no-pager -o short-monotonic | tail -80', 'journalctl -b -p warning --no-pager -o short-monotonic | tail -60')
+LAST = (*STATE, 'journalctl -b -u openflip-device --no-pager -o short-monotonic | tail -80', 'journalctl -b -p warning --no-pager -o short-monotonic | grep -v OPENFLIP_GUARD | tail -60')
 
 
 def load_root(path):
