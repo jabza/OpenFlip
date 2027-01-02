@@ -190,9 +190,9 @@ static void home(void)
     CHECK(s.page == APP && s.app[0] == &settings_app);
     press(&s, "b", 0);
     CHECK(s.page == HOME && !s.app[0]);
-    home_key_set(HOME_LEFT, "timer");
+    home_key_set(HOME_LEFT, "clock");
     press(&s, "l", 0);
-    CHECK(s.app[0] == &timer_app);
+    CHECK(s.app[0] == &clock_app);
     press(&s, "e", 0);
     home_key_set(HOME_LEFT, "gone-from-this-build");
     CHECK(!os_key(&s, HS_LEFT, 0) && s.page == HOME);
@@ -212,7 +212,7 @@ static void launcher(void)
 {
     struct phone s = { .page = HOME };
     int count = tool_count();
-    CHECK(count > 6 && !tool_at(count) && !tool_at(-1) && tool_find("timer") >= 0 && tool_find("notes") < 0);
+    CHECK(count > 6 && !tool_at(count) && !tool_at(-1) && tool_find("clock") >= 0 && tool_find("notes") < 0);
     press(&s, "o", 0);
     CHECK(s.selection == 0);
     unsigned first = frame(&s, "tools", 0);
@@ -229,8 +229,8 @@ static void launcher(void)
 
     // A tool keeps running behind the lid and a call, and returns unchanged.
     s.page = TOOLS;
-    s.selection = tool_find("timer");
-    press(&s, "o", 0);
+    s.selection = tool_find("clock");
+    press(&s, "oo", 0);
     CHECK(s.page == APP && s.app[0] == &timer_app);
     CHECK(os_key(&s, HS_OK, 1000) && os_next(&s, 1000) == 2000);
     CHECK(os_key(&s, HS_CLOSED, 1200) && s.closed && !os_key(&s, HS_OK, 1300));
@@ -249,7 +249,7 @@ static void launcher(void)
     CHECK(frame(&s, "restored", 6800) == paused);
     press(&s, ">", 7000);
     CHECK(frame(&s, "timer-reset", 7100) != paused);
-    press(&s, "<", 7200);
+    press(&s, "<<", 7200);
     CHECK(s.page == TOOLS && !s.app[0]);
     press(&s, "b", 7300);
     CHECK(s.page == HOME);
@@ -488,8 +488,8 @@ static void lock(void)
     CHECK(!s.locked && s.page == HOME);
     CHECK(!lock_set("123") && !lock_enabled() && lock_set("2468") && lock_enabled());
     s.page = TOOLS;
-    s.selection = tool_find("timer");
-    press(&s, "o", 0);
+    s.selection = tool_find("clock");
+    press(&s, "oo", 0);
     CHECK(os_key(&s, HS_CLOSED, 100) && !s.locked && os_key(&s, HS_OPENED, 200) && s.locked);
     frame(&s, "lock", 200);
     press(&s, "13", 300);

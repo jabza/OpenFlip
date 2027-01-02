@@ -314,10 +314,6 @@ msgstr "Tono de alarma"
 msgid "Alarm volume"
 msgstr "Vol. alarma"
 
-#: tools/alarms.c
-msgid "Alarms"
-msgstr "Alarmas"
-
 #: tools/calendar.c tools/mail-page.c
 msgid "All day"
 msgstr "Todo el día"
@@ -776,6 +772,10 @@ msgstr "Borrar datos"
 #: web/app.c
 msgid "Clear browsing data?"
 msgstr "¿Borrar los datos?"
+
+#: tools/alarms.c
+msgid "Clock"
+msgstr "Reloj"
 
 #: home.c
 msgid "Clock not set"
@@ -2192,7 +2192,7 @@ msgctxt "light"
 msgid "On"
 msgstr "Encendida"
 
-#: notices.c os.c settings-ui.c tools/calendar.c tools/contacts.c tools/gallery.c tools/mail-accounts.c tools/mail.c tools/messages.c tools/pdf.c tools/recents.c web/app.c
+#: notices.c os.c settings-ui.c tools/alarms.c tools/calendar.c tools/contacts.c tools/gallery.c tools/mail-accounts.c tools/mail.c tools/messages.c tools/pdf.c tools/recents.c web/app.c
 msgid "Open"
 msgstr "Abrir"
 
