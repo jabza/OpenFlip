@@ -3,7 +3,126 @@
 #include "notices.h"
 #include "phone/fake.h"
 #include "platform.h"
+#include "settings.h"
+#include "web/app.h"
 #include <string.h>
+
+// What an open web tool says about a ride
+static bool says(const char *text, int64_t now, struct phone *s)
+{
+    char packet[160];
+    snprintf(packet, sizeof packet, "l%s", text);
+    return web_app_message(packet, strlen(packet), now) | os_tick(s, now);
+}
+
+static int64_t ride(struct phone *s, int64_t now)
+{
+    s->page = TOOLS;
+    s->selection = tool_find("uber");
+    now = wait_ms(s, now, 100);
+    CHECK(!says("coming 4\nAB12 CDE", now, s) && !live_now("uber"));    // no tool is open to say so
+    press(s, "o", now);
+    fake_alert = 0;
+    notices_news();
+    CHECK(!says("what 4", now, s) && !says("", now, s) && !live_now("uber"));
+    CHECK(says("search -1\nKing's Cross station", now, s) && !strcmp(live_now("uber")->text, "King's Cross station") && !*live_now("uber")->tag);
+    frame(s, "web-uber-riding", now);       // the first choice on the start screen
+    CHECK(!notices_news() && !fake_alert);  // it has just been booked
+    press(s, "e", now);
+    CHECK(s->page == HOME && web_intent(s).open && web_intent(s).stays && !web_intent(s).shown);
+
+    // Another stage lights the phone and sounds. Other minutes only change the figure.
+    CHECK(says("coming 4\nAB12 CDE · Grey Toyota Prius", now, s) && notices_news() && fake_alert == ALERT_MESSAGE);
+    alert_stop();
+    unsigned home = frame(s, "home-ride", now);
+    CHECK(says("coming 3\nAB12 CDE · Grey Toyota Prius", now, s) && !notices_news() && !fake_alert && frame(s, "home-ride-3", now) != home);
+    CHECK(!says("coming 3\nAB12 CDE · Grey Toyota Prius", now, s));
+    s->closed = true;
+    frame(s, "cover-ride", now);
+    s->closed = false;
+    s->locked = true;
+    unsigned told = frame(s, "lock-ride", now);
+    setting_set(SET_lock_notices, 0);
+    CHECK(frame(s, "lock-ride-hidden", now) != told);
+    setting_set(SET_lock_notices, 1);
+    s->locked = false;
+    // A text takes its place for a moment.
+    fake_phone_text("07700 900317", "Table is booked.");
+    now = wait_ms(s, now, 100);
+    frame(s, "home-ride-message", now);
+    alert_stop();
+    CHECK(os_key(s, HS_VOLUME_UP, now));
+    frame(s, "home-ride-volume", now);
+    now = wait_ms(s, now, 5000);
+
+    // It stays at the top of Notices. Clear all leaves it, and OK opens its page.
+    notice_post(&(struct notice){ .key = "alarm1", .title = "Alarm missed", .text = "07:30 Take the bins out", .when = wall_clock(now) });
+    press(s, ">", now);
+    frame(s, "notices-ride", now);
+    press(s, "uo", now);
+    now = wait_ms(s, now, 100);
+    CHECK(live_now("uber") && !phone_unread() && !notice_count());
+    frame(s, "notices-ride-alone", now);
+    press(s, "o", now);
+    CHECK(s->app[0] == &web_app && s->app[1] == &notices_app && web_intent(s).shown && live_now("uber"));
+    press(s, "b", now);
+    CHECK(!web_intent(s).shown);
+    press(s, "e", now);
+
+    // Without a word it says since when, and the next one mends that.
+    CHECK(os_due(now) <= now + 180000);
+    now = wait_ms(s, now, 180000);
+    CHECK(live_old("uber"));
+    frame(s, "home-ride-old", now);
+    CHECK(says("coming 3\nAB12 CDE · Grey Toyota Prius", now, s) && !live_old("uber") && !fake_alert);
+    // Another web tool has the browser for itself. The page of the ride comes back when that is left.
+    CHECK(os_open(s, tool_find("youtube"), now) && web_intent(s).open && !web_intent(s).stays && live_now("uber"));
+    press(s, "e", now);
+    CHECK(web_intent(s).stays && !strcmp(web_intent(s).tool->id, "uber"));
+
+    // Another tool has one as well. The one that told something last is on Home, and both are in the list.
+    struct live_notice train = { .tool = "calendar", .arg = "1", .title = "Train to Leeds", .text = "Platform 4 · on time", .tag = "14:32" };
+    notices_news();
+    CHECK(live_show(&train, false) && !live_show(&train, false) && !notices_news());
+    frame(s, "home-two", now);
+    CHECK(says("here\nAB12 CDE · Grey Toyota Prius", now, s) && notices_news());
+    alert_stop();
+    s->closed = true;
+    frame(s, "cover-ride-here", now);
+    s->closed = false;
+    press(s, ">", now);
+    frame(s, "notices-two", now);
+    press(s, "d>", now);
+    CHECK(!live_now("calendar") && live_now("uber"));
+    press(s, "e", now);
+    CHECK(says("coming 3", now, s) && fake_alert);
+    alert_stop();
+
+    // Called off: that is kept as a notice. A ride that ended says nothing.
+    CHECK(says("cancelled", now, s) && !live_now("uber") && notice_count() == 1 && fake_alert && !web_intent(s).open);
+    alert_stop();
+    CHECK(!says("cancelled", now, s) && !says("here", now, s) && !live_now("uber"));
+    notice_clear("ride");
+    CHECK(os_open(s, tool_find("uber"), now) && says("search", now, s) && says("", now, s) && notice_count() == 1);
+    notice_clear("ride");
+    CHECK(says("here\nAB12 CDE", now, s) && says("riding 12\nKing's Cross station", now, s) && says("done", now, s) && !live_now("uber") && !notice_count());
+    // Hidden, it is gone with its page.
+    CHECK(says("riding 9\nKing's Cross station", now, s));
+    press(s, "e>", now);
+    press(s, ">", now);
+    CHECK(!live_now("uber") && !web_intent(s).open && !says("riding 9\nKing's Cross station", now, s) && !live_now("uber"));
+    press(s, "e", now);
+    // Nobody hears of it any more: after an hour it goes by itself.
+    CHECK(os_open(s, tool_find("uber"), now) && says("riding 9\nKing's Cross station", now, s));
+    press(s, "e", now);
+    os_tick(s, now += 180000);
+    CHECK(live_old("uber") && os_due(now) <= now + 3420000);
+    os_tick(s, now += 3420000);
+    CHECK(!live_now("uber") && !web_intent(s).open);
+    alert_stop();
+    notices_news();
+    return now;
+}
 
 void notices_test(void)
 {
@@ -58,4 +177,5 @@ void notices_test(void)
     fake_device.battery_low = 0;
     now = wait_ms(&s, now, 100);
     CHECK(!notice_count());
+    ride(&s, now);
 }

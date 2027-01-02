@@ -54,6 +54,8 @@
 //   n 1TEXT, n 0   the page has come without what it's for, such as rides, and no longer
 //                  so. The site's own words on it are a title and then lines, or nothing
 //   i N            1 if somebody is signed in to the tool's site, 0 if nobody is
+//   l STAGE MINUTES\nTEXT   a ride that goes on, and l alone if there is none. It comes again
+//                  each time the site has looked. ride.h has the stages
 #pragma once
 #include <stdbool.h>
 #include <stddef.h>

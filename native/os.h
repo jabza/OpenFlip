@@ -58,16 +58,17 @@ void os_wifi_code(struct phone *s, const void *data, size_t size, int64_t now);
 
 // What the open web tool needs from the browser host. Derived each time and
 // never queued, so a call, the lid, the lock or Back always wins over a page
-// that is loading. Not shown but still open means that it may wait a while.
-struct web_intent { bool open, shown; const struct web_tool *tool; };
+// that is loading. Not shown but still open means that it may wait a while, and
+// stays that it goes on for as long as it takes, such as the page of a ride.
+struct web_intent { bool open, shown, stays; const struct web_tool *tool; };
 struct web_intent web_intent(const struct phone *s);
 
 void os_init(void);                        // Settings and what follows from them
 const struct phone *os_phone(void);        // For Settings > About
-// What goes on in the background, such as music: a line on Home and the cover, and
-// whether the phone must not fall asleep meanwhile
+// What plays in the background: a line on Home and the cover, and whether the phone
+// must not fall asleep meanwhile
 struct running { enum ui_icon icon; char text[200]; bool awake; };
-bool os_awake(void);
+bool os_awake(void);                       // Something goes on, and the phone must not fall asleep
 bool os_noted(void);                       // a banner or the volume lies over the screen
 void os_torch(bool on);                    // Also ui_status.torch
 void os_media_volume(int way, int64_t now); // Louder or softer, and shows it

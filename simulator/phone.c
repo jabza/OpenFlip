@@ -7,6 +7,7 @@
 #include "mail/fake.h"
 #include "media/play.h"
 #include "networks.h"
+#include "notices.h"
 #include "os.h"
 #include "platform.h"
 #include "settings.h"
@@ -16,6 +17,7 @@
 #include "brand.h"
 #include "phone/fake.h"
 #include "update/fake.h"
+#include "web/app.h"
 #include <poll.h>
 #include <string.h>
 #include <time.h>
@@ -76,6 +78,24 @@ CALL("battery") void battery(int percent, int plugged)
 }
 CALL("signal") void signal_level(int percent) { fake_phone_signal(percent); }
 CALL("message") void message(void) { fake_phone_text("07700 900142", "Are you on your way?"); }
+// A ride with Uber, whose page can't come here. Each call is its next step.
+CALL("ride") void ride(void)
+{
+    static const char *const says[] = { "lsearch -1\nKing's Cross station", "lcoming 4\nAB12 CDE · Grey Toyota Prius",
+        "lcoming 2\nAB12 CDE · Grey Toyota Prius", "lhere -1\nAB12 CDE · Grey Toyota Prius", "lriding 12\nKing's Cross station",
+        "lriding 5\nKing's Cross station", "ldone" };
+    static int step;
+    if (!live_now("uber")) {
+        os_open(&phone, tool_find("uber"), os_now());
+        step = 0;
+    }
+    if (!web_intent(&phone).open || strcmp(web_intent(&phone).tool->id, "uber")) return; // Another one is open
+    web_app_message(says[step], strlen(says[step]), os_now());
+    if (!step++) {
+        os_leave_apps(&phone);
+        phone.page = HOME;
+    }
+}
 CALL("ring") void ring(void) { fake_phone_ring("07700 900142"); }
 CALL("closed") int closed(void) { return phone.closed; }
 CALL("calling") int calling(void) { return phone.call; }
