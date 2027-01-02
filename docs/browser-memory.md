@@ -87,8 +87,11 @@ Data survives a reboot only if the underlying storage persists. Respect session-
 
 The [web service](../board/nokia-beatles/units/openflip-web@.service) sets
 [MemoryMax](https://www.freedesktop.org/software/systemd/man/latest/systemd.resource-control.html)
-to 320 MiB across the entire process group, and lets it put 256 MiB more into
-compressed memory (zram, see below). The shell and the phone service have `MemorySwapMax=0`,
+to 320 MiB across the entire process group, and lets it put 384 MiB more into
+compressed memory (zram, see below). That was 256 until Trainline's page filled it on the
+phone on 2 January 2027, with only 201 to 222 MiB in use beside it. From there on the kernel
+could only take away the browser's program code, and read 150,000 pages of it again within
+minutes. The shell and the phone service have `MemorySwapMax=0`,
 so they never wait for that. There is no `MemoryHigh`. In a run on the phone with
 192 MiB and no swap the kernel passed that line 450 times and the page stood
 still, because all it could take away was the browser's own program code.
