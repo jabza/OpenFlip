@@ -13,7 +13,11 @@ Let a "wakeup-source" property in the board description allow it, and count
 the message so that a sleep which just begins is called off. power/wakeup of
 the edge device switches it.
 
-Untested on the phone.
+That wakeup source is a child of the edge device, like the channels. Put it
+away before every child is removed with the remote processor. The device would
+remove it a second time, and stopping the modem would end in a panic.
+
+The phone sleeps and wakes with the first part. The second is untried there.
 Source: OpenFlip. Licence: GPL-2.0, as the files it changes.
 ---
 diff --git a/drivers/rpmsg/qcom_smd.c b/drivers/rpmsg/qcom_smd.c
@@ -88,3 +92,12 @@ diff --git a/drivers/rpmsg/qcom_smd.c b/drivers/rpmsg/qcom_smd.c
  	edge->irq = irq;
  
  	return 0;
+@@ -1543,6 +1568,8 @@ void qcom_smd_unregister_edge(struct qcom_smd_edge *edge)
+ 	disable_irq(edge->irq);
+ 	cancel_work_sync(&edge->scan_work);
+ 	cancel_work_sync(&edge->state_work);
++	/* The wakeup source is a child too, which the edge removes by itself */
++	device_init_wakeup(&edge->dev, false);
+ 
+ 	ret = device_for_each_child(&edge->dev, NULL, qcom_smd_remove_device);
+ 	if (ret)
