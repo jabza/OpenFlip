@@ -6,27 +6,46 @@
 (() => {
     "use strict";
     const MARK = "data-openflip-code", NAMED = /\bqr|qr\b|qr[-_]?code|aztec|barcode/i, PICTURES = "canvas,img,svg";
-    const SMALL = 56, TRIES = 6, MAX = 720;
+    const SMALL = 56, TRIES = 6, MAX = 480, GLANCE = 32, BREATH = 50;
     const tell = open => globalThis.webkit?.messageHandlers?.code?.postMessage(open);
 
-    // The picture as dark and light dots, or null if the page may not read it, because it comes from elsewhere.
+    // How light each pixel is, from 0 to 2550, or null if the page may not read the picture, because it comes from elsewhere.
     const ink = document.createElement("canvas").getContext("2d", { willReadFrequently: true });
-    function read(source, w, h) {
-        const scale = Math.min(1, MAX / Math.max(w, h));
-        w = ink.canvas.width = Math.round(w * scale);
-        h = ink.canvas.height = Math.round(h * scale);
+    function light(source, w, h, smooth) {
+        ink.canvas.width = w;
+        ink.canvas.height = h;
+        ink.imageSmoothingEnabled = smooth;
         ink.fillStyle = "#fff";
         ink.fillRect(0, 0, w, h);
         try {
             ink.drawImage(source, 0, 0, w, h);
-            const { data } = ink.getImageData(0, 0, w, h), dark = new Uint8Array(w * h);
-            for (let i = 0; i < dark.length; i++) dark[i] = data[4 * i] * 3 + data[4 * i + 1] * 6 + data[4 * i + 2] < 1280;
-            return { w, h, dark };
+            const { data } = ink.getImageData(0, 0, w, h), tones = new Uint16Array(w * h);
+            for (let i = 0; i < tones.length; i++) tones[i] = data[4 * i] * 3 + data[4 * i + 1] * 6 + data[4 * i + 2];
+            return tones;
         } catch {
             // What failed taints this canvas for good.
             ink.canvas.width = 0;
             return null;
         }
+    }
+
+    // A page has many pictures, and reading a whole one holds up the keys on this phone. A thousand of its pixels tell
+    // most photos from a code, which has two tones and a good share of each.
+    function photo(tones) {
+        const low = Math.min(...tones), high = Math.max(...tones), part = (high - low) / 4;
+        let dark = 0, bright = 0;
+        for (const tone of tones) tone < low + part ? dark++ : tone > high - part && bright++;
+        return high - low < 600 || Math.min(dark, bright) < tones.length / 10 || dark + bright < tones.length / 2;
+    }
+
+    // The picture as dark and light dots, null if the page may not read it, and no dots for a photo.
+    function read(source, w, h) {
+        const tones = light(source, GLANCE, GLANCE, false);
+        if (!tones || photo(tones)) return tones && { w: 0, h: 0, dark: [] };
+        const scale = Math.min(1, MAX / Math.max(w, h));
+        w = Math.round(w * scale);
+        h = Math.round(h * scale);
+        return { w, h, dark: light(source, w, h, true).map(tone => tone < 1280) };
     }
 
     // The rows of the code in such a picture, or null.
@@ -167,6 +186,9 @@
         if (busy) return;
         busy = true;
         for (const e of near) {
+            // Keys go first. A film that fills the screen keeps it, and the code can wait.
+            await new Promise(done => setTimeout(done, BREATH));
+            if (document.fullscreenElement) break;
             const count = (tries.get(e) || 0) + 1, code = e.isConnected && count <= TRIES && await look(e);
             tries.set(e, count);
             if (!code) {
@@ -178,8 +200,9 @@
             if (!source && left !== location.href && e.checkVisibility()) open(e, code);
         }
         busy = false;
-        if (near.size) setTimeout(check, 1500);
+        if (near.size && !document.fullscreenElement) setTimeout(check, 1500);
     }
+    document.addEventListener("fullscreenchange", () => { if (near.size) setTimeout(check, 300); });
     const sight = new IntersectionObserver(entries => {
         for (const { target: e, isIntersecting, intersectionRatio, boundingClientRect: r } of entries) {
             const square = r.width >= SMALL && Math.abs(r.width - r.height) < r.width * .15;
@@ -211,6 +234,6 @@
     globalThis.openflipCode = {
         close,
         // OK on a code that is on the page.
-        async show(e) { const code = await look(e); if (code && !source) open(e, code); }
+        async show(e) { const code = await look(e); if (code && !source && !document.fullscreenElement) open(e, code); }
     };
 })();

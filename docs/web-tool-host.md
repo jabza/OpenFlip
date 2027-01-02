@@ -213,7 +213,7 @@ A site may ask a firm such as DataDome or Sift whether a robot or a thief is at 
 
 ### Cookies
 
-Most questions about cookies never appear. The blocker's table also holds two public lists against them, the EasyList Cookie List and uBlock's own. They leave out the script that would ask, or hide its box. For 1,300 sites they also know what the site's own "no" leaves behind, a cookie or an entry in its storage. The host puts that there before the page starts, so the site has its answer already. Only a clear no counts: what says yes, pretends a subscription or can't be read stays out. The lists aren't in Debian's package, so [a shortened copy](../native/web/cookie-notices.txt) is kept here. [cookie-notices.py](../scripts/cookie-notices.py) renews it.
+Most questions about cookies never appear. The blocker's table also holds two public lists against them, the EasyList Cookie List and uBlock's own. They leave out the script that would ask, or hide its box. For 2,000 sites they also know what the site's own "no" leaves behind, a cookie or an entry in its storage. The host puts that there before the page starts, so the site has its answer already. Only a clear no counts: what says yes, pretends a subscription or can't be read stays out. The lists aren't in Debian's package, so [a shortened copy](../native/web/cookie-notices.txt) is kept here. [cookie-notices.py](../scripts/cookie-notices.py) renews it.
 
 A site that still asks gets a no. [consent.js](../native/web/consent.js) runs beside each page and presses "Reject all", or whatever the site calls it, in the phone's eight languages. It finds the box by its name or by its place over the page. Where the no is only in the settings, it opens them, turns everything off and saves. A line that only wants an OK is hidden. If the button ignores a script, the host presses it once the way OK does. The boxes of the services that most sites use stay out of sight until that is done, for 8 seconds at most.
 
@@ -227,7 +227,9 @@ Of 131 sites that are common in Britain and its neighbours, 70 let a PC of ours 
 
 A QR code on a page fills the screen once it comes into view, 240 dots wide, because a reader can't make out a small one. So does an Aztec code, as on train tickets. [code.js](../native/web/code.js) reads its dots and draws them anew, dark on white with a margin, so it has hard edges whatever the site did to it. If the site changes the code, the large one follows. If the site takes it away, as after a sign-in, the page comes back.
 
-Back, OK or an arrow gives the page back, and the code doesn't jump up again on that page. It is then a stop for the arrows, and OK on it makes it large again. The screen stays on meanwhile, as with a film in full screen.
+Back, OK or an arrow gives the page back, and the code doesn't jump up again on that page. It is then a stop for the arrows, and OK on it makes it large again. The screen stays on meanwhile, as with a film in full screen. A film that fills the screen keeps it, and a code found meanwhile waits.
+
+Looking for codes doesn't hold up the keys. A thousand pixels of each picture are enough to pass over most photos, and there is a pause after every picture.
 
 A picture from another server can't be read. It is enlarged as it is, if its name says that it is a code. Codes made of table cells, codes inside frames and barcodes with lines stay as the site shows them.
 

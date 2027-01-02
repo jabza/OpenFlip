@@ -9,7 +9,8 @@ import sys
 import tempfile
 
 ROOT = Path(__file__).resolve().parents[2]
-compile_lists = runpy.run_path(str(ROOT / "scripts/web-blocklist.py"))["compile_lists"]
+script = runpy.run_path(str(ROOT / "scripts/web-blocklist.py"))
+compile_lists, OWN = script["compile_lists"], script["OWN"]
 IMAGE, STYLE, FRAME, OTHER = 1, 2, 4, 8
 
 LIST = r"""
@@ -149,6 +150,9 @@ REAL = [
     (0, "en.wikipedia.org", IMAGE, "https://upload.wikimedia.org/wikipedia/commons/a/a9/example.jpg"),
 ]
 
+# What the lists would hide in a web tool, and must not.
+KEPT = {("m.uber.com", 4): '[data-baseweb="toaster"]', ("auth.uber.com", 4): ".banner--bottom", ("claude.ai", 3): ".bottom-2"}
+
 
 def owner(host):
     parts = host.split(".")
@@ -165,6 +169,12 @@ def ask(program, table, cases):
         assert int(answer) == case[0], case
 
 
+def styles(program, table, sites):
+    questions = "".join(f"{site} 0 {ending} -\n" for site, ending in sites)
+    answers = subprocess.run([program, table], input=questions, text=True, stdout=subprocess.PIPE, check=True).stdout.split("\n")
+    return [list(filter(None, answer.split("\x1f"))) for answer in answers[:len(sites)]]
+
+
 with tempfile.TemporaryDirectory(prefix="openflip-blocklist-") as tmp:
     program, table = Path(tmp, "blocklist-test"), Path(tmp, "blocklist")
     subprocess.run(["cc", "-std=c11", "-O1", "-g", "-Wall", "-Wextra", "-Werror", "-fsanitize=address,undefined",
@@ -173,10 +183,13 @@ with tempfile.TemporaryDirectory(prefix="openflip-blocklist-") as tmp:
     table.write_bytes(data)
     assert counts == {"hosts": 5, "rules": 15, "styles": 11, "lost": 0}, counts
     ask(program, table, CASES)
-    questions = "".join(f"{site} 0 {ending} -\n" for site, ending in HIDES)
-    answers = subprocess.run([program, table], input=questions, text=True, stdout=subprocess.PIPE, check=True).stdout
-    for (site, _), wanted, answer in zip(HIDES, HIDES.values(), answers.split("\n"), strict=False):
-        assert sorted(filter(None, answer.split("\x1f"))) == sorted(wanted), (site, answer)
+    for site, wanted, answer in zip(HIDES, HIDES.values(), styles(program, table, HIDES), strict=True):
+        assert sorted(answer) == sorted(wanted), (site, answer)
     for real in sys.argv[1:]:
         ask(program, real, REAL)
+    for real in [table, *sys.argv[1:]]:
+        if real == table:
+            table.write_bytes(compile_lists(["".join(f"{site}##{kept}\n" for (site, _), kept in KEPT.items()), OWN])[0])
+        for site, kept, answer in zip(KEPT, KEPT.values(), styles(program, real, KEPT), strict=True):
+            assert "-" + kept in answer, (site, answer)
 print("OPENFLIP_BLOCKLIST_OK")

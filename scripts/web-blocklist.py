@@ -32,10 +32,12 @@ LISTS = ["thirdparties/easylist/easylist.txt", "thirdparties/easylist/easyprivac
          "thirdparties/urlhaus-filter/urlhaus-filter-online.txt"]
 # The lists against cookie notices aren't in the package. See scripts/cookie-notices.py.
 COOKIES = Path(__file__).resolve().parents[1] / "native/web/cookie-notices.txt"
-# Uber says in such a box why it can't send a car, and the web tools have a style of their own.
+# Uber says in such a box why it can't send a car, and the web tools have a style of their own. Claude's page uses
+# the last one for any distance to the bottom, so its buttons could go with the cookie notice.
 OWN = """
 m.uber.com,auth.uber.com#@#[data-baseweb="toaster"]
 m.uber.com,auth.uber.com#@#.banner--bottom
+claude.ai#@#.bottom-2
 """
 # A shop or a bank asks one of these firms whether a robot or a thief is there. EasyPrivacy counts them as
 # trackers. But a browser that doesn't answer is what they look for, so the site then refuses a sign-in or a payment.

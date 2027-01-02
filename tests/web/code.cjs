@@ -108,6 +108,27 @@ const cases = [
   assert.equal(await low.evaluate(() => full()), null);
   await low.evaluate(() => document.getElementById('code').scrollIntoView({ block: 'center' }));
   await wait(low, QR);
+
+  // A film that fills the screen keeps it. The code comes afterwards.
+  const film = await open(`<div id=film>Film</div><div id=below></div>`);
+  await film.evaluate(() => document.getElementById('film').requestFullscreen());
+  await film.evaluate(`document.getElementById('film').innerHTML = '<canvas id=code></canvas>'; ${draw(QR, 150)}(document.getElementById('code'))`);
+  await film.waitForTimeout(1500);
+  assert.deepEqual(await film.evaluate(() => [full(), said]), [null, []]);
+  await film.evaluate(() => document.exitFullscreen());
+  await wait(film, QR);
+
+  // A page of photos gets a glance each, and a key has its turn between any two.
+  const shop = await open(Array.from({ length: 6 }, (_, n) => `<canvas class=photo width=600 height=600 style="width:90px;height:90px" data-n=${n}></canvas>`).join('') +
+    `<script>for (const c of document.querySelectorAll('.photo')) { const pen = c.getContext('2d'), sky = pen.createLinearGradient(0, 0, 600, 600);
+      sky.addColorStop(0, '#000'); sky.addColorStop(1, '#fff'); pen.fillStyle = sky; pen.fillRect(0, 0, 600, 600); }
+    window.reads = []; window.turn = 0; setInterval(() => turn++, 5);
+    const get = CanvasRenderingContext2D.prototype.getImageData;
+    CanvasRenderingContext2D.prototype.getImageData = function (x, y, w, h) { reads.push([w * h, turn]); return get.call(this, x, y, w, h); };</script>`);
+  await shop.waitForFunction(() => reads.length >= 6, null, { timeout: 8000 });
+  const reads = await shop.evaluate(() => reads);
+  assert.ok(reads.every(([pixels]) => pixels <= 1024), `${reads}`);
+  assert.equal(new Set(reads.map(([, turn]) => turn)).size, reads.length);
   await browser.close();
   console.log('OPENFLIP_WEB_CODE_OK');
 })().catch(error => { console.error(error); process.exit(1); });
