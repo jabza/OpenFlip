@@ -51,7 +51,7 @@ Configuration checks the generated feature header and prepares WPEPlatform's enu
 
 ## The compiler
 
-The browser is built by clang 20 or later, for speed (`-O2`), against the SDK's
+The browser is built by clang 20, for speed (`-O2`), against the SDK's
 own C and C++ libraries. The fork's tests use clang as well. In the same Linux
 environment:
 
@@ -62,6 +62,13 @@ sudo apt install clang-20 lld-20
 The fork's `arm32/profiles/buildroot-clang.cmake` joins it to the SDK. The SDK's packages, the host and
 the JavaScriptCore shell of `jsc-compare` stay with the SDK's GCC 16.
 `WPE_COMPILER=gcc` builds the browser with that one too, if its output folder is new.
+
+clang also gets the fork's `arm32/profiles/browsing.cmake`: counts of what WebKit does on real
+pages, recorded in the emulated phone. It spends its effort there, and the linker keeps that
+code together. A long article then takes 10% fewer instructions, and 27.8 MiB of WebKit in
+memory instead of 37.0. The fork's
+[BROWSING.md](https://github.com/jabza/webkit-wpe-arm32/blob/main/arm32/docs/BROWSING.md)
+says what was visited and how to record it again. Another clang than 20 can use only a part of it.
 
 Before, it was GCC 16 and `-Os`. WebKit's drawing library Skia alone, built three
 ways for the Cortex-A7. Millions of instructions for one picture of 240 × 320, counted

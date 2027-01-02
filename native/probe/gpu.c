@@ -6,6 +6,9 @@
  *                            film's picture, and the way back to memory
  *   openflip-gpu long [S]    30 pictures a second for S seconds, all checked, with
  *                            the GPU's heat and clock
+ *   openflip-gpu programs    programs that grow in length, registers, texture reads
+ *                            and constants. One that stops the GPU or draws
+ *                            nothing is too large for how the driver loads it
  *
  * Needs Mesa with the FD304 patch and the kernel's msm module. See
  * board/nokia-beatles/gpu/README.md. OPENFLIP_GPU_ANY=1 accepts another GPU. */
@@ -14,6 +17,7 @@
 #include <errno.h>
 #include <fcntl.h>
 #include <linux/dma-buf.h>
+#include <stdarg.h>
 #include <stdbool.h>
 #include <stdint.h>
 #include <stdio.h>
@@ -541,6 +545,112 @@ static const char *long_run(int seconds)
 
 /* ---- the node ---- */
 
+/* ---- programs of all sizes ---- */
+
+enum { SIDE = 64, CONSTANTS = 224 }; /* as many vec4 as GLES promises the fragment program */
+static char vertex[32768], fragment[32768];
+
+__attribute__((format(printf, 2, 3))) static void more(char *text, const char *format, ...)
+{
+    size_t n = strlen(text);
+    va_list list;
+    va_start(list, format);
+    vsnprintf(text + n, sizeof vertex - n, format, list);
+    va_end(list);
+}
+
+// N steps that the compiler can't leave out. Each needs the one before it.
+static void steps(char *text, int n)
+{
+    for (int i = 0; i < n; i++) more(text, "x = fract(x.yzwx * w[%d] + x * w[%d]);\n", i % 16, (i + 5) % 16);
+}
+
+static GLuint sized(const char *kind, int n)
+{
+    bool constants = !strcmp(kind, "constants"), both = !strcmp(kind, "both"), registers = !strcmp(kind, "registers");
+    sprintf(vertex, "attribute vec2 a; varying vec2 p; varying vec4 o; uniform vec4 %s[%d];\nvoid main() { vec4 x = vec4(a, a.yx);\n",
+            constants ? "m" : "w", constants ? n : 16);
+    if (both || !strcmp(kind, "vertex")) steps(vertex, n);
+    for (int i = 0; constants && i < n; i++) more(vertex, "x %s m[%d] * %d.0;\n", i ? "+=" : "=", i, i % 7 + 1);
+    more(vertex, "o = x; p = a * 0.5 + 0.5; gl_Position = vec4(a, 0.0, 1.0); }");
+
+    sprintf(fragment, "precision highp float; varying vec2 p; varying vec4 o; uniform sampler2D t; uniform vec4 w[%d];\n"
+                      "void main() { vec4 x = vec4(p, p.yx) + o;\n", constants ? n : 16);
+    if (both || !strcmp(kind, "length")) steps(fragment, n);
+    for (int i = 0; constants && i < n; i++) more(fragment, "x %s w[%d] * %d.0;\n", i ? "+=" : "=", i, i % 5 + 1);
+    for (int i = 0; !strcmp(kind, "textures") && i < n; i++) more(fragment, "x = x * 0.5 + texture2D(t, p + w[%d].%s);\n", i / 2 % 16, i & 1 ? "zw" : "xy");
+    for (int i = 0; registers && i < n; i++) more(fragment, "vec4 r%d = fract(p.xyxy * w[%d] + o); x += r%d;\n", i, i % 16, i);
+    for (int i = 0; registers && i < n; i++) more(fragment, "x = max(x * 0.5, r%d * x.wzyx);\n", i);
+    more(fragment, "gl_FragColor = vec4(x.x, %s, 1.0, 1.0); }", constants ? "o.y" : "x.y");
+    return link_program(vertex, fragment, "a");
+}
+
+static const char *programs(void)
+{
+    static const struct { const char *kind; int from, to, step; } all[] = {
+        { "length", 4, 60, 4 }, { "vertex", 4, 60, 4 }, { "both", 4, 60, 4 },
+        { "registers", 4, 20, 2 }, { "textures", 2, 16, 2 }, { "constants", 28, CONSTANTS, 28 },
+    };
+    static const GLfloat corners[] = { -1, -1, 1, -1, -1, 1, 1, 1 };
+    static uint32_t texture[SIDE * SIDE], seen[SIDE * SIDE];
+    static GLfloat own[CONSTANTS][4], others[CONSTANTS][4];
+    GLuint names[2], fbo;
+    int bad = 0;
+    for (int i = 0; i < SIDE * SIDE; i++) texture[i] = (uint32_t)i * 2654435761u;
+    glGenTextures(2, names);
+    for (int i = 0; i < 2; i++) {
+        glBindTexture(GL_TEXTURE_2D, names[i]);
+        glTexImage2D(GL_TEXTURE_2D, 0, GL_RGBA, SIDE, SIDE, 0, GL_RGBA, GL_UNSIGNED_BYTE, texture);
+        glTexParameteri(GL_TEXTURE_2D, GL_TEXTURE_MIN_FILTER, GL_LINEAR);
+    }
+    glGenFramebuffers(1, &fbo);
+    glBindFramebuffer(GL_FRAMEBUFFER, fbo);
+    glFramebufferTexture2D(GL_FRAMEBUFFER, GL_COLOR_ATTACHMENT0, GL_TEXTURE_2D, names[0], 0);
+    glViewport(0, 0, SIDE, SIDE);
+    glVertexAttribPointer(0, 2, GL_FLOAT, GL_FALSE, 0, corners);
+    glEnableVertexAttribArray(0);
+    for (size_t k = 0; k < sizeof all / sizeof *all; k++) {
+        printf("%-10s", all[k].kind);
+        for (int n = all[k].from; n <= all[k].to; n += all[k].step) {
+            bool constants = !strcmp(all[k].kind, "constants");
+            GLuint program = sized(all[k].kind, n);
+            if (!program) return "programs-compile";
+            glUseProgram(program);
+            GLint w = glGetUniformLocation(program, "w"), m = glGetUniformLocation(program, "m");
+            glClearColor(1, 0, 0, 1);
+            glClear(GL_COLOR_BUFFER_BIT); /* red, and each program writes blue */
+            glFinish();
+            int wrong = 0;
+            double start = clock_ms(CLOCK_MONOTONIC);
+            // Of the constants only one counts at a time, and another one in each program.
+            for (int i = 0; i < (constants ? n : 1); i++) {
+                int j = (i + n / 2) % n;
+                memset(own, 0, sizeof own);
+                memset(others, 0, sizeof others);
+                if (constants) own[i][0] = .5f / (float)(i % 5 + 1), others[j][1] = .25f / (float)(j % 7 + 1);
+                else for (int c = 0; c < 64; c++) own[c / 4][c % 4] = .3f + (float)(c * 7 % 13) * .11f;
+                glUniform4fv(w, constants ? n : 16, *own);
+                if (m >= 0) glUniform4fv(m, n, *others);
+                glDrawArrays(GL_TRIANGLE_STRIP, 0, 4);
+                if (!constants) continue;
+                GLubyte one[4];
+                glReadPixels(SIDE / 3, SIDE / 3, 1, 1, GL_RGBA, GL_UNSIGNED_BYTE, one);
+                wrong += abs(one[0] - 128) > 2 || abs(one[1] - 64) > 2;
+            }
+            glReadPixels(0, 0, SIDE, SIDE, GL_RGBA, GL_UNSIGNED_BYTE, seen);
+            double took = clock_ms(CLOCK_MONOTONIC) - start;
+            for (int i = 0; i < SIDE * SIDE; i++) wrong += (seen[i] >> 16 & 255) != 255;
+            bool stopped = took > 300 && !constants; /* the kernel waits longer than that before it resets the GPU */
+            bad += wrong || stopped;
+            printf(" %d%s", n, stopped ? " STOPPED" : wrong ? " WRONG" : "");
+            glDeleteProgram(program);
+        }
+        puts("");
+    }
+    printf("%d programs failed\n", bad);
+    return bad ? "programs" : glGetError() != GL_NO_ERROR ? "programs-gl" : NULL;
+}
+
 static const char *probe(const char *name, int fd, int argc, char **argv)
 {
     if (fd >= 0) {
@@ -570,7 +680,7 @@ static const char *probe(const char *name, int fd, int argc, char **argv)
     error = is_adreno304(renderer) || any ? draw() : "expected-fd304";
     if (argc > 1 && (!error || any)) {
         printf("started in %.0f ms\n", clock_ms(CLOCK_MONOTONIC) - start);
-        error = !strcmp(argv[1], "long") ? long_run(argc > 2 ? atoi(argv[2]) : 60) : speed();
+        error = !strcmp(argv[1], "programs") ? programs() : !strcmp(argv[1], "long") ? long_run(argc > 2 ? atoi(argv[2]) : 60) : speed();
     }
     // Destroying the single-use context also releases its private GL objects.
     eglMakeCurrent(display, EGL_NO_SURFACE, EGL_NO_SURFACE, EGL_NO_CONTEXT);
@@ -587,8 +697,8 @@ done:
 int main(int argc, char **argv)
 {
     setvbuf(stdout, NULL, _IOLBF, 0);
-    if (argc > 1 && strcmp(argv[1], "speed") && strcmp(argv[1], "long")) {
-        fprintf(stderr, "Usage: openflip-gpu [speed | long [SECONDS]]\n");
+    if (argc > 1 && strcmp(argv[1], "speed") && strcmp(argv[1], "long") && strcmp(argv[1], "programs")) {
+        fprintf(stderr, "Usage: openflip-gpu [speed | long [SECONDS] | programs]\n");
         return 2;
     }
     if (getenv("OPENFLIP_GPU_NO_NODE")) { /* for the test on a PC */

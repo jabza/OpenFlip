@@ -1,5 +1,4 @@
 # Optional WPE playback SDK. GStreamer owns containers, WebKit owns networking.
-BR2_GLOBAL_PATCH_DIR="$(BR2_EXTERNAL_OPENFLIP_PATH)/board/nokia-beatles/wpe-patches"
 BR2_PACKAGE_GSTREAMER1=y
 BR2_PACKAGE_GSTREAMER1_PLUGIN_REGISTRY=y
 # BR2_PACKAGE_GSTREAMER1_INSTALL_TOOLS is not set

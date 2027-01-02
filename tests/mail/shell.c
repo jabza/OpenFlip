@@ -2,7 +2,7 @@
 // tests/mail/mail.py. Each step waits until it's done, and prints what came of it.
 #define _POSIX_C_SOURCE 200809L
 #include "home.h"
-#include "mail/mail.h"
+#include "mail/store.h"
 #include "platform.h"
 #include "settings.h"
 #include <poll.h>
@@ -10,6 +10,7 @@
 #include <stdlib.h>
 #include <string.h>
 #include <time.h>
+#include <unistd.h>
 
 const char *home_zone_rule(int id) { (void)id; return "CET-1CEST,M3.5.0,M10.5.0/3"; }
 const char *home_zone_name(int id) { (void)id; return "Europe/Berlin"; }
@@ -130,7 +131,10 @@ int main(int argc, char **argv)
             d = (struct mail_draft){ .id = mail_draft_new(), .account = all->id, .to = "ben@example.org", .subject = "Saved", .text = "Hello", .picked = true };
             snprintf(d.file, sizeof d.file, "%s", a[1]);
             mail_draft_save(&d);
-            WAIT(mail_count(0, MAIL_DRAFTS) == 1);
+            // The service asks the bus who sent the file. It can't once this program is gone.
+            char copy[200];
+            snprintf(copy, sizeof copy, MAIL_FOLDER "/drafts/%lld", (long long)d.id);
+            WAIT(!access(copy, R_OK));
             printf("%lld", (long long)d.id);
             ++a;
         } else if (!strcmp(what, "again")) {      // ID: as when it's opened from Drafts and sent
