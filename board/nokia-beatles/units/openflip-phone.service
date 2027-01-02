@@ -1,5 +1,5 @@
 [Unit]
-Description=OpenFlip read-only cellular status
+Description=OpenFlip phone service
 DefaultDependencies=no
 BindsTo=dbus.service
 After=dbus.service
@@ -12,6 +12,11 @@ CPUWeight=200
 BusName=org.openflip.Phone1
 User=openflip-phone
 Group=openflip-phone
+# Contacts, texts and the call log. The group may read them. Only the shell is
+# in it, as its root can't pass over file permissions.
+StateDirectory=openflip-phone
+StateDirectoryMode=0750
+UMask=0027
 ExecStart=/bin/openflip-phone
 Restart=on-failure
 RestartSec=3s

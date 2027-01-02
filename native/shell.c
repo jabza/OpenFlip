@@ -3,7 +3,10 @@
 #include "handset.h"
 #include "cover.h"
 #include "power.h"
-#include "phone/client.h"
+#include "notices.h"
+#include "device/fake.h"
+#include "hue/hue.h"
+#include "phone/phone.h"
 #include <fcntl.h>
 #include <sys/ioctl.h>
 #include <sys/statfs.h>
@@ -20,19 +23,13 @@
 #include <stdio.h>
 #include <stdlib.h>
 #include <string.h>
-#include "mark.h"
+#include "os.h"
+#include "os-test.h"
+#include "platform.h"
+#include "settings.h"
 
-LV_FONT_DECLARE(vt323_18)
-LV_FONT_DECLARE(vt323_22)
-LV_FONT_DECLARE(vt323_64)
-LV_FONT_DECLARE(ink_16)
-LV_FONT_DECLARE(ink_40)
-LV_FONT_DECLARE(ink_60)
-
-enum { WIDTH = 240, MAIN_H = 320, COVER_H = 240 };
 enum { TEST_SECONDS = 300, QUICK_SECONDS = 45, TRIAL_REMAINING = 999, REPORT_MAX = 999999 };
-#define COUNT(a) ((int)(sizeof(a) / sizeof((a)[0])))
-#include "web/tool.h"
+#include "web/app.h"
 #include "web/client.h"
 #ifdef OPENFLIP_WIFI
 #include "wifi-setup.h"
@@ -76,508 +73,39 @@ static void camera_update(void)
 #endif
 #endif
 _Static_assert(sizeof(uint16_t) * WIDTH * MAIN_H == WEB_FRAME_BYTES, "web frame alignment");
-#include "web-tools.h"
+static uint16_t *pixels; // ui_frame(), also the target of web frames
 
-enum page { HOME, TOOLS, CAMERA, TOOL, THEMES, SPLASH, PROBE, DIAL, CONFIRM_OFF };
-enum tool { STOPWATCH, MESSAGES, CONTACTS, RECENTS, FIRST_WEB,
-            BROWSER = FIRST_WEB + COUNT(web_tools), THEME_PICKER, DEVICE_INFO, QR_READER };
-enum call { IDLE, RINGING, CONNECTED };
-enum key { OK, DOWN, UP, BACK, RIGHT_SOFT, FLIP, RING, ANSWER, END };
-static const char *const tools[] = {
-    "Stopwatch", "Messages", "Contacts", "Recents",
-    [BROWSER] = "Browser", "Themes", "Device info",
 #ifdef OPENFLIP_WIFI
-    [QR_READER] = "Scan QR code",
+static void draw_scanner(void) { scan_content(&qr_tool, false); }
 #endif
-};
-static const char *tool_name(int i)
+
+static bool scanner_open(const struct phone *s)
 {
-    return tools[i] ? tools[i] : web_tools[i - FIRST_WEB].name;
+    const struct tool *t = tool_at(s->selection);
+    return s->page == TOOL && !s->locked && t && t->kind == TOOL_QR;
 }
 
-struct palette { const char *name; uint32_t bg, ink, accent, alert; };
-static const struct palette palettes[] = {
-    {"Matrix", 0x000000, 0xbcffba, 0x31ff48, 0xff3a32},
-    {"One Bit", 0xefece2, 0x000000, 0x000000, 0x000000},
-    {"Minimal", 0x101010, 0xf4f4f4, 0xe0e0e0, 0xffffff}
-};
-struct phone {
-    enum page page;
-    enum call call;
-    int selection, theme, choice;
-    bool closed, running, web_open, monitor_cell;
-    bool trial, quick, confirmed_off;
-    int64_t end_guard;
-    int64_t elapsed, started;
-    char number[23];
-    struct power_snapshot power;
-    struct phone_snapshot cell;
-};
-
-// Derive the current intent from the foreground route. Never queue URL opens
-// across calls, lid events or Back, and never give Browser a site's identity.
-struct web_intent {
-    enum { WEB_NONE, WEB_STANDALONE, WEB_BROWSER } mode;
-    const struct web_tool *profile;
-};
-static struct web_intent web_intent(const struct phone *s)
-{
-    if (s->page == TOOL && !s->closed && !s->call) {
-        if (s->selection == BROWSER) return (struct web_intent){WEB_BROWSER, NULL};
-        if (s->selection >= FIRST_WEB && s->selection < BROWSER)
-            return (struct web_intent){WEB_STANDALONE, &web_tools[s->selection - FIRST_WEB]};
-    }
-    return (struct web_intent){0};
-}
-
-static lv_display_t *display;
-static uint16_t pixels[MAIN_H * WIDTH] __attribute__((aligned(8)));
-static unsigned flushes;
-static const struct palette *colors;
-static bool interactive;
-static bool minimal;
-static bool one_bit;
-static bool rain_visible;
-static bool splash;
-#define SPLASH_TEXT "OpenFlip " OPENFLIP_VERSION
-enum { TYPE_STEP_MS = 34, CURSOR_HALF_MS = 540, SPLASH_MS = 1800,
-       CAPTION_LEN = sizeof(SPLASH_TEXT)-1, TYPE_MS = TYPE_STEP_MS*CAPTION_LEN };
-_Static_assert(CAPTION_LEN <= 30, "splash caption must fit the display");
-static char caption[] = SPLASH_TEXT;
-static int cursor_x;
-static bool cursor_on;
-
-// One timer per character or blink edge. Avoid continuous early-boot redraws.
-static int splash_step(int age)
-{
-    int n = age < TYPE_MS ? age / TYPE_STEP_MS : CAPTION_LEN;
-    memcpy(caption, SPLASH_TEXT, n);
-    caption[n] = 0;
-    cursor_x = (WIDTH - CAPTION_LEN*7 - 6)/2 + n*7 + 5;
-    cursor_on = age < TYPE_MS || ((age - TYPE_MS) / CURSOR_HALF_MS) % 2 == 0;
-    int next = age < TYPE_MS ? (n+1) * TYPE_STEP_MS :
-        TYPE_MS + ((age - TYPE_MS) / CURSOR_HALF_MS + 1)*CURSOR_HALF_MS;
-    return next < SPLASH_MS ? next : SPLASH_MS;
-}
-static unsigned tick;
-static const uint64_t *web_icon;
-
-#include "rain.h"
-
-// Enlarge the status mark with one continuous stroke per scanline.
-static void draw_splash(uint16_t *frame, int height)
-{
-    bool cover = height == COVER_H;
-    openflip_mark(frame, WIDTH, cover ? 102 : 138, cover ? 3 : 4, 0xffff);
-}
-
-static void flush(lv_display_t *d, const lv_area_t *area, uint8_t *data)
-{
-    (void)area;
-    if (rain_visible) rain((uint16_t *)data, tick, lv_display_get_vertical_resolution(d) == COVER_H);
-    if (splash) draw_splash((uint16_t *)data, lv_display_get_vertical_resolution(d));
-    if (web_icon) {
-        // The registry compiler packs each row of the badge in one word.
-        uint16_t accent = lv_color_to_u16(lv_color_hex(colors->accent));
-        for (int y = 0; y < 42; ++y) {
-            uint16_t *line = (uint16_t *)data + (82 + y)*WIDTH + (WIDTH-63)/2;
-            for (int x = 0; x < 63; ++x)
-                if (web_icon[y] & (UINT64_C(1) << (62 - x))) line[x] = accent;
-        }
-    }
-    if (splash && cursor_on) {
-        uint16_t *screen = (uint16_t *)data;
-        int y0 = lv_display_get_vertical_resolution(d) - 32;
-        for (int y = y0; y < y0+12; ++y)
-            for (int x = cursor_x; x < cursor_x+7; ++x) screen[y*WIDTH+x] = 0xffff;
-    }
-    if (!splash && !(rain_visible && lv_display_get_vertical_resolution(d) == COVER_H)) {
-        uint16_t *frame = (uint16_t *)data;
-        uint16_t mark = lv_color_to_u16(lv_color_hex(colors->accent));
-        int left = 3 + (24 - LOGO_WIDTH) / 2;
-        int top = 5 + (16 - COUNT(logo_rows)) / 2;
-        for (int y = 0; y < COUNT(logo_rows); y++)
-            for (int x = 0; logo_rows[y][x]; x++)
-                if (logo_rows[y][x] != ' ')
-                    frame[(top+y)*WIDTH + left+x] = mark;
-        if (one_bit) {
-            int h = lv_display_get_vertical_resolution(d);
-            for (int x = 4; x < WIDTH-4; ++x) {
-                frame[26*WIDTH+x] = 0;
-                if (h == MAIN_H) frame[285*WIDTH+x] = 0;
-            }
-            for (int y = 8; y < 17; y++)
-                for (int x = 45; x < 131; ++x)
-                    if ((x+y)%2 == 0) frame[y*WIDTH+x] = 0;
-        }
-    }
-    ++flushes;
-    lv_display_flush_ready(d);
-}
-
-static void input(struct phone *s, enum key k)
-{
-    if (k == FLIP) s->closed = !s->closed;
-    else if (k == RING && !s->call) s->call = RINGING;
-    else if (k == END && s->call) s->call = IDLE;
-    else if (s->closed) return;
-    else if (s->call) {
-        if (k == ANSWER) s->call = CONNECTED;
-        if (k == RIGHT_SOFT) s->call = IDLE;
-    } else if (k == END) s->page = HOME;
-    else if (k == RIGHT_SOFT && s->page == HOME) s->page = CAMERA;
-    else if (k == BACK) {
-        s->page = s->page == TOOL || s->page == THEMES ? TOOLS : HOME;
-    } else if (s->page == HOME && (k == OK || k == DOWN)) {
-        s->page = TOOLS;
-    } else if (s->page == TOOLS) {
-        if (k == DOWN || k == UP)
-            s->selection = (s->selection + (k == DOWN ? 1 : -1) + COUNT(tools)) % COUNT(tools);
-        if (k == OK) {
-            s->page = s->selection == THEME_PICKER ? THEMES : TOOL;
-            s->choice = s->theme;
-        }
-    } else if (s->page == THEMES) {
-        if (k == UP || k == DOWN)
-            s->choice = (s->choice + (k == DOWN ? 1 : -1) + COUNT(palettes)) % COUNT(palettes);
-        if (k == OK) {
-            s->theme = s->choice;
-            s->page = HOME;
-        }
-    }
-}
-
-static lv_obj_t *label(int x, int y, int width, lv_text_align_t align,
-                       const char *str, const lv_font_t *font, uint32_t color)
-{
-    lv_obj_t *obj = lv_label_create(lv_screen_active());
-    if (!splash && minimal) font = font == &vt323_64 ? &lv_font_montserrat_40 : &lv_font_montserrat_14;
-    if (!splash && !minimal)
-        font = font == &vt323_64 ? (one_bit ? &ink_40 : &ink_60) : &ink_16;
-    lv_obj_set_pos(obj, x, y);
-    lv_obj_set_width(obj, width);
-    lv_obj_set_style_text_align(obj, align, 0);
-    lv_obj_set_style_text_font(obj, font, 0);
-    lv_obj_set_style_text_color(obj, lv_color_hex(color), 0);
-    lv_label_set_text(obj, str);
-    return obj;
-}
-
-static void center(int y, const char *text, const lv_font_t *font, uint32_t ink)
-{
-    label(0, y, WIDTH, LV_TEXT_ALIGN_CENTER, text, font, ink);
-}
-
-static void row(int i, const char *text, bool selected)
-{
-    lv_obj_t *obj = label(5, 65 + i * 27, WIDTH - 10, LV_TEXT_ALIGN_LEFT, text,
-                          &vt323_22, minimal ? (selected ? colors->ink : 0xababab) :
-                          (selected ? colors->bg : colors->ink));
-    lv_obj_set_style_pad_left(obj, 6, 0);
-    if (!one_bit && !minimal) {
-        lv_obj_set_style_pad_top(obj, 4, 0);
-        lv_obj_set_style_pad_bottom(obj, 4, 0);
-    }
-    if (selected) {
-        lv_obj_set_style_bg_opa(obj, LV_OPA_COVER, 0);
-        lv_obj_set_style_bg_color(obj, lv_color_hex(minimal ? 0x242424 : colors->accent), 0);
-        if (minimal) {
-            lv_obj_set_style_border_side(obj, LV_BORDER_SIDE_LEFT, 0);
-            lv_obj_set_style_border_width(obj, 3, 0);
-            lv_obj_set_style_border_color(obj, lv_color_hex(colors->ink), 0);
-        }
-    }
-}
-
-static void power_details(const struct power_snapshot *p)
-{
-    struct power_display d = power_format(p);
-    center(218, d.battery, &vt323_18, d.above_design ? colors->alert : colors->accent);
-    center(240, d.source, &vt323_18, colors->ink);
-    if (d.limits[0]) center(262, d.limits, &vt323_18, colors->ink);
-}
-
-struct cell_display { const char *state; char details[28]; };
-static struct cell_display cell_format(const struct phone_snapshot *p)
-{
-    static const char *const modem[] = {
-        "No modem detected", "Modem disabled", "Modem transitioning",
-        "Modem locked", "Network unknown", "Modem failed"
-    };
-    // Preserve restricted registration states. Network registration alone
-    // does not establish that calls are supported.
-    static const char *const network[] = {
-        "Network idle", "Home network", "Searching", "Registration denied",
-        "Network unknown", "Roaming", "Home / SMS only", "Roaming / SMS only",
-        "Emergency only", "Home / reg. 9", "Roaming / reg. 10", "Restricted / reg. 11"
-    };
-    static const char *const sim[] = { "No SIM", "SIM locked", "SIM ready" };
-    struct cell_display d = { .state = "Phone status unknown" };
-    if (!p->known) return d;
-    if (!p->available) {
-        d.state = "Modem service offline";
-        return d;
-    }
-    if (p->modem >= 0 && p->modem < COUNT(modem)) d.state = modem[p->modem];
-    if (p->modem == PHONE_MODEM_ABSENT) return d;
-    if (p->modem == PHONE_MODEM_ENABLED && p->registration >= 0 &&
-        p->registration < COUNT(network)) d.state = network[p->registration];
-    char signal[5] = "--";
-    if (p->signal >= 0 && p->signal <= 100)
-        snprintf(signal, sizeof signal, "%u%%", (unsigned)p->signal);
-    const char *card = p->sim >= 0 && p->sim < COUNT(sim) ? sim[p->sim] : "SIM --";
-    snprintf(d.details, sizeof d.details, "%s / Signal %s", card, signal);
-    return d;
-}
-
-static void render(const struct phone *s, const char *time, const char *date)
-{
-    struct web_intent web = web_intent(s);
-    web_icon = NULL;
-    rain_visible = (s->page == HOME || s->closed) && s->page != SPLASH && !s->call && !s->theme;
-    if (rain_visible) snprintf(rain_time, sizeof rain_time, "%.5s", time);
-    colors = &palettes[s->theme];
-    minimal = s->theme == 2;
-    one_bit = s->theme == 1;
-    splash = s->page == SPLASH;
-    const int height = s->closed ? COVER_H : MAIN_H;
-    if (lv_display_get_vertical_resolution(display) != height)
-        lv_display_set_resolution(display, WIDTH, height);
-    lv_obj_t *root = lv_screen_active();
-    lv_obj_clean(root);
-    lv_obj_set_style_bg_opa(root, LV_OPA_COVER, 0);
-    lv_obj_set_style_bg_color(root, lv_color_hex(splash ? 0 : colors->bg), 0);
-    const char *left = minimal ? "Back" : "BACK", *right = "";
-    if (splash) {
-        label((WIDTH - CAPTION_LEN*7 - 6)/2, height-35, CAPTION_LEN*7+10, LV_TEXT_ALIGN_LEFT, caption, &vt323_18, 0xb5b5b5);
-        lv_obj_invalidate(root);
-        lv_refr_now(display);
-        return;
-    }
-    if (s->page == PROBE) {
-        label(74, 5, 156, LV_TEXT_ALIGN_RIGHT, "RAM TEST   ", &vt323_18, colors->accent);
-        center(61, "OpenFlip " OPENFLIP_VERSION, &vt323_22, colors->ink);
-        center(96, "Nokia 2720 Flip", &vt323_18, colors->accent);
-        center(152, "Press a key", &vt323_22, colors->ink);
-        center(178, "Close and reopen lid", &vt323_22, colors->ink);
-        center(216, "Watch the bar above", &vt323_18, colors->accent);
-        center(274, "Power off after 2 min", &vt323_18, colors->ink);
-        lv_obj_invalidate(root);
-        lv_refr_now(display);
-        return;
-    }
-    if (s->closed && rain_visible) {
-        // The flush callback owns every pixel of the Matrix cover.
-        lv_obj_invalidate(root);
-        lv_refr_now(display);
-        return;
-    }
-    const char *status = s->trial ? "TRIAL" : interactive ? "RAM / OFFLINE" : minimal ? "Simulation" : "SIMULATION";
-    char battery[16];
-    bool warning = false;
-    if (interactive && !s->closed) {
-        // Twelve cells fit to the right of One Bit's stippled header.
-        struct power_display d = power_format(&s->power);
-        warning = d.above_design;
-        if (warning)
-            status = s->power.usb_online == 1 ? "UNPLUG USB" : "HIGH VOLTAGE";
-        else if (s->page == HOME) {
-            snprintf(battery, sizeof battery, "%s %s", s->trial ? "TRIAL" : "RAM", d.badge);
-            status = battery;
-        } else if (!s->trial && s->page == TOOL && s->selection == DEVICE_INFO && s->cell.available)
-            status = "RAM TEST";
-    }
-    label(99, 5, 133, LV_TEXT_ALIGN_RIGHT, status, &vt323_18, warning ? colors->alert : colors->accent);
-    if (s->call) {
-        center(height/2-36, s->call == RINGING ? "INCOMING CALL" : "IN CALL",
-               &vt323_22, s->call == RINGING ? colors->alert : colors->accent);
-        center(height/2, "Alex Morgan", &vt323_22, colors->ink);
-        left = s->call == RINGING ? "DECLINE" : "END";
-        if (s->call == RINGING) right = "ANSWER";
-    } else if (s->closed || s->page == HOME) {
-        if (rain_visible) {
-            center(292, date, &ink_16, colors->accent);
-        } else {
-            if (*time) center(height/2-(minimal ? 35 : 48), time, &vt323_64, colors->ink);
-            else center(height/2-25, "NO TIME", &vt323_18, colors->ink);
-            center(height/2+22, date, &vt323_22, minimal ? 0xababab : colors->accent);
-        }
-        left = minimal ? "Tools" : "TOOLS";
-        right = minimal ? "Camera" : "CAMERA";
-    } else if (s->page == CONFIRM_OFF) {
-        center(114, "Power off OpenFlip?", &vt323_22, colors->ink);
-        center(155, "Power off", &vt323_22, colors->accent);
-    } else if (s->page == DIAL) {
-        center(65, "DIALLER", &vt323_22, colors->accent);
-        center(132, s->number, &vt323_22, colors->ink);
-        center(180, "Radio offline", &vt323_18, colors->alert);
-        if (*s->number) right = "DELETE";
-    } else if (s->page == TOOL && s->selection == STOPWATCH) {
-        center(50, "STOPWATCH", &vt323_22, colors->accent);
-        center(110, time, &vt323_64, colors->ink);
-        center(180, date, &vt323_18, colors->accent);
-        right = s->running ? "PAUSE" : s->elapsed ? "RESUME" : "START";
-        if (!s->running && s->elapsed) center(215, "# Reset", &vt323_18, colors->ink);
-    } else if (s->page == TOOL && s->selection == DEVICE_INFO) {
-        // Reserve the same rows while the service is starting or restarting.
-        bool cellular = interactive && s->monitor_cell;
-        center(cellular ? 38 : 58, "OpenFlip " OPENFLIP_VERSION, &vt323_22, colors->ink);
-        center(cellular ? 60 : 100, "Nokia 2720 Flip", &vt323_18, colors->accent);
-        center(cellular ? 82 : 126, "ARMv7 / 512 MB", &vt323_18, colors->ink);
-        if (interactive) {
-            const char *trial = cellular ? "Untimed trial" : "Untimed trial / Offline";
-            center(cellular ? 104 : 164, s->trial ? trial : s->quick ? "RAM test / 45 seconds" : "RAM test / 5 minutes", &vt323_18, colors->accent);
-            if (!s->trial) center(cellular ? 126 : 190, "No storage writes", &vt323_18, colors->ink);
-            if (cellular) {
-                struct cell_display d = cell_format(&s->cell);
-                center(154, d.state, &vt323_18, colors->accent);
-                if (*d.details) center(176, d.details, &vt323_18, colors->ink);
-            }
-            power_details(&s->power);
-        }
-#ifdef OPENFLIP_WIFI
-    } else if (s->page == CAMERA && interactive) {
-        if (camera.state == CAMERA_ERROR) {
-            center(142, "Camera unavailable", &vt323_22, colors->ink);
-            right = "RETRY";
-        } else if (camera.state == CAMERA_LIVE) right = "CAPTURE";
-        else if (camera.state == CAMERA_REVIEW) right = "RETAKE";
-        else center(142, "Opening camera", &vt323_22, colors->ink);
-    } else if (s->page == TOOL && s->selection == QR_READER) {
-        label(8, 32, 225, LV_TEXT_ALIGN_LEFT, "SCAN QR CODE", &vt323_22, colors->accent);
-        scan_content(&qr_tool, false);
-        if (!qr_tool.camera) right = "RESCAN";
-#endif
-    } else if (web.mode != WEB_NONE) {
-        // Ordinary RAM sessions have no socket. Show the same offline
-        // state on a failed launch rather than simulating a loaded site.
-        web_icon = web.profile ? web.profile->icon : web_icon_globe;
-        center(144, tool_name(s->selection), &vt323_22, colors->ink);
-        if (web.profile) center(168, web.profile->host, &vt323_18, colors->accent);
-        center(214, s->web_open ? "Opening..." : "Web access unavailable", &vt323_18, colors->ink);
-    } else if (s->page == TOOLS || s->page == THEMES) {
-        bool themes = s->page == THEMES;
-        label(10, 32, 215, LV_TEXT_ALIGN_LEFT, themes ? "THEMES" : "TOOLS", &vt323_22, colors->accent);
-        int selected = themes ? s->choice : s->selection;
-        int first = selected < 8 ? 0 : selected - 7;
-        for (int i = first; i < first + 8 && i < (themes ? COUNT(palettes) : COUNT(tools)); ++i)
-            row(i - first, themes ? palettes[i].name : tool_name(i), i == selected);
-        right = "SELECT";
-    } else {
-        center(115, s->page == CAMERA ? "Camera" : tool_name(s->selection), &vt323_22, colors->ink);
-        center(150, "Service unavailable", &vt323_18, colors->accent);
-    }
-    if (!s->closed) {
-        label(8, 292, 110, LV_TEXT_ALIGN_LEFT, left, &vt323_22, colors->accent);
-        label(122, 292, 110, LV_TEXT_ALIGN_RIGHT, right, &vt323_22, colors->accent);
-    }
-    lv_obj_invalidate(root);
-    lv_refr_now(display);
-}
-
-// Physical-key navigation also runs in the ARM smoke test without opening devices.
+// The camera and the scanner own a device, so their keys are handled here.
 static bool handle_key(struct phone *s, enum handset_key key, int64_t now)
 {
-    if (key == HS_NONE) return false;
-    if (key == HS_CLOSED || key == HS_OPENED) {
-        s->closed = key == HS_CLOSED;
-        if (s->page == CONFIRM_OFF) s->page = HOME;
-        return true;
-    }
-    if (s->closed) return false;
 #ifdef OPENFLIP_WIFI
-    if (!s->call && s->page == CAMERA && (key == HS_OK || key == HS_RIGHT_SOFT)) {
-        if (camera.state == CAMERA_LIVE) {
-            qr_camera_close(camera.source);
-            camera.source = NULL;
-            camera.state = CAMERA_REVIEW;
-        } else if (camera.state == CAMERA_REVIEW || camera.state == CAMERA_ERROR) {
-            camera_reset();
+    if (!s->closed && !s->call && !s->locked && key == HS_OK) {
+        if (s->page == CAMERA) {
+            if (camera.state == CAMERA_LIVE) {
+                qr_camera_close(camera.source);
+                camera.source = NULL;
+                camera.state = CAMERA_REVIEW;
+            } else if (camera.state == CAMERA_REVIEW || camera.state == CAMERA_ERROR) camera_reset();
+            return true;
         }
-        return true;
-    }
-    if (!s->call && s->page == TOOL && s->selection == QR_READER &&
-        (key == HS_RIGHT_SOFT || key == HS_OK) && !qr_tool.camera) {
-        scan_start(&qr_tool);
-        return true;
+        if (scanner_open(s) && !qr_tool.camera) {
+            scan_start(&qr_tool);
+            return true;
+        }
     }
 #endif
-    if (s->call) {
-        if (key == HS_LEFT_SOFT || key == HS_END || key == HS_POWER) input(s, END);
-        else if (s->call == RINGING && (key == HS_RIGHT_SOFT || key == HS_CALL || key == HS_OK))
-            input(s, ANSWER);
-        else return false;
-        return true;
-    }
-    if (s->trial && s->page == CONFIRM_OFF) {
-        if (key == HS_BACK || key == HS_LEFT_SOFT || key == HS_LEFT) s->page = HOME;
-        else if (key == HS_OK && !s->call) s->confirmed_off = true;
-        else return false; // Only the center key can confirm.
-        return true;
-    }
-    // A/B comparison for the development handset. Closed-lid volume wakes
-    // the cover as usual. No preference is written to the handset.
-    if (s->page == HOME && !s->theme && (key == HS_VOLUME_UP || key == HS_VOLUME_DOWN)) {
-        falling = key == HS_VOLUME_UP;
-        return false;
-    }
-    if (key == HS_END || key == HS_POWER) {
-        if (s->trial) {
-            // The GPIO End and PMIC power inputs can report the same press.
-            if (now < s->end_guard) return false;
-            s->end_guard = now + 400;
-            if (s->page == HOME && !s->call) {
-                s->page = CONFIRM_OFF;
-                return true;
-            }
-        }
-        input(s, END);
-        return true;
-    }
-    if (s->page == HOME && ((key >= HS_DIGIT_0 && key <= HS_DIGIT_9) ||
-                            key == HS_STAR || key == HS_HASH || key == HS_CALL)) {
-        s->number[0] = 0;
-        s->page = DIAL;
-    }
-    if (s->page == DIAL) {
-        size_t len = strlen(s->number);
-        if ((key == HS_BACK || key == HS_RIGHT_SOFT) && len) s->number[len-1] = 0;
-        else if (key == HS_BACK || key == HS_LEFT_SOFT) s->page = HOME;
-        else if (len < sizeof s->number - 1 &&
-                 ((key >= HS_DIGIT_0 && key <= HS_DIGIT_9) || key == HS_STAR || key == HS_HASH)) {
-            s->number[len] = key == HS_STAR ? '*' : key == HS_HASH ? '#' : '0' + key - HS_DIGIT_0;
-            s->number[len+1] = 0;
-        }
-        return true;
-    }
-    bool accept = key == HS_OK || (s->page == HOME ? key == HS_LEFT_SOFT : key == HS_RIGHT_SOFT);
-    if (web_intent(s).mode != WEB_NONE &&
-        key != HS_BACK && key != HS_LEFT && key != HS_LEFT_SOFT) return false;
-    if (s->page == TOOL && s->selection == STOPWATCH) {
-        if (accept) {
-            if (s->running) s->elapsed += now - s->started;
-            else s->started = now;
-            s->running = !s->running;
-            return true;
-        }
-        if (key == HS_HASH && !s->running && s->elapsed) {
-            s->elapsed = 0;
-            return true;
-        }
-    }
-    if (s->page == HOME && key == HS_RIGHT) {
-        s->selection = CONTACTS;
-        s->page = TOOL;
-    } else if (accept) input(s, OK);
-    else if (key == HS_BACK || key == HS_LEFT || key == HS_LEFT_SOFT) input(s, BACK);
-    else if (key == HS_RIGHT_SOFT) input(s, RIGHT_SOFT);
-    else if (key == HS_DOWN) input(s, DOWN);
-    else if (key == HS_UP) input(s, UP);
-    else return false;
-    return true;
+    return os_key(s, key, now);
 }
-
-enum { COVER_AWAKE_MS = 6000 };
 
 static int64_t monotonic_ms(void)
 {
@@ -588,14 +116,14 @@ static int64_t monotonic_ms(void)
 
 // USB accepts one bounded display-clock sample per RAM boot. This never changes
 // the RTC, writes storage, or sets system time for TLS or update verification.
-static int64_t clock_base;
+static bool clock_synced;
 static bool parse_time(const char *line, int64_t now)
 {
     if (strncmp(line, "OF_TIME ", 8) || strlen(line) != 21 ||
         strspn(line + 8, "0123456789") != 13) return false;
     int64_t sample = strtoll(line + 8, NULL, 10);
     if (sample < 1735689600000LL || sample >= 4102444800000LL) return false;
-    clock_base = sample - now;
+    clock_show(now, sample);
     return true;
 }
 
@@ -632,22 +160,14 @@ static bool try_report(int fd, const char *buf, int length)
 
 static void live_frame(struct phone *s, int64_t now)
 {
-    char clock_text[16], date[32];
-    time_t wall = clock_base ? (time_t)((now + clock_base) / 1000) : time(NULL);
-    struct tm t;
-    if (gmtime_r(&wall, &t) && t.tm_year >= 125) {
-        strftime(clock_text, sizeof clock_text, "%H:%M", &t);
-        strftime(date, sizeof date, clock_base ? "%a %d %b" : "%a %d %b UTC", &t);
-    } else {
-        clock_text[0] = 0;
-        strcpy(date, "CLOCK NOT SET");
-    }
-    if (!s->closed && s->page == TOOL && s->selection == STOPWATCH) {
-        unsigned ds = (unsigned)(((s->elapsed + (s->running ? now - s->started : 0))/100) % 60000);
-        snprintf(clock_text, sizeof clock_text, "%02u:%02u", ds/600 % 100, ds/10 % 60);
-        snprintf(date, sizeof date, ".%u s", ds%10);
-    }
-    render(s, clock_text, date);
+#ifdef OPENFLIP_WIFI
+    static const enum viewer views[] = {
+        [CAMERA_IDLE] = VIEW_OPENING, [CAMERA_OPENING] = VIEW_OPENING, [CAMERA_LIVE] = VIEW_LIVE,
+        [CAMERA_REVIEW] = VIEW_REVIEW, [CAMERA_ERROR] = VIEW_ERROR
+    };
+    s->camera = s->page == CAMERA ? views[camera.state] : qr_tool.camera ? VIEW_LIVE : VIEW_ERROR;
+#endif
+    os_draw(s, now);
 }
 
 static int poll_delay(int64_t wake, int64_t now)
@@ -663,150 +183,149 @@ static unsigned rate_tenths(unsigned frames, int64_t duration)
     return rate > 9999 ? 9999 : (unsigned)rate;
 }
 
-// The native event loop owns the panel and can drop the host at any time.
-// Even a slow or stopped WebProcess cannot keep End or the lid from working.
-enum { WEB_START_MS = 30000 };
-struct foreground {
-    int fd;
-    const struct web_tool *profile;
-    int64_t deadline;
-    bool painted, hidden, resuming;
-    const char *socket_path;
-    int64_t retry_at;
-    unsigned retries;
+// The socket to the browser host. Each pass compares it with what the open
+// tool wants, so a slow or stopped host never keeps a key, End or the lid
+// from working.
+enum {
+    WEB_START_MS = 30000,       // from connect to the host's first word
+    WEB_WARM_MS = 15000,        // a page waits this long after its tool closed
+    WEB_PAUSE_MS = 120000,      // and this long behind a call, the lock or the lid
+    WEB_PRIVATE_MS = 30000,     // or only this long, if it is a bank
+    WEB_TRIES = 5
 };
+static struct web_link {
+    int fd;
+    const struct web_tool *tool;
+    bool ready, hidden, rested;
+    int64_t deadline, retry_at, close_at;
+    int tries;
+} web = { .fd = -1 };
 
-static void web_stop(struct foreground *w, struct phone *s)
+bool web_link_send(const void *data, size_t size)
 {
-    if (w->fd >= 0) close(w->fd);
-    *w = (struct foreground){ .fd = -1 };
-    s->web_open = false;
+    return web.fd >= 0 && send(web.fd, data, size, MSG_DONTWAIT | MSG_NOSIGNAL) == (ssize_t)size;
 }
 
-static bool web_interrupted(struct foreground *w, struct phone *s, int64_t now)
+static void web_stop(void)
 {
-    if (w->fd < 0 && !w->retry_at) return false;
-    struct web_intent route = web_intent(s);
-    bool safe = !s->closed && !s->call && !power_above_design(&s->power);
-    if (safe && w->hidden && now < w->deadline && route.mode == WEB_NONE &&
-        s->page != DIAL && s->page != CONFIRM_OFF) return false;
-    if (safe && !w->hidden && route.mode != WEB_NONE && route.profile == w->profile &&
-        (w->painted || now < w->deadline)) {
-        if (!w->retry_at || now < w->retry_at) return false;
-        // Re-enter only the route that still owns the screen. Never replay
-        // keys or a previous site's navigation after a failed connection.
-        w->retry_at = 0;
-        w->fd = web_connect(w->socket_path, w->profile ? w->profile->id : "browser");
-        if (w->fd >= 0) return false;
-    }
-    if (!w->hidden && s->page == TOOL && (s->closed || s->call)) s->page = TOOLS;
-    web_stop(w, s);
-    return true;
+    if (web.fd >= 0) close(web.fd);
+    web = (struct web_link){ .fd = -1 };
 }
 
-static bool dispatch(struct phone *s, struct foreground *w, const char *socket_path,
-                     enum handset_key key, int64_t now)
+// Starts, hides or ends the host. True if the screen needs a redraw.
+static bool web_update(const struct phone *s, const char *path, bool dark, int64_t now)
 {
-    bool interrupted = web_interrupted(w, s, now);
-    if (w->hidden && (key == HS_END || key == HS_POWER)) web_stop(w, s);
-    if (w->fd >= 0 && w->painted) {
-        if (key == HS_LEFT_SOFT && w->profile) {
-            // Return to the native launcher. The host can decline to keep
-            // the page at any time by closing its end of the connection.
-            if (web_visibility(w->fd, false)) {
-                w->painted = false;
-                w->hidden = true;
-                w->deadline = now + WEB_WARM_MS;
-                s->web_open = false;
-            } else web_stop(w, s);
-            return handle_key(s, key, now);
-        }
-        if (web_input_key(key) || (!w->profile && (key == HS_RIGHT_SOFT || key == HS_LEFT_SOFT))) {
-            if (web_send_key(w->fd, key)) return false;
-            web_stop(w, s);
-            return true;
-        }
+    struct web_intent want = web_intent(s);
+    bool shown = want.shown && !dark;
+    if (!path || power_above_design(&s->power)) want.open = shown = false;
+    if (web.fd >= 0 && want.open && want.tool != web.tool) {
+        // systemd needs a moment to release its only place.
+        web_stop();
+        web.retry_at = now + 150;
     }
-    bool launch = socket_path && !power_above_design(&s->power) && s->page == TOOLS && !s->closed && !s->call &&
-                  (key == HS_OK || key == HS_RIGHT_SOFT);
-    bool changed = handle_key(s, key, now);
-    if (launch && changed) {
-        struct web_intent route = web_intent(s);
-        const struct web_tool *tool = route.profile;
-        if (route.mode != WEB_NONE) {
-            if (w->hidden && w->profile == tool && web_visibility(w->fd, true)) {
-                w->hidden = false;
-                w->resuming = true;
-                w->deadline = now + WEB_START_MS;
-                s->web_open = true;
-                return true;
-            }
-            bool switching = w->hidden;
-            web_stop(w, s);
-            // Give systemd a moment to release its single activation slot.
-            // The UI loop keeps processing native input throughout.
-            *w = (struct foreground){ .fd = -1, .profile = tool, .socket_path = socket_path,
-                                      .deadline = now + WEB_START_MS };
-            if (switching) w->retry_at = now + 150;
-            else w->fd = web_connect(socket_path, tool ? tool->id : "browser");
-            s->web_open = w->fd >= 0 || w->retry_at;
-            return true;
+    if (web.fd < 0) {
+        // After the last try, only a new request from the owner starts over.
+        if (web.tries >= WEB_TRIES && !shown) web.rested = true;
+        else if (web.rested) web.tries = web.rested = 0;
+        if (!want.open || !path || now < web.retry_at || web.tries >= WEB_TRIES) {
+            if (!want.open) web_stop();
+            return false;
+        }
+        // Wait for a place, but not while nobody is looking.
+        if (s->closed || os_urgent(s) || s->locked || dark) return false;
+        web.tool = want.tool;
+        web.hidden = false;
+        web.deadline = now + WEB_START_MS;
+        web.fd = web_connect(path, want.tool ? want.tool->id : "browser");
+        if (web.fd >= 0) return false;
+        web.retry_at = now + (200 << web.tries++);
+        return web.tries == WEB_TRIES && web_app_lost(false);
+    }
+    if (!web.ready && now >= web.deadline) {
+        web_stop();
+        web.tries = WEB_TRIES;
+        return web_app_lost(false);
+    }
+    if (shown == web.hidden && web.ready) {
+        web.hidden = !shown;
+        if (!web_visibility(web.fd, shown)) {
+            web_stop();
+            return web_app_lost(!shown);
         }
     }
-    if (web_interrupted(w, s, now)) return true;
-    return changed || interrupted;
-}
-
-static enum web_read_result web_update(struct foreground *w, struct phone *s)
-{
-    if (w->hidden) {
-        // Drop any already queued frame without overwriting native pixels.
-        uint8_t discard;
-        ssize_t n = recv(w->fd, &discard, 1, MSG_TRUNC | MSG_DONTWAIT);
-        if (n == WEB_FRAME_BYTES || (n < 0 && (errno == EAGAIN || errno == EINTR))) return WEB_WAIT;
-        web_stop(w, s);
-        return WEB_EOF;
+    // The front screen of an open tool keeps its page for as long as the host
+    // has the memory. Otherwise it goes after a while.
+    bool away = !want.open || s->closed || os_urgent(s) || s->locked || dark;
+    if (!away) web.close_at = 0;
+    else if (!web.close_at) {
+        bool private = web.tool && web.tool->private;
+        web.close_at = now + (want.open ? private ? WEB_PRIVATE_MS : WEB_PAUSE_MS : private ? 0 : WEB_WARM_MS);
     }
-    enum web_read_result status = web_receive(w->fd, pixels);
-    if (status == WEB_FRAME) {
-        w->painted = true;
-        w->resuming = false;
-    } else if (status != WEB_WAIT) {
-        // Teardown can race an immediate relaunch. A refused activation
-        // or an expired warm view can retry only before the first frame.
-        if (!w->painted && w->socket_path && w->retries < 3 &&
-            ((status == WEB_ERROR && errno == ECONNRESET) ||
-             (status == WEB_EOF && w->resuming))) {
-            close(w->fd);
-            w->fd = -1;
-            w->resuming = false;
-            w->retry_at = monotonic_ms() + (200 << w->retries++);
-            return WEB_WAIT;
-        }
-        if (status == WEB_EOF && w->painted) s->page = TOOLS;
-        web_stop(w, s);
-    }
-    return status;
-}
-
-#ifdef OPENFLIP_WEB_RAM
-static bool open_trial(struct phone *s, struct foreground *w, const char *path, int64_t now, bool online)
-{
-    if (s->page != HOME || s->closed || s->call || s->power.present == 0 ||
-        s->power.voltage_uv < 3400000 || power_above_design(&s->power)) return false;
-    if (online) {
-        s->page = TOOLS;
-        s->selection = BROWSER;
-        return dispatch(s, w, path, HS_OK, now) && s->web_open;
-    }
-    for (int i = 0; i < COUNT(web_tools); ++i) {
-        if (strcmp(web_tools[i].id, "wikipedia")) continue;
-        s->page = TOOLS;
-        s->selection = FIRST_WEB + i;
-        return dispatch(s, w, path, HS_OK, now) && s->web_open;
+    else if (now >= web.close_at) {
+        web_stop();
+        return web_app_lost(true);
     }
     return false;
 }
+
+static int64_t web_wake(int64_t wake)
+{
+    if (web.fd < 0 && web.retry_at && web.tries < WEB_TRIES && web.retry_at < wake) wake = web.retry_at;
+    if (web.fd >= 0 && !web.ready && web.deadline < wake) wake = web.deadline;
+    if (web.fd >= 0 && web.close_at && web.close_at < wake) wake = web.close_at;
+    return wake;
+}
+
+// One packet from the host. Only a picture that changes nothing else skips
+// the redraw, by going straight into the frame that is on the screen.
+enum web_change { WEB_SAME, WEB_PAGE, WEB_SCREEN };
+static enum web_change web_read(int64_t now)
+{
+    static char text[WEB_TEXT_MAX];
+    size_t size = 0;
+    int rows = 0;
+    switch (web_receive(web.fd, web_app_page(), &rows, text, &size)) {
+    case WEB_WAIT: return WEB_SAME;
+    case WEB_PICTURE:
+        if (web_app_picture(rows)) return WEB_SCREEN;
+        return !web.hidden && web_app_blit(pixels) ? WEB_PAGE : WEB_SAME;
+    case WEB_TEXT:
+        if (!web.ready) {
+            web.ready = true;
+            web.tries = 0;
+        }
+        return web_app_message(text, size, now) ? WEB_SCREEN : WEB_SAME;
+    default: {
+        // A host on its way out can still accept one connection.
+        bool early = !web.ready, hidden = web.hidden;
+        int tries = web.tries;
+        web_stop();
+        if (early && tries < WEB_TRIES) {
+            web.tries = tries + 1;
+            web.retry_at = now + (200 << tries);
+            return WEB_SAME;
+        }
+        return web_app_lost(hidden) ? WEB_SCREEN : WEB_SAME;
+    }
+    }
+}
+
+#ifdef OPENFLIP_WEB_RAM
+// Only for the offline test image, which has a saved page to check.
+static bool open_trial(struct phone *s, const char *path, int64_t now)
+{
+    if (!path || s->page != HOME || s->closed || s->call || s->power.present == 0 ||
+        s->power.voltage_uv < BATTERY_MIN_UV || power_above_design(&s->power)) return false;
+    int index = tool_find("wikipedia");
+    if (!os_open(s, index, now)) return false;
+    web_app_start(tool_at(index)->web->url);
+    return true;
+}
+#endif
+
+#ifndef OPENFLIP_NO_SYSTEM_BUS
+static struct update_client *updates;
+static void ask_update(enum update_request request) { update_client_send(updates, request); }
 #endif
 
 static int session(bool trial, bool quick, const char *socket_path)
@@ -835,13 +354,15 @@ static int session(bool trial, bool quick, const char *socket_path)
         if (i >= 50) return 1;
         nanosleep(&(struct timespec){.tv_nsec = 100000000}, NULL);
     }
-    interactive = true;
-    struct phone s = {.page = SPLASH, .trial = trial, .quick = quick, .cell = PHONE_SNAPSHOT_UNKNOWN};
+    os_device = device_open();
+    os_init();
+    struct phone s = {.page = SPLASH, .trial = trial, .quick = quick};
+    phone_open();
 #ifndef OPENFLIP_NO_SYSTEM_BUS
-    struct phone_client *phone = phone_client_open();
-    s.monitor_cell = true;
+    updates = update_client_open();
+    os_update_send = ask_update;
+    int64_t next_update = 0;
 #endif
-    struct foreground web = { .fd = -1 };
     unsigned duration = quick ? QUICK_SECONDS : TEST_SECONDS;
 #ifdef OPENFLIP_WEB_RAM
     const bool wiki_trial = socket_path && !trial;
@@ -851,7 +372,9 @@ static int session(bool trial, bool quick, const char *socket_path)
     const bool online = false;
 #endif
     if (wiki_trial) duration = online ? 600 : 60;
+    // For the page that was opened last.
     int64_t wiki_start = -1;
+    bool opening = false;
     int first_paint_ms = -1;
     unsigned wiki_frames = 0;
 #endif
@@ -873,7 +396,10 @@ static int session(bool trial, bool quick, const char *socket_path)
     unsigned missed_reports = 0, max_gap_ms = 0;
     int64_t previous_start = 0;
     bool cached = false, cover_ready = false;
-    int64_t cover_until = 0;
+    int64_t cover_until = 0, last_key = monotonic_ms();
+    bool asleep = false;
+    int awake = -1; // While a screen is lit, the phone must not suspend
+    int64_t next_hold = 0, leave_by = 0;
     unsigned cover_state = 0;
     bool managed = getppid() == 1 && !access("/run/systemd/system", F_OK);
     struct statfs usr;
@@ -882,23 +408,59 @@ static int session(bool trial, bool quick, const char *socket_path)
                           !statvfs("/usr", &flags) && (flags.f_flag & ST_RDONLY);
     for (;;) {
         int64_t now = monotonic_ms(), age = now - start;
-        if (now >= deadline) break;
-#ifndef OPENFLIP_NO_SYSTEM_BUS
-        if (phone_client_update(phone, &s.cell) && !s.closed && !s.call &&
-            s.page == TOOL && s.selection == DEVICE_INFO) {
+        if (now >= deadline || (leave_by && now >= leave_by)) break;
+        bool news = phone_update(now);
+        news |= hue_update(now);
+        if (os_tick(&s, now) || news) {
             cached = false;
             next_frame = 0;
         }
+        bool arrived = notices_news();
+        if (arrived && !s.closed) {
+            asleep = false;
+            last_key = now;
+        }
+        if (s.closed && (arrived || os_urgent(&s))) {
+            // A message, or until a call or an alarm is over.
+            if (!cover_ready) {
+                if (handset_draw(NULL)) { result = 1; break; }
+                cover_state = cover_open();
+                cover_ready = !cover_state;
+                next_frame = 0;
+            }
+            if (cover_ready) cover_until = now + setting(SET_cover_seconds) * 1000LL;
+        }
+#ifndef OPENFLIP_NO_SYSTEM_BUS
+        if (update_client_update(updates, &os_update)) {
+            cached = false;
+            next_frame = 0;
+        }
+        // The service may start later than this screen. Then it reports by itself.
+        if (!os_update.known && now >= next_update) {
+            ask_update(UPDATE_REFRESH);
+            next_update = now + 60000;
+        }
 #endif
-        if (web_interrupted(&web, &s, now)) { cached = false; next_frame = 0; }
-        if (!clock_base && serial >= 0 && now >= next_clock_poll) {
-            if (sync_clock(serial, now)) { cached = false; next_frame = 0; }
+        if (web_update(&s, socket_path, asleep, now)) { cached = false; next_frame = 0; }
+#ifdef OPENFLIP_WEB_RAM
+        if (web_app_opening() != opening) {
+            opening = !opening;
+            if (opening) {
+                wiki_start = now;
+                wiki_frames = 0;
+                first_paint_ms = -1;
+            } else if (online && web_intent(&s).shown) first_paint_ms = (int)(now - wiki_start);
+        }
+#endif
+        if (!clock_synced && serial >= 0 && now >= next_clock_poll) {
+            if (sync_clock(serial, now)) { clock_synced = true; cached = false; next_frame = 0; }
             next_clock_poll = now + 250;
         }
-        if (s.page == SPLASH && age >= SPLASH_MS) {
+        if (s.page == SPLASH && age >= OS_SPLASH_MS) {
             s.page = HOME;
+            os_wake(&s);
 #ifdef OPENFLIP_WEB_RAM
-            if (wiki_trial && open_trial(&s, &web, socket_path, now, online)) wiki_start = now;
+            if (wiki_trial && !online) open_trial(&s, socket_path, now);
 #endif
             next_frame = 0;
         }
@@ -910,33 +472,52 @@ static int session(bool trial, bool quick, const char *socket_path)
             cover_until = 0;
             cover_state = cover_ready ? 2 : 3;
         }
-        bool visible = !web.painted && (!s.closed || (cover_ready && cover_until));
+        // The inner screen goes dark when nobody presses a key. A viewfinder and
+        // a page that plays keep it on.
+        bool busy = s.closed || os_urgent(&s) || (web_intent(&s).shown && web_app_awake()) || s.page == CAMERA || s.page == SPLASH || scanner_open(&s);
+        if (busy) last_key = now;
+        if (!asleep && now - last_key >= setting(SET_screen_off) * 1000LL) {
+            if (handset_draw(NULL)) { result = 1; break; }
+            asleep = true;
+        } else if (asleep && busy) {
+            asleep = false;
+            cached = false;
+            next_frame = 0;
+        }
+        // Both screens went dark above, before the phone may sleep.
+        bool lit = s.closed ? cover_ready && cover_until : !asleep;
+        if (!lit && awake >= 0) {
+            close(awake);
+            awake = -1;
+        } else if (lit && awake < 0 && os_hardware.connected && now >= next_hold) {
+            awake = device_inhibit(os_device, "screen");
+            next_hold = now + 5000;
+        }
+        bool visible = !asleep && (!s.closed || (cover_ready && cover_until));
 #ifdef OPENFLIP_WIFI
         if ((s.closed || s.call) && s.page == CAMERA) s.page = HOME;
         bool viewfinder = visible && !s.closed && !s.call && s.page == CAMERA;
         if (!viewfinder && camera.state != CAMERA_IDLE) camera_reset();
-        bool scanning = visible && !s.closed && !s.call && s.page == TOOL && s.selection == QR_READER;
+        bool scanning = visible && !s.closed && !s.call && scanner_open(&s);
         if (!scanning && qr_tool.status != SCAN_IDLE) scan_end(&qr_tool);
         if (scanning && qr_tool.status == SCAN_IDLE) scan_start(&qr_tool);
 #endif
-        bool matrix = visible && (s.closed || s.page == HOME) && !s.theme;
+        bool matrix = visible && os_rains(&s);
         if (!matrix) rain_start = -1;
         else if (rain_start < 0) {
             rain_start = now;
-            raining = false;
+            os_rain_start(now);
             frames = draw_max_ms = 0;
         }
         if (visible && now >= next_frame) {
-            int splash_next = s.page == SPLASH ? splash_step((int)age) : 0;
+            int splash_next = s.page == SPLASH ? os_splash((int)age) : 0;
             bool animation = matrix;
-            bool timing = !s.closed && s.page == TOOL && s.selection == STOPWATCH && s.running;
-            tick = matrix ? (unsigned)(now - rain_start) : 0;
-            int64_t minute = clock_base ? (now + clock_base)/60000 : time(NULL)/60;
+            int64_t minute = wall_clock(now) / 60000;
 #ifdef OPENFLIP_WIFI
             if (viewfinder) camera_update();
             if (scanning) scan_step(&qr_tool, false);
 #endif
-            if (animation && cached && minute == last_minute) rain(pixels, tick, s.closed);
+            if (animation && cached && minute == last_minute) os_rain(&s, now);
             else live_frame(&s, now);
 #ifdef OPENFLIP_WIFI
             if (viewfinder && (camera.state == CAMERA_LIVE || camera.state == CAMERA_REVIEW))
@@ -956,7 +537,7 @@ static int session(bool trial, bool quick, const char *socket_path)
                 }
                 // Count the wake interval from the first completed draw,
                 // excluding panel startup. Animation must not extend wake.
-                if (cover_state != 1) cover_until = monotonic_ms() + COVER_AWAKE_MS;
+                if (cover_state != 1) cover_until = monotonic_ms() + setting(SET_cover_seconds) * 1000LL;
                 cover_state = 1;
             } else if (handset_draw(pixels)) { result = 1; break; }
             int64_t done = monotonic_ms();
@@ -975,17 +556,13 @@ static int session(bool trial, bool quick, const char *socket_path)
             }
             // Deadlines are measured from the start of the frame, never the
             // end of a blocking SPI write. Poll input even when a frame is late.
-            if (animation) next_frame = now + RAIN_MS;
+            if (animation) next_frame = now + OS_RAIN_MS;
 #ifdef OPENFLIP_WIFI
             else if (viewfinder && camera.source) next_frame = now + 66;
             else if (scanning && qr_tool.camera) next_frame = now + 80;
 #endif
-            else if (timing) next_frame = now + 100;
             else if (s.page == SPLASH) next_frame = start + splash_next;
-            else if (s.closed || s.page == HOME) {
-                int64_t wall = clock_base ? now + clock_base : (int64_t)time(NULL)*1000;
-                next_frame = now + 60000 - (wall % 60000);
-            } else next_frame = deadline; // Static pages redraw on input or data changes.
+            else next_frame = os_next(&s, now); // Otherwise input or data changes redraw.
         }
         if (now >= next_report) {
             if (serial < 0) serial = open_monitor();
@@ -1000,7 +577,7 @@ static int session(bool trial, bool quick, const char *socket_path)
                     char bms[BMS_RECORD_SIZE];
                     web_bms_record(bms, &p);
                     if (status != VOLT_OK) {
-                        web_stop(&web, &s);
+                        web_stop();
                         int n = snprintf(diagnostics, sizeof diagnostics, "%sOPENFLIP_WEB_POWER_STOP %d %d %d\n",
                                          bms, status, p.voltage_uv, p.usb_online);
                         if (serial >= 0 && n > 0 && n < (int)sizeof diagnostics) try_report(serial, diagnostics, n);
@@ -1017,34 +594,27 @@ static int session(bool trial, bool quick, const char *socket_path)
 #ifdef OPENFLIP_WIFI
                     if (online) web_memory_report(memory);
 #endif
-                    snprintf(diagnostics, sizeof diagnostics, "%s%s\n%s %d %d %u %d\n",
+                    snprintf(diagnostics, sizeof diagnostics, "%s%s\n%s %d %d %u %d %s\n",
                              bms, pair, online ? "OPENFLIP_BROWSER" : "OPENFLIP_WIKI",
-                             s.web_open, web.painted, wiki_frames, first_paint_ms);
+                             web.fd >= 0, wiki_frames > 0, wiki_frames, first_paint_ms,
+                             web.fd < 0 ? "-" : web.tool ? web.tool->id : "browser");
                 } else
 #endif
                     p = power_read();
-                bool header_changed = p.status != s.power.status || p.capacity != s.power.capacity ||
-                                      p.present != s.power.present || p.voltage_uv != s.power.voltage_uv;
+                bool header_changed = p.usb_online != s.power.usb_online || p.status != s.power.status || p.capacity != s.power.capacity ||
+                                      p.present != s.power.present;
                 bool high = power_above_design(&p);
                 bool warning_changed = high != power_above_design(&s.power) ||
                     (high && p.usb_online != s.power.usb_online);
-                if (!s.closed && (warning_changed || (s.page == HOME && header_changed) ||
-                    (s.page == TOOL && s.selection == DEVICE_INFO))) {
+                if (!s.closed && (warning_changed || header_changed)) {
                     cached = false;
                     next_frame = 0;
                 }
                 s.power = p;
-#if defined(OPENFLIP_WIFI) && defined(OPENFLIP_WEB_RAM)
-                // The initial paired reading must pass before the live launch.
-                if (!next_power && online && open_trial(&s, &web, socket_path, now, true)) {
-                    wiki_start = now;
-                    next_frame = 0;
-                    cached = false;
-                }
-#endif
                 if (high && web.fd >= 0) {
-                    web_stop(&web, &s);
-                    s.page = TOOLS;
+                    web_stop();
+                    web_app_lost(true);
+                    os_leave_apps(&s);
                     cached = false;
                     next_frame = 0;
                 }
@@ -1063,7 +633,7 @@ static int session(bool trial, bool quick, const char *socket_path)
                 "OPENFLIP_KERNEL %s\n"
                 "%s%s%s%s%s%s"
                 "OPENFLIP_RAM nokia-beatles modules_failed=0 display=1 key_presses=%u switches=%u remaining=%u\n",
-                max_gap_ms, missed_reports, cover_state, managed, clock_base != 0, frames, fps10,
+                max_gap_ms, missed_reports, cover_state, managed, clock_synced, frames, fps10,
                 draw_max_ms, compressed_usr, release,
                 radio, power, diagnostics, memory, storage[0] ? "OPENFLIP_STORAGE " : "", storage,
                 keys, switches, trial ? TRIAL_REMAINING : duration - (unsigned)(age / 1000));
@@ -1074,53 +644,71 @@ static int session(bool trial, bool quick, const char *socket_path)
             if (next_power < next_report) next_report = next_power;
         }
         int64_t wake = !visible || next_report < next_frame ? next_report : next_frame;
-        if (serial >= 0 && !clock_base && next_clock_poll < wake) wake = next_clock_poll;
+        if (serial >= 0 && !clock_synced && next_clock_poll < wake) wake = next_clock_poll;
         if (cover_until && cover_until < wake) wake = cover_until;
+        int64_t dark = last_key + setting(SET_screen_off) * 1000LL;
+        if (!asleep && !busy && dark < wake) wake = dark;
         if (wake > deadline) wake = deadline;
-        if (web.retry_at && wake > web.retry_at) wake = web.retry_at;
-        if (web.fd >= 0 && !web.painted && wake > web.deadline) wake = web.deadline;
-        int wait = poll_delay(wake, monotonic_ms());
-        struct pollfd peer = { .fd = -1 };
+        wake = web_wake(wake);
+        int wait;
+        struct pollfd peers[4] = { { .fd = -1 }, { .fd = -1 }, { .fd = -1 }, { .fd = -1 } };
+        wait = phone_wait(&peers[0], poll_delay(os_due(now) < wake ? os_due(now) : wake, monotonic_ms()), monotonic_ms());
 #ifndef OPENFLIP_NO_SYSTEM_BUS
-        wait = phone_client_poll(phone, &peer, wait);
+        wait = update_client_poll(updates, &peers[1], wait);
 #endif
-        handset_digit_holds(web.painted && !s.closed && !s.call);
-        enum handset_key key = handset_poll_with_peers(wait, web.fd, peer);
+        wait = hue_wait(&peers[2], wait, monotonic_ms());
+        wait = device_poll(os_device, &peers[3], wait);
+        handset_digit_holds(os_typing(&s));
+        enum handset_key key = handset_poll_with_peers(wait, web.fd, peers, 4);
         if (key == HS_NONE) {
             if (web.fd < 0) continue;
-            if (web_interrupted(&web, &s, monotonic_ms())) {
-                cached = false;
-                next_frame = 0;
-                continue;
-            }
-            enum web_read_result status = web_update(&web, &s);
-            if (status == WEB_FRAME) {
+            enum web_change change = web_read(monotonic_ms());
+            if (change == WEB_PAGE) {
                 if (handset_draw(pixels)) { result = 1; break; }
 #ifdef OPENFLIP_WEB_RAM
-                if (wiki_trial && (online ? !web.profile : web.profile && !strcmp(web.profile->id, "wikipedia"))) {
-                    wiki_frames++;
-                    if (first_paint_ms < 0 && wiki_start >= 0 && (online || portal_painted(pixels)))
-                        first_paint_ms = (int)(monotonic_ms() - wiki_start);
-                }
+                ++wiki_frames;
+                if (wiki_trial && !online && first_paint_ms < 0 && portal_painted(web_app_page(), WEB_PAGE_H))
+                    first_paint_ms = (int)(monotonic_ms() - wiki_start);
 #endif
-            } else if (status != WEB_WAIT) {
+            } else if (change == WEB_SCREEN && !asleep) {
                 cached = false;
                 next_frame = 0;
             }
             continue;
         }
+        last_key = monotonic_ms();
+        if (leave_by) continue;
+        if (asleep) {
+            // This press only lights the screen. End would otherwise leave an
+            // app that the owner can't see.
+            asleep = cached = false;
+            next_frame = 0;
+            handset_digit_holds(false); // Nor does it write when it stays down
+            if (key != HS_CLOSED && key != HS_OPENED) continue;
+        }
         unsigned *counter = key == HS_CLOSED || key == HS_OPENED ? &switches : &keys;
         if (*counter < UINT_MAX) ++*counter;
         if (s.page == SPLASH) {
             s.page = HOME;
+            os_wake(&s);
             next_frame = 0;
             if (trial && (key == HS_END || key == HS_POWER)) {
                 s.end_guard = monotonic_ms() + 400;
                 continue;
             }
         }
-        bool changed = dispatch(&s, &web, socket_path, key, monotonic_ms());
-        if (s.confirmed_off) break; // The trial service handles shutdown on clean exit.
+        // Between two letters the time of the press counts, not that of a redraw.
+        int64_t at = os_typing(&s) && handset_key_ms() > now ? handset_key_ms() : monotonic_ms();
+        bool changed = handle_key(&s, key, at);
+        if (os_power) {
+            // The service stops all programs in order, this one too. Without it
+            // the trial service handles a clean exit, which erases nothing.
+            bool asked = os_power == OS_ERASE ? device_factory_reset(os_device) :
+                         os_power == OS_RESTART ? device_restart(os_device) : device_power_off(os_device);
+            if (!asked) break;
+            leave_by = monotonic_ms() + 20000;
+            web_stop();
+        }
         if (key == HS_OPENED || key == HS_CLOSED) rain_start = -1;
         if (key == HS_OPENED) {
             cover_close();
@@ -1136,7 +724,7 @@ static int session(bool trial, bool quick, const char *socket_path)
                 cover_ready = !cover_state;
             }
             if (cover_ready) {
-                cover_until = monotonic_ms() + COVER_AWAKE_MS;
+                cover_until = monotonic_ms() + setting(SET_cover_seconds) * 1000LL;
                 changed = true;
             }
             next_report = 0;
@@ -1146,17 +734,22 @@ static int session(bool trial, bool quick, const char *socket_path)
             next_frame = 0;
         }
     }
-    web_stop(&web, &s);
+    web_stop();
 #ifdef OPENFLIP_WIFI
     camera_reset();
     scan_end(&qr_tool);
 #endif
+    phone_close();
 #ifndef OPENFLIP_NO_SYSTEM_BUS
-    phone_client_close(phone);
+    update_client_close(updates);
+    updates = NULL;
 #endif
     if (cover_ready) cover_close();
     handset_draw(NULL);
     handset_close();
+    if (awake >= 0) close(awake);
+    device_close(os_device);
+    os_device = NULL;
     if (serial >= 0) {
         tcflush(serial, TCOFLUSH);
         close(serial);
@@ -1165,230 +758,365 @@ static int session(bool trial, bool quick, const char *socket_path)
 }
 
 #define CHECK(expr) do { if (!(expr)) { fprintf(stderr, "Shell test failed: %s\n", #expr); exit(1); } } while (0)
-static void check_phone_info(void)
+// Plays the host on a real socket: what does it get, and what does it cause?
+static int web_peer = -1;
+static const char *web_got(void)
 {
-    struct phone s = { .page = TOOL, .selection = DEVICE_INFO, .trial = true, .monitor_cell = true,
-        .cell = PHONE_SNAPSHOT_UNKNOWN,
-        .power = { .voltage_uv = 5000000, .usb_online = 1, .limit_ua = 540000 } };
-    CHECK(!*cell_format(&s.cell).details);
-    CHECK(!strcmp(cell_format(&s.cell).state, "Phone status unknown"));
-    s.cell.known = true;
-    CHECK(!strcmp(cell_format(&s.cell).state, "Modem service offline"));
-    s.cell = (struct phone_snapshot){true, true, PHONE_MODEM_ENABLED, PHONE_SIM_READY, 5, 0};
-    CHECK(!strcmp(cell_format(&s.cell).state, "Roaming"));
-    CHECK(!strcmp(cell_format(&s.cell).details, "SIM ready / Signal 0%"));
-    s.cell.signal = -1;
-    CHECK(!strcmp(cell_format(&s.cell).details, "SIM ready / Signal --"));
-    s.cell.signal = 100;
-    s.cell.registration = 7;
-    interactive = true;
-    for (s.theme = 0; s.theme < COUNT(palettes); ++s.theme) {
-        render(&s, "", "");
-        lv_obj_t *root = lv_screen_active();
-        bool warning = false, voltage = false, details = false, network = false;
-        for (uint32_t i = 0; i < lv_obj_get_child_count(root); ++i) {
-            lv_obj_t *obj = lv_obj_get_child(root, i);
-            const char *text = lv_label_get_text(obj);
-            CHECK(lv_obj_get_height(obj) <= 22);
-            warning |= !strcmp(text, "UNPLUG USB");
-            voltage |= !strcmp(text, "Above design voltage");
-            details |= !strcmp(text, "SIM ready / Signal 100%");
-            network |= !strcmp(text, "Roaming / SMS only");
-        }
-        CHECK(warning && voltage && details && network);
-    }
-    interactive = false;
+    static char packet[256];
+    ssize_t n = recv(web_peer, packet, sizeof packet - 1, MSG_DONTWAIT);
+    packet[n > 0 ? n : 0] = 0;
+    return n ? packet : "closed";
 }
 
-static void check_foreground(void)
+static enum web_change web_say(const char *text, int64_t now)
 {
-    struct phone s = { .page = TOOLS, .selection = FIRST_WEB, .trial = true };
-    struct foreground w = { .fd = -1 };
-    CHECK(dispatch(&s, &w, NULL, HS_OK, 0) && !s.web_open);
-    CHECK(dispatch(&s, &w, NULL, HS_BACK, 1) && s.page == TOOLS);
-    // A real local seqpacket listener proves the launcher sends only the ID.
-    // A private path is created for this process and removed before any checks.
+    CHECK(send(web_peer, text, strlen(text), MSG_DONTWAIT) == (ssize_t)strlen(text));
+    return web_read(now);
+}
+
+static enum web_change web_paint(uint16_t colour, int rows, int64_t now)
+{
+    static uint16_t picture[WEB_PIXELS];
+    for (int i = 0; i < rows * WEB_WIDTH; ++i) picture[i] = colour;
+    ssize_t size = rows * WEB_WIDTH * (ssize_t)sizeof *picture;
+    CHECK(send(web_peer, picture, (size_t)size, MSG_DONTWAIT) == size);
+    return web_read(now);
+}
+
+static void check_web(void)
+{
     char dir[] = "/tmp/of-web-XXXXXX";
     CHECK(mkdtemp(dir) != NULL);
-    int listener = socket(AF_UNIX, SOCK_SEQPACKET | SOCK_NONBLOCK, 0);
+    int listener = socket(AF_UNIX, SOCK_SEQPACKET | SOCK_NONBLOCK, 0), capacity = WEB_FRAME_BYTES;
     struct sockaddr_un addr = { .sun_family = AF_UNIX };
     snprintf(addr.sun_path, sizeof addr.sun_path, "%s/s", dir);
     CHECK(listener >= 0 && !bind(listener, (struct sockaddr *)&addr, sizeof addr) && !listen(listener, 1));
-    // Browser is a distinct socket identity and has no registry profile.
-    s.selection = BROWSER;
-    CHECK(dispatch(&s, &w, addr.sun_path, HS_OK, 2));
-    int generic = accept(listener, NULL, NULL);
-    CHECK(generic >= 0 && w.fd >= 0 && s.web_open && !w.profile);
-    char first[33] = {0};
-    CHECK(recv(generic, first, sizeof first, MSG_DONTWAIT) == 7 && !strcmp(first, "browser"));
-    w.painted = true;
-    CHECK(!dispatch(&s, &w, NULL, HS_RIGHT_SOFT, 3));
-    CHECK(recv(generic, first, sizeof first, MSG_DONTWAIT) == 1 && first[0] == HS_RIGHT_SOFT);
-    CHECK(!dispatch(&s, &w, NULL, HS_HOLD_3, 3));
-    CHECK(recv(generic, first, sizeof first, MSG_DONTWAIT) == 1 && first[0] == HS_HOLD_3);
-    CHECK(dispatch(&s, &w, NULL, HS_CLOSED, 4) && w.fd == -1 && s.page == TOOLS);
-    CHECK(dispatch(&s, &w, NULL, HS_OPENED, 5) && !s.web_open);
-    close(generic);
+    const char *path = addr.sun_path;
+    char said[16];
+#define KEY(k) handle_key(&s, k, now)
+#define TICK(ms) web_update(&s, path, false, now += (ms))
+#define ACCEPT() do { \
+        web_peer = accept(listener, NULL, NULL); \
+        CHECK(web_peer >= 0 && !setsockopt(web_peer, SOL_SOCKET, SO_SNDBUF, &capacity, sizeof capacity)); \
+    } while (0)
+
+    // The front screen needs no host, and only the id leaves when one starts.
+    struct phone s = { .page = TOOLS, .selection = tool_find("uber") };
+    int64_t now = 0;
+    CHECK(KEY(HS_OK) && s.page == APP && !web_update(&s, NULL, false, now) && web.fd < 0);
+    CHECK(!TICK(1) && web.fd >= 0 && web.tool == tool_at(s.selection)->web);
+    ACCEPT();
+    CHECK(!strcmp(web_got(), "uber") && !*web_got());
+    CHECK(web_say("r", now) == WEB_SAME && web.ready && !*web_got());
+    CHECK(!TICK(1) && web.hidden && (uint8_t)*web_got() == WEB_HIDE);
+    // Trip opens one address, with the size and zoom first.
+    CHECK(KEY(HS_OK) && !strcmp(web_got(), "v240x260") && !strcmp(web_got(), "z75"));
+    CHECK(!strcmp(web_got(), "ohttps://m.uber.com/go/home") && !*web_got());
+    CHECK(!TICK(1) && (uint8_t)*web_got() == WEB_SHOW);
+    CHECK(!KEY(HS_DOWN) && !*web_got());               // nothing to steer yet
+    CHECK(web_paint(0x5a5a, WEB_PAGE_H, now) == WEB_SCREEN);
+    live_frame(&s, now);
+    CHECK(pixels[UI_TOP*UI_W] == 0x5a5a && pixels[UI_BOTTOM*UI_W - 1] == 0x5a5a && pixels[UI_W*UI_H - 1] != 0x5a5a);
+    uint16_t bar = pixels[UI_W*(UI_TOP - 2)];
+    CHECK(web_paint(0x1234, WEB_PAGE_H, now) == WEB_PAGE);
+    CHECK(pixels[UI_TOP*UI_W] == 0x1234 && pixels[UI_W*(UI_TOP - 2)] == bar);
+    CHECK(!KEY(HS_DOWN) && *web_got() == HS_DOWN);
+    CHECK(KEY(HS_TORCH) && s.page == APP && !*web_got());           // the shell keeps this key
+    // Back shows the front screen. The page waits there without a reload.
+    CHECK(KEY(HS_LEFT_SOFT) && s.page == APP && !TICK(1) && (uint8_t)*web_got() == WEB_HIDE);
+    CHECK(web_paint(0x4321, WEB_PAGE_H, now) == WEB_SAME && pixels[UI_TOP*UI_W] == 0x1234);
+    CHECK(KEY(HS_OK) && !TICK(1) && (uint8_t)*web_got() == WEB_SHOW && !*web_got());
+    live_frame(&s, now);
+    CHECK(pixels[UI_TOP*UI_W] == 0x4321);
+
+    // Typing stays in the phone's editor and reaches the page as keystrokes.
+    CHECK(web_say("et 40 60 2 0\nab", now) == WEB_SCREEN && !KEY(HS_RIGHT) && *web_got() == HS_RIGHT);
+    CHECK(web_say("et 40 60 2 0\nab", now) == WEB_SCREEN && KEY(HS_OK) && !*web_got() && KEY(HS_DIGIT_2) && !*web_got());
+    now += 800;
+    CHECK(os_next(&s, now) == now && !strcmp(web_got(), "ta"));
+    CHECK(KEY(HS_BACK) && !strcmp(web_got(), "t\b") && KEY(HS_LEFT) && !strcmp(web_got(), "t\x1c"));
+    CHECK(KEY(HS_HOLD_5) && !strcmp(web_got(), "t5"));
+    CHECK(KEY(HS_HASH) && KEY(HS_DIGIT_3) && !*web_got() && KEY(HS_HASH) && !strcmp(web_got(), "tD"));
+    CHECK(KEY(HS_OK) && !strcmp(web_got(), "t\n"));
+    CHECK(web_say("et 40 60 0 0\n", now) == WEB_SCREEN && KEY(HS_BACK) && !*web_got());
+    CHECK(web_say("e", now) == WEB_SCREEN);
+    // Letters that came before the field was known: 2, 2 and, a second later, 2.
+    CHECK(!KEY(HS_OK) && *web_got() == HS_OK && !KEY(HS_DIGIT_2) && *web_got() == HS_DIGIT_2);
+    CHECK(web_say("k15 0", now) == WEB_SAME && web_say("et 40 60 0 0\n", now += 2000) == WEB_SCREEN);
+    CHECK(web_say("k15 1900", now) == WEB_SCREEN && web_say("k15 1700", now) == WEB_SCREEN && !*web_got());
+    CHECK(web_say("k15 100", now) == WEB_SCREEN && !strcmp(web_got(), "tb") && !*web_got() && os_typing(&s));
+    CHECK(web_say("k5 0", now) == WEB_SAME && web_say("k15", now) == WEB_SAME && web_say("k15 -1", now) == WEB_SAME);
+    CHECK(KEY(HS_RIGHT_SOFT) && KEY(HS_RIGHT_SOFT) && !strcmp(web_got(), "t\b") && KEY(HS_LEFT_SOFT));
+    CHECK(web_say("e", now) == WEB_SCREEN);
+    // A number takes every press at once. The symbols hold the point and plus.
+    CHECK(web_say("en 40 60 0 0\n", now += 500) == WEB_SCREEN && KEY(HS_OK) && !os_typing(&s));
+    CHECK(KEY(HS_DIGIT_2) && !strcmp(web_got(), "t2") && KEY(HS_DIGIT_2) && !strcmp(web_got(), "t2"));
+    CHECK(KEY(HS_STAR) && KEY(HS_OK) && !strcmp(web_got(), "t.") && KEY(HS_LEFT_SOFT));
+    CHECK(web_say("e", now) == WEB_SCREEN);
+
+    // A list, a question and a link to another site.
+    CHECK(web_say("qo1\n One\n-Two\n Three", now) == WEB_SCREEN && !KEY(HS_OK));
+    CHECK(KEY(HS_DIGIT_8) && KEY(HS_DIGIT_8) && KEY(HS_OK) && !strcmp(web_got(), "a2"));
+    CHECK(web_say("qcSure?", now) == WEB_SCREEN && KEY(HS_LEFT_SOFT) && !strcmp(web_got(), "a-1"));
+    CHECK(web_say("qlhttps://example.com/x", now) == WEB_SCREEN && KEY(HS_OK) && !strcmp(web_got(), "a-1"));
+    CHECK(!TICK(1) && web.fd < 0 && !strcmp(web_got(), "closed"));
+    close(web_peer);
+    CHECK(!TICK(200) && web.fd >= 0);
+    ACCEPT();
+    CHECK(!strcmp(web_got(), "browser") && web_say("r", now) == WEB_SAME);
+    CHECK(*web_got() == 'v' && *web_got() == 'z' && !strcmp(web_got(), "ohttps://example.com/x"));
+    // Back at the start of its history returns to the tool it came from.
+    CHECK(KEY(HS_BACK) && !TICK(1) && web.fd < 0);
+    close(web_peer);
+
+    // A host that is still leaving refuses. Try again, then say so.
+    CHECK(!TICK(200) && web.fd >= 0);
+    for (int i = 0; i < WEB_TRIES; ++i) {
+        ACCEPT();
+        close(web_peer);
+        CHECK(web.fd >= 0 && web_read(now) == WEB_SAME && web.fd < 0);
+        CHECK(!TICK((200 << i) - 1) && web.fd < 0);
+        if (!TICK(1) && web.fd < 0) break;
+    }
+    web_stop();
+
+    // Maps starts where the phone is. If the phone finds out later, it starts
+    // again, unless somebody uses the map already.
+    struct device_position place = { .latitude = 53.4794, .longitude = -2.2453, .accuracy = 30, .time = 1798761600 };
+    clock_show(0, place.time * 1000);
+    if (fake_device_place) {
+        fake_device_place(NULL);
+        s = (struct phone){ .page = TOOLS, .selection = tool_find("maps") };
+        CHECK(KEY(HS_OK) && !TICK(1) && web.fd >= 0);
+        ACCEPT();
+        CHECK(!strcmp(web_got(), "maps") && web_say("r", now) == WEB_SAME && *web_got() == 'v' && *web_got() == 'z');
+        CHECK(!strcmp(web_got(), "ohttps://www.google.com/maps") && os_next(&s, now) && !*web_got());
+        fake_device_place(&place);
+        CHECK(os_next(&s, now += 30000) && !strcmp(web_got(), "g53.479400 -2.245300 30"));
+        CHECK(*web_got() == 'v' && *web_got() == 'z');
+        CHECK(!strcmp(web_got(), "ohttps://www.google.com/maps/@53.479400,-2.245300,16z") && !*web_got());
+        CHECK(web_paint(1, WEB_PAGE_H, now) == WEB_SCREEN);
+        // A few steps are no news. A street further is, and never moves the map.
+        place.latitude += 0.00005;
+        fake_device_place(&place);
+        CHECK(os_next(&s, now += 30000) && !*web_got());
+        place.latitude += 0.01;
+        fake_device_place(&place);
+        CHECK(!KEY(HS_DIGIT_4) && *web_got() == HS_DIGIT_4);
+        CHECK(os_next(&s, now += 30000) && *web_got() == 'g' && !*web_got());
+        place.time -= 300;
+        place.latitude += 0.01;
+        fake_device_place(&place);
+        CHECK(os_next(&s, now += 30000) && !*web_got());
+        // # zooms what the page can't zoom itself.
+        CHECK(!KEY(HS_HASH) && *web_got() == HS_HASH);
+        snprintf(said, sizeof said, "k%d 0", HS_HASH);
+        CHECK(web_say(said, now) == WEB_SAME && !strcmp(web_got(), "z85"));
+        web_stop();
+        close(web_peer);
+    }
+
+    // In Browser a page says its title, and its address for a password. Only a
+    // site that may know the place hears of it.
+    char site[40];
+    place.time += 300;
+    if (fake_device_place) fake_device_place(&place);
+    web_app_choose(NULL);
+    s = (struct phone){ .page = TOOLS, .selection = tool_find("browser") };
+    CHECK(KEY(HS_OK) && s.page == APP);
+    web_app_start("https://login.example.org/in");
+    CHECK(!TICK(1) && web.fd >= 0);
+    ACCEPT();
+    CHECK(!strcmp(web_got(), "browser") && web_say("r", now) == WEB_SAME);
+    CHECK(*web_got() == 'v' && *web_got() == 'z' && *web_got() == 'o' && !strcmp(web_app_heading(site), "login.example.org"));
+    CHECK(web_say("u00\nhttps://login.example.org/in\nYour Bank", now) == WEB_SCREEN);
+    CHECK(!strcmp(web_app_heading(site), "Your Bank") && web_paint(1, WEB_PAGE_H, now) == WEB_SCREEN);
+    CHECK(web_say("es 40 60 0 0\n", now) == WEB_SCREEN && !strcmp(web_app_heading(site), "login.example.org"));
+    CHECK(web_say("e", now) == WEB_SCREEN && !strcmp(web_app_heading(site), "Your Bank"));
+    CHECK(os_next(&s, now += 30000) && !*web_got());
+    CHECK(web_say("qp", now) == WEB_SCREEN && KEY(HS_LEFT_SOFT) && !strcmp(web_got(), "a-1"));
+    CHECK(os_next(&s, now += 30000) && !*web_got());
+    CHECK(web_say("qp", now) == WEB_SCREEN && KEY(HS_OK) && !strcmp(web_got(), "a0"));
+    if (fake_device_place) {
+        CHECK(os_next(&s, now += 30000) && *web_got() == 'g' && !*web_got());
+        fake_device_place(NULL);
+    }
+    clock_show(0, 0);
+    web_stop();
+    close(web_peer);
+
+    // A call, the lid and the lock only hide a page, for a while.
+    s = (struct phone){ .page = TOOLS, .selection = tool_find("whatsapp") };
+    CHECK(KEY(HS_OK) && !TICK(1) && web.fd >= 0);    // straight to the chats
+    ACCEPT();
+    CHECK(web_say("r", now) == WEB_SAME && web_paint(1, WEB_PAGE_H, now) == WEB_SCREEN);
+    while (*web_got()) {}
+    os_ring(&s);
+    CHECK(!TICK(1) && web.hidden && (uint8_t)*web_got() == WEB_HIDE);
+    os_hang_up(&s);
+    CHECK(!TICK(1) && !web.hidden && (uint8_t)*web_got() == WEB_SHOW);
+    CHECK(KEY(HS_CLOSED) && !TICK(1) && web.hidden && !TICK(WEB_PAUSE_MS - 1) && web.fd >= 0);
+    CHECK(TICK(1) && web.fd < 0 && !TICK(1000) && web.fd < 0);
+    close(web_peer);
+    // Opening the lid loads the same page again.
+    CHECK(KEY(HS_OPENED) && !TICK(1) && web.fd >= 0);
+    ACCEPT();
+    CHECK(!strcmp(web_got(), "whatsapp") && web_say("r", now) == WEB_SAME && *web_got() == 'v' && *web_got() == 'z');
+    CHECK(!strcmp(web_got(), "ohttps://web.whatsapp.com/") && web_paint(1, WEB_PAGE_H, now) == WEB_SCREEN);
+    // End goes Home. The page is there for a moment, in case it was a mistake.
+    CHECK(KEY(HS_END) && s.page == HOME && !TICK(1) && web.hidden && !TICK(WEB_WARM_MS - 1) && web.fd >= 0);
+    CHECK(TICK(1) && web.fd < 0);
+    close(web_peer);
+
+    // Errors: a stuck host, a bad packet, a crash and a charger fault.
+    s = (struct phone){ .page = TOOLS, .selection = tool_find("browser") };
+    CHECK(KEY(HS_OK) && !TICK(1) && web.fd >= 0 && !web.tool);
+    ACCEPT();
+    CHECK(!TICK(WEB_START_MS - 1) && TICK(1) && web.fd < 0 && !TICK(5000) && web.fd < 0);
+    close(web_peer);
+    CHECK(KEY(HS_DIGIT_2) && KEY(HS_OK) && !TICK(1) && web.fd >= 0);
+    ACCEPT();
+    CHECK(web_say("r", now) == WEB_SAME && web_paint(1, WEB_PAGE_H, now) == WEB_SCREEN);
+    CHECK(web_paint(1, 300, now) == WEB_SCREEN && web.fd < 0);
+    close(web_peer);
+    web_stop();
+    CHECK(KEY(HS_OK) && !TICK(1) && web.fd >= 0);
+    ACCEPT();
+    s.power.voltage_uv = 4482000;
+    TICK(1);
+    TICK(WEB_WARM_MS);
+    CHECK(web.fd < 0);
+    close(web_peer);
 #ifdef OPENFLIP_WEB_RAM
-    struct phone snapshot = { .page = HOME, .power = { .present = 1, .voltage_uv = 4200000 } };
-    struct foreground probe = { .fd = -1 };
-    CHECK(open_trial(&snapshot, &probe, addr.sun_path, 6, false));
-    int wiki = accept(listener, NULL, NULL);
-    char requested[33] = {0};
-    CHECK(wiki >= 0 && recv(wiki, requested, sizeof requested, MSG_DONTWAIT) == 9 &&
-          !strcmp(requested, "wikipedia"));
-    web_stop(&probe, &snapshot);
-    close(wiki);
-    snapshot.page = HOME;
-    CHECK(open_trial(&snapshot, &probe, addr.sun_path, 7, true));
-    int live = accept(listener, NULL, NULL);
-    memset(requested, 0, sizeof requested);
-    CHECK(live >= 0 && recv(live, requested, sizeof requested, MSG_DONTWAIT) == 7 &&
-          !strcmp(requested, "browser"));
-    probe.painted = true;
-    CHECK(!dispatch(&snapshot, &probe, addr.sun_path, HS_LEFT_SOFT, 8));
-    CHECK(recv(live, requested, sizeof requested, MSG_DONTWAIT) == 1 && requested[0] == HS_LEFT_SOFT);
-    CHECK(!dispatch(&snapshot, &probe, addr.sun_path, HS_RIGHT_SOFT, 9));
-    CHECK(recv(live, requested, sizeof requested, MSG_DONTWAIT) == 1 && requested[0] == HS_RIGHT_SOFT);
-    web_stop(&probe, &snapshot);
-    close(live);
+    web_stop();
+    s = (struct phone){ .page = HOME, .power = { .present = 1, .voltage_uv = 4200000 } };
+    CHECK(open_trial(&s, path, now) && !TICK(1) && web_app_opening());
+    ACCEPT();
+    CHECK(!strcmp(web_got(), "wikipedia"));
+    close(web_peer);
     puts("OPENFLIP_WIKI_LAUNCH_OK");
 #endif
-    s.selection = FIRST_WEB;
-    CHECK(dispatch(&s, &w, addr.sun_path, HS_RIGHT_SOFT, 10));
-    int peer = accept(listener, NULL, NULL);
+    web_stop();
+    os_leave_apps(&s);
     close(listener);
-    CHECK(!unlink(addr.sun_path) && !rmdir(dir));
-    CHECK(peer >= 0 && w.fd >= 0 && s.web_open && !w.painted);
-    char id[33] = {0};
-    CHECK(recv(peer, id, sizeof id, MSG_DONTWAIT) == 8 && !strcmp(id, "whatsapp"));
-    CHECK(web_update(&w, &s) == WEB_WAIT);
-    CHECK(!dispatch(&s, &w, NULL, HS_DIGIT_1, 11));
-    CHECK(recv(peer, id, sizeof id, MSG_DONTWAIT) < 0 && errno == EAGAIN);
-    int capacity = WEB_FRAME_BYTES;
-    CHECK(!setsockopt(peer, SOL_SOCKET, SO_SNDBUF, &capacity, sizeof capacity));
-    memset(pixels, 0x5a, sizeof pixels);
-    CHECK(send(peer, pixels, sizeof pixels, MSG_DONTWAIT) == (ssize_t)sizeof pixels);
-    memset(pixels, 0, sizeof pixels);
-    CHECK(web_update(&w, &s) == WEB_FRAME && w.painted);
-    CHECK(pixels[0] == 0x5a5a && pixels[WEB_PIXELS-1] == 0x5a5a);
-    CHECK(!dispatch(&s, &w, NULL, HS_DOWN, 12));
-    CHECK(recv(peer, id, sizeof id, MSG_DONTWAIT) == 1 && id[0] == HS_DOWN);
-    CHECK(dispatch(&s, &w, NULL, HS_CLOSED, 13) && w.fd == -1 && s.page == TOOLS);
-    CHECK(!s.web_open && recv(peer, id, sizeof id, MSG_DONTWAIT) == 0);
-    close(peer);
-    CHECK(dispatch(&s, &w, addr.sun_path, HS_OPENED, 14) && w.fd == -1 && s.page == TOOLS);
-
-    for (int test = 0; test < 14; test++) {
-        int pair[2];
-        CHECK(!socketpair(AF_UNIX, SOCK_SEQPACKET, 0, pair));
-        s = (struct phone){ .page = TOOL, .selection = test < 7 ? FIRST_WEB : BROWSER, .web_open = true };
-        w = (struct foreground){ .fd = pair[0], .profile = web_intent(&s).profile, .deadline = WEB_START_MS };
-        if (test % 7 == 0) {
-            CHECK(!web_interrupted(&w, &s, WEB_START_MS - 1));
-            CHECK(web_interrupted(&w, &s, WEB_START_MS));
-        } else if (test % 7 == 1) {
-            CHECK(send(pair[1], id, 1, MSG_DONTWAIT) == 1);
-            CHECK(web_update(&w, &s) == WEB_ERROR);
-        } else if (test % 7 == 2) {
-            w.painted = true;
-            CHECK(dispatch(&s, &w, NULL, HS_END, 0) && s.page == HOME);
-        } else if (test % 7 == 3) {
-            w.painted = true;
-            input(&s, RING);
-            CHECK(web_interrupted(&w, &s, 1) && s.page == TOOLS && s.call == RINGING);
-        } else if (test % 7 == 4) {
-            CHECK(dispatch(&s, &w, NULL, HS_LEFT_SOFT, 1) && s.page == TOOLS);
-        } else if (test % 7 == 5) {
-            w.painted = true;
-            s.power.voltage_uv = 4482000;
-            CHECK(web_interrupted(&w, &s, 1));
-        } else {
-            w.painted = true;
-            CHECK(!shutdown(pair[1], SHUT_WR));
-            CHECK(web_update(&w, &s) == WEB_EOF && s.page == TOOLS);
-        }
-        CHECK(w.fd == -1 && !s.web_open);
-        close(pair[1]);
-    }
-    for (int i = 0; i < 8; ++i) {
-        int pair[2];
-        CHECK(!socketpair(AF_UNIX, SOCK_SEQPACKET, 0, pair));
-        s = (struct phone){ .page = TOOL, .selection = i == 1 ? FIRST_WEB + 1 : FIRST_WEB, .web_open = true };
-        w = (struct foreground){ .fd = pair[0], .profile = web_intent(&s).profile,
-                                 .socket_path = addr.sun_path, .painted = true };
-        CHECK(dispatch(&s, &w, addr.sun_path, HS_LEFT_SOFT, 100));
-        CHECK(w.hidden && !w.painted && !s.web_open && s.page == TOOLS);
-        CHECK(recv(pair[1], id, sizeof id, MSG_DONTWAIT) == 1 && (uint8_t)id[0] == WEB_HIDE);
-        CHECK(!web_interrupted(&w, &s, 101));
-        if (i < 2) {
-            pixels[0] = 0x4321;
-            CHECK(send(pair[1], pixels, sizeof pixels, MSG_DONTWAIT) == sizeof pixels);
-            pixels[0] = 0x9876;
-            CHECK(web_update(&w, &s) == WEB_WAIT && pixels[0] == 0x9876);
-            CHECK(dispatch(&s, &w, addr.sun_path, HS_OK, 102));
-            CHECK(w.fd == pair[0] && !w.hidden && w.resuming && s.web_open);
-            CHECK(recv(pair[1], id, sizeof id, MSG_DONTWAIT) == 1 && (uint8_t)id[0] == WEB_SHOW);
-            CHECK(send(pair[1], pixels, sizeof pixels, MSG_DONTWAIT) == sizeof pixels);
-            CHECK(web_update(&w, &s) == WEB_FRAME && w.painted && !w.resuming);
-            CHECK(dispatch(&s, &w, addr.sun_path, HS_END, 103) && s.page == HOME);
-        } else if (i == 2) {
-            CHECK(!web_interrupted(&w, &s, 99 + WEB_WARM_MS));
-            CHECK(web_interrupted(&w, &s, 100 + WEB_WARM_MS));
-        } else if (i == 3) {
-            CHECK(dispatch(&s, &w, addr.sun_path, HS_DOWN, 101) && w.hidden);
-            CHECK(dispatch(&s, &w, addr.sun_path, HS_OK, 102));
-            CHECK(w.fd == -1 && w.retry_at > 102 && w.profile == &web_tools[1]);
-            CHECK(dispatch(&s, &w, addr.sun_path, HS_CLOSED, 103) && !w.retry_at);
-        } else if (i == 4) {
-            input(&s, RING);
-            CHECK(web_interrupted(&w, &s, 102) && s.call == RINGING);
-        } else if (i == 5) {
-            CHECK(dispatch(&s, &w, addr.sun_path, HS_CLOSED, 102) && s.closed);
-        } else if (i == 6) {
-            CHECK(!shutdown(pair[1], SHUT_WR));
-            CHECK(web_update(&w, &s) == WEB_EOF && s.page == TOOLS);
-        } else {
-            CHECK(dispatch(&s, &w, addr.sun_path, HS_OK, 102) && w.resuming);
-            CHECK(!shutdown(pair[1], SHUT_WR));
-            CHECK(web_update(&w, &s) == WEB_WAIT && w.retry_at);
-            CHECK(dispatch(&s, &w, addr.sun_path, HS_END, 103) && !w.retry_at);
-        }
-        CHECK(w.fd == -1 && !s.web_open);
-        close(pair[1]);
-    }
-    puts("OPENFLIP_WEB_WARM_OK");
-    puts("OPENFLIP_WEB_FOREGROUND_OK");
+    CHECK(!unlink(path) && !rmdir(dir));
+    puts("OPENFLIP_WEB_WARM_OK\nOPENFLIP_WEB_FOREGROUND_OK");
+#undef KEY
+#undef TICK
+#undef ACCEPT
 }
 
-static bool dump;
-static unsigned frame(const struct phone *s, const char *name)
+#ifdef OPENFLIP_PC
+#include "phone/fake.h"
+static void pass(struct phone *s, int64_t now)
 {
-    unsigned before = flushes;
-    render(s, "09:41", "THU 31 DEC");
-    CHECK(flushes > before);
-    int count = WIDTH * (s->closed ? COVER_H : MAIN_H);
-    unsigned hash = 2166136261u;
-    int foreground = 0;
-    for (int i = 0; i < count; ++i) {
-        foreground += pixels[i] != pixels[0];
-        hash = (hash ^ pixels[i]) * 16777619u;
-    }
-    CHECK(foreground > 400 && foreground < count/2);
-    if (dump) {
-        char path[80];
-        snprintf(path, sizeof path, "%s.rgb565", name);
-        FILE *file = fopen(path, "wb");
-        CHECK(file && fwrite(pixels, sizeof(*pixels), count, file) == (size_t)count);
-        CHECK(fclose(file) == 0);
-    }
-    printf("LVGL %s 240x%d %08x\n", name, count / WIDTH, hash);
-    return hash;
+    phone_update(now);
+    hue_update(now);
+    fake_device_tick(now);
+    os_tick(s, now);
 }
+// Press keys on a virtual clock and save the real screens, for example
+//   --keys ok ok +1500 =stopwatch. +n waits n ms and =name writes a frame.
+//   theme=2 changes a setting, sim=1 locks the SIM, and ring=07700900142 and
+//   text=07700900142 are an incoming call and a text. end=1 ends a call at the
+//   other side as busy, route=2 plugs in a headset, radio=0 turns the radio off
+//   and signal=-1 loses the network.
+//   place=53.4794,-2.2453 is where the phone is.
+//   web=PATH joins a real browser host. From there +n waits in real time.
+static const char *web_host;
+static int64_t web_wait(struct phone *s, int ms)
+{
+    int64_t now = monotonic_ms(), end = now + ms;
+    for (; now < end; now = monotonic_ms()) {
+        phone_update(now);
+        hue_update(now);
+        os_tick(s, now);
+        web_update(s, web_host, false, now);
+        os_next(s, now);
+        struct pollfd host = { .fd = web.fd, .events = POLLIN };
+        if (poll(&host, 1, end - now < 20 ? (int)(end - now) : 20) > 0) web_read(now);
+    }
+    return now;
+}
+
+static int press_keys(char **word)
+{
+    static const char *const names[] = {
+        [HS_UP] = "up", [HS_DOWN] = "down", [HS_LEFT] = "left", [HS_RIGHT] = "right",
+        [HS_OK] = "ok", [HS_BACK] = "back", [HS_LEFT_SOFT] = "menu-left",
+        [HS_RIGHT_SOFT] = "menu-right", [HS_END] = "end", [HS_CALL] = "call",
+        [HS_CLOSED] = "close", [HS_OPENED] = "open", [HS_STAR] = "*", [HS_HASH] = "#",
+        [HS_VOLUME_UP] = "vol+", [HS_VOLUME_DOWN] = "vol-", [HS_TORCH] = "torch"
+    };
+    struct phone s = { .page = HOME };
+    int64_t now = 1000;
+    fake_phone_start(now);
+    os_device = device_open();
+    for (; *word; ++word) {
+        pass(&s, now);
+        enum handset_key key = HS_NONE;
+        char *value = strchr(*word, '=');
+        if (**word == '+') {
+            if (web_host) now = web_wait(&s, atoi(*word + 1));
+            // In steps, since one thing that happens leads to the next.
+            else for (long left = strtol(*word + 1, NULL, 10); left > 0; left -= 100) {
+                now += left < 100 ? left : 100;
+                pass(&s, now);
+            }
+        } else if (!strncmp(*word, "web=", 4)) {
+            web_host = value + 1;
+            now = monotonic_ms();
+        }
+        else if (**word == '=') {
+            live_frame(&s, now);
+            if (!save_frame(*word + 1, s.closed)) return 1;
+        } else if (!strncmp(*word, "tool=", 5)) {
+            os_leave_apps(&s);
+            s.page = HOME;
+            if (!os_open(&s, tool_find(value + 1), now)) return 2;
+        } else if (!strncmp(*word, "ring=", 5)) fake_phone_ring(value + 1);
+        else if (!strncmp(*word, "text=", 5)) fake_phone_text(value + 1, "Are you on your way?");
+        else if (!strncmp(*word, "place=", 6)) {
+            struct device_position place = { .accuracy = 20, .time = wall_clock(now) / 1000 };
+            if (sscanf(value + 1, "%lf,%lf", &place.latitude, &place.longitude) == 2) fake_device_place(&place);
+        }
+        else if (!strncmp(*word, "sim=", 4)) fake_phone_sim(atoi(value + 1));
+        else if (!strncmp(*word, "end=", 4)) fake_phone_remote_end(atoi(value + 1));
+        else if (!strncmp(*word, "route=", 6)) fake_phone_route(atoi(value + 1));
+        else if (!strncmp(*word, "radio=", 6)) phone_radio(atoi(value + 1));
+        else if (!strncmp(*word, "signal=", 7)) fake_phone_signal(atoi(value + 1));
+        else if (value) {
+            *value = 0;
+            int id = setting_find(*word);
+            if (id < 0) { fprintf(stderr, "Unknown setting %s\n", *word); return 2; }
+            setting_set(id, atoi(value + 1));
+        }
+        else if (**word >= '0' && **word <= '9' && !(*word)[1]) key = HS_DIGIT_0 + **word - '0';
+        else if (!strncmp(*word, "hold-", 5)) {
+            key = HS_HOLD_0 + (*word)[5] - '0';
+            handle_key(&s, HS_DIGIT_0 + (*word)[5] - '0', now);
+            now += KEY_HOLD_MS;
+        }
+        else {
+            for (int i = 0; i < (int)(sizeof names / sizeof *names); ++i)
+                if (names[i] && !strcmp(names[i], *word)) key = (enum handset_key)i;
+            if (key == HS_NONE) {
+                fprintf(stderr, "Unknown key %s\n", *word);
+                return 2;
+            }
+        }
+        if (key == HS_NONE) continue;
+        handle_key(&s, key, now);
+        now = web_host ? web_wait(&s, 30) : now + 100;
+    }
+    web_stop();
+    return 0;
+}
+#endif
 
 int main(int argc, char **argv)
 {
-    dump = argc == 2 && !strcmp(argv[1], "--frames");
+    bool dump = argc == 2 && !strcmp(argv[1], "--frames");
     bool web_handset = argc == 2 && !strcmp(argv[1], "--web-handset");
     bool web_trial = argc == 2 && !strcmp(argv[1], "--web-trial");
     bool with_web = web_handset || web_trial;
@@ -1400,23 +1128,30 @@ int main(int argc, char **argv)
     bool first_run = argc == 2 && !strcmp(argv[1], "--first-run");
     setup = first_run || (argc == 2 && !strcmp(argv[1], "--wifi-setup"));
 #endif
-    if (!live && !setup && !dump && !(argc == 2 && !strcmp(argv[1], "--self-test"))) {
+    bool keys = false;
+#ifdef OPENFLIP_PC
+    keys = argc > 2 && !strcmp(argv[1], "--keys");
+#endif
+    if (!live && !setup && !dump && !keys && !(argc == 2 && !strcmp(argv[1], "--self-test"))) {
         fprintf(stderr, "Usage: openflip-shell --self-test | --frames | --handset | --quick | --trial | --web-trial | --web-handset\n");
         return 2;
     }
-    lv_init();
-    display = lv_display_create(WIDTH, MAIN_H);
-    lv_display_set_color_format(display, LV_COLOR_FORMAT_RGB565);
-    lv_display_set_flush_cb(display, flush);
-    lv_display_set_buffers(display, pixels, NULL, sizeof pixels, LV_DISPLAY_RENDER_MODE_FULL);
+    ui_init();
+    pixels = ui_frame();
 #ifdef OPENFLIP_WIFI
     if (first_run) return wifi_first_run();
     if (setup) return wifi_setup();
 #endif
+#ifdef OPENFLIP_PC
+    if (keys) return press_keys(argv + 2);
+#endif
+#ifdef OPENFLIP_WIFI
+    os_draw_scanner = draw_scanner;
+#endif
     if (live) return session(trial, quick, with_web ? WEB_SOCKET_PATH : NULL);
     if (getppid() == 1 && !access("/run/systemd/system", F_OK)) puts("OPENFLIP_SYSTEMD_OK");
     CHECK(handset_self_test() == 0);
-    check_foreground();
+    check_web();
     // Backpressure on a nonblocking monitor skips a report and the same
     // descriptor can be used immediately once the host resumes reading.
     int channel[2];
@@ -1430,178 +1165,12 @@ int main(int argc, char **argv)
     close(channel[1]);
     CHECK(!parse_time("OF_TIME 0000000000000", 100));
     CHECK(!parse_time("OF_TIME 1798761600000x", 100));
-    CHECK(parse_time("OF_TIME 1798761600000", 100) && clock_base == 1798761599900LL);
-    clock_base = 0;
-    struct phone test = {0};
-    CHECK(!falling);
-    CHECK(!handle_key(&test, HS_VOLUME_UP, 0) && falling);
-    CHECK(!handle_key(&test, HS_VOLUME_DOWN, 0) && !falling);
-    CHECK(handle_key(&test, HS_LEFT_SOFT, 0) && test.page == TOOLS);
-    CHECK(handle_key(&test, HS_OK, 0) && test.page == TOOL);
-    CHECK(handle_key(&test, HS_OK, 100) && test.running);
-    CHECK(handle_key(&test, HS_CLOSED, 200) && test.closed);
-    CHECK(!handle_key(&test, HS_OK, 300) && test.running);
-    CHECK(handle_key(&test, HS_OPENED, 400) && !test.closed);
-    CHECK(handle_key(&test, HS_RIGHT_SOFT, 5100) && test.elapsed == 5000 && !test.running);
-    CHECK(handle_key(&test, HS_HASH, 5200) && !test.elapsed);
-    CHECK(handle_key(&test, HS_LEFT_SOFT, 5201) && test.page == TOOLS);
-    CHECK(handle_key(&test, HS_LEFT_SOFT, 5202) && test.page == HOME);
-    CHECK(handle_key(&test, HS_END, 5300) && test.page == HOME);
-    CHECK(handle_key(&test, HS_DIGIT_0, 5500) && test.page == DIAL);
-    CHECK(handle_key(&test, HS_DIGIT_9, 5600) && !strcmp(test.number, "09"));
-    CHECK(handle_key(&test, HS_BACK, 5700) && !strcmp(test.number, "0"));
-    CHECK(handle_key(&test, HS_END, 5800) && test.page == HOME);
-    CHECK(handle_key(&test, HS_RIGHT_SOFT, 5900) && test.page == CAMERA);
-    puts("OPENFLIP_HANDSET_UI_OK");
+    CHECK(parse_time("OF_TIME 1798761600000", 100) && wall_clock(100) == 1798761600000LL);
+    clock_show(0, 0);
     CHECK(poll_delay(0, 10) == 0 && poll_delay(42, 10) == 32);
     CHECK(poll_delay(INT64_MAX, 10) == INT_MAX);
     CHECK(rate_tenths(900001, 60000000) == 150 && rate_tenths(1, 0) == 0);
-    struct phone trial_ui = {.page = HOME};
-    CHECK(handle_key(&trial_ui, HS_END, 0) && trial_ui.page == HOME);
-    trial_ui.trial = true;
-    CHECK(handle_key(&trial_ui, HS_OK, 100) && trial_ui.page == TOOLS);
-    CHECK(handle_key(&trial_ui, HS_END, 200) && trial_ui.page == HOME);
-    CHECK(!handle_key(&trial_ui, HS_POWER, 220) && trial_ui.page == HOME);
-    CHECK(handle_key(&trial_ui, HS_POWER, 800) && trial_ui.page == CONFIRM_OFF);
-    CHECK(!handle_key(&trial_ui, HS_END, 850) && !trial_ui.confirmed_off);
-    CHECK(!handle_key(&trial_ui, HS_RIGHT_SOFT, 860) && !trial_ui.confirmed_off);
-    CHECK(handle_key(&trial_ui, HS_BACK, 900) && trial_ui.page == HOME);
-    CHECK(handle_key(&trial_ui, HS_END, 1400) && trial_ui.page == CONFIRM_OFF);
-    CHECK(handle_key(&trial_ui, HS_LEFT_SOFT, 1600) && trial_ui.page == HOME);
-    CHECK(handle_key(&trial_ui, HS_END, 1900) && trial_ui.page == CONFIRM_OFF);
-    CHECK(handle_key(&trial_ui, HS_CLOSED, 2000) && trial_ui.page == HOME);
-    CHECK(!handle_key(&trial_ui, HS_OK, 2100) && !trial_ui.confirmed_off);
-    CHECK(handle_key(&trial_ui, HS_OPENED, 2200) && trial_ui.page == HOME);
-    CHECK(handle_key(&trial_ui, HS_END, 2600) && trial_ui.page == CONFIRM_OFF);
-    CHECK(handle_key(&trial_ui, HS_OK, 3000) && trial_ui.confirmed_off);
-    puts("OPENFLIP_TRIAL_UI_OK");
-    struct phone s = {.page = SPLASH};
-    if (dump) {
-        for (int i = 0; i <= CAPTION_LEN; ++i) {
-            char name[32];
-            snprintf(name, sizeof(name), "type-%02d", i);
-            splash_step(i * TYPE_STEP_MS);
-            frame(&s, name);
-        }
-    }
-    CHECK(splash_step(0) == TYPE_STEP_MS && cursor_on && !caption[0]);
-    frame(&s, "splash-start");
-    CHECK(splash_step(8*TYPE_STEP_MS) == 9*TYPE_STEP_MS && !strcmp(caption, "OpenFlip"));
-    frame(&s, "splash-typing");
-    CHECK(splash_step(TYPE_MS) == TYPE_MS + CURSOR_HALF_MS && cursor_on && !strcmp(caption, SPLASH_TEXT));
-    unsigned printed = frame(&s, "splash");
-    splash_step(TYPE_MS + CURSOR_HALF_MS);
-    CHECK(!cursor_on && printed != frame(&s, "cursor-off"));
-    CHECK(splash_step(TYPE_MS + 2*CURSOR_HALF_MS) == SPLASH_MS && cursor_on);
-    s.closed = true;
-    frame(&s, "cover-splash");
-    s.closed = false;
-    s.page = PROBE;
-    frame(&s, "probe");
-    s.page = HOME;
-    unsigned home = frame(&s, "home");
-    tick = 2442;
-    CHECK(home != frame(&s, "rain"));
-    s.closed = true;
-    unsigned cover_home = frame(&s, "cover-home");
-    tick += 132;
-    CHECK(cover_home != frame(&s, "cover-rain"));
-    s.closed = false;
-    input(&s, RIGHT_SOFT);
-    CHECK(s.page == CAMERA && home != frame(&s, "camera"));
-    input(&s, BACK);
-    input(&s, OK);
-    input(&s, DOWN);
-    CHECK(s.page == TOOLS && s.selection == 1);
-    unsigned list = frame(&s, "tools");
-    CHECK(home != list);
-    input(&s, FLIP);
-    input(&s, RING);
-    input(&s, ANSWER);
-    CHECK(s.closed && s.call == RINGING);
-    frame(&s, "cover-call");
-    input(&s, FLIP);
-    input(&s, ANSWER);
-    CHECK(s.call == CONNECTED);
-    frame(&s, "call");
-    input(&s, END);
-    CHECK(!s.call && s.selection == 1 && frame(&s, "restored") == list);
-    for (int i = s.selection; i < THEME_PICKER; ++i) input(&s, DOWN);
-    input(&s, OK);
-    CHECK(s.page == THEMES);
-    input(&s, DOWN);
-    input(&s, OK);
-    CHECK(s.theme == 1 && frame(&s, "one-bit") != home);
-    input(&s, OK);
-    CHECK(s.page == TOOLS && s.selection == THEME_PICKER);
-    input(&s, OK);
-    input(&s, DOWN);
-    input(&s, OK);
-    CHECK(s.theme == 2 && frame(&s, "minimal") != home);
-    input(&s, OK);
-    frame(&s, "minimal-tools");
-    input(&s, BACK);
-    for (int i = 0; i < 20; ++i) {
-        input(&s, FLIP);
-        render(&s, "09:41", "THU 31 DEC");
-    }
-    CHECK(!s.closed && lv_mem_test() == LV_RESULT_OK);
-    struct phone web = {.page = HOME};
-    CHECK(handle_key(&web, HS_LEFT_SOFT, 0) && web.page == TOOLS);
-    for (int i = 0; i < FIRST_WEB; ++i) CHECK(handle_key(&web, HS_DOWN, 0));
-    CHECK(web.selection == FIRST_WEB && web_intent(&web).mode == WEB_NONE);
-    CHECK(handle_key(&web, HS_OK, 0));
-    struct web_intent request = web_intent(&web);
-    CHECK(request.mode == WEB_STANDALONE && !strcmp(request.profile->id, "whatsapp"));
-    CHECK(!strcmp(request.profile->url, "https://web.whatsapp.com/"));
-    CHECK(!request.profile->search_url && !handle_key(&web, HS_DOWN, 0));
-    CHECK(!strcmp(request.profile->origins[0], "https://web.whatsapp.com") && !request.profile->origins[1]);
-    unsigned chat = frame(&web, "whatsapp");
-    CHECK(handle_key(&web, HS_CLOSED, 0) && web_intent(&web).mode == WEB_NONE);
-    CHECK(handle_key(&web, HS_OPENED, 0) && web_intent(&web).profile == request.profile);
-    input(&web, RING);
-    CHECK(web_intent(&web).mode == WEB_NONE);
-    input(&web, END);
-    CHECK(web_intent(&web).profile == request.profile);
-    CHECK(handle_key(&web, HS_BACK, 0) && web.page == TOOLS && web.selection == FIRST_WEB);
-    frame(&web, "whatsapp-tools");
-    puts("OPENFLIP_WHATSAPP_ROUTE_OK");
-    CHECK(handle_key(&web, HS_DOWN, 0) && handle_key(&web, HS_OK, 0));
-    request = web_intent(&web);
-    CHECK(request.mode == WEB_STANDALONE && !strcmp(request.profile->id, "wikipedia"));
-    CHECK(!strcmp(request.profile->url, "https://www.wikipedia.org/"));
-    CHECK(request.profile->search_key == HS_RIGHT && !handle_key(&web, HS_RIGHT, 0));
-    unsigned wiki = frame(&web, "wikipedia");
-    CHECK(chat != wiki);
-    CHECK(handle_key(&web, HS_CLOSED, 0) && web_intent(&web).mode == WEB_NONE);
-    CHECK(handle_key(&web, HS_OPENED, 0) && web_intent(&web).profile == request.profile);
-    input(&web, RING);
-    CHECK(web_intent(&web).mode == WEB_NONE);
-    input(&web, END);
-    CHECK(web_intent(&web).profile == request.profile);
-    CHECK(handle_key(&web, HS_BACK, 0) && web.page == TOOLS && web.selection == FIRST_WEB+1);
-    CHECK(web_intent(&web).mode == WEB_NONE);
-    CHECK(handle_key(&web, HS_DOWN, 0) && web.selection == FIRST_WEB+2);
-    frame(&web, "uber-tools");
-    CHECK(handle_key(&web, HS_OK, 0));
-    request = web_intent(&web);
-    CHECK(request.mode == WEB_STANDALONE && !strcmp(request.profile->id, "uber"));
-    CHECK(!strcmp(request.profile->url, "https://m.uber.com/") && !request.profile->search_url);
-    CHECK(!handle_key(&web, HS_DOWN, 0));
-    unsigned uber = frame(&web, "uber");
-    CHECK(uber != chat && uber != wiki);
-    CHECK(handle_key(&web, HS_CLOSED, 0) && web_intent(&web).mode == WEB_NONE);
-    CHECK(handle_key(&web, HS_OPENED, 0) && web_intent(&web).profile == request.profile);
-    CHECK(handle_key(&web, HS_BACK, 0) && web.page == TOOLS && web.selection == FIRST_WEB+2);
-    puts("OPENFLIP_UBER_ROUTE_OK");
-    for (int i = FIRST_WEB+2; i < BROWSER; ++i) CHECK(handle_key(&web, HS_DOWN, 0));
-    CHECK(handle_key(&web, HS_RIGHT_SOFT, 0) && web_intent(&web).mode == WEB_BROWSER);
-    CHECK(!web_intent(&web).profile && frame(&web, "browser") != wiki);
-    CHECK(handle_key(&web, HS_LEFT_SOFT, 0) && web.page == TOOLS && web.selection == BROWSER);
-    CHECK(web_intent(&web).mode == WEB_NONE && lv_mem_test() == LV_RESULT_OK);
-    puts("OPENFLIP_WEB_TOOLS_OK");
-    check_phone_info();
-    CHECK(lv_mem_test() == LV_RESULT_OK);
-    puts("OPENFLIP_LVGL_OK");
+    if (os_test) os_test(dump);
+    else puts("OPENFLIP_LVGL_OK");
     return 0;
 }

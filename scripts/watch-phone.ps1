@@ -19,6 +19,9 @@ param(
     [switch] $SelfTest
 )
 
+# Same limit as BATTERY_MAX_UV in native/power.h.
+$batteryMaxUV = 4405000
+
 function Find-OpenFlipPort([object[]] $Inventory) {
     $ports = @($Inventory | Where-Object {
         $_.PNPDeviceID -match '^USB\\VID_1D6B&PID_0104(?:&(?:MI_[0-9A-F]{2}|REV_[0-9A-F]{4}))*\\[^\\]+$'
@@ -89,7 +92,7 @@ function ConvertFrom-OpenFlipChunk([hashtable] $State, [string] $Chunk) {
                 Status = @('Unknown','Charging','Discharging','Not charging','Full')[[int]$p[1]]
                 Percent = $p[2]
                 VoltageUV = $p[3]
-                AboveDesignVoltage = ($null -ne $p[3] -and $p[3] -gt 4400000)
+                AboveDesignVoltage = ($null -ne $p[3] -and $p[3] -gt $batteryMaxUV)
                 OpenCircuitUV = $p[4]
                 ChargeUAh = $p[5]
                 CurrentUA = $p[6]
@@ -238,13 +241,13 @@ if ($SelfTest) {
     if ((ConvertFrom-OpenFlipChunk $state ($radio + $lf + $valid + $lf)).Radio) { throw 'Missing storage gate.' }
     $sample = 'OPENFLIP_POWER 1 2 85 4111000 4150000 -2147483648 -59000 -12 0 -2147483648'
     $rows = @(ConvertFrom-OpenFlipChunk $state ($sample + $lf + $match + $lf + $valid + $lf + $valid + $lf))
-    foreach ($value in @(4400000, 4400001, 4415700, 4466700, 4482000, -2147483648)) {
+    foreach ($value in @(4400001, $batteryMaxUV, ($batteryMaxUV + 1), 4415700, 4466700, 4482000, -2147483648)) {
         $line = $sample.Replace('4111000', [string]$value)
         $reading = (ConvertFrom-OpenFlipChunk $state ($line + $lf + $match + $lf + $valid + $lf)).Power
-        if ($reading.AboveDesignVoltage -ne ($value -gt 4400000)) { throw 'Design voltage comparison failed.' }
+        if ($reading.AboveDesignVoltage -ne ($value -gt $batteryMaxUV)) { throw 'Design voltage comparison failed.' }
     }
     $monitor = @{ PeakUV = 0 }
-    $peaks = foreach ($value in @(4400000, 4415700, 4415700, 4434600, 4466700, 4482000, 4482000, 4300000, -2147483648, 4415700)) {
+    $peaks = foreach ($value in @($batteryMaxUV, 4415700, 4415700, 4434600, 4466700, 4482000, 4482000, 4300000, -2147483648, 4415700)) {
         $line = $sample.Replace('4111000', [string]$value)
         $reading = (ConvertFrom-OpenFlipChunk $state ($line + $lf + $match + $lf + $valid + $lf)).Power
         if (Update-OpenFlipVoltagePeak $monitor $reading) { $value }
@@ -314,13 +317,13 @@ try {
         foreach ($record in (ConvertFrom-OpenFlipChunk $state $chunk)) {
             $received = $true
             if (Update-OpenFlipVoltagePeak $voltageMonitor $record.Power) {
-                $excess = $voltageMonitor.PeakUV - 4400000
-                Write-Warning "TA-1168 reports $($voltageMonitor.PeakUV) uV, exceeding the design maximum by $excess uV. Disconnect USB and investigate before further powered tests."
+                $excess = $voltageMonitor.PeakUV - $batteryMaxUV
+                Write-Warning "TA-1168 reports $($voltageMonitor.PeakUV) uV, exceeding the accepted maximum by $excess uV. Disconnect USB and investigate before further powered tests."
             }
             if ($SyncClock -and !$voltageMonitor.PeakUV -and $state.UI -and !$record.Synced -and !$sent) {
-                $now = [DateTimeOffset]::Now
-                $local = $now.ToUnixTimeMilliseconds() + [long]$now.Offset.TotalMilliseconds
-                $port.Write("OF_TIME $local" + [char]10)
+                # UTC. The phone adds the offset of the city in Settings, Time.
+                $now = [DateTimeOffset]::UtcNow.ToUnixTimeMilliseconds()
+                $port.Write("OF_TIME $now" + [char]10)
                 $sent = $true
             }
             Write-Output $record

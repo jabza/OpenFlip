@@ -80,7 +80,7 @@ set. It can't start a phone that is off.
   util-linux's `fsck` and `mount`, `fsck.vfat` and `fsck.exfat`. Write with `fsync`: a card that is pulled out
   loses what was still in memory.
 * Factory reset writes `/var/lib/openflip/factory-reset` and restarts. The
-  early boot erases the data. If systemd refuses the restart, the file goes
+  early boot [erases the data](phone-platform.md#erasing-them). If systemd refuses the restart, the file goes
   again.
 
 ## Who may call what

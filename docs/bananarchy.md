@@ -15,7 +15,7 @@ The [Webarchy manual, section 22](https://code.luxferre.top/luxferre/bananarchy/
 
 Changing a rendering setting alone cannot make the direct backend accept shared-memory buffers. Run the same form, scrolling page and sign-in flow on both paths. Record time to first usable input, peak memory for the whole browser, redraws with the lid closed and call interruption. Neither path requires X11.
 
-OpenFlip requires keypad-only focus navigation. A page that requires mouse emulation fails that usability test. Keep the browser identity unchanged. Check real sign-in, typing, navigation, reconnection and return from a call.
+OpenFlip requires keypad-only focus navigation. A page that requires mouse emulation fails that usability test. Tell every site [the same true thing](web-tool-host.md#what-a-site-learns-about-the-phone) about the phone. Check real sign-in, typing, navigation, reconnection and return from a call.
 
 ## Results of the source audit
 

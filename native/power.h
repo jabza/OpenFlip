@@ -9,6 +9,10 @@
 #define POWER_UNKNOWN INT_MIN
 enum { POWER_CHARGING = 1, POWER_DISCHARGING, POWER_NOT_CHARGING, POWER_FULL };
 enum { POWER_REPORT_SIZE = 144 };
+/* The range every OpenFlip build accepts. The cell's design maximum is 4.400 V.
+ * The first reading after boot is uncorrected and reads high on a full battery,
+ * so allow 5 mV more. Nothing here configures the charger, which stops lower. */
+enum { BATTERY_MIN_UV = 3400000, BATTERY_MAX_UV = 4405000 };
 
 struct power_snapshot {
     int present, status, capacity;       /* 0/1, status above, driver percent */

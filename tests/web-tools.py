@@ -1,25 +1,23 @@
-"""Offline checks for the native compiler of the shared Tool registry."""
+"""Offline checks for the native compiler of the web tool registry."""
+import json
 from pathlib import Path
 from runpy import run_path
 
 generator = run_path("scripts/web-tools-header.py")
-compile_registry = generator["compile_registry"]
-tools, icons = generator["read_registry"](Path("simulator/web-tools.js").read_text(encoding="utf-8"))
-chat, wiki, uber = tools[:3]
-assert chat['id'] == 'whatsapp' and chat['origins'] == ['https://web.whatsapp.com']
-assert chat['url'] == 'https://web.whatsapp.com/' and not chat.get('search')
-assert uber['id'] == 'uber' and uber['url'] == 'https://m.uber.com/'
-assert uber['origins'] == ['https://m.uber.com', 'https://auth.uber.com']
-assert uber['keypad'] == {'navigation': 'focus'} and not uber.get('search')
+compile_registry, icons = generator["compile_registry"], generator["icon_names"]()
+tools = json.loads(Path("native/web/tools.json").read_text(encoding="utf-8"))
+by_id = {tool["id"]: tool for tool in tools}
+chat, wiki, uber, bank = (by_id[key] for key in ("whatsapp", "wikipedia", "uber", "natwest"))
+assert chat["origins"] == ["https://web.whatsapp.com"] and chat["direct"]
+assert uber["url"] == "https://m.uber.com/" and bank["private"]
+# The only site that needs the identity WebKit has for it. See docs/web-tool-host.md.
+assert [tool["id"] for tool in tools if tool.get("compatible")] == ["whatsapp"]
 header = compile_registry(tools, icons)
-assert '.id = "wikipedia"' in header and '.icon = web_icon_book' in header
-assert '.id = "uber", .name = "Uber", .icon = web_icon_car' in header
-assert all(f'"{url}"' in header for url in [uber['url'], *uber['origins']])
-assert '.search_key = HS_RIGHT' in header and 'web_icon_globe[42]' in header
-assert all(f'"{url}"' in header for url in [wiki["url"], wiki["search"]["url"], *wiki["origins"]])
-second = dict(wiki, id="reader", name="Reader", keypad={"navigation": "focus"})
-del second["search"]
-assert '.id = "reader"' in compile_registry([wiki, second], icons)
+assert '.id = "uber", .name = "Uber", .icon = UI_ICON_UBER' in header
+for tool in tools:
+    assert all(f'"{url}"' in header for url in [tool["url"], *tool["origins"]])
+    assert all(f'.label = "{action["label"]}"' in header for action in tool["actions"])
+assert "globalThis.openflip" in generator["script"]() and "\\n//" not in generator["script"]()
 
 
 def reject(entries, atlas=icons):
@@ -30,15 +28,33 @@ def reject(entries, atlas=icons):
     raise AssertionError(entries)
 
 
+def changed(position=0, **values):
+    actions = [dict(a, **values) if i == position else a for i, a in enumerate(wiki["actions"])]
+    return dict(wiki, actions=actions)
+
+
+compile_registry([wiki, dict(wiki, id="reader", name="Reader")], icons)
+# Only a tool that may know the place can start there.
+near = dict(wiki, location=True, actions=[dict(wiki["actions"][0], here="https://en.wikipedia.org/wiki/@{here},{text}")])
+assert ".location = true" in compile_registry([near], icons) and "@{here},{text}" in compile_registry([near], icons)
+reject([dict(near, location=False)])
+for here in ("https://en.wikipedia.org/wiki/{text}", "https://en.wikipedia.org/wiki/{here}", "https://example.org/{here}{text}"):
+    reject([dict(near, actions=[dict(near["actions"][0], here=here)])])
+reject([])
 reject([wiki, wiki])
-reject([dict(wiki, id="browser")])
-reject([dict(wiki, id="offline")])
-reject([dict(wiki, name="Browser")])
-reject([dict(wiki, icon="missing")])
-reject([wiki], dict(icons, book=icons["book"][:-1]))
-reject([dict(wiki, keypad={"navigation": "pointer"})])
-reject([dict(wiki, origins=["https://*.wikipedia.org"])])
-reject([dict(wiki, search=dict(wiki["search"], url="https://example.org/"))])
+for key, value in (("id", "browser"), ("id", "offline"), ("id", "Wiki"), ("name", "Browser"), ("zoom", 20),
+                   ("zoom", "75"), ("media", "yes"), ("private", 1), ("compatible", 1), ("direct", True),
+                   ("actions", []), ("actions", wiki["actions"][:2]), ("actions", wiki["actions"][::-1]),
+                   ("origins", ["https://*.wikipedia.org"]), ("origins", ["http://www.wikipedia.org"])):
+    reject([dict(wiki, **{key: value})])
+reject([wiki], icons - {"search"})
+reject([changed(icon="missing")])
+reject([changed(label="Two\nlines")])
+reject([changed(parameter="a&b")])
+reject([changed(url="https://example.org/")])
+reject([changed(url="https://en.wikipedia.org/../x")])
+reject([changed(shape="circle")])
+reject([changed(script="alert(1)")])
 for url in ("http://www.wikipedia.org/", "https://user@www.wikipedia.org/",
             "https://www.wikipedia.org.evil.example/", "https://www.wikipedia.org:443/"):
     reject([dict(wiki, url=url)])

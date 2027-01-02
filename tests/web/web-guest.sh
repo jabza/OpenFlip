@@ -23,6 +23,7 @@ openflip-web-profile-test
 case "$1" in
     helpers) ;;
     offline) openflip-web-smoke ;;
+    playback) openflip-web-media ;;
     *) exit 2 ;;
 esac
 echo OPENFLIP_WEB_TEST_OK

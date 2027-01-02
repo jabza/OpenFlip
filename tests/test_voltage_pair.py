@@ -29,6 +29,29 @@ int main(void)
     assert(openflip_bms_convert(&s) && s.estimate_uv == 4303254 && s.vadc_uv == 4307964);
     // Two actual FIFO captures from the same Wi-Fi RAM boot. The second
     // stopped the old monitor because 14698 * 300 was above 4400000.
+    // The first reading of a boot, before any FIFO. Code 14676 stopped one
+    // boot at 4.4028 V. The references are from the next boot of that phone.
+    s = (struct openflip_bms_sample){.source=OF_BMS_BOOT, .raw=14676};
+    assert(!openflip_bms_convert(&s) && openflip_bms_reading(&s, 1) == 4402800);
+    s.vb = 39389; s.lo = 31121; s.hi = 37495;
+    assert(openflip_bms_convert(&s) && openflip_bms_reading(&s, 1) == s.estimate_uv);
+    assert(s.estimate_uv > 4260000 && s.estimate_uv < 4270000);
+    assert(!openflip_bms_reading(&s, 90000));
+    // Out of range still shows, and bad references keep the higher scale.
+    s.raw = 15200;
+    assert(openflip_bms_convert(&s) && openflip_bms_reading(&s, 1) > 4405000);
+    s.raw = 14676; s.lo = 31400;
+    assert(openflip_bms_convert(&s) && openflip_bms_reading(&s, 1) == 4402800);
+    // The gauge fell silent at 23:34 after code 14913. This is the last live
+    // ADC record of that run, read directly the way the driver now does.
+    s = (struct openflip_bms_sample){.source=OF_BMS_ADC, .width_us=6700,
+                                    .raw=39543 - 0x6000, .vb=39543, .lo=31102, .hi=37495};
+    assert(openflip_bms_convert(&s) && openflip_bms_reading(&s, 60000) == s.estimate_uv);
+    assert(s.vadc_uv > 4345000 && s.vadc_uv < 4355000);
+    assert(s.estimate_uv - s.vadc_uv < 1000 && s.vadc_uv - s.estimate_uv < 1000);
+    assert(!openflip_bms_reading(&s, 90000));
+    s.vb = 39800; s.raw = s.vb - 0x6000;
+    assert(openflip_bms_convert(&s) && openflip_bms_reading(&s, 1) > OF_BMS_MAX_UV);
     s = (struct openflip_bms_sample){.source=OF_BMS_FIFO, .width_us=6726,
                                     .raw=14629, .vb=39230, .lo=31127, .hi=37494};
     assert(openflip_bms_convert(&s) && openflip_bms_reading(&s, 715) == 4253865);
@@ -212,7 +235,8 @@ int main(void) {
                 return result.stdout
             self.assertEqual(run(4273893, 39287, 0), 'OPENFLIP_BMS ' + record +
                              'OPENFLIP_VADC_LIVE 4273893 39287 31128 37495\n')
-            run(4400001, 39287, 2)
+            run(4405000, 39287, 0)
+            run(4405001, 39287, 2)
             run(3399999, 39287, 2)
             run(4273893, 39800, 2)
             run(4273893, 36000, 2)

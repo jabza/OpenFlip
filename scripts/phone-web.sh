@@ -49,6 +49,7 @@ done
 mkdir -p "$usr/share/openflip" "$target/etc/ssl/certs"
 cp -a "$sdk/target/etc/fonts" "$target/etc/"
 install -m 0644 "$sdk/target/etc/ssl/certs/ca-certificates.crt" "$target/etc/ssl/certs/"
+install -m 0644 board/armv7/overlay/etc/machine-info "$target/etc/"
 DESTDIR="$target" cmake --install "$WPE_OUT" --strip > "$target/../install.log"
 python3 -B scripts/web-host-check.py --sdk "$sdk" --tool --link "$usr/bin/openflip-web-host"
 python3 -B scripts/web-runtime-audit.py "${audit[@]}" "$target"
@@ -73,6 +74,8 @@ fi
 if grep -Eq '^ofweb:|^[^:]*:[^:]*:988:' "$target/etc/"{passwd,group}; then exit 1; fi
 echo 'ofweb:x:988:988:Web test:/run/openflip-web:/bin/false' >> "$target/etc/passwd"
 echo 'ofweb:x:988:' >> "$target/etc/group"
+# Sound goes straight to ALSA. Its devices belong to this group.
+sed -i -E '/^audio:/{s/:$/:ofweb/;t;s/$/,ofweb/}' "$target/etc/group"
 install -m 0644 board/nokia-beatles/units/openflip-web.socket "$units/"
 # A small systemd boot with no basic.target or general services.
 sed -i '/^\[Unit\]/a DefaultDependencies=no' "$units"/openflip-web{.socket,@.service}

@@ -31,7 +31,7 @@ def verify(work):
 def snapshot(project):
     names = subprocess.check_output(
         ["git", "ls-files", "--cached", "--others", "--exclude-standard", "-z", "--",
-         "board/nokia-beatles", "native", "scripts", "simulator", "tests", "webkit/revision", "webkit/lean.cmake"], cwd=ROOT)
+         "board/nokia-beatles", "board/armv7/overlay/etc/machine-info", "native", "scripts", "simulator", "tests", "webkit/revision", "webkit/lean.cmake"], cwd=ROOT)
     for name in filter(None, names.split(b"\0")):
         rel = Path(os.fsdecode(name))
         src = ROOT / rel
@@ -166,7 +166,7 @@ def build(kernel_work, variant="cover-driver", connectivity=None, video_test=Fal
     frames = project / "out/frames"
     frames.mkdir(parents=True)
     run("timeout", "30s", "qemu-arm", "-cpu", "cortex-a7", "-L", work / "rootfs/staging",
-        shell, "--frames", cwd=frames)
+        str(shell) + "-test", "--frames", cwd=frames)
     run("node", "tests/frames.cjs")
     (work / "cover-driver.private").touch()
     if variant in ("vadc", "vadc-screen"):

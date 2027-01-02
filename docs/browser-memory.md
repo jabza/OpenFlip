@@ -2,26 +2,31 @@
 
 The [shared ARM32 WebKit build](../webkit/README.md) targets the Snapdragon 205. The [earlier stock TA-1168 measurements](handset-tests.md) cover standalone JavaScriptCore only. The shared profile's 8 MiB collection threshold allows the heap to grow. Total WPE memory remains unmeasured.
 
-The [trial host](../native/web/tool-host.c) handles **one active view** per connection. WhatsApp, Wikipedia and Uber have distinct identities and allowed origins. Browser is a separate Tool for general navigation. Keep the LVGL shell, input handling, telephony and audio outside the browser service. These are the intended behaviours to verify in the full runtime.
+The [host](../native/web/tool-host.c) handles **one active view** per connection. Each [web tool](web-tool-host.md) has its own sites and storage. Keep the LVGL shell, input handling, telephony and audio outside the browser service. These are the intended behaviours to verify in the full runtime.
 
 ## What happens when you switch
 
 | Action | Web trial behaviour |
 | --- | --- |
 | Boot or use native phone functions | WPE starts only on demand. |
-| Open a web tool | The shell sends its ID to a socket-activated host. |
-| Press the left softkey on a loaded page | Return to Tools immediately. Hide that view for up to 15 seconds if memory allows. |
-| Reopen the same tool in time | Show the existing view if it survived. Its last frame belongs only to that view. |
-| Select another web tool | Drop the first connection and open the new profile. No hidden second view is retained. |
-| Close the lid, press End, start dialling or receive a call | Release the web host and keep input and the display under native control. |
-| Close a heavy view or exceed the grace period | The next launch starts a new process with that tool's stored data. Unsaved edits may be lost. |
+| Open a web tool | Its front screen shows at once. A socket-activated host starts behind it. |
+| Go back to the front screen | The page waits, hidden, for as long as the tool is open and memory allows. |
+| Leave the tool, or press End | Hide the page for up to 15 seconds if memory allows. NatWest ends at once. |
+| Reopen the same tool in time | Show the page if it survived. Its last frame belongs only to that page. |
+| Select another web tool | Drop the first connection and open the new profile. No second page is kept. |
+| A call, the lock or the closed lid | Hide the page for up to two minutes if memory allows, NatWest for 30 seconds. Keys and both displays stay native. |
+| The page is gone when you return | The tool opens its last address again with its stored data. Unsaved text may be lost. |
 
-The host checks available RAM and its own cgroup charge when hiding and
-every second while hidden. The initial thresholds are at least 128 MiB
-available on the system and below 160 MiB charged to the service. A missing
-reading releases the view. These are provisional limits for the 512 MiB
-target. The shell has an independent deadline. There is no idle web host at
-startup and no promise of background WhatsApp notifications.
+The host checks available RAM and its own cgroup charge every three seconds
+while hidden. The initial thresholds are at least 128 MiB available on the
+system and below 160 MiB charged to the service. A missing reading releases
+the page. These are provisional limits for the 512 MiB target. The shell has
+deadlines of its own. There is no idle web host at startup and no promise of
+background WhatsApp notifications.
+
+WebKit itself tidies up when a page reaches 90 MiB, harder at 130 MiB, and
+ends the page at 200 MiB. The shell then says that the page needed more
+memory than the phone has, and offers to open it again.
 
 Hiding uses `wpe_view_set_visible`. This keeps JavaScript and site state in
 the same process, and the site may continue doing background work. The
