@@ -35,6 +35,7 @@ impl Signal {
                 let fine = timeout(PATIENCE, sent).await.unwrap_or(false);
                 self.voice.say(Said::Call(Called::Told { id, fine }));
             }
+            _ => {} // for Telegram
         }
     }
 

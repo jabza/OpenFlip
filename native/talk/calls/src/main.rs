@@ -10,8 +10,9 @@ mod carry;
 mod screen;
 mod signal;
 mod sound;
+mod telegram;
 
-use carry::{Order, Word};
+use carry::{Order, Over, Word};
 use std::os::fd::{FromRawFd, OwnedFd, RawFd, AsRawFd};
 use std::sync::Arc;
 use std::sync::mpsc;
@@ -72,16 +73,44 @@ fn main() -> std::process::ExitCode {
     let (heard, fd) = (to.clone(), voice.0.as_raw_fd());
     std::thread::spawn(move || listen(fd, heard));
     sound::choose();
-    let mut signal = match signal::Signal::new(voice.clone(), to) { Ok(s) => s, Err(e) => { log::error!("{e}"); return 1.into(); } };
+    let mut desk = Desk { voice, to, signal: None, telegram: None, muted: false, camera: false };
     for event in events {
         let went = match event {
-            Event::Order(o) => signal.order(o),
-            Event::Signal(e) => signal.event(e),
+            Event::Order(o) => desk.order(o),
+            Event::Signal(e) => desk.signal.as_mut().map_or(Ok(()), |s| s.event(e)),
             Event::Gone => break,
         };
-        if let Err(e) = went { log::error!("{e}"); }
+        if let Err(e) = went { log::error!("{e}"); desk.voice.say(&Word::Over(Over::Failed)); }
     }
-    // The engine has threads in C++ that take their time to end. Nobody waits for them.
-    signal.end();
+    // The engines have threads in C++ that take their time to end. Nobody waits for them.
+    if let Some(s) = &mut desk.signal { s.end(); }
     std::process::exit(0)
+}
+
+/// Each call has one of the two engines.
+struct Desk { voice: Voice, to: mpsc::Sender<Event>, signal: Option<signal::Signal>, telegram: Option<telegram::Telegram>, muted: bool, camera: bool }
+impl Desk {
+    fn order(&mut self, order: Order) -> anyhow::Result<()> {
+        match order {
+            Order::Begin { agreed, little } => {
+                let mut t = telegram::Telegram::new(self.voice.clone(), agreed, little)?;
+                // The owner may have chosen these while it rang.
+                if self.muted { t.order(Order::Mute(true)); }
+                if self.camera { t.order(Order::Camera(true)); }
+                self.telegram = Some(t);
+            }
+            Order::Ways { .. } | Order::Dial { .. } | Order::Hear { .. } if self.signal.is_none() => {
+                let mut s = signal::Signal::new(self.voice.clone(), self.to.clone())?;
+                if self.muted { s.order(Order::Mute(true))?; }
+                s.order(order)?;
+                self.signal = Some(s);
+            }
+            order => {
+                if let Order::Mute(on) = order { self.muted = on; }
+                if let Order::Camera(on) = order { self.camera = on; }
+                if let Some(t) = &mut self.telegram { t.order(order); } else if let Some(s) = &mut self.signal { s.order(order)?; }
+            }
+        }
+        Ok(())
+    }
 }

@@ -17,6 +17,8 @@ use tokio::io::{AsyncBufReadExt, AsyncWriteExt, BufReader};
 use tokio::sync::{mpsc, oneshot};
 use tokio::time::Instant;
 
+mod call;
+
 // my.telegram.org gives these to whoever builds a program for Telegram.
 const KEYS: (Option<&str>, Option<&str>) = (option_env!("TELEGRAM_API_ID"), option_env!("TELEGRAM_API_HASH"));
 const PAGE: usize = 30;          // messages, for about six screens
@@ -47,6 +49,7 @@ enum Later {
     Check { chat: i64, wid: i64 },
     Changed,
     Quoted { chat: i64, wid: i64 },
+    Calls(u64),
 }
 
 #[derive(Clone)]
@@ -123,6 +126,7 @@ struct Telegram {
     state: String, number: String, joining: Joining, fresh: bool,
     on: bool, wifi: bool,
     leaving: bool, until: Option<Instant>,
+    talks: Vec<call::Talk>, turned_away: Vec<i64>, // Calls, and those that came while there was another
 }
 
 fn mute(seconds: i64) -> i64 { if seconds == 0 { 0 } else if seconds > FOREVER { -1 } else { crate::app::now() + seconds } }
@@ -190,7 +194,7 @@ fn keys() -> Option<((i64, String), bool)> {
 impl Telegram {
     fn new(dir: PathBuf, voice: Voice, td: Td) -> Telegram {
         Telegram { dir, voice, td, me: 0, users: HashMap::new(), chats: HashMap::new(), groups: HashMap::new(), scopes: [0; 3], state: String::new(), number: String::new(),
-                   joining: Joining::default(), fresh: false, on: true, wifi: true, leaving: false, until: None }
+                   joining: Joining::default(), fresh: false, on: true, wifi: true, leaving: false, until: None, talks: vec![], turned_away: vec![] }
     }
 
     fn parameters(&self, api: &(i64, String), test: bool) {
@@ -288,6 +292,8 @@ impl Telegram {
             "updateDeleteMessages" => if is(&v["is_permanent"]) && !is(&v["from_cache"]) {
                 self.voice.say(Said::Erased { chat: key(chat), wids: list(&v["message_ids"]).iter().map(|i| int(i).to_string()).collect() });
             },
+            "updateCall" => self.call(&v["call"]),
+            "updateNewCallSignalingData" => self.signal(&v),
             "updateChatAction" => {
                 let who = self.sender(&v["sender_id"]);
                 if !who.is_empty() && self.chats.contains_key(&chat) { self.voice.say(Said::Writes { chat: key(chat), who, on: kind(&v["action"]) != "chatActionCancel" }); }
@@ -335,6 +341,7 @@ impl Telegram {
                     Err(_) => self.voice.say(gone),
                 }
             }
+            Later::Calls(id) => self.called(id, answer),
             Later::Changed => if let Ok(m) = answer && m["sending_state"].is_null() && let Some(n) = self.message(&m) { self.voice.say(Said::Changed { chat: key(int(&m["chat_id"])), new: Box::new(n) }); },
             Later::Quoted { chat, wid } => if let Ok(m) = answer && let Some(q) = self.message(&m) {
                 let text = if q.kind == Kind::File { q.name } else { read::quote(&q.text) };
@@ -498,9 +505,10 @@ impl Telegram {
     fn fresh_message(&mut self, m: &Value) {
         let (chat, id) = (int(&m["chat_id"]), int(&m["id"]));
         let Some(n) = self.message(m) else { return };
+        let old = self.knows_call(&m["content"]);
         let Some(c) = self.chats.get_mut(&chat) else { return };
         c.last = c.last.max(id);
-        self.voice.say(Said::Message { chat: key(chat), new: Box::new(n), old: false });
+        self.voice.say(Said::Message { chat: key(chat), new: Box::new(n), old });
         self.quoted(m);
     }
 
@@ -656,7 +664,8 @@ impl Telegram {
             Ask::Find(number) => { let (td, voice) = (self.td.clone(), self.voice.clone()); tokio::spawn(async move { let found = find(&td, &number).await; voice.say(Said::Found(found)); }); }
             Ask::Group { name, numbers } => { let (td, voice) = (self.td.clone(), self.voice.clone()); tokio::spawn(async move { let made = make_group(&td, &name, &numbers).await; voice.say(Said::Found(made)); }); }
             Ask::About(chat) => self.about(id(&chat)),
-            Ask::Films(_) | Ask::Film { .. } | Ask::Call(_) => {}
+            Ask::Call(what) => self.calling(what),
+            Ask::Films(_) | Ask::Film { .. } => {}
         }
     }
 

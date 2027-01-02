@@ -74,11 +74,12 @@ impl Signal {
             Order::Camera(on) => {
                 // One that opens anew mustn't meet itself.
                 self.eye = None;
-                if on { let source = self.source.clone(); self.eye = Some(Eye::open(self.voice.clone(), self.own.clone(), move |f| source.push_frame(f))); }
+                if on { let source = self.source.clone(); self.eye = Some(Eye::open(self.voice.clone(), self.own.clone(), move |yuv, w, h| source.push_frame(crate::picture::frame(yuv, w, h)))); }
                 self.camera = on;
                 self.video.set_enabled(on);
                 self.status();
             }
+            Order::Begin { .. } | Order::Signal(_) => {}
         }
         Ok(())
     }

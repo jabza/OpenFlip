@@ -79,7 +79,7 @@ impl App {
         });
         self.call = Some(Call { turn, line, chat, key: key.into(), id, mine, stage: if mine { Stage::Calling } else { Stage::Comes }, end: Over::HungUp, until: None, video, camera: false, muted: false,
             speaker: video, their_camera: false, their_mute: false, declined: false, began: now_ms(), since: 0, screens: [None, None] });
-        self.account(Net::of(key)).ask(Ask::Call(Calling::Ways));
+        if Net::of(key) == Net::Signal { self.account(Net::Signal).ask(Ask::Call(Calling::Ways)); }
         true
     }
 
@@ -104,14 +104,23 @@ impl App {
             let Some(c) = self.store.about(chat)?.filter(|c| !c.group) else { return Ok(()) };
             let id = rand::random();
             self.media.stop_all();
-            if self.begin_call(c.id, &c.key, id, true, on) { self.order(&Order::Dial { who: c.key, id, video: on }); }
+            if self.begin_call(c.id, &c.key, id, true, on) {
+                match c.net() {
+                    Net::Signal => self.order(&Order::Dial { who: c.key, id, video: on }),
+                    Net::Telegram => if !self.account(Net::Telegram).ask(Ask::Call(Calling::Ring { who: c.key, id, video: on })) { return self.call_over(Over::Failed); }
+                }
+            }
             self.say_call();
             return Ok(());
         }
         let Some(c) = &mut self.call else { return Ok(()) };
         if !c.runs() { return Ok(()); }
         match word {
-            "pick-up" => if c.stage == Stage::Rings { c.stage = Stage::Joins; c.order(&Order::PickUp); }
+            "pick-up" => if c.stage == Stage::Rings {
+                c.stage = Stage::Joins;
+                let (net, id) = (Net::of(&c.key), c.id);
+                if net == Net::Signal { c.order(&Order::PickUp); } else { self.account(net).ask(Ask::Call(Calling::PickUp(id))); }
+            }
             "hang-up" => {
                 c.declined = c.stage == Stage::Rings;
                 c.order(&Order::HangUp);
@@ -140,6 +149,7 @@ impl App {
                 return Ok(());
             }
             _ if !c.runs() => return Ok(()),
+            Word::Signal(data) => { let id = c.id; self.account(Net::Telegram).ask(Ask::Call(Calling::Signal(id, data))); return Ok(()); }
             // Both called each other at once, and this one stays.
             Word::Rings { video } => { (c.mine, c.video, c.speaker, c.stage) = (false, video, video, Stage::Rings); self.media.stop_all(); }
             Word::RingsThere => if c.stage == Stage::Calling { c.stage = Stage::RingsThere; },
@@ -170,16 +180,25 @@ impl App {
         let (key, mine, declined) = (c.key.clone(), c.mine, c.declined);
         let n = New { wid: format!("call/{}", c.id), sender: if mine { String::new() } else { key.clone() }, order: c.began, at: c.began / 1000, kind: Kind::Call, video: c.video, seconds,
             state: if mine { State::Sent } else { State::Received }, ..New::default() };
-        // Telegram writes that down by itself.
-        if Net::of(&key) == Net::Signal { self.wrote_call(&key, n, !mine && !declined && seconds == 0)?; }
+        match Net::of(&key) {
+            Net::Signal => self.wrote_call(&key, n, !mine && !declined && seconds == 0)?,
+            // It writes that down by itself, but has to know.
+            Net::Telegram => { let id = c.id; self.account(Net::Telegram).ask(Ask::Call(Calling::HangUp { id, seconds, lost: why == Over::Failed, busy: false })); }
+        }
         if seen { self.say_call(); } else { self.call = None; }
         Ok(())
     }
     fn wrote_call(&mut self, key: &str, mut n: New, missed: bool) -> Db<()> {
         let chat = self.store.chat(key, false)?;
         n.counts = missed && !(self.visible && self.open == chat);
-        if let Some(id) = self.store.add(chat, &n)? && missed { self.shell.say(&format!("event\n2\n{chat}\n{id}\n{}", Net::of(key) as u8)); }
+        if let Some(id) = self.store.add(chat, &n)? && missed { self.event(2, chat, id, Net::of(key)); }
         Ok(())
+    }
+
+    fn telegram_call(&self, id: u64) -> bool { self.call.as_ref().is_some_and(|c| c.id == id && c.runs() && Net::of(&c.key) == Net::Telegram) }
+    fn call_gets_to(&mut self, id: u64, from: Stage, to: Stage) {
+        if !self.telegram_call(id) { return; }
+        if let Some(c) = self.call.as_mut().filter(|c| c.stage == from) { c.stage = to; self.say_call(); }
     }
 
     pub(super) fn call_tick(&mut self) {
@@ -212,6 +231,19 @@ impl App {
                 if let Some(part) = answer { self.account(net).ask(Ask::Call(Calling::Tell { who: who.clone(), id, device: None, part })); }
                 self.wrote_call(&who, missed, true)?;
             }
+            Called::Rings { who, id, video } => {
+                let chat = self.store.chat(&who, false)?;
+                let free = !self.call.as_ref().is_some_and(Call::runs);
+                if !free || !self.begin_call(chat, &who, id, false, video) { self.account(net).ask(Ask::Call(Calling::HangUp { id, seconds: 0, lost: false, busy: true })); return Ok(()); }
+                if let Some(c) = &mut self.call { c.stage = Stage::Rings; }
+                self.media.stop_all();
+                self.say_call();
+            }
+            Called::RingsThere(id) => self.call_gets_to(id, Stage::Calling, Stage::RingsThere),
+            Called::Joins(id) => { self.call_gets_to(id, Stage::Calling, Stage::Joins); self.call_gets_to(id, Stage::RingsThere, Stage::Joins); }
+            Called::Begin(id, agreed) => if self.telegram_call(id) { self.order(&Order::Begin { agreed: *agreed, little: !self.wifi }); },
+            Called::Signal(id, data) => if self.telegram_call(id) { self.order(&Order::Signal(data)); },
+            Called::Over(id, why) => if self.telegram_call(id) { return self.call_over(why); },
             Called::Hear { who, id, device, part, theirs, mine, age } => if self.call.as_ref().is_some_and(|c| c.key == who) { self.order(&Order::Hear { who, id, device, part, theirs, mine, age }); },
         }
         Ok(())

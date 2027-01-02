@@ -3,7 +3,7 @@
 //!
 //! People and chats have keys: "s:" and an address of Signal's, "g:" and the master
 //! key of a Signal group, "t:" and a number of Telegram's. The owner's own is "".
-use crate::carry::{Bytes, Part, Server};
+use crate::carry::{Agreed, Bytes, Over, Part, Server};
 use crate::store::{Kind, New, Quote, State};
 use serde::{Deserialize, Serialize};
 use std::path::PathBuf;
@@ -184,6 +184,13 @@ pub enum Calling {
     /// The servers that two phones use to find each other
     Ways,
     Tell { who: String, id: u64, device: Option<u32>, part: Part },
+    /// Telegram's library sets up its calls by itself. It only has to know what the owner wants.
+    Ring { who: String, id: u64, video: bool },
+    PickUp(u64),
+    /// Lost: nobody hung up. Busy: the owner didn't see this one.
+    HangUp { id: u64, seconds: i64, lost: bool, busy: bool },
+    /// For the other side's engine
+    Signal(u64, Bytes),
 }
 
 /// What a network has for a call
@@ -193,6 +200,16 @@ pub enum Called {
     Told { id: u64, fine: bool },
     /// Age is in seconds, and the keys are those of the two accounts.
     Hear { who: String, id: u64, device: u32, part: Part, theirs: Bytes, mine: Bytes, age: u64 },
+    /// From here on Telegram's. Somebody calls.
+    Rings { who: String, id: u64, video: bool },
+    RingsThere(u64),
+    /// Both want to talk,
+    Joins(u64),
+    /// and this is how.
+    Begin(u64, Box<Agreed>),
+    /// From the other side's engine
+    Signal(u64, Bytes),
+    Over(u64, Over),
 }
 
 /// Tells the rest what happened in a network.

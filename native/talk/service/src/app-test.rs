@@ -561,3 +561,56 @@ fn calls() {
     assert_eq!(p.ask::<i64>(&format!("SELECT count(*) FROM message WHERE chat = 1 AND kind = 11 AND at < {}", now() - 800)), 1);
     assert_eq!(p.ask::<i64>("SELECT unread FROM chat WHERE id = 1"), 4);
 }
+
+/// Telegram sets up the call, and its process only comes to speak with both.
+#[test]
+fn calls_of_telegram() {
+    use crate::carry::{Agreed, Bytes, Order, Over, Word};
+    use crate::net::{Called, Calling};
+    let asked = |p: &mut Phone| { let Ask::Call(c) = p.asked(Net::Telegram, |a| matches!(a, Ask::Call(_))) else { unreachable!() }; c };
+    let call = |p: &Phone, c| p.say(Net::Telegram, Said::Call(c));
+    let agreed = Agreed { outgoing: true, key: Bytes(vec![1; 256]), version: "11.0.0".into(), more: String::new(), direct: false, relays: vec![], connect: 30., quiet: 10. };
+    let mut p = Phone::new("calls-telegram");
+    p.joined(Net::Telegram);
+    p.message(T_ADA, said("1", T_ADA, 1000));
+
+    p.screen.say("dial\n1\n0");
+    let line = p.carries();
+    p.hear("call\n1\n1\n1");
+    let Calling::Ring { who, id, video: false } = asked(&mut p) else { panic!() };
+    assert_eq!(who, T_ADA);
+    call(&p, Called::RingsThere(id));
+    p.hear("call\n1\n1\n2");
+    call(&p, Called::Joins(id));
+    p.hear("call\n1\n1\n4");
+    call(&p, Called::Begin(id, Box::new(agreed.clone())));
+    assert_eq!(line.hear(), Some(Order::Begin { agreed: agreed.clone(), little: false }));
+    line.say(&Word::Signal(Bytes(vec![1])));
+    assert!(matches!(asked(&mut p), Calling::Signal(i, d) if i == id && d.0 == [1]));
+    call(&p, Called::Signal(id, Bytes(vec![2])));
+    assert_eq!(line.hear(), Some(Order::Signal(Bytes(vec![2]))));
+    line.say(&Word::Talks);
+    p.hear("call\n1\n1\n5");
+    // Another one calls meanwhile.
+    call(&p, Called::Rings { who: "t:6".into(), id: 6, video: false });
+    assert!(matches!(asked(&mut p), Calling::HangUp { id: 6, seconds: 0, busy: true, .. }));
+    line.say(&Word::Over(Over::Failed));
+    p.hear("call\n1\n1\n7\n5");
+    assert!(matches!(asked(&mut p), Calling::HangUp { id: i, seconds: 1.., lost: true, busy: false } if i == id));
+    call(&p, Called::Over(id, Over::HungUp));
+    p.hear("call\n1\n1\n0");
+
+    p.forget();
+    call(&p, Called::Rings { who: T_ADA.into(), id: 7, video: true });
+    let line = p.carries();
+    p.hear("call\n2\n1\n3\n0\n1\n0");
+    p.screen.say("pick-up");
+    p.hear("call\n2\n1\n4");
+    assert!(matches!(asked(&mut p), Calling::PickUp(7)));
+    call(&p, Called::Begin(7, Box::new(agreed)));
+    assert!(matches!(line.hear(), Some(Order::Begin { .. })));
+    call(&p, Called::Over(7, Over::HungUp));
+    p.hear("call\n2\n1\n7\n0");
+    // Telegram writes the chat's lines about them.
+    assert_eq!(p.ask::<i64>("SELECT count(*) FROM message"), 1);
+}

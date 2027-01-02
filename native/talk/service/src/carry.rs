@@ -6,6 +6,18 @@ use serde::{Deserialize, Serialize};
 #[derive(Serialize, Deserialize, Clone, Debug, PartialEq)]
 pub struct Server { pub user: String, pub password: String, pub host: String, pub urls: Vec<String> }
 
+/// One of Telegram's ways between two phones
+#[derive(Serialize, Deserialize, Clone, Debug, PartialEq)]
+pub struct Relay { pub id: u8, pub host: String, pub port: u16, pub user: String, pub password: String, pub turn: bool, pub tcp: bool }
+
+/// What two phones with Telegram agreed on. Connect and quiet are the seconds to wait for a
+/// connection, and for a word once there is one.
+#[derive(Serialize, Deserialize, Clone, Debug, PartialEq)]
+pub struct Agreed {
+    pub outgoing: bool, pub key: Bytes, pub version: String, pub more: String,
+    pub direct: bool, pub relays: Vec<Relay>, pub connect: f64, pub quiet: f64,
+}
+
 /// A part of the talk between two engines of Signal
 #[derive(Serialize, Deserialize, Clone, Debug, PartialEq)]
 pub enum Part {
@@ -29,6 +41,10 @@ pub enum Order {
     Told { id: u64, fine: bool },
     PickUp,
     HangUp,
+    /// For Telegram, where the service has done all that before
+    Begin { agreed: Agreed, little: bool },
+    /// From the other side's engine
+    Signal(Bytes),
     Mute(bool),
     Camera(bool),
 }
@@ -38,6 +54,8 @@ pub enum Order {
 pub enum Word {
     /// To be sent to the other side, to all of its devices if none is named
     Tell { who: String, id: u64, device: Option<u32>, part: Part },
+    /// For the other side's engine
+    Signal(Bytes),
     /// Somebody calls, and the connection is there.
     Rings { video: bool },
     /// It rings on the other side.

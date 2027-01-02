@@ -106,7 +106,7 @@ pub struct App {
     ends: Option<i64>,         // When the next message disappears
     last: i64,                 // The newest name for a message of the owner's
     emptied: bool,
-    call: Option<call::Call>, turns: u64,
+    call: Option<call::Call>, turns: u64, events: Vec<String>,
     pub carrier: call::Carrier,
     pub media: Media,
 }
@@ -126,7 +126,7 @@ impl App {
         let media = Media::new(dir, notes.clone());
         Ok(App {
             dir: dir.into(), store, shell, notes, start, accounts, full: false, open: 0, visible: false, lit: false, wifi: true, typing: HashMap::new(), told: None,
-            find: None, pace: Pace::new(Instant::now()), rest: (false, false), seen: 0, ends: None, last: 0, emptied: false, call: None, turns: 0, carrier: Box::new(call::carrier), media,
+            find: None, pace: Pace::new(Instant::now()), rest: (false, false), seen: 0, ends: None, last: 0, emptied: false, call: None, turns: 0, events: vec![], carrier: Box::new(call::carrier), media,
         })
     }
 
@@ -177,8 +177,12 @@ impl App {
     /// The screens are about to look at something that was just made.
     fn now_or_never(&mut self) -> Db<()> { self.store.commit()?; self.store.begin() }
 
+    /// Something that wants a sound or a notice. The screens look it up, so it's only said once the records have it.
+    fn event(&mut self, what: u8, chat: i64, id: i64, net: Net) { self.events.push(format!("event\n{what}\n{chat}\n{id}\n{}", net as u8)); }
+
     /// The screens look at the records again.
     fn changed(&mut self) {
+        for e in std::mem::take(&mut self.events) { self.shell.say(&e); }
         // What was deleted would stay in the file, readable for whoever gets hold of the phone.
         if std::mem::take(&mut self.emptied) && let Err(e) = self.store.vacuum() { log::error!("{e}"); }
         let now = self.store.changes();
@@ -351,7 +355,7 @@ impl App {
             Said::Out(trouble) => {
                 let was = self.account(net).link;
                 self.wipe(net, trouble)?;
-                if was == Link::In { self.shell.say(&format!("event\n3\n0\n0\n{}", net as u8)); }
+                if was == Link::In { self.event(3, 0, 0, net); }
             }
             Said::Online(online) => {
                 let a = self.account_mut(net);
@@ -368,7 +372,7 @@ impl App {
                 (a.asks, a.joining.step) = (asks, if asks { Step::Human } else { Step::Busy });
                 if asks { a.later(); } else { a.trouble = Trouble::Fine; a.now(); }
                 self.say_account(net);
-                if new { self.shell.say(&format!("event\n4\n0\n0\n{}", net as u8)); }
+                if new { self.event(4, 0, 0, net); }
             }
             Said::CaughtUp => {
                 self.account_mut(net).caught_up = true;
@@ -478,9 +482,9 @@ impl App {
 
     /// A sound and a notice, if the owner wants one. The screens know how.
     fn announce(&mut self, c: &Chat, id: i64, kind: Kind, seconds: i64, mention: bool, front: bool) {
-        if kind == Kind::Call { if seconds == 0 { self.shell.say(&format!("event\n2\n{}\n{id}\n{}", c.id, c.net() as u8)); } return; }
+        if kind == Kind::Call { if seconds == 0 { self.event(2, c.id, id, c.net()); } return; }
         if front || c.archived && self.muted(c) || self.muted(c) && !mention || c.group && !mention && self.choice(GROUPS) == 0 { return; }
-        self.shell.say(&format!("event\n0\n{}\n{id}\n{}", c.id, c.net() as u8));
+        self.event(0, c.id, id, c.net());
         if !c.group || mention { self.pace.talks(Instant::now()); }
     }
 
@@ -764,7 +768,7 @@ impl App {
     }
 
     fn failed(&mut self, id: i64) -> Db<()> {
-        if self.store.state(id, State::Failed)? && let Some(m) = self.store.message(id)? { self.shell.say(&format!("event\n1\n{}\n{id}\n{}", m.chat, Net::of(&m.key) as u8)); }
+        if self.store.state(id, State::Failed)? && let Some(m) = self.store.message(id)? { self.event(1, m.chat, id, Net::of(&m.key)); }
         Ok(())
     }
     fn did(&mut self, net: Net, id: i64, done: bool) -> Db<()> {

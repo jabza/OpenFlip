@@ -39,6 +39,7 @@ class Phone:
             word = json.loads(data)
             if 'Screen' in word if isinstance(word, dict) else False: self.screens[word['Screen']['own']] = mmap.mmap(fds[0], 0, prot=mmap.PROT_READ)
             if isinstance(word, dict) and 'Tell' in word: self.tell(word['Tell'])
+            if isinstance(word, dict) and 'Signal' in word and self.other: self.other.say(Signal=word['Signal'])
             with self.more:
                 self.words.append(word)
                 self.more.notify_all()
@@ -76,11 +77,11 @@ WAYS = {'servers': [], 'relayed': False, 'little': False}
 
 
 @contextlib.contextmanager
-def pair(program, **ways):
+def pair(program, signal=True):
     with tempfile.TemporaryDirectory(prefix='openflip-calls-') as d:
         ada, bo = Phone(program, 'ada', d + '/ada', 440), Phone(program, 'bo', d + '/bo', 1000)
         ada.other, bo.other = bo, ada
-        for p in ada, bo: p.say(Ways=WAYS | ways)
+        for p in (ada, bo) if signal else (): p.say(Ways=WAYS)
         try: yield ada, bo
         finally:
             for p in ada, bo:
@@ -114,6 +115,20 @@ def colours(phone, own, w, h, slot):
     return [(c >> 11, c >> 5 & 63, c & 31) for c in (at(w // 2, h // 4 + h // 32), at(w // 2, h * 3 // 4 + h // 32))]
 
 
+def pictures(from_, to):
+    """What the camera of one sees is on both, upright and in its colours."""
+    for phone, own, w, h in (from_, True, 44, 60), (to, False, 240, 320):
+        end = time.monotonic() + 12   # The first ones may be small, and the white bar may be just there.
+        while True:
+            shown = phone.waits(lambda x: 'Shown' in x and x['Shown']['own'] == own)['Shown']
+            upper, lower = colours(phone, own, shown['w'], shown['h'], shown['slot'])
+            if (shown['w'], shown['h']) == (w, h) and upper[0] > 24 and upper[2] < 8 and lower[2] > 24 and lower[0] < 8: break
+            assert time.monotonic() < end, f'{phone.name} sees {shown} {upper} {lower}'
+    began, n = time.monotonic(), 0
+    while time.monotonic() - began < 2: to.waits(lambda x: 'Shown' in x); n += 1
+    assert n > 20, f'{n} pictures in two seconds'
+
+
 def see(program):
     """The camera is off until its owner turns it on, also in a video call."""
     with pair(program) as (ada, bo):
@@ -126,16 +141,7 @@ def see(program):
         ada.say(Camera=True)
         ada.waits({'OwnCamera': True})
         bo.waits({'Camera': True})
-        for phone, own, w, h in (ada, True, 44, 60), (bo, False, 240, 320):
-            for _ in range(8):   # The white bar may be just there.
-                shown = phone.waits(lambda x: 'Shown' in x and x['Shown']['own'] == own)['Shown']
-                assert (shown['w'], shown['h']) == (w, h), shown
-                upper, lower = colours(phone, own, w, h, shown['slot'])
-                if upper[0] > 24 and upper[2] < 8 and lower[2] > 24 and lower[0] < 8: break
-            else: raise AssertionError(f'{phone.name} sees {upper} {lower}')
-        began, n = time.monotonic(), 0
-        while time.monotonic() - began < 2: bo.waits(lambda x: 'Shown' in x); n += 1
-        assert n > 20, f'{n} pictures in two seconds'
+        pictures(ada, bo)
         ada.say(Camera=False)
         bo.waits({'Camera': False})
         ada.say('HangUp')
@@ -170,7 +176,70 @@ def both(program):
         for p in ada, bo: p.waits({'Over': 'HungUp'}); p.end()
 
 
-PARTS = [talk, see, refuse, both]
+def telegram(program):
+    """The same with Telegram's engine, where the service has agreed on everything before"""
+    with pair(program, signal=False) as (ada, bo):
+        agreed = {'key': os.urandom(256).hex(), 'version': '11.0.0', 'more': '', 'direct': True, 'relays': [], 'connect': 30, 'quiet': 20}
+        bo.say(Mute=True)
+        for p in ada, bo: p.say(Begin={'agreed': {**agreed, 'outgoing': p is ada}, 'little': False})
+        for p in ada, bo: p.waits('Talks')
+        ada.waits({'Mute': True})
+        time.sleep(2.5)
+        assert bo.heard(440) > .5 and ada.heard(1000) < .2, (bo.heard(440), ada.heard(1000))
+        bo.say(Mute=False)
+        ada.waits({'Mute': False})
+        time.sleep(1.5)
+        assert ada.heard(1000) > .5, ada.heard(1000)
+        assert not ada.screens and not bo.screens
+        for from_, to in (ada, bo), (bo, ada):
+            from_.say(Camera=True)
+            to.waits({'Camera': True})
+            pictures(from_, to)
+        ada.say(Camera=False)
+        bo.waits({'Camera': False})
+        for p in ada, bo: p.end()
+
+
+class Relay:
+    """One of Telegram's. Each phone says hello with the call's 12 bytes and 4 of its own, and names the other one's 4 with all that it sends."""
+    def __init__(self):
+        self.at, self.passed = {}, 0
+        self.s = socket.socket(socket.AF_INET, socket.SOCK_DGRAM)
+        # This computer's own address in the network, since nobody looks for a way over 127.0.0.1
+        with socket.socket(socket.AF_INET, socket.SOCK_DGRAM) as way:
+            way.connect(('192.0.2.1', 9))
+            self.s.bind((way.getsockname()[0], 0))
+        threading.Thread(target=self.listen, daemon=True).start()
+
+    def listen(self):
+        with contextlib.suppress(OSError):
+            while True:
+                data, where = self.s.recvfrom(4096)
+                if data[16:28] == b'\xff' * 12:
+                    self.at[data[12:16]] = where
+                    self.s.sendto(data[:16] + b'\xff' * 12 + bytes(16), where)
+                elif data[12:16] in self.at:
+                    self.passed += 1
+                    self.s.sendto(data, self.at[data[12:16]])
+
+
+def relayed(program):
+    """Two phones that aren't meant to find each other, with one of Telegram's relays between them"""
+    relay = Relay()
+    host, port = relay.s.getsockname()
+    with pair(program, signal=False) as (ada, bo):
+        way = {'id': 1, 'host': host, 'port': port, 'user': 'reflector', 'password': os.urandom(16).hex(), 'turn': True, 'tcp': False}
+        agreed = {'key': os.urandom(256).hex(), 'version': '11.0.0', 'more': '', 'direct': False, 'relays': [way], 'connect': 30, 'quiet': 20}
+        for p in ada, bo: p.say(Begin={'agreed': {**agreed, 'outgoing': p is ada}, 'little': True})
+        for p in ada, bo: p.waits('Talks')
+        time.sleep(2.5)
+        assert bo.heard(440) > .5 and ada.heard(1000) > .5, (bo.heard(440), ada.heard(1000))
+        assert relay.passed > 50, relay.passed
+        for p in ada, bo: p.end()
+    relay.s.close()
+
+
+PARTS = [talk, see, refuse, both, telegram, relayed]
 if __name__ == '__main__':
     for part in PARTS:
         if sys.argv[2:] and part.__name__ not in sys.argv[2:]: continue

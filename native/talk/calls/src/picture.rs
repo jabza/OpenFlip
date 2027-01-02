@@ -73,10 +73,12 @@ fn take(view: &[u16], w: usize, h: usize, yuv: &mut [u8]) {
     }
 }
 
+pub fn frame(yuv: &[u8], w: usize, h: usize) -> VideoFrame { VideoFrame::copy_from_slice(w as u32, h as u32, VideoPixelFormat::I420, yuv) }
+
 /// The phone's camera for as long as this lives
 pub struct Eye { stop: Arc<AtomicBool>, thread: Option<std::thread::JoinHandle<()>> }
 impl Eye {
-    pub fn open(voice: Voice, own: Arc<Show>, mut to: impl FnMut(VideoFrame) + Send + 'static) -> Eye {
+    pub fn open(voice: Voice, own: Arc<Show>, mut to: impl FnMut(&[u8], usize, usize) + Send + 'static) -> Eye {
         let stop = Arc::new(AtomicBool::new(false));
         let told = stop.clone();
         let thread = std::thread::Builder::new().name("camera".into()).spawn(move || {
@@ -86,9 +88,8 @@ impl Eye {
             while let Some(c) = &mut camera && !told.load(Ordering::Relaxed) {
                 let Some(view) = c.view() else { voice.say(&Word::OwnCamera(false)); return };
                 take(view, VIEW.0, VIEW.1, &mut yuv);
-                let frame = || VideoFrame::copy_from_slice(VIEW.0 as u32, VIEW.1 as u32, VideoPixelFormat::I420, &yuv);
-                to(frame());
-                own.draw(frame());
+                to(&yuv, VIEW.0, VIEW.1);
+                own.draw(frame(&yuv, VIEW.0, VIEW.1));
             }
         }).ok();
         Eye { stop, thread }

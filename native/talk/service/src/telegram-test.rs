@@ -508,3 +508,81 @@ fn links_behind_words_are_written_out() {
     assert_eq!(with("Look", vec![link(2, 400, "https://a.example")]), "Look (https://a.example)");
     assert_eq!(with("Look", vec![link(-9, -4, "https://a.example")]), " (https://a.example)Look");
 }
+
+#[test]
+fn calls() {
+    use crate::carry::{Agreed, Bytes, Over, Relay};
+    fn called(p: &mut Play) -> Vec<Called> { p.said().into_iter().filter_map(|s| match s { Said::Call(c) => Some(c), _ => None }).collect() }
+    let update = |id: i64, mine: bool, state: Value| json!({"@type": "updateCall", "call": {"@type": "call", "id": id, "unique_id": (id + 900).to_string(), "user_id": 7, "is_outgoing": mine, "is_video": true, "state": state}});
+    let pending = |received: bool| json!({"@type": "callStatePending", "is_created": true, "is_received": received});
+    let over = |why: &str| json!({"@type": "callStateDiscarded", "reason": {"@type": why}, "need_rating": false, "need_debug_information": false, "need_log": false});
+    let mut p = Play::joined();
+    p.said();
+
+    // The owner calls. The library says its number for that in the news, before it answers.
+    p.t.asked(Ask::Call(Calling::Ring { who: "t:7".into(), id: 1 << 40, video: true }));
+    p.hear(update(3, true, pending(false)));
+    assert!(called(&mut p).is_empty());
+    p.hear(update(3, true, pending(true)));
+    assert!(matches!(called(&mut p)[..], [Called::RingsThere(id)] if id == 1 << 40));
+    p.answer("createCall", json!({"@type": "callId", "id": 3}));
+    p.hear(update(3, true, json!({"@type": "callStateExchangingKeys"})));
+    assert!(matches!(called(&mut p)[..], [Called::Joins(_)]));
+    let key = vec![5u8; 256];
+    let server = |id: i64, v6: &str, sort: Value| json!({"@type": "callServer", "id": id.to_string(), "ip_address": "192.0.2.1", "ipv6_address": v6, "port": 598, "type": sort});
+    let own = |tag: &[u8], tcp: bool| json!({"@type": "callServerTypeTelegramReflector", "peer_tag": BASE64_STANDARD.encode(tag), "is_tcp": tcp});
+    p.hear(update(3, true, json!({"@type": "callStateReady", "protocol": {"@type": "callProtocol", "udp_p2p": true, "udp_reflector": true, "min_layer": 65, "max_layer": 92, "library_versions": ["99.0.0", "10.0.0", "11.0.0"]},
+        "servers": [server(20, "2001:db8::1", own(&[1, 171], false)), server(-4, "", own(&[2], true)),
+                    server(9, "", json!({"@type": "callServerTypeWebrtc", "username": "u", "password": "p", "supports_turn": true, "supports_stun": true}))],
+        "config": "{}", "encryption_key": BASE64_STANDARD.encode(&key), "emojis": ["a", "b", "c", "d"], "allow_p2p": true, "is_group_call_supported": false, "custom_parameters": "{\"x\":1}"})));
+    let way = |id, host: &str, user: &str, password: &str, turn, tcp| Relay { id, host: host.into(), port: 598, user: user.into(), password: password.into(), turn, tcp };
+    let Called::Begin(id, a) = called(&mut p).remove(0) else { panic!() };
+    assert_eq!(id, 1 << 40);
+    assert_eq!(*a, Agreed { outgoing: true, key: Bytes(key), version: "10.0.0".into(), more: "{\"x\":1}".into(), direct: true, connect: 30., quiet: 10., relays: vec![
+        way(2, "192.0.2.1", "reflector", "01ab", true, false), way(2, "2001:db8::1", "reflector", "01ab", true, false), way(1, "192.0.2.1", "reflector", "02", true, true),
+        way(0, "192.0.2.1", "", "", false, false), way(0, "192.0.2.1", "u", "p", true, false)] });
+    p.hear(json!({"@type": "updateNewCallSignalingData", "call_id": 3, "data": BASE64_STANDARD.encode(b"hi")}));
+    assert!(matches!(&called(&mut p)[..], [Called::Signal(_, d)] if d.0 == b"hi"));
+    p.lines();
+    p.t.asked(Ask::Call(Calling::Signal(1 << 40, Bytes(b"ho".to_vec()))));
+    p.t.asked(Ask::Call(Calling::HangUp { id: 1 << 40, seconds: 12, lost: false, busy: false }));
+    let asked = p.lines();
+    assert_eq!((kind(&asked[0]), int(&asked[0]["call_id"]), words(&asked[0]["data"])), ("sendCallSignalingData", 3, "aG8="));
+    assert_eq!((kind(&asked[1]), int(&asked[1]["call_id"]), int(&asked[1]["duration"])), ("discardCall", 3, 12));
+    p.hear(update(3, true, json!({"@type": "callStateHangingUp"})));
+    p.hear(update(3, true, over("callDiscardReasonHungUp")));
+    assert!(matches!(called(&mut p)[..], [Called::Over(_, Over::HungUp)]) && p.t.talks.is_empty());
+
+    // The owner thinks better of it before the library has a number for the call, and another one isn't wanted there.
+    p.t.asked(Ask::Call(Calling::Ring { who: "t:7".into(), id: 50, video: false }));
+    p.t.asked(Ask::Call(Calling::HangUp { id: 50, seconds: 0, lost: false, busy: false }));
+    assert_eq!(p.lines().iter().map(kind).collect::<Vec<_>>(), ["createCall"]);
+    p.hear(update(4, true, pending(false)));
+    assert_eq!((kind(&p.lines()[0]), called(&mut p).len()), ("discardCall", 0));
+    p.hear(update(4, true, over("callDiscardReasonMissed")));
+    for (code, message, why) in [(403, "USER_PRIVACY_RESTRICTED", Over::NotAllowed), (4005000, "Call timeout expired", Over::Unanswered), (500, "INTERNAL", Over::Failed)] {
+        p.t.asked(Ask::Call(Calling::Ring { who: "t:7".into(), id: 51, video: false }));
+        p.hear(update(5, true, json!({"@type": "callStateError", "error": {"@type": "error", "code": code, "message": message}})));
+        assert!(matches!(called(&mut p).last(), Some(Called::Over(51, w)) if *w == why), "{message}");
+    }
+
+    // Somebody calls, twice. The first is declined, and the second comes while the phone is busy.
+    for (n, busy) in [(6, false), (7, true)] {
+        p.hear(update(n, false, pending(false)));
+        p.hear(update(n, false, pending(true)));
+        assert!(matches!(&called(&mut p)[..], [Called::Rings { who, id, video: true }] if who == "t:7" && *id == n as u64));
+        p.lines();
+        p.t.asked(Ask::Call(Calling::HangUp { id: n as u64, seconds: 0, lost: false, busy }));
+        assert_eq!(kind(&p.lines()[0]), "discardCall");
+        p.hear(update(n, false, over("callDiscardReasonDeclined")));
+        p.said();
+        let told = message(7, 2000 + n, 7, json!({"@type": "messageCall", "unique_id": (n + 900).to_string(), "is_video": true, "discard_reason": {"@type": "callDiscardReasonDeclined"}, "duration": 0}));
+        p.hear(json!({"@type": "updateNewMessage", "message": told}));
+        assert!(p.said().iter().any(|s| matches!(s, Said::Message { old, new, .. } if *old != busy && new.kind == Kind::Call && new.seconds == 0)));
+    }
+    p.hear(update(8, false, pending(false)));
+    p.lines();
+    p.t.asked(Ask::Call(Calling::PickUp(8)));
+    let asked = p.lines();
+    assert_eq!((kind(&asked[0]), int(&asked[0]["call_id"]), &asked[0]["protocol"]["library_versions"][0]), ("acceptCall", 8, &json!("11.0.0")));
+}
