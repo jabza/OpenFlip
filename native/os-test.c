@@ -5,6 +5,7 @@
 #include "words.h"
 #include "device/fake.h"
 #include "find/fake.h"
+#include "guide.h"
 #include "hardware.h"
 #include "home.h"
 #include "hue/hue.h"
@@ -83,6 +84,12 @@ unsigned frame(const struct phone *s, const char *name, int64_t now)
     os_draw(s, now);
     setting_set(SET_large_text, large);
     unsigned drawn = hash(s, name);
+    // The left softkey says Back where it has nothing else to do, if there is something to go back to.
+    const char *left = ui_left();
+    if (left && !*left && !s->call && !s->popup && s->app[0] != &guide_app && s->app[0] != &web_app) {
+        fprintf(stderr, "%s has a free left softkey\n", name);
+        CHECK(false);
+    }
     if (language) {
         fflush(texts);
         ui_watch = NULL;

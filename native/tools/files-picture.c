@@ -27,6 +27,9 @@ static const struct media_view *seen(void)
     return v->state == MEDIA_SHOWN && !strcmp(v->part.path, part.path) ? v : NULL;
 }
 
+// A moment only. It mustn't turn the softkey into Back between two presses.
+static bool opening(int64_t now) { return media_view()->state == MEDIA_WAITING && now < asked + FILES_PATIENCE; }
+
 static bool barred(int64_t now)
 {
     return now < bars_until || media_view()->state != MEDIA_SHOWN || files_noting(now);
@@ -86,7 +89,8 @@ enum app_action files_picture_key(enum handset_key key, int64_t now)
         if (part.zoom > 1) zoom_to(part.zoom / 2);
         return APP_DRAW;
     case HS_LEFT_SOFT:                    // A softkey that can't be read only shows itself
-        if (hidden || !seen()) return APP_DRAW;
+        if (hidden || opening(now)) return APP_DRAW;
+        if (!seen()) return APP_BACK;
         part.turn = (part.turn + 1) & 3;
         part.zoom = 1;
         part.x = part.y = 0;
@@ -112,7 +116,7 @@ void files_picture_draw(int64_t now)
     else if (v->state != MEDIA_WAITING) files_problem(v->state, true);
     else if (now >= asked + FILES_PATIENCE) ui_empty(UI_ICON_GALLERY, "Opening", NULL);
     if (!bars) return;
-    ui_keys(seen() ? "Turn" : NULL, closer() ? "Zoom in" : part.zoom > 1 ? "Zoom out" : NULL,
+    ui_keys(seen() || opening(now) ? "Turn" : "Back", closer() ? "Zoom in" : part.zoom > 1 ? "Zoom out" : NULL,
             files_right(part.path));
     files_note(now);
 }

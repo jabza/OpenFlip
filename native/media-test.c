@@ -170,8 +170,12 @@ static int64_t pictures(struct phone *s, int64_t now)
     now = come(s, now);
     press(s, "o", now);
     now = come(s, now);
-    frame(s, "files-picture-damaged", now);
     CHECK(view()->state == MEDIA_UNREADABLE);
+    unsigned damaged = frame(s, "files-picture-damaged", now);
+    press(s, "<", now); // Nothing to turn, so it is Back
+    CHECK(frame(s, "files-pictures-back", now) != damaged);
+    press(s, "o", now);
+    now = come(s, now);
     fake_media_state = MEDIA_SHOWN;
     press(s, "r", now);
     now = come(s, now);

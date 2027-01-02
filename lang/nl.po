@@ -477,7 +477,7 @@ msgstr "Automatisch"
 msgid "Azores"
 msgstr "Azoren"
 
-#: bluetooth.c guide.c networks.c notices.c os.c settings-ui.c tools/alarms.c tools/calculator.c tools/calendar.c tools/contacts.c tools/dialler.c tools/files-list.c tools/files-page.c tools/files-play.c tools/files.c tools/hue.c tools/lookup.c tools/mail-accounts.c tools/mail-write.c tools/mail.c tools/messages.c tools/places.c tools/recents.c tools/spotify-setup.c tools/spotify.c tools/tickets.c tools/timer.c tools/trains.c vpn.c web/app.c
+#: bluetooth.c guide.c networks.c notices.c os.c settings-ui.c tools/alarms.c tools/calculator.c tools/calendar.c tools/contacts.c tools/dialler.c tools/files-list.c tools/files-page.c tools/files-picture.c tools/files-play.c tools/files.c tools/hue.c tools/lookup.c tools/mail-accounts.c tools/mail-write.c tools/mail.c tools/messages.c tools/places.c tools/recents.c tools/spotify-setup.c tools/spotify.c tools/tickets.c tools/timer.c tools/trains.c vpn.c web/app.c
 msgid "Back"
 msgstr "Terug"
 
@@ -2778,9 +2778,14 @@ msgstr "Druk op een toets, klap dicht en weer open. Let op de balk bovenaan."
 msgid "Previous page"
 msgstr "Vorige pagina"
 
-#: calls.c notices.c tools/messages.c tools/recents.c
+#: calls.c tools/messages.c
 msgid "Private number"
 msgstr "Anoniem nummer"
+
+#: notices.c tools/recents.c
+msgctxt "caller"
+msgid "Private"
+msgstr "Anoniem"
 
 #: settings-ui.c
 msgid "Profile"
