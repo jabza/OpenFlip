@@ -158,7 +158,11 @@ int phone_wait(struct pollfd *peer, int timeout, int64_t now);
 
 // Shared by both backends.
 bool phone_matches(const char *digits, const char *name, const char *number);
+// The letters of the name that the keys stand for, or the digits if it isn't the name.
+void phone_matched(const char *digits, const char *name, char out[PHONE_NAME]);
 bool phone_same_number(const char *a, const char *b);
+// With the spaces that people write, if it came without any. Knows Britain and North America.
+void phone_spaced(const char *number, bool british, char out[PHONE_NUMBER]);
 int phone_name_order(const char *a, const char *b); // For sorting. Ignores accents.
 int phone_letter(const char *text);      // The first one, small and without its accent
 int phone_letter_key(int letter);        // '2' for a to c

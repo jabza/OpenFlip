@@ -16,11 +16,11 @@ The outside display is 240 × 240 and has no softkeys. It shows the time, one li
 
 ## Keys mean the same everywhere
 
-- **Centre** acts on the selection. Its label is always in the middle.
+- **Centre** acts on the selection. Its label is always in the middle. In a list of things to do it says Choose, since the row already says what.
 - **Back**, the phone's own key, always goes back. In a list, so does Left. Right opens.
 - **Left softkey** is the second action of a screen, such as Change, Message or Today. It says Back only where nothing better fits. It never deletes, and it never turns into Back while it is being pressed.
 - **Volume up**, held for 0.7 seconds, switches the torch. It works on every screen, during a call, and with the phone locked or closed. A short press still shows or changes the volume. The status bar shows a light while the torch is on.
-- **Right softkey** has at most one extra action, such as New or Delete. New is always here.
+- **Right softkey** has at most one extra action, such as New or Delete. New is always here. Where text is typed it takes the last letter away, and shows the sign for that (`UI_ERASE`). The word Delete always means a whole thing, such as a note.
 - **A fourth key** is for the few tools that need one, such as a map (`ui_keys4`). The first three sit above their keys. The fourth shows its own key first, as in "5 Here".
 - **End** goes Home from anywhere. It never deletes or sends.
 - **A letter** appears when its key goes down. Press the key again within half a second for its next letter. Any other key goes on at once, and so does Right.
@@ -30,7 +30,16 @@ The outside display is 240 × 240 and has no softkeys. It shows the time, one li
 
 ## Home and Tools
 
-Home is the time. One line below it says what is waiting, and the line is absent when nothing is. Up, Left and Right open what the owner picks in Settings, Keys. The right softkey always opens Notices, which isn't in Tools. Tools is one flat list of names, in a fixed order.
+Home is the time. One line below it says what is waiting, and the line is absent when nothing is. Up, Left and Right open what the owner picks in Settings, Keys. The right softkey always opens Notices, which isn't in Tools.
+
+Tools is one flat list of names. It always starts at the top, and the order is fixed, so the fingers learn the way: people, time and notes, getting about, reading and listening, what the phone itself can do, and Settings last, one Up away. A digit goes to the next name that starts with one of its letters. Settings, Tools has a switch for each of them but Phone, Messages and Settings, so a phone shows only what its owner uses. One that is off still opens when something else needs it.
+
+## Lists
+
+- Rows are words. An icon stands before them only where it says something that the words don't, such as which way a call went.
+- A name or title comes first, and the time at its right. What is below it is smaller and dim.
+- The page of a person, a call or a light has that name as its title, then what there is to know, then what can be done.
+- An empty list says so in two or three words. It doesn't say what would be there.
 
 ## Calls
 
@@ -51,7 +60,7 @@ A call covers everything, also with the phone closed or locked. The page below i
 - Closing the lid ends the call, unless the sound goes to the speaker, a headset or Bluetooth. Opening it doesn't answer.
 - **Only a key that says so makes a call**: Call, or the centre key on a number, a match or a Call row. Right never does. If a call can't be made the screen says why.
 
-On Home a digit, * or # starts the Phone tool and Call opens Recents. In Phone, the keys of a name find that person too. Hold 0 for +.
+Phone shows the calls of the past until a number is typed. Call opens it from Home, so pressing Call twice calls the last one again, and a digit, * or # on Home starts a number. The keys of a name find that person too. Hold 0 for +. Numbers show the spaces that people write, in Britain and North America so far.
 
 SOS on the lock screen opens a dialler for emergency numbers only. It never unlocks the phone. A locked SIM asks for its PIN on Home, after the phone's own lock, or when the owner tries to call. One press of OK is one attempt.
 

@@ -192,7 +192,7 @@ static void home(void)
     press(&s, "bbb", 5700);
     CHECK(s.page == HOME);
     press(&s, "c", 5900);
-    CHECK(s.app[0] == &recents_app);
+    CHECK(s.app[0] == &phone_app);
     press(&s, "e", 6000);
     puts("OPENFLIP_HANDSET_UI_OK");
 }
@@ -217,8 +217,9 @@ static void launcher(void)
     press(&s, "b", 0);
 
     // A tool keeps running behind the lid and a call, and returns unchanged.
+    s.page = TOOLS;
     s.selection = tool_find("stopwatch");
-    press(&s, "oo", 0);
+    press(&s, "o", 0);
     CHECK(s.page == APP && s.app[0] == &stopwatch_app);
     CHECK(os_key(&s, HS_OK, 1000) && os_next(&s, 1000) == 1100);
     CHECK(os_key(&s, HS_CLOSED, 1200) && s.closed && !os_key(&s, HS_OK, 1300));
@@ -241,6 +242,39 @@ static void launcher(void)
     CHECK(s.page == TOOLS && !s.app[0]);
     press(&s, "b", 7300);
     CHECK(s.page == HOME);
+}
+
+// The owner picks which tools are in the list.
+static void own_tools(void)
+{
+    struct phone s = { .page = HOME };
+    int all = tool_count(), listed[TOOLS_MAX], gone = tool_find("whatsapp");
+    CHECK(tools_listed(listed) == all);
+    press(&s, "udddoo", 0);
+    frame(&s, "settings-tools", 0);
+    CHECK(!tool_listed(gone) && tools_listed(listed) == all - 1);
+    press(&s, "eo", 1000);
+    frame(&s, "tools-fewer", 1000);
+    press(&s, "ddo", 1000);
+    CHECK(s.app[0] == &contacts_app);
+    // It still opens when something asks for it. From Home, Tools starts at the top.
+    CHECK(os_open(&s, gone, 2000) && s.selection == gone);
+    press(&s, "eo", 2000);
+    CHECK(s.page == TOOLS && !s.selection);
+    // A digit goes to the next name with one of its letters.
+    press(&s, "eo", 3000);
+    press(&s, "6", 3000);
+    CHECK(s.selection == tool_find("messages"));
+    press(&s, "6", 3000);
+    CHECK(s.selection == tool_find("notes"));
+    CHECK(!os_key(&s, HS_DIGIT_0, 3000));
+    char saved[TOOLS_MAX][16];
+    CHECK(store_load("tools", saved, sizeof saved) == (int)sizeof saved && !strcmp(saved[0], "whatsapp"));
+    for (int i = 0; i < all; ++i) tool_list(i, false);
+    CHECK(tools_listed(listed) == 3 && listed[2] == tool_find("settings"));
+    for (int i = 0; i < all; ++i) tool_list(i, true);
+    CHECK(tools_listed(listed) == all);
+    press(&s, "e", 4000);
 }
 
 // Web tools start with a screen of their own, and only claim the host while
@@ -315,8 +349,9 @@ static void lock(void)
     os_wake(&s);
     CHECK(!s.locked && s.page == HOME);
     CHECK(!lock_set("123") && !lock_enabled() && lock_set("2468") && lock_enabled());
+    s.page = TOOLS;
     s.selection = tool_find("stopwatch");
-    press(&s, "oo", 0);
+    press(&s, "o", 0);
     CHECK(os_key(&s, HS_CLOSED, 100) && !s.locked && os_key(&s, HS_OPENED, 200) && s.locked);
     frame(&s, "lock", 200);
     press(&s, "13", 300);
@@ -402,7 +437,7 @@ static void preferences(void)
     frame(&s, "home-radio", 25000);
     CHECK(!ui_status.flight);
     // Set a PIN, mistype the repeat once, then remove it again.
-    press(&s, "uddddoo1234o1235o", 20000);
+    press(&s, "udddddoo1234o1235o", 20000);
     CHECK(!lock_enabled());
     press(&s, "1234o1234o", 30000);
     CHECK(lock_enabled());
@@ -958,6 +993,7 @@ void os_test(bool frames)
     splash();
     home();
     launcher();
+    own_tools();
     web();
     power();
     lock();

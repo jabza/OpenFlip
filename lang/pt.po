@@ -116,10 +116,6 @@ msgstr "1 hora"
 msgid "1 minute"
 msgstr "1 min"
 
-#: tools/hue.c
-msgid "1 to 9 dim, 0 is full"
-msgstr "1 a 9 reduz, 0 é o máximo"
-
 #: tools/calendar.c
 msgid "10 min"
 msgstr "10 min"
@@ -168,7 +164,7 @@ msgstr "5 min"
 msgid "6 seconds"
 msgstr "6 s"
 
-#: tools/dialler.c tools/messages.c
+#: tools/messages.c
 msgid "A number or a name"
 msgstr "Um número ou um nome"
 
@@ -377,10 +373,6 @@ msgstr "Bateria fraca"
 #: tones.c
 msgid "Beacon"
 msgstr "Farol"
-
-#: tools/notes.c
-msgid "Begin a line with - and a space to make a list that you can tick off."
-msgstr "Comece uma linha com - e um espaço para fazer uma lista de tarefas."
 
 #: zones.h
 msgid "Beirut"
@@ -630,7 +622,7 @@ msgstr ""
 msgid "Chip"
 msgstr "Chip"
 
-#: guide.c settings-ui.c tools/calendar.c tools/contacts.c tools/hue.c tools/messages.c web/app.c
+#: guide.c settings-ui.c tools/calendar.c tools/contacts.c tools/hue.c tools/messages.c tools/recents.c web/app.c
 msgid "Choose"
 msgstr "Escolher"
 
@@ -642,17 +634,13 @@ msgstr "Cidade"
 msgid "Classic"
 msgstr "Clássico"
 
-#: notices.c tools/calculator.c tools/recents.c web/app.c
+#: notices.c tools/calculator.c web/app.c
 msgid "Clear"
 msgstr "Limpar"
 
 #: notices.c
 msgid "Clear all"
 msgstr "Limpar tudo"
-
-#: tools/recents.c
-msgid "Clear all calls?"
-msgstr "Limpar todas as chamadas?"
 
 #: web/app.c
 msgid "Clear browsing data"
@@ -706,7 +694,7 @@ msgstr "A ligar"
 msgid "Contact"
 msgstr "Contacto"
 
-#: tools/contacts.c tools/dialler.c tools/messages.c
+#: tools/contacts.c tools/messages.c tools/recents.c
 msgid "Contacts"
 msgstr "Contactos"
 
@@ -758,7 +746,7 @@ msgstr "Rejeitar"
 msgid "Declined"
 msgstr "Rejeitada"
 
-#: lock.c networks.c settings-ui.c sim.c tools/alarms.c tools/calendar.c tools/contacts.c tools/dialler.c tools/hue.c tools/messages.c tools/notes.c tools/recents.c tools/timer.c web/app.c
+#: tools/alarms.c tools/calendar.c tools/contacts.c tools/messages.c tools/notes.c tools/recents.c web/app.c
 msgid "Delete"
 msgstr "Apagar"
 
@@ -769,6 +757,14 @@ msgstr "Apagar %s?"
 #: tools/messages.c
 msgid "Delete all"
 msgstr "Apagar todas"
+
+#: tools/recents.c
+msgid "Delete all calls"
+msgstr "Apagar as chamadas"
+
+#: tools/recents.c
+msgid "Delete all calls?"
+msgstr "Apagar todas as chamadas?"
 
 #: tools/messages.c
 msgid "Delete all messages?"
@@ -882,7 +878,7 @@ msgstr "Editar nota"
 msgid "Emergency call"
 msgstr "Emergência"
 
-#: tools/dialler.c
+#: tools/recents.c
 msgid "Emergency calls work."
 msgstr "As chamadas de emergência funcionam."
 
@@ -1343,10 +1339,6 @@ msgstr "A desligar"
 msgid "Left"
 msgstr "Esquerda"
 
-#: tools/hue.c
-msgid "Left and Right set it"
-msgstr "Ajuste com esq. e direita"
-
 #: web/tools.json
 msgid "Library"
 msgstr "Biblioteca"
@@ -1467,10 +1459,6 @@ msgstr "Perdida"
 msgid "Missed call"
 msgstr "Chamada perdida"
 
-#: notices.c
-msgid "Missed calls, messages and reminders show up here."
-msgstr "Chamadas perdidas, mensagens e lembretes aparecem aqui."
-
 #: settings-ui.c
 msgid "Mobile data"
 msgstr "Dados móveis"
@@ -1584,6 +1572,10 @@ msgstr "Novo contacto"
 msgid "New event"
 msgstr "Novo evento"
 
+#: tools/notes.c
+msgid "New list"
+msgstr "Nova lista"
+
 #: notices.c tools/messages.c
 msgid "New message"
 msgstr "Nova mensagem"
@@ -1617,7 +1609,7 @@ msgctxt "device"
 msgid "New"
 msgstr "Novo"
 
-#: guide.c networks.c settings-ui.c tools/calendar.c tools/contacts.c web/app.c
+#: guide.c networks.c settings-ui.c tools/calendar.c tools/contacts.c tools/notes.c web/app.c
 msgid "Next"
 msgstr "Seguinte"
 
@@ -2088,10 +2080,6 @@ msgstr "Pronto"
 msgctxt "SIM"
 msgid "Ready"
 msgstr "Pronto"
-
-#: tools/dialler.c tools/recents.c
-msgid "Recents"
-msgstr "Chamadas"
 
 #: tools/hue.c
 msgid "Red"
@@ -2678,10 +2666,6 @@ msgstr "Tema"
 msgid "There is no SIM card."
 msgstr "Não há cartão SIM."
 
-#: tools/alarms.c
-msgid "They also ring when the phone is closed or silent."
-msgstr "Tocam mesmo com o telemóvel fechado ou em silêncio."
-
 #: guide.c
 msgid "They need the mobile network. Flight mode turns it off again."
 msgstr "Precisam da rede móvel. O modo de voo volta a desligá-la."
@@ -2774,7 +2758,7 @@ msgstr "Grande demais"
 msgid "Too many tries. Wait a little."
 msgstr "Demasiadas tentativas. Espere um pouco."
 
-#: os.c
+#: os.c settings-ui.c
 msgid "Tools"
 msgstr "Menu"
 
@@ -3038,17 +3022,13 @@ msgstr "Com o indicativo do país, por exemplo 44 7700 900123."
 msgid "Word prediction"
 msgstr "Texto previsto"
 
-#: tools/contacts.c tools/messages.c tools/recents.c
+#: tools/messages.c
 msgid "Write"
 msgstr "Escrever"
 
 #: tools/messages.c
 msgid "Write something first."
 msgstr "Escreva primeiro alguma coisa."
-
-#: tools/messages.c
-msgid "Write the first one with New."
-msgstr "Escreva a primeira com Novo."
 
 #: tools/messages.c
 msgid "Write to this number"

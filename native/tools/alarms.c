@@ -562,7 +562,7 @@ static void list_draw(int64_t now)
     bool set = clock_now(now);
     list.count = saved.count;
     if (!saved.count) {
-        ui_empty(UI_ICON_ALARM, "No alarms", set ? T("They also ring when the phone is closed or silent.") :
+        ui_empty(UI_ICON_ALARM, "No alarms", set ? NULL :
                  T("The clock isn't set. Do that first in Settings, Time."));
         ui_keys("Back", NULL, "New");
         return;
@@ -619,7 +619,7 @@ static void draw(int64_t now)
         ui_title(T("Label"));
         ui_editor_draw(&editor, UI_TOP + 12, 44);
         ui_editor_hint(&editor, UI_TOP + 64);
-        ui_keys("Cancel", "Save", "Delete");
+        ui_keys("Cancel", "Save", UI_ERASE);
         break;
     case CONFIRM:
         time_text(detail, sizeof detail, chosen()->hour, chosen()->minute);

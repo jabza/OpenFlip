@@ -46,6 +46,25 @@ int main(void)
     assert(phone_name_order("\u00c9lise", "Eve") < 0 && phone_name_order("Zed", "\u00c9lise") > 0);
     assert(phone_name_order("Al", "Alex") < 0 && phone_name_order("Zoe", "\u0410\u043d\u043d\u0430") < 0);
     assert(phone_name_order("\u0410\u043d\u043d\u0430", "\u0411\u043e") < 0);
+    char part[PHONE_NAME];
+    assert((phone_matched("68", "Mum", part), !strcmp(part, "Mu")) && (phone_matched("66", "Alex Morgan", part), !strcmp(part, "Mo")));
+    assert((phone_matched("627", "O'Brien", part), !strcmp(part, "O'Br")) && (phone_matched("35", "\u00c9lise", part), !strcmp(part, "\u00c9l")));
+    assert((phone_matched("077", "Alex", part), !strcmp(part, "077")) && (phone_matched("", "Alex", part), !*part));
+
+    static const struct { const char *in; bool british; const char *out; } spaced[] = {
+        { "07700900142", true, "07700 900142" }, { "+447700900142", false, "+44 7700 900142" }, { "00447700900142", true, "+44 7700 900142" },
+        { "02079460112", true, "020 7946 0112" }, { "01214960000", true, "0121 496 0000" }, { "01632960123", true, "01632 960123" },
+        { "+441134960000", true, "+44 113 496 0000" }, { "08001111000", true, "0800 111 1000" }, { "+15551234567", false, "+1 555 123 4567" },
+        { "01711234567", false, "01711234567" }, { "+491711234567", true, "+491711234567" }, { "0800 1111", true, "0800 1111" },
+        { "020-79460112", true, "020 7946 0112" }, { "PayPal", true, "PayPal" }, { "112", true, "112" }, { "*100#", true, "*100#" }, { "", true, "" },
+        { "1234567890123456789012345678901", true, "1234567890123456789012345678901" },
+    };
+    for (size_t i = 0; i < sizeof spaced / sizeof *spaced; ++i) {
+        char out[PHONE_NUMBER];
+        phone_spaced(spaced[i].in, spaced[i].british, out);
+        assert(!strcmp(out, spaced[i].out) && (!*out || phone_same_number(out, spaced[i].in)));
+    }
+
     char clean[PHONE_NUMBER];
     assert(phone_dialable("+44 (0)7700-900.123", clean) && !strcmp(clean, "+4407700900123"));
     assert(phone_dialable("*31#0800", clean) && phone_dialable("5", clean) && !strcmp(clean, "5"));

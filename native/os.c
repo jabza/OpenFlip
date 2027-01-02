@@ -171,7 +171,7 @@ bool os_open(struct phone *s, int index, int64_t now)
 {
     const struct tool *t = tool_at(index);
     if (!t) return false;
-    // Home remembers the place in Tools, also for a tool opened by its key.
+    // Back from a tool that was opened in Tools returns to its row.
     s->selection = index;
     if (t->kind == TOOL_APP) open_app(s, t->app, now);
     else if (t->kind == TOOL_WEB || t->kind == TOOL_BROWSER) {
@@ -254,17 +254,27 @@ static bool volume(enum handset_key key, int64_t now)
     return true;
 }
 
+static int listed[TOOLS_MAX]; // What is in Tools, by its place for tool_at()
+
+static void look_at_tools(const struct phone *s)
+{
+    tools.count = tools_listed(listed);
+    tools.selected = 0;
+    for (int i = 0; i < tools.count; ++i) if (listed[i] <= s->selection) tools.selected = i;
+}
+
+static const char *tool_name(int i) { return T(tool_at(listed[i])->name); }
+
 static bool tools_key(struct phone *s, enum handset_key key, int64_t now)
 {
-    if (key == HS_OK || key == HS_RIGHT) return os_open(s, s->selection, now);
+    look_at_tools(s);
+    if (key == HS_OK || key == HS_RIGHT) return os_open(s, listed[tools.selected], now);
     if (key == HS_LEFT_SOFT || key == HS_BACK || key == HS_LEFT) {
         s->page = HOME;
         return true;
     }
-    tools.count = tool_count();
-    tools.selected = s->selection;
-    if (!ui_list_key(&tools, key)) return false;
-    s->selection = tools.selected;
+    if (!ui_list_key(&tools, key) && !ui_list_jump(&tools, key, tool_name)) return false;
+    s->selection = listed[tools.selected];
     return true;
 }
 
@@ -272,10 +282,13 @@ static bool home_key(struct phone *s, enum handset_key key, int64_t now)
 {
     if (key >= HS_DIGIT_0 && key <= HS_HASH)
         return os_open(s, tool_find("phone"), now) && app_key(s, key, now);
-    if (key == HS_CALL) return os_open(s, tool_find("recents"), now);
+    if (key == HS_CALL) return os_open(s, tool_find("phone"), now);
     enum home_key shortcut;
     switch (key) {
-    case HS_OK: case HS_LEFT_SOFT: case HS_DOWN: s->page = TOOLS; return true;
+    case HS_OK: case HS_LEFT_SOFT: case HS_DOWN:
+        s->page = TOOLS;
+        s->selection = 0; // Always from the top, so that the fingers learn the way
+        return true;
     case HS_UP: shortcut = HOME_UP; break;
     case HS_LEFT: shortcut = HOME_LEFT; break;
     case HS_RIGHT: shortcut = HOME_RIGHT; break;
@@ -406,7 +419,7 @@ static void fill_status(const struct phone *s)
 static void tool_row(int i, struct ui_row *out, void *ctx)
 {
     (void)ctx;
-    out->text = T(tool_at(i)->name);
+    out->text = tool_name(i);
 }
 
 static void draw_home(const struct phone *s, int64_t now)
@@ -460,8 +473,7 @@ static void draw_page(const struct phone *s, int64_t now)
     const struct tool *t = tool_at(s->selection);
     switch (s->page) {
     case TOOLS:
-        tools.count = tool_count();
-        tools.selected = s->selection;
+        look_at_tools(s);
         ui_list_draw(&tools, 1, tool_row, NULL);
         ui_keys("Back", "Open", NULL);
         break;
