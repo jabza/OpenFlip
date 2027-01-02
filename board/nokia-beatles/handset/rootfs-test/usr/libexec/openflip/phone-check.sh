@@ -8,6 +8,10 @@
 #                               five minutes, without a SIM card, its transmitter off.
 #                               Only with the owner's yes to exactly this, and in an
 #                               image made with --modem. Nothing else starts it
+#   sh phone-check.sh air       the modem on air without a SIM card: masts, satellites, flight
+#                               mode, and the sleep beside it, about eight minutes. Only with
+#                               the owner's yes to transmitting, `touch
+#                               /run/openflip-may-transmit`. It calls and sends nothing
 #
 # One line for each part: PASS, FAIL, or SKIP if there's nothing to try it with.
 # Join a Wi-Fi network first. Lid open, browser closed. Names of networks and
@@ -220,10 +224,13 @@ silent() {
     return $result
 }
 why() { { cat /sys/kernel/debug/devices_deferred 2> /dev/null; dmesg | grep -iE 'q6|apr|adsp|msm8916|wcd|sound|mss|remoteproc|qrtr|rmtfs' | tail -25; journalctl -b -u openflip-modem -u openflip-rmtfs --no-pager -o cat | tail -12; } | cut -c1-160 | while read -r line; do say "     $line"; done; }
-modem_part() {
+locked() {
     sh /usr/libexec/openflip/test-locked.sh > /dev/null 2>&1 && systemctl cat openflip-rmtfs | grep -q '^ExecStart=.*rmtfs .*-r ' ||
-        { fail modem "the phone's storage isn't locked, so it stays off"; return; }
-    grep -qw openflip.modem=0 /proc/cmdline && { skip modem "this image can't start it"; return; }
+        { fail modem "the phone's storage isn't locked, so it stays off"; return 1; }
+    ! grep -qw openflip.modem=0 /proc/cmdline || { skip modem "this image can't start it"; return 1; }
+}
+modem_part() {
+    locked || return
     systemctl cat ModemManager | grep -q '^ConditionPathExists=/run/openflip-may-transmit' && [ ! -e /run/openflip-may-transmit ] ||
         { fail modem "something could switch the transmitter on, so it stays off"; return; }
     partitions > /run/phone-check.partitions
@@ -247,6 +254,7 @@ channel() { cat /sys/bus/platform/drivers/bam-dmux/*/power/"$1" 2> /dev/null; }
 # The driver counts no packets, but its DMA channel interrupts once for each.
 sent() { awk '/ 61 Level +bam_dma/ { for (i = 2; $i ~ /^[0-9]+$/; i++) n += $i } END { print n + 0 }' /proc/interrupts; }
 data_part() {
+    : > /run/phone-check.data
     $Q --dpm-open-port=hw-data-ep-type=bam-dmux,hw-data-ep-iface-number=1,hw-data-rx-id=1,hw-data-tx-id=1 > /dev/null 2>&1
     until_ok 10 test -e /sys/class/net/wwan0; judge $? data-channel "wakes the phone: $(channel wakeup)"
     [ -e /sys/class/net/wwan0 ] || return
@@ -257,13 +265,57 @@ data_part() {
     systemd-run -q --collect --unit=phone-check-data ping -q -i 1 192.0.2.1
 }
 data_end() {
-    [ -e /sys/class/net/wwan0 ] || return
+    [ -e /run/phone-check.data ] && [ -e /sys/class/net/wwan0 ] || return
+    rm /run/phone-check.data
     systemctl stop phone-check-data; sleep 3
     before=$(sent); ping -c 3 -W 1 192.0.2.1 > /dev/null 2>&1
     [ "$(sent)" -ge $((before + 3)) ]; judge $? data-after-sleep "$(($(sent) - before)) packets to the modem, $(dmesg | grep -c 'bam-dmux.*\(imed out\|ailed\)') complaints, then $(sleep 2; channel runtime_status)"
     ip link set wwan0 down
 }
+# Without a card a phone finds the masts and listens. Nobody is called, nothing is sent,
+# and neither the names of networks nor the place are shown.
+air_part() {
+    [ -e /run/openflip-may-transmit ] || { skip air "nobody said yes to transmitting"; return; }
+    locked || return
+    systemctl start openflip-modem || { fail modem-start; why; return; }
+    silent no-card || return
+    partitions > /run/phone-check.partitions
+    from=$(up); $D set radio cellular on > /dev/null
+    until_ok 120 sh -c 'mmcli -m any -K'; judge $? modem-manager "knows the modem after $(since "$from"): $(mmcli -m any -K 2> /dev/null | sed -n 's/^modem.generic.state[a-z-]* *: //p' | tr '\n' ' ')"
+    until_ok 30 sh -c "$D status | grep -q '^cellular [^s]'"; say "     the switch without a SIM card: $(state cellular)"
+    from=$(up); $Q --dms-set-operating-mode=online > /dev/null 2>&1
+    until_ok 90 sh -c "$Q --nas-get-signal-info | grep -q dBm"
+    judge $? masts "$($Q --nas-get-signal-info 2> /dev/null | sed -n "s/^\([A-Z0-9]*\):$/\1/p; s/.*\(RSSI\|RSRP\): '\(.*\)'/\1 \2/p" | tr '\n' ' ') after $(since "$from")"
+    $Q --dms-set-operating-mode=low-power > /dev/null 2>&1
+    satellites_part
+    $D set radio flight on > /dev/null
+    until_ok 30 sh -c '! systemctl is-active -q ModemManager'; silent flight-mode || return
+    from=$(up); $D set radio flight off > /dev/null
+    until_ok 120 sh -c 'mmcli -m any -K'; judge $? after-flight-mode "the modem is back after $(since "$from")"
+}
+# Satellites are only heard. Near a window or outside.
+satellites_part() {
+    $D location > /dev/null 2>&1 & places=$!
+    from=$(up) most=0 best=0
+    while [ $(($(up) - from)) -lt 18000 ] && ! is location online; do
+        sleep 3
+        read -r number loudest << END
+$(mmcli -m any --location-get 2> /dev/null | grep -o 'G.GSV,[^*]*' | awk -F, '{ for (i = 8; i <= NF; i += 4) if ($i > 0) { n++; if ($i > m) m = $i } } END { print n + 0, m + 0 }')
+END
+        [ "$number" -gt "$most" ] && most=$number
+        [ "$loudest" -gt "$best" ] && best=$loudest
+    done
+    took=$(since "$from")
+    [ "$most" -gt 0 ]; judge $? satellites "up to $most heard, the best at $best dB, and the receiver is $(state location) after $took"
+    [ "$most" -gt 0 ] || mmcli -m any --location-status 2>&1 | cut -c1-120 | while read -r line; do say "     $line"; done
+    kill $places; wait $places 2> /dev/null
+}
+air_end() {
+    $D set radio cellular off > /dev/null
+    until_ok 30 sh -c '! systemctl is-active -q ModemManager'; judge $? mobile-network-off "ModemManager has ended"
+}
 modem_end() {
+    [ -e /run/phone-check.air ] && { rm /run/phone-check.air; air_end; }
     data_end
     silent modem-silent-after && systemctl stop openflip-modem
     partitions | cmp -s - /run/phone-check.partitions; judge $? calibration "the modem's partitions are as before"
@@ -331,9 +383,9 @@ log_part() {
 finish() { log_part; say "PHONE_CHECK_DONE $passed passed, $failed failed, $skipped skipped"; }
 
 if [ "$what" != asleep ]; then : > $out; fi
-if [ "$what" = modem ]; then
-    modem_part
-    systemctl is-active -q openflip-modem || { rm -f /run/phone-check.partitions; finish; exit; }
+if [ "$what" = modem ] || [ "$what" = air ]; then
+    if [ "$what" = air ]; then air_part; : > /run/phone-check.air; else modem_part; fi
+    systemctl is-active -q openflip-modem || { rm -f /run/phone-check.partitions /run/phone-check.air; finish; exit; }
 fi
 if [ "$what" = all ] || [ "$what" = quick ]; then
     system_part; battery_part; lights_part; camera_part

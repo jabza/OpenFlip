@@ -176,5 +176,22 @@ SIM card or the transmitter isn't off. It plays tones from the loudspeaker and t
 hears them with the phone's own microphone, sends a few packets on the way for mobile data,
 which end in the modem, sleeps for a while with the modem on, and compares the modem's partitions with how they were. For the sleep the cable goes quiet. Put the phone down open, in a quiet room. Nobody has to be there.
 
+**Then on air, still without a SIM card**, if the owner said yes to transmitting. Put the
+phone on a window sill, as it listens for satellites for up to three minutes:
+
+```sh
+touch /run/openflip-may-transmit
+sh /usr/libexec/openflip/phone-check.sh air
+```
+
+In about eight minutes ModemManager finds the modem, the modem looks for masts and says how
+well it hears them, the receiver for satellites counts them, flight mode goes on and off, and
+the phone sleeps beside all of it. Without a card a phone may only listen and make emergency
+calls. The check makes no call and sends nothing, and shows neither the networks' names nor
+the place. It stops the modem if it finds a card.
+
+With a card the phone joins the network, and that has an effect outside: texts that wait for
+the owner arrive in the test and are gone with it. So tell the owner first.
+
 Then follow the [radio tests](radio-bringup.md#tests-on-the-phone) from step 4 and the
 [sound tests](handset-audio.md).
