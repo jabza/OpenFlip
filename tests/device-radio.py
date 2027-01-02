@@ -483,7 +483,7 @@ class Radios(unittest.TestCase):
         env = dict(os.environ, DBUS_SYSTEM_BUS_ADDRESS=self.address, ASAN_OPTIONS="detect_leaks=0")
         self.service = subprocess.Popen(
             [EXE, "daemon", "--sysfs", self.dir / "sys", "--dev", self.dir, "--state", self.dir / "state",
-             "--uevents", self.dir / "uevents", "--hurry", str(self.hurry)], stderr=self.log, env=env)
+             "--uevents", self.dir / "uevents", "--hurry", str(self.hurry)], stderr=self.log, env=env, umask=0o077)
         until(lambda: self.bus.name_has_owner(DEVICE) or self.service.poll() is not None, "the service")
         self.assertIsNone(self.service.poll(), self.said())
 
@@ -808,6 +808,9 @@ class Radios(unittest.TestCase):
         bearer = self.modem.connect()
         until(self.file, "the address")
         text = self.file()
+        # systemd-networkd isn't root, and the unit's umask is 077.
+        modes = [p.stat().st_mode & 0o777 for p in (BUILD / "network", BUILD / "network/50-openflip-mobile.network")]
+        self.assertEqual(modes, [0o755, 0o644])
         for line in ("Name=wwan0", "MTUBytes=1410", "Address=10.64.1.2/30", "DNS=192.0.2.53", "Metric=2000"):
             self.assertIn(line + "\n", text)
         # Counters change nothing, a second bearer neither, a new address does.

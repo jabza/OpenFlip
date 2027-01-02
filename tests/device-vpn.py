@@ -42,9 +42,19 @@ PersistentKeepalive = 25
 WRAP = """
 #include <linux/netlink.h>
 #include <stdio.h>
+#include <net/if.h>
 #include <stdlib.h>
+#include <string.h>
 #include <sys/socket.h>
 #include <sys/un.h>
+#include <unistd.h>
+unsigned __real_if_nametoindex(const char *);
+unsigned __wrap_if_nametoindex(const char *name)
+{
+    char link[256];
+    snprintf(link, sizeof link, "%s.link", getenv("FAKE_NETLINK"));
+    return strcmp(name, "vpn0") ? __real_if_nametoindex(name) : access(link, F_OK) ? 0 : 9;
+}
 int __real_socket(int, int, int);
 int __wrap_socket(int domain, int type, int protocol)
 {
@@ -62,7 +72,7 @@ def setUpModule():
     temp = radio.tempfile.TemporaryDirectory(prefix="openflip-vpn-")
     unittest.addModuleCleanup(temp.cleanup)
     (Path(temp.name) / "wrap.c").write_text(WRAP)
-    radio.EXTRA = [Path(temp.name) / "wrap.c", "-Wl,--wrap=socket"]
+    radio.EXTRA = [Path(temp.name) / "wrap.c", "-Wl,--wrap=socket,--wrap=if_nametoindex"]
     radio.setUpModule()
 
 
@@ -80,15 +90,26 @@ def attributes(data):
 
 
 class Kernel(threading.Thread):
-    """Generic netlink's directory, WireGuard's own family and "delete this link"."""
+    """Generic netlink's directory, WireGuard's own family, "delete this link"
+    and the routing rules."""
 
     def __init__(self, path):
         super().__init__(daemon=True)
-        self.handshake, self.calls, self.link, self.looks = 0, [], True, 0
+        self.handshake, self.calls, self.looks, self.rules = 0, [], 0, set()
+        self.file = Path(f"{path}.link")
+        self.link = True
         self.socket = socket.socket(socket.AF_UNIX, socket.SOCK_SEQPACKET)
         self.socket.bind(str(path))
         self.socket.listen()
         self.start()
+
+    @property
+    def link(self):
+        return self.file.exists()
+
+    @link.setter
+    def link(self, there):
+        self.file.touch() if there else self.file.unlink(missing_ok=True)
 
     def run(self):
         while True:
@@ -109,13 +130,29 @@ class Kernel(threading.Thread):
 
         def error(number):
             return message(2, struct.pack("i", -number) + request[:16])
+        if kind in (32, 33):                                # RTM_NEWRULE, RTM_DELRULE
+            family, _, _, _, table, _, _, action, flags = struct.unpack_from("8BI", request, 16)
+            given = dict(attributes(request[28:]))
+            priority = struct.unpack("I", given[6])[0]
+            if kind == 33:
+                there = [r for r in self.rules if r[:2] == (family, priority)]
+                self.rules -= set(there[:1])
+                return [error(0 if there else 2)]
+            assert given[21] == b"\x02", "or systemd-networkd takes it away"
+            new = (family, priority, {1: f"table {table}", 7: "unreachable"}[action],
+                   "not the tunnel's" if flags == 2 and given[10] == struct.pack("I", 51820) else "",
+                   "neighbours" if given.get(14) == bytes(4) else given.get(17, b"\0")[:-1].decode())
+            if new in self.rules:
+                return [error(17)]
+            self.rules.add(new)
+            return [error(0)]
         if kind == 17:                                      # RTM_DELLINK
             self.calls.append(("delete", attributes(request[32:])[0][1]))
             return [error(0)]
         body = attributes(request[20:])
         if kind == 16:                                      # the directory
             assert body == [(2, b"wireguard\0")], body
-            return [message(16, bytes([1, 2, 0, 0]) + attribute(2, b"wireguard\0") + attribute(1, struct.pack("H", 33))),
+            return [message(16, bytes([1, 2, 0, 0]) + attribute(2, b"wireguard\0") + attribute(1, struct.pack("H", 40))),
                     error(0)]
         assert body[0] == (2, b"vpn0\0"), body
         if not self.link:
@@ -125,8 +162,8 @@ class Kernel(threading.Thread):
             quiet = attribute(1, b"k" * 32) + attribute(6, struct.pack("qq", 0, 0))
             heard = attribute(1, b"s" * 32) + attribute(6, struct.pack("qq", self.handshake, 5))
             peers = attribute(8 | 0x8000, attribute(0x8000, quiet) + attribute(0x8001, heard))
-            first = message(33, bytes([0, 1, 0, 0]) + attribute(3, b"p" * 32) + peers)
-            return [first + message(33, bytes([0, 1, 0, 0]) + b"\x02\0\x08\x80"), message(3, bytes(4))]
+            first = message(40, bytes([0, 1, 0, 0]) + attribute(3, b"p" * 32) + peers)
+            return [first + message(40, bytes([0, 1, 0, 0]) + b"\x02\0\x08\x80"), message(3, bytes(4))]
         peers = dict(body)[8]
         self.calls.append(("endpoint", dict(attributes(attributes(peers)[0][1]))))
         return [error(0)]
@@ -170,6 +207,13 @@ class Vpn(from_radio):
     def tunnels(self):
         return [(str(n), bool(on)) for n, on in self.call("VpnList")]
 
+    def closed(self, through=""):
+        rules = {rule for family in (2, 10) for rule in ((family, 103, "table 254", "", "neighbours"),
+                                                         (family, 105, "unreachable", "not the tunnel's", ""))}
+        if through:
+            rules |= {(family, 104, "table 254", "", through) for family in (2, 10)}
+        return self.kernel.rules == rules
+
     def mobile(self):
         self.cellular(state=8)
         self.reaches("cellular", ONLINE)
@@ -179,7 +223,10 @@ class Vpn(from_radio):
         self.assertEqual((self.state("vpn"), self.state("vpn_name")), (OFF, ""))
         self.assertIsNone(self.add("Work"))
         self.assertEqual(self.files(), [])
+        self.kernel.link = False
+        self.assertEqual(self.kernel.rules, set())
         self.assertIsNone(self.switch("Work", True))
+        self.assertTrue(self.closed(), self.kernel.rules)
         self.reaches("vpn", STARTING)
         self.assertEqual(self.state("vpn_name"), "Work")
         self.assertEqual(self.tunnels(), [("Work", True)])
@@ -196,10 +243,18 @@ class Vpn(from_radio):
                      "Table=main\nSuppressPrefixLength=0"):
             self.assertIn("\n" + line + "\n", network)
         self.assertNotIn("unreachable", network)
+        # Wi-Fi's name server is asked for the tunnel's server and nothing else.
+        self.assertEqual((self.net / "50-openflip-wlan0.network.d/vpn.conf").read_text(),
+                         "[Network]\nDomains=\nDNSDefaultRoute=no\nDomains=~vpn.example.org\n")
         self.assertFalse((self.net / "40-openflip-vpn.netdev").stat().st_mode & 0o137)
+        for folder in (self.net, self.net / "50-openflip-wlan0.network.d"):     # systemd-networkd isn't root
+            self.assertEqual(folder.stat().st_mode & 0o777, 0o755)
         self.assertEqual(self.resolver.calls, [])   # nobody to ask yet
         self.modem.connect()
         self.reaches("vpn", JOINING)
+        self.assertTrue(self.closed(), self.kernel.rules)
+        self.kernel.link = True
+        until(lambda: self.closed(through="wwan0"), "the server's name may be asked below the tunnel")
         until(lambda: [c for c in self.kernel.calls if c[0] == "endpoint"], "the server's address")
         peer = self.kernel.calls[-1][1]
         self.assertEqual(peer[1], bytes([3]) * 32)
@@ -224,6 +279,7 @@ class Vpn(from_radio):
         self.switch("Work", False)
         self.reaches("vpn", OFF)
         self.assertEqual((self.files(), self.state("vpn_name")), (["50-openflip-mobile.network"], ""))
+        self.assertEqual(self.kernel.rules, set())
         self.assertEqual(self.kernel.calls[-1], ("delete", b"vpn0\0"))
         self.assertNotRegex(self.said(), "Work|example|198|" + PRIVATE)
 
@@ -236,6 +292,7 @@ class Vpn(from_radio):
         self.switch("x", True)
         self.reaches("vpn", FAILED)
         self.assertEqual(len(self.files()), 4)      # the way around it stays closed
+        self.assertTrue(self.closed(), self.kernel.rules)
         self.resolver.address, self.kernel.link = [198, 51, 100, 8], True
         self.kernel.handshake = int(time.time())
         self.reaches("vpn", ONLINE)
@@ -254,6 +311,7 @@ class Vpn(from_radio):
         rest(0.2)
         self.assertEqual((self.state("vpn_name"), self.state("vpn")), ("One", STARTING))
         self.assertEqual((self.network.reloads, self.kernel.calls), (reloads, []), "the tunnel was not touched")
+        self.assertTrue(self.closed(), self.kernel.rules)
         self.switch("Two", True)
         until(lambda: self.files() and "Endpoint=[2001:db8::1]:443\n" in self.text("netdev"), "the other one")
         self.assertEqual(self.kernel.calls, [("delete", b"vpn0\0")])
@@ -266,6 +324,12 @@ class Vpn(from_radio):
         self.call("VpnForget", "Two", signature="s")
         self.reaches("vpn", OFF)
         self.assertEqual((self.files(), self.tunnels()), ([], [("One", False)]))
+        self.assertEqual(self.kernel.rules, set())
+        # A tunnel for an office alone leaves the rest of the internet open.
+        self.add("Office", CONFIG.replace("0.0.0.0/0, ::/0", "10.8.0.0/16"))
+        self.switch("Office", True)
+        until(lambda: self.files() and not self.kernel.rules, "the way past it")
+        self.switch("Office", False)
         self.assertIsInstance(self.switch("Two", True), dbus.DBusException)
 
     def test_hostile_configurations_go_nowhere(self):
@@ -302,6 +366,7 @@ class Vpn(from_radio):
         self.switch("-n", True)
         self.reaches("vpn", FAILED)
         self.assertEqual(self.files(), [])
+        self.assertTrue(self.closed(), self.kernel.rules)
         self.assertNotIn(PRIVATE, self.said())
 
 

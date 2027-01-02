@@ -2,10 +2,11 @@
 """Wi-Fi, hotspot and mobile data of the handset system in an emulated ARM
 computer with two simulated radios. Real: the handset kernel with mac80211,
 openflip-device, our units, rules and network files, systemd, networkd,
-resolved, nftables and wpa_supplicant on both ends. Not real: the radio chip,
-the modem and their firmware. About ten minutes.
+resolved, nftables, WireGuard and wpa_supplicant on both ends. Not real: the
+radio chip, the modem and their firmware. About ten minutes, or three with
+--vpn for the tunnel alone.
 
-    python3 tests/device-radio-guest.py --kernel DIR [--supplicant FILE]
+    python3 tests/device-radio-guest.py --kernel DIR [--supplicant FILE] [--vpn]
 
 WPA3 is real on both ends too. That says nothing about the phone's own radio,
 which needs kernel patch 0402 for it.
@@ -27,7 +28,7 @@ ROOT = Path(__file__).resolve().parents[1]
 HANDSET = ROOT / "board/nokia-beatles/handset"
 PACKAGES = """systemd systemd-resolved systemd-timesyncd udev dbus wpasupplicant hostapd iw nftables iproute2
 busybox-static kmod bluez iputils-ping libsystemd-dev dnsmasq-base bash coreutils util-linux mount grep sed mawk
-procps libc-bin""".split()
+procps libc-bin wireguard-tools""".split()
 LIB = "usr/lib/arm-linux-gnueabihf"
 AUDIO = """#include "internal.h"
 int audio_start(struct device *d) { (void)d; return 0; }
@@ -106,6 +107,54 @@ echo "right password" | $D wifi join "$NAME"
 reach "the right one brings an address" 160 is wifi online
 check "names resolve" getent hosts far.example
 check "no service logs its name" not named
+
+# The tunnel's server is the other device. What it hears on wlan1 itself has gone
+# around the tunnel, so that address is where nothing may arrive.
+umask 077; wg genkey > /tmp/server; wg genkey > /tmp/phone; umask 022
+far ip addr add 203.0.113.1/32 dev wlan1
+far ip link add wg0 type wireguard
+far wg set wg0 private-key /tmp/server listen-port 51820 peer "$(wg pubkey < /tmp/phone)" allowed-ips 10.77.0.2/32
+far ip addr add 10.77.0.1/24 dev wg0; far ip link set wg0 up
+tunnel() { # NAME SERVER
+    printf '%s\n' '[Interface]' "PrivateKey = $(cat /tmp/phone)" 'Address = 10.77.0.2/32' 'DNS = 10.77.0.1' '[Peer]' \
+        "PublicKey = $(wg pubkey < /tmp/server)" 'AllowedIPs = 0.0.0.0/0' "Endpoint = $2" | $D vpn add "$1"
+}
+open() { ping -c 1 -W 2 203.0.113.1; }
+told() { ping -c 1 -W 2 203.0.113.1 2>&1 | grep -i unreachable; }
+watched() { [ "$(ip rule | grep -c '^10[345]:')$(ip -6 rule | grep -c '^10[345]:')" = "$1$1" ]; }
+check "without a tunnel an address out there answers" open
+check "nobody else made networkd's folder" [ ! -e /run/systemd/network ]
+tunnel Nowhere far.example:9
+$D vpn on Nowhere
+check "switched on, nothing goes around a tunnel from the first moment" not open
+reach "the tunnel's interface is there" 20 [ -e /sys/class/net/vpn0 ]
+check "nothing goes around one without an answer" not open
+reach "but to Wi-Fi's own neighbours" 20 ping -c 1 -W 3 10.9.0.1
+systemctl kill -s KILL openflip-device; sleep 3
+check "nothing gets out after the service crashed" not open
+$D inhibit test &
+tunnel Home far.example:51820
+$D vpn on Home
+reach "a tunnel with a server by its name is online" 90 is vpn online
+check "and the address answers through it" open
+check "by the tunnel" sh -c "ip route get 203.0.113.1 | grep vpn0"
+ip link del vpn0
+check "a tunnel that's taken away leaves nothing open" not open
+check "and says so at once" told
+chmod 700 /run/systemd/network; $D vpn off Home; $D vpn on Home; sleep 3
+check "one that can't be made leaves nothing open" not open
+check "the rules are there for both protocols" watched 2
+chmod 755 /run/systemd/network; $D vpn off Home
+check "Wi-Fi kept its route all the time" sh -c "ip route | grep 'default.*dev wlan0' && networkctl status wlan0 | grep -i 'routable (configured)'"
+reach "switched off, it goes out directly" 20 open
+check "without rules left behind" watched 0
+$D vpn forget Home; $D vpn forget Nowhere
+far ip link del wg0; far ip addr del 203.0.113.1/32 dev wlan1
+
+if [ -e /root/vpn-alone ]; then
+    check "nothing failed" [ -z "$(systemctl --failed --no-legend)" ]
+    echo "GUEST_DONE $FAILED"; sync; systemctl poweroff -ff; sleep 60
+fi
 
 $D set radio flight on
 reach "flight mode turns it off" 60 is wifi off
@@ -227,7 +276,7 @@ APT::Install-Recommends "false"; APT::Sandbox::User "root";\n""")
     return files
 
 
-def assemble(top, files, kernel, supplicant):
+def assemble(top, files, kernel, supplicant, vpn):
     guest = top / "root"
     shutil.rmtree(guest, ignore_errors=True)
     shutil.copytree(files, guest, symlinks=True)
@@ -294,6 +343,8 @@ def assemble(top, files, kernel, supplicant):
     home = guest / "root"
     (home / "scenario").write_text(SCENARIO)
     (home / "scenario").chmod(0o755)
+    if vpn:
+        (home / "vpn-alone").touch()
     (home / "lease").write_text("""#!/bin/busybox sh
 [ "$1" = bound ] || exit 0
 ip addr add $ip/24 dev $interface; ip route add default via $router\n""")
@@ -340,10 +391,11 @@ def main():
     parser.add_argument("--work", type=Path, default=Path(os.environ.get("WORK", Path.home() / ".cache/openflip")))
     parser.add_argument("--kernel", type=Path, required=True)
     parser.add_argument("--supplicant", type=Path)
+    parser.add_argument("--vpn", action="store_true", help="the tunnel alone")
     args = parser.parse_args()
     top, kernel = args.work.resolve() / "radio-guest", args.kernel.resolve()
     top.mkdir(parents=True, exist_ok=True)
-    image = assemble(top, programs(top), kernel, args.supplicant)
+    image = assemble(top, programs(top), kernel, args.supplicant, args.vpn)
     machine = ["qemu-system-arm", "-M", "virt", "-cpu", "cortex-a7", "-smp", "2", "-m", "512", "-nographic",
                "-no-reboot", "-nic", "none", "-kernel", kernel / "zImage",
                "-append", "console=ttyAMA0 root=/dev/vda rw loglevel=4 systemd.show_status=0",

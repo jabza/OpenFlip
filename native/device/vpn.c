@@ -23,16 +23,15 @@
 #include <time.h>
 #include <unistd.h>
 
-#ifndef NETWORK_DIR
-#define NETWORK_DIR "/run/systemd/network"
-#endif
 #define LINK "vpn0"
 #define NETDEV NETWORK_DIR "/40-openflip-vpn.netdev"
 #define NETFILE NETWORK_DIR "/40-openflip-vpn.network"
 #define WIFI_DROPIN NETWORK_DIR "/50-openflip-wlan0.network.d"
 #define NETWORK "org.freedesktop.network1"
 #define RESOLVE "org.freedesktop.resolve1"
-#define MARK "0xca6c"       /* 51820, as wg-quick has it */
+#define TEXT_OF(number) #number
+#define TEXT(number) TEXT_OF(number)
+#define MARK TEXT(TUNNEL_MARK)
 #define TABLE "51820"
 
 enum { CONFIG_MAX = 4096, PEERS = 8, LINES = 64, NAME = 33, CHECK_MS = 10000, LINK_MS = 1000, FIRST_MS = 2000,
@@ -56,7 +55,9 @@ static struct {
     sd_event_source *timer;
     const char *network;
     unsigned tries;
-} vpn;
+    int guarded;                    /* 1 closed, 0 open, -1 as an earlier run left it */
+    char through[16];
+} vpn = {.guarded = -1};
 
 /* ---- the configuration ---- */
 
@@ -378,13 +379,17 @@ static int write_files(struct device *d, const char *name)
     struct group *networkd = getgrnam("systemd-network");
     unsigned group = networkd ? networkd->gr_gid : 0;
     int rc = load(d, name, &netdev, &network);
-    mkdir(NETWORK_DIR, 0755);
-    /* Wi-Fi asks its own name server for everything as well. Not now. */
+    public_dir(NETWORK_DIR);
+    /* Wi-Fi asks its own name server for everything as well. Now only for the
+     * tunnel's server, as resolved answers nothing else for a link that is
+     * no default, not even to who asks for that link. */
     if (rc >= 0 && vpn.now.dns) {
-        static const char text[] = "[Network]\nDomains=\nDNSDefaultRoute=no\n";
-        mkdir(WIFI_DROPIN, 0755);
-        chmod(WIFI_DROPIN, 0755);   /* whatever the umask made of it */
-        rc = file_write(WIFI_DROPIN "/vpn.conf", text, sizeof text - 1, group, false);
+        char text[64 + PEERS * 264] = "[Network]\nDomains=\nDNSDefaultRoute=no\n";
+        size_t n = strlen(text);
+        for (unsigned i = 0; i < vpn.now.count; i++)
+            if (vpn.now.peers[i].host[0]) n += (size_t)sprintf(text + n, "Domains=~%s\n", vpn.now.peers[i].host);
+        public_dir(WIFI_DROPIN);
+        rc = file_write(WIFI_DROPIN "/vpn.conf", text, n, group, false);
     }
     if (rc >= 0) rc = file_write(NETFILE, network, strlen(network), group, false);
     if (rc >= 0) rc = file_write(NETDEV, netdev, strlen(netdev), group, false);
@@ -399,6 +404,21 @@ static void remove_files(void)
     unlink(NETFILE);
     unlink(WIFI_DROPIN "/vpn.conf");
     rmdir(WIFI_DROPIN);
+}
+
+/* Switched on, everything stays inside from this moment, whether there's a
+ * tunnel, none yet or none at all. Only a tunnel for some addresses lets the
+ * others by. */
+static void guard(void)
+{
+    bool some = vpn.have[0] && vpn.now.count && !vpn.now.full[0] && !vpn.now.full[1];
+    int closed = vpn.want[0] && !some;
+    const char *through = closed && vpn.network && if_nametoindex(LINK) ? vpn.network : "";
+    if (vpn.guarded == closed && !strcmp(vpn.through, through)) return;
+    int rc = tunnel_guard(closed, *through ? through : NULL);
+    if (rc < 0) note("vpn: closing the way around: %s", strerror(-rc));
+    vpn.guarded = rc < 0 ? -1 : closed;
+    snprintf(vpn.through, sizeof vpn.through, "%s", through);
 }
 
 /* One step towards what is wanted. networkd has to see the old tunnel gone
@@ -425,6 +445,7 @@ static void apply(struct device *d)
         }
         strcpy(vpn.have, vpn.want);
         vpn.network = NULL;
+        guard();
         state_int(d, "vpn", DEVICE_STARTING);
     } else {
         vpn_check(d);
@@ -507,6 +528,7 @@ static int check(sd_event_source *s, uint64_t now, void *data)
                 return 0;       /* and no more looking until the network changes */
             }
         }
+        guard();
         find_servers(d);
         knock();
         if (vpn.tries < TRIES && ++vpn.tries == TRIES) state_int(d, "vpn", DEVICE_FAILED);
@@ -530,6 +552,7 @@ void vpn_check(struct device *d)
     for (int i = 0; i < PEERS; i++) vpn.now.peers[i].resolved = false;
     drop_questions();
     state_int(d, "vpn", network ? DEVICE_JOINING : DEVICE_STARTING);
+    guard();
     if (!network) return;
     find_servers(d);
     timer_arm(d, &vpn.timer, LINK_MS, check);
@@ -541,6 +564,7 @@ static void want(struct device *d, const char *name)
     setting_set_string(d, "vpn", name);
     state_string(d, "vpn_name", name);
     emit_changed(d, "VpnChanged");
+    guard();
     apply(d);
 }
 
@@ -605,6 +629,7 @@ int vpn_start(struct device *d)
         wipe(network);
         state_int(d, "vpn", DEVICE_STARTING);
     }
+    guard();
     apply(d);
     return 0;
 }
