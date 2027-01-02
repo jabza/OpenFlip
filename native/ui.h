@@ -36,6 +36,7 @@ uint16_t *ui_frame(void);            // RGB565, 240 x 320 or 240 x 240
 // One frame. The title takes the left of the status bar. NULL shows the mark.
 void ui_begin(bool cover, const char *title);
 void ui_title(const char *title);    // A page within an app renames the bar
+void ui_title_site(const char *site); // The end of a long one says who owns it
 void ui_end(void);
 void ui_splash(const char *caption, int x, bool cursor);   // The whole start frame
 // These three translate their texts. Only a detail may be the owner's own words,

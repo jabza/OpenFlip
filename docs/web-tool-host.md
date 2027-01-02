@@ -131,7 +131,7 @@ Cloudflare checks the browser before the site opens, [as with Uber](#signing-in-
 - whether the question arrives in the field. Anthropic [describes that](https://claude.com/docs/desktop/deep-links) for its desktop app only, and for [Claude Code](https://code.claude.com/docs/en/web-quickstart#pre-fill-sessions) on the web
 - how the chats and sessions look at this size
 
-Sign in with your email address. Claude sends a link, and [shows a code](https://support.claude.com/en/articles/13189465-log-in-to-your-claude-account) to type on the phone if you open that link on another device. Google's button wants a window of its own, which the host refuses: "Popup was blocked". Apple's wasn't tried.
+Sign in with your email address. Claude sends a link, and [shows a code](https://support.claude.com/en/articles/13189465-log-in-to-your-claude-account) to type on the phone if you open that link on another device. Google's and Apple's buttons want [a window of their own](#a-window-over-the-page), which weren't tried since there is one.
 
 Files and photos can't be added, since the host opens no file chooser. Nothing tells you that Claude has finished while the page is closed.
 
@@ -172,6 +172,21 @@ An article has a link in every line, and Down went to each of them: 60 presses f
 A key looks at every link of a page. With the 3,900 of a long article that took 100 ms on a PC slowed down ten times. So the script remembers for five seconds what was more than three screens away, and a key takes 33 ms there.
 
 Wikipedia and Browser's search have a style for this screen. An article shows no numbers of footnotes, and the pictures in the box about a city or a person fit. They were cut off at the right edge. A search starts with its first result, without advertising, and each result is one stop instead of three. The search page's own style came from a second server, and the page stayed white until it was there. It is left out now, and so are the small pictures: one request instead of ten. A wide table moves sideways with 4 and 6.
+
+### A window over the page
+
+A shop opens PayPal in a window and talks with it until you have paid. So a page may open one, with a key that you pressed. It fills the screen, and the page goes on below it, out of sight.
+
+- Its title is the site's real address, such as `paypal.com`, and not what the page calls itself. That's where you type a password. A long address loses its beginning, as its end says who owns it. The same goes for the address over a password field on any page.
+- The page below can't reach into it. What the host's own scripts find down there, such as a cookie box to press or a film to lay over the page, is thrown away. So are its questions and its fields. WebKit doesn't say which page a script's message is from, so each message carries a name that the host compares with the page in front. Only a [ride](#while-a-ride-goes-on) still tells its state from below.
+- It goes where the page may go: anywhere with HTTPS in Browser, and to the tool's own sites in a tool. So a tool whose site takes PayPal lists PayPal's addresses too.
+- Back goes back in the window once you have moved on in it. Else it closes it, which a shop takes as "cancelled". The shop closes it too when it's done, and then its page is back where it was. So does a new address, or a window that can't load.
+- There is one at a time. A link or a window that comes from inside goes on in the same one. Other links for a new window still open in the page itself.
+- It shares the page's process, cookies and limits. Nothing of it is written to the log, and its page is gone when it closes. What stays are PayPal's cookies, until you clear them.
+
+Tried on a PC with PayPal's own kit and its test shop, up to the sign-in: nobody signed in or paid. The shop's page took 48 MB, and 155 MB with PayPal's in front. Afterwards WebKit keeps most of that for the next page. **Not yet tried on the phone.**
+
+A frame as low as a button, which is how PayPal's button or a field for a card's number comes, is pressed as a whole with OK. Before, its content could only be reached with one more Down.
 
 ## What a site learns about the phone
 
@@ -220,7 +235,7 @@ On a PC, full screen, the subtitles and the menu work with a large video site, w
 
 The host uses all this only if it finds the plugin `libgstopenflipfilm.so`. [web-pc.py](../scripts/web-pc.py) builds it for the PC, and [web-layer.sh](../scripts/web-layer.sh) for a phone image with `WPE_PLAYBACK=1`. No phone image with it has been made yet.
 
-The host refuses downloads, file choosers, pop-up windows, HTTP logins and permissions such as camera and notifications.
+The host refuses downloads, file choosers, windows that nobody asked for, HTTP logins and permissions such as camera and notifications.
 
 ## Ads and trackers
 
