@@ -19,6 +19,7 @@ const char *radio_missing(void);         // Also in flight mode
 // was there.
 struct position { double latitude, longitude, metres; int64_t age; };
 bool place_get(struct position *out);
+bool place_lost(void);                  // It looks for the place, and can't find it
 
 bool hardware_tick(int64_t now);         // True if something changed
 void hardware_setting(enum setting id, int value); // Brightness and sound, from the settings' listener

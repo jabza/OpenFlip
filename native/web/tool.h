@@ -5,10 +5,9 @@
 
 // One row of a web tool's start screen. An address may hold
 //   {lang}            the phone's language
-//   {text}            what was typed, or the title of the article that was chosen
+//   {text}            the words that were typed, or the title of the article that was chosen
 //   {tolat} {tolon} {to}      the place that was chosen, and its name and address
-//   {lat} {lon} {from}        where the phone is, and the address there
-//   {feed}            the same for Uber Eats, which packs it into one word
+//   {lat} {lon} {from}        where the phone is, and the address there, or another place where a way starts
 //   {origin} {destination} {when} {back}      a journey by train, in the codes of stations-gb.h
 //   {who}             its travellers and their railcards, as whole parts of Trainline's address
 struct web_action {
@@ -17,6 +16,9 @@ struct web_action {
     const char *label, *url;    // no url for tickets, which are on the phone
     const char *here;           // used instead of url once the phone knows where it is
     const char *back;           // used instead of url for a journey there and back
+    bool start;                 // url begins at a place. The phone asks for one if it doesn't know where it is
+    const char *go;             // with a screen in between that shows both places, and a button with this on it
+    bool account;               // only for somebody who is signed in
 };
 
 // What fits some of a tool's sites to the phone, from native/web/sites
@@ -35,6 +37,7 @@ struct web_tool {
     bool media;                 // may play sound and video
     const char *ahead;          // a page to open while the owner still chooses, or NULL
     const char *leads;          // how those pages begin that it can then go to without loading everything again
+    const char *login;          // how the address begins that signs somebody in, and takes where to go then
     const struct web_site *sites;
     int site_count;
     bool location;              // may know where the phone is

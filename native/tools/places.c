@@ -1,6 +1,7 @@
 #include "places.h"
 #include "app.h"
 #include "hardware.h"
+#include "home.h"
 #include "lang.h"
 #include "platform.h"
 #include "settings.h"
@@ -79,9 +80,30 @@ double spot_metres(double latitude, double longitude)
     return place_get(&here) && here.age < FRESH_MS ? apart(here.latitude, here.longitude, latitude, longitude) : -1;
 }
 
-void spot_distance(char *out, int size, double latitude, double longitude)
+double spot_apart(const struct spot *a, const struct spot *b) { return apart(a->latitude, a->longitude, b->latitude, b->longitude); }
+
+bool spot_region(double *latitude, double *longitude)
 {
-    double metres = spot_metres(latitude, longitude);
+    struct position here;
+    if (place_get(&here)) {
+        *latitude = here.latitude;
+        *longitude = here.longitude;
+        return true;
+    }
+    for (int i = 0; i < SPOTS; ++i) {
+        const struct spot *s = spot_at(i);
+        if (!s) continue;
+        *latitude = s->latitude;
+        *longitude = s->longitude;
+        return true;
+    }
+    return home_zone_place(setting(SET_time_zone), latitude, longitude);
+}
+
+void spot_distance(char *out, int size, double latitude, double longitude) { spot_length(out, size, spot_metres(latitude, longitude)); }
+
+void spot_length(char *out, int size, double metres)
+{
     if (metres < 0) *out = 0;
     else if (metres < 950) snprintf(out, (size_t)size, "%d m", (int)(metres / 10 + 0.5) * 10);
     else if (metres < 9950) snprintf(out, (size_t)size, "%d%c%d km", (int)(metres / 100 + 0.5) / 10, *T(".|decimal point"), (int)(metres / 100 + 0.5) % 10);

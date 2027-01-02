@@ -20,26 +20,44 @@
     "id": "uber",
     "name": "Uber",
     "symbol": "uber",
-    "url": "https://m.uber.com/",
+    "url": "https://m.uber.com/go",
     "ahead": "https://m.uber.com/go/home",
     "leads": "https://m.uber.com/go/product-selection",
+    "login": "https://m.uber.com/go/login-redirect/?previousPathname=",
     "origins": [
       "https://m.uber.com", "https://auth.uber.com", "https://riders.uber.com", "https://www.uber.com",
-      "https://www.ubereats.com", "https://accounts.google.com", "https://appleid.apple.com"
+      "https://accounts.google.com", "https://appleid.apple.com"
     ],
     "zoom": 75,
     "location": true,
     "actions": [
       {
-        "shape": "field", "ask": "place", "label": "Where to",
-        "url": "https://m.uber.com/go/product-selection?drop%5B0%5D=%7B%22addressLine1%22%3A%22{to}%22%2C%22latitude%22%3A{tolat}%2C%22longitude%22%3A{tolon}%7D",
-        "here": "https://m.uber.com/go/product-selection?pickup=%7B%22addressLine1%22%3A%22{from}%22%2C%22latitude%22%3A{lat}%2C%22longitude%22%3A{lon}%7D&drop%5B0%5D=%7B%22addressLine1%22%3A%22{to}%22%2C%22latitude%22%3A{tolat}%2C%22longitude%22%3A{tolon}%7D"
+        "shape": "field", "ask": "place", "label": "Where to", "account": true,
+        "url": "https://m.uber.com/go/product-selection?pickup=%7B%22addressLine1%22%3A%22{from}%22%2C%22latitude%22%3A{lat}%2C%22longitude%22%3A{lon}%7D&drop%5B0%5D=%7B%22addressLine1%22%3A%22{to}%22%2C%22latitude%22%3A{tolat}%2C%22longitude%22%3A{tolon}%7D",
+        "go": "See rides"
       },
-      {
-        "label": "Food", "url": "https://www.ubereats.com/",
-        "here": "https://www.ubereats.com/feed?diningMode=DELIVERY&pl={feed}"
-      },
-      { "label": "Your trips", "url": "https://m.uber.com/go/trips" }
+      { "label": "Your trips", "url": "https://m.uber.com/go/trips", "account": true }
+    ]
+  },
+  {
+    "id": "youtube",
+    "name": "YouTube",
+    "symbol": "youtube",
+    "url": "https://m.youtube.com/",
+    "ahead": "https://m.youtube.com/",
+    "leads": "https://m.youtube.com/results",
+    "login": "https://accounts.google.com/ServiceLogin?service=youtube&ltmpl=mobile&uilel=3&passive=true&continue=https%3A%2F%2Fm.youtube.com%2Fsignin%3Faction_handle_signin%3Dtrue%26app%3Dm%26feature%3Dmobile%26noapp%3D1%26next%3D",
+    "origins": [
+      "https://m.youtube.com", "https://www.youtube.com", "https://accounts.google.com", "https://accounts.youtube.com",
+      "https://consent.youtube.com", "https://myaccount.google.com"
+    ],
+    "zoom": 75,
+    "media": true,
+    "actions": [
+      { "shape": "field", "ask": "words", "label": "Search videos", "url": "https://m.youtube.com/results?search_query={text}" },
+      { "label": "Following", "url": "https://m.youtube.com/feed/subscriptions", "account": true },
+      { "label": "Watch later", "url": "https://m.youtube.com/playlist?list=WL", "account": true },
+      { "label": "History", "url": "https://m.youtube.com/feed/history", "account": true }
     ]
   },
   {
@@ -82,13 +100,11 @@
       },
       {
         "shape": "way", "label": "Walk there",
-        "url": "https://www.openstreetmap.org/directions?engine=fossgis_osrm_foot&route=;{tolat},{tolon}",
-        "here": "https://www.openstreetmap.org/directions?engine=fossgis_osrm_foot&route={lat},{lon};{tolat},{tolon}"
+        "url": "https://www.openstreetmap.org/directions?engine=fossgis_osrm_foot&route={lat},{lon};{tolat},{tolon}"
       },
       {
         "shape": "way", "label": "Drive there",
-        "url": "https://www.openstreetmap.org/directions?engine=fossgis_osrm_car&route=;{tolat},{tolon}",
-        "here": "https://www.openstreetmap.org/directions?engine=fossgis_osrm_car&route={lat},{lon};{tolat},{tolon}"
+        "url": "https://www.openstreetmap.org/directions?engine=fossgis_osrm_car&route={lat},{lon};{tolat},{tolon}"
       }
     ]
   }

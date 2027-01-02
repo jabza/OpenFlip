@@ -1,12 +1,15 @@
 """Compile the web tools in native/web/tools.json, and the scripts and styles they need, into C.
 
 Actions are the rows of a tool's start screen: first the field, if there is one, then rows. What an
-action asks for before it opens comes from the phone's own screens: an article, a place or what
-is near, or a journey by train. Tickets are on the phone itself and have no address. Its address takes the answer, as native/web/tool.h says. With a second address in
-"here", it can start from where the phone is. A journey has one in "back" too, for there and back. Ways are for the page of a place. A direct tool opens its
+action asks for before it opens comes from the phone's own screens: words to search for, an article,
+a place or what is near, or a journey by train. Tickets are on the phone itself and have no address. Its address takes the answer, as native/web/tool.h says. With a second address in
+"here", it can start from where the phone is. If the only one has the place to start from in it, the phone asks
+for that where it doesn't know it. A journey has one in "back" too, for there and back. "go" is a button, on a screen that shows where from and where to before. Ways are for the page of a place. A direct tool opens its
 first action at once and has its start screen behind it. A site that changes its page by
 itself can name one in "ahead", which the phone opens while people still choose on the start screen, and how
-the pages begin that it can go on to from there in "leads". One with location may know where the phone is.
+the pages begin that it can go on to from there in "leads". "login" is how the address begins that signs
+somebody in, up to the path to go on to. An action with "account" needs that. A tool with one offers to sign in
+for as long as nobody is, which the site's own script tells in data-openflip-account on the page. One with location may know where the phone is.
 Zoom is the percentage at which the site's layout for phones fits 240 pixels. Origins are complete,
 without wildcards, and IDs never change.
 
@@ -21,11 +24,12 @@ SITES = ROOT / "native/web/sites"
 ICONS = ROOT / "native/ui/icons.h"
 SHAPES = ["field", "row", "way"]
 # What each of them puts into the address.
-ASKS = {"open": set(), "article": {"text"}, "place": {"tolat", "tolon", "to"}, "near": set(), "train": {"origin", "destination", "when", "who"}, "tickets": set()}
-ALWAYS, HERE, BACK = {"lang"}, {"lat", "lon", "from", "feed"}, {"back"}
+ASKS = {"open": set(), "words": {"text"}, "article": {"text"}, "place": {"tolat", "tolon", "to"}, "near": set(),
+        "train": {"origin", "destination", "when", "who"}, "tickets": set()}
+ALWAYS, HERE, BACK = {"lang"}, {"lat", "lon", "from"}, {"back"}
 FLAGS = ["media", "direct", "location", "bar"]
 LANGUAGES = ["en", *sorted(p.stem for p in (ROOT / "lang").glob("*.po"))]
-KNOWN = {"id", "name", "symbol", "url", "origins", "zoom", "actions", "ahead", "leads", *FLAGS}
+KNOWN = {"id", "name", "symbol", "url", "origins", "zoom", "actions", "ahead", "leads", "login", *FLAGS}
 
 
 def literal(text):
@@ -46,14 +50,18 @@ def target(url, origins):
 
 def action(row, origins):
     shape, ask = row.get("shape", "row"), row.get("ask", "open")
-    if (set(row) - {"shape", "ask", "label", "url", "here", "back"} or shape not in SHAPES or ask not in ASKS or
-            (shape == "field") != (ask in ("article", "place", "train")) or shape == "way" and ask != "open" or
+    if (set(row) - {"shape", "ask", "label", "url", "here", "back", "account", "go"} or row.get("account", True) is not True or
+            shape not in SHAPES or ask not in ASKS or
+            (shape == "field") != (ask in ("words", "article", "place", "train")) or shape == "way" and ask != "open" or
             ("back" in row) != (ask == "train") or ("url" in row) == (ask == "tickets")):
         raise ValueError(f"Invalid action: {row}")
     fits = ALWAYS | (ASKS["place"] if shape == "way" else ASKS[ask])
-    for key, more in (("url", set()), ("here", HERE), ("back", BACK)):
+    for key in ("url", "here", "back"):
         names = set(re.findall("{(.*?)}", row.get(key, "")))
-        if names - fits - more or more and key in row and not names & more:
+        begins = shape == "way" or ask == "place"
+        more = {"url": HERE if begins else set(), "here": HERE, "back": BACK}[key]
+        if (names - fits - more or key in row and key != "url" and not names & more or
+                key == "url" and names & HERE and "here" in row or key == "url" and "go" in row and not (ask == "place" and names >= HERE)):
             raise ValueError(f"Invalid action: {row}")
         # {lang} is part of a host. Each language has to be among the tool's sites.
         for lang in LANGUAGES if "lang" in names else [""]:
@@ -61,6 +69,8 @@ def action(row, origins):
                 target(re.sub("{.*?}", "0", row[key].replace("{lang}", lang)), origins)
     fields = [f".shape = WEB_{shape.upper()}", f".ask = WEB_{ask.upper()}", f".label = {literal(row['label'])}"]
     fields += [f".{key} = {literal(row[key])}" for key in ("url", "here", "back") if key in row]
+    fields += [f".go = {literal(row['go'])}"] if "go" in row else []
+    fields += [f".{flag} = true" for flag, on in (("account", "account" in row), ("start", set(re.findall("{(.*?)}", row.get("url", ""))) & HERE)) if on]
     return "{ " + ", ".join(fields) + " }"
 
 
@@ -107,7 +117,7 @@ def compile_registry(tools, icons):
                 any(not re.fullmatch(r"https://(?:[a-z0-9-]+\.)+[a-z]+", o) for o in origins) or
                 not isinstance(zoom, int) or not 50 <= zoom <= 200 or symbol not in icons or
                 any(not isinstance(flag, bool) for flag in flags.values()) or set(tool) - KNOWN or
-                any("here" in a for a in actions) and not flags["location"] or
+                any("here" in a or "{lat}" in a.get("url", "") for a in actions) and not flags["location"] or
                 flags["direct"] and (not actions or set(actions[0]) - {"label", "url", "here"}) or
                 not actions or order != sorted(order) or order.count(0) > 1 or
                 # A place that was found has a page with ways, or goes to the action that asks for places.
@@ -118,10 +128,15 @@ def compile_registry(tools, icons):
         host, sites = target(tool["url"], origins), fits(origins)
         if "ahead" in tool and target(tool["ahead"], origins) != target(tool["leads"], origins):
             raise ValueError(f"A site only leads to its own pages: {key}")
+        if ("login" in tool) != any("account" in a for a in actions):
+            raise ValueError(f"An account is for some of the actions: {key}")
+        if "login" in tool:
+            target(tool["login"] + "%2F", origins)
         result += [
             f"    {{ .id = {literal(key)}, .name = {literal(name)}, .icon = UI_ICON_{symbol.upper()},",
             f"      .url = {literal(tool['url'])}, .host = {literal(host)},",
             *([f"      .ahead = {literal(tool['ahead'])}, .leads = {literal(tool['leads'])},"] if "ahead" in tool else []),
+            *([f"      .login = {literal(tool['login'])},"] if "login" in tool else []),
             f"      .zoom = {zoom}, " + "".join(f".{name} = true, " for name, flag in flags.items() if flag),
             f"      .site_count = {len(sites)}, .sites = (const struct web_site[]){{",
             *("        { .pages = (const char *const[]){" + ", ".join(literal(o + "/*") for o in its) + ", NULL},\n"

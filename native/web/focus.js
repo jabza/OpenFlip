@@ -188,11 +188,12 @@
         last = box(same);
     }
 
-    // What a tap makes the next step. The script for a site puts the mark there.
+    // What a tap makes the next step, or what comes first on a page. The script for a site puts the mark there.
+    const NEXT = "data-keypad-next", EMPTY = "data-openflip-empty";
     let left = null;
     function follow() {
-        const e = document.querySelector("[data-keypad-next]");
-        e?.removeAttribute("data-keypad-next");
+        const e = document.querySelector(`[${NEXT}]`);
+        e?.removeAttribute(NEXT);
         if (!e || e === current || !point(e)) return;
         left = current;
         choose(e);
@@ -338,11 +339,24 @@
     // has the focus by then.
     const landed = () => tapped?.then(follow);
 
-    // A film that fills the screen has the keys for itself: see film.js.
+    // That script runs in the page and this one out of its sight, so attributes are how the two speak. The other
+    // one is for a page that has come without what it's for. Its words say why, and the host tells the shell.
+    function hear(changes) {
+        if (changes.some(c => c.attributeName === NEXT)) follow();
+        if (changes.some(c => c.attributeName === EMPTY)) globalThis.webkit?.messageHandlers?.site?.postMessage(document.documentElement.getAttribute(EMPTY)?.slice(0, 200) ?? null);
+    }
+    new MutationObserver(changes => globalThis.openflip.hear(changes)).observe(document, { attributes: true, subtree: true, attributeFilter: [NEXT, EMPTY] });
+
+    // A film that fills the screen has the keys for itself: see film.js. On the page, OK stops it or lets it go
+    // on, unless something else is highlighted.
     const film = step => globalThis.openflipFilm?.key(step);
+    function pause() {
+        settle();
+        return !inside && !!globalThis.openflipFilm?.pause(current?.isConnected && point(current) ? current : null);
+    }
     globalThis.openflip = {
         move: (dx, dy) => film(dx + dy) || move(dx, dy),
-        target: () => film(0) || target(),
-        landed, foot, drag, locate, filled: () => !inside && filled()
+        target: () => film(0) || pause() || target(),
+        landed, hear, foot, drag, locate, filled: () => !inside && filled()
     };
 })();

@@ -13,6 +13,7 @@ void date_text(char *out, int size, int64_t now); // "Fri 01 Jan"
 
 void home_zone(int id);              // A city by its saved number
 const char *home_zone_city(int id);
+bool home_zone_place(int id, double *latitude, double *longitude); // Where that city is. False for UTC
 const char *home_zone_rule(int id);  // "GMT0BST,M3.5.0/1,M10.5.0"
 const char *home_zone_name(int id);          // \"Europe/Berlin\"
 

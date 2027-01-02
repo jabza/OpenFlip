@@ -292,7 +292,7 @@ static void own_tools(void)
 // they are open.
 static void web(void)
 {
-    static const char *const ids[] = { "maps", "uber", "wikipedia", "browser" };
+    static const char *const ids[] = { "maps", "uber", "wikipedia", "youtube", "browser" };
     struct phone s = { .page = TOOLS };
     for (int i = 0; i < (int)(sizeof ids / sizeof *ids); ++i) {
         s.selection = tool_find(ids[i]);
@@ -344,7 +344,15 @@ static void places(void)
 {
     struct device_position here = { .latitude = 51.508, .longitude = -0.1276, .accuracy = 20, .time = wall_clock(0) / 1000 };
     struct phone s = { .page = TOOLS, .selection = tool_find("uber") };
-    press(&s, "odo", 0);            // Home, which isn't set yet
+    press(&s, "o", 0);
+    frame(&s, "web-uber-in", 0);    // nobody is signed in yet
+    press(&s, "o", 0);
+    CHECK(web_intent(&s).shown && web_app_message("c1", 2, 0));
+    frame(&s, "web-check", 95000);
+    web_app_message("c0", 2, 0);
+    press(&s, "b", 0);
+    CHECK(web_app_message("i1", 2, 0));
+    press(&s, "do", 0);             // Home, which isn't set yet
     press(&s, "43", 1000);
     frame(&s, "lookup-words", 1000);
     press(&s, "o", 3000);
@@ -357,13 +365,24 @@ static void places(void)
     press(&s, "u8o", 5000);         // a letter starts the search at once
     look_up(&s, 7000);
     press(&s, "o", 8000);
-    CHECK(web_intent(&s).shown && !strcmp(spot_at(SPOT_LAST)->name, "Trafalgar Square"));
+    // Where from and where to, with rides one press away. Back from those is here again.
+    CHECK(!web_intent(&s).shown && !strcmp(spot_at(SPOT_LAST)->name, "Trafalgar Square"));
+    frame(&s, "web-uber-trip", 8000);
+    press(&s, "o", 8000);
+    CHECK(web_intent(&s).shown);
+    press(&s, "b", 9000);
+    CHECK(s.app[0] == &web_app && !web_intent(&s).shown);
+    // Another start: the first row is a name, and after where the phone is come the owner's places.
+    press(&s, "do", 9000);
+    frame(&s, "lookup-start", 9000);
+    press(&s, "do", 9000);
+    frame(&s, "web-uber-trip-home", 9000);
     press(&s, "b", 9000);
     CHECK(s.app[0] == &web_app && !web_intent(&s).shown);
     frame(&s, "web-uber-own", 9000);
-    press(&s, "o", 10000);          // Home is the first row that is set
+    press(&s, "oo", 10000);         // Home is the first row that is set
     CHECK(web_intent(&s).shown && !spot_at(SPOT_LAST + 1));
-    press(&s, "b>", 11000);
+    press(&s, "bb>", 11000);
     frame(&s, "web-uber-options", 11000);
     press(&s, "do", 12000);         // Remove
     CHECK(!spot_at(SPOT_HOME) && spot_at(SPOT_LAST));
@@ -419,9 +438,24 @@ static void places(void)
     frame(&s, "lookup-where", 42000);
     CHECK(os_next(&s, 90000) == 90000);
     frame(&s, "lookup-lost", 90000);
-    press(&s, "bbbb", 90000);
+    // So look near another place. That one is found without it, and its region is the clock's.
+    press(&s, "oo8o", 90000);
+    look_up(&s, 92000);
+    press(&s, "o", 93000);
+    look_up(&s, 93000);
+    frame(&s, "lookup-near-place", 93400);
+    // The way there needs a start as well.
+    press(&s, "odo", 94000);
+    CHECK(!web_intent(&s).shown);
+    frame(&s, "lookup-start-lost", 94000);
+    press(&s, "o8o", 94000);
+    look_up(&s, 96000);
+    press(&s, "do", 97000);
+    CHECK(web_intent(&s).shown);
+    press(&s, "bb", 98000);
     fake_device_place(NULL);
-    CHECK(s.page == TOOLS && !spot_at(SPOT_LAST));
+    spots_forget();
+    CHECK(s.page == TOOLS);
     puts("OPENFLIP_PLACES_OK");
 }
 
