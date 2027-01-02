@@ -622,7 +622,7 @@ static void draw(int64_t now)
         ui_title(T("Label"));
         ui_editor_draw(&editor, UI_TOP + 12, 44);
         ui_editor_hint(&editor, UI_TOP + 64);
-        ui_keys("Cancel", "Save", UI_ERASE);
+        ui_keys("Cancel", "Save", "Delete");
         break;
     case CONFIRM:
         time_text(detail, sizeof detail, chosen()->hour, chosen()->minute);
