@@ -66,6 +66,7 @@ void os_init(void);                        // Settings and what follows from the
 const struct phone *os_phone(void);        // For Settings > About
 bool os_noted(void);                       // a banner or the volume lies over the screen
 void os_torch(bool on);                    // Also ui_status.torch
+void os_media_volume(int way, int64_t now); // Louder or softer, and shows it
 int64_t os_now(void);                      // The time of the last key or draw
 // What the owner confirmed in Settings or the power question. The shell acts.
 enum os_power { OS_STAY_ON, OS_POWER_OFF, OS_RESTART, OS_ERASE };
