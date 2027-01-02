@@ -96,9 +96,8 @@ If none does, it starts over after a minute, then after two, up to every half
 hour. It tries at once if the network or a setting changed, or if the link had
 held for a minute.
 
-The [system service](connectivity.md#mobile-data) gives the interface its address.
-`GetLink` and `LinkChanged` tell its name, IPv4 address, prefix, gateway, DNS
-servers and MTU.
+The [system service](connectivity.md#mobile-data) reads the address from
+ModemManager and gives it to the interface.
 
 `GetTime` and `TimeChanged` give the network's clock and its offset from UTC. An
 answer older than 12 hours is no answer. The shell [sets the phone's
@@ -165,7 +164,6 @@ describes each type.
 | `GetStatus` `biiii` | `StatusChanged` | Is there a ModemManager, modem, SIM, registration, signal |
 | `GetDetail` `bbiissi` | `DetailChanged` | Radio, PUK needed, attempts left, data, operator, emergency numbers, country |
 | `GetCalls` `a(uiixs)ib` | `CallsChanged` | Calls, audio route, microphone off |
-| `GetLink` `ssusasu` | `LinkChanged` | The mobile data interface |
 | `GetTime` `xi` | `TimeChanged` | The network's clock in ms since 1970, 0 if unknown, and its offset in minutes |
 | | `RecordsChanged` `u` | Which tables to read again |
 | | `Event` `iss` | A text came, a call was missed, a text wasn't sent |
