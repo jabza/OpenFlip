@@ -26,6 +26,11 @@ const { chromium } = require('playwright');
 
   await page.waitForTimeout(2200); // The start screen
   await page.click('#themes button:nth-child(3)'); // Stands still, so that pictures compare
+  // The first start: another language changes the page, then Wi-Fi, a city and no PIN.
+  const hello = await screen();
+  assert.notEqual(await press('ArrowDown'), hello);
+  assert.equal(await press('ArrowUp'), hello);
+  await press('Enter', 'Enter', 'Enter', 'e', 'Enter');
   const home = await screen();
   const tools = await press('Enter');
   assert.notEqual(tools, home);

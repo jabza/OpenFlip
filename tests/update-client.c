@@ -19,7 +19,7 @@ int main(int argc, char **argv)
             if (poll(&peer, 1, timeout) < 0) return 1;
             update_client_update(client, &s);
         }
-        char label[23];
+        char label[UPDATE_LABEL];
         update_label(&s, label);
         printf("UPDATE|%s|%s|%s|%d|%s|%d|%s|%s\n", s.known ? states[s.state] : "unknown", s.current, s.available,
                s.progress, s.problem, s.automatic, label, names[update_action(&s)]);

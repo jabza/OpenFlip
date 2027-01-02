@@ -270,7 +270,7 @@ static bool home_key(struct phone *s, enum handset_key key, int64_t now)
     case HS_UP: shortcut = HOME_UP; break;
     case HS_LEFT: shortcut = HOME_LEFT; break;
     case HS_RIGHT: shortcut = HOME_RIGHT; break;
-    case HS_RIGHT_SOFT: shortcut = HOME_SOFT; break;
+    case HS_RIGHT_SOFT: open_app(s, &notices_app, now); return true;
     default: return false;
     }
     return os_open(s, home_key_tool(shortcut), now);
@@ -403,7 +403,6 @@ static void tool_row(int i, struct ui_row *out, void *ctx)
 static void draw_home(const struct phone *s, int64_t now)
 {
     bool matrix = os_rains(s);
-    const struct tool *soft = tool_at(home_key_tool(HOME_SOFT));
     if (!matrix) home_clock(s->closed ? 52 : 86, now);
     else clock_text(rain_time, sizeof rain_time, now);
     int bottom = s->closed ? UI_COVER_H : UI_BOTTOM;
@@ -411,7 +410,7 @@ static void draw_home(const struct phone *s, int64_t now)
     strip_h = alerts ? ALERTS_H : 0;
     strip_y = bottom - ALERTS_H;
     if (s->closed) return;
-    ui_keys("Tools", NULL, soft ? soft->name : NULL);
+    ui_keys("Tools", NULL, "Notices");
     if (!matrix) return;
     // Between the softkeys, but not written as one: it is no key.
     char date[28];

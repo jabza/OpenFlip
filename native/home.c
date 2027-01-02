@@ -18,11 +18,11 @@ static bool loaded;
 
 int home_key_tool(enum home_key key)
 {
-    static const char *const first[] = { "settings", "messages", "contacts", "notices" };
+    static const char *const first[] = { "settings", "messages", "contacts" };
     if (!loaded) {
         for (int i = 0; i < HOME_KEYS; ++i) strcpy(keys[i], first[i]);
-        char saved[sizeof keys];
-        if (store_load("home-keys", saved, sizeof saved) == (int)sizeof saved)
+        char saved[sizeof keys + sizeof *keys]; // There was a fourth once
+        if (store_load("home-keys", saved, sizeof saved) >= (int)sizeof keys)
             for (int i = 0; i < HOME_KEYS; ++i)
                 if (memchr(saved + i*sizeof *keys, 0, sizeof *keys)) strcpy(keys[i], saved + i*sizeof *keys);
         loaded = true;

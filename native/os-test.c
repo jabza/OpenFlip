@@ -489,6 +489,28 @@ static void writing(void)
     e.digits = true;
     ui_editor_key(&e, HS_DIGIT_5, 5000);
     CHECK(ui_editor_key(&e, HS_HOLD_5, 5450) == UI_EDIT_IGNORED && !strcmp(text, "ba 03d345"));
+    // The letters of a language come before those of others, and before the digit.
+    static const struct { const char *language, *letters; } own[] = {
+        { "de", "abc\u00e42" }, { "pl", "abc\u0105\u01072" }, { "fr", "abc\u00e0\u00e2" }, { "en", "abc2" }
+    };
+    for (size_t i = 0; i < sizeof own / sizeof *own; ++i) {
+        for (int k = 0; k < lang_count(); ++k) {
+            lang_use(lang_number(k));
+            if (!strcmp(lang_code(), own[i].language)) break;
+        }
+        for (const char *c = own[i].letters, *end; *c; c = end) {
+            end = c + 1;
+            while ((*end & 0xc0) == 0x80) ++end;
+            *text = 0;
+            ui_editor_open(&e, text, sizeof text);
+            e.mode = UI_LOWER;
+            int64_t now = 10000;
+            for (const char *d = own[i].letters; d <= c; ++d) if ((*d & 0xc0) != 0x80) ui_editor_key(&e, HS_DIGIT_2, now += 100);
+            ui_editor_tick(&e, now + KEY_TAP_MS);
+            CHECK(strlen(text) == (size_t)(end - c) && !memcmp(text, c, (size_t)(end - c)));
+        }
+    }
+    lang_use(setting(SET_language));
     puts("OPENFLIP_WRITING_OK");
 }
 

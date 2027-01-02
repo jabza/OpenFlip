@@ -102,7 +102,6 @@ static const char *key_tag(enum home_key key)
 static const char *up_tag(void) { return key_tag(HOME_UP); }
 static const char *left_tag(void) { return key_tag(HOME_LEFT); }
 static const char *right_tag(void) { return key_tag(HOME_RIGHT); }
-static const char *soft_tag(void) { return key_tag(HOME_SOFT); }
 static const char *battery_tag(void)
 {
     static char out[40];
@@ -450,7 +449,6 @@ static const struct item home_keys[] = {
     { .text = N_("Up"), .kind = OPEN, .id = P_TOOL, NO_ICON, .tag = up_tag },
     { .text = N_("Left"), .kind = OPEN, .id = P_TOOL, NO_ICON, .tag = left_tag },
     { .text = N_("Right"), .kind = OPEN, .id = P_TOOL, NO_ICON, .tag = right_tag },
-    { .text = N_("Right softkey"), .kind = OPEN, .id = P_TOOL, NO_ICON, .tag = soft_tag },
     { .text = N_("Word prediction"), .kind = TOGGLE, .id = SET_predict, NO_ICON, .blocked = not_english },
 };
 static const struct item lock_off[] = {

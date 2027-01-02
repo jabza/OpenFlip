@@ -1805,7 +1805,7 @@ msgstr "Nichts"
 msgid "Nothing waiting"
 msgstr "Nichts Neues"
 
-#: notices.c
+#: notices.c os.c
 msgid "Notices"
 msgstr "Hinweise"
 
@@ -2184,10 +2184,6 @@ msgstr ""
 #: settings-ui.c
 msgid "Right"
 msgstr "Rechts"
-
-#: settings-ui.c
-msgid "Right softkey"
-msgstr "Rechte Taste"
 
 #: settings-ui.c
 msgid "Ring volume"

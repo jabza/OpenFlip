@@ -694,22 +694,24 @@ static const char *const groups[] = {
     "ghi4\u00ec\u00ed\u00ee\u00ef", "jkl5", "mno6\u00f1\u00f2\u00f3\u00f4\u00f5\u00f6\u00f8", "pqrs7\u00df",
     "tuv8\u00f9\u00fa\u00fb\u00fc", "wxyz9\u00fd\u00fe"
 };
-// The letters of the owner's language come right after the plain ones.
+// The letters of the owner's language come right after the plain ones, before the
+// digit, which is quicker to hold. Then those of other languages.
 static const char *group(enum handset_key key)
 {
     static char out[64];
     const char *all = groups[key - HS_DIGIT_0], *own = T("abc|own letters");
-    size_t n = key < HS_DIGIT_2 ? strlen(all) : strcspn(all, "0123456789") + 1;
-    memcpy(out, all, n);
-    out[n] = 0;
-    if (key < HS_DIGIT_2) return out;
-    for (int rest = 0; rest < 2; ++rest)
-        for (const char *c = rest ? all + n : own; *c; c += letter_size(c)) {
-            char one[5] = {0};
-            memcpy(one, c, (size_t)letter_size(c));
-            if ((unsigned char)*c < 0x80 || phone_letter_key(phone_letter(c)) != '0' + (int)(key - HS_DIGIT_0) || strstr(out, one)) continue;
-            if (strlen(out) + strlen(one) < sizeof out) strcat(out, one);
-        }
+    if (key < HS_DIGIT_2) return all;
+    size_t n = strcspn(all, "0123456789");
+    snprintf(out, sizeof out, "%.*s", (int)n, all);
+    for (const char *c = own; *c; c += letter_size(c)) {
+        if ((unsigned char)*c < 0x80 || phone_letter_key(phone_letter(c)) != '0' + (int)(key - HS_DIGIT_0)) continue;
+        strncat(out, c, (size_t)letter_size(c));
+    }
+    for (const char *c = all + n; *c; c += letter_size(c)) {
+        char one[5] = {0};
+        memcpy(one, c, (size_t)letter_size(c));
+        if (!strstr(out, one)) strcat(out, one);
+    }
     return out;
 }
 

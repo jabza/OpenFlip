@@ -1,7 +1,7 @@
 // Made by scripts/lang.py from lang/*.po. Don't edit.
 #include "lang-words.h"
 
-const int lang_words = 779;
+const int lang_words = 778;
 const char *const lang_keys[] = {
     " %d day",
     " %d days",
@@ -541,7 +541,6 @@ const char *const lang_keys[] = {
     "Reykjavik",
     "Riga",
     "Right",
-    "Right softkey",
     "Ring volume",
     "Ringing",
     "Rings at %s",
@@ -1322,7 +1321,6 @@ static const char *const de[] = {
     "Reykjavík",
     NULL,
     "Rechts",
-    "Rechte Taste",
     "Klingeln",
     "Es klingelt",
     "Klingelt um %s",
@@ -2103,7 +2101,6 @@ static const char *const es[] = {
     "Reikiavik",
     NULL,
     "Derecha",
-    "Tecla derecha",
     "Vol. timbre",
     "Sonando",
     "Suena a las %s",
@@ -2884,7 +2881,6 @@ static const char *const fr[] = {
     NULL,
     NULL,
     "Droite",
-    "Touche droite",
     "Vol. sonnerie",
     "Ça sonne",
     "Sonne à %s",
@@ -3665,7 +3661,6 @@ static const char *const it[] = {
     NULL,
     NULL,
     "Destra",
-    "Tasto destro",
     "Vol. suoneria",
     "Squilla",
     "Suona alle %s",
@@ -4446,7 +4441,6 @@ static const char *const nl[] = {
     NULL,
     NULL,
     "Rechts",
-    "Rechtertoets",
     "Belvolume",
     "Gaat over",
     "Gaat af om %s",
@@ -5227,7 +5221,6 @@ static const char *const pl[] = {
     NULL,
     NULL,
     "Prawo",
-    "Prawy klawisz",
     "Gł. dzwonka",
     "Dzwoni",
     "Zadzwoni o %s",
@@ -6008,7 +6001,6 @@ static const char *const pt[] = {
     "Reiquiavique",
     NULL,
     "Direita",
-    "Tecla direita",
     "Vol. toque",
     "A tocar",
     "Toca às %s",

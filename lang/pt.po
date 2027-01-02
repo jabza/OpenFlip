@@ -1805,7 +1805,7 @@ msgstr "Nada"
 msgid "Nothing waiting"
 msgstr "Nada de novo"
 
-#: notices.c
+#: notices.c os.c
 msgid "Notices"
 msgstr "Avisos"
 
@@ -2184,10 +2184,6 @@ msgstr ""
 #: settings-ui.c
 msgid "Right"
 msgstr "Direita"
-
-#: settings-ui.c
-msgid "Right softkey"
-msgstr "Tecla direita"
 
 #: settings-ui.c
 msgid "Ring volume"

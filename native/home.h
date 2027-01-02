@@ -3,7 +3,7 @@
 #include <stdbool.h>
 #include <stdint.h>
 
-enum home_key { HOME_UP, HOME_LEFT, HOME_RIGHT, HOME_SOFT, HOME_KEYS };
+enum home_key { HOME_UP, HOME_LEFT, HOME_RIGHT, HOME_KEYS };
 int home_key_tool(enum home_key key);               // tool_at() index, or -1
 void home_key_set(enum home_key key, const char *id);
 
