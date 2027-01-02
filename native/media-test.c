@@ -664,6 +664,10 @@ static int64_t sounds(struct phone *s, int64_t now)
     now = come(s, now);
     frame(s, "files-sounds", now);
     CHECK(plays("Recording 12.m4a", PLAY_ON));
+    now = hold_ms(s, HS_RIGHT, 700, now);   // This opened the player, and isn't meant for it
+    CHECK(plays("Recording 12.m4a", PLAY_ON) && play_position() < 4000);
+    press(s, "b", now);
+    now = come(s, now);
     press(s, "do", now);
     now = come(s, now);
     now = wait_ms(s, now, 2000);

@@ -112,6 +112,16 @@ static int64_t seeking(struct phone *s, int64_t now)
     CHECK(now - from < 18000 && NEAR(10800000 - 5000) && plays("All of it"));
     now = hold_ms(s, HS_LEFT, 17000, now);
     CHECK(NEAR(0));
+    // Only what is held since a press in the player counts, not one that opened it or lit the screen.
+    now = hold_ms(s, HS_RIGHT, 300, now);
+    now = go(s, "0b", now);
+    now = hold_ms(s, HS_RIGHT, 700, now);
+    CHECK(plays("All of it") && spotify_position(now) < 4000);
+    ++os_press;
+    os_again = true;
+    for (int i = 0; i < 20; ++i) CHECK(!os_key(s, HS_RIGHT, now += 33));
+    os_again = false;
+    CHECK(spotify_position(now) < 5000);
 
     // A song: a press goes to the next one, twice is two, and held it moves the time as well.
     struct spotify_item item;

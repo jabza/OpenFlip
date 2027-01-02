@@ -20,6 +20,7 @@ void handset_digit_holds(bool enabled);
  * redraw may lie between the press and the call that returns it. */
 int64_t handset_key_ms(void);
 bool handset_key_again(void); // An arrow that is held comes again and again
+unsigned handset_presses(void); // How many there were. What comes again is still the same one
 enum handset_key handset_poll(int timeout_ms);
 /* A readable or disconnected peer wakes the caller with HS_NONE. */
 enum handset_key handset_poll_with_fd(int timeout_ms, int peer);

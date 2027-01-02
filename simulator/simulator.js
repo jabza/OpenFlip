@@ -141,7 +141,9 @@ function draw() {
   sounds();
   timer = setTimeout(draw, Math.max(0, Math.min(next, phone.calling() ? NEVER : dark, now + 60000) - performance.now()));
 }
+let presses = 0;
 function press(name, again) {
+  if (!again) ++presses;
   audio();
   if (off) { if (name === 'END' || name === 'POWER') boot(); return; }
   const lid = name === 'CLOSED' || name === 'OPENED', closed = phone.closed();
@@ -150,7 +152,7 @@ function press(name, again) {
   asleep = false;
   lastKey = performance.now();
   if (!woke || lid) {
-    phone.key(KEY[name], lastKey, !!again);
+    phone.key(KEY[name], lastKey, !!again, presses);
     if (!lid && phone.clicks()) play(0, 0);
     const asked = phone.power();
     if (asked) {

@@ -5,7 +5,7 @@
 #include "os.h"
 
 enum { ARROWS_HELD_MS = 350, ARROWS_STEP_MS = 120, ARROWS_END_MS = 5000 };
-struct arrows { enum handset_key key; int64_t skips, since, step; };
+struct arrows { enum handset_key key; unsigned press; int64_t skips, since, step; };
 
 // The song that is due: -1 the one before, 1 the next one, 0 none
 static inline int arrows_skip(struct arrows *a, int64_t now)
@@ -16,9 +16,12 @@ static inline int arrows_skip(struct arrows *a, int64_t now)
 }
 
 // Where a key goes from `at`, or -1 if it goes nowhere now. `jump` is 0 for a song.
+// A key that is held only counts if it was pressed here. Right in a list opens the
+// player too, and the press before may only have lit the screen.
 static inline int64_t arrows_to(struct arrows *a, enum handset_key k, int64_t jump, int64_t at, int64_t whole, int64_t now)
 {
-    if (os_again && k == a->key) {
+    if (os_again) {
+        if (k != a->key || os_press != a->press) return -1;
         int64_t held = now - a->since, most = jump ? jump : 10000;
         a->skips = 0;
         if (now - a->step < ARROWS_STEP_MS) return -1;
@@ -27,6 +30,7 @@ static inline int64_t arrows_to(struct arrows *a, enum handset_key k, int64_t ju
         if (jump < 1000) jump = 1000;
     } else {
         a->key = k;
+        a->press = os_press;
         a->since = now;
         a->skips = jump ? 0 : now + ARROWS_HELD_MS;
         if (!jump) return -1;

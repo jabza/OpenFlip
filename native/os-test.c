@@ -126,6 +126,7 @@ int64_t hold_ms(struct phone *s, enum handset_key arrow, int ms, int64_t now)
 {
     int64_t until = now + ms;
     now = wait_ms(s, now, 1);
+    ++os_press;
     os_key(s, arrow, now);
     now = wait_ms(s, now, 250);
     for (; now < until; now = wait_ms(s, now, 33)) {
