@@ -8,6 +8,9 @@
 #include <sys/mman.h>
 #include <sys/stat.h>
 #include <unistd.h>
+#ifdef __ARM_NEON
+#include <arm_neon.h>
+#endif
 
 enum { LIMIT = 1 << 14 };
 
@@ -83,7 +86,14 @@ bool film_lay(const struct film *film, const struct film_box *box, uint16_t *scr
     for (int y = y0; y < y1; y++) {
         const uint16_t *in = from->pixels + (size_t)((y - top) * (int)h / height) * w;
         uint16_t *out = screen + y * WEB_WIDTH;
-        for (int x = x0; x < x1; x++)
+        int x = x0;
+#ifdef __ARM_NEON
+        for (; width == (int)w && x + 8 <= x1; x += 8) {
+            uint16x8_t page = vld1q_u16(out + x);
+            vst1q_u16(out + x, vbslq_u16(vceqq_u16(page, vdupq_n_u16(0)), vld1q_u16(in + x - left), page));
+        }
+#endif
+        for (; x < x1; x++)
             if (!out[x]) out[x] = in[column[x]];
     }
     return true;

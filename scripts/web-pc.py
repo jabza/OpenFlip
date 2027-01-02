@@ -32,7 +32,7 @@ def build():
                     "-o", OUT / "host"], check=True)
     (OUT / "plugins").mkdir(exist_ok=True)
     flags = shlex.split(subprocess.check_output(["pkg-config", "--cflags", "--libs", "gstreamer-video-1.0"], text=True))
-    subprocess.run(["cc", "-std=gnu11", "-O2", "-g", "-Wall", "-Wextra", "-shared", "-fPIC", ROOT / "native/web/film-sink.c",
+    subprocess.run(["cc", "-std=gnu11", "-O2", "-g", "-Wall", "-Wextra", "-shared", "-fPIC", ROOT / "native/web/film-sink.c", ROOT / "native/web/film-scale.c",
                     *flags, "-o", OUT / "plugins/libgstopenflipfilm.so"], check=True)
 
 

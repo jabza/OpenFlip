@@ -9,6 +9,7 @@
 #include <sys/mman.h>
 #include <unistd.h>
 #include "film.h"
+#include "film-scale.h"
 
 typedef struct {
     GstVideoSink parent;
@@ -16,8 +17,9 @@ typedef struct {
     int wake;
     uint32_t id;
     GstVideoInfo info;
-    GstVideoConverter *converter;
-    uint32_t size;                          // that the converter makes, as asked for
+    struct film_scaler *scaler;             // for what decoders give
+    GstVideoConverter *converter;           // for everything else
+    uint32_t size;                          // that either of them makes, as asked for
     GstVideoInfo scaled;
     gint64 idle;                            // when nobody looked and it last made a picture
     gfloat zorder;
@@ -28,6 +30,7 @@ G_DEFINE_TYPE(FilmSink, film_sink, GST_TYPE_VIDEO_SINK)
 
 static void drop_converter(FilmSink *sink)
 {
+    g_clear_pointer(&sink->scaler, film_scaler_free);
     g_clear_pointer(&sink->converter, gst_video_converter_free);
     sink->size = 0;
 }
@@ -100,6 +103,16 @@ static bool make_converter(FilmSink *sink, uint32_t size)
     }
     drop_converter(sink);
     gst_video_info_set_format(&sink->scaled, GST_VIDEO_FORMAT_RGB16, (guint)out_width, (guint)out_height);
+    GstVideoFormat format = GST_VIDEO_INFO_FORMAT(&sink->info);
+    GstVideoColorMatrix matrix = sink->info.colorimetry.matrix;
+    if ((format == GST_VIDEO_FORMAT_NV12 || format == GST_VIDEO_FORMAT_I420 || format == GST_VIDEO_FORMAT_YV12) &&
+        (matrix == GST_VIDEO_COLOR_MATRIX_BT601 || matrix == GST_VIDEO_COLOR_MATRIX_BT709)) {
+        sink->scaler = film_scaler_new(&(struct film_scale){ width, height, left, top, width - 2 * left, height - 2 * top,
+            out_width, out_height, format == GST_VIDEO_FORMAT_NV12, matrix == GST_VIDEO_COLOR_MATRIX_BT709,
+            sink->info.colorimetry.range == GST_VIDEO_COLOR_RANGE_0_255 });
+        if (sink->scaler) sink->size = size;
+        return sink->scaler;
+    }
     sink->scaled.fps_n = sink->info.fps_n;
     sink->scaled.fps_d = sink->info.fps_d;
     sink->converter = gst_video_converter_new(&sink->info, &sink->scaled, gst_structure_new("film",
@@ -135,7 +148,11 @@ static GstFlowReturn show_frame(GstVideoSink *video, GstBuffer *buffer)
     // Rows in the file follow each other without the padding that GStreamer adds.
     to.info.stride[0] = to.info.width * 2;
     to.data[0] = picture->pixels;
-    gst_video_converter_frame(sink->converter, &from, &to);
+    if (sink->scaler) {
+        const uint8_t *planes[3] = { GST_VIDEO_FRAME_COMP_DATA(&from, 0), GST_VIDEO_FRAME_COMP_DATA(&from, 1), GST_VIDEO_FRAME_COMP_DATA(&from, 2) };
+        const int strides[3] = { GST_VIDEO_FRAME_COMP_STRIDE(&from, 0), GST_VIDEO_FRAME_COMP_STRIDE(&from, 1), GST_VIDEO_FRAME_COMP_STRIDE(&from, 2) };
+        film_scaler_run(sink->scaler, planes, strides, picture->pixels);
+    } else gst_video_converter_frame(sink->converter, &from, &to);
     gst_video_frame_unmap(&from);
     picture->width = (uint32_t)to.info.width;
     picture->height = (uint32_t)to.info.height;

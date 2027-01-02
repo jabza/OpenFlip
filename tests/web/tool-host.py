@@ -1,6 +1,7 @@
 """Offline Linux socketpair, origin and private-directory checks for the tool host."""
 from pathlib import Path
 import shlex
+import shutil
 import subprocess
 import sys
 import tempfile
@@ -15,6 +16,12 @@ with tempfile.TemporaryDirectory(prefix="openflip-tool-host-") as tmp:
     subprocess.run(["cc", "-std=c11", "-Os", "-Wall", "-Wextra", "-Werror", "-I", tmp,
                     repo / "tests/web/tool-host.c", *flags, "-o", target], check=True)
     subprocess.run([target, tmp], check=True, timeout=10)
+    subprocess.run([sys.executable, "-B", repo / "tests/web/film-scale.py"], check=True)
     subprocess.run(["cc", "-std=c11", "-O1", "-g", "-Wall", "-Wextra", "-Werror", "-fsanitize=address,undefined",
                     repo / "tests/web/film.c", repo / "native/web/film.c", "-lm", "-o", target], check=True)
     subprocess.run([target, tmp], check=True, timeout=10)
+    if shutil.which("arm-linux-gnueabihf-gcc") and shutil.which("qemu-arm"):
+        subprocess.run(["arm-linux-gnueabihf-gcc", "-std=c11", "-Os", "-static", "-mcpu=cortex-a7", "-mfpu=neon-vfpv4", "-mfloat-abi=hard",
+                        "-mthumb", "-Wall", "-Wextra", "-Werror", repo / "tests/web/film.c", repo / "native/web/film.c", "-lm",
+                        "-o", target], check=True)
+        subprocess.run(["qemu-arm", "-cpu", "cortex-a7", target, tmp], check=True, timeout=60)

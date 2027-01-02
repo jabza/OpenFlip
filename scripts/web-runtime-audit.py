@@ -30,6 +30,9 @@ PLAYBACK_PLUGINS = (
     "opus", "opusparse", "alsa",
 )
 PLAYBACK_MODULES = tuple(f"/usr/lib/gstreamer-1.0/libgst{name}.so" for name in PLAYBACK_PLUGINS)
+# Ours, made by web-host-check.py --film: films go past the page to the host.
+HOST = "/usr/bin/openflip-web-host"
+FILM_PLUGIN = "/usr/lib/gstreamer-1.0/libgstopenflipfilm.so"
 PLAYBACK_DATA = ("/usr/share/alsa/alsa.conf", "/usr/share/alsa/pcm/default.conf")
 MODULES = (
     "/usr/lib/" + ENGINE,
@@ -164,7 +167,7 @@ def audit(root, host, playback=False):
     helpers = BASE_HELPERS if host is None else (host, *HELPERS)
     modules = BASE_MODULES if host is None else MODULES
     if playback:
-        modules += PLAYBACK_MODULES
+        modules += PLAYBACK_MODULES + ((FILM_PLUGIN,) if host == HOST else ())
     pending = deque((name, True) for name in helpers)
     pending.extend((name, False) for name in (*modules, LOADER))
     visited = set()
@@ -236,7 +239,7 @@ def main():
     parser.add_argument("--playback", action="store_true", help="require GStreamer playback plugins and ALSA")
     mode = parser.add_mutually_exclusive_group()
     mode.add_argument("--base", action="store_true", help="check only the finalized Buildroot prerequisites")
-    mode.add_argument("--host", default="/usr/bin/openflip-web-host", help="installed WPE host path")
+    mode.add_argument("--host", default=HOST, help="installed WPE host path")
     args = parser.parse_args()
     root = args.root.resolve()
     if os.name != "posix" or not root.is_dir() or root == Path("/"):
