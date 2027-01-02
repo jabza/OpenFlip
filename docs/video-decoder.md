@@ -2,9 +2,13 @@
 
 The MSM8905 has one Venus core. Linux drives it as a V4L2 memory-to-memory
 decoder, which GStreamer finds by itself. The handset kernel contains the
-driver, but the decoder is **switched off** in the device tree: nobody has
-started it on this phone yet, and it can't be proved without one. Everything
-here is untested on the phone.
+driver, but the decoder is **switched off** in the device tree until the test
+below has passed on the phone.
+
+The first run, on 2 January 2027, got as far as the IOMMU. Nokia's firmware was
+there, and TrustZone told the size of its page table without an error. Then the
+test looked for the device under a wrong name and gave up. That is mended. The
+decoder itself hasn't started yet.
 
 | | |
 |---|---|
@@ -67,6 +71,7 @@ bit counts as wrong.
 |---|---|
 | `pass` | Firmware, memory, every picture, sleep, a change of size and a jump all work |
 | `fail file` | No `venus.mbn`. The phone's `system` isn't that of KaiOS any more |
+| `fail iommu` with a reason | Linux, and not TrustZone: the IOMMU's driver didn't take it, or waits for a clock |
 | silence after `step iommu`, or `secure init failed` | TrustZone wants something else for this IOMMU. Stop here. |
 | `initializing firmware` or `fail decoder its driver gave up`, error -22 | TrustZone refused the firmware |
 | `failed to reset venus core`, or a timeout after the firmware has loaded | The core doesn't get a clock or can't reach memory. Add `GCC_VENUS_TBU_CLK` (70) to the IOMMU as a third clock, `tbu`, and try once more. |
