@@ -97,7 +97,8 @@ together don't clip.
 - **Muting** sets the microphone's digital gain to zero. It ends with the call.
 - **Without a card** every value is unknown and every request fails with
   `ENODEV`. If the modem stops, the card goes and a call's sound ends. The
-  card comes back by itself, the call doesn't.
+  card comes back by itself, the call doesn't. A program that holds the card
+  while paused is [ended](radio-bringup.md), as the modem would wait for it.
 
 | Output | Media | Call, 0 to 100 % | Why |
 | --- | --- | --- | --- |
