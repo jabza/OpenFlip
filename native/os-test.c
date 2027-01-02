@@ -66,9 +66,9 @@ static void watch(const char *text, bool cut) { fprintf(texts, "%c%s%c", cut ? '
 
 unsigned frame(const struct phone *s, const char *name, int64_t now)
 {
-    if (os_rains(s)) { // Until the rain has written the time
-        os_rain_start(now - 5000);
-        for (int64_t t = now - 5000; t < now; t += OS_RAIN_MS) os_draw(s, t);
+    if (os_rains(s)) { // Once it has rained on this display, the time is there at once
+        os_draw(s, now);
+        os_rain_start(now);
     }
     const char *language = getenv("OPENFLIP_LANGUAGE");
     if (language) {
@@ -211,12 +211,14 @@ static void home(void)
     ui_status.missed = ui_status.unread = 0;
     CHECK(frame(&s, "cover-home", 3442) != cover);
     s.closed = false;
-    // The clock begins dark, and the rain writes the time. The last number drops off just before the minute
+    // When the phone opens the clock begins dark, and the rain writes the time. The last number drops off just before the minute
     // changes, and the rain writes the next one.
     const int64_t offset = fake_wall_offset, minute = 120000, at_once = minute - 4*OS_RAIN_MS;
     fake_wall_offset = 1798842600000;
     int64_t at_first = minute - 6000;
-    os_rain_start(at_first);
+    s.closed = true;
+    os_draw(&s, at_first);
+    s.closed = false;
     os_draw(&s, at_first);
     for (int i = 0; i < 4; ++i) CHECK(!number_lit(i));
     for (; at_first < minute - 3000; at_first += OS_RAIN_MS) os_rain(&s, at_first);
@@ -227,9 +229,9 @@ static void home(void)
     os_draw(&s, minute);
     for (int64_t now = minute; now < minute + 2000; now += OS_RAIN_MS) os_rain(&s, now);
     CHECK(number_lit(3) > 150);
-    os_rain_start(minute + 30000); // Back from a tool it is still there
-    os_draw(&s, minute + 30000);
-    CHECK(number_lit(3) > 150);
+    os_rain_start(minute + 300000); // Back from a tool it is there at once
+    os_draw(&s, minute + 300000);
+    for (int i = 0; i < 4; ++i) CHECK(number_lit(i) > 150);
     fake_wall_offset = offset;
     if (!getenv("OPENFLIP_LANGUAGE")) home_dates();
     setting_set(SET_rain, 0);

@@ -443,9 +443,9 @@ bool os_rains(const struct phone *s)
 
 void os_rain_start(int64_t now)
 {
-    // Back on Home within a minute the rain goes on where it was, so the time is there at once.
-    raining = raining && now - rain_from - rain_at < 60000;
-    rain_from = raining ? now - rain_at : now;
+    raining = false;
+    rain_from = now;
+    seed = (uint32_t)now * 2654435761U | 1;
 }
 
 // The line of alerts sits on top of the moving streams. Put it back each time.

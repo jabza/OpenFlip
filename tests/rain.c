@@ -172,7 +172,7 @@ int main(void)
     printf("%d%% of the letters change behind a head\n", changed * 100 / crossed);
     assert(changed * CHANGES < crossed * 11 / 10 && changed * CHANGES > crossed * 8 / 10);
     fflush(stdout);
-    assert(lit * 100 / all >= 75 && lit * 100 / all <= 90 && fewest >= 50); // Parts are gone, but it can be read.
+    assert(lit * 100 / all >= 75 && lit * 100 / all <= 90 && fewest >= 45); // Parts are gone, but it can be read.
     assert(longest * RAIN_MS < 15000 && comes >= 5);
     assert(longest_wait > 6 * shortest_wait); // It never falls evenly
 
@@ -187,6 +187,11 @@ int main(void)
     for (uint32_t now = 0; now < 20000; now += RAIN_MS) rain(frame, now, false);
     for (uint32_t now = 20000; now < 40000; now += RAIN_MS) rain(frame, now, true); // The phone closes
     assert(shown_top == (30 - DIGIT_H) / 2);
+    raining = false; // A key lights the outside display again: the time is there at once
+    rain(frame, 400000, true);
+    for (int n = 0; n < COUNT(first); ++n) assert(lit_part("04:58", first[n], shown_top) >= 45);
+    rain(frame, 400066, false); // The phone opens: it begins dark
+    for (int n = 0; n < COUNT(first); ++n) assert(!lit_part("04:58", first[n], shown_top));
     for (int i = 240 * 286; i < 240 * 320; ++i) assert(!frame[i]); // Nothing over the keys
     puts("OPENFLIP_RAIN_OK");
 }

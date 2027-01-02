@@ -38,10 +38,10 @@ static const uint8_t rain_digits[][12] = {
 // Every strip starts at the very top and falls one row per step, so all of them
 // have the same speed and none of them stutters. But how many come changes all the
 // time: a shower passes over some columns while it is quiet over others.
-// The time is not drawn. It begins dark. A letter of it lights up when a head
-// crosses it, stays so for three and a half seconds and then decays until it is hardly brighter
-// than the background. So the rain writes the numbers again and again. Just before
-// a number changes, its letters drop off, from its foot up.
+// The time is not drawn. A letter of it lights up when a head
+// crosses it, stays so for a few seconds and then decays until it is hardly
+// brighter than the background. So the rain writes the numbers again and again.
+// Just before a number changes, its letters drop off, from its foot up.
 // A letter changes only when a head crosses it, and then only now and then.
 enum { RAIN_MS = 66, COLS = 40, ROWS = 32, CELL_W = 6, CELL_H = 8, SIGNS = COUNT(rain_marks) };
 enum { STRIPS = 4, LIGHTS = 512, DIGIT_W = 7, DIGIT_H = 16, COLON_W = 2 };
@@ -265,6 +265,7 @@ static void begin_rain(int top)
     memset(strips, 0, sizeof strips);
     memset(drops, 0, sizeof drops);
     memset(hurry, 0, sizeof hurry);
+    memset(skies, 0, sizeof skies);
     for (int col = 0; col < COLS; ++col) {
         next_strip[col] = random_below(40);
         for (int row = 0; row < ROWS; ++row) cells[col][row].sign = (uint8_t)random_below(SIGNS);
@@ -333,8 +334,11 @@ static void rain(uint16_t *frame, uint32_t now, bool cover)
 {
     int rows = cover ? 30 : ROWS, top = (rows - DIGIT_H) / 2;
     if (!raining || top != shown_top) {
+        // On the same display as before the time is there at once. When the phone starts, opens or closes, it isn't.
+        bool there = top == shown_top;
         seed = (seed ^ now) | 1;
         begin_rain(top);
+        for (int i = there ? 2*STAY : 0; i > 0; --i) run_rain();
         rain_at = now;
     }
     if (*rain_next && strcmp(rain_next, rain_time)) clear_numbers(top);
