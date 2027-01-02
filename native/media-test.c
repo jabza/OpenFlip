@@ -181,6 +181,11 @@ static int64_t pdf(struct phone *s, int64_t now)
     press(s, "<", now);
     now = come(s, now);
     CHECK(!view()->part.words);
+    press(s, "<", now);
+    now = come(s, now);
+    press(s, "b", now);                    // Back from the words is the page they're from
+    now = come(s, now);
+    CHECK(view()->pixels && !view()->part.words && view()->part.page == 10);
     press(s, "b>", now);
     frame(s, "pdf-delete", now);
     press(s, "o", now);

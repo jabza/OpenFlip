@@ -202,6 +202,15 @@ static void zoom_to(int zoom)
     part.zoom = zoom;
 }
 
+static void turn_to(bool words)
+{
+    part.words = words;
+    part.x = part.y = 0;
+    part.zoom = 1;
+    rows.top = 0;
+    rows.text = NULL;
+}
+
 static void ask_password(void)
 {
     page = PASSWORD;
@@ -248,8 +257,9 @@ static enum app_action pages_key(enum handset_key key, int64_t now)
     bool moved = true;
     switch (key) {
     case HS_BACK:
-        if (part.zoom == 1 || part.words) return leave();
-        zoom_to(1);
+        if (part.words) turn_to(false);
+        else if (part.zoom > 1) zoom_to(1);
+        else return leave();
         break;
     case HS_UP: moved = scroll(-1); break;
     case HS_DOWN: moved = scroll(1); break;
@@ -260,11 +270,7 @@ static enum app_action pages_key(enum handset_key key, int64_t now)
     case HS_STAR: if (part.zoom > 1) zoom_to(part.zoom / 2); break;
     case HS_LEFT_SOFT:
         if (!seen()) return APP_IGNORED;
-        part.words = !part.words;
-        part.x = part.y = 0;
-        part.zoom = 1;
-        rows.top = 0;
-        rows.text = NULL;
+        turn_to(!part.words);
         break;
     case HS_RIGHT_SOFT: moved = single && viewer_save(part.path); break;
     default: return APP_IGNORED;
