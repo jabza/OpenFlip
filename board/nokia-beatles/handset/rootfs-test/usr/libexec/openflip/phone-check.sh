@@ -391,6 +391,12 @@ sound_part() {
 sleeps() { journalctl -b -u openflip-device --no-pager -o cat 2> /dev/null | grep '^slept'; }
 # When Wi-Fi joined, in time since the start. Leaving and coming back would change it.
 joined() { iw dev wlan0 station dump 2> /dev/null | sed -n 's/.*associated at \[boottime\]:[[:space:]]*//p'; }
+# What came in, by kind. Numbers only, no addresses.
+packets() {
+    awk '/^(Ip|Icmp|IcmpMsg|Tcp|Udp|IpExt):/ { if ($1 == kind) for (i = 2; i <= NF; i++) print $1 name[i], $i
+         else { kind = $1; split($0, name) } }' /proc/net/snmp /proc/net/netstat
+    cat /proc/net/snmp6 2> /dev/null
+}
 # Three alarms, each from a program of its own, and the phone has to sleep up to each.
 sleep_part() {
     usb=/sys/kernel/config/usb_gadget/openflip/UDC udc=$(cat /sys/kernel/config/usb_gadget/openflip/UDC 2> /dev/null)
@@ -399,6 +405,7 @@ sleep_part() {
     [ -n "$udc" ] && echo '' > $usb
     until_ok 125 sh -c "$D status | grep -q '^awake_for -\$'" || { [ -n "$udc" ] && echo "$udc" > $usb; fail sleep "awake for: $(state awake_for)"; return; }
     before=$(sleeps | wc -l); from=$(date +%s); joined=$(joined)
+    packets > /run/phone-check.packets
     for after in 25 50 75 110; do $D wake-at +$after > /dev/null; done
     while [ $(($(date +%s) - from)) -lt 78 ]; do sleep 0.5; done
     $D inhibit phone-check > /dev/null 2>&1 & hold=$!
@@ -408,6 +415,7 @@ sleep_part() {
     total=$(awk '{s += $2} END {print s + 0}' /run/phone-check.sleeps) times=$(wc -l < /run/phone-check.sleeps)
     others=$(grep -ciE 'keypad|gpio-keys|pwrkey|unknown' /run/phone-check.sleeps)
     while read -r line; do say "     $line"; done < /run/phone-check.sleeps
+    say "     received:$(packets | awk 'NR == FNR { was[$1] = $2; next } $1 ~ /In/ && $1 !~ /Octets|InDelivers|NoECT/ && $2 > was[$1] { printf " %s %d", $1, $2 - was[$1] }' /run/phone-check.packets -)"
     [ "$total" -ge 50 ]; judge $? sleep "$total of 75 seconds, in $times times"
     [ "$others" = 0 ]; judge $? woken-by-alarm "$others times by a key or something unknown"
     if [ -z "$joined" ]; then skip wifi-in-sleep "not on a network"
