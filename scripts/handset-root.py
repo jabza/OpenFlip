@@ -315,6 +315,7 @@ def stage(args, version, build):
     for path in root.rglob('*'):
         if path.is_file() and not path.is_symlink() and path.stat().st_mode & 0o6000:
             path.chmod(path.stat().st_mode & 0o1777)
+    run('python3', '-B', ROOT / 'scripts/unused-libraries.py', root)
     check(root, args.test)
     if args.web:
         playback = ['--playback'] if (root / 'usr/lib/gstreamer-1.0').is_dir() else []

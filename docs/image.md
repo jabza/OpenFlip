@@ -28,7 +28,10 @@ was built from, so it refuses files that aren't committed.
 
 [`handset-root.py`](../scripts/handset-root.py) puts them together. It also
 decides what does not go in: logins, consoles, systemd's generators, headers,
-and everything that would write outside `/var` and `/run`.
+and everything that would write outside `/var` and `/run`. Packages also install
+libraries that nothing here uses. [`unused-libraries.py`](../scripts/unused-libraries.py)
+takes out each one whose name stands in no other file that stays: 64 with 11 MB
+in January 2027.
 
 It stops when a library, a program of a unit or an account is missing, when a
 program is setuid, and when something looks like firmware or a key. **No image
