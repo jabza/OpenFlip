@@ -57,7 +57,7 @@ make ram-test WEB=$WORK/web-layer      # without WEB: no web tools, and a quicke
 
 It makes the same system with a root shell on the USB cable and a
 [time and battery limit](boot.md#a-test-system-in-ram), at most 120 MiB. The modem
-stays off. Then on Windows:
+stays off. The kernel refuses every write to the phone's own storage. Then on Windows:
 
 ```powershell
 py -B scripts/boot-ram.py --handset             # only checks the files

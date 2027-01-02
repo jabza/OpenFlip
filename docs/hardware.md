@@ -9,25 +9,27 @@ tried it on the phone. Change a row only with the date and commit of the test.
 | Part | Lab kernel | Handset image | More |
 | --- | --- | --- | --- |
 | Starts, all services run | | Phone ¹, in 10 seconds | [Image](image.md) |
-| Main screen, keypad, lid | Phone | Phone ¹ | |
-| Cover screen | Phone | Phone ² | [Cover driver](cover-driver.md) |
+| Main screen, keypad, lid | Phone | Phone ¹, moving pictures in one piece at 30 a second ⁴. The side button, End and the envelope do what they should ³ | |
+| Cover screen | Phone | Phone ². Its light flashed before the picture ⁴. Mended since, not tried yet | [Cover driver](cover-driver.md) |
 | USB cable, serial port | Phone | Phone ¹ ². It stopped after some minutes in ¹ | [RAM boot](ram-boot.md) |
 | eMMC, partitions | Phone, read-only | Phone ¹, read-only | [Start](boot.md) |
+| Battery temperature, and charging by it | | Computer | [Heat](power.md#heat) |
 | Battery voltage and percent | Phone, voltage | Phone ¹: 98 percent at 4.35 V. Nobody has compared the percentage yet | [Gauge](battery-gauge.md) |
 | Charging | Phone | Computer | [Gauge](battery-gauge.md) |
-| Wi-Fi | Phone, WPA2 | Phone ¹ ², WPA2. Finds networks at the first start ², online again 5 seconds after off and on ². WPA3 and hotspot: computer | [Connections](connectivity.md) |
-| Camera | Phone | Phone ²: 15.7 pictures a second, with a cut in the upper part that is now mended ³ | [Speed](speed.md) |
+| Wi-Fi | Phone, WPA2 | Phone ¹ ², WPA2. Finds networks at the first start ² ³, online again 5 seconds after off and on ². WPA3 and hotspot: computer | [Connections](connectivity.md) |
+| Camera | Phone | Phone ²: 15.7 pictures a second, and ⁴ without the cut that the picture had before | [Speed](speed.md) |
 | QR codes | Phone | Computer | [QR reader](../native/qr/README.md) |
 | Key lights, brightness | | Phone ¹. Off together with the screen ² | [Device service](device-service.md) |
-| Torch, vibrator | | Torch: stayed dark on the phone ¹ ², changed since ³. Vibrator: computer | [Device service](device-service.md) |
-| Sleep, wake by lid, key, alarm, call | | Computer | [Battery life](power.md) |
+| Torch, vibrator | | Phone: torch ³ by the side button, also with the phone closed ⁴. Vibrator ⁴ | [Device service](device-service.md) |
+| Sleep, wake by lid, key, alarm, call | | Phone ⁴: slept for three minutes and woke by the lid, and by the side button for cover and torch. Alarm and call: computer | [Battery life](power.md) |
 | Loudspeaker, earpiece, headphones, microphone | | Computer | [Sound](handset-audio.md) |
 | Modem, calls, texts, mobile data | | Computer | [Radio](radio-bringup.md) |
 | Bluetooth headphones, Hue lights | | Computer | [Connections](connectivity.md), [Lights](hue.md) |
 | Location by satellites | | Computer | [Connections](connectivity.md) |
 | VPN | | Computer | [Connections](connectivity.md) |
 | Memory card | | Computer | [Device service](device-service.md) |
-| Graphics chip | | Built, the browser uses it after a check. Not run on a phone yet | [Adreno 304](../board/nokia-beatles/gpu/README.md) |
+| Browser | | Phone ³: the search page 2.8 seconds after Go, drawn by the processor. WhatsApp signs in and then needs more memory than there is | [Browser memory](browser-memory.md) |
+| Graphics chip | | Phone ⁴: passed its check and drew the browser's pages. YouTube stopped after two seconds for another reason | [Adreno 304](../board/nokia-beatles/gpu/README.md) |
 | Video decoder | | Built, switched off | [Video decoder](video-decoder.md) |
 | FM radio, second SIM | | No | |
 
@@ -37,9 +39,11 @@ modem off.
 ² A RAM test on 2 January 2027 with commit `615ab55`, also without a browser and with the
 modem off.
 
-³ Changed since, and no image with it has run on the phone yet. The torch lit when the
-pin's setting of patch `0109` was written by hand, and the side button switches it now. A
-picture that starts below the top of the screen waits for the panel's refresh.
+³ A RAM test on 2 January 2027 with commit `db75064`, with the browser `92a099d` and the
+modem off.
+
+⁴ A RAM test on 2 January 2027 with commit `1e471e6`, with the browser `d0980cc` and the
+modem off. The camera's driver loaded by itself.
 
 ## The first tests of the image
 
@@ -76,7 +80,7 @@ two minutes after the transfer. Step 2 can follow in the same ten minutes.
 | Look at the keys while the screen is lit, best in the dark | The key light is on |
 | Touch nothing for 30 seconds on the home screen | Screen, its light and the key light go off. A key brings all of it back |
 | Press each key once in **Tools > Key test**, or watch the shell react | None is missed or wrong |
-| Close the phone, press a volume key, open it | The cover shows the time, goes dark, and the main screen comes back |
+| Close the phone, press a volume key, open it | The cover shows the time, goes dark, and the main screen comes back. The cover's light comes on once, together with the time |
 | `openflip-device set torch on`, then `off` | The light at the camera |
 | `openflip-device vibrate 300` | One short buzz |
 | `openflip-device set brightness 3`, then `12` | Darker, then brighter |
@@ -106,8 +110,10 @@ gone without it, so look at the journal afterwards.
 
 ### 5. Modem and sound
 
-**Only with a checked backup of the phone's calibration**, because the modem's
-firmware writes to its own partitions. It needs an image that was built with
-`--modem`, and the owner's go-ahead for exactly this test. Then follow the
+**Only with a checked backup of the phone's calibration**, and the owner's go-ahead
+for exactly this test. On an installed phone the modem's firmware writes to its own
+partitions. In a RAM test it can't: its changes stay in memory and the kernel refuses
+every write to the phone's storage. It needs an image that was built with `--modem`,
+where somebody starts the modem by hand. Then follow the
 [radio tests](radio-bringup.md#tests-on-the-phone) from step 4 and the
 [sound tests](handset-audio.md).

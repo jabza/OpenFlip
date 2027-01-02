@@ -162,6 +162,10 @@ def check(tmp):
                                             routing.index("static int beats_open(")])
     (tmp / "lease.inc").write_text(routing[routing.index("static int beats_open("):
                                           routing.index("static const struct file_operations beats_fops")])
+    (tmp / "paint.inc").write_text(routing[routing.index("static void beats_restore("):
+                                          routing.index("/* What mipi_dbi_pipe_update() does")] +
+                                  routing[routing.index("static void beats_enable("):
+                                          routing.index("static const struct drm_simple_display_pipe_funcs beats_pipe")])
     run("cc", "-std=c11", "-Wall", "-Wextra", "-Werror", "-I", tmp,
         ROOT / "tests/cover-driver-routes.c", "-o", tmp / "routes")
     run(tmp / "routes")

@@ -27,7 +27,7 @@ struct device_state {
     int battery;                    /* percent */
     int charging, full;
     int battery_low, battery_critical; /* 15 and 5 percent, off while charging */
-    int battery_deci_c;             /* tenths of a degree, unknown on this board today */
+    int battery_deci_c;             /* tenths of a degree */
     int brightness;                 /* 1..14 */
     int keypad_light, torch;
     int volume[DEVICE_STREAMS];     /* 0..100 */
@@ -45,6 +45,7 @@ struct device_state {
     int vpn;                        /* enum device_link */
     char vpn_name[33];              /* the tunnel switched on, also while it waits for a network */
     int location;                   /* enum device_link: STARTING looks for a place, ONLINE has one */
+    int charge_stop;                /* a cable is in, but the battery is 1: too cold, 2: too hot */
 };
 /* Start from this, so the first update reports only what is really known. */
 #define DEVICE_STATE_UNKNOWN ((struct device_state){ \
@@ -55,7 +56,7 @@ struct device_state {
     .wifi = -1, .bluetooth = -1, .cellular = -1, .hotspot = -1, .wifi_signal = -1, \
     .card = -1, .card_free_mb = -1, .card_mb = -1, .data_free_mb = -1, .data_mb = -1, \
     .wake_reason = -1, \
-    .battery_empty = -1, .vpn = -1, .location = -1})
+    .battery_empty = -1, .vpn = -1, .location = -1, .charge_stop = -1})
 
 struct device_wifi { char name[33]; int signal; bool secured, saved, joined; };
 struct device_bluetooth { char address[18], name[33]; bool paired, connected, audio; };

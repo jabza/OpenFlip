@@ -70,6 +70,14 @@ msgstr "Nog %d%%. Sluit de lader aan."
 msgid "%d%%, charging"
 msgstr "%d%%, laadt"
 
+#: settings-ui.c
+msgid "%d%%, too cold"
+msgstr "%d%%, te koud"
+
+#: settings-ui.c
+msgid "%d%%, too warm"
+msgstr "%d%%, te warm"
+
 #: when.c
 msgctxt "Fri 01 Jan"
 msgid "%s %02d %s"

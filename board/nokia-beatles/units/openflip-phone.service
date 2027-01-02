@@ -21,7 +21,9 @@ UMask=0027
 ExecStart=/bin/openflip-phone
 Restart=on-failure
 RestartSec=3s
-TimeoutStartSec=8s
+# It takes well under a second. But a start that is given up counts against a new
+# release, and a busy emulator needed more than eight.
+TimeoutStartSec=30s
 TimeoutStopSec=3s
 # As in openflip.service.
 MemoryLow=12M

@@ -55,6 +55,17 @@ class PowerDescription(unittest.TestCase):
         self.assertEqual(words("/battery", "voltage-min-design-microvolt"), [3400000])
         self.assertEqual(words("/battery", "charge-full-design-microamp-hours"), [1500000])
 
+    def test_battery_temperature(self):
+        """The limits of the phone's first software, and the channels in the order that the driver reads them."""
+        charger = PMIC + "/charger@1000"
+        for name, value in {"cold-bat-decidegc": 10, "cool-bat-decidegc": 150, "warm-bat-decidegc": 450,
+                            "overheat-bat-decidegc": 550, "cool-bat-mv": 4400, "warm-bat-mv": 4100,
+                            "ibatmax-cool-ma": 370, "ibatmax-warm-ma": 450}.items():
+            self.assertEqual(words(charger, "qcom," + name), [value], name)
+        adc, = words(PMIC + "/adc@3100", "phandle")
+        self.assertEqual(words(charger, "io-channels"), [adc, 0x30, adc, 0xe, adc, 0xf])
+        self.assertEqual(words(PMIC + "/adc@3100/channel@30", "reg"), [0x30])
+
     def test_model_uses_this_battery(self):
         spec = importlib.util.spec_from_file_location("model", ROOT / "tests/battery-model.py")
         model = importlib.util.module_from_spec(spec)
@@ -67,7 +78,7 @@ class PowerDescription(unittest.TestCase):
         adc = words(PMIC + "/adc@3100", "phandle")
         self.assertEqual(words(PMIC + "/vm-bms@4000", "io-channels"), [*adc, 9, *adc, 6, *adc, 10])
         channels = {words(PMIC + "/adc@3100/" + name, "reg")[0] for name in children(PMIC + "/adc@3100")}
-        self.assertEqual(channels, {6, 9, 10, 14, 15})
+        self.assertEqual(channels, {6, 9, 10, 14, 15, 0x30})
         self.assertEqual(words(PMIC + "/adc@3100/channel@6", "qcom,pre-scaling"), [1, 3])
 
     def test_wake_sources(self):

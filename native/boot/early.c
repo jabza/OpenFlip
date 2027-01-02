@@ -415,14 +415,22 @@ static int ram_receive(int tty, int image, const char *wanted, uint32_t bytes)
             note("<5>OPENFLIP_RAM %u%%", tenth * 10);
         }
     }
-    /* Sealed first, so what was checked is what gets mounted. */
-    if (fcntl(image, F_ADD_SEALS, F_SEAL_SHRINK | F_SEAL_GROW | F_SEAL_WRITE | F_SEAL_SEAL)) return -errno;
     unsigned char digest[32];
     char hex[65];
     if (recv(hash, digest, sizeof digest, 0) != sizeof digest) return -EIO;
     close(hash);
     for (unsigned i = 0; i < sizeof digest; ++i) snprintf(hex + i * 2, 3, "%02x", digest[i]);
     return strcmp(hex, wanted) ? -EBADMSG : 0;
+}
+
+/* A file without a name, in memory that is never packed into the swap space. It
+ * is packed already, so it would only fill that up. */
+static int ram_image(void)
+{
+    if (mount("tmpfs", "/root", "tmpfs", MS_NOSUID | MS_NODEV | MS_NOEXEC, "mode=700,noswap")) return -errno;
+    int fd = open("/root", O_TMPFILE | O_RDWR | O_CLOEXEC, 0600), rc = fd < 0 ? -errno : fd;
+    umount2("/root", MNT_DETACH);    /* the file keeps it */
+    return rc;
 }
 
 static int ram_root(const char *words)
@@ -435,8 +443,8 @@ static int ram_root(const char *words)
     if ((*end && !strchr(" \n", *end)) || bytes < 4096 || bytes > RAM_LIMIT || bytes % 4096) return -EINVAL;
     int tty = ram_port();
     if (tty < 0) return tty;
-    int image = memfd_create("root.squashfs", MFD_ALLOW_SEALING | MFD_CLOEXEC);
-    int rc = image < 0 ? -errno : ram_receive(tty, image, wanted, (uint32_t)bytes);
+    int image = ram_image();
+    int rc = image < 0 ? image : ram_receive(tty, image, wanted, (uint32_t)bytes);
     if (!rc) {
         struct loop_config config = {.fd = image, .info.lo_flags = LO_FLAGS_READ_ONLY | LO_FLAGS_AUTOCLEAR};
         int loop = open("/dev/loop0", O_RDONLY | O_CLOEXEC);
