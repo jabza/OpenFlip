@@ -21,6 +21,7 @@ import os
 from pathlib import Path
 import random
 import re
+import shutil
 import socket
 import struct
 import subprocess
@@ -34,7 +35,7 @@ import zlib
 ROOT = Path(__file__).resolve().parents[1]
 FILES = ROOT / 'tests/fixtures/media'
 # As in native/media/link.h
-ASK, ANSWER, SLOT = struct.Struct('<IBBBBBB6siiiiii64s'), struct.Struct('<IBBBxiiiiiiiiiiBB48s48sxx'), 240 * 320 * 2
+ASK, ANSWER, SLOT = struct.Struct('<IBBBBBB6siiiiii64s'), struct.Struct('<IBBBBiiiiiiiiiiBB48s48sxx'), 240 * 320 * 2
 HELLO, LOOK, TEXT, THUMB, TAKE, LINES, CODE, GO, HEAR, SEE = range(10)
 OK, LOCKED, BROKEN, TOO_LARGE, STOPPED, STRANGE = range(6)
 PICTURE, PAGES, BOOK, TABLE, WORDS, LIST, SOUND, FILM = range(8)
@@ -46,12 +47,12 @@ os.environ['ASAN_OPTIONS'] = 'detect_leaks=0:allocator_may_return_null=1'
 
 
 class Host:
-    def __init__(self, command, errors=None):
+    def __init__(self, command, errors=None, **more):
         memory = os.memfd_create('media')
         os.ftruncate(memory, 3 * SLOT)
         self.memory = mmap.mmap(memory, 3 * SLOT)
         self.line, theirs = socket.socketpair(socket.AF_UNIX, socket.SOCK_SEQPACKET)
-        self.process = subprocess.Popen(command, stdin=theirs, stderr=errors)
+        self.process = subprocess.Popen(command, stdin=theirs, stderr=errors, env=os.environ | more)
         theirs.close()
         self.number = 0
         self.send(HELLO, memory)
@@ -77,7 +78,7 @@ class Host:
             return None
         if not packet:
             return None
-        names = 'number result closer form page pages width height x y w h text length sound sight title by'.split()
+        names = 'number result closer form chip page pages width height x y w h text length sound sight title by'.split()
         answer = dict(zip(names, ANSWER.unpack(packet)))
         assert answer['number'] == self.number, 'An answer to another question'
         for name in ('title', 'by'):
@@ -259,6 +260,52 @@ def playing(host):
     assert a['h'] == 320 and host.colour(a, .5, .5) == 'red', a
     a = host.ask(THUMB, FILES / 'film.mp4', slot=2, w=76, h=76)
     assert a['result'] == OK and host.colour(a, .5, .1, 2) == 'blue', a
+
+
+def by_chip(plain, command, confined):
+    """The phone's video decoder, and the processor after it. tests/chip-fake.c stands in for it."""
+    def seen(host, name):
+        said, chips = [], []
+
+        def see(at):
+            a = host.ask(SEE, x=at, slot=1)
+            assert a and a['result'] == OK, (name, at, a)
+            if a['w']:
+                said.append((a['x'], a['w'], a['h'], host.memory[SLOT:SLOT + 2 * a['w'] * a['h']]))
+                chips.append(a['chip'])
+            return a
+        a = host.ask(LOOK, FILES / name)
+        assert a['result'] == OK and a['form'] == FILM, (name, a)
+        while (a := see(a['x'] + 1))['w']:
+            pass
+        for to, onward in ((0, 0), (1200, 1), (300, 0), (1900, 1)):
+            a = host.ask(GO, x=to, y=onward)
+            said.append((to, a['x']))
+            for _ in range(5):
+                a = see(a['x'])
+                a['x'] += 1
+        return said, chips
+
+    def same(a, b):
+        if len(a) == 2 or a[:3] != b[:3]:
+            return a == b
+        # The same colours but for what rounding does
+        pairs = list(zip(struct.unpack(f'<{len(a[3]) // 2}H', a[3]), struct.unpack(f'<{len(b[3]) // 2}H', b[3])))[::97]
+        return all(abs((p >> s & 31) - (q >> s & 31)) <= 4 for p, q in pairs for s in (0, 6, 11))
+    for name in ('film.mp4', 'silent.webm', 'turned.mp4', 'film.mkv'): # H.264, VP8 and, in the last one, HEVC
+        host = Host(plain)
+        want, _ = seen(host, name)
+        host.end()
+        for how in ('works', 'confined', 'fail:0', 'fail:7', 'fail:40', 'jump', 'stuck:20'):
+            if how in ('confined', 'stuck:20') and name != 'film.mp4' or how != 'works' and name == 'film.mkv':
+                continue
+            host = Host(confined if how == 'confined' else command, OPENFLIP_CHIP=how)
+            got, chips = seen(host, name)
+            assert host.end() == 0, (name, how)
+            assert len(got) == len(want), (name, how, len(got), len(want))
+            for i, (a, b) in enumerate(zip(got, want)):
+                assert same(a, b), (name, how, i, a[:3], b[:3])
+            assert sum(chips) == (0 if name == 'film.mkv' else len(chips)) if how in ('works', 'confined') else sum(chips) < len(chips), (name, how, chips)
 
 
 def documents(host):
@@ -551,12 +598,18 @@ def main():
         build = ['bash', ROOT / 'scripts/media-build.sh', args.work]
         subprocess.run([*build, '--fetch'], check=True)
         plain, checked = args.work / 'pc/media-confined', args.work / 'pc/media'
-        subprocess.run([*build, plain, 'cc', '-O2'], check=True)
-        subprocess.run([*build, checked, 'cc', *CHECKED], check=True)
+        with_chip = {}
+        for where, flags in ((plain, ['-O2']), (checked, CHECKED)):
+            fake = os.environ | {'OPENFLIP_CHIP_SOURCE': str(ROOT / 'tests/chip-fake.c')}
+            subprocess.run([*build, where, 'cc', *flags], check=True, env=fake)
+            with_chip[where] = str(shutil.copy(where / 'openflip-media', folder / f'chip-{where.name}'))
+            subprocess.run([*build, where, 'cc', *flags], check=True)
+        with_chip = [with_chip[checked], '--unconfined'], [with_chip[plain], '--film']
         plain, checked = [str(plain / 'openflip-media')], [str(checked / 'openflip-media'), '--unconfined']
         subprocess.run([*plain, '--self-test'], check=True)
         formats(plain, folder)
         formats(checked, folder)
+        by_chip(plain, *with_chip)
         greedy(plain, folder)
         shell_side(args.work, checked[0], folder)
         damaged(checked, folder, args.rounds, args.seed, args.files)

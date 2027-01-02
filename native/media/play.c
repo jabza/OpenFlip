@@ -248,7 +248,7 @@ static void look(int64_t now)
     if (now < again) return;
     int file = media_line_file(path);
     struct media_ask q = { .what = MEDIA_LOOK, .slot = 0, .turn = across ? MEDIA_ACROSS : 0, .w = 240, .h = height, .room = cover };
-    if (file >= 0 && media_line_open(&line) && ask(&q, file, LOOKING, now)) again = 0;
+    if (file >= 0 && media_line_open(&line, media_kind(path, NULL) == MEDIA_FILM) && ask(&q, file, LOOKING, now)) again = 0;
     else if (file < 0 || ++tries >= TRIES) fail(file < 0 ? MEDIA_MISSING : MEDIA_UNAVAILABLE);
     else hang_up(), again = now + AGAIN_MS;
     if (file >= 0) close(file);

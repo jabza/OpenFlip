@@ -7,7 +7,7 @@ struct media_line {
     uint32_t number;                      // Of the last question
     uint8_t *shared;                      // Its slots. Only the other side writes there
 };
-bool media_line_open(struct media_line *l); // False if that isn't possible now
+bool media_line_open(struct media_line *l, bool film); // False if that isn't possible now
 bool media_line_ask(struct media_line *l, struct media_ask *ask, int beside);
 int media_line_hear(struct media_line *l, struct media_answer *a); // 1, 0 if nothing has come, or -1 if it's gone
 void media_line_close(struct media_line *l);  // Ends the process. What it drew stays
