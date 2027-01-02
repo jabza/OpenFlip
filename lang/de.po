@@ -168,7 +168,7 @@ msgstr "5 Min."
 msgid "6 seconds"
 msgstr "6 Sek."
 
-#: tools/messages.c
+#: tools/dialler.c tools/messages.c
 msgid "A number or a name"
 msgstr "Nummer oder Name"
 
@@ -1131,21 +1131,9 @@ msgstr "Verlauf"
 msgid "Hobart"
 msgstr ""
 
-#: tools/contacts.c
-msgid "Hold 0 for +"
-msgstr "0 halten für +"
-
-#: ui.c
-msgid "Hold 0-9"
-msgstr "0-9 halten"
-
 #: web/app.c
 msgid "Hold 2  8"
 msgstr "2 8 lang"
-
-#: ui.c
-msgid "Hold a key for its number"
-msgstr "Taste halten für die Ziffer"
 
 #: os.c
 msgid "Hold End to turn it on again."
@@ -1158,10 +1146,6 @@ msgstr "Halt das Handy nah an die Lampe und versuch es noch einmal."
 #: guide.c
 msgid "Hold Volume up for the torch. The End key brings you Home from anywhere."
 msgstr "Halte Lauter gedrückt für die Taschenlampe. Die Auflegen-Taste führt immer zum Startbildschirm."
-
-#: tools/torch.c
-msgid "Hold volume up to switch it from anywhere, even with the phone closed."
-msgstr "Halt Lauter gedrückt, um sie überall zu schalten, auch bei geschlossenem Handy."
 
 #: web/tools.json
 msgid "Home"
@@ -1506,10 +1490,6 @@ msgstr "Montag"
 #: zones.h
 msgid "Montevideo"
 msgstr ""
-
-#: tools/calendar.c
-msgid "Months with * and #"
-msgstr "Monate mit * und #"
 
 #: tools/hue.c
 msgid "More"
@@ -2578,10 +2558,6 @@ msgstr "Taipeh"
 msgid "Tallinn"
 msgstr ""
 
-#: ui.c
-msgid "Tap each letter"
-msgstr "Buchstaben tippen"
-
 #: zones.h
 msgid "Tashkent"
 msgstr "Taschkent"
@@ -2886,33 +2862,9 @@ msgstr "Zwei Töne"
 msgid "Type"
 msgstr "Eingeben"
 
-#: tools/calendar.c
-msgid "Type 0503 for 5 March"
-msgstr "0503 ist der 5. März"
-
 #: tools/dialler.c
 msgid "Type 112, 911 or 999, then press Call."
 msgstr "Tipp 112, 911 oder 999 und drück Anrufen."
-
-#: tools/dialler.c
-msgid "Type a number or a name"
-msgstr "Nummer oder Namen tippen"
-
-#: tools/timer.c
-msgid "Type a time, or press Up for recent ones"
-msgstr "Tipp eine Zeit, oder Hoch für die letzten"
-
-#: settings-ui.c tools/alarms.c
-msgid "Type it, or use Up and Down"
-msgstr "Tippen oder Hoch und Runter"
-
-#: tools/calendar.c
-msgid "Type it, such as 0930"
-msgstr "Tippen, zum Beispiel 0930"
-
-#: web/tools.json
-msgid "Type the country code and then the number, such as 44 7700 900123."
-msgstr "Gib die Landesvorwahl und dann die Nummer ein, zum Beispiel 44 7700 900123."
 
 #: networks.c
 msgid "Type the network's name"
@@ -2945,10 +2897,6 @@ msgstr "Öffnen"
 #: settings-ui.c
 msgid "Up"
 msgstr "Hoch"
-
-#: tools/alarms.c
-msgid "Up and Down change it"
-msgstr "Hoch und Runter ändern es"
 
 #: update/label.c
 msgid "Up to date"
@@ -3082,13 +3030,13 @@ msgstr ""
 msgid "Winnipeg"
 msgstr ""
 
+#: web/tools.json
+msgid "With the country code, such as 44 7700 900123."
+msgstr "Mit Ländervorwahl, zum Beispiel 44 7700 900123."
+
 #: settings-ui.c
 msgid "Word prediction"
 msgstr "Wortvorschläge"
-
-#: web/app.c
-msgid "Words search DuckDuckGo. An address such as bbc.co.uk opens the site."
-msgstr "Wörter suchen bei DuckDuckGo. Eine Adresse wie bbc.co.uk öffnet die Seite."
 
 #: tools/contacts.c tools/messages.c tools/recents.c
 msgid "Write"

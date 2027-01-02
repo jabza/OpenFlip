@@ -70,8 +70,7 @@ static struct {
 } here;
 
 static const struct web_action search_action = {
-    .shape = WEB_FIELD, .icon = UI_ICON_SEARCH, .label = N_("Search or address"),
-    .prompt = N_("Words search DuckDuckGo. An address such as bbc.co.uk opens the site.")
+    .shape = WEB_FIELD, .icon = UI_ICON_SEARCH, .label = N_("Search or address")
 };
 
 static const char *name(void) { return tool ? T(tool->name) : T("Browser"); }
@@ -498,7 +497,7 @@ static void entry_draw(void)
     bool found = place_get(&p) && p.age <= PLACE_NEW;
     const char *prompt = !*entry_to ? entry->prompt : found ? N_("Where from? Leave this empty to start where you are.")
                                                             : N_("Where from? Leave this empty to choose on the page.");
-    ui_title(!entry->url ? T("Browser") : *entry_to ? T("From|place") : T(entry->label));
+    ui_title(*entry_to ? T("From|place") : T(entry->label));
     ui_editor_draw(&editor, UI_TOP + 12, 40);
     ui_editor_hint(&editor, UI_TOP + 60);
     if (editor.symbol < 0 && prompt)
@@ -750,7 +749,6 @@ static void field_mode(void)
     if (field.kind != 'T') editor.mode = UI_LOWER;
     editor.digits = field.kind == 'n';
     editor.secret = field.secret;
-    editor.tight = true;
 }
 
 static void field_take(void)

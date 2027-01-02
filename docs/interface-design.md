@@ -81,6 +81,8 @@ Languages are longer than English, often by half. The softkeys share their row b
 
 ## Words
 
+Screens don't explain the keys. Text fields show only whether the next letter is small or a capital. The first start says once how to reach the torch and Home, and Menu, Keys on a web page lists its keys for who wants to know. A note says what a field is for only if its title doesn't.
+
 Labels are one or two plain words. A message says what happened and what to do next. Questions name the action on the key: "Erase", not "Yes".
 
 ## Radios

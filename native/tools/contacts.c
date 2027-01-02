@@ -217,9 +217,7 @@ static void edit_draw(void)
     int step = ui_height(UI_SMALL) + 4 + FIELD_H + 14, y = UI_TOP + 10;
     ui_title(draft.id ? T("Edit") : T("New contact"));
     field_draw(y + step, T("Number"), draft.number, on_number);
-    if (on_number && !editor.error)
-        ui_text(UI_PAD, y + 2*step - 4, UI_W - 2*UI_PAD, UI_LEFT, UI_SMALL, UI_MUTED, T("Hold 0 for +"));
-    else ui_editor_hint(&editor, y + 2*step - 4);
+    ui_editor_hint(&editor, y + 2*step - 4);
     // Last, so that its symbols lie over the rest.
     field_draw(y, T("Name"), draft.name, !on_number);
     ui_keys("Cancel", on_number ? "Save" : "Next", "Delete");

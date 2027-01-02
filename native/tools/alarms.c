@@ -416,7 +416,7 @@ static void clock_draw(void)
 {
     bool half = setting(SET_clock_12h);
     int pair = ui_width(UI_DIGITS, "00") + 4, colon = ui_width(UI_DIGITS, ":"), side = half ? ui_width(UI_BOLD, "pm") + 8 : 0;
-    int high = ui_height(UI_DIGITS), small = ui_height(UI_BOLD) + 8, y = 92;
+    int high = ui_height(UI_DIGITS), small = ui_height(UI_BOLD) + 8, y = 116;
     int x[] = { (UI_W - 2*pair - colon - side)/2, 0, 0 }, width[] = { pair, pair, side };
     x[1] = x[0] + pair + colon;
     x[2] = x[1] + pair;
@@ -431,8 +431,6 @@ static void clock_draw(void)
         ui_text(x[i], i < 2 ? top : top + 4, width[i], UI_CENTRE, i < 2 ? UI_DIGITS : UI_BOLD, on ? UI_ON_SELECT : UI_INK, part[i]);
     }
     ui_text(x[0] + pair, y, colon + 1, UI_LEFT, UI_DIGITS, UI_INK, ":");
-    ui_para(UI_PAD, 196, UI_W - 2*UI_PAD, UI_CENTRE, UI_SMALL, UI_MUTED,
-            entry.field == 2 ? T("Up and Down change it") : T("Type it, or use Up and Down"));
     ui_keys("Cancel", "Save", NULL);
 }
 
