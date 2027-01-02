@@ -970,7 +970,7 @@ msgstr "Weigeren"
 msgid "Declined"
 msgstr "Geweigerd"
 
-#: lock.c networks.c settings-ui.c sim.c tools/alarms.c tools/calendar.c tools/contacts.c tools/dialler.c tools/files-page.c tools/files.c tools/hue.c tools/lookup.c tools/mail-accounts.c tools/mail-write.c tools/mail.c tools/messages.c tools/recents.c tools/spotify.c tools/tickets.c tools/timer.c web/app.c
+#: lock.c networks.c settings-ui.c sim.c tools/alarms.c tools/calendar.c tools/contacts.c tools/dialler.c tools/files-page.c tools/files.c tools/hue.c tools/lookup.c tools/mail-accounts.c tools/mail-write.c tools/mail.c tools/messages.c tools/recents.c tools/spotify.c tools/tickets.c tools/timer.c tools/trains.c web/app.c
 msgid "Delete"
 msgstr "Wissen"
 

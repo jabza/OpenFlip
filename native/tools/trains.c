@@ -267,7 +267,7 @@ static void pick_draw(void)
             *digits ? part : T("Station"));
     if (picks.count) ui_list_draw_in(&picks, 1, UI_TOP + FIELD_H, UI_BOTTOM, pick_row, NULL);
     else ui_text(0, 150, UI_W, UI_CENTRE, UI_BODY, UI_MUTED, T("Nothing found"));
-    ui_keys("Back", picks.count ? "Choose" : NULL, *digits ? UI_ERASE : NULL);
+    ui_keys("Back", picks.count ? "Choose" : NULL, *digits ? "Delete" : NULL);
 }
 
 // --- when ---

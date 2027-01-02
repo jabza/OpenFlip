@@ -345,7 +345,8 @@ static int64_t documents(struct phone *s, int64_t now)
     return now;
 }
 
-// The list in Trains has the documents with a code for a gate, and opens one as its code alone, at full light.
+// The list in Trains has the documents with a code for a gate, and opens one as a pass: its code at full light, and
+// then what else it says.
 static int64_t tickets(struct phone *s, int64_t now)
 {
     CHECK(os_open(s, tool_find("trains"), now));
@@ -356,11 +357,21 @@ static int64_t tickets(struct phone *s, int64_t now)
     frame(s, "tickets", now);
     CHECK(!os_bright(s, now));
     press(s, "o", now);
+    now = come(s, now);                     // what it says, and then its code
     now = come(s, now);
     frame(s, "ticket", now);
     CHECK(view()->coded && view()->part.code && !strcmp(view()->part.path, "/phone/Documents/Train ticket.pdf"));
     CHECK(os_bright(s, now) && !os_bright(s, now + 600000) && !os_key(s, HS_RIGHT, now) && !os_key(s, HS_LEFT, now));
-    press(s, "<", now);                     // the whole page, and Back is the code again
+    press(s, "d", now);
+    frame(s, "ticket-details", now);
+    CHECK(!os_bright(s, now));
+    press(s, "ddddddd", now);
+    frame(s, "ticket-details-end", now);
+    CHECK(!os_key(s, HS_DOWN, now));
+    press(s, "b", now);
+    frame(s, "ticket-again", now);
+    CHECK(s->app[0] == &tickets_app && os_bright(s, now));
+    press(s, "<", now);                     // the PDF itself, and Back is the code again
     now = come(s, now);
     CHECK(s->app[1] == &tickets_app && !view()->part.code && !os_bright(s, now));
     press(s, "b", now);

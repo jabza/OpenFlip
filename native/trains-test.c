@@ -1,7 +1,7 @@
 // The form for a journey by train, and the addresses that the ticket site gets from it.
 #include "test.h"
 #include "platform.h"
-#include "tools/trains.h"
+#include "tools/ticket.h"
 #include "ui.h"
 #include "web/address.h"
 #include "when.h"
@@ -24,6 +24,47 @@ static void addresses(int day)
     j.who = (struct travellers){ .adults = 1, .cards = 1 };
     CHECK(address_fill(url, sizeof url, "{who}", &with) && !strcmp(url, "1//"));
     for (size_t size = 1; size < 5; ++size) CHECK(!address_fill(url, size, "{who}", &with));
+}
+
+// The lines of tests/fixtures/media/eticket.pdf as the media program gives them, the last one first, and some that are
+// put together differently.
+static void tickets(int today)
+{
+    struct ticket t;
+    CHECK(ticket_read(&t, "80\t1311\t20\tBought on 02 Jan 2027\n117\t1215\t27\tBrighton\n117\t1181\t27\t12:50\n117\t1148\t27\tThameslink\n"
+        "117\t1121\t27\tTrain to Brighton\n117\t1087\t27\t11:27\n117\t1053\t27\tLondon St Pancras International\n117\t996\t27\tLondon Kings Cross\n"
+        "117\t963\t27\t11:01\n638\t929\t27\tCoach B Seat 21A\n117\t929\t27\tLNER\n117\t902\t27\tTrain to London Kings Cross\n117\t869\t27\t09:02\n"
+        "117\t835\t27\tYork\n806\t785\t27\t12 January\n80\t785\t27\tItinerary - Mandatory Reservations\n80\t717\t27\tADULT\n"
+        "638\t650\t27\tBooked trains only\n638\t629\t20\tROUTE\n80\t650\t27\tAdvance Single\n80\t629\t20\tTICKET TYPE\n638\t531\t50\tBrighton\n"
+        "80\t531\t50\tYork\n638\t482\t27\tYRK - BTN\n80\t482\t27\t12 Jan 2027\n440\t391\t27\tT5TESTTEST1"));
+    CHECK(!strcmp(t.from, "YRK") && !strcmp(t.to, "BTN") && t.day == today + 10 && t.leave == 9*60 + 2 && !strcmp(t.seat, "Coach B Seat 21A"));
+    CHECK(!strcmp(t.kind, "Advance Single") && !strcmp(t.route, "Booked trains only") && !strcmp(t.who, "Adult") && !strcmp(t.number, "T5TESTTEST1"));
+    CHECK(t.trains == 2 && !strcmp(t.train[0].from, "York") && !strcmp(t.train[0].to, "London Kings Cross") && t.train[0].arrive == 11*60 + 1);
+    CHECK(!strcmp(t.train[0].name, "Train to London Kings Cross, LNER") && !strcmp(t.train[0].seat, "Coach B Seat 21A"));
+    CHECK(!strcmp(t.train[1].from, "London St Pancras International") && !strcmp(t.train[1].to, "Brighton") && t.train[1].leave == 11*60 + 27);
+    CHECK(!strcmp(t.train[1].name, "Train to Brighton, Thameslink") && !*t.train[1].seat && t.train[1].arrive == 12*60 + 50);
+
+    // Good for any train: no itinerary. The date has dashes, and "Out:" or "Ret:" stands before the stations.
+    CHECK(ticket_read(&t, "80\t100\t27\t14-Jan-2027\n638\t100\t27\tRet: BTN-YRK\n80\t200\t27\tTicket type: Off-Peak Return\n80\t240\t27\tRoute Any permitted"));
+    CHECK(!strcmp(t.from, "BTN") && !strcmp(t.to, "YRK") && t.day == today + 12 && t.leave < 0 && !t.trains && !*t.seat && !*t.number);
+    CHECK(!strcmp(t.kind, "Off-Peak Return") && !strcmp(t.route, "Any permitted"));
+
+    // All in one line, the time and seat under headings, the stations beside their times, and a train that says nothing.
+    CHECK(ticket_read(&t, "80\t100\t27\t12 Jan 2027 YRK - LDS\n80\t200\t20\tDEPART\n300\t200\t20\tCOACH\n500\t200\t20\tSEAT\n"
+        "82\t225\t30\t09:08\n300\t225\t30\tC\n500\t225\t30\t42\n80\t300\t30\tStandard Anytime"));
+    CHECK(t.day == today + 10 && t.leave == 9*60 + 8 && !strcmp(t.seat, "Coach C Seat 42") && !t.trains);
+    CHECK(ticket_read(&t, "80\t100\t27\t12 Jan 2027\n400\t103\t27\tYRK - LDS\n80\t200\t20\tItinerary\n80\t240\t27\t09:08\n200\t240\t27\tYork\n"
+        "200\t270\t27\tNorthern\n80\t300\t27\t09:34\n200\t300\t27\tLeeds"));
+    CHECK(t.trains == 1 && !strcmp(t.train[0].from, "York") && !strcmp(t.train[0].to, "Leeds") && !strcmp(t.train[0].name, "Northern"));
+
+    // Anything else isn't one, and nothing that's too long, too much or cut off goes wrong.
+    static const char *const others[] = { "", "x", "1\t2", "80\t100\t27\tALL - DAY", "80\t100\t27\tXXX - YYY 12 Jan 2027", "80\t100\t27\tYRK" };
+    for (int i = 0; i < (int)(sizeof others / sizeof *others); ++i) CHECK(!ticket_read(&t, others[i]) && !*t.from && !t.trains);
+    static char many[24000];
+    size_t n = (size_t)snprintf(many, sizeof many, "80\t1\t27\tYRK - LDS 99 Foo 2027\n80\t2\t1\tItinerary\n");
+    for (int i = 0; n + 160 < sizeof many; ++i)
+        n += (size_t)snprintf(many + n, sizeof many - n, i & 1 ? "80\t%d\t1\t%0120d\n" : "80\t%d\t1\t12:%02d\n", 10 + i * 9, i % 60);
+    CHECK(ticket_read(&t, many) && !t.day && t.trains <= 6);
 }
 
 // Stands for the tool that asks. * goes the last way but one again.
@@ -51,6 +92,7 @@ void trains_test(void)
     clock_show(0, when_moment(today, 13*60 + 7));
     s.app[0] = &asker;
     addresses(today);
+    tickets(today);
 
     // Without a journey before, it asks for both stations, and Back leaves as there is no form yet.
     trains_forget();

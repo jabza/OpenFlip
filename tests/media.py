@@ -132,6 +132,14 @@ def codes(host):
         scale = (right - left) // side
         assert (right - left) == scale * side and scale >= 2, (page, left, right, side)
         assert {((x - left) // scale, (y - top) // scale) for x, y in black} == dark and len(black) == len(dark) * scale ** 2, page
+    # The same on a page like a railway's, whose lines come with their places. The phone finds its way by these.
+    a = host.ask(CODE, FILES / 'eticket.pdf', h=240)
+    assert a['result'] == OK and a['pages'] == 2 and a['text'] and (a['w'], a['h']) == (240, 240), a
+    a = host.ask(LINES, slot=2)
+    lines = [line.split('\t') for line in bytes(host.memory[2 * SLOT:2 * SLOT + a['text']]).decode().split('\n')]
+    at = {words: (int(x), int(y), int(h)) for x, y, h, words in lines}
+    assert a['result'] == OK and len(lines) == 26, lines
+    assert at['York'] == (80, 531, 50) and abs(at['12 Jan 2027'][1] - at['YRK - BTN'][1]) < 3 and at['LNER'][0] < at['Coach B Seat 21A'][0], lines
     a = host.ask(CODE, FILES / 'pages.pdf')
     assert a['result'] == OK and not a['text'], a
 

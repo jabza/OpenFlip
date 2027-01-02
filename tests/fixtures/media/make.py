@@ -49,13 +49,20 @@ def code(kind, text, side):
     return f'q {scale:.4f} 0 0 {scale:.4f} 60 400 cm ' + ' '.join(f'{x - left} {size - 1 - y + top} 1 1 re' for x, y in dark) + ' f Q '
 
 
-def pdf(pages, codes={}):
+def eticket(text, aztec=180):
+    """One page laid out like a National Rail eTicket. Each text is at x and y from the top, in points. The first ones
+    come last in the file, as nobody promises their order."""
+    words = ' '.join(f'1 0 0 1 {x} {842 - y} Tm /F {size} Tf ({words}) Tj' for x, y, size, words in reversed(text))
+    return f'1 .96 .92 rg 0 0 595 842 re f 1 g 190 590 214 222 re f 0 g BT {words} ET ' + code(zxingcpp.BarcodeFormat.Aztec, 'OPENFLIP TEST, NOT A TICKET ' * 6, aztec).replace('60 400 cm', '207 612 cm')
+
+
+def pdf(pages, codes={}, drawings=None):
     """Enough of a PDF for MuPDF: one line of Helvetica on each page."""
     objects = ['<</Type/Catalog/Pages 2 0 R>>',
                f'<</Type/Pages/Count {len(pages)}/Kids[{" ".join(f"{4 + i * 2} 0 R" for i in range(len(pages)))}]>>',
                '<</Type/Font/Subtype/Type1/BaseFont/Helvetica>>']
     for i, text in enumerate(pages):
-        drawn = f'BT /F 24 Tf 60 700 Td ({text}) Tj 0 -40 Td (It goes on here.) Tj ET {codes.get(i, "")}1 0 0 rg 60 100 475 20 re f'
+        drawn = drawings[i] if drawings else f'BT /F 24 Tf 60 700 Td ({text}) Tj 0 -40 Td (It goes on here.) Tj ET {codes.get(i, "")}1 0 0 rg 60 100 475 20 re f'
         objects += [f'<</Type/Page/Parent 2 0 R/MediaBox[0 0 595 842]/Resources<</Font<</F 3 0 R>>>>/Contents {5 + i * 2} 0 R>>',
                     f'<</Length {len(drawn)}>>stream\n{drawn}\nendstream']
     out, at = b'%PDF-1.4\n', []
@@ -76,6 +83,17 @@ clear = small.convert('RGBA')
 clear.paste((0, 0, 0, 0), (0, 32, 96, 64))
 clear.save(HERE / 'clear.png')
 (HERE / 'pages.pdf').write_bytes(pdf([f'Page {i + 1} of the test' for i in range(3)]))
+# The page that every shop sends, with a made-up journey: two trains out, and back with any train.
+(HERE / 'eticket.pdf').write_bytes(pdf(['Out', 'Back'], drawings=[eticket([
+    (262, 246, 12, 'T5TESTTEST1'), (48, 300, 12, '12 Jan 2027'), (380, 300, 12, 'YRK - BTN'), (48, 340, 22, 'York'), (380, 340, 22, 'Brighton'),
+    (48, 384, 9, 'TICKET TYPE'), (48, 400, 12, 'Advance Single'), (380, 384, 9, 'ROUTE'), (380, 400, 12, 'Booked trains only'),
+    (48, 440, 12, 'ADULT'), (48, 480, 12, 'Itinerary - Mandatory Reservations'), (480, 480, 12, '12 January'),
+    (70, 510, 12, 'York'), (70, 530, 12, '09:02'), (70, 550, 12, 'Train to London Kings Cross'), (70, 566, 12, 'LNER'), (380, 566, 12, 'Coach B Seat 21A'),
+    (70, 586, 12, '11:01'), (70, 606, 12, 'London Kings Cross'),
+    (70, 640, 12, 'London St Pancras International'), (70, 660, 12, '11:27'), (70, 680, 12, 'Train to Brighton'), (70, 696, 12, 'Thameslink'),
+    (70, 716, 12, '12:50'), (70, 736, 12, 'Brighton'), (48, 790, 9, 'Bought on 02 Jan 2027')]), eticket([
+    (262, 246, 12, 'T5TESTTEST2'), (48, 300, 12, '14-Jan-2027'), (380, 300, 12, 'Ret: BTN-YRK'), (48, 340, 22, 'Brighton'), (380, 340, 22, 'York'),
+    (48, 384, 9, 'TICKET TYPE'), (48, 400, 12, 'Off-Peak Return'), (380, 384, 9, 'ROUTE'), (380, 400, 12, 'Any permitted'), (48, 440, 12, 'ADULT')])]))
 # As from a railway: the terms, an Aztec code and a QR code. None of it is a real ticket.
 (HERE / 'ticket.pdf').write_bytes(pdf(['Terms', 'Out', 'Back'], {
     1: code(zxingcpp.BarcodeFormat.Aztec, 'OPENFLIP TEST, NOT A TICKET ' * 6, 180), 2: code(zxingcpp.BarcodeFormat.QRCode, 'OPENFLIP TEST, NOT A TICKET', 90)}))
