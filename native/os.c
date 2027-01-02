@@ -187,6 +187,13 @@ static bool app_key(struct phone *s, enum handset_key key, int64_t now)
 // The first start stays below whatever it opens.
 static bool guide(const struct phone *s) { return depth(s) && s->app[depth(s) - 1] == &guide_app; }
 
+// Or to the guide, which has to be finished.
+static void go_home(struct phone *s)
+{
+    leave(s, guide(s));
+    if (!guide(s)) s->page = HOME;
+}
+
 bool os_open(struct phone *s, int index, int64_t now)
 {
     const struct tool *t = tool_at(index);
@@ -239,7 +246,7 @@ static bool sim_front(const struct phone *s) { return !s->closed && !s->locked &
 
 bool os_typing(const struct phone *s)
 {
-    if (s->closed || s->locked || os_urgent(s) || sim_front(s)) return false;
+    if (s->closed || s->locked || s->leaving || os_urgent(s) || sim_front(s)) return false;
     // A number can begin with a held 0 on Home too.
     return s->page == HOME || (s->page == APP && s->app[0]->typing && s->app[0]->typing());
 }
@@ -257,7 +264,7 @@ static bool lid(struct phone *s, bool closed, int64_t now)
     s->closed = closed;
     s->emergency = false;
     volume_until = 0;
-    if (s->page == CONFIRM_OFF) s->page = HOME;
+    s->leaving = false;
     return true;
 }
 
@@ -318,6 +325,19 @@ static bool home_key(struct phone *s, enum handset_key key, int64_t now)
     return os_open(s, home_key_tool(shortcut), now);
 }
 
+// The end key, held, asks this.
+static const char *const leave_names[] = { N_("Restart"), N_("Power off"), N_("Cancel") };
+static struct ui_list leave_list;
+
+static bool leave_key(struct phone *s, enum handset_key key)
+{
+    if (ui_list_key(&leave_list, key)) return true;
+    if (key == HS_OK && leave_list.selected < 2) os_power = leave_list.selected ? OS_POWER_OFF : OS_RESTART;
+    else if (key != HS_OK && key != HS_BACK && key != HS_LEFT_SOFT && key != HS_LEFT && key != HS_END) return false;
+    s->leaving = false;
+    return true;
+}
+
 bool os_key(struct phone *s, enum handset_key key, int64_t now)
 {
     if (key == HS_NONE) return false;
@@ -338,13 +358,21 @@ bool os_key(struct phone *s, enum handset_key key, int64_t now)
     }
     if (s->popup) {
         enum app_action action = s->popup->key(key, now);
-        if (action == APP_BACK || key == HS_END || key == HS_POWER) {
+        if (action == APP_BACK || key == HS_END) {
             if (s->popup->close) s->popup->close();
             s->popup = NULL;
             return true;
         }
         return action != APP_IGNORED;
     }
+    if (key == HS_POWER) {
+        // The press may have ended a call or an alarm, with a web page or the camera still open below.
+        if (!s->locked) go_home(s);
+        s->leaving = true;
+        leave_list = (struct ui_list){ .count = COUNT(leave_names) };
+        return true;
+    }
+    if (s->leaving) return leave_key(s, key);
     if (s->locked && s->emergency) {
         enum app_action action = emergency_key(key, now);
         if (action == APP_BACK) s->emergency = false;
@@ -361,24 +389,10 @@ bool os_key(struct phone *s, enum handset_key key, int64_t now)
         return event != LOCK_IGNORED;
     }
     if (key == HS_VOLUME_UP || key == HS_VOLUME_DOWN) return volume(key, now);
-    if (sim_front(s) && key != HS_END && key != HS_POWER) return sim_key(key);
-    if (s->trial && s->page == CONFIRM_OFF) {
-        if (key == HS_BACK || key == HS_LEFT_SOFT || key == HS_LEFT) s->page = HOME;
-        else if (key == HS_OK) os_power = OS_POWER_OFF;
-        else return false; // Only the centre key can confirm.
-        return true;
-    }
-    if (key == HS_END || key == HS_POWER) {
-        // A second press by mistake must not go on from Home to the question.
-        if (s->trial && now < s->end_guard) return false;
-        s->end_guard = now + 400;
-        bool skipped = sim_front(s) && sim_key(key), home = s->page == HOME && !skipped;
-        if (guide(s)) {
-            leave(s, 1);
-            return true;
-        }
-        leave(s, 0);
-        s->page = home && s->trial ? CONFIRM_OFF : HOME;
+    if (sim_front(s) && key != HS_END) return sim_key(key);
+    if (key == HS_END) {
+        if (sim_front(s)) sim_key(key);
+        go_home(s);
         return true;
     }
     if (key == HS_MESSAGES && (s->page == HOME || s->page == TOOLS)) return os_open(s, tool_find("messages"), now);
@@ -396,7 +410,7 @@ bool os_key(struct phone *s, enum handset_key key, int64_t now)
 
 bool os_rains(const struct phone *s)
 {
-    return setting(SET_theme) == UI_MATRIX && setting(SET_rain) && !os_urgent(s) && !os_power &&
+    return setting(SET_theme) == UI_MATRIX && setting(SET_rain) && !os_urgent(s) && !os_power && !s->leaving &&
            (s->closed || (s->page == HOME && !s->locked && !sim_front(s)));
 }
 
@@ -508,10 +522,6 @@ static void draw_page(const struct phone *s, int64_t now)
         else if (os_draw_scanner) os_draw_scanner();
         else ui_empty(t->icon, "Camera unavailable", NULL);
         break;
-    case CONFIRM_OFF:
-        ui_confirm(UI_ICON_POWER, "Power off?", T("Calls, messages and alarms stop until you turn it on again."));
-        ui_keys("Back", "Power off", NULL);
-        break;
     case APP: s->app[0]->draw(now); break;
     case PROBE:
         ui_text(0, 60, UI_W, UI_CENTRE, UI_BOLD, UI_INK, "OpenFlip " OPENFLIP_VERSION);
@@ -522,6 +532,20 @@ static void draw_page(const struct phone *s, int64_t now)
         break;
     default: break;
     }
+}
+
+static void leave_row(int i, struct ui_row *out, void *ctx)
+{
+    (void)ctx;
+    out->text = T(leave_names[i]);
+}
+
+static void leave_draw(void)
+{
+    int top = ui_list_top(leave_list.count);
+    ui_icon((UI_W - 36)/2, (UI_TOP + top - 36)/2, UI_L, UI_ICON_POWER, UI_ACCENT);
+    ui_list_draw_in(&leave_list, 1, top, UI_BOTTOM, leave_row, NULL);
+    ui_keys("Back", "Choose", NULL);
 }
 
 // Until the phone goes dark.
@@ -542,7 +566,7 @@ void os_draw(const struct phone *s, int64_t now)
     strip_h = 0;
     const char *title = NULL;
     if (!s->closed && s->popup) title = s->popup->name;
-    else if (!s->closed && !s->call && !s->locked)
+    else if (!s->closed && !s->call && !s->locked && !s->leaving)
         title = s->page == TOOLS ? N_("Tools") : s->page == CAMERA ? N_("Camera") :
                 s->page == APP ? s->app[0]->name : s->page == TOOL ? tool_at(s->selection)->name : NULL;
     ui_begin(s->closed, os_power ? NULL : T(title));
@@ -555,6 +579,7 @@ void os_draw(const struct phone *s, int64_t now)
         calls_draw(s->closed, now);
     } else if (hardware_empty()) hardware_empty_draw();
     else if (s->popup) s->popup->draw(now);
+    else if (s->leaving) leave_draw();
     else if (s->closed) draw_home(s, now);
     else if (s->locked && s->emergency) emergency_draw();
     else if (s->locked) lock_draw(now);

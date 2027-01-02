@@ -361,6 +361,11 @@ static void web(void)
     CHECK(web_intent(&s).shown);
     press(&s, "bb", 0);
     CHECK(s.page == TOOLS && !web_intent(&s).open);
+    // End, still held after it ended a call over the page, asks about the power. The page never covers that.
+    press(&s, "o5o", 11000);
+    CHECK(web_intent(&s).shown && os_key(&s, HS_POWER, 13000) && s.leaving && !web_intent(&s).open);
+    press(&s, "b", 13100);
+    CHECK(s.page == HOME && !s.leaving);
     puts("OPENFLIP_WEB_TOOLS_OK");
 }
 
@@ -494,22 +499,38 @@ static void places(void)
 static void power(void)
 {
     struct phone s = { .page = HOME };
-    press(&s, "e", 0);
-    CHECK(s.page == HOME);
-    s.trial = true;
-    press(&s, "oe", 1000);
-    CHECK(s.page == HOME && !os_key(&s, HS_POWER, 1600)); // The same press again.
-    CHECK(os_key(&s, HS_POWER, 2000) && s.page == CONFIRM_OFF);
-    frame(&s, "power-off", 2100);
-    CHECK(!os_key(&s, HS_END, 2100) && !os_key(&s, HS_RIGHT_SOFT, 2100) && !os_power);
-    press(&s, "b", 2200);
-    press(&s, "e", 3000);
-    CHECK(s.page == CONFIRM_OFF && os_key(&s, HS_CLOSED, 3100) && s.page == HOME);
-    CHECK(!os_key(&s, HS_OK, 3200) && os_key(&s, HS_OPENED, 3300));
-    press(&s, "eo", 4000);
+    press(&s, "oee", 0); // Pressed, it only goes Home.
+    CHECK(s.page == HOME && !s.leaving);
+    press(&s, "o", 1000);
+    CHECK(s.page == TOOLS && os_key(&s, HS_END, 1100) && os_key(&s, HS_POWER, 4100) && s.leaving);
+    frame(&s, "power", 4200);
+    CHECK(!os_rains(&s) && !os_typing(&s) && !os_key(&s, HS_RIGHT_SOFT, 4300) && !os_key(&s, HS_DIGIT_1, 4300) && s.leaving);
+    press(&s, "b", 4400);
+    CHECK(!s.leaving && !os_power && s.page == HOME);
+    // Cancel is a choice of its own. The lid and the key itself cancel too.
+    CHECK(os_key(&s, HS_POWER, 5000));
+    press(&s, "ddo", 5100);
+    CHECK(!s.leaving && !os_power && os_key(&s, HS_POWER, 6000) && os_key(&s, HS_END, 6100) && !s.leaving);
+    CHECK(os_key(&s, HS_POWER, 7000) && os_key(&s, HS_CLOSED, 7100) && !s.leaving && os_key(&s, HS_OPENED, 7200));
+    // In front of the lock, and not during a call
+    s.locked = true;
+    CHECK(os_key(&s, HS_POWER, 8000) && s.leaving && s.locked);
+    press(&s, "b", 8100);
+    CHECK(!s.leaving && s.locked);
+    s.locked = false;
+    // OK must never be for the camera below, when End only ended a call over it.
+    s.page = CAMERA;
+    CHECK(os_key(&s, HS_POWER, 8500) && s.leaving && s.page == HOME);
+    press(&s, "b", 8600);
+    CHECK(os_key(&s, HS_POWER, 9000));
+    press(&s, "do", 9100);
     CHECK(os_power == OS_POWER_OFF);
     os_power = OS_STAY_ON;
-    puts("OPENFLIP_TRIAL_UI_OK");
+    CHECK(os_key(&s, HS_POWER, 10000));
+    press(&s, "o", 10100);
+    CHECK(os_power == OS_RESTART && !s.leaving);
+    os_power = OS_STAY_ON;
+    puts("OPENFLIP_POWER_OK");
 }
 
 static void lock(void)
