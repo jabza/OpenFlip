@@ -4,7 +4,7 @@ OpenFlip builds the web runtime separately from its native phone image. Wikipedi
 
 ## Exact source
 
-[webkit/revision](revision) pins our [fork of WPE WebKit for 32-bit ARM](https://github.com/jabza/webkit-wpe-arm32) at an exact Git commit. The current pin starts with `39b2127a`, which adds one fix to `44d8f92d` so that video builds with GBM and without GStreamerGL. Its `arm32/UPSTREAM` records WebKit `5bc83b47b348071004f7a448ad3b07b684ffebe4 2.54.6+4`. The shared tree includes the ARM32 compiler work, optional Capstone support, the GCC JSSet include and the Snapdragon 205 preset. The [earlier OX62 patch tests](../docs/ox62-feedback.md) are historical.
+[webkit/revision](revision) pins our [fork of WPE WebKit for 32-bit ARM](https://github.com/jabza/webkit-wpe-arm32) at an exact Git commit. It's always a state of that repository's `main`, so whatever we change in the engine goes there first, by a pull request, where other projects get it too. Its `arm32/UPSTREAM` records WebKit `5bc83b47b348071004f7a448ad3b07b684ffebe4 2.54.6+4`. The shared tree includes the ARM32 compiler work, optional Capstone support, the GCC JSSet include and the Snapdragon 205 preset. The [earlier OX62 patch tests](../docs/ox62-feedback.md) are historical.
 
 Run these commands in the [Linux development environment](../docs/development.md) from the OpenFlip checkout. Use a Linux filesystem for `WORK`. For a local build, you can set `OPENFLIP_WEBKIT_REPO` to an absolute path to a Git repository containing the pinned commit.
 
@@ -59,7 +59,7 @@ environment:
 sudo apt install clang-20 lld-20
 ```
 
-[clang.cmake](clang.cmake) joins it to the SDK. The SDK's packages, the host and
+The fork's `arm32/profiles/buildroot-clang.cmake` joins it to the SDK. The SDK's packages, the host and
 the JavaScriptCore shell of `jsc-compare` stay with the SDK's GCC 16.
 `WPE_COMPILER=gcc` builds the browser with that one too, if its output folder is new.
 
