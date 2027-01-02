@@ -155,7 +155,22 @@ def refuse(program):
         for p in ada, bo: p.waits({'Over': 'HungUp'}); p.end()
 
 
-PARTS = [talk, see, refuse]
+def both(program):
+    """Each calls the other at the same moment. One of the two calls stays, and rings."""
+    with pair(program) as (ada, bo):
+        ada.say(Dial={'who': 'bo', 'id': 81, 'video': False})
+        bo.say(Dial={'who': 'ada', 'id': 82, 'video': False})
+        end = time.monotonic() + 10
+        while not (rings := [p for p in (ada, bo) if {'Rings': {'video': False}} in p.words]) and time.monotonic() < end: time.sleep(.02)
+        assert len(rings) == 1, [p.words[-8:] for p in (ada, bo)]
+        rings[0].say('PickUp')
+        for p in ada, bo: p.waits('Talks')
+        assert not [w for p in (ada, bo) for w in p.words if isinstance(w, dict) and 'Over' in w]
+        ada.say('HangUp')
+        for p in ada, bo: p.waits({'Over': 'HungUp'}); p.end()
+
+
+PARTS = [talk, see, refuse, both]
 if __name__ == '__main__':
     for part in PARTS:
         if sys.argv[2:] and part.__name__ not in sys.argv[2:]: continue

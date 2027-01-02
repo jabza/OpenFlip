@@ -4,6 +4,7 @@
 //     openflip-talk             # as systemd starts it
 //     openflip-talk DIR SOCKET  # on a PC
 mod app;
+mod carry;
 mod film;
 mod net;
 mod number;

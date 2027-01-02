@@ -176,7 +176,8 @@ impl Signal {
                 if let Some(chat) = chat { said.push(Said::Writes { chat, who: head.from, on: t.action() == typing_message::Action::Started }); }
             }
             Some(Body::DecryptionErrorMessage(b)) => if let Ok(e) = DecryptionErrorMessage::try_from(b.as_ref()) { self.say_again(&head.from, head.device, &e).await; },
-            Some(Body::CallMessage(_)) | Some(Body::NullMessage(_)) | Some(Body::SyncMessage(_)) | Some(Body::StoryMessage(_)) | None => {}
+            Some(Body::CallMessage(m)) => said.extend(self.hear_call(&head, m).await),
+            Some(Body::NullMessage(_)) | Some(Body::SyncMessage(_)) | Some(Body::StoryMessage(_)) | None => {}
         }
         said
     }

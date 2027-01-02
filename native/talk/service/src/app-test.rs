@@ -15,25 +15,27 @@ const T_GROUP: &str = "t:-100";
 
 type Started = (Net, Voice, mpsc::UnboundedReceiver<Ask>);
 struct Line { voice: Voice, asks: mpsc::UnboundedReceiver<Ask> }
-struct Phone { dir: PathBuf, notes: mpsc::UnboundedSender<Note>, screen: Screen, started: Receiver<Started>, lines: [Option<Line>; 2], service: Option<std::thread::JoinHandle<()>>, heard: Vec<String> }
+struct Phone { dir: PathBuf, notes: mpsc::UnboundedSender<Note>, screen: Screen, started: Receiver<Started>, carried: Receiver<OwnedFd>, lines: [Option<Line>; 2], service: Option<std::thread::JoinHandle<()>>, heard: Vec<String> }
 
 fn said(wid: &str, sender: &str, at: i64) -> New { New { wid: wid.into(), sender: sender.into(), order: at, at, text: wid.into(), ..New::default() } }
 
-fn service(dir: &Path) -> (mpsc::UnboundedSender<Note>, Receiver<Started>, std::thread::JoinHandle<()>) {
+fn service(dir: &Path) -> (mpsc::UnboundedSender<Note>, Receiver<Started>, Receiver<OwnedFd>, std::thread::JoinHandle<()>) {
     let (notes, noted) = mpsc::unbounded_channel();
     let (start, started) = channel();
+    let (carry, carried) = channel();
     let (ready, is_ready) = channel();
     let (d, n) = (dir.to_path_buf(), notes.clone());
     let service = std::thread::spawn(move || {
         tokio::runtime::Builder::new_current_thread().enable_all().build().unwrap().block_on(async move {
             let starter: Starter = Box::new(move |net, dir, voice| { assert!(dir.is_dir()); let (tx, rx) = mpsc::unbounded_channel(); start.send((net, voice, rx)).unwrap(); tx });
-            let app = App::new(&d, Shell::open(Some(&d.join("socket"))).unwrap(), n, starter).unwrap();
+            let mut app = App::new(&d, Shell::open(Some(&d.join("socket"))).unwrap(), n, starter).unwrap();
+            app.carrier = Box::new(move || { let (ours, theirs) = crate::shell::pair()?; carry.send(theirs).unwrap(); Ok((ours, None)) });
             ready.send(()).unwrap();
             app.run(noted).await;
         })
     });
     is_ready.recv().unwrap();
-    (notes, started, service)
+    (notes, started, carried, service)
 }
 
 impl Phone {
@@ -41,9 +43,9 @@ impl Phone {
         let dir = std::env::temp_dir().join(format!("openflip-fc-{name}-{}", std::process::id()));
         let _ = std::fs::remove_dir_all(&dir);
         std::fs::create_dir_all(&dir).unwrap();
-        let (notes, started, service) = service(&dir);
+        let (notes, started, carried, service) = service(&dir);
         let screen = Screen::open(&dir.join("socket"));
-        let mut p = Phone { dir, notes, screen, started, lines: [None, None], service: Some(service), heard: vec![] };
+        let mut p = Phone { dir, notes, screen, started, carried, lines: [None, None], service: Some(service), heard: vec![] };
         assert!(p.hear("account\n0").starts_with("account\n0\n1\n0\n0\n"));
         assert_eq!(p.hear("status"), "status\n0\n0");
         p
@@ -53,8 +55,8 @@ impl Phone {
         for net in NETS { if self.lines[net as usize].is_some() { self.asked(net, |a| matches!(a, Ask::Quit)); self.say(net, Said::Stopped); } }
         self.service.take().unwrap().join().unwrap();
         self.lines = [None, None];
-        let (notes, started, service) = service(&self.dir);
-        (self.notes, self.started, self.service, self.screen) = (notes, started, Some(service), Screen::open(&self.dir.join("socket")));
+        let (notes, started, carried, service) = service(&self.dir);
+        (self.notes, self.started, self.carried, self.service, self.screen) = (notes, started, carried, Some(service), Screen::open(&self.dir.join("socket")));
     }
     fn say(&self, net: Net, said: Said) { self.lines[net as usize].as_ref().unwrap().voice.say(said); }
     /// What the service asks a network, up to the first that fits
@@ -458,4 +460,104 @@ fn what_disappears() {
     while !matches!(p.job(Net::Signal), Job::Vanish { seconds: 3600, .. }) {}
     p.screen.say("send\n1\n0\nsoon");
     assert_eq!(p.out(Net::Signal).vanish, 3600);
+}
+
+/// Where the process that carries a call would be
+struct Carried(Screen);
+impl Carried {
+    fn say(&self, w: &crate::carry::Word) { self.0.say(&serde_json::to_string(w).unwrap()); }
+    fn hear(&self) -> Option<crate::carry::Order> { self.0.hear(3000).filter(|w| !w.0.is_empty()).map(|w| serde_json::from_str(&w.0).unwrap()) }
+}
+impl Phone {
+    fn carries(&self) -> Carried { Carried(Screen(self.carried.recv_timeout(Duration::from_secs(5)).unwrap())) }
+    fn call(&self, c: net::Called) { self.say(Net::Signal, Said::Call(c)); }
+    fn tells(&mut self) -> (String, u64, crate::carry::Part) {
+        let Ask::Call(net::Calling::Tell { who, id, part, .. }) = self.asked(Net::Signal, |a| matches!(a, Ask::Call(net::Calling::Tell { .. }))) else { unreachable!() };
+        (who, id, part)
+    }
+}
+
+#[test]
+fn calls() {
+    use crate::carry::{Bytes, Order, Over, Part, Word};
+    use crate::net::Called;
+    let hear = |who: &str, id, part, age| Called::Hear { who: who.into(), id, device: 1, part, theirs: Bytes(vec![1]), mine: Bytes(vec![2]), age };
+    let offer = || Part::Offer { video: false, opaque: Bytes(vec![7]) };
+    let mut p = Phone::new("calls");
+    p.joined(Net::Signal);
+    p.message(ADA, said("1000", ADA, 1000));
+
+    // From somebody whom the owner never wrote to: it doesn't ring, but the chat has it.
+    p.call(hear(ADA, 1, offer(), 0));
+    assert_eq!(p.tells(), (ADA.into(), 1, Part::Hangup { kind: 4, device: 1 }));
+    p.hear("event\n2\n1");
+    p.until("SELECT count(*) FROM message WHERE kind = 11 AND sender = 's:ada' AND seconds = 0", 1);
+
+    p.screen.say("dial\n1\n1");
+    let line = p.carries();
+    let Some(Order::Dial { who, id, video: true }) = line.hear() else { panic!() };
+    assert_eq!(who, ADA);
+    assert!(p.hear("call").ends_with("\n1\n1\n0\n1\n0\n0\n0\n0\n1\n0"), "{:?}", p.heard.last());
+    p.asked(Net::Signal, |a| matches!(a, Ask::Call(net::Calling::Ways)));
+    p.call(Called::Ways(vec![]));
+    assert_eq!(line.hear(), Some(Order::Ways { servers: vec![], relayed: true, little: false }));
+    line.say(&Word::Tell { who: ADA.into(), id, device: None, part: offer() });
+    assert_eq!(p.tells(), (ADA.into(), id, offer()));
+    p.call(Called::Told { id, fine: true });
+    assert_eq!(line.hear(), Some(Order::Told { id, fine: true }));
+    line.say(&Word::RingsThere);
+    p.hear("call\n1\n1\n2");
+    // Another one calls meanwhile.
+    p.message("s:bo", said("2000", "s:bo", 2000));
+    p.screen.say("send\n2\n0\nhello");
+    let out = p.out(Net::Signal);
+    p.say(Net::Signal, Said::Sent { chat: "s:bo".into(), was: out.wid.clone(), wid: out.wid, order: 2001, at: 0, source: vec![] });
+    p.call(hear("s:bo", 5, offer(), 0));
+    assert_eq!(p.tells(), ("s:bo".into(), 5, Part::Busy));
+    p.hear("event\n2\n2");
+    line.say(&Word::Talks);
+    assert_ne!(p.hear("call\n1\n1\n5").rsplit('\n').next(), Some("0"));
+    // A shell that comes back sees the call and its picture.
+    line.0.give(&serde_json::to_string(&Word::Screen { own: false }).unwrap(), std::fs::File::open("/dev/null").unwrap().as_raw_fd());
+    assert!(p.hear_with("screen\n1").1.is_some());
+    p.screen = Screen::open(&p.dir.join("socket"));
+    p.hear("call\n1\n1\n5");
+    assert!(p.hear_with("screen\n1").1.is_some());
+    p.screen.say("call-camera\n1");
+    assert_eq!(line.hear(), Some(Order::Camera(true)));
+    line.say(&Word::OwnCamera(false)); // There is none.
+    assert!(p.hear("call\n1\n1\n5\n0\n1\n0").len() > 1);
+    assert_eq!(line.hear(), Some(Order::Camera(false)));
+    p.screen.say("hang-up");
+    assert_eq!(line.hear(), Some(Order::HangUp));
+    line.say(&Word::Tell { who: ADA.into(), id, device: None, part: Part::Hangup { kind: 0, device: 1 } });
+    line.say(&Word::Over(Over::HungUp));
+    p.tells();
+    p.until("SELECT count(*) FROM message WHERE kind = 11 AND sender = '' AND seconds > 0 AND video AND state = 2", 1);
+    p.hear("call\n1\n1\n7\n0");
+    p.hear("call\n1\n1\n0");
+    assert_eq!(line.hear(), None);
+
+    // Now that they know each other, it rings. The owner declines, and it isn't missed.
+    p.forget();
+    p.call(hear(ADA, 9, offer(), 2));
+    let line = p.carries();
+    assert!(matches!(line.hear(), Some(Order::Hear { id: 9, age: 2, .. })));
+    p.call(hear(ADA, 9, Part::Ice(vec![]), 2));
+    assert!(matches!(line.hear(), Some(Order::Hear { part: Part::Ice(_), .. })));
+    line.say(&Word::Rings { video: false });
+    p.hear("call\n2\n1\n3");
+    p.screen.say("hang-up");
+    assert_eq!(line.hear(), Some(Order::HangUp));
+    p.hear("call\n2\n1\n7");
+    // The next one comes at once, and its process falls over before it rings.
+    p.call(hear(ADA, 10, offer(), 0));
+    drop(p.carries());
+    p.hear("event\n2\n1");
+    // This one rang while the phone was off.
+    p.call(hear(ADA, 11, offer(), 900));
+    p.hear("event\n2\n1");
+    assert!(!p.heard.iter().any(|w| w.starts_with("call\n3")), "{:?}", p.heard);
+    assert_eq!(p.ask::<i64>(&format!("SELECT count(*) FROM message WHERE chat = 1 AND kind = 11 AND at < {}", now() - 800)), 1);
+    assert_eq!(p.ask::<i64>("SELECT unread FROM chat WHERE id = 1"), 4);
 }

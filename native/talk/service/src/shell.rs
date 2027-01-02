@@ -15,8 +15,18 @@ pub enum Heard { Came, Went, Said(String, Option<OwnedFd>) }
 
 fn check(n: isize) -> io::Result<usize> { if n < 0 { Err(io::Error::last_os_error()) } else { Ok(n as usize) } }
 // Nothing else has these, so nothing closes them while they are watched.
-fn watch(fd: OwnedFd) -> io::Result<AsyncFd<OwnedFd>> { unsafe { AsyncFd::register(fd) }.map_err(Into::into) }
+pub fn watch(fd: OwnedFd) -> io::Result<AsyncFd<OwnedFd>> { unsafe { AsyncFd::register(fd) }.map_err(Into::into) }
 fn owned(fd: libc::c_int) -> io::Result<OwnedFd> { check(fd as isize)?; Ok(unsafe { OwnedFd::from_raw_fd(fd) }) }
+
+/// Two ends of a line. Only the first is for this process.
+pub fn pair() -> io::Result<(OwnedFd, OwnedFd)> {
+    let mut two = [0; 2];
+    check(unsafe { libc::socketpair(libc::AF_UNIX, libc::SOCK_SEQPACKET | libc::SOCK_CLOEXEC, 0, two.as_mut_ptr()) } as isize)?;
+    let two = two.map(|fd| unsafe { OwnedFd::from_raw_fd(fd) });
+    check(unsafe { libc::fcntl(two[0].as_raw_fd(), libc::F_SETFL, libc::O_NONBLOCK) } as isize)?;
+    let [ours, theirs] = two;
+    Ok((ours, theirs))
+}
 
 impl Shell {
     /// systemd opens it first, so that the service only starts once somebody wants it.
@@ -82,7 +92,7 @@ impl Shell {
     }
 }
 
-fn send(to: RawFd, words: &str, file: Option<RawFd>) -> io::Result<usize> {
+pub fn send(to: RawFd, words: &str, file: Option<RawFd>) -> io::Result<usize> {
     let mut iov = libc::iovec { iov_base: words.as_ptr() as *mut _, iov_len: words.len() };
     let mut m: libc::msghdr = unsafe { std::mem::zeroed() };
     (m.msg_iov, m.msg_iovlen) = (&mut iov, 1);
@@ -121,7 +131,7 @@ fn take(from: RawFd, n: usize) -> io::Result<(String, Option<OwnedFd>)> {
     Ok((String::from_utf8_lossy(&buffer).into_owned(), file))
 }
 
-async fn receive(peer: &AsyncFd<OwnedFd>) -> Option<(String, Option<OwnedFd>)> {
+pub async fn receive(peer: &AsyncFd<OwnedFd>) -> Option<(String, Option<OwnedFd>)> {
     loop {
         let mut ready = peer.readable().await.ok()?;
         let mut size = 0usize;

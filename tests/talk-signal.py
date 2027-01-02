@@ -2,8 +2,9 @@
 """The real service against Signal's own mock server, both on this PC. Nothing leaves it.
 
 docs/messages.md says how to get both: talk-signal.py OPENFLIP-TALK WORK [PART...]
+With OPENFLIP_CALLS=openflip-calls in the environment, they also call each other.
 """
-import base64, json, os, queue, shutil, socket, sqlite3, subprocess, sys, tempfile, threading, time
+import base64, importlib.util, json, os, queue, shutil, socket, sqlite3, subprocess, sys, tempfile, threading, time
 
 SIGNAL, IN, ONLINE = 0, 3, 2
 SENDING, SENT, DELIVERED, READ, FAILED = 1, 2, 3, 4, 5
@@ -41,6 +42,7 @@ class Trial:
         threading.Thread(target=self.listen, daemon=True).start()
         self.heard.first(lambda w: w.get('ready'), 'The mock server')
         self.env = {**os.environ, **local, 'OPENFLIP_SIGNAL_TEST': setup}
+        self.env |= {'OPENFLIP_CALLS_SOUND': self.dir + '/sound', 'OPENFLIP_TALK_CAMERA': 'pretend'}
         self.start()
 
     def listen(self):
@@ -357,6 +359,96 @@ def puzzle(t):
     assert t.said.all[-1][0] != 'account' or t.said.all[-1][5] == '0'
 
 
+def calls(t):
+    """The phone calls Ada and she calls back, with both engines and what Signal passes on between them."""
+    program = os.environ.get('OPENFLIP_CALLS')
+    if not program: return print('calls: without openflip-calls there are none')
+    spec = importlib.util.spec_from_file_location('talk_calls', here + '/talk-calls.py')
+    other = importlib.util.module_from_spec(spec); spec.loader.exec_module(other)
+    me, ada = 's:' + t.me['aci'], t.ada['aci']
+    keys = t.do('keys', who=0)
+    os.mkdir(t.dir + '/sound'); other.tone(t.dir + '/sound/in.raw', 440)
+    chat = t.chat('s:' + ada)
+
+    class Ada(other.Phone):
+        """Her engine. What it says goes through Signal."""
+        def tell(self, w): threading.Thread(target=self.tell_all, args=(w,)).start()
+        def tell_all(self, w):
+            with turn: t.do('call', who=0, id=str(w['id']), part=w['part'], at=t.now())
+            self.say(Told={'id': w['id'], 'fine': True})
+        def hears(self):
+            while not t.over:
+                try: w = t.heard.first(lambda w: w.get('heard') == 'call' and w['by'] == 0, 'a call', 1)
+                except AssertionError: continue
+                for p in w['parts']: self.say(Hear={'who': me, 'id': int(p['id']), 'device': 1, 'part': p['part'], 'theirs': keys['theirs'], 'mine': keys['mine'], 'age': 0})
+
+    def call(**has):
+        at = dict(chat=2, state=3, end=4, video=5, camera=6, muted=7, their_camera=8, their_mute=9)
+        return t.said.first(lambda w: w[0] == 'call' and w[2] == str(chat) and all(w[at[k]] == str(v) for k, v in has.items()), f'A call that is {has}')
+    def record(*want): t.until('SELECT sender, video, seconds > 0, state FROM message WHERE kind = 11 ORDER BY id DESC LIMIT 1', want=[want])
+
+    turn, t.over = threading.Lock(), False
+    phone = Ada(program, 'ada', t.dir + '/ada', 1000)
+    phone.say(Ways=other.WAYS)
+    threading.Thread(target=phone.hears, daemon=True).start()
+    try:
+        t.say('dial', chat, 1)
+        call(state=1, video=1, camera=0)
+        phone.waits({'Rings': {'video': True}})
+        call(state=2)
+        phone.say('PickUp')
+        call(state=5)
+        phone.waits('Talks')
+        time.sleep(2)
+        assert phone.heard(440) > .5, phone.heard(440)
+        phone.say(Camera=True)
+        call(state=5, their_camera=1)
+        t.said.first(lambda w: w == ['screen', '1'], 'Her picture')
+        t.said.first(lambda w: w[:3] == ['shown', '240', '320'] and w[4] == '1', 'Her picture')
+        t.say('call-camera', 1)
+        phone.waits({'Camera': True})
+        t.said.first(lambda w: w[0] == 'shown' and w[4] == '2', 'The small one')
+        t.say('hang-up')
+        phone.waits({'Over': 'HungUp'})
+        call(state=7, end=0, camera=0)
+        record('', 1, 1, SENT)
+        call(state=0)
+
+        # She calls back, is missed once, and answered once.
+        phone.say(Dial={'who': me, 'id': 2 ** 63 + 5, 'video': False})
+        call(state=3, video=0)
+        phone.say('HangUp')
+        call(state=7, end=0)
+        t.said.first(lambda w: w[:3] == ['event', '2', str(chat)], 'A missed call')
+        record('s:' + ada, 0, 0, 0)
+        phone.waits({'Over': 'HungUp'})
+        phone.say(Dial={'who': me, 'id': 91, 'video': False})
+        call(state=3)
+        t.say('pick-up')
+        call(state=4); call(state=5)
+        phone.waits('Talks')
+        t.say('call-mute', 1)
+        phone.waits({'Mute': True})
+        phone.say('HangUp')
+        call(state=7, end=0)
+        record('s:' + ada, 0, 1, 0)
+        phone.waits({'Over': 'HungUp'})
+        phone.end()
+        call(state=0)
+    finally:
+        t.over = True
+        if phone.p.poll() is None: phone.p.kill()
+
+    # Somebody whom the owner never wrote to can't make it ring.
+    eve = t.do('person', name='Eve')
+    who = 5
+    t.do('meet', who=who)
+    t.do('call', who=who, id='7', part={'Offer': {'video': False, 'opaque': '00'}}, at=t.now())
+    t.heard.first(lambda w: w.get('heard') == 'call' and w['by'] == who and w['parts'] == [{'id': '7', 'part': {'Hangup': {'kind': 4, 'device': 1}}}], 'She may not')
+    t.until('SELECT count(*) FROM message m JOIN chat c ON c.id = m.chat WHERE c.key = ? AND m.kind = 11', 's:' + eve['aci'], want=[(1,)])
+    assert not any(w[0] == 'call' and w[2] != str(chat) for w in t.said.all), 'It rang'
+
+
 def leave(t):
     t.say('sign-out', SIGNAL)
     t.account('Out', link=1)
@@ -367,7 +459,7 @@ def leave(t):
     assert not os.path.exists(t.dir + '/talk/signal')
 
 
-PARTS = [join, meet, words, doings, files, groups, trouble, stranger, by_number, puzzle, leave]
+PARTS = [join, meet, words, doings, files, groups, trouble, stranger, by_number, puzzle, calls, leave]
 
 
 def main():

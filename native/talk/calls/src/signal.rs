@@ -125,7 +125,10 @@ impl Signal {
                     CallState::Ringing if mine => self.voice.say(&if self.coming { Word::Rings { video: self.with_video } } else { Word::RingsThere }),
                     CallState::Connected if mine => { self.status(); self.voice.say(&Word::Talks); }
                     CallState::Connecting if mine => self.voice.say(&Word::LostTouch),
-                    CallState::Ended(why, _) if mine => self.voice.say(&Word::Over(over(why))),
+                    // Both called each other at once. This one gives way, and the other one rings.
+                    CallState::Ended(CallEndReason::RemoteGlare, _) if mine => {}
+                    CallState::Ended(why, _) if mine || self.now.is_none() => self.voice.say(&Word::Over(over(why))),
+                    CallState::Rejected(_) if self.now.is_none() => self.voice.say(&Word::Over(Over::Failed)),
                     CallState::Concluded if mine => { self.now = None; }
                     _ => {}
                 }

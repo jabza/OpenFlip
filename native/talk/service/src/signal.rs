@@ -4,6 +4,7 @@
 //! What is here keeps the connection, and turns what comes and goes into the words that
 //! the rest of the service shares with Telegram. It has a thread of its own, since the
 //! library can't move between threads and sealing takes its time on a small processor.
+mod call;
 mod files;
 mod groups;
 mod hear;
@@ -145,7 +146,8 @@ async fn run(dir: PathBuf, voice: Voice, mut asked: mpsc::UnboundedReceiver<Ask>
             Ask::Find(number) => { spawn_local(async move { let found = s.find(&number).await; s.voice.say(Said::Found(found)); }); }
             Ask::Group { name, numbers } => { spawn_local(async move { let made = s.make_group(&name, &numbers).await; s.voice.say(Said::Found(made)); }); }
             Ask::Open(chat) | Ask::About(chat) => { spawn_local(async move { s.about(&chat).await }); }
-            Ask::Here(_) | Ask::Close(_) | Ask::Older { .. } | Ask::Check { .. } | Ask::Films(_) | Ask::Film { .. } | Ask::Call(_) => {}
+            Ask::Here(_) | Ask::Close(_) | Ask::Older { .. } | Ask::Check { .. } | Ask::Films(_) | Ask::Film { .. } => {}
+            Ask::Call(c) => { spawn_local(async move { s.call(c).await }); }
         }
     }
     Ok(())

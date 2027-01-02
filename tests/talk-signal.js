@@ -37,10 +37,25 @@ const data = (o, at) => ({ ...EMPTY_DATA_MESSAGE, timestamp: BigInt(at), ...o })
 const binary = (aci) => libsignal.ServiceId.parseFromServiceIdString(aci).getServiceIdBinary();
 const opt = (o, group) => ({ timestamp: o.at, sealed: !!o.sealed, serviceIdKind: o.pni ? ServiceIdKind.PNI : ServiceIdKind.ACI, group, distributionId: o.key_of });
 
+/// As tests/talk-calls.py says it. Its numbers are too large for JavaScript's own.
+const parts = (c) => {
+    const hex = (b) => Buffer.from(b).toString('hex'), all = [];
+    if (c.offer) all.push([c.offer.id, { Offer: { video: c.offer.type === 1, opaque: hex(c.offer.opaque) } }]);
+    if (c.answer) all.push([c.answer.id, { Answer: { opaque: hex(c.answer.opaque) } }]);
+    if (c.iceUpdate?.length) all.push([c.iceUpdate[0].id, { Ice: c.iceUpdate.map((i) => hex(i.opaque)) }]);
+    if (c.hangup) all.push([c.hangup.id, { Hangup: { kind: c.hangup.type ?? 0, device: c.hangup.deviceId ?? 0 } }]);
+    if (c.busy) all.push([c.busy.id, 'Busy']);
+    return all.map(([id, part]) => ({ id: String(id), part }));
+};
+
 const doing = {
     async person({ name }) {
         const p = await server.createPrimaryDevice({ profileName: name });
         people.push(p); listen(people.length - 1, p);
+        // The mock doesn't know calls.
+        const by = people.length - 1, decrypt = p.decrypt.bind(p);
+        let last;   // A sealed one comes by twice.
+        p.decrypt = async (...a) => { const r = await decrypt(...a), c = r.content.content?.callMessage; if (c && c !== last) say({ heard: 'call', by, device: c.destinationDeviceId, parts: parts(c) }); last = c; return r; };
         return { aci: p.device.aci, pni: p.device.pni, number: p.device.number, profile: p.profileKey.serialize() };
     },
     async phone({ aci, profile }) {
@@ -83,12 +98,26 @@ async spoiled(o) {
     },
     async lock({ aci, token }) { server.setRegistrationLockToken(aci, token); return {}; },
     async limit({ who }) { limited = { source: phone.device.aci, target: people[who].device.aci }; server.rateLimit(limited); return {}; },
+    async call({ who, id, part, at }) {
+        id = BigInt(id);
+        const raw = (h) => Buffer.from(h, 'hex'), c = { offer: null, answer: null, iceUpdate: [], busy: null, hangup: null, destinationDeviceId: null, opaque: null };
+        if (part.Offer) c.offer = { id, type: part.Offer.video ? 1 : 0, opaque: raw(part.Offer.opaque) };
+        if (part.Answer) c.answer = { id, opaque: raw(part.Answer.opaque) };
+        if (part.Ice) c.iceUpdate = part.Ice.map((i) => ({ id, opaque: raw(i) }));
+        if (part.Hangup) c.hangup = { id, type: part.Hangup.kind, deviceId: part.Hangup.device };
+        if (part === 'Busy') c.busy = { id };
+        await people[who].sendRaw(phone.device, content({ callMessage: c }), opt({ at }));
+        return {};
+    },
+    async keys({ who }) { const raw = (k) => Buffer.from(k.serialize()).subarray(1); return { mine: raw(people[who].getPublicKey(ServiceIdKind.ACI)), theirs: raw(await phone.device.getIdentityKey()) }; },
     async drop() { for (const c of sockets) c.terminate(); return {}; },
 };
 
 // Signal's real server takes nothing for an answer where the mock wants the word left out.
 class Lenient extends Connection {
     async handleRequest(request) {
+        // Two phones on one computer find each other without these servers.
+        if (request.path === '/v2/calling/relays') return { status: 200, message: 'OK', headers: ['content-type:application/json'], body: Buffer.from(JSON.stringify({ relays: [{ username: 'u', password: 'p', ttl: 60, urls: ['stun:127.0.0.1:9'] }] })) };
         try {
             const body = JSON.parse(Buffer.from(request.body).toString(), (k, v) => v === null ? undefined : v);
             if (body.client) body.client = 'android';

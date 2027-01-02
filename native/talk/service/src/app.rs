@@ -3,6 +3,8 @@
 // long runs beside it and reports back with a Note.
 #[path = "media.rs"]
 pub mod media;
+#[path = "call.rs"]
+pub mod call;
 use crate::net::{self, Ask, Facts, Job, Joining, Link, Mark, Net, NETS, Online, Ref, Said, Step, Trouble, Voice};
 use crate::number;
 use crate::pace::{self, Pace};
@@ -21,6 +23,8 @@ pub enum Note {
     /// The number tells an old connection from the present one.
     Said(Net, u64, Said),
     Media(media::Done),
+    /// The same for a call. Nothing means that its process ended.
+    Call(u64, Option<(crate::carry::Word, Option<std::os::fd::OwnedFd>)>),
     /// The phone goes off, or the service gets a new version.
     Quit,
 }
@@ -102,6 +106,8 @@ pub struct App {
     ends: Option<i64>,         // When the next message disappears
     last: i64,                 // The newest name for a message of the owner's
     emptied: bool,
+    call: Option<call::Call>, turns: u64,
+    pub carrier: call::Carrier,
     pub media: Media,
 }
 
@@ -120,7 +126,7 @@ impl App {
         let media = Media::new(dir, notes.clone());
         Ok(App {
             dir: dir.into(), store, shell, notes, start, accounts, full: false, open: 0, visible: false, lit: false, wifi: true, typing: HashMap::new(), told: None,
-            find: None, pace: Pace::new(Instant::now()), rest: (false, false), seen: 0, ends: None, last: 0, emptied: false, media,
+            find: None, pace: Pace::new(Instant::now()), rest: (false, false), seen: 0, ends: None, last: 0, emptied: false, call: None, turns: 0, carrier: Box::new(call::carrier), media,
         })
     }
 
@@ -183,6 +189,7 @@ impl App {
         for net in NETS { self.say_account(net); }
         self.status();
         self.media.say_audio(&mut self.shell);
+        self.show_call();
         self.rest = (false, false);
         for (chat, (who, _)) in &self.typing { self.shell.say(&format!("typing\n{chat}\n{who}")); }
         self.shell.say("changed");
@@ -260,6 +267,13 @@ impl App {
     /// Each network says goodbye, and what came by then is written down.
     async fn quit(mut self, mut notes: mpsc::UnboundedReceiver<Note>) {
         self.media.stop_all();
+        // The other side hears of it while there is still a line.
+        if self.calls() {
+            self.batch(|a| a.call_command("hang-up", 0, false));
+            let end = Instant::now() + Duration::from_millis(500);
+            while let Ok(Some(note)) = tokio::time::timeout_at(end, notes.recv()).await { let mut a = vec![]; self.batch(|s| { s.note(note, &mut a); Ok(()) }); for a in a { let _ = a.send(true); } }
+            self.call = None;
+        }
         for a in &mut self.accounts { a.stopping |= a.ask(Ask::Quit); }
         let end = Instant::now() + Duration::from_secs(8);
         while self.accounts.iter().any(|a| a.stopping) && let Ok(Some(note)) = tokio::time::timeout_at(end, notes.recv()).await {
@@ -289,6 +303,7 @@ impl App {
                 }
             }
             Note::Media(done) => self.media_done(done),
+            Note::Call(turn, word) => self.call_said(turn, word),
             Note::Quit => Ok(()),
         };
         if let Err(e) = done { log::error!("{e}"); }
@@ -416,7 +431,8 @@ impl App {
             Said::Vanish { chat, seconds } => if let Some(id) = self.chat(net, &chat)? { self.store.set(id, Field::Vanish, seconds)?; },
             Said::Loaded { id, small, got } => self.loaded(id, small, got)?,
             Said::Found(found) => self.found(net, found)?,
-            Said::Films(_) | Said::FilmHere(..) | Said::Call(_) => {}
+            Said::Call(c) => self.called(net, c)?,
+            Said::Films(_) | Said::FilmHere(..) => {}
             Said::Message { .. } | Said::Kept(_) | Said::Stopped => {}
         }
         Ok(())
@@ -504,6 +520,7 @@ impl App {
             "sign-out" => self.wipe(net(), Trouble::Fine)?,
             "open" => self.front(n(0))?,
             "older" => if let Some(c) = self.store.about(n(0))? && let Some(m) = self.store.lowest(c.id)? { self.account(c.net()).ask(Ask::Older { chat: c.key, before: m.wid.parse().unwrap_or(0) }); },
+            "dial" | "pick-up" | "hang-up" | "call-mute" | "call-speaker" | "call-camera" => self.call_command(word, n(0), if word == "dial" { n(1) } else { n(0) } != 0)?,
             "typing" => if let Some(c) = self.store.about(n(0))? && !self.told.is_some_and(|t| t.elapsed() < Duration::from_secs(5)) && (c.group || c.net() == Net::Telegram || self.store.spoke(c.id)?) {
                 self.told = Some(Instant::now());
                 self.account(c.net()).ask(Ask::Writes(c.key));
@@ -710,6 +727,7 @@ impl App {
         for chat in over { self.typing_over(chat); }
         if self.ends.is_some_and(|t| t <= self::now()) { self.batch(|a| { for id in a.store.over(self::now())? { a.media.drop(id); a.store.delete(id)?; } Ok(()) }); }
         self.media.tick(&mut self.shell);
+        self.call_tick();
         self.line(now);
         for net in NETS {
             let a = self.account(net);
@@ -766,6 +784,7 @@ impl App {
         if self.accounts.iter().any(|a| a.link == Link::In) { all.extend(self.pace.next(now)); }
         all.extend(self.accounts.iter().filter(|a| a.link == Link::In && a.again > now).map(|a| a.again));
         // A wall clock can be set, so it looks again after an hour at the latest.
+        all.extend(self.call_ends());
         all.extend(self.ends.map(|t| now + Duration::from_secs((t - wall).clamp(0, 3600) as u64)));
         all.into_iter().min().unwrap_or(now + Duration::from_secs(3600)).max(now + Duration::from_millis(5))
     }
@@ -781,12 +800,12 @@ impl App {
     fn line(&mut self, now: Instant) {
         let joining = self.accounts.iter().any(|a| a.link == Link::Joining);
         let works = |a: &Account| a.loading >= 0 || (a.online == Online::Online && (!a.sending.is_empty() || a.doing.is_some()));
-        let busy = self.visible || self.find.is_some() || self.media.busy() || self.accounts.iter().any(works);
+        let busy = self.visible || self.calls() || self.find.is_some() || self.media.busy() || self.accounts.iter().any(works);
         let facts = pace::Now { stay: self.choice(STAY), busy, sounds: self.media.sounds(), lit: self.lit, online: self.accounts.iter().any(Account::ready) };
         let mut plan = self.pace.plan(now, facts);
         if !self.accounts.iter().any(|a| a.link == Link::In) { plan = pace::Plan { on: false, awake: facts.sounds, wakes: false }; }
         // While a code is on its way the screen goes dark, but the phone has to hear of it.
-        plan.awake |= joining;
+        plan.awake |= joining || self.calls();
         for net in NETS {
             let a = self.account_mut(net);
             let on = plan.on || a.link == Link::Joining;

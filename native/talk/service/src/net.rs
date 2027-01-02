@@ -3,6 +3,7 @@
 //!
 //! People and chats have keys: "s:" and an address of Signal's, "g:" and the master
 //! key of a Signal group, "t:" and a number of Telegram's. The owner's own is "".
+use crate::carry::{Bytes, Part, Server};
 use crate::store::{Kind, New, Quote, State};
 use serde::{Deserialize, Serialize};
 use std::path::PathBuf;
@@ -177,23 +178,22 @@ pub enum Said {
 
 // --- calls ---
 
-/// The owner's side of a call, for the network that carries it
+/// What a call needs from its network
 #[derive(Clone, Debug)]
-pub enum Calling { Start { chat: String, video: bool }, Answer, End, Signal(Vec<u8>) }
+pub enum Calling {
+    /// The servers that two phones use to find each other
+    Ways,
+    Tell { who: String, id: u64, device: Option<u32>, part: Part },
+}
 
+/// What a network has for a call
 #[derive(Clone, Debug)]
 pub enum Called {
-    Rings { chat: String, video: bool },
-    RingsThere,
-    Answered,
-    /// What the call engine needs to talk to the other side
-    Start(String),
-    Signal(Vec<u8>),
-    Ended(End),
+    Ways(Vec<Server>),
+    Told { id: u64, fine: bool },
+    /// Age is in seconds, and the keys are those of the two accounts.
+    Hear { who: String, id: u64, device: u32, part: Part, theirs: Bytes, mine: Bytes, age: u64 },
 }
-// enum talk_call_end
-#[derive(Clone, Copy, PartialEq, Debug)]
-pub enum End { HungUp, Busy, Declined, Unanswered, NotAllowed, Failed }
 
 /// Tells the rest what happened in a network.
 #[derive(Clone)]
