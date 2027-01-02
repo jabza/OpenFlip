@@ -93,6 +93,18 @@ that panel and closes it after the panel is off again. Otherwise the cover glows
 for a moment before its picture and after it, as it did on the phone until
 2 January 2027.
 
+### Off and on again
+
+Without power or after a reset both panels are white, and a new picture needs one
+refresh and some time for the glass to follow. So the light waits 40 ms behind the
+first picture. Without that wait the main screen flashed white each time it woke up.
+
+While it's off the main panel sleeps by its own command and keeps its power. From
+there it needs about 0.2 seconds to its light by the waits in the code, and 0.35 from
+nothing. What the sleeping panel takes from the battery isn't measured. To compare,
+`echo N > /sys/module/panel_mipi_dbi/parameters/screen_nap` cuts its power as before,
+from the next time it goes off.
+
 The gate requires the Beatles root and GC9305 panel as first compatibles,
 the exact SPI node, 25 MHz, CS0, the 240 × 320 RGB565 layout, existing
 reset and D/C pins and the 14-step backlight. Two additional properties
