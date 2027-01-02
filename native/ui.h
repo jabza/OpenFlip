@@ -83,8 +83,10 @@ void ui_list_draw(struct ui_list *list, int lines, void (*row)(int i, struct ui_
 void ui_list_draw_in(struct ui_list *list, int lines, int top, int bottom,
                      void (*row)(int i, struct ui_row *out, void *ctx), void *ctx);
 
-// Multi-tap entry. The caller owns the buffer. Hold a key for its digit,
-// # changes between small letters and capitals, * opens the symbols and 0 is a space.
+// Text entry. The caller owns the buffer. Hold a key for its digit, # changes
+// between small letters and capitals, * opens the symbols and 0 is a space.
+// Tap a key for its next letter. With predict, one press for each letter is
+// enough: Up and Down change the word in hand, and any other key takes it.
 enum ui_mode { UI_ABC_ONCE, UI_LOWER, UI_UPPER }; // The first is one capital
 enum ui_edit { UI_EDIT_IGNORED, UI_EDIT_CHANGED, UI_EDIT_DONE, UI_EDIT_CANCEL };
 struct ui_editor {
@@ -93,10 +95,15 @@ struct ui_editor {
     enum ui_mode mode;
     bool secret, multiline, digits;  // digits: a number at every press, no letters
     bool tight;                      // one line of hints
+    bool predict;                    // never where a password goes
     int symbol, choice;
     enum handset_key pending, done;  // the letter in hand, and the one that time has settled
     int64_t due;
     const char *error;
+    char keys[24], before[24];       // those of the word in hand, and of the one before a full stop
+    int offer, start;                // which word is shown, and where a word that is spelled began
+    unsigned capitals;               // one bit for each key
+    bool spell, once;
 };
 void ui_editor_open(struct ui_editor *e, char *text, int size);
 enum ui_edit ui_editor_key(struct ui_editor *e, enum handset_key key, int64_t now);

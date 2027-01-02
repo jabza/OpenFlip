@@ -2,10 +2,12 @@
 #define _GNU_SOURCE
 #include "platform.h"
 #include "files.h"
+#include <dirent.h>
 #include <errno.h>
 #include <fcntl.h>
 #include <stdio.h>
 #include <stdlib.h>
+#include <string.h>
 #include <sys/random.h>
 #include <sys/stat.h>
 #include <sys/timex.h>
@@ -76,6 +78,45 @@ bool store_save(const char *name, const void *data, int size)
         return false;
     }
     return !fsync(folder());
+}
+
+// --- Memory card ---
+
+#ifndef CARD
+#define CARD "/media/card"
+#endif
+
+static int by_name(const void *a, const void *b) { return strcmp(a, b); }
+
+int card_find(const char *ending, char names[][CARD_NAME], int max)
+{
+    DIR *dir = opendir(CARD);
+    size_t tail = strlen(ending);
+    int count = 0;
+    // A full card mustn't hold up the keys.
+    for (int seen = 0; dir && count < max && seen < 5000; ++seen) {
+        const struct dirent *file = readdir(dir);
+        if (!file) break;
+        size_t n = strlen(file->d_name);
+        if (*file->d_name == '.' || n <= tail || n >= CARD_NAME || strcasecmp(file->d_name + n - tail, ending)) continue;
+        memcpy(names[count++], file->d_name, n + 1);
+    }
+    if (dir) closedir(dir);
+    qsort(names, (size_t)count, CARD_NAME, by_name);
+    return count;
+}
+
+int card_load(const char *name, char *text, int size)
+{
+    char path[sizeof CARD + CARD_NAME];
+    if (strchr(name, '/') || snprintf(path, sizeof path, CARD "/%s", name) >= (int)sizeof path) return -1;
+    int fd = open(path, O_RDONLY | O_CLOEXEC | O_NOFOLLOW | O_NONBLOCK), n = -1;
+    struct stat info;
+    if (fd < 0) return -1;
+    if (!fstat(fd, &info) && S_ISREG(info.st_mode) && info.st_size < size && read_all(fd, text, info.st_size))
+        text[n = (int)info.st_size] = 0;
+    close(fd);
+    return n;
 }
 
 // --- Clock ---

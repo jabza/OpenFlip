@@ -70,7 +70,11 @@ until the clock is really set.
 `zone_set()` changes the time zone of the shell alone. `/etc/localtime` stays.
 [phone_zone_hint()](../native/zone-hint.h) names the city in the list whose time
 fits the SIM network's country and offset. In a country with several zones, or
-when the two don't fit, it may not know one. Settings doesn't show it yet.
+when the two don't fit, it may not know one. Settings, Time, City begins at it and
+calls it suggested. The owner still chooses.
+
+`card_find()` and `card_load()` read small files right on the memory card. The VPN
+page uses them.
 
 ## Sounds and vibration
 

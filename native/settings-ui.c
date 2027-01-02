@@ -11,6 +11,7 @@
 #include "sim.h"
 #include "tones.h"
 #include "ui.h"
+#include "zone-hint.h"
 #include "zones.h"
 #include <stdio.h>
 #include <string.h>
@@ -391,7 +392,7 @@ static const struct item root[] = {
     { OPEN, "Network", P_NETWORK, UI_ICON_WIFI, NULL, NULL, NULL, NULL },
     { OPEN, "Sound", P_SOUND, UI_ICON_VOLUME, NULL, NULL, NULL, NULL },
     { OPEN, "Display", P_DISPLAY, UI_ICON_BRIGHTNESS, NULL, NULL, NULL, NULL },
-    { OPEN, "Home keys", P_KEYS, UI_ICON_SHORTCUT, NULL, NULL, NULL, NULL },
+    { OPEN, "Keys", P_KEYS, UI_ICON_SHORTCUT, NULL, NULL, NULL, NULL },
     { OPEN, "Lock", P_LOCK, UI_ICON_LOCK, NULL, NULL, NULL, NULL },
     { OPEN, "Time", P_TIME, UI_ICON_CLOCK, NULL, NULL, NULL, NULL },
     { OPEN, "System", P_SYSTEM, UI_ICON_INFO, NULL, system_tag, NULL, NULL },
@@ -402,6 +403,7 @@ static const struct item network[] = {
     { .text = "Data abroad", .kind = SWITCH, .id = 0, NO_ICON, .more = &abroad_switch, .blocked = no_data },
     { .text = "Hotspot", .kind = OPEN, .id = P_HOTSPOT, NO_ICON, .tag = hotspot_tag },
     { .text = "Bluetooth", .kind = TO_APP, .id = 0, NO_ICON, .more = &bluetooth_app, .tag = bluetooth_tag },
+    { .text = "VPN", .kind = TO_APP, .id = 0, NO_ICON, .more = &vpn_app, .tag = vpn_tag },
     { .text = "Flight mode", .kind = SWITCH, .id = 0, NO_ICON, .more = &flight_switch, .blocked = no_service },
     { .text = "SIM", .kind = DO, .id = 0, NO_ICON, .run = unlock_sim, .tag = sim_tag, .blocked = sim_fine },
 };
@@ -436,6 +438,7 @@ static const struct item home_keys[] = {
     { .text = "Left", .kind = OPEN, .id = P_TOOL, NO_ICON, .tag = left_tag },
     { .text = "Right", .kind = OPEN, .id = P_TOOL, NO_ICON, .tag = right_tag },
     { .text = "Right softkey", .kind = OPEN, .id = P_TOOL, NO_ICON, .tag = soft_tag },
+    { .text = "Word prediction", .kind = TOGGLE, .id = SET_predict, NO_ICON },
 };
 static const struct item lock_off[] = {
     { .text = "Set a PIN", .kind = DO, .id = 0, NO_ICON, .run = pin_change, .tag = pin_tag },
@@ -470,7 +473,7 @@ static const struct table { const char *title; const struct item *items; int cou
     [P_NETWORK] = { "Network", network, COUNT(network) },
     [P_SOUND] = { "Sound", sound, COUNT(sound) },
     [P_DISPLAY] = { "Display", display, COUNT(display) },
-    [P_KEYS] = { "Home keys", home_keys, COUNT(home_keys) },
+    [P_KEYS] = { "Keys", home_keys, COUNT(home_keys) },
     [P_LOCK] = { "Lock", lock_off, COUNT(lock_off) },
     [P_TIME] = { "Time", times, COUNT(times) },
     [P_SYSTEM] = { "System", system_, COUNT(system_) },
@@ -523,6 +526,7 @@ static void zone_row(int i, struct ui_row *out, void *ctx)
     (void)ctx;
     out->text = zones[i].city;
     out->mark = zones[i].id == setting(SET_time_zone) ? UI_CHOSEN : UI_NOT_CHOSEN;
+    if (zones[i].id == here()->before) out->tag = "Suggested";
 }
 
 static void tool_row(int i, struct ui_row *out, void *ctx)
@@ -577,9 +581,12 @@ static void open_item(const struct item *item, int64_t now)
     case OPEN:
         if (item->id == P_HOTSPOT) hotspot_begin();
         go(item->id, item);
-        if (item->id == P_ZONE)
+        if (item->id == P_ZONE) {
+            // Begin at the city that the mobile network suggests, if it does.
+            int hint = here()->before = phone_zone_hint();
             for (int i = 0; i < COUNT(zones); ++i)
-                if (zones[i].id == setting(SET_time_zone)) here()->list.selected = i;
+                if (zones[i].id == (hint < 0 ? setting(SET_time_zone) : hint)) here()->list.selected = i;
+        }
         if (item->id == P_TOOL) {
             here()->before = index;
             int tool = home_key_tool(index);

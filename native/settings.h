@@ -26,6 +26,7 @@
     X(alarm_tone, 0, 0, 15) \
     X(vibrate, 1, 0, 1)             /* together with sound */ \
     X(key_tones, 0, 0, 1) \
+    X(predict, 0, 0, 1)             /* one press for each letter */ \
     X(lock_after, 0, 0, 3)          /* closed for 0, 1, 5 or 15 minutes */ \
     X(lock_notices, 1, 0, 1)        /* counts of what is waiting */
 
