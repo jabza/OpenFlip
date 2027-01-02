@@ -81,7 +81,11 @@ void timer_test(void)
     type("<");
     CHECK(left() == 90 * SECOND - 400);
     type("<");
-    CHECK(left() == 30 * SECOND - 400 && !os_key(&s, HS_LEFT_SOFT, now));
+    CHECK(left() == 30 * SECOND - 400);
+    // Then it is Back, but not for a quick second press.
+    frame(&s, "timer-last-minute", now);
+    CHECK(!os_key(&s, HS_LEFT_SOFT, now) && os_key(&s, HS_LEFT_SOFT, now + SECOND) && s.app[0] == &clock_app);
+    open_timer();
     type(">>o");
     pass(10 * MINUTE);
     CHECK(!fake_wake && os_next(&s, now) == APP_IDLE);

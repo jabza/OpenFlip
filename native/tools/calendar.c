@@ -210,7 +210,7 @@ static enum app_action month_key(enum handset_key k, int64_t now)
     case HS_STAR: step_month(-1); break;
     case HS_HASH: step_month(1); break;
     case HS_LEFT_SOFT:
-        if (!today(now) || chosen == today(now)) return APP_IGNORED;
+        if (!today(now) || chosen == today(now)) return month_key(HS_BACK, now);
         choose(today(now));
         break;
     case HS_RIGHT_SOFT:
@@ -288,7 +288,7 @@ static void draw_month(int64_t now)
         ui_text(UI_PAD + left, y, UI_W - 2*UI_PAD - left, UI_LEFT, UI_SMALL, UI_INK, title_of(&listed[i]));
     }
     if (!found) ui_text(0, y + 8, UI_W, UI_CENTRE, UI_SMALL, UI_MUTED, T("No events"));
-    ui_keys(today(now) && chosen != today(now) ? "Today" : NULL, picking ? "Choose" : "Open", picking ? NULL : "New");
+    ui_keys(today(now) && chosen != today(now) ? "Today" : "Back", picking ? "Choose" : "Open", picking ? NULL : "New");
 }
 
 // --- day ---

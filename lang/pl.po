@@ -501,7 +501,7 @@ msgstr "Automatycznie"
 msgid "Azores"
 msgstr "Azory"
 
-#: bluetooth.c guide.c networks.c notices.c os.c settings-ui.c tools/alarms.c tools/calculator.c tools/calendar.c tools/clock.c tools/contacts.c tools/dialler.c tools/files-list.c tools/files-page.c tools/files-play.c tools/files.c tools/hue.c tools/lookup.c tools/mail-accounts.c tools/mail-write.c tools/mail.c tools/messages.c tools/places.c tools/recents.c tools/spotify-setup.c tools/spotify.c tools/tickets.c tools/timer.c tools/track.c tools/trains.c vpn.c web/app.c
+#: many
 msgid "Back"
 msgstr "Wstecz"
 
@@ -726,7 +726,7 @@ msgstr "Nie wiadomo, gdzie jesteś"
 msgid "Canary Islands"
 msgstr "Wyspy Kanar."
 
-#: networks.c os.c settings-ui.c tools/alarms.c tools/calendar.c tools/contacts.c tools/files-page.c tools/hue.c tools/mail-accounts.c web/app.c
+#: many
 msgid "Cancel"
 msgstr "Anuluj"
 
@@ -762,7 +762,7 @@ msgstr "Bankomat"
 msgid "Centre"
 msgstr "Środek"
 
-#: guide.c settings-ui.c tools/alarms.c tools/calendar.c tools/mail-accounts.c tools/mail-write.c tools/mail.c tools/trains.c web/app.c
+#: many
 msgid "Change"
 msgstr "Zmień"
 
@@ -835,7 +835,7 @@ msgstr "Dzieci, 5-15"
 msgid "Chip"
 msgstr "Chip"
 
-#: guide.c os.c settings-ui.c tools/calendar.c tools/clock.c tools/contacts.c tools/files-list.c tools/files.c tools/hue.c tools/lookup.c tools/mail-accounts.c tools/mail-write.c tools/mail.c tools/messages.c tools/places.c tools/recents.c tools/spotify-setup.c tools/spotify.c tools/track.c tools/trains.c web/app.c
+#: many
 msgid "Choose"
 msgstr "Wybierz"
 
@@ -1011,7 +1011,7 @@ msgstr "Odrzuć"
 msgid "Declined"
 msgstr "Odrzucone"
 
-#: lock.c networks.c settings-ui.c sim.c tools/alarms.c tools/calendar.c tools/clock.c tools/contacts.c tools/dialler.c tools/files-page.c tools/files.c tools/hue.c tools/lookup.c tools/mail-accounts.c tools/mail-write.c tools/mail.c tools/messages.c tools/recents.c tools/spotify.c tools/tickets.c tools/timer.c tools/track.c tools/trains.c web/app.c
+#: many
 msgid "Delete"
 msgstr "Usuń"
 
@@ -2202,7 +2202,7 @@ msgctxt "device"
 msgid "New"
 msgstr "Nowe"
 
-#: guide.c networks.c tools/calendar.c tools/contacts.c tools/mail-accounts.c tools/mail-write.c
+#: many
 msgid "Next"
 msgstr "Dalej"
 
@@ -2592,7 +2592,7 @@ msgctxt "light"
 msgid "On"
 msgstr "Włączone"
 
-#: notices.c os.c settings-ui.c tools/calendar.c tools/clock.c tools/contacts.c tools/files-page.c tools/mail-accounts.c tools/mail.c tools/messages.c tools/recents.c tools/spotify.c tools/tickets.c web/app.c
+#: many
 msgid "Open"
 msgstr "Otwórz"
 
@@ -2897,9 +2897,14 @@ msgstr "Naciśnij klawisz, potem zamknij i otwórz klapkę. Patrz na pasek u gó
 msgid "Previous page"
 msgstr "Poprzednia"
 
-#: calls.c notices.c tools/messages.c tools/recents.c
+#: calls.c tools/messages.c
 msgid "Private number"
 msgstr "Numer prywatny"
+
+#: notices.c tools/recents.c
+msgctxt "caller"
+msgid "Private"
+msgstr "Prywatny"
 
 #: settings-ui.c
 msgid "Profile"
@@ -3154,7 +3159,7 @@ msgstr "Sb-nd"
 msgid "Saturday"
 msgstr "Sobota"
 
-#: settings-ui.c tools/alarms.c tools/calendar.c tools/contacts.c tools/hue.c tools/track.c
+#: many
 msgid "Save"
 msgstr "Zapisz"
 
@@ -3219,7 +3224,7 @@ msgstr "Szukaj lub adres"
 msgid "Search videos"
 msgstr "Szukaj filmów"
 
-#: networks.c settings-ui.c tools/files-list.c tools/lookup.c tools/spotify.c tools/tickets.c tools/track.c
+#: many
 msgid "Searching"
 msgstr "Szukanie"
 
@@ -4054,7 +4059,7 @@ msgstr "Kosz"
 msgid "Travellers"
 msgstr "Podróżni"
 
-#: tools/hue.c tools/lookup.c tools/mail-accounts.c tools/messages.c tools/spotify.c web/app.c
+#: many
 msgid "Try again"
 msgstr "Ponów"
 
@@ -4103,11 +4108,11 @@ msgstr "Najpierw wyłącz tryb samolotowy"
 msgid "Turn mobile data on first"
 msgstr "Najpierw włącz dane komórkowe"
 
-#: bluetooth.c networks.c settings-ui.c tools/alarms.c tools/hue.c vpn.c
+#: many
 msgid "Turn off"
 msgstr "Wyłącz"
 
-#: bluetooth.c guide.c networks.c settings-ui.c tools/alarms.c tools/hue.c vpn.c
+#: many
 msgid "Turn on"
 msgstr "Włącz"
 

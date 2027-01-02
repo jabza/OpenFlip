@@ -56,7 +56,7 @@ static void look(void)
 
 static const char *who(const struct call_record *c)
 {
-    return *c->name ? c->name : *c->number ? calls_number(c->number) : T("Private number");
+    return *c->name ? c->name : *c->number ? calls_number(c->number) : T("Private|caller");
 }
 
 void recents_open(void)
@@ -138,13 +138,13 @@ static void call_draw(int64_t now)
 
 static enum app_action list_key(enum handset_key k, int64_t now)
 {
-    if (k == HS_BACK || k == HS_LEFT || (k == HS_LEFT_SOFT && !list.count)) return APP_BACK;
+    if (k == HS_BACK || k == HS_LEFT || (k == HS_LEFT_SOFT && (!list.count || !*at(list.selected)->number))) return APP_BACK;
     if (k == HS_RIGHT_SOFT) app_show("contacts", "");
     if (k == HS_RIGHT_SOFT) return APP_DRAW;
     if (!list.count) return APP_IGNORED;
     if (ui_list_key(&list, k)) choose(list.selected);
     else if (k == HS_CALL) calls_dial(chosen.number, now);
-    else if (k == HS_LEFT_SOFT && *chosen.number) app_show("messages", chosen.number);
+    else if (k == HS_LEFT_SOFT) app_show("messages", chosen.number);
     else if (k == HS_OK || k == HS_RIGHT) {
         menu = (struct ui_list){0};
         page = CALL_PAGE;
@@ -171,7 +171,7 @@ static void list_draw(int64_t now)
     fresh = false;
     if (list.count) ui_list_draw(&list, 2, call_row, &today);
     else ui_empty(UI_ICON_PHONE, trouble ? trouble->what : "No calls yet", trouble ? T("Emergency calls work.") : NULL);
-    ui_keys(!list.count ? "Back" : *at(list.selected)->number ? "Message" : NULL, list.count ? "Open" : NULL, "Contacts");
+    ui_keys(list.count && *at(list.selected)->number ? "Message" : "Back", list.count ? "Open" : NULL, "Contacts");
 }
 
 // --- Both --------------------------------------------------------------------

@@ -429,11 +429,25 @@ static bool leave_key(struct phone *s, enum handset_key key)
     return true;
 }
 
+enum { LEFT_TWICE_MS = 600 };
+// Two quick presses of Today or -1 min mean it twice, also if the label has become Back in between.
+static bool turned_back(int64_t now)
+{
+    static bool again;
+    static int64_t at;
+    const char *left = ui_left();
+    bool turned = again && left && !strcmp(left, "Back") && (uint64_t)(now - at) < LEFT_TWICE_MS;
+    again = turned || (left && (!strcmp(left, "Today") || !strcmp(left, "-1 min")));
+    at = now;
+    return turned;
+}
+
 bool os_key(struct phone *s, enum handset_key key, int64_t now)
 {
     if (key == HS_NONE) return false;
     phone = s;
     last_now = now;
+    if (key == HS_LEFT_SOFT && turned_back(now)) return false;
     if (key == HS_CLOSED || key == HS_OPENED) return lid(s, key == HS_CLOSED, now);
     if (key == HS_TORCH) {
         os_torch(!ui_status.torch); // Everywhere, also while the phone is closed or locked

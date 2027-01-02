@@ -68,6 +68,7 @@ static enum app_action key(enum handset_key k, int64_t now)
     else if (!*number) return recents_key(k, now);
     else if (k == HS_OK || k == HS_CALL) return calls_dial(chosen ? matches[chosen - 1].number : number, now) ? APP_BACK : APP_DRAW;
     else if (k == HS_LEFT_SOFT && *writes_to()) app_show("messages", writes_to());
+    else if (k == HS_LEFT_SOFT) *number = 0;
     else if (k == HS_RIGHT_SOFT && chosen) app_show("contacts", matches[chosen - 1].number);
     else if (k == HS_RIGHT_SOFT) contacts_add(number);
     else if (k == HS_DOWN || k == HS_UP) chosen = (chosen + (k == HS_DOWN ? 1 : found)) % (found + 1);
@@ -110,7 +111,7 @@ static void draw(int64_t now)
         struct ui_list list = { .count = found, .selected = chosen - 1 };
         ui_list_draw_in(&list, 2, MATCHES_Y, UI_BOTTOM, row, NULL);
     } else draw_quiet();
-    ui_keys(*writes_to() ? "Message" : NULL, "Call", chosen ? "Contact" : "Save|contact");
+    ui_keys(*writes_to() ? "Message" : "Back", "Call", chosen ? "Contact" : "Save|contact");
 }
 
 static bool typing(void) { return *number || recents_list(); } // 0 held is +

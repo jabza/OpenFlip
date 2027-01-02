@@ -251,6 +251,8 @@ static void dialler(void)
     CHECK(os_next(&s, now) < now + 4000); // The reason goes by itself.
     now = wait_ms(&s, now, 4000);
     CHECK(frame(&s, "dial-code", now) == plain);
+    press(&s, "<", now); // No message to a code, so it is Back: to the calls of the past
+    CHECK(s.app[0] == &phone_app && frame(&s, "dial-left", now) != plain);
 
     // Nothing but emergency numbers without a SIM, a network or the radio.
     for (int i = 0; i < 3; ++i) {
@@ -430,7 +432,10 @@ static void recents(void)
     now = hang_up(&s, now);
     now = keys(&s, "c", now);
     CHECK(!s.call);
-    press(&s, "o", now);
+    frame(&s, "recents-private", now += 1000);
+    press(&s, "<", now); // Nobody to write to, so it is Back
+    CHECK(s.page != APP);
+    press(&s, "co", now += 1000);
     frame(&s, "recent-private", now);
     press(&s, "oo", now);
     CHECK(!phone_record_count());
