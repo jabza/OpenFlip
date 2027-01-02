@@ -1,5 +1,4 @@
 // Alarms: when they ring, the popup that rings, and the pages to change them.
-// The first of these is Clock's, where the timer has a row above the alarms.
 #define _POSIX_C_SOURCE 200809L
 #include "alarms.h"
 #include "app.h"
@@ -10,7 +9,7 @@
 #include "platform.h"
 #include "settings.h"
 #include "text.h"
-#include "timer.h"
+#include "time-entry.h"
 #include "ui.h"
 #include "wake.h"
 #include "when.h"
@@ -106,17 +105,11 @@ void alarms_load(void)
     zone = -1;
 }
 
-static void time_text(char *out, int size, int hour, int minute)
-{
-    if (setting(SET_clock_12h)) snprintf(out, size, "%d:%02d%s", (hour + 11) % 12 + 1, minute, hour < 12 ? "am" : "pm");
-    else snprintf(out, size, "%02d:%02d", hour, minute);
-}
-
 static void missed(const struct alarm *a)
 {
-    struct notice n = { .tool = "clock", .when = a->again };
+    struct notice n = { .tool = "clock", .arg = "alarms", .when = a->again };
     char at[12];
-    time_text(at, sizeof at, a->hour, a->minute);
+    when_clock(at, sizeof at, a->hour, a->minute);
     COPY(n.title, T("Alarm missed"));
     snprintf(n.key, sizeof n.key, "alarm%02d%02d", a->hour, a->minute);
     snprintf(n.text, sizeof n.text, "%s%s%s", at, *a->label ? " " : "", a->label);
@@ -293,8 +286,7 @@ static const struct { const char *name, *key; uint8_t days; } presets[] = {
 };
 enum { PRESETS = sizeof presets / sizeof *presets };
 
-// The list's first row is the timer.
-static struct alarm *chosen(void) { return &saved.list[list.selected - 1]; }
+static struct alarm *chosen(void) { return &saved.list[list.selected]; }
 
 static void say(const char *what, int64_t now)
 {
@@ -341,116 +333,70 @@ static int next_preset(int set)
 }
 
 // --- the time of day ---
-// The hour as it is typed, which is 1 to 12 with am or pm.
-static struct { int hour, minute, field; bool pm, typed, fresh; } entry;
+static struct time_entry entry;
+static bool fresh;       // For a new alarm
 
-static int entry_hour(void) { return setting(SET_clock_12h) ? entry.hour % 12 + 12*entry.pm : entry.hour; }
-static void set_hour(int hour)
+static void clock_open(bool new)
 {
-    entry.pm = hour >= 12;
-    entry.hour = setting(SET_clock_12h) ? (hour + 11) % 12 + 1 : hour;
-}
-
-static void clock_open(bool fresh)
-{
-    memset(&entry, 0, sizeof entry);
-    entry.fresh = fresh;
-    set_hour(fresh ? 7 : chosen()->hour);
-    entry.minute = fresh ? 0 : chosen()->minute;
+    fresh = new;
+    time_entry_open(&entry, new ? 7 : chosen()->hour, new ? 0 : chosen()->minute, 0);
     page = CLOCK;
-}
-
-// The second digit completes a field. So does a first one that can't be
-// followed, such as 7 for the hour. After 2, a 5 belongs to the minutes.
-static void type(int digit)
-{
-    int *value = entry.field ? &entry.minute : &entry.hour;
-    int high = entry.field ? 59 : setting(SET_clock_12h) ? 12 : 23;
-    if (entry.typed && *value*10 + digit > high) {
-        entry.typed = false;
-        entry.field = 1;
-        type(digit);
-        return;
-    }
-    *value = entry.typed ? *value*10 + digit : digit;
-    entry.typed = !entry.typed && digit*10 <= high;
-    if (entry.typed) return;
-    if (!entry.field && setting(SET_clock_12h) && !entry.hour) entry.hour = 12;
-    entry.field = entry.field && !setting(SET_clock_12h) ? 0 : entry.field + 1;
 }
 
 static void clock_save(int64_t now)
 {
-    if (entry.fresh) {
-        list.selected = ++saved.count;
+    if (fresh) {
+        list.selected = saved.count++;
         *chosen() = (struct alarm){ .sound = true };
     }
     struct alarm a = *chosen();
-    a.hour = (uint8_t)entry_hour();
+    a.hour = (uint8_t)time_entry_hour(&entry);
     a.minute = (uint8_t)entry.minute;
     // The list stays in the order of the day.
-    int at = list.selected - 1, from = a.hour*60 + a.minute;
+    int at = list.selected, from = a.hour*60 + a.minute;
     for (; at > 0 && saved.list[at-1].hour*60 + saved.list[at-1].minute > from; --at) saved.list[at] = saved.list[at-1];
     for (; at + 1 < saved.count && saved.list[at+1].hour*60 + saved.list[at+1].minute < from; ++at) saved.list[at] = saved.list[at+1];
     saved.list[at] = a;
-    list.selected = at + 1;
+    list.selected = at;
     switch_on(chosen(), now);
     tell_next(now);
-    page = entry.fresh ? LIST : EDIT;
+    page = fresh ? LIST : EDIT;
 }
 
 static bool clock_key(enum handset_key k, int64_t now)
 {
-    int fields = setting(SET_clock_12h) ? 3 : 2, step = k == HS_UP ? 1 : k == HS_DOWN ? -1 : 0;
-    if (k == HS_LEFT_SOFT || k == HS_BACK) page = entry.fresh ? LIST : EDIT;
+    if (k == HS_LEFT_SOFT || k == HS_BACK) page = fresh ? LIST : EDIT;
     else if (k == HS_OK) clock_save(now);
-    else if (k == HS_LEFT || k == HS_RIGHT) entry.field = (entry.field + (k == HS_RIGHT ? 1 : fields - 1)) % fields;
-    else if (step && entry.field == 1) entry.minute = (entry.minute + 60 + step) % 60;
-    else if (step) set_hour((entry_hour() + 24 + (entry.field ? 12 : step)) % 24);
-    else if (k >= HS_DIGIT_0 && k <= HS_DIGIT_9 && entry.field < 2) {
-        type(k - HS_DIGIT_0);
-        return true;
-    } else return false;
-    entry.typed = false;
+    else return time_entry_key(&entry, k);
     return true;
 }
 
-static void clock_draw(void)
+void alarms_row(struct ui_row *out, int64_t now)
 {
-    bool half = setting(SET_clock_12h);
-    int pair = ui_width(UI_DIGITS, "00") + 4, colon = ui_width(UI_DIGITS, ":"), side = half ? ui_width(UI_BOLD, "pm") + 8 : 0;
-    int high = ui_height(UI_DIGITS), small = ui_height(UI_BOLD) + 8, y = 116;
-    int x[] = { (UI_W - 2*pair - colon - side)/2, 0, 0 }, width[] = { pair, pair, side };
-    x[1] = x[0] + pair + colon;
-    x[2] = x[1] + pair;
-    char part[3][4];
-    snprintf(part[0], sizeof *part, "%02d", entry.hour % 100);
-    snprintf(part[1], sizeof *part, "%02d", entry.minute % 100);
-    snprintf(part[2], sizeof *part, "%s", entry.pm ? "pm" : "am");
-    for (int i = 0; i < (half ? 3 : 2); ++i) {
-        bool on = i == entry.field;
-        int top = i < 2 ? y : y + high - small;
-        if (on) ui_select(x[i], top, width[i], i < 2 ? high : small);
-        ui_text(x[i], i < 2 ? top : top + 4, width[i], UI_CENTRE, i < 2 ? UI_DIGITS : UI_BOLD, on ? UI_ON_SELECT : UI_INK, part[i]);
-    }
-    ui_text(x[0] + pair, y, colon + 1, UI_LEFT, UI_DIGITS, UI_INK, ":");
-    ui_keys("Cancel", "Save", NULL);
+    static char next[20];
+    *out = (struct ui_row){ .icon = UI_ICON_NONE, .text = T("Alarms"), .tag = next };
+    int64_t wall = clock_now(now);
+    *next = 0;
+    if (!ui_status.alarm) COPY(next, saved.count ? T("Off") : "");
+    if (!wall || !soonest) return;
+    // The day only says more than the time if that comes before it.
+    time_t at = (time_t)(soonest / 1000);
+    struct tm t;
+    int n = soonest - wall < 24*60*MINUTE ? 0 : snprintf(next, sizeof next, "%s ", when_weekday(localtime_r(&at, &t)->tm_wday));
+    when_time(next + n, (int)sizeof next - n, soonest);
 }
 
 // --- keys ---
 static enum app_action list_key(enum handset_key k, int64_t now)
 {
-    if (k == HS_BACK || k == HS_LEFT || (k == HS_LEFT_SOFT && !list.selected)) return APP_BACK;
+    if (k == HS_BACK || k == HS_LEFT || (k == HS_LEFT_SOFT && !saved.count)) return APP_BACK;
     if (k == HS_RIGHT_SOFT) {
         if (saved.count < MOST) clock_open(true);
         else say("Delete one first. There is room for 12.", now);
         return APP_DRAW;
     }
-    if (ui_list_key(&list, k)) return APP_DRAW;
-    if (!list.selected) {
-        if (k != HS_OK && k != HS_RIGHT) return APP_IGNORED;
-        app_go(&timer_app);
-    } else if (k == HS_RIGHT || k == HS_LEFT_SOFT) {
+    if (!saved.count) return APP_IGNORED;
+    if (k == HS_RIGHT || k == HS_LEFT_SOFT) {
         rows = (struct ui_list){ .count = ROWS };
         page = EDIT;
     } else if (k == HS_OK) {
@@ -464,7 +410,7 @@ static enum app_action list_key(enum handset_key k, int64_t now)
             switch_on(a, now);
             tell_next(now);
         }
-    } else return APP_IGNORED;
+    } else if (!ui_list_key(&list, k)) return APP_IGNORED;
     return APP_DRAW;
 }
 
@@ -519,8 +465,8 @@ static bool words_key(enum handset_key k, int64_t now)
 static bool confirm_key(enum handset_key k)
 {
     if (k == HS_OK) {
-        memmove(chosen(), chosen() + 1, (size_t)(saved.count-- - list.selected) * sizeof *saved.list);
-        if (list.selected > saved.count) --list.selected;
+        memmove(chosen(), chosen() + 1, (size_t)(--saved.count - list.selected) * sizeof *saved.list);
+        if (list.selected && list.selected == saved.count) --list.selected;
         keep();
         page = LIST;
     } else if (k == HS_BACK || k == HS_LEFT || k == HS_LEFT_SOFT) page = EDIT;
@@ -532,7 +478,7 @@ static enum app_action key(enum handset_key k, int64_t now)
 {
     bool said = now < note_until;
     note_until = 0;
-    list.count = saved.count + 1;
+    list.count = saved.count;
     if (page == LIST) {
         enum app_action action = list_key(k, now);
         return action == APP_IGNORED && said ? APP_DRAW : action;
@@ -545,10 +491,10 @@ static enum app_action key(enum handset_key k, int64_t now)
 // --- drawing ---
 static void list_row(int i, struct ui_row *out, void *ctx)
 {
+    (void)ctx;
     static char at[12], detail[80];
-    if (!i) { timer_row(out, *(int64_t *)ctx); return; }
-    const struct alarm *a = &saved.list[i - 1];
-    time_text(at, sizeof at, a->hour, a->minute);
+    const struct alarm *a = &saved.list[i];
+    when_clock(at, sizeof at, a->hour, a->minute);
     if (a->again) {
         char again[12];
         when_time(again, sizeof again, a->again);
@@ -566,15 +512,17 @@ static void list_row(int i, struct ui_row *out, void *ctx)
 static void list_draw(int64_t now)
 {
     bool set = clock_now(now);
-    list.count = saved.count + 1;
-    const char *wrong = set ? "" : saved.count ? T("The clock isn't set, so they can't ring yet.") :
-                        T("The clock isn't set. Do that first in Settings, Time.");
+    list.count = saved.count;
+    if (!saved.count) {
+        ui_empty(UI_ICON_ALARM, "No alarms", NULL);
+        ui_keys("Back", NULL, "New");
+        return;
+    }
+    const char *wrong = set ? "" : T("The clock isn't set, so they can't ring yet.");
     int w = UI_W - 2*UI_PAD, y = UI_BOTTOM - (set ? 0 : ui_para_height(w, UI_SMALL, wrong) + 6);
-    ui_list_draw_in(&list, 2, UI_TOP, y, list_row, &now);
-    if (!saved.count) ui_empty(UI_ICON_ALARM, "No alarms", NULL);
+    ui_list_draw_in(&list, 2, UI_TOP, y, list_row, NULL);
     if (!set) ui_para(UI_PAD, y, w, UI_CENTRE, UI_SMALL, UI_ALERT, wrong);
-    if (!list.selected) ui_keys("Back", "Open", "New");
-    else ui_keys("Change", chosen()->again ? "Stop" : chosen()->on ? "Turn off" : "Turn on", "New");
+    ui_keys("Change", chosen()->again ? "Stop" : chosen()->on ? "Turn off" : "Turn on", "New");
 }
 
 static void edit_row(int i, struct ui_row *out, void *ctx)
@@ -585,7 +533,7 @@ static void edit_row(int i, struct ui_row *out, void *ctx)
     const struct alarm *a = chosen();
     *out = (struct ui_row){ .icon = UI_ICON_NONE, .text = T(names[i]), .tag = tag };
     *tag = 0;
-    if (i == TIME) time_text(tag, sizeof tag, a->hour, a->minute);
+    if (i == TIME) when_clock(tag, sizeof tag, a->hour, a->minute);
     else if (i == REPEAT) repeat_text(tag, sizeof tag, a->days);
     else if (i == NAME) COPY(tag, *a->label ? a->label : T("None|label"));
     else if (i == SOUND) out->mark = a->sound ? UI_ON : UI_OFF;
@@ -610,8 +558,9 @@ static void draw(int64_t now)
                 rows.selected == DELETE ? "Delete" : "Change", NULL);
         break;
     case CLOCK:
-        ui_title(entry.fresh ? T("New alarm") : T("Time"));
-        clock_draw();
+        ui_title(fresh ? T("New alarm") : T("Time"));
+        time_entry_draw(&entry, 116);
+        ui_keys("Cancel", "Save", NULL);
         break;
     case WEEK:
         ui_title(T("Repeat"));
@@ -625,7 +574,7 @@ static void draw(int64_t now)
         ui_keys("Cancel", "Save", "Delete");
         break;
     case CONFIRM:
-        time_text(detail, sizeof detail, chosen()->hour, chosen()->minute);
+        when_clock(detail, sizeof detail, chosen()->hour, chosen()->minute);
         ui_confirm(UI_ICON_DELETE, "Delete this alarm?", detail);
         ui_keys("Back", "Delete", NULL);
         break;
@@ -636,10 +585,6 @@ static void draw(int64_t now)
 static int64_t next(int64_t now)
 {
     int64_t at = now < note_until ? note_until : APP_IDLE;
-    if (page == LIST) { // The timer's row counts down with it.
-        int64_t due = list.first ? APP_IDLE : timer_app.next(now);
-        return due < at ? due : at;
-    }
     if (page != WORDS) return at;
     if (ui_editor_tick(&editor, now)) return now;
     int64_t due = ui_editor_due(&editor);
@@ -656,4 +601,4 @@ static void open(int64_t now)
 
 static bool typing(void) { return page == WORDS && ui_editor_holds(&editor); }
 
-const struct app clock_app = { .name = N_("Clock"), .open = open, .key = key, .draw = draw, .next = next, .typing = typing };
+const struct app alarms_app = { .name = N_("Alarms"), .open = open, .key = key, .draw = draw, .next = next, .typing = typing };

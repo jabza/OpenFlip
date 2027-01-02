@@ -22,6 +22,7 @@ void notices_test(void);
 void wake_test(void);
 void alarms_test(void);
 void timer_test(void);
+void clock_test(void);
 void calculator_test(void);
 void calendar_test(void);
 void calls_test(void);
@@ -32,5 +33,6 @@ void spotify_test(void);
 __attribute__((weak)) void media_test(void); // Not with real files
 void cellular_test(void);
 void trains_test(void);
+__attribute__((weak)) void track_test(void); // Not with real files
 void zone_hint_test(void);
 void words_test(void);

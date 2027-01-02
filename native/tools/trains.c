@@ -9,6 +9,7 @@
 #include "text.h"
 #include "ui.h"
 #include "when.h"
+#include <ctype.h>
 #include <stdio.h>
 #include <string.h>
 
@@ -51,6 +52,29 @@ const char *station_name(const char *wanted)
 {
     const char *s = station(wanted);
     return s ? name(s) : NULL;
+}
+
+static bool letter(char c) { return isalnum((unsigned char)c); }
+
+// The same letters in the same order
+static bool alike(const char *a, const char *b)
+{
+    for (;; ++a, ++b) {
+        while (*a && !letter(*a)) ++a;
+        while (*b && !letter(*b)) ++b;
+        if (!*a || tolower((unsigned char)*a) != tolower((unsigned char)*b)) return !*a && !*b;
+    }
+}
+
+bool station_code(const char *wanted, char out[STATION_CODE])
+{
+    const char *s = stations;
+    for (int i = 0; i < STATIONS; ++i, s = after(s)) {
+        if (s[CODE - 1] != ' ' || !alike(name(s), wanted)) continue;
+        code(s, out);
+        return true;
+    }
+    return false;
 }
 
 // --- who travels ---

@@ -356,7 +356,7 @@ static void launcher(void)
     // A tool keeps running behind the lid and a call, and returns unchanged.
     s.page = TOOLS;
     s.selection = tool_find("clock");
-    press(&s, "oo", 0);
+    press(&s, "odo", 0);
     CHECK(s.page == APP && s.app[0] == &timer_app);
     CHECK(os_key(&s, HS_OK, 1000) && os_next(&s, 1000) == 2000);
     CHECK(os_key(&s, HS_CLOSED, 1200) && s.closed && !os_key(&s, HS_OK, 1300));
@@ -375,7 +375,7 @@ static void launcher(void)
     CHECK(frame(&s, "restored", 6800) == paused);
     press(&s, ">", 7000);
     CHECK(frame(&s, "timer-reset", 7100) != paused);
-    press(&s, "<<", 7200);
+    press(&s, "<b", 7200);
     CHECK(s.page == TOOLS && !s.app[0]);
     press(&s, "b", 7300);
     CHECK(s.page == HOME);
@@ -651,7 +651,7 @@ static void lock(void)
     CHECK(!lock_set("123") && !lock_enabled() && lock_set("2468") && lock_enabled());
     s.page = TOOLS;
     s.selection = tool_find("clock");
-    press(&s, "oo", 0);
+    press(&s, "odo", 0);
     CHECK(os_key(&s, HS_CLOSED, 100) && !s.locked && os_key(&s, HS_OPENED, 200) && s.locked);
     frame(&s, "lock", 200);
     press(&s, "13", 300);
@@ -1377,6 +1377,7 @@ void os_test(bool frames)
     wake_test();
     alarms_test();
     timer_test();
+    clock_test();
     calculator_test();
     calendar_test();
     calls_test();
@@ -1387,6 +1388,7 @@ void os_test(bool frames)
     if (media_test) media_test();
     cellular_test();
     trains_test();
+    if (track_test && media_test) track_test();
     zone_hint_test();
     words_test();
     predict();

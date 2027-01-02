@@ -132,32 +132,42 @@ static const char *words(const char *p, char *out, size_t size)
 // ---- The network ----
 
 static char loaded[LOADED_MAX + 1];
+static bool refused;                        // The key is no good. Any other trouble is as no connection
 
-// A GET of a fixed address, for JSON. The words are a value of its query, encoded by curl.
-static bool load(const char *address, const char *query)
+// A GET of a fixed address, for JSON. The words are a value of its query, encoded by curl. A header may hold a key, so it
+// goes through a pipe and not where every program can read it.
+static bool load_with(const char *header, const char *address, const char *query)
 {
-    int pipes[2];
-    if (pipe(pipes)) return false;
+    int pipes[2], head[2];
+    if (pipe(pipes) || pipe(head)) return false;
+    bool sent = write(head[1], header, strlen(header)) == (ssize_t)strlen(header);
+    close(head[1]);
     pid_t parent = getpid(), pid = fork();
     if (pid < 0) return false;
     if (!pid) {
         prctl(PR_SET_PDEATHSIG, SIGKILL);
-        if (getppid() != parent || dup2(pipes[1], 1) < 0) _exit(126);
-        close(0);
+        if (!sent || getppid() != parent || dup2(pipes[1], 1) < 0 || dup2(head[0], 0) < 0) _exit(126);
         execlp("curl", "curl", "--disable", "--silent", "--fail", "--proto", "=https", "--connect-timeout", "8", "--max-time", "12",
-               "--max-filesize", "262144", "--user-agent", "OpenFlip/1.0", "--get", "--data-urlencode", query, "--globoff", address, NULL);
+               "--max-filesize", "262144", "--user-agent", "OpenFlip/1.0", "--header", "@-", "--write-out", "%{http_code}",
+               "--get", "--data-urlencode", query, "--globoff", address, NULL);
         _exit(127);
     }
     close(pipes[1]);
+    close(head[0]);
     size_t size = 0;
     ssize_t n = 1;
     while (size < LOADED_MAX && (n = read(pipes[0], loaded + size, LOADED_MAX - size)) > 0) size += (size_t)n;
     close(pipes[0]);
     loaded[size] = 0;
-    int status;
+    // The last three digits are how the server answered.
+    int status, code = size < 3 ? 0 : atoi(loaded + size - 3);
+    loaded[size -= size < 3 ? size : 3] = 0;
     bool ended = waitpid(pid, &status, 0) == pid && WIFEXITED(status) && !WEXITSTATUS(status);
-    return ended && size < LOADED_MAX && strlen(loaded) == size && past(loaded, 0); // whole, and JSON
+    refused = code == 401 || code == 403;
+    return ended && size + 3 < LOADED_MAX && strlen(loaded) == size && past(loaded, 0); // whole, and JSON
 }
+
+static bool load(const char *address, const char *query) { return load_with("", address, query); }
 
 // ---- What to ask, and what to keep of it ----
 
@@ -238,6 +248,107 @@ static bool places(const char *list, bool here, double lat, double lon)
     return true;
 }
 
+// ---- Trains. National Rail says "On time", "Delayed" or "Cancelled" in place of a time. ----
+
+static bool is_time(const char *s)
+{
+    return isdigit((unsigned char)s[0]) && isdigit((unsigned char)s[1]) && s[2] == ':' && isdigit((unsigned char)s[3]) && isdigit((unsigned char)s[4]);
+}
+
+// As find.h has an expected time. Empty stays empty.
+static const char *expected(const char *value, const char *planned, char out[6])
+{
+    char said[24];
+    words(value, said, sizeof said);
+    if (is_time(said)) snprintf(out, 6, "%.5s", said);
+    else snprintf(out, 6, "%s", !strcmp(said, "On time") ? planned : !strcmp(said, "Cancelled") ? "x" : *said ? "?" : "");
+    return out;
+}
+
+static const char *planned(const char *value, char out[6])
+{
+    char said[24];
+    snprintf(out, 6, "%.5s", is_time(words(value, said, sizeof said)) ? said : "");
+    return out;
+}
+
+static bool yes(const char *value) { return value && !strncmp(value, "true", 4); }
+
+// A train that divides has a list for each part. This one is the part that goes to, or comes from, the station.
+static const char *stop_in(const char *parts, const char *code, const char **list)
+{
+    for (const char *part = first(parts); part; part = after(part)) {
+        *list = member(part, "callingPoint");
+        for (const char *stop = first(*list); stop; stop = after(stop)) {
+            char is[8];
+            if (!strcmp(words(member(stop, "crs"), is, sizeof is), code)) return stop;
+        }
+    }
+    return NULL;
+}
+
+static bool add_stop(const char *code, const char *name, const char *plan, const char *now, bool was)
+{
+    return add("S\t%s\t%s\t%s\t%s\t%s\n", code, name, plan, now, was ? "1" : "");
+}
+
+static bool add_stops(const char *from, const char *until, bool also)
+{
+    for (const char *stop = from; stop && (stop != until || also); stop = after(stop)) {
+        char code[8], name[40], plan[6], now[6];
+        bool was = *words(member(stop, "at"), name, sizeof name);
+        planned(member(stop, "st"), plan);
+        expected(member(stop, was ? "at" : "et"), plan, now);
+        words(member(stop, "crs"), code, sizeof code);
+        words(member(stop, "locationName"), name, sizeof name);
+        if (!add_stop(code, name, plan, yes(member(stop, "isCancelled")) ? "x" : now, was)) return false;
+        if (stop == until) break;
+    }
+    return true;
+}
+
+static bool trains(const char *ask)
+{
+    char what, from[4], to[4], wanted[6], key[FIND_KEY], url[300], query[24], header[FIND_KEY + 24], rest;
+    int offset, window;
+    if (sscanf(ask, "%c %3[A-Z] %3[A-Z] %5s %d %d %128[A-Za-z0-9_-]%c", &what, from, to, wanted, &offset, &window, key, &rest) != 7) return false;
+    if ((what != 'd' && what != 'a') || abs(offset) > 119 || window < 1 || window > 120) return false;
+    bool leaves = what == 'd';
+    snprintf(url, sizeof url, "https://api1.raildata.org.uk/1010-live-arrival-and-departure-boards-arr-and-dep1_1/LDBWS/api/20220120/"
+             "GetArrDepBoardWithDetails/%s?numRows=10&filterCrs=%s&filterType=%s&timeOffset=%d", leaves ? from : to, leaves ? to : from,
+             leaves ? "to" : "from", offset);
+    snprintf(query, sizeof query, "timeWindow=%d", window);
+    snprintf(header, sizeof header, "x-apikey: %s\n", key);
+    if (!load_with(header, url, query)) return refused && add("R\n");
+    if (!member(loaded, "crs")) return false;
+    char here[40];
+    words(member(loaded, "locationName"), here, sizeof here);
+    for (int bus = 0; bus < 2; ++bus) {
+        for (const char *t = first(member(loaded, bus ? "busServices" : "trainServices")); t; t = after(t)) {
+            char std[6], etd[6], sta[6], eta[6], platform[8], company[40], ends[40], why[ADDRESS], far[24];
+            const char *list = NULL, *stop = stop_in(member(t, leaves ? "subsequentCallingPoints" : "previousCallingPoints"), leaves ? to : from, &list);
+            if (!stop) continue;
+            bool off = yes(member(t, "isCancelled")), was = *words(member(stop, "at"), far, sizeof far);
+            const char *other = member(stop, was ? "at" : "et");
+            planned(member(stop, "st"), leaves ? sta : std);
+            expected(other, leaves ? sta : std, leaves ? eta : etd);
+            planned(member(t, leaves ? "std" : "sta"), leaves ? std : sta);
+            expected(member(t, leaves ? "etd" : "eta"), leaves ? std : sta, leaves ? etd : eta);
+            if (yes(member(stop, "isCancelled")) || yes(member(t, "filterLocationCancelled"))) off = true;
+            words(member(t, "platform"), platform, sizeof platform);
+            words(member(t, "operator"), company, sizeof company);
+            words(member(first(member(t, "destination")), "locationName"), ends, sizeof ends);
+            words(member(t, off ? "cancelReason" : "delayReason"), why, sizeof why);
+            if (!add("T\t%s\t%s\t%s\t%s\t%s\t%s\t%s\t%s\t%s\n", std, etd, sta, eta, platform, off ? "x" : bus ? "b" : "", company, ends, why)) return true;
+            if (strcmp(std, wanted)) continue;
+            if (leaves) add_stop(from, here, std, etd, false);
+            add_stops(leaves ? first(list) : stop, leaves ? stop : NULL, true);
+            if (!leaves) add_stop(to, here, sta, eta, false);
+        }
+    }
+    return true;
+}
+
 #define OSM "https://nominatim.openstreetmap.org/"
 static bool look_for(char what, bool here, double lat, double lon, const char *language, const char *text)
 {
@@ -263,6 +374,7 @@ static bool look_for(char what, bool here, double lat, double lon, const char *l
         describe(loaded, &f);
         return !*f.name || add("%.6f\t%.6f\t%s\t%s\n", lat, lon, f.name, f.address);
     }
+    if (what == 't') return trains(text);
     // For a kind of place look around the corner first, and then in the whole town.
     for (int wide = 0; wide < (what == 'n' ? 2 : 1); ++wide) {
         double up = what == 'p' ? 0.5 : wide ? 0.09 : 0.012, across = up / fmax(cos(lat * 0.0174533), 0.1);
@@ -298,7 +410,7 @@ int main(void)
     double lat = 0, lon = 0;
     bool here = sscanf(line[1], "%lf %lf", &lat, &lon) == 2 && fabs(lat) <= 90 && fabs(lon) <= 180;
     const char *language = line[2];
-    if (strlen(ask) != 1 || !strchr("pnaw", *ask) || strlen(language) != 2 || !islower((unsigned char)language[0]) ||
+    if (strlen(ask) != 1 || !strchr("pnawt", *ask) || strlen(language) != 2 || !islower((unsigned char)language[0]) ||
         !islower((unsigned char)language[1]) || (*line[3] == 0) != (*ask == 'a')) return 1;
     if (*ask == 'n') for (const char *c = line[3]; *c; ++c) if (!islower((unsigned char)*c) && !strchr("_=", *c)) return 1;
     if (!look_for(*ask, here, lat, lon, language, line[3])) strcpy(answer, "no\n");

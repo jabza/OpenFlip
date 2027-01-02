@@ -68,12 +68,17 @@ int64_t when_moment(int number, int minute)
 
 int when_days(int64_t from, int64_t to) { return when_today(to) - when_today(from); }
 
+void when_clock(char *out, int size, int hour, int minute)
+{
+    if (setting(SET_clock_12h)) snprintf(out, size, "%d:%02d%s", (hour + 11) % 12 + 1, minute, hour < 12 ? "am" : "pm");
+    else snprintf(out, size, "%02d:%02d", hour, minute);
+}
+
 void when_time(char *out, int size, int64_t when)
 {
     struct tm t = local(when);
     if (when <= 0) *out = 0;
-    else if (setting(SET_clock_12h)) snprintf(out, size, "%d:%02d%s", (t.tm_hour + 11) % 12 + 1, t.tm_min, t.tm_hour < 12 ? "am" : "pm");
-    else snprintf(out, size, "%02d:%02d", t.tm_hour, t.tm_min);
+    else when_clock(out, size, t.tm_hour, t.tm_min);
 }
 
 static void date(char *out, int size, int64_t when, int64_t today, enum when_date near)

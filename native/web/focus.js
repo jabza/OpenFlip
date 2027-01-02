@@ -433,7 +433,7 @@
     }
 
     // To the button that stays at the foot of the screen, such as "Add to order", and back to
-    // where you were. Without one, to the top of the page.
+    // where you were. False without one, and then the key means Back.
     function foot() {
         settle();
         const low = e => { const r = layer(e)?.getBoundingClientRect(); return r && r.height < innerHeight / 2 && r.bottom > innerHeight - 8; };
@@ -443,7 +443,7 @@
             left = current;
             return choose(button.e);
         }
-        return end(-1) || true;
+        return !!button && (end(-1) || true);
     }
 
     // The top or the end of the page, and of the list in it

@@ -6,6 +6,7 @@
 #include "ui.h"
 #include <stdio.h>
 #include <string.h>
+#include <time.h>
 
 struct device_client *os_device;
 struct device_state os_hardware = DEVICE_STATE_UNKNOWN;
@@ -20,6 +21,7 @@ void hardware_setting(enum setting id, int value)
     if (id == SET_brightness) device_brightness(os_device, value);
     else if (id == SET_keypad_light) device_keypad_light(os_device, value);
     else if (id == SET_media_volume) device_volume(os_device, DEVICE_MEDIA, value);
+    else if (id == SET_time_auto) device_time(os_device, value ? 0 : time(NULL));
 }
 
 static bool bright;
@@ -33,7 +35,7 @@ void hardware_bright(bool on)
 
 static void tell_all(void)
 {
-    static const enum setting ours[] = { SET_brightness, SET_keypad_light, SET_media_volume };
+    static const enum setting ours[] = { SET_brightness, SET_keypad_light, SET_media_volume, SET_time_auto };
     for (size_t i = 0; i < sizeof ours / sizeof *ours; ++i) hardware_setting(ours[i], setting(ours[i]));
     bright = false;
     device_volume(os_device, DEVICE_RING, 100); // The player scales each tone itself

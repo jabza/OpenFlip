@@ -12,7 +12,7 @@ The shell starts the host through a [systemd socket](../board/nokia-beatles/unit
 | --- | --- | --- |
 | Uber | Where to, Home, Work, the last two places, Your trips. Before all that, Sign in | Rides only, on `m.uber.com/go`. [The phone asks where from and where to](#where-from-and-where-to), and the site opens with both filled in. |
 | Maps | The map around the phone | [OpenStreetMap](https://www.openstreetmap.org/). OK opens its start screen: Find a place, Home, Work, the last two places, Nearby, Map. A place has a page with Show on map, Walk there, Drive there and Uber there. Ways start where the phone is, or where you say if it doesn't know. Nearby can look around another place as well. It knows no traffic, trains or buses. |
-| Trains | Where to, the last journeys, Tickets, Your account | [Southern's ticket site](https://ticket.southernrailway.com/), for trains in all of Great Britain. [Below](#trains-and-tickets). |
+| Trains | The journey that goes on, Where to, the last journeys, Tickets, Your account | [Southern's ticket site](https://ticket.southernrailway.com/), for trains in all of Great Britain. [Below](#trains-and-tickets). |
 | Wikipedia | Search articles, the last four, Today, Random | In the phone's language. |
 | YouTube | Search videos, the last four searches, Following, Watch later, History. Sign in in place of those three | Searching and watching need no account. [Its own style](#youtube). |
 | Claude | Ask Claude, Chats, Claude Code, Projects | `claude.ai` with your own account. Everything runs at Anthropic. [What to know](#claude). |
@@ -48,18 +48,37 @@ Nothing of this buys anything. You press the buttons that do, on Southern's and 
 
 **Tickets** lists the PDF files on the phone and the card that have a code in them, the next journey first. A ticket that comes by mail gets there with **Save** in [Mail's viewer](media.md#use-it).
 
-OK shows one the way a phone's wallet does: from where to where and when, and under that the code, in sharp squares as wide as the screen and at full light for up to five minutes. Down shows the rest: coach and seat, who it is for, the kind of ticket, the route, each train, and the ticket's number. Left and Right go to the next ticket in the file, such as the way back. The left softkey opens the **PDF** itself on that page, for anybody who wants to see the real thing. All of it works without a network.
+OK shows one the way a phone's wallet does: from where to where and when, and under that the code, in sharp squares as wide as the screen and at full light for up to five minutes. Down shows the rest: coach and seat, who it is for, the kind of ticket, the route, each train, and the ticket's number. Left and Right go to the next ticket in the file, such as the way back. A file that has a way there and a way back is in the list once for each. The left softkey opens the **PDF** itself on that page, for anybody who wants to see the real thing. All of it works without a network.
 
 [openflip-media](media.md#codes) finds the code and the words on the page, and [ticket.c](../native/tools/ticket.c) reads the journey out of those. What it doesn't find isn't shown. A file with a code that isn't such an eTicket shows the code below the file's own name.
 
+#### The journey
+
+The right softkey **Live** on a ticket follows its trains: the platform, how late it is, why, every stop with its time, and the change to the next train. An hour before a ticket's train leaves it begins by itself. Until you arrive it is a [live notice](interface-design.md#live-notices), and the first row of Trains' start screen. The phone lights up and names it when the platform is known or changes, when the train gets late or is cancelled, before you get off, and if you would miss the next train. OK shows the other trains on the same way, and OK on one of them follows that one instead.
+
+The times come from [National Rail's feed](https://raildata.org.uk), Live Arrival and Departure Boards, which covers Great Britain. It wants a key, and every owner needs one of their own, because a key in this repository would be everybody's. It is free:
+
+1. On a computer, sign up at [raildata.org.uk](https://raildata.org.uk/registerPartner) and subscribe to **Live Arrival and Departure Boards**. Live Departure Board alone isn't enough, since its key knows nothing of arrivals. National Rail says that the approval takes up to three working days.
+2. Put the Consumer key into a text file on the phone or its memory card.
+3. Choose that file under **Live**. You can type the key there too.
+
+The key stays on the phone, and **Sign out and clear** in Trains removes it. Without one the ticket, and the times that are on it, work as before.
+
+[track.c](../native/tools/track.c) asks every 30 seconds while the journey is open, every minute from a quarter of an hour before a train leaves or arrives, and else every two and a half minutes. In your pocket the phone sleeps in between. It wakes 30, 15, 8 and 3 minutes before each departure and arrival, and waits up to 20 seconds for an answer. It can't know of a change before it wakes for the next one of those, so look at the boards in the station as well.
+
+If National Rail refuses the key, the notice says so once. From there the clock has to do, and the phone asks again when you open the journey. With any other trouble of the feed or the network it keeps asking, and shows what it last knew.
+
+None of this has met the real feed, since that needs somebody's key. Its address and the name of the product are the ones that other open programs use. The tests answer with trains that are made up, in the form that National Rail documents.
+
 ### Looking something up
 
-[lookup.c](../native/tools/lookup.c) draws the question and the answers. The shell has no network access of its own. It asks [openflip-find](../native/find/service.c) through a socket, and systemd starts one for each question, as a user of its own that can do nothing else ([unit](../board/nokia-beatles/units/openflip-find@.service)). It asks with curl, reads the JSON, sends back at most 12 short lines and ends.
+[lookup.c](../native/tools/lookup.c) draws the question and the answers. The shell has no network access of its own. It asks [openflip-find](../native/find/service.c) through a socket, and systemd starts one for each question, as a user of its own that can do nothing else ([unit](../board/nokia-beatles/units/openflip-find@.service)). It asks with curl, reads the JSON, sends back a few short lines and ends.
 
 | Question | Who answers | What they get |
 | --- | --- | --- |
 | A place, what is near, the address here | [Nominatim](https://operations.osmfoundation.org/policies/nominatim/) of OpenStreetMap | The words, the language and where the phone is. For a place by name only the region, to about 10 km. |
 | An article | Wikipedia in the phone's language | The words |
+| The trains between two stations | [National Rail](#the-journey) | The two stations, the time and the owner's key |
 
 Nominatim allows one question a second and none while you are still typing, so a search starts only when you press OK. Its data is © OpenStreetMap contributors, and the page of a place says so. [The test](../tests/find.py) has a curl of its own and checks every kind of question, broken answers and no connection.
 
@@ -183,7 +202,7 @@ Files and photos can't be added, since the host opens no file chooser. Nothing t
 
 When a key scrolls, what has the highlight keeps it for as long as it can be seen. Then the highlight goes on to what is nearest, so there is always something for OK to open. If the page itself moves it away, because something above it came in or the page drew itself anew, it comes back.
 
-The page moves there smoothly. WebKit jumps at once and draws one picture for it. The shell finds out from this picture and the one before how far the page went ([glide.h](../native/web/glide.h)), and moves both past the screen as one strip, 31 times a second, the most that this screen can show. The first step comes as fast as the jump would, and all is there after 0.3 seconds. No key waits for that, and keys in a row become one movement. A bar that stays on the screen stays. A map moves in the same way. When a page changes so much that the two pictures have nothing in common, the new one is simply there. The shell needs 460 KB of memory for it.
+The page moves there smoothly. WebKit jumps at once and draws one picture for it. The shell finds out from this picture and the one before how far the page went ([glide.h](../native/web/glide.h)), and moves both past the screen as one strip, 31 times a second, the most that this screen can show. The first step comes as fast as the jump would, and all is there after 0.3 seconds. No key waits for that, and keys in a row become one movement. A bar that stays on the screen stays. A map moves in the same way. When a page changes so much that the two pictures have nothing in common, the new one is simply there. The same goes for everything that no key scrolled: on Uber's sign-in the highlight went from one button to the next, and the two looked as if they had changed places. The shell needs 460 KB of memory for it.
 
 Until then WebKit drew each of up to five steps. On the phone they came 40 to 60 ms apart, and the first one 140 ms after the key. On a PC all 81 scrolls on Wikipedia, BBC News, YouTube and three more sites went smoothly, also with a key every 45 ms. Nobody has measured it on the phone yet.
 
@@ -202,7 +221,7 @@ It replaces WebKit's own spatial navigation. That skips everything inside shadow
 | Hold 2 or 8 | Top or end | The number |
 | * and # | Smaller or larger, or zoom a map | Symbols, and small letters or capitals |
 | Back | The previous page. It ends a page that hangs | Delete |
-| Left softkey | To the button that stays at the foot of the page, such as "Add to order", and back to where you were. To the top of a page without one. In Maps, zoom out | Done |
+| Left softkey | To the button that stays at the foot of the page, such as "Add to order", and back to where you were. On a page without one it is Back. In Maps, zoom out | Done |
 | Right softkey | In Maps, zoom in. Elsewhere the menu: reload, forward, block ads, bookmark, sign out and clear, close. While a film is on the page, **Full screen** and **Subtitles** come first. | Delete |
 
 Typing uses the phone's own [editor](../native/ui.h). It sits in a bar under the page, and the page gets every letter as a keystroke. Passwords show as stars and stay out of the messages from the host. With word prediction on, a page gets each word once it is settled, and Up and Down choose another one meanwhile. Fields for names, addresses, numbers and passwords go without it.

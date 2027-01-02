@@ -1216,8 +1216,10 @@ static void stepped(GObject *view, GAsyncResult *result, gpointer data)
         stroked(1);
     }
     // Nothing to go to. The page may still know what to do, as a map does.
-    else if (!value || !jsc_value_is_boolean(value) || !jsc_value_to_boolean(value))
-        key_press(key);
+    else if (!value || !jsc_value_is_boolean(value) || !jsc_value_to_boolean(value)) {
+        if (key == HS_LEFT_SOFT) tell_key(key, 0);
+        else key_press(key);
+    }
     step_done();
 }
 

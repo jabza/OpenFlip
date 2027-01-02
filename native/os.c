@@ -18,6 +18,7 @@
 #include "tools/alarms.h"
 #include "tools/timer.h"
 #include "tools/dialler.h"
+#include "tools/track.h"
 #include "web/app.h"
 #include "words.h"
 #include "qr/wifi.h"
@@ -145,6 +146,7 @@ static const struct { void (*tick)(int64_t now); int64_t (*next)(int64_t now); b
     { events_tick, events_due, NULL },
     { words_tick, words_due, NULL },
     { mail_tick, mail_due, NULL },
+    { track_tick, track_next, NULL },
     { alarms_tick, alarms_next, NULL }, // Last, so that its popup wins
 };
 
@@ -363,7 +365,7 @@ struct web_intent web_intent(const struct phone *s)
 bool os_awake(void)
 {
     struct running r = {0};
-    return (phone && web_intent(phone).stays) || (runs(&r) && r.awake);
+    return (phone && web_intent(phone).stays) || track_busy() || (runs(&r) && r.awake);
 }
 
 void os_ring(struct phone *s) { if (!s->call) s->call = RINGING; }

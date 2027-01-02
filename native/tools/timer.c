@@ -85,7 +85,7 @@ static void length_text(char *out, int size) { when_length(out, size, (int)(save
 
 static void unanswered(int64_t now)
 {
-    struct notice n = { .key = "timer", .tool = "clock", .when = saved.end };
+    struct notice n = { .key = "timer", .tool = "clock", .arg = "timer", .when = saved.end };
     char length[16];
     length_text(length, sizeof length);
     COPY(n.title, T("Time is up"));
@@ -235,25 +235,13 @@ static enum app_action key(enum handset_key k, int64_t now)
 // A second counts until it is over, so that 0:00 is the end.
 static int seconds_left(int64_t now) { return (int)((remaining(now) + 999) / 1000); }
 
-static void state_text(char *out, int size)
-{
-    char at[12];
-    when_time(at, sizeof at, saved.end);
-    if (saved.state == PAUSED) snprintf(out, size, "%s", T("Paused"));
-    else if (*at) snprintf(out, size, T("Rings at %s"), at);
-    else *out = 0;
-}
-
 void timer_row(struct ui_row *out, int64_t now)
 {
-    static char left[16], state[40];
-    *out = (struct ui_row){ .icon = UI_ICON_NONE, .text = T("Timer"), .mark = UI_MORE };
-    if (saved.state == READY) return;
-    when_length(left, sizeof left, seconds_left(now));
-    state_text(state, sizeof state);
-    out->tag = left;
-    out->detail = *state ? state : NULL;
-    out->strong = saved.state == RUNNING;
+    static char left[16];
+    *out = (struct ui_row){ .icon = UI_ICON_NONE, .text = T("Timer"), .tag = left };
+    *left = 0;
+    if (saved.state == PAUSED) out->tag = T("Paused");
+    else if (saved.state == RUNNING) when_length(left, sizeof left, seconds_left(now));
 }
 
 // Large minutes and seconds, with the hours small in front if there are any.
@@ -296,8 +284,10 @@ static void draw(int64_t now)
     int s = seconds_left(now);
     int y = digits(DIGITS_Y, s / 3600, s / 60 % 60, s % 60) + 18;
     ui_bar(2*UI_PAD, y, UI_W - 4*UI_PAD, 14, (int)(remaining(now) / 100), (int)(saved.length / 100));
-    char text[40];
-    state_text(text, sizeof text);
+    char at[12], text[40] = "";
+    when_time(at, sizeof at, saved.end);
+    if (saved.state == PAUSED) snprintf(text, sizeof text, "%s", T("Paused"));
+    else if (*at) snprintf(text, sizeof text, T("Rings at %s"), at);
     ui_text(0, y + 26, UI_W, UI_CENTRE, UI_SMALL, UI_MUTED, text);
     if (saved.state == PAUSED) ui_keys("Back", "Resume", "Reset");
     else ui_keys(remaining(now) > MINUTE ? "-1 min" : NULL, "Pause", "+1 min");
