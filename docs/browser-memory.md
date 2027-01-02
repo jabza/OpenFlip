@@ -15,6 +15,7 @@ The [host](../native/web/tool-host.c) handles **one active view** per connection
 | Reopen the same tool in time | Show the page if it survived. Its last frame belongs only to that page. |
 | Select another web tool | Drop the first connection and open the new profile. No second page is kept. |
 | A call, the lock or the closed lid | Hide the page for up to two minutes if memory allows. Keys and both displays stay native. |
+| A [ride goes on](web-tool-host.md#while-a-ride-goes-on) | The page stays, hidden, until it is over, as long as 64 MiB are available. If it ends, it opens again after a minute. |
 | The page is gone when you return | The tool opens its last address again with its stored data. Unsaved text may be lost. |
 
 A dark screen hides the page too.

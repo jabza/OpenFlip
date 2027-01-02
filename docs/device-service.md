@@ -27,6 +27,7 @@ true. `openflip-device status` shows the first thing in the way as `awake_for`.
 
 * No program holds an inhibitor (`device_inhibit`). It ends when its
   descriptor closes, so also when the program crashes.
+  The shell holds one for the screen, and one for what goes on without it, such as the page of a ride.
 * The screen is dark: the backlight's `bl_power` is not 0 or its brightness is.
   Inner screen and cover share this light.
 * No call audio, no torch, no vibration.
