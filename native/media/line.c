@@ -41,7 +41,7 @@ static bool share(struct media_line *l)
     return l->shared;
 }
 
-static int call(void)
+static int call(const char *path)
 {
 #ifdef OPENFLIP_PC
     // Without systemd the program is started here.
@@ -58,18 +58,21 @@ static int call(void)
         return ends[0];
     }
 #endif
-    struct sockaddr_un peer = { .sun_family = AF_UNIX, .sun_path = MEDIA_SOCKET };
+    struct sockaddr_un peer = { .sun_family = AF_UNIX };
+    strcpy(peer.sun_path, path);
     int fd = socket(AF_UNIX, SOCK_SEQPACKET | SOCK_NONBLOCK | SOCK_CLOEXEC, 0);
     if (fd >= 0 && !connect(fd, (struct sockaddr *)&peer, sizeof peer)) return fd;
     if (fd >= 0) close(fd);
     return -1;
 }
 
-bool media_line_open(struct media_line *l)
+bool media_line_open(struct media_line *l, bool film)
 {
     struct media_ask hello = { .what = MEDIA_HELLO };
     if (l->fd >= 0) return true;
-    l->fd = share(l) ? call() : -1;
+    bool ready = share(l);
+    if (ready && film) l->fd = call(MEDIA_FILM_SOCKET);
+    if (ready && l->fd < 0) l->fd = call(MEDIA_SOCKET);
     if (l->fd >= 0 && media_line_ask(l, &hello, l->memory)) return true;
     media_line_close(l);
     return false;

@@ -39,13 +39,15 @@
     }
 
     // The picture as dark and light dots, null if the page may not read it, and no dots for a photo.
-    function read(source, w, h) {
-        const tones = light(source, GLANCE, GLANCE, false);
-        if (!tones || photo(tones)) return tones && { w: 0, h: 0, dark: [] };
+    // A drawing has no pixels to pick from. Drawn small, the dots of a code run into grey, so it is read whole.
+    function read(source, w, h, drawing) {
+        const tones = drawing ? [] : light(source, GLANCE, GLANCE, false);
+        if (!tones || !drawing && photo(tones)) return tones && { w: 0, h: 0, dark: [] };
         const scale = Math.min(1, MAX / Math.max(w, h));
         w = Math.round(w * scale);
         h = Math.round(h * scale);
-        return { w, h, dark: light(source, w, h, true).map(tone => tone < 1280) };
+        const all = light(source, w, h, true);
+        return all && { w, h, dark: all.map(tone => tone < 1280) };
     }
 
     // The rows of the code in such a picture, or null.
@@ -95,13 +97,14 @@
 
     // What a canvas, a picture or a drawing shows: rows, a picture to enlarge as it is, or null.
     async function look(e) {
-        let source = e, w = e.width, h = e.height;
+        let source = e, w = e.width, h = e.height, drawing = e.localName === "svg";
         if (e.localName === "img") {
             if (!e.complete || !e.naturalWidth) return null;
             // A drawing has no size of its own, or a tiny one.
             const wide = Math.max(e.naturalWidth, 480);
-            [w, h] = /\.svg\b|^data:image\/svg/i.test(e.currentSrc) ? [wide, wide * e.naturalHeight / e.naturalWidth] : [e.naturalWidth, e.naturalHeight];
-        } else if (e.localName === "svg") {
+            drawing = /\.svg\b|^data:image\/svg/i.test(e.currentSrc);
+            [w, h] = drawing ? [wide, wide * e.naturalHeight / e.naturalWidth] : [e.naturalWidth, e.naturalHeight];
+        } else if (drawing) {
             const copy = e.cloneNode(true);
             copy.setAttribute("xmlns", "http://www.w3.org/2000/svg");
             copy.setAttribute("width", w = 480);
@@ -111,7 +114,7 @@
             try { await source.decode(); } catch { return null; }
         }
         if (!w || !h) return null;
-        const dots = read(source, w, h);
+        const dots = read(source, w, h, drawing);
         if (dots) return decode(dots, 0) || decode(dots, 1);
         const about = [e.id, e.className, e.alt, e.src, e.ariaLabel, e.parentElement?.className, e.parentElement?.id].join(" ");
         return e.localName === "img" && NAMED.test(about) ? e.currentSrc : null;

@@ -1,6 +1,8 @@
 #define _GNU_SOURCE
 #include "film.h"
+#include "chip.h"
 #include <libavcodec/avcodec.h>
+#include <libavcodec/bsf.h>
 #include <libavformat/avformat.h>
 #include <libavutil/avstring.h>
 #include <libavutil/cpu.h>
@@ -19,7 +21,8 @@ enum {
     SIDE_MOST = 4096, PIXELS_MOST = 4096 * 2304,   // Of a film
     STILL_MOST = 50 << 20,
     LATE = 250, VERY_LATE = 1500,           // ms behind. Then it leaves out pictures
-    TILES_MOST = 400, GO_MOST = 1000        // ms
+    TILES_MOST = 400, GO_MOST = 1000,       // ms
+    CHIP_MS = 3000                          // Without a picture it's stuck
 };
 
 // The sound and the pictures are each read for themselves, as if from two files. So
@@ -46,6 +49,13 @@ static int64_t skip_to = AV_NOPTS_VALUE;    // Sound before it isn't wanted
 static SwsContext *smaller;
 static bool waiting;                        // sight.frame holds a picture that wasn't shown yet
 static uint16_t *lying;                     // A picture before it's turned
+static bool by_chip;                        // The phone's decoder does the pictures
+static AVBSFContext *plain;                 // H.264 as that one wants it
+static bool torn;                           // Pictures that later ones need were left out
+static int64_t chip_at;                     // Where it is, in the stream's time
+static int64_t seen = AV_NOPTS_VALUE;       // Its last picture. The processor goes on after that
+static int64_t chip_until;                  // It gets stuck if there's nothing new by then
+static AVFrame *near_by;                    // A copy of one in memory that is fast to read
 
 static int64_t clamped(int64_t v, int64_t low, int64_t high) { return v < low ? low : v > high ? high : v; }
 
@@ -146,11 +156,126 @@ static int64_t when_of(const struct way *w, int64_t pts)
     return pts == AV_NOPTS_VALUE ? pts : (av_rescale_q(pts, w->stream->time_base, AV_TIME_BASE_Q) - begin_of(w)) / 1000;
 }
 
+// --- The phone's own decoder ---
+
+static void chip_leave(void)
+{
+    if (by_chip) chip_stop();
+    by_chip = torn = false;
+    av_bsf_free(&plain);
+    av_frame_free(&near_by);
+}
+
+static void chip_join(void)
+{
+    const AVStream *s = sight.stream;
+    const AVCodecParameters *p = s->codecpar;
+    bool h264 = p->codec_id == AV_CODEC_ID_H264;
+    if ((!h264 && p->codec_id != AV_CODEC_ID_VP8) || (p->format != AV_PIX_FMT_YUV420P && p->format != AV_PIX_FMT_YUVJ420P) ||
+        p->field_order > AV_FIELD_PROGRESSIVE) return;
+    const AVBitStreamFilter *how = h264 ? av_bsf_get_by_name("h264_mp4toannexb") : NULL;
+    by_chip = true;
+    chip_at = s->start_time == AV_NOPTS_VALUE ? 0 : s->start_time;
+    if (!chip_start(h264 ? CHIP_H264 : CHIP_VP8, p->width, p->height) ||
+        (h264 && (av_bsf_alloc(how, &plain) < 0 || avcodec_parameters_copy(plain->par_in, p) < 0 || av_bsf_init(plain) < 0))) chip_leave();
+}
+
+// Whether no other picture is made from this one
+static bool alone(const AVPacket *p)
+{
+    const uint8_t *d = p->data;
+    for (int i = 0; plain && i + 3 < p->size; ++i)
+        if (!d[i] && !d[i + 1] && d[i + 2] == 1 && (d[i + 3] & 31) >= 1 && (d[i + 3] & 31) <= 5) return !(d[i + 3] & 0x60);
+    return false;
+}
+
+static void chip_hope(void) { chip_until = av_gettime_relative() + CHIP_MS * 1000; }
+
+// Hands on the next coded picture. False if it didn't take that.
+static bool chip_feed(void)
+{
+    AVPacket *p = sight.packet;
+    int r = av_read_frame(sight.in, p);
+    if (r < 0) {
+        if (r != AVERROR_EOF && r != AVERROR_INVALIDDATA && !avio_feof(sight.in->pb)) return true;
+        sight.ended = true;
+        return chip_end();
+    }
+    enum AVDiscard leave = sight.decoder->skip_frame;
+    int64_t when = p->pts, lasts = p->duration;
+    bool good = true, mine = p->stream_index == sight.stream->index && p->size;
+    if (mine && p->flags & AV_PKT_FLAG_KEY) torn = false;
+    else if (mine && leave == AVDISCARD_NONKEY) torn = true;
+    if (mine && !torn && (!plain || (av_bsf_send_packet(plain, p) >= 0 && av_bsf_receive_packet(plain, p) >= 0)) &&
+        !(leave == AVDISCARD_NONREF && alone(p))) {
+        // Some files don't say when a picture comes. FFmpeg's own decoder can work that out.
+        good = when != AV_NOPTS_VALUE && chip_give(p->data, (size_t)p->size, when, lasts);
+        chip_hope();
+    }
+    av_packet_unref(p);
+    return good;
+}
+
+static bool chip_next(void)
+{
+    const AVCodecParameters *c = sight.stream->codecpar;
+    AVFrame *f = sight.frame;
+    struct chip_picture p;
+    for (chip_hope(); !*stop;) {
+        enum chip_said said = chip_take(&p);
+        if (said == CHIP_OVER) return false;
+        if (said == CHIP_PICTURE) {
+            av_frame_unref(f);
+            f->format = AV_PIX_FMT_NV12;
+            f->width = p.w, f->height = p.h;
+            f->data[0] = (uint8_t *)p.luma, f->data[1] = (uint8_t *)p.chroma;
+            f->linesize[0] = f->linesize[1] = p.stride;
+            f->best_effort_timestamp = chip_at = seen = p.when;
+            f->duration = p.lasts;
+            f->colorspace = c->color_space;
+            f->color_range = c->color_range;
+            return true;
+        }
+        if (said == CHIP_FAILED || av_gettime_relative() > chip_until) break;
+        if (sight.ended || !chip_room()) chip_wait(50);
+        else if (!chip_feed()) break;
+    }
+    if (*stop) return false;
+    // The processor goes on, from the last picture before this place that stands for itself.
+    chip_leave();
+    avformat_seek_file(sight.in, sight.stream->index, INT64_MIN, chip_at, chip_at, 0);
+    avcodec_flush_buffers(sight.decoder);
+    sight.ended = false;
+    return false;
+}
+
+// Out of the decoder's memory, where each look at a few bytes takes long
+static const AVFrame *chip_copy(const AVFrame *f)
+{
+    if (!near_by || near_by->width != f->width || near_by->height != f->height) {
+        av_frame_free(&near_by);
+        if (!(near_by = av_frame_alloc())) return NULL;
+        near_by->format = f->format;
+        near_by->width = f->width, near_by->height = f->height;
+        if (av_frame_get_buffer(near_by, 0) < 0) return NULL;
+        near_by->colorspace = f->colorspace;
+        near_by->color_range = f->color_range;
+    }
+    return av_frame_copy(near_by, f) < 0 ? NULL : near_by;
+}
+
+bool film_by_chip(void) { return by_chip; }
+
 // The next frame that can be decoded. What can't is left out.
 static bool way_next(struct way *w)
 {
+    if (w == &sight && by_chip) {
+        bool any = chip_next();
+        if (any || by_chip) return any;
+    }
     for (int bad = 0; bad < BAD_MOST && !*stop;) {
         int r = avcodec_receive_frame(w->decoder, w->frame);
+        if (!r && w == &sight && seen != AV_NOPTS_VALUE && w->frame->best_effort_timestamp <= seen) continue;
         if (!r) return true;
         if (r == AVERROR_EOF) return false;
         if (r != AVERROR(EAGAIN)) ++bad;
@@ -193,6 +318,7 @@ static int upright(void) { return turned(sight.stream->codecpar->coded_side_data
 
 void film_close(void)
 {
+    chip_leave();
     way_close(&sound);
     way_close(&sight);
     swr_free(&even);
@@ -201,15 +327,16 @@ void film_close(void)
     av_freep(&lying);
     av_channel_layout_uninit(&from_layout);
     from_rate = from_format = 0;
-    heard_from = skip_to = AV_NOPTS_VALUE;
+    heard_from = skip_to = seen = AV_NOPTS_VALUE;
     heard = 0;
     waiting = false;
 }
 
-void film_begin(void)
+int film_begin(bool chip)
 {
     av_log_set_level(AV_LOG_QUIET);
     av_get_cpu_flags();
+    return chip ? chip_open("qcom-venus-decoder") : -1;
 }
 
 static void begin(int fd, int64_t size, const volatile int *stop_when)
@@ -257,6 +384,7 @@ bool film_open(int fd, int64_t size, const volatile int *stop_when, struct film_
         bool across = upright() & 1;
         facts->w = across ? p->height : w;
         facts->h = across ? w : p->height;
+        chip_join();
     } else way_close(&sight);
     if (!facts->sound && !facts->cover) way_close(&sound);
     return facts->sound || facts->sight;
@@ -266,6 +394,12 @@ bool film_open(int fd, int64_t size, const volatile int *stop_when, struct film_
 
 static void restart(struct way *w)
 {
+    if (w == &sight && by_chip) {
+        if (plain) av_bsf_flush(plain);
+        torn = false;
+        if (!chip_jump()) chip_leave();
+    }
+    if (w == &sight) seen = AV_NOPTS_VALUE;
     avcodec_flush_buffers(w->decoder);
     w->ended = false;
 }
@@ -275,6 +409,7 @@ int64_t film_go(int64_t to, bool onward)
     if (to < 0) to = 0;
     if (sight.decoder) {
         int64_t at = to * 1000 + begin_of(&sight);
+        chip_at = av_rescale_q(at, AV_TIME_BASE_Q, sight.stream->time_base);
         // To a picture that stands for itself: the one before, or when going on the next one
         // if it's the one that we have already passed.
         if (avformat_seek_file(sight.in, -1, INT64_MIN, at, at, 0) < 0) avformat_seek_file(sight.in, -1, INT64_MIN, at, INT64_MAX, 0);
@@ -432,7 +567,8 @@ bool film_see(uint16_t *out, int *w, int *h, int turn, int64_t at, int64_t *when
     int to_w = (int)clamped((int64_t)(across * fit + .5), 2, room_w), to_h = (int)clamped((int64_t)(high * fit + .5), 2, room_h);
     if (turn && !lying && !(lying = av_malloc(320 * 320 * 2))) return false;
     uint16_t *to = turn ? lying : out;
-    if (!scale(&smaller, f, AV_PIX_FMT_RGB565, SWS_FAST_BILINEAR, to_w, to_h, (uint8_t *)to, to_w * 2)) return false;
+    const AVFrame *from = by_chip ? chip_copy(f) : f;
+    if (!from || !scale(&smaller, from, AV_PIX_FMT_RGB565, SWS_FAST_BILINEAR, to_w, to_h, (uint8_t *)to, to_w * 2)) return false;
     if (turn) turn_to(out, lying, to_w, to_h, turn);
     *w = turn & 1 ? to_h : to_w;
     *h = turn & 1 ? to_w : to_h;
