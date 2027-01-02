@@ -20,12 +20,13 @@
     "id": "uber",
     "name": "Uber",
     "symbol": "uber",
-    "url": "https://m.uber.com/",
+    "url": "https://m.uber.com/go",
     "ahead": "https://m.uber.com/go/home",
     "leads": "https://m.uber.com/go/product-selection",
+    "login": "https://m.uber.com/go/login-redirect/?previousPathname=",
     "origins": [
       "https://m.uber.com", "https://auth.uber.com", "https://riders.uber.com", "https://www.uber.com",
-      "https://www.ubereats.com", "https://accounts.google.com", "https://appleid.apple.com"
+      "https://accounts.google.com", "https://appleid.apple.com"
     ],
     "zoom": 75,
     "location": true,
@@ -34,10 +35,6 @@
         "shape": "field", "ask": "place", "label": "Where to",
         "url": "https://m.uber.com/go/product-selection?drop%5B0%5D=%7B%22addressLine1%22%3A%22{to}%22%2C%22latitude%22%3A{tolat}%2C%22longitude%22%3A{tolon}%7D",
         "here": "https://m.uber.com/go/product-selection?pickup=%7B%22addressLine1%22%3A%22{from}%22%2C%22latitude%22%3A{lat}%2C%22longitude%22%3A{lon}%7D&drop%5B0%5D=%7B%22addressLine1%22%3A%22{to}%22%2C%22latitude%22%3A{tolat}%2C%22longitude%22%3A{tolon}%7D"
-      },
-      {
-        "label": "Food", "url": "https://www.ubereats.com/",
-        "here": "https://www.ubereats.com/feed?diningMode=DELIVERY&pl={feed}"
       },
       { "label": "Your trips", "url": "https://m.uber.com/go/trips" }
     ]

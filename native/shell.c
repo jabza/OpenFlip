@@ -896,7 +896,8 @@ static void check_web(void)
         CHECK(web_peer >= 0 && !setsockopt(web_peer, SOL_SOCKET, SO_SNDBUF, &capacity, sizeof capacity)); \
     } while (0)
 
-    // The start screen needs no host, and only the id leaves when one starts.
+    // The start screen needs no host, and only the id leaves when one starts. Somebody is signed in.
+    CHECK(store_save("web-in-uber", &(char){ 1 }, 1));
     struct phone s = { .page = TOOLS, .selection = tool_find("uber") };
     int64_t now = 0;
     CHECK(KEY(HS_OK) && s.page == APP && !web_update(&s, NULL, false, now) && web.fd < 0);
@@ -1055,14 +1056,16 @@ static void check_web(void)
             CHECK(!strcmp(web_got(), "uber") && web_say("r", now) == WEB_SAME && *web_got() == 'v' && *web_got() == 'z');
             const char *to = web_got();
             CHECK(!strncmp(to, "ohttps://m.uber.com/go/product-selection?", 41) && strstr(to, "drop%5B0%5D=%7B%22addressLine1%22%3A%22Trafalgar%20Square%2C%20London"));
+            CHECK(web_say("i0", now) == WEB_SAME);      // and isn't any more
             CHECK(web_paint(1, WEB_PAGE_H, now) == WEB_SCREEN && KEY(HS_BACK) && web_intent(&s).tool == tool_at(tool_find("maps"))->web);
             spots_forget();
         }
         web_stop();
         close(web_peer);
 
-        // While somebody chooses in Uber, the page that is probably next opens out of sight: the one
-        // that finds rides, or Food itself. That is then the one that is asked for.
+        // Nobody is signed in to Uber. So that is the first row, its page opens out of sight while
+        // somebody looks, and the site goes on from there to whatever they choose.
+        #define UBER_IN "https://m.uber.com/go/login-redirect/?previousPathname=%2Fgo"
         place.time += 300;
         fake_device_place(&place);
         s = (struct phone){ .page = TOOLS, .selection = tool_find("uber") };
@@ -1070,16 +1073,30 @@ static void check_web(void)
         ACCEPT();
         CHECK(!strcmp(web_got(), "uber") && web_say("r", now) == WEB_SAME && os_next(&s, now) && !*web_got());
         os_next(&s, now += 600);
+        CHECK(*web_got() == 'v' && *web_got() == 'z' && !strcmp(web_got(), "w" UBER_IN) && !web_intent(&s).shown);
+        CHECK(KEY(HS_DOWN) && os_next(&s, now += 600) && !*web_got() && KEY(HS_UP) && KEY(HS_OK) && web_intent(&s).shown);
+        CHECK(*web_got() == 'v' && *web_got() == 'z' && !strcmp(web_got(), "o" UBER_IN));
+        // The site may check the browser first. A clock shows that it goes on, and Back doesn't end it.
+        CHECK(web_say("c1", now) == WEB_SCREEN && web_paint(1, WEB_PAGE_H, now) == WEB_SCREEN && os_next(&s, now) == now + 1000 && *web_got() == 'g');
+        CHECK(web_say("h1", now) == WEB_SCREEN && KEY(HS_BACK) && web_intent(&s).open && !web_intent(&s).shown && KEY(HS_OK) && web_intent(&s).shown && !*web_got());
+        CHECK(web_say("h0", now) == WEB_SCREEN && web_say("c0", now) == WEB_SCREEN && os_next(&s, now) != now + 1000 && web_say("c0", now) == WEB_SAME);
+        // Once somebody is, the row is gone, and the page that finds rides is the early one.
+        CHECK(KEY(HS_BACK) && web_say("i0", now) == WEB_SAME && web_say("i1", now) == WEB_SCREEN && web_say("i1", now) == WEB_SAME);
+        web_stop();
+        close(web_peer);
+        s = (struct phone){ .page = TOOLS, .selection = tool_find("uber") };
+        web_app_choose(NULL);
+        CHECK(!TICK(200) && KEY(HS_OK) && !TICK(1) && web.fd >= 0);
+        ACCEPT();
+        CHECK(!strcmp(web_got(), "uber") && web_say("r", now) == WEB_SAME && os_next(&s, now) && !*web_got());
+        os_next(&s, now += 600);
         CHECK(*web_got() == 'v' && *web_got() == 'z' && !strcmp(web_got(), "whttps://m.uber.com/go/home") && os_next(&s, now += 600) && !*web_got());
-        CHECK(KEY(HS_DOWN) && KEY(HS_DOWN) && KEY(HS_DOWN) && os_next(&s, now) && !*web_got());
-        // The address here is looked up meanwhile, and Food starts with it.
-        for (int i = 0; i < 8; ++i) os_next(&s, now += 200);
-        CHECK(*web_got() == 'v' && *web_got() == 'z');
-        char food[WEB_URL_MAX];
-        snprintf(food, sizeof food, "%s", web_got());
-        CHECK(!strncmp(food, "whttps://www.ubereats.com/feed?diningMode=DELIVERY&pl=", 54) && !web_intent(&s).shown);
-        *food = 'o';
-        CHECK(KEY(HS_OK) && web_intent(&s).shown && *web_got() == 'v' && *web_got() == 'z' && !strcmp(web_got(), food));
+        // The last row opens what it says.
+        CHECK(KEY(HS_UP) && os_next(&s, now) && !*web_got());
+        os_next(&s, now += 600);
+        CHECK(*web_got() == 'v' && *web_got() == 'z' && !strcmp(web_got(), "whttps://m.uber.com/go/trips"));
+        CHECK(KEY(HS_OK) && *web_got() == 'v' && *web_got() == 'z' && !strcmp(web_got(), "ohttps://m.uber.com/go/trips"));
+        CHECK(web_say("i0", now) == WEB_SAME);
         web_stop();
         close(web_peer);
     }

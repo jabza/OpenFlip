@@ -514,6 +514,10 @@ msgstr "Camera"
 msgid "Camera unavailable"
 msgstr "Camera niet beschikbaar"
 
+#: web/app.c
+msgid "Can take 3 minutes"
+msgstr "Tot 3 minuten"
+
 #: tools/calculator.c
 msgid "Can't divide by 0"
 msgstr "Delen door 0 kan niet"
@@ -989,10 +993,6 @@ msgstr "Vliegtuigstand staat aan"
 #: calls.c
 msgid "Flight mode is on. Turn it off in Settings."
 msgstr "De vliegtuigstand staat aan. Zet hem uit in Instellingen."
-
-#: web/tools.json
-msgid "Food"
-msgstr "Eten"
 
 #: guide.c
 msgid "For the browser and updates. Calls and texts work without it."
@@ -2339,6 +2339,10 @@ msgid "Show on map"
 msgstr "Op de kaart"
 
 #: web/app.c
+msgid "Sign in"
+msgstr "Inloggen"
+
+#: web/app.c
 msgid "Sign out and clear"
 msgstr "Uitloggen, wissen"
 
@@ -2633,6 +2637,10 @@ msgstr "De sim vraagt niet om een pincode"
 #: calls.c
 msgid "The SIM is locked. Only emergency calls work."
 msgstr "De sim is vergrendeld. Alleen het noodnummer werkt."
+
+#: web/app.c
+msgid "The site checks the browser"
+msgstr "De site keurt de browser"
 
 #: web/app.c
 msgid "The site couldn't prove who it is, so nothing was sent."

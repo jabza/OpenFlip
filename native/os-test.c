@@ -342,7 +342,15 @@ static void places(void)
 {
     struct device_position here = { .latitude = 51.508, .longitude = -0.1276, .accuracy = 20, .time = wall_clock(0) / 1000 };
     struct phone s = { .page = TOOLS, .selection = tool_find("uber") };
-    press(&s, "odo", 0);            // Home, which isn't set yet
+    press(&s, "o", 0);
+    frame(&s, "web-uber-in", 0);    // nobody is signed in yet
+    press(&s, "o", 0);
+    CHECK(web_intent(&s).shown && web_app_message("c1", 2, 0));
+    frame(&s, "web-check", 95000);
+    web_app_message("c0", 2, 0);
+    press(&s, "b", 0);
+    CHECK(web_app_message("i1", 2, 0));
+    press(&s, "do", 0);             // Home, which isn't set yet
     press(&s, "43", 1000);
     frame(&s, "lookup-words", 1000);
     press(&s, "o", 3000);

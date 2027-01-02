@@ -18,6 +18,7 @@ static ssize_t try_send(int fd, const struct msghdr *packet, int flags)
     return n;
 }
 #include "../../native/web/address.h"
+#include "../../native/web/ahead.h"
 #include "../../native/web/client.h"
 #include <assert.h>
 #include <stdio.h>
@@ -35,22 +36,84 @@ static void addresses(void)
     assert(address_fill(url, sizeof url, "{to}|{tolat}|{lon}|{from}|{odd}", &with) && !strcmp(url, "Caf%C3%A9%20-A-%2C%201-2|51.508000|-0.127600|1-2|"));
     with.to = with.here = NULL;
     assert(address_fill(url, sizeof url, "{to}{from}{text}", &with) && !strncmp(url, "%22Heroes", 9));
-    // Uber Eats: every length of the address, so every end that Base64 has.
-    with.here = &at;
-    for (int i = 0; i < 7; ++i) {
-        snprintf(at.address, sizeof at.address, "%.*s", i, "ab \"\u00e9");
-        assert(address_fill(url, sizeof url, "{feed}", &with));
-        g_autofree char *word = g_uri_unescape_string(url, NULL);
-        gsize size = 0;
-        g_autofree guchar *bytes = g_base64_decode(word, &size);
-        g_autofree char *text = g_strndup((char *)bytes, size), *json = g_uri_unescape_string(text, NULL), *again = g_base64_encode(bytes, size);
-        char plain[sizeof at.address];
-        snprintf(plain, sizeof plain, "%s", at.address);
-        for (char *c = plain; *c; ++c) if (*c == '"') *c = '-';
-        g_autofree char *want = g_strdup_printf("{\"address\":\"%s\",\"latitude\":51.508000,\"longitude\":-0.127600}", plain);
-        if (i != 5) assert(json && !strcmp(json, want));    // half a letter
-        assert(!strcmp(again, word));
-    }
+    // To sign in first and then go on, with the query as it was. Too long is no address.
+    const char *login = "https://m.uber.com/go/login-redirect/?previousPathname=";
+    assert(address_login(url, sizeof url, login, "https://m.uber.com/go") && g_str_has_suffix(url, "/?previousPathname=%2Fgo"));
+    assert(address_login(url, sizeof url, login, "https://m.uber.com/go/trips?a=%22b%22&c=2") &&
+           g_str_has_suffix(url, "/?previousPathname=%2Fgo%2Ftrips&a=%22b%22&c=2"));
+    for (size_t size = 1; size < strlen(url) + 1; ++size) assert(!address_login(url, size, login, "https://m.uber.com/go/trips?a=%22b%22&c=2"));
+}
+
+// A page that opens before it is asked for, without WebKit: what was loaded, gone to and shown
+static struct { char loaded[40], went[40]; int shown; bool empty, loading, leads; } view = { .empty = true };
+static void page_load(const char *uri) { g_strlcpy(view.loaded, uri, sizeof view.loaded); view.empty = false; }
+static void page_show(void) { ++view.shown; }
+static void page_go(const char *uri, bool over) { g_snprintf(view.went, sizeof view.went, "%s %d", uri, over); }
+static bool page_leads(const char *uri) { return view.leads && *uri == 'l'; }
+static bool page_loading(void) { return view.loading; }
+static bool page_empty(void) { return view.empty; }
+
+static void early_pages(void)
+{
+    #define LOADED(uri) (!strcmp(view.loaded, uri) && (*view.loaded = 0, true))
+    #define WENT(uri) (!strcmp(view.went, uri) && (*view.went = 0, true))
+    // The one that was opened early is the one that is asked for. Nothing loads again.
+    open_early("a");
+    assert(LOADED("a") && ahead.quiet);
+    open_early("a");
+    assert(LOADED("") && ahead.quiet);
+    open_asked("a", false);
+    assert(LOADED("") && view.shown == 1 && !ahead.quiet);
+    // It is the owner's now, and stays.
+    open_early("b");
+    assert(LOADED("") && !ahead.quiet);
+
+    // A page that goes on by itself, once it is there. Without an answer, or a good one, the next one loads.
+    view.empty = view.leads = view.loading = true;
+    open_early("a");
+    open_asked("l1", false);
+    assert(LOADED("a") && WENT("") && ahead.quiet);
+    ahead_go();
+    open_asked("l2", false);
+    assert(WENT("l1 1"));
+    ahead_gone("l1", true);
+    assert(WENT("l2 1") && ahead.quiet);
+    ahead_gone("l2", true);
+    assert(view.shown == 2 && !ahead.quiet && !ahead.timer);
+    view.loading = false;
+    open_asked("l3", false);
+    assert(WENT("l3 0"));
+    ahead_gone("l3", false);
+    assert(LOADED("l3") && !ahead.quiet);
+    open_asked("l4", false);
+    g_source_remove(ahead.timer);
+    ahead_late(NULL);
+    assert(LOADED("l4") && !ahead.quiet);
+    ahead_gone("l4", true);
+
+    // Nobody hears of an early page that fails. If something else was asked for meanwhile, that gets
+    // its own try, and its own word if it fails too.
+    view.empty = true;
+    open_early("a");
+    assert(LOADED("a") && !ahead_failed() && LOADED(""));
+    view.loading = true;
+    open_asked("l5", false);
+    assert(!ahead_failed() && LOADED("l5") && ahead_failed());
+
+    // The site checks the browser. What is asked for waits for that, unless it is another tool's.
+    view.empty = true;
+    view.shown = 0;
+    open_early("login");
+    check.on = true;
+    open_asked("place", true);
+    assert(LOADED("login") && view.shown == 1 && !ahead.quiet && !ahead_checked());
+    check.on = false;
+    assert(ahead_checked() && LOADED("place") && !ahead_checked());
+    check.on = true;
+    open_asked("other", false);
+    assert(LOADED("other"));
+    check.on = false;
+    ahead_end();
 }
 
 static void packet(int fd, const void *bytes, size_t n)
@@ -329,6 +392,7 @@ int main(int argc, char **argv)
     assert(argc == 2 && FRAME_SIZE == 153600);
     addresses();
     policies();
+    early_pages();
     identities();
     places_for();
     waiting();

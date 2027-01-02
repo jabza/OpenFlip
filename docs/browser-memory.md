@@ -59,12 +59,11 @@ closes the gap that the map leaves. The code for the map, 1.4 MB, [stays away to
 while a ride is chosen. That took the processor time from 4.2 to 3.6 seconds. Rides, prices and times come as text. The browser
 still has WebGL.
 
-Uber Eats answers with 1 to 2 MB about the places near you: 20 rows to scroll sideways and
-80 places below each other, on a page of 30,000 pixels. [A script](../native/web/sites/www.ubereats.com.js)
-makes [one short list](web-tool-host.md#a-page-that-fits) of it. On a PC with the phone's amount of memory the
-page took 5.7 seconds of processor time instead of 7, and 295 MiB at most instead of 314.
-With a restaurant open on top of it that was 380 to 400 MiB. The phone's processes are smaller, as
-its addresses have half the size, but that is yet to be measured there.
+Cloudflare's check before Uber's sign-in form is the heaviest page of all. On the phone it kept the page's
+main thread busy for 2.5 minutes, with 200 MiB in memory and up to 210 MiB swapped out, on top of the ride
+list that was open before. On a PC half of its time goes to JavaScript, a tenth each to collecting garbage and
+to asking for every font there is. So the tool [signs in first](web-tool-host.md#signing-in-to-uber), where
+Uber lets most people in without it.
 
 The RAM test image has its whole system in memory and may have no compressed
 memory. There a page gets 256 MiB and nothing more, so that it ends before the

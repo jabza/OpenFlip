@@ -8,7 +8,6 @@
 //   {text}            what was typed, or the title of the article that was chosen
 //   {tolat} {tolon} {to}      the place that was chosen, and its name and address
 //   {lat} {lon} {from}        where the phone is, and the address there
-//   {feed}            the same for Uber Eats, which packs it into one word
 struct web_action {
     enum { WEB_ROW, WEB_FIELD, WEB_WAY } shape; // the field is the first row. A way is on the page of a place
     enum { WEB_OPEN, WEB_WORDS, WEB_ARTICLE, WEB_PLACE, WEB_NEAR } ask; // what it needs first
@@ -32,6 +31,7 @@ struct web_tool {
     bool media;                 // may play sound and video
     const char *ahead;          // a page to open while the owner still chooses, or NULL
     const char *leads;          // how those pages begin that it can then go to without loading everything again
+    const char *login;          // how the address begins that signs somebody in, and takes where to go then
     const struct web_site *sites;
     int site_count;
     bool location;              // may know where the phone is

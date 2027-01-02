@@ -10,7 +10,7 @@ The shell starts the host through a [systemd socket](../board/nokia-beatles/unit
 
 | Tool | Opens with | Notes |
 | --- | --- | --- |
-| Uber | Where to, Home, Work, the last two places, Food, Your trips | `m.uber.com` and `ubereats.com`. A trip opens with its start and its end filled in, and Food with the address where you are. |
+| Uber | Where to, Home, Work, the last two places, Your trips. Before all that, Sign in | Rides only, on `m.uber.com/go`. A trip opens with its start and its end filled in. |
 | Maps | The map around the phone | [OpenStreetMap](https://www.openstreetmap.org/). OK opens its start screen: Find a place, Home, Work, the last two places, Nearby, Map. A place has a page with Show on map, Walk there, Drive there and Uber there. Ways start where the phone is. It knows no traffic, trains or buses. |
 | Wikipedia | Search articles, the last four, Today, Random | In the phone's language. |
 | Browser | Address or search, bookmarks | Any HTTPS site. Searches with DuckDuckGo. |
@@ -40,15 +40,27 @@ Nominatim allows one question a second and none while you are still typing, so a
 
 A page for a ride needs most of its time for code that is the same for every ride. So while the highlight rests on a row, for 0.6 seconds, the shell has the host open the page that is probably next, out of sight. For a row without a question that is its own page. For Where to, Home and Work it is the page that the tool names in `ahead`.
 
-If that is the page you choose, it is there at once. If it is another one of the same site that begins as `leads` says, [ahead.js](../native/web/ahead.js) has the open page go on to it, the way its own links do. A page that doesn't follow within a second is loaded as usual. Nobody hears of an early page that fails, and it never takes the place of one that you have open. The site learns that its first page was opened, and for Food where you are, a little before you press OK.
+If that is the page you choose, it is there at once. If it is another one of the same site that begins as `leads` says, [ahead.js](../native/web/ahead.js) has the open page go on to it, the way its own links do. A page that doesn't follow within a second is loaded as usual. Nobody hears of an early page that fails, and it never takes the place of one that you have open. The site learns that its first page was opened a little before you press OK.
 
 | On a PC, from OK to | Before | Now |
 | --- | --- | --- |
 | the first picture of the rides | 3.3 s | 0.1 s |
 | all rides | 3.4 s | 1 s |
-| the places for Food | about 3 s | 0.3 s |
+| Uber's sign-in form | 2 s | 0.1 s |
 
-With only 0.8 seconds on the start screen the rides take 1.8 to 2.3 seconds. Times on the phone are still to be measured.
+With only 0.8 seconds on the start screen the rides take 1.8 to 2.3 seconds. Times on the phone are still to be measured. [ahead.h](../native/web/ahead.h) has the rules, and [its test](../tests/web/tool-host.c) plays them without WebKit.
+
+### Signing in to Uber
+
+Without an account Uber shows no prices and no rides. So while nobody is signed in, the start screen has **Sign in** as its first choice, and that page is the early one. Any other row goes there first too: `login` in tools.json is the address that Uber's own pages use for it, and it takes where to go on to. A place that you choose before you sign in is still the ride that you see afterwards. Every page of Uber says whether somebody is signed in. [Its script](../native/web/sites/m.uber.com.js) passes that on, the host sends it to the shell as message `i`, and the row goes or comes back. **Sign out and clear** brings it back as well.
+
+Somebody who comes to the form from the list of rides first gets a check by Cloudflare, "Performing security verification". It found nothing wrong with the phone. It ended by itself, but took 2.5 minutes there, under a text that looks like a refusal. On a PC the form came without the check each time when it was the first page of Uber to open, and with it each time after another one. That is why signing in comes first. Uber decides this and can change it any day, so the check has a place in the browser too:
+
+- The host knows such a page by its header `cf-mitigated: challenge`. A line at the foot of the screen says what is going on and counts the time. The page stays in view, as it may want a box ticked, and its headings are smaller so that the box fits.
+- The check starts over with every page that opens. So a place that you choose meanwhile waits until it is through.
+- Once passed, Cloudflare leaves the browser alone for a good while.
+
+Nothing here answers the check for you or hides from it.
 
 ## A page that fits
 
@@ -57,8 +69,6 @@ With only 0.8 seconds on the start screen the rides take 1.8 to 2.3 seconds. Tim
 | Page | What is different |
 | --- | --- |
 | [Rides](../native/web/sites/m.uber.com.css) | No map, and [no code for it](../native/web/sites/m.uber.com.js) while a ride is chosen. Four rides fit on the screen, where one or two did. Once you choose one, the highlight goes to the button that asks for it. |
-| [Food](../native/web/sites/www.ubereats.com.css) | [One list](../native/web/sites/www.ubereats.com.js): each place once, in the short form that the page has too, 20 at a time. The address, the menu and the search take 74 pixels, where they took 115. |
-| A restaurant | No large picture. The name and the search scroll away, and its kinds of food stay. |
 | [Signing in](../native/web/sites/auth.uber.com.css) | The form and its button fit on one screen. |
 
 A script of a site can also say what comes after a tap, with the attribute `data-keypad-next` on that thing.

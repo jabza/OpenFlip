@@ -514,6 +514,10 @@ msgstr "Cámara"
 msgid "Camera unavailable"
 msgstr "Cámara no disponible"
 
+#: web/app.c
+msgid "Can take 3 minutes"
+msgstr "Puede tardar 3 min"
+
 #: tools/calculator.c
 msgid "Can't divide by 0"
 msgstr "No se divide por 0"
@@ -989,10 +993,6 @@ msgstr "Modo avión activado"
 #: calls.c
 msgid "Flight mode is on. Turn it off in Settings."
 msgstr "El modo avión está activado. Desactívalo en Ajustes."
-
-#: web/tools.json
-msgid "Food"
-msgstr "Comida"
 
 #: guide.c
 msgid "For the browser and updates. Calls and texts work without it."
@@ -2339,6 +2339,10 @@ msgid "Show on map"
 msgstr "Ver en el mapa"
 
 #: web/app.c
+msgid "Sign in"
+msgstr "Iniciar sesión"
+
+#: web/app.c
 msgid "Sign out and clear"
 msgstr "Salir y borrar"
 
@@ -2633,6 +2637,10 @@ msgstr "La SIM no pide PIN"
 #: calls.c
 msgid "The SIM is locked. Only emergency calls work."
 msgstr "La SIM está bloqueada. Solo funcionan las llamadas de emergencia."
+
+#: web/app.c
+msgid "The site checks the browser"
+msgstr "El sitio revisa el móvil"
 
 #: web/app.c
 msgid "The site couldn't prove who it is, so nothing was sent."

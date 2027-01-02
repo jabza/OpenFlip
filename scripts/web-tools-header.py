@@ -6,7 +6,9 @@ is near. Its address takes the answer, as native/web/tool.h says. With a second 
 "here", it can start from where the phone is. Ways are for the page of a place. A direct tool opens its
 first action at once and has its start screen behind it. A site that changes its page by
 itself can name one in "ahead", which the phone opens while people still choose on the start screen, and how
-the pages begin that it can go on to from there in "leads". One with location may know where the phone is.
+the pages begin that it can go on to from there in "leads". "login" is how the address begins that signs
+somebody in, up to the path to go on to. A tool with one offers that first for as long as nobody is, which
+the site's own script tells in data-openflip-account on the page. One with location may know where the phone is.
 Zoom is the percentage at which the site's layout for phones fits 240 pixels. Origins are complete,
 without wildcards, and IDs never change.
 
@@ -22,10 +24,10 @@ ICONS = ROOT / "native/ui/icons.h"
 SHAPES = ["field", "row", "way"]
 # What each of them puts into the address.
 ASKS = {"open": set(), "article": {"text"}, "place": {"tolat", "tolon", "to"}, "near": set()}
-ALWAYS, HERE = {"lang"}, {"lat", "lon", "from", "feed"}
+ALWAYS, HERE = {"lang"}, {"lat", "lon", "from"}
 FLAGS = ["media", "direct", "location", "bar"]
 LANGUAGES = ["en", *sorted(p.stem for p in (ROOT / "lang").glob("*.po"))]
-KNOWN = {"id", "name", "symbol", "url", "origins", "zoom", "actions", "ahead", "leads", *FLAGS}
+KNOWN = {"id", "name", "symbol", "url", "origins", "zoom", "actions", "ahead", "leads", "login", *FLAGS}
 
 
 def literal(text):
@@ -117,10 +119,13 @@ def compile_registry(tools, icons):
         host, sites = target(tool["url"], origins), fits(origins)
         if "ahead" in tool and target(tool["ahead"], origins) != target(tool["leads"], origins):
             raise ValueError(f"A site only leads to its own pages: {key}")
+        if "login" in tool and target(tool["login"] + "%2F", origins) != host:
+            raise ValueError(f"Somebody signs in where the tool opens: {key}")
         result += [
             f"    {{ .id = {literal(key)}, .name = {literal(name)}, .icon = UI_ICON_{symbol.upper()},",
             f"      .url = {literal(tool['url'])}, .host = {literal(host)},",
             *([f"      .ahead = {literal(tool['ahead'])}, .leads = {literal(tool['leads'])},"] if "ahead" in tool else []),
+            *([f"      .login = {literal(tool['login'])},"] if "login" in tool else []),
             f"      .zoom = {zoom}, " + "".join(f".{name} = true, " for name, flag in flags.items() if flag),
             f"      .site_count = {len(sites)}, .sites = (const struct web_site[]){{",
             *("        { .pages = (const char *const[]){" + ", ".join(literal(o + "/*") for o in its) + ", NULL},\n"

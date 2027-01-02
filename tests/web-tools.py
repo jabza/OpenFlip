@@ -9,7 +9,7 @@ compile_registry, icons = generator["compile_registry"], generator["icon_names"]
 tools = json.loads(Path("native/web/tools.json").read_text(encoding="utf-8"))
 by_id = {tool["id"]: tool for tool in tools}
 wiki, uber, maps = (by_id[key] for key in ("wikipedia", "uber", "maps"))
-assert uber["url"] == "https://m.uber.com/"
+assert uber["url"] == "https://m.uber.com/go"
 header = compile_registry(tools, icons)
 assert '.id = "uber", .name = "Uber", .icon = UI_ICON_UBER' in header
 for tool in tools:
@@ -71,8 +71,11 @@ for url in ("http://www.wikipedia.org/", "https://user@www.wikipedia.org/",
     reject([dict(wiki, url=url)])
 # A page that opens while somebody chooses, and where it can go on to. Both are on one site.
 assert '.ahead = "https://m.uber.com/go/home", .leads = "https://m.uber.com/go/product-selection"' in header
-reject([dict(uber, leads="https://www.ubereats.com/feed")])
+reject([dict(uber, leads="https://auth.uber.com/v2/")])
 reject([dict(uber, ahead="https://example.org/")])
+# Where somebody signs in, on the site that the tool opens
+assert '.login = "https://m.uber.com/go/login-redirect/?previousPathname=",' in header
+reject([dict(uber, login="https://auth.uber.com/?next=")])
 # What fits a site to the phone goes to the tools that have the site, and no file is for nobody.
 fits = generator["fits"]
 assert list(fits(["https://www.wikipedia.org", "https://en.wikipedia.org"])) == ["wikipedia.org"] and not fits(["https://notwikipedia.org"])

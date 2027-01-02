@@ -43,9 +43,11 @@ static int progress, drawn_progress, selected, opened;
 static char url[WEB_URL_MAX], title[TITLE_MAX];
 // A page that hangs, by the host's word or because Back got no answer. Giving up
 // ends the host with it.
-enum { BACK_MS = 700, STUCK_H = 32 };
+enum { BACK_MS = 700, STUCK_H = 32, CHECK_H = 50 };
 enum { TAPPED_MS = 4000 };              // from OK until the page shows a field for it
 static struct { bool stuck, ended; int64_t back_at; } grip;
+// The site checks the browser before it lets anybody in: since when
+static struct { bool on; int64_t since; } check;
 static struct { bool set; const struct web_tool *tool; char url[WEB_URL_MAX]; } from;
 
 // Lists: the start screen, the menu and the rows of a question.
@@ -81,6 +83,7 @@ static struct { const struct web_action *row; int64_t due; bool placed, told; ch
 static struct { char text[120]; double latitude, longitude; bool asked; int tries; } street;
 
 static const struct web_action search_action = { .shape = WEB_FIELD, .ask = WEB_WORDS, .label = N_("Search or address") };
+static const struct web_action login_action = { .label = N_("Sign in") };
 
 static const char *name(void) { return tool ? T(tool->name) : T("Browser"); }
 static bool direct(void) { return tool && tool->direct; }
@@ -220,7 +223,7 @@ static void page_open(const char *address)
     on_page = loading = true;
     painted = asked = full = can_back = can_forward = false;
     film = 0;
-    grip.stuck = false;
+    grip.stuck = check.on = false;
     grip.back_at = 0;
     map = bar();
     here.touched = false;
@@ -238,7 +241,7 @@ void web_app_start(const char *address)
 
 static void page_drop(void)
 {
-    grip.stuck = false;
+    grip.stuck = check.on = false;
     grip.back_at = 0;
     on_page = painted = loading = asked = full = playing = can_back = can_forward = glance = false;
     film = 0;
@@ -249,6 +252,31 @@ static void page_drop(void)
 
 static int front_start(void);
 static void action_open(const struct web_action *a, enum handset_key first);
+
+// Whether nobody is signed in to the tool's site, as its pages said last.
+static struct { const struct web_tool *tool; char in; } account;
+static const char *account_file(void)
+{
+    static char file[32];
+    snprintf(file, sizeof file, "web-in-%s", tool->id);
+    return file;
+}
+
+static bool signed_out(void)
+{
+    if (!tool || !tool->login) return false;
+    if (account.tool != tool && store_load(account_file(), &account.in, 1) != 1) account.in = 0;
+    account.tool = tool;
+    return account.in != 1;
+}
+
+static bool account_set(bool in)
+{
+    if (!tool || !tool->login || signed_out() != in) return false;
+    account.in = in;
+    store_save(account_file(), &account.in, 1);
+    return true;
+}
 
 static void switch_tool(const struct web_tool *next)
 {
@@ -294,7 +322,7 @@ static void page_end(void)
 // True if there is nothing to go back to but the list of tools.
 static bool page_back(int64_t now)
 {
-    if (grip.stuck || (grip.back_at && now - grip.back_at >= BACK_MS)) {
+    if ((grip.stuck && !check.on) || (grip.back_at && now - grip.back_at >= BACK_MS)) {
         page_end();
         return direct();
     }
@@ -372,9 +400,13 @@ static void items_build(void)
         return;
     }
     words_load();
+    bool out = signed_out();        // then nothing else works until that is done
     for (const struct web_action *a = tool->actions + direct(); a < tool->actions + tool->action_count; ++a) {
         if (a->shape == WEB_WAY) continue;
+        if (out && a->shape != WEB_FIELD) item_add(ITEM_ACTION, &login_action, 0);
         item_add(ITEM_ACTION, a, 0);
+        if (out && a->shape == WEB_FIELD) item_add(ITEM_ACTION, &login_action, 0);
+        out = false;
         if (a->ask == WEB_PLACE)
             for (int i = 0; i < SPOT_LAST + LAST_SPOTS; ++i) if (i < SPOT_LAST || spot_at(i)) item_add(ITEM_SPOT, a, i);
         if (a->ask == WEB_ARTICLE)
@@ -386,12 +418,12 @@ static void items_build(void)
 
 static bool has_field(void) { return item_count && items[0].what == ITEM_ACTION && items[0].action->shape == WEB_FIELD; }
 
-// The first of the owner's own rows, as that is the most likely one.
+// The first of the owner's own rows, as that is the most likely one. Before all, to sign in.
 static int front_start(void)
 {
     items_build();
     for (int i = 0; tool && i < item_count; ++i)
-        if (items[i].what == ITEM_WORDS || (items[i].what == ITEM_SPOT && spot_at(items[i].index))) return i;
+        if (items[i].action == &login_action || items[i].what == ITEM_WORDS || (items[i].what == ITEM_SPOT && spot_at(items[i].index))) return i;
     return 0;
 }
 
@@ -455,13 +487,18 @@ static const struct spot *start_here(const struct web_action *a)
     return &s;
 }
 
+// The address of an action. While nobody is signed in, it goes there first and then on.
 static const char *action_url(const struct web_action *a, const char *text, const struct spot *to)
 {
-    static char address[WEB_URL_MAX];
+    static char address[WEB_URL_MAX], login[WEB_URL_MAX];
     struct address_fill with = { lang_code(), text, start_here(a), to };
     here.used = with.here != NULL;
-    return address_fill(address, sizeof address, here.used ? a->here : a->url, &with) ? address : tool->url;
+    const char *go = a != &login_action && address_fill(address, sizeof address, here.used ? a->here : a->url, &with) ? address : tool->url;
+    return signed_out() && address_login(login, sizeof login, tool->login, go) ? login : go;
 }
+
+// Its number among the tool's own
+static int action_index(const struct web_action *a) { return a == &login_action ? tool->action_count : (int)(a - tool->actions); }
 
 static void action_go(const struct web_action *a, const char *text, const struct spot *to)
 {
@@ -550,11 +587,11 @@ static void action_open(const struct web_action *a, enum handset_key first)
     case WEB_NEAR: lookup_near(spot_chosen); break;
     default:
         over = NOTHING;
-        if ((painted || loading) && opened == (int)(a - tool->actions)) on_page = true; // as it was left
+        if ((painted || loading) && opened == action_index(a)) on_page = true; // as it was left
         else {
             const char *address = action_url(a, "", NULL);
             page_open(*ahead.url && ahead.told && ahead.row == a && ahead.placed == here.used ? ahead.url : address);
-            opened = (int)(a - tool->actions);
+            opened = action_index(a);
         }
     }
 }
@@ -606,7 +643,7 @@ static int64_t street_tick(int64_t now)
 {
     bool wanted = false;
     for (int i = 0; tool && i < tool->action_count; ++i)
-        wanted |= tool->actions[i].here && (strstr(tool->actions[i].here, "{from}") || strstr(tool->actions[i].here, "{feed}"));
+        wanted |= tool->actions[i].here && strstr(tool->actions[i].here, "{from}");
     struct position p;
     if (!wanted || on_page || street.tries > FIND_TRIES) return APP_IDLE;
     if (!place_get(&p) || p.age > PLACE_NEW) return now + PLACE_MS;
@@ -629,13 +666,14 @@ static int64_t street_tick(int64_t now)
 }
 
 // Opens what will probably be next while the owner still chooses: the page of a row, or for one that asks
-// for a place first, the page that can go on from there. A browser that ends over it isn't asked again, so
-// a phone without the memory doesn't try for ever.
+// for a place first, the page that can go on from there. While nobody is signed in that is where they do, since
+// a site may check the browser for minutes before it shows the form. A browser that ends over it isn't asked
+// again, so a phone without the memory doesn't try for ever.
 static int64_t ahead_tick(int64_t now)
 {
     if (!tool || !tool->ahead || on_page || *url || !ready || over != NOTHING) return APP_IDLE;
     struct item item = items[selected];
-    const struct web_action *row = item.what == ITEM_ACTION && item.action->ask == WEB_OPEN ? item.action : NULL;
+    const struct web_action *row = signed_out() ? &login_action : item.what == ITEM_ACTION && item.action->ask == WEB_OPEN ? item.action : NULL;
     const char *address = row ? action_url(row, "", NULL) : tool->ahead;
     if (!*ahead.url || row != ahead.row || (row && here.used != ahead.placed)) {
         snprintf(ahead.url, sizeof ahead.url, "%s", address);
@@ -734,6 +772,7 @@ static void tool_forget(void)
     for (int i = COUNT(words) - 1; tool && i >= 0; --i) if (!strcmp(words[i].tool, tool->id)) words_drop(i);
     for (const struct web_action *a = tool ? tool->actions : NULL; a && a < tool->actions + tool->action_count; ++a)
         if (a->ask == WEB_PLACE) spots_forget();
+    account_set(false);
 }
 
 static void forget(struct item item)
@@ -1089,7 +1128,27 @@ const char *web_app_heading(char site[static 40])
     return own ? name() : *title && !(field.focused && field.secret) ? title : site;
 }
 
-static void page_draw(void)
+// A line of the phone's own over the foot of the page, and how much of it that takes.
+static int note_h(void) { return !on_page || field.typing || full ? 0 : check.on ? CHECK_H : grip.stuck ? STUCK_H : 0; }
+
+static void note_draw(int64_t now)
+{
+    int y = UI_H - note_h();
+    ui_fill(0, y, UI_W, UI_H - y, UI_BG);
+    ui_fill(0, y, UI_W, 1, UI_LINE);
+    if (!check.on) {
+        ui_text(UI_PAD, y + 7, UI_W - 2*UI_PAD, UI_CENTRE, UI_SMALL, UI_INK, T("Page busy. Back ends it."));
+        return;
+    }
+    char clock[16];
+    int s = (int)((now - check.since) / 1000);
+    snprintf(clock, sizeof clock, "%d:%02d", s / 60, s % 60);
+    ui_text(UI_PAD, y + 7, UI_W - 2*UI_PAD, UI_LEFT, UI_SMALL, UI_INK, T("The site checks the browser"));
+    ui_text(UI_PAD, y + 26, UI_W - 2*UI_PAD - 44, UI_LEFT, UI_SMALL, UI_MUTED, T("Can take 3 minutes"));
+    ui_text(UI_W - UI_PAD - 44, y + 26, 44, UI_RIGHT, UI_SMALL, UI_MUTED, clock);
+}
+
+static void page_draw(int64_t now)
 {
     char site[40], line[80];
     ui_title(web_app_heading(site));
@@ -1098,16 +1157,15 @@ static void page_draw(void)
         ui_empty(tool ? tool->icon : UI_ICON_BROWSER, line, site);
         ui_bar(UI_PAD*3, UI_BOTTOM - 36, UI_W - 6*UI_PAD, 12, progress, 100);
         ui_keys("Back", direct() ? "Places" : NULL, NULL);
+        if (check.on) note_draw(now);
         return;
     }
     ui_image(0, full ? 0 : UI_TOP, UI_W, page_rows, page);
     if (full) return;
     if (loading) ui_fill(0, UI_TOP - 2, UI_W * progress / 100, 2, UI_ACCENT);
     drawn_progress = progress;
-    if (grip.stuck && !field.typing) {
-        ui_fill(0, UI_H - STUCK_H, UI_W, STUCK_H, UI_BG);
-        ui_fill(0, UI_H - STUCK_H, UI_W, 1, UI_LINE);
-        ui_text(UI_PAD, UI_H - STUCK_H + 7, UI_W - 2*UI_PAD, UI_CENTRE, UI_SMALL, UI_INK, T("Page busy. Back ends it."));
+    if (note_h()) {
+        note_draw(now);
         return;
     }
     // The page gets the row of the softkeys. Menu, Keys names them. A map uses them
@@ -1145,7 +1203,6 @@ static void keys_draw(void)
 
 static void draw(int64_t now)
 {
-    (void)now;
     char site[40];
     // The menu always has the real address.
     if (over != NOTHING || !on_page) ui_title(over == MENU && on_page && *address_site(url, site, sizeof site) ? site : name());
@@ -1167,7 +1224,7 @@ static void draw(int64_t now)
         return;
     default: break;
     }
-    if (on_page) page_draw();
+    if (on_page) page_draw(now);
     else front_draw();
 }
 
@@ -1228,7 +1285,7 @@ static int64_t place_tick(int64_t now)
     here.last = p;
     // The map opened before the phone knew, or far from here. Start again,
     // unless somebody is using it already.
-    if (opened >= 0 && tool && tool->actions[opened].here && !here.touched && (!here.used || apart(&p, here.at.latitude, here.at.longitude) > NEAR_M)) {
+    if (opened >= 0 && tool && opened < tool->action_count && tool->actions[opened].here && !here.touched && (!here.used || apart(&p, here.at.latitude, here.at.longitude) > NEAR_M)) {
         int action = opened;
         page_open(action_url(&tool->actions[opened], "", NULL));
         opened = action;
@@ -1242,6 +1299,7 @@ static int64_t next(int64_t now)
     int64_t wake = place_tick(now), asks = street_tick(now), early = ahead_tick(now);
     if (asks < wake) wake = asks;
     if (early < wake) wake = early;
+    if (check.on && note_h() && now + 1000 < wake) wake = now + 1000;
     if (!editing()) return wake;
     static char before[FIELD_MAX];
     strcpy(before, text);
@@ -1320,7 +1378,7 @@ bool web_app_blit(uint16_t *frame)
         return true;
     }
     int top = 0, bottom = page_height();
-    if (grip.stuck && !field.typing && bottom > UI_H - STUCK_H - UI_TOP) bottom = UI_H - STUCK_H - UI_TOP;
+    if (note_h() && bottom > UI_H - note_h() - UI_TOP) bottom = UI_H - note_h() - UI_TOP;
     if (field.typing) {
         int bar = bar_top() - UI_TOP;
         bottom = bar ? bar : UI_BOTTOM - UI_TOP;
@@ -1371,7 +1429,13 @@ bool web_app_message(const char *packet, size_t size, int64_t now)
     }
     grip.back_at = 0;
     if (!on_page && *copy == 'x') painted = loading = glance = false;   // nothing to go back to
-    if (!on_page && !strchr("umqv", *copy)) return false;
+    if (*copy == 'i') {
+        // The start screen has a row less now, or one more.
+        if (!account_set(*body == '1') || on_page) return false;
+        selected = front_start();
+        return over == NOTHING;
+    }
+    if (!on_page && !strchr("umqvc", *copy)) return false;
     switch (*copy) {
     case 'p':
         progress = atoi(body);
@@ -1463,6 +1527,11 @@ bool web_app_message(const char *packet, size_t size, int64_t now)
     case 'j': blocking = *body == '1'; return over == MENU;
     case 'b': map = *body == '1'; return over == NOTHING && bar() && !full;
     case 'h': grip.stuck = *body == '1'; return over == NOTHING;
+    case 'c':
+        if (check.on == (*body == '1')) return false;
+        check.on = !check.on;
+        check.since = now;
+        return over == NOTHING;
     default: return false;
     }
 }
@@ -1470,7 +1539,7 @@ bool web_app_message(const char *packet, size_t size, int64_t now)
 bool web_app_lost(bool expected)
 {
     bool was_ready = ready;
-    ready = asked = playing = full = can_back = can_forward = painted = grip.stuck = false;
+    ready = asked = playing = full = can_back = can_forward = painted = grip.stuck = check.on = false;
     blocking = -1;
     film = 0;
     grip.back_at = 0;

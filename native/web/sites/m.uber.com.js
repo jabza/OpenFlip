@@ -14,4 +14,11 @@
     if (target.closest?.('[data-testid="product_selector.list_item"]'))
       document.querySelector('[data-testid^="request_trip_button"]')?.setAttribute("data-keypad-next", "");
   }, true);
+  // Uber's pages come with word of whether anybody is signed in. The phone's start screen wants to know.
+  addEventListener("DOMContentLoaded", () => {
+    for (const { textContent } of document.querySelectorAll('script[type="application/json"]')) {
+      const said = /isLoggedIn(?:"|\\u0022):(true|false)/.exec(textContent);
+      if (said) document.documentElement.dataset.openflipAccount = said[1] === "true" ? "in" : "out";
+    }
+  });
 })();
