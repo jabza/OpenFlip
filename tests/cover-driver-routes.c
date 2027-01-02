@@ -24,7 +24,7 @@ struct work_struct { int unused; };
 struct delayed_work { struct work_struct work; };
 struct gpio_desc { int level; };
 struct spi_device { uint32_t max_speed_hz; };
-struct mipi_dbi { unsigned int sends; bool swap_bytes; struct spi_device *spi; };
+struct mipi_dbi { unsigned int sends, write_memory_bpw; bool swap_bytes; struct spi_device *spi; };
 struct backlight_device { int *lit; struct { int brightness; } props; };
 struct drm_device { struct device *dev; };
 struct mipi_dbi_dev { struct mipi_dbi dbi; struct backlight_device *backlight; u8 *tx_buf; struct drm_device drm; };
@@ -41,7 +41,7 @@ struct panel_mipi_dbi_commands { const u8 *buf; size_t len; };
 #define msecs_to_jiffies(ms) ((unsigned long)(ms))
 typedef uint32_t u32;
 typedef unsigned int uint;
-typedef int64_t ktime_t;
+typedef int64_t ktime_t, s64;
 typedef int irqreturn_t;
 struct completion { bool done; };
 #define IRQ_HANDLED 1
@@ -51,11 +51,12 @@ struct completion { bool done; };
 #define dev_warn(dev, ...) ((void)(dev), warned++)
 #define ktime_us_delta(a, b) ((a) - (b))
 #define reinit_completion(c) ((c)->done = false)
+#define completion_done(c) ((c)->done)
 #define complete(c) ((c)->done = true)
 #define min_t(t,a,b) ((t)(a) < (t)(b) ? (t)(a) : (t)(b))
 #define MIPI_DCS_SET_DISPLAY_ON 0x29
 #define min(a,b) ((a) < (b) ? (a) : (b))
-#define usleep_range(a,b) (now_us += watching ? (b) : 0 * (a))
+#define usleep_range(a,b) (now_us += watching ? (b) + 50 : 0 * (a))
 #define MIPI_DCS_SET_COLUMN_ADDRESS 0x2a
 #define MIPI_DCS_SET_PAGE_ADDRESS 0x2b
 #define MIPI_DCS_WRITE_MEMORY_START 0x2c
@@ -88,9 +89,8 @@ static int backlight_enable(struct backlight_device *bl) { *bl->lit = 1; return 
 /* The main panel's sync signal, in microseconds. `edge` is the next one. */
 static ktime_t now_us, edge, begun;
 static bool listening, latched, silent;
-static int warned, rate = 0xef;
-/* From one refresh to the next: 344 rows by the panel's clock of 10 MHz */
-#define EACH ((250 + 16 * (rate & 31)) * 344 / 10)
+static int warned, rests; /* of the bus, in clocks behind every word */
+static ktime_t EACH = 16050; /* from one refresh to the next, 344 rows */
 static void refresh(void);
 static ktime_t ktime_get(void) { return now_us; }
 static void enable_irq(int irq)
@@ -132,7 +132,6 @@ static int fake_cmd(struct mipi_dbi *dbi, const unsigned int *op)
 	case 0x2a: now_us += watching ? 400 : 0; /* waking up, and the commands */
 		cols = 1 + op[3] * 256 + op[4] - op[1] * 256 - op[2]; break;
 	case 0x2b: rows = 1 + op[3] * 256 + op[4] - op[1] * 256 - op[2]; break;
-	case 0xc6: assert(!mux.level); rate = op[1]; break;
 	case 0x28: assert(mux.level); sleep_seq = 1; break;
 	case 0x29: assert(mux.level); break;
 	case 0x10: assert(mux.level && sleep_seq == 1); sleep_seq = 2; break;
@@ -153,7 +152,8 @@ static int mipi_dbi_command_buf(struct mipi_dbi *dbi, u8 op, const u8 *p, size_t
 	assert(op == 0x2c && n == rows * cols * 2);
 	begun = now_us;
 	if (watching) { /* the main panel in use, not the cover's way in */
-		now_us += (ktime_t)n * 8 * 1000000 / dbi->spi->max_speed_hz;
+		now_us += (ktime_t)n * 8 * 1000000 / dbi->spi->max_speed_hz + (ktime_t)n * 8 / dbi->write_memory_bpw * rests * 1000000 / dbi->spi->max_speed_hz;
+		memcpy(&first_pixel, p + (dbi->write_memory_bpw == 32 ? 2 : 0), sizeof(first_pixel));
 		dbi->sends++;
 		return 0;
 	}
@@ -176,9 +176,8 @@ static void refresh(void) { beats_refreshed(7, screen); }
 
 #ifndef COVER_CLIENT_TEST
 /* Does the refresh after `begun` overtake the picture before its last row? The
- * panel reads a row in 1/344 of its time, and the picture needs `long_us`. `rest`
- * is how many rows' time the panel waits behind the signal before it starts. */
-static bool seam(unsigned int from, unsigned int count, unsigned int rest)
+ * panel reads a row in 1/344 of its time, and the picture needs `long_us`. */
+static bool seam(unsigned int from, unsigned int count)
 {
 	ktime_t each = EACH, before = edge - each, long_us = now_us - begun;
 
@@ -187,7 +186,7 @@ static bool seam(unsigned int from, unsigned int count, unsigned int rest)
 		int behind = 0, ahead = 0;
 
 		for (unsigned int i = 0; i < count; i++) {
-			ktime_t written = begun + long_us * i / count, shown = before + each * (rest + from + i) / 344;
+			ktime_t written = begun + long_us * i / count, shown = before + each * (from + i) / 344;
 
 			if (shown < written) ahead++;
 			else behind++;
@@ -202,43 +201,67 @@ static bool seam(unsigned int from, unsigned int count, unsigned int rest)
 static void sync(void)
 {
 	static u8 pixels[MAIN_BYTES];
-	static const struct { u32 hz; bool whole; } speeds[] = { { 25, false }, { 33, true }, { 40, true }, { 50, true } };
+	/* `full`: no seam in a full picture either, `view`: none in the camera's */
+	static const struct { u32 mhz; int rests, each; bool pairs, view, full; } speeds[] = {
+		{ 25, 3, 16050, 0, 0, 0 }, { 40, 0, 16860, 0, 1, 1 }, { 40, 2, 16050, 0, 0, 0 }, { 40, 2, 16050, 1, 1, 0 },
+		{ 50, 0, 16050, 0, 1, 1 }, { 50, 3, 16050, 0, 1, 1 }, { 50, 3, 16050, 1, 1, 1 }, { 50, 3, 15200, 1, 1, 1 },
+		{ 50, 3, 17000, 0, 1, 1 }, { 50, 5, 16050, 1, 1, 1 },
+	};
 	struct spi_device spi = { 25000000 };
 	struct backlight_device bl = { &light, { 14 } };
 	struct mipi_dbi_dev panel = {.dbi.spi = &spi, .backlight = &bl, .tx_buf = pixels};
-	struct beatles_cover c = {.panel = &panel, .mux = &mux, .reset = &reset, .sync_irq = 7, .rate = 0xef};
+	struct beatles_cover c = {.panel = &panel, .mux = &mux, .reset = &reset, .sync_irq = 7, .frame_us = PANEL_FRAME_US};
 
 	screen = &c;
 	watching = true;
 	mux.level = 0;
 	light = 1;
 	edge = 3000;
+	pixels[0] = 1;
+	pixels[2] = 2;
 	for (unsigned int i = 0; i < sizeof(speeds) / sizeof(*speeds); i++) {
-		screen_hz_bright = speeds[i].hz == 33 ? 33333333 : speeds[i].hz * 1000000;
-		for (int k = 0; k < 400; k++) { /* pictures at any moment of a refresh */
-			now_us += 137 + k * 41;
+		screen_hz_bright = speeds[i].mhz * 1000000;
+		screen_pairs = speeds[i].pairs;
+		rests = speeds[i].rests;
+		EACH = speeds[i].each;
+		for (int k = -60; k < 400; k++) { /* pictures at any moment of a refresh */
+			now_us += 137 + (k + 60) * 41;
 			while (edge < now_us) edge += EACH, latched = true;
 			/* The whole screen, the camera's view, and any other part */
-			unsigned int y1 = k % 3 == 0 ? 0 : k % 3 == 1 ? 28 : k * 7 % 241, y2 = k % 3 == 0 ? 320 : k % 3 == 1 ? 284 : y1 + 80 + k % (241 - y1);
+			unsigned int n = k + 60, y1 = n % 3 == 0 ? 0 : n % 3 == 1 ? 28 : n * 7 % 241, y2 = n % 3 == 0 ? 320 : n % 3 == 1 ? 284 : y1 + 80 + n % (241 - y1);
+			uint16_t first = pixels[0];
 
-			assert(!beats_part(&c, false, 0, 240, y1, y2));
+			assert(!beats_part(&c, false, 0, 240, y1, y2) && first_pixel == first);
+			assert(panel.dbi.write_memory_bpw == (speeds[i].pairs ? 32 : 16));
+			if (speeds[i].pairs) { /* as the next picture is a fresh copy */
+				pixels[0] = 1;
+				pixels[2] = 2;
+			}
 			while (edge < now_us) edge += EACH;
-			assert(!speeds[i].whole || !seam(y1, y2 - y1, 0));
-			/* Where there is time it also fits a panel that rests first. */
-			assert(speeds[i].hz < 40 || !seam(y1, y2 - y1, 24));
+			if (k < 0) /* it's still learning how long they take */
+				continue;
+			assert((y2 - y1 > 256 ? !speeds[i].full : !speeds[i].view) || !seam(y1, y2 - y1));
+		}
+		unsigned int takes = MAIN_BYTES * 8 / speeds[i].mhz + MAIN_BYTES / (speeds[i].pairs ? 4 : 2) * rests / speeds[i].mhz;
+
+		assert(screen_us > takes && screen_us < takes * 1.03);
+		assert(c.frame_us > EACH * .995 && c.frame_us < EACH * 1.005);
+		/* A full picture goes out with every second refresh at the speed that is
+		 * quick enough, with time to copy the next one. */
+		assert(!beats_send(&c, false));
+		for (int k = 0; k < 20 && speeds[i].pairs && speeds[i].full && rests < 4 && EACH > 16000; k++) {
+			ktime_t last = begun;
+
+			now_us += 1500;
+			while (edge < now_us) edge += EACH, latched = true;
+			assert(!beats_send(&c, false) && begun - last >= 2 * EACH - 200 && begun - last <= 2 * EACH + 200);
 		}
 	}
-	/* At the default of 40 MHz a full picture goes out with every second refresh,
-	 * with a few milliseconds left to draw it. */
-	screen_hz_bright = 40000000;
-	assert(!beats_send(&c, false));
-	for (int k = 0; k < 20; k++) {
-		ktime_t last = begun;
-
-		now_us += 2800;
-		while (edge < now_us) edge += EACH, latched = true;
-		assert(!beats_send(&c, false) && begun - last >= 2 * EACH - 10 && begun - last <= 2 * EACH + 10);
-	}
+	/* An odd number of pixels doesn't make pairs. */
+	assert(screen_pairs && !beats_part(&c, false, 0, 1, 100, 103) && panel.dbi.write_memory_bpw == 16);
+	screen_pairs = false;
+	rests = 0;
+	EACH = 16050;
 	/* Without the wait nearly every picture has a seam, also at 40 MHz. */
 	int seams = 0;
 
@@ -249,7 +272,7 @@ static void sync(void)
 		while (edge < now_us) edge += EACH;
 		assert(!beats_send(&c, false));
 		while (edge < now_us) edge += EACH;
-		seams += seam(0, 320, 0);
+		seams += seam(0, 320);
 	}
 	assert(seams > 350);
 	screen_sync = true;
@@ -257,9 +280,12 @@ static void sync(void)
 	/* A few rows don't wait, nor does anything when it's switched off. */
 	now_us = edge - 9000;
 	ktime_t from = now_us;
+	beats_send(&c, false);
+	now_us = edge - 9000;
+	from = now_us;
 	assert(!beats_part(&c, false, 0, 240, 100, 130) && begun == from + 400);
 	screen_sync = false;
-	assert(!beats_send(&c, false) && begun == now_us - 24576 && rate == 0xef);
+	assert(!beats_send(&c, false) && begun == now_us - 24576);
 	screen_sync = true;
 	/* A panel without the signal costs a few late pictures, once. */
 	silent = true;

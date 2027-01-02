@@ -377,11 +377,11 @@ class Lights(DeviceTest):
         self.put(policy + "cpuinfo_min_freq", 99999)
         self.put(policy + "scaling_min_freq", 99999)
         phone = self.start()
-        self.until(phone, lambda s: self.get(policy + "scaling_min_freq") == "790000")
+        self.until(phone, lambda s: self.get(policy + "scaling_min_freq") == "990000")
         self.put("class/backlight/backlight/bl_power", 4)
         self.until(phone, lambda s: self.get(policy + "scaling_min_freq") == "99999")
         self.put("class/backlight/backlight/bl_power", 0)
-        self.until(phone, lambda s: self.get(policy + "scaling_min_freq") == "790000")
+        self.until(phone, lambda s: self.get(policy + "scaling_min_freq") == "990000")
 
     def events(self):
         data = (self.root / "dev/input/event3").read_bytes()

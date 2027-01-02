@@ -73,7 +73,7 @@ set. It can't start a phone that is off.
 
 * Brightness 1 to 14 and the keypad light are kept. The keypad is lit only
   together with the screen. The torch is off after every start and stop.
-* While the screen is lit the processor runs at 799 MHz or more. See [Speed](speed.md).
+* While the screen is lit the processor runs at 998 MHz or more. See [Speed](speed.md).
 * Vibration ends after 30 seconds, whatever was asked for. The kernel ends each
   pulse itself.
 * A card with FAT or exFAT is checked, then mounted at `/media/card` for root
