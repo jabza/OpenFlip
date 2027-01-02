@@ -57,7 +57,7 @@ The screens, keys, settings, tones and the lock are the phone's own code. The pa
 
 Q and E are the softkeys, 0 to 9, * and # the keypad. In a text field, press a digit again for the next letter or hold it for the number. # changes between small letters and capitals. **Erase** forgets every setting and the PIN.
 
-`node tests/simulator.cjs` checks a page that `--page out/simulator.html` wrote. It needs Playwright. `node --test tests/*.test.js` checks the browser's start page.
+`node tests/simulator.cjs` checks a page that `--page out/simulator.html` wrote. It needs Playwright, as does `make test`, which checks the [web tools](web-tool-host.md#tests). [Real sites](../webkit/README.md#run-the-host-on-a-pc) open on a PC with WPE WebKit.
 
 To see the same screens as a native program with memory checks, run `make pc`. `make shots KEYS='ok ok +1500 =stopwatch'` saves pictures.
 

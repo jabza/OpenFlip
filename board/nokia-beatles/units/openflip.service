@@ -10,6 +10,7 @@ FailureAction=poweroff-force
 [Service]
 Type=exec
 CPUWeight=200
+MemorySwapMax=0
 ExecStartPre=/usr/bin/dbus-send --system --print-reply --dest=org.freedesktop.DBus /org/freedesktop/DBus org.freedesktop.DBus.ListNames
 ExecStart=/bin/openflip-shell --handset
 StandardOutput=null

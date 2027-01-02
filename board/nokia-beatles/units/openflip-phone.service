@@ -9,6 +9,7 @@ Before=shutdown.target
 [Service]
 Type=dbus
 CPUWeight=200
+MemorySwapMax=0
 BusName=org.openflip.Phone1
 User=openflip-phone
 Group=openflip-phone

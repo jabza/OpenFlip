@@ -3,6 +3,7 @@
 #ifndef OPENFLIP_BMS_H
 #define OPENFLIP_BMS_H
 #ifdef __KERNEL__
+#include <linux/devm-helpers.h>
 #include <linux/math64.h>
 #include <linux/iio/consumer.h>
 #include <linux/iio/iio.h>
@@ -15,7 +16,14 @@ struct openflip_bms_sample {
 	int raw, vb, lo, hi, estimate_uv, vadc_uv;
 };
 
-enum { OF_BMS_BOOT, OF_BMS_FIFO, OF_BMS_INVALID, OF_BMS_PENDING };
+enum { OF_BMS_BOOT, OF_BMS_FIFO, OF_BMS_INVALID, OF_BMS_PENDING, OF_BMS_ADC };
+
+/* The range native/power.h accepts. The charger stops at 4.375 V. */
+enum { OF_BMS_MIN_UV = 3400000, OF_BMS_MAX_UV = 4405000 };
+
+/* The gauge reports every 53-54 s, but it can fall silent near the end of a
+ * charge. After this long, measure VBAT_SNS through the ADC instead. */
+enum { OF_BMS_QUIET_MS = 60000, OF_BMS_RETRY_MS = 1000 };
 
 /* Wall time includes scheduling and IIO contention. Allow one interval
  * of the separate 1 Hz VBAT monitor to complete a reference capture.
@@ -59,9 +67,23 @@ static inline int openflip_bms_convert(struct openflip_bms_sample *s)
 	return 1;
 }
 
+/* Constrain both reference codes as well as their nominal 6400-count
+ * spacing. A common offset could move both channels together. */
+static inline int openflip_bms_references(const struct openflip_bms_sample *s)
+{
+	int span = s->hi - s->lo;
+
+	return s->lo >= 30976 - 320 && s->lo <= 30976 + 320 &&
+	       s->hi >= 37376 - 320 && s->hi <= 37376 + 320 &&
+	       span >= 6080 && span <= 6720;
+}
+
 /* Return microvolts, or zero for unavailable data. Never substitute the
  * nominal multiplier for a failed FIFO conversion. Retain the boot OCV
- * until the first FIFO IRQ, with the same freshness bound as live data. */
+ * until the first FIFO IRQ, with the same freshness bound as live data.
+ * The OCV predates the ADC reads, so it takes their references but is not
+ * compared with their VBAT. Without good references it keeps the nominal
+ * multiplier, which reads higher. */
 static inline int openflip_bms_reading(const struct openflip_bms_sample *s,
 				      unsigned long long age_ms)
 {
@@ -72,24 +94,23 @@ static inline int openflip_bms_reading(const struct openflip_bms_sample *s,
 	if (age_ms >= 90000 || s->raw <= 0 || s->raw >= 0x4800)
 		return 0;
 	if (s->source == OF_BMS_BOOT)
-		return s->raw * 300;
-	if (s->source != OF_BMS_FIFO || !s->width_us || s->width_us > OF_BMS_CAPTURE_US ||
+		return s->estimate_uv > 0 && openflip_bms_references(s) ?
+			s->estimate_uv : s->raw * 300;
+	if ((s->source != OF_BMS_FIFO && s->source != OF_BMS_ADC) ||
+	    !s->width_us || s->width_us > OF_BMS_CAPTURE_US ||
 	    s->estimate_uv <= 0 || s->vadc_uv <= 0)
 		return 0;
-	/* Constrain both reference codes as well as their nominal 6400-count
-	 * spacing. A common offset could move both channels together. */
-	span = s->hi - s->lo;
-	if (s->lo < 30976 - 320 || s->lo > 30976 + 320 ||
-	    s->hi < 37376 - 320 || s->hi > 37376 + 320 ||
-	    span < 6080 || span > 6720)
+	if (!openflip_bms_references(s))
 		return 0;
+	span = s->hi - s->lo;
 	/* Preserve an out-of-range BMS indication. A conflicting or out-of-
 	 * range ADC makes an otherwise normal BMS value unusable. */
-	if (s->estimate_uv < 3400000 || s->estimate_uv > 4400000)
+	if (s->estimate_uv < OF_BMS_MIN_UV || s->estimate_uv > OF_BMS_MAX_UV)
 		return s->estimate_uv;
 	numerator = 1875000LL * (span + s->vb - s->lo);
 	delta = s->estimate_uv - s->vadc_uv;
-	if (numerator < 3400000LL * span || numerator > 4400000LL * span ||
+	if (numerator < (long long)OF_BMS_MIN_UV * span ||
+	    numerator > (long long)OF_BMS_MAX_UV * span ||
 	    delta < -25000 || delta > 25000)
 		return 0;
 	return s->estimate_uv;
@@ -100,6 +121,7 @@ struct openflip_bms {
 	struct mutex lock;
 	struct openflip_bms_sample sample;
 	struct device *dev;
+	struct delayed_work quiet;
 };
 #endif
 #endif

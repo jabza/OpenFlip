@@ -4,7 +4,7 @@ OpenFlip builds the web runtime separately from its native phone image. WhatsApp
 
 ## Exact source
 
-[webkit/revision](revision) pins our [fork of WPE WebKit for 32-bit ARM](https://github.com/jabza/webkit-wpe-arm32) at an exact Git commit. The current pin starts with `44d8f92d`. Its `arm32/UPSTREAM` records WebKit `5bc83b47b348071004f7a448ad3b07b684ffebe4 2.54.6+4`. The shared tree includes the ARM32 compiler work, optional Capstone support, the GCC JSSet include and the Snapdragon 205 preset. The [earlier OX62 patch tests](../docs/ox62-feedback.md) are historical.
+[webkit/revision](revision) pins our [fork of WPE WebKit for 32-bit ARM](https://github.com/jabza/webkit-wpe-arm32) at an exact Git commit. The current pin starts with `39b2127a`, which adds one fix to `44d8f92d` so that video builds with GBM and without GStreamerGL. Its `arm32/UPSTREAM` records WebKit `5bc83b47b348071004f7a448ad3b07b684ffebe4 2.54.6+4`. The shared tree includes the ARM32 compiler work, optional Capstone support, the GCC JSSet include and the Snapdragon 205 preset. The [earlier OX62 patch tests](../docs/ox62-feedback.md) are historical.
 
 Run these commands in the [Linux development environment](../docs/development.md) from the OpenFlip checkout. Use a Linux filesystem for `WORK`. For a local build, you can set `OPENFLIP_WEBKIT_REPO` to an absolute path to a Git repository containing the pinned commit.
 
@@ -89,6 +89,20 @@ Use `WPE_PLAYBACK=1` for the isolated Mesa FD304 and GStreamer build.
 Its SDK and Ninja output stay separate from the first browser. Site-facing
 WebGL, WebGPU and WebRTC remain disabled in both profiles.
 
+After a playback build, run the in-page video test from the same checkout.
+
+```sh
+bash scripts/web-qemu.sh playback
+```
+
+It plays a generated one-second VP8 and Opus clip three times in a sandboxed
+page: as a file, through Media Source Extensions and with sound on. The
+[page](../tests/web/media-page.html) must report the end of each clip and the
+[host](../tests/web/media-host.c) must see its colour bars move in the RGB565
+frame. It emits `OPENFLIP_WPE_MEDIA_OK`. The guest has no sound card, so this
+says nothing about audible output or frame rate on the phone. To see where
+playback stops, set `WEB_GST_DEBUG`, for example to `webkitmse*:5`.
+
 ## Test the foreground process
 
 The separate Buildroot SDK under `$WORK/wpe-sdk` provides matching ARM libraries
@@ -118,21 +132,30 @@ admission and watchdog recovery. It does not start WPE.
 The offline disk requires the matching WebKit build, a passed runtime audit
 and the WPE paint test. The separate [keypad probe](../native/web/tool-probe.c)
 then opens the service with the local `offline` ID. It waits for the calculator's
-grey background, sends Right, 1, 9 and OK, and checks for a green result drawn by
-the page after WebAssembly adds 23. Only this path in the guest can earn
+grey background, goes to the field with Down and OK, types 19, goes to the button
+with Down and OK, and checks for a green result drawn by the page after
+WebAssembly adds 23. Only this path in the guest can earn
 `OPENFLIP_WEB_TOOL_OK`. Neither test connects to a website.
 
-For an integrated trial, `openflip-shell --web-trial` opens a host only when
-the user selects a registered Web Tool. The shell keeps panel and input ownership.
-A nonblocking seqpacket carries an app ID, single key events and exact 240 by 320
-RGB565 frames. The left softkey returns to Tools and requests a memory-gated
-15-second [quick return](../docs/browser-memory.md). Back navigates page history.
-End, a lid close or call preemption remove the foreground host connection.
-A 30-second initial frame deadline and packet validation keep failure in the native UI.
-Reopening the lid does not reconnect. Browser has no registered site identity.
+On the phone `openflip-shell --web-trial` opens the host when a web tool opens.
+The [web tool guide](../docs/web-tool-host.md) has the keys, the messages between
+the two and the rules for sites. A site counts as working only after someone used
+it on the phone.
 
-The ordinary RAM shell has no web service. Testing WhatsApp still requires a
-successful full engine run, real connectivity, TLS, normal sign-in and a working
-keypad chat flow. Do not infer support from a successful launch route.
+## Run the host on a PC
+
+Linux with WPE WebKit 2.54 and its headers, such as `libwpewebkit-2.0-dev` in
+Debian sid, runs the same host and the same shell against real sites. Use an
+account other than root.
+
+```sh
+python3 scripts/web-pc.py /tmp/web.sock &
+make pc
+"${WORK:-$HOME/.cache/openflip}/pc/openflip-shell" --keys web=/tmp/web.sock tool=uber ok +5000 =uber
+```
+
+This opens Uber, presses OK on Trip, waits five seconds and writes the screen to
+`uber.rgb565`. It shows layout and keys. It says nothing about speed or memory on
+the phone, and 64-bit WebKit has other compilers.
 
 Keep the host and all helpers in a single systemd service cgroup. Measure total resident memory and call latency with the modem online before deciding runtime limits. User-mode QEMU has the host's memory budget and cannot answer the 512 MB question.

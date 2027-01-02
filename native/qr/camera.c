@@ -189,6 +189,8 @@ struct nokia_worker {
     bool stop, requested, done, decode, show_color;
     uint8_t *back_luma;
     uint16_t *back_color, *color;
+    unsigned gain;
+    uint8_t tone[256];
     int status;
     struct qr_result result;
 };
@@ -206,14 +208,36 @@ static void portrait_luma(const uint8_t *rgb, uint8_t *gray)
     }
 }
 
-static void portrait_color(const uint8_t *rgb, uint16_t *view)
+// Lift a dim scanner view towards a fairly dark average, over a few frames so
+// it doesn't flicker. Black and white stay put, so nothing clips. Only what is
+// shown changes. Decoding reads the camera's own levels.
+static void scanner_tone(struct nokia_worker *n, const uint8_t *rgb)
+{
+    enum { TARGET = 95, MOST = 4 * 256, STEP = 8 };
+    unsigned sum = 0;
+    for (unsigned y = 0; y < RAW_H; y += STEP)
+        for (unsigned x = 0; x < RAW_W; x += STEP) {
+            const uint8_t *p = rgb + (y * RAW_W + x) * 3;
+            sum += (77u * p[0] + 150u * p[1] + 29u * p[2] + 128u) >> 8;
+        }
+    unsigned mean = sum / ((RAW_H / STEP) * (RAW_W / STEP));
+    unsigned want = mean ? 256u * TARGET * (255 - mean) / (mean * (255 - TARGET)) : MOST;
+    want = want < 256 ? 256 : want > MOST ? MOST : want;
+    n->gain = n->gain ? (n->gain * 3 + want + 2) / 4 : want;
+    for (unsigned i = 0; i < 256; ++i)
+        n->tone[i] = (uint8_t)(i * n->gain / (256 + i * (n->gain - 256) / 255));
+}
+
+static void portrait_color(const uint8_t *rgb, uint16_t *view, const uint8_t *tone)
 {
     for (unsigned y = 0; y < VIEW_H; ++y) {
         unsigned sx = (y * RAW_W + RAW_W / 2) / VIEW_H;
         for (unsigned x = 0; x < VIEW_W; ++x) {
             unsigned sy = RAW_H - 1 - (x * RAW_H + RAW_H / 2) / VIEW_W;
             const uint8_t *p = rgb + (sy * RAW_W + sx) * 3;
-            *view++ = ((p[0] & 0xf8) << 8) | ((p[1] & 0xfc) << 3) | (p[2] >> 3);
+            unsigned r = tone ? tone[p[0]] : p[0], g = tone ? tone[p[1]] : p[1],
+                     b = tone ? tone[p[2]] : p[2];
+            *view++ = ((r & 0xf8) << 8) | ((g & 0xfc) << 3) | (b >> 3);
         }
     }
 }
@@ -224,10 +248,9 @@ static int nokia_frame(struct qr_camera *c)
     if (n->decode) {
         if (!n->back_luma) n->back_luma = malloc(RAW_W * RAW_H);
         if (!n->back_luma || !reader_ready(c, RAW_H, RAW_W)) return -1;
-    } else {
-        if (!n->back_color) n->back_color = malloc(VIEW_BYTES);
-        if (!n->back_color) return -1;
     }
+    if (!n->back_color) n->back_color = malloc(VIEW_BYTES);
+    if (!n->back_color) return -1;
     if (!c->streaming) {
         if (ioctl(c->fd, VIDIOC_STREAMON, &c->type)) return -1;
         c->streaming = true;
@@ -236,8 +259,11 @@ static int nokia_frame(struct qr_camera *c)
     if (ioctl(c->fd, VIDIOC_DQBUF, &b)) return -1;
     bool valid = !b.index && !(b.flags & V4L2_BUF_FLAG_ERROR) && b.bytesused == RGB_BYTES;
     if (valid) {
-        if (n->decode) portrait_luma(c->maps[0].base, n->back_luma);
-        else portrait_color(c->maps[0].base, n->back_color);
+        if (n->decode) {
+            portrait_luma(c->maps[0].base, n->back_luma);
+            scanner_tone(n, c->maps[0].base);
+        }
+        portrait_color(c->maps[0].base, n->back_color, n->decode ? n->tone : NULL);
     }
     // The driver's shared vmalloc buffer survives close. Wipe while owned.
     qr_erase(c->maps[0].base, RGB_BYTES);
@@ -336,11 +362,10 @@ static int nokia_step(struct qr_camera *c, int timeout_ms, struct qr_result *out
                 c->luma = n->back_luma;
                 n->back_luma = old;
                 if (status) *out = n->result;
-            } else {
-                uint16_t *old = n->color;
-                n->color = n->back_color;
-                n->back_color = old;
             }
+            uint16_t *old = n->color;
+            n->color = n->back_color;
+            n->back_color = old;
             n->show_color = !out;
             c->preview = true;
         } else if (status > 0) status = 0;
@@ -459,6 +484,14 @@ const uint8_t *qr_camera_preview(const struct qr_camera *c, unsigned *width, uns
     *width = c->nokia ? RAW_H : c->width;
     *height = c->nokia ? RAW_W : c->height;
     return c->luma;
+}
+
+const uint16_t *qr_camera_view(const struct qr_camera *c, unsigned *width, unsigned *height)
+{
+    if (!c || !c->preview || !c->worker || !width || !height) return NULL;
+    *width = VIEW_W;
+    *height = VIEW_H;
+    return c->worker->color;
 }
 
 bool qr_camera_color(const struct qr_camera *c, uint16_t *dest, unsigned width, unsigned height)

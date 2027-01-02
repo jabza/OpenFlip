@@ -68,12 +68,14 @@ frames: shell
 	cd out/frames && timeout 30s qemu-arm -cpu cortex-a7 -L $(BOUT)/staging $(OPENFLIP_NATIVE_BINARY)-test --frames
 	node tests/frames.cjs
 test:
-	node --test tests/*.test.js
+	python3 -B tests/web-tools.py
+	python3 -B tests/web/tool-host.py
+	node tests/web/focus.cjs
 
 # The same shell for the PC. Needs only a C compiler, CMake and libsystemd.
 .PHONY: pc shots
 PC := $(WORK)/pc
-PC_SRC := $(wildcard native/*.c native/tools/*.c native/ui/*.c native/update/*.c) native/phone/fake.c native/phone/match.c native/hue/fake.c native/device/fake.c
+PC_SRC := $(wildcard native/*.c native/tools/*.c native/ui/*.c native/update/*.c) native/phone/fake.c native/phone/match.c native/hue/fake.c native/device/fake.c native/web/app.c
 PC_SRC := $(filter-out native/wifi-%.c native/platform.c native/platform-alert.c native/update/service.c,$(PC_SRC))
 $(PC)/lvgl/lib/liblvgl.a: native/lv_conf.h | $(LVGL)/CMakeLists.txt
 	cmake -S $(LVGL) -B $(PC)/lvgl -DCMAKE_BUILD_TYPE=RelWithDebInfo -DBUILD_SHARED_LIBS=OFF \

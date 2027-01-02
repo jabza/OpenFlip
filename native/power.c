@@ -17,10 +17,9 @@
 _Static_assert(INT_MIN == -2147483647 - 1, "USB power report requires 32-bit int");
 enum { VALUE_SIZE = 32 };
 
-/* TA-1168 simple-battery design bounds and pm8916_lbc.c setting increments.
+/* pm8916_lbc.c setting increments.
  * These validate display values only. Nothing here configures the charger. */
 enum {
-    BATTERY_MIN_UV = 3400000, BATTERY_MAX_UV = 4400000,
     LBC_MIN_UV = 4000000, LBC_MAX_UV = 4775000, LBC_STEP_UV = 25000,
     LBC_STEP_UA = 90000, LBC_MAX_UA = 1440000
 };

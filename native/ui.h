@@ -58,6 +58,8 @@ void ui_dots(int y, int filled, int total);               // centred PIN progres
 bool ui_digits_key(char *digits, int max, enum handset_key key);
 void ui_icon(int x, int y, enum ui_size size, enum ui_icon icon, enum ui_tone tone);
 void ui_qr(int x, int y, int size, const char *text);    // black on a white field
+// A finished picture, such as a web page. It must stay valid until ui_end().
+void ui_image(int x, int y, int w, int h, const uint16_t *rgb565);
 // An empty, offline or unavailable screen. Detail may be NULL.
 void ui_empty(enum ui_icon icon, const char *title, const char *detail);
 // A question with its consequence. The centre key confirms.
@@ -72,7 +74,7 @@ struct ui_row {
     bool strong;                     // unread
     int level, max;                  // a small bar at the right if max isn't 0
 };
-struct ui_list { int count, selected, first; };
+struct ui_list { int count, selected, first; };  // selected -1 draws no highlight
 // True if the key moved the selection. Both ends wrap. Never takes OK.
 bool ui_list_key(struct ui_list *list, enum handset_key key);
 // Seven single or five double rows fill the screen. The callback fills in row i.
@@ -91,8 +93,9 @@ struct ui_editor {
     char *text;
     int size, cursor;                // bytes, including the final zero
     enum ui_mode mode;
-    bool secret, multiline, digits;  // digits: numbers only, no letters
+    bool secret, multiline, digits;  // digits: a number at every press, no letters
     bool predict;                    // never where a password goes
+    bool tight;                      // one line of hints
     int symbol, choice;
     enum handset_key pending, done;  // the letter in hand, and the one that time has settled
     int64_t due;

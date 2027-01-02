@@ -1,7 +1,8 @@
 #pragma once
-// The shell owns input and the framebuffer. A Web Tool may only send
-// complete RGB565 frames on its own short-lived Unix socket.
+// The shell's end of the socket in link.h. The shell owns input and the panel,
+// and a host can only offer pictures and text for the page area.
 #include "frame.h"
+#include "link.h"
 #include "../handset.h"
 #include <errno.h>
 #include <string.h>
@@ -30,18 +31,10 @@ static inline int web_connect(const char *path, const char *id)
     return fd;
 }
 
-static inline bool web_input_key(enum handset_key key)
-{
-    return (key >= HS_UP && key <= HS_BACK) ||
-           (key >= HS_DIGIT_0 && key <= HS_HASH) ||
-           (key >= HS_HOLD_0 && key <= HS_HOLD_9);
-}
-
 static inline bool web_send_key(int fd, enum handset_key key)
 {
     uint8_t code = (uint8_t)key;
-    return (web_input_key(key) || key == HS_RIGHT_SOFT || key == HS_LEFT_SOFT) &&
-           send(fd, &code, 1, MSG_DONTWAIT | MSG_NOSIGNAL) == 1;
+    return send(fd, &code, 1, MSG_DONTWAIT | MSG_NOSIGNAL) == 1;
 }
 
 static inline bool web_visibility(int fd, bool visible)
@@ -50,19 +43,22 @@ static inline bool web_visibility(int fd, bool visible)
     return send(fd, &code, 1, MSG_DONTWAIT | MSG_NOSIGNAL) == 1;
 }
 
-enum web_read_result { WEB_WAIT, WEB_FRAME, WEB_EOF, WEB_ERROR };
-static inline enum web_read_result web_receive(int fd, uint16_t pixels[static WEB_PIXELS])
+enum web_read_result { WEB_WAIT, WEB_PICTURE, WEB_TEXT, WEB_EOF, WEB_ERROR };
+// One packet. A picture is a whole page of either height and goes straight to
+// its buffer. Anything else must be a short text.
+static inline enum web_read_result web_receive(int fd, uint16_t pixels[static WEB_PIXELS], int *rows,
+                                               char text[static WEB_TEXT_MAX], size_t *size)
 {
-    struct iovec io = { .iov_base = pixels, .iov_len = WEB_FRAME_BYTES };
-    struct msghdr packet = { .msg_iov = &io, .msg_iovlen = 1 };
-    ssize_t n = recvmsg(fd, &packet, MSG_DONTWAIT | MSG_TRUNC);
-    if (n < 0 && (errno == EAGAIN || errno == EWOULDBLOCK || errno == EINTR))
-        return WEB_WAIT;
-    if (n < 0) return WEB_ERROR;
-    if (packet.msg_flags & (MSG_TRUNC | MSG_CTRUNC)) { errno = EPROTO; return WEB_ERROR; }
+    ssize_t n = recv(fd, NULL, 0, MSG_PEEK | MSG_TRUNC | MSG_DONTWAIT);
+    if (n < 0) return errno == EAGAIN || errno == EWOULDBLOCK || errno == EINTR ? WEB_WAIT : WEB_ERROR;
     if (!n) return WEB_EOF;
-    // Never present or cache an incomplete packet. The next full LVGL
-    // refresh replaces the buffer before returning it to the screen.
-    if (n != WEB_FRAME_BYTES) { errno = EPROTO; return WEB_ERROR; }
-    return WEB_FRAME;
+    bool picture = n == WEB_FRAME_BYTES || n == WEB_PAGE_H * WEB_WIDTH * (ssize_t)sizeof *pixels;
+    if (!picture && n > WEB_TEXT_MAX) { errno = EPROTO; return WEB_ERROR; }
+    struct iovec io = { .iov_base = picture ? (void *)pixels : text, .iov_len = (size_t)n };
+    struct msghdr packet = { .msg_iov = &io, .msg_iovlen = 1 };
+    ssize_t got = recvmsg(fd, &packet, MSG_DONTWAIT);
+    if (got != n || packet.msg_flags & (MSG_TRUNC | MSG_CTRUNC)) { errno = EPROTO; return WEB_ERROR; }
+    if (picture) *rows = (int)(n / (WEB_WIDTH * (ssize_t)sizeof *pixels));
+    else *size = (size_t)n;
+    return picture ? WEB_PICTURE : WEB_TEXT;
 }

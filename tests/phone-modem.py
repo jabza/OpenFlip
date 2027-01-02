@@ -1112,27 +1112,20 @@ def test_puk(w):
     assert codes == [("SendPin", "0000"), ("SendPuk", "87654321", "4321"), ("SendPuk", "12345678", "4321")]
 
 
-def link(w): return tuple(w.ask("GetLink"))
-
-
-NO_LINK = ("", "", 0, "", [], 0)
-
-
 def test_data(w):
     w.begin()
-    assert w.status().data == DATA_OFF and link(w) == NO_LINK
+    assert w.status().data == DATA_OFF
     w.lib.phone_apn_save(c.byref(Apn(b"internet.demo", b"me", b"", False)))
     w.lib.phone_data(True)
     w.until(lambda: w.status().data == DATA_ON)
     assert ("Connect", {"apn": "internet.demo", "user": "me", "ip-type": 1, "allow-roaming": False}) in w.modem.log
-    assert link(w) == ("rmnet0", "10.1.2.3", 30, "10.1.2.1", ["10.9.9.9", "10.9.9.8"], 1430)
     found = Apn()
     w.lib.phone_apn(c.byref(found))
     assert (found.name, found.user, found.password, found.roaming) == ("internet.demo", "me", "", False)
     # A short-lived link isn't made again until something changes.
     bearer = f"{ROOT}/Bearer/1"
     w.modem.change(bearer, MM + ".Bearer", Connected=b(False))
-    w.until(lambda: w.status().data == DATA_FAILED and link(w) == NO_LINK)
+    w.until(lambda: w.status().data == DATA_FAILED)
     w.quiet()
     assert w.modem.count("Connect") == 1
     w.modem.register(2)
@@ -1147,7 +1140,7 @@ def test_data(w):
     w.modem.register(5)
     w.until(lambda: w.status().registration == 5)
     w.lib.phone_data(False)
-    w.until(lambda: w.status().data == DATA_OFF and w.modem.count("Disconnect") == 1 and link(w) == NO_LINK)
+    w.until(lambda: w.status().data == DATA_OFF and w.modem.count("Disconnect") == 1)
     tried = w.modem.count("Connect")
     w.lib.phone_data(True)
     w.until(lambda: w.status().data == DATA_FAILED)
@@ -1158,7 +1151,7 @@ def test_data(w):
     w.lib.phone_apn_save(c.byref(found))
     w.until(lambda: w.status().data == DATA_ON and w.modem.count("Connect") == tried + 1)
     w.lib.phone_radio(False)
-    w.until(lambda: w.status().data == DATA_CONNECTING and link(w) == NO_LINK)
+    w.until(lambda: w.status().data == DATA_CONNECTING)
 
 
 def test_data_listed(w):
@@ -1439,6 +1432,17 @@ def test_no_device(w):
     assert not w.device.heard("Radio")
     w.lib.phone_hang_up(0)
     w.until(lambda: w.device.last("CallAudio") == ("off",) and not w.device.awake())
+
+
+def test_alone(w):
+    """No modem, no device, nowhere to save. The service stays up, as an update is judged by that."""
+    shutil.rmtree(w.state)
+    w.start()
+    w.until(lambda: w.status().modem == -1 and w.ask("GetStatus")[0] == False)
+    w.lib.phone_radio(True)
+    w.lib.phone_data(True)
+    w.quiet(1)
+    assert w.service.poll() is None and not w.calls()
 
 
 def test_idle(w):

@@ -102,6 +102,8 @@ if [[ ${2:-} == --system ]]; then
         bash scripts/phone-web.sh "$OPENFLIP_WEB_WORK" "$root" "$work/kernel"
         if [[ -f "$work/wifi.private" ]]; then
             [[ ${#wifi_sources[@]} -gt 0 ]]
+            # With Wi-Fi every web tool may go online. Without it they would only fail.
+            sed -i '/^OPENFLIP_OFFLINE_TRIAL=1$/d' "$root/etc/openflip-web.env"
             sed -i 's/^RuntimeMaxSec=75s$/RuntimeMaxSec=615s/' "$root/usr/lib/systemd/system/openflip.service"
             for helper in wifi-connect wifi-lease; do
                 binary="openflip-$helper"
@@ -203,13 +205,17 @@ if [[ ${2:-} == --system ]]; then
     # The offline modem service must never claim registration or signal.
     grep -Fq 'boolean false' "$log" && [[ $(grep -Fc 'int32 -1' "$log") == 4 ]] || { tail -30 "$log"; exit 1; }
     echo OPENFLIP_PHONE_OFFLINE_OK
-    grep -F OPENFLIP_WHATSAPP_ROUTE_OK "$log"
-    grep -F OPENFLIP_WEB_TOOLS_OK "$log"
     grep -F 'OPENFLIP_SYSTEMD_OK' "$log"
 fi
 if [[ ${2:-} == --ui || ${2:-} == --system ]]; then
-    grep -F OPENFLIP_HANDSET_UI_OK "$log"
     grep -F OPENFLIP_LVGL_OK "$log"
+    # The phone's own program has no simulated calls and texts. Its screens are
+    # checked in the test program, from the same sources.
+    screens="$work/screens.log"
+    qemu-arm -cpu cortex-a7 -L "$work/rootfs/staging" "$work/openflip-shell-test" --self-test > "$screens" 2>&1 || { tail -30 "$screens"; exit 1; }
+    for marker in OPENFLIP_HANDSET_UI_OK OPENFLIP_WHATSAPP_ROUTE_OK OPENFLIP_WEB_TOOLS_OK; do
+        grep -F "$marker" "$screens" || { tail -30 "$screens"; exit 1; }
+    done
 fi
 phone2="$stage/phone-2core"
 mkdir "$phone2"

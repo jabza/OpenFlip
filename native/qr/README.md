@@ -19,9 +19,11 @@ It checks the platform parent, video name, index, device numbers and V4L2
 identity. The module reports ready even while capture can block, so a worker
 handles sensor startup, capture and QR decoding on demand. Closing waits for
 any in-flight capture. A single mapped RGB24 buffer feeds a clockwise rotation
-from 800 × 600 to 600 × 800 grayscale for QR. Passing NULL to
-`qr_camera_step` skips decoding and retains the 240 × 320 RGB565 view for
-`qr_camera_color`. Missing hardware returns unavailable. Hardware operation
+from 800 × 600 to 600 × 800 grayscale for QR, plus a 240 × 320 RGB565 view.
+The scanner shows that view in colour, brightened towards a mid-grey average.
+Decoding uses the sensor's own levels. Passing NULL to `qr_camera_step` skips
+decoding and leaves the view as captured for `qr_camera_color`. Missing
+hardware returns unavailable. Hardware operation
 still needs verification.
 
 The decoder does no network or file I/O. The camera keeps its preview in RAM.
@@ -29,7 +31,10 @@ Never log or save frames or payloads. Clear the result and any derived secrets
 after use. A Wi-Fi result requires confirmation before joining. The parser in
 `wifi.h` handles the [ZXing Wi-Fi format](https://github.com/zxing/zxing/wiki/Barcode-Contents#wi-fi-network-config-android-ios-11)
 for broadcast networks with a printable ASCII SSID of 1–32 bytes and a
-passphrase of 8–63 bytes. It accepts WPA, WPA2, WPA-PSK and WPA2-PSK labels.
+passphrase of 8–63 bytes. Fields may come in any order. Unknown fields and text
+without a key, such as the admin password on some router labels, are skipped
+and never stored. A missing or unfamiliar security label is treated as WPA2.
+A refused code shows its reason, never its contents.
 The RAM client still requires RSN with PSK and CCMP. Hidden, open, enterprise
 and WPA3-only networks are unsupported.
 

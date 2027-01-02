@@ -2,26 +2,40 @@
 
 The [shared ARM32 WebKit build](../webkit/README.md) targets the Snapdragon 205. The [earlier stock TA-1168 measurements](handset-tests.md) cover standalone JavaScriptCore only. The shared profile's 8 MiB collection threshold allows the heap to grow. Total WPE memory remains unmeasured.
 
-The [trial host](../native/web/tool-host.c) handles **one active view** per connection. WhatsApp, Wikipedia and Uber have distinct identities and allowed origins. Browser is a separate Tool for general navigation. Keep the LVGL shell, input handling, telephony and audio outside the browser service. These are the intended behaviours to verify in the full runtime.
+The [host](../native/web/tool-host.c) handles **one active view** per connection. Each [web tool](web-tool-host.md) has its own sites and storage. Keep the LVGL shell, input handling, telephony and audio outside the browser service. These are the intended behaviours to verify in the full runtime.
 
 ## What happens when you switch
 
 | Action | Web trial behaviour |
 | --- | --- |
 | Boot or use native phone functions | WPE starts only on demand. |
-| Open a web tool | The shell sends its ID to a socket-activated host. |
-| Press the left softkey on a loaded page | Return to Tools immediately. Hide that view for up to 15 seconds if memory allows. |
-| Reopen the same tool in time | Show the existing view if it survived. Its last frame belongs only to that view. |
-| Select another web tool | Drop the first connection and open the new profile. No hidden second view is retained. |
-| Close the lid, press End, start dialling or receive a call | Release the web host and keep input and the display under native control. |
-| Close a heavy view or exceed the grace period | The next launch starts a new process with that tool's stored data. Unsaved edits may be lost. |
+| Open a web tool | Its front screen shows at once. A socket-activated host starts behind it. |
+| Go back to the front screen | The page waits, hidden, for as long as the tool is open and memory allows. |
+| Leave the tool, or press End | Hide the page for up to 15 seconds if memory allows. NatWest ends at once. |
+| Reopen the same tool in time | Show the page if it survived. Its last frame belongs only to that page. |
+| Select another web tool | Drop the first connection and open the new profile. No second page is kept. |
+| A call, the lock or the closed lid | Hide the page for up to two minutes if memory allows, NatWest for 30 seconds. Keys and both displays stay native. |
+| The page is gone when you return | The tool opens its last address again with its stored data. Unsaved text may be lost. |
 
-The host checks available RAM and its own cgroup charge when hiding and
-every second while hidden. The initial thresholds are at least 128 MiB
-available on the system and below 160 MiB charged to the service. A missing
-reading releases the view. These are provisional limits for the 512 MiB
-target. The shell has an independent deadline. There is no idle web host at
-startup and no promise of background WhatsApp notifications.
+The host checks available RAM and its own cgroup charge every three seconds
+while hidden. The initial thresholds are at least 128 MiB available on the
+system and below 160 MiB charged to the service. A missing reading releases
+the page. These are provisional limits for the 512 MiB target. The shell has
+deadlines of its own. There is no idle web host at startup and no promise of
+background WhatsApp notifications.
+
+WebKit itself tidies up when a page reaches 140 MiB, and harder at 210 MiB. It
+doesn't end a page for its size. The limits of the service do.
+
+Two features of WebKit are off, because each starts one more web process beside
+the page's: service workers and the opener policy (`stay_small` in the host).
+A tool has one page, no windows, no offline use and no web notifications. On a PC
+WhatsApp's linking page went from 391 to 315 MiB with them off, all processes
+together. What then remains is the page's own script and data.
+
+The RAM test image has its whole system in memory and may have no compressed
+memory. There a page gets 256 MiB and nothing more, so that it ends before the
+phone stops.
 
 Hiding uses `wpe_view_set_visible`. This keeps JavaScript and site state in
 the same process, and the site may continue doing background work. The
@@ -40,9 +54,13 @@ Data survives a reboot only if the underlying storage persists. Respect session-
 [WebKit can change processes during navigation](https://github.com/WebKit/WebKit/blob/wpewebkit-2.54.6/Source/WebKit/UIProcess/API/glib/WebKitWebContext.cpp#L439-L450). Even a single view can involve a host, networking and multiple web processes. Verify that all browser helpers belong to the same systemd service cgroup. Measure their total charge with [memory.current and memory.peak](https://docs.kernel.org/admin-guide/cgroup-v2.html), alongside system-wide available memory, swap and pressure.
 
 The [web service](../board/nokia-beatles/units/openflip-web@.service) sets
-[MemoryHigh and MemoryMax](https://www.freedesktop.org/software/systemd/man/latest/systemd.resource-control.html)
-to 192 and 256 MiB across the entire process group. Swap is disabled for this
-group. A group OOM ends the session. A 15-second watchdog checks that the
+[MemoryMax](https://www.freedesktop.org/software/systemd/man/latest/systemd.resource-control.html)
+to 320 MiB across the entire process group, and lets it put 256 MiB more into
+compressed memory (zram). The shell and the phone service have `MemorySwapMax=0`,
+so they never wait for that. There is no `MemoryHigh`. In a run on the phone with
+192 MiB and no swap the kernel passed that line 450 times and the page stood
+still, because all it could take away was the browser's own program code.
+A group OOM ends the session. A 15-second watchdog checks that the
 host's main loop still runs, even if a page is idle. The shell and Phone1
 have CPU weight 200 each and the web group 75. Weights divide CPU during
 contention and leave idle cores available to WPE.

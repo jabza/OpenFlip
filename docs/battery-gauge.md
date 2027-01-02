@@ -432,6 +432,30 @@ Later in that run the fifth capture took 64.785 ms. Both channels reported
 unavailable and ended the trial with status 5. The current one-second
 acquisition limit leaves the voltage ceiling and agreement checks unchanged.
 
+The boot OCV used the original multiplier at first, so a charged battery could
+stop a run before the first calibrated reading. One boot stopped at 4.402800 V
+(count 14676). The driver now reads the references at probe and converts the
+boot OCV too. On the next boot count 14687 read 4.268646 V, with VADC at
+4.288605 V. The original multiplier gives 4.406100 V. If the references can't
+be read, the boot OCV keeps that higher scale.
+
+Every OpenFlip build accepts up to 4.405 V on both channels, the owner's choice
+so that the phone works while plugged in. The limit is in `native/power.h` and
+`openflip-bms.h`. The charger setting stays at 4.375 V.
+
+### When the gauge goes quiet
+
+Two runs ended with status 5 because no FIFO update came for 90 s, both near
+4.34 V while charging (counts 14925 and 14913). The cause isn't known. Once a
+sample is 60 s old, the driver measures VBAT_SNS through the ADC instead, with
+the same references, limits and freshness bound, until the gauge returns. Those
+samples have source 4 in `openflip_sample`. They have no second channel to be
+compared with.
+
+Two ten-minute runs on the phone ended normally with this. The gauge went quiet
+in both, 12 and 9 samples came from the ADC at 4.336 to 4.363 V, and no sample
+was older than 65 s.
+
 ## What OpenFlip can read
 
 The [base config](../board/armv7/linux.config) and resolved handset config have `CONFIG_POWER_SUPPLY=y`, `CONFIG_BATTERY_PM8916_BMS_VM=y` and `CONFIG_CHARGER_PM8916_LBC=y`. The previous config loaded the latter two as modules. Changing driver linkage does not change the properties they implement. The [Kconfig entry](https://github.com/gregkh/linux/blob/v6.18.71/drivers/power/supply/Kconfig#L715-L725) enables voltage monitoring. The build verifies the original [Linux v6.18.71](https://github.com/gregkh/linux/blob/v6.18.71/drivers/power/supply/pm8916_bms_vm.c) source before applying the OpenFlip overlay.
