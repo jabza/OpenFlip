@@ -151,8 +151,10 @@ REAL = [
 ]
 
 # What the lists would hide in a web tool, and must not.
-KEPT = {("m.uber.com", 4): '[data-baseweb="toaster"]', ("auth.uber.com", 4): ".banner--bottom", ("claude.ai", 3): ".bottom-2"}
-
+KEPT = {("m.uber.com", 4): '[data-baseweb="toaster"]', ("auth.uber.com", 4): ".banner--bottom", ("claude.ai", 3): ".bottom-2",
+        ("m.youtube.com", 5): ".mobile-topbar-header-sign-in-button"}
+# "Open in app" on a phone that has no such app
+GONE = {("www.reddit.com", 3): 'span[data-part="get-app-btn"]', ("m.imdb.com", 3): ".imdb-header__app-button"}
 
 def owner(host):
     parts = host.split(".")
@@ -192,4 +194,7 @@ with tempfile.TemporaryDirectory(prefix="openflip-blocklist-") as tmp:
             table.write_bytes(compile_lists(["".join(f"{site}##{kept}\n" for (site, _), kept in KEPT.items()), OWN])[0])
         for site, kept, answer in zip(KEPT, KEPT.values(), styles(program, real, KEPT), strict=True):
             assert "-" + kept in answer, (site, answer)
+    for real in sys.argv[1:]:
+        for site, gone, answer in zip(GONE, GONE.values(), styles(program, real, GONE), strict=True):
+            assert gone in answer, (site, answer)
 print("OPENFLIP_BLOCKLIST_OK")

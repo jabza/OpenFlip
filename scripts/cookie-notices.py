@@ -1,14 +1,16 @@
 #!/usr/bin/env python3
-"""Shorten the public lists against cookie notices to what the phone's browser can use.
+"""Shorten the public lists against cookie notices and against "Open in app" to what the phone's browser can use.
 
     python3 scripts/cookie-notices.py OUTPUT LIST.txt...
 
-Debian's package of uBlock Origin lacks these two, and their addresses always give the newest version.
-So native/web/cookie-notices.txt is kept in the repository, and scripts/web-blocklist.py puts it into
-the browser's table with the others. To renew it, download both and run this:
+Debian's package of uBlock Origin lacks these three, and their addresses always give the newest version.
+So native/web/cookie-notices.txt and native/web/app-banners.txt are kept in the repository, and
+scripts/web-blocklist.py puts them into the browser's table with the others. To renew them, download the
+lists and run this, for the first file with the first two:
 
     https://ublockorigin.github.io/uAssets/thirdparties/easylist-cookies.txt    (EasyList Cookie List)
     https://ublockorigin.github.io/uAssets/filters/annoyances-cookies.txt       (uBlock filters, Cookie Notices)
+    https://filters.adtidy.org/extension/ublock/filters/20.txt                  (AdGuard Mobile App Banners)
 
 Every line stays as it is there. What web-blocklist.py would leave out is gone already."""
 from pathlib import Path
@@ -26,7 +28,7 @@ def useful(line):
 
 
 def shorten(texts):
-    dates = [re.search(r"^! Last modified: (.+)$", text, re.M) for text in texts]
+    dates = [re.search(r"^! (?:Last modified|TimeUpdated): (.+)$", text, re.M) for text in texts]
     rows = dict.fromkeys(line for text in texts for line in LISTS["lines"](text) if line.isascii() and useful(line))
     return ["! Made by scripts/cookie-notices.py. THIRD-PARTY.md says whose lists these are.",
             *(f"! Last modified: {date[1]}" for date in dates if date), *sorted(rows)]
