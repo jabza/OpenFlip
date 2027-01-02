@@ -114,7 +114,7 @@ input, never as an argument, and no message repeats them.
     python3.12 -B tests/device-radio.py
     python3.12 -B tests/device-vpn.py
     python3.12 -B tests/device-location.py
-    python3 -B tests/device-sleep.py --kernel zImage --root DIR
+    python3 -B tests/device-sleep.py --kernel zImage --root DIR --cc DIR/../host/bin/arm-linux-gcc
 
 The first builds the service with the address and undefined behaviour checks of
 gcc and runs it on a private bus with a made-up `/sys`. It needs
