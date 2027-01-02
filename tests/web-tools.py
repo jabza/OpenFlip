@@ -93,7 +93,8 @@ fits = generator["fits"]
 assert list(fits(["https://www.wikipedia.org", "https://en.wikipedia.org"])) == ["wikipedia.org"] and not fits(["https://notwikipedia.org"])
 style, script = fits(uber["origins"])["m.uber.com"][1:]
 assert "{ display: none !important; }" in style and "/*" not in style and "HTMLScriptElement" in script and "//" not in script
-assert {path.stem for path in generator["SITES"].iterdir()} == {site for tool in tools for site in fits(tool["origins"])}
+assert {path.stem for path in generator["SITES"].iterdir()} == {site for tool in tools for site in fits(tool["origins"])} | set(generator["BROWSER"])
+assert "display: none" in generator["browser_sites"]() and ".script" not in generator["browser_sites"]()
 # One list names the cookie boxes, in the script. The style that hides them comes from it.
 assert re.fullmatch(r"html:not\(\[data-[a-z-]+\]\) :is\(#onetrust-consent-sdk,.+,consent-banner\)\{opacity:0!important;pointer-events:none!important\}", generator["consent_style"]())
 print("OPENFLIP_WEB_REGISTRY_OK")
