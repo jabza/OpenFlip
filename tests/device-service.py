@@ -474,6 +474,23 @@ class Sleep(DeviceTest):
         self.put("class/udc/ci_hdrc.0/state", "not attached")
         self.logged(phone, "kernel: sleep", count + 1)
 
+    def test_lid_keeps_keypad_from_waking(self):
+        """Closed, by either of its two switches, the keypad is left out. Open
+        again, or with a switch nobody can read, it wakes the phone."""
+        wakeup = "bus/platform/drivers/matrix-keypad/keypad/power/wakeup"
+        self.put(wakeup, "enabled")
+        self.put("bus/platform/drivers/matrix-keypad/uevent", "")
+        self.put("class/input/event1/device/capabilities/sw", "401")
+        lid = self.root / "dev/input/event1"
+        lid.write_text("400")
+        self.dark()
+        phone = self.start()
+        for switches, expected in ("400", "disabled"), ("0", "enabled"), ("1", "disabled"), (None, "enabled"):
+            lid.write_text(switches) if switches else lid.unlink()
+            sleeps = self.log().count("kernel: sleep") + 2
+            self.logged(phone, "kernel: sleep", sleeps)
+            self.assertEqual(self.get(wakeup), expected, switches)
+
     def test_owner_crash_releases(self):
         phone = self.start()
         holder = subprocess.Popen([EXE, "inhibit", "crash"], stdout=subprocess.PIPE)

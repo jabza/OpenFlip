@@ -1,6 +1,6 @@
 /* The rest of the phone for tests/device-service.py: the audio, radio,
  * Wi-Fi and Bluetooth modules, a systemd that only writes down what it was
- * asked, and the two kernel answers a plain file cannot give. Link with
+ * asked, and the kernel answers a plain file cannot give. Link with
  * -Wl,--wrap=attr_write,--wrap=ioctl. */
 #define _GNU_SOURCE
 #include "internal.h"
@@ -13,6 +13,7 @@
 #include <stdlib.h>
 #include <string.h>
 #include <sys/ioctl.h>
+#include <unistd.h>
 
 int __real_attr_write(struct device *, const char *path, const char *value);
 int __wrap_attr_write(struct device *d, const char *path, const char *value)
@@ -43,6 +44,13 @@ int __wrap_ioctl(int fd, unsigned long request, ...)
     va_start(args, request);
     void *argument = va_arg(args, void *);
     va_end(args);
+    if (request == EVIOCGSW(sizeof(unsigned long))) {
+        /* The switches of the lid, as a number in the device's file. */
+        char text[16] = "";
+        if (pread(fd, text, sizeof text - 1, 0) < 0) return -1;
+        *(unsigned long *)argument = strtoul(text, NULL, 16);
+        return 0;
+    }
     if (request != EVIOCSFF) return __real_ioctl(fd, request, argument);
     struct ff_effect *effect = argument;
     note("kernel: rumble %u ms, strength %u", effect->replay.length, effect->u.rumble.strong_magnitude);

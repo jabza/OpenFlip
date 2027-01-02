@@ -13,7 +13,7 @@ tried it on the phone. Change a row only with the date and commit of the test.
 | Cover screen | Phone | Phone ². Its light flashed before the picture ⁴. Mended since, not tried yet | [Cover driver](cover-driver.md) |
 | USB cable, serial port | Phone | Phone ¹ ². It stopped after some minutes in ¹ | [RAM boot](ram-boot.md) |
 | eMMC, partitions | Phone, read-only | Phone ¹, read-only | [Start](boot.md) |
-| Battery temperature, and charging by it | | Computer | [Heat](power.md#heat) |
+| Battery temperature, and charging by it | | Phone ⁵ ⁶, the temperature: 26 to 29 °C in use. Charging by it: computer | [Heat](power.md#heat) |
 | Battery voltage and percent | Phone, voltage | Phone ¹: 98 percent at 4.35 V. Nobody has compared the percentage yet | [Gauge](battery-gauge.md) |
 | Charging | Phone | Computer | [Gauge](battery-gauge.md) |
 | Wi-Fi | Phone, WPA2 | Phone ¹ ², WPA2. Finds networks at the first start ² ³, online again 5 seconds after off and on ². WPA3 and hotspot: computer | [Connections](connectivity.md) |
@@ -21,10 +21,10 @@ tried it on the phone. Change a row only with the date and commit of the test.
 | QR codes | Phone | Computer | [QR reader](../native/qr/README.md) |
 | Key lights, brightness | | Phone ¹. Off together with the screen ² | [Device service](device-service.md) |
 | Torch, vibrator | | Phone: torch ³ by the side button, also with the phone closed ⁴. Vibrator ⁴ | [Device service](device-service.md) |
-| Sleep, wake by lid, key, alarm, call | | Phone ⁴: slept for three minutes and woke by the lid, and by the side button for cover and torch. Alarm and call: computer | [Battery life](power.md) |
+| Sleep, wake by lid, key, alarm, call | | Phone ⁴: slept for three minutes and woke by the lid, and by the side button for cover and torch. ⁵ It slept until the clock's alarm, two minutes later. Call: computer | [Battery life](power.md) |
 | Loudspeaker, earpiece, headphones, microphone | | Computer | [Sound](handset-audio.md) |
 | Modem, calls, texts, mobile data | | Computer | [Radio](radio-bringup.md) |
-| Bluetooth headphones, Hue lights | | Computer | [Connections](connectivity.md), [Lights](hue.md) |
+| Bluetooth headphones, Hue lights | | Phone ⁶: on within 5 seconds, and finds devices. Pairing, sound and lights: computer | [Connections](connectivity.md), [Lights](hue.md) |
 | Location by satellites | | Computer | [Connections](connectivity.md) |
 | VPN | | Computer | [Connections](connectivity.md) |
 | Memory card | | Computer | [Device service](device-service.md) |
@@ -44,6 +44,12 @@ modem off.
 
 ⁴ A RAM test on 2 January 2027 with commit `1e471e6`, with the browser `d0980cc` and the
 modem off. The camera's driver loaded by itself.
+
+⁵ A RAM test on 2 January 2027 with commit `455a783`, with the same browser and the modem
+off.
+
+⁶ A RAM test on 2 January 2027 with commit `9bfef0f`, with the same browser and the modem
+off. Memory was compressed with zstd, up to 512 MB.
 
 ## The first tests of the image
 

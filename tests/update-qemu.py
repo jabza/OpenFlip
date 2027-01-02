@@ -589,7 +589,7 @@ def cuts(build):
     phone.provision('1.0.0')
     phone.publish('1.0.1', build.signed('1.0.1'))
     phone.start()
-    for delay in (0.5, 2, 4, 6, 8, 11, 15, 20):
+    for delay in (0.5, 2, 4, 6, 8, 11, 15, 20, 30, 45, 70):    # until one comes after the end
         phone.ready()
         if phone.update('GetStatus')[0] != 'available':
             phone.update('Check')
