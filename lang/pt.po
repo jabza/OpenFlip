@@ -1342,10 +1342,6 @@ msgid "Hobart"
 msgstr ""
 
 #: web/app.c
-msgid "Hold"
-msgstr "Segurar"
-
-#: web/app.c
 msgid "Hold 2  8"
 msgstr "2 8 longo"
 
@@ -1593,10 +1589,6 @@ msgstr "A desligar"
 #: settings-ui.c
 msgid "Left"
 msgstr "Esquerda"
-
-#: web/app.c
-msgid "Let go"
-msgstr "Largar"
 
 #: tools/hue.c
 msgid "Lights"
@@ -2467,10 +2459,6 @@ msgstr "Locais"
 msgid "point"
 msgstr "vírgula"
 
-#: web/app.c
-msgid "Pointer"
-msgstr "Ponteiro"
-
 #: tools/lookup.c
 msgid "Post office"
 msgstr "Correios"
@@ -2494,10 +2482,6 @@ msgstr "Desliga-se após 2 minutos"
 #: zones.h
 msgid "Prague"
 msgstr "Praga"
-
-#: web/app.c
-msgid "Press"
-msgstr "Clicar"
 
 #: os.c
 msgid "Press a key, then close and reopen the lid. Watch the bar above."
@@ -3507,11 +3491,7 @@ msgctxt "station"
 msgid "To"
 msgstr "Para"
 
-#: web/tools.json, a name
-msgid "Trainline"
-msgstr ""
-
-#: tools/trains.c
+#: tools/trains.c web/tools.json, a name
 msgid "Trains"
 msgstr "Comboios"
 
@@ -3862,8 +3842,8 @@ msgid "You: "
 msgstr "Você: "
 
 #: web/tools.json
-msgid "Your bookings"
-msgstr "As suas reservas"
+msgid "Your account"
+msgstr "A sua conta"
 
 #: tools/mail-accounts.c
 msgid "Your name"

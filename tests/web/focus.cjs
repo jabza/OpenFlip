@@ -162,12 +162,6 @@ const filler = '<p style="height:900px">Text</p>';
   await load('<button id=a></button><iframe id=frame srcdoc="<button>x</button>" style="height:100px"></iframe><button id=b></button>');
   assert.equal(await go('ddd'), 'a frame tab');
   assert.equal(await tap(), '');
-  // A check for robots has a slider in there, which only the owner's pointer moves.
-  await page.route('https://geo.captcha-delivery.com/**', route => route.fulfill({ contentType: 'text/html', body: '<button>x</button>' }));
-  for (const [site, answer] of [['geo.captcha-delivery.com/captcha/', 'pointer 120 50'], ['geo.captcha-delivery.com.example.org/', 'frame']]) {
-    await load(`<iframe id=frame src="https://${site}" style="display:block;width:240px;height:100px;border:0"></iframe>`);
-    assert.equal(await go('dd'), answer + ' tab', site);
-  }
 
   // The left softkey goes to the button at the foot and back, or to the top where there is none.
   const foot = () => page.evaluate(() => openflip.foot() && (document.querySelector('[data-keypad]')?.id || scrollY));

@@ -960,12 +960,6 @@ static bool command(const char *text)
         webkit_web_view_set_zoom_level(web, number / 100.0);
         return true;
     case 't': type(value); return true;
-    case 'i': {
-        int x, y;
-        if (!*value || !strchr("mprl", *value) || sscanf(value + 1, "%d %d", &x, &y) != 2 || x < 0 || y < 0 || x >= WEB_WIDTH || y >= height) return false;
-        web_keypad_point(surface(), *value, x, y, milliseconds());
-        return true;
-    }
     case 'a':
         if (*end || number < -1) return false;
         answer((int)number);
@@ -1108,7 +1102,6 @@ static void stepped(GObject *view, GAsyncResult *result, gpointer data)
                                                        NULL, WORLD, NULL, NULL, landed, NULL);
         return;
     }
-    else if (answer && sscanf(answer, "pointer %lf %lf", &x, &y) == 2) tell(g_strdup_printf("s%.0f %.0f", x * zoom, y * zoom));
     else if (answer && !strcmp(answer, "tab")) {
         web_keypad_tab(surface(), key == HS_UP || key == HS_LEFT, milliseconds());
         stroked(1);

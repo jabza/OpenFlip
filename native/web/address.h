@@ -79,24 +79,21 @@ static inline void address_place(char *out, size_t size, const struct spot *s)
     snprintf(out, size, "%s%s%s", s->name, *s->name && *s->address ? ", " : "", s->address);
 }
 
-// 2027-01-31T17:05:00, in the time of the place as timetables are
+// 2027-01-31T17:05, in the time of the place as timetables are
 static inline void address_time(char *out, size_t size, int day, int minute)
 {
     struct tm t = when_date(day);
-    snprintf(out, size, "%04d-%02d-%02dT%02d:%02d:00", t.tm_year + 1900, t.tm_mon + 1, t.tm_mday, minute / 60 % 24, minute % 60);
+    snprintf(out, size, "%04d-%02d-%02dT%02d:%02d", t.tm_year + 1900, t.tm_mon + 1, t.tm_mday, minute / 60 % 24, minute % 60);
 }
 
-// Who travels, in Trainline's words: a day of birth for each, and the railcards. The day only says who pays as a child.
-static inline void address_who(char *out, size_t size, size_t *n, const struct journey *j)
+// Who travels, as parts of a path on Southern's ticket site: adults, children if there are any, railcards if there are any
+static inline void address_who(char *out, size_t size, size_t *n, const struct travellers *who)
 {
-    int people = j->who.adults + j->who.children;
-    for (int i = 0; i < people + (*j->who.card ? j->who.cards : 0) && *n < size; ++i) {
-        int room = (int)(size - *n), child_born = when_date(j->day).tm_year + 1900 - 10;
-        int used = i < people ? snprintf(out + *n, (size_t)room, "%spassengers%%5B%%5D=%d-01-01", i ? "&" : "", i < j->who.adults ? 1990 : child_born)
-                              : snprintf(out + *n, (size_t)room, "&passengerDiscountCards%%5B%%5D=urn%%3Atrainline%%3Aatoc%%3Acard%%3A%s", j->who.card);
-        *n += (size_t)used;
-    }
-    if (*n > size) *n = size;
+    char children[4] = "", cards[8] = "";
+    if (who->children) snprintf(children, sizeof children, "%d", who->children);
+    if (*who->card) snprintf(cards, sizeof cards, "%sx%d", who->card, who->cards);
+    size_t room = size - *n, used = (size_t)snprintf(out + *n, room, "%d/%s/%s", who->adults, children, cards);
+    *n = used < room ? *n + used : size;
 }
 
 // Fills in an address from tools.json. False if it gets too long.
@@ -126,7 +123,7 @@ static inline bool address_fill(char *out, size_t size, const char *pattern, con
         address_plain(line);
         if (MARK("{lang}")) address_add(out, size, &n, with->language);
         else if (MARK("{text}")) address_add(out, size, &n, with->text ? with->text : "");
-        else if (MARK("{who}")) address_who(out, size, &n, journey);
+        else if (MARK("{who}")) address_who(out, size, &n, &journey->who);
         else address_add(out, size, &n, line);
         #undef MARK
         pattern += mark;

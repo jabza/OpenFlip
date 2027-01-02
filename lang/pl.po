@@ -1342,10 +1342,6 @@ msgid "Hobart"
 msgstr ""
 
 #: web/app.c
-msgid "Hold"
-msgstr "Trzymaj"
-
-#: web/app.c
 msgid "Hold 2  8"
 msgstr "2 8 długo"
 
@@ -1593,10 +1589,6 @@ msgstr "Rozłączanie"
 #: settings-ui.c
 msgid "Left"
 msgstr "Lewo"
-
-#: web/app.c
-msgid "Let go"
-msgstr "Puść"
 
 #: tools/hue.c
 msgid "Lights"
@@ -2467,10 +2459,6 @@ msgstr "Miejsca"
 msgid "point"
 msgstr "przecinek"
 
-#: web/app.c
-msgid "Pointer"
-msgstr "Wskaźnik"
-
 #: tools/lookup.c
 msgid "Post office"
 msgstr "Poczta"
@@ -2494,10 +2482,6 @@ msgstr "Wyłączy się po 2 minutach"
 #: zones.h
 msgid "Prague"
 msgstr "Praga"
-
-#: web/app.c
-msgid "Press"
-msgstr "Kliknij"
 
 #: os.c
 msgid "Press a key, then close and reopen the lid. Watch the bar above."
@@ -3507,11 +3491,7 @@ msgctxt "station"
 msgid "To"
 msgstr "Do"
 
-#: web/tools.json, a name
-msgid "Trainline"
-msgstr ""
-
-#: tools/trains.c
+#: tools/trains.c web/tools.json, a name
 msgid "Trains"
 msgstr "Pociągi"
 
@@ -3862,8 +3842,8 @@ msgid "You: "
 msgstr "Ty: "
 
 #: web/tools.json
-msgid "Your bookings"
-msgstr "Twoje rezerwacje"
+msgid "Your account"
+msgstr "Twoje konto"
 
 #: tools/mail-accounts.c
 msgid "Your name"

@@ -9,7 +9,7 @@
 //   {tolat} {tolon} {to}      the place that was chosen, and its name and address
 //   {lat} {lon} {from}        where the phone is, and the address there, or another place where a way starts
 //   {origin} {destination} {when} {back}      a journey by train, in the codes of stations-gb.h
-//   {who}             its travellers and their railcards, as whole parts of Trainline's address
+//   {who}             its travellers and their railcards, as Southern's ticket site has them: 2/1/YNGx1
 struct web_action {
     enum { WEB_ROW, WEB_FIELD, WEB_WAY } shape; // the field is the first row. A way is on the page of a place
     enum { WEB_OPEN, WEB_WORDS, WEB_ARTICLE, WEB_PLACE, WEB_NEAR, WEB_TRAIN, WEB_TICKETS } ask; // what it needs first

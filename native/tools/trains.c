@@ -49,7 +49,7 @@ static const char *station(const char *wanted)
 
 // --- who travels ---
 
-// The railcards that go for the whole country, as Trainline's addresses have them. These are names.
+// The railcards that go for the whole country, as the ticket site's addresses have them. These are names.
 static const struct { char code[4]; const char *name; } cards[] = {
     { "", N_("None|railcard") }, { "TSU", "16-17 Saver" }, { "YNG", "16-25" }, { "TST", "26-30" }, { "DIC", "Disabled Child" },
     { "DIS", "Disabled" }, { "FAM", "Family" }, { "HMF", "HM Forces" }, { "NEW", "Network" }, { "SRN", "Senior" },

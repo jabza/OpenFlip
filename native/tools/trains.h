@@ -4,7 +4,7 @@
 #include "../keys.h"
 #include <stdint.h>
 
-enum { STATION_CODE = 8, JOURNEYS = 3, PEOPLE = 9 };
+enum { STATION_CODE = 5, JOURNEYS = 3, PEOPLE = 9 };
 struct travellers { uint8_t adults, children, cards; char card[4]; };   // card is "" or as cards[] in trains.c has it
 struct journey {
     char from[STATION_CODE], to[STATION_CODE];   // as stations-gb.h has them, without spaces

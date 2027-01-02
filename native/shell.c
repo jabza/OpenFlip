@@ -1188,28 +1188,17 @@ static void check_web(void)
         close(web_peer);
     }
 
-    // A journey from the phone's own form is an address for Trainline.
+    // A journey from the phone's own form is an address for the ticket site.
     trains_forget();
-    s = (struct phone){ .page = TOOLS, .selection = tool_find("trainline") };
+    s = (struct phone){ .page = TOOLS, .selection = tool_find("trains") };
     CHECK(KEY(HS_OK) && s.page == APP && KEY(HS_DIGIT_5) && KEY(HS_DIGIT_3) && KEY(HS_DIGIT_3) && KEY(HS_DIGIT_3) && KEY(HS_DIGIT_7) && KEY(HS_OK));
     CHECK(KEY(HS_DIGIT_9) && KEY(HS_DIGIT_7) && KEY(HS_DIGIT_5) && KEY(HS_OK) && KEY(HS_OK) && !TICK(1) && web.fd >= 0);
     ACCEPT();
-    CHECK(web_met("trainline") && web_say("r", now) == WEB_SAME && *web_got() == 'v' && *web_got() == 'z');
+    CHECK(web_met("trains") && web_say("r", now) == WEB_SAME && *web_got() == 'v' && *web_got() == 'z');
     const char *results = web_got();
-    CHECK(!strncmp(results, "ohttps://www.thetrainline.com/book/results?journeySearchType=single&", 67) && strstr(results, "loc%3AYRK8263gb&destination=") &&
-          strstr(results, "loc%3ALDS8487gb&outwardDate=2027-01-01T") && strstr(results, "&passengers%5B%5D=1990-01-01&lang=en"));
+    CHECK(!strncmp(results, "ohttps://ticket.southernrailway.com/journeys-list/YRK/LDS/2027-01-01T", 69) && !strcmp(results + 76, "//1//"));
     web_say("p100", now);
     CHECK(web_paint(1, WEB_PAGE_H, now) == WEB_SCREEN && !*web_got());
-    // Its slider asks for the pointer. That moves further the longer an arrow is held, holds on, and goes with the page.
-    CHECK(web_say("s300 20", now) == WEB_SAME && web_say("s30 120", now) == WEB_SCREEN && !strcmp(web_got(), "im 30 120") && !web_app_tall());
-    CHECK(KEY(HS_LEFT_SOFT) && !strcmp(web_got(), "ip 30 120"));
-    CHECK(KEY(HS_RIGHT) && !strcmp(web_got(), "im 32 120") && KEY(HS_RIGHT) && !strcmp(web_got(), "im 36 120"));
-    now += 1000;
-    CHECK(KEY(HS_RIGHT) && !strcmp(web_got(), "im 38 120") && KEY(HS_LEFT_SOFT) && !strcmp(web_got(), "ir 38 120"));
-    CHECK(KEY(HS_OK) && !strcmp(web_got(), "ip 38 120") && !strcmp(web_got(), "ir 38 120"));
-    CHECK(web_say("p10", now) == WEB_SCREEN && !strcmp(web_got(), "il 38 120") && web_app_tall());
-    web_say("p100", now);
-    CHECK(KEY(HS_RIGHT_SOFT) && KEY(HS_BACK) && !*web_got());
     // An empty field for an address by email starts with the last one. Writing there at once replaces it.
     store_save("email", "ann@example.org", 15);
     CHECK(web_say("em 40 60 0 0\n", now += 5000) == WEB_SCREEN && !*web_got() && KEY(HS_OK) && !strcmp(web_got(), "tann@example.org"));
@@ -1277,16 +1266,6 @@ static void check_web(void)
     CHECK(web_met("browser") && web_say("r", now) == WEB_SAME && web_say("j1", now) == WEB_SAME &&
           web_paint(1, WEB_PAGE_H, now) == WEB_SCREEN);
     while (*web_got()) {}
-    // The pointer makes way for a code or a film that fills the screen, and Back then gives the page back.
-    CHECK(web_say("s30 120", now) == WEB_SCREEN && !strcmp(web_got(), "im 30 120") && web_say("f1", now) == WEB_SCREEN && !strcmp(web_got(), "il 30 120"));
-    CHECK(!strcmp(web_got(), "v240x320") && KEY(HS_BACK) && !strcmp(web_got(), "dwindow") && !strcmp(web_got(), "v240x292") && web_say("f0", now) == WEB_SCREEN);
-    CHECK(!*web_got() && web_paint(1, WEB_PAGE_H, now) == WEB_PAGE);
-    // It stays behind with its page when another one opens.
-    CHECK(web_say("s30 120", now) == WEB_SCREEN && !strcmp(web_got(), "im 30 120") && KEY(HS_LEFT_SOFT) && !strcmp(web_got(), "ip 30 120"));
-    web_app_start("https://example.org/2");
-    CHECK(!strcmp(web_got(), "ir 30 120") && !strcmp(web_got(), "il 30 120") && !TICK(200));
-    while (*web_got()) {}
-    CHECK(web_paint(1, WEB_PAGE_H, now) == WEB_SCREEN && !KEY(HS_RIGHT) && *web_got() == HS_RIGHT && !*web_got());
     CHECK(KEY(HS_RIGHT_SOFT) && KEY(HS_UP) && KEY(HS_UP) && KEY(HS_UP) && KEY(HS_UP) && KEY(HS_OK) && !strcmp(web_got(), "j0"));
     // A film on the page adds its rows at the top. One that starts or ends while the
     // menu is open doesn't move what is chosen.

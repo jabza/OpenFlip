@@ -143,17 +143,6 @@ int main(void)
     }
     count = 0;
 
-    // The owner's pointer: the button stays down while it moves, and says so.
-    static const struct { char what; WPEEventType type; double x; WPEModifiers mods; } slide[] = {
-        { 'm', WPE_EVENT_POINTER_MOVE, 30, 0 }, { 'p', WPE_EVENT_POINTER_DOWN, 30, WPE_MODIFIER_POINTER_BUTTON1 },
-        { 'm', WPE_EVENT_POINTER_MOVE, 46, WPE_MODIFIER_POINTER_BUTTON1 }, { 'r', WPE_EVENT_POINTER_UP, 46, 0 },
-        { 'm', WPE_EVENT_POINTER_MOVE, 60, 0 }, { 'l', WPE_EVENT_POINTER_LEAVE, -1, 0 }
-    };
-    for (unsigned i = 0; i < G_N_ELEMENTS(slide); ++i) web_keypad_point(VIEW, slide[i].what, slide[i].x, 120, 111);
-    assert(made == released && count == G_N_ELEMENTS(slide));
-    for (unsigned i = 0; i < count; ++i) assert(sent[i].type == slide[i].type && sent[i].x == slide[i].x && sent[i].mods == slide[i].mods);
-    count = 0;
-
     // A finger pulls a map, rests so that it doesn't glide on, and is gone.
     drag_x = drag_y = 0;
     int step = 0;

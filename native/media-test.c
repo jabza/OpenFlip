@@ -213,10 +213,10 @@ static int64_t pdf(struct phone *s, int64_t now)
     return now;
 }
 
-// Trainline's list has the documents with a code for a gate, and opens one as its code alone, at full light.
+// The list in Trains has the documents with a code for a gate, and opens one as its code alone, at full light.
 static int64_t tickets(struct phone *s, int64_t now)
 {
-    CHECK(os_open(s, tool_find("trainline"), now));
+    CHECK(os_open(s, tool_find("trains"), now));
     press(s, "do", now);
     CHECK(s->app[0] == &tickets_app);
     frame(s, "tickets-searching", now += 1000);

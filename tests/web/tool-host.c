@@ -214,7 +214,7 @@ static void policies(void)
             const struct web_action *a = &profile->actions[j];
             char url[WEB_URL_MAX];
             static const struct spot from = { 51.5, -0.1, "", "2 \"High\" Street\\" }, to = { -33.9, 151.2, "Caf\u00e9 & #1", "?" };
-            static const struct journey there = { .from = "YRK8263", .to = "LDS8487", .who = { .adults = 4, .children = 5, .cards = 9, .card = "NEW" } };
+            static const struct journey there = { .from = "YRK", .to = "LDS", .who = { .adults = 4, .children = 5, .cards = 9, .card = "NEW" } };
             const struct address_fill with = { "de", "A/B?c=d&\"e\" f", &from, &to, &there };
             assert(!a->url == (a->ask == WEB_TICKETS) && !a->back == (a->ask != WEB_TRAIN));
             if (!a->url) continue;

@@ -15,8 +15,6 @@ struct web_keypad {
 // the key has a use here.
 bool web_keypad_press(struct web_keypad *state, WPEView *view, enum handset_key key, uint32_t now_ms);
 void web_keypad_tab(WPEView *view, bool back, uint32_t now_ms);
-// The owner's pointer: m moves it to a point in the view, p presses there, r lets go and l takes it away.
-void web_keypad_point(WPEView *view, char what, double x, double y, uint32_t now_ms);
 // One tap of a finger at a point in the view.
 void web_keypad_tap(WPEView *view, double x, double y, uint32_t now_ms);
 // One step of a finger that drags by dx, dy. Count up from 0. False after the last.
