@@ -12,11 +12,11 @@ msgstr " %d dag"
 msgid " %d days"
 msgstr " %d dagen"
 
-#: tools/alarms.c
+#: tools/alarms.c tools/clock.c
 msgid " %d h"
 msgstr " %d u"
 
-#: tools/alarms.c
+#: tools/alarms.c tools/clock.c
 msgid " %d min"
 msgstr " %d min"
 
@@ -99,9 +99,17 @@ msgctxt "Fri 01 Jan"
 msgid "%s %02d %s"
 msgstr "%s %02d %s"
 
+#: tools/clock.c
+msgid "%s ahead"
+msgstr "%s later"
+
 #: tools/calendar.c
 msgid "%s before"
 msgstr "%s ervoor"
+
+#: tools/clock.c
+msgid "%s behind"
+msgstr "%s vroeger"
 
 #: tools/tickets.c
 msgid "%s from %s"
@@ -253,6 +261,10 @@ msgstr "Lamp toevoegen"
 msgid "Add account"
 msgstr "Account toevoegen"
 
+#: tools/clock.c
+msgid "Add city"
+msgstr "Nieuwe stad"
+
 #: vpn.c
 msgid "Add from card"
 msgstr "Van de kaart"
@@ -332,6 +344,10 @@ msgstr "Wekkertoon"
 #: settings-ui.c
 msgid "Alarm volume"
 msgstr "Wekkervolume"
+
+#: tools/alarms.c
+msgid "Alarms"
+msgstr "Wekkers"
 
 #: tools/spotify.c
 msgid "Album"
@@ -477,7 +493,7 @@ msgstr "Automatisch"
 msgid "Azores"
 msgstr "Azoren"
 
-#: bluetooth.c guide.c networks.c notices.c os.c settings-ui.c tools/alarms.c tools/calculator.c tools/calendar.c tools/contacts.c tools/dialler.c tools/files-list.c tools/files-page.c tools/files-picture.c tools/files-play.c tools/files.c tools/hue.c tools/lookup.c tools/mail-accounts.c tools/mail-write.c tools/mail.c tools/messages.c tools/places.c tools/recents.c tools/spotify-setup.c tools/spotify.c tools/tickets.c tools/timer.c tools/trains.c vpn.c web/app.c
+#: bluetooth.c guide.c networks.c notices.c os.c settings-ui.c tools/alarms.c tools/calculator.c tools/calendar.c tools/clock.c tools/contacts.c tools/dialler.c tools/files-list.c tools/files-page.c tools/files-picture.c tools/files-play.c tools/files.c tools/hue.c tools/lookup.c tools/mail-accounts.c tools/mail-write.c tools/mail.c tools/messages.c tools/places.c tools/recents.c tools/spotify-setup.c tools/spotify.c tools/tickets.c tools/timer.c tools/trains.c vpn.c web/app.c
 msgid "Back"
 msgstr "Terug"
 
@@ -806,7 +822,7 @@ msgstr "Kinderen, 5-15"
 msgid "Chip"
 msgstr "Chip"
 
-#: guide.c os.c settings-ui.c tools/calendar.c tools/contacts.c tools/files-list.c tools/files.c tools/hue.c tools/lookup.c tools/mail-accounts.c tools/mail-write.c tools/mail.c tools/messages.c tools/places.c tools/recents.c tools/spotify-setup.c tools/spotify.c tools/trains.c web/app.c
+#: guide.c os.c settings-ui.c tools/calendar.c tools/clock.c tools/contacts.c tools/files-list.c tools/files.c tools/hue.c tools/lookup.c tools/mail-accounts.c tools/mail-write.c tools/mail.c tools/messages.c tools/places.c tools/recents.c tools/spotify-setup.c tools/spotify.c tools/trains.c web/app.c
 msgid "Choose"
 msgstr "Kiezen"
 
@@ -854,7 +870,7 @@ msgstr "Gegevens wissen?"
 msgid "Client ID"
 msgstr "Client ID"
 
-#: tools/alarms.c
+#: tools/clock.c
 msgid "Clock"
 msgstr "Klok"
 
@@ -865,6 +881,10 @@ msgstr "Klok niet ingesteld"
 #: settings-ui.c
 msgid "Clock set"
 msgstr "Klok ingesteld"
+
+#: settings-ui.c
+msgid "Clock set. Automatic is off now."
+msgstr "Klok ingesteld. Automatisch staat nu uit."
 
 #: web/app.c
 msgid "Close"
@@ -970,7 +990,7 @@ msgstr "Weigeren"
 msgid "Declined"
 msgstr "Geweigerd"
 
-#: lock.c networks.c settings-ui.c sim.c tools/alarms.c tools/calendar.c tools/contacts.c tools/dialler.c tools/files-page.c tools/files.c tools/hue.c tools/lookup.c tools/mail-accounts.c tools/mail-write.c tools/mail.c tools/messages.c tools/recents.c tools/spotify.c tools/tickets.c tools/timer.c tools/trains.c web/app.c
+#: lock.c networks.c settings-ui.c sim.c tools/alarms.c tools/calendar.c tools/clock.c tools/contacts.c tools/dialler.c tools/files-page.c tools/files.c tools/hue.c tools/lookup.c tools/mail-accounts.c tools/mail-write.c tools/mail.c tools/messages.c tools/recents.c tools/spotify.c tools/tickets.c tools/timer.c tools/trains.c web/app.c
 msgid "Delete"
 msgstr "Wissen"
 
@@ -998,7 +1018,7 @@ msgstr "Alle berichten wissen?"
 msgid "Delete message"
 msgstr "Bericht wissen"
 
-#: tools/alarms.c
+#: tools/alarms.c tools/clock.c
 msgid "Delete one first. There is room for 12."
 msgstr "Wis er eerst een. Er is plaats voor 12."
 
@@ -2409,7 +2429,7 @@ msgstr "okt"
 msgid "Ode"
 msgstr "Ode"
 
-#: bluetooth.c networks.c settings-ui.c vpn.c
+#: bluetooth.c networks.c settings-ui.c tools/alarms.c vpn.c
 msgid "Off"
 msgstr "Uit"
 
@@ -2477,7 +2497,7 @@ msgctxt "light"
 msgid "On"
 msgstr "Aan"
 
-#: notices.c os.c settings-ui.c tools/alarms.c tools/calendar.c tools/contacts.c tools/files-page.c tools/mail-accounts.c tools/mail.c tools/messages.c tools/recents.c tools/spotify.c tools/tickets.c web/app.c
+#: notices.c os.c settings-ui.c tools/calendar.c tools/clock.c tools/contacts.c tools/files-page.c tools/mail-accounts.c tools/mail.c tools/messages.c tools/recents.c tools/spotify.c tools/tickets.c web/app.c
 msgid "Open"
 msgstr "Openen"
 
@@ -3186,6 +3206,11 @@ msgstr "Instellen"
 msgid "Set time"
 msgstr "Tijd kiezen"
 
+#: tools/clock.c
+msgctxt "clock"
+msgid "Set time"
+msgstr "Instellen"
+
 #: tools/spotify-setup.c
 msgid "Set up"
 msgstr "Instellen"
@@ -3560,10 +3585,6 @@ msgstr "De klok kon niet worden ingesteld"
 msgid "The clock isn't set, so they can't ring yet."
 msgstr "De klok is niet ingesteld, dus ze kunnen nog niet afgaan."
 
-#: tools/alarms.c
-msgid "The clock isn't set. Do that first in Settings, Time."
-msgstr "De klok is niet ingesteld. Doe dat eerst in Instellingen, Tijd."
-
 #: tools/mail-accounts.c
 msgid "The code is too old"
 msgstr "De code is te oud"
@@ -3663,6 +3684,10 @@ msgstr "De speler is te oud"
 #: web/app.c
 msgid "The same sideways"
 msgstr "Opzij"
+
+#: tools/clock.c
+msgid "The same time as here"
+msgstr "Zelfde tijd als hier"
 
 #: tools/mail-accounts.c
 msgid "The sign-in was declined."
@@ -3951,10 +3976,6 @@ msgstr "Dinsdag"
 #: tools/files-picture.c
 msgid "Turn"
 msgstr "Draaien"
-
-#: settings-ui.c
-msgid "Turn automatic time off first"
-msgstr "Zet eerst de automatische tijd uit"
 
 #: hardware.c settings-ui.c
 msgid "Turn flight mode off first"

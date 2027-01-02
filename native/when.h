@@ -10,6 +10,7 @@ void when_short(char *out, int size, int64_t when, int64_t today);
 void when_day(char *out, int size, int64_t when, int64_t today);
 // Time of day in the owner's 12 or 24 hours.
 void when_time(char *out, int size, int64_t when);
+void when_clock(char *out, int size, int hour, int minute); // The same for 0 to 23 and 0 to 59
 // Whole days from one local date to another. Negative for the past.
 int when_days(int64_t from, int64_t to);
 // "0:07", "12:34" or "1:02:03".

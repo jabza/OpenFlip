@@ -86,6 +86,9 @@ bool device_volume(struct device_client *, enum device_stream, int percent); /* 
 bool device_call_audio(struct device_client *, int route);      /* enum device_route, or DEVICE_UNKNOWN to end */
 bool device_mic_mute(struct device_client *, bool mute);
 bool device_radio(struct device_client *, enum device_radio, bool on); /* kept */
+/* Who sets the clock, kept. 0: the networks. Else the owner just did, to this
+ * Unix time in seconds, and no network changes it. */
+bool device_time(struct device_client *, int64_t by_hand);
 bool device_wake_at(struct device_client *, int64_t unix_seconds);     /* 0 clears */
 bool device_power_off(struct device_client *);
 bool device_restart(struct device_client *);
