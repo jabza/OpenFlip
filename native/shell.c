@@ -999,8 +999,8 @@ static void check_web(void)
     CHECK(pixels[UI_TOP*UI_W] == 0x1234 && pixels[UI_W*(UI_TOP - 2)] == bar);
     CHECK(!KEY(HS_DOWN) && *web_got() == HS_DOWN);
     CHECK(!KEY(HS_SIDE) && KEY(HS_TORCH) && s.page == APP && !*web_got()); // the shell keeps this key
-    // The volume stays on top of a page that keeps drawing.
-    CHECK(KEY(HS_VOLUME_UP));
+    // The volume stays on top of a page that keeps drawing, which doesn't get these keys.
+    CHECK(KEY(HS_VOLUME_UP) && !*web_got());
     live_frame(&s, now);
     CHECK(pixels[UI_W*UI_H - 1] != 0x1234 && web_paint(0x1234, WEB_PAGE_H, now) == WEB_SCREEN);
     live_frame(&s, now += 10000);

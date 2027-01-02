@@ -2334,7 +2334,7 @@ msgstr "Pas de carte SIM"
 msgid "No SIM card. Only emergency calls work."
 msgstr "Pas de carte SIM. Seuls les appels d'urgence passent."
 
-#: tools/files-play.c
+#: os.c tools/files-play.c
 msgid "No sound right now"
 msgstr "Pas de son pour l'instant"
 

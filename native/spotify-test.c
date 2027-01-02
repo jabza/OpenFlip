@@ -220,7 +220,7 @@ static int64_t others(struct phone *s, int64_t now)
     // Its message goes, or the next tests find it.
     now = wait_ms(s, now, 6000);
 
-    // Outside, the volume keys are the music's, and so is a headset's button everywhere.
+    // Outside, the volume keys work too, and so does a headset's button everywhere.
     int was = setting(SET_media_volume), rings = setting(SET_ring_volume);
     setting_set(SET_media_volume, 50);
     os_key(s, HS_CLOSED, now);
@@ -229,7 +229,6 @@ static int64_t others(struct phone *s, int64_t now)
     CHECK(setting(SET_media_volume) == 60 && setting(SET_ring_volume) == rings);
     CHECK(os_key(s, HS_MEDIA, now) && spotify_now()->state == SPOTIFY_PAUSED);
     now = wait_ms(s, now, 300);
-    CHECK(!os_key(s, HS_VOLUME_UP, now));
     CHECK(os_key(s, HS_MEDIA, now) && spotify_now()->state == SPOTIFY_PLAYS);
 
     // A tap of the side button does the same, closed, open, locked and in another tool.

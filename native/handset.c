@@ -29,8 +29,9 @@ static uint32_t red[32], green[64], blue[32], opaque;
 static uint16_t previous[WIDTH * HEIGHT];
 static bool frame_valid, dark;
 
-/* These keys act at once. Held for some time, they also give another one. */
-enum { TORCH_MS = 700, POWER_MS = 3000 };
+/* These keys act at once. Held for some time, they also give another one. The kernel
+ * repeats only the keys of the matrix, so a held volume key gives itself again here. */
+enum { TORCH_MS = 700, POWER_MS = 3000, VOLUME_MS = 400, VOLUME_AGAIN_MS = 120 };
 static struct { int64_t at; unsigned source; enum handset_key key, gives; } hold;
 static bool digit_holds;
 static int64_t pressed;
@@ -60,11 +61,17 @@ static int key_wait(int wait, int64_t now)
     return wait < 0 || remaining < wait ? (int)remaining : wait;
 }
 
+static bool is_volume(enum handset_key k) { return k == HS_VOLUME_UP || k == HS_VOLUME_DOWN; }
+
 static enum handset_key take_hold(int64_t now)
 {
     if (!hold.at || now < hold.at) return HS_NONE;
     pressed = hold.at;
     hold.at = 0;
+    if (is_volume(hold.gives)) {
+        again = true;
+        hold.at = now + VOLUME_AGAIN_MS;
+    }
     return hold.gives;
 }
 
@@ -92,6 +99,9 @@ static enum handset_key key_event(unsigned source, enum handset_key k, int value
     } else if (k == HS_END) {
         hold.at = now + POWER_MS;
         hold.gives = HS_POWER;
+    } else if (is_volume(k)) {
+        hold.at = now + VOLUME_MS;
+        hold.gives = k;
     } else if (digit && digit_holds) {
         hold.at = now + KEY_HOLD_MS;
         hold.gives = HS_HOLD_0 + k - HS_DIGIT_0;
@@ -502,7 +512,13 @@ int handset_self_test(void)
         keycode(KEY_POWER, false) != HS_END || keycode(KEY_0, false) != HS_DIGIT_0 ||
         keycode(KEY_9, false) != HS_DIGIT_9 || keycode(KEY_VOLUMEUP, true) != HS_VOLUME_UP ||
         keycode(KEY_VOLUMEDOWN, false) != HS_VOLUME_DOWN || keycode(KEY_CAMERA, false) != HS_MESSAGES) return 1;
-    if (key_event(0, HS_VOLUME_UP, 1, 100) != HS_VOLUME_UP || take_hold(9000) || key_event(0, HS_VOLUME_UP, 0, 9001)) return 1;
+    /* A held volume key goes on until it's let go or another one goes down. */
+    if (key_event(0, HS_VOLUME_UP, 1, 100) != HS_VOLUME_UP || again || key_wait(5000, 100) != VOLUME_MS || take_hold(499) ||
+        take_hold(500) != HS_VOLUME_UP || !again || take_hold(619) || take_hold(625) != HS_VOLUME_UP ||
+        key_event(0, HS_VOLUME_UP, 2, 630) || key_event(0, HS_VOLUME_UP, 0, 700) || take_hold(9000)) return 1;
+    if (key_event(0, HS_VOLUME_DOWN, 1, 100) != HS_VOLUME_DOWN || key_event(0, HS_VOLUME_DOWN, 0, 300) || take_hold(9000) ||
+        key_event(0, HS_VOLUME_DOWN, 1, 9100) != HS_VOLUME_DOWN || key_event(0, HS_OK, 1, 9200) != HS_OK || again ||
+        take_hold(9999) || key_event(0, HS_OK, 0, 9999) || key_event(0, HS_VOLUME_DOWN, 0, 9999)) return 1;
     if (key_event(0, HS_DIGIT_2, 1, 100) != HS_DIGIT_2 || take_hold(9000) ||
         key_event(0, HS_DIGIT_2, 0, 101) != HS_NONE) return 1;
     if (key_event(0, HS_SIDE, 1, 1000) != HS_SIDE || key_wait(5000, 1000) != TORCH_MS ||
