@@ -110,7 +110,8 @@ ICONS = {
     "ticket": ("=ticket", "ticket"),
     "card": ("credit-card", "credit-card"),
     "erase": ("delete", "delete"),
-    "flipchat": ("=flipchat", "messages-square"),
+    "mail": ("mail", "mail"),
+    "attachment": ("attachment", "paperclip"),
     "video": ("video", "video"),
     "video_off": ("=video_off", "video-off"),
     "on_signal": ("=on_signal", "si:0xf4a7"),
@@ -134,8 +135,6 @@ BANK = [".....##.....", "...##..##...", ".##......##.", "############", ".......
         ".##..##..##.", ".##..##..##.", ".##..##..##.", "............", "############", "############"]
 TICKET = ["............", "............", "############", "#......#...#", "#..........#", ".#.....#..#.",
           ".#........#.", "#......#...#", "#..........#", "############", "............", "............"]
-FLIPCHAT = [".########...", "#........#..", "#........#..", "#........###", "#........#.#", "#.#######..#",
-            "###........#", "#...#......#", "....#......#", ".....#####.#", "..........##", "...........#"]
 VIDEO_OFF = ["#...........", ".#..........", "..#####.....", "#..#...#...#", "#...#..#.###", "#....#.##..#",
              "#.....##...#", "#......#...#", "#......##.##", ".######..#.#", "..........#.", "...........#"]
 ON_SIGNAL = ["....####....", "..##....##..", ".#........#.", ".#........#.", "#..........#", "#..........#",
@@ -197,7 +196,7 @@ def pixel_icon(path):
 
 def drawn(name):
     whole = {"bluetooth": BLUETOOTH, "plane": PLANE, "food": FOOD, "train": TRAIN, "bank": BANK, "ticket": TICKET,
-             "flipchat": FLIPCHAT, "video_off": VIDEO_OFF, "on_signal": ON_SIGNAL, "on_telegram": ON_TELEGRAM}
+             "video_off": VIDEO_OFF, "on_signal": ON_SIGNAL, "on_telegram": ON_TELEGRAM}
     if name in whole:
         return whole[name]
     sign = {"call_in": CALL_IN, "call_missed": CALL_MISSED}[name]

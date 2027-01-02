@@ -123,7 +123,8 @@ int main(void)
         map.reg[0x1209] = status;
         jiffies += 3000;
         queued = told = 0;
-        chg.temp_work.f_(&chg.temp_work.work);
+        if (level >= 9998) pm8916_lbc_charger_on_battery(&chg, level == 9999);
+        else chg.temp_work.f_(&chg.temp_work.work);
         printf("%d %d %d %d %d %d\n", 4000000 + map.reg[0x1040] * 25000, (map.reg[0x1044] + 1) * 90000,
                map.reg[0x1049], pm8916_lbc_charger_health(&chg), queued, told);
     }
@@ -220,6 +221,12 @@ class Temperature(unittest.TestCase):
         done = subprocess.run([folder / "driver"], text=True, capture_output=True,
                               input="".join(f"{a} {b:x}\n" for a, b, *_ in steps))
         self.assertEqual(done.returncode, 0, done.stderr)
+        # From the battery with the cable in: off, still off after a look at the temperature, on again.
+        orders = (9999, level(250), level(cool - 10), level(250), 9998, level(250))
+        switched = subprocess.run([folder / "driver"], text=True, capture_output=True,
+                                  input="".join(f"{order} {fine:x}\n" for order in orders))
+        self.assertEqual([int(line.split()[2]) for line in switched.stdout.splitlines()[1:]],
+                         [off] * 4 + [on] * 2, switched.stderr)
         first, *rest = done.stdout.splitlines()
         # On with the narrow limits. What else was in the register stays.
         self.assertEqual(first, "0xe1 0xc0")

@@ -37,6 +37,10 @@ BR2_PACKAGE_LIBCURL_OPENSSL=y
 BR2_PACKAGE_OPENSSL=y
 BR2_PACKAGE_CA_CERTIFICATES=y
 
+# Mail and calendars, besides curl and SQLite. libical reads and writes events.
+BR2_PACKAGE_LIBICAL=y
+BR2_PACKAGE_EXPAT=y
+
 # Time zones, all of them: 400 KB.
 BR2_TARGET_TZ_INFO=y
 

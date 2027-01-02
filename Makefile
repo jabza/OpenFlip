@@ -98,7 +98,7 @@ test:
 # The same shell for the PC. Needs only a C compiler, CMake and libsystemd.
 .PHONY: pc shots
 PC := $(WORK)/pc
-PC_SRC := $(wildcard native/*.c native/tools/*.c native/ui/*.c native/update/*.c) native/phone/fake.c native/phone/match.c native/flipchat/fake.c native/hue/fake.c native/device/fake.c \
+PC_SRC := $(wildcard native/*.c native/tools/*.c native/ui/*.c native/update/*.c) native/phone/fake.c native/phone/match.c native/flipchat/fake.c native/hue/fake.c native/mail/fake.c native/device/fake.c \
           native/find/fake.c native/find/lines.c native/web/app.c native/media/kind.c
 PC_SRC := $(filter-out native/wifi-%.c native/platform.c native/platform-alert.c native/update/service.c,$(PC_SRC))
 $(PC)/lvgl/lib/liblvgl.a: native/lv_conf.h | $(LVGL)/CMakeLists.txt
@@ -135,6 +135,10 @@ $(PC_BIN): $(PC_OBJ) $(PC)/lvgl/lib/liblvgl.a
 	$(CC) -fsanitize=address,undefined $^ -lm -lsystemd -o $@
 pc: $(PC_BIN)
 	$< --self-test > $(PC)/self-test.log && tail -n 1 $(PC)/self-test.log
+# The mail service against servers on this PC. docs/mail.md says what it needs.
+.PHONY: mail-test
+mail-test:
+	python3 -B tests/mail/mail.py
 # make shots KEYS='ok =tools' writes out/shots/tools.png
 shots: $(PC_BIN)
 	mkdir -p out/shots

@@ -67,6 +67,7 @@ where they matter. The current handset has a much smaller RAM test image.
 | Bluetooth | Bluetooth enabled | Pairing, reconnection, device trust and headset profiles. BlueZ is a candidate. |
 | Location | On approved request | GNSS fixes, cancellation and position permissions. No background location by default. |
 | Camera | On approved request | Own sensor and buffers, preview and capture, release resources on interruption. |
+| Mail and calendars | When the shell asks, and a minute after | `openflip-mail.service`, started over D-Bus, is the only one that talks to mail and calendar servers. It keeps mails and events in SQLite, which the shell reads. [Written, and tested on a PC and in QEMU](mail.md#what-is-tested). |
 | Pictures and PDF pages | While one is open | `openflip-media.socket` activates one `openflip-media@.service`. It gets open files from the shell, has no access to others or the network, and returns pixels and text. [Works on the phone](media.md#what-is-tested). |
 | FlipChat | Once it's linked | `openflip-flipchat.socket` starts `openflip-flipchat.service` when the shell calls. It alone talks to FlipChat and writes the chats, which the shell reads. It asks the shell to wake or hold the phone for messages. [Written and tested on a PC](flipchat.md). |
 | Web host | On demand | `openflip-web.socket` activates one `openflip-web@.service` with sandboxed WPE helpers, isolated storage per tool and one bounded memory budget. [Trial status](browser-memory.md). |

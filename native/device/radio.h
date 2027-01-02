@@ -13,5 +13,9 @@ void bluetooth_unit(struct device *, int link);
 /* The password never enters the state. */
 int hotspot_read(struct device *, char name[33], char password[64]);
 
+#ifndef NETWORK_DIR
+#define NETWORK_DIR "/run/systemd/network"
+#endif
+
 const char *radio_network(struct device *); /* the interface to the internet, NULL without one */
 const char *radio_modem(void);              /* ModemManager's object, NULL without one */

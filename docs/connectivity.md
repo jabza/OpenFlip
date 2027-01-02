@@ -86,7 +86,7 @@ On the phone it's Settings, Network, VPN ([vpn.c](../native/vpn.c)). **Add from 
 * **Strict.** Every value is checked and printed again. Commands (`PostUp` and the like), `Table`, `FwMark` and unknown settings are refused, with the number of the line. `/var/lib/openflip/vpn` holds the files, readable by root only.
 * **Routes** are those of `wg-quick`: everything that is not the tunnel's own traffic asks the tunnel's routes first, except for devices in the same network, such as the router or a printer. If a tunnel takes all of IPv4 but no IPv6, or the other way round, the other one is unreachable and not open.
 * **Names** go to the tunnel's name server alone if the configuration has one. The Wi-Fi network's own setting for that is taken back meanwhile, which renews the Wi-Fi address once. **Without a `DNS` line the router or the operator still sees which names are asked.**
-* **The server's own name** is asked from the Wi-Fi or mobile network below the tunnel, again after each change of network and every 10 seconds until there is an answer. systemd-networkd never sees the name, because it would ask through the tunnel that needs the answer.
+* **The server's own name** is asked from the Wi-Fi or mobile network below the tunnel, again after each change of network and every 10 seconds until there is an answer. Wi-Fi's name server answers for that one name only. systemd-networkd never sees the name, because it would ask through the tunnel that needs the answer.
 
 | `vpn` | Meaning |
 | --- | --- |
@@ -95,12 +95,15 @@ On the phone it's Settings, Network, VPN ([vpn.c](../native/vpn.c)). **Add from 
 | online | the server answered within the last 3 minutes. Not checked again until the network changes |
 | failed | no answer for about 45 seconds. It is still tried, once a minute. Or the kept configuration is broken |
 
-**When the tunnel doesn't work, it stays closed.** In `starting`, `joining` and `failed` the interface and its routes are there, so what belongs into the tunnel waits or fails and doesn't go around it. It's the same while the service restarts. Traffic goes out directly in these cases:
+**Switched on, it stays closed.** From that moment a rule of the service's own sends everything nowhere that is not the tunnel's own traffic, not for the same network and not taken by the tunnel ([netlink.c](../native/device/netlink.c)). It doesn't depend on the tunnel, on systemd-networkd or on the service itself: it holds without a network, without an answer, if the tunnel can't be made or is taken away, if the kept configuration is broken, while one tunnel replaces another, and after the service crashed. After a restart of the phone it's there before the first radio. Traffic goes out directly in these cases:
 
-* until the interface exists, which is a moment after the first radio of a start is switched on,
-* after the tunnel was switched off or forgotten, and for a moment when one tunnel replaces another,
-* if the configuration can't be read or the kernel has no WireGuard. `vpn` then says `failed`,
+* after the tunnel was switched off or forgotten,
+* to devices in the same network, such as the router,
+* what a tunnel for some addresses only (an office's) doesn't ask for,
+* what such a tunnel does ask for, while it isn't there yet or its interface is missing. Only a tunnel for everything is held closed,
 * for devices on the **hotspot**. They use the mobile network as before, not the tunnel.
+
+Until commit `5e363ea` none of this worked on the phone: systemd-networkd couldn't read the folder that the service made for it, so there was no tunnel, and traffic went around it. `python3 tests/device-radio-guest.py --kernel DIR --vpn` shows all of the above with a real tunnel in the emulator, in three minutes.
 
 ## Location
 

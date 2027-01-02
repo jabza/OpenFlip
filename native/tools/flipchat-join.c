@@ -253,7 +253,7 @@ void join_draw(int64_t now)
     ui_title(page == WHICH ? "FlipChat" : chat_net(net));
     if (a.link == FC_ABSENT) {
         ui_title("FlipChat");
-        ui_empty(UI_ICON_FLIPCHAT, "FlipChat isn't running", T("Restart the phone if it stays like this."));
+        ui_empty(UI_ICON_MESSAGES, "FlipChat isn't running", T("Restart the phone if it stays like this."));
         ui_keys(NULL, NULL, NULL);
     } else if (page == WHICH) draw_which();
     else if (page == NUMBER) draw_number(&a);

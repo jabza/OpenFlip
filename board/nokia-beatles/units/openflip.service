@@ -25,7 +25,7 @@ StateDirectoryMode=0700
 UMask=0077
 # To set the clock. Root keeps no other right.
 CapabilityBoundingSet=CAP_SYS_TIME
-# To read the phone service's records.
-SupplementaryGroups=openflip-phone
+# To read the phone service's records, and the mails and events.
+SupplementaryGroups=openflip-phone openflip-mail
 RuntimeMaxSec=315s
 TimeoutStopSec=3s
