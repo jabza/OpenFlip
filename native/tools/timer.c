@@ -290,7 +290,7 @@ static void draw(int64_t now)
             neighbour(DIGITS_Y - ui_height(UI_BODY) - 16, 1);
             neighbour(below + 16, -1);
         }
-        ui_keys("Back", "Start", typed ? UI_ERASE : NULL);
+        ui_keys("Back", "Start", typed ? "Delete" : NULL);
         return;
     }
     int s = seconds_left(now);
