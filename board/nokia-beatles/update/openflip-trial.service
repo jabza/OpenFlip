@@ -1,0 +1,13 @@
+# Started when the confirmation fails, and by openflip-trial.timer in any case.
+# Never acts on a confirmed release, because that has nothing to fall back to.
+# systemd refuses to start it while the owner switches the phone off.
+[Unit]
+Description=Restart a release that was not confirmed
+ConditionKernelCommandLine=openflip.trial
+DefaultDependencies=no
+Conflicts=shutdown.target
+Before=shutdown.target
+
+[Service]
+Type=oneshot
+ExecStart=/bin/sh -c 'openflip-slot status | grep -qx trial=0 || systemctl --no-block reboot'
