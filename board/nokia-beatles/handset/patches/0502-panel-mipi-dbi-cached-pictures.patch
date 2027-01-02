@@ -3,18 +3,15 @@ Subject: [PATCH] drm/panel-mipi-dbi: let the processor cache the pictures
 
 A program draws into memory from drm_gem_dma_helper, which is mapped
 uncached. This driver then reads all of it to make the copy that goes out on
-the SPI bus. On the Nokia 2720 Flip, a Cortex-A7, a picture of 240x320 took
-57.7 ms at 25 MHz without waiting for the panel, and the bus needs 49.2 of them.
-The other 8.5 fit the 18 MB/s at which such a core reads uncached memory. Its
-cached memory copied at 515 MiB/s. At 40 and 50 MHz that made a picture miss
-every second or third refresh.
+the SPI bus. Uncached reads are slow on a small ARM core, and the cached memory of
+the Nokia 2720 Flip copied at 515 MiB/s.
 
 The helper has map_noncoherent for this. No device reads the memory, so nothing
 has to be cleaned or invalidated. A buffer from another driver stays as it is:
 the helper switches the flag off for those.
 
-The cost was measured on the phone, the gain not yet. Source: OpenFlip.
-Licence: GPL-2.0, as the file.
+On that phone a picture of 240x320 took 57.4 ms at 25 MHz with this and 57.7
+without, so the gain is small. Source: OpenFlip. Licence: GPL-2.0, as the file.
 ---
 diff --git a/drivers/gpu/drm/tiny/panel-mipi-dbi.c b/drivers/gpu/drm/tiny/panel-mipi-dbi.c
 --- a/drivers/gpu/drm/tiny/panel-mipi-dbi.c
