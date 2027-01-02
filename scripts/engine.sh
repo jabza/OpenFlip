@@ -89,8 +89,8 @@ case "${1:-}" in
             clang)
                 [[ $WPE_TOOLCHAIN == */host/share/buildroot/toolchainfile.cmake ]] ||
                     { echo 'clang needs the toolchain file of a Buildroot SDK' >&2; exit 2; }
-                compiler=(-DCMAKE_TOOLCHAIN_FILE="$root/webkit/clang.cmake"
-                          -DOPENFLIP_SDK="${WPE_TOOLCHAIN%/host/share/buildroot/toolchainfile.cmake}") ;;
+                compiler=(-DCMAKE_TOOLCHAIN_FILE="$src/arm32/profiles/buildroot-clang.cmake"
+                          -DBUILDROOT_SDK="${WPE_TOOLCHAIN%/host/share/buildroot/toolchainfile.cmake}") ;;
             *) echo 'WPE_COMPILER is clang or gcc' >&2; exit 2 ;;
         esac
         # CMake would silently start over with half of the old options.
