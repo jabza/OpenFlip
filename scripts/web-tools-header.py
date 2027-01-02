@@ -15,7 +15,7 @@ ROOT = Path(__file__).parent.parent
 STYLES = ROOT / "native/web/styles"
 ICONS = ROOT / "native/ui/icons.h"
 SHAPES = ["field", "tile", "row"]
-FLAGS = ["media", "direct", "escape", "private", "compatible", "location"]
+FLAGS = ["media", "direct", "escape", "private", "compatible", "location", "bar"]
 KNOWN = {"id", "name", "symbol", "url", "origins", "zoom", "actions", *FLAGS}
 
 
@@ -117,6 +117,5 @@ def icon_names(header=ICONS):
 if __name__ == "__main__":
     tools = json.loads((ROOT / "native/web/tools.json").read_text(encoding="utf-8"))
     print(compile_registry(tools, icon_names()))
-    print(script("focus"))
-    print(script("youtube"))
-    print(script("film"))
+    for name in ("focus", "youtube", "whatsapp", "film"):
+        print(script(name))

@@ -402,6 +402,25 @@ void ui_keys(const char *left, const char *centre, const char *right)
           LV_LABEL_LONG_MODE_DOTS);
 }
 
+// The fonts' own signs are too thin and small to be a button.
+static void key_sign(int x, char sign)
+{
+    int y = (UI_BOTTOM + UI_H) / 2;
+    ui_fill(x, y - 1, 15, 3, UI_ACCENT);
+    if (sign == '+') ui_fill(x + 6, y - 7, 3, 15, UI_ACCENT);
+}
+
+void ui_keys_four(const char *left, const char *centre, const char *right, const char *fourth)
+{
+    char text[32];
+    bool minus = left && strchr("+-", *left), plus = right && strchr("+-", *right);
+    ui_keys(minus ? NULL : left, centre, plus ? NULL : right);
+    if (minus) key_sign(12, *left);
+    if (plus) key_sign(UI_W - 27, *right);
+    ui_text(150, UI_BOTTOM + (UI_H - UI_BOTTOM - ui_height(UI_SMALL)) / 2, 58, UI_LEFT, UI_SMALL, UI_ACCENT,
+            cased(text, sizeof text, fourth));
+}
+
 void ui_note(const char *text)
 {
     int w = UI_W - 2*UI_PAD, h = ui_para_height(w, UI_SMALL, text) + 16, y = UI_BOTTOM - h;

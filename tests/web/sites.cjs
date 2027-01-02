@@ -1,5 +1,6 @@
-// What native/web/youtube.js lets YouTube play. Needs Playwright. Chromium plays
-// more than the phone, so every refusal here comes from the script.
+// The scripts for single sites: what native/web/youtube.js lets YouTube play, and
+// where native/web/whatsapp.js starts. Needs Playwright. Chromium plays more than
+// the phone, so every refusal here comes from the script.
 const assert = require('node:assert/strict');
 const { readFileSync } = require('node:fs');
 const path = require('node:path');
@@ -46,6 +47,29 @@ const types = {
     document.querySelector('div').setPlaybackQualityRange = (...range) => done(range);
     document.querySelector('video').dispatchEvent(new Event('loadstart'));
   })), ['tiny', 'small']);
+
+  // WhatsApp: the page with the code until a number is linked, and never in circles.
+  const visit = async (linked, back) => {
+    const context = await browser.newContext(), chat = await context.newPage();
+    const seen = [];
+    await chat.route('**/*', route => {
+      const where = new URL(route.request().url()).pathname;
+      if (where !== '/favicon.ico') seen.push(where);
+      const body = where === '/login/' && back ? '<script>location.replace("/")</script>' : '<p>Page';
+      return route.fulfill({ contentType: 'text/html', body });
+    });
+    await chat.goto('https://web.whatsapp.com/robots');
+    if (linked) await chat.evaluate(() => localStorage.setItem('last-wid-md', '"0"'));
+    seen.length = 0;
+    await chat.addInitScript(readFileSync(path.join(__dirname, '../../native/web/whatsapp.js'), 'utf8'));
+    await chat.goto('https://web.whatsapp.com/').catch(() => {});
+    await chat.waitForTimeout(400);
+    await context.close();
+    return seen.join(' ');
+  };
+  assert.equal(await visit(false, false), '/ /login/');
+  assert.equal(await visit(true, false), '/');
+  assert.equal(await visit(false, true), '/ /login/ /');
   await browser.close();
-  console.log('OPENFLIP_YOUTUBE_OK');
+  console.log('OPENFLIP_WEB_SITES_OK');
 })().catch(error => { console.error(error); process.exit(1); });

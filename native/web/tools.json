@@ -91,6 +91,7 @@
     "url": "https://www.openstreetmap.org/",
     "origins": ["https://www.openstreetmap.org"],
     "zoom": 75,
+    "bar": true,
     "direct": true,
     "location": true,
     "actions": [
