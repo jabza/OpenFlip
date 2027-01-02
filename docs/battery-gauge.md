@@ -447,6 +447,10 @@ the same references, limits and freshness bound, until the gauge returns. Those
 samples have source 4 in `openflip_sample`. They have no second channel to be
 compared with.
 
+Two ten-minute runs on the phone ended normally with this. The gauge went quiet
+in both, 12 and 9 samples came from the ADC at 4.336 to 4.363 V, and no sample
+was older than 65 s.
+
 Later in that run the fifth capture took 64.785 ms. Both channels reported
 4.274658 V, but the former 50 ms acquisition limit marked the sample
 unavailable and ended the trial with status 5. The current one-second
