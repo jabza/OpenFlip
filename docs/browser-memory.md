@@ -31,7 +31,9 @@ deadlines of its own. There is no idle web host at startup and no promise of
 background WhatsApp notifications.
 
 WebKit itself tidies up when a page reaches 140 MiB, and harder at 210 MiB. It
-doesn't end a page for its size. The limits of the service do.
+doesn't end a page for its size. The limits of the service do. The host has to say
+so with a large number: for 0 WebKit 2.54 takes 90 % of the memory that Linux has,
+which is about 360 MiB here, and counts compressed memory too.
 
 Two features of WebKit are off, because each starts one more web process beside
 the page's: service workers and the opener policy (`stay_small` in the host).

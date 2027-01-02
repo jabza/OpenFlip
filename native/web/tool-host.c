@@ -1573,13 +1573,14 @@ static WebKitWebContext *new_context(void)
 {
     g_autoptr(WebKitMemoryPressureSettings) memory = webkit_memory_pressure_settings_new();
     // Tidying up costs time, and the page then decodes its pictures again, so it
-    // starts late. WebKit never ends a page for its size: WhatsApp needs more than
-    // most, and the service has the last word. Strict goes first, or WebKit
-    // refuses the other one.
+    // starts late. WebKit shall never end a page for its size: WhatsApp needs more
+    // than most, and the service has the last word. 0 would be 90 % of the phone's
+    // memory and not "never", so name a size that no page here can have. Strict
+    // goes first, or WebKit refuses the other one.
     webkit_memory_pressure_settings_set_memory_limit(memory, 280);
     webkit_memory_pressure_settings_set_strict_threshold(memory, 0.75);
     webkit_memory_pressure_settings_set_conservative_threshold(memory, 0.5);
-    webkit_memory_pressure_settings_set_kill_threshold(memory, 0);
+    webkit_memory_pressure_settings_set_kill_threshold(memory, 10);
     webkit_memory_pressure_settings_set_poll_interval(memory, 10);
     WebKitWebContext *context = g_object_new(WEBKIT_TYPE_WEB_CONTEXT, "memory-pressure-settings", memory, NULL);
     webkit_web_context_set_cache_model(context, WEBKIT_CACHE_MODEL_DOCUMENT_BROWSER);
