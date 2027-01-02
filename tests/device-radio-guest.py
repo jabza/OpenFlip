@@ -267,6 +267,8 @@ reach "GeoClue finds the phone by the hubs around" 120 is location online
 echo "     after $((SECONDS - began)) s"
 sleep 3
 check "where BeaconDB says" grep -q "^51.50330 -0.11960 within 3[0-9] m" /tmp/places
+stays() { for _ in $(seq 12); do sleep 5; is location online || return; done; }
+check "and it stays found" stays
 check "asked about two hubs" [ "$(head -n 1 /tmp/questions | grep -o macAddress | wc -l)" = 2 ]
 check "without a name" not grep -qiE "hub|nomap|ssid" /tmp/questions
 check "it runs as a user of its own" [ "$(ps -o user= -C geoclue)" = geoclue ]

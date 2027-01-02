@@ -120,7 +120,7 @@ A program switches it on with `Location(true)` and reads `Position()`. In the sh
 | Satellites, the modem's receiver | The sky. No SIM card, no mobile network, also in flight mode | 3 to 50 m | Half a minute to some minutes |
 | The last known place, `/var/lib/openflip/location` | | As it was, with its time | At once |
 
-The times for Wi-Fi are from a PC, with the real GeoClue and a made-up Wi-Fi. Nobody has timed any of this on the phone yet.
+The times for Wi-Fi are from a PC, with the real GeoClue and a made-up Wi-Fi that answers at once. The phone has to listen on every channel first, which takes some seconds more. Nobody has timed any of this on the phone yet.
 
 * **The receiver** is in the modem's processor, which runs anyway for the sound. [gps.c](../native/device/gps.c) talks to it by itself (QMI's LOC service over QRTR), without ModemManager, which only runs while the mobile network is on. Whether the modem finds satellites with its transmitter off is for `phone-check.sh place` to show.
 * **A faster start.** The receiver gets the time, the rough place from Wi-Fi, and a satellite forecast (XTRA). For the forecast the service fetches the file that the modem names, usually from Qualcomm, once a day when online and only while somebody looks for the place. It tries https first. That server sees the phone's internet address and nothing else. A forecast of up to 7 days is used.
@@ -128,7 +128,7 @@ The times for Wi-Fi are from a PC, with the real GeoClue and a made-up Wi-Fi. No
 * **BeaconDB** is filled by volunteers and young. In many streets it knows no router yet, and then only a mast or the satellites help there until the phone has learned the place. It is asked only for what the phone can't answer, and not while satellites do. It gets the addresses and strengths of at most 24 routers and 2 masts. Names don't leave the phone, nor does anything that says whose it is, but BeaconDB sees the internet address. Routers whose name ends in `_nomap` are left out. **Online lookup** in Settings, Location turns it off, as does `openflip-device location lookup off`. What the phone found out by itself is never sent there.
 * **Forget places** there deletes the last known place, the list of routers and the places that the tools remember.
 * **Standby ends it.** With a dark screen and nothing that keeps the phone awake, the search ends until the phone is in use again. Navigation with a dark screen needs an inhibitor.
-* **GeoClue sees no network** but this phone: its unit allows only local addresses. It asks [nearby.c](../native/device/nearby.c) at an address with a password that changes each time the phone starts.
+* **GeoClue sees no network** but this phone: its unit allows only local addresses. It asks [nearby.c](../native/device/nearby.c), which listens inside the phone only while somebody looks for the place, at an address with a password that changes each time the phone starts.
 
 `location` is `starting` while it looks, `online` with a place from the last minute, and `failed` if there's nothing it could find a place with: no receiver, and no Wi-Fi or mobile network. Each search leaves one line in the journal: how long it took, how many satellites it heard, and how well.
 

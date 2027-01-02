@@ -337,6 +337,25 @@ class Places(Location):
         rest(0.2)
         self.assertEqual(self.position(), (10.01, 20, 1000))
 
+    def test_geoclue_gets_its_time(self):
+        """A look at the Wi-Fi around takes a while, and begins anew for each who asks."""
+        self.begin()
+        self.want(True)
+        until(self.geoclue.running)
+        rest(35 / self.hurry)
+        self.assertEqual(self.geoclue.number, 1)
+        self.geoclue.place(10, 20, 60)
+        self.reaches("location", ONLINE)
+        rest(35 / self.hurry)
+        self.assertEqual(self.geoclue.number, 1)
+        until(lambda: self.geoclue.number == 2, "but not for ever")
+        # Once the satellites are quiet there's no reason to wait as long.
+        until(self.geoclue.running)
+        self.geoclue.place(10, 20, 3, "GPS GGA")
+        began = time.monotonic()
+        until(lambda: self.geoclue.number == 3)
+        self.assertLess((time.monotonic() - began) * self.hurry, 35)
+
     def test_dark_phone_and_end_of_service(self):
         light = self.dir / "sys/class/backlight/backlight"
         light.mkdir(parents=True)
@@ -502,6 +521,8 @@ class Nearby(Location):
 
     def test_online_only_if_needed_and_allowed(self):
         self.online()
+        self.want(True)
+        until(self.modem.runs)
         (self.fake / "answer").write_text('{"location":{"lat":10.5,"lng":20.5},"accuracy":40.0}')
         self.assertEqual(self.where(1, 2, 3, masts=(5,)), (10.5, 20.5, 40))
         question = json.loads(self.read("questions"))
@@ -519,8 +540,6 @@ class Nearby(Location):
         rest(0.5)
         # A second day, and the phone knows by itself.
         (self.fake / "answer").write_text('{"location":{"lat":10.5,"lng":20.5},"accuracy":40.0}')
-        self.want(True)
-        until(self.modem.runs)
         self.another_day(online=True)
         self.assertEqual(self.where(1, 2, 3), (10.5, 20.5, 40))
         count = len(self.read("questions").splitlines())
@@ -532,6 +551,7 @@ class Nearby(Location):
         self.call("LocationLookup", False, signature="b")
         self.end()
         self.online()
+        self.want(True)
         self.assertEqual(self.state("location_lookup"), 0)
         self.assertIsNone(self.where(7, 8))
         self.assertEqual(len(self.read("questions").splitlines()), count)
@@ -539,11 +559,19 @@ class Nearby(Location):
     def test_strangers(self):
         self.start()
         url = self.url()
+        port = int(re.search(r":(\d+)/", url)[1])
+        # Nobody looks for the place, so nobody gets in. It keeps its number for the next time.
+        for _ in range(2):
+            with self.assertRaises(ConnectionRefusedError):
+                socket.create_connection(("127.0.0.1", port))
+            self.want(True)
+            self.assertEqual(self.post(url, {})[0], 200)
+            self.want(False)
+        self.want(True)
         self.assertRegex(url, r"^http://127\.0\.0\.1:\d+/[0-9a-f]{32}/v1/geolocate$")
         self.assertEqual(self.post(re.sub("/[0-9a-f]{32}/", "/" + "0" * 32 + "/", url), {})[0], 404)
         self.assertEqual(self.post(url, "{")[0], 404)
         self.assertEqual(self.post(url, {})[1]["error"]["code"], 404)
-        port = int(re.search(r":(\d+)/", url)[1])
         talkers = [socket.create_connection(("127.0.0.1", port)) for _ in range(6)]
         for t in talkers[:4]:
             t.sendall(b"POST / HTTP/1.1\r\nContent-Length: 99999999\r\n\r\n")

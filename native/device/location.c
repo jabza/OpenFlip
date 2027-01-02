@@ -21,10 +21,13 @@
 #define PROPERTIES "org.freedesktop.DBus.Properties"
 #define NAME "openflip-device"          /* in etc/geoclue/geoclue.conf, and its agent "openflip" */
 
-/* RENEW_S: GeoClue holds on to a sharp place until there's a sharper one, also
- * once it's out of date, such as the satellites' from before the front door. It
- * forgets that when nobody asks any more. */
-enum { TICK_MS = 1000, FRESH_S = 60, RENEW_S = 20, RETRY_S = 10, KEEP_S = 300, OLD_S = 600,
+/* GeoClue holds on to a sharp place until there's a sharper one, also once it's
+ * out of date, such as the satellites' from before the front door. It forgets
+ * that when nobody asks any more. So this service asks anew RENEW_S after the
+ * satellites went quiet. In all other cases it waits for STUCK_S, because a look
+ * at the Wi-Fi around takes up to 10 seconds, comes 10 after the last one, and
+ * starts from the beginning when it's asked anew. */
+enum { TICK_MS = 1000, FRESH_S = 60, RENEW_S = 20, STUCK_S = 45, RETRY_S = 10, KEEP_S = 300, OLD_S = 600,
        EXACT = 8, ROUGH_M = 2000 };
 
 static struct {
@@ -35,6 +38,7 @@ static struct {
     sd_bus_slot *asking, *reading;
     sd_event_source *timer;
     struct device_position last;
+    bool satellites;                /* say so */
     int64_t asked, fixed, saved, failed; /* when, in seconds since the start of the phone */
 } here;
 
@@ -92,6 +96,7 @@ static void found(struct device_position p, bool satellites)
     else if (here.last.time >= p.time) return;
     if (p.accuracy <= ROUGH_M) gps_hint(&p);
     here.last = p;
+    here.satellites = satellites;
     if (p.time == now) here.fixed = uptime();
     if (!here.saved || uptime() - here.saved >= KEEP_S) keep_place();
     emit_changed(here.d, "PositionChanged");
@@ -254,10 +259,11 @@ static int tick(sd_event_source *s, uint64_t now, void *data)
 void location_check(struct device *d)
 {
     bool want = wanted() && !here.paused;
-    int64_t now = uptime();
+    int64_t now = uptime(), heard = here.fixed > here.asked ? here.fixed : here.asked;
     gps_run(want);
+    nearby_run(want);
     if (want && !here.asking && (here.failed ? now - here.failed >= RETRY_S : !*here.client ||
-                                 (now - here.asked >= RENEW_S && now - here.fixed >= RENEW_S))) call_geoclue();
+                                 now - heard >= (here.satellites && heard == here.fixed ? RENEW_S : STUCK_S))) call_geoclue();
     if (want && !here.timer) timer_arm(d, &here.timer, TICK_MS, tick);
     if (!want) {
         hang_up();
@@ -336,7 +342,6 @@ void location_stop(struct device *d)
     if (here.fixed > here.saved) keep_place();
     here.callers = sd_bus_track_unref(here.callers);
     location_check(d);
-    nearby_stop();
 }
 
 int location_start(struct device *d)

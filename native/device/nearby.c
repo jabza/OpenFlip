@@ -74,7 +74,10 @@ static struct {
     int64_t saved, asked;               /* when, in seconds since the start of the phone */
     struct visitor visitors[VISITORS];
     struct load *load;
-} near;
+    int fd;
+    sd_event_source *io;
+    bool on;
+} near = {.fd = -1};
 
 /* ---- what the phone knows ---- */
 
@@ -471,40 +474,65 @@ static int visitor(sd_event_source *s, int fd, uint32_t events, void *data)
     return 0;
 }
 
+/* Inside the phone alone. Port 0 is any that is free. */
+static int bound(unsigned *port)
+{
+    struct sockaddr_in at = {.sin_family = AF_INET, .sin_addr.s_addr = htonl(INADDR_LOOPBACK), .sin_port = htons((uint16_t)*port)};
+    socklen_t size = sizeof at;
+    int fd = socket(AF_INET, SOCK_STREAM | SOCK_CLOEXEC | SOCK_NONBLOCK, 0);
+    if (fd < 0) return -errno;
+    setsockopt(fd, SOL_SOCKET, SO_REUSEADDR, &(int){1}, sizeof(int));
+    if (!bind(fd, (struct sockaddr *)&at, sizeof at) && !getsockname(fd, (struct sockaddr *)&at, &size)) {
+        *port = ntohs(at.sin_port);
+        return fd;
+    }
+    int rc = -errno;
+    close(fd);
+    return rc;
+}
+
 /* GeoClue reads the address once. So another start of this service keeps it.
  * The word in it keeps others out, such as a web page that tries all numbers. */
-static int listen_here(void)
+static int take_address(void)
 {
     char text[512];
-    struct sockaddr_in at = {.sin_family = AF_INET, .sin_addr.s_addr = htonl(INADDR_LOOPBACK)};
-    socklen_t size = sizeof at;
     unsigned port = 0;
     uint64_t word[2];
     if (file_read(ADDRESS_FILE, text, sizeof text) <= 0 ||
         sscanf(text, "[wifi]\nurl=http://127.0.0.1:%5u/%32[0-9a-f]/", &port, near.token) != 2 || strlen(near.token) != 32) port = 0;
-    int fd = socket(AF_INET, SOCK_STREAM | SOCK_CLOEXEC | SOCK_NONBLOCK, 0);
-    if (fd < 0) return -errno;
-    setsockopt(fd, SOL_SOCKET, SO_REUSEADDR, &(int){1}, sizeof(int));
-    at.sin_port = htons((uint16_t)port);
-    if (!port || bind(fd, (struct sockaddr *)&at, sizeof at)) {
-        at.sin_port = 0;
-        if (getrandom(word, sizeof word, 0) != sizeof word || bind(fd, (struct sockaddr *)&at, sizeof at)) goto failed;
+    int fd = port ? bound(&port) : -1;
+    if (fd < 0) {
+        port = 0;
+        fd = bound(&port);
+        /* Once more by its number, or the kernel gives it away at the end of each use. */
+        if (fd >= 0) close(fd), fd = bound(&port);
+        if (fd < 0) return fd;
+        if (getrandom(word, sizeof word, 0) != sizeof word) goto failed;
         snprintf(near.token, sizeof near.token, "%016llx%016llx", (unsigned long long)word[0], (unsigned long long)word[1]);
     }
-    if (listen(fd, VISITORS) || getsockname(fd, (struct sockaddr *)&at, &size)) goto failed;
     int n = snprintf(text, sizeof text, "[wifi]\nurl=http://127.0.0.1:%u/%s/v1/geolocate\nsubmission-url=http://127.0.0.1:%u/%s/v2/geosubmit\n",
-                     ntohs(at.sin_port), near.token, ntohs(at.sin_port), near.token);
-    int rc = file_write(ADDRESS_FILE, text, (size_t)n, geoclue_group(), false);
-    if (rc >= 0) rc = sd_event_add_io(near.d->event, NULL, fd, EPOLLIN, visitor, NULL);
-    if (rc < 0) close(fd);
-    return rc;
+                     port, near.token, port, near.token);
+    if (file_write(ADDRESS_FILE, text, (size_t)n, geoclue_group(), false) < 0 ||
+        sd_event_add_io(near.d->event, &near.io, fd, EPOLLIN, visitor, NULL) < 0) goto failed;
+    sd_event_source_set_enabled(near.io, SD_EVENT_OFF);
+    return fd;
 failed:
-    n = -errno;
     close(fd);
-    return n;
+    return -EIO;
 }
 
-void nearby_stop(void) { save(); }
+/* It listens only while somebody looks for the place. */
+void nearby_run(bool on)
+{
+    if (near.on == on || near.fd < 0) return;
+    near.on = on;
+    if (on ? listen(near.fd, VISITORS) : shutdown(near.fd, SHUT_RD)) note("location: no answers about routers: %s", strerror(errno));
+    sd_event_source_set_enabled(near.io, on ? SD_EVENT_ON : SD_EVENT_OFF);
+    if (on) return;
+    load_cancel(&near.load);
+    for (struct visitor *v = near.visitors; v < near.visitors + VISITORS; v++) if (v->fd >= 0) leave(v);
+    save();
+}
 
 void nearby_forget(void)
 {
@@ -520,7 +548,7 @@ int nearby_start(struct device *d)
     near.d = d;
     for (int i = 0; i < VISITORS; i++) near.visitors[i].fd = -1;
     load_spots();
-    int rc = listen_here();
-    if (rc < 0) note("location: no answers about routers: %s", strerror(-rc));
+    near.fd = take_address();
+    if (near.fd < 0) note("location: no answers about routers: %s", strerror(-near.fd));
     return 0;
 }

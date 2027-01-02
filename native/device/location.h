@@ -31,7 +31,7 @@ struct gps_fix { struct device_position at; double speed; int64_t when; };
 const struct gps_fix *gps_last(void);   /* NULL if it had none since it was turned on */
 
 int nearby_start(struct device *);
-void nearby_stop(void);
+void nearby_run(bool on);
 void nearby_forget(void);
 
 /* curl, as a child, so that a slow server holds up nothing. body: NULL for a
