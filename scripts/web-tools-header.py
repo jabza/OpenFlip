@@ -1,8 +1,8 @@
 """Compile the web tools in native/web/tools.json, and the scripts and styles they need, into C.
 
 Actions are the rows of a tool's start screen: first the field, if there is one, then rows. What an
-action asks for before it opens comes from the phone's own screens: words to search for, an article,
-a place or what is near. Its address takes the answer, as native/web/tool.h says. With a second address in
+action asks for before it opens comes from the phone's own screens: words, an article,
+a place or what is near. The start screen offers words again later, unless the action has "once". Its address takes the answer, as native/web/tool.h says. With a second address in
 "here", it can start from where the phone is. If the only one has the place to start from in it, the phone asks
 for that where it doesn't know it. "go" is a button, on a screen that shows where from and where to before. Ways are for the page of a place. A direct tool opens its
 first action at once and has its start screen behind it. A site that changes its page by
@@ -49,7 +49,8 @@ def target(url, origins):
 
 def action(row, origins):
     shape, ask = row.get("shape", "row"), row.get("ask", "open")
-    if (set(row) - {"shape", "ask", "label", "url", "here", "account", "go"} or row.get("account", True) is not True or shape not in SHAPES or ask not in ASKS or
+    if (set(row) - {"shape", "ask", "label", "url", "here", "account", "go", "once"} or
+            row.get("account", True) is not True or row.get("once", True) is not True or "once" in row and ask != "words" or shape not in SHAPES or ask not in ASKS or
             (shape == "field") != (ask in ("words", "article", "place")) or shape == "way" and ask != "open"):
         raise ValueError(f"Invalid action: {row}")
     fits = ALWAYS | (ASKS["place"] if shape == "way" else ASKS[ask])
@@ -66,7 +67,7 @@ def action(row, origins):
     fields = [f".shape = WEB_{shape.upper()}", f".ask = WEB_{ask.upper()}", f".label = {literal(row['label'])}"]
     fields += [f".{key} = {literal(row[key])}" for key in ("url", "here") if key in row]
     fields += [f".go = {literal(row['go'])}"] if "go" in row else []
-    fields += [f".{flag} = true" for flag, on in (("account", "account" in row), ("start", set(re.findall("{(.*?)}", row["url"])) & HERE)) if on]
+    fields += [f".{flag} = true" for flag, on in (("account", "account" in row), ("once", "once" in row), ("start", set(re.findall("{(.*?)}", row["url"])) & HERE)) if on]
     return "{ " + ", ".join(fields) + " }"
 
 
@@ -93,6 +94,17 @@ def fits(origins):
             row = result.setdefault(path.stem, [its, "NULL", "NULL"])
             row[1 + [".css", ".js"].index(path.suffix)] = json.dumps({".css": style, ".js": code}[path.suffix](path))
     return result
+
+
+# Styles that Browser takes along: its own search, and a site that a search often leads to. A style can only hide and
+# move things. Browser gets no script, as that runs in the page.
+BROWSER = {"html.duckduckgo.com": "https://html.duckduckgo.com/*", "wikipedia.org": "https://*.wikipedia.org/*"}
+
+
+def browser_sites():
+    rows = ("    { .pages = (const char *const[]){" + literal(pages) + ", NULL},\n"
+            f"      .style = {json.dumps(style(SITES / (site + '.css')))} }}," for site, pages in BROWSER.items())
+    return "\n".join(["static const struct web_site browser_sites[] __attribute__((unused)) = {", *rows, "};"])
 
 
 def compile_registry(tools, icons):
@@ -166,6 +178,7 @@ def icon_names(header=ICONS):
 if __name__ == "__main__":
     tools = json.loads((ROOT / "native/web/tools.json").read_text(encoding="utf-8"))
     print(compile_registry(tools, icon_names()))
+    print(browser_sites())
     for name in ("focus", "youtube", "youtube-ads", "film", "consent", "ahead"):
         print(script(name))
     print(f"static const char web_consent_style[] __attribute__((unused)) = {json.dumps(consent_style())};")

@@ -14,6 +14,7 @@ The shell starts the host through a [systemd socket](../board/nokia-beatles/unit
 | Maps | The map around the phone | [OpenStreetMap](https://www.openstreetmap.org/). OK opens its start screen: Find a place, Home, Work, the last two places, Nearby, Map. A place has a page with Show on map, Walk there, Drive there and Uber there. Ways start where the phone is, or where you say if it doesn't know. Nearby can look around another place as well. It knows no traffic, trains or buses. |
 | Wikipedia | Search articles, the last four, Today, Random | In the phone's language. |
 | YouTube | Search videos, the last four searches, Following, Watch later, History. Sign in in place of those three | Searching and watching need no account. [Its own style](#youtube). |
+| Claude | Ask Claude, Chats, Claude Code, Projects | `claude.ai` with your own account. Everything runs at Anthropic. [What to know](#claude). |
 | Browser | Address or search, bookmarks | Any HTTPS site. Searches with DuckDuckGo. |
 
 Every tool has its own cookies and storage. A tool goes only to the sites in its list. For a link to any other site it asks, and then opens it in Browser, which doesn't know the tool's sign-in.
@@ -24,7 +25,7 @@ What a tool needs first is asked on the phone's own screens, so its page opens o
 
 [places.c](../native/tools/places.c) keeps Home, Work and the last six places once for every tool. A row that says Set asks for the place. Options changes or removes one, and **Sign out and clear** also takes the last places or articles. Nothing of this leaves the phone.
 
-An action in tools.json says what it asks for (`ask`): a `place`, what is `near`, an `article`, or `words`. [tool.h](../native/web/tool.h) lists the marks that its address may hold for the answer, such as `{tolat}`. A `way` is a row on the page of a place. An address with `{lat}`, `{lon}` or `{from}` in it starts somewhere, and the phone asks for that if it can't tell where it is. With `go`, a screen shows both places first. [address.h](../native/web/address.h) fills an address in, and encodes everything that comes from outside.
+An action in tools.json says what it asks for (`ask`): a `place`, what is `near`, an `article`, or `words`. Words come back on the start screen for next time, unless the action says `once`. [tool.h](../native/web/tool.h) lists the marks that its address may hold for the answer, such as `{tolat}`. A `way` is a row on the page of a place. An address with `{lat}`, `{lon}` or `{from}` in it starts somewhere, and the phone asks for that if it can't tell where it is. With `go`, a screen shows both places first. [address.h](../native/web/address.h) fills an address in, and encodes everything that comes from outside.
 
 ### Looking something up
 
@@ -77,7 +78,7 @@ Nothing here answers the check for you or hides from it.
 
 ## A page that fits
 
-[sites](../native/web/sites) has a style, a script or both for a site, in files with the site's name: `m.uber.com.css` is for that host and `wikipedia.org.css` for every host that ends in it. They go to the tools that list the site, and not to Browser. A script runs in the page itself, before the page's own. It has to leave the page as it was if it doesn't find what it looks for, because sites change.
+[sites](../native/web/sites) has a style, a script or both for a site, in files with the site's name: `m.uber.com.css` is for that host and `wikipedia.org.css` for every host that ends in it. They go to the tools that list the site. Browser takes the styles of Wikipedia and of its own search, and no script ([web-tools-header.py](../scripts/web-tools-header.py) has the list). A script runs in the page itself, before the page's own. It has to leave the page as it was if it doesn't find what it looks for, because sites change.
 
 | Page | What is different |
 | --- | --- |
@@ -85,6 +86,9 @@ Nothing here answers the check for you or hides from it.
 | [Signing in](../native/web/sites/auth.uber.com.css) | The form and its button fit on one screen. |
 
 | [YouTube](../native/web/sites/m.youtube.com.css) | See below. |
+| [Wikipedia](../native/web/sites/wikipedia.org.css), [Browser's search](../native/web/sites/html.duckduckgo.com.css) | See [reading](#reading). |
+
+A style can also say how the keys treat a part of the page, with the property `--openflip-keys`. `none` is for what isn't worth a stop, such as a second link to the same page. `read` is for [running text](#reading).
 
 A script of a site can also say what comes after a tap, or where the highlight starts, with the attribute `data-keypad-next` on that thing.
 
@@ -97,6 +101,20 @@ YouTube sends each list and each film as one answer, and its own script draws ev
 The start page opens while you still type, and YouTube then goes on to the results without loading again. On a PC they were there 1.5 seconds after OK.
 
 Google shows its form to sign in. Nobody has signed in there with this browser yet, and Google may refuse it. YouTube sometimes answers "Video unavailable" to a computer in a data centre, in Browser as well. That was so for about half of the films in the tests.
+
+### Claude
+
+Anthropic lets [only its own site and apps](https://code.claude.com/docs/en/legal-and-compliance) use a Claude plan. So this tool is that site, without a style or script of ours yet. **Ask Claude** hands your question to a new chat, and the start screen doesn't keep it. Claude Code and Projects are its sessions in the cloud.
+
+Cloudflare checks the browser before the site opens, [as with Uber](#signing-in-to-uber). On a PC it passed by itself in three of five tries, and wanted a box ticked in the other two. The page to sign in then opens, and the keys reach all of it. Nobody has signed in with this browser yet, so these are open until somebody does on the phone:
+
+- how long the check takes there, and whether the chats fit in memory
+- whether the question arrives in the field. Anthropic [describes that](https://claude.com/docs/desktop/deep-links) for its desktop app only, and for [Claude Code](https://code.claude.com/docs/en/web-quickstart#pre-fill-sessions) on the web
+- how the chats and sessions look at this size
+
+Sign in with your email address. Claude sends a link, and [shows a code](https://support.claude.com/en/articles/13189465-log-in-to-your-claude-account) to type on the phone if you open that link on another device. Google's button wants a window of its own, which the host refuses: "Popup was blocked". Apple's wasn't tried.
+
+Files and photos can't be added, since the host opens no file chooser. Nothing tells you that Claude has finished while the page is closed.
 
 ## Moving around a page
 
@@ -125,6 +143,12 @@ Typing uses the phone's own [editor](../native/ui.h). It sits in a bar under the
 Keys may come faster than a page can follow. The host therefore passes them on one at a time, in order. A number key that follows OK waits until the tap has landed. If that opened a field, the key goes back to the shell, which knows its letter. An arrow key waits until the page has every letter typed before it.
 
 A script of a page can run for many seconds, and nothing else happens in the page then. After two seconds without a reaction to a key the shell says "Page busy. Back ends it." Back then ends the browser and doesn't wait for the page. It also does that if the last Back got no answer within 0.7 seconds. End always goes Home.
+
+### Reading
+
+An article has a link in every line, and Down went to each of them: 60 presses for seven screens of Wikipedia's article on Linux. So in running text Up and Down turn a page, 85 % of a screen, and Left and Right go through the links, also over the edge of the screen. A paragraph counts as such with 200 letters outside its links, on any site. Only the innermost block counts, so a list of results or comments is still a list. Headings, buttons and short lines still take Up and Down. Seven screens of that article are eight presses now.
+
+Wikipedia and Browser's search have a style for this screen. An article shows no numbers of footnotes, and the pictures in the box about a city or a person fit. They were cut off at the right edge. A search starts with its first result, without advertising, and each result is one stop instead of three. The search page's own style came from a second server, and the page stayed white until it was there. It is left out now, and so are the small pictures: one request instead of ten. A wide table moves sideways with 4 and 6.
 
 ## What a site learns about the phone
 

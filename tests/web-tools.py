@@ -52,6 +52,11 @@ reject([dict(wiki, origins=[o for o in wiki["origins"] if "//pl." not in o])])
 # A field can also just take words.
 reject([dict(youtube, actions=[dict(youtube["actions"][0], shape="row")])])
 reject([dict(youtube, actions=[dict(youtube["actions"][0], url="https://m.youtube.com/results?search_query={to}")])])
+# Only words can be left out of what the start screen offers again.
+claude = by_id["claude"]
+assert '.url = "https://claude.ai/new?q={text}", .once = true }' in header
+reject([dict(claude, actions=[claude["actions"][0], dict(claude["actions"][1], once=True)])])
+reject([dict(claude, actions=[dict(claude["actions"][0], once=False)])])
 # The field is first, and ways are last. They need somebody to ask for a place.
 field, walk, around = maps["actions"][1], maps["actions"][4], maps["actions"][2]
 assert field["shape"] == "field" and walk["shape"] == "way" and around["ask"] == "near"
@@ -93,7 +98,8 @@ fits = generator["fits"]
 assert list(fits(["https://www.wikipedia.org", "https://en.wikipedia.org"])) == ["wikipedia.org"] and not fits(["https://notwikipedia.org"])
 style, script = fits(uber["origins"])["m.uber.com"][1:]
 assert "{ display: none !important; }" in style and "/*" not in style and "HTMLScriptElement" in script and "//" not in script
-assert {path.stem for path in generator["SITES"].iterdir()} == {site for tool in tools for site in fits(tool["origins"])}
+assert {path.stem for path in generator["SITES"].iterdir()} == {site for tool in tools for site in fits(tool["origins"])} | set(generator["BROWSER"])
+assert "display: none" in generator["browser_sites"]() and ".script" not in generator["browser_sites"]()
 # One list names the cookie boxes, in the script. The style that hides them comes from it.
 assert re.fullmatch(r"html:not\(\[data-[a-z-]+\]\) :is\(#onetrust-consent-sdk,.+,consent-banner\)\{opacity:0!important;pointer-events:none!important\}", generator["consent_style"]())
 print("OPENFLIP_WEB_REGISTRY_OK")
