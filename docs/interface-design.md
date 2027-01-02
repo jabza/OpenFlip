@@ -59,7 +59,7 @@ SOS on the lock screen opens a dialler for emergency numbers only. It never unlo
 
 | Theme | Look |
 | --- | --- |
-| Matrix | Green on black, pixel type and icons. The clock is made of the falling letters: rain writes each part of the time, it fades, falls and is written again after about four seconds. |
+| Matrix | Green on black, pixel type and icons. The clock is made of the falling letters: each strip starts at the very top and writes its part of the time, which fades until the next strip writes it again. |
 | One Bit | Ink on paper, two colours and no grey, pixel type and icons. |
 | Minimal | White on near black, Inter and thin icons. |
 
@@ -72,6 +72,8 @@ A new phone asks for its language first. Then it offers the mobile network, Wi-F
 ## Languages
 
 English, German, Spanish, French, Italian, Dutch, Polish and Portuguese. A language changes every screen at once, with its dates, decimal marks, calendar and the accented letters on the keys. These come right after the plain letters. Word prediction knows only English so far.
+
+![The last page of the first start in Portuguese, Display settings in German, the calendar in Spanish, recent calls in French and the lock settings in Polish](images/languages.png)
 
 Write a text in English where it is shown, and mark it: `T("Open")` translates while drawing, `N_("Open")` marks one in a table. `T("Open|network")` says which meaning. Softkeys, notes, questions and empty screens do it by themselves. Then run `python3 scripts/lang.py`, which adds the text to `lang/*.po`, and translate it there. `tests/languages.sh` draws all screens in all languages and names what is cut off. Names, messages and what the owner types are never translated.
 
