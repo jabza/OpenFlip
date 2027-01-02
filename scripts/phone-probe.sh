@@ -198,7 +198,7 @@ if [[ ${2:-} == --system ]]; then
         grep -F OPENFLIP_WIKIPEDIA_SNAPSHOT_OK "$log"
         grep -F OPENFLIP_WEB_TOOL_OK "$log"
     fi
-    if [[ $mode == trial ]]; then grep -F OPENFLIP_TRIAL_UI_OK "$log"; fi
+    if [[ $mode == trial ]]; then grep -F OPENFLIP_POWER_OK "$log"; fi
     if $builtin; then grep -F OPENFLIP_PARITY_OK "$log"; fi
     if [[ ${3:-} == --squashfs ]]; then grep -F OPENFLIP_USR_RO_OK "$log"; fi
     grep -F 'org.freedesktop.DBus' "$log"
