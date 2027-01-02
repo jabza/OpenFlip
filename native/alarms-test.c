@@ -194,7 +194,7 @@ static void answers(void)
     press(&s, "obe", now + 2000);
     lock_set("2468");
     os_key(&s, HS_CLOSED, now);
-    CHECK(!os_key(&s, HS_VOLUME_UP, now));
+    CHECK(!os_key(&s, HS_OK, now));
     fake_alert = ALERT_NONE;
     pass(MINUTE);
     CHECK(s.popup && fake_alert == ALERT_ALARM && os_urgent(&s));

@@ -2251,7 +2251,7 @@ msgstr "Keine SIM-Karte"
 msgid "No SIM card. Only emergency calls work."
 msgstr "Keine SIM-Karte. Nur Notrufe gehen."
 
-#: tools/files-play.c
+#: os.c tools/files-play.c
 msgid "No sound right now"
 msgstr "Zurzeit kein Ton"
 
