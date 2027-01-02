@@ -317,7 +317,7 @@ static void draw_rain(uint16_t *frame, int y0, int rows)
 
 static void rain(uint16_t *frame, uint32_t now, bool cover)
 {
-    int rows = cover ? 30 : ROWS, top = (rows - DIGIT_H) / 2;
+    int rows = cover ? 26 : ROWS, top = cover ? 3 : (ROWS - DIGIT_H) / 2;
     if (!raining || top != shown_top) {
         // On the same display as before the time is there at once. When the phone starts, opens or closes, it isn't.
         bool there = top == shown_top;
@@ -331,5 +331,5 @@ static void rain(uint16_t *frame, uint32_t now, bool cover)
     int steps = (int)(now - rain_at + RAIN_MS/2) / RAIN_MS;
     rain_at += (uint32_t)steps * RAIN_MS;
     for (int i = steps < 64 ? steps : 64; i > 0; --i) run_rain();
-    draw_rain(frame, cover ? 0 : 30, rows);
+    draw_rain(frame, 30, rows); // Below the status bar
 }

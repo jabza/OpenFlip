@@ -12,7 +12,7 @@ Every native screen draws with the kit in [ui.h](../native/ui.h). A screen says 
 | 28 to 287 | The screen. Lists have large rows, and a bar at the side shows how far down you are. |
 | 288 to 319 | What the left softkey, the centre key and the right softkey do. |
 
-The outside display is 240 × 240 and has no softkeys. It shows the time, one line about what is waiting, or a call.
+The outside display is 240 × 240 and has no softkeys. It shows the status bar, the time, one line about what is waiting, or a call.
 
 ## Keys mean the same everywhere
 
@@ -24,7 +24,7 @@ The outside display is 240 × 240 and has no softkeys. It shows the time, one li
 - **Right softkey** has at most one extra action, such as New or Delete. New is always here. Where text or a number is typed it says Delete too, and takes the last letter away. It is a word on every page, never a sign.
 - **A map** uses both softkeys for its zoom, shown as the signs − and +. Options, Keys lists the others.
 - **End** goes Home from anywhere. It never deletes or sends. Held for three seconds it asks: Restart or Power off. The left softkey is Cancel there, and Back, End and the lid cancel too. That also works in front of the lock.
-- **The envelope** opens Messages from Home and Tools. Inside a tool it does nothing, so that nothing unsaved is lost.
+- **The envelope** opens Notices from Home and Tools. Messages that came in are there too. Inside a tool it does nothing, so that nothing unsaved is lost.
 - **A letter** appears when its key goes down. Press the key again within half a second for its next letter. Any other key goes on at once, and so does Right.
 - **Hold a digit** in a text field to turn the letter into the number. **#** changes between small letters and capitals, and nothing else.
 - **Word prediction** takes one press for each letter in messages and the text fields of web pages. Settings, Keys turns it on. Up and Down choose another word, and any other key keeps the one that is underlined. The last choice is to spell it, and a word that was spelled or chosen once comes first from then on. Names, numbers, passwords and web addresses are always tapped.
@@ -32,7 +32,7 @@ The outside display is 240 × 240 and has no softkeys. It shows the time, one li
 
 ## Home and Tools
 
-Home is the time. One line below it says what is waiting, and the line is absent when nothing is. Up, Left and Right open what the owner picks in Settings, Keys. The right softkey always opens Notices, which isn't in Tools.
+Home is the time. One line below it says what is waiting, and the line is absent when nothing is. Up, Left and Right open what the owner picks in Settings, Keys. The right softkey is Camera, or Music while music plays. That goes to Spotify, or to Files for a song of its own. Notices isn't in Tools: the envelope key opens it.
 
 ### Live notices
 

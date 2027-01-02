@@ -96,7 +96,7 @@ void press(struct phone *s, const char *keys, int64_t now)
         enum handset_key key = *keys == 'u' ? HS_UP : *keys == 'd' ? HS_DOWN : *keys == 'l' ? HS_LEFT :
             *keys == 'r' ? HS_RIGHT : *keys == 'o' ? HS_OK : *keys == 'b' ? HS_BACK : *keys == 'e' ? HS_END :
             *keys == '<' ? HS_LEFT_SOFT : *keys == '>' ? HS_RIGHT_SOFT : *keys == 'c' ? HS_CALL :
-            *keys == '*' ? HS_STAR : *keys == '#' ? HS_HASH : HS_DIGIT_0 + *keys - '0';
+            *keys == 'n' ? HS_MESSAGES : *keys == '*' ? HS_STAR : *keys == '#' ? HS_HASH : HS_DIGIT_0 + *keys - '0';
         fake_device_tick(now);
         bool taken = os_key(s, key, now);
         if (!taken) fprintf(stderr, "Key %d of \"%s\" does nothing in %s\n", (int)(keys - all) + 1, all, s->app[0] ? s->app[0]->name : "-");
@@ -287,10 +287,13 @@ static void home(void)
     s.closed = false;
     CHECK(tool_find("torch") < 0); // So it needs no tool
 
-    // The envelope opens Messages from Home and Tools. In a tool it would lose what isn't saved.
-    CHECK(os_key(&s, HS_MESSAGES, 8100) && s.page == APP && !os_key(&s, HS_MESSAGES, 8200));
+    // The envelope opens Notices from Home and Tools. In a tool it would lose what isn't saved.
+    CHECK(os_key(&s, HS_MESSAGES, 8100) && s.app[0] == &notices_app && !os_key(&s, HS_MESSAGES, 8200));
     CHECK(os_key(&s, HS_END, 8700) && s.page == HOME && os_key(&s, HS_OK, 8800) && s.page == TOOLS);
-    CHECK(os_key(&s, HS_MESSAGES, 8900) && s.page == APP && os_key(&s, HS_END, 9400) && s.page == HOME);
+    CHECK(os_key(&s, HS_MESSAGES, 8900) && s.app[0] == &notices_app && os_key(&s, HS_END, 9400) && s.page == HOME);
+
+    // The right softkey is for the camera while no music plays.
+    CHECK(os_key(&s, HS_RIGHT_SOFT, 9500) && s.page == CAMERA && os_key(&s, HS_BACK, 9600) && s.page == HOME);
 
     // Every shortcut, and back to Home.
     press(&s, "o", 0);

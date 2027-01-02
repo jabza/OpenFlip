@@ -93,7 +93,7 @@ static int64_t ride(struct phone *s, int64_t now)
 
     // It stays at the top of Notices. Clear all leaves it, and OK opens its page.
     notice_post(&(struct notice){ .key = "alarm1", .title = "Alarm missed", .text = "07:30 Take the bins out", .when = wall_clock(now) });
-    press(s, ">", now);
+    press(s, "n", now);
     frame(s, "notices-ride", now);
     press(s, "uo", now);
     now = wait_ms(s, now, 100);
@@ -129,7 +129,7 @@ static int64_t ride(struct phone *s, int64_t now)
     s->closed = true;
     frame(s, "cover-ride-here", now);
     s->closed = false;
-    press(s, ">", now);
+    press(s, "n", now);
     frame(s, "notices-two", now);
     press(s, "d>", now);
     CHECK(!live_now("calendar") && live_now("uber"));
@@ -147,7 +147,7 @@ static int64_t ride(struct phone *s, int64_t now)
     CHECK(says("here\nAB12 CDE", now, s) && says("riding 12\nKing's Cross station", now, s) && says("done", now, s) && !live_now("uber") && !notice_count());
     // Hidden, it is gone with its page.
     CHECK(says("riding 9\nKing's Cross station", now, s));
-    press(s, "e>", now);
+    press(s, "en", now);
     press(s, ">", now);
     CHECK(!live_now("uber") && !web_intent(s).open && !says("riding 9\nKing's Cross station", now, s) && !live_now("uber"));
     press(s, "e", now);
@@ -188,7 +188,7 @@ void notices_test(void)
     notice_post(&alarm);
     notice_post(&alarm);
     CHECK(notice_count() == 1);
-    press(&s, ">", now); // Home's right softkey
+    press(&s, "n", now); // The envelope
     CHECK(s.page == APP && s.app[0] == &notices_app);
     frame(&s, "notices", now);
 
