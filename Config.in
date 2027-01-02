@@ -1,1 +1,2 @@
-# OpenFlip board choices currently live in configs/.
+# OpenFlip's board choices are in configs/.
+source "$BR2_EXTERNAL_OPENFLIP_PATH/package/geoclue/Config.in"

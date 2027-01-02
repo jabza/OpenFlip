@@ -1,3 +1,6 @@
+# Packages that Buildroot doesn't have.
+include $(sort $(wildcard $(BR2_EXTERNAL_OPENFLIP_PATH)/package/*/*.mk))
+
 # Only the read-only image gets a volatile /var. Leave the ext4 guest intact.
 define OPENFLIP_SQUASHFS_FSTAB
 	echo '/dev/root / squashfs ro 0 0' > $(TARGET_DIR)/etc/fstab
