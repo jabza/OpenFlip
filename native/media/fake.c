@@ -20,6 +20,7 @@ enum media_state fake_media_state = MEDIA_SHOWN;
 enum media_kept fake_media_keeps = MEDIA_KEPT;
 const char *fake_media_password;
 int fake_media_letters;
+bool fake_media_return;
 
 static const char pictures_at[] = "/phone/Pictures/", documents_at[] = "/phone/Documents/", card_at[] = "/media/card/DCIM/",
     music_at[] = "/media/card/Music/", recordings_at[] = "/phone/Music/";
@@ -52,7 +53,8 @@ static void fill_list(void)
     }
     filled = true;
     for (; letters < fake_media_letters && letters < LETTERS; ++letters, ++count) {
-        snprintf(files[count].path, sizeof files[count].path, "%sLetter %d.pdf", documents_at, letters + 1);
+        if (!letters && fake_media_return) snprintf(files[count].path, sizeof files[count].path, "%sReturn ticket.pdf", documents_at);
+        else snprintf(files[count].path, sizeof files[count].path, "%sLetter %d.pdf", documents_at, letters + 1);
         files[count].when = -(3000 + letters) * 3600000LL;
         files[count].size = 90000 + letters;
     }
@@ -189,8 +191,15 @@ static const char ticket_lines[] =
     "80\t860\t22\tTICKET TYPE\n80\t890\t30\tAdvance Single\n560\t860\t22\tROUTE\n560\t890\t30\tBooked trains only\n80\t960\t30\tADULT\n"
     "80\t1100\t30\tItinerary - Mandatory Reservations\n120\t1150\t30\tManchester Piccadilly\n120\t1190\t30\t10:15\n"
     "120\t1230\t30\tTrain to Newcastle\n120\t1270\t30\tTransPennine Express\n560\t1270\t30\tCoach C Seat 42\n120\t1310\t30\t11:37\n120\t1350\t30\tYork";
+static const char *const return_lines[] = {
+    "560\t100\t30\tYRK - LDS\n80\t100\t30\t12 Jan 2027\n80\t300\t30\tItinerary\n80\t340\t30\tYork\n80\t380\t30\t09:08\n80\t420\t30\tTrain to Leeds\n"
+    "80\t460\t30\t09:40\n80\t500\t30\tLeeds", "80\t100\t30\tConditions of travel",
+    "560\t100\t30\tLDS - YRK\n80\t100\t30\t13 Jan 2027\n80\t300\t30\tItinerary\n80\t340\t30\tLeeds\n80\t380\t30\t23:45\n80\t420\t30\tTrain to York\n"
+    "80\t460\t30\t00:14\n80\t500\t30\tYork"
+};
 static const struct document { const char *name; enum media_form form; const struct line *lines; int count, pages; const char *text; } documents[] = {
     { "Train ticket.pdf", MEDIA_AS_PAGES, ticket, COUNT(ticket), 1, NULL },
+    { "Return ticket.pdf", MEDIA_AS_PAGES, ticket, COUNT(ticket), 3, NULL },
     { "Rental agreement.docx", MEDIA_AS_PAGES, agreement, COUNT(agreement), 12, NULL },
     { "Guitar lesson 4.pdf", MEDIA_AS_PAGES, lesson, COUNT(lesson), 3, NULL },
     { "The lighthouse keeper.epub", MEDIA_AS_BOOK, NULL, 0, 6,
@@ -329,12 +338,12 @@ static void look(void)
         return;
     }
     if (want.lines) {
-        view.text = d == &documents[0] ? ticket_lines : "";
+        view.text = d == &documents[0] ? ticket_lines : d == &documents[1] ? return_lines[view.part.page] : "";
         view.pixels = screens[front];
         return;
     }
     if (want.code) {
-        view.coded = d == &documents[0];
+        view.coded = d == &documents[0] || (d == &documents[1] && view.part.page != 1);
         if (!view.coded) return;
         front = !front;
         draw_code(&want, screens[front]);

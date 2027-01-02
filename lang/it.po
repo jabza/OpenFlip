@@ -47,9 +47,13 @@ msgctxt "new"
 msgid "%d mail"
 msgstr "%d mail"
 
-#: tools/calendar.c web/ride.h
+#: tools/calendar.c tools/track.c web/ride.h
 msgid "%d min"
 msgstr "%d min"
+
+#: tools/track.c
+msgid "%d min late"
+msgstr "%d min di ritardo"
 
 #: home.c
 msgid "%d missed"
@@ -426,6 +430,10 @@ msgctxt "folder"
 msgid "Archive"
 msgstr "Archivio"
 
+#: tools/track.c
+msgid "Arrival"
+msgstr "Arrivo"
+
 #: web/app.c
 msgid "Arrows"
 msgstr "Frecce"
@@ -490,7 +498,7 @@ msgstr "Automatica"
 msgid "Azores"
 msgstr "Azzorre"
 
-#: bluetooth.c guide.c networks.c notices.c os.c settings-ui.c tools/alarms.c tools/calculator.c tools/calendar.c tools/contacts.c tools/dialler.c tools/files-list.c tools/files-page.c tools/files-play.c tools/files.c tools/hue.c tools/lookup.c tools/mail-accounts.c tools/mail-write.c tools/mail.c tools/messages.c tools/places.c tools/recents.c tools/spotify-setup.c tools/spotify.c tools/tickets.c tools/timer.c tools/trains.c vpn.c web/app.c
+#: bluetooth.c guide.c networks.c notices.c os.c settings-ui.c tools/alarms.c tools/calculator.c tools/calendar.c tools/contacts.c tools/dialler.c tools/files-list.c tools/files-page.c tools/files-play.c tools/files.c tools/hue.c tools/lookup.c tools/mail-accounts.c tools/mail-write.c tools/mail.c tools/messages.c tools/places.c tools/recents.c tools/spotify-setup.c tools/spotify.c tools/tickets.c tools/timer.c tools/track.c tools/trains.c vpn.c web/app.c
 msgid "Back"
 msgstr "Indietro"
 
@@ -714,7 +722,7 @@ msgstr "Canarie"
 msgid "Cancel"
 msgstr "Annulla"
 
-#: tools/mail-page.c
+#: tools/mail-page.c tools/track.c
 msgid "Cancelled"
 msgstr "Annullato"
 
@@ -758,6 +766,11 @@ msgstr "Cambia PIN"
 msgid "Changes that you made may be lost."
 msgstr "Le tue modifiche potrebbero andare perse."
 
+#: tools/track.c
+msgctxt "trains"
+msgid "Change"
+msgstr "Cambio"
+
 #: update/label.c
 msgid "Charge the phone"
 msgstr "Carica il telefono"
@@ -794,7 +807,7 @@ msgstr "Controlla l'indirizzo e la connessione."
 msgid "Check the clock"
 msgstr "Controlla l'ora"
 
-#: tools/lookup.c tools/spotify-setup.c web/app.c
+#: tools/lookup.c tools/spotify-setup.c tools/track.c web/app.c
 msgid "Check Wi-Fi or mobile data."
 msgstr "Controlla il Wi-Fi o i dati mobili."
 
@@ -814,13 +827,21 @@ msgstr "Bambini, 5-15"
 msgid "Chip"
 msgstr "Chip"
 
-#: guide.c os.c settings-ui.c tools/calendar.c tools/contacts.c tools/files-list.c tools/files.c tools/hue.c tools/lookup.c tools/mail-accounts.c tools/mail-write.c tools/mail.c tools/messages.c tools/places.c tools/recents.c tools/spotify-setup.c tools/spotify.c tools/trains.c web/app.c
+#: guide.c os.c settings-ui.c tools/calendar.c tools/contacts.c tools/files-list.c tools/files.c tools/hue.c tools/lookup.c tools/mail-accounts.c tools/mail-write.c tools/mail.c tools/messages.c tools/places.c tools/recents.c tools/spotify-setup.c tools/spotify.c tools/track.c tools/trains.c web/app.c
 msgid "Choose"
 msgstr "Scegli"
 
 #: web/app.c
 msgid "Choose a place"
 msgstr "Scegli un luogo"
+
+#: tools/track.c
+msgid "Choose a text file"
+msgstr "Scegli un file"
+
+#: tools/track.c
+msgid "Choose another train."
+msgstr "Scegli un altro treno."
 
 #: tools/spotify-setup.c
 msgid "Choose this phone"
@@ -978,7 +999,7 @@ msgstr "Rifiuta"
 msgid "Declined"
 msgstr "Rifiutata"
 
-#: lock.c networks.c settings-ui.c sim.c tools/alarms.c tools/calendar.c tools/contacts.c tools/dialler.c tools/files-page.c tools/files.c tools/hue.c tools/lookup.c tools/mail-accounts.c tools/mail-write.c tools/mail.c tools/messages.c tools/recents.c tools/spotify.c tools/tickets.c tools/timer.c tools/trains.c web/app.c
+#: lock.c networks.c settings-ui.c sim.c tools/alarms.c tools/calendar.c tools/contacts.c tools/dialler.c tools/files-page.c tools/files.c tools/hue.c tools/lookup.c tools/mail-accounts.c tools/mail-write.c tools/mail.c tools/messages.c tools/recents.c tools/spotify.c tools/tickets.c tools/timer.c tools/track.c tools/trains.c web/app.c
 msgid "Delete"
 msgstr "Elimina"
 
@@ -1310,6 +1331,10 @@ msgstr "La modalità aereo è attiva. Disattivala in Impostazioni."
 msgid "Folders"
 msgstr "Cartelle"
 
+#: tools/track.c
+msgid "Follow"
+msgstr "Segui"
+
 #: tools/spotify-setup.c
 msgid "Follow the steps in the browser there."
 msgstr "Segui lì i passaggi nel browser."
@@ -1370,6 +1395,10 @@ msgstr "Venerdì"
 #: tools/tickets.c
 msgid "From %s"
 msgstr "Da %s"
+
+#: tools/track.c
+msgid "From National Rail, with a free key of your own: subscribe to Live Departure Board on raildata.org.uk, and save the key here as a text file."
+msgstr "Da National Rail, con una chiave tua e gratuita: abbonati a Live Departure Board su raildata.org.uk e salvala qui in un file di testo."
 
 #: tools/mail-write.c
 msgctxt "mail"
@@ -1655,6 +1684,10 @@ msgstr "Connettersi a questa rete?"
 msgid "Joining"
 msgstr "Connessione"
 
+#: tools/track.c web/app.c
+msgid "Journey"
+msgstr "Viaggio"
+
 #: when.c
 msgid "Jul"
 msgstr "lug"
@@ -1679,6 +1712,10 @@ msgstr "Katmandu"
 msgid "Keep the phone close to the light."
 msgstr "Tieni il telefono vicino alla luce."
 
+#: tools/track.c
+msgid "Key refused"
+msgstr "Chiave rifiutata"
+
 #: settings-ui.c
 msgid "Key tones"
 msgstr "Suono tasti"
@@ -1690,6 +1727,11 @@ msgstr "Luce tasti"
 #: settings-ui.c web/app.c
 msgid "Keys"
 msgstr "Tasti"
+
+#: tools/track.c
+msgctxt "password"
+msgid "Key"
+msgstr "Chiave"
 
 #: tones.c
 msgid "Knock"
@@ -1739,6 +1781,11 @@ msgstr "Ultimo tentativo, poi la SIM è persa."
 msgid "Later"
 msgstr "Più tardi"
 
+#: tools/track.c
+msgctxt "train"
+msgid "Late"
+msgstr "In ritardo"
+
 #: web/app.c
 msgid "Leave"
 msgstr "Esci"
@@ -1782,6 +1829,22 @@ msgstr "Link"
 #: zones.h
 msgid "Lisbon"
 msgstr "Lisbona"
+
+#: tools/tickets.c
+msgid "Live"
+msgstr "Live"
+
+#: tools/track.c
+msgid "Live from %s"
+msgstr "Live dalle %s"
+
+#: tools/track.c
+msgid "Live times need a key."
+msgstr "Serve una chiave."
+
+#: tools/track.c
+msgid "Live train times"
+msgstr "Treni in diretta"
 
 #: tools/mail.c
 msgid "Load"
@@ -2025,6 +2088,10 @@ msgstr "Nome"
 msgid "Names outside"
 msgstr "Nomi fuori"
 
+#: tools/track.c
+msgid "National Rail refuses the key."
+msgstr "National Rail rifiuta la chiave."
+
 #: tools/lookup.c
 msgid "Near a window it's easier."
 msgstr "Vicino a una finestra è più facile."
@@ -2110,6 +2177,14 @@ msgstr "Nuovo"
 msgid "Next"
 msgstr "Avanti"
 
+#: tools/track.c
+msgid "Next train"
+msgstr "Prossimo treno"
+
+#: tools/track.c
+msgid "Next train cancelled"
+msgstr "Coincidenza cancellata"
+
 #: tools/trains.c web/app.c
 msgid "No"
 msgstr "No"
@@ -2142,7 +2217,7 @@ msgstr "Ancora nessun segnalibro"
 msgid "No calls yet"
 msgstr "Ancora nessuna chiamata"
 
-#: tools/mail-accounts.c tools/mail.c tools/spotify-setup.c
+#: tools/mail-accounts.c tools/mail.c tools/spotify-setup.c tools/track.c
 msgid "No connection"
 msgstr "Nessuna connessione"
 
@@ -2166,6 +2241,10 @@ msgstr "Nessun file"
 msgid "No IMEI available here"
 msgstr "IMEI non disponibile"
 
+#: tools/track.c
+msgid "No journey"
+msgstr "Nessun viaggio"
+
 #: tools/hue.c
 msgid "No lights found"
 msgstr "Nessuna luce trovata"
@@ -2173,6 +2252,10 @@ msgstr "Nessuna luce trovata"
 #: tools/hue.c
 msgid "No lights yet"
 msgstr "Ancora nessuna luce"
+
+#: tools/track.c
+msgid "No live times for this train"
+msgstr "Nessun dato su questo treno"
 
 #: tools/mail.c
 msgid "No mails"
@@ -2250,6 +2333,10 @@ msgstr "Nessun biglietto"
 msgid "No title"
 msgstr "Senza titolo"
 
+#: tools/track.c
+msgid "No trains"
+msgstr "Nessun treno"
+
 #: vpn.c
 msgid "No VPN file on the card"
 msgstr "Nessun file VPN sulla scheda"
@@ -2261,6 +2348,10 @@ msgstr "Nessuno trovato"
 #: tools/mail.c
 msgid "Nobody yet"
 msgstr "Ancora nessuno"
+
+#: tools/track.c
+msgid "None goes there without a change in the next two hours."
+msgstr "Nelle prossime due ore nessuno ci va senza cambi."
 
 #: tools/alarms.c
 msgctxt "days"
@@ -2435,6 +2526,10 @@ msgstr "Sì"
 msgid "On hold"
 msgstr "In attesa"
 
+#: tools/track.c
+msgid "On time"
+msgstr "In orario"
+
 #: web/ride.h
 msgid "On your way"
 msgstr "In viaggio"
@@ -2488,7 +2583,7 @@ msgstr "Apri il sito"
 msgid "OpenFlip needs WPA2 Wi-Fi"
 msgstr "OpenFlip richiede WPA2"
 
-#: tools/files-page.c tools/files-picture.c tools/files-play.c tools/tickets.c
+#: tools/files-page.c tools/files-picture.c tools/files-play.c tools/tickets.c tools/track.c
 msgid "Opening"
 msgstr "Apertura"
 
@@ -2680,6 +2775,10 @@ msgstr "Luogo"
 #: web/app.c
 msgid "Places"
 msgstr "Luoghi"
+
+#: tools/track.c
+msgid "Platform %s"
+msgstr "Binario %s"
 
 #: tools/files-play.c tools/spotify.c
 msgid "Play"
@@ -3026,7 +3125,7 @@ msgstr "Sab-dom"
 msgid "Saturday"
 msgstr "Sabato"
 
-#: settings-ui.c tools/alarms.c tools/calendar.c tools/contacts.c tools/hue.c
+#: settings-ui.c tools/alarms.c tools/calendar.c tools/contacts.c tools/hue.c tools/track.c
 msgid "Save"
 msgstr "Salva"
 
@@ -3091,7 +3190,7 @@ msgstr "Cerca o indirizzo"
 msgid "Search videos"
 msgstr "Cerca video"
 
-#: networks.c settings-ui.c tools/files-list.c tools/lookup.c tools/spotify.c tools/tickets.c
+#: networks.c settings-ui.c tools/files-list.c tools/lookup.c tools/spotify.c tools/tickets.c tools/track.c
 msgid "Searching"
 msgstr "Ricerca"
 
@@ -3404,7 +3503,7 @@ msgstr "Ancora in attesa"
 msgid "Stockholm"
 msgstr "Stoccolma"
 
-#: tools/alarms.c tools/timer.c
+#: tools/alarms.c tools/timer.c tools/track.c
 msgid "Stop"
 msgstr "Ferma"
 
@@ -3513,6 +3612,10 @@ msgstr "Non ha funzionato"
 #: tools/hue.c
 msgid "That's all"
 msgstr "È tutto"
+
+#: tools/track.c
+msgid "That's too short for a key."
+msgstr "Troppo corta."
 
 #: tools/mail-accounts.c
 msgid "The 16 letters that Google showed. Spaces don't matter."
@@ -3694,6 +3797,10 @@ msgstr "Tema"
 msgid "There is no SIM card."
 msgstr "Non c'è una SIM."
 
+#: tools/track.c
+msgid "There's no key in that file. Choose the text file that you saved it to."
+msgstr "In quel file non c’è nessuna chiave. Scegli il file di testo in cui l’hai salvata."
+
 #: guide.c
 msgid "They need the mobile network. Flight mode turns it off again."
 msgstr "Serve la rete mobile. La modalità aereo la disattiva di nuovo."
@@ -3810,6 +3917,10 @@ msgstr "Timer"
 msgid "To %.120s"
 msgstr "A %.120s"
 
+#: tools/track.c
+msgid "To %s"
+msgstr "Per %s"
+
 #: tools/hue.c
 msgid "To add it again it has to be freed in the Hue app or reset."
 msgstr "Per aggiungerla di nuovo va liberata nell'app Hue o resettata."
@@ -3881,7 +3992,19 @@ msgstr "A"
 msgid "Train"
 msgstr "Treno"
 
-#: tools/trains.c web/tools.json, a name
+#: tools/track.c
+msgid "Train cancelled"
+msgstr "Treno cancellato"
+
+#: tools/track.c
+msgid "Train delayed"
+msgstr "Treno in ritardo"
+
+#: tools/track.c
+msgid "Train on time"
+msgstr "Treno in orario"
+
+#: tools/track.c tools/trains.c web/tools.json, a name
 msgid "Trains"
 msgstr "Treni"
 
@@ -3977,6 +4100,10 @@ msgstr "Digita"
 #: tools/dialler.c
 msgid "Type 112, 911 or 999, then press Call."
 msgstr "Digita 112, 911 o 999 e premi Chiama."
+
+#: tools/track.c
+msgid "Type the key"
+msgstr "Scrivi la chiave"
 
 #: networks.c
 msgid "Type the network's name"

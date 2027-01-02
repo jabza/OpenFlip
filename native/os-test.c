@@ -1286,6 +1286,7 @@ void os_test(bool frames)
     if (media_test) media_test();
     cellular_test();
     trains_test();
+    if (track_test && media_test) track_test();
     zone_hint_test();
     words_test();
     predict();

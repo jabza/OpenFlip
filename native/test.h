@@ -31,5 +31,6 @@ void spotify_test(void);
 __attribute__((weak)) void media_test(void); // Not with real files
 void cellular_test(void);
 void trains_test(void);
+__attribute__((weak)) void track_test(void); // Not with real files
 void zone_hint_test(void);
 void words_test(void);
