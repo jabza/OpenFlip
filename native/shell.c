@@ -858,8 +858,14 @@ static enum web_change web_paint(uint16_t colour, int rows, int64_t now)
 {
     static uint16_t picture[WEB_PIXELS];
     for (int i = 0; i < rows * WEB_WIDTH; ++i) picture[i] = colour;
-    ssize_t size = rows * WEB_WIDTH * (ssize_t)sizeof *picture;
-    CHECK(send(web_peer, picture, (size_t)size, MSG_DONTWAIT) == size);
+    for (int top = 0; top < rows; top += WEB_PART_ROWS) {
+        int some = rows - top < WEB_PART_ROWS ? rows - top : WEB_PART_ROWS;
+        struct web_part part = { .last = top + some == rows, .top = (uint16_t)top };
+        struct iovec data[] = { { &part, sizeof part }, { picture + top * WEB_WIDTH, (size_t)(some * WEB_WIDTH) * sizeof *picture } };
+        CHECK(sendmsg(web_peer, &(struct msghdr){ .msg_iov = data, .msg_iovlen = 2 }, MSG_DONTWAIT) ==
+              (ssize_t)(data[0].iov_len + data[1].iov_len));
+        if (!part.last) CHECK(web_read(now) == WEB_SAME);
+    }
     return web_read(now);
 }
 

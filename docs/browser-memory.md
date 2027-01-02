@@ -35,6 +35,10 @@ doesn't end a page for its size. The limits of the service do. The host has to s
 so with a large number: for 0 WebKit 2.54 takes 90 % of the memory that Linux has,
 which is about 360 MiB here, and counts compressed memory too.
 
+While a large page loads, hardly any memory is free (3.8 MB when WhatsApp stopped on
+the phone). The kernel then refuses what has to be in one piece. So the host sends a
+picture in parts, tries again 40 ms after a refusal, and never ends for it.
+
 Two features of WebKit are off, because each starts one more web process beside
 the page's: service workers and the opener policy (`stay_small` in the host).
 A tool has one page, no windows, no offline use and no web notifications. On a PC

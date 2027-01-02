@@ -44,22 +44,27 @@ static inline bool web_visibility(int fd, bool visible)
 }
 
 enum web_read_result { WEB_WAIT, WEB_PICTURE, WEB_TEXT, WEB_EOF, WEB_ERROR };
-// One packet. A picture is a whole page of either height and goes straight to
-// its buffer. Anything else must be a short text.
+// One packet. Part of a picture goes straight to its place in the buffer, and the
+// last one says that the page is there. Anything else must be a short text.
 static inline enum web_read_result web_receive(int fd, uint16_t pixels[static WEB_PIXELS], int *rows,
                                                char text[static WEB_TEXT_MAX], size_t *size)
 {
-    ssize_t n = recv(fd, NULL, 0, MSG_PEEK | MSG_TRUNC | MSG_DONTWAIT);
+    struct web_part part = { .zero = 1 };
+    ssize_t n = recv(fd, &part, sizeof part, MSG_PEEK | MSG_TRUNC | MSG_DONTWAIT);
     if (n < 0) return errno == EAGAIN || errno == EWOULDBLOCK || errno == EINTR ? WEB_WAIT : WEB_ERROR;
     if (!n) return WEB_EOF;
-    bool picture = n == WEB_FRAME_BYTES || n == WEB_PAGE_H * WEB_WIDTH * (ssize_t)sizeof *pixels ||
-                   n == WEB_SHORT_H * WEB_WIDTH * (ssize_t)sizeof *pixels;
-    if (!picture && n > WEB_TEXT_MAX) { errno = EPROTO; return WEB_ERROR; }
-    struct iovec io = { .iov_base = picture ? (void *)pixels : text, .iov_len = (size_t)n };
-    struct msghdr packet = { .msg_iov = &io, .msg_iovlen = 1 };
+    enum { ROW = WEB_WIDTH * sizeof *pixels };
+    bool picture = n > (ssize_t)sizeof part && !part.zero;
+    size_t bytes = (size_t)n - (picture ? sizeof part : 0);
+    int end = picture ? part.top + (int)(bytes / ROW) : 0;
+    bool page = end == WEB_HEIGHT || end == WEB_PAGE_H || end == WEB_SHORT_H;
+    if (picture ? bytes % ROW || end > WEB_HEIGHT || (part.last && !page) : n > WEB_TEXT_MAX) { errno = EPROTO; return WEB_ERROR; }
+    struct iovec to[] = { { &part, sizeof part }, { picture ? (void *)(pixels + part.top * WEB_WIDTH) : text, bytes } };
+    struct msghdr packet = { .msg_iov = picture ? to : to + 1, .msg_iovlen = picture ? 2 : 1 };
     ssize_t got = recvmsg(fd, &packet, MSG_DONTWAIT);
     if (got != n || packet.msg_flags & (MSG_TRUNC | MSG_CTRUNC)) { errno = EPROTO; return WEB_ERROR; }
-    if (picture) *rows = (int)(n / (WEB_WIDTH * (ssize_t)sizeof *pixels));
+    if (picture && !part.last) return WEB_WAIT;
+    if (picture) *rows = end;
     else *size = (size_t)n;
     return picture ? WEB_PICTURE : WEB_TEXT;
 }

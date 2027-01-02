@@ -14,6 +14,17 @@
 
 static uint16_t frame[WEB_PIXELS];
 
+static bool send_frame(void)
+{
+    for (int top = 0; top < WEB_HEIGHT; top += WEB_PART_ROWS) {
+        struct web_part part = { .last = top + WEB_PART_ROWS == WEB_HEIGHT, .top = (uint16_t)top };
+        struct iovec data[] = { { &part, sizeof part }, { frame + top * WEB_WIDTH, sizeof frame / (WEB_HEIGHT / WEB_PART_ROWS) } };
+        if (sendmsg(0, &(struct msghdr){ .msg_iov = data, .msg_iovlen = 2 }, MSG_NOSIGNAL) !=
+            (ssize_t)(data[0].iov_len + data[1].iov_len)) return false;
+    }
+    return true;
+}
+
 static enum web_read_result next_packet(int fd)
 {
     static char text[WEB_TEXT_MAX];
@@ -47,11 +58,11 @@ static int fixture(void)
     pid_t pid = getpid();
     memcpy(frame + 1, &pid, sizeof pid);
     frame[WEB_PIXELS - 1] = 0xabcd;
-    if (send(0, frame, sizeof frame, MSG_NOSIGNAL) != (ssize_t)sizeof frame) return 1;
+    if (!send_frame()) return 1;
     uint8_t key;
     if (recv(0, &key, sizeof key, MSG_TRUNC) != 1 || key != HS_DOWN) return 1;
     frame[0] = 0x2345;
-    if (send(0, frame, sizeof frame, MSG_NOSIGNAL) != (ssize_t)sizeof frame) return 1;
+    if (!send_frame()) return 1;
     // Only the helper stalls after the post-thaw key. No pings or self-exit.
     if (stall) for (;;) pause();
     return 0;
@@ -60,8 +71,9 @@ static int fixture(void)
 static bool check_frame(int fd, uint16_t first)
 {
     struct pollfd p = { .fd = fd, .events = POLLIN };
-    return poll(&p, 1, 10000) == 1 && next_packet(fd) == WEB_PICTURE &&
-           frame[0] == first && frame[WEB_PIXELS - 1] == 0xabcd;
+    enum web_read_result part = WEB_WAIT;
+    while (part == WEB_WAIT && poll(&p, 1, 10000) == 1) part = next_packet(fd);
+    return part == WEB_PICTURE && frame[0] == first && frame[WEB_PIXELS - 1] == 0xabcd;
 }
 
 static bool closed_by_peer(int fd, int timeout)
