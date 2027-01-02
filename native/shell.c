@@ -1290,6 +1290,17 @@ static void check_web(void)
     CHECK(!strncmp(results, "ohttps://ticket.southernrailway.com/journeys-list/YRK/LDS/2027-01-01T", 69) && !strcmp(results + 76, "//1//"));
     web_say("p100", now);
     CHECK(web_paint(1, WEB_PAGE_H, now) == WEB_SCREEN && !*web_got());
+    // A slider on a page for paying asks for the pointer. That moves further the longer an arrow is held, holds on, and
+    // goes with the page.
+    CHECK(web_say("d300 20", now) == WEB_SAME && web_say("d30 120", now) == WEB_SCREEN && !strcmp(web_got(), "im 30 120") && !web_app_tall());
+    CHECK(KEY(HS_LEFT_SOFT) && !strcmp(web_got(), "ip 30 120"));
+    live_frame(&s, now);
+    CHECK(KEY(HS_RIGHT) && !strcmp(web_got(), "im 32 120") && KEY(HS_RIGHT) && !strcmp(web_got(), "im 36 120"));
+    now += 1000;
+    CHECK(KEY(HS_RIGHT) && !strcmp(web_got(), "im 38 120") && KEY(HS_LEFT_SOFT) && !strcmp(web_got(), "ir 38 120"));
+    CHECK(KEY(HS_OK) && !strcmp(web_got(), "ip 38 120") && !strcmp(web_got(), "ir 38 120"));
+    CHECK(web_say("p10", now) == WEB_SCREEN && !strcmp(web_got(), "il 38 120") && web_app_tall());
+    web_say("p100", now);
     // An empty field for an address by email starts with the last one. Writing there at once replaces it.
     store_save("email", "ann@example.org", 15);
     CHECK(web_say("em 40 60 0 0\n", now += 5000) == WEB_SCREEN && !*web_got() && KEY(HS_OK) && !strcmp(web_got(), "tann@example.org"));
@@ -1358,8 +1369,8 @@ static void check_web(void)
     while (*web_got()) {}
     CHECK(web_say("qd2500000 application/pdf\n../Time\u202etable 2027\nhttps://www.example.org/", now) == WEB_SCREEN);
     CHECK(KEY(HS_BACK) && !strcmp(web_got(), "a-1") && !web_intent(&s).stays && web_gives(now) == WEB_SAME);
-    CHECK(web_say("d10 2500", now) == WEB_SAME && web_say("qd2500000 application/pdf\nTimetable 2027\nhttps://www.example.org/", now) == WEB_SCREEN);
-    CHECK(KEY(HS_OK) && !strcmp(web_got(), "a0") && web_say("d1100 2500", now) == WEB_SCREEN);
+    CHECK(web_say("g10 2500", now) == WEB_SAME && web_say("qd2500000 application/pdf\nTimetable 2027\nhttps://www.example.org/", now) == WEB_SCREEN);
+    CHECK(KEY(HS_OK) && !strcmp(web_got(), "a0") && web_say("g1100 2500", now) == WEB_SCREEN);
     // The page's own question comes first. It goes on with the lid closed, and nothing else lets the phone sleep.
     CHECK(web_say("qaHello", now) == WEB_SCREEN && KEY(HS_OK) && !strcmp(web_got(), "a0") && web_paint(2, WEB_PAGE_H, now) == WEB_SAME);
     CHECK(KEY(HS_CLOSED) && !TICK(1) && (uint8_t)*web_got() == WEB_HIDE && !TICK(WEB_PAUSE_MS * 2) && web.fd >= 0 && web_intent(&s).stays && os_awake());
@@ -1371,11 +1382,11 @@ static void check_web(void)
     CHECK(KEY(HS_BACK) && s.app[0] == &web_app && web_intent(&s).shown && !*web_got());
     // Cancel tells the host, and a file that was already on its way is nobody's.
     CHECK(web_say("qd0 text/csv\nlist\nhttps://example.org/", now) == WEB_SCREEN && KEY(HS_OK) && !strcmp(web_got(), "a0"));
-    CHECK(web_say("d300 0", now) == WEB_SCREEN && KEY(HS_LEFT_SOFT) && !strcmp(web_got(), "dnofile") && web_gives(now) == WEB_SAME);
+    CHECK(web_say("g300 0", now) == WEB_SCREEN && KEY(HS_LEFT_SOFT) && !strcmp(web_got(), "dnofile") && web_gives(now) == WEB_SAME);
     CHECK(web_say("qd0 \nsetup.exe\nhttps://example.org/", now) == WEB_SCREEN && !strcmp(web_got(), "a-1") && !KEY(HS_OK) && KEY(HS_BACK));
     CHECK(web_say("qd0 \nno ending\nhttps://example.org/", now) == WEB_SCREEN && KEY(HS_OK) && !strcmp(web_got(), "a0"));
-    CHECK(web_say("d-1", now) == WEB_SCREEN && !KEY(HS_OK) && !web_intent(&s).stays);
-    CHECK(KEY(HS_BACK) && web_say("d-2", now) == WEB_SCREEN);
+    CHECK(web_say("g-1", now) == WEB_SCREEN && !KEY(HS_OK) && !web_intent(&s).stays);
+    CHECK(KEY(HS_BACK) && web_say("g-2", now) == WEB_SCREEN);
     CHECK(KEY(HS_BACK) && s.page == APP && !*web_got());
     // A file beside anything else ends the connection, and so does text y without one.
     CHECK(web_say("y", now) == WEB_SCREEN && web.fd < 0);
@@ -1400,6 +1411,16 @@ static void check_web(void)
     CHECK(web_met("browser") && web_say("r", now) == WEB_SAME && web_say("j1", now) == WEB_SAME &&
           web_paint(1, WEB_PAGE_H, now) == WEB_SCREEN);
     while (*web_got()) {}
+    // The pointer makes way for a code or a film that fills the screen, and Back then gives the page back.
+    CHECK(web_say("d30 120", now) == WEB_SCREEN && !strcmp(web_got(), "im 30 120") && web_say("f1", now) == WEB_SCREEN && !strcmp(web_got(), "il 30 120"));
+    CHECK(!strcmp(web_got(), "v240x320") && KEY(HS_BACK) && !strcmp(web_got(), "dwindow") && !strcmp(web_got(), "v240x292") && web_say("f0", now) == WEB_SCREEN);
+    CHECK(!*web_got() && web_paint(1, WEB_PAGE_H, now) == WEB_PAGE);
+    // It stays behind with its page when another one opens.
+    CHECK(web_say("d30 120", now) == WEB_SCREEN && !strcmp(web_got(), "im 30 120") && KEY(HS_LEFT_SOFT) && !strcmp(web_got(), "ip 30 120"));
+    web_app_start("https://example.org/2");
+    CHECK(!strcmp(web_got(), "ir 30 120") && !strcmp(web_got(), "il 30 120") && !TICK(200));
+    while (*web_got()) {}
+    CHECK(web_paint(1, WEB_PAGE_H, now) == WEB_SCREEN && !KEY(HS_RIGHT) && *web_got() == HS_RIGHT && !*web_got());
     CHECK(KEY(HS_RIGHT_SOFT) && KEY(HS_UP) && KEY(HS_UP) && KEY(HS_UP) && KEY(HS_UP) && KEY(HS_OK) && !strcmp(web_got(), "j0"));
     // A film on the page adds its rows at the top. One that starts or ends while the
     // menu is open doesn't move what is chosen.

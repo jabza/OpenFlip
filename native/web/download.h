@@ -36,7 +36,7 @@ static void fetch_end(bool over)
 static void fetch_fail(int why, bool over)
 {
     fetch_end(over);
-    say(STDIN_FILENO, g_strdup_printf("d-%d", why));
+    say(STDIN_FILENO, g_strdup_printf("g-%d", why));
 }
 
 static bool fetch_fits(guint64 size)
@@ -91,7 +91,7 @@ static void fetch_data(WebKitDownload *item, guint64 more, gpointer data)
     fetch.told = now;
     // What is still to come, and the shell's copy
     if (!fetch_fits(fetch.size > got ? fetch.size - got / 2 : got / 2)) fetch_fail(1, false);
-    else say(STDIN_FILENO, g_strdup_printf("d%" G_GUINT64_FORMAT " %" G_GUINT64_FORMAT, got / 1000, fetch.size / 1000));
+    else say(STDIN_FILENO, g_strdup_printf("g%" G_GUINT64_FORMAT " %" G_GUINT64_FORMAT, got / 1000, fetch.size / 1000));
 }
 
 static void fetch_failed(WebKitDownload *item, GError *error, gpointer data)
