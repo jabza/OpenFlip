@@ -12,6 +12,7 @@ static bool same(const struct device_state *a, const struct device_state *b)
            !memcmp(&a->wifi_signal, &b->wifi_signal, offsetof(struct device_state, battery_empty) +
                    sizeof a->battery_empty - offsetof(struct device_state, wifi_signal)) &&
            a->vpn == b->vpn && a->location == b->location && a->charge_stop == b->charge_stop &&
+           a->location_lookup == b->location_lookup &&
            !strcmp(a->vpn_name, b->vpn_name);
 }
 
@@ -122,4 +123,6 @@ bool device_vpn_switch(struct device_client *c, const char *name, bool on)
 bool device_vpn_forget(struct device_client *c, const char *name) { (void)c; (void)name; return false; }
 bool device_location(struct device_client *c, bool on) { (void)c; (void)on; return false; }
 bool device_position(struct device_client *c, struct device_position *out) { (void)c; (void)out; return false; }
+bool device_location_lookup(struct device_client *c, bool on) { (void)c; (void)on; return false; }
+bool device_location_forget(struct device_client *c) { (void)c; return false; }
 int device_inhibit(struct device_client *c, const char *why) { (void)c; (void)why; return -1; }

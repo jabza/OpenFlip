@@ -46,6 +46,7 @@ struct device_state {
     char vpn_name[33];              /* the tunnel switched on, also while it waits for a network */
     int location;                   /* enum device_link: STARTING looks for a place, ONLINE has one */
     int charge_stop;                /* a cable is in, but the battery is 1: too cold, 2: too hot */
+    int location_lookup;            /* 1: an online service may be asked about unknown Wi-Fi routers and masts */
 };
 /* Start from this, so the first update reports only what is really known. */
 #define DEVICE_STATE_UNKNOWN ((struct device_state){ \
@@ -56,7 +57,7 @@ struct device_state {
     .wifi = -1, .bluetooth = -1, .cellular = -1, .hotspot = -1, .wifi_signal = -1, \
     .card = -1, .card_free_mb = -1, .card_mb = -1, .data_free_mb = -1, .data_mb = -1, \
     .wake_reason = -1, \
-    .battery_empty = -1, .vpn = -1, .location = -1, .charge_stop = -1})
+    .battery_empty = -1, .vpn = -1, .location = -1, .charge_stop = -1, .location_lookup = -1})
 
 struct device_wifi { char name[33]; int signal; bool secured, saved, joined; };
 struct device_bluetooth { char address[18], name[33]; bool paired, connected, audio; };
@@ -117,13 +118,15 @@ bool device_vpn_add(struct device_client *, const char *name, const char *config
 bool device_vpn_switch(struct device_client *, const char *name, bool on);         /* kept */
 bool device_vpn_forget(struct device_client *, const char *name);
 
-/* Ask the owner first. The receiver runs only while somebody wants the
- * position, and stops when this client switches it off or goes away. It needs
- * open sky and can take minutes. No online service is asked. */
+/* Ask the owner first. The phone looks for its place only while somebody wants
+ * it, and stops when this client switches it off or goes away. Wi-Fi and masts
+ * give a rough place within seconds. The satellites need open sky. */
 bool device_location(struct device_client *, bool on);
 /* The latest position, also the last known one right after switching it on.
  * False when there is none. Look again whenever device_update returns true. */
 bool device_position(struct device_client *, struct device_position *out);
+bool device_location_lookup(struct device_client *, bool on);      /* kept */
+bool device_location_forget(struct device_client *);               /* all it keeps about places */
 
 /* Hold off suspend while the descriptor is open. -1 on failure. This one
  * call waits for its reply, at most 200 ms. It outlives a restart of the service.

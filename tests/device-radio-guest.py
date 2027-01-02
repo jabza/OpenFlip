@@ -1,12 +1,14 @@
 #!/usr/bin/env python3
 """Wi-Fi, hotspot and mobile data of the handset system in an emulated ARM
-computer with two simulated radios. Real: the handset kernel with mac80211,
+computer with two simulated radios, and with --location how GeoClue finds it. Real: the handset kernel with mac80211,
 openflip-device, our units, rules and network files, systemd, networkd,
-resolved, nftables, WireGuard and wpa_supplicant on both ends. Not real: the
-radio chip, the modem and their firmware. About ten minutes, or three with
---vpn for the tunnel alone.
+resolved, nftables, WireGuard, GeoClue, wpa_supplicant on both ends and the
+sockets to the modem. Not real: the radio chip, the modem and their firmware,
+and what BeaconDB says.
+About ten minutes, or three with --vpn for the tunnel alone or --location for
+GeoClue alone.
 
-    python3 tests/device-radio-guest.py --kernel DIR [--supplicant FILE] [--vpn]
+    python3 tests/device-radio-guest.py --kernel DIR [--supplicant FILE] [--vpn | --location]
 
 WPA3 is real on both ends too. That says nothing about the phone's own radio,
 which needs kernel patch 0402 for it.
@@ -28,7 +30,7 @@ ROOT = Path(__file__).resolve().parents[1]
 HANDSET = ROOT / "board/nokia-beatles/handset"
 PACKAGES = """systemd systemd-resolved systemd-timesyncd udev dbus wpasupplicant hostapd iw nftables iproute2
 busybox-static kmod bluez iputils-ping libsystemd-dev dnsmasq-base bash coreutils util-linux mount grep sed mawk
-procps libc-bin wireguard-tools""".split()
+procps libc-bin wireguard-tools geoclue-2.0""".split()
 LIB = "usr/lib/arm-linux-gnueabihf"
 AUDIO = """#include "internal.h"
 int audio_start(struct device *d) { (void)d; return 0; }
@@ -89,6 +91,7 @@ far_side() {
 }
 
 $D inhibit test &
+[ ! -e /root/location-alone ] || . /root/location-alone
 for unit in systemd-networkd systemd-resolved systemd-timesyncd openflip-wifi openflip-wcnss bluetooth; do
     check "$unit is off at boot" inactive $unit
 done
@@ -244,6 +247,65 @@ echo "GUEST_DONE $FAILED"
 sync; systemctl poweroff -ff
 '''
 
+# Three hubs on one radio. BeaconDB is a script that keeps what it was asked.
+LOCATION = r'''
+bus() { setpriv --reuid "$1" --regid "$1" --clear-groups busctl call org.freedesktop.GeoClue2 /org/freedesktop/GeoClue2/Manager \
+    org.freedesktop.DBus.Peer Ping; }
+inside() { sh -c "echo \$\$ > /sys/fs/cgroup/system.slice/geoclue.service/cgroup.procs && ping -c 1 -W 3 $1"; }
+check "GeoClue doesn't run at boot" inactive geoclue
+$D set radio wifi on
+reach "Wi-Fi turns on" 300 is wifi on
+far hostapd -B /root/hubs.conf > /dev/null
+far ip addr add 10.9.0.1/24 dev wlan1
+far dnsmasq --no-resolv --no-hosts --bind-interfaces --user=root --pid-file= --interface=wlan1 --dhcp-range=10.9.0.50,10.9.0.60,1h
+found() { $D wifi scan; sleep 2; $D wifi list | grep -qF "Hub one"; }
+reach "a hub is found" 120 found
+echo "right password" | $D wifi join "Hub one"
+reach "and joined" 160 is wifi online
+$D location > /tmp/places 2>&1 & places=$!
+began=$SECONDS
+reach "GeoClue finds the phone by the hubs around" 120 is location online
+echo "     after $((SECONDS - began)) s"
+sleep 3
+check "where BeaconDB says" grep -q "^51.50330 -0.11960 within 3[0-9] m" /tmp/places
+stays() { for _ in $(seq 12); do sleep 5; is location online || return; done; }
+check "and it stays found" stays
+check "asked about two hubs" [ "$(head -n 1 /tmp/questions | grep -o macAddress | wc -l)" = 2 ]
+check "without a name" not grep -qiE "hub|nomap|ssid" /tmp/questions
+check "it runs as a user of its own" [ "$(ps -o user= -C geoclue)" = geoclue ]
+check "root may ask it" bus 0
+check "nobody else may" not bus 65534
+check "its settings are for it alone" not setpriv --reuid 65534 --regid 65534 --clear-groups cat /run/openflip-location/geoclue.conf
+check "it reaches this phone" inside 127.0.0.1
+check "and no other address" not inside 10.9.0.1
+check "which the phone itself does" ping -c 1 -W 3 10.9.0.1
+modprobe qrtr-tun; qrtr-modem & modem=$!
+reach "the modem's satellites are more sure" 60 grep -q "^-10.25000 20.50000 within [34] m" /tmp/places
+kill $modem; wait $modem 2> /dev/null
+back() { sed '1,/^-10.25/d' /tmp/places | grep -q "^51.50330"; }
+reach "without the modem it goes by the hubs again" 120 back
+$D location lookup off
+asked=$(wc -l < /tmp/questions); sleep 15
+check "switched off, nobody asks BeaconDB" [ "$(wc -l < /tmp/questions)" = "$asked" ]
+kill $places
+reach "it all ends with the last one who asks" 20 is location off
+reach "GeoClue too" 120 inactive geoclue
+touch /tmp/deaf; qrtr-modem & modem=$!
+sleep 1
+for i in 1 2 3 4 5; do timeout 3 $D location > /dev/null; done
+check "a modem that hangs holds nothing up" timeout 5 $D status
+check "and the journal names it" sh -c "journalctl -b -q -u openflip-device | grep -q 'nothing from satellites .* it did not answer'"
+kill $modem
+check "no place in the journal" not sh -c "journalctl -b -q | grep -E '51[.]50|10[.]25'"
+journalctl -b -q --no-pager -o cat -u geoclue -u openflip-device | grep -v "^Start\|^Stop" | tail -n 8
+check "nothing failed" [ -z "$(systemctl --failed --no-legend)" ]
+echo "GUEST_DONE $FAILED"; sync; systemctl poweroff -ff; sleep 60
+'''
+BEACONDB = """#!/bin/sh
+case "$*" in *data-binary*) { cat; echo; } >> /tmp/questions ;; *) exit 22 ;; esac
+echo '{"location":{"lat":51.5033,"lng":-0.1196},"accuracy":35}'
+"""
+
 
 def run(*command, **options):
     return subprocess.run([str(part) for part in command], check=True, **options)
@@ -276,7 +338,7 @@ APT::Install-Recommends "false"; APT::Sandbox::User "root";\n""")
     return files
 
 
-def assemble(top, files, kernel, supplicant, vpn):
+def assemble(top, files, kernel, supplicant, alone):
     guest = top / "root"
     shutil.rmtree(guest, ignore_errors=True)
     shutil.copytree(files, guest, symlinks=True)
@@ -294,8 +356,9 @@ def assemble(top, files, kernel, supplicant, vpn):
     etc = guest / "etc"
     for name in ("etc/init.d", "etc/systemd/system-generators", "usr/share/doc", "usr/share/man", "usr/share/locale"):
         shutil.rmtree(guest / name, ignore_errors=True)
-    (etc / "passwd").write_text("root:x:0:0:root:/root:/bin/sh\nmessagebus:x:101:101::/:/bin/false\n")
-    (etc / "group").write_text("root:x:0:\nmessagebus:x:101:\n")
+    (etc / "passwd").write_text("root:x:0:0:root:/root:/bin/sh\nmessagebus:x:101:101::/:/bin/false\n"
+                                "geoclue:x:981:981::/:/bin/false\n")
+    (etc / "group").write_text("root:x:0:\nmessagebus:x:101:\ngeoclue:x:981:\n")
     subprocess.run(["systemd-sysusers", f"--root={guest}"], capture_output=True)
     (etc / "machine-id").write_text("0123456789abcdef" * 2 + "\n")
     (etc / "nsswitch.conf").write_text("passwd: files\ngroup: files\nhosts: resolve files dns\n")
@@ -307,18 +370,22 @@ def assemble(top, files, kernel, supplicant, vpn):
     shutil.copy(ROOT / "native/device/org.openflip.Device1.conf", guest / "usr/share/dbus-1/system.d")
     (top / "audio.c").write_text(AUDIO)
     sources = [p for p in sorted((ROOT / "native/device").glob("*.c")) if p.name not in ("audio.c", "client-stub.c", "fake.c")]
+    sources.append(ROOT / "native/spotify/json.c")
     run("arm-linux-gnueabihf-gcc", "-std=c11", "-O2", "-Wall", "-Wextra", "-I", ROOT / "native/device",
         "-isystem", files / "usr/include", *sources, top / "audio.c", "-o", guest / "usr/bin/openflip-device",
-        "-L", files / LIB, f"-Wl,-rpath-link,{files / LIB}", "-lsystemd")
+        "-L", files / LIB, f"-Wl,-rpath-link,{files / LIB}", "-lsystemd", "-lm")
+    run("arm-linux-gnueabihf-gcc", "-std=gnu11", "-O2", "-Wall", "-Wextra", "-static", ROOT / "tests/qrtr-modem.c",
+        "-o", guest / "usr/bin/qrtr-modem")
     if supplicant:
         shutil.copy(supplicant, guest / "usr/sbin/wpa_supplicant")
 
-    # Two modules that the phone has no use for, built for its kernel.
+    # Three modules that the phone has no use for, built for its kernel.
     extra = top / "modules"
     extra.mkdir(exist_ok=True)
-    for source in ("net/wireless/virtual/mac80211_hwsim.c", "net/wireless/virtual/mac80211_hwsim.h", "net/veth.c"):
+    for source in ("net/wireless/virtual/mac80211_hwsim.c", "net/wireless/virtual/mac80211_hwsim.h", "net/veth.c",
+                   "../net/qrtr/tun.c", "../net/qrtr/qrtr.h"):
         shutil.copy(kernel / "linux/drivers" / source, extra)
-    (extra / "Kbuild").write_text("obj-m := mac80211_hwsim.o veth.o\n")
+    (extra / "Kbuild").write_text("obj-m := mac80211_hwsim.o veth.o qrtr-tun.o\nqrtr-tun-y := tun.o\n")
     run("make", "-s", "-C", kernel / "kernel", f"M={extra}", "ARCH=arm", "CROSS_COMPILE=" + os.environ.get(
         "CROSS_COMPILE", "arm-linux-gnueabihf-"), "modules")
     shutil.copytree(kernel / "modules/lib/modules", guest / "usr/lib/modules", symlinks=True, dirs_exist_ok=True)
@@ -343,8 +410,11 @@ def assemble(top, files, kernel, supplicant, vpn):
     home = guest / "root"
     (home / "scenario").write_text(SCENARIO)
     (home / "scenario").chmod(0o755)
-    if vpn:
-        (home / "vpn-alone").touch()
+    if alone:
+        (home / f"{alone}-alone").write_text(LOCATION if alone == "location" else "")
+    if alone == "location":
+        (guest / "usr/bin/curl").write_text(BEACONDB)
+        (guest / "usr/bin/curl").chmod(0o755)
     (home / "lease").write_text("""#!/bin/busybox sh
 [ "$1" = bound ] || exit 0
 ip addr add $ip/24 dev $interface; ip route add default via $router\n""")
@@ -360,6 +430,9 @@ wpa_key_mgmt=WPA-PSK
 rsn_pairwise=CCMP
 wpa_passphrase=right password
 """)
+    (home / "hubs.conf").write_text("interface=wlan1\ndriver=nl80211\nhw_mode=g\nchannel=6\nbssid=02:00:00:00:01:00\n" + "bss={}\n".join(
+        f"ssid={name}\nwpa=2\nwpa_key_mgmt=WPA-PSK\nrsn_pairwise=CCMP\nwpa_passphrase=right password\n"
+        for name in ("Hub one", "Hub two", "Hub three_nomap")).format("far2", "far3"))
     # "Trap" says WPA3 with another password than its WPA2, as a hub with a fault would.
     for name, ssid, keys, more in (("wpa3", "New hub", "SAE", "ieee80211w=2\nsae_password=right password\n"),
                                    ("both", "Both", "WPA-PSK SAE", "ieee80211w=1\nwpa_passphrase=right password\n"),
@@ -391,11 +464,12 @@ def main():
     parser.add_argument("--work", type=Path, default=Path(os.environ.get("WORK", Path.home() / ".cache/openflip")))
     parser.add_argument("--kernel", type=Path, required=True)
     parser.add_argument("--supplicant", type=Path)
-    parser.add_argument("--vpn", action="store_true", help="the tunnel alone")
+    parser.add_argument("--vpn", dest="alone", action="store_const", const="vpn", help="the tunnel alone")
+    parser.add_argument("--location", dest="alone", action="store_const", const="location", help="GeoClue alone")
     args = parser.parse_args()
     top, kernel = args.work.resolve() / "radio-guest", args.kernel.resolve()
     top.mkdir(parents=True, exist_ok=True)
-    image = assemble(top, programs(top), kernel, args.supplicant, args.vpn)
+    image = assemble(top, programs(top), kernel, args.supplicant, args.alone)
     machine = ["qemu-system-arm", "-M", "virt", "-cpu", "cortex-a7", "-smp", "2", "-m", "512", "-nographic",
                "-no-reboot", "-nic", "none", "-kernel", kernel / "zImage",
                "-append", "console=ttyAMA0 root=/dev/vda rw loglevel=4 systemd.show_status=0",

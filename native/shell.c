@@ -1133,8 +1133,8 @@ static void check_web(void)
     }
     web_stop();
 
-    // Maps starts where the phone is. If the phone finds out later, it starts
-    // again, unless somebody uses the map already.
+    // Maps starts where the phone is, also if it only finds out while the browser starts. Later the page
+    // hears of it and goes there itself (native/web/sites/www.openstreetmap.org.js). It never loads again.
     struct device_position place = { .latitude = 53.4794, .longitude = -2.2453, .accuracy = 30, .time = 1798761600 };
     clock_show(0, place.time * 1000);
     if (fake_device_place) {
@@ -1146,13 +1146,15 @@ static void check_web(void)
         CHECK(!strcmp(web_got(), "ohttps://www.openstreetmap.org/") && os_next(&s, now) && !*web_got());
         fake_device_place(&place);
         CHECK(os_next(&s, now += 30000) && !strcmp(web_got(), "g53.479400 -2.245300 30"));
-        CHECK(*web_got() == 'v' && *web_got() == 'z');
-        CHECK(!strcmp(web_got(), "ohttps://www.openstreetmap.org/?mlat=53.479400&mlon=-2.245300#map=16/53.479400/-2.245300") && !*web_got());
-        CHECK(web_paint(1, WEB_SHORT_H, now) == WEB_SCREEN);
+        CHECK(!*web_got() && web_paint(1, WEB_SHORT_H, now) == WEB_SCREEN);
         // A few steps are no news. A street further is, and never moves the map.
         place.latitude += 0.00005;
         fake_device_place(&place);
         CHECK(os_next(&s, now += 30000) && !*web_got());
+        // That it's much surer of the place is, without a step.
+        place.accuracy = 5;
+        fake_device_place(&place);
+        CHECK(os_next(&s, now += 30000) && !strcmp(web_got(), "g53.479450 -2.245300 5") && !*web_got());
         place.latitude += 0.01;
         fake_device_place(&place);
         CHECK(!KEY(HS_DIGIT_4) && *web_got() == HS_DIGIT_4);
@@ -1210,10 +1212,22 @@ static void check_web(void)
         web_stop();
         close(web_peer);
 
+        // Found before the browser is there: the map opens in the right street.
+        place.time += 300;
+        fake_device_place(NULL);
+        s = (struct phone){ .page = TOOLS, .selection = tool_find("maps") };
+        CHECK(!TICK(200) && KEY(HS_OK) && !TICK(1) && web.fd >= 0);
+        ACCEPT();
+        fake_device_place(&place);
+        CHECK(web_met("maps") && web_say("r", now) == WEB_SAME && *web_got() == 'v' && *web_got() == 'z');
+        CHECK(!strncmp(web_got(), "ohttps://www.openstreetmap.org/#map=17/53.4", 43));
+        CHECK(os_next(&s, now += 30000) && *web_got() == 'g' && !*web_got());
+        web_stop();
+        close(web_peer);
+
         // Nobody is signed in to Uber. So that is the first row, its page opens out of sight while
         // somebody looks, and the site goes on from there to whatever they choose.
         #define UBER_IN "https://m.uber.com/go/login-redirect/?previousPathname=%2Fgo"
-        place.time += 300;
         fake_device_place(&place);
         s = (struct phone){ .page = TOOLS, .selection = tool_find("uber") };
         CHECK(!TICK(200) && KEY(HS_OK) && !TICK(1) && web.fd >= 0);

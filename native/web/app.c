@@ -91,7 +91,7 @@ static int reported_at;
 // asks. Only a page that is on the screen is told.
 static struct {
     char site[40];              // the last one in Browser that was allowed to know
-    bool used, told, touched;   // for the page that is open
+    bool used, told;            // for the page that is open
     struct position at, last;      // where the page opened, and what it was told last
     int64_t next;
 } here;
@@ -272,7 +272,7 @@ static void page_open(const char *address)
     grip.stuck = check.on = false;
     grip.back_at = 0;
     map = bar();
-    here.touched = trip.there = false;
+    trip.there = false;
     progress = drawn_progress = 0;
     over = NOTHING;
     field_close();
@@ -1468,7 +1468,6 @@ static bool page_key(enum handset_key key, int64_t now, bool *leave)
         return true;
     }
     if (!painted) return false;
-    here.touched = true;
     hint.until = 0;
     if (field.typing) return field_key(key, now);
     if (map && !full && (key == HS_LEFT_SOFT || key == HS_RIGHT_SOFT)) {
@@ -1692,26 +1691,19 @@ static int64_t place_tick(int64_t now)
 {
     char site[40];
     struct position p;
-    if (!on_page || !ready || over == PROBLEM) return APP_IDLE;
+    if (!on_page || over == PROBLEM) return APP_IDLE;
     if (tool ? !tool->location : !*here.site || strcmp(here.site, address_site(url, site, sizeof site))) return APP_IDLE;
     if (now < here.next) return here.next;
     here.next = now + PLACE_MS;
-    // An old place is only good for where a map starts.
-    if (!place_get(&p) || p.age > PLACE_NEW) return here.next;
-    here.next = now + 5 * PLACE_MS;
-    if (here.told && apart(&p, here.last.latitude, here.last.longitude) < 10) return here.next;
+    // It looks while the browser still starts, so that a map soon finds it there. An old place is only good for
+    // where a map starts.
+    if (!place_get(&p) || p.age > PLACE_NEW || !ready) return here.next;
+    here.next = now + 2 * PLACE_MS;
+    if (here.told && apart(&p, here.last.latitude, here.last.longitude) < 10 && p.metres > here.last.metres / 2) return here.next;
     char line[80];
     snprintf(line, sizeof line, "%.6f %.6f %.0f", p.latitude, p.longitude, (double)p.metres);
     here.told = send_text('g', line);
     here.last = p;
-    // The map opened before the phone knew, or far from here. Start again,
-    // unless somebody is using it already.
-    if (opened >= 0 && tool && opened < tool->action_count && tool->actions[opened].here && !here.touched && (!here.used || apart(&p, here.at.latitude, here.at.longitude) > NEAR_M)) {
-        int action = opened;
-        page_open(action_url(&tool->actions[opened], "", NULL, NULL));
-        opened = action;
-        return now;
-    }
     return here.next;
 }
 
@@ -1952,6 +1944,9 @@ bool web_app_message(const char *packet, size_t size, int64_t now)
         ready = true;
         asked = here.told = false;
         here.next = 0;
+        // The phone may have found out where it is while the browser started.
+        if (tool && !painted && !here.used && opened >= 0 && opened < tool->action_count && tool->actions[opened].here)
+            snprintf(url, sizeof url, "%s", action_url(&tool->actions[opened], "", NULL, NULL));
         page_ask();
         return false;
     }

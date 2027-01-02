@@ -312,7 +312,7 @@ static struct {
     sd_event_source *lost;
 } cell;
 
-const char *radio_modem(void)
+static const char *radio_modem(void)
 {
     return cell.running && cell.path[0] ? cell.path : NULL;
 }
@@ -636,6 +636,8 @@ static bool synchronised(void)
     struct timex t = {0};
     return adjtimex(&t) >= 0 && !(t.status & STA_UNSYNC);
 }
+
+bool radio_clock_right(void) { return !by_hand.on && synchronised(); }
 
 static void keep_offset(void)
 {

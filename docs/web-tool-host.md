@@ -11,7 +11,7 @@ The shell starts the host through a [systemd socket](../board/nokia-beatles/unit
 | Tool | Opens with | Notes |
 | --- | --- | --- |
 | Uber | Where to, Home, Work, the last two places, Your trips. Before all that, Sign in | Rides only, on `m.uber.com/go`. [The phone asks where from and where to](#where-from-and-where-to), and the site opens with both filled in. |
-| Maps | The map around the phone | [OpenStreetMap](https://www.openstreetmap.org/). OK opens its start screen: Find a place, Home, Work, the last two places, Nearby, Map. A place has a page with Show on map, Walk there, Drive there and Uber there. Ways start where the phone is, or where you say if it doesn't know. Nearby can look around another place as well. It knows no traffic, trains or buses. |
+| Maps | The map around the phone | [OpenStreetMap](https://www.openstreetmap.org/). It opens where the phone was last, finds the phone by itself and [goes there](#where-the-phone-is). OK opens its start screen: Find a place, Home, Work, the last two places, Nearby, Map. A place has a page with Show on map, Walk there, Drive there and Uber there. Ways start where the phone is, or where you say if it doesn't know. Nearby can look around another place as well. It knows no traffic, trains or buses. |
 | Trains | The journey that goes on, Where to, the last journeys, Tickets, Your account | [Southern's ticket site](https://ticket.southernrailway.com/), for trains in all of Great Britain. [Below](#trains-and-tickets). |
 | Wikipedia | Search articles, the last four, Today, Random | In the phone's language. |
 | YouTube | Search videos, the last four searches, Following, Watch later, History. Sign in in place of those three | Searching and watching need no account. [Its own style](#youtube). |
@@ -389,7 +389,9 @@ A picture from another server can't be read. It is enlarged as it is, if its nam
 
 A tool with `location` in tools.json may know where the phone is: Maps and Uber. In Browser a site asks first, with **Share your location?** on the phone's own screen, and the answer counts for that site until Browser ends. Every other tool refuses.
 
-The shell asks [the platform](../native/platform.h) for the place and passes it on while such a page is on the screen: every five seconds, if it is at most a minute old and ten metres from the last one. The receiver is off at all other times. A page hears "not found" after 20 seconds.
+The shell asks [the platform](../native/platform.h) for the place and passes it on while such a page is on the screen: every two seconds, if it is at most a minute old, and ten metres from the last one or twice as sure. Nothing looks for the place at other times. A page hears "not found" after 20 seconds.
+
+**Maps goes there by itself.** The shell asks for the place as soon as you choose Maps, while the browser still starts. The map opens in the street where the phone is, or was last. As soon as the page hears of the place, [a script](../native/web/sites/www.openstreetmap.org.js) presses the map's own button for it, so the map moves there, shows the dot and the circle around it, and follows. It stays at a zoom where the streets have names. If you pull the map first, it stays with you, and 5 brings it back. After a minute or more behind something else it finds you anew. `node tests/web/maps.cjs` checks this with a small page that has the same button.
 
 Maps opens at the last place that the phone knew. An action's second address, `here`, has `{lat}` and `{lon}` for that. If the phone had no place, or turns out to be more than 300 metres away, the map opens again there, unless a key was pressed in the meantime.
 

@@ -238,7 +238,7 @@ static void policies(void)
             assert(address_fill(url, sizeof url, a->url, &with) && allowed(url) && !strpbrk(url, "{}\" \\"));
             assert(!a->back || (address_fill(url, sizeof url, a->back, &with) && allowed(url) && !strpbrk(url, "{}\" \\")));
             assert(!a->here || (profile->location && address_fill(url, sizeof url, a->here, &with) && allowed(url) && !strpbrk(url, "{}\" \\")));
-            assert(!a->here || !address_fill(url, 60, a->here, &with));
+            assert(!a->here || !address_fill(url, 50, a->here, &with));
             assert(!a->go || (a->start && a->ask == WEB_PLACE));
         }
     }

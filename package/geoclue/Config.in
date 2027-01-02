@@ -1,0 +1,18 @@
+config BR2_PACKAGE_GEOCLUE
+	bool "geoclue"
+	depends on BR2_USE_WCHAR # libglib2
+	depends on BR2_TOOLCHAIN_HAS_THREADS # libglib2, avahi
+	depends on BR2_USE_MMU # libglib2, avahi
+	depends on !BR2_STATIC_LIBS # avahi, modem-manager
+	depends on BR2_PACKAGE_MODEM_MANAGER
+	depends on BR2_PACKAGE_WPA_SUPPLICANT_DBUS # runtime
+	select BR2_PACKAGE_AVAHI
+	select BR2_PACKAGE_DBUS
+	select BR2_PACKAGE_JSON_GLIB
+	select BR2_PACKAGE_LIBGLIB2
+	select BR2_PACKAGE_LIBSOUP3
+	help
+	  The D-Bus service that works out where a device is, from Wi-Fi
+	  routers, radio masts and a GPS receiver.
+
+	  https://gitlab.freedesktop.org/geoclue/geoclue

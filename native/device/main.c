@@ -238,6 +238,14 @@ static int set_location(sd_bus_message *m, void *data, sd_bus_error *error)
     return done(m, rc < 0 ? rc : location_want(data, m, on));
 }
 
+static int location_keep(sd_bus_message *m, void *data, sd_bus_error *error)
+{
+    (void)error;
+    if (!strcmp(sd_bus_message_get_member(m), "LocationForget")) return done(m, location_forget(data));
+    int on, rc = sd_bus_message_read(m, "b", &on);
+    return done(m, rc < 0 ? rc : location_lookup(data, on));
+}
+
 static int bt_scan(sd_bus_message *m, void *data, sd_bus_error *error)
 {
     (void)error;
@@ -295,6 +303,8 @@ static const sd_bus_vtable table[] = {
     METHOD("VpnForget", "s", "", by_name),
     METHOD("Location", "b", "", set_location),
     METHOD("Position", "", "bdddx", list),
+    METHOD("LocationLookup", "b", "", location_keep),
+    METHOD("LocationForget", "", "", location_keep),
     METHOD("BluetoothScan", "b", "", bt_scan),
     METHOD("BluetoothDevices", "", "a(ssbbb)", list),
     METHOD("BluetoothPair", "s", "", by_name),

@@ -78,5 +78,8 @@ void location_stop(struct device *);
 int location_want(struct device *, sd_bus_message *caller, bool on);
 int location_position(struct device *, sd_bus_message *caller, sd_bus_message *reply); /* appends bdddx */
 
+int location_lookup(struct device *, bool on); /* whether the online service may be asked */
+int location_forget(struct device *); /* the last place, and the routers and masts it learned */
+
 /* Modules announce a changed list without putting it in the state. */
 void emit_changed(struct device *, const char *signal); /* such as WifiNetworksChanged */

@@ -44,7 +44,7 @@ static const struct { const char *key; size_t at; int min, max; } fields[] = {
     {AT(wifi_signal), 0, 100}, {AT(card), 0, 1}, {AT(card_free_mb), 0, INT_MAX},
     {AT(card_mb), 0, INT_MAX}, {AT(data_free_mb), 0, INT_MAX}, {AT(data_mb), 0, INT_MAX},
     {AT(wake_reason), 0, INT_MAX}, {AT(vpn), 0, DEVICE_FAILED}, {AT(location), 0, DEVICE_FAILED},
-    {AT(charge_stop), 0, 2},
+    {AT(charge_stop), 0, 2}, {AT(location_lookup), 0, 1},
 };
 enum { FIELDS = sizeof fields / sizeof *fields };
 
@@ -594,6 +594,13 @@ bool device_position(struct device_client *c, struct device_position *out)
     return c->place.count;
 }
 
+bool device_location_lookup(struct device_client *c, bool on) { return request(c, "LocationLookup", "b", (int)on); }
+
+bool device_location_forget(struct device_client *c)
+{
+    if (c) c->place.count = 0;
+    return request(c, "LocationForget", "");
+}
 
 /* Both calls that wait for their reply. */
 static sd_bus_message *wait_reply(struct device_client *c, const char *member, const char *text)

@@ -1,5 +1,5 @@
 #pragma once
-/* Shared only by radio.c, wifi.c, bluetooth.c, vpn.c and location.c. */
+/* Shared only by radio.c, wifi.c, bluetooth.c, vpn.c and the files of the location. */
 #include "client.h"
 #include "module.h"
 
@@ -18,4 +18,4 @@ int hotspot_read(struct device *, char name[33], char password[64]);
 #endif
 
 const char *radio_network(struct device *); /* the interface to the internet, NULL without one */
-const char *radio_modem(void);              /* ModemManager's object, NULL without one */
+bool radio_clock_right(void);               /* the time came from the internet, so it's right to a second */

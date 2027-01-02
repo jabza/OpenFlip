@@ -1,129 +1,68 @@
 /* Where the phone is, only while somebody with permission wants to know.
  *
- * Satellites: the receiver is in the modem, ModemManager offers it. And the
- * last known place, kept in one small file. Nobody else is asked, the owner
- * doesn't want that. No coordinate ever reaches the journal. */
+ * GeoClue weighs all there is: satellites, which it gets from gps.c, and the
+ * Wi-Fi routers and radio masts in reach, for which it asks nearby.c. It runs
+ * only for this service, which asked the owner. The last known place is kept in
+ * one small file. No coordinate ever reaches the journal. */
 #define _GNU_SOURCE
 #include "internal.h"
-#include "client.h"
-#include "radio.h"
+#include "location.h"
 #include <errno.h>
-#include <fcntl.h>
+#include <grp.h>
 #include <math.h>
-#include <signal.h>
-#include <stdarg.h>
 #include <stdio.h>
-#include <stdlib.h>
 #include <string.h>
-#include <sys/epoll.h>
-#include <sys/stat.h>
-#include <sys/wait.h>
 #include <time.h>
 #include <unistd.h>
 
-#define MM "org.freedesktop.ModemManager1"
-#define LOCATION MM ".Modem.Location"
+#define GEOCLUE "org.freedesktop.GeoClue2"
+#define MANAGER "/org/freedesktop/GeoClue2/Manager"
+#define AGENT "/org/freedesktop/GeoClue2/Agent"
+#define PROPERTIES "org.freedesktop.DBus.Properties"
+#define NAME "openflip-device"          /* in etc/geoclue/geoclue.conf, and its agent "openflip" */
 
-enum { GPS_RAW = 2, GPS_NMEA = 4, UNSET = -1 }; /* MMModemLocationSource */
-enum { TICK_MS = 1000, FRESH_S = 60, RETRY_S = 30, KEEP_S = 300,
-       DAY_S = 86400, FORECAST_MAX = 200 * 1024 };
+/* GeoClue holds on to a sharp place until there's a sharper one, also once it's
+ * out of date, such as the satellites' from before the front door. It forgets
+ * that when nobody asks any more. So this service asks anew RENEW_S after the
+ * satellites went quiet. In all other cases it waits for STUCK_S, because a look
+ * at the Wi-Fi around takes up to 10 seconds, comes 10 after the last one, and
+ * starts from the beginning when it's asked anew. */
+enum { TICK_MS = 1000, FRESH_S = 60, RENEW_S = 20, STUCK_S = 45, RETRY_S = 10, KEEP_S = 300, OLD_S = 600,
+       EXACT = 8, ROUGH_M = 2000 };
 
 static struct {
     struct device *d;
     sd_bus_track *callers;
-    bool paused, ready;             /* ready: the receiver took the last request */
-    int sources;                    /* what the modem was last asked for */
-    char modem[96], clock[16];
-    sd_bus_slot *setup, *reading, *servers;
+    bool paused;
+    char client[96];                /* GeoClue's object for this service */
+    sd_bus_slot *asking, *reading;
     sd_event_source *timer;
     struct device_position last;
-    int64_t fixed, saved, failed, forecast; /* when, in seconds since the start of the phone */
-    char url[256];                  /* of the forecast */
-    bool plain;                     /* https did not work there */
+    bool satellites;                /* say so */
+    int64_t asked, fixed, saved, failed; /* when, in seconds since the start of the phone */
 } here;
-
-/* ---- curl, as a child, so that a slow server holds up nothing ---- */
-
-static struct {
-    pid_t pid;
-    int fd;
-    sd_event_source *source;
-    char *data;
-    size_t size, max;
-    void (*done)(char *data, size_t size);  /* size 0: failed */
-} load;
-
-static void load_end(bool good)
-{
-    int status = 1;
-    load.source = sd_event_source_disable_unref(load.source);
-    close(load.fd);
-    if (!good) kill(load.pid, SIGKILL);
-    waitpid(load.pid, &status, 0);
-    load.pid = 0;
-    char *data = load.data;
-    load.data = NULL;
-    load.done(data, good && !status ? load.size : 0);
-    free(data);
-}
-
-static void dropped(char *data, size_t size) { (void)data; (void)size; }
-
-static void load_cancel(void)
-{
-    if (!load.pid) return;
-    load.done = dropped;
-    load_end(false);
-}
-
-static int load_read(sd_event_source *s, int fd, uint32_t events, void *data)
-{
-    (void)s; (void)events; (void)data;
-    ssize_t n = read(fd, load.data + load.size, load.max - load.size + 1);
-    if (n < 0) return 0;
-    load.size += (size_t)n;
-    if (!n || load.size > load.max) load_end(!n);
-    return 0;
-}
-
-static void load_start(const char *url, size_t max, void (*done)(char *, size_t))
-{
-    int out[2];
-    if (load.pid || !(load.data = malloc(max + 1))) return;
-    if (pipe2(out, O_CLOEXEC)) {
-        free(load.data);
-        return;
-    }
-    load.size = 0;
-    load.max = max;
-    load.done = done;
-    load.fd = out[0];
-    load.pid = fork();
-    if (!load.pid) {
-        sigset_t none;
-        sigemptyset(&none);
-        sigprocmask(SIG_SETMASK, &none, NULL);
-        dup2(out[1], 1);
-        execlp("curl", "curl", "-qsfg", "--proto", "=https,http", "--max-time", "30", "--max-filesize", "204800",
-               "-A", "OpenFlip/1.0", "--url", url, (char *)NULL);
-        _exit(127);
-    }
-    close(out[1]);
-    fcntl(load.fd, F_SETFL, O_NONBLOCK);
-    if (load.pid < 0) {
-        load.pid = 0;
-        close(load.fd);
-        free(load.data);
-    } else if (sd_event_add_io(here.d->event, &load.source, load.fd, EPOLLIN, load_read, NULL) < 0) load_end(false);
-}
 
 /* ---- places ---- */
 
-static int64_t uptime(void)
+int64_t uptime(void)
 {
     struct timespec t;
     clock_gettime(CLOCK_BOOTTIME, &t);
     return t.tv_sec * hurry + t.tv_nsec * (int64_t)hurry / 1000000000;
+}
+
+unsigned geoclue_group(void)
+{
+    const struct group *g = getgrnam(GEOCLUE_USER);
+    return g ? g->gr_gid : 0;
+}
+
+double apart(double latitude, double longitude, double latitude2, double longitude2)
+{
+    const double degree = M_PI / 180;
+    double north = sin((latitude2 - latitude) * degree / 2), east = sin((longitude2 - longitude) * degree / 2);
+    double a = north * north + cos(latitude * degree) * cos(latitude2 * degree) * east * east;
+    return 2 * 6371000 * asin(fmin(1, sqrt(a)));
 }
 
 /* No more digits than were measured. */
@@ -140,166 +79,168 @@ static void keep_place(void)
     here.saved = uptime();
 }
 
-static bool sane(const struct device_position *p)
+bool sane(const struct device_position *p)
 {
     return isfinite(p->latitude) && isfinite(p->longitude) && isfinite(p->accuracy) &&
            fabs(p->latitude) <= 90 && fabs(p->longitude) <= 180 && p->accuracy > 0 && p->accuracy <= 100000;
 }
 
-static void found(double latitude, double longitude, double accuracy)
+static void found(struct device_position p, bool satellites)
 {
-    struct device_position p = {latitude, longitude, accuracy, time(NULL)};
+    const struct gps_fix *f = gps_last();
+    int64_t now = time(NULL);
+    if (satellites && f && uptime() - f->when < RENEW_S) p = f->at;     /* GeoClue knows its accuracy only in steps */
     if (!sane(&p)) return;
+    /* A mast that is still the same one says nothing new, but isn't out of date. */
+    if (p.time > now || now - p.time < OLD_S) p.time = now;
+    else if (here.last.time >= p.time) return;
+    if (p.accuracy <= ROUGH_M) gps_hint(&p);
     here.last = p;
-    here.fixed = uptime();
-    if (!here.saved || here.fixed - here.saved >= KEEP_S) keep_place();
+    here.satellites = satellites;
+    if (p.time == now) here.fixed = uptime();
+    if (!here.saved || uptime() - here.saved >= KEEP_S) keep_place();
     emit_changed(here.d, "PositionChanged");
 }
 
 static bool fresh(void) { return here.fixed && uptime() - here.fixed < FRESH_S; }
 
-/* ---- satellites ---- */
+static bool wanted(void) { return here.callers && sd_bus_track_count(here.callers) > 0; }
 
-static int ask(sd_bus_slot **slot, const char *method, sd_bus_message_handler_t done, const char *types, ...)
-{
-    va_list args;
-    va_start(args, types);
-    int rc = sd_bus_call_method_asyncv(here.d->bus, slot, MM, here.modem, LOCATION, method, done, NULL, types, args);
-    va_end(args);
-    return rc;
-}
+/* ---- GeoClue ---- */
 
-/* The forecast of the satellites' orbits saves the receiver minutes. */
-static void inject(void)
-{
-    char path[512], *data = malloc(FORECAST_MAX + 1);
-    struct stat s;
-    sd_bus_message *m = NULL;
-    kept_path(here.d, "satellites", path);
-    ssize_t n = data && !stat(path, &s) && time(NULL) - s.st_mtime < 7 * DAY_S ?
-                file_read(path, data, FORECAST_MAX + 1) : 0;
-    if (n > 0 && sd_bus_message_new_method_call(here.d->bus, &m, MM, here.modem, LOCATION,
-                                                "InjectAssistanceData") >= 0 &&
-        sd_bus_message_append_array(m, 'y', data, (size_t)n) >= 0) sd_bus_call_async(here.d->bus, NULL, m, NULL, NULL, 0);
-    sd_bus_message_unref(m);
-    free(data);
-}
-
-static void forecast_loaded(char *data, size_t size)
-{
-    char path[512];
-    if (!size) {
-        /* Some of these servers have no https. Once more without. */
-        if (!here.plain) here.forecast = 0;
-        here.plain = true;
-        return;
-    }
-    kept_path(here.d, "satellites", path);
-    int rc = file_write(path, data, size, 0, false);
-    if (rc < 0) note("location: satellite forecast: %s", strerror(-rc));
-    else if (here.ready) inject();
-}
-
-static int servers_read(sd_bus_message *m, void *data, sd_bus_error *error)
+/* It asks back whether a program may know the place. It did ask the owner. */
+static int authorize(sd_bus_message *m, void *data, sd_bus_error *error)
 {
     (void)data; (void)error;
-    const char *url;
-    here.servers = sd_bus_slot_unref(here.servers);
-    memset(here.url, 0, sizeof here.url);
-    if (sd_bus_message_is_method_error(m, NULL) || sd_bus_message_enter_container(m, 'v', "as") < 0 ||
-        sd_bus_message_enter_container(m, 'a', "s") < 0) return 0;
-    while (sd_bus_message_read(m, "s", &url) > 0) {
-        bool secure = !strncmp(url, "https://", 8);
-        size_t n = strlen(url);
-        for (const char *c = url; *c; c++) if (*c <= ' ' || *c > '~') n = 0;
-        if (n && n < sizeof here.url && (secure || (!here.url[0] && !strncmp(url, "http://", 7)))) strcpy(here.url, url);
-        if (secure && here.url[0]) break;
-    }
-    /* Try https first, even where the modem names no such address. */
-    char safe[sizeof here.url + 1] = "https";
-    bool plain = !strncmp(here.url, "http://", 7);
-    strcat(safe, here.url + strcspn(here.url, ":"));
-    if (here.url[0]) load_start(plain && here.plain ? here.url : safe, FORECAST_MAX, forecast_loaded);
+    const char *program;
+    uint32_t level;
+    int rc = sd_bus_message_read(m, "su", &program, &level);
+    return rc < 0 ? rc : sd_bus_reply_method_return(m, "bu", (int)!strcmp(program, NAME), level);
+}
+
+static int exact(sd_bus *bus, const char *path, const char *interface, const char *property, sd_bus_message *reply,
+                 void *data, sd_bus_error *error)
+{
+    (void)bus; (void)path; (void)interface; (void)property; (void)data; (void)error;
+    return sd_bus_message_append(reply, "u", (uint32_t)EXACT);
+}
+
+static const sd_bus_vtable agent[] = {
+    SD_BUS_VTABLE_START(0),
+    SD_BUS_METHOD("AuthorizeApp", "su", "bu", authorize, SD_BUS_VTABLE_UNPRIVILEGED),
+    SD_BUS_PROPERTY("MaxAccuracyLevel", "u", exact, 0, SD_BUS_VTABLE_PROPERTY_CONST),
+    SD_BUS_VTABLE_END
+};
+
+static void hang_up(void)
+{
+    here.reading = sd_bus_slot_unref(here.reading);
+    /* One that is still being made has to be dropped once it's there, or GeoClue never ends. */
+    if (!*here.client) return;
+    here.asking = sd_bus_slot_unref(here.asking);
+    sd_bus_call_method_async(here.d->bus, NULL, GEOCLUE, MANAGER, GEOCLUE ".Manager", "DeleteClient", NULL, NULL, "o", here.client);
+    *here.client = 0;
+}
+
+static int answer_failed(sd_bus_message *m)
+{
+    const sd_bus_error *error = sd_bus_message_get_error(m);
+    if (!here.failed) note("location: GeoClue: %s", error && error->name ? error->name : "no answer");
+    hang_up();
+    here.failed = uptime();
     return 0;
 }
 
-static void forecast(void)
-{
-    char path[512];
-    struct stat s;
-    if (load.pid || here.servers || (here.forecast && uptime() - here.forecast < 3600)) return;
-    here.forecast = uptime();
-    kept_path(here.d, "satellites", path);
-    if (!stat(path, &s) && time(NULL) - s.st_mtime < DAY_S && time(NULL) >= s.st_mtime) return;
-    sd_bus_call_method_async(here.d->bus, &here.servers, MM, here.modem, "org.freedesktop.DBus.Properties", "Get",
-                             servers_read, NULL, "ss", LOCATION, "AssistanceDataServers");
-}
-
-static int set_up(sd_bus_message *m, void *data, sd_bus_error *error)
+static int started(sd_bus_message *m, void *data, sd_bus_error *error)
 {
     (void)data; (void)error;
-    here.setup = sd_bus_slot_unref(here.setup);
-    here.ready = !sd_bus_message_is_method_error(m, NULL) && here.sources > 0;
-    if (sd_bus_message_is_method_error(m, NULL)) here.failed = uptime();
-    else if (here.ready) inject();
+    here.asking = sd_bus_slot_unref(here.asking);
+    if (sd_bus_message_is_method_error(m, NULL)) return answer_failed(m);
+    here.failed = 0;
     location_check(here.d);
     return 0;
 }
 
-/* How sharp the fix is: HDOP of the last $GPGGA, times what such a receiver
- * reaches under an open sky. */
-static double sharpness(const char *nmea)
+static int client_given(sd_bus_message *m, void *data, sd_bus_error *error)
 {
-    const char *at = nmea ? strstr(nmea, "GGA,") : NULL;
-    for (int comma = 0; at && comma < 8; comma++) {
-        at = strpbrk(at, ",\r\n");
-        at = at && *at == ',' ? at + 1 : NULL;
+    (void)data; (void)error;
+    const char *path;
+    sd_bus *bus = here.d->bus;
+    here.asking = sd_bus_slot_unref(here.asking);
+    if (sd_bus_message_is_method_error(m, NULL) || sd_bus_message_read(m, "o", &path) < 0) return answer_failed(m);
+    snprintf(here.client, sizeof here.client, "%s", path);
+    if (!wanted() || here.paused) {
+        hang_up();
+        return 0;
     }
-    double hdop = at ? strtod(at, NULL) : 0;
-    return hdop >= 0.5 && hdop < 50 ? hdop * 5 : 50;
+    /* If one of these fails, so does the last. */
+    sd_bus_call_method_async(bus, NULL, GEOCLUE, path, PROPERTIES, "Set", NULL, NULL, "ssv", GEOCLUE ".Client", "DesktopId", "s", NAME);
+    sd_bus_call_method_async(bus, NULL, GEOCLUE, path, PROPERTIES, "Set", NULL, NULL, "ssv", GEOCLUE ".Client",
+                             "RequestedAccuracyLevel", "u", (uint32_t)EXACT);
+    if (sd_bus_call_method_async(bus, &here.asking, GEOCLUE, path, GEOCLUE ".Client", "Start", started, NULL, NULL) < 0)
+        here.failed = uptime();
+    return 0;
 }
 
-static int raw_read(sd_bus_message *m, double *latitude, double *longitude, const char **clock)
+static void call_geoclue(void)
 {
-    const char *key;
-    int rc = sd_bus_message_enter_container(m, 'v', "a{sv}");
-    if (rc >= 0) rc = sd_bus_message_enter_container(m, 'a', "{sv}");
+    sd_bus *bus = here.d->bus;
+    hang_up();
+    here.asked = uptime();
+    /* It may be a new one, which knows no agent. Without one it never answers. */
+    sd_bus_call_method_async(bus, NULL, GEOCLUE, MANAGER, GEOCLUE ".Manager", "AddAgent", NULL, NULL, "s", "openflip");
+    if (sd_bus_call_method_async(bus, &here.asking, GEOCLUE, MANAGER, GEOCLUE ".Manager", "CreateClient", client_given, NULL, NULL) < 0)
+        here.failed = uptime();
+}
+
+static int place_read(sd_bus_message *m, void *data, sd_bus_error *error)
+{
+    (void)data; (void)error;
+    struct device_position p = {NAN, NAN, NAN, 0};
+    const char *key, *from = "";
+    uint64_t seconds = 0, micros;
+    here.reading = sd_bus_slot_unref(here.reading);
+    int rc = sd_bus_message_is_method_error(m, NULL) ? -EIO : sd_bus_message_enter_container(m, 'a', "{sv}");
     while (rc >= 0 && (rc = sd_bus_message_enter_container(m, 'e', "sv")) > 0) {
         rc = sd_bus_message_read(m, "s", &key);
-        if (rc >= 0) rc = !strcmp(key, "latitude") ? sd_bus_message_read(m, "v", "d", latitude) :
-                          !strcmp(key, "longitude") ? sd_bus_message_read(m, "v", "d", longitude) :
-                          !strcmp(key, "utc-time") ? sd_bus_message_read(m, "v", "s", clock) :
+        if (rc >= 0) rc = !strcmp(key, "Latitude") ? sd_bus_message_read(m, "v", "d", &p.latitude) :
+                          !strcmp(key, "Longitude") ? sd_bus_message_read(m, "v", "d", &p.longitude) :
+                          !strcmp(key, "Accuracy") ? sd_bus_message_read(m, "v", "d", &p.accuracy) :
+                          !strcmp(key, "Description") ? sd_bus_message_read(m, "v", "s", &from) :
+                          !strcmp(key, "Timestamp") ? sd_bus_message_read(m, "v", "(tt)", &seconds, &micros) :
                           sd_bus_message_skip(m, "v");
         if (rc >= 0) rc = sd_bus_message_exit_container(m);
     }
-    if (rc >= 0) rc = sd_bus_message_exit_container(m);
-    return rc < 0 ? rc : sd_bus_message_exit_container(m);
+    if (rc < 0 || !wanted() || here.paused) return 0;
+    p.time = (int64_t)seconds;
+    found(p, !strncmp(from, "GPS", 3));
+    return 0;
 }
 
-static int location_read(sd_bus_message *m, void *data, sd_bus_error *error)
+static int place_changed(sd_bus_message *m, void *data, sd_bus_error *error)
 {
     (void)data; (void)error;
-    double latitude = NAN, longitude = NAN;
-    const char *clock = "", *nmea = NULL;
-    uint32_t source;
+    const char *before, *now, *client = sd_bus_message_get_path(m);
+    if (!client || !*here.client || strcmp(client, here.client) || sd_bus_message_read(m, "oo", &before, &now) < 0) return 0;
     here.reading = sd_bus_slot_unref(here.reading);
-    if (sd_bus_message_is_method_error(m, NULL) || sd_bus_message_enter_container(m, 'a', "{uv}") < 0) return 0;
-    while (sd_bus_message_enter_container(m, 'e', "uv") > 0) {
-        int rc = sd_bus_message_read(m, "u", &source);
-        if (rc >= 0) rc = source == GPS_RAW ? raw_read(m, &latitude, &longitude, &clock) :
-                          source == GPS_NMEA ? sd_bus_message_read(m, "v", "s", &nmea) : sd_bus_message_skip(m, "v");
-        if (rc < 0 || sd_bus_message_exit_container(m) < 0) return 0;
-    }
-    /* ModemManager repeats the last fix for ever. Its clock tells. */
-    if (isnan(latitude) || isnan(longitude) || !strncmp(clock, here.clock, sizeof here.clock - 1)) return 0;
-    snprintf(here.clock, sizeof here.clock, "%s", clock);
-    found(latitude, longitude, sharpness(nmea));
+    sd_bus_call_method_async(here.d->bus, &here.reading, GEOCLUE, now, PROPERTIES, "GetAll", place_read, NULL, "s", GEOCLUE ".Location");
+    return 0;
+}
+
+/* It ended, as it also does a minute after the last question. */
+static int owner_changed(sd_bus_message *m, void *data, sd_bus_error *error)
+{
+    (void)data; (void)error;
+    const char *name, *before, *now;
+    if (sd_bus_message_read(m, "sss", &name, &before, &now) < 0 || !*before || !*here.client) return 0;
+    *here.client = 0;
+    here.asking = sd_bus_slot_unref(here.asking);
+    hang_up();
+    here.failed = uptime();
     return 0;
 }
 
 /* ---- who wants what ---- */
-
-static bool wanted(void) { return here.callers && sd_bus_track_count(here.callers) > 0; }
 
 static int tick(sd_event_source *s, uint64_t now, void *data)
 {
@@ -308,38 +249,26 @@ static int tick(sd_event_source *s, uint64_t now, void *data)
     here.timer = sd_event_source_disable_unref(here.timer);
     location_check(d);
     if (!here.timer) return 0;
-    if (here.ready && !here.reading) ask(&here.reading, "GetLocation", location_read, NULL);
-    if (here.ready && radio_network(d)) forecast();
-    state_int(d, "location", fresh() ? DEVICE_ONLINE :
-                             here.ready || here.setup || state_get(d, "cellular") == DEVICE_STARTING ?
-                             DEVICE_STARTING : DEVICE_FAILED);
+    gps_check();
+    /* Radios that are on may still find something. */
+    bool hopeless = gps_missing() && (here.failed || (state_get(d, "wifi") <= DEVICE_OFF && state_get(d, "cellular") <= DEVICE_OFF));
+    state_int(d, "location", fresh() ? DEVICE_ONLINE : hopeless ? DEVICE_FAILED : DEVICE_STARTING);
     return 0;
 }
 
 void location_check(struct device *d)
 {
     bool want = wanted() && !here.paused;
-    const char *modem = radio_modem();
-    if (!modem || strcmp(modem, here.modem)) {  /* a new one knows nothing of the old one's requests */
-        here.setup = sd_bus_slot_unref(here.setup);
-        here.reading = sd_bus_slot_unref(here.reading);
-        here.ready = false;
-        here.failed = here.clock[0] = 0;
-        here.sources = UNSET;
-        snprintf(here.modem, sizeof here.modem, "%s", modem ? modem : "");
-    }
-    int sources = want ? GPS_RAW | GPS_NMEA : 0;
-    if (modem && !here.setup && (sources != here.sources ||
-                                 (here.failed && sources && uptime() - here.failed >= RETRY_S))) {
-        here.sources = sources;
-        here.failed = 0;
-        here.ready = false;
-        if (ask(&here.setup, "Setup", set_up, "ub", (uint32_t)sources, 0) < 0) here.failed = uptime();
-    }
+    int64_t now = uptime(), heard = here.fixed > here.asked ? here.fixed : here.asked;
+    gps_run(want);
+    nearby_run(want);
+    if (want && !here.asking && (here.failed ? now - here.failed >= RETRY_S : !*here.client ||
+                                 now - heard >= (here.satellites && heard == here.fixed ? RENEW_S : STUCK_S))) call_geoclue();
     if (want && !here.timer) timer_arm(d, &here.timer, TICK_MS, tick);
     if (!want) {
+        hang_up();
+        here.failed = 0;
         here.timer = sd_event_source_disable_unref(here.timer);
-        load_cancel();
     }
     if (!wanted()) state_int(d, "location", DEVICE_OFF);
     else if (state_get(d, "location") <= DEVICE_OFF) state_int(d, "location", DEVICE_STARTING);
@@ -367,6 +296,7 @@ int location_want(struct device *d, sd_bus_message *caller, bool on)
     if (rc >= 0 && here.callers)
         rc = on ? sd_bus_track_add_sender(here.callers, caller) : sd_bus_track_remove_sender(here.callers, caller);
     if (here.callers && !wanted()) nobody();
+    if (on && here.last.time) gps_hint(&here.last);
     location_check(d);
     return rc < 0 ? rc : 0;
 }
@@ -381,6 +311,25 @@ int location_position(struct device *d, sd_bus_message *caller, sd_bus_message *
     return sd_bus_message_append(reply, "bdddx", (int)valid, p->latitude, p->longitude, p->accuracy, p->time);
 }
 
+int location_lookup(struct device *d, bool on)
+{
+    setting_set(d, "location_lookup", on);
+    state_int(d, "location_lookup", on);
+    return 0;
+}
+
+/* What the phone keeps of where it was. */
+int location_forget(struct device *d)
+{
+    char path[512];
+    memset(&here.last, 0, sizeof here.last);
+    here.fixed = here.saved = 0;
+    gps_hint(&here.last);
+    nearby_forget();
+    kept_path(d, "location", path);
+    return unlink(path) && errno != ENOENT ? -errno : 0;
+}
+
 void location_pause(struct device *d, bool pause)
 {
     if (here.paused == pause) return;
@@ -392,7 +341,6 @@ void location_stop(struct device *d)
 {
     if (here.fixed > here.saved) keep_place();
     here.callers = sd_bus_track_unref(here.callers);
-    here.setup = sd_bus_slot_unref(here.setup); /* this one can't wait for an answer */
     location_check(d);
 }
 
@@ -403,7 +351,6 @@ int location_start(struct device *d)
     int n = 0;
     struct device_position p;
     here.d = d;
-    here.sources = UNSET;
     kept_path(d, "location", path);
     if (file_read(path, text, sizeof text) > 0 &&
         sscanf(text, "%lf %lf %lf %lld%n", &p.latitude, &p.longitude, &p.accuracy, &when, &n) == 4 &&
@@ -411,6 +358,15 @@ int location_start(struct device *d)
         p.time = when;
         here.last = p;
     }
+    public_dir(LOCATION_DIR);
+    gps_start(d);
+    nearby_start(d);
     state_int(d, "location", DEVICE_OFF);
+    state_int(d, "location_lookup", setting_get(d, "location_lookup", 1));
+    int rc = sd_bus_add_object_vtable(d->bus, NULL, AGENT, GEOCLUE ".Agent", agent, NULL);
+    if (rc < 0) return rc;
+    sd_bus_match_signal_async(d->bus, NULL, GEOCLUE, NULL, GEOCLUE ".Client", "LocationUpdated", place_changed, NULL, NULL);
+    sd_bus_add_match_async(d->bus, NULL, "type='signal',sender='org.freedesktop.DBus',interface='org.freedesktop.DBus',"
+                           "member='NameOwnerChanged',arg0='" GEOCLUE "'", owner_changed, NULL, NULL);
     return 0;
 }

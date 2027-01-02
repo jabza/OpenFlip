@@ -14,7 +14,8 @@ BR2_PACKAGE_MOBILE_BROADBAND_PROVIDER_INFO=y
 # BR2_PACKAGE_MODEM_MANAGER_ATVIADBUS is not set
 # BR2_PACKAGE_POLKIT is not set
 
-# One program for both sides of Wi-Fi, steered over its control socket.
+# One program for both sides of Wi-Fi, steered over its control socket. GeoClue
+# asks over D-Bus which routers it hears, and nobody else may.
 # WPA3 needs OpenSSL, which the system has anyway, and kernel patch 0402.
 BR2_PACKAGE_WPA_SUPPLICANT=y
 BR2_PACKAGE_WPA_SUPPLICANT_NL80211=y
@@ -24,10 +25,17 @@ BR2_PACKAGE_WPA_SUPPLICANT_WPA3=y
 # BR2_PACKAGE_WPA_SUPPLICANT_WEXT is not set
 # BR2_PACKAGE_WPA_SUPPLICANT_WPS is not set
 # BR2_PACKAGE_WPA_SUPPLICANT_EAP is not set
-# BR2_PACKAGE_WPA_SUPPLICANT_DBUS is not set
+BR2_PACKAGE_WPA_SUPPLICANT_DBUS=y
 BR2_PACKAGE_IW=y
 BR2_PACKAGE_WIRELESS_REGDB=y
 BR2_PACKAGE_NFTABLES=y
+
+# Where the phone is. Of Avahi only its libraries, which GeoClue is linked to.
+# The browser shares libsoup, and takes pages packed with brotli.
+BR2_PACKAGE_GEOCLUE=y
+# BR2_PACKAGE_AVAHI_AUTOIPD is not set
+# BR2_PACKAGE_AVAHI_DAEMON is not set
+BR2_PACKAGE_BROTLI=y
 
 # Headphones and headsets: A2DP, AVRCP. The sound itself is not BlueZ's job.
 BR2_PACKAGE_BLUEZ5_UTILS=y

@@ -1,6 +1,6 @@
 #pragma once
 /* What main.c, state.c, battery.c, lights.c, power.c, storage.c, vpn.c,
- * location.c and netlink.c share
+ * the files of the location and netlink.c share
  * among themselves. Everything another module may use is in module.h. */
 #include "module.h"
 #include <sys/types.h>

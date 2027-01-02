@@ -744,6 +744,27 @@ static void preferences(void)
     frame(&s, "settings-lock", 36000);
     press(&s, "uo1234o", 40000);
     CHECK(!lock_enabled());
+    // The phone may look places up online until the owner says no. Turning it on again asks first.
+    press(&s, "bdo", 42000);
+    frame(&s, "settings-location", 42100);
+    CHECK(os_hardware.location_lookup == 1);
+    press(&s, "o", 42200);
+    os_next(&s, 42300);
+    CHECK(os_hardware.location_lookup == 0);
+    press(&s, "o", 42400);
+    frame(&s, "settings-location-ask", 42500);
+    press(&s, "b", 42600);
+    os_next(&s, 42700);
+    CHECK(os_hardware.location_lookup == 0);
+    press(&s, "oo", 42800);
+    os_next(&s, 42900);
+    CHECK(os_hardware.location_lookup == 1);
+    spot_used(&(struct spot){ 53.4794, -2.2453, "The Library", "" });
+    press(&s, "do", 43000);
+    frame(&s, "settings-location-forget", 43100);
+    CHECK(spot_at(SPOT_LAST));
+    press(&s, "o", 43200);
+    CHECK(!spot_at(SPOT_LAST));
     press(&s, "e", 45000);
     CHECK(wall_clock(0) != 0 && setting_find("theme") == SET_theme && setting_find("none") < 0);
     settings_reset();

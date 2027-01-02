@@ -381,11 +381,14 @@ class System(unittest.TestCase):
         config, address = self.root / "bus.conf", f"unix:path={self.root}/bus"
         packages = self.root / "packages"
         packages.mkdir()
-        for name in ("org.freedesktop.ModemManager1", "org.bluez"):
+        for name in ("org.freedesktop.ModemManager1", "org.bluez", "org.freedesktop.GeoClue2"):
             (packages / f"{name}.conf").write_text(
                 f'<busconfig><policy context="default"><allow send_destination="{name}"/></policy>'
                 f'<policy user="root"><allow own="{name}"/></policy></busconfig>')
         shutil.copy(ROOT / "native/device/org.openflip.Device1.conf", packages)
+        rules = self.root / "etc/dbus-1/system.d/openflip-radio.conf"
+        self.assertIn('user="geoclue"', rules.read_text())
+        rules.write_text(rules.read_text().replace('user="geoclue"', 'user="games"'))   # one that this computer has
         config.write_text(f"""<!DOCTYPE busconfig PUBLIC "-//freedesktop//DTD D-Bus Bus Configuration 1.0//EN"
  "http://www.freedesktop.org/standards/dbus/1.0/busconfig.dtd">
 <busconfig><type>system</type><listen>{address}</listen><auth>EXTERNAL</auth>
@@ -406,8 +409,12 @@ class System(unittest.TestCase):
                 break
             time.sleep(0.05)
         env = dict(os.environ, DBUS_SYSTEM_BUS_ADDRESS=address)
-        # Only root reaches the modem and Bluetooth.
-        for name in ("org.freedesktop.ModemManager1", "org.bluez"):
+        def refused(user, name, method, *rest):
+            done = subprocess.run(["dbus-send", "--system", "--print-reply=literal", "--reply-timeout=300", f"--dest={name}", "/",
+                                   method, *rest], env=env, user=user, group=65534, capture_output=True, text=True)
+            return "AccessDenied" in done.stderr
+        # Only root reaches the modem, Bluetooth and the place.
+        for name in ("org.freedesktop.ModemManager1", "org.bluez", "org.freedesktop.GeoClue2"):
             # It owns the name and never answers.
             owner = subprocess.Popen([sys.executable, "-c", "import dbus, sys, time\n"
                                       "dbus.SystemBus().request_name(sys.argv[1])\nprint(flush=True)\n"
@@ -415,12 +422,15 @@ class System(unittest.TestCase):
             self.addCleanup(owner.communicate)
             self.addCleanup(owner.kill)
             self.assertEqual(owner.stdout.readline(), b"\n")
-            for user, refused in ((0, False), (65534, True)):
-                done = subprocess.run(["dbus-send", "--system", "--print-reply=literal", "--reply-timeout=300",
-                                       f"--dest={name}", "/",
-                                       "org.freedesktop.DBus.Peer.Ping"], env=env, user=user, group=user,
-                                      capture_output=True, text=True)
-                self.assertEqual("AccessDenied" in done.stderr, refused, (name, user, done.stderr))
+            for user in (0, 65534):
+                self.assertEqual(refused(user, name, "org.freedesktop.DBus.Peer.Ping"), user > 0, (name, user))
+        # GeoClue learns which mast it is, and no more.
+        modem, place = "org.freedesktop.ModemManager1", "org.freedesktop.ModemManager1.Modem.Location"
+        for method, no in (("org.freedesktop.DBus.ObjectManager.GetManagedObjects", False), (f"{place}.GetLocation", False),
+                           (f"{place}.Setup", False), (f"{place}.SetSuplServer", True), (f"{modem}.Modem.Enable", True),
+                           (f"{modem}.Modem.Messaging.List", True), (f"{modem}.Modem.Simple.Connect", True),
+                           ("org.freedesktop.DBus.Properties.GetAll", True)):
+            self.assertEqual(refused("games", modem, method), no, method)
         # The device service hears from systemd-networkd, which is not root.
         if not network:
             self.skipTest("no user systemd-network")

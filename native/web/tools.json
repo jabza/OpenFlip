@@ -106,7 +106,7 @@
     "actions": [
       {
         "label": "Map", "url": "https://www.openstreetmap.org/",
-        "here": "https://www.openstreetmap.org/?mlat={lat}&mlon={lon}#map=16/{lat}/{lon}"
+        "here": "https://www.openstreetmap.org/#map=17/{lat}/{lon}"
       },
       { "shape": "field", "ask": "place", "label": "Find a place", "url": "https://www.openstreetmap.org/" },
       { "ask": "near", "label": "Nearby", "url": "https://www.openstreetmap.org/" },

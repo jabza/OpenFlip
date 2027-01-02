@@ -28,6 +28,8 @@ static const char usage[] =
     "  hotspot                                         shows its name and password\n"
     "  vpn list | add NAME | on NAME | off NAME | forget NAME     add: the .conf on standard input\n"
     "  location                                places until Ctrl-C\n"
+    "  location lookup on|off                  ask an online service about unknown routers and masts\n"
+    "  location forget                         the last place, and what the phone learned about such\n"
     "  bluetooth scan on|off | list | pair|connect|disconnect|forget ADDRESS\n"
     "  power-off | restart | factory-reset --yes\n";
 
@@ -265,6 +267,8 @@ static int run(int n, char **a)
         if (onoff(a[1], &on)) return DO("VpnSwitch", "sb", a[2], on);
     }
     if (IS(1, "location")) return locate();
+    if (IS(2, "location") && SUB("forget")) return DO("LocationForget", "");
+    if (IS(3, "location") && SUB("lookup") && onoff(a[2], &on)) return DO("LocationLookup", "b", on);
     if (IS(2, "vibrate") && number(a[1], 60000, &x)) return DO("Vibrate", "uuu", (unsigned)x, 0u, 1u);
     if (IS(4, "vibrate") && number(a[1], 60000, &x) && number(a[2], 60000, &y) && number(a[3], 10000, &z))
         return DO("Vibrate", "uuu", (unsigned)x, (unsigned)y, (unsigned)z);

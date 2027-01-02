@@ -90,6 +90,7 @@ test:
 	node tests/web/sites.cjs
 	node tests/web/consent.cjs
 	node tests/web/code.cjs
+	node tests/web/maps.cjs
 	node tests/web/uber.cjs
 	node tests/web/trains.cjs
 	node tests/web/youtube.cjs

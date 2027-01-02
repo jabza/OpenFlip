@@ -65,7 +65,7 @@ where they matter. The current handset has a much smaller RAM test image.
 | Network configuration | Any active link | Select cellular or Wi-Fi, acquire IP addresses, set routes and DNS, handle reconnection and flight mode. One owner. Implementation pending. |
 | Wi-Fi association | Wi-Fi enabled | Scans, credentials and reconnection via the candidate wpa_supplicant build. |
 | Bluetooth | Bluetooth enabled | Pairing, reconnection, device trust and headset profiles. BlueZ is a candidate. |
-| Location | On approved request | GNSS fixes, cancellation and position permissions. No background location by default. |
+| Location | On approved request | `openflip-device` runs [GeoClue](connectivity.md#location) while a program asks, and feeds it satellites, routers and masts. No background location. [Tested on a PC](device-service.md#tests). |
 | Camera | On approved request | Own sensor and buffers, preview and capture, release resources on interruption. |
 | Mail and calendars | When the shell asks, and a minute after | `openflip-mail.service`, started over D-Bus, is the only one that talks to mail and calendar servers. It keeps mails and events in SQLite, which the shell reads. [Written, and tested on a PC and in QEMU](mail.md#what-is-tested). |
 | Spotify | While its tool is open or music plays | `openflip-spotify.service`, started over D-Bus, talks to Spotify and runs Spotify's own player, which it fetched from there. It pauses for calls and alarms. [Tested on a PC, in QEMU, and on a phone up to the sign-in](spotify.md#what-is-tested). |

@@ -1367,7 +1367,7 @@ msgstr "Subskrypcje"
 msgid "For the browser and updates. Calls and texts work without it."
 msgstr "Do przeglądarki i aktualizacji. Rozmowy i SMS-y działają bez niego."
 
-#: bluetooth.c networks.c tools/hue.c vpn.c
+#: bluetooth.c networks.c settings-ui.c tools/hue.c vpn.c
 msgid "Forget"
 msgstr "Zapomnij"
 
@@ -1378,6 +1378,14 @@ msgstr "Zapomnieć %s?"
 #: vpn.c
 msgid "Forget one first"
 msgstr "Najpierw zapomnij jedną"
+
+#: settings-ui.c
+msgid "Forget places"
+msgstr "Zapomnij miejsca"
+
+#: settings-ui.c
+msgid "Forget places?"
+msgstr "Zapomnieć miejsca?"
 
 #: bluetooth.c
 msgid "Forget this device?"
@@ -1875,6 +1883,10 @@ msgid "Loading"
 msgstr "Wczytywanie"
 
 #: settings-ui.c
+msgid "Location"
+msgstr "Położenie"
+
+#: settings-ui.c
 msgid "Lock"
 msgstr "Blokada"
 
@@ -1885,6 +1897,10 @@ msgstr "Zablokowana"
 #: zones.h
 msgid "London"
 msgstr "Londyn"
+
+#: settings-ui.c
+msgid "Look up online?"
+msgstr "Szukać online?"
 
 #: bluetooth.c
 msgid "Looking for devices. Switch yours to pairing."
@@ -2570,6 +2586,10 @@ msgstr "Jeden raz"
 #: tools/hue.c
 msgid "One that is used by a phone or a bridge doesn't answer. Help says how to free it."
 msgstr "Światło używane przez telefon lub mostek nie odpowiada. Pomoc mówi, jak je zwolnić."
+
+#: settings-ui.c
+msgid "Online lookup"
+msgstr "Szukanie online"
 
 #: settings-ui.c
 msgid "Only in English so far"
@@ -3727,6 +3747,10 @@ msgstr "Organizator się dowie."
 msgid "The page stopped"
 msgstr "Strona się zamknęła"
 
+#: settings-ui.c
+msgid "The phone asks BeaconDB about Wi-Fi and masts nearby that it doesn't know yet. No names are sent. It finds you sooner, also indoors."
+msgstr "Telefon pyta BeaconDB o pobliskie Wi-Fi i maszty, których jeszcze nie zna. Nie wysyła nazw. Dzięki temu znajduje cię szybciej, także w budynku."
+
 #: vpn.c
 msgid "The phone can't read this file"
 msgstr "Telefon nie może odczytać tego pliku"
@@ -3738,6 +3762,10 @@ msgstr "Telefon nie może użyć tego pliku"
 #: tools/files.c
 msgid "The phone doesn't know this kind of file."
 msgstr "Telefon nie zna tego rodzaju pliku."
+
+#: settings-ui.c
+msgid "The phone forgets where you went last and which Wi-Fi is where. Home and Work stay."
+msgstr "Telefon zapomni ostatnie miejsca i gdzie jest które Wi-Fi. Dom i Praca zostają."
 
 #: web/app.c
 msgid "The phone has nothing that opens this kind of file."

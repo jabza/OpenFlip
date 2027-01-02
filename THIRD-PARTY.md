@@ -61,6 +61,8 @@ OpenFlip contains no other firmware of Nokia, Qualcomm or KaiOS. The phone uses 
 
 [Spotify](docs/spotify.md) plays with Spotify Soloist, © Spotify AB, which isn't free software. Its owner's phone fetches it from Spotify at the setup, with the licences of its parts. [Spotify's terms](https://developer.spotify.com/terms) forbid passing it on: never put it, or anybody's key for it, into this repository, an image or a release. [`native/spotify/pulse.c`](native/spotify/pulse.c) has the names and numbers of PulseAudio's interface and none of its code.
 
+[GeoClue](https://gitlab.freedesktop.org/geoclue/geoclue), which finds the phone, is GPL-2.0-or-later with parts under the LGPL. It asks [BeaconDB](https://beacondb.net), a public domain database that volunteers fill. The phone sends it only [what the question needs](docs/connectivity.md#location), and the owner can turn that off.
+
 ## When you distribute an image
 
 An image combines all of the above. Whoever publishes one must also offer the exact source it was built from, including WebKit and its changes, and include the license texts. `make legal-info` in Buildroot's output directory collects most of this. LVGL, quirc, MuPDF, libwebp, FFmpeg, the kernel and WebKit are built separately and have to be added, which [`scripts/release-sources.sh`](scripts/release-sources.sh) does.

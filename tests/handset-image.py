@@ -98,6 +98,13 @@ printf '#!/bin/sh\necho player\n' > /run/spotify/soloist
 chmod 755 /run/spotify/soloist
 say spotify_archive "$(tar -cf - -C /run/spotify soloist | gzip | gzip -dc | tar -xf - -C /var/lib/openflip-spotify/test soloist 2>&1; /var/lib/openflip-spotify/test/soloist 2>&1)"
 say spotify_memory "$(systemctl show -P MemoryPeak openflip-spotify.service)"
+# GeoClue starts with the first who wants to know where the phone is. Here nothing can tell.
+openflip-device location > /dev/null 2>&1 & places=$!
+for _ in 1 2 3 4 5 6 7 8 9 10; do sleep 2; [ "$(state geoclue.service)" = active ] && break; done; sleep 4
+say geoclue "$(state geoclue.service) $(ls -ld "/proc/$(systemctl show -P MainPID geoclue.service)" | awk '{ print $3 }')"
+say geoclue_trouble "$(journalctl -b -u openflip-device -u geoclue --no-pager -o cat | grep -i geoclue | grep -v '^St' | tr '\n' ' ')"
+say geoclue_memory "$(systemctl show -P MemoryPeak geoclue.service)"
+kill $places
 say kept "$(cat /var/lib/openflip/test-mark /var/lib/openflip-mail/test-mark 2>/dev/null)"
 say timers "$(systemctl list-timers --no-legend --plain --all | awk '{ print $(NF-1) }' | tr '\n' ' ')"
 echo TEST_LIST
@@ -315,6 +322,8 @@ def main():
                   and 'denied' in first['spotify_other'].lower(),
                   f"Spotify's rights: {first['spotify_may_Inhibit']}, {first['spotify_may_GetState']}, {first['spotify_other']}")
             check(first['spotify_archive'] == 'player', f"unpacking Spotify's player: {first['spotify_archive']}")
+            check(first['geoclue'] == 'active geoclue' and not first['geoclue_trouble'].strip(),
+                  f"GeoClue: {first['geoclue']}, {first['geoclue_trouble']}")
             check(first['rmtfs'] == f'active 0 5 {6144 * 512}', f"the modem's storage service: {first['rmtfs']}")
             check(first['camera'] == '1', "udev did not load the camera's driver")
             check((first['lit'], first['dark']) == ('On', 'Off'), f"the screen is {first['lit']}, after 30 seconds {first['dark']}")
@@ -340,7 +349,8 @@ def main():
                 for path in (phone.log, picture):
                     if path.exists():
                         shutil.copy(path, args.keep)
-        print(f"OPENFLIP_IMAGE_OK early start {first['ms']} ms, {first['ran']} units, memory {first['memory']}KiB, mail {int(first['mail_memory']) >> 10} KiB, Spotify {int(first['spotify_memory']) >> 10} KiB")
+        print(f"OPENFLIP_IMAGE_OK early start {first['ms']} ms, {first['ran']} units, memory {first['memory']}KiB, mail {int(first['mail_memory']) >> 10} KiB, "
+              f"Spotify {int(first['spotify_memory']) >> 10} KiB, GeoClue {int(first['geoclue_memory']) >> 10} KiB")
 
 
 if __name__ == '__main__':
