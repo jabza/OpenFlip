@@ -18,8 +18,10 @@ The [host](../native/web/tool-host.c) handles **one active view** per connection
 | The page is gone when you return | The tool opens its last address again with its stored data. Unsaved text may be lost. |
 
 The host checks available RAM and its own cgroup charge every three seconds
-while hidden. The initial thresholds are at least 128 MiB available on the
-system and below 160 MiB charged to the service. A missing reading releases
+while hidden. Without compressed memory it wants at least 128 MiB available on
+the system and less than 160 MiB charged to the service. With 64 MiB of
+compressed memory left the kernel can move the page aside, so its own size
+doesn't count and 64 MiB available is enough. A missing reading releases
 the page. These are provisional limits for the 512 MiB target. The shell has
 deadlines of its own. There is no idle web host at startup and no promise of
 background WhatsApp notifications.

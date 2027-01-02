@@ -151,6 +151,15 @@ static const struct web_tool *handshake(int fd)
     return n > 0 ? lookup(id, (size_t)n) : NULL;
 }
 
+// A hidden page may stay if the rest of the phone has enough memory without it.
+// With compressed memory the kernel moves the page aside when something needs the
+// room, so its own size doesn't count.
+static bool may_wait(guint64 bytes, unsigned available_kib, unsigned swap_kib)
+{
+    if (swap_kib >= 64 * 1024) return bytes && available_kib >= 64 * 1024;
+    return bytes && bytes < 160 * 1024 * 1024 && available_kib >= 128 * 1024;
+}
+
 #include "profile.h"
 
 static char *profile_dir(const char *base)
@@ -514,15 +523,16 @@ static bool warm_budget(void)
     g_autofree char *charge = NULL;
     if (!g_file_get_contents(path, &charge, NULL, NULL)) return false;
     guint64 bytes = g_ascii_strtoull(charge, NULL, 10);
-    if (!bytes || bytes >= 160 * 1024 * 1024) return false;
     FILE *info = fopen("/proc/meminfo", "re");
     if (!info) return false;
     char row[128];
-    unsigned available_kib = 0;
-    while (fgets(row, sizeof row, info))
-        if (sscanf(row, "MemAvailable: %u kB", &available_kib) == 1) break;
+    unsigned available_kib = 0, swap_kib = 0;
+    while (fgets(row, sizeof row, info)) {
+        sscanf(row, "MemAvailable: %u kB", &available_kib);
+        sscanf(row, "SwapFree: %u kB", &swap_kib);
+    }
     fclose(info);
-    return available_kib >= 128 * 1024;
+    return may_wait(bytes, available_kib, swap_kib);
 }
 
 // WebKit gives the page one key event at a time, the next when it is done with
