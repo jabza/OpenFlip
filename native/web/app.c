@@ -439,7 +439,10 @@ static bool entry_done(void)
         char to[WEB_URL_MAX];
         valid = address_query(to, sizeof to, entry->url, entry->parameter, entry_to);
         if (valid && *text) valid = address_query(address, sizeof address, to, entry->from, text);
-        else strcpy(address, to);
+        else if (entry->here) {         // from where the phone is
+            const char *way = action_url(entry, entry_to);
+            strcpy(address, here.used ? way : to);
+        } else strcpy(address, to);
     }
     else if (!entry->url) valid = address_typed(address, sizeof address, text);
     else if (entry->phone)
@@ -871,11 +874,11 @@ static void keys_draw(void)
 {
     static const char *const help[][2] = {
         { "Arrows", "Move to links" }, { "Centre", "Open or write" }, { "2  8", "Scroll, move a map" },
-        { "4  6", "The same sideways" }, { "Hold 2  8", "Top, end" }, { "*  #", "Smaller, larger" },
-        { "Back", "Previous page" }
+        { "4  6", "The same sideways" }, { "5", "Where you are, on a map" }, { "Hold 2  8", "Top, end" },
+        { "*  #", "Smaller, larger" }, { "Back", "Previous page" }
     };
     ui_title("Keys");
-    for (int i = 0, y = UI_TOP + 14; i < COUNT(help); ++i, y += 34) {
+    for (int i = 0, y = UI_TOP + 10; i < COUNT(help); ++i, y += 29) {
         ui_text(UI_PAD, y, 84, UI_LEFT, UI_BOLD, UI_ACCENT, help[i][0]);
         ui_text(UI_PAD + 88, y, UI_W - 2*UI_PAD - 88, UI_LEFT, UI_BODY, UI_INK, help[i][1]);
     }

@@ -77,8 +77,8 @@ static bool local_frame(const char *uri)
            g_str_has_prefix(uri, "data:");
 }
 
-// The only permission there is: to know where the phone is. Google Maps and
-// Uber have it from tools.json. In Browser the owner answers once for each site.
+// The only permission there is: to know where the phone is. Maps and Uber
+// have it from tools.json. In Browser the owner answers once for each site.
 enum consent { REFUSE, ASK, ALLOW };
 static struct { char *site; bool yes; } located;
 
@@ -655,16 +655,19 @@ static void stepped(GObject *view, GAsyncResult *result, gpointer data)
         if (point) web_keypad_wheel(surface(), x * zoom, y * zoom, key == HS_HASH, milliseconds());
         else tell_key(key, 0);
     }
-    else if (key >= HS_DIGIT_0 && point) {
+    else if (key != HS_OK && key != HS_DIGIT_5 && point) {
         drag.x = x * zoom;
         drag.y = y * zoom;
-        drag.dx = key == HS_DIGIT_4 ? WEB_WIDTH / 3 : key == HS_DIGIT_6 ? -WEB_WIDTH / 3 : 0;
-        drag.dy = key == HS_DIGIT_2 ? WEB_WIDTH / 3 : key == HS_DIGIT_8 ? -WEB_WIDTH / 3 : 0;
+        drag.dx = drag.dy = 0;
+        if (key == HS_DIGIT_4 || key == HS_LEFT) drag.dx = WEB_WIDTH / 3;
+        else if (key == HS_DIGIT_6 || key == HS_RIGHT) drag.dx = -WEB_WIDTH / 3;
+        else if (key == HS_DIGIT_2 || key == HS_UP) drag.dy = WEB_WIDTH / 3;
+        else drag.dy = -WEB_WIDTH / 3;
         drag.step = 0;
         g_timeout_add(16, drag_on, NULL);
         return;
     }
-    else if (key == HS_OK && point) {
+    else if (point) {
         web_keypad_tap(surface(), x * zoom, y * zoom, milliseconds());
         steps.tapped = true;
         webkit_web_view_call_async_javascript_function(WEBKIT_WEB_VIEW(view), "return openflip.landed()", -1,
@@ -687,7 +690,7 @@ static void step_next(void)
         [HS_UP] = "openflip.move(0,-1)", [HS_DOWN] = "openflip.move(0,1)",
         [HS_LEFT] = "openflip.move(-1,0)", [HS_RIGHT] = "openflip.move(1,0)", [HS_OK] = "openflip.target()",
         [HS_DIGIT_2] = "openflip.drag()", [HS_DIGIT_4] = "openflip.drag()", [HS_DIGIT_6] = "openflip.drag()",
-        [HS_DIGIT_8] = "openflip.drag()", [HS_STAR] = "openflip.drag()", [HS_HASH] = "openflip.drag()"
+        [HS_DIGIT_5] = "openflip.locate()", [HS_DIGIT_8] = "openflip.drag()", [HS_STAR] = "openflip.drag()", [HS_HASH] = "openflip.drag()"
     };
     while (steps.count) {
         int key = steps.keys[0].key;
