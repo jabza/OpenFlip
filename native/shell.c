@@ -801,7 +801,7 @@ static int session(bool trial, bool quick, bool lasting, const char *socket_path
             cover_ready = false;
             cover_until = 0;
         }
-        if (s.closed && (key == HS_CLOSED || key == HS_VOLUME_UP || key == HS_VOLUME_DOWN)) {
+        if (s.closed && (key == HS_CLOSED || key == HS_VOLUME_UP || key == HS_VOLUME_DOWN || key == HS_SIDE)) {
             if (!cover_ready) {
                 if (wake_cover(&cover_state)) { result = 1; break; }
                 cover_ready = !cover_state;
@@ -905,7 +905,7 @@ static void check_web(void)
     CHECK(web_paint(0x1234, WEB_PAGE_H, now) == WEB_PAGE);
     CHECK(pixels[UI_TOP*UI_W] == 0x1234 && pixels[UI_W*(UI_TOP - 2)] == bar);
     CHECK(!KEY(HS_DOWN) && *web_got() == HS_DOWN);
-    CHECK(KEY(HS_TORCH) && s.page == APP && !*web_got());           // the shell keeps this key
+    CHECK(!KEY(HS_SIDE) && KEY(HS_TORCH) && s.page == APP && !*web_got()); // the shell keeps this key
     // The volume stays on top of a page that keeps drawing.
     CHECK(KEY(HS_VOLUME_UP));
     live_frame(&s, now);
@@ -1185,7 +1185,8 @@ static int press_keys(char **word)
         [HS_OK] = "ok", [HS_BACK] = "back", [HS_LEFT_SOFT] = "menu-left",
         [HS_RIGHT_SOFT] = "menu-right", [HS_END] = "end", [HS_CALL] = "call",
         [HS_CLOSED] = "close", [HS_OPENED] = "open", [HS_STAR] = "*", [HS_HASH] = "#",
-        [HS_VOLUME_UP] = "vol+", [HS_VOLUME_DOWN] = "vol-", [HS_TORCH] = "torch"
+        [HS_VOLUME_UP] = "vol+", [HS_VOLUME_DOWN] = "vol-", [HS_TORCH] = "torch",
+        [HS_SIDE] = "side"
     };
     struct phone s = { .page = HOME };
     int64_t now = 1000;

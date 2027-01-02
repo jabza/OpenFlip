@@ -52,7 +52,7 @@ The screens, keys, settings, tones and the lock are the phone's own code. The pa
 | Interrupt a tool with a call | I rings, A answers, Esc hangs up. The tool is still where you left it. |
 | Get a message | M. Home and the outside display show one line. |
 | Lock with a PIN | Settings, Lock, Set a PIN. Then F twice. |
-| Switch the torch | Hold +. The page says that it is on. |
+| Switch the torch | Hold T, the side button. The page says that it is on. |
 | Hear the ringtones | Settings, Sound, Ringtone, then arrows. |
 
 Q and E are the softkeys, 0 to 9, * and # the keypad. In a text field, press a digit again for the next letter or hold it for the number. # changes between small letters and capitals. **Erase** forgets every setting and the PIN.

@@ -19,7 +19,7 @@ The outside display is 240 × 240 and has no softkeys. It shows the time, one li
 - **Centre** acts on the selection. Its label is always in the middle.
 - **Back**, the phone's own key, always goes back. In a list, so does Left. Right opens.
 - **Left softkey** is the second action of a screen, such as Change, Message or Today. It says Back only where nothing better fits. It never deletes, and it never turns into Back while it is being pressed.
-- **Volume up**, held for 0.7 seconds, switches the torch. It works on every screen, during a call, and with the phone locked or closed. A short press still shows or changes the volume. The status bar shows a light while the torch is on.
+- **The side button**, held for 0.7 seconds, switches the torch. It works on every screen, during a call, and with the phone locked or closed. A short press only lights a dark screen, or the cover of the closed phone. The status bar shows a light while the torch is on.
 - **Right softkey** has at most one extra action, such as New or Delete. New is always here.
 - **A fourth key** is for the few tools that need one, such as a map (`ui_keys4`). The first three sit above their keys. The fourth shows its own key first, as in "5 Here".
 - **End** goes Home from anywhere. It never deletes or sends.

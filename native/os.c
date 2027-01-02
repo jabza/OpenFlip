@@ -292,12 +292,10 @@ bool os_key(struct phone *s, enum handset_key key, int64_t now)
     last_now = now;
     if (key == HS_CLOSED || key == HS_OPENED) return lid(s, key == HS_CLOSED, now);
     if (key == HS_TORCH) {
-        // Works everywhere, also while the phone is closed or locked. The same
-        // press already showed the volume, which matters less now.
-        os_torch(!ui_status.torch);
-        volume_until = 0;
+        os_torch(!ui_status.torch); // Everywhere, also while the phone is closed or locked
         return true;
     }
+    if (key == HS_SIDE) return false; // Until it is held it only lights a dark screen
     bool noted = calls_note_clear();
     // Outside there are only the volume keys. They silence a call and answer an alarm.
     if (s->closed && !(os_urgent(s) && (key == HS_VOLUME_UP || key == HS_VOLUME_DOWN))) return false;

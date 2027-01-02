@@ -162,6 +162,7 @@ static void home(void)
     setting_set(SET_rain, 1);
 
     // The torch works anywhere and leaves the page as it is.
+    CHECK(!os_key(&s, HS_SIDE, 4300) && !fake_device.torch);
     CHECK(os_key(&s, HS_TORCH, 5000) && fake_device.torch == 1 && ui_status.torch && s.page == HOME);
     s.closed = true;
     CHECK(os_key(&s, HS_TORCH, 6000) && !fake_device.torch && s.closed);

@@ -1156,12 +1156,12 @@ msgid "Hold the phone close to the light and try again."
 msgstr "Acerca el teléfono a la luz e inténtalo de nuevo."
 
 #: guide.c
-msgid "Hold Volume up for the torch. The End key brings you Home from anywhere."
-msgstr "Mantén pulsado Subir volumen para la linterna. La tecla Colgar vuelve siempre al inicio."
+msgid "Hold the side button for the torch. The End key brings you Home from anywhere."
+msgstr "Mantén pulsado el botón lateral para la linterna. La tecla Colgar vuelve siempre al inicio."
 
 #: tools/torch.c
-msgid "Hold volume up to switch it from anywhere, even with the phone closed."
-msgstr "Mantén pulsado Subir volumen para usarla donde sea, incluso con el teléfono cerrado."
+msgid "Hold the side button to switch it from anywhere, even with the phone closed."
+msgstr "Mantén pulsado el botón lateral para usarla donde sea, incluso con el teléfono cerrado."
 
 #: web/tools.json
 msgid "Home"

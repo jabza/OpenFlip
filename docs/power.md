@@ -38,7 +38,7 @@ path through the MPM.
 |---|---|---|
 | Lid opens or closes, End key, volume up | `gpio-keys` | on |
 | Power key of the PMIC | `pm8941_pwrkey` | on |
-| Any key of the number pad or the D-pad | `keypad` | on |
+| Any key of the number pad or the D-pad, the side button | `keypad` | on |
 | Cable in or out | the charger | on |
 | Alarm | the PMIC's clock through `timerfd` with an `_ALARM` clock | on |
 | Call, SMS, network change | a message from the modem | on |
