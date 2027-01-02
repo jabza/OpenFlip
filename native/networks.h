@@ -14,3 +14,5 @@ extern const struct app wifi_app, bluetooth_app, vpn_app;
 // camera failed. Check that the page is in front before opening the camera.
 bool wifi_scanning(void);
 void wifi_scanned(const void *data, size_t size);
+// After open(), for a code that Scan code read. Back returns there.
+void wifi_ask(const void *data, size_t size);

@@ -682,6 +682,52 @@ static void scan_wifi(struct phone *s, int64_t now)
     device_wifi_forget(os_device, "Upstairs");
 }
 
+// Scan code in Tools asks the same, and turns Wi-Fi on for it.
+static void scan_tool(void)
+{
+    static const char code[] = "WIFI:T:WPA;S:Upstairs;P:synthetic1;;";
+    struct phone s = { .page = TOOLS };
+    int64_t now = wait_ms(&s, 1000, 100);
+    CHECK(os_open(&s, tool_find("qr"), now) && s.page == TOOL);
+    s.camera = VIEW_LIVE;
+    frame(&s, "scan-code", now);
+    os_wifi_code(&s, "WIFI:S:x;;", 10, now);
+    CHECK(s.page == APP && !wifi_scanning());
+    press(&s, "o", now); // Scan again
+    CHECK(s.page == TOOL);
+    os_wifi_code(&s, code, sizeof code - 1, now);
+    press(&s, "b", now);
+    CHECK(s.page == TOOL && fake_device.wifi != DEVICE_JOINING);
+    // Flight mode and the hotspot come first.
+    static const enum device_radio first[] = { DEVICE_FLIGHT, DEVICE_HOTSPOT };
+    os_wifi_code(&s, code, sizeof code - 1, now);
+    for (int i = 0; i < 2; ++i) {
+        radio_set(first[i], true);
+        now = wait_ms(&s, now, 2000);
+        press(&s, "o", now);
+        CHECK(fake_device.wifi == DEVICE_OFF);
+        frame(&s, i ? "wifi-code-hotspot" : "wifi-code-flight", now);
+        radio_set(first[i], false);
+        now = wait_ms(&s, now, 5000);
+    }
+    radio_set(DEVICE_WIFI, false);
+    now = wait_ms(&s, now, 2000);
+    CHECK(os_hardware.wifi == DEVICE_OFF);
+    press(&s, "o", now);
+    CHECK(fake_device.radio[DEVICE_WIFI] == 1);
+    frame(&s, "wifi-starting", now);
+    for (int i = 0; i < 50; ++i) {
+        now = wait_ms(&s, now, 100);
+        os_next(&s, now);
+    }
+    CHECK(os_hardware.wifi == DEVICE_ONLINE && !strcmp(os_hardware.wifi_name, "Upstairs"));
+    press(&s, "bb", now); // The scanner, then Tools
+    CHECK(s.page == TOOLS);
+    device_wifi_forget(os_device, "Upstairs");
+    device_wifi_join(os_device, "Home", NULL);
+    wait_ms(&s, now, 2000);
+}
+
 static void networks(void)
 {
     struct phone s = { .page = HOME };
@@ -783,6 +829,9 @@ static void networks(void)
     CHECK(!radio_on(DEVICE_FLIGHT) && !strcmp(wifi_tag(), "Home"));
     press(&s, "e", now);
     CHECK(ui_status.wifi > 0);
+
+    scan_tool();
+    now += 30000;
 
     // Before the device service answers, the battery is unknown, not empty.
     struct device_state known = fake_device;
