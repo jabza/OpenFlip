@@ -2,6 +2,7 @@
 #include "app.h"
 #include "home.h"
 #include "lang.h"
+#include "notices.h"
 #include "platform.h"
 #include "settings.h"
 #include "ui.h"
@@ -172,7 +173,7 @@ void lock_draw(int64_t now)
         ui_dots(192, (int)strlen(entry), saved.size);
         ui_text(0, 220, UI_W, UI_CENTRE, UI_SMALL, refused ? UI_ALERT : UI_INK, refused ? T("Wrong PIN") : T("Enter PIN"));
     }
-    if (setting(SET_lock_notices)) home_alerts(UI_BOTTOM);
+    if (setting(SET_lock_notices) && !notices_live(UI_BOTTOM)) home_alerts(UI_BOTTOM);
     ui_keys("SOS", NULL, *entry ? UI_ERASE : NULL);
 }
 

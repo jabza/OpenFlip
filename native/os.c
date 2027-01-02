@@ -63,8 +63,9 @@ void app_go(const struct app *app) { requested = app; }
 void app_show(const char *tool, const char *arg)
 {
     const struct tool *t = tool_at(tool_find(tool));
-    if (!t || t->kind != TOOL_APP) return;
-    requested = t->app;
+    if (!t || (t->kind != TOOL_APP && t->kind != TOOL_WEB)) return;
+    if (t->kind == TOOL_WEB) web_app_choose(t->web);
+    requested = t->kind == TOOL_WEB ? &web_app : t->app;
     COPY(place, arg);
 }
 
@@ -220,12 +221,13 @@ void os_wifi_code(struct phone *s, const void *data, size_t size, int64_t now)
 
 struct web_intent web_intent(const struct phone *s)
 {
-    struct web_intent intent = {0};
+    struct web_want want = web_app_want();
+    struct web_intent intent = { .open = want.stays && want.open, .stays = want.stays, .tool = want.stays ? want.tool : NULL };
     for (int i = 0; s->page == APP && i < COUNT(s->app) && s->app[i]; ++i) {
         if (s->app[i] != &web_app) continue;
-        struct web_want want = web_app_want();
-        intent = (struct web_intent){ .open = want.open, .tool = want.tool,
-            .shown = want.shown && !i && !s->closed && !s->locked && !os_urgent(s) };
+        intent.open = want.open;
+        intent.tool = want.tool;
+        intent.shown = want.shown && !i && !s->closed && !s->locked && !os_urgent(s);
     }
     return intent;
 }
@@ -422,7 +424,7 @@ void os_rain_start(int64_t now)
 }
 
 // The line of alerts sits on top of the moving streams. Put it back each time.
-static uint16_t strip[UI_W * CALLING_H];
+static uint16_t strip[UI_W * (ALERTS_H + LIVE_H)];
 static int strip_y, strip_h;
 
 void os_rain(const struct phone *s, int64_t now)
@@ -462,9 +464,9 @@ static void draw_home(const struct phone *s, int64_t now)
     if (!matrix) home_clock(s->closed ? 52 : 86, now);
     else clock_text(rain_time, sizeof rain_time, now);
     int bottom = s->closed ? UI_COVER_H : UI_BOTTOM;
-    bool alerts = home_alerts(bottom);
-    strip_h = alerts ? ALERTS_H : 0;
-    strip_y = bottom - ALERTS_H;
+    strip_h = home_alerts(bottom) ? ALERTS_H : 0;
+    strip_h += notices_live(bottom - strip_h);
+    strip_y = bottom - strip_h;
     if (s->closed) return;
     // The other themes have the date below the clock. One that isn't set shows that itself.
     char date[28] = "";
@@ -481,23 +483,26 @@ static int note_bottom(const struct phone *s)
     return s->page == APP && s->app[0] == &web_app && !s->call && !s->popup && !s->locked && web_app_tall() ? UI_H : ui_page_end();
 }
 
+// A note hides all of what it lies on, and not half of it.
+static int note_h(void) { return strip_h > CALLING_H ? strip_h : CALLING_H; }
+
 static void draw_volume(const struct phone *s)
 {
-    int y = note_bottom(s) - CALLING_H, level = setting(SET_ring_volume);
-    ui_fill(0, y, UI_W, CALLING_H, UI_BG);
+    int h = note_h(), y = note_bottom(s) - h, level = setting(SET_ring_volume);
+    ui_fill(0, y, UI_W, h, UI_BG);
     ui_fill(0, y, UI_W, 1, UI_LINE);
-    ui_icon(UI_PAD, y + 7, UI_M, level ? UI_ICON_VOLUME : UI_ICON_MUTE, UI_ACCENT);
-    ui_bar(UI_PAD + 34, y + 13, UI_W - 2*UI_PAD - 34, 12, level, 100);
+    ui_icon(UI_PAD, y + (h - 24)/2 + 1, UI_M, level ? UI_ICON_VOLUME : UI_ICON_MUTE, UI_ACCENT);
+    ui_bar(UI_PAD + 34, y + (h - 12)/2 + 1, UI_W - 2*UI_PAD - 34, 12, level, 100);
     strip_y = y;
-    strip_h = CALLING_H;
+    strip_h = h;
 }
 
 static void draw_banner(const struct phone *s, int64_t now)
 {
-    int y = note_bottom(s) - CALLING_H;
-    if (!notices_banner(s, y, CALLING_H, now)) return;
+    int h = note_h(), y = note_bottom(s) - h;
+    if (!notices_banner(s, y, h, now)) return;
     strip_y = y;
-    strip_h = CALLING_H;
+    strip_h = h;
 }
 
 static void draw_page(const struct phone *s, int64_t now)

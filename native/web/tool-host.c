@@ -184,10 +184,10 @@ static const struct web_tool *handshake(int fd)
 
 // A hidden page may stay if the rest of the phone has enough memory without it.
 // With compressed memory the kernel moves the page aside when something needs the
-// room, so its own size doesn't count.
-static bool may_wait(guint64 bytes, unsigned available_kib, unsigned swap_kib)
+// room, so its own size doesn't count. Nor does it while the page follows a ride.
+static bool may_wait(guint64 bytes, unsigned available_kib, unsigned swap_kib, bool follows)
 {
-    if (swap_kib >= 64 * 1024) return bytes && available_kib >= 64 * 1024;
+    if (follows || swap_kib >= 64 * 1024) return bytes && available_kib >= 64 * 1024;
     return bytes && bytes < 160 * 1024 * 1024 && available_kib >= 128 * 1024;
 }
 
@@ -708,6 +708,7 @@ static void keypad_input_init(KeypadInput *input)
 
 // A hidden view may survive a short trip elsewhere. Check the aggregate
 // service charge, including WebKit's child processes.
+static bool follows;            // a ride goes on, and the page knows how
 static bool warm_budget(void)
 {
     g_autofree char *group = NULL;
@@ -725,7 +726,7 @@ static bool warm_budget(void)
         sscanf(row, "SwapFree: %u kB", &swap_kib);
     }
     fclose(info);
-    return may_wait(bytes, available_kib, swap_kib);
+    return may_wait(bytes, available_kib, swap_kib, follows);
 }
 
 // WebKit gives the page one key event at a time, the next when it is done with
@@ -1159,6 +1160,18 @@ static void site_says(WebKitUserContentManager *content, JSCValue *value, gpoint
     else if (page_lacks) ahead_useless();
 }
 
+// The ride that the page follows, or an empty text if there is none
+static void live_says(WebKitUserContentManager *content, JSCValue *value, gpointer unused)
+{
+    (void)content; (void)unused;
+    if (profile == &browser || !profile->site_count) return;
+    g_autofree char *said = jsc_value_to_string(value);
+    follows = *said != 0;
+    char *line = g_strconcat("l", said, NULL);
+    if (online()) say(STDIN_FILENO, line);      // also from a page that nobody has asked for yet
+    else g_free(line);
+}
+
 // Some sites take only a real press on their "no". consent.js found the button, and says where.
 static void consent_press(WebKitUserContentManager *content, JSCValue *value, gpointer unused)
 {
@@ -1189,6 +1202,8 @@ static void add_focus(WebKitWebView *view)
         WEBKIT_USER_SCRIPT_INJECT_AT_DOCUMENT_START, WORLD, NULL, NULL);
     g_signal_connect(content, "script-message-received::site", G_CALLBACK(site_says), NULL);
     webkit_user_content_manager_register_script_message_handler(content, "site", WORLD);
+    g_signal_connect(content, "script-message-received::live", G_CALLBACK(live_says), NULL);
+    webkit_user_content_manager_register_script_message_handler(content, "live", WORLD);
     WebKitUserScript *code = webkit_user_script_new_for_world(web_code_script, WEBKIT_USER_CONTENT_INJECT_TOP_FRAME,
         WEBKIT_USER_SCRIPT_INJECT_AT_DOCUMENT_END, WORLD, NULL, NULL);
     g_signal_connect(content, "script-message-received::code", G_CALLBACK(code_says), NULL);

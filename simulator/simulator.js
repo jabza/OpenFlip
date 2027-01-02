@@ -255,7 +255,15 @@ function message() {
   phone.message();
   pretend();
 }
-const PANEL = { f: lid, i: ring, m: message };
+function ride() {
+  audio();
+  if (off) return;
+  asleep = false;
+  lastKey = performance.now();
+  phone.ride();
+  pretend();
+}
+const PANEL = { f: lid, i: ring, m: message, r: ride };
 addEventListener('keydown', e => {
   if (e.ctrlKey || e.metaKey || e.altKey || !phone) return;
   const key = e.key.length === 1 ? e.key.toLowerCase() : e.key;
@@ -277,6 +285,7 @@ addEventListener('blur', () => { for (const name of [...held.keys()]) up(name); 
 $('flip').addEventListener('click', lid);
 $('ring').addEventListener('click', ring);
 $('message').addEventListener('click', message);
+$('ride').addEventListener('click', ride);
 $('restart').addEventListener('click', boot);
 $('reset').addEventListener('click', () => { erase(); boot(); });
 $('sound').addEventListener('change', () => { silence(); played = -1; audio(); if (phone) sounds(); });

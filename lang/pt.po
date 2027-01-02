@@ -47,7 +47,7 @@ msgctxt "new"
 msgid "%d mail"
 msgstr "%d correio"
 
-#: tools/calendar.c
+#: tools/calendar.c web/ride.h
 msgid "%d min"
 msgstr "%d min"
 
@@ -1013,6 +1013,14 @@ msgstr "Rascunhos"
 msgid "Drive there"
 msgstr "Ir de carro"
 
+#: web/ride.h
+msgid "Driver coming"
+msgstr "A caminho"
+
+#: web/ride.h
+msgid "Driver is here"
+msgstr "Motorista chegou"
+
 #: tones.c
 msgid "Drop"
 msgstr "Gota"
@@ -1152,6 +1160,10 @@ msgstr ""
 #: tools/lookup.c web/tools.json
 msgid "Find a place"
 msgstr "Procurar um local"
+
+#: web/ride.h
+msgid "Finding a driver"
+msgstr "A procurar motorista"
 
 #: update/label.c
 msgid "Finishing update"
@@ -1307,6 +1319,10 @@ msgstr "Helsínquia"
 #: wifi-setup.c
 msgid "Hidden Wi-Fi isn't supported"
 msgstr "Wi-Fi oculto não funciona"
+
+#: notices.c
+msgid "Hide"
+msgstr "Ocultar"
 
 #: os.c
 msgid "HIGH VOLTAGE"
@@ -1536,6 +1552,10 @@ msgstr "Idioma"
 #: settings-ui.c
 msgid "Large text"
 msgstr "Texto grande"
+
+#: notices.c
+msgid "Last known at %s"
+msgstr "Últimos dados: %s"
 
 #: sim.c
 msgid "Last try, then the SIM asks for its PUK."
@@ -2175,6 +2195,10 @@ msgstr "Ligado"
 msgid "On hold"
 msgstr "Em espera"
 
+#: web/ride.h
+msgid "On your way"
+msgstr "Em viagem"
+
 #: tools/alarms.c
 msgid "Once"
 msgstr "Uma vez"
@@ -2597,6 +2621,10 @@ msgstr "Alvorada"
 #: zones.h
 msgid "Reykjavik"
 msgstr "Reiquiavique"
+
+#: web/app.c
+msgid "Ride cancelled"
+msgstr "Viagem cancelada"
 
 #: zones.h
 msgid "Riga"

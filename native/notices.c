@@ -1,17 +1,19 @@
 #include "notices.h"
 #include "app.h"
 #include "calls.h"
+#include "home.h"
 #include "lang.h"
 #include "os.h"
 #include "phone/phone.h"
 #include "platform.h"
 #include "settings.h"
 #include "text.h"
+#include "web/app.h"
 #include "when.h"
 #include <stdio.h>
 #include <string.h>
 
-enum { KEPT = 20, ROWS = 64, BANNER_MS = 5000 };
+enum { KEPT = 20, ROWS = 64, BANNER_MS = 5000, LIVE_OLD_MS = 180000, LIVE_END_MS = 3600000 };
 
 // --- what other tools posted ---
 static struct notice kept[KEPT]; // Oldest first
@@ -60,6 +62,106 @@ void notice_post(const struct notice *n)
 void notice_clear(const char *key) { if (drop(key)) save(); }
 int notice_count(void) { load(); return count; }
 
+// --- what goes on ---
+enum { LIVES = 4 };
+static struct live { struct live_notice n; bool old; int64_t heard; } lives[LIVES]; // The one that told something last is first
+static int live_count;
+static const char LIVE[] = "live";
+
+static struct live *live_at(const char *tool)
+{
+    for (int i = 0; i < live_count; ++i) if (!strcmp(lives[i].n.tool, tool)) return &lives[i];
+    return NULL;
+}
+
+const struct live_notice *live_now(const char *tool)
+{
+    const struct live *l = live_at(tool);
+    return l ? &l->n : NULL;
+}
+
+bool live_old(const char *tool)
+{
+    const struct live *l = live_at(tool);
+    return l && l->old;
+}
+
+bool live_show(const struct live_notice *n, bool tell)
+{
+    struct live *l = live_at(n->tool), next = { .n = *n, .heard = os_now() };
+    bool changed = tell || !l || l->old || strcmp(l->n.title, n->title) || strcmp(l->n.text, n->text) || strcmp(l->n.tag, n->tag);
+    if (!l) {
+        if (live_count < LIVES) ++live_count;
+        memmove(lives + 1, lives, (size_t)(live_count - 1) * sizeof *l);
+        *lives = next;
+    } else if (tell) {
+        memmove(lives + 1, lives, (size_t)(l - lives) * sizeof *l);
+        *lives = next;
+    } else *l = next;
+    if (!tell) return changed;
+    struct notice line = { .when = wall_clock(next.heard) };
+    COPY(line.key, LIVE);
+    COPY(line.title, n->title);
+    COPY(line.text, n->text);
+    COPY(line.tool, n->tool);
+    if (!os_phone()->call) alert_play(ALERT_MESSAGE);
+    show(&line);
+    return true;
+}
+
+static void live_drop(struct live *l)
+{
+    if (!strcmp(banner.key, LIVE) && !strcmp(banner.tool, l->n.tool)) banner_until = 0;
+    memmove(l, l + 1, (size_t)(lives + --live_count - l) * sizeof *l);
+}
+
+void live_end(const char *tool)
+{
+    struct live *l = live_at(tool);
+    if (l) live_drop(l);
+}
+
+// Each of them gets old and goes by itself.
+static bool live_tick(int64_t now)
+{
+    bool changed = false;
+    for (int i = live_count; i--;) {
+        int64_t age = now - lives[i].heard;
+        if (!lives[i].old && age >= LIVE_OLD_MS) lives[i].old = changed = true;
+        if (age < LIVE_END_MS) continue;
+        live_drop(&lives[i]);
+        changed = true;
+    }
+    return changed;
+}
+
+static const char *live_text(const struct live *l)
+{
+    static char text[80];
+    char clock[16];
+    clock_text(clock, sizeof clock, l->heard);
+    snprintf(text, sizeof text, T("Last known at %s"), clock);
+    return l->old ? text : l->n.text;
+}
+
+static enum ui_icon sign(const struct notice *n);
+int notices_live(int bottom)
+{
+    if (!live_count) return 0;
+    const struct live *l = lives;
+    const char *tag = l->old ? "" : l->n.tag;
+    struct notice of = {0};
+    COPY(of.tool, l->n.tool);
+    int y = bottom - LIVE_H, x = UI_PAD + 30, w = ui_width(UI_BOLD, tag);
+    ui_fill(0, y, UI_W, LIVE_H, UI_BG);
+    ui_fill(0, y, UI_W, 1, UI_LINE);
+    ui_icon(UI_PAD, y + (LIVE_H - 24)/2 + 1, UI_M, sign(&of), UI_ACCENT);
+    ui_text(UI_W - UI_PAD - w - 1, y + 5, w + 1, UI_RIGHT, UI_BOLD, UI_ACCENT, tag);
+    ui_text(x, y + 5, UI_W - UI_PAD - x - (w ? w + 5 : 0), UI_LEFT, UI_BODY, UI_INK, l->n.title);
+    ui_text(x, y + 26, UI_W - UI_PAD - x, UI_LEFT, UI_SMALL, l->old ? UI_MUTED : UI_INK, live_text(l));
+    return LIVE_H;
+}
+
 // --- what the phone reports ---
 void notices_read(const char *number)
 {
@@ -99,10 +201,18 @@ bool notices_tick(const struct phone *s, int64_t now)
         banner_until = 0;
         changed = true;
     }
-    return changed;
+    return live_tick(now) || changed;
 }
 
-int64_t notices_due(int64_t now) { return banner_until > now ? banner_until : APP_IDLE; }
+int64_t notices_due(int64_t now)
+{
+    int64_t due = banner_until > now ? banner_until : APP_IDLE;
+    for (const struct live *l = lives; l < lives + live_count; ++l) {
+        int64_t next = l->heard + (l->old ? LIVE_END_MS : LIVE_OLD_MS);
+        if (next < due) due = next;
+    }
+    return due;
+}
 
 void notices_hide(void) { banner_until = 0; }
 
@@ -124,6 +234,8 @@ static enum ui_icon sign(const struct notice *n)
 bool notices_banner(const struct phone *s, int y, int h, int64_t now)
 {
     if (now >= banner_until) return false;
+    // These have a place of their own for it, and the lock may be set to show nothing.
+    if (!strcmp(banner.key, LIVE) && (s->closed || s->locked || s->page == HOME || (s->page == APP && s->app[0] == &web_app))) return false;
     // A locked or closed phone may lie on a table, so it doesn't show the text.
     bool open = !s->closed && !s->locked;
     bool named = open || setting(s->closed ? SET_cover_names : SET_lock_notices);
@@ -141,7 +253,7 @@ bool notices_banner(const struct phone *s, int y, int h, int64_t now)
 
 // --- the list ---
 static struct item {
-    enum { CALL, TEXT, POSTED, ALL } kind;
+    enum { GOING, CALL, TEXT, POSTED, ALL } kind;
     int64_t id;               // The newest missed call from this number
     int times;
     struct notice n;
@@ -150,12 +262,12 @@ static int rows;
 static struct ui_list list;
 static char chosen[32];       // Kept while others arrive above it
 
-static void name(char *out, int size, const struct item *i) { snprintf(out, size, "%d%.24s", i->kind, i->kind == POSTED ? i->n.key : i->n.arg); }
+static void name(char *out, int size, const struct item *i) { snprintf(out, size, "%d%.24s", i->kind, i->kind == POSTED ? i->n.key : i->kind == GOING ? i->n.tool : i->n.arg); }
 
 static struct item *add(int kind, int64_t when)
 {
     if (rows == ROWS) return NULL;
-    // Newest first
+    // What goes on is at the top, and then the newest.
     int at = rows++;
     while (at && items[at-1].n.when < when) { items[at] = items[at-1]; --at; }
     items[at] = (struct item){ .kind = kind, .times = 1, .n.when = when };
@@ -165,6 +277,13 @@ static struct item *add(int kind, int64_t when)
 static void collect(void)
 {
     rows = 0;
+    for (const struct live *l = lives; l < lives + live_count; ++l) {
+        struct item *i = add(GOING, INT64_MAX);
+        COPY(i->n.title, l->n.title);
+        COPY(i->n.text, live_text(l));
+        COPY(i->n.tool, l->n.tool);
+        COPY(i->n.arg, l->n.arg);
+    }
     struct call_record calls[20];
     int waiting = phone_missed();
     for (int first = 0, n; waiting > 0 && (n = phone_records(first, calls, 20)) > 0; first += n)
@@ -206,7 +325,7 @@ static void collect(void)
         else snprintf(items[i].n.text, sizeof items->n.text, T("%d missed calls"), items[i].times);
     }
     list.count = rows;
-    if (rows > 1) items[list.count++] = (struct item){ .kind = ALL };
+    if (rows - live_count > 1) items[list.count++] = (struct item){ .kind = ALL };
     for (int i = 0; i < list.count; ++i) {
         char each[sizeof chosen];
         name(each, sizeof each, &items[i]);
@@ -226,6 +345,7 @@ static void clear(const struct item *i)
     if (i->kind == CALL) phone_records_seen(i->id);
     else if (i->kind == TEXT) phone_conversation_read(i->n.arg);
     else if (i->kind == POSTED) notice_clear(i->n.key);
+    else if (i->kind == GOING) live_end(i->n.tool);
 }
 
 static void open_notices(int64_t now)
@@ -248,14 +368,14 @@ static enum app_action key(enum handset_key k, int64_t now)
         *chosen = 0;
         clear(&i);
     } else if (k == HS_OK && i.kind == ALL) {
-        for (int n = 0; n < rows; ++n) if (items[n].kind != CALL) clear(&items[n]);
+        for (int n = 0; n < rows; ++n) if (items[n].kind != CALL && items[n].kind != GOING) clear(&items[n]);
         phone_records_seen(0);
         *chosen = 0;
         list.selected = 0;
-    } else if (k == HS_CALL && *i.n.arg && i.kind != POSTED) calls_dial(i.n.arg, now);
+    } else if (k == HS_CALL && *i.n.arg && (i.kind == CALL || i.kind == TEXT)) calls_dial(i.n.arg, now);
     else if (k == HS_OK || k == HS_RIGHT) {
         if (!*i.n.tool) return APP_IGNORED;
-        if (i.kind != TEXT) clear(&i); // A text counts as read once it's on screen.
+        if (i.kind == CALL || i.kind == POSTED) clear(&i); // A text counts as read once it's on screen.
         app_show(i.n.tool, i.n.arg);
     } else return APP_IGNORED;
     return APP_DRAW;
@@ -269,7 +389,8 @@ static void row(int i, struct ui_row *out, void *ctx)
         *out = (struct ui_row){ .icon = UI_ICON_DELETE, .text = T("Clear all") };
         return;
     }
-    when_short(tag, sizeof tag, it->n.when, *(const int64_t *)ctx);
+    if (it->kind == GOING) snprintf(tag, sizeof tag, "%s", live_old(it->n.tool) ? "" : live_now(it->n.tool)->tag);
+    else when_short(tag, sizeof tag, it->n.when, *(const int64_t *)ctx);
     *out = (struct ui_row){ .icon = sign(&it->n), .text = it->n.title, .detail = it->n.text, .tag = tag };
 }
 
@@ -283,8 +404,8 @@ static void draw(int64_t now)
         return;
     }
     ui_list_draw(&list, 2, row, &today);
-    bool all = items[list.selected].kind == ALL;
-    ui_keys("Back", all ? "Clear all" : *items[list.selected].n.tool ? "Open" : NULL, all ? NULL : "Clear");
+    int kind = items[list.selected].kind;
+    ui_keys("Back", kind == ALL ? "Clear all" : *items[list.selected].n.tool ? "Open" : NULL, kind == ALL ? NULL : kind == GOING ? "Hide" : "Clear");
 }
 
 const struct app notices_app = { .name = N_("Notices"), .open = open_notices, .key = key, .draw = draw };
