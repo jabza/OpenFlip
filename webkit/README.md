@@ -49,6 +49,39 @@ bash scripts/dev.sh wpe
 
 Configuration checks the generated feature header and prepares WPEPlatform's enum header. The full build is a separate step. This profile keeps the headless and Wayland backends, bubblewrap sandbox, JIT and Wasm. It excludes direct DRM presentation, WebGL, WebGPU, Cog and multimedia. Test startup, painting and keypad interaction on the matching ARM runtime before trying any website.
 
+## The compiler
+
+The browser is built by clang 20 or later, for speed (`-O2`), against the SDK's
+own C and C++ libraries. The fork's tests use clang as well. In the same Linux
+environment:
+
+```sh
+sudo apt install clang-20 lld-20
+```
+
+[clang.cmake](clang.cmake) joins it to the SDK. The SDK's packages, the host and
+the JavaScriptCore shell of `jsc-compare` stay with the SDK's GCC 16.
+`WPE_COMPILER=gcc` builds the browser with that one too, if its output folder is new.
+
+Before, it was GCC 16 and `-Os`. WebKit's drawing library Skia alone, built three
+ways for the Cortex-A7. Millions of instructions for one picture of 240 × 320, counted
+under QEMU 9.2 with its `insn` plugin. All three draw the same pixels:
+
+| What is drawn | GCC `-Os` | GCC `-O2` | clang `-O2` | Fewer |
+| --- | --- | --- | --- | --- |
+| 4 rounded cards with shadow and border | 3.73 | 1.02 | 0.70 | 5.3 times |
+| A gradient over the whole screen | 9.36 | 9.66 | 1.98 | 4.7 |
+| A picture at 120 × 80, scaled down | 7.84 | 7.65 | 2.78 | 2.8 |
+| A picture at 240 × 160 | 6.38 | 6.03 | 2.38 | 2.7 |
+| Plain boxes | 0.72 | 0.34 | 0.28 | 2.6 |
+| 40 icons | 2.69 | 2.23 | 1.83 | 1.5 |
+| A screen full of text | 1.63 | 1.47 | 1.24 | 1.3 |
+| A half transparent menu | 1.17 | 0.95 | 1.00 | 1.2 |
+| Size of that program's code, MB | 1.75 | 2.10 | 1.73 | |
+
+Skia's makers write its inner loops for clang. Instructions aren't seconds: nobody has
+timed this on the phone yet.
+
 ## Optional graphics and video trial
 
 The [handset trial](../docs/web-handset-trial.md) starts with Wikipedia.
